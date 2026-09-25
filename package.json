@@ -56,6 +56,7 @@
     "nx": "^23.0.1",
     "portless": "^0.15.0",
     "postgres": "catalog:",
+    "railway": "3.11.0",
     "tsx": "^4.22.4",
     "typescript": "catalog:",
     "vitest": "catalog:"

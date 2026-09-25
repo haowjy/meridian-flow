@@ -1,0 +1,8 @@
+# Railway uploads the repository root as Docker build context for every service.
+docs/
+tests/e2e/
+screenshots/
+.github/pr-assets/
+coverage/
+playwright-report/
+test-results/

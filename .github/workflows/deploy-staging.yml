@@ -9,6 +9,9 @@ concurrency:
   group: deploy-staging
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     name: ci
@@ -21,24 +24,39 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: staging
-      url: ${{ vars.STAGING_URL || 'https://staging.meridianflow.app' }}
+      url: ${{ vars.PUBLIC_URL }}
+    permissions:
+      contents: read
+      statuses: write
     steps:
+      - name: Validate staging configuration
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+        run: |
+          missing=()
+          if [ -z "$RAILWAY_TOKEN" ]; then missing+=("staging environment secret RAILWAY_TOKEN"); fi
+          if [ -z "$PUBLIC_URL" ]; then missing+=("staging environment variable PUBLIC_URL (the public ingress URL)"); fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Staging deployment configuration is missing: ${missing[*]}. Configure these under Settings > Environments > staging."
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24.17.0
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Build release artifacts
-        run: pnpm nx run-many -t build -p @meridian/app,@meridian/server,@meridian/www
-      - name: Run database migrations
+      - name: Install pinned Railway CLI
+        run: |
+          pnpm add --global @railway/cli@5.62.1 --global-dir "$RUNNER_TEMP/pnpm-global" --global-bin-dir "$RUNNER_TEMP/pnpm-bin"
+          echo "$RUNNER_TEMP/pnpm-bin" >> "$GITHUB_PATH"
+      - name: Deploy staging
         env:
-          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
-        run: bash tools/deploy/run-migrations.sh
-      - name: Deploy to staging
-        run: bash tools/deploy/deploy-staging.sh
-      - name: Smoke check
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: bash tools/deploy/deploy.sh staging "${GITHUB_SHA}"
+      - name: Runtime smoke check
+        run: node tools/deploy/smoke-check.ts "${{ vars.PUBLIC_URL }}" --expect-release "${GITHUB_SHA}"
+      - name: Record staging smoke success
         env:
-          STAGING_URL: ${{ vars.STAGING_URL }}
-        run: bash tools/deploy/smoke-check.sh
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/${GITHUB_REPOSITORY}/statuses/${GITHUB_SHA}" -f state=success -f context=staging/smoke -f description="Staging runtime smoke passed" -f target_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"

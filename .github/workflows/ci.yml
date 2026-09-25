@@ -6,8 +6,8 @@ on:
   # `ready_for_review` is included so marking a draft ready triggers a run.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  # Push CI on the durable trunk verifies the post-merge result. Add a staging
-  # branch here when one exists; don't encode temporary integration branches.
+  # Push CI verifies main. Staging pushes call this workflow from the deploy
+  # workflow; do not add staging here or each push would run CI twice.
   push:
     branches: [main]
   workflow_call:
