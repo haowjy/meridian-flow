@@ -4,6 +4,15 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
 const tableCellSelectionPluginKey = new PluginKey("meridianTableCellSelection");
 
+const EDGE_TOP = 1;
+const EDGE_BOTTOM = 2;
+const EDGE_LEFT = 4;
+const EDGE_RIGHT = 8;
+const CORNER_TL = 16;
+const CORNER_TR = 32;
+const CORNER_BL = 64;
+const CORNER_BR = 128;
+
 export function tableCellSelectionPlugin(): Plugin {
   return new Plugin({
     key: tableCellSelectionPluginKey,
@@ -20,32 +29,47 @@ export function tableCellSelectionPlugin(): Plugin {
           selection.$anchorCell.pos - tableStart,
           selection.$headCell.pos - tableStart,
         );
+        const selected = new Set(map.cellsInRect(rect));
+        const masks = new Map<number, number>();
+        let hasRowspan = false;
+
+        for (let row = 0; row < map.height; row += 1) {
+          for (let col = 0; col < map.width; col += 1) {
+            const index = row * map.width + col;
+            const cellPos = map.map[index];
+            if (row > 0 && map.map[index - map.width] === cellPos) hasRowspan = true;
+            if (!selected.has(cellPos)) continue;
+
+            let mask = masks.get(cellPos) ?? 0;
+            if (row === 0 || !selected.has(map.map[index - map.width])) mask |= EDGE_TOP;
+            if (row === map.height - 1 || !selected.has(map.map[index + map.width]))
+              mask |= EDGE_BOTTOM;
+            if (col === 0 || !selected.has(map.map[index - 1])) mask |= EDGE_LEFT;
+            if (col === map.width - 1 || !selected.has(map.map[index + 1])) mask |= EDGE_RIGHT;
+
+            if (row === 0 && col === 0) mask |= CORNER_TL;
+            if (row === 0 && col === map.width - 1) mask |= CORNER_TR;
+            if (row === map.height - 1 && col === 0) mask |= CORNER_BL;
+            if (row === map.height - 1 && col === map.width - 1) mask |= CORNER_BR;
+
+            if (mask !== 0) masks.set(cellPos, mask);
+          }
+        }
 
         const decorations: Decoration[] = [];
-        for (const cellPos of map.cellsInRect(rect)) {
+        for (const [cellPos, mask] of masks) {
           const node = table.nodeAt(cellPos);
           if (!node) continue;
 
-          const cell = map.findCell(cellPos);
           const edges: string[] = [];
-          const isTop = cell.top === rect.top;
-          const isBottom = cell.bottom === rect.bottom;
-          const isLeft = cell.left === rect.left;
-          const isRight = cell.right === rect.right;
-
-          if (isTop) edges.push("top");
-          if (isBottom) edges.push("bottom");
-          if (isLeft) edges.push("left");
-          if (isRight) edges.push("right");
-          if (edges.length === 0) continue;
-
-          if (isTop && isLeft && cell.top === 0 && cell.left === 0) edges.push("corner-tl");
-          if (isTop && isRight && cell.top === 0 && cell.right === map.width)
-            edges.push("corner-tr");
-          if (isBottom && isLeft && cell.bottom === map.height && cell.left === 0)
-            edges.push("corner-bl");
-          if (isBottom && isRight && cell.bottom === map.height && cell.right === map.width)
-            edges.push("corner-br");
+          if (mask & EDGE_TOP) edges.push("top");
+          if (mask & EDGE_BOTTOM) edges.push("bottom");
+          if (mask & EDGE_LEFT) edges.push("left");
+          if (mask & EDGE_RIGHT) edges.push("right");
+          if (mask & CORNER_TL) edges.push("corner-tl");
+          if (mask & CORNER_TR) edges.push("corner-tr");
+          if (mask & CORNER_BL) edges.push("corner-bl");
+          if (!hasRowspan && mask & CORNER_BR) edges.push("corner-br");
 
           const from = tableStart + cellPos;
           decorations.push(

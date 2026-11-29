@@ -338,11 +338,6 @@
     inset -1px -1px 0 0.125rem var(--color-primary);
 }
 
-.meridian-editor .ProseMirror .selectedCell::selection,
-.meridian-editor .ProseMirror .selectedCell ::selection {
-  background: transparent;
-}
-
 .meridian-editor .ProseMirror [data-cell-selection-edges]::after {
   content: "";
   position: absolute;
@@ -385,13 +380,6 @@
 
 .meridian-editor .ProseMirror [data-cell-selection-edges~="corner-br"]::after {
   border-bottom-right-radius: var(--radius-md);
-}
-
-.meridian-editor
-  .ProseMirror
-  table:has([rowspan]:not([rowspan="1"]))
-  [data-cell-selection-edges~="corner-br"]::after {
-  border-bottom-right-radius: 0;
 }
 
 .meridian-peer-carets {
