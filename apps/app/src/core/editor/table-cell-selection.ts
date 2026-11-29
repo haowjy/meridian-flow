@@ -4,7 +4,6 @@ import type { EditorView } from "@tiptap/pm/view";
 
 const tableCellSelectionPluginKey = new PluginKey("meridianTableCellSelection");
 const SVG_NS = "http://www.w3.org/2000/svg";
-const COORD_TOLERANCE = 1.5;
 
 const DIRECT_SELECTED_CELL_SELECTOR =
   ":scope > tbody > tr > .selectedCell, :scope > thead > tr > .selectedCell, :scope > tfoot > tr > .selectedCell, :scope > tr > .selectedCell";
@@ -12,105 +11,68 @@ const DIRECT_SELECTED_CELL_SELECTOR =
 let nextOverlayId = 0;
 
 type Box = { left: number; right: number; top: number; bottom: number };
-type Interval = [number, number];
-type Edge = { coord: number; start: number; end: number; side: "start" | "end" };
-type Segment = { x1: number; y1: number; x2: number; y2: number };
 
-function mergeIntervals(intervals: readonly Interval[]): Interval[] {
-  if (intervals.length === 0) return [];
-  const sorted = [...intervals].sort((a, b) => a[0] - b[0]);
-  const merged: Interval[] = [[sorted[0][0], sorted[0][1]]];
-  for (let i = 1; i < sorted.length; i += 1) {
-    const [start, end] = sorted[i];
-    const last = merged[merged.length - 1];
-    if (start <= last[1] + COORD_TOLERANCE) {
-      if (end > last[1]) last[1] = end;
-    } else {
-      merged.push([start, end]);
+function uniqueCoords(values: readonly number[]): number[] {
+  const sorted = [...values].sort((a, b) => a - b);
+  const result: number[] = [];
+  for (const value of sorted) {
+    if (result.length === 0 || value - result[result.length - 1] > 0.25) {
+      result.push(value);
     }
   }
-  return merged;
-}
-
-function subtractIntervals(source: readonly Interval[], remove: readonly Interval[]): Interval[] {
-  let current: Interval[] = source.map(([start, end]) => [start, end]);
-  for (const [remStart, remEnd] of remove) {
-    const next: Interval[] = [];
-    for (const [start, end] of current) {
-      if (remEnd <= start + COORD_TOLERANCE || remStart >= end - COORD_TOLERANCE) {
-        next.push([start, end]);
-        continue;
-      }
-      if (remStart > start + COORD_TOLERANCE) next.push([start, remStart]);
-      if (remEnd < end - COORD_TOLERANCE) next.push([remEnd, end]);
-    }
-    current = next;
-  }
-  return current.filter(([start, end]) => end - start > COORD_TOLERANCE);
-}
-
-function collectExposedAxisSegments(edges: readonly Edge[], horizontal: boolean): Segment[] {
-  if (edges.length === 0) return [];
-  const sorted = [...edges].sort((a, b) => a.coord - b.coord);
-  const segments: Segment[] = [];
-
-  let i = 0;
-  while (i < sorted.length) {
-    const anchor = sorted[i].coord;
-    let sum = 0;
-    let count = 0;
-    const startSide: Interval[] = [];
-    const endSide: Interval[] = [];
-
-    while (i < sorted.length && sorted[i].coord - anchor <= COORD_TOLERANCE) {
-      const edge = sorted[i];
-      sum += edge.coord;
-      count += 1;
-      if (edge.side === "start") startSide.push([edge.start, edge.end]);
-      else endSide.push([edge.start, edge.end]);
-      i += 1;
-    }
-
-    const coord = sum / count;
-    const mergedStart = mergeIntervals(startSide);
-    const mergedEnd = mergeIntervals(endSide);
-
-    for (const [a, b] of [
-      ...subtractIntervals(mergedStart, mergedEnd),
-      ...subtractIntervals(mergedEnd, mergedStart),
-    ]) {
-      segments.push(
-        horizontal
-          ? { x1: a, y1: coord, x2: b, y2: coord }
-          : { x1: coord, y1: a, x2: coord, y2: b },
-      );
-    }
-  }
-
-  return segments;
+  return result;
 }
 
 function perimeterPath(boxes: readonly Box[]): string {
-  const horizontal: Edge[] = [];
-  const vertical: Edge[] = [];
+  const xs = uniqueCoords(boxes.flatMap((box) => [box.left, box.right]));
+  const ys = uniqueCoords(boxes.flatMap((box) => [box.top, box.bottom]));
+  const rows = ys.length - 1;
+  const cols = xs.length - 1;
+  if (rows <= 0 || cols <= 0) return "";
 
-  for (const box of boxes) {
-    horizontal.push(
-      { coord: box.top, start: box.left, end: box.right, side: "start" },
-      { coord: box.bottom, start: box.left, end: box.right, side: "end" },
-    );
-    vertical.push(
-      { coord: box.left, start: box.top, end: box.bottom, side: "start" },
-      { coord: box.right, start: box.top, end: box.bottom, side: "end" },
-    );
+  const inside: boolean[][] = Array.from({ length: rows }, (_, r) => {
+    const my = (ys[r] + ys[r + 1]) / 2;
+    return Array.from({ length: cols }, (_, c) => {
+      const mx = (xs[c] + xs[c + 1]) / 2;
+      return boxes.some(
+        (box) => mx >= box.left && mx <= box.right && my >= box.top && my <= box.bottom,
+      );
+    });
+  });
+
+  const parts: string[] = [];
+
+  for (let r = 0; r <= rows; r += 1) {
+    let start = -1;
+    let runState = 0;
+    for (let c = 0; c <= cols; c += 1) {
+      const above = c < cols && r > 0 && inside[r - 1][c];
+      const below = c < cols && r < rows && inside[r][c];
+      const state = above === below ? 0 : above ? 1 : -1;
+      if (state !== runState) {
+        if (runState !== 0) parts.push(`M${xs[start]} ${ys[r]}H${xs[c]}`);
+        start = state !== 0 ? c : -1;
+        runState = state;
+      }
+    }
   }
 
-  const segments = [
-    ...collectExposedAxisSegments(horizontal, true),
-    ...collectExposedAxisSegments(vertical, false),
-  ];
+  for (let c = 0; c <= cols; c += 1) {
+    let start = -1;
+    let runState = 0;
+    for (let r = 0; r <= rows; r += 1) {
+      const left = r < rows && c > 0 && inside[r][c - 1];
+      const right = r < rows && c < cols && inside[r][c];
+      const state = left === right ? 0 : left ? 1 : -1;
+      if (state !== runState) {
+        if (runState !== 0) parts.push(`M${xs[c]} ${ys[start]}V${ys[r]}`);
+        start = state !== 0 ? r : -1;
+        runState = state;
+      }
+    }
+  }
 
-  return segments.map(({ x1, y1, x2, y2 }) => `M${x1} ${y1}L${x2} ${y2}`).join("");
+  return parts.join("");
 }
 
 function selectedTableTarget(
