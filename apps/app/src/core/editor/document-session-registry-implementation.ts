@@ -119,9 +119,19 @@ export class DocumentSessionRegistry {
       if (this.accountClosing.aborted) return false;
       const open = new Set(this.slots().map(({ session }) => session));
       for (const session of seen)
-        if (!open.has(session) && !session.replaced && session.hasUnsavedEdits()) return false;
+        if (
+          !open.has(session) &&
+          !session.replaced &&
+          !session.refusedCopyDeletion &&
+          session.hasUnsavedEdits()
+        )
+          return false;
       const pending = [...open].filter(
-        (session) => session.hasUnsavedEdits() && session.canDeliverUnsentEdits(),
+        (session) =>
+          !session.replaced &&
+          !session.refusedCopyDeletion &&
+          session.hasUnsavedEdits() &&
+          (storedCopies || session.canDeliverUnsentEdits()),
       );
       if (pending.length === 0) {
         if (storedCopies && waited) {
@@ -140,13 +150,13 @@ export class DocumentSessionRegistry {
 
   async deliverStoredCopies(): Promise<void> {
     const { unsent } = await this.storedUnsent();
-    for (const room of withLiveRooms(unsent)) this.openToDeliver(room);
+    for (const room of withLiveRooms(unsent.map(({ room }) => room))) this.openToDeliver(room);
   }
 
   private async openStoredUnsent(deadline: number): Promise<DocumentRoom[] | null> {
     const { unsent, unreadable } = await this.storedUnsent();
     if (unreadable) return null;
-    const rooms = withLiveRooms(unsent);
+    const rooms = withLiveRooms(unsent.map(({ room }) => room));
     let timer: ReturnType<typeof setTimeout> | undefined;
     const drained = await Promise.race([
       Promise.all(rooms.map((room) => this.teardownOwner.drain(sessionRoomKey(room)))).then(
@@ -162,18 +172,23 @@ export class DocumentSessionRegistry {
     ]);
     clearTimeout(timer);
     if (!drained || this.accountClosing.aborted) return null;
-    for (const room of rooms) this.openToDeliver(room);
-    return unsent;
+    const current = new Set((await this.copies.currentCopies()).map(({ name }) => name));
+    const remaining = unsent.filter(({ name }) => current.has(name)).map(({ room }) => room);
+    for (const room of withLiveRooms(remaining)) this.openToDeliver(room);
+    return remaining;
   }
 
-  private async storedUnsent(): Promise<{ unsent: DocumentRoom[]; unreadable: boolean }> {
-    const unsent: DocumentRoom[] = [];
+  private async storedUnsent(): Promise<{
+    unsent: { name: string; room: DocumentRoom }[];
+    unreadable: boolean;
+  }> {
+    const unsent: { name: string; room: DocumentRoom }[] = [];
     let unreadable = false;
     // One at a time: holding every copy's bytes at once costs their sum.
     for (const { name, room } of await this.copies.currentCopies()) {
       if (this.openSession(room)) continue;
       try {
-        if (await this.copies.holds(name, storedOpsBeyondMark)) unsent.push(room);
+        if (await this.copies.holds(name, storedOpsBeyondMark)) unsent.push({ name, room });
       } catch (error) {
         reportError(error);
         unreadable = true;
@@ -262,7 +277,12 @@ export class DocumentSessionRegistry {
     }
     this.enter(slot, OPEN);
     try {
-      slot.session.restartTransport(this.transportFactory);
+      if (slot.session.refusedCopyDeletion) {
+        await slot.session.refusedCopyDeletion;
+        await this.replaceRoom(slot.session, slot.copy, false);
+      } else {
+        slot.session.restartTransport(this.transportFactory);
+      }
     } finally {
       this.scheduleTeardownIfUnretained(room);
     }
@@ -446,6 +466,7 @@ export class DocumentSessionRegistry {
       access,
       persistSchemaFence: (fence) => writeSchemaFenceQuarantine(session.roomKey, fence),
       onUndeliveredTabWrites: () => this.deliverTabWrites(session),
+      onCopyRefused: () => this.copies.discardRefused(copyKey, incarnation, () => this.dropWords()),
     });
     const quarantine = readSchemaFenceQuarantine(session.roomKey);
     if (quarantine) session.raiseSchemaFence(quarantine);
@@ -458,12 +479,11 @@ export class DocumentSessionRegistry {
   }
 
   private async dropOlder({ session, copy }: Slot): Promise<void> {
-    const older = await this.copies.openOlder(copy.key, copy.incarnation);
-    if (older.length === 0) return;
     // Until the first Join the copy is not the server's, and everything would look unsent.
     await session.whenSynced();
-    const settled = session.getSnapshot().status !== "destroyed" && !session.docs.isFreed;
-    const server = settled ? session.docs.version() : null;
+    if (session.isRoomEnded() || session.docs.isFreed) return;
+    const older = await this.copies.openOlder(copy.key, copy.incarnation);
+    const server = session.docs.isFreed ? null : session.docs.version();
     await Promise.all(
       older.map(async ({ loaded, finish }) => {
         try {
