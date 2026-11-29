@@ -347,14 +347,13 @@
   z-index: 1;
   pointer-events: none;
   overflow: hidden;
-  border-radius: var(--radius-md);
 }
 
 .meridian-editor .meridian-cell-selection-overlay path {
   fill: none;
   stroke: var(--color-primary);
-  stroke-width: 2;
-  stroke-linecap: butt;
+  stroke-width: 4;
+  stroke-linecap: square;
 }
 
 .meridian-peer-carets {
