@@ -6,6 +6,7 @@ import {
   assertKeysHeld,
   assertNoNestedWrite,
   namesOfWriteKeys,
+  runOutsideWriteAttempts,
   type WriteKeyAttempt,
   WriteKeysMissing,
   type WriteTransaction,
@@ -123,7 +124,7 @@ async function runNewTransaction<T>(
   db: DrizzleDatabase,
   operation: () => Promise<T>,
   options?: TransactionOptions,
-  retrySql = false,
+  retryCommand = false,
 ): Promise<T> {
   const label = options?.label ?? "unlabelled";
   let keys = new Set(writeKeysEnabled ? namesOfWriteKeys(options?.writeKeys) : []);
@@ -157,15 +158,16 @@ async function runNewTransaction<T>(
         ? await withWriteKeys(db, context.writeAttempt, missingKeyRerun, transact, sqlState)
         : await transact();
     } catch (cause) {
-      await dispatchAfterRollback(context.afterRollback, cause);
+      const failure = await afterRollbackFailure(context.afterRollback, cause);
       const missing = context.writeAttempt?.missing;
-      if (missing?.size && !missingKeyRerun && options?.accessMode !== "read only") {
+      if (missing?.size) {
+        if (!retryCommand || missingKeyRerun) throw failure;
         missingKeyRerun = true;
         keys = new Set([...keys, ...missing].sort());
         continue;
       }
-      if (!retrySql || attempt++ === COMMAND_ATTEMPTS || !isRetryableTransactionError(cause))
-        throw cause;
+      if (!retryCommand || attempt++ === COMMAND_ATTEMPTS || !isRetryableTransactionError(failure))
+        throw failure;
       continue;
     }
     await dispatchAfterCommit(context.afterCommit);
@@ -285,8 +287,7 @@ export async function runInDrizzleSavepoint<T>(
     }
     return result;
   } catch (cause) {
-    await dispatchAfterRollback(child.afterRollback, cause);
-    throw cause;
+    throw await afterRollbackFailure(child.afterRollback, cause);
   }
 }
 
@@ -389,6 +390,12 @@ export function runOutsideDrizzleTransaction<T>(operation: () => T): T {
   return transactionStorage.exit(operation);
 }
 
+export function runDetachedFromDrizzleTransaction<T>(start: () => T): T {
+  return runOutsideWriteAttempts(() =>
+    commandStorage.exit(() => runOutsideDrizzleTransaction(start)),
+  );
+}
+
 export function runOutsideWrite<T>(operation: () => T): T {
   return runOutsideDrizzleTransaction(() => runOutsideEditConfirmation(operation));
 }
@@ -405,10 +412,10 @@ function warnAfterCommitFailed(cause: unknown): void {
   process.emitWarning(`after-commit callback failed: ${String(cause)}`);
 }
 
-async function dispatchAfterRollback(
+async function afterRollbackFailure(
   callbacks: Array<() => void | Promise<void>>,
   transactionCause: unknown,
-): Promise<void> {
+): Promise<unknown> {
   const errors: unknown[] = [];
   for (const callback of [...callbacks].reverse()) {
     try {
@@ -417,10 +424,10 @@ async function dispatchAfterRollback(
       errors.push(cause);
     }
   }
-  if (errors.length > 0) {
-    throw new AggregateError(
-      [transactionCause, ...errors],
-      "Drizzle transaction and after-rollback callbacks failed",
-    );
-  }
+  return errors.length > 0
+    ? new AggregateError(
+        [transactionCause, ...errors],
+        "Drizzle transaction and after-rollback callbacks failed",
+      )
+    : transactionCause;
 }

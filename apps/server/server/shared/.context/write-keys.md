@@ -11,13 +11,19 @@ set in one ordered statement before the body runs. The process queue is
 released on commit or rollback, before callbacks. To check Postgres alone,
 run `WRITE_KEYS=1 WRITE_KEYS_NO_QUEUE=1 pnpm test:db`.
 
-A nested call or savepoint shares its root's keys. If a call finds missing
-keys, the runner rolls the root back and retries once with the enlarged set.
-A separate root in the same call chain cannot take any write key while the
-parent holds keys, even if the two sets do not overlap: another transaction
-could hold the child's key while waiting for the parent's. Postgres can't
-see that the parent is waiting for its child. Flush rooms before entering the
-keyed transaction and do follow-up writes after commit. A plain chat send or Stop does not take the project's key.
+A nested call or savepoint shares its root's keys. When a nested call needs
+keys the root did not declare, the root rolls back. Only a command retries
+once with the enlarged set; a plain root reports the missing keys. Rollback
+callbacks run before the retry decision, and their failures do not stop a
+command from retrying a deadlock or rerunning with the missing keys.
+
+A separate root cannot take write keys while any root in its call chain is
+open, even an unkeyed one: another transaction could hold the child's key
+while waiting for a lock the parent holds. Postgres can't see that the
+parent is waiting for its child. Flush rooms before entering the transaction
+and do follow-up writes after commit. Room timers run independently of the
+transactions that scheduled them. A plain chat send or Stop does not take
+the project's key.
 
 Extract the measurements with
 `pnpm exec bun tools/qa/summarize-write-keys.ts logs/dev.log`. The table

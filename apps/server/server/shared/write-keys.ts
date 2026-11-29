@@ -50,11 +50,15 @@ export function assertKeysHeld(attempt: WriteKeyAttempt, required: WriteKeys | u
 
 export function assertNoNestedWrite(label: string): void {
   for (const parent of held.getStore() ?? []) {
-    if (parent.open && parent.keys.size)
+    if (parent.open)
       throw new Error(
-        `${label} cannot start a keyed transaction while ${parent.label} holds write keys`,
+        `${label} cannot start a keyed transaction while ${parent.label} is still open`,
       );
   }
+}
+
+export function runOutsideWriteAttempts<T>(start: () => T): T {
+  return held.exit(start);
 }
 
 async function enqueue(keys: ReadonlySet<string>): Promise<() => void> {

@@ -58,11 +58,16 @@ import {
   type DrizzleDb,
   isInDrizzleTransaction,
   runAfterDrizzleCommit,
+  runDetachedFromDrizzleTransaction,
   runInDrizzleTransaction,
   runOutsideDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import { documentWriteKeys, projectWriteKeys } from "../../../shared/write-key-owners.js";
-import { assertNoNestedWrite, writeKeysEnabled } from "../../../shared/write-keys.js";
+import {
+  assertNoNestedWrite,
+  type WriteKeys,
+  writeKeysEnabled,
+} from "../../../shared/write-keys.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 
 export interface RoomBounds {
@@ -108,6 +113,7 @@ interface Loaded {
   readonly room: DocumentRoom;
   readonly name: string;
   readonly docs: RoomDocs;
+  readonly writeKeys: WriteKeys | undefined;
   dirty: Set<DocKey>;
   // Moved only after the save's commit, to versions taken at its export.
   saved: Map<DocKey, DocVersion>;
@@ -246,10 +252,12 @@ export function createPostgresDocumentRooms(input: {
     if (loaded.idleTimer) clearTimeout(loaded.idleTimer);
     loaded.idleTimer = null;
     if (subscribed(loaded.name)) return;
-    loaded.idleTimer = setTimeout(() => {
-      loaded.idleTimer = null;
-      if (!subscribed(loaded.name)) void unloadRoom(loaded.room).catch(saveFailed(loaded));
-    }, bounds.idleMs);
+    loaded.idleTimer = runDetachedFromDrizzleTransaction(() =>
+      setTimeout(() => {
+        loaded.idleTimer = null;
+        if (!subscribed(loaded.name)) void unloadRoom(loaded.room).catch(saveFailed(loaded));
+      }, bounds.idleMs),
+    );
     loaded.idleTimer.unref?.();
   }
 
@@ -270,7 +278,10 @@ export function createPostgresDocumentRooms(input: {
       const again = rooms.get(name);
       if (again && !again.unloading) return again;
       const live = room.kind === "fork" ? await load(liveRoomOf(room)) : null;
-      const rows = await runOutsideDrizzleTransaction(() => readRows(db, name));
+      const [rows, writeKeys] = await Promise.all([
+        runOutsideDrizzleTransaction(() => readRows(db, name)),
+        writeKeysEnabled ? roomWriteKeys(room) : undefined,
+      ]);
       const docs = RoomDocs.load(
         shape,
         freshServerPeerId(),
@@ -281,6 +292,7 @@ export function createPostgresDocumentRooms(input: {
         room,
         name,
         docs,
+        writeKeys,
         saved: savedAtLoad(
           docs,
           rows.map((row) => row.docKey),
@@ -330,7 +342,9 @@ export function createPostgresDocumentRooms(input: {
       if (count <= bounds.maxRooms && estimate <= bounds.maxBytes) break;
       count--;
       estimate -= victim.snapshotBytes * LOADED_SIZE_FACTOR;
-      void unloadRoom(victim.room).catch(saveFailed(victim));
+      void runDetachedFromDrizzleTransaction(() => unloadRoom(victim.room)).catch(
+        saveFailed(victim),
+      );
     }
   }
 
@@ -422,12 +436,14 @@ export function createPostgresDocumentRooms(input: {
     if (loaded.firstDirtyAt === 0) loaded.firstDirtyAt = now;
     if (loaded.saveTimer) clearTimeout(loaded.saveTimer);
     const at = Math.min(now + bounds.debounceMs, loaded.firstDirtyAt + bounds.maxDebounceMs);
-    loaded.saveTimer = setTimeout(
-      () => {
-        loaded.saveTimer = null;
-        void save(loaded, "debounce").catch(saveFailed(loaded));
-      },
-      Math.max(0, at - now),
+    loaded.saveTimer = runDetachedFromDrizzleTransaction(() =>
+      setTimeout(
+        () => {
+          loaded.saveTimer = null;
+          void save(loaded, "debounce").catch(saveFailed(loaded));
+        },
+        Math.max(0, at - now),
+      ),
     );
     loaded.saveTimer.unref?.();
   }
@@ -517,11 +533,11 @@ export function createPostgresDocumentRooms(input: {
   }
 
   async function save(loaded: Loaded, reason: string): Promise<void> {
-    const writeKeys = writeKeysEnabled ? await roomWriteKeys(loaded.room) : undefined;
+    const { writeKeys } = loaded;
     if (writeKeys?.projects?.length || writeKeys?.accounts?.length)
       assertNoNestedWrite("room.save");
     loaded.saving++;
-    const run = loaded.queue.then(() => saveUnlessIdle(loaded, reason, writeKeys));
+    const run = loaded.queue.then(() => saveUnlessIdle(loaded, reason));
     loaded.queue = Promise.allSettled([run]).then(() => {
       loaded.saving--;
       settleIfIdle(loaded);
@@ -536,13 +552,10 @@ export function createPostgresDocumentRooms(input: {
     loaded.settleSave = null;
   }
 
-  async function saveUnlessIdle(
-    loaded: Loaded,
-    reason: string,
-    writeKeys: Awaited<ReturnType<typeof roomWriteKeys>> | undefined,
-  ) {
+  async function saveUnlessIdle(loaded: Loaded, reason: string) {
     if (loaded.docs.isFreed) return;
     if (reason === "debounce" && loaded.dirty.size === 0) return;
+    const { writeKeys } = loaded;
     cancelSave(loaded);
     const started = performance.now();
     let keys = new Set<DocKey>();
@@ -613,7 +626,7 @@ export function createPostgresDocumentRooms(input: {
       if (rooms.get(loaded.name) === loaded) rooms.delete(loaded.name);
       loaded.docs.free();
       if (room.kind === "live" && loaded.snapshotBytes > bounds.compactBytes)
-        await compact(room).catch((cause) =>
+        await compact(room, loaded.writeKeys).catch((cause) =>
           emitEvent(eventSink, {
             level: "error",
             source: "collab.rooms",
@@ -630,9 +643,8 @@ export function createPostgresDocumentRooms(input: {
     return run;
   }
 
-  async function compact(live: DocumentRoom & { kind: "live" }) {
+  async function compact(live: DocumentRoom & { kind: "live" }, writeKeys: WriteKeys | undefined) {
     const name = loroRoomName(live);
-    const writeKeys = writeKeysEnabled ? await roomWriteKeys(live) : undefined;
     const result = await runOutsideDrizzleTransaction(() =>
       runInDrizzleTransaction(db, { label: "room.compact", writeKeys }, async () => {
         const tx = currentDrizzleDb(db);
