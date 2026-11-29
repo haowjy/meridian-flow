@@ -54,6 +54,7 @@ import {
   normalizeLinkHref,
 } from "../links/link-target";
 import { exitFence, objectSelectedInDecorations } from "../objects";
+import { tableCellSelectionPlugin } from "../table-cell-selection";
 import { tableSweepPastePlugin } from "../table-sweep-paste";
 import { blockTypeInputRule, setBlockType } from "./block-type";
 import { landSlice } from "./nesting";
@@ -466,7 +467,12 @@ export const MeridianTable = Table.extend({
   // a column-resize press must claim first, and the cell-sweep drag must arm
   // its listeners before the router claims an inert padding press.
   addProseMirrorPlugins() {
-    return [tableSweepPastePlugin(), ...(this.parent?.() ?? []), tablePressPlugin(this.editor)];
+    return [
+      tableSweepPastePlugin(),
+      ...(this.parent?.() ?? []),
+      tableCellSelectionPlugin(),
+      tablePressPlugin(this.editor),
+    ];
   },
 
   addAttributes() {
