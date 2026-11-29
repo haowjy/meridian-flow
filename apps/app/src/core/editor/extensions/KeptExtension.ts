@@ -1,16 +1,10 @@
-/**
- * A paragraph someone deleted while the caret was in it, kept while the caret stays (the
- * binding's `kept`, design §1, "The caret rule"), shows in muted ink and nothing else: no words,
- * and no mark once it goes. A screen reader hears it once, as the caret's block enters the state,
- * in the editor that has focus.
- */
 import { t } from "@lingui/core/macro";
 import { loroSyncKey } from "@meridian/loro-prosemirror";
 import { Extension } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import { type EditorState, Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { announce } from "@/client/stores/thread-store/announcements";
+import { announce } from "@/client/announcements";
 
 function decorate(doc: Node, kept: ReadonlySet<string>): DecorationSet {
   const decorations: Decoration[] = [];

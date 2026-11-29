@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-/** Account-close snapshot retirement in the QueryClient above account composition. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -16,7 +15,7 @@ import { ThreadStoreProvider } from "./thread-store";
 ).IS_REACT_ACT_ENVIRONMENT = true;
 const epoch = vi.hoisted(() => ({ signal: null as AbortSignal | null }));
 const causal = vi.hoisted(() => ({ list: vi.fn(), refresh: vi.fn() }));
-vi.mock("@/features/project/context/account-feature-context", () => ({
+vi.mock("@/client/account/account-context", () => ({
   useOptionalAccountEpochSignal: () => epoch.signal,
 }));
 vi.mock("@/client/api/projects-api", async (importOriginal) => ({
@@ -53,9 +52,7 @@ describe("thread snapshot account close", () => {
       await act(async () => {
         root.render(
           <QueryClientProvider client={client}>
-            <ThreadStoreProvider now={0} key={accountKey}>
-              ok
-            </ThreadStoreProvider>
+            <ThreadStoreProvider key={accountKey}>ok</ThreadStoreProvider>
           </QueryClientProvider>,
         );
       });

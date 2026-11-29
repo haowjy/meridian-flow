@@ -1,25 +1,17 @@
-/**
- * The picked Work's drafts in a version chip's menu (`DraftSwitcher`), the same in the sidebar's
- * chip and a document's: each draft with how many files it changes, `+ New draft`, which makes
- * one and shows it, and `Delete draft` for the one on screen, which goes back to Live. Its notice,
- * "Darker ending deleted. Undo", is the project's delete notice (`deleteNoticeKey`), on main's
- * document or Recently opened; its Undo lists the draft again and changes nothing on screen.
- */
 import { plural } from "@lingui/core/macro";
 import type { WorkDraft } from "@meridian/contracts/drafts";
 import type { ReactNode } from "react";
-import { useDraftOnly } from "@/client/query/useOwnerDrafts";
 import {
   useDraftCommandOwner,
   useOptionalContextRemovalCoordinator,
   useOptionalPresentedDocuments,
-} from "@/features/project/context/account-feature-context";
+} from "@/client/account/account-context";
+import { deleteNoticeKey } from "@/client/draft-commands/draft-notices";
+import { useDraftOnly } from "@/client/query/useOwnerDrafts";
 import type { ShellTreeVersion } from "@/features/project/tree-version";
 import type { DraftVersion } from "./DraftSwitcher";
 import { nextDraftName, workDraftName } from "./draft-names";
-import { deleteNoticeKey } from "./draft-notices";
 
-/** A Work's drafts as `WorkDraftRows` lists them: each with how many files it changes. */
 export function workDraftVersions(
   list: readonly WorkDraft[],
   current: (draftId: string) => boolean,
@@ -38,11 +30,6 @@ export function workDraftVersions(
   });
 }
 
-/**
- * The Work's drafts as menu entries, `current` on the one on screen; the name the chip gives it
- * (`owner`), among several; and the menu's New and Delete. Null with no picked Work: a chat's own
- * draft is the only one.
- */
 export function useWorkDraftMenu(
   projectId: string,
   shell: ShellTreeVersion | null,
@@ -73,7 +60,6 @@ export function useWorkDraftMenu(
       ? () => {
           state.remove(shown);
           const main = presented?.mainDocumentId(projectId) ?? null;
-          // A page only this draft held closes, and the notice goes where main lands (design §6).
           let notice: number | null = null;
           if (main && draftOnly(main))
             removal?.leaveDraftOnly(projectId, main, (landing) => {
@@ -84,20 +70,13 @@ export function useWorkDraftMenu(
             projectId,
             draftId: deleteNoticeKey(projectId),
             surface: main ? { kind: "page", documentId: main, draftId: null } : { kind: "landing" },
-            parts: [
-              {
-                documentId: main ?? shown.id,
-                name: workDraftName(shown),
-                scope: "deleted",
-                handle: {
-                  undo: () => {
-                    state.restore(shown);
-                    return { answer: "ok" };
-                  },
-                  end: () => {},
-                },
-              },
-            ],
+            scope: "deleted",
+            name: workDraftName(shown),
+            documentIds: [main ?? shown.id],
+            undo: () => {
+              state.restore(shown);
+              return true;
+            },
           });
         }
       : undefined,

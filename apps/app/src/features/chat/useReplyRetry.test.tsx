@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Failed-reply Retry: the new reply first, the server's replaces it by id, a
- * refusal notes the failed reply, and a request whose execution closed without
- * its reply retires, read from the run-state record at or after its answer.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - optimistic reply retry reconciliation
- * - bounded retry-pending polling
- */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@lingui/core/macro", () => ({
@@ -19,8 +10,8 @@ const invalidateQueries = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries }) }));
 const announcements = vi.hoisted(() => ({ announce: vi.fn(), announceError: vi.fn() }));
 const view = vi.hoisted(() => ({ current: undefined as unknown, dispatchRunState: vi.fn() }));
+vi.mock("@/client/announcements", () => announcements);
 vi.mock("@/client/stores", () => ({
-  ...announcements,
   useThreadActions: () => view,
   useRunState: () => view.current,
 }));

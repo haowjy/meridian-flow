@@ -1,13 +1,6 @@
-import { NO_OVERRIDES } from "@meridian/contracts/threads";
-/**
- * E-1: shown-link evidence on PostgreSQL threads (contract §7.3).
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - latest-tuple shown-link arbitration across compaction, lineage cutoffs, rollback, and races (kb/wiki/chat/runtime.md#one-delivery-boundary-and-one-run-claim)
- */
-
 import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import type { Thread, Turn } from "@meridian/contracts/threads";
+import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import type { SpelledLinkFact } from "@meridian/markup/links";
 import { sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
@@ -35,7 +28,7 @@ if (!RUN_DB_TESTS || !url) {
       "../collab/adapters/drizzle-model-evidence.js"
     );
     const { createDrizzleRepositoriesForTest } = await import(
-      "../threads/adapters/drizzle/repositories.js"
+      "../../test-support/thread-repositories.js"
     );
     assertThrowawayDatabaseForRunDbTests(url);
     const db = createDb(url, { max: 8 });

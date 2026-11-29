@@ -1,4 +1,3 @@
-/** Lock-scoped cuts of the Live room and compare-and-set writes of document derived outputs. */
 import type { LoroDocument } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
@@ -9,12 +8,12 @@ import {
   documents,
   treeNodes,
 } from "@meridian/database";
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { lockDocumentMutation } from "../../../shared/document-mutation-lock.js";
 import {
   currentDrizzleDb,
   type DrizzleDb,
-  deferUntilDrizzleCommit,
+  runAfterDrizzleCommit,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import type { DocumentLastAddress } from "../../context/document-uri-resolver.js";
@@ -29,7 +28,6 @@ import {
 } from "../domain/ports/document-derivations.js";
 import { liveLocationVersion, staleForSweep } from "./drizzle-block-text.js";
 
-/** Reads a copy of the document's Live room inside the caller's transaction. */
 export type ReadLiveCopy = (documentId: DocumentId) => Promise<LoroDocument>;
 
 /**
@@ -53,12 +51,10 @@ export async function captureDocumentDerivation(
     .leftJoin(treeNodes, eq(treeNodes.id, documents.id))
     .where(eq(documents.id, documentId))
     .limit(1);
-  // A derive scheduled before the document was purged settles with nothing to do.
   if (!row) return null;
   const address = await lastAddress(documentId);
   if (row.inLive && !address)
     throw new Error(`Missing canonical URI for live document ${documentId}`);
-  // Under the deleted-ancestor rule a document in a deleted folder or Work holds no address.
   const holderUri = address && !address.deleted ? address.uri : null;
   return {
     documentId,
@@ -101,7 +97,6 @@ export async function certifyDocumentDerivation(
     .where(eq(documents.id, cut.documentId))
     .limit(1);
   if (content?.seq !== w.contentSeq) return false;
-  // A document no live row places derives at version 0; a replay that moves one waits here.
   const [location] = await tx
     .select({ version: treeNodes.locationVersion })
     .from(treeNodes)
@@ -121,8 +116,6 @@ export async function certifyDocumentDerivation(
     room.extractorVersion === w.extractorVersion
   )
     return true;
-  // A re-derivation that changed no content (an extractor bump, a move) is not an edit:
-  // `ls` shows `updatedAt` to the model and the writer.
   const edited = !(room?.documentHash ?? EMPTY_DOCUMENT_HASH).equals(outputs.documentHash);
   const [updated] = await tx
     .update(documents)
@@ -145,7 +138,6 @@ export async function certifyDocumentDerivation(
   let roomId: number;
   if (room) {
     roomId = room.roomId;
-    // The order array is rewritten only when the order moved: an edit inside a block leaves it.
     const orderMoved =
       room.blockOrder.length !== blockOrder.length ||
       room.blockOrder.some((id, index) => id !== blockOrder[index]);
@@ -176,8 +168,6 @@ export async function certifyDocumentDerivation(
     await tx
       .delete(documentBlocks)
       .where(and(eq(documentBlocks.roomId, roomId), inArray(documentBlocks.blockId, ids)));
-  // A content hash does not cover how the text was extracted, so rows from an older extractor
-  // certify nothing: every block is rewritten once.
   const current = room?.extractorVersion === w.extractorVersion;
   const written = outputs.blocks.filter(
     (block) => !(current && stored.get(block.id)?.equals(block.contentHash)),
@@ -209,7 +199,6 @@ export async function certifyDocumentDerivation(
   return true;
 }
 
-/** Registry recovery the derive step drives; the collab domain never imports the registry. */
 export type AheadRegistrationRecovery = {
   registerUnregistered(
     scope: { documentId: DocumentId } | undefined,
@@ -246,7 +235,6 @@ export function createDrizzleDocumentDerivationStore(
       return { registered: 0, next: null };
     }
   };
-  /** Every page in scope; each page starts after the last key attempted, so it terminates. */
   const drain = async (scope: Parameters<typeof page>[0]) => {
     let registered = 0;
     let after: string | undefined;
@@ -264,7 +252,7 @@ export function createDrizzleDocumentDerivationStore(
       };
       // Inside create or push completion the rows are not committed yet; registration takes
       // namespace keys in its own root transaction, so it waits for this commit (§6.1, O6).
-      if (!deferUntilDrizzleCommit(register)) await register();
+      await runAfterDrizzleCommit(register);
     },
     recoverAheads: (after) => page(undefined, after),
     capture(documentId) {
@@ -282,7 +270,6 @@ export function createDrizzleDocumentDerivationStore(
       });
     },
     async stale(page) {
-      // LIMIT bounds returned stale rows, not the cross-table freshness scan.
       const rows = await currentDrizzleDb(db)
         .select({ id: documents.id })
         .from(documents)
@@ -291,6 +278,7 @@ export function createDrizzleDocumentDerivationStore(
         .where(
           and(
             livingDocumentSql(documents.id),
+            isNull(documents.storageUrl),
             staleForSweep,
             page?.only ? eq(documents.id, page.only) : undefined,
             page?.after ? gt(documents.id, page.after) : undefined,

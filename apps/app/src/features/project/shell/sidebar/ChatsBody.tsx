@@ -1,13 +1,12 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { THREAD_TITLE_MAX_LENGTH, type ThreadListItem } from "@meridian/contracts/protocol";
-import { useQueryClient } from "@tanstack/react-query";
 import { Pin } from "lucide-react";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { runFavoriteCommand } from "@/client/query/thread-user-state-commands";
+import { announce, announceError } from "@/client/announcements";
+import { useCommandDriver } from "@/client/commands/driver-context";
+import { pinChat, useRenameChat } from "@/client/query/chat-commands";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
-import { useRenameThread } from "@/client/query/useRenameThread";
-import { announce, announceError } from "@/client/stores";
 import { AskOnce } from "@/components/app/AskOnce";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { RowWord, withGone } from "@/components/app/RowWord";
@@ -32,22 +31,17 @@ import { useChatGroups } from "./use-chat-groups";
 type Feed = ReturnType<typeof useProjectChatFeed>;
 const chatSelector = (id: string) => `[data-chat-id="${CSS.escape(id)}"]`;
 
-/** Where the chat's row is now: its list and the chats above it there. */
-function placeOf(id: string): ChatPlace | null {
-  const row = document.querySelector(chatSelector(id));
-  const list = row?.closest<HTMLElement>("[data-chat-list]");
-  const key = list?.dataset.chatList;
-  if (!row || !list || !key) return null;
-  const ids = [...list.querySelectorAll<HTMLElement>("[data-chat-id]")].map(
+function placeOf(chat: RowChat, pinned: boolean): ChatPlace {
+  const list = document.querySelector(chatSelector(chat.id))?.closest("[data-chat-list]");
+  const ids = [...(list?.querySelectorAll<HTMLElement>("[data-chat-id]") ?? [])].map(
     (each) => each.dataset.chatId ?? "",
   );
-  return { list: key, after: ids.slice(0, ids.indexOf(id)).reverse() };
+  const work = chat.workId !== undefined ? chat.workId : (chat.work?.id ?? null);
+  return { work, pinned, after: ids.slice(0, ids.indexOf(chat.id)).reverse() };
 }
 
-/** Unpinned chats a list shows at first, and adds with each Show more. */
 const PAGE = 20;
 
-/** What every chat row shares; stable across renders, so a row re-renders only for its own chat. */
 type RowContext = {
   projectId: string;
   deletes: ChatDeletes;
@@ -58,14 +52,6 @@ type RowContext = {
   onMoved: (threadId: string, pinned: boolean) => void;
 };
 
-/**
- * The Chat list: a find field over every chat; the scoped Work's chats, pinned first, under no
- * heading; then Other chats, folded, the other Works' pinned chats first, shown a page at a time.
- * Each chat shows once, in its own Work's list, and opening it doesn't move it; while Other chats
- * is folded, the open chat in it shows under its heading. Working helpers sit under their parent.
- * Each chat row opens, renames, pins and deletes its chat; a delete has an Undo. The API calls a
- * pin `favorite`.
- */
 export function ChatsBody({
   projectId,
   scopeWorkId,
@@ -100,7 +86,6 @@ export function ChatsBody({
       deletes,
       refused,
       touch,
-      // Opening a chat is the writer's next action here: a delete's Undo ends with it.
       onOpenChat: (id) => {
         deletes.dismiss();
         openChat.current(id);
@@ -120,10 +105,14 @@ export function ChatsBody({
       if (restored) setFocusRow({ id: notice.threadId });
     });
   };
-  // The chat just deleted stays in its place, struck through, with its Undo.
+  const scoped = chatLists(`${projectId}:scoped`);
+  const others = chatLists(`${projectId}:others`);
+  const home =
+    notice && (notice.place.work ?? noWorkId) === (scopeWorkId ?? noWorkId) ? scoped : others;
   const deleted: DeletedChat = notice
     ? {
         notice,
+        list: search ? SEARCH_LIST : notice.place.pinned ? home.pinned : home.page,
         row: () => (
           <DeletedRow
             key={notice.id}
@@ -146,11 +135,6 @@ export function ChatsBody({
       nested={nested}
     />
   );
-  // After Undo, Pin or Unpin, focus goes to the chat's row in its list, or to Find when no list
-  // here shows it. The row mounts only once the lists have loaded (a restored pin past the first
-  // page loads later), and a pinned or unpinned row only once it has moved, so focus waits for
-  // that render rather than land on the row about to unmount. Focus the writer puts elsewhere
-  // meanwhile ends the wait.
   const [focusRow, setFocusRow] = useState<{ id: string; pinned?: boolean } | null>(null);
   useEffect(() => {
     if (!focusRow) return;
@@ -174,7 +158,6 @@ export function ChatsBody({
         focusRow.pinned === undefined ||
         (item.closest("[data-pinned-list]") !== null) === focusRow.pinned,
     );
-    // Still in the list it is leaving: wait for the move.
     if (!row && (rows.length > 0 || !listsSettled)) return;
     setFocusRow(null);
     const target = row ?? root.current?.querySelector<HTMLElement>("input");
@@ -187,8 +170,7 @@ export function ChatsBody({
       {groups.helpers.get(thread.id)?.map((helper) => row(helper, true))}
     </div>
   );
-  const othersCount = groups.othersPinned.length + groups.others.length;
-  // While Other chats is folded, the open chat in it shows under its heading.
+  const othersHoldUndo = deleted !== null && Object.values(others).includes(deleted.list);
   const openOther =
     [...groups.othersPinned, ...groups.others].find((chat) => chat.id === currentThreadId) ?? null;
 
@@ -234,7 +216,7 @@ export function ChatsBody({
                 empty={<Trans>No chats here yet.</Trans>}
               />
             </div>
-            {othersCount > 0 ? (
+            {groups.othersPinned.length + groups.others.length > 0 || othersHoldUndo ? (
               <ListSection
                 label={t`Other chats`}
                 fold={othersFold}
@@ -253,8 +235,15 @@ export function ChatsBody({
                 />
               </ListSection>
             ) : null}
-            {openOther && !othersFold.open ? (
-              <div className="px-2">{withHelpers(openOther)}</div>
+            {!othersFold.open && (openOther || othersHoldUndo) ? (
+              <div className="px-2" data-chat-list={others.page}>
+                {withDeleted(
+                  others.page,
+                  openOther ? [openOther] : [],
+                  othersHoldUndo ? { ...deleted, list: others.page } : null,
+                  withHelpers,
+                )}
+              </div>
             ) : null}
           </>
         )}
@@ -263,20 +252,24 @@ export function ChatsBody({
   );
 }
 
-/** The chat whose delete is showing: its row stays where it was, struck through. */
-type DeletedChat = { notice: ChatDeleteNotice; row: () => ReactNode } | null;
+type DeletedChat = { notice: ChatDeleteNotice; list: string; row: () => ReactNode } | null;
 
-/** A list's chats with the deleted one kept where it was, in the list it was in. */
+const SEARCH_LIST = "chats:search";
+
+const chatLists = (listKey: string) => ({
+  pinned: `chats:${listKey}:pinned`,
+  page: `chats:${listKey}`,
+});
+
 function withDeleted<T extends RowChat>(
   list: string,
   chats: readonly T[],
   deleted: DeletedChat,
   render: (chat: T) => ReactNode,
 ): ReactNode[] {
-  const place = deleted?.notice.place;
   const gone =
-    deleted && place?.list === list
-      ? [{ key: deleted.notice.threadId, row: deleted, after: place.after }]
+    deleted?.list === list
+      ? [{ key: deleted.notice.threadId, row: deleted, after: deleted.notice.place.after }]
       : [];
   return withGone(chats, chatKey, gone).map((item) =>
     item.gone ? item.row.row() : render(item.row),
@@ -285,10 +278,6 @@ function withDeleted<T extends RowChat>(
 
 const chatKey = (chat: RowChat) => chat.id;
 
-/**
- * A list's pinned chats, then its other chats a page at a time with Show more; the open chat
- * shows even past the page. Show more moves focus to the first chat it adds.
- */
 function PagedChats({
   list: listKey,
   pinned,
@@ -303,9 +292,7 @@ function PagedChats({
   openId: string | null;
   render: (chat: ThreadListItem) => ReactNode;
   deleted: DeletedChat;
-  /** Which list (this Work's or Other chats), so a deleted chat keeps its place there. */
   list: string;
-  /** Said when the list draws no row, a deleted chat it still holds included. */
   empty?: ReactNode;
 }) {
   const [shown, setShown] = useState(PAGE);
@@ -322,8 +309,7 @@ function PagedChats({
   const page = chats.slice(0, shown);
   const open = chats.find((chat) => chat.id === openId);
   const openPastPage = open !== undefined && !page.includes(open);
-  const pinnedKey = `chats:${listKey}:pinned`;
-  const pageKey = `chats:${listKey}`;
+  const { pinned: pinnedKey, page: pageKey } = chatLists(listKey);
   const pinnedRows = withDeleted(pinnedKey, pinned, deleted, render);
   const pageRows = withDeleted(pageKey, page, deleted, (chat) => (
     <div key={chat.id} data-paged-chat>
@@ -361,7 +347,6 @@ function PagedChats({
   );
 }
 
-/** The server's search over every chat's title, paged. */
 function SearchResults({
   projectId,
   search,
@@ -384,7 +369,6 @@ function SearchResults({
   );
 }
 
-/** A paged feed's rows, its Show more row, and its quiet failures. */
 function FeedRows({
   feed,
   row,
@@ -396,7 +380,7 @@ function FeedRows({
   deleted: DeletedChat;
   empty: ReactNode;
 }) {
-  const rows = withDeleted("chats:search", feed.items, deleted, row);
+  const rows = withDeleted(SEARCH_LIST, feed.items, deleted, row);
   if (feed.isPending)
     return (
       <ListLine status>
@@ -413,7 +397,7 @@ function FeedRows({
   if (!rows.length && !feed.hasNextPage && !feed.isPlaceholderData)
     return empty ? <ListLine>{empty}</ListLine> : null;
   return (
-    <div aria-busy={feed.isFetching || undefined} data-chat-list="chats:search">
+    <div aria-busy={feed.isFetching || undefined} data-chat-list={SEARCH_LIST}>
       {rows}
       {feed.isFetchNextPageError ? (
         <InlineErrorRow
@@ -435,21 +419,16 @@ function FeedRows({
   );
 }
 
-/**
- * The chat the writer just deleted, struck through in its place with its Undo. Focus moves to
- * Undo when the delete makes it, not when the list remounts with it already showing.
- */
 function DeletedRow({
   notice,
   takeFocus,
   onUndo,
 }: {
   notice: ChatDeleteNotice;
-  /** True once per notice: the delete just made it. */
   takeFocus: () => boolean;
   onUndo: () => void;
 }) {
-  const { title } = notice;
+  const { title, keptWith } = notice;
   const failed = notice.status === "failed";
   return (
     <div data-chat-delete-notice={notice.threadId}>
@@ -457,23 +436,35 @@ function DeletedRow({
         gone
         title={title}
         notice={
-          <RowWord
-            focus={{ take: takeFocus }}
-            word={failed ? <Trans>Retry</Trans> : <Trans>Undo</Trans>}
-            tone={failed ? "warning" : "action"}
-            label={failed ? t`Retry restoring ${title}` : t`Undo delete of ${title}`}
-            sentence={failed ? t`Couldn't restore` : t`Deleted just now`}
-            pending={notice.status === "restoring"}
-            onAction={onUndo}
-          />
+          keptWith ? (
+            <RowWord
+              tone="note"
+              word={<Trans>With {keptWith}</Trans>}
+              sentence={t`Comes back when ${keptWith} is restored`}
+            />
+          ) : (
+            <RowWord
+              focus={{ take: takeFocus }}
+              word={failed ? <Trans>Retry</Trans> : <Trans>Undo</Trans>}
+              tone={failed ? "warning" : "action"}
+              label={failed ? t`Retry restoring ${title}` : t`Undo delete of ${title}`}
+              sentence={failed ? t`Couldn't restore` : t`Deleted just now`}
+              pending={notice.status === "restoring"}
+              onAction={onUndo}
+            />
+          )
         }
       />
     </div>
   );
 }
 
-/** A chat as either list names it: the thread list's row or a feed page's. */
-type RowChat = { id: string; title: string | null };
+type RowChat = {
+  id: string;
+  title: string | null;
+  workId?: string | null;
+  work?: { id: string } | null;
+};
 
 const ChatRow = memo(function ChatRow({
   ctx: { projectId, deletes, refused, touch, onOpenChat, onMoved },
@@ -492,24 +483,26 @@ const ChatRow = memo(function ChatRow({
   current: boolean;
   nested: boolean;
 }) {
-  const client = useQueryClient();
+  const driver = useCommandDriver();
   const title = displayThreadTitle(chat.title);
   const [menuOpen, setMenuOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const { dispatch, onCloseAutoFocus } = useMenuActionDispatch();
-  const rename = useRenameThread(projectId, chat.id, (confirmed) => {
+  const rename = useRenameChat(projectId, chat.id, (confirmed) => {
     announce(t`Renamed to ${confirmed}`);
   });
   const onPin = (value: boolean) =>
-    void runFavoriteCommand(client, projectId, chat.id, value).then((outcome) => {
-      if (outcome.status !== "success") {
+    void pinChat(driver, projectId, chat.id, value).then(
+      (done) => {
+        if (done) announce(value ? t`Pinned ${title}` : t`Unpinned ${title}`);
+      },
+      () => {
         announceError(value ? t`Couldn’t pin ${title}` : t`Couldn’t unpin ${title}`);
         onMoved(chat.id, !value);
-      } else announce(value ? t`Pinned ${title}` : t`Unpinned ${title}`);
-    });
-  // The server stops a running reply in the delete, and Undo can't restart it: that delete asks.
+      },
+    );
   const onDelete = () =>
-    replying ? setAsking(true) : deletes.delete(chat.id, title, placeOf(chat.id));
+    replying ? setAsking(true) : deletes.delete(chat.id, title, placeOf(chat, pinned));
   return (
     <div data-chat-id={chat.id}>
       <TitleEditSlot
@@ -537,7 +530,7 @@ const ChatRow = memo(function ChatRow({
                   word={<Trans>Retry</Trans>}
                   label={t`Retry deleting ${title}`}
                   sentence={t`Couldn't delete`}
-                  onAction={() => deletes.delete(chat.id, title, placeOf(chat.id))}
+                  onAction={() => deletes.delete(chat.id, title, placeOf(chat, pinned))}
                 />
               ) : null
             }
@@ -581,7 +574,7 @@ const ChatRow = memo(function ChatRow({
                   onKeep={() => setAsking(false)}
                   onConfirm={() => {
                     setAsking(false);
-                    deletes.delete(chat.id, title, placeOf(chat.id));
+                    deletes.delete(chat.id, title, placeOf(chat, pinned));
                   }}
                 />
               ) : null

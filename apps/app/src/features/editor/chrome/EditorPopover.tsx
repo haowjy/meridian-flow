@@ -41,7 +41,6 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/compon
 import { cn } from "@/lib/utils";
 import { useChromeLayer } from "./chrome-layers";
 
-/** floating-ui's measurable reference, plus the element whose scrolling moves it. */
 type EditorPopoverAnchor = {
   getBoundingClientRect: () => DOMRect;
   contextElement?: Element;
@@ -52,16 +51,12 @@ export type EditorPopoverProps = {
   id: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Client coordinates for a surface anchored to a place that cannot move. */
   at?: { x: number; y: number } | null;
-  /** A rect read on every reposition, for a surface anchored to the text. */
   anchorRect?: (() => DOMRect | null) | null;
   trigger?: ReactNode;
   align?: ComponentProps<typeof PopoverContent>["align"];
   side?: ComponentProps<typeof PopoverContent>["side"];
-  /** `prose` leaves the caret where it was; the default takes focus in. */
   focusOnOpen?: "content" | "prose";
-  /** Where focus goes on close; the default hands the caret back to the prose. */
   returnFocus?: () => void;
   className?: string;
   children: ReactNode;
@@ -88,15 +83,7 @@ export function EditorPopover({
   const measure = useRef<() => DOMRect | null>(() => null);
   measure.current = anchorRect ?? (() => (at ? new DOMRect(at.x, at.y, 0, 0) : null));
 
-  // The last place this anchor was, kept for as long as the surface is open.
-  // floating-ui asks for a rect synchronously and has no way to hear "not just
-  // now", so a single frame where the anchor cannot be measured — a remote
-  // write rebuilding the manuscript between two paints — answers with where it
-  // last was rather than with a corner. Never measured at all is the different
-  // answer: there is nowhere to put this, so it does not open.
   const placed = useRef<DOMRect | null>(null);
-  // Measuring forces layout, so a closed surface never measures: a page
-  // full of closed popovers otherwise reflows on every render.
   const here = open ? measure.current() : null;
   if (!open) placed.current = null;
   else if (here) placed.current = here;

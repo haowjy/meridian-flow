@@ -186,7 +186,7 @@ Both offer the same destinations, and a folder cannot go inside itself in either
 lists the project's areas and, as the sidebar does, the picked Work's Scratch
 (`useScopeScratchSource`); a Scratch row's picker offers that row's own Scratch instead. Under
 None no Scratch is offered: a chat's notes live in its Files menu. Only an area that takes changes
-is a destination (`MenuArea.writable`: an ended Work's Scratch, by `useWorkSourceWritable`, and
+is a destination (`MenuArea.writable`: an ended Work's Scratch, by `useWorkState`, and
 every tree on a deleted Work's Draft take none), so it is left off the top level and offers no
 Copy here or Move here; Copy to… from a row in it still works, opening at the project root.
 They differ in what a pick does: Copy to… has no "Already in" refusal and no
@@ -201,15 +201,15 @@ opens the places among its siblings in place of the tree (`DrillAction.choices`)
 sibling, the bottom, read from the tree's complete sibling order (`children`, not what a search
 shows), without the place it already holds. It reads "Already in <folder>" only when the entry has no
 siblings. The phone uses the same picker; it has no drag.
-A taken name never refuses: the row arrives under its own name, as a twin, through
-`setLocation` for files and `setFolderLocation` for folders. Either pick opens the destination
+A taken name never refuses: the row arrives under its own name, as a twin, as a `move` and a
+`rename` record the browser's copy of the list takes (`use-identity-commit.ts`). Either pick opens the destination
 folder.
 Trees span areas, so menu lookups check source identity as well as entry identity; equal paths in
 different areas remain distinct destinations.
 
 Move… and dragging share every step. Refusal is judged by identity from the trees the list
-shows (`moveRefusal` in `entry-drag/move-plan.ts`: a folder over itself or its own subtree, a row
-already in the parent), so the picker and a hover agree even while a peer moves rows. A ready
+shows (`resolveDrop` and `planMove` in `entry-drag/move-plan.ts`: a folder over itself or its own
+subtree, a row already in the parent), so the picker and a hover agree even while a peer moves rows. A ready
 plan holds its rows and one `TreeDestination` (`{ parentId, position? }`, the folder's id or the
 source's id at the top); hover prediction and `moveRows` consume it without resolving the
 destination again. `moveRows` (`entry-drag/execute-move.ts`) appends the rows' `move` records as
@@ -232,7 +232,7 @@ lineage tree, not a menu-node projection or a mutable folder. Selected
 files open directly with their known owner. Rename, Move… and Delete share the Files implementations through
 `useEntryInteraction`, the row boundary for management state, dispatch and
 operation selection. Creation is absent. One surface-owned deletion coordinator
-and dialog serve all Scratch rows, retaining each target's owner. The actual owning Work determines editability (`useWorkSourceWritable`, the one answer for a Work's source, which the sidebar's Scratch pane reads too); an archived, deleted or unlisted Work's Scratch remains navigable, its rows offer only Copy to…, and its area is not `writable`. Shared rows receive explicit action capabilities from their surface. The synthetic
+and dialog serve all Scratch rows, retaining each target's owner. The actual owning Work determines editability (`useWorkState` in `client/query/work-state.ts`, the one answer to whether a Work's documents and Scratch can be edited, which the sidebar's Scratch pane and the document host read too); an archived or deleted Work's Scratch remains navigable, its rows offer only Copy to…, and its area is not `writable`. A Work this tab hasn't listed is `unknown` and counts as editable, documents and Scratch alike, until the list says otherwise: a change into a Work that turns out to be closed comes back on its own row ("Not created", "Not moved", "Not deleted", as above), so nothing is lost silently, and the UI holds back only what it knows has ended. Shared rows receive explicit action capabilities from their surface. The synthetic
 "Earlier notes" group is navigation only, not a mutable folder.
 
 ## Selecting and dragging rows
@@ -268,13 +268,16 @@ reports `aria-pressed` (rows are buttons, not tree items, so that is the state
 they can carry).
 
 Dragging a selected row carries the selection in screen order, minus rows inside
-a selected folder; dragging an unselected row carries only it. Each row carries
-what its surface grants (`EntryGrant`: `move`, `copy`; an ended Work's Scratch
-grants Copy, not Move), and a drag starts when the row has either. A selection
+a selected folder; dragging an unselected row carries only it. Each row registers the actions
+its surface grants (`SelectionGrant`: `move`, `delete`, `restore`), and a drag starts when the
+row grants `move`: a row in an ended Work's Scratch can be copied from, not moved out of
+(`canMove` in `move-plan.ts`). A selection
 that holds a row without the grant an action needs, or one that lost a row (a peer
 deleted it, or its parent isn't known yet), does nothing for that action rather
 than silently dropping rows. `drag-session.ts` holds the drag (a browser hides drag
-data until the drop). The transfer carries only Meridian's entries type, no
+data until the drop), and the only way to read it is `entryDragOf(event)`, from the
+drag event in hand: a drop target passes the `EntryDrag` on as an argument and never
+reads it later. The transfer carries only Meridian's entries type, no
 `text/plain` or `text/uri-list` fallback. The composer and manuscript editor
 resolve selected row identities through their live `@` tree and copy files and folders as mentions;
 other surfaces ignore the drop instead of pasting names that look like a
@@ -378,9 +381,8 @@ is a new item there and a draft in the list's `choose`. The contract:
   again.
 - `PendingChoice` (`drop-choice.ts`): a drop that asks, waiting for its choice, held
   by the list. It carries the drag, the target, the pointer point and the
-  focus-return callback, captured at the drop because
-  `dragend` clears the drag session right after it. `EntriesRoute.drop`
-  therefore receives the point.
+  focus-return callback. `EntriesRoute.drop` receives the drag and the point from the
+  drop event, because `dragend` clears the drag session right after it.
 - `DropChoiceItem` (`drop-choice.ts`): `{ action, label, enabled, reason? }`. The
   menu is `dropChoices(resolved, target)`, derived from `resolveDrop`
   against the trees as they are when the menu draws and again when the writer

@@ -1,5 +1,3 @@
-// Per-document model stacks over immutable edits, with all-or-nothing action planning.
-
 import { randomUUID } from "node:crypto";
 import type { DocumentEditResult, ModelInverseCommand } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts";
@@ -61,10 +59,6 @@ export function createModelInversePolicy(store: TurnInverseStore) {
             status: "nothing_to_undo",
             message: `You have no edits to undo in ${document.uri}. Nothing was changed.`,
           };
-    /**
-     * One step per original edit, in the order the command takes them: an undo's each its own
-     * action; a revert's the command's.
-     */
     const stepAction = (kind: "undo" | "revert") =>
       kind === "undo" && steps.length ? randomUUID() : actionId;
     const apply = (entry: Entry, selection: StoredInversePart[], kind: "undo" | "revert") => {
@@ -128,8 +122,6 @@ export function createModelInversePolicy(store: TurnInverseStore) {
       plans: [inversePlan],
       sequence: steps.map((step) => ({ plan: inversePlan, step })),
     });
-    // The answer is what the commit took: it plans again under the locks, and a write since the
-    // capture can leave a step less, or nothing, to take.
     const planned = steps.reduce((n, step) => n + step.parts.length, 0);
     const took = stepEntries.filter((_, i) => (committed.taken[i] ?? 0) > 0);
     const parts = committed.taken.reduce((n, taken) => n + taken, 0);
@@ -244,10 +236,6 @@ export function createModelInversePolicy(store: TurnInverseStore) {
     };
   }
   return {
-    /**
-     * The write ordinals of the model's text edits Undo would take, newest first: what a tree
-     * receipt of the same document is ordered against.
-     */
     async modelStack(documentId: DocumentId, threadId: string) {
       const history = await store.readHistory(documentId, threadId);
       const inspection = inspectionActions(history, entries(history, threadId));
@@ -294,10 +282,6 @@ export function createModelInversePolicy(store: TurnInverseStore) {
   };
 }
 
-/**
- * An undo that took nothing: the room cut the history of the edit's parts, or another Undo took
- * them between the capture and the commit.
- */
 const cantUndo = (handle: string, compacted: number): DocumentEditResult =>
   compacted > 0
     ? {
@@ -309,6 +293,5 @@ const cantUndo = (handle: string, compacted: number): DocumentEditResult =>
         message: `${handle} is already undone. Nothing was changed.`,
       };
 
-/** The version the chat writes this document in, as the model names it. */
 const versionOf = (document: InverseDocument) =>
   document.room.kind === "fork" ? ("draft" as const) : ("live" as const);

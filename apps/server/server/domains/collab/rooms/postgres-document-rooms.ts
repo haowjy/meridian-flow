@@ -1,5 +1,10 @@
 import type { DocumentId, DraftId } from "@meridian/contracts";
-import { type DocumentRoom, liveRoomOf, loroRoomName } from "@meridian/contracts/protocol";
+import {
+  type DocumentRoom,
+  liveRoomOf,
+  loroRoomName,
+  ROOM_SAVE_MAX_WAIT_MS,
+} from "@meridian/contracts/protocol";
 import { deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { Database } from "@meridian/database";
 import {
@@ -12,6 +17,7 @@ import {
 import {
   changedBlocks,
   type DocKey,
+  type DocVersion,
   decodeEnvelope,
   decodeRoomVersion,
   docCovers,
@@ -27,8 +33,15 @@ import {
   RoomDocs,
   type RoomVersion,
   type ShapeSchema,
+  STRUCTURE_KEY,
 } from "@meridian/document-model";
-import type { DocumentRooms, RoomBatch, RoomOrigin } from "@meridian/document-model/rooms";
+import {
+  advanceSaved,
+  type DocumentRooms,
+  type RoomBatch,
+  type RoomOrigin,
+  savedAtLoad,
+} from "@meridian/document-model/rooms";
 import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
 import type { LoroDoc, PeerID } from "loro-crdt";
 import { processDetachedWork } from "../../../shared/detached-work.js";
@@ -43,34 +56,26 @@ import {
 import {
   currentDrizzleDb,
   type DrizzleDb,
-  deferUntilDrizzleCommit,
   isInDrizzleTransaction,
+  runAfterDrizzleCommit,
   runInDrizzleTransaction,
   runOutsideDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 
-/** Bounds and timings of the in-process rooms (design §4). */
 export interface RoomBounds {
-  /** A save runs this long after a room's last batch... */
   debounceMs: number;
-  /** ...and at most this long after the first batch it has not saved. */
   maxDebounceMs: number;
-  /** A room nobody is subscribed to unloads after this long without use. */
   idleMs: number;
-  /** Least recently used rooms unload above this many loaded... */
   maxRooms: number;
-  /** ...or above this estimated size: ten times a room's snapshot bytes (gate 3). */
   maxBytes: number;
-  /** A Live room whose rows pass this many bytes compacts its history on unload... */
   compactBytes: number;
-  /** ...cutting each doc where it stood at least this long ago (design §4, "History cutoff"). */
   historyMs: number;
 }
 
 export const DEFAULT_ROOM_BOUNDS: RoomBounds = {
   debounceMs: 2_000,
-  maxDebounceMs: 10_000,
+  maxDebounceMs: ROOM_SAVE_MAX_WAIT_MS,
   idleMs: 5 * 60_000,
   maxRooms: 200,
   maxBytes: 1024 * 1024 * 1024,
@@ -78,14 +83,11 @@ export const DEFAULT_ROOM_BOUNDS: RoomBounds = {
   historyMs: 7 * 24 * 60 * 60_000,
 };
 
-/** A loaded room's estimated memory against its snapshot bytes, as gate 3 measured it. */
 const LOADED_SIZE_FACTOR = 10;
 
-/** Forks one retention pass reads at most. */
 const FORK_RETIRE_BATCH = 200;
 
 export interface PostgresDocumentRooms extends DocumentRooms<DrizzleDb> {
-  /** Save every loaded room and free it: the process is stopping. */
   close(): Promise<void>;
   /**
    * Ends the documents' loaded rooms, Live and forks, without saving: timers stop, unsaved
@@ -96,14 +98,7 @@ export interface PostgresDocumentRooms extends DocumentRooms<DrizzleDb> {
    * document with a row keeps its rows here: its row's delete, or the purge, takes them.
    */
   end(documentIds: readonly DocumentId[]): Promise<void>;
-  /** Ends these rooms as `end` does, without saving: a purged draft's forks. */
   endRooms(rooms: readonly DocumentRoom[]): Promise<void>;
-  /**
-   * The retention pass over forks (design §2): each fork whose flag was last read 30 days ago, or
-   * that has been empty that long, is read again (forwarded) and its flag set from the read; one
-   * still empty 30 days on is deleted with its rows. A loaded fork is skipped: its saves keep its
-   * flag. Returns the forks it deleted.
-   */
   retireEmptyForks(now?: Date): Promise<number>;
 }
 
@@ -111,26 +106,22 @@ interface Loaded {
   readonly room: DocumentRoom;
   readonly name: string;
   readonly docs: RoomDocs;
-  /** Docs changed since the last save started. */
   dirty: Set<DocKey>;
-  /** When the first unsaved batch arrived; 0 when nothing is unsaved. */
+  // Moved only after the save's commit, to versions taken at its export.
+  saved: Map<DocKey, DocVersion>;
+  inheritsStructure: boolean;
   firstDirtyAt: number;
   saveTimer: ReturnType<typeof setTimeout> | null;
-  /** Ends the room's pending save in `processDetachedWork`, which shutdown and DB tests drain. */
   settleSave: (() => void) | null;
   idleTimer: ReturnType<typeof setTimeout> | null;
   lastUsed: number;
   snapshotBytes: number;
-  /** Saves and the unload run one at a time, in this order. */
   queue: Promise<void>;
-  /** Saves queued or running; the tracked save settles only when none is left. */
   saving: number;
-  /** Set once an unload starts; a load of the same room waits for it. */
   unloading: Promise<void> | null;
 }
 
 type Row = { docKey: string; snapshot: Uint8Array; frontiers: StoredFrontiers };
-/** What a write of a room's rows stored: each doc's version as its row now holds it. */
 type Written = { bytes: number; docs: number; stored: RoomVersion };
 const NOTHING_WRITTEN: Written = { bytes: 0, docs: 0, stored: new Map() };
 type ForkRoom = Extract<DocumentRoom, { kind: "fork" }>;
@@ -175,10 +166,6 @@ export async function markFork(tx: DrizzleDb, room: ForkRoom, docs: RoomDocs): P
   return (before?.pending ?? false) !== pending;
 }
 
-/**
- * Whether a non-server peer (a tab) holds ops in the fork's structure or its changed blocks' text
- * that Live lacks: the writer typed there. A fork forwards Live, so only ops beyond Live's count.
- */
 function writerWrote(docs: RoomDocs, changes: readonly { blocks: readonly string[] }[]): boolean {
   const live = docs.live;
   const ahead = (doc: LoroDoc | undefined, base: LoroDoc | undefined) => {
@@ -194,36 +181,13 @@ function writerWrote(docs: RoomDocs, changes: readonly { blocks: readonly string
   );
 }
 
-/**
- * `DocumentRooms` on Postgres (design §4): a room's docs live in this process, loaded together from
- * their `document_snapshots` rows, saved (the rows of the docs that changed) on the debounce or on
- * `flush`, forwarded into loaded forks, and freed together on unload.
- *
- * Every save, whoever asks for it, runs under the document's advisory lock and first imports any
- * stored row this process's copy lacks (a debounced save racing a command's commit, or a deploy
- * overlap where two processes save one room), sending what that brings to the room's subscribers
- * and loaded forks like any other batch, so a save never writes a row older than the one it
- * replaces.
- *
- * The cache is filled only outside a transaction: a read or commit inside one, for a room this
- * process has not loaded, builds its copy from the rows the transaction sees, so no loaded room
- * ever holds state a rolled-back transaction wrote. A read inside a transaction also imports the
- * rows the room lacks, which is how a command reads its own seed or commit back.
- */
 export function createPostgresDocumentRooms(input: {
   db: Database;
   shape: ShapeSchema;
   eventSink: EventSink;
-  /** The packed collab schema this server writes: a save raises `documents.schema_version` to it. */
   schemaVersion: number;
-  /** A save of a Live room's rows committed: its text moved for everyone who derives from it. */
   onLiveSaved?(documentId: DocumentId): void;
-  /**
-   * In the save's transaction: a fork's pending flag changed, so its draft's review count moved.
-   * A save that leaves the flag as it was (most keystrokes) does not call it.
-   */
   onForkPendingChanged?(draftId: DraftId): Promise<void>;
-  /** In the delete's transaction: the retention pass deleted an empty fork with its rows. */
   onForkDeleted?(room: ForkRoom): Promise<void>;
   bounds?: Partial<RoomBounds>;
 }): PostgresDocumentRooms {
@@ -232,19 +196,10 @@ export function createPostgresDocumentRooms(input: {
   const rooms = new Map<string, Loaded>();
   const loading = new Map<string, Promise<Loaded>>();
   const listeners = new Map<string, Set<(batch: RoomBatch) => void>>();
+  const savedListeners = new Map<string, Set<(saved: Uint8Array) => void>>();
   let closed = false;
 
   const lockRoom = (tx: DrizzleDb, room: DocumentRoom) => lockDocumentMutation(tx, room.documentId);
-
-  /**
-   * Runs a commit or seed on the caller's ambient transaction, which is what `tx` names when the
-   * caller is in one, or on one of its own: its lock and rows must be one transaction's, and its
-   * import into the room waits for that transaction's commit.
-   */
-  const inTransaction = <T>(given: DrizzleDb, work: (tx: DrizzleDb) => Promise<T>) =>
-    isInDrizzleTransaction()
-      ? work(currentDrizzleDb(given))
-      : runInDrizzleTransaction(db, () => work(currentDrizzleDb(db)));
 
   async function readRows(tx: DrizzleDb, name: string, keys?: readonly DocKey[]): Promise<Row[]> {
     const where = keys
@@ -267,7 +222,6 @@ export function createPostgresDocumentRooms(input: {
       .where(eq(documentSnapshots.roomKey, name));
   }
 
-  /** Builds a copy of `room` from the rows `tx` sees; a fork room's on a copy of its Live room. */
   async function build(
     tx: DrizzleDb,
     room: DocumentRoom,
@@ -299,7 +253,6 @@ export function createPostgresDocumentRooms(input: {
 
   const subscribed = (name: string) => (listeners.get(name)?.size ?? 0) > 0;
 
-  /** The loaded room, loading it (and, for a fork, its Live room first) outside any transaction. */
   async function load(room: DocumentRoom): Promise<Loaded> {
     if (closed) throw new Error("Document rooms are closed");
     const name = loroRoomName(room);
@@ -311,22 +264,27 @@ export function createPostgresDocumentRooms(input: {
     const inFlight = loading.get(name);
     if (inFlight) return inFlight;
     const started = (async () => {
-      // A failed unload leaves the room loaded; whoever asked for the unload hears the failure.
       if (existing?.unloading) await Promise.allSettled([existing.unloading]);
       const again = rooms.get(name);
       if (again && !again.unloading) return again;
-      const live = room.kind === "fork" ? (await load(liveRoomOf(room))).docs : null;
+      const live = room.kind === "fork" ? await load(liveRoomOf(room)) : null;
       const rows = await runOutsideDrizzleTransaction(() => readRows(db, name));
       const docs = RoomDocs.load(
         shape,
         freshServerPeerId(),
         new Map(rows.map((row) => [row.docKey, row.snapshot])),
-        live,
+        live?.docs ?? null,
       );
       const loaded: Loaded = {
         room,
         name,
         docs,
+        saved: savedAtLoad(
+          docs,
+          rows.map((row) => row.docKey),
+          live?.saved ?? null,
+        ),
+        inheritsStructure: live !== null && !rows.some((row) => row.docKey === STRUCTURE_KEY),
         dirty: new Set(docs.forward().changed),
         firstDirtyAt: 0,
         saveTimer: null,
@@ -353,7 +311,6 @@ export function createPostgresDocumentRooms(input: {
     }
   }
 
-  /** Unloads least recently used rooms above the bounds, unsubscribed ones first. */
   function enforceBounds(keep: Loaded) {
     const size = () =>
       [...rooms.values()].reduce((sum, r) => sum + r.snapshotBytes * LOADED_SIZE_FACTOR, 0);
@@ -383,22 +340,31 @@ export function createPostgresDocumentRooms(input: {
       (r) => r.room.kind === "fork" && r.room.documentId === documentId && !r.unloading,
     );
 
-  /**
-   * Sends a batch to the room's subscribers. A room can be unloaded while sockets are still on
-   * it (the bound above): a stored batch then reaches them without loading the room.
-   */
   function emitTo(room: DocumentRoom, batch: Uint8Array, origin: RoomOrigin) {
     for (const listener of listeners.get(loroRoomName(room)) ?? [])
       listener({ room, batch, origin });
   }
 
-  /**
-   * What a loaded room does with every import: save, tell subscribers, forward forks. A restore
-   * the room's copy wrote on the import (design §1, "Removed blocks", rule 1) follows the batch as
-   * the room's own. A fork forwarded hears nothing of Live's batch, only its own restore.
-   * `stored`: what the rows this batch came from hold, when they were just written or read (a
-   * commit, a seed, a save's merge). A doc whose row holds all of it needs no save.
-   */
+  function noteSaved(loaded: Loaded, stored: RoomVersion) {
+    if (stored.has(STRUCTURE_KEY)) loaded.inheritsStructure = false;
+    advance(loaded, stored);
+  }
+
+  function advance(loaded: Loaded, stored: RoomVersion) {
+    const moved = advanceSaved(loaded.saved, stored);
+    emitSaved(loaded.name, moved);
+    const structure = moved.get(STRUCTURE_KEY);
+    if (structure && loaded.room.kind === "live")
+      for (const fork of forksOf(loaded.room.documentId))
+        if (fork.inheritsStructure) advance(fork, new Map([[STRUCTURE_KEY, structure]]));
+  }
+
+  function emitSaved(name: string, saved: RoomVersion) {
+    if (saved.size === 0) return;
+    const encoded = encodeRoomVersion(saved);
+    for (const listener of savedListeners.get(name) ?? []) listener(encoded);
+  }
+
   function imported(
     loaded: Loaded,
     { changed, pending, restore }: Imported,
@@ -464,7 +430,6 @@ export function createPostgresDocumentRooms(input: {
     loaded.saveTimer.unref?.();
   }
 
-  /** Drops the room's pending save. `settleIfIdle` waits on the timer, and shutdown on that. */
   function cancelSave(loaded: Loaded) {
     if (loaded.saveTimer) clearTimeout(loaded.saveTimer);
     loaded.saveTimer = null;
@@ -481,11 +446,6 @@ export function createPostgresDocumentRooms(input: {
       payload: { room: loaded.name, error: String(cause) },
     });
 
-  /**
-   * Imports the stored rows `docs` lacks (by their frontiers), as one batch. Returns the keys it
-   * changed, the delta it brought as an envelope, and the version of each doc its row now holds
-   * whole; or null.
-   */
   async function mergeStored(tx: DrizzleDb, name: string, docs: RoomDocs) {
     const lacking = (await readFrontiers(tx, name))
       .filter((row) => !holdsFrontiers(docs.doc(row.docKey), row.frontiers))
@@ -495,8 +455,6 @@ export function createPostgresDocumentRooms(input: {
     const before = docs.version();
     const { changed } = docs.importBatch(new Map(rows.map((row) => [row.docKey, row.snapshot])));
     if (changed.length === 0) return null;
-    // The delta holds the copy's own restore too, if the import wrote one: a doc that holds more
-    // than its row ends at other frontiers, so stays unsaved.
     const held: RoomVersion = new Map(
       rows.flatMap((row) => {
         const doc = docs.doc(row.docKey);
@@ -536,29 +494,23 @@ export function createPostgresDocumentRooms(input: {
       return doc ? [{ roomKey: loroRoomName(room), docKey, doc }] : [];
     });
     if (rows.length === 0) return NOTHING_WRITTEN;
-    const bytes = await writeSnapshots(tx, rows);
-    // The fork's row comes with its first rows, whichever door wrote them (design §2), and every
-    // save sets whether it is pending from the docs in hand, forwarded.
+    const { bytes, stored } = await writeSnapshots(tx, rows);
     if (room.kind === "fork" && (await markFork(tx, room, docs)))
       await input.onForkPendingChanged?.(room.draftId);
     await tx
       .update(documents)
       .set({
         schemaVersion: sql`greatest(${documents.schemaVersion}, ${schemaVersion})`,
-        // Live's saves move the document's content: its derivations are stale from here.
         ...(room.kind === "live" ? { contentSeq: sql`${documents.contentSeq} + 1` } : {}),
       })
       .where(eq(documents.id, room.documentId));
-    if (room.kind === "live") deferUntilDrizzleCommit(() => input.onLiveSaved?.(room.documentId));
-    const stored: RoomVersion = new Map(rows.map((row) => [row.docKey, docVersion(row.doc)]));
+    if (room.kind === "live") runAfterDrizzleCommit(() => input.onLiveSaved?.(room.documentId));
     return { bytes, docs: rows.length, stored };
   }
 
-  /** One save of a loaded room's unsaved docs, queued behind the room's other saves. */
   function save(loaded: Loaded, reason: string): Promise<void> {
     loaded.saving++;
     const run = loaded.queue.then(() => saveUnlessIdle(loaded, reason));
-    // The next save waits for this one to settle; this one's caller hears its failure.
     loaded.queue = Promise.allSettled([run]).then(() => {
       loaded.saving--;
       settleIfIdle(loaded);
@@ -566,7 +518,6 @@ export function createPostgresDocumentRooms(input: {
     return run;
   }
 
-  /** Whatever ended a save or dropped the room's dirty docs: nothing is waiting any more. */
   function settleIfIdle(loaded: Loaded) {
     if (loaded.saving > 0 || loaded.saveTimer || (loaded.dirty.size > 0 && !loaded.docs.isFreed))
       return;
@@ -581,17 +532,18 @@ export function createPostgresDocumentRooms(input: {
     const started = performance.now();
     let keys = new Set<DocKey>();
     let merged = false;
+    let held: RoomVersion = new Map();
     let written: Written = NOTHING_WRITTEN;
     try {
       await runOutsideDrizzleTransaction(() =>
         runInDrizzleTransaction(db, async () => {
           const tx = currentDrizzleDb(db);
           await lockRoom(tx, loaded.room);
-          // The room ended while this save waited for the lock.
           if (loaded.docs.isFreed) return;
           const merge = await mergeStored(tx, loaded.name, loaded.docs);
           if (merge) {
             merged = true;
+            held = merge.held;
             // What the merge brings reaches the room's sockets and forks like any batch: a tab
             // rejoining resends only what the room lacks, so nobody else would ever get it.
             const result = { changed: merge.changed, pending: false, restore: [] };
@@ -611,6 +563,8 @@ export function createPostgresDocumentRooms(input: {
       throw cause;
     }
     if (written.docs === 0 && !merged) return;
+    noteSaved(loaded, held);
+    noteSaved(loaded, written.stored);
     loaded.snapshotBytes = Math.max(loaded.snapshotBytes, written.bytes);
     emitEvent(eventSink, {
       level: "info",
@@ -655,21 +609,12 @@ export function createPostgresDocumentRooms(input: {
         );
     })();
     loaded.unloading = run;
-    // A failed save keeps the room loaded and dirty; the next unload or save tries again.
     run.catch(() => {
       if (!loaded.docs.isFreed) loaded.unloading = null;
     });
     return run;
   }
 
-  /**
-   * Cuts the history of a Live room's docs, and of its forks, where each doc stood at its history
-   * mark, once that mark is `historyMs` old and the room's rows pass `compactBytes` (design §4).
-   * It works on the stored rows under the document's lock, after the room unloaded. Each fork is
-   * first forwarded to Live and cut at Live's marks: a fork cut there keeps importing Live, and
-   * one left behind the cut never could. Content does not change, so `content_seq` does not move.
-   * A tab whose base is below a cut is refused from then on (`HistoryCutoffError`).
-   */
   async function compact(live: DocumentRoom & { kind: "live" }) {
     const name = loroRoomName(live);
     const result = await runOutsideDrizzleTransaction(() =>
@@ -734,8 +679,6 @@ export function createPostgresDocumentRooms(input: {
             }
           }
           for (const [docKey, mark] of marks) {
-            // Kept at its mark, and ripe again only `historyMs` from now: each unload until the
-            // fork moves on would otherwise rebuild Live and its forks for nothing.
             if (held.has(docKey)) {
               await tx
                 .update(documentSnapshots)
@@ -807,7 +750,6 @@ export function createPostgresDocumentRooms(input: {
     return shrinks ? stored - shallow.byteLength : 0;
   }
 
-  /** Frees the loaded rooms `match` picks, forks first, dropping what they have not saved. */
   async function endLoaded(match: (room: DocumentRoom) => boolean) {
     // A load in flight would register its room after this one ended.
     await Promise.allSettled([...loading.values()]);
@@ -827,10 +769,6 @@ export function createPostgresDocumentRooms(input: {
     }
   }
 
-  /**
-   * A private copy of `room` for a caller inside a transaction: the loaded room's state plus the
-   * rows the transaction sees that it lacks, or, unloaded, the rows alone.
-   */
   async function copyInTransaction(
     tx: DrizzleDb,
     room: DocumentRoom,
@@ -882,6 +820,7 @@ export function createPostgresDocumentRooms(input: {
       return {
         version: encodeRoomVersion(loaded.docs.version()),
         update: update.size > 0 ? encodeEnvelope(update) : null,
+        saved: encodeRoomVersion(loaded.saved),
       };
     },
 
@@ -890,8 +829,9 @@ export function createPostgresDocumentRooms(input: {
       return { pending };
     },
 
-    commit: (given, room, batch, origin) =>
-      inTransaction(given, async (tx) => {
+    commit: (_given, room, batch, origin) =>
+      runInDrizzleTransaction(db, async () => {
+        const tx = currentDrizzleDb(db);
         const entries = decodeEnvelope(batch);
         await lockRoom(tx, room);
         const copy = await copyInTransaction(tx, room, freshServerPeerId());
@@ -906,17 +846,20 @@ export function createPostgresDocumentRooms(input: {
         }
         const land = () => {
           const loaded = rooms.get(loroRoomName(room));
-          // A loaded room answers the batch on its own copy, as `importBatch` does everywhere.
-          if (loaded && !loaded.unloading)
-            return void importInto(loaded, batch, origin, written.stored);
+          if (loaded && !loaded.unloading) {
+            importInto(loaded, batch, origin, written.stored);
+            return noteSaved(loaded, written.stored);
+          }
           emitTo(room, batch, origin);
           if (restore) emitTo(room, restore, "server:restore");
+          emitSaved(loroRoomName(room), written.stored);
         };
-        deferUntilDrizzleCommit(land);
+        runAfterDrizzleCommit(land);
       }),
 
-    seed: (given, room, snapshots) =>
-      inTransaction(given, async (tx) => {
+    seed: (_given, room, snapshots) =>
+      runInDrizzleTransaction(db, async () => {
+        const tx = currentDrizzleDb(db);
         const entries = decodeEnvelope(snapshots);
         const name = loroRoomName(room);
         await lockRoom(tx, room);
@@ -929,10 +872,14 @@ export function createPostgresDocumentRooms(input: {
         }
         const land = () => {
           const loaded = rooms.get(name);
-          if (!loaded || loaded.unloading) return emitTo(room, snapshots, "server:seed");
+          if (!loaded || loaded.unloading) {
+            emitTo(room, snapshots, "server:seed");
+            return emitSaved(name, written.stored);
+          }
           importInto(loaded, snapshots, "server:seed", written.stored);
+          noteSaved(loaded, written.stored);
         };
-        deferUntilDrizzleCommit(land);
+        runAfterDrizzleCommit(land);
       }),
 
     subscribe(room, listener) {
@@ -948,6 +895,20 @@ export function createPostgresDocumentRooms(input: {
         if (set.size === 0) listeners.delete(name);
         const loaded = rooms.get(name);
         if (loaded) touch(loaded);
+      };
+    },
+
+    subscribeSaved(room, listener) {
+      const name = loroRoomName(room);
+      let set = savedListeners.get(name);
+      if (!set) {
+        set = new Set();
+        savedListeners.set(name, set);
+      }
+      set.add(listener);
+      return () => {
+        set.delete(listener);
+        if (set.size === 0) savedListeners.delete(name);
       };
     },
 

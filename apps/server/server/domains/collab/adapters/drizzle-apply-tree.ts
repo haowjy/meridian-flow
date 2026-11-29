@@ -17,21 +17,19 @@ import {
   pendingRecords,
   recordsOfItem,
   type TreeRecord,
+  userActor,
 } from "@meridian/project-tree";
 import { lockDocumentMutation } from "../../../shared/document-mutation-lock.js";
-import { currentDrizzleDb, deferUntilDrizzleCommit } from "../../../shared/drizzle-transaction.js";
+import { currentDrizzleDb, runAfterDrizzleCommit } from "../../../shared/drizzle-transaction.js";
 import type { TreeJudge } from "../../../shared/tree-owners.js";
 import type { DocumentArrivals } from "../../context/ports/document-arrivals.js";
 import type { ListWriter, TreeList, TreeListStore } from "../../context/ports/tree-list-store.js";
 import type { TreeCut } from "../domain/press.js";
 import { treeListOfNode } from "./drizzle-draft-tree-lists.js";
 
-/** One item of an Apply as the tree half reads it. */
 export type TreeApplyItem = {
   node: string;
-  /** The list that holds the node; null when none does (purged). */
   list: TreeList | null;
-  /** The click includes the node's tree records. */
   tree: boolean;
 };
 
@@ -66,21 +64,13 @@ export function createApplyTreeOperations(input: {
     return listOf;
   }
 
-  /**
-   * Lands what the Work has pending on each item whose tree half runs: its own records, the
-   * delete that covers it, the drafted creates they stand on and the earlier records of the same
-   * facts, as one `applyDraft` per list, limited to `saw`. Returns the items one of whose
-   * chosen records landed as a live copy.
-   */
   async function apply(click: {
     draftId: DraftId;
     userId: UserId;
     commandId: CommandId;
-    /** The tree's name for this draft's part of the command (`assertNewCommand`: one per draft). */
     treeCommand: string;
     saw: TreeCut | undefined;
     items: readonly TreeApplyItem[];
-    /** Under the owners' locks: what each source takes. */
     judge: TreeJudge;
   }): Promise<Set<string>> {
     const { draftId, items } = click;
@@ -88,9 +78,8 @@ export function createApplyTreeOperations(input: {
     for (const { list } of items) if (list && !lists.includes(list)) lists.push(list);
     const landed = new Set<string>();
     if (lists.length === 0) return landed;
-    // The documents among the items, as the Work's view or live has them.
     const documents = new Set<DocumentId>();
-    const actor = `user:${click.userId}`;
+    const actor = userActor(click.userId);
 
     const { result: perList } = await input.treeLists.submit({
       lists,
@@ -103,7 +92,6 @@ export function createApplyTreeOperations(input: {
           const pending = pendingRecords(writer.doc, draftId);
           const draft = writer.view({ draft: draftId });
           const mine = items.filter((it) => it.list === list);
-          // The item's records: the click asked for its tree records, or it has a pending create.
           const recordsOf = new Map<string, TreeRecord[]>();
           for (const it of mine) {
             if (
@@ -137,7 +125,6 @@ export function createApplyTreeOperations(input: {
               landed.add(it.node);
           if (applied) rows.push({ scope: list.kind });
         }
-        // Every judgement above was a guess for a source whose owner was not locked.
         click.judge.assertLocked();
         return rows;
       },
@@ -155,7 +142,7 @@ export function createApplyTreeOperations(input: {
     if (perList.length > 0) {
       await input.arrivals?.settle([...documents]);
       for (const documentId of documents)
-        deferUntilDrizzleCommit(() => input.onCommitted(documentId));
+        runAfterDrizzleCommit(() => input.onCommitted(documentId));
     }
     return landed;
   }
@@ -163,7 +150,6 @@ export function createApplyTreeOperations(input: {
   return { lockItems, apply };
 }
 
-/** The vector of `cut` for the list `end` copies; none when the cut names another list. */
 function cutOf(cut: TreeCut | undefined, scope: TreeList["kind"], end: ListWriter) {
   const one = cut?.[scope];
   return one && one.list === end.list ? one.vector : undefined;

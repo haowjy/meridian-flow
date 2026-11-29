@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
+import { useAccountId } from "@/client/account/account-context";
 import { useIsProjectPendingCreation } from "@/client/query/useProjectCreation";
 import { sourceFor } from "@/client/query/useProjectTree";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
@@ -11,15 +12,12 @@ import {
   referenceSourceOf,
 } from "@/core/completion";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
-import { useAccountId } from "@/features/project/context/account-feature-context";
 
 export function useReferenceBrowserCatalog(
   projectId: string | null | undefined,
   workId: string | null | undefined,
   label: string,
-  /** A No Work chat's lineage: its Scratch joins the Work's in the browser. */
   rootThreadId?: string | null,
-  /** The chat whose uploads the picker offers: a subagent's top chat. */
   chatThreadId?: string | null,
 ): ReferenceBrowserCatalog | null {
   const accountId = useAccountId();
@@ -55,7 +53,6 @@ export function useReferenceBrowserCatalog(
 
   const latest = useRef({ trees, workNames, warmSources, workRows });
   const listeners = useRef(new Set<() => void>());
-  // The open menu reads through the port, so a change to the trees is its cue to read again.
   useEffect(() => {
     latest.current = { trees, workNames, warmSources, workRows };
     for (const listener of [...listeners.current]) listener();

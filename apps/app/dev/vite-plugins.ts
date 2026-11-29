@@ -1,10 +1,6 @@
 import * as babel from "@babel/core";
 import type { Plugin } from "vite";
 
-/**
- * Run `@lingui/babel-plugin-lingui-macro` over source files that import a
- * Lingui macro (`t`, `<Trans>`, `msg`, `plural`, …).
- */
 export function linguiMacroBabelPlugin(): Plugin {
   const FILE_EXT = /\.[mc]?[jt]sx?$/;
   const MACRO_IMPORT = /from\s+['"]@lingui\/(?:core|react)\/macro['"]/;
@@ -22,7 +18,7 @@ export function linguiMacroBabelPlugin(): Plugin {
         babelrc: false,
         configFile: false,
         sourceMaps: true,
-        // keep: Babel 8 dropped allExtensions/isTSX, so TSX macros need ignoreExtensions plus parserOpts jsx
+        // Babel 8 dropped allExtensions/isTSX, so TSX macros need ignoreExtensions plus parserOpts jsx
         presets: [["@babel/preset-typescript", { ignoreExtensions: true }]],
         plugins: ["@lingui/babel-plugin-lingui-macro"],
         parserOpts: { plugins: ["jsx"] },

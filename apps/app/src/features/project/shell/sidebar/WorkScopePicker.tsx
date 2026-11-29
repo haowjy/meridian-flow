@@ -1,10 +1,11 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
-import { type Work, workLifecycleState } from "@meridian/contracts/works";
+import type { Work } from "@meridian/contracts/works";
 import { useMemo } from "react";
 import { useProjectThreads } from "@/client/query/useProjectThreads";
 import { useWorks } from "@/client/query/useWorks";
+import { workStateIn } from "@/client/query/work-state";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import { WorkName } from "@/components/app/WorkName";
 import { Chip } from "@/components/ui/chip";
@@ -26,13 +27,6 @@ import { useWorkReviewCount } from "../../tree-version";
 import { useBringWorkBack } from "../../work/EndedWorkNotice";
 import { useChangesScope } from "./ChangesSource";
 
-/**
- * The Work scope under the project name: which Work's drafts the documents show
- * and whose chats the Chat list holds. A lens, not a move: picking a Work never
- * changes the open chapter or chat, and never rebinds a chat. A picked Work that is
- * archived or deleted, here or on another device, stays picked: the chip says so,
- * and its menu brings the Work back.
- */
 export function WorkScopePicker({
   projectId,
   chatThreadId,
@@ -41,12 +35,9 @@ export function WorkScopePicker({
   onManage,
 }: {
   projectId: string;
-  /** The chat on screen: under None the chip names its Work, whose drafts the sidebar shows. */
   chatThreadId: string | null;
-  /** The scoped Work's id, the No Work row's included. */
   workId: string | null;
   onPick: (workId: string) => void;
-  /** Opens the Manage Works dialog: new, rename, archive, restore, delete, and a Work's changes. */
   onManage: () => void;
 }) {
   const { works, deleted, noWork, nameOf } = useWorks(projectId);
@@ -55,11 +46,11 @@ export function WorkScopePicker({
   const needsYou = useMemo(() => countNeedsYou(threads), [threads]);
   const active = works?.filter((work) => work.archivedAt === null) ?? [];
   const archived = works?.filter((work) => work.archivedAt !== null) ?? [];
-  const scoped = [...(works ?? []), ...deleted].find((work) => work.id === workId) ?? null;
-  const scopedName = scoped ? nameOf(scoped) : "";
-  const ended = scoped ? workLifecycleState(scoped) : "active";
+  const state = workStateIn({ works, deleted }, workId);
+  const scoped = state.kind === "unknown" ? null : state.work;
+  const ended = state.kind === "ended" ? state : null;
+  const scopedName = ended ? nameOf(ended.work) : "";
   const noWorkScoped = workId !== null && workId === noWork?.id;
-  // The chip says whose drafts the toggle and Changes show, and the count Changes has.
   const changes = useChangesScope(projectId, chatThreadId);
   const pending = changes.count;
   const shown = changes.work && !changes.work.isNoWork ? changes.work : scoped;
@@ -68,7 +59,6 @@ export function WorkScopePicker({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        {/* The Work in scope is state, not a link: it rests on the selected fill, like the selected tab. */}
         <button
           type="button"
           className={cn(
@@ -84,9 +74,9 @@ export function WorkScopePicker({
                 unavailableLabel={t`None`}
                 className="min-w-0 font-medium"
               />
-              {shown === scoped && ended !== "active" ? (
+              {ended && shown === ended.work ? (
                 <LabelNote className="shrink-0">
-                  {ended === "deleted" ? <Trans>Deleted</Trans> : <Trans>Archived</Trans>}
+                  {ended.deleted ? <Trans>Deleted</Trans> : <Trans>Archived</Trans>}
                 </LabelNote>
               ) : null}
             </span>
@@ -111,10 +101,10 @@ export function WorkScopePicker({
         className="w-[var(--radix-dropdown-menu-trigger-width)]"
         onCloseAutoFocus={onCloseAutoFocus}
       >
-        {scoped && ended !== "active" ? (
+        {ended ? (
           <>
-            <DropdownMenuItem onSelect={() => void bringBack(scoped)}>
-              {ended === "deleted" ? (
+            <DropdownMenuItem onSelect={() => void bringBack(ended.work)}>
+              {ended.deleted ? (
                 <Trans>Restore {scopedName}</Trans>
               ) : (
                 <Trans>Unarchive {scopedName}</Trans>
@@ -184,7 +174,6 @@ function PickRow({
   );
 }
 
-/** Only state that asks for action: documents to review and chats waiting on the writer. */
 function WorkState({ work, needsYou }: { work: Work; needsYou: number }) {
   const toReview = useWorkReviewCount(work);
   if (toReview === 0 && needsYou === 0) return null;

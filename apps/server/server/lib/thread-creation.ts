@@ -16,15 +16,15 @@ import {
 import {
   type ProjectRepository,
   requireProjectOwner,
-  WorkLifecycleUnavailableError,
   type WorkRepository,
 } from "../domains/projects/index.js";
+import type { ThreadRepositories } from "../domains/threads/index.js";
 import {
   createBoundConversation,
   threadAvailabilityCode,
   throwThreadDeleted,
 } from "../domains/threads/index.js";
-import type { ThreadRepositories } from "./compose.js";
+import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle-lock.js";
 import { InvalidWorkAttachmentError, resolveRootWork } from "./work-attachment.js";
 
 export { InvalidWorkAttachmentError } from "./work-attachment.js";

@@ -3,7 +3,7 @@
 What runs when a writer uses Meridian Flow. Follow the numbers for one chat message: the browser
 sends it (1), the server asks a model for a reply (2), saves the reply and the model's edits in
 Postgres (3), and streams both back (4). The other boxes are what that path depends on. **Nothing
-is deployed yet**: under `pnpm dev` each process sits behind a Portless HTTPS route, and the plan is
+is deployed yet**: under `pnpm dev` each process listens on its own `localhost` port, and the plan is
 on the [hosting page](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/architecture/hosting.md).
 Step by step: [a message becomes an edit](flows/message-becomes-edit.md).
 
@@ -56,7 +56,7 @@ IndexedDB holds local copies of documents and folders, and localStorage holds ea
 
 `@meridian/app`: TanStack Start on Nitro. Serves pages and owns the sign-in callback.
 
-Renders pages on the server and owns sign-in (`/login`, `/logout`, `/signup`, `/api/auth/callback`). Every other `/api/*` request and both sockets go to the server; under `pnpm dev` the Vite proxy forwards them.
+Renders pages on the server and owns sign-in (`/login`, `/logout`, `/end-session`, `/signup`, `/api/auth/callback`). Every other `/api/*` request and both sockets go to the server; under `pnpm dev` the Vite proxy forwards them.
 
 - Kind: service
 - Paths: `apps/app/src/start.ts`, `apps/app/src/server/meridian-authkit-middleware.ts`, `apps/app/vite.config.ts`
@@ -91,7 +91,8 @@ One process serves `/api/*`, the thread socket at `/api/threads/ws`, and the Lor
 
 Postgres 16 with the `pg_bigm` extension: the only database.
 
-The server listens on `thread_events` to wake the thread hub. Project search needs `pg_bigm`, so a hosted Postgres without it won't do.
+The server listens on `thread_events` to wake the thread hub. The baseline creates the `pg_bigm`
+extension, so a hosted Postgres without it won't do.
 
 - Kind: store
 - Paths: `packages/database/src/schema`, `packages/database/src/migrations`, `tools/postgres/Dockerfile`
@@ -102,7 +103,8 @@ The server listens on `thread_events` to wake the thread hub. Project search nee
 
 Where uploaded and imported file bytes live, behind `ObjectStorePort`.
 
-Two adapters, `local` (disk) and `s3`, chosen by `resolveBackends` in `lib/backend-policy.ts`. No deployment's provider is decided.
+Two adapters, `local` (disk) and `s3`, built by `createObjectStoreFromEnv` in
+`lib/object-store-factory.ts` from `OBJECT_STORE_PROVIDER`. No deployment's provider is decided.
 
 - Kind: store
 - Paths: `apps/server/server/domains/storage/ports/object-store.ts`, `apps/server/server/lib/object-store-factory.ts`
@@ -142,7 +144,7 @@ Credit grants come from the webhook and balances from the ledger in Postgres, ne
 
 `./mf`: the command-line client for debugging and for agents.
 
-Uses the same HTTP routes, thread socket client and view model as the app. It talks to the current worktree's `pnpm dev` server, found through its Portless route, or to the one `MF_SERVER_URL` names.
+Uses the same HTTP routes, thread socket client and view model as the app. It talks to the current worktree's `pnpm dev` server, found through the stack's record, or to the one `MF_SERVER_URL` names.
 
 - Kind: client
 - Paths: `tools/mf/src/main.ts`, `tools/mf/src/core/session.ts`
@@ -156,4 +158,4 @@ Builds the three apps, runs migrations when `STAGING_DATABASE_URL` is set, and c
 
 - Kind: external
 - Paths: `.github/workflows/deploy-staging.yml`, `tools/deploy/deploy-staging.sh`
-- Drift: the hosting page says a `staging` branch was ruled out, but `deploy-staging.yml` still deploys on a push to `staging` and root `AGENTS.md` names `staging` as a merge target. `docs/deploy/README.md` says a release pipeline promotes images by digest; no such pipeline exists.
+- Drift: the hosting page says a `staging` branch was ruled out, but `deploy-staging.yml` still deploys on a push to `staging`. `docs/deploy/README.md` says a release pipeline promotes images by digest; no such pipeline exists.

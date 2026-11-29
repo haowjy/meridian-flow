@@ -5,7 +5,7 @@ import * as schema from "@meridian/database/schema";
 import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
-  deferUntilDrizzleCommit,
+  runAfterDrizzleCommit,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import {
@@ -16,6 +16,8 @@ import {
 } from "../loop/ports.js";
 import { markRunStateChanged } from "./drizzle-run-state.js";
 import { createDrizzleSessionLock, type SessionLockClaim } from "./drizzle-session-lock.js";
+
+const DB_CLOCK = sql`clock_timestamp()`;
 
 export interface DrizzleRunClaimOptions {
   holderId?: string;
@@ -113,8 +115,7 @@ export function createDrizzleRunClaim(
           phase: "generating",
           cancelRequested: false,
           currentTool: null,
-          // keep: Use the database wall clock for lease acquisition; fences order on the same clock
-          acquiredAt: sql`clock_timestamp()`,
+          acquiredAt: DB_CLOCK,
           renewedAt: new Date(),
           expiresAt: nextExpiry(),
         });
@@ -249,7 +250,7 @@ export function createDrizzleRunClaim(
       if (threadIds.length === 0) return;
       await db_()
         .update(schema.threads)
-        .set({ wakeFenceAt: sql`clock_timestamp()` })
+        .set({ wakeFenceAt: DB_CLOCK })
         .where(inArray(schema.threads.id, threadIds as string[]));
     },
 
@@ -333,12 +334,11 @@ export function createDrizzleRunClaim(
         return deleted.length > 0;
 
       const unlock = async () => {
-        // keep: Ignore stale unlock callbacks; keep a failed claim entry for the owner's final release
         if (held.get(lease.threadId) !== entry) return;
         await entry.claim.release();
         if (held.get(lease.threadId) === entry) held.delete(lease.threadId);
       };
-      if (!deferUntilDrizzleCommit(unlock)) await unlock();
+      await runAfterDrizzleCommit(unlock);
       return deleted.length > 0;
     },
   };

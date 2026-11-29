@@ -1,4 +1,3 @@
-// Explicit composition and low-level integration surface for agent-edit hosts.
 export { overwriteWithAssigned } from "./apply/overwrite.js";
 export { EDIT_FAILED_MESSAGE } from "./apply/types.js";
 export type { AgentEditCodec, AgentEditCodecFactory } from "./codec-adapter.js";
@@ -19,6 +18,7 @@ export * from "./index.js";
 export type { AssignInput, AssignResult } from "./links/assign-refs.js";
 export { assignLinkRefs, assignOccurrences } from "./links/assign-refs.js";
 export type { ShownLink } from "./links/correspondence.js";
+export { cutRevision } from "./links/cut-revision.js";
 export type { OccurrenceAttrs } from "./links/occurrences.js";
 export { rebuildOccurrences, sameAttrs } from "./links/occurrences.js";
 export type { LinkShowing } from "./links/shown.js";

@@ -5,7 +5,7 @@ and the conventions for extending the server without bypassing domain seams.
 
 ## Composition root
 
-`server/lib/app.ts` owns the production singleton and binds process resources. `server/lib/compose.ts` defines the `AppServices` aggregate, constructs production adapter ports, keeps test/in-memory service stubs, and owns pure runtime service wiring.
+`server/lib/app.ts` owns the production singleton and binds process resources. `server/lib/compose.ts` defines the `AppServices` aggregate, constructs production adapter ports, and owns pure runtime service wiring.
 
 The production graph is intentionally assembled at the edge:
 
@@ -46,10 +46,12 @@ shape for parity and lower merge risk.
 
 The shipped route surface covers:
 
-- Project CRUD, preferences, library, works list, work
-  threads, project thread list/create, and the flat project chat feed;
-  account settings carry language, theme and Stats for nerds.
-- Package export.
+- Project CRUD, the works list, the Work routes (archive, unarchive, delete, restore,
+  its drafts), work threads, project thread list/create, the flat project chat
+  feed, presses, imports, document-link resolution, and the context queries
+  (sources, trash, chat uploads, copy); account settings carry language, theme and
+  Stats for nerds.
+- Project export as a ZIP, with its advisory preview.
 - Global thread list/create, snapshot, delete/restore, turn cancel, model-request debug,
   turn-context preview, and owner-gated favorite/read desired-state mutation.
 - Writer-message routes authenticate and delegate replay, exact block/reference
@@ -62,8 +64,9 @@ The shipped route surface covers:
   preflight remain concealed. A target lost under the lifecycle lock returns a
   refreshable conflict, while integrity and infrastructure failures stay
   distinct. The claim is released before ordinary post-commit context delivery.
-- Project document-link resolution for wikilinks, `manuscript://`/`work://`
-  scheme links, and paths relative to a containing document.
+- Project document-link resolution for wikilinks, the context URI schemes
+  (`manuscript://`, `scratch://`, `user://` and the rest), and paths relative to a
+  containing document.
 - Builtin agent catalog, readiness, and unknown
   route handling.
 
@@ -200,7 +203,8 @@ nitro 3.0.261103-rc, so the 18 MB stays until nitro can narrow a package's trace
 ### Request IDs
 
 Values backed by Postgres `uuid` columns use the request-ID grammar in
-`server/shared/uuid.ts`: canonical 36-character hyphenated hexadecimal, any UUID
+`packages/contracts/src/request-id.ts` (re-exported by `server/shared/uuid.ts`):
+canonical 36-character hyphenated hexadecimal, any UUID
 version/variant bits, case-insensitive on input and lowercase below the parsing
 boundary. Reject braces, omitted hyphens, `urn:uuid:` prefixes, surrounding
 whitespace, and non-hex input. Parsing is not generation policy: version and
@@ -228,7 +232,9 @@ model-request debug projection testable with Vitest without booting Nitro.
 1. Add a file under `server/routes/api/` (Nitro file-based routing).
 2. Authenticate with `requireAppUser(event)` from `server/lib/auth-gate.ts`. It answers 409
    `wrong_account` before anything runs when the request's `x-meridian-account` header names
-   another account than the signed-in one (a request without the header is not checked).
+   another account than the signed-in one (a request without the header is not checked). The
+   app names it on every request it sends from a mounted account lifetime, so this is the one
+   place a route is checked: a route that resolves the session some other way skips it.
 3. Destructure needed services from the composed app aggregate.
 4. Run the domain gate for the resource: project/thread/document access.
 5. Call the domain API and return `@meridian/contracts/*` wire shapes only.
@@ -247,8 +253,8 @@ to `server/lib/*-route.ts` and unit-test that route-core directly.
   A real-Postgres suite with another suffix remains outside the gate until it
   is renamed and registered. The combined `pnpm test:all` run includes this
   same DB project; do not duplicate its manifest or lifecycle.
-- **Browser/runtime checks** should use portless HTTPS routes, never raw ports,
-  so tests exercise the real proxy/TLS path.
+- **Browser/runtime checks** should go through the app URL from `pnpm dev:urls`,
+  not the server's own port, so tests exercise the app's same-origin proxy.
 
 ## Cross-module links
 

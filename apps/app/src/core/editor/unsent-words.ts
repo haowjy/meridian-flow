@@ -1,21 +1,20 @@
-/**
- * Whether a copy holds words the server lacks: what decides the one "Couldn't save" pill when
- * typing has nowhere to go (a read admission, a room ended below the history cutoff, a copy
- * deleted on a final fact). A change with no words (a deletion, a format change, a structure
- * edit) is dropped silently.
- */
 import {
+  batchEnd,
+  type DocKey,
   type DocVersion,
   decodeEnvelope,
   decodeRoomVersion,
   freshPeerId,
+  mergeVersion,
   RoomDocs,
   type RoomVersion,
   STRUCTURE_KEY,
+  updateEnd,
+  versionCovers,
   withVector,
 } from "@meridian/document-model";
 import type { LoroDoc } from "loro-crdt";
-import { type LoadedCopy, SERVER_META } from "./local-copy-store";
+import { type LoadedCopy, SAVED_META } from "./local-copy-store";
 import { documentShape } from "./room-content";
 
 type JsonOp = { content?: { type?: string; text?: unknown } };
@@ -41,17 +40,26 @@ export function wordsBeyond(docs: RoomDocs, server: RoomVersion): boolean {
   return false;
 }
 
-/**
- * Whether a stored copy holds words beyond `server`, or, without it, beyond the copy's own record
- * of what the server holds. A copy with no record offers everything it holds. A copy that won't
- * load holds nothing anyone can read.
- */
+export function storedOpsBeyondMark(loaded: LoadedCopy): boolean {
+  const stored = new Map<DocKey, DocVersion>();
+  try {
+    for (const [key, bytes] of loaded.snapshots)
+      mergeVersion(stored, new Map([[key, updateEnd(bytes)]]));
+    for (const batch of loaded.updates) mergeVersion(stored, batchEnd(batch));
+  } catch (error) {
+    reportError(error);
+    return true;
+  }
+  const mark = loaded.meta.get(SAVED_META);
+  return !versionCovers(mark instanceof Uint8Array ? decodeRoomVersion(mark) : new Map(), stored);
+}
+
 export function storedWordsBeyond(loaded: LoadedCopy, server?: RoomVersion): boolean {
   const docs = RoomDocs.create(documentShape(), freshPeerId());
   try {
     if (loaded.snapshots.size > 0) docs.importBatch(loaded.snapshots);
     for (const batch of loaded.updates) docs.importBatch(decodeEnvelope(batch));
-    const mark = loaded.meta.get(SERVER_META);
+    const mark = loaded.meta.get(SAVED_META);
     return wordsBeyond(
       docs,
       server ?? (mark instanceof Uint8Array ? decodeRoomVersion(mark) : new Map()),

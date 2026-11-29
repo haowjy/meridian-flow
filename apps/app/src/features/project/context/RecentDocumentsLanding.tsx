@@ -1,17 +1,3 @@
-/**
- * RecentDocumentsLanding — the Editor pane's empty state.
- *
- * Replaces the old "New document / pick a file from the tree" dead end with the
- * documents the writer last opened in this project, so an empty editor answers
- * "where was I?" The list is scoped to the project it renders inside, so the
- * rows need no project label: path and time are what is left to disambiguate.
- *
- * Device-local history paints first. The network adds other devices and never
- * gates this writer's own openings. The top margin holds the notice of a
- * Discard that sent main here, then the notice for documents that closed under
- * the writer, so the list never moves for them.
- */
-
 import { Trans } from "@lingui/react/macro";
 import { useRouter } from "@tanstack/react-router";
 import { FilePlus } from "lucide-react";
@@ -31,7 +17,7 @@ import { DraftNoticeLine, useDocumentNotice } from "@/features/draft-review/Comm
 import { editorColumnChrome } from "@/features/editor/editor-column";
 import { focusMain } from "@/features/editor/focus-on-open";
 import { MainSurface } from "@/features/editor/MainSurface";
-import { useMinuteClock } from "@/hooks/use-minute-clock";
+import { useClock } from "@/hooks/use-clock";
 import { cn } from "@/lib/utils";
 import { RecencyGroupedList } from "../RecencyGroupedList";
 import { relativeTime } from "../relative-time";
@@ -49,14 +35,9 @@ import { useDeleteContextEntries } from "./use-delete-context-entries";
 type RecentDocumentsLandingProps = {
   projectId: string;
   editorWorkId?: string | null;
-  /** Starts a local document in the current project (Unfiled). */
   onNewDocument?: () => void;
 };
 
-/**
- * Main's Recents. Once it has loaded it is main's surface, so the focus main gives lands on its
- * first control: the first row, or New document when nothing was opened yet.
- */
 export function RecentDocumentsLanding({
   projectId,
   editorWorkId = null,
@@ -65,20 +46,15 @@ export function RecentDocumentsLanding({
   const recent = useRecentDocuments(projectId);
   const project = useProject(projectId);
   const openDocument = useOpenProjectDocument(projectId);
-  const now = useMinuteClock();
+  const now = useClock(60_000);
   const deleteEntries = useDeleteContextEntries(projectId, "main", LIVE_VERSION);
-  // Its Undo must stay reachable, so it shows here on the phone too, ahead of the removal's.
   const discarded = useDocumentNotice(projectId, null);
   const discardNotice = discarded ? <DraftNoticeLine notice={discarded} className="px-0" /> : null;
 
   const documents = recent.documents ?? [];
-  // A cached empty list with a refetch in flight is not yet known to be empty.
-  // Showing "Nothing opened yet" here is the lie B1 was about.
   const settling = recent.status === "empty" && recent.isFetching;
   const loading = recent.status === "loading" || settling;
 
-  // No history: the heading promises a list that does not exist, so the
-  // first-run state stands alone rather than sitting under it.
   if (recent.status === "empty" && !settling) {
     return (
       <MainSurface
@@ -132,8 +108,6 @@ export function RecentDocumentsLanding({
                 )}
               />
             </RecentSelection>
-            {/* A failed refresh over cached rows keeps the list and offers a
-                quiet retry; a failed first load has nothing to show. */}
             {recent.isError ? (
               documents.length > 0 ? (
                 <p className="mt-5 text-xs text-muted-foreground">
@@ -158,7 +132,6 @@ export function RecentDocumentsLanding({
   );
 }
 
-/** The list's own selection: rows select as in the sidebar, and its menu acts on all of them. */
 function RecentSelection({ children }: { children: ReactNode }) {
   const selection = useEntrySelection();
   return (
@@ -188,15 +161,11 @@ function RecentDocumentRow({
     () => ({ ref: { kind: "file", id: item.documentId }, name: item.name, view: LIVE_VIEW }),
     [item.documentId, item.name],
   );
-  // A drag carries the selection by identity, never the path it was opened at, and asks Move or
-  // Copy as any reference does. A local document is no entry yet.
   const row = useEntryRow(entry, {
     active: false,
     draggable: address !== null,
     source: "reference",
   });
-  // A filed document moves and deletes from here; an Untitled one, or a note in a chat's
-  // Scratch (whose owner the list doesn't know), grants nothing.
   const actions = address && address.scheme !== "scratch" ? MOVE_DELETE : NONE;
   const [picking, setPicking] = useState<{
     action: "move" | "copy";
@@ -218,7 +187,6 @@ function RecentDocumentRow({
     <ListRow
       href={href ?? undefined}
       onOpen={() => {
-        // The landing gives way to what opens: main's focus follows to it.
         focusMain();
         if (href) void router.navigate({ href });
         else onOpen(item);
@@ -230,13 +198,11 @@ function RecentDocumentRow({
       title={item.name}
       suffix={address ? twinSuffix(address.path) : undefined}
       detail={address ? documentPlace(address.scheme, address.path) : null}
-      // The age is for the eye; the row's name is the document and where it lives.
       meta={<span aria-hidden>{relativeTime(item.openedAt, now)}</span>}
       revealActions
     />
   );
   return (
-    // The row's inset hangs outside the column, so names stay on the heading's edge.
     <div className="-mx-1.5">
       {address && projectId ? (
         <EntryDestinationPicker
@@ -260,10 +226,6 @@ function RecentDocumentRow({
 const MOVE_DELETE: readonly EntryAction[] = ["move", "delete"];
 const NONE: readonly EntryAction[] = [];
 
-/**
- * Opens a Recently opened row in main; false when it did not land. `leaving` is main leaving a
- * removed document: the row takes its history entry, and a refusal falls back to Recents unsaid.
- */
 export async function openRecent(
   item: AccountRecentItem,
   ports: {

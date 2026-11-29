@@ -1,10 +1,3 @@
-/**
- * Postgres regression coverage for cross-instance turn-start serialization.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - domain-conflict translation and row-locked expected-leaf turn admission (kb/wiki/chat/turns.md)
- */
-
 import type { TurnId } from "@meridian/contracts/runtime";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -39,7 +32,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     );
     const { deleteDrizzleRows } = await import("../../../../test-support/drizzle-reset.js");
     const { TurnStartConflictError } = await import("../../domain/turn-start-transition.js");
-    const { createDrizzleRepositoriesForTest } = await import("./repositories.js");
+    const { createDrizzleRepositoriesForTest } = await import(
+      "../../../../test-support/thread-repositories.js"
+    );
 
     assertThrowawayDatabaseForRunDbTests(DATABASE_URL);
     const db = createDb(DATABASE_URL, { max: 4 });

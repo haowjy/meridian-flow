@@ -15,7 +15,7 @@ flowchart LR
   documents["documents<br/><small>the editor, draft review, links</small>"]:::group
   library["library<br/><small>project list, import, export, account</small>"]:::group
   debug["debug<br/><small>the debug overlay</small>"]:::feature
-  client["client<br/><small>talks to the server: HTTP, queries, thread store</small>"]:::module
+  client["client<br/><small>talks to the server: HTTP, queries, thread store, the account</small>"]:::module
   core["core<br/><small>document sessions, sockets, the tree list</small>"]:::group
   shared["shared<br/><small>shared UI, helpers, rich text</small>"]:::group
   server["server<br/><small>HTTP and the two sockets</small>"]:::context
@@ -39,7 +39,7 @@ flowchart LR
 
 The pages: TanStack file routes, and the server-side sign-in code.
 
-The `_authenticated` layout mounts one provider tree for every route: do not gate a provider by pathname. `/logout` is a full-document `<a href>`, never a `<Link>`. The code in `src/server` runs `meridianAuthkitMiddleware` and keeps the list of which `/api` routes the app owns and which go to the server.
+The `_authenticated` layout mounts one provider tree for every route, `AccountComposition` from `client/account`: do not gate a provider by pathname. `/end-session`, which `/logout` loads after counting the sign-out in the browser, is reached only as a full document, never by a client-side navigation. The code in `src/server` runs `meridianAuthkitMiddleware` and keeps the list of which `/api` routes the app owns and which go to the server.
 
 - Kind: module
 - Paths: `apps/app/src/routes`, `apps/app/src/server`
@@ -49,7 +49,7 @@ The `_authenticated` layout mounts one provider tree for every route: do not gat
 
 The workspace shell: main and side panes, tabs, Works and routing.
 
-Two panes always hold different kinds: main shows a document or a chat (the Write | Chat switch picks which), and the side shows the other kind. Main keeps one row of tabs per kind; the left sidebar lists Chats, Manuscript, Knowledge and, while a Work has drafts, Changes, with the one Live/Draft chip (the page's version chip) that turns every source to the Work's tree. `shell` draws the sidebar and main's band, `side` the other pane, `routing` turns a project address into what main shows, `context` hosts documents and the Manuscript tree, `work` manages Works, and `mobile` is the phone layout. The pane page says where an item opens.
+Two panes always hold different kinds: main shows a document or a chat (the Write | Chat switch picks which), and the side shows the other kind. Main keeps one row of tabs per kind; the left sidebar's strip holds Chat, the tree sources the writer picks in its `⋯` menu (Manuscript and Knowledge to start) and, while a Work has drafts, Changes, with the one Live/Draft chip (the page's version chip) that turns every source to the Work's tree; Scratch (under a named Work), Unfiled and Trash sit at its foot. `shell` draws the sidebar and main's band, `side` the other pane, `routing` turns a project address into what main shows, `context` hosts documents and the Manuscript tree, `work` manages Works, and `mobile` is the phone layout. The pane page says where an item opens.
 
 The largest feature: every other feature except `billing` imports it or is imported by it.
 
@@ -57,13 +57,13 @@ The largest feature: every other feature except `billing` imports it or is impor
 - Paths: `apps/app/src/features/project`
 - Docs: [CONTEXT](../../apps/app/src/features/project/.context/CONTEXT.md), [AGENTS](../../apps/app/src/features/project/AGENTS.md)
 - Machines: [panes](../../apps/app/src/features/project/.context/pane-state-machine.md), [sidebar version](../../apps/app/src/features/project/.context/tree-version-state-machine.md), [project](../../apps/app/src/features/project/context/.context/state-machines.md)
-- Drift: Features import each other freely: `project` imports `draft-review` from 22 files, `project` imports `chat` from 14, `chat` imports `project` from 19, `editor` imports `draft-review` from 7 (tests left out). No rule forbids it.
+- Drift: Features import each other freely: `project` imports `draft-review` from 19 files, `project` imports `chat` from 14, `chat` imports `project` from 22, `editor` imports `draft-review` from 4 (tests left out). No rule forbids it.
 
 ## conversation
 
 Chat and the Agent picker.
 
-`chat` draws the transcript and the composer from the same view model `./mf` prints; `agents` is the picker and the Agent identity a new chat records.
+`chat` draws the transcript from the same view model `./mf` prints; its composer is `chat/composer`. `agents` is the picker and the Agent identity a new chat records.
 
 - Kind: group
 - Opens: [Conversation](app-conversation.md)
@@ -81,7 +81,7 @@ Writing and reviewing documents.
 
 The project list, project creation, import, export and the account pages.
 
-`home`, `creation`, `import`, `export`, `account` and `billing`: the screens around the workspace.
+`home`, `creation`, `import`, `export`, `account`, `billing` and `connections`: the screens around the workspace.
 
 - Kind: group
 - Opens: [Library](app-library.md)
@@ -101,19 +101,19 @@ A pill shows transport health; inspectors open by alt-clicking the transcript or
 
 Talking to the server: HTTP clients, query hooks, the thread store, providers.
 
-HTTP clients, React Query hooks, the thread store and the transport provider. Also chat submissions and the project creation record, which let the app show a result before the server answers, recents, `release` (what the tab knows about the app being deployed under it), and `project-shell`: main's open tabs, the last item of each kind on screen (the pane slots) and each document's view, per browser tab.
+HTTP clients, React Query hooks, the thread store and the transport provider. `account` is what one signed-in account holds: its lifetime (document sessions, tree lists, removal, draft commands, sign-out) and the one provider tree `/_authenticated` mounts. Also chat submissions and the project creation record, which let the app show a result before the server answers, recents, `release` (what the tab knows about the app being deployed under it) and `draft-commands`, the account's draft and press command owner. `project-shell` holds main's open tabs, the last item of each kind on screen (the pane slots) and each document's view, per browser tab, and the account's presented documents, the removal coordinator that closes a removed document's tabs, and the route request types they name.
 
 - Kind: module
 - Paths: `apps/app/src/client`
 - Docs: [app CONTEXT](../../apps/app/.context/CONTEXT.md), [chat-submissions CONTEXT](../../apps/app/src/client/chat-submissions/.context/CONTEXT.md), [recents CONTEXT](../../apps/app/src/client/recents/.context/CONTEXT.md)
-- Machines: [chat submissions](../../apps/app/src/client/chat-submissions/.context/state-machines.md), [release](../../apps/app/src/client/release/.context/state-machines.md)
-- Drift: No written dependency rule covers the app's layers, and imports run both ways between them: `client` imports `features/project`, `components` imports `features/editor` and `features/project`, `core/editor` imports `components`, `client` and `features/project`, and `lib` imports `features/agents`.
+- Machines: [chat submissions](../../apps/app/src/client/chat-submissions/.context/state-machines.md), [release](../../apps/app/src/client/release/.context/state-machines.md), [account](../../apps/app/src/client/account/.context/state-machines.md)
+- Drift: No written dependency rule covers the app's layers. `client` imports `features` in one place (chat submissions' `whenDerived` from `features/chat`), and `core` imports `client` and `components`.
 
 ## core
 
 The editor core: document sessions, the socket to the server, the tree list.
 
-`core-editor`, `core-transport`, `core-tree-list`, `core-uploads` and `core-completion`. They draw nothing of their own; the features use them.
+`core-editor`, `core-transport`, `core-tree-list`, `core-project-tree`, `core-uploads` and `core-completion`. They draw nothing of their own; the features use them.
 
 - Kind: group
 - Opens: [Core](app-core.md)

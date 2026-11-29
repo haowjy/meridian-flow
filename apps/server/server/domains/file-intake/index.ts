@@ -20,7 +20,7 @@ const TEXT_MIMES = new Set([
   "application/xml",
 ]);
 
-// keep: Accept only bare MIME type/subtype; parameters would break the signed PUT header
+// Accept only bare MIME type/subtype; parameters would break the signed PUT header
 const MIME_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/;
 
 export function normalizeMime(mimeType: string): string {
@@ -84,13 +84,6 @@ export async function classifyUpload(input: {
 }
 
 export const TRACKED_TEXT_MAX_BYTES = 5 * 1024 * 1024;
-
-export function keptFileName(filename: string): { name: string; extension: string } {
-  const dot = filename.lastIndexOf(".");
-  return dot > 0 && !/\s/.test(filename.slice(dot + 1))
-    ? { name: filename.slice(0, dot), extension: filename.slice(dot + 1) }
-    : { name: filename, extension: "" };
-}
 
 export function intakeFilename(filename: string, fileType: Filetype, mimeType: string) {
   const tracked = classifyFiletype(fileType).kind === "tracked";

@@ -13,9 +13,10 @@
  * - **The position has to survive the drag.** A peer's edit or an AI write can
  *   land while the pointer is down (law 9 — nothing gates a write), and the
  *   block the writer grabbed has to still be the block that lands. One held
- *   position, here, rather than one per consumer — and an `EditorAnchor`,
- *   because a remote write replaces the whole document and a mapped number
- *   would report the grabbed block deleted every time.
+ *   position, here, rather than one per consumer — and a `NodeHold` found by
+ *   block id, because a moved block is deleted and inserted again, and a peer's
+ *   write replaces a range that can cover the block's edge: a mapped number
+ *   would report the grabbed block deleted.
  *
  * Nothing here touches the document. The transactions carry meta only, so no
  * step reaches the room and no undo entry appears for picking a paragraph up.
@@ -25,23 +26,15 @@ import { extentOf, nestNodes } from "@meridian/prosemirror-schema";
 import { type Editor, Extension } from "@tiptap/core";
 import { type EditorState, Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-
-import { carryAnchor, holdBlock, type NodeHold, resolveBlockHold } from "../anchors";
+import { carryHold, holdBlock, type NodeHold, resolveBlockHold } from "../anchors";
+import { EXTENSION_PRIORITY } from "../extension-priority";
 
 const BLOCK_DRAG_NAME = "meridianBlockDrag";
 
-/** Marks the lifted block for the block surface's CSS; nothing is owned here. */
 export const BLOCK_LIFTED_CLASS = "meridian-block-lifted";
 
 type BlockDragState = {
-  /**
-   * The block under the pointer, held by block id rather than by position:
-   * a remote write replaces the whole document, so the mapping calls every
-   * position deleted, and the seam a deleted block leaves behind is where its
-   * replacement now starts.
-   */
   hold: NodeHold;
-  /** False while the press might still turn out to be a click. */
   lifted: boolean;
 };
 
@@ -49,45 +42,39 @@ type BlockDragMessage = BlockDragState | null;
 
 const blockDragPluginKey = new PluginKey<BlockDragState | null>(BLOCK_DRAG_NAME);
 
-/**
- * Take hold of the block at `pos`. Nothing is lifted yet: a press that never
- * travels is a click, and a paragraph that faded for it would be a flicker.
- */
 export function beginBlockDrag(editor: Editor, pos: number): void {
   const hold = holdBlock(editor.state, pos);
   if (hold) dispatchBlockDrag(editor, { hold, lifted: false });
 }
 
-/** The press became a drag. The block lifts. */
 export function liftBlockDrag(editor: Editor): void {
   const current = blockDragPluginKey.getState(editor.state);
   if (!current || current.lifted) return;
   dispatchBlockDrag(editor, { ...current, lifted: true });
 }
 
-/** Let go, dropped or cancelled. */
 export function endBlockDrag(editor: Editor): void {
   if (!blockDragPluginKey.getState(editor.state)) return;
   dispatchBlockDrag(editor, null);
 }
 
 /**
- * Where the held block is now, or null when no gesture has one.
+ * Where the held block is now and whether it is lifted, or null when no
+ * gesture has one or its block is gone.
  *
  * Resolved on read rather than in the plugin's `apply`: the Loro binding this
  * asks is the one belonging to the state in hand, and inside `apply` the
  * binding may still be describing the document the transaction replaced.
  */
-export function draggedBlockPos(state: EditorState): number | null {
+export function draggedBlock(state: EditorState): { pos: number; lifted: boolean } | null {
   const held = blockDragPluginKey.getState(state);
-  return held ? (resolveBlockHold(state, held.hold)?.from ?? null) : null;
+  const at = held && resolveBlockHold(state, held.hold);
+  return at ? { pos: at.from, lifted: held.lifted } : null;
 }
 
 export const BlockDragExtension = Extension.create({
   name: BLOCK_DRAG_NAME,
-  // Below the chrome kernel and object physics: this holds no keys and claims
-  // nothing, it only decorates.
-  priority: 1030,
+  priority: EXTENSION_PRIORITY.blockDrag,
 
   addProseMirrorPlugins() {
     return [
@@ -100,22 +87,16 @@ export const BlockDragExtension = Extension.create({
             const message = transaction.getMeta(blockDragPluginKey) as BlockDragMessage | undefined;
             if (message !== undefined) return message;
             if (!current) return null;
-            const carried = carryAnchor(current.hold, transaction.mapping);
-            // A deleted block leaves nothing to hold — which only the mapping
-            // of a local edit can say, and only for an editor with no shared
-            // document behind it. Identity answers on read, where the binding
-            // has finished describing the document this transaction produced.
-            return carried ? { ...current, hold: carried } : null;
+            const hold = carryHold(current.hold, transaction.mapping);
+            return hold ? { ...current, hold } : null;
           },
         },
 
         props: {
           decorations(state) {
-            const held = blockDragPluginKey.getState(state);
+            const held = draggedBlock(state);
             if (!held?.lifted) return null;
-            const pos = draggedBlockPos(state);
-            if (pos === null || !state.doc.nodeAt(pos)) return null;
-            // A list item lifts with what is under it: the run a drop moves.
+            const { pos } = held;
             const index = state.doc.resolve(pos).index(0);
             const [from, to] = extentOf(nestNodes(state.doc.content.content), index);
             const decorations: Decoration[] = [];
@@ -138,8 +119,6 @@ export const BlockDragExtension = Extension.create({
 function dispatchBlockDrag(editor: Editor, message: BlockDragMessage): void {
   if (editor.isDestroyed) return;
   const transaction: Transaction = editor.state.tr.setMeta(blockDragPluginKey, message);
-  // Nothing about the document changed, so nothing downstream should think it
-  // did: no history entry, no scroll, no selection move.
   transaction.setMeta("addToHistory", false);
   editor.view.dispatch(transaction);
 }

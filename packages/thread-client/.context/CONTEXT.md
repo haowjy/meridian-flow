@@ -173,14 +173,14 @@ are the app's chat sends (`chat-submissions/`), queued `/compact` and write-mode
 
 ## Thread wire protocol and recovery
 
-The thread socket's client wire vocabulary is `subscribe`, `unsubscribe`, `pong`, `ask.answer`, `catalog.subscribe`
+The thread socket's client wire vocabulary is `subscribe`, `unsubscribe`, `pong`, `ask.answer`, `ask.presence`, `catalog.subscribe`
 and `catalog.unsubscribe`; its server vocabulary is `connected`, `subscribed`, `event`, `gap`, `error`, `ping`,
 `ask.answer.ok`, `ask.answer.error`, and the project channel's `context-sources-hint` (a source began, ended or changed access: ask the sources query again),
-`draft-hint` and `project-chats-hint` (a chat's run, question or status changed, so its project's chat
+`draft-hint`, `agent-files-hint`, `mcp-connections-hint` and `project-chats-hint` (a chat's run, question or status changed, so its project's chat
 list is stale; a delete adds `removedChatIds`, a Work delete or the client's own post-reconnect replay adds `recheckTabs`, which also makes the client read the Works list, draft lists and sources again, since hints sent while the socket was down are lost). Turn cancellation is an HTTP operation through the
 injected `cancelTurn` port. Keep these names aligned with `@meridian/contracts/protocol`.
 
-**Every client message except `pong` carries a `requestId`** (`r1`, `r2`, ..., a counter per `ThreadSocketClient`).
+**Every client message except `pong` and `ask.presence` carries a `requestId`** (`r1`, `r2`, ..., a counter per `ThreadSocketClient`).
 There is no `resume`: a reconnect sends one `subscribe` per thread, which the server handles concurrently.
 
 The delivery contract is in the [socket delivery][socket-decision]. A subscription
@@ -233,7 +233,7 @@ HTTP snapshot cursors stay in `liveState.resumeAfterSeq`.
 
 One handshake watchdog (default 10 s, `handshakeTimeoutMs` is injectable) starts at socket creation and ends only on
 `connected`, close or teardown; opening or receiving other frames does not extend it. The 45-second ping deadline
-starts on open and resets on every inbound frame. Expiry of either retires the socket before requesting native close
+(`SOCKET_PING_TIMEOUT_MS` in `@meridian/contracts`, shared with the room sockets) starts on open and resets on every inbound frame. Expiry of either retires the socket before requesting native close
 and uses the same reconnect backoff as a network close, without waiting for a close acknowledgement. A socket still
 CLOSING when a new connection starts is retired the same way, so its close is reported exactly once and never closes
 the new generation.

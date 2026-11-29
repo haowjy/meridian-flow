@@ -1,14 +1,5 @@
-/**
- * threads-api — HTTP client for thread lifecycle and snapshot endpoints.
- *
- * Typed wrappers for list/create thread, append user message, cancel turn,
- * queue or withdraw writer controls, retry a handoff brief or a failed reply,
- * delete thread, and fetch/deserialize a thread snapshot. Owns the thread
- * network surface the chat flow and snapshot sync build on.
- */
 import {
   type AdmissionLookup,
-  API_THREADS_PATH,
   admissionLookupSchema,
   apiAvailableSkillsPath,
   apiThreadAdmissionPath,
@@ -20,15 +11,11 @@ import {
   apiThreadHandoffPath,
   apiThreadMessagePath,
   apiThreadModelRequestsDebugPath,
-  apiThreadPath,
-  apiThreadRestorePath,
   apiThreadSkillsPath,
   apiThreadSnapshotPath,
-  apiThreadTitlePath,
   apiThreadTranscriptPath,
   apiThreadTurnContextPreviewDebugPath,
   apiThreadTurnRetryPath,
-  apiThreadUserStatePath,
   apiThreadWorkPath,
   type CancelTurnResponse,
   cancelTurnResponseSchema,
@@ -36,11 +23,7 @@ import {
   type ForkThreadRequest,
   type HandoffBriefRetryRequest,
   type HandoffThreadRequest,
-  type ListThreadsResponse,
-  listThreadsResponseSchema,
   type ModelRequestDebugListResponse,
-  type RenameThreadRequest,
-  type RenameThreadResponse,
   type ReplyRetryRequest,
   type ReplyRetryResponse,
   type RetireAdmissionResult,
@@ -55,8 +38,6 @@ import {
   type TurnContextPreview,
   threadAvailableSkillsResponseSchema,
   threadSnapshotSchema,
-  type UpdateThreadUserStateRequest,
-  type UpdateThreadUserStateResponse,
 } from "@meridian/contracts/protocol";
 import type {
   EnqueueThreadControlRequest,
@@ -68,10 +49,9 @@ import type { RebindThreadWorkRequest, RebindThreadWorkResponse } from "@meridia
 
 import type { HttpResult } from "@meridian/thread-client";
 import {
+  apiFetch,
   deleteJson,
-  deleteRequest,
   getJson,
-  patchJson,
   postJson,
   putJson,
   readResponsePayload,
@@ -97,26 +77,10 @@ type GetThreadSnapshotInput = {
   after?: string;
 };
 
-export async function listThreads(init?: {
-  origin?: string;
-  headers?: HeadersInit;
-}): Promise<Thread[]> {
-  const url = init?.origin ? new URL(API_THREADS_PATH, init.origin).toString() : API_THREADS_PATH;
-  const response = await getJson<ListThreadsResponse>(url, {
-    headers: init?.headers,
-    schema: listThreadsResponseSchema,
-  });
-  // Server returns domain types; JSON serialization strips brands + converts Dates to strings,
-  // yielding the Wire shape the frontend operates on.
-  return response.threads;
-}
-
-/** Create-or-get a fork under the client-minted `request.id`; a retry lands on the same thread. */
 export function forkThread(sourceThreadId: string, request: ForkThreadRequest): Promise<Thread> {
   return postJson(apiThreadForkPath(sourceThreadId), request, { schema: threadSchema });
 }
 
-/** Create-or-get a handoff under the client-minted `request.id`; its brief runs in the background. */
 export function handoffThread(
   sourceThreadId: string,
   request: HandoffThreadRequest,
@@ -124,11 +88,6 @@ export function handoffThread(
   return postJson(apiThreadHandoffPath(sourceThreadId), request, { schema: threadSchema });
 }
 
-/**
- * Write a new brief for a handoff destination whose latest one ended without
- * one. `request.id` is the new seed's client-minted id: a repeat returns the
- * same seed (201 new, 200 existing). 409 while anything holds the destination.
- */
 export function retryHandoffBrief(
   threadId: string,
   request: HandoffBriefRetryRequest,
@@ -136,7 +95,6 @@ export function retryHandoffBrief(
   return postJson(apiThreadHandoffBriefPath(threadId), request, { schema: turnSchema });
 }
 
-/** Retry a latest failed reply: the server answers the same messages under `request.id`. */
 export function retryReply(
   threadId: string,
   failedTurnId: string,
@@ -145,7 +103,6 @@ export function retryReply(
   return postJson(apiThreadTurnRetryPath(threadId, failedTurnId), request);
 }
 
-/** One page of a thread's effective or inherited transcript. */
 export function readThreadTranscript(
   threadId: string,
   options: TranscriptPagePathOptions,
@@ -210,13 +167,9 @@ export function cancelTurn({ data }: { data: CancelTurnInput }): Promise<CancelT
   );
 }
 
-/**
- * A hand-back command's POST (Stop, the x, Cancel queue, Send now) for the shared operation: the
- * status and decoded body, never a typed error. A transport failure is `status: null`.
- */
 export async function postCommand(path: string, body: unknown): Promise<HttpResult> {
   try {
-    const response = await fetch(path, {
+    const response = await apiFetch(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -230,10 +183,6 @@ export async function postCommand(path: string, body: unknown): Promise<HttpResu
     return { status: null };
   }
 }
-/**
- * Queue a writer control. The id is client-minted, so a retry with the same id
- * is a no-op on the server (201 new, 200 existing).
- */
 export function enqueueThreadControl(
   threadId: string,
   request: EnqueueThreadControlRequest,
@@ -242,21 +191,11 @@ export function enqueueThreadControl(
   return postJson(apiThreadControlsPath(threadId), request, options);
 }
 
-/** Withdraw a queued control; one that already started answers `already_started`. */
 export function withdrawThreadControl(
   threadId: string,
   controlId: string,
 ): Promise<WithdrawThreadControlResponse> {
   return postJson(apiThreadControlWithdrawPath(threadId, controlId), {});
-}
-
-export function deleteThread({ data }: { data: { threadId: string } }): Promise<void> {
-  return deleteRequest(apiThreadPath(data.threadId));
-}
-
-/** Brings a chat back from Trash; restoring one that is not in Trash changes nothing. */
-export function restoreThread(threadId: string): Promise<unknown> {
-  return postJson(apiThreadRestorePath(threadId), {});
 }
 
 export async function getThreadSnapshot({
@@ -272,24 +211,6 @@ export async function getThreadSnapshot({
   });
 }
 
-export function updateThreadUserState(
-  threadId: string,
-  request: UpdateThreadUserStateRequest,
-): Promise<UpdateThreadUserStateResponse> {
-  return patchJson(apiThreadUserStatePath(threadId), request);
-}
-
-/** PATCH /api/threads/:threadId/title — persists a writer-authored thread title. */
-export function renameThread(
-  threadId: string,
-  request: RenameThreadRequest,
-  options?: { signal?: AbortSignal },
-): Promise<RenameThreadResponse> {
-  return patchJson<RenameThreadResponse>(apiThreadTitlePath(threadId), request, {
-    signal: options?.signal,
-  });
-}
-
 export function rebindThreadWork(
   threadId: string,
   body: RebindThreadWorkRequest,
@@ -299,10 +220,6 @@ export function rebindThreadWork(
   });
 }
 
-/**
- * `getThreadSnapshot` runs through {@link deserializeTransport} (Dates, bigint).
- * Normalize to the wire JSON shape the store and UI expect (ISO date strings, plain ids).
- */
 export function deserializeThreadSnapshot(
   response: ThreadSnapshotResponse,
 ): ThreadSnapshotResponse {
@@ -313,7 +230,6 @@ export function deserializeThreadSnapshot(
   ) as ThreadSnapshotResponse;
 }
 
-/** GET /api/threads/:threadId/debug/model-requests — dev-only orchestrator capture. */
 export function getThreadModelRequestDebugRecords({
   data,
 }: {
@@ -327,7 +243,6 @@ export function getThreadModelRequestDebugRecords({
   );
 }
 
-/** GET /api/threads/:threadId/debug/turn-context-preview — dev-only next-turn model context. */
 export function getThreadTurnContextPreview({
   data,
 }: {

@@ -1,14 +1,3 @@
-/**
- * The rule on a running server: a file Mars reports an error on is left out of its package's
- * Save (listed unavailable, so no chat can bind it), and the three read-only built-in Agents refuse a write, as Critic
- * itself and as children Muse spawns. Needs a stack on the mock provider:
- *
- *   LIVE_TEST_MODEL= MODEL_PROVIDER=mock pnpm dev
- *   pnpm exec tsx tools/qa/agents-through-mars/server-gate.mts
- *
- * `MF_SERVER_URL` and `DATABASE_URL` override the stack and database this checkout's `pnpm dev`
- * would use. Writes an Agent file into the default project's Agents source and chats there.
- */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -16,9 +5,10 @@ import { basename } from "node:path";
 import postgres from "postgres";
 import { LOCAL_DEV_POSTGRES_PORT } from "../../dev/lib/dev-db.ts";
 import { resolveCurrentRepoRoot } from "../../dev/lib/dev-env.ts";
+import { loopbackOrigin } from "../../dev/lib/dev-ports.ts";
+import { requireRunningStack } from "../../dev/lib/dev-stack.ts";
 
 const root = resolveCurrentRepoRoot();
-/** stdout and stderr together: `thread send` reports its tool results on stderr. */
 const mf = (...args: string[]) => {
   const run = spawnSync("./mf", args, { cwd: root, encoding: "utf8" });
   const output = `${run.stdout}${run.stderr}`;
@@ -27,16 +17,13 @@ const mf = (...args: string[]) => {
 };
 const serverUrl = () => {
   if (process.env.MF_SERVER_URL) return process.env.MF_SERVER_URL;
-  const out = execFileSync(`${root}/node_modules/.bin/portless`, ["list"], { encoding: "utf8" });
-  const match = new RegExp(`https://${basename(root)}\\.server\\.[^\\s]+`).exec(out);
-  if (!match) throw new Error("No server route for this checkout; run pnpm dev");
-  return match[0];
+  return loopbackOrigin(requireRunningStack(root).ports.server);
 };
 const http = (method: string, path: string, body?: unknown) => {
   const out = execFileSync(
     "curl",
     [
-      "-sk",
+      "-s",
       "-X",
       method,
       "-H",

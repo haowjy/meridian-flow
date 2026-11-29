@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { parseContextUri } from "@meridian/contracts/context-uri";
+import type { Editor } from "@tiptap/core";
 import { ChevronLeft, FilePlus2, FileText, Folder, Image } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
@@ -15,11 +16,11 @@ import {
 } from "@/core/completion";
 import { getAtReferenceMenu } from "@/core/editor/extensions/at-reference";
 import { documentLocation, schemeLabel } from "@/features/project/context/context-schemes";
-import { type EditorChromeSurfaceProps, SuggestionMenu } from "../../chrome";
+import { SuggestionMenu } from "../../chrome";
 
 const NO_SUBSCRIPTION = () => () => {};
 const closed = () => closedSuggestionMenu<ReferenceMenuRow, ReferenceBrowserMeta>();
-export function AtReferenceMenu({ editor }: EditorChromeSurfaceProps) {
+export function AtReferenceMenu({ editor }: { editor: Editor }) {
   const menu = getAtReferenceMenu(editor);
   return (
     <ReferenceSuggestionMenu
@@ -37,7 +38,7 @@ export function ReferenceSuggestionMenu({
   ownerId,
   typingElement,
 }: {
-  editor: EditorChromeSurfaceProps["editor"];
+  editor: Editor;
   menu: ReturnType<typeof getAtReferenceMenu>;
   ownerId: string;
   typingElement: HTMLElement;
@@ -103,8 +104,6 @@ export function ReferenceSuggestionMenu({
           row.kind === "link-ahead" || row.kind === "folder-mention" ? undefined : rowLocation(row),
         opens: row.kind !== "link-ahead" && row.kind !== "folder-mention" && row.kind !== "file",
         before:
-          // The link-ahead row is a different kind of answer: everything above
-          // it exists, and it does not yet.
           row.kind === "link-ahead" && index > 0 ? (
             <div className="my-1 border-border-subtle border-t" />
           ) : undefined,
@@ -112,8 +111,6 @@ export function ReferenceSuggestionMenu({
           row.kind === "link-ahead" ? (
             <>
               <FilePlus2 aria-hidden />
-              {/* It writes a link, not a document: Create is offered when the
-                  link is followed. */}
               <span className="truncate">{t`Link to “${row.label}” (not written yet)`}</span>
             </>
           ) : row.kind === "folder-mention" ? (
@@ -134,10 +131,6 @@ export function ReferenceSuggestionMenu({
   );
 }
 
-/**
- * Where a file lives, so two documents with one name are told apart: its
- * folder, after the area it is in unless that is the manuscript.
- */
 function rowLocation(row: Exclude<ReferenceRow, { kind: "folder-mention" }>): string {
   if (row.kind !== "file") return row.location;
   const parsed = parseContextUri(row.action.reference.uri);

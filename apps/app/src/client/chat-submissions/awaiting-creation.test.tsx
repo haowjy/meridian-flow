@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-/** Awaiting-creation reads the journal before effects and observes both ownership sources. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -18,8 +17,6 @@ import {
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-// bindChatSubmissions starts an unawaited deleted-chat sweep behind a dynamic import; let it
-// settle inside its own test so it never rejects into the next one.
 afterEach(async () => {
   await vi.dynamicImportSettled();
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -65,7 +62,7 @@ it("reads creation synchronously on reload and updates on local writes, storage 
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <ThreadStoreProvider now={0}>
+          <ThreadStoreProvider>
             <Reader />
           </ThreadStoreProvider>
         </QueryClientProvider>,

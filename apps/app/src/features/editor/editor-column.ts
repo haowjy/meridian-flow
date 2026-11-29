@@ -35,11 +35,6 @@
 
 import { cn } from "@/lib/utils";
 
-/**
- * Chrome rows aligned to the prose edges (the document toolbar row). In a pane narrower than `@md` (the side) the row stops aligning to the
- * prose and takes the identity bar's 16px inset, which is all the width a
- * toolbar has.
- */
 export const editorColumnChrome =
   "mx-auto w-full max-w-4xl px-4 @md:pr-8 @md:pl-12 @2xl:px-14 @3xl:px-16";
 
@@ -53,21 +48,6 @@ export const editorColumnChrome =
  */
 export const editorColumnFill = "flex min-h-full flex-1 flex-col";
 
-/**
- * Scroll past end: the manuscript keeps scrolling until the last block sits in
- * the upper half of the pane, so a writer never has to type against the bottom
- * edge of the screen, as Notion does.
- *
- * Half a viewport, which parks the last line just above the pane's midline at
- * desktop geometry. Viewport-relative rather than a fixed height so the reserve
- * stays proportional from a laptop to a large display.
- *
- * It belongs to the ProseMirror node itself rather than a wrapper: the reserve
- * is click territory, and a press inside the editable element is ProseMirror's
- * to answer with the caret at the end of the document. Chrome that measures the
- * manuscript reads block boxes, never this one, because the prose node keeps
- * answering `posAtCoords` far below the last line.
- */
 export const editorProseScrollPastEnd = "pb-[50vh]";
 
 /**
@@ -87,15 +67,10 @@ export const editorProseScrollPastEnd = "pb-[50vh]";
 export function editorProseClass(toolbar: "docked" | "none"): string {
   return cn(
     "prose-tokens document-prose min-h-full shrink-0",
-    // Padding percentages resolve against the parent's width: the pane. The
-    // trailing padding also holds the reading measure (76ch less the old 2.5rem
-    // of padding either side) where the pane is wider than it.
     "[--prose-lead:3rem] [--prose-trail:2rem] @2xl:[--prose-lead:3.5rem] @2xl:[--prose-trail:3.5rem] @3xl:[--prose-lead:4rem] @3xl:[--prose-trail:4rem]",
     "pl-[calc(max(0px,(100%-56rem)/2)+var(--prose-lead))]",
     "pr-[max(calc(max(0px,(100%-56rem)/2)+var(--prose-trail)),calc(100%-max(0px,(100%-56rem)/2)-var(--prose-lead)-76ch+5rem))]",
     editorProseScrollPastEnd,
-    // pt-5 is the least that shows a hovered peer's name label whole above the first line: the
-    // scroll pane clips anything above it, and the toolbar sits outside that pane.
     toolbar === "docked" ? "pt-5" : "pt-6 md:pt-8",
   );
 }

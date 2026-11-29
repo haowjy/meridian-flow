@@ -1,8 +1,8 @@
 import { removerName, splitDocumentFile } from "@meridian/agent-edit/integration";
 import { formatParsedContextUri, joinContextUri } from "@meridian/contracts/context-uri";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
-import { parseActor } from "../../domains/context/adapters/context-fs/tree-writes.js";
-import { parseUnifiedContextUri } from "../../domains/context/index.js";
+import { readActor } from "@meridian/project-tree";
+import { parseUnifiedContextUriResult } from "../../domains/context/index.js";
 import {
   addDelta,
   decodeDelta,
@@ -44,7 +44,7 @@ export async function printedNames(
 }
 
 export function areaOfPath(path: string): { area: string; rest: string } | null {
-  const parsed = parseUnifiedContextUri(path);
+  const parsed = parseUnifiedContextUriResult(path);
   if (!parsed.ok) return null;
   const { path: rest } = parsed.value;
   return {
@@ -58,7 +58,6 @@ export type Reached = {
   delta?: ShownDelta;
   node?: { id: string; kind: "folder" | "document" | "file"; entries: number };
   kept?: string;
-  // keep: a gone node is never looked up again by path, which could reach another node that holds the name now
   gone?: Gone;
 };
 
@@ -107,8 +106,8 @@ export async function reachShown(
   if (reached.value.kind === "gone") {
     const { why, by } = reached.value;
     if (!by) return { path, gone: { why } };
-    const who = parseActor(by);
-    if (who?.kind === "agent" && who.chatId === ctx.threadId)
+    const who = readActor(by);
+    if (who.kind === "agent" && who.threadId === ctx.threadId)
       return { path, gone: { why, by: "you" } };
     const actor = (await deps.documentRemovals.actors([by]))(by);
     return { path, gone: { why, ...(actor ? { by: actor } : {}) } };

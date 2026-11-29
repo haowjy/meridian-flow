@@ -14,16 +14,6 @@ import type { PMNode } from "@meridian/markup";
 import type { Frontiers, LoroDoc } from "loro-crdt";
 import type { TextEnd } from "../ports/model.js";
 
-/**
- * Where a write ended, for the agent's caret, as a cursor in a block's text doc (the binding's
- * `DocCursor`), so it holds its place while others type: just after its last text change, in
- * document order. A write that changed no text (it removed, moved or restyled blocks) puts it
- * beside the last block it touched; null when no block is left to hold it, which clears the caret.
- *
- * `planned` names the semantic end on the planning copy; this function resolves it after the
- * batch has merged into `docs`, then re-encodes the point there. The diff is the fallback for
- * inserted blocks and structural writes. Walks every block of `before` and `after`.
- */
 export function writeCaret(
   docs: RoomDocs,
   since: RoomVersion,
@@ -48,10 +38,6 @@ export function writeCaret(
   return besideStructure(docs, textblocks(before), blocks);
 }
 
-/**
- * The semantic end of the last text operation, encoded on the planning copy that performed it.
- * The saved-room copy later resolves and re-encodes this point after importing the write.
- */
 export function plannedWriteCaret(
   docs: RoomDocs,
   ends: readonly TextEnd[],
@@ -77,7 +63,6 @@ export function plannedWriteCaret(
     : cursorAfterPosition(docs, doc, targetStart + targetOffset);
 }
 
-/** The end of the last textblock in the last top-level block this command wrote. */
 export function plannedBlockCaret(
   docs: RoomDocs,
   written: ReadonlySet<string>,
@@ -97,7 +82,6 @@ export function plannedBlockCaret(
   return target === undefined ? null : cursorAfterPosition(docs, doc, target);
 }
 
-/** The resolver's exact splice endpoint, encoded on the document where its edit was applied. */
 export function plannedResolvedCaret(
   docs: RoomDocs,
   caret: { block: number; offset: number },
@@ -142,7 +126,6 @@ export function plannedResolvedCaret(
   );
 }
 
-/** A text offset's ProseMirror offset, or null when a textless inline node makes it ambiguous. */
 function textOffset(block: PMNode, wanted: number): number | null {
   let text = 0;
   let pm = 0;
@@ -169,7 +152,6 @@ function documentOf(blocks: readonly PMNode[]): PMNode {
   return schema.topNodeType.create(null, [...blocks]);
 }
 
-/** A cursor held by the shown unit immediately before `position`, so later text stays after it. */
 function cursorAfterPosition(docs: RoomDocs, doc: PMNode, position: number): DocCursor | null {
   const $position = doc.resolve(position);
   const block = $position.parent;
@@ -179,6 +161,7 @@ function cursorAfterPosition(docs: RoomDocs, doc: PMNode, position: number): Doc
   if (!textDoc || !rule) return null;
   const units = shownUnits(textDoc, rule, docs.shape);
   const offset = $position.parentOffset;
+  // Anchor to the previous unit so a concurrent insert at this point stays after the caret.
   const unit = offset > 0 ? units[Math.min(offset, units.length) - 1] : units[0];
   if (!unit) return null;
   const cursor = inText(textDoc, (text) => {
@@ -188,7 +171,6 @@ function cursorAfterPosition(docs: RoomDocs, doc: PMNode, position: number): Doc
   return cursor ? { block: id, cursor, after: offset > 0 } : null;
 }
 
-/** The textblocks of `blocks`, in document order. */
 function textblocks(blocks: readonly PMNode[]): PMNode[] {
   const out: PMNode[] = [];
   const visit = (node: PMNode) => {
@@ -204,7 +186,6 @@ function textblocks(blocks: readonly PMNode[]): PMNode[] {
   return out;
 }
 
-/** The UTF-16 offset just after the last change to `doc` since `from`; null when none. */
 function lastChange(doc: LoroDoc, before: DocVersion | undefined): number | null {
   const from: Frontiers = before ? withVector(before, (vector) => doc.vvToFrontiers(vector)) : [];
   let end: number | null = null;
@@ -225,11 +206,6 @@ function lastChange(doc: LoroDoc, before: DocVersion | undefined): number | null
   return end;
 }
 
-/**
- * Beside the blocks a write changed without changing their text: after the last block of the
- * stretch where `after` differs from `before` (a block moved or restyled there), else after the
- * block before what it removed, else at the start of the first block left.
- */
 function besideStructure(
   docs: RoomDocs,
   before: readonly PMNode[],
@@ -256,7 +232,6 @@ function besideStructure(
   return cursorIn(doc, block, at.end ? inText(doc, (text) => text.length) : 0);
 }
 
-/** A caret at UTF-16 offset `units` of `doc`, block `block`'s text. */
 function cursorIn(doc: LoroDoc, block: string, units: number): DocCursor | null {
   const cursor = inText(doc, (text) => {
     const made = text.getCursor(units > 0 ? units - 1 : 0);

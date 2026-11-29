@@ -8,13 +8,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useAccountId } from "../../context/account-feature-context";
+import { useAccountId } from "@/client/account/account-context";
+import { useCommandDriver } from "@/client/commands/driver-context";
+import { useThreadActions } from "@/client/stores";
 import { useChatNavigation } from "../../routing/chat-navigation";
 import { ChatDeletes } from "./chat-deletes";
 
 const ChatDeletesContext = createContext<ChatDeletes | null>(null);
 
-/** One project's chat deletes; mount it keyed by the project, so leaving the project ends them. */
 export function ChatDeleteProvider({
   projectId,
   children,
@@ -24,11 +25,21 @@ export function ChatDeleteProvider({
 }) {
   const client = useQueryClient();
   const accountId = useAccountId();
+  const driver = useCommandDriver();
   const navigation = useChatNavigation();
-  const latest = useRef(navigation);
-  latest.current = navigation;
+  const actions = useThreadActions();
+  const latest = useRef({ navigation, driver, actions });
+  latest.current = { navigation, driver, actions };
   const [deletes] = useState(
-    () => new ChatDeletes({ client, accountId, projectId, navigation: () => latest.current }),
+    () =>
+      new ChatDeletes({
+        client,
+        accountId,
+        projectId,
+        driver: () => latest.current.driver,
+        actions: () => latest.current.actions,
+        navigation: () => latest.current.navigation,
+      }),
   );
   useEffect(() => {
     deletes.open();

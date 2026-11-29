@@ -1,10 +1,3 @@
-/**
- * The project tree's list as the server stores it (`@meridian/project-tree`): the one function
- * that admits records, whoever made them, and writes the tree's rows in the same transaction.
- * The rows are never the truth and never trail the list: a failure anywhere before the commit
- * leaves no record and no row.
- */
-
 import type { TreeWriter } from "@meridian/project-tree";
 
 /**
@@ -13,17 +6,8 @@ import type { TreeWriter } from "@meridian/project-tree";
  */
 export type TreeList = { kind: "project"; projectId: string } | { kind: "account"; userId: string };
 
-/** One list's copy handed to a change or a read: the writer on it, and the list's id. */
 export type ListWriter = { writer: TreeWriter; list: string };
 
-/**
- * What the server's own change makes, in the lists' copies under their locks: each writer makes
- * its list's records (ranks placed against the copy's own view, settlements
- * appended), in the order of the `lists` the caller named, and `make` returns whatever the
- * caller reads back from the replay (the names a node ended at, what a delete took). The store
- * derives the new nodes from what the copies gained. `make` is synchronous: a copy is never
- * half-changed across an await.
- */
 export type ServerChange<T> = (lists: readonly ListWriter[]) => T;
 
 /**
@@ -37,22 +21,23 @@ export class TreeRefusal<R = unknown> extends Error {
   }
 }
 
-/** What a commit added to the list: the update every other copy of it needs. */
 export type CommittedTreeUpdate = {
   listId: string;
   /** The Loro update of the client's new records, with the stamps the server appended after them. */
   update: Uint8Array;
 };
 
+export type TreeListOpening = { listId: string } | "unknown" | "denied";
+
 /** What `admit` stored; null when the list already held every item. */
 export type AdmitResult = { committed: CommittedTreeUpdate | null };
 
 export interface TreeListStore {
   /**
-   * The id of the list, or null when the list is not the account's: the project (or
-   * account) decides, never a document.
+   * The id of the list, `unknown` when its project (or account) has no row yet, or `denied` when
+   * the row is not the account's: the project (or account) decides, never a document.
    */
-  open(input: { list: TreeList; accountId: string }): Promise<{ listId: string } | null>;
+  open(input: { list: TreeList; accountId: string }): Promise<TreeListOpening>;
   /**
    * The stored list past `version` (an encoded Loro version vector; empty for none) as one
    * update, and the stored list's version. Read without the list's lock: every commit stores the

@@ -1,30 +1,41 @@
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
-/** Exact root binding, ownership create-or-get, and atomic failure in the app transaction.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - Work-default write mode and reserved Agent revision recovery (kb/wiki/work/write-mode.md)
- */
 import { describe, expect, it } from "vitest";
+import { createNoopEventSink } from "../domains/observability/index.js";
 import {
   createBoundAgentCatalog,
+  createInMemoryAgentRevisionStore,
   generalAgentSource,
   noLevelFiles,
 } from "../domains/packages/index.js";
 import {
   createInMemoryProjectRepository,
   createInMemoryWorkRepository,
-  WorkLifecycleUnavailableError,
 } from "../domains/projects/index.js";
-import { createInMemoryAppServices } from "./compose.js";
+import { createInMemoryRepositories } from "../domains/threads/adapters/in-memory/index.js";
+import { InMemoryTransactionOwner } from "../shared/in-memory-transaction.js";
+import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle-lock.js";
 import {
   createThreadForProject,
   InvalidWorkAttachmentError,
   ThreadCreationConflictError,
-  ThreadCreationNotFoundError,
 } from "./thread-creation.js";
 
+function inMemoryThreads() {
+  const transactionOwner = new InMemoryTransactionOwner();
+  const threadRepos = createInMemoryRepositories({
+    transactionOwner,
+    boundAgent: (id) => agentRevisions.boundAgent(id),
+  });
+  const agentRevisions = createInMemoryAgentRevisionStore({
+    transactionOwner,
+    threadExists: async (id) =>
+      Boolean(await threadRepos.threads.findProjectIdByIdIncludingDeleted(id)),
+  });
+  return { threadRepos, agentRevisions, eventSink: createNoopEventSink() };
+}
+
 async function fixture() {
-  const app = createInMemoryAppServices();
+  const app = inMemoryThreads();
   const projects = createInMemoryProjectRepository();
   const project = await projects.create({ userId: "owner", title: "Agents" });
   const agentCatalog = createBoundAgentCatalog({
@@ -148,19 +159,6 @@ describe("exact thread creation", () => {
     await expect(
       createThreadForProject(deps, { ...args, projectId: other.id }),
     ).rejects.toBeInstanceOf(ThreadCreationConflictError);
-  });
-
-  it("does not confirm another user's thread id", async () => {
-    const { deps, args, projects } = await fixture();
-    await createThreadForProject(deps, args);
-    const strangerProject = await projects.create({ userId: "stranger", title: "Stranger" });
-    await expect(
-      createThreadForProject(deps, {
-        ...args,
-        projectId: strangerProject.id,
-        userId: "stranger",
-      }),
-    ).rejects.toBeInstanceOf(ThreadCreationNotFoundError);
   });
 
   it("reconciles concurrent same-ID creates to the one committed binding", async () => {

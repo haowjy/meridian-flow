@@ -6,8 +6,8 @@ and phone widths in light and dark.
 
 ## Setup
 
-Follow [Runtime probes](../../../../../../../docs/qa/README.md): `MODEL_PROVIDER=mock pnpm dev --no-tailscale`,
-`pnpm portless:list`, routes that carry this worktree's prefix, `MF_SERVER_URL`
+Follow [Runtime probes](../../../../../../../docs/qa/README.md): `MODEL_PROVIDER=mock pnpm dev`,
+`pnpm dev:urls`, routes that carry this worktree's prefix, `MF_SERVER_URL`
 passed explicitly and `MF_APP_URL` as the browser URL. The stack runs with `DEV_AUTH_BYPASS=1`,
 so `agent-browser` opens signed in (`--session qc`; a second
 `--session qc2` is an independent tab with its own `sessionStorage`). Dark is
@@ -93,8 +93,8 @@ Open the chat in `qc` and `qc2`, with a message queued and words typed in `qc2`.
 ## QC-05: reload after a lost answer
 
 Install the lost-response wrapper for `hand-back`, press Cancel queue. The server committed, the
-`messages.handed_back` frame removes the rows, and the card "Couldn't move your queued messages to
-the message box." with Try again sits above the box. Reload: the draft's stored command replays,
+`messages.handed_back` frame removes the rows, and the card "Couldn't move your queued messages."
+with Try again sits above the box. Reload: the draft's stored command replays,
 the words arrive in the box exactly once, and the card is gone.
 
 ## QC-06: Send now

@@ -1,19 +1,15 @@
-/**
- * DocumentHost — one document in a view, on the desktop or the phone. The host is keyed by its
- * document: moving it between main and the side changes only its place, so its editor (undo,
- * caret, scroll) survives the move. Main's host also binds the address to its document and
- * records the opening; a host off main does neither.
- *
- * A `kept` host is the last document shown that is on screen no longer, mounted hidden so its
- * undo survives a return: it reviews nothing, presents nothing, and writes neither a pin nor the
- * address.
- */
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { isWorkScopedScheme } from "@meridian/contracts/context-uri";
+import type { Work } from "@meridian/contracts/works";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useOptionalPresentedDocuments } from "@/client/account/account-context";
+import { placeTab } from "@/client/project-shell/open-document-from-file";
+import type { MountedPlace } from "@/client/project-shell/presented-documents";
+import { contextRouteRequest } from "@/client/project-shell/project-route";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
+import { useWorkState } from "@/client/query/work-state";
 import type { OpenDocument } from "@/client/stores";
 import { PaintCapture, PaintHold, PaintScope } from "@/components/app/PaintHold";
 import { AgentFileState } from "@/features/agents/AgentFileState";
@@ -31,20 +27,15 @@ import { DocumentReviewProvider } from "../DocumentReview";
 import { MobileDocumentReview } from "../mobile/MobileDocumentReview";
 import { PanePlaceContext } from "../pane-place";
 import { useOpenContextRoute } from "../routing/ProjectNavigationContext";
-import { contextRouteRequest } from "../routing/project-route";
 import { pageSheetClass } from "../shell/tab-chip";
 import type { MainDocument } from "../views";
 import { EndedWorkNotice } from "../work/EndedWorkNotice";
-import { useOptionalPresentedDocuments } from "./account-feature-context";
 import { ContextDocumentHost, type EditableOpenDocument } from "./ContextDocumentHost";
 import { ContextViewerHost } from "./ContextViewerHost";
 import { DocumentIdentityBar } from "./DocumentIdentityBar";
 import { DocumentPaneChrome } from "./DocumentPaneChrome";
 import { PHONE_DOCUMENT_PRESENTATION } from "./document-presentation";
-import { placeTab } from "./open-document-from-file";
-import type { MountedPlace } from "./presented-documents";
 import { recentOpening } from "./recent-opening";
-import { useDocumentFreeze } from "./use-document-freeze";
 import { useDocumentLiveness } from "./use-draft-only-presentation";
 import {
   type IdentityCommitOwnership,
@@ -60,12 +51,9 @@ export type DocumentHostProps = {
   projectId: string;
   document: OpenDocument;
   place: DocumentPlace;
-  /** Whether the host's slot is on screen: main always, the side while it is open. */
   visible: boolean;
-  /** Main's address answer; set only while the host is main's. */
   main?: MainDocument;
   presentation: "desktop" | "phone";
-  /** The band above the page: main's header or the side's. On the phone only the sheet has one. */
   header?: ReactNode;
   editorWorkId: string | null;
 };
@@ -84,12 +72,12 @@ export function DocumentHost(props: DocumentHostProps) {
           ) : null}
           {props.presentation === "phone" ? (
             place === "main" ? (
-              <PhoneDocumentFrame projectId={projectId} document={tab} local={false} />
+              <PhoneDocumentFrame projectId={projectId} document={tab} />
             ) : (
               <div className="flex h-full min-h-0 flex-col">
                 {props.header}
                 <div className="min-h-0 flex-1">
-                  <PhoneDocumentFrame projectId={projectId} document={tab} local={false} />
+                  <PhoneDocumentFrame projectId={projectId} document={tab} />
                 </div>
               </div>
             )
@@ -102,10 +90,6 @@ export function DocumentHost(props: DocumentHostProps) {
   );
 }
 
-/**
- * Off main, a host follows its document through a rename or a move by the replica's
- * placement; main's host gets the same from its address, which follows the document.
- */
 function useCurrentDescriptor(projectId: string, tab: OpenDocument, main: boolean): OpenDocument {
   const trees = useProjectTrees(projectId);
   if (main) return tab;
@@ -117,7 +101,6 @@ function useCurrentDescriptor(projectId: string, tab: OpenDocument, main: boolea
   return placed.kind === "projected" ? placed.document : tab;
 }
 
-/** Main's and the side's documents are what removals, notices and availability act on. */
 function useMountDocument(projectId: string, tab: OpenDocument, place: DocumentPlace) {
   const presented = useOptionalPresentedDocuments();
   const [token] = useState(() => crypto.randomUUID());
@@ -127,9 +110,6 @@ function useMountDocument(projectId: string, tab: OpenDocument, place: DocumentP
   useLayoutEffect(() => () => presented?.unmount(token), [presented, token]);
 }
 
-/**
- * Records the opening in Recent once main shows the document live. Renders nothing.
- */
 function MainDocumentBinding({
   projectId,
   document,
@@ -139,7 +119,6 @@ function MainDocumentBinding({
 }) {
   const liveness = useDocumentLiveness(projectId, document);
 
-  // Recency is recorded from the document actually in main, once per arrival.
   const record = useRecordOpenedDocument();
   const recorded = useRef<string | null>(null);
   useEffect(() => {
@@ -156,7 +135,6 @@ function MainDocumentBinding({
   return null;
 }
 
-/** Desktop: the band, then the page (the side's inset from main's), then the document itself. */
 function DesktopDocumentFrame({
   projectId,
   document,
@@ -220,7 +198,7 @@ function EditableDocument({
   active: boolean;
   inMain: boolean;
 }) {
-  const freeze = useDocumentFreeze(projectId, document);
+  const freeze = useEndedWork(projectId, document);
   return (
     <ContextDocumentHost
       projectId={projectId}
@@ -232,7 +210,6 @@ function EditableDocument({
   );
 }
 
-/** The document's identity and state, and its notices. */
 function DesktopDocumentChrome({
   projectId,
   document,
@@ -244,11 +221,8 @@ function DesktopDocumentChrome({
   place: DocumentPlace;
   editorWorkId: string | null;
 }) {
-  const freeze = useDocumentFreeze(projectId, document);
+  const freeze = useEndedWork(projectId, document);
   const openRoute = useOpenContextRoute();
-  // A chat's Scratch belongs to no Work, so archiving the scope's Work never freezes it. The
-  // reviewed file itself may be project-owned, so only its own Work's archive freezes its
-  // identity row.
   const fileInWork =
     document.kind !== "new" &&
     isWorkScopedScheme(document.scheme) &&
@@ -258,8 +232,6 @@ function DesktopDocumentChrome({
     next: IdentityCommitted,
     ownership: IdentityCommitOwnership,
   ) => {
-    // Main's address follows its own document's rename or move; a side document follows the
-    // replica's placement on its own.
     if (place !== "main" || !openRoute) return;
     if (!identityCommitMayNavigate(ownership, document.documentId, documentId)) return;
     const { request, options } = identityCommitRoute(documentId, next);
@@ -295,18 +267,12 @@ function DesktopDocumentChrome({
   );
 }
 
-/**
- * The phone's one document. No identity bar: the top bar's breadcrumb names the document, and a
- * refused create or move is said here. An untitled document has no review to wrap it.
- */
 function PhoneDocumentFrame({
   projectId,
   document,
-  local,
 }: {
   projectId: string;
   document: OpenDocument;
-  local: boolean;
 }) {
   const name = document.name;
   return (
@@ -317,10 +283,6 @@ function PhoneDocumentFrame({
       <PaintCapture surface={document.documentId} />
       {document.kind === "viewer" ? (
         <ContextViewerHost projectId={projectId} document={document} />
-      ) : local ? (
-        <div className="flex h-full min-h-0 flex-col">
-          <PhoneEditor projectId={projectId} document={document} />
-        </div>
       ) : (
         <MobileDocumentReview projectId={projectId} document={document}>
           <PhoneEditor projectId={projectId} document={document}>
@@ -341,12 +303,10 @@ function PhoneEditor({
   document: EditableOpenDocument;
   children?: ReactNode;
 }) {
-  const freeze = useDocumentFreeze(projectId, document);
+  const freeze = useEndedWork(projectId, document);
   const review = useReviewMode();
   return (
     <DocumentStateSlotProvider>
-      {/* The version chip lives at the toolbar row's end, as on a desktop; Review changes has its
-          own bar instead. */}
       {review?.documentId === document.documentId ? null : (
         <DocumentStatePortal>
           <AgentFileState projectId={projectId} document={document} touch />
@@ -370,10 +330,9 @@ function PhoneEditor({
   );
 }
 
-/** Main while its address has no document to paint: opening, or not found. */
 export function MainDocumentStatus({ main }: { main: MainDocument }) {
-  const { catalogResolved, addressState, isError, isFetching } = main;
-  const opening = addressState === "pending" || (isFetching && !catalogResolved);
+  const { catalogResolved, addressState, isError } = main;
+  const opening = addressState === "pending";
   const failed = !opening && (isError || catalogResolved);
   return (
     <div
@@ -399,4 +358,12 @@ export function MainDocumentStatus({ main }: { main: MainDocument }) {
       ) : null}
     </div>
   );
+}
+
+function useEndedWork(projectId: string, document: OpenDocument): Work | null {
+  const state = useWorkState(
+    projectId,
+    document.kind !== "new" && isWorkScopedScheme(document.scheme) ? document.workId : null,
+  );
+  return state.kind === "ended" ? state.work : null;
 }

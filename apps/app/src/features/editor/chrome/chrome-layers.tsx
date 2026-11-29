@@ -42,13 +42,7 @@ import { useEditorChrome } from "./useEditorChrome";
 const ChromeLayerContext = createContext<string | null>(null);
 
 export type ChromeLayerBinding = {
-  /** This layer's id in the chain. */
   id: string;
-  /**
-   * Give this to the Radix content's `onEscapeKeyDown`. It is the whole
-   * subordination mechanism: Radix keeps owning its own dismissal, and defers
-   * whenever the kernel knows something deeper is open.
-   */
   onEscapeKeyDown: (event: { preventDefault: () => void; defaultPrevented?: boolean }) => void;
   /**
    * Give this to the Radix content's `onCloseAutoFocus`. Radix restores focus
@@ -65,43 +59,15 @@ export type ChromeLayerBinding = {
    * writer left it.
    */
   onCloseAutoFocus: (event: Event) => void;
-  /** Wrap whatever this surface renders, so a layer inside it knows its parent. */
   scope: (children: ReactNode) => ReactNode;
 };
 
 export type UseChromeLayerOptions = {
-  /** Names the surface; the hook makes it unique per mounted instance. */
   id: string;
   open: boolean;
   close: () => void;
-  /**
-   * `"self"` for a surface with its own Escape listener — every Radix layer.
-   * The default is `"kernel"`, because a layer with no listener of its own
-   * would otherwise survive every Escape pressed outside the editor.
-   */
   dismissal?: ChromeLayerDismissal;
-  /**
-   * Where focus goes when this surface closes and nothing took its place. The
-   * default hands the caret back to the prose, which is right for a surface the
-   * writer summoned at the caret.
-   *
-   * A lane supplies its own when its door is a focusable element INSIDE the
-   * manuscript — a peer mark's span, reached by Tab — because a writer who
-   * arrived by keyboard continues from the thing they were on, not from the
-   * caret. It runs under the same two guards, which is the point of routing it
-   * through here rather than racing this handler from a lane's own timer.
-   */
   returnFocus?: () => void;
-  /**
-   * Keys this surface answers while it is open, in ProseMirror's spelling
-   * (`"Mod-Enter"`). A binding returns true when it took the key.
-   *
-   * They belong to the layer rather than to the content inside it, because the
-   * content is what comes and goes: a dialog's Ctrl+Enter has to open the pane
-   * that is closed, and a pane cannot register the key that summons it. Declare
-   * them inline — the handlers are read live, and only a change to the SET of
-   * keys re-registers.
-   */
   keys?: Readonly<Record<string, KeymapBinding>>;
 };
 
@@ -111,21 +77,13 @@ export function useChromeLayer(
 ): ChromeLayerBinding {
   const chrome = useEditorChrome(editor);
   const parentId = useContext(ChromeLayerContext);
-  // Known during render, so `scope` can hand it to children before the effect
-  // that registers it has run.
   const layerId = `${id}#${useId()}`;
 
   const closeRef = useRef(close);
   closeRef.current = close;
-  // Read live for the same reason as `close`: Radix calls this during teardown,
-  // when the surface that owns the answer may already have rendered away.
   const returnFocusRef = useRef(returnFocus);
   returnFocusRef.current = returnFocus;
 
-  // The kernel's own token for this layer, held in state rather than a ref
-  // because the keys registration below is keyed on it: every re-registration
-  // of the layer mints a new one, and keys naming the token of a layer that has
-  // been replaced would be keys nothing can reach.
   const [layer, setLayer] = useState<ChromeLayer | null>(null);
 
   useEffect(() => {
@@ -146,11 +104,6 @@ export function useChromeLayer(
 
   const keysRef = useRef(keys);
   keysRef.current = keys;
-  // The registration is keyed on the key NAMES, not on the record: a lane
-  // declares `keys` inline, so the object is new every render and re-registering
-  // on it would churn the kernel's revision — and rebuild every merged keymap —
-  // once per keystroke the surface handles. The handlers come from the ref, so
-  // what runs is always the current render's.
   const keyNames = keys ? Object.keys(keys).sort().join(" ") : "";
 
   useEffect(() => {
@@ -163,11 +116,6 @@ export function useChromeLayer(
           (state, dispatch, view) => keysRef.current?.[key]?.(state, dispatch, view) ?? false,
         ]),
     );
-    // Separate from the layer's own registration, because the two change on
-    // different beats: a lane's key SET can change while the surface stays open
-    // (a lightbox over an image has no source pane to toggle), and reopening
-    // the layer for that would spend a step of the walk home and take every
-    // layer inside it down.
     return chrome.registerKeymap({ id: layerId, scope: "layer", layer, route: "chrome", bindings });
   }, [chrome, layer, layerId, keyNames]);
 
@@ -196,12 +144,9 @@ export function useChromeLayer(
     (event: Event) => {
       event.preventDefault();
       if (!editor || editor.isDestroyed) return;
-      // A layer being dismissed may not have released yet, so "another
-      // surface" means any layer that is not this one.
-      const successor = chrome?.layers.some((layer) => layer.id !== layerId);
-      if (successor) return;
-      // A modal surface that is not a chrome layer leaves no successor to
-      // find, and still hides the manuscript behind it.
+      // Radix calls this a task after the close, so any layer open now, this
+      // one included, opened since: reopened by the same click, it keeps focus.
+      if (chrome?.layers.length) return;
       if (editor.view.dom.closest('[aria-hidden="true"], [inert]')) return;
       const lane = returnFocusRef.current;
       if (lane) {

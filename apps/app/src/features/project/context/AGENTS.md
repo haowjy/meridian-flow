@@ -13,7 +13,7 @@ stay chat resources, not documents main opens.
   tree's notice words (`use-tree-notice-words.tsx`). Shells own geometry, creation entry points,
   navigation and the notice surface.
 - A row changes folders only through `moveRows` (`entry-drag/execute-move.ts`), for Move…
-  and drops alike, with the one refusal `moveRefusal` in `move-plan.ts`. Order sends a position
+  and drops alike, planned by `resolveDrop` and `planMove` in `move-plan.ts`. Order sends a position
   beside a sibling (by id) or at the top or bottom, never an index or a rank: the writer lands
   the rows together, the first at the position and each next right after the one before it. Don't place entries anywhere else. A move
   stays in one list: Move… and the filing chip offer only the row's own list (the project's
@@ -31,9 +31,9 @@ stay chat resources, not documents main opens.
   list; "Loading files…" until the list has synced (`isComplete` false);
   an empty line once it is installed and the source is empty. A failed or in-flight load must never read as an
   empty project.
-- Document opening records what main shows, not the intent: the device record updates before
-  the server request, which waits for `whenOnServer`. The side and the kept document don't
-  count.
+- Document opening records what main shows, not the intent: the device's recents update before
+  the server request, which waits until the project's list has synced (`whenListSynced`). The side
+  and the kept document don't count.
 - Main with no document is a chooser. Selecting a recent document navigates; route and
   removal owners handle continuity and removal. Main's tabs
   (`client/project-shell/main-tabs.ts`) are the one record of open documents;

@@ -1,20 +1,14 @@
-/**
- * TransportProvider — creates and lifecycle-manages the singleton
- * `ThreadSocketClient` and exposes it via context (`useThreadTransport`).
- *
- * Connects on mount, disconnects on unmount. The single place the production
- * transport is instantiated; consumers depend on the `ThreadTransport` contract.
- */
-
 import { t } from "@lingui/core/macro";
+import { WS_CLOSE } from "@meridian/contracts/protocol";
 import type { ConnectionState, ThreadTransport } from "@meridian/thread-client";
 import { ThreadSocketClient } from "@meridian/thread-client";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { useRequestAccount } from "@/client/account/account-context";
+import { announce } from "@/client/announcements";
 import { MeridianApiError } from "@/client/api/meridian-error";
 import { cancelTurn } from "@/client/api/threads-api";
 import { useFailureLog } from "@/client/failures/failure-log";
 import { observeServer } from "@/client/release/release";
-import { announce } from "@/client/stores";
 import { DEBUG_FEATURE_ALLOWED } from "@/core/debug-gate";
 import { buildThreadsWsUrl } from "@/core/transport/dev-transport";
 import {
@@ -29,11 +23,12 @@ const ThreadTransportContext = createContext<ThreadTransport | null>(null);
 export function TransportProvider({ children }: { children: ReactNode }) {
   const connectivityHints = useConnectivityHints();
   const failureLog = useFailureLog();
+  const account = useRequestAccount();
   const [transport] = useState(
     () =>
       new ThreadSocketClient({
         failureLog,
-        url: buildThreadsWsUrl,
+        url: () => `${buildThreadsWsUrl()}?${new URLSearchParams({ account: account.id })}`,
         webSocketFactory: (url) => new WebSocket(url),
         onServer: ({ release, protocol }) => observeServer({ release, protocol }),
         connectivity: connectivityHints,
@@ -56,12 +51,11 @@ export function TransportProvider({ children }: { children: ReactNode }) {
     };
   }, [transport]);
 
-  // Each composer shows the connection's state; the change is spoken once, here, through the
-  // app's one live region.
   useEffect(() => {
-    // A retry passes through `connecting`, which says nothing: only a new word is spoken.
     let said: string | null = null;
     return transport.onConnectionState((state) => {
+      if (state.kind === "terminal" && state.code === WS_CLOSE.ACCOUNT_CHANGED.code)
+        account.changed();
       const trouble = connectionTrouble(state);
       if (trouble && trouble !== said) {
         said = trouble;
@@ -78,7 +72,6 @@ export function TransportProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** The words for a connection in trouble, shown in each composer and announced; null while it isn't. */
 export function connectionTrouble(state: ConnectionState): string | null {
   if (state.kind === "reconnecting") return t`Reconnecting…`;
   if (state.kind === "degraded") return t`Offline`;

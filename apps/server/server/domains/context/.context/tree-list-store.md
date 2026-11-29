@@ -1,7 +1,6 @@
 # The tree list store
 
-Design: `work/project-tree-design/design.md` sections 3 and 4 (docs repository). This page says
-what the code decided and what a change to it must keep.
+This page says what the code decided about the list and what a change to it must keep.
 
 The list (`@meridian/project-tree`: `ops` and `settle` lists in one Loro document per project,
 and per account for `user://`) is stored as one `document_snapshots` row, room key
@@ -33,7 +32,8 @@ are the other two:
   copy this process changed and has not committed is never read: the list is loaded afresh. A
   `make` and a `view` are synchronous, so a copy is never seen half changed.
 - `resync(lists)` brings the rows to the list's replay when something the rows read changed outside
-  the list: a draft ended (a Work purged). It takes the keys, or finds them held. A draft opening changes no row:
+  the list: a draft ended (a Work purged). It takes no key: it throws unless the transaction
+  already holds the list's key. A draft opening changes no row:
   the document must show in the Work's view for the draft to open.
 
 Work rows and lifecycle locks (`lockSeamWorks`) come first, then the list's advisory lock
@@ -45,7 +45,7 @@ Work rows and lifecycle locks (`lockSeamWorks`) come first, then the list's advi
    that are no Loro update throw, and nothing is stored), then each record that changes a closed Work (a create, rename, move, delete or restore in its draft
    or its Scratch) is stamped `dropped` ("Work was closed"). Nothing else is judged: a name, a
    type, a place or an actor is never refused;
-3. claim the node ids the admitted creates name, each on its own (`claimNodeIdsEach`): one insert
+3. claim the node ids the admitted creates name, each on its own (`claimNodeIds` returns the refused ones): one insert
    into `tree_node_ids`, whose key is the claim. An id that is not a uuid, or that a document,
    a list or another list's node has, is a failed claim: no row, no claim, and the rest of
    the update commits. A `dropped` record makes no claim or row change either. `syncRows` also drops
@@ -93,17 +93,18 @@ Test hook points `treeList.*` mark each step; the kill suite stops a real proces
   has one and no default is filled in here.
 - **A client create's node id is claimed per create, and a failed claim is no refusal.** The node
   stays in the list (its writer sees it, a ghost that opens nothing) and has no row; the server's
-  own creates (`submit`) still claim all-or-nothing (`claimNodeIds`) and a taken id rolls them
-  back.
+  own creates (`submit`) use the same claim but refuse all-or-nothing: any refused id throws
+  `NodeIdRefusedError` and rolls them back.
 - **A trashed row's `trash_record` is the first delete in force that took it; `trashed_at` is
   when the server admitted it,** not when the record's author made it.
 - **The `documents` row of a created document is inserted by the admission** from the
   replay's row (its source and name as the tree shows them, not the record's), with the
   columns `documents` still has for placement. Step 4 narrows `documents`; the insert in
   `insertDocumentRows` narrows with it.
-- **The whole list is written on every change.** A list of 25,000 records snapshots to about
-  587 KB (design §3); the projects measured are far smaller. If a list's row grows past that,
-  save its changes on the document rooms' debounce instead, not per command.
+- **The whole list is written on every change.** The snapshot grows with the list and every change
+  rewrites it whole; the projects measured are far smaller than the size where that rewrite would
+  dominate. If a list's row grows that big, save its changes on the document rooms' debounce
+  instead, not per command.
 
 ## Reading a Work's tree in SQL
 

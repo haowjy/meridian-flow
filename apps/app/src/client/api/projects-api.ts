@@ -1,13 +1,3 @@
-/**
- * projects-api — HTTP client for project, project-thread, works, and context
- * tree/entry endpoints.
- *
- * Thin typed wrappers over the `apps/server` project routes (list/create/delete
- * projects, list threads/works, read context tree, create context entries).
- * Owns the project network surface; no caching or
- * state (that's React Query).
- */
-
 import type { CommandBody } from "@meridian/contracts/commands";
 import type { ProjectDto as Project } from "@meridian/contracts/projects";
 import type {
@@ -40,14 +30,13 @@ import {
   type ListProjectThreadsResponse,
   type ListWorksResponse,
   type ThreadListItem,
-  type UpdateProjectRequest,
   type Work,
 } from "@meridian/contracts/protocol";
 import { threadSchema } from "@meridian/contracts/threads";
-import type { CreateWorkRequest, UpdateWorkRequest, WorkAnswer } from "@meridian/contracts/works";
+import type { UpdateWorkRequest, WorkAnswer } from "@meridian/contracts/works";
 import { workAnswerSchema, workSchema, worksSnapshotSchema } from "@meridian/contracts/works";
 
-import { deleteRequest, getJson, patchJson, postJson } from "./http-client";
+import { getJson, patchJson, postJson } from "./http-client";
 
 type RequestInitOptions = {
   origin?: string;
@@ -56,7 +45,6 @@ type RequestInitOptions = {
   signal?: AbortSignal;
 };
 
-/** A command's body carries a fresh id per request, minted here once the caller has decided to send. */
 function withCommandId<T extends object>(data: T): CommandBody<T> {
   return { ...data, commandId: crypto.randomUUID() };
 }
@@ -86,16 +74,6 @@ export async function listProjects(init?: RequestInitOptions): Promise<Project[]
   return response.projects;
 }
 
-export function updateProject(
-  projectId: string,
-  data: UpdateProjectRequest,
-  init?: RequestInitOptions,
-): Promise<Project> {
-  return patchJson<Project>(urlFor(apiProjectPath(projectId), init), data, {
-    headers: init?.headers,
-  });
-}
-
 export async function listProjectThreads(
   projectId: string,
   init?: RequestInitOptions,
@@ -119,18 +97,6 @@ export async function listProjectWorks(
   });
 }
 
-export function createProjectWork(
-  projectId: string,
-  data: CreateWorkRequest,
-  init?: RequestInitOptions,
-): Promise<Work> {
-  return postJson<Work>(urlFor(apiProjectWorksPath(projectId), init), withCommandId(data), {
-    headers: init?.headers,
-    schema: workSchema,
-    signal: init?.signal,
-  });
-}
-
 export function updateWork(
   workId: string,
   data: UpdateWorkRequest,
@@ -143,29 +109,6 @@ export function updateWork(
   });
 }
 
-export function archiveWork(workId: string, init?: RequestInitOptions): Promise<Work> {
-  return postJson<Work>(urlFor(`/api/works/${workId}/archive`, init), withCommandId({}), {
-    headers: init?.headers,
-    schema: workSchema,
-    signal: init?.signal,
-  });
-}
-
-export function unarchiveWork(workId: string, init?: RequestInitOptions): Promise<Work> {
-  return postJson<Work>(urlFor(`/api/works/${workId}/unarchive`, init), withCommandId({}), {
-    headers: init?.headers,
-    schema: workSchema,
-    signal: init?.signal,
-  });
-}
-
-export function deleteWork(workId: string, init?: RequestInitOptions): Promise<void> {
-  return deleteRequest(urlFor(`/api/works/${workId}`, init), {
-    body: withCommandId({}),
-    signal: init?.signal,
-  });
-}
-
 export function restoreWork(workId: string, init?: RequestInitOptions): Promise<Work> {
   return postJson<Work>(urlFor(`/api/works/${workId}/restore`, init), withCommandId({}), {
     headers: init?.headers,
@@ -174,7 +117,6 @@ export function restoreWork(workId: string, init?: RequestInitOptions): Promise<
   });
 }
 
-/** Reading an owned project also completes idempotent default-package seeding. */
 export async function getProject(projectId: string, init?: RequestInitOptions): Promise<Project> {
   return getJson(urlFor(apiProjectPath(projectId), init), { headers: init?.headers });
 }
@@ -186,10 +128,6 @@ export async function getProjectContextSources(
   return getJson(apiProjectContextSourcesPath(projectId), { signal });
 }
 
-/**
- * What a chat's uploads query says that its tree list does not (the server's `ChatUploadsResult`):
- * when each file was attached.
- */
 export type ChatUploadFacts = {
   uploads: readonly { documentId: string; attachedAt: string }[];
 };
@@ -232,11 +170,6 @@ export async function createProjectThread(
   });
 }
 
-/**
- * One Copy: every selected root into one destination, atomically. The answer is the receipt's
- * result; a refusal is a typed 4xx and a source that has not caught up is a retryable 503 whose
- * details name `source_behind`.
- */
 export async function copyContextEntries(
   projectId: string,
   body: CopyContextEntriesRequest,
@@ -283,7 +216,6 @@ export async function getProjectDocumentRead(
   );
 }
 
-/** The first chat's handle and title for a lineage, even when that chat is trashed. */
 export async function getContextLineage(
   projectId: string,
   rootThreadId: string,

@@ -55,12 +55,17 @@ import {
   pendingRecords,
   restoreDiscard,
   undoApply,
+  userActor,
 } from "@meridian/project-tree";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { LoroDoc } from "loro-crdt";
 import type { CommandEnvelope } from "../../../shared/commands/command-record.js";
 import { lockDocumentMutation } from "../../../shared/document-mutation-lock.js";
-import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
+import {
+  assertOutsideTransaction,
+  currentDrizzleDb,
+  type DrizzleDb,
+} from "../../../shared/drizzle-transaction.js";
 import { NO_OWNERS, type TreeOwners, withTreeOwners } from "../../../shared/tree-owners.js";
 import type { DocumentArrivals } from "../../context/ports/document-arrivals.js";
 import type { TreeList, TreeListStore } from "../../context/ports/tree-list-store.js";
@@ -78,7 +83,6 @@ import type { UsageEvents } from "./usage-events.js";
 
 export type PressCommand = {
   envelope: CommandEnvelope;
-  /** `liveVersions` decoded: the Live version each document's tab showed. */
   request: PressAction & {
     saw?: TreeCut;
     liveVersions?: ReadonlyMap<DocumentId, RoomVersion>;
@@ -92,16 +96,11 @@ export type PressStore = {
   undo(command: PressUndoCommand): Promise<PressUndoResult>;
 };
 
-/** One draft's part of a press: which documents' text and which tree records it takes. */
 type DraftPart = {
   draft: DraftId;
-  /** The documents whose text it presses; "all" is every fork the draft has pending. */
   documents: DocumentId[] | "all";
-  /** The change a `change` press names; null presses every change in those documents. */
   change: string | null;
-  /** The tree records it settles: one document's, every pending one, or none (a change, a turn). */
   tree: DocumentId[] | "all";
-  /** A restore's turn, whose writes and pending tree records in the draft it takes back. */
   turn?: TurnId;
 };
 
@@ -127,13 +126,11 @@ export function createDrizzlePress(
     onCommitted: deps.onCommitted,
   });
 
-  /** The lists a Work's tree can span: its project's and the account's. */
   const listsOf = (envelope: CommandEnvelope): TreeList[] => [
     ...(envelope.projectId ? [{ kind: "project" as const, projectId: envelope.projectId }] : []),
     { kind: "account", userId: envelope.accountId },
   ];
 
-  /** The drafts a scope presses, in draft id order, each with what it takes. */
   async function partsOf(scope: PressAction["scope"]): Promise<DraftPart[]> {
     if (scope.kind === "turn")
       return [{ draft: scope.draft, documents: [], change: null, tree: [], turn: scope.turn }];
@@ -168,7 +165,6 @@ export function createDrizzlePress(
     return ids.map((draft) => ({ draft, documents: "all", change: null, tree: "all" }));
   }
 
-  /** The documents whose forks the part presses: those named, or every fork the draft has pending. */
   async function textDocuments(part: DraftPart): Promise<DocumentId[]> {
     const rows = await tx()
       .select({ documentId: documentForks.documentId })
@@ -184,7 +180,6 @@ export function createDrizzlePress(
     return rows.map((row) => row.documentId as DocumentId).sort();
   }
 
-  /** The nodes whose tree records the part settles, read under the lists' keys. */
   async function treeNodes(lists: TreeList[], part: DraftPart): Promise<string[]> {
     if (part.tree !== "all") return part.tree;
     return deps.treeLists.read({
@@ -201,10 +196,10 @@ export function createDrizzlePress(
   /**
    * A loaded fork saves on a debounce, and its row (that it exists, that it is pending) is what
    * `textDocuments` reads: a tab's first words in a draft, acknowledged just before the press, are
-   * in the room but not yet in a row. Saved before the press's transaction, which holds the locks
-   * a save takes.
+   * in the room but not yet in a row. The press's transaction holds the locks a save takes.
    */
   async function saveLoadedForks(drafts: readonly string[]): Promise<void> {
+    assertOutsideTransaction("Saving a press's loaded forks");
     for (const name of deps.rooms.loaded()) {
       const room = parseLoroRoomName(name);
       if (room?.kind === "fork" && drafts.includes(room.draftId)) await deps.rooms.flush(room);
@@ -216,7 +211,6 @@ export function createDrizzlePress(
       await lockDocumentMutation(tx(), id as DocumentId);
   }
 
-  /** Commits a press copy's changes: Live's room first, then the fork's. */
   async function commitCopy(
     room: Extract<DocumentRoom, { kind: "fork" }>,
     changes: { live: DocChange[]; fork: DocChange[] },
@@ -233,10 +227,6 @@ export function createDrizzlePress(
     return changes.live.length + changes.fork.length > 0;
   }
 
-  /**
-   * A draft's fork of one document, pressed on a command copy (its own peer, so the press's
-   * writes are its own) and committed. Its changes' edits go in `press_changes`.
-   */
   async function pressText(
     envelope: CommandEnvelope,
     request: PressCommand["request"],
@@ -256,7 +246,6 @@ export function createDrizzlePress(
             })
           : discardBlocks(copy, selection, { by });
       const committed = await commitCopy(room, pressed);
-      // An Apply writes Live and may leave the fork no write: its pending flag is read here.
       await markFork(tx(), room, copy);
       if (pressed.pressed.length)
         await tx()
@@ -273,15 +262,6 @@ export function createDrizzlePress(
     }
   }
 
-  /**
-   * The text half of a Draft chat turn's restore, and of its Undo (design §2): `parts` go back by the
-   * one Undo rule, newest first, each in the room it landed in, a fork carried forward to today's
-   * Live first (`undoInRooms`); Live's manuscript is untouched. A part whose history the room cut
-   * stays as it is. Each document's take-back is one `undo` receipt in `document_edits`, naming the
-   * parts it took and carrying each room's edit, the ledger every Undo reads
-   * (`drizzle-turn-restore.ts`). The Undo's receipt names `turn`: its text is the turn's again.
-   * Returns the documents whose text it changed.
-   */
   async function takeBack(
     envelope: CommandEnvelope,
     parts: readonly RestorePart[],
@@ -343,7 +323,6 @@ export function createDrizzlePress(
     }
   }
 
-  /** A press this account made in this project, as it answered: null for an unknown or purged id. */
   async function storedPress(
     envelope: CommandEnvelope,
     id: string,
@@ -385,7 +364,6 @@ export function createDrizzlePress(
         deps.workProjection.mutate(
           { drafts: draftIds, works: owners.works, lineages: owners.lineages },
           async (locked): Promise<PressResult> => {
-            // A purged draft has nothing left to press.
             const living: DraftPart[] = [];
             for (const part of parts) if (await deps.drafts.lock(part.draft)) living.push(part);
             const judge = await owners.judge(locked);
@@ -411,7 +389,6 @@ export function createDrizzlePress(
             const tree = new Set<string>();
             const trashed: string[] = [];
             for (const { part, restore, nodes, texts } of plan) {
-              // The text half first: an Apply's created documents land with their text.
               const selection: ChangeSelection = part.change ? [part.change] : "all";
               if (restore)
                 for (const documentId of await takeBack(envelope, restore.parts, null))
@@ -460,7 +437,6 @@ export function createDrizzlePress(
         ),
       );
 
-    // A Discard and a restore change no Live tree record: no owner to judge.
     if (request.verdict !== "apply") return run(NO_OWNERS);
     // The sources the drafts' pending records change, and where Live has the nodes they name:
     // their owners are locked with the drafts' and judged under the locks. A guess read before
@@ -487,7 +463,6 @@ export function createDrizzlePress(
     return withTreeOwners(db, sources, run);
   }
 
-  /** Of a Discard's Trash deletes, those of one draft's part: each takes a node its creates made. */
   function trashedBy(doc: LoroDoc, discarded: string, trashed: readonly string[]): string[] {
     const made = new Set(
       discardedBy(doc, discarded).records.flatMap((record) =>
@@ -513,7 +488,6 @@ export function createDrizzlePress(
       documents: [...documents].sort() as DocumentId[],
       tree: [...tree].sort(),
     });
-    // Another account's press, an unknown id, or one the day-30 purge took: nothing to take back.
     if (!stored || !pressed)
       return runDocumentCommand(db, envelope, async () => answer(new Set(), new Set()));
     const lists = listsOf(envelope);
@@ -522,7 +496,6 @@ export function createDrizzlePress(
       .from(applyCommandTrees)
       .where(eq(applyCommandTrees.commandId, pressId));
     const texts = await tx().select().from(pressChanges).where(eq(pressChanges.commandId, pressId));
-    // Newest first: the press went in draft id order.
     const draftIds = [
       ...new Set([
         ...trees.map((one) => one.draftId as DraftId),
@@ -539,7 +512,7 @@ export function createDrizzlePress(
           { drafts: draftIds, works: owners.works, lineages: owners.lineages },
           async (locked): Promise<PressUndoResult> => {
             const judge = await owners.judge(locked);
-            const by = `user:${envelope.accountId}`;
+            const by = userActor(envelope.accountId);
             const author = { press: envelope.commandId };
             const living = new Set<DraftId>();
             for (const draft of [...draftIds].sort())
@@ -563,7 +536,6 @@ export function createDrizzlePress(
               for (const documentId of await takeBack(envelope, restored, scope.turn))
                 documents.add(documentId);
             for (const draft of draftIds) {
-              // A purged draft's forks went with it: its text has nothing to come back to.
               if (living.has(draft))
                 for (const row of texts.filter((one) => one.draftId === draft)) {
                   const documentId = row.documentId as DocumentId;
@@ -628,7 +600,6 @@ export function createDrizzlePress(
       );
 
     if (pressed.verdict !== "apply") return run(NO_OWNERS);
-    // The sources the press's copies changed and where Live has their nodes and its documents.
     const sources = () =>
       deps.treeLists.read({
         lists,

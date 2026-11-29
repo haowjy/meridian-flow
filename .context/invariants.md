@@ -63,7 +63,7 @@ reports who changed what since a read. The message also says when the change was
 so a copy that imports it into Live through an Apply does not credit the turn with a write there.
 Every authored commit goes through `RoomDocs.commit`, which takes the draft flag from the copy. Contracts:
 `apps/server/server/domains/collab/.context/reversal.md`; reasons: the KB's
-`wiki/architecture/collaboration/turn-receipts.md`.
+`wiki/collaboration/turn-receipts.md`.
 
 **Checked by** the collab DB tests: `inverse-attribution`, `model-inverse` and
 `turn-inverse`.

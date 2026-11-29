@@ -1,23 +1,16 @@
-/**
- * The chat's draft above its composer: a summary line with the draft's Discard · Apply, and
- * under it, unfolded, the Changes tab's rows for the draft's files. A command's question asks in
- * the footer below the files.
- */
 import { t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
 import { useRef, useState } from "react";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import {
-  ApplyAllQuestion,
   CommandNotice,
-  type CommandQuestion,
   noticeAction,
+  useApplyAllQuestion,
   useDraftNotice,
   useDraftNoticeWords,
 } from "@/features/draft-review/CommandNotice";
 import { DraftFileRow } from "@/features/draft-review/DraftFileRow";
 import { ReviewActions } from "@/features/draft-review/ReviewActions";
-import { reviewFileTargetName } from "@/features/draft-review/review-files";
 import { hasApply } from "@/features/draft-review/tree-line";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useFocusSuccession } from "@/lib/focus-follow";
@@ -25,40 +18,23 @@ import type { DraftDockModel } from "./useDraftDock";
 
 export function DraftDock({ dock }: { dock: DraftDockModel }) {
   const [expanded, setExpanded] = useState(false);
-  /** What an Apply of several files deletes, asked about first. */
-  const [asking, setAsking] = useState<readonly string[] | null>(null);
   const touch = useCoarsePointer();
   const words = useDraftNoticeWords(useDraftNotice(dock.draftId));
 
   const root = useRef<HTMLDivElement>(null);
   useFocusSuccession(root, dock.mounted, noticeAction);
+  const count = dock.files.length;
+  const { question, start: startApply } = useApplyAllQuestion({
+    deleting: count > 1 ? dock.deletingToApply : [],
+    apply: dock.apply,
+    confirm: <Trans>Apply</Trans>,
+    disabled: !dock.canCommand,
+  });
+  const asking = question !== null;
 
   if (!dock.mounted) return null;
 
-  const untitled = t`Document`;
-  const count = dock.files.length;
-  const startApply = () =>
-    count > 1 && dock.deletingToApply.length > 0
-      ? setAsking(dock.deletingToApply.map((file) => reviewFileTargetName(file, untitled)))
-      : dock.apply();
-  // One question at a time, in the footer below the files: opening it never moves a row.
-  const question: CommandQuestion | null = asking
-    ? {
-        kind: "apply-all",
-        sentence: <ApplyAllQuestion deleting={asking} />,
-        keep: <Trans>Cancel</Trans>,
-        confirm: <Trans>Apply</Trans>,
-        onKeep: () => setAsking(null),
-        onConfirm: () => {
-          setAsking(null);
-          dock.apply();
-        },
-        disabled: !dock.canCommand,
-      }
-    : null;
-
   return (
-    // Its background runs on behind the composer's top edge, so dock and composer read as one.
     <div
       ref={root}
       className="@container/dock -mb-3 rounded-t-lg bg-review pb-3"

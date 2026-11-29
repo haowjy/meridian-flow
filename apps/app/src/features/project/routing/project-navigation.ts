@@ -1,5 +1,8 @@
-/** One history policy for project destinations, secondary choices, and delayed address repair. */
-
+import type {
+  NavigationSettlement,
+  PreparedWorkspaceNavigation,
+  ProjectNavigationTicket,
+} from "@/client/project-shell/project-route";
 import { type ProjectAddress, parseProjectAddress, projectAddressHref } from "./project-address";
 
 export type ProjectHistoryEntry = { href: string; key: string; state: Record<string, unknown> };
@@ -8,9 +11,7 @@ export type ProjectNavigationPort = {
   subscribe(listener: () => void): () => void;
   flush(): void;
   settlePendingTraversal(): undefined | Promise<boolean>;
-  /** Synchronous same-entry snapshot or query repair; does not invoke a destination blocker. */
   replaceEntry(href: string, state: Record<string, unknown>): void;
-  /** Dispatch after the shared leave decision; the adapter bypasses duplicate blockers. */
   navigate(
     href: string,
     options: { replace: boolean; state?: Record<string, unknown> },
@@ -19,29 +20,14 @@ export type ProjectNavigationPort = {
 export type ProjectAddressReplacement =
   | { kind: "replaced" | "superseded" }
   | { kind: "failed"; error: unknown; ticket: ProjectNavigationTicket };
-export type ProjectNavigationTicket = { revision: number; key: string; href: string };
 
-export type NavigationSettlement =
-  | { kind: "applied" | "cancelled" | "superseded" }
-  | {
-      kind: "failed";
-      error: unknown;
-      ticket: ProjectNavigationTicket;
-      stage: "before-acceptance" | "workspace-commit";
-    };
 export type NavigationEffects = { afterCommit?: () => void };
-export type PreparedWorkspaceNavigation = {
-  isCurrent(): boolean;
-  commit(): void;
-  afterCommit?: () => void;
-};
 export type ProjectLeaveGuard = {
   request(intent: { run(): void; cancel(): void }): void;
   dirty(): boolean;
   cancel(): void;
 };
 
-/** Whether the entry already holds exactly this address. */
 function sameEntryAddress(entry: ProjectHistoryEntry, address: ProjectAddress): boolean {
   return entry.href === projectAddressHref(address);
 }
@@ -152,9 +138,6 @@ export function createProjectNavigation(port: ProjectNavigationPort) {
             current.kind === "valid" && !address.settings
               ? { ...address, settings: current.address.settings }
               : address;
-          // A replacement of the entry by itself: another writer (address admission following a
-          // rename) already put this address there. Writing it again only repeats the history
-          // write, so the destination is reached without one.
           if (options.replace && !options.state && sameEntryAddress(port.read(), next)) {
             try {
               prepared?.commit();
@@ -264,7 +247,6 @@ export function createProjectNavigation(port: ProjectNavigationPort) {
         afterCommit: options.afterCommit,
       });
     },
-    /** Rewrites the current entry in place to its canonical address (bare project → `/chats`). */
     repairAddress(ticket: ProjectNavigationTicket): void {
       if (!isCurrent(ticket)) return;
       const entry = port.read();
@@ -272,15 +254,12 @@ export function createProjectNavigation(port: ProjectNavigationPort) {
       if (parsed.kind !== "valid") return;
       const pathOf = (href: string) => href.split(/[?#]/, 1)[0];
       if (pathOf(parsed.href) === pathOf(entry.href)) return;
-      // The destination does not change. Do not queue a destination blocker
-      // that could later compete with the writer's pending navigation.
       revision += 1;
       port.replaceEntry(parsed.href, entry.state);
     },
     async replaceIfCurrent(
       ticket: ProjectNavigationTicket,
       address: ProjectAddress,
-      /** Marks the replaced entry, for what reads its history state. */
       mark?: Record<string, unknown>,
     ): Promise<ProjectAddressReplacement> {
       // Address ownership effects may race a writer's destination command. A

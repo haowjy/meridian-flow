@@ -48,7 +48,6 @@ export const fileDropDoor: DropDoor = {
   plan(editor, landing, event, phase) {
     const transfer = event.dataTransfer;
     const dropped = phase === "drop" ? Array.from(transfer?.files ?? []) : null;
-    // A files drag that carries none at the drop is not ours to name.
     if (dropped?.length === 0) return null;
     const listed: FileLike[] =
       dropped ??
@@ -57,7 +56,6 @@ export const fileDropDoor: DropDoor = {
         .map((item) => ({ type: item.type, name: "" }));
     if (landing.kind === "source") return { kind: "refuse", hint: t`Can’t put a file inside code` };
 
-    // Only pictures: the picture lane decides where one may stand.
     const picturesOnly =
       listed.length > 0 && listed.every((file) => !isUnread(file) && isImageFile(file));
     const at: Exclude<Landing, { kind: "source" }> =
@@ -74,7 +72,6 @@ export const fileDropDoor: DropDoor = {
       };
     }
 
-    // A chip's slot is the same wherever it is: probed with a stand-in, committed with the files.
     const probe = chipFor(editor, "file", crypto.randomUUID(), "unfiled");
     const placed = probe && placeNodes(editor.view, at, [probe]);
     if (!placed) return { kind: "refuse", hint: t`Can’t drop here` };
@@ -92,7 +89,6 @@ function chipFor(
   documentId: string,
   scheme: ContextUriScheme,
 ): PMNode | null {
-  // A dropped file's name is the writer's: `@notes.png` is no address segment.
   let uri: string;
   try {
     uri = canonicalContextUri(scheme, `${ASSETS_FOLDER}/${name}`);
@@ -104,7 +100,6 @@ function chipFor(
 
 type Reserved = { ok: true; name: string } | { ok: false; reason: unknown };
 
-/** Sends the file. Text up to the text cap becomes an editable document the chip links to. */
 function sendRun(host: FileDropHost, documentId: string, file: File): UploadRun {
   return async (signal, onProgress) => {
     await host.send({ documentId, file, signal, onProgress });
@@ -125,7 +120,7 @@ async function dropFiles(editor: Editor, files: readonly File[], landing: Landin
   if (!editor.isEditable || landing.kind === "source") return;
 
   // The drop point is pinned in the shared document, which survives a peer's update; ProseMirror's
-  // own mapping does not (the binding replaces the whole fragment).
+  // own mapping moves a point inside the range the update replaces to that range's edge.
   let kind = landing.kind;
   let pin: EditorAnchor = anchorRange(editor.state, { from: landing.pos, to: landing.pos });
   const pinAt = (pos: number) => {
@@ -137,7 +132,6 @@ async function dropFiles(editor: Editor, files: readonly File[], landing: Landin
     return found && { kind, pos: found.from };
   };
 
-  /** Chips waiting for the next picture or the end of the drop, so a run of them is one edit. */
   let run: Array<{ file: File; documentId: string; reserved: Promise<Reserved> }> = [];
 
   const flush = async () => {
@@ -159,7 +153,6 @@ async function dropFiles(editor: Editor, files: readonly File[], landing: Landin
         );
         return;
       }
-      // The app's own first label: the name the file takes, which the writer's words then own.
       const node = chipFor(editor, outcome.name, entry.documentId, host.scheme);
       if (node) ready.push({ node, documentId: entry.documentId, file: entry.file });
     });
@@ -175,7 +168,6 @@ async function dropFiles(editor: Editor, files: readonly File[], landing: Landin
     if (!placed) {
       status?.refuse(t`Can’t drop here`);
     } else {
-      // The entries exist before the chips do, so no chip ever draws a gap.
       for (const { documentId, file } of ready)
         uploads.begin(documentId, host.hostDocumentId, sendRun(host, documentId, file));
       placed.commit(editor.view);
@@ -205,8 +197,6 @@ async function dropFiles(editor: Editor, files: readonly File[], landing: Landin
       continue;
     }
     const documentId = crypto.randomUUID();
-    // Settled either way, so a refusal that lands while an earlier run is flushing is no
-    // unhandled rejection.
     const reserved = host.reserve({ documentId, file }).then(
       (name): Reserved => ({ ok: true, name }),
       (reason: unknown): Reserved => ({ ok: false, reason }),

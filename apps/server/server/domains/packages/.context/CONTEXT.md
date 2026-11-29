@@ -7,7 +7,9 @@ is in the [Agent definition][definitions] and [package][packages] pages.
 
 ## Contracts
 
-- `domain/mars.ts` is the only module that imports `@meridian-flow/mars-schema`.
+- `domain/mars.ts` is the only module in this domain that reads packages with
+  `@meridian-flow/mars-schema`; the model gateway also imports the package for Mars's effort ladder
+  and alias rule (`lib/gateway/`, `routes/api/models.get.ts`).
   A package is read whole by `readPackage` (Mars's `prepare`, `migrate` off) for its definitions,
   and judged by `checkFiles` (Mars's `check()`) for its findings, both once per `compilePackage`: it adds the package's `[package.tools]` to each Agent that does not name
   the key, and Flow adds no tool rule itself. `prepare` upgrades a pre-v1 package and translates a
@@ -126,7 +128,7 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   means "all".
 - `files` is read from the files, not the saves: every level's Agent and skill file, winner or not,
   with its reasons (errors only), its `change` since the saved version, whether the writer picks it (`pickable`: false for a subagent or a model-only skill, which are not
-  broken), what it hides and what hides it (`layerByName`; `combineByName` is its winners), and every package's Save state. A
+  broken), what it hides and what hides it (`layerByName`), and every package's Save state. A
   file's own findings drop the file name. `savedFile` reads a file's text by that path as its package's latest Save holds it, a
   built-in's as shipped.
   Routes: `GET /api/agents/files`, `GET /api/agents/saved-file`.

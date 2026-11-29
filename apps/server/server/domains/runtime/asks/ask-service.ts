@@ -24,8 +24,8 @@ import type {
   ThreadRepositories,
 } from "../../threads/index.js";
 import { contentForBlockInput } from "../loop/block-helpers.js";
+import type { DeliveryProducer, DeliveryTransaction } from "../loop/delivery/runtime-delivery.js";
 import { persistAndAppendEvents } from "../loop/persistence.js";
-import type { DeliveryProducer, DeliveryTransaction } from "../loop/runtime-delivery.js";
 import { jsonContent } from "../tools/tool-content.js";
 import { askDeadline, askHardLimitSeconds } from "./ask-deadline.js";
 
@@ -385,7 +385,6 @@ export function createAskService(deps: {
             draftAnswers: input.answers,
           });
           if (!updated) return "not_open_question";
-          // keep: Publish deadline changes by 30-second bucket, not by a delta from the last stored deadline
           const bucket = (at: Date | null) =>
             Math.floor((at?.getTime() ?? 0) / PRESENCE_PUBLISH_MS);
           if (!input.answers && bucket(updated.deadlineAt) === bucket(stored.deadlineAt))

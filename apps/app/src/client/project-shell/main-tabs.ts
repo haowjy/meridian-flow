@@ -1,14 +1,3 @@
-/**
- * Main's tabs: the items open in main, one lane per kind (documents, chats), per (account, project)
- * in this browser tab's sessionStorage, so a reload keeps them and two windows keep their own. This
- * is the one record of what is open in main. The address names main's item; arriving at it is the
- * one command that writes here (`arriveMainTab`, called only by `useMainArrival`), and selecting or
- * closing a tab writes the address from here. A lane's `selected` is the pane-state page's
- * "current" item of that kind: the tab main showed last.
- *
- * Placement follows `apps/app/src/features/project/.context/pane-state-machine.md`: change that page's rules and
- * diagrams with any change here.
- */
 import { isProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { useSyncExternalStore } from "react";
 import { browserRecord, isRecord } from "../storage/browser-record";
@@ -20,12 +9,10 @@ export type MainTab =
 
 export type MainTabKind = MainTab["kind"];
 
-/** One kind's tab, so a lane's reader never re-checks the kind it already named. */
 export type TabOf<K extends MainTabKind> = Extract<MainTab, { kind: K }>;
 
 export type Lane<K extends MainTabKind = MainTabKind> = Readonly<{
   tabs: readonly TabOf<K>[];
-  /** The tab main showed last, kept while main shows the other kind: a new tab opens to its right. */
   selected: string | null;
 }>;
 
@@ -130,11 +117,6 @@ function writeLane<K extends MainTabKind>(
   write(accountId, projectId, { ...readMainTabs(accountId, projectId), [kind]: lane });
 }
 
-/**
- * Main arrived at an item: its tab is selected in its kind's lane, opened to the right of the tab
- * main showed last in that lane when it is new. A document already open takes its fresh descriptor
- * (a rename, a move) in place.
- */
 export function arriveMainTab(accountId: string, projectId: string, tab: MainTab): void {
   const current: Lane = readMainTabs(accountId, projectId)[tab.kind];
   const key = mainTabKey(tab);
@@ -151,10 +133,6 @@ export function arriveMainTab(accountId: string, projectId: string, tab: MainTab
   writeLane(accountId, projectId, tab.kind, { tabs, selected: key });
 }
 
-/**
- * Main's item changed descriptor without a new arrival (a rename, a move): an open tab takes it.
- * A closed one stays closed, so a removal that closed it is not undone by the page re-rendering.
- */
 export function refreshMainTab(accountId: string, projectId: string, tab: MainTab): void {
   const current: Lane = readMainTabs(accountId, projectId)[tab.kind];
   const at = current.tabs.findIndex((member) => mainTabKey(member) === mainTabKey(tab));
@@ -169,11 +147,6 @@ function refreshed(tabs: readonly MainTab[], at: number, tab: MainTab): readonly
     : tabs.map((member, i) => (i === at ? tab : member));
 }
 
-/**
- * Closes a tab. Returns the tab main should show in its place when it was main's (its right
- * neighbour, else its left, among `drawn`: the tabs the strip shows, not the whole record), or null
- * when none is left or it was not main's.
- */
 export function closeMainTab(
   accountId: string,
   projectId: string,
@@ -199,7 +172,6 @@ export function closeAllMainTabs(accountId: string, projectId: string, kind: Mai
     writeLane(accountId, projectId, kind, EMPTY_LANE);
 }
 
-/** These tabs' items are gone (documents deleted or Discarded, chats deleted): their tabs close. */
 function dropTabs<K extends MainTabKind>(
   accountId: string,
   projectId: string,

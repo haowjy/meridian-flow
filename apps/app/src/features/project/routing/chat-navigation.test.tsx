@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A sent chat takes main when main is a new chat's composer; sent from the side's composer it is held
- * beside main. The last chat is this tab's own, and a chat the server no longer has is let go.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - tab-local remembered chat navigation
- */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -52,7 +45,7 @@ function render(mainChat: MainChat) {
   act(() =>
     root.render(
       <QueryClientProvider client={client}>
-        <ThreadStoreProvider now={0}>
+        <ThreadStoreProvider>
           <Harness mainChat={mainChat} />
         </ThreadStoreProvider>
       </QueryClientProvider>,
@@ -78,8 +71,6 @@ it("shows a sent chat in main from the new-chat composer and keeps it beside a d
   render({ kind: "new" });
   act(() => navigation.acceptCreatedChat("sent"));
   expect(go).toHaveBeenCalledWith({ kind: "chat", chatId: "sent" });
-  // The route settles the URL onto the new chat; re-rendering with it reflects
-  // the thread variant (the hook alone cannot observe the navigation completing).
   render({ kind: "thread", threadId: "sent" });
   expect(navigation.display).toEqual({ kind: "thread", threadId: "sent" });
 

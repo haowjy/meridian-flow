@@ -1,10 +1,8 @@
-/** Implements the editor chrome kernel and its scoped interactions. */
-
 import { type Editor, Extension } from "@tiptap/core";
 import { keydownHandler } from "@tiptap/pm/keymap";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-
+import { EXTENSION_PRIORITY } from "../extension-priority";
 import {
   caretHomeFromObjectTransaction,
   selectObjectTransaction,
@@ -27,7 +25,6 @@ export const chromeKernelPluginKey = new PluginKey("meridianChromeKernel");
 
 type ChromeStorage = {
   chrome: EditorChrome;
-  /** @internal driven by this extension only. */
   controller: EditorChromeController;
 };
 
@@ -37,28 +34,24 @@ declare module "@tiptap/core" {
   }
 }
 
-/** The kernel for this editor, or null on an editor that never mounted it (standalone code surfaces). */
 export function getEditorChrome(editor: Editor | null | undefined): EditorChrome | null {
   if (!editor || editor.isDestroyed) return null;
   return editor.storage[CHROME_EXTENSION_NAME]?.chrome ?? null;
 }
 
-/** Marks chrome that lives outside the editor's DOM — a portalled object row, a table grip — as still belonging to one editor, so a right-click on it goes through that editor's claim ladder instead of straight to the browser. */
 const EDITOR_CHROME_ATTRIBUTE = "data-editor-chrome";
 
-/** Spread onto portalled chrome so the kernel's router can still see it. */
 export function editorChromeAttributes(chrome: EditorChrome): Record<string, string> {
   return { [EDITOR_CHROME_ATTRIBUTE]: chrome.id };
 }
 
-/** Is this element part of THIS editor's portalled chrome? */
 export function isEditorChromeElement(chrome: EditorChrome, element: Element): boolean {
   return element.closest(`[${EDITOR_CHROME_ATTRIBUTE}="${chrome.id}"]`) !== null;
 }
 
 export const ChromeKernelExtension = Extension.create({
   name: CHROME_EXTENSION_NAME,
-  priority: 1050,
+  priority: EXTENSION_PRIORITY.chromeKernel,
 
   addStorage(): ChromeStorage {
     return createEditorChrome();
@@ -72,9 +65,6 @@ export const ChromeKernelExtension = Extension.create({
     const { chrome, controller } = this.storage;
     const editor = this.editor;
 
-    // Rebuilt only when a surface registers or unregisters, so an ordinary
-    // keystroke costs one map lookup rather than a merge of every lane's keys.
-    // Routes separate editor commands, portalled layers and native preparation.
     let cachedBindings: Record<KeymapRoute, Record<string, KeymapBinding>> = {
       prose: {},
       chrome: {},
@@ -98,8 +88,6 @@ export const ChromeKernelExtension = Extension.create({
       return merged[route];
     };
 
-    // Tab writes in the prose, so the way out is Escape at home, then Tab or
-    // Shift-Tab: that next key is the browser's focus move.
     let leaveArmed = false;
 
     let sweepOrigin: { x: number; y: number } | null = null;
@@ -124,15 +112,6 @@ export const ChromeKernelExtension = Extension.create({
           window.addEventListener("mouseup", endSweep);
           window.addEventListener("blur", endSweep);
 
-          // ONE pointer source for every approach in this editor, and one
-          // reading of the page under it. Each lane used to keep its own
-          // listener and its own answer to "what is under the pointer"; three
-          // answers is how a chip cluster claimed one object while a grip
-          // claimed another block on the same screen.
-          //
-          // The reading is what a lane cannot do for itself: chrome portalled
-          // out of the prose covers the manuscript, so the hit test under a
-          // revealed control would answer for whatever it happens to sit on.
           const stopReading = controller.hoverAnchors.observe((x, y) => {
             const element = document.elementFromPoint(x, y);
             if (!(element instanceof Element)) return null;
@@ -142,16 +121,12 @@ export const ChromeKernelExtension = Extension.create({
           });
 
           const readPointer = (event: PointerEvent) => {
-            // A finger does not hover. Remember the hand and let the lanes that
-            // follow the selection place their chrome instead ().
             const coarse = event.pointerType !== "mouse";
             controller.setCoarsePointer(coarse);
             if (coarse) {
               controller.hoverAnchors.pointerGone();
               return;
             }
-            // Mid-drag or mid-sweep every surface stands down, and the approach
-            // re-earns itself on release rather than reappearing where it was.
             if (chrome.suppressed) return;
             controller.hoverAnchors.pointerAt(event.clientX, event.clientY);
           };
@@ -188,23 +163,6 @@ export const ChromeKernelExtension = Extension.create({
           };
           document.addEventListener("contextmenu", routeMenu, true);
 
-          // Escape reaches the chain through ProseMirror while the writer is in
-          // the prose, and through Radix while they are inside a Radix surface.
-          // Everything else — a hand-rolled portal, a margin handle holding a
-          // drag, any layer at all once focus has moved to the chat composer —
-          // has nothing listening for it, and "nobody is ever trapped" would
-          // quietly stop being true. This is that backstop, and it runs the
-          // same chain the prose route runs, so a step is a step wherever the
-          // key was pressed: the gesture rung is reached from a drag's own
-          // handle, and a layer that dismisses itself is still left alone.
-          // The same gap for every other key a layer owns. A dialog's content
-          // is portalled out of the editor and holds focus while it is open, so
-          // ProseMirror's `handleKeyDown` never sees the writer's Ctrl+Enter —
-          // and a surface that answered it with a listener of its own would be
-          // invisible to the kernel's bindings, its scope ladder, and the
-          // collision the validator is there to catch. Only contributions that
-          // declared `route: "chrome"` run here; the target guard leaves the
-          // prose's own keys to ProseMirror, which is the path they belong to.
           const layerKeys = (event: KeyboardEvent) => {
             if (event.defaultPrevented || chrome.layers.length === 0) return;
             if (event.target instanceof Node && view.dom.contains(event.target)) return;
@@ -237,8 +195,6 @@ export const ChromeKernelExtension = Extension.create({
           };
           document.addEventListener("keydown", backstopEscape, true);
 
-          // Capture on the document, so neither the Tab ladder nor TipTap's
-          // own list and table keys hear it; the default is left alone.
           const leaveOnTab = (event: KeyboardEvent) => {
             if (!leaveArmed || event.key === "Shift") return;
             leaveArmed = false;
@@ -294,7 +250,6 @@ export const ChromeKernelExtension = Extension.create({
           },
 
           handleDOMEvents: {
-            /** A non-primary press is the claim ladder's, and ProseMirror never hears it. */
             mousedown(_view, event) {
               if (event.button !== 0) return true;
               sweepOrigin = { x: event.clientX, y: event.clientY };
@@ -343,7 +298,6 @@ function routeContextMenu(view: EditorView, chrome: EditorChrome, event: MouseEv
   return true;
 }
 
-/** One step of the walk home, from wherever the key was pressed. */
 function performEscStep(
   view: EditorView,
   chrome: EditorChrome,
@@ -386,8 +340,6 @@ function performEscStep(
     }
 
     case "at-home":
-      // Home is not "handled". Leaving the key alone is what lets a browser
-      // dialog, an IME composition, or a native affordance still see it.
       return chrome.retreatTopLayer();
   }
 }

@@ -1,15 +1,8 @@
-/**
- * The project's one live subscription to the server's wake hints. A hint carries no state: it says
- * a read is stale, and the read comes again. The tree itself is not read this way (the project's
- * list arrives as Loro updates), so the hints left are the chat list, a draft's list (and, for a
- * Work's draft, its row in the Works list: its count and its lifecycle), the project's sources, and
- * what Mars reads of the Agent files, and the writer's connections.
- * Hints sent while the socket was down are lost, so a reconnect makes every one of those stale.
- */
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { useAccountId } from "@/client/account/account-context";
 import { useOptionalThreadTransport } from "@/client/providers/TransportProvider";
-import { useAccountId } from "@/features/project/context/account-feature-context";
+import { singleFlight } from "@/lib/single-flight";
 import { bumpLinkResolutionEpoch } from "./link-resolution-epoch";
 import { projectQueryKeys } from "./project-query-keys";
 import { invalidateAgentReads } from "./useAgentFiles";
@@ -22,53 +15,22 @@ export function useProjectWake(projectId: string): void {
   const accountId = useAccountId();
   useEffect(() => {
     if (!projectId || !transport) return;
-    // Another client's reply or question: the chat list's marks and the chat feed's rows follow
-    // it. A read someone else started may predate this hint's commit, so the refresh cancels and
-    // restarts it; a hint that lands during our own refresh queues exactly one more after it.
-    let refreshing = false;
-    let trailing = false;
+    // A read someone else started may predate the hint's commit, so each refresh cancels and
+    // restarts it.
     let active = true;
-    const refreshChats = () => {
-      if (refreshing) {
-        trailing = true;
-        return;
-      }
-      refreshing = true;
-      void Promise.all([
+    const refreshChats = singleFlight(async () => {
+      if (!active) return;
+      await Promise.all([
         queryClient.invalidateQueries({
           queryKey: projectQueryKeys.threads(projectId),
           exact: true,
         }),
         queryClient.invalidateQueries({ queryKey: projectQueryKeys.chatFeed(projectId) }),
-      ]).finally(() => {
-        refreshing = false;
-        if (active && trailing) {
-          trailing = false;
-          refreshChats();
-        }
-      });
-    };
-    // Drafts' lists are stale, every draft's when the set holds `undefined`. An Apply of many
-    // documents sends a hint per document: as with chats, one read runs and one more follows it.
-    let draftsRefreshing = false;
-    let draftsTrailing: Set<string | undefined> | null = null;
-    const readDrafts = (drafts: ReadonlySet<string | undefined>) => {
-      draftsRefreshing = true;
-      void refreshDraftReads(queryClient, projectId, drafts).finally(() => {
-        draftsRefreshing = false;
-        const next = draftsTrailing;
-        draftsTrailing = null;
-        if (active && next) readDrafts(next);
-      });
-    };
-    const refreshDrafts = (draft?: string) => {
-      if (!draftsRefreshing) {
-        readDrafts(new Set([draft]));
-        return;
-      }
-      draftsTrailing ??= new Set();
-      draftsTrailing.add(draft);
-    };
+      ]);
+    });
+    const refreshDrafts = singleFlight<string | undefined>(async (drafts) => {
+      if (active) await refreshDraftReads(queryClient, projectId, new Set(drafts));
+    });
     const refreshSources = () => {
       void queryClient.invalidateQueries({
         queryKey: projectQueryKeys.contextSources(projectId),
@@ -79,9 +41,8 @@ export function useProjectWake(projectId: string): void {
     const unsubscribe = transport.subscribeCatalog(projectId, (hint) => {
       if (hint.type === "project-chats-hint") {
         refreshChats();
-        // Hints were lost (a reconnect) or a Work went: every read a hint covers is stale.
         if (hint.recheckTabs) {
-          refreshDrafts();
+          refreshDrafts(undefined);
           refreshSources();
           void invalidateAgentReads(queryClient, projectId, accountId);
           void invalidateMcpConnections(queryClient, accountId);
@@ -89,13 +50,10 @@ export function useProjectWake(projectId: string): void {
       } else if (hint.type === "draft-hint") {
         refreshDrafts(hint.draft);
       } else if (hint.type === "context-sources-hint") {
-        // A chat or a lineage gained or lost a source (Scratch, uploads): which trees exist changed.
         refreshSources();
       } else if (hint.type === "agent-files-hint") {
-        // An Agent file's text changed elsewhere (another tab, the AI): its verdict is read again.
         void invalidateAgentReads(queryClient, projectId, accountId);
       } else if (hint.type === "mcp-connections-hint") {
-        // A connection was checked, edited or removed: its status and tools are read again.
         void invalidateMcpConnections(queryClient, accountId);
       }
     });

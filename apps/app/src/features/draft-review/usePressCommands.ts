@@ -1,14 +1,3 @@
-/**
- * The commands of a Work's review surfaces (the Changes list, a chat's strip, a document's
- * page): every Apply and Discard of a document, a folder, a selection or the whole Work is one
- * press (`press-commands.ts`), run by the server over both halves, with one Undo.
- *
- * The rows a press takes leave the list as it is sent; a press that fails puts them back with a
- * pill. Its notice is the draft notice: a Discard's rows struck with Undo, an Apply's rows with
- * Undo. Each press is one step on the sidebar's Undo stack too (`PressStep`) and, as it is made,
- * on the Ctrl+Z of each editor open on its documents (`EditorPressStep`); every Undo of it, on
- * its notice, the sidebar or an editor, is the press's one Undo and takes the others' steps away.
- */
 import type { CommandDriver } from "@meridian/command-driver";
 import {
   type DocumentId,
@@ -18,7 +7,6 @@ import {
   type WorkId,
 } from "@meridian/contracts";
 import type {
-  DraftItem,
   DraftItemsResponse,
   PressAction,
   PressResult,
@@ -30,11 +18,27 @@ import type { Work } from "@meridian/contracts/works";
 import { LIVE } from "@meridian/project-tree";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useMemo } from "react";
+import {
+  useDraftCommandOwner,
+  useOptionalContextRemovalCoordinator,
+  useOptionalLiveDocumentSessionRegistry,
+  useOptionalPresentedDocuments,
+  useOptionalTreeLists,
+} from "@/client/account/account-context";
 import { useCommandDriver } from "@/client/commands/driver-context";
+import type { CommandOutcome, HeldNoticeRows } from "@/client/draft-commands/draft-command-owner";
+import { type NoticeSurface, workNoticeKey } from "@/client/draft-commands/draft-notices";
+import {
+  type EditorHistory,
+  EditorPressStep,
+  PressEntry,
+  type Seat,
+  type Undone,
+} from "@/client/draft-commands/press-history";
 import { pressDrafts, submitPress, submitPressUndo } from "@/client/query/press-commands";
 import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { threadQueryKeys } from "@/client/query/thread-query-keys";
-import { cachedOwnerDrafts, patchOwnerDrafts } from "@/client/query/useOwnerDrafts";
+import { cachedOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { documentBasename, projectWorkDraftFiles } from "@/client/query/work-draft-files";
 import {
   dropUndoStep,
@@ -43,57 +47,23 @@ import {
   shownSourceOf,
 } from "@/core/project-tree/tree-undo";
 import type { TreeListSession } from "@/core/tree-list/tree-list-session";
-import {
-  useDraftCommandOwner,
-  useOptionalContextRemovalCoordinator,
-  useOptionalLiveDocumentSessionRegistry,
-  useOptionalPresentedDocuments,
-  useOptionalTreeLists,
-} from "@/features/project/context/account-feature-context";
 import { useItemLauncher } from "@/features/project/review-launch";
-import type { CommandOutcome } from "./draft-command-owner";
-import { type DiscardPart, type NoticeSurface, workNoticeKey } from "./draft-notices";
-import {
-  type EditorHistory,
-  EditorPressStep,
-  PressEntries,
-  type PressPort,
-  type Seat,
-} from "./press-history";
-import type { DraftItemRef } from "./useDraftReviewController";
 
 type Verdict = "apply" | "discard";
 type Scope = PressAction["scope"];
 type TurnScope = Extract<Scope, { kind: "turn" }>;
-/**
- * Each tree list whose rows showed the press's nodes in the Work's tree as it was sent, with the
- * sources they showed in: the sidebar stacks its Undo step goes on.
- */
 type Placement = readonly { list: TreeListRef; sources: readonly string[] }[];
-/**
- * `took`: the documents and folders the press changed, in their text or their place in the tree.
- * `landed`: when its answer came, before the lists were read again.
- */
 type Pressed = {
   commandId: string;
-  /** The drafts it pressed, whose lanes its Undo goes in (`submitPressUndo`). */
   drafts: readonly string[];
   took: readonly string[];
   placement: Placement;
   landed: number;
 };
-/**
- * `failed`: the press reached the server, which didn't take it. `told`: it was never sent, and
- * `submitCommand` has told the writer already.
- */
 type Unpressed = "failed" | "told";
-/**
- * What a press does, and the documents it expects to take whole (`null`: every row listed). A
- * change press or a restore takes part of a document: its row stays listed.
- */
 type PressTarget = { action: PressAction; documents: readonly string[] | null; whole: boolean };
 
-export type CommandStart = { sent: boolean; outcome: Promise<CommandOutcome> };
+export type DraftItemRef = { documentId: string; itemKey: string };
 export type WorkDraftCommands = ReturnType<typeof usePressCommands>;
 
 export function usePressCommands({
@@ -104,18 +74,11 @@ export function usePressCommands({
   surface,
 }: {
   projectId: string;
-  /** The Work the drafts belong to, if any: the chat strip counts what its Changes list holds. */
   work: Work | null;
-  /**
-   * The drafts the commands act on: one (a chat's, a page's), or every draft of `work` (the
-   * Changes tab), whose "all" is the Work's press. Empty acts on none.
-   */
   drafts: readonly string[];
   threadId?: string | null;
-  /** Where this surface's notices show: the Changes list, a chat's strip, or a document's page. */
   surface: NoticeSurface["kind"];
 }) {
-  // A new array each render would remake every command: the list's ids are what matter.
   const draftsKey = draftList.join(",");
   const owner = useDraftCommandOwner();
   const driver = useCommandDriver();
@@ -132,14 +95,12 @@ export function usePressCommands({
     const draftId = drafts[0] ?? "";
     const workWide = drafts.length > 1 && work !== null;
     const workKey = work ? workNoticeKey(work.id) : "";
-    /** Whose notice a press shows: its draft's, or the Work's for a press of every draft. */
     const noticeOf = (scope: Scope) =>
       scope.kind === "work"
         ? workKey
         : scope.kind === "draft" || scope.kind === "turn"
           ? scope.draft
           : (parseDraftItemKey(scope.item)?.draftId ?? draftId);
-    /** The rows listed now of the surface's drafts and, for a press, of its scope's. */
     const rows = (scope?: Scope) =>
       [...new Set([...drafts, ...(scope ? pressDrafts(scope) : [])])].flatMap(
         (draft) => cachedOwnerDrafts(queryClient, projectId, draft) ?? [],
@@ -154,11 +115,6 @@ export function usePressCommands({
         : surface === "strip"
           ? { kind: "strip", threadId }
           : { kind: "changes" };
-    /**
-     * Reads the lists again; a row a press took or gave back shows once this lands. An Undo
-     * turn reads its turn's card again too, dropping a read already out, so any card read that
-     * lands after this says whether the press is in force (`RestoreEntry.since`).
-     */
     const refresh = async (scope: Scope) => {
       if (scope.kind === "turn" && threadId)
         void queryClient.refetchQueries(
@@ -174,12 +130,6 @@ export function usePressCommands({
         ),
       );
     };
-    const blocked = (): CommandStart => ({
-      sent: false,
-      outcome: Promise.resolve({ kind: "blocked" }),
-    });
-
-    /** A press's Undo: the server takes back what that press did, and nothing else. */
     const unpress = async (
       commandId: string,
       pressedDrafts: readonly string[],
@@ -198,11 +148,6 @@ export function usePressCommands({
         : "failed";
     };
 
-    /**
-     * Where the nodes show in the Work's tree now, in the project's list and the account's: its
-     * view shows both what Live holds and what the Work made. None found, the project's list
-     * holds the step under every source.
-     */
     const placementOf = (nodes: readonly string[]): Placement => {
       if (!treeLists) return [];
       const project: TreeListRef = { kind: "project", projectId };
@@ -223,7 +168,6 @@ export function usePressCommands({
       return placement.length ? placement : [{ list: project, sources: [] }];
     };
 
-    /** A folder's name as the Work's tree shows it, in the project's list or the account's. */
     const folderName = (node: string): string => {
       if (!treeLists) return "";
       for (const list of [{ kind: "project", projectId } as TreeListRef, treeLists.account])
@@ -236,10 +180,6 @@ export function usePressCommands({
       return "";
     };
 
-    /**
-     * A press's step on the Undo stack of each list in its placement, one `undo` for all of them.
-     * The stacks belong to the lists' sessions, whoever holds them, as a gesture's steps do.
-     */
     const seatOf = (nodes: readonly string[], undo: () => Promise<boolean>) => {
       let placement: Placement = [];
       let seated: { session: TreeListSession; step: PressStep }[] = [];
@@ -259,45 +199,36 @@ export function usePressCommands({
           seated = [];
         },
       };
-      /** The press in force landed here: a Redo is a new press, which may have moved. */
       const place = (where: Placement) => {
         placement = where;
       };
       return { seat, place };
     };
 
-    /**
-     * A press on the sidebar's stack (`PressEntries`): the sidebar's Ctrl+Z, or its notice's Undo,
-     * takes back the press once. `dropped`: it was taken back, and its notice goes with it.
-     */
     const remember = (
       scope: Scope,
       verdict: PressAction["verdict"],
       pressed: Pressed,
       editor: EditorPressStep,
       dropped: () => void,
-    ): PressEntries => {
+    ): PressEntry => {
       const taken = pressed.took;
-      const { seat, place } = seatOf(taken, async () => (await entries.undo()).kind !== "failed");
+      const { seat, place } = seatOf(taken, async () => (await entry.undo()).ok);
       place(pressed.placement);
-      const port: PressPort = {
-        unpress: async (commandId) => {
-          // An Apply's Undo takes a created document out of Live: main, read before, follows it to
-          // the draft's plain page, where it is a draft's document again.
-          const main = presented?.mainDocumentId(projectId);
-          const answer = await unpress(commandId, pressed.drafts, scope);
-          if (typeof answer === "string")
-            return answer === "told" ? { kind: "failed", told: true } : { kind: "failed" };
-          const created = rows().find((row) => row.documentId === main && row.isNew);
-          if (verdict === "apply" && created && main && taken.includes(main))
-            for (const file of projectWorkDraftFiles([created], null))
-              openDraftFile(file, created.draftId);
-          return { kind: "answered", unpressId: commandId, took: true };
-        },
+      const undo = async (): Promise<Undone> => {
+        const main = presented?.mainDocumentId(projectId);
+        const answer = await unpress(pressed.commandId, pressed.drafts, scope);
+        if (typeof answer === "string")
+          return answer === "told" ? { ok: false, told: true } : { ok: false };
+        const created = rows().find((row) => row.documentId === main && row.isNew);
+        if (verdict === "apply" && created && main && taken.includes(main))
+          for (const file of projectWorkDraftFiles([created], null))
+            openDraftFile(file, created.draftId);
+        return { ok: true };
       };
-      const entries: PressEntries = new PressEntries(
+      const entry: PressEntry = new PressEntry(
         pressed.commandId,
-        port,
+        undo,
         {
           push: seat.push,
           drop: () => {
@@ -306,25 +237,20 @@ export function usePressCommands({
             dropped();
           },
         },
-        () => owner.presses.delete(entries),
+        () => owner.presses.delete(entry),
         owner.changed,
       );
-      owner.presses.add(entries);
-      return entries;
+      owner.presses.add(entry);
+      return entry;
     };
 
-    /**
-     * A turn's restore in force: on the sidebar's stack and each editor's Ctrl+Z like any press,
-     * and in the owner under its turn and draft, where the turn's card reads it and offers its
-     * Undo. Taken back anywhere, it leaves the owner.
-     */
     const restoreInForce = (
       scope: TurnScope,
       pressed: Pressed,
       editor: EditorPressStep,
-    ): PressEntries => {
+    ): PressEntry => {
       const { turn, draft } = scope;
-      const step: PressEntries = remember(scope, "restore", pressed, editor, () => {
+      const step: PressEntry = remember(scope, "restore", pressed, editor, () => {
         const entry = owner.restore(turn, draft);
         if (entry?.kind === "in-force" && entry.press === step) owner.setRestore(turn, draft, null);
       });
@@ -332,13 +258,6 @@ export function usePressCommands({
       return step;
     };
 
-    /**
-     * One press. Its rows and folders are in flight while the journal holds it, until a list read
-     * after its answer (`DraftCommandOwner.followPresses`): they leave the list and the review, and
-     * nothing else can be pressed on them. A row taken whole leaves the cached list too, before the
-     * journal holds it and so a read already out can't bring it back; a press that fails gives it
-     * back with the next read.
-     */
     const press = async (
       target: PressTarget,
       live: CommandDriver,
@@ -355,8 +274,6 @@ export function usePressCommands({
       const inScope = lists.flatMap(({ listed }) => listed.items);
       const nodes = target.documents ?? inScope.map((item) => item.documentId);
       const taken = inScope.filter((item) => all || nodes.includes(item.documentId));
-      const gone = (item: DraftItem) => target.whole && (all || nodes.includes(item.documentId));
-      // Discard all takes folders with only a tree change too: they have no row.
       const folders = all
         ? lists.flatMap(({ draft, listed }) =>
             listed.folders.map((folder) => ({ draft, id: folder.id })),
@@ -368,18 +285,11 @@ export function usePressCommands({
           ? [{ documentId: item.documentId as DocumentId, version: item.liveVersion }]
           : [],
       );
-      // The rows leave in this frame; a read already out answers from before the press, so it
-      // must not bring them back.
-      for (const draft of pressed)
-        patchOwnerDrafts(queryClient, projectId, draft, (rowsNow) =>
-          rowsNow.filter((item) => !gone(item)),
-        );
       await Promise.all(
         pressed.map((draft) =>
           queryClient.cancelQueries({ queryKey: projectQueryKeys.drafts(projectId, draft) }),
         ),
       );
-      // Each list's cut is the Work's tree as that list read it: the first is the press's.
       const saw = lists[0]?.listed.saw;
       const record = await submitPress(live, {
         projectId,
@@ -388,7 +298,6 @@ export function usePressCommands({
         ...(verdict === "apply" && liveVersions.length ? { liveVersions } : {}),
       });
       if (!record) {
-        // Nothing was kept: the rows come back.
         await refresh(scope);
         return "told";
       }
@@ -406,20 +315,6 @@ export function usePressCommands({
       };
     };
 
-    /** What the press says of the nodes it was sent: the ones it changed nothing in are untaken. */
-    const outcomeOf = (pressed: Pressed, nodes: readonly string[]): CommandOutcome => {
-      const took = new Set(pressed.took);
-      const untaken = nodes.filter((node) => !took.has(node));
-      return took.size > 0
-        ? { kind: "done", commandId: pressed.commandId, took: { untaken } }
-        : { kind: "settled", took: { untaken } };
-    };
-
-    /**
-     * The Ctrl+Z of each editor showing one of the documents now: in Live, or in a draft of the
-     * press's scope that changes it. Two drafts of one Work can both hold a chapter. A turn names
-     * its documents: its draft's fork of each, listed or not (an Apply took its rows).
-     */
     const editorsOf = (documents: readonly string[], scope: Scope): EditorHistory[] => {
       const inScope = pressDrafts(scope);
       const listed = rows(scope);
@@ -441,31 +336,27 @@ export function usePressCommands({
       });
     };
 
-    /** `again`: a Redo in an editor presses again, under the step it already has. */
     const run = (
       target: PressTarget,
       input: { documentId: string | null; name?: string | null },
       again?: EditorPressStep,
-    ): CommandStart => {
+      heldRows?: HeldNoticeRows,
+    ): Promise<CommandOutcome> => {
       const { verdict, scope } = target.action;
-      // A turn's press names its draft; any other presses the surface's.
       const acting = pressDrafts(scope);
-      if (!driver || acting.length === 0 || !acting.every(Boolean)) return blocked();
-      // The surface shows one notice: a new press ends the last, whichever draft it was on.
+      if (!driver || acting.length === 0 || !acting.every(Boolean))
+        return Promise.resolve("blocked");
       for (const key of [...drafts, ...(workWide ? [workKey] : [])]) notices.end(key);
       const noticeKey = noticeOf(scope);
       const editor =
         again ??
         new EditorPressStep(
           editorsOf(target.documents ?? rows(scope).map((row) => row.documentId), scope),
-          (step) => run(target, input, step),
+          (step) => run(target, input, step, heldRows),
         );
-      let entries: PressEntries | null = null;
-      // Named as listed now: the press takes the rows out of the list as it is sent.
+      let entry: PressEntry | null = null;
       const names = new Map(rows(scope).map((row) => [row.documentId, nameOf(row.documentId)]));
-      // A folder has no row: its name is the Work's tree's.
       const named = (node: string) => names.get(node) ?? folderName(node);
-      // A document the Work created goes to Trash with its Discard: main leaves it first.
       if (verdict === "discard" && target.whole) {
         const taken = target.documents && new Set(target.documents);
         const created = rows().flatMap((row) =>
@@ -474,86 +365,65 @@ export function usePressCommands({
         if (created.length > 0) removal?.beginOwnRemoval(projectId, created);
       }
       const outcome = press(target, driver).then((pressed): CommandOutcome => {
-        if (typeof pressed === "string") return { kind: "blocked" };
-        const sent = target.documents ?? pressed.took;
-        const answer = outcomeOf(pressed, sent);
-        if (answer.kind !== "done") return answer;
+        if (typeof pressed === "string") return "blocked";
         const changed = pressed.took;
-        const where = noticeSurface(input.documentId, noticeKey);
-        let step: PressEntries;
+        if (changed.length === 0) return "settled";
         if (scope.kind === "turn") {
-          // The turn's card is its notice: it reads the press in force from the owner.
-          step = restoreInForce(scope, pressed, editor);
-        } else if (verdict === "apply") {
-          step = remember(scope, verdict, pressed, editor, () => {
-            if (notices.appliedFacts(noticeKey)?.facts.some((fact) => fact.step === step))
-              notices.end(noticeKey);
-          });
-          notices.showApplied({
+          entry = restoreInForce(scope, pressed, editor);
+          return "done";
+        }
+        const where = noticeSurface(input.documentId, noticeKey);
+        let shown: number | null = null;
+        const step = remember(scope, verdict, pressed, editor, () => {
+          if (shown !== null) notices.end(noticeKey, shown);
+        });
+        entry = step;
+        if (verdict === "apply")
+          shown = notices.showApplied({
             projectId,
             draftId: noticeKey,
             surface: where,
             change: scope.kind === "change",
-            facts: changed.map((documentId) => ({
-              documentId,
-              kind: "applied" as const,
-              name: named(documentId),
-              step,
-            })),
+            wholeDraft: scope.kind === "draft" || scope.kind === "work",
+            documents: changed.map((documentId) => ({ documentId, name: named(documentId) })),
+            undo: () => void step.undo(),
           });
-        } else {
-          let shown: number | null = null;
-          step = remember(scope, verdict, pressed, editor, () => {
-            // Taken back elsewhere (the sidebar, an editor): the notice's Undo goes with it.
-            const notice = notices.get(noticeKey);
-            if (notice?.id === shown && notice.kind === "discarded" && notice.status === "ready")
-              notice.dismiss();
-          });
+        else {
           const [first] = changed;
-          const part: DiscardPart = {
-            documentId: input.documentId ?? first ?? "",
-            name: input.name ?? named(input.documentId ?? first ?? ""),
-            scope: scope.kind === "change" ? "change" : "draft",
-            ...(changed.length > 1 ? { count: changed.length } : {}),
-            covers: changed,
-            handle: {
-              undo: async () => ({
-                answer: (await step.undo()).kind === "failed" ? "failed" : "ok",
-              }),
-              end: () => {},
-            },
-          };
+          const documentId = input.documentId ?? first ?? "";
           shown = notices.showDiscard({
             projectId,
             draftId: noticeKey,
             surface: where,
-            parts: [part],
+            scope: scope.kind === "change" ? "change" : "draft",
+            name: input.name ?? named(documentId),
+            count: changed.length,
+            documentIds: changed,
+            undo: async () => (await step.undo()).ok,
           });
         }
-        entries = step;
-        return { ...answer, undo: () => step.undo() };
+        if (shown !== null) owner.holdNoticeRows(noticeKey, shown, heldRows);
+        return "done";
       });
-      editor.pressing(outcome.then(() => entries));
-      return { sent: true, outcome };
+      editor.pressing(outcome.then(() => entry));
+      return outcome;
     };
 
-    const documentTarget = (verdict: Verdict, item: DraftItemRef): PressTarget => ({
-      action: { verdict, scope: { kind: "document", item: item.itemKey } },
-      documents: [item.documentId],
-      whole: true,
-    });
     const draftScope: PressScope = workWide
       ? { kind: "work", work: work.id as WorkId, drafts: drafts as DraftId[] }
       : { kind: "draft", draft: draftId as DraftId };
-    const draftTarget = (verdict: Verdict): PressTarget => ({
-      action: { verdict, scope: draftScope },
-      documents: null,
-      whole: true,
-    });
-    const startItem = (verdict: Verdict, item: DraftItemRef) =>
-      run(documentTarget(verdict, item), { documentId: item.documentId });
-    /** One change of a document, named by any of its members (`PressScope`'s `change`). */
-    const startChange = (verdict: Verdict, item: DraftItemRef, change: string) =>
+    const pressDocument = (verdict: Verdict, item: DraftItemRef, heldRows?: HeldNoticeRows) =>
+      run(
+        {
+          action: { verdict, scope: { kind: "document", item: item.itemKey } },
+          documents: [item.documentId],
+          whole: true,
+        },
+        { documentId: item.documentId },
+        undefined,
+        heldRows,
+      );
+    const pressChange = (verdict: Verdict, item: DraftItemRef, change: string) =>
       run(
         {
           action: { verdict, scope: { kind: "change", item: item.itemKey, change } },
@@ -562,11 +432,16 @@ export function usePressCommands({
         },
         { documentId: item.documentId },
       );
-    /**
-     * A Draft chat turn's restore (its card's `Undo turn`) in one draft it wrote: `documents` are the ones
-     * the turn wrote there, whose editors get the press's Ctrl+Z step. One at a time per turn and
-     * draft: while one is out or in force, the card offers its Undo instead.
-     */
+    const pressDraft = (verdict: Verdict, name: string | null = null, heldRows?: HeldNoticeRows) =>
+      run(
+        { action: { verdict, scope: draftScope }, documents: null, whole: true },
+        {
+          documentId: null,
+          name,
+        },
+        undefined,
+        heldRows,
+      );
     const restoreTurn = (turn: TurnId, draft: DraftId, documents: readonly string[]) => {
       if (owner.restore(turn, draft)) return;
       owner.setRestore(turn, draft, { kind: "sending" });
@@ -578,23 +453,14 @@ export function usePressCommands({
         },
         { documentId: null },
       );
-      // A press that changed nothing, or never landed, leaves nothing in force.
-      void start.outcome.then(() => {
+      void start.then(() => {
         if (owner.restore(turn, draft)?.kind === "sending") owner.setRestore(turn, draft, null);
       });
     };
-    /** The Undo of the turn's restore in force in `draft`, the same as its Ctrl+Z. */
     const undoRestore = (turn: TurnId, draft: DraftId) => {
       const entry = owner.restore(turn, draft);
       if (entry?.kind === "in-force") void entry.press.undo();
     };
-    /**
-     * What a read of the turn's card (`TurnReceiptChip.restored`, read at `readAt`) says is in
-     * force in `draft`: `named`, a press id, or null for none; undefined before the card has a
-     * read. A press this tab doesn't hold (another tab's, or one from before a reload) is taken on
-     * with the card's Undo alone; one the read says ended elsewhere ends here, its Ctrl+Z and
-     * sidebar steps with it. A read from before the entry last changed here is out of date.
-     */
     const syncRestore = (
       turn: TurnId,
       draft: DraftId,
@@ -613,52 +479,21 @@ export function usePressCommands({
         new EditorPressStep([], () => {}),
       );
     };
-    /** The draft's files: one press on the whole draft; a single file presses that document. */
-    const many = (verdict: Verdict, items: readonly DraftItemRef[]) => {
-      const [only] = items;
-      const target =
-        items.length === 1 && only ? documentTarget(verdict, only) : draftTarget(verdict);
-      return run(target, { documentId: only?.documentId ?? null }).outcome.then((outcome) =>
-        items.map(() => outcome),
-      );
-    };
-    const discardSelection = (input: {
-      all?: boolean;
-      items: readonly DraftItemRef[];
-      name: string | null;
-    }): Promise<CommandOutcome> => {
-      const [only] = input.items;
-      const target =
-        !input.all && input.items.length === 1 && only
-          ? documentTarget("discard", only)
-          : draftTarget("discard");
-      return run(target, { documentId: only?.documentId ?? null, name: input.name }).outcome;
-    };
     return {
       projectId,
       work,
-      /** The surface's draft: its one, or with several the first. */
       draftId,
       drafts,
-      /** Whose notices the surface shows (`useDraftNotice`): each draft's, and with several the Work's. */
       noticeKeys: workWide ? [workKey, ...drafts] : drafts,
       threadId,
       owner,
       dispositionLocked: locked,
-      startItem: (verdict: Verdict, item: DraftItemRef) => startItem(verdict, item),
-      startChange,
+      pressDocument,
+      pressChange,
+      pressDraft,
       restoreTurn,
       undoRestore,
       syncRestore,
-      apply: (documentId: string, itemKey: string) =>
-        startItem("apply", { documentId, itemKey }).outcome,
-      discard: (documentId: string, itemKey: string) =>
-        startItem("discard", { documentId, itemKey }).outcome,
-      applyMany: (items: readonly DraftItemRef[]) => many("apply", items),
-      discardMany: (items: readonly DraftItemRef[]) => many("discard", items),
-      discardSelection,
-      discardAll: (items: readonly DraftItemRef[], name: string | null) =>
-        discardSelection({ all: true, items, name }),
     };
   }, [
     owner,
@@ -679,7 +514,6 @@ export function usePressCommands({
 }
 
 const WorkDraftCommandsContext = createContext<WorkDraftCommands | null>(null);
-/** One surface's commands for the surfaces under it (`useBoundWorkDraftCommands`). */
 export const WorkDraftCommandsBoundary = WorkDraftCommandsContext.Provider;
 export function useBoundWorkDraftCommands(): WorkDraftCommands {
   const commands = useContext(WorkDraftCommandsContext);

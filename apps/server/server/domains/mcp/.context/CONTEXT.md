@@ -35,7 +35,7 @@ of this ([design](https://github.com/haowjy/meridian-flow-docs/tree/main/work/sh
   `sessionKey`). An edit of the address or the token bumps the version, so every server process
   stops using the old session at once; the process that handled the edit also closes it. The
   one process-wide client lives in `lib/`, over Flow's `fetch` on the public-address dispatcher
-  (https, port 443, no redirects, HTTP/1.1 only through `lib/outbound-http1.ts`, which every outbound request shares; `addressRefusal` in `lib/mcp-client.ts` is the one rule for the address, applied by `publicFetch` to each request and by the service at add and edit, so an address Flow will never contact is refused on the screen at once, not saved; its scheme and port part is `mcpAddressProblem` in `@meridian/contracts/mcp`, which the app also applies before it sends an add or edit; a redirect is refused with a reason of its own: undici's HTTP/2 path leaves an orphan stream after an aborted request, whose idle close throws an uncaught `UND_ERR_INFO`, nodejs/undici#6143). Domains never import `lib/`, so the service takes the client
+  (https, port 443, no redirects, HTTP/1.1 only through `lib/outbound-http1.ts`, which every outbound request shares; `addressRefusal` in `lib/mcp-client.ts` is the one rule for the address, applied by the shared `publicFetch` (`lib/public-address-dispatcher.ts`, the only way the server fetches an address a writer supplied; it follows a redirect only for a GET or HEAD with no body and no header beyond `accept`, `accept-language` and `user-agent`, so a token never reaches the origin a redirect names) to each request and by the service at add and edit, so an address Flow will never contact is refused on the screen at once, not saved; its scheme and port part is `mcpAddressProblem` in `@meridian/contracts/mcp`, which the app also applies before it sends an add or edit; a redirect is refused with a reason of its own: undici's HTTP/2 path leaves an orphan stream after an aborted request, whose idle close throws an uncaught `UND_ERR_INFO`, nodejs/undici#6143). Domains never import `lib/`, so the service takes the client
   and the key function as dependencies.
 - **A connection may be saved with no pin.** Adding lists the server's tools; with no answer the
   connection is saved with no pin and the status says why. An edit of the address drops the pin
@@ -55,7 +55,10 @@ connections are prompt text, not tool definitions.
 - **A thread's pins live in its prompt bake.** `prompt_bakes.baked_connections` holds, for each
   connection, the name the thread knows it by, the connection id, the pin id and how it was listed
   (`full` or `by_name`). It is in the bake's content hash, so a changed pin makes a new bake. The
-  catalogue is one section of `composedSystemPrompt` (`domain/connection-bake.ts`). It is written,
+  catalogue is one section of the composed system prompt: `connectionCatalogue`
+  (`domain/connection-bake.ts`) builds it into the bake, and
+  `assembleComposedSystemPrompt` (`domains/runtime/loop/composed-system-prompt.ts`) splices it
+  in between the named subagents and the document dialect. It is written,
   and `baked_connections` filled, only when the thread's tool policy includes `mcp_call`: an Agent
   that denies it never reads the writer's connections or their descriptions.
 - **Which bake reads what.** A new chat, a handoff that does not reuse its source's bake, and every

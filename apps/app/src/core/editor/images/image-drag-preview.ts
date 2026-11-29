@@ -31,15 +31,12 @@
 
 import { Plugin } from "@tiptap/pm/state";
 
-/** The longest edge the ghost may have, so the drop target stays readable. */
 export const DRAG_PREVIEW_MAX_EDGE = 240;
 
-/** The picture's own body, which is also the drag handle TipTap requires. */
 const IMAGE_BODY_SELECTOR = '.meridian-image-node[data-type="image"]';
 
 export type PreviewBox = { width: number; height: number; scale: number };
 
-/** The ghost's box: the picture's own, shrunk until its long edge fits. */
 export function dragPreviewBox(width: number, height: number): PreviewBox {
   const longest = Math.max(width, height);
   const scale = longest > DRAG_PREVIEW_MAX_EDGE ? DRAG_PREVIEW_MAX_EDGE / longest : 1;
@@ -65,13 +62,6 @@ export function imageDragPreviewPlugin(): Plugin {
   });
 }
 
-/**
- * The picture a dragstart is carrying, or null for anything else being dragged.
- *
- * Both ways up, because the drag source is either the picture's body (or the
- * `<img>` inside it) or the node view element one level ABOVE the body, and
- * neither is reachable from the other by `closest` alone.
- */
 function draggedPicture(target: Node): HTMLImageElement | null {
   if (!(target instanceof HTMLElement)) return null;
   const above = target.firstElementChild;

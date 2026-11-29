@@ -7,9 +7,11 @@ boundaries. The app schema must remain structurally aligned with
 ## Sessions and local copies
 
 `DocumentSessionRegistry` (`document-session-registry-implementation.ts`) owns the account's
-document sessions: one per room, keyed by `sessionRoomKey` (the bare document id for a Live room,
+document sessions: one entry per document holding its Live room and a fork room per draft, at
+most one session per room (named by `sessionRoomKey`: the bare document id for a Live room,
 `fork:<draft>:<document>` for a draft's fork room), held by retain/release, closed after a grace
-once no host wants it and its unsent edits are acknowledged. A lease is only the account's right
+once no host wants it and the server has saved its edits. Each room's phase is drawn in
+[state-machines.md](state-machines.md) (Session registry room). A lease is only the account's right
 to hold one room's session (`{accountId, projectId, documentId, room}`): nothing orders or fences
 it, because the project's list says whether a document is there.
 
@@ -19,7 +21,7 @@ copy, it has its own socket, store, presence and `UndoHistory`, and it registers
 the binding (`registerDraft`) so every batch the Live session imports, and every local write it
 publishes (`forwardLocalWrite`), forwards the fork, whether or not an editor shows it. Admitting a
 fork admits its Live room; the Live room counts as retained while any fork session of it lives,
-and is torn down after them (`clearLocalCopy` and account close retire forks first). A draft
+and is torn down after them (`retireDocument`, which `clearLocalCopy` and account close call). A draft
 page opens its fork room whether or not the draft has changed the document: there is no path that
 binds Live and swaps at the first keystroke. A document the draft created has no fork: its page
 binds its own Live room.
@@ -32,11 +34,36 @@ server or another tab, arrives by `importRemote`, which calls the binding's `imp
 and so goes through the room's import door (`room-imports.ts`): a batch is held, as bytes, while any editor on the
 room is composing.
 
+Whether the copy holds ops the server lacks is one version map, `unsaved`: the end of every batch
+in the copy that the server hasn't been seen to save, whoever wrote it, the server's own relays
+included. Opening merges in what the loaded copy holds beyond the stored mark (one pass over the
+document, once), and until then the answer is yes. Each batch this tab publishes, each batch
+another tab posts and each batch the server sends merges in its own end, so a keystroke costs no
+pass over every block. Two questions read it against two versions of the transport:
+`hasUnsavedEdits` against `savedVersion()` (what the server saved), which every decision to let go
+of or delete the copy asks (sign-out's wait, the teardown hold), and which drops each doc key once
+saved covers it; and the private `hasUnacknowledgedEdits` against `serverVersion()` (what it
+received), which only says whether another tab's typing still needs sending. Detached, both read
+the stored mark. The session recounts on each saved frame, so a sign-out waiting on another tab's
+typing wakes when the server saves it. Another tab's typing that tab never delivers (it closed offline) is
+sent from here once the tabs have been quiet for `TAB_QUIET_MS` (4 s, restarted by each batch):
+a connected session asks its transport to send what the server still lacks (`sendLacking`). The
+writing tab normally delivers first and the server's relay covers `unsaved` here, so nothing is
+sent; with a third tab, or a relay slower than 4 s, each extra tab may resend the undelivered part
+once per quiet period, which the server takes as a no-op. A session off its socket (kept for Undo,
+or detached) never sees the relay: at quiet it reads the saved mark the writing tabs keep in the
+copy, and only what that leaves calls the session's `onUndeliveredTabWrites`, on which the
+registry gives it its socket back and holds it until saved (`deliverTabWrites`). Reconnecting on `unsaved` alone
+would rejoin on every keystroke typed in another tab. The mark is saved, not received, so it lags
+the writing tab's typing by the server's 2 s save debounce: `TAB_QUIET_MS` sits above that so a
+detached session finds the typing saved at quiet; at or below it, a detached session Joins once
+per typing burst.
+
 The browser's local copy of a room is the IndexedDB database
 `documentSessionPersistenceKey(accountId, room)` (`local-document-copies.ts`, store layout in
 `local-copy-store.ts`): a snapshot per doc key, a log of envelope batches folded into snapshots
 every `COMPACT_EVERY` batches and at open, and a `meta` store holding the room version the server
-is known to hold (`SERVER_META`). A fork room's copy is named under its document's, so a document's
+is known to have saved (`SAVED_META`, key `"server"`). A fork room's copy is named under its document's, so a document's
 copies (Live and every fork) are found and deleted together. It is
 deleted only when it cannot come back to this account: the node's `purge`, the project, Work
 or chat deleted for good, the account removed from the project, or sign-out. A `delete` (a
@@ -109,10 +136,12 @@ synchronously, then drains transports and leases.
   are left alone: their blocks already have ids. A block's id is its text doc's key, so a block
   is found by id (`findBlock` in `loro-points.ts`), never by a stored position.
 - Caret across a remote write: the binding carries the selection as Loro cursors. A
-  `NodeSelection` that still selects a node after mapping stays one. When the block a cursor was
-  in is gone (a peer deleted it while the writer composed in it), the caret goes to the nearest
-  position before where the block was; typing composed into it stays in its text doc, hidden
-  with the block.
+  `NodeSelection` that still selects a node after mapping stays one. A selection with neither end
+  in a textblock (a `CellSelection`, a gap cursor, select-all) has no cursors and keeps
+  ProseMirror's own mapping through the replace, so a peer's edit leaves a cell selection whole.
+  When the block a cursor was in is gone (a peer deleted it while the writer composed in it), the
+  caret goes to the nearest position before where the block was; typing composed into it stays in
+  its text doc, hidden with the block.
 - `EditorMountIdentity` holds every construction fact. `editorMountKey()` becomes the React key,
   with the session's peer id appended, so a replaced room remounts TipTap.
 - `useMountedEditor()` freezes construction options, binds through the session,
@@ -160,9 +189,13 @@ cursors (`loro-points.ts`: `pointAt`; the binding's `encodePoint`/`decodePoint` 
 presence, shared with the server; `anchors.ts`:
 `resolveAnchor`), resolves it at use time, and validates the object found there. `NodeHold` adds the node's block id and
 type: a node with an id resolves by id, so a deleted node releases rather than retargeting a
-replacement; an inline atom with no id resolves by the seams around it. `carryAnchor` is used
-where plugin `apply` runs before the binding settles; read resolution happens later. Every
-resolution is bounds-checked.
+replacement, and following it skips the positional carry, since one remote replace can cover a
+node's edge (a move, or a batch touching the node and what follows); an inline atom with no id
+resolves by the seams around it. `carryHold` (that positional carry, for a hold without an id)
+is used where plugin `apply` runs before the binding settles; read resolution happens later. A
+React surface carries a hold with `useNodeHold(editor, resolve)` (`resolveNodeHold`, or
+`resolveBlockHold` for a top-level block) and any other anchor with `useHeldAnchor`
+(`features/editor/chrome/useNodeHold.ts`). Every resolution is bounds-checked.
 
 DOM elements are geometry only. Node views and decoration spans can be rebuilt
 without content moving, so a surface drops elements after measuring and holds
@@ -331,7 +364,7 @@ keyboard, pointer, drop, or recovery answer.
   for the landing, and the door returns one plan (`landing/drop-plan.ts`): the
   caret, the hint and the drop all read it. This is the one caret for every
   drag except a block move, which draws and lands its own top-level seam
-  (`block-geometry.ts`). A seam that no blank paragraph covers gets its own new
+  (`features/editor/surfaces/blocks/block-geometry.ts`). A seam that no blank paragraph covers gets its own new
   paragraph, including past the last block. Three doors take a payload: slices
   (`landing/slice-drop.ts`: text and nodes moved or copied inside the editor,
   or text from outside, read again by the host's text parser where it lands),
@@ -342,7 +375,8 @@ keyboard, pointer, drop, or recovery answer.
   placed by the same `placeNodes` the row door uses. Files land in the order the drop
   lists them, a run of chips as one edit; the drop point is an `anchorRange` pin, read back
   with `resolveAnchorIn` when the chips go in, because a peer's update (a model streaming)
-  replaces the whole fragment and ProseMirror's mapping would land between blocks; a file over `MAX_UPLOAD_BYTES` is refused
+  is one replacement over the range that differs and ProseMirror's mapping would move a point
+  inside it to the range's edge; a file over `MAX_UPLOAD_BYTES` is refused
   alone, before anything is inserted for it. A chip's progress and failure are the upload
   store's (`core/uploads/upload-store.ts`), as a Composer chip's and a picture slot's are: a
   failed chip (or one taken back by undo and returned by redo) reads failed and a press retries
@@ -470,26 +504,28 @@ keyboard, pointer, drop, or recovery answer.
   so the writer comes back to a fresh one. At most
   `KEPT_FOR_UNDO_CAP` (8) are kept, the least recently changed retired first; a history that
   empties ends its session, and a host that takes the session back reattaches it.
-- A retained session's socket is open when some owner wants it (a host is on screen, reported
-  through `setHosted` / `retain`'s `detachedDocumentIds`) or it has unsent edits it can still
-  deliver. One function, `DocumentSessionRegistry.reconcileRetainedSessions`, applies that on every
-  retain/release, and the session's own snapshots re-apply it when the edits are acknowledged.
+- A retained session's socket is open: every owner that retains a room wants it shown or
+  delivered. One function, `DocumentSessionRegistry.reconcileRetainedSessions`, opens and
+  attaches every retained room on each retain/release and starts the grace of the rest.
   Nothing else attaches or detaches a retained live session. `DocumentSession.detachTransport`
   also cancels an attach still waiting for local persistence.
 - When the last host releases a live document, the registry retires its session after a
-  3 s grace, unless it is kept for its undo (above). A session with unacknowledged edits is
+  3 s grace, unless it is kept for its undo (above). A session with unsaved edits is
   held first, so edits made offline reach the server without the writer reopening the
-  document; once they are acknowledged it is kept for its undo or retired. Reopening takes the
+  document; once the server has saved them (about 2 s after the last batch) it is kept for its
+  undo or retired. Reopening takes the
   same session back and cancels the hold.
 - `DocumentSession.canDeliverUnsentEdits()` says whether the wait can still end in
   delivery. It is false for a reset, unauthorized, terminal, destroyed or read-only room
   (the server drops a read-only room's writes without closing it). The live registry
   asks it and keeps no list of its own.
-- A held session ends when the server acknowledges its edits, when the predicate turns
+- A held session ends when the server has saved its edits, when the predicate turns
   false, when the document is removed or access revoked
   (the room closes, `settleDrainedRoom`), when the account closes
-  (`invalidateAll`), or after `UNSENT_EDITS_HOLD_MAX_MS` (10 min) spent connected
-  without an acknowledgement. That cap is for a room that answers but never accepts; the
+  (the registry's `close`), or after `UNSENT_EDITS_HOLD_MAX_MS` (10 min) spent connected
+  without a save. That cap is for a room that answers but never saves (a failing save, ops the
+  server holds as pending for missing dependencies, even a collaborator's batch relayed into this
+  copy, which then also fails this writer's sign-out); the
   clock runs only while the connection is up and restarts on each drop, so offline time
   never counts and a writer who types on a train gets delivery on reconnect, however
   long it takes. (Elapsed connected time, not a refusal count.)
@@ -506,22 +542,26 @@ Copy and no words, and nothing stored. `DocumentSessionRegistry.observeDroppedTy
 observers each time words are dropped (the account lifetime shows the pill under one key, so
 a repeat replaces it). A change with no words (a deletion, a format change) is dropped silently.
 
-- **What the server has.** Each copy keeps the room version the server is known to hold
-  (`SERVER_META` in the copy's `meta` store). The transport knows it per connection: the
-  server's Join version, merged with each batch the server acked or sent
-  (`serverVersion()`); the session writes it to the copy each time the server has acknowledged
-  everything, merging by per-peer maximum. Ops the copy holds beyond it are all the server can
-  lack. Whether those hold words is `unsent-words.ts`: it reads the text inserted beyond the
+- **What the server has.** Each copy keeps the room version the server is known to have saved
+  (`SAVED_META` in the copy's `meta` store). The transport knows it per connection
+  (`savedVersion()`: the Join's saved version, merged with each saved frame); the session writes
+  it to the copy on each saved frame, and at detach and destroy. An ack only means the server
+  received a batch: a room saves it 2 to 10 s later, and a server killed in between loses it, so
+  nothing that may delete the copy reads received. The write merges into the stored mark by
+  per-peer maximum (`LocalCopyStore.markSaved`): tabs write their own views, and none may roll
+  another's back. Marks written by builds before saved frames were received marks and are read as
+  saved. Ops the copy holds beyond the mark are all the server can lack. Whether those hold words is `unsent-words.ts`: it reads the text inserted beyond the
   version in each text doc; a change with no words is dropped silently.
 - **Who drops.** A closing or removing retirement (`DocumentSessionTeardownOwner`'s `retiring`)
-  reads its copy beyond its mark (`LocalDocumentCopies.wordsBeyondMark`); the copy has every
+  reads its copy beyond its mark (`LocalDocumentCopies.holds` with `storedWordsBeyond`); the copy has every
   write of the session's by then. Not at the reset: a session kept on screen still shows that
-  text, and a restore that restarts it delivers it. A 4409-style access change is no reset: the
-  room rejoins and keeps its typing. `LocalDocumentCopies.clear`, the only deletion on a final
+  text, and a restore that restarts it delivers it. An access change (`RejoinSuggested`,
+  `access-changed`) is no reset: the room rejoins and keeps its typing. `LocalDocumentCopies.clear`, the only deletion on a final
   fact, reads each copy beyond its mark before deleting it. A copy with no mark counts as marking
   nothing: all of it counts.
 - What it cannot reach: a document no tab has open keeps its typing in its copy until its next
-  open or its purge.
+  open, its purge, or a sign-out, which opens it to deliver first ([Account
+  lifetime](../../../client/account/.context/state-machines.md)).
 
 ### Undeliverable edits (a room admitted read-only, or ended below its history)
 
@@ -544,7 +584,7 @@ holds them by definition. Either way the registry replaces the room
   position across it, because the store is keyed by room (`use-reading-position.ts`).
 - A fork session reads through its Live session's docs, so replacing a Live room rebuilds every
   fork session over it on the fork's same copy (its own words are intact), and the old Live
-  session retires only after the old forks have: the same forks-first order as `invalidateAll` and
+  session retires only after the old forks have: the same forks-first order as the registry's `close` and
   `clearLocalCopy`. The rebuilt forks reach their editors through `observeReplacement` too.
 - A read-admitted connection sends no `DocUpdate`. Nothing is stored about a drop: the copies are
   working storage only, and a drop that is told twice shows the one pill under its key.

@@ -1,17 +1,12 @@
-/** Attested deletion clears browser copies after the chat's unsent words move to its project's New chat box. */
-
+import { browserSubmissionLock } from "./adapters/browser-lock";
+import type { ComposerDraftSnapshot } from "./composer-document";
+import { plainComposerDoc, serializeComposerDraft } from "./composer-document";
 import {
   type ComposerDraftScope,
   type ComposerSessionDraft,
   composerSessionDraft,
   storedChatDraftIds,
-} from "@/client/composer-drafts";
-import type { ComposerDraftSnapshot } from "@/components/app/composer";
-import {
-  plainComposerDoc,
-  serializeComposerDraft,
-} from "@/components/app/composer/composer-document";
-import { browserSubmissionLock } from "./adapters/browser-lock";
+} from "./composer-drafts";
 import {
   forgetChatSubmissionOrder,
   getChatSubmissionAccountId,
@@ -34,42 +29,44 @@ export type DeletedChatPorts = {
   forgetOrder(): void;
   draft(accountId: string, scope: ComposerDraftScope): ComposerSessionDraft;
   surfaces(): DeletedChatSurface[];
-  /** Runs `run` once this tab is visible or focused: at once when it already is. */
   attended(run: () => void): void;
-  /** A fresh read of whether the chat is still deleted. */
   probe(): Promise<ThreadAvailability | "present" | "unknown">;
   lock: SubmissionLock;
 };
-/**
- * What the writer's own delete moved into New chat, for Undo to move back: the New chat box as it
- * was before and as the move left it (so a box the writer has typed in since is left alone), and
- * the moved words.
- */
 type OwnMove = {
   projectId: string;
   before: ComposerDraftSnapshot | null;
   after: ComposerDraftSnapshot | null;
   snapshots: ComposerDraftSnapshot[];
+  unmade: ChatSubmission[];
+  box: ComposerDraftSnapshot | null;
 };
 const ownMoves = new Map<string, OwnMove>();
-/**
- * Undo of the writer's own delete: the chat's words go back into its box and out of New chat,
- * only while New chat still holds exactly what the move left. A box the writer has typed in since
- * keeps the one copy and its note, and nothing goes back.
- */
 export function restoreOwnDeletedChatWords(
   accountId: string,
   threadId: string,
+  rerecord: (entries: ChatSubmission[]) => Promise<boolean>,
   draft: DeletedChatPorts["draft"] = composerSessionDraft,
-) {
+): Promise<void> {
   const key = surfaceKey(accountId, threadId);
   const move = ownMoves.get(key);
-  if (!move) return;
+  if (!move) return Promise.resolve();
   ownMoves.delete(key);
-  const target = draft(accountId, { kind: "new-chat", id: move.projectId });
-  if (!target.holds(move.after)) return;
-  if (draft(accountId, { kind: "chat", id: threadId }).prependSnapshots(move.snapshots))
-    target.withdraw(threadId, move.before);
+  const target = () => draft(accountId, { kind: "new-chat", id: move.projectId });
+  const source = draft(accountId, { kind: "chat", id: threadId });
+  if (!move.unmade.length) {
+    if (target().holds(move.after) && source.prependSnapshots(move.snapshots))
+      target().withdraw(threadId, move.before);
+    return Promise.resolve();
+  }
+  const returned = move.unmade.map((entry) => entry.recordId);
+  return rerecord(move.unmade).then((back) => {
+    if (!back) return;
+    const into = target();
+    const boxBack = move.box === null || source.prependSnapshots([move.box]);
+    if (boxBack && into.holds(move.after)) into.withdraw(threadId, move.before, returned);
+    else into.keepCopy(threadId, returned, boxBack);
+  });
 }
 const surfaces = new Map<string, Set<DeletedChatSurface>>();
 const surfaceKey = (accountId: string, threadId: string) => JSON.stringify([accountId, threadId]);
@@ -111,14 +108,6 @@ function browserPorts(accountId: string, threadId: string): DeletedChatPorts {
     lock: browserSubmissionLock,
   };
 }
-/**
- * Moves a deleted chat's unsent words into its project's New chat box. The chat's unsent messages
- * are shared by every tab (localStorage), so a tab takes them only where they land in front of the
- * writer. The tab that deleted the chat, and a tab with a surface for it, claim at once. A tab with
- * no surface never claims from the verdict it was given: it waits until it is visible or focused
- * and asks the server again, so an Undo or a restore since ends it. The cross-tab lock keeps it to
- * one claimant, and a tab that finds nothing left to take moves nothing.
- */
 export async function cleanDeletedChat(
   accountId: string,
   threadId: string,
@@ -139,18 +128,19 @@ export async function cleanDeletedChat(
     const snapshot = ports.records();
     if (snapshot === null) return false;
     const records = snapshot.filter((entry) => entry.threadId === threadId);
-    // The box remembers its project for a chat no pane is showing (a reload, another tab's delete).
     const project = projectId ?? source.project ?? records.find((e) => e.projectId)?.projectId;
     const unsent = records.filter((entry) => !entry.control).sort(compareSubmissions);
     const snapshots = unsent.map(
       (entry) => entry.draft ?? serializeComposerDraft(plainComposerDoc(entry.text)).draft,
     );
     const receipts = unsent.map((entry) => entry.recordId);
-    const box = source.initialDraft;
-    if (box && serializeComposerDraft(box.doc).text) snapshots.push(box);
+    const box =
+      source.initialDraft && serializeComposerDraft(source.initialDraft.doc).text
+        ? source.initialDraft
+        : null;
+    if (box) snapshots.push(box);
     let moved = false;
     if (snapshots.length) {
-      // No project to receive them: the words stay in this box and nothing is cleared.
       if (!project) return false;
       const target = ports.draft(accountId, { kind: "new-chat", id: project });
       const before = target.initialDraft;
@@ -160,10 +150,16 @@ export async function cleanDeletedChat(
         count: snapshots.length,
         ...(own ? { own: true } : {}),
       });
-      // Preserve the source if the tab cannot durably receive its words.
       if (!moved) return false;
       if (own)
-        ownMoves.set(key, { projectId: project, before, after: target.initialDraft, snapshots });
+        ownMoves.set(key, {
+          projectId: project,
+          before,
+          after: target.initialDraft,
+          snapshots,
+          unmade: records.some((entry) => entry.creation) ? records : [],
+          box,
+        });
     }
     source.handoff();
     for (const entry of records) {
@@ -191,7 +187,6 @@ export async function cleanDeletedChat(
   return false;
 }
 
-/** Once per bind, bounded read-only probes. Not-found and inconclusive results are inert. */
 export async function sweepDeletedChats(
   threadIds: string[],
   current: () => boolean,
@@ -235,8 +230,6 @@ export async function cleanDeletedChatsOnBind(
   const shown = (id: string) =>
     [...(surfaces.get(surfaceKey(accountId, id)) ?? [])].some((pane) => pane.visible());
   const offScreen = (id: string) => !addressed(id) && !shown(id);
-  // The chat the address names is its pane's to settle, unless its project is deleted: that
-  // project never mounts the chat, so nothing else would move its words.
   await sweepDeletedChats(
     [...ids].filter((id) => !shown(id)),
     current,

@@ -1,10 +1,3 @@
-/**
- * PostgreSQL turn-repository contracts for positions and legacy delivery markers.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - delivered messages with nullable delivering-turn attribution (kb/wiki/chat/turns.md)
- */
-
 import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { noFailureRecorder } from "../../ports/event-journal.js";
@@ -28,7 +21,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       "@meridian/database/__test-support__/db-fixtures"
     );
     const { deleteDrizzleRows } = await import("../../../../test-support/drizzle-reset.js");
-    const { createDrizzleRepositoriesForTest } = await import("./repositories.js");
+    const { createDrizzleRepositoriesForTest } = await import(
+      "../../../../test-support/thread-repositories.js"
+    );
     const { planMessageTurns } = await import("../../../runtime/loop/inbox-context.js");
     const { persistAndAppendTurnStartEvents } = await import(
       "../../../runtime/loop/persistence.js"

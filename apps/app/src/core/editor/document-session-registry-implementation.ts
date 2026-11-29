@@ -1,18 +1,10 @@
-/**
- * Account-scoped owner of document room sessions, keyed by `sessionRoomKey`: a document's Live
- * room, and each draft's fork room of it. Acquisition is lease-required. A fork room's session is
- * built over its document's Live session, so the Live room counts as retained while any fork
- * session of it lives, and is torn down after them.
- */
 import type { DraftId } from "@meridian/contracts";
 import type { AccountId, DocumentRoom } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
-import { deferred } from "@/core/cross-context-locks";
-import { createLoroRoomTransport } from "@/core/transport/loro-room-transport";
-import type { DocumentSessionOptions, DocumentSessionTransportFactory } from "./document-session";
 import {
   DocumentSession,
   type DocumentSessionAccess,
+  type DocumentSessionTransportFactory,
   historyCutOff,
   sessionRoomKey,
 } from "./document-session";
@@ -29,57 +21,46 @@ import {
   LocalDocumentCopies,
 } from "./local-document-copies";
 import { readSchemaFenceQuarantine, writeSchemaFenceQuarantine } from "./schema-fence";
-import { storedWordsBeyond } from "./unsent-words";
+import { storedOpsBeyondMark, storedWordsBeyond } from "./unsent-words";
 
 const LIVE_DOC_SOFT_CAP = 50;
 const SESSION_TEARDOWN_GRACE_MS = 3_000;
-/** Most sessions kept for their undo once no host holds them; the least recently changed goes first. */
 const KEPT_FOR_UNDO_CAP = 8;
-
-type RoomState = {
-  session: DocumentSession | null;
-  lease: DocumentSessionLease;
-  /** The shared hold on the session's local copy, taken with the session and released with it. */
-  hold: Promise<CopyHold> | null;
-};
-
-/**
- * Longest a released live session stays connected to the server without it acknowledging the
- * unsent edits. The clock runs only while connected and restarts on every drop, so being offline
- * never runs it down.
- */
 const UNSENT_EDITS_HOLD_MAX_MS = 10 * 60_000;
 
-/** `detached`: this owner does not want the socket open. The registry attaches when any owner does. */
-type RetainedLiveDocument = { lease: DocumentSessionLease; detached: boolean };
+type Phase =
+  | { kind: "open" }
+  | { kind: "grace"; stop: () => void }
+  | { kind: "holding"; stop: () => void }
+  | { kind: "kept"; changed: number; stop: () => void };
+
+const OPEN: Phase = { kind: "open" };
+
+type Slot = {
+  session: DocumentSession;
+  copy: { key: string; incarnation: number; hold: Promise<CopyHold> };
+  phase: Phase;
+};
+
+type Room = { room: DocumentRoom; slot: Slot | null };
+
+type DocumentEntry = { live: Room; forks: Map<DraftId, Room> };
 
 export class DocumentSessionRegistry {
-  private accountRuntimeState: "open" | "closing" | "closed" = "open";
-  private accountCloseAttempt: Promise<void> | null = null;
+  private closeAttempt: Promise<void> | null = null;
   private readonly copies: LocalDocumentCopies;
   private readonly teardownOwner = new DocumentSessionTeardownOwner(
     () => new Error("Live session teardown is unfinished"),
   );
-  /** By `sessionRoomKey`. */
-  private readonly rooms = new Map<string, RoomState>();
-  /** Each owner's retained rooms, by `sessionRoomKey`. */
-  private readonly retainedByOwner = new Map<string, Map<string, RetainedLiveDocument>>();
+  private readonly documents = new Map<DocumentId, DocumentEntry>();
+  private readonly retainedByOwner = new Map<string, Map<string, DocumentSessionLease>>();
   private readonly retainedObservers = new Set<
     (snapshot: readonly RetainedLiveDocumentReference[]) => void
   >();
-  private readonly pendingTeardownTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  /** Stops the connected-time cap of a held session kept open until the server acknowledges its edits. */
-  private readonly holdCapStops = new Map<string, () => void>();
-  /** Sessions no host holds, kept while their history has something to undo or redo. */
-  private readonly keptForUndo = new Map<string, { changed: number; stop: () => void }>();
   private undoClock = 0;
-  /** Names each press's wait, which retains its rooms under its own owner. */
   private pressWaits = 0;
   private liveDocCapWarningEmitted = false;
   private readonly droppedTypingObservers = new Set<() => void>();
-  /** Each session's copy: the room's key and the incarnation it opened. */
-  private readonly copyOf = new WeakMap<DocumentSession, { key: string; incarnation: number }>();
-  private readonly replacing = new WeakSet<DocumentSession>();
   private readonly replacementObservers = new Map<
     string,
     Set<(session: DocumentSession) => void>
@@ -87,119 +68,150 @@ export class DocumentSessionRegistry {
 
   constructor(
     private readonly accountId: AccountId,
-    private readonly transportFactory: DocumentSessionTransportFactory = createLoroRoomTransport,
-    private readonly teardownGraceMs = SESSION_TEARDOWN_GRACE_MS,
-    copies: LocalDocumentCopies = new LocalDocumentCopies(accountId),
+    private readonly accountClosing: AbortSignal,
+    private readonly transportFactory: DocumentSessionTransportFactory,
+    private readonly signedIn: () => boolean,
   ) {
-    this.copies = copies;
+    this.copies = new LocalDocumentCopies(accountId);
   }
 
   admit(projectId: ProjectId, documentId: DocumentId, draftId?: DraftId): DocumentSessionLease {
-    this.requireAccountRuntimeOpen();
-    // A fork reads through its Live room, so the Live room is admitted with it.
+    this.requireAccountOpen();
     if (draftId !== undefined) this.admit(projectId, documentId);
     const room: DocumentRoom =
       draftId === undefined ? { kind: "live", documentId } : { kind: "fork", draftId, documentId };
-    const key = sessionRoomKey(room);
-    this.teardownOwner.assertAvailable(key);
-    const lease = Object.freeze({ accountId: this.accountId, projectId, documentId, room });
-    const state = this.rooms.get(key);
-    if (state) state.lease = lease;
-    else this.rooms.set(key, { session: null, lease, hold: null });
-    return lease;
+    this.teardownOwner.assertAvailable(sessionRoomKey(room));
+    this.roomFor(room);
+    return Object.freeze({ accountId: this.accountId, projectId, documentId, room });
   }
 
   openSession(room: DocumentRoom): DocumentSession | null {
-    return this.rooms.get(sessionRoomKey(room))?.session ?? null;
+    return this.find(room)?.slot?.session ?? null;
   }
 
-  /** The rooms of one document: its forks first, then its Live room, the order they are torn down in. */
-  private roomsOf(documentId: DocumentId): string[] {
-    const keys = [...this.rooms.keys()].filter(
-      (key) => this.rooms.get(key)?.lease.documentId === documentId,
-    );
-    return keys.sort((a, b) => Number(a === documentId) - Number(b === documentId));
-  }
-
-  /** The session closes without waiting for unsent edits: nothing can deliver them to this account. */
   async clearLocalCopy(documentId: DocumentId): Promise<void> {
-    const keys = this.roomsOf(documentId);
-    let retainedChanged = false;
-    for (const key of keys) {
-      this.cancelPendingTeardown(key);
-      for (const retained of this.retainedByOwner.values())
-        retainedChanged = retained.delete(key) || retainedChanged;
-    }
-    if (retainedChanged) this.publishRetainedLiveDocuments();
-    // Forks first: each reads through the Live copy until it is freed.
-    for (const key of keys) {
-      const state = this.rooms.get(key);
-      this.rooms.delete(key);
-      if (state?.session) await this.teardownOwner.retire(key, state.session);
-      await this.teardownOwner.drainRoom(key);
-      (await state?.hold)?.release();
+    this.requireAccountOpen();
+    const document = this.documents.get(documentId);
+    if (document) {
+      let retainedChanged = false;
+      for (const room of roomsOf(document)) {
+        const key = sessionRoomKey(room.room);
+        for (const retained of this.retainedByOwner.values())
+          retainedChanged = retained.delete(key) || retainedChanged;
+      }
+      if (retainedChanged) this.publishRetainedLiveDocuments();
+      await this.retireDocument(document);
     }
     await this.copies.clear(documentId, () => this.dropWords());
   }
 
-  /**
-   * Resolves true once no open session has unsent edits the server could still acknowledge, false
-   * if some are still unsent at the deadline. What a session cannot deliver (offline, refused) is
-   * not waited for.
-   */
-  async settleUnsentEdits(timeoutMs: number): Promise<boolean> {
-    const sessions = [...this.rooms.values()].flatMap(({ session }) => (session ? [session] : []));
-    const pending = (session: DocumentSession) =>
-      session.hasUnacknowledgedEdits() && session.canDeliverUnsentEdits();
-    const settled = sessions.map(
-      (session) =>
-        new Promise<boolean>((resolve) => {
-          if (!pending(session)) return resolve(true);
-          const timer = setTimeout(() => {
-            stop();
-            resolve(false);
-          }, timeoutMs);
-          const stop = session.subscribe(() => {
-            if (pending(session)) return;
-            clearTimeout(timer);
-            stop();
-            resolve(true);
-          });
-        }),
-    );
-    return (await Promise.all(settled)).every(Boolean);
+  async settleUnsentEdits(timeoutMs: number, { storedCopies = true } = {}): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    const seen = new Set<DocumentSession>();
+    let scanDue = storedCopies;
+    let waited = false;
+    for (;;) {
+      if (scanDue) {
+        const stored = await this.openStoredUnsent(deadline);
+        if (!stored || stored.some((room) => !this.openSession(room))) return false;
+        scanDue = false;
+      }
+      if (this.accountClosing.aborted) return false;
+      const open = new Set(this.slots().map(({ session }) => session));
+      for (const session of seen)
+        if (!open.has(session) && !session.replaced && session.hasUnsavedEdits()) return false;
+      const pending = [...open].filter(
+        (session) => session.hasUnsavedEdits() && session.canDeliverUnsentEdits(),
+      );
+      if (pending.length === 0) {
+        if (storedCopies && waited) {
+          waited = false;
+          scanDue = true;
+          continue;
+        }
+        return true;
+      }
+      if (Date.now() >= deadline) return false;
+      for (const session of pending) seen.add(session);
+      await nextEmit(pending, deadline);
+      waited = true;
+    }
   }
 
-  /** Calls `observer` with the documents this browser holds a copy of for the account, and again as they change. */
+  async deliverStoredCopies(): Promise<void> {
+    const { unsent } = await this.storedUnsent();
+    for (const room of withLiveRooms(unsent)) this.openToDeliver(room);
+  }
+
+  private async openStoredUnsent(deadline: number): Promise<DocumentRoom[] | null> {
+    const { unsent, unreadable } = await this.storedUnsent();
+    if (unreadable) return null;
+    const rooms = withLiveRooms(unsent);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const drained = await Promise.race([
+      Promise.all(rooms.map((room) => this.teardownOwner.drain(sessionRoomKey(room)))).then(
+        () => true,
+        (error: unknown) => {
+          reportError(error);
+          return false;
+        },
+      ),
+      new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), deadline - Date.now());
+      }),
+    ]);
+    clearTimeout(timer);
+    if (!drained || this.accountClosing.aborted) return null;
+    for (const room of rooms) this.openToDeliver(room);
+    return unsent;
+  }
+
+  private async storedUnsent(): Promise<{ unsent: DocumentRoom[]; unreadable: boolean }> {
+    const unsent: DocumentRoom[] = [];
+    let unreadable = false;
+    // One at a time: holding every copy's bytes at once costs their sum.
+    for (const { name, room } of await this.copies.currentCopies()) {
+      if (this.openSession(room)) continue;
+      try {
+        if (await this.copies.holds(name, storedOpsBeyondMark)) unsent.push(room);
+      } catch (error) {
+        reportError(error);
+        unreadable = true;
+      }
+    }
+    return { unsent, unreadable };
+  }
+
+  private openToDeliver(room: DocumentRoom): void {
+    if (this.accountClosing.aborted || !this.signedIn()) return;
+    if (this.openSession(room) || this.teardownOwner.retiring(sessionRoomKey(room))) return;
+    if (room.kind === "fork" && !this.openSession({ kind: "live", documentId: room.documentId }))
+      return;
+    const target = this.roomFor(room);
+    this.open(target);
+    this.scheduleTeardownIfUnretained(target);
+  }
+
   observeLocalCopies(observer: (documents: ReadonlySet<DocumentId>) => void): () => void {
     return this.copies.observe(observer);
   }
 
   get(lease: DocumentSessionLease): DocumentSession {
-    const state = this.requireLease(lease);
-    return this.getOrCreateLiveSession(lease, state, true);
+    return this.open(this.requireLease(lease));
   }
 
   openRoomVersion(documentId: DocumentId): Uint8Array | null {
-    return this.rooms.get(documentId)?.session?.roomVersion() ?? null;
+    return this.openSession({ kind: "live", documentId })?.roomVersion() ?? null;
   }
 
-  /**
-   * The press's rooms are the forks of its drafts (of its documents, when it names them) and
-   * those documents' Live rooms. One this tab has open is waited on; one it doesn't is opened
-   * when its copy here holds words beyond its mark (a reload, or another tab's typing), and the
-   * Join sends them. Each is retained while the press waits, so a detached one connects.
-   */
   async whenSentAcknowledged(
     projectId: ProjectId,
     { drafts, documents }: PressRooms,
   ): Promise<void> {
+    this.requireAccountOpen();
     const copies = await this.copies.currentCopies();
     const forks = new Map<string, DocumentRoom>();
-    for (const room of [
-      ...[...this.rooms.values()].map(({ lease }) => lease.room),
-      ...copies.map(({ room }) => room),
-    ])
+    for (const room of [...this.rooms().map(({ room }) => room), ...copies.map(({ room }) => room)])
       if (
         room.kind === "fork" &&
         drafts.includes(room.draftId) &&
@@ -214,11 +226,11 @@ export class DocumentSessionRegistry {
     const leases = (
       await Promise.all(
         rooms.map(async (room) => {
-          const key = sessionRoomKey(room);
-          const state = this.rooms.get(key);
-          if (state?.session) return state.lease;
-          const copy = copies.find((each) => sessionRoomKey(each.room) === key);
-          if (!copy || !(await this.copies.wordsBeyondMark(copy.name))) return null;
+          if (!this.openSession(room)) {
+            const key = sessionRoomKey(room);
+            const copy = copies.find((each) => sessionRoomKey(each.room) === key);
+            if (!copy || !(await this.copies.holds(copy.name, storedOpsBeyondMark))) return null;
+          }
           return this.admit(
             projectId,
             room.documentId,
@@ -232,9 +244,7 @@ export class DocumentSessionRegistry {
     this.retain(owner, leases);
     try {
       await Promise.all(
-        leases.map((lease) =>
-          this.rooms.get(sessionRoomKey(lease.room))?.session?.whenSentAcknowledged(),
-        ),
+        leases.map((lease) => this.openSession(lease.room)?.whenSentAcknowledged()),
       );
     } finally {
       this.release(owner);
@@ -242,48 +252,32 @@ export class DocumentSessionRegistry {
   }
 
   async restartUnavailableRoom(lease: DocumentSessionLease): Promise<boolean> {
-    const state = this.requireLease(lease);
-    const session = state.session;
-    if (!session) return false;
-    const snapshot = session.getSnapshot();
+    const room = this.requireLease(lease);
+    const slot = room.slot;
+    if (!slot) return false;
+    const snapshot = slot.session.getSnapshot();
     if (snapshot.schemaFence || snapshot.status === "detached") return false;
     if (snapshot.status !== "access-lost" && snapshot.connectionState?.kind !== "terminal") {
       return false;
     }
-    const key = sessionRoomKey(lease.room);
-    this.cancelPendingTeardown(key);
+    this.enter(slot, OPEN);
     try {
-      await session.restartTransport(this.transportFactory);
+      slot.session.restartTransport(this.transportFactory);
     } finally {
-      this.scheduleTeardownIfUnretained(key);
+      this.scheduleTeardownIfUnretained(room);
     }
     return true;
   }
 
-  retain(
-    ownerId: string,
-    leases: Iterable<DocumentSessionLease>,
-    options: { detachedDocumentIds?: Iterable<DocumentId> } = {},
-  ): void {
-    const detached = new Set<string>(options.detachedDocumentIds);
-    const retained = new Map<string, RetainedLiveDocument>();
+  retain(ownerId: string, leases: Iterable<DocumentSessionLease>): void {
+    const retained = new Map<string, DocumentSessionLease>();
     for (const lease of leases) {
       this.requireLease(lease);
-      retained.set(sessionRoomKey(lease.room), {
-        lease,
-        detached: detached.has(lease.documentId),
-      });
+      retained.set(sessionRoomKey(lease.room), lease);
     }
     this.retainedByOwner.set(ownerId, retained);
     this.reconcileRetainedSessions();
     this.publishRetainedLiveDocuments();
-  }
-
-  setHosted(ownerId: string, hosted: boolean): void {
-    const retained = this.retainedByOwner.get(ownerId);
-    if (!retained) return;
-    for (const owner of retained.values()) owner.detached = !hosted;
-    this.reconcileRetainedSessions();
   }
 
   release(ownerId: string): void {
@@ -300,138 +294,171 @@ export class DocumentSessionRegistry {
     return () => this.retainedObservers.delete(observer);
   }
 
-  beginCloseAccountRuntime(): void {
-    if (this.accountRuntimeState === "open") this.accountRuntimeState = "closing";
-  }
-
-  closeAccountRuntime(): Promise<void> {
-    this.beginCloseAccountRuntime();
-    if (this.accountRuntimeState === "closed") return Promise.resolve();
-    if (this.accountCloseAttempt) return this.accountCloseAttempt;
-    const attempt = this.invalidateAll().then(() => {
-      this.accountRuntimeState = "closed";
+  close(): Promise<void> {
+    if (!this.accountClosing.aborted) throw new Error("Abort the account signal before closing");
+    if (this.closeAttempt) return this.closeAttempt;
+    const attempt = this.retireAll();
+    this.closeAttempt = attempt;
+    attempt.catch(() => {
+      if (this.closeAttempt === attempt) this.closeAttempt = null;
     });
-    this.accountCloseAttempt = attempt;
-    void attempt
-      .finally(() => {
-        if (this.accountCloseAttempt === attempt) this.accountCloseAttempt = null;
-      })
-      .catch(() => undefined);
     return attempt;
   }
 
-  invalidateAll(): Promise<void> {
-    this.beginCloseAccountRuntime();
-    this.clearRetainedLiveDocuments();
-    this.liveDocCapWarningEmitted = false;
-    for (const timer of this.pendingTeardownTimers.values()) clearTimeout(timer);
-    this.pendingTeardownTimers.clear();
-    for (const stop of this.holdCapStops.values()) stop();
-    this.holdCapStops.clear();
-    for (const kept of this.keptForUndo.values()) kept.stop();
-    this.keptForUndo.clear();
-    const open = [...this.rooms.entries()].flatMap(([key, { session, hold }]) =>
-      session ? [{ key, session, hold }] : [],
-    );
-    this.rooms.clear();
-    const retire = async ({ key, session, hold }: (typeof open)[number]) => {
-      await this.teardownOwner.retire(key, session);
-      (await hold)?.release();
-    };
-    // Forks first: each reads through its Live copy until it is freed.
-    const forks = open.filter(({ session }) => session.room.kind === "fork");
-    const retired = Promise.all(forks.map(retire)).then(() =>
-      Promise.all(open.filter(({ session }) => session.room.kind === "live").map(retire)),
-    );
-    return Promise.all([retired, this.teardownOwner.drain()]).then(() => undefined);
-  }
-
-  private clearRetainedLiveDocuments(): void {
+  private retireAll(): Promise<void> {
     const hadRetainedReferences = [...this.retainedByOwner.values()].some(
       (retained) => retained.size > 0,
     );
     this.retainedByOwner.clear();
     if (hadRetainedReferences) this.publishRetainedLiveDocuments();
+    this.liveDocCapWarningEmitted = false;
+    const documents = [...this.documents.values()];
+    this.documents.clear();
+    return Promise.all([
+      ...documents.map((document) => this.retireDocument(document)),
+      this.teardownOwner.drain(),
+    ]).then(() => undefined);
   }
 
-  private requireLease(lease: DocumentSessionLease): RoomState {
+  /** Forks first: each reads through its Live session's docs until they are freed. */
+  private async retireDocument(document: DocumentEntry): Promise<void> {
+    for (const room of roomsOf(document)) if (room.slot) this.enter(room.slot, OPEN);
+    const forks = [...document.forks.values()];
+    document.forks.clear();
+    await Promise.all(forks.map((fork) => this.retireRoom(fork)));
+    const documentId = document.live.room.documentId;
+    if (this.documents.get(documentId) === document) this.documents.delete(documentId);
+    await this.retireRoom(document.live);
+  }
+
+  private async retireRoom(room: Room): Promise<void> {
+    const slot = await this.retireSession(room);
+    await this.teardownOwner.drain(sessionRoomKey(room.room));
+    (await slot?.copy.hold)?.release();
+  }
+
+  private async retireSession(room: Room): Promise<Slot | null> {
+    const slot = room.slot;
+    if (!slot) return null;
+    room.slot = null;
+    this.enter(slot, OPEN);
+    await this.teardownOwner.retire(slot.session.roomKey, slot.session);
+    return slot;
+  }
+
+  private requireLease(lease: DocumentSessionLease): Room {
+    this.requireAccountOpen();
+    return this.leasedRoom(lease);
+  }
+
+  private leasedRoom(lease: DocumentSessionLease): Room {
     if (lease.accountId !== this.accountId) throw new Error("Lease belongs to another account");
-    const key = sessionRoomKey(lease.room);
-    const state = this.rooms.get(key);
-    if (!state) throw new Error(`Lease is stale for ${key}`);
-    return state;
+    const room = this.find(lease.room);
+    if (!room) throw new Error(`Lease is stale for ${sessionRoomKey(lease.room)}`);
+    return room;
   }
 
-  private getOrCreateLiveSession(
-    lease: DocumentSessionLease,
-    state: RoomState,
-    attach: boolean,
-  ): DocumentSession {
-    const key = sessionRoomKey(lease.room);
-    this.cancelPendingTeardown(key);
-    this.teardownOwner.assertAvailable(key);
-    if (state.session) {
-      if (attach && state.session.getSnapshot().status === "detached") {
-        this.attachSessionTransport(state.session);
-      }
-      return state.session;
+  private find(room: DocumentRoom): Room | undefined {
+    const document = this.documents.get(room.documentId);
+    return room.kind === "live" ? document?.live : document?.forks.get(room.draftId);
+  }
+
+  private roomFor(room: DocumentRoom): Room {
+    let document = this.documents.get(room.documentId);
+    if (!document) {
+      document = {
+        live: { room: { kind: "live", documentId: room.documentId }, slot: null },
+        forks: new Map(),
+      };
+      this.documents.set(room.documentId, document);
     }
-    const { session, hold } = this.openCopy(
-      lease.room,
-      documentSessionPersistenceKey(lease.accountId, lease.room),
-    );
-    state.hold = hold;
-    state.session = session;
-    if (attach) this.attachSessionTransport(session);
-    this.maybeWarnLiveDocCap();
-    return session;
+    if (room.kind === "live") return document.live;
+    let fork = document.forks.get(room.draftId);
+    if (!fork) {
+      fork = { room, slot: null };
+      document.forks.set(room.draftId, fork);
+    }
+    return fork;
   }
 
-  /**
-   * A session on the room's current incarnation, and the hold on it. The words an older incarnation
-   * held that the server lacks are dropped once the session has
-   * synced, and it goes. A copy is never deleted on one session's say-so: a session that `replaced`
-   * another retires it by the same path, once its editors have gone, `after` has settled and its
-   * hold is released, so words another tab wrote into the same copy meanwhile come back too.
-   */
+  private rooms(): Room[] {
+    return [...this.documents.values()].flatMap(roomsOf);
+  }
+
+  private slots(): Slot[] {
+    return this.rooms().flatMap(({ slot }) => (slot ? [slot] : []));
+  }
+
+  private roomOf(session: DocumentSession): Room | null {
+    const room = this.find(session.room);
+    return room?.slot?.session === session ? room : null;
+  }
+
+  private open(room: Room): DocumentSession {
+    if (room.slot) this.enter(room.slot, OPEN);
+    this.teardownOwner.assertAvailable(sessionRoomKey(room.room));
+    if (room.slot) {
+      const { session } = room.slot;
+      if (session.getSnapshot().status === "detached") this.attachSessionTransport(session);
+      return session;
+    }
+    const slot = this.openCopy(
+      room.room,
+      documentSessionPersistenceKey(this.accountId, room.room),
+      null,
+    );
+    if (slot.copy.incarnation > 0) void this.dropOlder(slot).catch(reportError);
+    room.slot = slot;
+    this.attachSessionTransport(slot.session);
+    this.maybeWarnLiveDocCap();
+    return slot.session;
+  }
+
   private openCopy(
     room: DocumentRoom,
     copyKey: string,
-    replaced?: {
-      session: DocumentSession;
-      hold: Promise<CopyHold> | null | undefined;
-      after?: Promise<unknown>;
-    },
-  ): { session: DocumentSession; hold: Promise<CopyHold>; retired: Promise<void> } {
+    access: DocumentSessionAccess | null,
+  ): Slot {
+    const live =
+      room.kind === "fork"
+        ? (this.openSession({ kind: "live", documentId: room.documentId }) ?? undefined)
+        : undefined;
     const incarnation = this.copies.current(copyKey);
     // Named from the incarnation just read: another tab can advance the pointer in between.
     const name = incarnationName(copyKey, incarnation);
-    const hold = this.copies.hold(name);
-    const session = this.createSession(
-      room,
-      { kind: "indexeddb", key: name },
-      replaced?.session.getSnapshot().access ?? null,
+    const held = this.copies.hold(name).then(
+      (hold) => ({ hold, granted: this.signedIn() }),
+      (error: unknown) => {
+        reportError(error);
+        return { hold: { release: () => undefined }, granted: false };
+      },
     );
-    this.copyOf.set(session, { key: copyKey, incarnation });
-    let retired = Promise.resolve();
-    if (replaced) {
-      retired = Promise.resolve(replaced.after)
-        .then(() => this.teardownOwner.retireReplaced(replaced.session))
-        .catch((error: unknown) => reportError(error))
-        .then(async () => (await replaced.hold)?.release());
-      void retired.then(() => this.dropOlder(session, copyKey, incarnation)).catch(reportError);
-    } else if (incarnation > 0) {
-      void this.dropOlder(session, copyKey, incarnation).catch(reportError);
-    }
-    return { session, hold, retired };
+    const copy = { key: copyKey, incarnation, hold: held.then(({ hold }) => hold) };
+    let session!: DocumentSession;
+    session = new DocumentSession({
+      room,
+      live,
+      persistence: {
+        kind: "indexeddb",
+        key: name,
+        granted: held.then(({ granted }) => granted),
+      },
+      access,
+      persistSchemaFence: (fence) => writeSchemaFenceQuarantine(session.roomKey, fence),
+      onUndeliveredTabWrites: () => this.deliverTabWrites(session),
+    });
+    const quarantine = readSchemaFenceQuarantine(session.roomKey);
+    if (quarantine) session.raiseSchemaFence(quarantine);
+    session.subscribe((snapshot) => {
+      if (snapshot.holdsUndeliverableEdits)
+        this.requestReplacement(session, copy, historyCutOff(snapshot.connectionState));
+    });
+    session.subscribe(() => this.settleDrainedRoom(session));
+    return { session, copy, phase: OPEN };
   }
 
-  private async dropOlder(
-    session: DocumentSession,
-    copyKey: string,
-    incarnation: number,
-  ): Promise<void> {
-    const older = await this.copies.openOlder(copyKey, incarnation);
+  private async dropOlder({ session, copy }: Slot): Promise<void> {
+    const older = await this.copies.openOlder(copy.key, copy.incarnation);
     if (older.length === 0) return;
     // Until the first Join the copy is not the server's, and everything would look unsent.
     await session.whenSynced();
@@ -448,124 +475,70 @@ export class DocumentSessionRegistry {
     );
   }
 
-  /**
-   * A fork room's session is made over its Live room's, which is open by then: the fork's
-   * room counts as retaining it (`isRetained`) from here until the fork's session is destroyed.
-   */
-  private createSession(
-    room: DocumentRoom,
-    persistence: DocumentSessionOptions["persistence"],
-    access: DocumentSessionAccess | null,
-  ): DocumentSession {
-    const live =
-      room.kind === "fork" ? (this.rooms.get(room.documentId)?.session ?? undefined) : undefined;
-    if (room.kind === "fork" && !live)
-      throw new Error(`No Live session under ${sessionRoomKey(room)}`);
-    const roomKey = sessionRoomKey(room);
-    let session!: DocumentSession;
-    session = new DocumentSession({
-      room,
-      live,
-      persistence,
-      access,
-      persistSchemaFence: (fence) => writeSchemaFenceQuarantine(session.roomKey, fence),
-    });
-    const quarantine = readSchemaFenceQuarantine(roomKey);
-    if (quarantine) session.raiseSchemaFence(quarantine);
-    session.subscribe((snapshot) => {
-      if (snapshot.holdsUndeliverableEdits)
-        this.requestReplacement(session, historyCutOff(snapshot.connectionState));
-    });
-    session.subscribe(() => {
-      this.settleDrainedRoom(session);
-      this.settleRetainedTransport(session);
-    });
-    return session;
-  }
-
   /** In a microtask, never inside the session's own `emit`. */
-  private requestReplacement(session: DocumentSession, refused: boolean): void {
-    if (this.replacing.has(session)) return;
-    queueMicrotask(() => void this.replaceRoom(session, refused).catch(reportError));
+  private requestReplacement(session: DocumentSession, copy: Slot["copy"], refused: boolean): void {
+    if (session.replaced) return;
+    queueMicrotask(() => void this.replaceRoom(session, copy, refused).catch(reportError));
   }
 
-  private isRoomSession(session: DocumentSession): boolean {
-    return this.rooms.get(session.roomKey)?.session === session;
-  }
-
-  /**
-   * A room the server admitted read-only holds none of the writer's edits the server lacks
-   * (`.context/CONTEXT.md`, "Undeliverable edits"). A room found holding some drops the
-   * typing and is replaced by a session on the next incarnation of its copy, which loads from the
-   * server; the old one is inert until its editors have gone. Nothing is emptied and nothing is
-   * said to other tabs: each tab replaces its own session at its own read admission.
-   *
-   * A room the server ended below its history cutoff holds updates no Join can deliver: its copy's
-   * typing beyond the mark is dropped and the copy advanced even when its owner retired the session
-   * first (a draining room retires in the same emit), so no later open resends them.
-   */
-  private async replaceRoom(old: DocumentSession, refused: boolean): Promise<void> {
-    if (this.replacing.has(old) || !(refused || this.isRoomSession(old))) return;
-    this.replacing.add(old);
-    const copy = this.copyOfSession(old);
+  private async replaceRoom(
+    old: DocumentSession,
+    copy: Slot["copy"],
+    refused: boolean,
+  ): Promise<void> {
+    if (old.replaced || !(refused || this.roomOf(old))) return;
     const words = old.undeliverableWords();
-    void old.makeInert().catch(reportError);
-    // Typing into the old editor after this read goes to its copy, and the older-copy read's.
+    old.makeInert();
     if (words) this.dropWords();
     if (refused) await this.dropCopy(incarnationName(copy.key, copy.incarnation));
     await this.copies.advance(copy.key, copy.incarnation);
-    if (!this.isRoomSession(old)) return;
-    const state = this.rooms.get(old.roomKey);
-    if (!state) return;
-    // A fork reads through its Live session's docs: each fork over this room is rebuilt over the
-    // new one, and the old Live session retires only after the old forks have.
-    const forks = old.room.kind === "live" ? this.forkStatesOver(old.documentId) : [];
-    const forksRetired = deferred<unknown>();
-    this.installReplacement(
-      state,
-      this.openCopy(old.room, copy.key, {
-        session: old,
-        hold: state.hold,
-        after: forksRetired.promise,
-      }),
-    );
-    forksRetired.resolve(Promise.all(forks.map((fork) => this.rebuildFork(fork))));
+    const room = this.roomOf(old);
+    if (!room?.slot) return;
+    const replaced = room.slot;
+    const next = this.install(room, this.openCopy(old.room, copy.key, old.getSnapshot().access));
+    // Each fork is rebuilt over the new Live session, then the old Live session retires after them.
+    const forks =
+      old.room.kind === "live"
+        ? [...(this.documents.get(old.room.documentId)?.forks.values() ?? [])]
+        : [];
+    this.retireReplaced(replaced, next, Promise.all(forks.map((fork) => this.rebuildFork(fork))));
   }
 
-  private forkStatesOver(documentId: DocumentId): RoomState[] {
-    return [...this.rooms.values()].filter(
-      ({ session }) => session?.room.kind === "fork" && session.documentId === documentId,
-    );
-  }
-
-  /** On the same copy: only the Live session under the fork changed. */
-  private rebuildFork(state: RoomState): Promise<void> {
-    const old = state.session;
+  private rebuildFork(fork: Room): Promise<void> {
+    const old = fork.slot;
     if (!old) return Promise.resolve();
-    this.replacing.add(old);
-    void old.makeInert().catch(reportError);
-    const opened = this.openCopy(old.room, this.copyOfSession(old).key, {
-      session: old,
-      hold: state.hold,
-    });
-    this.installReplacement(state, opened);
-    return opened.retired;
+    old.session.makeInert();
+    const next = this.install(
+      fork,
+      this.openCopy(old.session.room, old.copy.key, old.session.getSnapshot().access),
+    );
+    return this.retireReplaced(old, next);
   }
 
-  private installReplacement(
-    state: RoomState,
-    { session, hold }: { session: DocumentSession; hold: Promise<CopyHold> },
-  ): void {
-    state.session = session;
-    state.hold = hold;
-    // A pending teardown watched the old session; the new one is judged afresh.
-    this.cancelPendingTeardown(session.roomKey);
-    this.attachSessionTransport(session);
-    this.notifyReplacement(session.roomKey, session);
-    this.scheduleTeardownIfUnretained(session.roomKey);
+  private install(room: Room, slot: Slot): Slot {
+    if (room.slot) this.enter(room.slot, OPEN);
+    room.slot = slot;
+    this.attachSessionTransport(slot.session);
+    this.notifyReplacement(slot.session.roomKey, slot.session);
+    this.scheduleTeardownIfUnretained(room);
+    return slot;
   }
 
-  /** Calls `observer` with the session that replaces a document's room. */
+  /**
+   * A copy is never deleted on one session's say-so: the replaced session retires once its editors
+   * have gone, `after` has settled and its hold is released, and only then does the next session
+   * read the older incarnations, so words another tab wrote into the same copy meanwhile come back
+   * too.
+   */
+  private retireReplaced(replaced: Slot, next: Slot, after?: Promise<unknown>): Promise<void> {
+    const retired = Promise.resolve(after)
+      .then(() => this.teardownOwner.retireReplaced(replaced.session))
+      .catch((error: unknown) => reportError(error))
+      .then(async () => (await replaced.copy.hold).release());
+    void retired.then(() => this.dropOlder(next)).catch(reportError);
+    return retired;
+  }
+
   observeReplacement(roomKey: string, observer: (session: DocumentSession) => void): () => void {
     const observers = this.replacementObservers.get(roomKey) ?? new Set();
     observers.add(observer);
@@ -580,10 +553,8 @@ export class DocumentSessionRegistry {
     for (const observer of [...(this.replacementObservers.get(roomKey) ?? [])]) observer(session);
   }
 
-  private requireAccountRuntimeOpen(): void {
-    if (this.accountRuntimeState !== "open") {
-      throw new Error("Account document session runtime is closing");
-    }
+  private requireAccountOpen(): void {
+    if (this.accountClosing.aborted) throw new Error("Account is closing");
   }
 
   private attachSessionTransport(session: DocumentSession): void {
@@ -591,7 +562,6 @@ export class DocumentSessionRegistry {
     session.attachTransport(this.transportFactory);
   }
 
-  /** Calls `observer` each time unsent typing with words in it is dropped: its room can't take it. */
   observeDroppedTyping(observer: () => void): () => void {
     this.droppedTypingObservers.add(observer);
     return () => {
@@ -599,17 +569,10 @@ export class DocumentSessionRegistry {
     };
   }
 
-  private copyOfSession(session: DocumentSession): { key: string; incarnation: number } {
-    const copy = this.copyOf.get(session);
-    if (!copy) throw new Error(`Session has no local copy: ${session.roomKey}`);
-    return copy;
-  }
-
   private async dropCopy(name: string): Promise<void> {
-    if (await this.copies.wordsBeyondMark(name)) this.dropWords();
+    if (await this.copies.holds(name, storedWordsBeyond)) this.dropWords();
   }
 
-  /** Typing with words in it is lost: tell the observers, who show one "Couldn't save". */
   private dropWords(): void {
     for (const observer of this.droppedTypingObservers) observer();
   }
@@ -617,7 +580,7 @@ export class DocumentSessionRegistry {
   private retainedSnapshot(): readonly RetainedLiveDocumentReference[] {
     const references = new Map<string, RetainedLiveDocumentReference>();
     for (const retained of this.retainedByOwner.values()) {
-      for (const { lease } of retained.values()) {
+      for (const lease of retained.values()) {
         if (lease.room.kind !== "live") continue;
         const reference = Object.freeze({
           projectId: lease.projectId,
@@ -652,188 +615,173 @@ export class DocumentSessionRegistry {
   }
 
   private reconcileRetainedSessions(): void {
-    const keep = new Map<string, RetainedLiveDocument>();
-    const add = (key: string, owner: RetainedLiveDocument) => {
-      const prior = keep.get(key);
-      keep.set(key, { lease: owner.lease, detached: (prior?.detached ?? true) && owner.detached });
-    };
+    const wanted = new Set<Room>();
     for (const retained of this.retainedByOwner.values())
-      for (const [key, owner] of retained) {
-        add(key, owner);
-        // A retained fork wants its Live room open on the same terms.
-        if (owner.lease.room.kind === "fork") {
-          const live = this.rooms.get(owner.lease.documentId);
-          if (live) add(owner.lease.documentId, { lease: live.lease, detached: owner.detached });
+      for (const lease of retained.values()) {
+        const room = this.leasedRoom(lease);
+        if (lease.room.kind === "fork") {
+          const live = this.find({ kind: "live", documentId: lease.documentId });
+          if (live) wanted.add(live);
         }
+        wanted.add(room);
       }
-    // Live rooms first: a fork's session is made over its Live room's.
-    const ordered = [...keep].sort(
-      ([, a], [, b]) => Number(a.lease.room.kind === "fork") - Number(b.lease.room.kind === "fork"),
-    );
-    for (const [, owner] of ordered) {
-      const state = this.requireLease(owner.lease);
-      const session = this.getOrCreateLiveSession(owner.lease, state, !owner.detached);
-      if (owner.detached) this.detachUnwantedTransport(session);
-    }
-    for (const [key, state] of this.rooms) {
-      if (state.session && !keep.has(key) && !this.isRetained(key)) {
-        this.scheduleTeardown(key);
-      }
-    }
+    for (const room of wanted) this.open(room);
+    for (const room of this.rooms())
+      if (room.slot && !wanted.has(room) && !this.isRetained(room)) this.scheduleTeardown(room);
   }
 
-  /**
-   * The one place a retained session's socket closes: no owner wants it open and it has no
-   * deliverable unsent edits. Attaching is `getOrCreateLiveSession`'s.
-   */
+  private deliverTabWrites(session: DocumentSession): void {
+    const room = this.roomOf(session);
+    if (!room?.slot || this.accountClosing.aborted) return;
+    if (session.getSnapshot().status !== "detached" || !this.mustKeepForUnsentEdits(session))
+      return;
+    this.enter(room.slot, OPEN);
+    this.attachSessionTransport(session);
+    if (!this.isRetained(room)) this.releaseUnheld(room, room.slot);
+  }
+
   private detachUnwantedTransport(session: DocumentSession): void {
     if (session.getSnapshot().status === "detached" || this.mustKeepForUnsentEdits(session)) return;
-    void session.detachTransport().catch(reportError);
+    session.detachTransport();
   }
 
-  /** A session whose unsent edits were acknowledged or became undeliverable no longer needs its socket. */
-  private settleRetainedTransport(session: DocumentSession): void {
-    const key = session.roomKey;
-    if (this.rooms.get(key)?.session !== session) return;
-    let retained = false;
-    for (const owners of this.retainedByOwner.values()) {
-      const owner = owners.get(key);
-      if (!owner) continue;
-      if (!owner.detached) return;
-      retained = true;
-    }
-    if (retained) this.detachUnwantedTransport(session);
+  private enter(slot: Slot, phase: Phase): void {
+    if (slot.phase.kind !== "open") slot.phase.stop();
+    slot.phase = phase;
   }
 
-  private scheduleTeardown(roomKey: string): void {
-    if (
-      this.pendingTeardownTimers.has(roomKey) ||
-      this.holdCapStops.has(roomKey) ||
-      this.keptForUndo.has(roomKey)
-    )
-      return;
+  private scheduleTeardown(room: Room): void {
+    const slot = room.slot;
+    if (slot?.phase.kind !== "open") return;
     const timer = setTimeout(() => {
-      this.pendingTeardownTimers.delete(roomKey);
-      const state = this.rooms.get(roomKey);
-      if (!state?.session || this.isRetained(roomKey)) return;
-      this.releaseUnheld(roomKey, state, state.session);
-    }, this.teardownGraceMs);
-    this.pendingTeardownTimers.set(roomKey, timer);
+      slot.phase = OPEN;
+      if (!this.isRetained(room)) this.releaseUnheld(room, slot);
+    }, SESSION_TEARDOWN_GRACE_MS);
+    slot.phase = { kind: "grace", stop: () => clearTimeout(timer) };
   }
 
-  /**
-   * A session no host holds. One with unsent edits stays until they are
-   * acknowledged: `settleDrainedRoom` ends the hold when the room can no longer take them, and a
-   * room that stays connected without acknowledging ends it at the cap; offline time never counts.
-   * Then one whose room still takes writes and whose history has entries is kept for its undo,
-   * wherever it was shown; a room that can't take them (ended, read-only) retires. The other exits
-   * (removed document, revoked access, account close) go through `clearLocalCopy` and `invalidateAll`.
-   */
-  private releaseUnheld(roomKey: string, state: RoomState, session: DocumentSession): void {
-    if (this.mustKeepForUnsentEdits(session)) this.holdUntilAcknowledged(roomKey, state, session);
+  private releaseUnheld(room: Room, slot: Slot): void {
+    const { session } = slot;
+    if (this.mustKeepForUnsentEdits(session)) this.holdUntilSaved(room, slot);
     else if (session.canDeliverUnsentEdits() && session.history.hasEntries())
-      this.keepForUndo(roomKey, state, session);
-    else this.retireLiveSession(roomKey, state);
+      this.keepForUndo(room, slot);
+    else this.retire(room);
   }
 
-  /** Off the socket; a host that takes it back reattaches it, and an emptied history ends it. */
-  private keepForUndo(roomKey: string, state: RoomState, session: DocumentSession): void {
-    const history = session.history;
-    const kept = { changed: ++this.undoClock, stop: () => {} };
+  private keepForUndo(room: Room, slot: Slot): void {
+    const history = slot.session.history;
+    const kept = { kind: "kept" as const, changed: ++this.undoClock, stop: () => {} };
     kept.stop = history.subscribe(() => {
       if (history.hasEntries()) kept.changed = ++this.undoClock;
-      else this.retireLiveSession(roomKey, state);
+      else this.retire(room);
     });
-    this.keptForUndo.set(roomKey, kept);
-    this.detachUnwantedTransport(session);
-    if (this.keptForUndo.size <= KEPT_FOR_UNDO_CAP) return;
-    const [oldest] = [...this.keptForUndo].reduce((least, entry) =>
-      entry[1].changed < least[1].changed ? entry : least,
+    this.enter(slot, kept);
+    this.detachUnwantedTransport(slot.session);
+    const keptRooms = this.rooms().flatMap((each) =>
+      each.slot?.phase.kind === "kept" ? [{ room: each, changed: each.slot.phase.changed }] : [],
     );
-    const oldestState = this.rooms.get(oldest);
-    if (oldestState) this.retireLiveSession(oldest, oldestState);
+    if (keptRooms.length <= KEPT_FOR_UNDO_CAP) return;
+    const oldest = keptRooms.reduce((least, each) => (each.changed < least.changed ? each : least));
+    this.retire(oldest.room);
   }
 
-  private holdUntilAcknowledged(roomKey: string, state: RoomState, session: DocumentSession): void {
+  private holdUntilSaved(room: Room, slot: Slot): void {
     let capTimer: ReturnType<typeof setTimeout> | undefined;
     const stopClock = () => {
       clearTimeout(capTimer);
       capTimer = undefined;
     };
-    const unsubscribe = session.subscribe((snapshot) => {
+    const unsubscribe = slot.session.subscribe((snapshot) => {
       if (snapshot.connectionState?.kind !== "connected") return stopClock();
       capTimer ??= setTimeout(() => {
-        if (!this.isRetained(roomKey)) this.retireLiveSession(roomKey, state);
+        if (!this.isRetained(room)) this.retire(room);
       }, UNSENT_EDITS_HOLD_MAX_MS);
     });
-    this.holdCapStops.set(roomKey, () => {
-      stopClock();
-      unsubscribe();
+    this.enter(slot, {
+      kind: "holding",
+      stop: () => {
+        stopClock();
+        unsubscribe();
+      },
     });
   }
 
   private mustKeepForUnsentEdits(session: DocumentSession): boolean {
-    return session.hasUnacknowledgedEdits() && session.canDeliverUnsentEdits();
+    return session.hasUnsavedEdits() && session.canDeliverUnsentEdits();
   }
 
-  private retireLiveSession(roomKey: string, state: RoomState): void {
-    const session = state.session;
-    if (!session) return;
-    const hold = state.hold;
-    state.session = null;
-    state.hold = null;
-    this.cancelPendingTeardown(roomKey);
-    void this.teardownOwner
-      .retire(roomKey, session)
-      .then(async () => {
-        (await hold)?.release();
-        // Its Live room no longer reads for it.
-        if (session.room.kind === "fork") this.scheduleTeardownIfUnretained(session.documentId);
+  private retire(room: Room): void {
+    // slop-lint: allow swallowed-error a failed destroy stays with the teardown owner, which retries it and reports it at close
+    void this.retireSession(room)
+      .then(async (slot) => {
+        if (!slot) return;
+        (await slot.copy.hold).release();
+        if (room.room.kind !== "fork") return;
+        const live = this.find({ kind: "live", documentId: room.room.documentId });
+        if (live) this.scheduleTeardownIfUnretained(live);
       })
       .catch(() => undefined);
   }
 
   private settleDrainedRoom(session: DocumentSession): void {
-    const roomKey = session.roomKey;
-    if (!this.holdCapStops.has(roomKey)) return;
-    const state = this.rooms.get(roomKey);
-    if (state?.session !== session) return;
-    if (this.mustKeepForUnsentEdits(session)) return;
-    this.cancelPendingTeardown(roomKey);
-    this.releaseUnheld(roomKey, state, session);
+    const room = this.roomOf(session);
+    if (room?.slot?.phase.kind !== "holding" || this.mustKeepForUnsentEdits(session)) return;
+    this.enter(room.slot, OPEN);
+    this.releaseUnheld(room, room.slot);
   }
 
-  // A restart cancels the pending teardown; a room no host retains still needs one.
-  private scheduleTeardownIfUnretained(roomKey: string): void {
-    if (this.rooms.get(roomKey)?.session && !this.isRetained(roomKey))
-      this.scheduleTeardown(roomKey);
+  private scheduleTeardownIfUnretained(room: Room): void {
+    if (room.slot && !this.isRetained(room)) this.scheduleTeardown(room);
   }
 
-  private cancelPendingTeardown(roomKey: string): void {
-    this.holdCapStops.get(roomKey)?.();
-    this.holdCapStops.delete(roomKey);
-    this.keptForUndo.get(roomKey)?.stop();
-    this.keptForUndo.delete(roomKey);
-    const timer = this.pendingTeardownTimers.get(roomKey);
-    if (!timer) return;
-    clearTimeout(timer);
-    this.pendingTeardownTimers.delete(roomKey);
-  }
-
-  /** An owner retains the room, or it is a Live room a fork session of it still reads through. */
-  private isRetained(roomKey: string): boolean {
-    for (const retained of this.retainedByOwner.values()) if (retained.has(roomKey)) return true;
-    for (const { session } of this.rooms.values())
-      if (session?.room.kind === "fork" && session.documentId === roomKey) return true;
-    return false;
+  private isRetained(room: Room): boolean {
+    const key = sessionRoomKey(room.room);
+    for (const retained of this.retainedByOwner.values()) if (retained.has(key)) return true;
+    if (room.room.kind !== "live") return false;
+    const forks = this.documents.get(room.room.documentId)?.forks.values() ?? [];
+    return [...forks].some((fork) => fork.slot);
   }
 
   private maybeWarnLiveDocCap(): void {
-    const liveCount = [...this.rooms.values()].filter(({ session }) => session).length;
+    const liveCount = this.slots().length;
     if (this.liveDocCapWarningEmitted || liveCount <= LIVE_DOC_SOFT_CAP) return;
     this.liveDocCapWarningEmitted = true;
     console.warn(
       `[document-session-registry] live document session count (${liveCount}) exceeds soft cap (${LIVE_DOC_SOFT_CAP})`,
     );
   }
+}
+
+function withLiveRooms(rooms: readonly DocumentRoom[]): DocumentRoom[] {
+  return rooms.flatMap((room): DocumentRoom[] =>
+    room.kind === "fork" ? [{ kind: "live", documentId: room.documentId }, room] : [room],
+  );
+}
+
+function roomsOf(document: DocumentEntry): Room[] {
+  return [document.live, ...document.forks.values()];
+}
+
+function nextEmit(sessions: readonly DocumentSession[], deadline: number): Promise<void> {
+  return new Promise((resolve) => {
+    const stops: (() => void)[] = [];
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      for (const stop of stops) stop();
+      resolve();
+    };
+    const timer = setTimeout(finish, Math.max(0, deadline - Date.now()));
+    for (const session of sessions) {
+      let first = true;
+      stops.push(
+        session.subscribe(() => {
+          if (first) first = false;
+          else finish();
+        }),
+      );
+    }
+  });
 }

@@ -8,9 +8,12 @@ the same name with the ephemeral-store CRDT tag.
 The Join exchange, which the server's handler speaks too (local-first design §4):
 
 1. The client sends `JoinRequest` with its room version (`encodeRoomVersion`, one version
-   vector per doc key) and `encodeLoroJoinAuth({schema, peer})`.
-2. The server answers `JoinResponseOk` with the permission and its own room version, then
-   sends what the copy lacks as one `DocUpdate` (fragmented when large).
+   vector per doc key) and `encodeLoroJoinAuth({schema, peer, account, saved: true})`. `account`
+   is the account the tab's lifetime belongs to; the socket authenticates with the browser's
+   cookie, which may have changed account since. `saved` asks for saved versions (below).
+2. The server answers `JoinResponseOk` with the permission and its own room version, then, to a
+   socket that asked, a saved frame stating every doc's saved version, then what the copy lacks
+   as one `DocUpdate`. Both are fragmented when large.
 3. The client joins presence, sends its presence state, and sends
    `copy.exportSince(serverVersion)` as one `DocUpdate`.
 
@@ -36,19 +39,43 @@ another list is replaced under the Join, so the Join's version must be taken aga
 
 Every client `DocUpdate` is acknowledged by one `Ack` naming its batch id; server
 `DocUpdate`s are not. The transport keeps, per unacknowledged batch, the room version the
-batch ends at (read from the update metadata), and merges it into the server version on its
-`Ack`. A dropped socket forgets unacknowledged batches: the next Join sends what the version the
+batch ends at (read from the update metadata), and merges it into the server version on an
+`Ack` whose status is `Ok`. A refused batch (`PermissionDenied`, sent when the connection lacks
+write access) stays unacknowledged until the socket drops, so it is never counted as received. `sendLacking` sends
+what the copy holds beyond the server version and the batches in flight; the Join uses it, and so
+does a session holding another tab's typing that tab never sent. A dropped socket forgets unacknowledged batches: the next Join sends what the version the
 server answers with lacks, so a batch the server imported before its `Ack` was lost is not sent
 again.
 
-## Acknowledgement and barriers
+## Received and saved
+
+The transport keeps two versions per connection. `serverVersion()` is what the server has
+received: the Join's version, each batch it sent, and each acknowledged batch. The server imports
+a batch into memory and acks it, and saves the room 2 to 10 s later
+(`apps/server/server/domains/collab/.context/websocket-concurrency.md`), so a server killed in
+between loses an acked batch. `savedVersion()` is what it has saved: emptied at each
+`JoinResponseOk`, then merged with each saved frame, a `DocUpdate` tagged `LORO_SAVED_CRDT` whose
+one update is an encoded room version. The first, sent straight after the answer, names every doc
+the room's rows hold; later ones name what each save moved. Nothing is inferred from absence: a
+doc no frame names has nothing saved on this connection, so a missing or unreadable frame fails
+closed (sign-out waits, a held session stays held), never open. Between the answer and that first
+frame, a few milliseconds on the same socket, the connection reports nothing saved; the waits
+wake on the frame's `subscribeSaved`. A saved frame merges into `serverVersion()` too.
+`subscribeSaved` fires on each saved frame and each Join. The
+typing UI and a press read received; everything that may delete or let go of a copy reads saved
+(`DocumentSession.hasUnsavedEdits`).
+
+A saved frame can be fragmented like a batch (one save may write thousands of block docs), so
+the fragment reassembly dispatches the whole message by its CRDT tag, as an unfragmented
+`DocUpdate` is: a saved frame handed to `copy.importRemote` would be imported as a document
+batch. A server older than saved frames sends none, so against it nothing counts as saved: sign-out
+answers "Couldn't log out" until the server is updated. Protocol 8 forces old tabs to reload; it
+can't force an old server on a new tab.
+
+## Acknowledgement
 
 `subscribeServerAcknowledgement` is true while the room is connected, joined, and every batch
-sent on this connection is acknowledged. `whenCurrentChangesAcknowledged()` captures the
-copy's version at the call and resolves once the server version covers it, whether through
-acks or through batches the server sent. A room's end rejects current and future barriers. A sign-in
-lapse (close 4401) is not an end: the room is `signed-out` and leaves them pending like an
-ordinary disconnect ([state machine](state-machines.md#room-connection)).
+sent on this connection is acknowledged.
 
 `whenSentAcknowledged()` is what a press waits on before it leaves (design §4): it resolves once
 every batch sent so far is acknowledged. A room that is not connected (offline, reconnecting, signed
@@ -65,17 +92,21 @@ The transport covers only a room that has one. The rest of the rule is above it:
 `DocumentSession.whenSentAcknowledged` waits while its copy is still loading and its transport is
 not attached yet, and the registry's `whenSentAcknowledged` names the press's rooms (the forks of
 its drafts, of its documents when it names them, and their Live rooms) and opens and retains the
-ones whose copy here holds unsent words but that the tab has no session for, which is how a reload
-or another tab's typing is covered. Not covered: an unsent deletion or format change with no
-words in it in a copy the tab has not opened, and, in a press of a whole draft or Work, the Live
-room of a document only the draft holds, which no fork names.
+ones whose copy here holds ops beyond its saved mark (`storedOpsBeyondMark`) but that the tab
+has no session for, which is how a reload or another tab's typing is covered. Not covered: in a
+press of a whole draft or Work, the Live room of a document only the draft holds, which no fork names.
 
 ## Errors
 
 - `JoinError` with `document-deleted`, `client-schema-superseded` or `document-schema-stale`
-  resets the room (`resetState`); `permission-denied` ends it `unauthorized`, and `bad-auth` (a
-  Join this build formed wrong) ends it `terminal`;
-  any other app code (the server hasn't seen this browser's `create` yet) closes and rejoins.
+  resets the room (`resetState`); `permission-denied` ends it `unauthorized`, `bad-auth` (a
+  Join this build formed wrong) ends it `terminal`, and `account-changed` (the cookie is another
+  account's) ends it `terminal` and calls `onAccountChanged`, which ends the account's lifetime.
+  `loro-protocol` carries `appCode` only on an `AppError`, so an `AuthFailed` refusal
+  (`permission-denied`, `bad-auth`, `account-changed`) is read from `message`;
+  any other app code (`document-unknown`: the server hasn't seen this browser's `create` yet, a
+  document's or a new project's for its list, or
+  the draft is gone for good) closes and rejoins with backoff.
 - `RoomError` `document-deleted` resets the room. `RejoinSuggested` rejoins: for an access
   change (`access-changed:<why>` names the cause) the room shows read-only at once and the new
   `JoinResponseOk` permission decides; for a server error the rejoin sends what the server lacks.
@@ -112,5 +143,16 @@ App `onGap` consumers refetch snapshots, and a gap burst coalesces into one resy
 ## Shared connectivity hints
 
 Retry hints restart aggressive backoff, so repeated wakes against a down server cost at
-most one attempt per cooldown. A `suspect-offline` hint closes the room socket through the
-normal close path; `retry-now` connects at once when no socket is open.
+most one attempt per cooldown. A `suspect-offline` hint drops the room socket (closed at once,
+not waiting for the browser's close event); `retry-now` connects at once when no socket is open.
+
+## Liveness
+
+A room socket that stops carrying frames without closing (a half-open connection: a dropped NAT
+mapping, a sleep, a server that vanished without a reset) would stay `connected` for minutes, and
+the batches it sent but never had acknowledged are resent only by a new Join. So the server sends
+a text frame `LORO_PING` every `SOCKET_PING_INTERVAL_MS` (30 s) on each room socket, outside the Loro
+protocol, and the transport drops a socket that has carried no frame for `SOCKET_PING_TIMEOUT_MS`
+(45 s) and joins again on the usual backoff. The thread socket uses the same two constants, and
+the same rule bounds how long typing, a press or a sign-out's wait can be stuck
+on a dead socket. `./mf` ignores the text frames.

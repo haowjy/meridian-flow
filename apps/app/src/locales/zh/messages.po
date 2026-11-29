@@ -68,6 +68,11 @@ msgstr ""
 msgid "{0, plural, one {# call} other {# calls}}"
 msgstr "{0, plural, other {# 次调用}}"
 
+#. placeholder {0}: notice.documents.length
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{0, plural, one {# document applied.} other {# documents applied.}}"
+msgstr ""
+
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# document discarded.} other {# documents discarded.}}"
@@ -159,7 +164,7 @@ msgid "{0}"
 msgstr "{0}"
 
 #. placeholder {0}: upload.name
-#: src/components/app/composer/composer-document.ts
+#: src/client/chat-submissions/composer-document.ts
 msgid "{0} ({message} Click to retry, or remove it to send.)"
 msgstr ""
 
@@ -246,14 +251,6 @@ msgstr "{agent} 想要取消归档 {work}，是否允许？"
 #: src/features/chat/ask/permission-request.ts
 msgid "{agent} wants to update {work}?"
 msgstr "{agent} 想要更新 {work}，是否允许？"
-
-#: src/features/draft-review/CommandNotice.tsx
-msgid "{all} are now in {place}."
-msgstr ""
-
-#: src/features/draft-review/CommandNotice.tsx
-msgid "{all} is now in {place}."
-msgstr ""
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "{answered, plural, one {# answered} other {# answered}}"
@@ -374,7 +371,6 @@ msgstr ""
 msgid "{full}, summary"
 msgstr ""
 
-#: src/features/agents/AgentFileState.tsx
 #: src/features/agents/PackageSave.tsx
 msgid "{head} and {last}"
 msgstr ""
@@ -544,24 +540,6 @@ msgstr ""
 msgid "{name}; {0} isn't available, so it runs on its default model"
 msgstr ""
 
-#: src/features/draft-review/tree-line.ts
-msgid "{name}: changing position"
-msgstr ""
-
-#: src/features/draft-review/tree-line.ts
-msgid "{name}: Deleted"
-msgstr ""
-
-#. placeholder {0}: line.place
-#: src/features/draft-review/tree-line.ts
-msgid "{name}: moving to {0}"
-msgstr ""
-
-#. placeholder {0}: line.place
-#: src/features/draft-review/tree-line.ts
-msgid "{name}: renaming to {0}"
-msgstr ""
-
 #: src/features/chat/TurnStoppedLine.tsx
 msgid "{named} and {more} more"
 msgstr ""
@@ -624,6 +602,10 @@ msgid "{submitLabel} (enter a name first)"
 msgstr ""
 
 #: src/features/project/shell/sidebar/chat-deletes.ts
+msgid "{title} comes back when {work} is restored"
+msgstr ""
+
+#: src/features/project/shell/sidebar/chat-deletes.ts
 msgid "{title} restored"
 msgstr ""
 
@@ -674,6 +656,10 @@ msgstr ""
 #. placeholder {0}: problemWord(standing.status)
 #: src/features/connections/NewChatConnectionMarks.tsx
 msgid "<0>{name}</0>: {0}"
+msgstr ""
+
+#: src/features/chat/DeletedChatCard.tsx
+msgid "<0>{title}</0> is back with these words. A copy stays below."
 msgstr ""
 
 #: src/features/chat/DeletedChatCard.tsx
@@ -777,11 +763,11 @@ msgstr ""
 msgid "Active"
 msgstr ""
 
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Active Work"
 msgstr ""
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "Actually…"
 msgstr "其实…"
 
@@ -881,11 +867,11 @@ msgstr ""
 msgid "AI"
 msgstr ""
 
-#: src/components/app/work-composer-controls/WriteModeControl.tsx
+#: src/features/chat/composer/work-controls/WriteModeControl.tsx
 msgid "AI write mode"
 msgstr ""
 
-#: src/components/app/work-composer-controls/WriteModeControl.tsx
+#: src/features/chat/composer/work-controls/WriteModeControl.tsx
 msgid "AI write mode: {localizedValue}"
 msgstr ""
 
@@ -1014,7 +1000,6 @@ msgstr ""
 msgid "Apply this chat's draft"
 msgstr ""
 
-#: src/features/draft-review/DraftCommandStatus.tsx
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Applying"
 msgstr ""
@@ -1049,20 +1034,20 @@ msgstr "助手正在思考"
 msgid "At least {matches} results in {inDocuments}"
 msgstr ""
 
-#: src/components/app/composer/Composer.tsx
+#: src/features/chat/composer/Composer.tsx
 msgid "Attach file"
 msgstr ""
 
-#: src/components/app/composer/use-file-drop.ts
+#: src/features/chat/composer/use-file-drop.ts
 msgid "Attach to this chat"
 msgstr ""
 
-#: src/components/app/work-composer-controls/WriteModeControl.tsx
+#: src/features/chat/composer/work-controls/WriteModeControl.tsx
 msgid "Auto-apply"
 msgstr ""
 
-#: src/components/app/composer-toolbar/ComposerToolbar.tsx
 #: src/features/chat/ask/AskTakeover.tsx
+#: src/features/chat/composer/toolbar/ComposerToolbar.tsx
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Back"
 msgstr "返回"
@@ -1118,7 +1103,7 @@ msgstr ""
 msgid "Bold"
 msgstr ""
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "Brainstorm away"
 msgstr "一起头脑风暴吧"
 
@@ -1194,7 +1179,7 @@ msgstr ""
 msgid "Can’t mention inside code"
 msgstr ""
 
-#: src/components/app/composer/Composer.tsx
+#: src/features/chat/composer/Composer.tsx
 #: src/features/editor/SessionEditor.tsx
 msgid "Can’t mention that here"
 msgstr ""
@@ -1247,16 +1232,15 @@ msgstr ""
 msgid "Can't start:"
 msgstr ""
 
-#: src/features/chat/DraftDock.tsx
 #: src/features/connections/AddConnectionForm.tsx
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/connections/ToolChooser.tsx
 #: src/features/creation/CreationDialog.tsx
+#: src/features/draft-review/CommandNotice.tsx
 #: src/features/editor/surfaces/link/LinkForm.tsx
 #: src/features/export/ExportProjectDialog.tsx
 #: src/features/links/FollowOutcomeContent.tsx
 #: src/features/project/context/entry-drag/DropChoiceMenu.tsx
-#: src/features/project/shell/sidebar/ChangesSource.tsx
 #: src/features/project/work/WorkMetadata.tsx
 msgid "Cancel"
 msgstr ""
@@ -1297,7 +1281,7 @@ msgstr ""
 msgid "Change position"
 msgstr ""
 
-#: src/components/app/composer/ComposerReferenceMenu.tsx
+#: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Change reference"
 msgstr ""
 
@@ -1305,7 +1289,7 @@ msgstr ""
 msgid "Change tools"
 msgstr ""
 
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 #: src/features/chat/ComposerWorkControl.tsx
 msgid "Change work for this chat"
 msgstr ""
@@ -1372,7 +1356,7 @@ msgstr ""
 msgid "Changing the position of {source}…"
 msgstr ""
 
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Changing work"
 msgstr ""
 
@@ -1385,8 +1369,8 @@ msgstr ""
 msgid "chart"
 msgstr ""
 
-#: src/components/app/composer/Composer.tsx
 #: src/features/chat/ChatView.tsx
+#: src/features/chat/composer/Composer.tsx
 #: src/features/project/mobile/ChatBreadcrumb.tsx
 #: src/features/project/mobile/MobileTopBar.tsx
 #: src/features/project/shell/MainHeader.tsx
@@ -1394,7 +1378,7 @@ msgstr ""
 msgid "Chat"
 msgstr ""
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "Chat away"
 msgstr "随便聊聊"
 
@@ -1463,7 +1447,7 @@ msgstr ""
 msgid "Checkout unavailable."
 msgstr ""
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "Chime in"
 msgstr "我来说两句"
 
@@ -1608,7 +1592,11 @@ msgstr ""
 msgid "Column options"
 msgstr ""
 
-#: src/components/app/composer/Composer.tsx
+#: src/features/project/shell/sidebar/ChatsBody.tsx
+msgid "Comes back when {keptWith} is restored"
+msgstr ""
+
+#: src/features/chat/composer/Composer.tsx
 msgid "Commands"
 msgstr ""
 
@@ -1803,7 +1791,7 @@ msgstr ""
 msgid "Couldn't add the connection."
 msgstr ""
 
-#: src/features/draft-review/draft-command-owner.ts
+#: src/client/draft-commands/draft-command-owner.ts
 msgid "Couldn't apply"
 msgstr ""
 
@@ -1819,7 +1807,7 @@ msgstr ""
 msgid "Couldn't bring it back."
 msgstr ""
 
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 #: src/features/chat/useComposerWorkBinding.ts
 msgid "Couldn't change Work"
 msgstr ""
@@ -1876,7 +1864,7 @@ msgstr ""
 msgid "Couldn't delete that Work"
 msgstr ""
 
-#: src/features/draft-review/draft-command-owner.ts
+#: src/client/draft-commands/draft-command-owner.ts
 msgid "Couldn't discard"
 msgstr ""
 
@@ -1989,7 +1977,7 @@ msgstr ""
 msgid "Couldn't load what this chat runs."
 msgstr ""
 
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Couldn't load Work."
 msgstr ""
 
@@ -1998,6 +1986,7 @@ msgid "Couldn't load your connections."
 msgstr ""
 
 #: src/features/account/AccountMenu.tsx
+#: src/routes/logout.tsx
 msgid "Couldn't log out"
 msgstr ""
 
@@ -2117,9 +2106,9 @@ msgstr ""
 msgid "Couldn't run that skill"
 msgstr ""
 
+#: src/client/account/account-lifetime.ts
 #: src/client/commands/submit.ts
 #: src/features/agents/PackageSave.tsx
-#: src/features/project/context/account-feature-lifetime.ts
 #: src/features/project/shell/InlineProjectTitle.tsx
 msgid "Couldn't save"
 msgstr ""
@@ -2160,8 +2149,8 @@ msgstr ""
 msgid "Couldn't send your answer."
 msgstr "无法发送你的回答。"
 
-#: src/components/app/composer/Composer.tsx
 #: src/features/chat/chat-card-copy.ts
+#: src/features/chat/composer/Composer.tsx
 msgid "Couldn't send."
 msgstr ""
 
@@ -2177,7 +2166,7 @@ msgstr ""
 msgid "Couldn't start this handoff."
 msgstr ""
 
-#: src/components/app/composer/Composer.tsx
+#: src/features/chat/composer/Composer.tsx
 msgid "Couldn't stop"
 msgstr ""
 
@@ -2205,13 +2194,13 @@ msgstr ""
 msgid "Couldn't switch Work"
 msgstr ""
 
+#: src/client/draft-commands/draft-command-owner.ts
+#: src/client/draft-commands/press-history.ts
 #: src/features/agents/UndoSave.tsx
 #: src/features/chat/command-descriptor.ts
 #: src/features/chat/thread-controls/control-copy.ts
 #: src/features/chat/tool-renderers.tsx
 #: src/features/chat/TurnEditsReceipt.tsx
-#: src/features/draft-review/draft-command-owner.ts
-#: src/features/draft-review/press-history.ts
 msgid "Couldn't undo"
 msgstr ""
 
@@ -2292,7 +2281,7 @@ msgstr ""
 msgid "CRLF line ending"
 msgstr ""
 
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Current Work for this chat."
 msgstr ""
 
@@ -2541,17 +2530,13 @@ msgstr ""
 msgid "Dismiss {name}"
 msgstr ""
 
-#: src/components/app/composer/ComposerReferenceMenu.tsx
+#: src/features/chat/composer/ComposerReferenceMenu.tsx
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Display text"
 msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "Divider"
-msgstr ""
-
-#: src/features/chat/DraftDock.tsx
-msgid "Document"
 msgstr ""
 
 #: src/features/project/context/IdentityPlacementField.tsx
@@ -2591,7 +2576,7 @@ msgstr ""
 msgid "Downloaded"
 msgstr ""
 
-#: src/components/app/work-composer-controls/WriteModeControl.tsx
+#: src/features/chat/composer/work-controls/WriteModeControl.tsx
 #: src/features/chat/turn-card-drafts.tsx
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Draft"
@@ -2644,7 +2629,7 @@ msgstr ""
 msgid "Edit"
 msgstr ""
 
-#: src/components/app/composer/ComposerReferenceMenu.tsx
+#: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Edit display text"
 msgstr ""
 
@@ -2798,7 +2783,7 @@ msgid "Failed"
 msgstr "失败"
 
 #. placeholder {0}: upload.name
-#: src/components/app/composer/composer-document.ts
+#: src/client/chat-submissions/composer-document.ts
 msgid "Failed upload: {0}"
 msgstr ""
 
@@ -2854,7 +2839,6 @@ msgstr ""
 msgid "Files can't be dropped into Uploads"
 msgstr ""
 
-#: src/features/import/ImportMenuItems.tsx
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Files…"
@@ -2916,13 +2900,12 @@ msgstr ""
 msgid "Folder not found"
 msgstr ""
 
-#: src/features/import/ImportMenuItems.tsx
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Folder…"
 msgstr ""
 
-#: src/components/app/composer/Composer.tsx
+#: src/features/chat/composer/Composer.tsx
 msgid "Folders can't be attached"
 msgstr ""
 
@@ -2938,7 +2921,7 @@ msgstr ""
 msgid "From {senderName}: "
 msgstr "来自 {senderName}："
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "Go ahead"
 msgstr "说吧"
 
@@ -2955,7 +2938,7 @@ msgid "Goal saved"
 msgstr ""
 
 #. placeholder {0}: work.goal
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Goal: {0}. "
 msgstr ""
 
@@ -3031,7 +3014,7 @@ msgstr ""
 msgid "High"
 msgstr ""
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "Hold on…"
 msgstr "等一下…"
 
@@ -3169,7 +3152,7 @@ msgstr ""
 msgid "Interface language"
 msgstr "界面语言"
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "Interject"
 msgstr "插一句"
 
@@ -3283,7 +3266,7 @@ msgstr ""
 msgid "Left out:"
 msgstr ""
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "Let's work on it"
 msgstr "我们开始吧"
 
@@ -3428,7 +3411,7 @@ msgstr ""
 msgid "Loading Work"
 msgstr ""
 
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Loading Work…"
 msgstr ""
 
@@ -3457,6 +3440,7 @@ msgid "Log out"
 msgstr ""
 
 #: src/features/account/AccountMenu.tsx
+#: src/routes/logout.tsx
 msgid "Logging out…"
 msgstr ""
 
@@ -3528,7 +3512,7 @@ msgstr ""
 msgid "Medium"
 msgstr ""
 
-#: src/components/app/composer/Composer.tsx
+#: src/features/chat/composer/Composer.tsx
 #: src/features/editor/SessionEditor.tsx
 msgid "Mention"
 msgstr ""
@@ -3550,7 +3534,7 @@ msgstr ""
 msgid "Merging works on a rectangle of cells."
 msgstr ""
 
-#: src/components/app/composer/Composer.tsx
+#: src/features/chat/composer/Composer.tsx
 msgid "Message"
 msgstr ""
 
@@ -3599,7 +3583,7 @@ msgstr ""
 msgid "More chats couldn't load."
 msgstr ""
 
-#: src/components/app/composer-toolbar/ComposerToolbar.tsx
+#: src/features/chat/composer/toolbar/ComposerToolbar.tsx
 msgid "More composer controls"
 msgstr ""
 
@@ -3982,16 +3966,16 @@ msgstr "没有匹配“{search}”的子代理。"
 msgid "No tools chosen"
 msgstr ""
 
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "No Work yet."
 msgstr ""
 
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "No Works match “{query}”."
 msgstr ""
 
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
 #: src/features/chat/ask/permission-request.ts
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
@@ -4172,11 +4156,6 @@ msgstr "刚刚"
 msgid "Now"
 msgstr ""
 
-#. placeholder {0}: placeOf(only.uri)
-#: src/features/draft-review/CommandNotice.tsx
-msgid "Now in {0}."
-msgstr ""
-
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Numbered list"
@@ -4215,10 +4194,6 @@ msgstr ""
 #. placeholder {1}: excerptText(excerpt)
 #: src/features/chat/PassageDoor.tsx
 msgid "Open {0} at this passage. {1}"
-msgstr ""
-
-#: src/features/draft-review/CommandNotice.tsx
-msgid "Open {name}"
 msgstr ""
 
 #: src/features/project/work/WorkRow.tsx
@@ -4263,7 +4238,7 @@ msgstr ""
 msgid "Open in main"
 msgstr ""
 
-#: src/components/app/composer/ComposerReferenceMenu.tsx
+#: src/features/chat/composer/ComposerReferenceMenu.tsx
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 #: src/rich-content/TranscriptReference.tsx
 msgid "Open link"
@@ -4510,7 +4485,7 @@ msgstr ""
 msgid "Queued commands"
 msgstr ""
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "Quick thought"
 msgstr "突然想到"
 
@@ -4610,7 +4585,7 @@ msgstr ""
 msgid "Recommended"
 msgstr "推荐"
 
-#: src/components/app/composer/ConnectionLine.tsx
+#: src/features/chat/composer/ConnectionLine.tsx
 msgid "Reconnect now"
 msgstr ""
 
@@ -4670,7 +4645,7 @@ msgstr ""
 msgid "Remove link"
 msgstr ""
 
-#: src/components/app/composer/ComposerReferenceMenu.tsx
+#: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Remove reference"
 msgstr ""
 
@@ -4753,7 +4728,7 @@ msgstr ""
 msgid "Reply failed"
 msgstr ""
 
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Reply in progress"
 msgstr ""
 
@@ -4858,6 +4833,7 @@ msgstr ""
 #: src/features/project/work/WorkCollection.tsx
 #: src/features/project/work/WorkCreationDestination.tsx
 #: src/routes/_authenticated/p/$projectId.tsx
+#: src/routes/logout.tsx
 msgid "Retry"
 msgstr "重试"
 
@@ -4950,7 +4926,7 @@ msgstr ""
 msgid "Save all"
 msgstr ""
 
-#: src/components/app/composer/ComposerReferenceMenu.tsx
+#: src/features/chat/composer/ComposerReferenceMenu.tsx
 #: src/features/project/work/WorkDetail.tsx
 msgid "Save changes"
 msgstr ""
@@ -5073,7 +5049,7 @@ msgstr ""
 msgid "Search chats"
 msgstr ""
 
-#: src/components/app/composer/ComposerReferenceMenu.tsx
+#: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Search documents"
 msgstr ""
 
@@ -5081,7 +5057,7 @@ msgstr ""
 msgid "Search documents or paste a web link"
 msgstr ""
 
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Search Work"
 msgstr ""
 
@@ -5145,7 +5121,7 @@ msgstr "发送回答"
 msgid "Send answers"
 msgstr "发送回答"
 
-#: src/components/app/composer/Composer.tsx
+#: src/features/chat/composer/Composer.tsx
 msgid "Send message"
 msgstr "发送消息"
 
@@ -5272,7 +5248,7 @@ msgstr "已登录"
 msgid "Skill name"
 msgstr ""
 
-#: src/components/app/composer/Composer.tsx
+#: src/features/chat/composer/Composer.tsx
 msgid "Skills"
 msgstr ""
 
@@ -5364,8 +5340,8 @@ msgstr ""
 msgid "Status unknown"
 msgstr "状态未知"
 
-#: src/components/app/composer/Composer.tsx
 #: src/features/chat/compaction/CompactionDivider.tsx
+#: src/features/chat/composer/Composer.tsx
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 #: src/features/chat/thread-controls/control-copy.ts
 #: src/features/import/ImportPanel.tsx
@@ -5424,8 +5400,8 @@ msgstr ""
 msgid "Stopped. Didn't run: {calls}."
 msgstr ""
 
-#: src/components/app/composer/Composer.tsx
 #: src/features/chat/compaction/CompactionDivider.tsx
+#: src/features/chat/composer/Composer.tsx
 #: src/features/chat/subagent/useSubagentStop.ts
 #: src/features/chat/useChatStop.ts
 msgid "Stopping"
@@ -5567,7 +5543,7 @@ msgstr ""
 msgid "Take"
 msgstr ""
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "Talk it out"
 msgstr "说出来理一理"
 
@@ -5656,8 +5632,8 @@ msgstr ""
 msgid "the built-in {slug}"
 msgstr ""
 
-#: src/features/agents/AgentFileState.tsx
-msgid "the built-in one"
+#: src/features/chat/DeletedChatCard.tsx
+msgid "The chat is back with these words. A copy stays below."
 msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
@@ -5670,10 +5646,6 @@ msgstr ""
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "The header row stays first."
-msgstr ""
-
-#: src/features/agents/AgentFileState.tsx
-msgid "the project's"
 msgstr ""
 
 #: src/features/chat/script-copy.ts
@@ -5693,10 +5665,10 @@ msgstr ""
 msgid "The upload to storage failed."
 msgstr ""
 
-#: src/components/app/composer/composer-document.ts
-#: src/components/app/composer/Composer.tsx
+#: src/client/chat-submissions/composer-document.ts
 #: src/core/editor/images/image-uploads.ts
 #: src/core/uploads/upload-store.ts
+#: src/features/chat/composer/Composer.tsx
 msgid "The upload was stopped."
 msgstr ""
 
@@ -5716,7 +5688,7 @@ msgstr ""
 msgid "Thinking"
 msgstr "思考"
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "Thinking out loud?"
 msgstr "边想边说？"
 
@@ -5853,7 +5825,7 @@ msgstr ""
 msgid "This name can't be used. Try a different one."
 msgstr "无法使用这个名称，请换一个。"
 
-#: src/components/app/composer/Composer.tsx
+#: src/features/chat/composer/Composer.tsx
 msgid "This part of the message can’t hold mentions"
 msgstr ""
 
@@ -5875,10 +5847,6 @@ msgstr ""
 
 #: src/features/connections/ConnectionRow.tsx
 msgid "This project's own {shadowName} is used here."
-msgstr ""
-
-#: src/features/agents/AgentFileState.tsx
-msgid "This project's own; it hides {below}."
 msgstr ""
 
 #: src/features/chat/AssistantTurn.tsx
@@ -6212,6 +6180,7 @@ msgid "Untitled chat"
 msgstr ""
 
 #: src/features/chat/document-display-name.ts
+#: src/features/draft-review/CommandNotice.tsx
 #: src/features/draft-review/DraftFileRow.tsx
 #: src/features/draft-review/tree-line.ts
 #: src/features/project/shell/sidebar/ChangesSource.tsx
@@ -6280,7 +6249,7 @@ msgid "Uploading"
 msgstr "上传中"
 
 #. placeholder {0}: upload.name
-#: src/components/app/composer/composer-document.ts
+#: src/client/chat-submissions/composer-document.ts
 msgid "Uploading {0}"
 msgstr ""
 
@@ -6406,17 +6375,21 @@ msgstr ""
 msgid "What this figure shows"
 msgstr ""
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "What's next?"
 msgstr "接下来呢？"
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "What's on your mind?"
 msgstr "你在想什么？"
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "Where were we?"
 msgstr "我们说到哪儿了？"
+
+#: src/features/project/shell/sidebar/ChatsBody.tsx
+msgid "With {keptWith}"
+msgstr ""
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "Withdrawn"
@@ -6465,11 +6438,11 @@ msgstr ""
 msgid "Work deleted"
 msgstr ""
 
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Work not found"
 msgstr ""
 
-#: src/components/app/work-composer-controls/WorkPickerPanel.tsx
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Work unavailable"
 msgstr ""
 
@@ -6496,11 +6469,11 @@ msgstr ""
 msgid "Write"
 msgstr ""
 
-#: src/components/app/composer/placeholders.ts
+#: src/features/chat/composer/placeholders.ts
 msgid "Write away"
 msgstr "开始写吧"
 
-#: src/components/app/work-composer-controls/WriteModeControl.tsx
+#: src/features/chat/composer/work-controls/WriteModeControl.tsx
 msgid "Write mode"
 msgstr ""
 
@@ -6590,10 +6563,6 @@ msgstr ""
 msgid "Your own answer"
 msgstr "你自己的回答"
 
-#: src/features/agents/AgentFileState.tsx
-msgid "Your own; it hides {below}."
-msgstr ""
-
 #: src/features/home/ProjectLibrary.tsx
 msgid "Your projects"
 msgstr ""
@@ -6608,10 +6577,6 @@ msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Your WorkOS profile, as seen by Meridian."
-msgstr ""
-
-#: src/features/agents/AgentFileState.tsx
-msgid "yours"
 msgstr ""
 
 #: src/features/agents/AgentFileState.tsx

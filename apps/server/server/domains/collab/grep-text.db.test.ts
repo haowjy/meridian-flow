@@ -1,12 +1,3 @@
-/**
- * The stored block text and the room copy's per-block text agree byte for byte.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - grep skips reading a document whose stored text is usable, which holds only while the two
- *   paths produce the same lines, including empty paragraphs (`^$` counts) and a code file's
- *   text with no fence.
- * - a save rewrites only the blocks it changed, and the order array only when the order moved.
- */
 import { createDb } from "@meridian/database";
 import { documentBlockRooms, documentBlocks } from "@meridian/database/schema";
 import { eq, sql } from "drizzle-orm";
@@ -23,8 +14,6 @@ import {
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
 const DATABASE_URL = process.env.DATABASE_URL;
 
-// One pipeline builds both texts (`grepBlocksOf`); these shapes guard what only the SQL side can
-// break: an empty paragraph keeps its line, and a code file stores its text with no fence.
 const SHAPES: Array<{ name: string; filetype?: string; markdown: string }> = [
   { name: "gaps", markdown: "one\n\n \n\ntwo" },
   { name: "code", filetype: "typescript", markdown: "const a = 1;\n\nconst b = [x, y];\n" },

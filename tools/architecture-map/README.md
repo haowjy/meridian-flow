@@ -20,7 +20,8 @@ node tools/architecture-map/serve.mjs tools/architecture-map/example/map.config.
 1. Copy this directory into the project (`tools/architecture-map/`). There is no package: one
    consumer so far, so nothing to shape one around.
 2. Write `map.config.mjs` and the pages beside each other, in the directory the config's
-   `pagesDir` names. Start from `example/`: `example/architecture/` shows each kind of page, and "The pages"
+   `pagesDir` names. Start from `example/`: `example/architecture/` shows a level page, the
+   dependencies table and a journey, and "The pages"
    below gives the format in brief.
 3. Serve it. With Vite, in `vite.config.ts`: `plugins: [architectureMapPlugin("<path to map.config.mjs>")]`,
    imported from `tools/architecture-map/vite-plugin.mjs` (dev only; a build never includes it). Without Vite,
@@ -77,7 +78,7 @@ disk on each request), and `repo/<path>`: any file git tracks, as text
 uncommitted edits show; untracked files are refused except new unignored ones under `pagesDir`. Ignored
 files (`.env`, `node_modules`), anything with `..` in it, and binary files are refused. `index.html` is sent
 with a Content-Security-Policy (scripts only from the server and the pinned CDN), so a script inside a
-rendered Markdown file does not run; `serve.mjs` also answers only to `localhost` and `127.0.0.1` on its port. `pnpm dev:funnel`-style tunnels that
+rendered Markdown file does not run; `serve.mjs` also answers only to `localhost` and `127.0.0.1` on its port. Tunnels that
 publish the dev server also publish what it serves, so on a private repository set `serveSource: false`.
 
 ## What the check catches

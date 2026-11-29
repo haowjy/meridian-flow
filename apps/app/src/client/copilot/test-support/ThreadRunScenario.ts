@@ -1,11 +1,3 @@
-/**
- * Stateful test runtime for ThreadRunController.
- *
- * The scenario owns a real thread store and an in-memory transport. Tests drive
- * public lifecycle inputs and inspect durable store/transport outcomes instead
- * of assembling action spies for each controller branch.
- */
-
 import type {
   AdmissionLookup,
   CancelTurnResponse,
@@ -19,12 +11,12 @@ import type {
   ThreadTransportSubscribeOptions,
 } from "@meridian/thread-client";
 import { QueryClient } from "@tanstack/react-query";
-import { createThreadCache } from "@/client/stores/thread-store/thread-cache";
-import { createThreadStore } from "@/client/stores/thread-store/thread-store";
 import {
   plainComposerDoc,
   serializeComposerDraft,
-} from "@/components/app/composer/composer-document";
+} from "@/client/chat-submissions/composer-document";
+import { createThreadCache } from "@/client/stores/thread-store/thread-cache";
+import { createThreadStore } from "@/client/stores/thread-store/thread-store";
 import { type SubmitOptions, ThreadRunController } from "../ThreadRunController";
 
 type AppendRequest = {
@@ -82,7 +74,6 @@ class ScenarioThreadTransport implements ThreadTransport {
     };
   }
 
-  /** What the next cancels answer. */
   cancelStatus: CancelTurnResponse["status"] = "cancelled";
 
   async answerAsk(): Promise<AskAnswerOutcome> {
@@ -107,7 +98,6 @@ class ScenarioThreadTransport implements ThreadTransport {
 
 export class ThreadRunScenario {
   readonly store = createThreadStore({
-    now: 0,
     threadCache: createThreadCache(new QueryClient()),
   });
   readonly transport = new ScenarioThreadTransport();

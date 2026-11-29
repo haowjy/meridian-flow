@@ -1,7 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { CurrentToolCall, ThreadLeaseState } from "@meridian/contracts/threads";
-import type { Lease } from "../../loop/ports.js";
+import type { DeliveryLeaseStore, DeliveryStore } from "../../loop/delivery/delivery-ports.js";
+import { createRuntimeDelivery } from "../../loop/delivery/delivery-service.js";
+import type { InboxProjection, Lease } from "../../loop/ports.js";
 import {
   DEFAULT_LEASE_TTL_MS,
   type ExecutionId,
@@ -12,8 +14,6 @@ import {
 } from "../../loop/ports.js";
 import { projectRunState } from "../../loop/run-state.js";
 import type { ThreadLock } from "../../loop/thread-lock.js";
-import type { DeliveryStore } from "../delivery-ports.js";
-import { createDeliveryAdapter } from "../runtime-delivery.js";
 
 export function createInMemoryInbox(): DeliveryStore {
   const blocked = new Map<ThreadId, "credits_exhausted">();
@@ -147,18 +147,16 @@ export interface InMemoryRunClaimOptions {
 }
 
 export function createInMemoryRunClaim(options: InMemoryRunClaimOptions = {}): RunClaim &
-  import("../delivery-ports.js").DeliveryLeaseStore & {
-    readDeliveryRun(threadId: ThreadId): import("../../loop/ports.js").InboxProjection["run"];
+  DeliveryLeaseStore & {
+    readDeliveryRun(threadId: ThreadId): InboxProjection["run"];
   } {
   const holderId = options.holderId ?? crypto.randomUUID();
   const leaseTtlMs = options.leaseTtlMs ?? DEFAULT_LEASE_TTL_MS;
   const now = options.now ?? (() => Date.now());
   const leases = new Map<ThreadId, InMemoryLease>();
-  // keep: Use a monotonic sequence, not millisecond time, to order fences and admissions
   let sequence = 0;
   const fences = new Map<ThreadId, number>();
   const shortClaims = new Set<ThreadId>();
-  // keep: Track the claimant's execution; settling a stale row must not unlock the new claimant's thread
   const locked = new Map<ThreadId, ExecutionId>();
   const unlockIfHeldBy = (lease: Lease) => {
     if (locked.get(lease.threadId) === lease.executionId) locked.delete(lease.threadId);
@@ -440,12 +438,12 @@ export function createInMemoryThreadLock(): ThreadLock {
 }
 
 export function createInMemoryRuntimeDelivery(
-  deps: Omit<Parameters<typeof createDeliveryAdapter>[0], "leaseStore" | "runClaim"> & {
+  deps: Omit<Parameters<typeof createRuntimeDelivery>[0], "leaseStore" | "runClaim"> & {
     runClaim: ReturnType<typeof createInMemoryRunClaim>;
     headSeq(threadId: ThreadId): Promise<bigint>;
   },
 ) {
-  return createDeliveryAdapter({
+  return createRuntimeDelivery({
     ...deps,
     leaseStore: deps.runClaim,
     inbox: {

@@ -1,4 +1,3 @@
-/** Shared token-valued palette for live cursors and settled peer marks. */
 export const COLLABORATION_CURSOR_COLORS = [
   "var(--color-collab-cursor-1)",
   "var(--color-collab-cursor-2)",
@@ -19,5 +18,4 @@ export function resolveCollaborationColor(token: string): string {
   return resolved || token;
 }
 
-/** A chat's agent: its caret and the flash on its writes. Never published, so never resolved. */
 export const AGENT_CURSOR_COLOR = "var(--color-collab-agent)";

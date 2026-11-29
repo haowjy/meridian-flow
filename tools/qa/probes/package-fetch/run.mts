@@ -1,14 +1,3 @@
-/**
- * The package fetch port's shared budgets: each aborts with its own name when its limit is
- * lowered, and the tar reader counts bytes as they stream (a 4 MB repository trips a 1 MB expanded
- * limit without reading the rest). GitHub is an in-process fake serving a generated repository, so
- * the probe makes no network calls; `./mf package fetch <url>` reads live GitHub. The fake's body
- * ignores the abort signal, so a download that stalls with no chunks arriving is checked only live.
- *
- *   pnpm exec tsx tools/qa/probes/package-fetch/run.mts
- *
- * Pins implementation decisions: the budget names `download`, `expanded`, `entries`, `wall-time`.
- */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -49,7 +38,6 @@ function header(name: string, size: number, type: "0" | "5"): Buffer {
 const root = `pack-${sha}/`;
 const parts: Buffer[] = [header(root, 0, "5")];
 for (let index = 0; index < FILES; index += 1) {
-  // Random bytes, so gzip can't shrink the download below the expanded size.
   const body = randomBytes(FILE_BYTES);
   parts.push(header(`${root}skills/s${index}.md`, body.length, "0"), body);
   parts.push(Buffer.alloc((512 - (body.length % 512)) % 512));
@@ -57,7 +45,6 @@ for (let index = 0; index < FILES; index += 1) {
 parts.push(Buffer.alloc(1024));
 const tarball = gzipSync(Buffer.concat(parts));
 
-/** Answers the two requests a root URL makes, streaming the tarball in 64 KB chunks. */
 const fakeGithub: typeof fetch = async (input, init) => {
   await sleep(5);
   if (init?.signal?.aborted) throw init.signal.reason;
@@ -86,7 +73,6 @@ assert.equal(whole.commit, sha);
 assert.equal(Object.keys(whole.files).length, FILES);
 console.log(`unlimited: ${FILES} files at ${sha.slice(0, 7)}`);
 
-/** A clock that advances 1 s per reading, so the 60 s limit runs out mid-stream on every machine and its real timer never fires. */
 function tickingClock(): () => number {
   let ms = 0;
   return () => {

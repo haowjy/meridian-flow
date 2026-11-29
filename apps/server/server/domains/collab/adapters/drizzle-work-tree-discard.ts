@@ -1,20 +1,16 @@
-/**
- * The tree half of a Work's Discard: its pending records settled discarded in every list it
- * spans. The press's Discard and Work purge's disposal (`drizzle-work-disposal.ts`) run it.
- */
 import type { DraftId, UserId } from "@meridian/contracts";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { discardDraft, pendingRecords, recordsOfItem } from "@meridian/project-tree";
+import {
+  discardDraft,
+  pendingRecords,
+  recordsOfItem,
+  SYSTEM_ACTOR,
+  userActor,
+} from "@meridian/project-tree";
 import type { TreeListStore } from "../../context/ports/tree-list-store.js";
 import { treeListsOfDraft } from "./drizzle-draft-tree-lists.js";
 
-/**
- * Settles the Work's pending tree records discarded, in every list it spans. With `documents`,
- * the records of those documents' items, or with `records` those records (and, either way, what
- * stands on a node they create); with neither, all of them. With `trash` (a press), what the Work created goes to live's Trash (`discardDraft`).
- * Returns the documents that had records, and the Trash deletes the press records for its Undo.
- */
 export async function discardTreeRecords(
   db: Database,
   deps: { treeLists: Pick<TreeListStore, "submit"> },
@@ -29,7 +25,7 @@ export async function discardTreeRecords(
 ): Promise<{ had: Set<DocumentId>; trashed: string[] }> {
   const had = new Set<DocumentId>();
   const trashed: string[] = [];
-  const by = input.userId ? `user:${input.userId}` : "system";
+  const by = input.userId ? userActor(input.userId) : SYSTEM_ACTOR;
   const { result } = await deps.treeLists.submit({
     lists: await treeListsOfDraft(db, input.draftId),
     make: (copies) =>
@@ -48,7 +44,6 @@ export async function discardTreeRecords(
         });
         const discarded = new Set(done.discarded);
         trashed.push(...done.trashed);
-        // A discarded delete had what it covered in the Work's view, not what its author saw.
         return pending
           .filter((record) => discarded.has(record.id))
           .map((record) => ({

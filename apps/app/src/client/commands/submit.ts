@@ -7,7 +7,6 @@ import {
 } from "@meridian/command-driver";
 import { notifyFailure } from "@/components/app/failure-toast";
 
-/** The device could not keep a command: the writer was told once (the toast), so no caller says it again. */
 export class DeviceRefusedError extends Error {
   readonly name = "DeviceRefusedError";
   constructor() {
@@ -15,10 +14,6 @@ export class DeviceRefusedError extends Error {
   }
 }
 
-/**
- * Saves a command in the journal. The one place a device that cannot keep it is told to the
- * writer: nothing was saved, shown or sent, so the caller gets `null` and does nothing more.
- */
 export async function submitCommand(
   driver: CommandDriver,
   input: SubmitInput,
@@ -38,4 +33,17 @@ export async function submitCommand(
     });
     return null;
   }
+}
+
+export async function settleCommand(
+  driver: CommandDriver | null,
+  input: SubmitInput,
+): Promise<CommandRecord | null> {
+  if (!driver) throw new Error("Commands are not available yet");
+  const record = await submitCommand(driver, input);
+  if (!record) throw new DeviceRefusedError();
+  const settled = await driver.whenSettled(record.id);
+  if (settled?.state !== "never") return settled?.state === "done" ? settled : null;
+  void driver.dismiss(record.id);
+  throw new Error(`${input.kind} ended never`);
 }

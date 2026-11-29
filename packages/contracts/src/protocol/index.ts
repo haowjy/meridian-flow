@@ -34,7 +34,6 @@ export type {
 } from "../threads/project-chat-feed.js";
 export { updateThreadUserStateRequestSchema } from "../threads/project-chat-feed.js";
 export { isProviderDeclined } from "../threads/provider-error.js";
-export type { RenameThreadRequest, RenameThreadResponse } from "../threads/rename-thread.js";
 export { renameThreadRequestSchema, THREAD_TITLE_MAX_LENGTH } from "../threads/rename-thread.js";
 export type { TurnStatus } from "../threads/status.js";
 export { isTerminalTurnStatus } from "../threads/status.js";
@@ -60,6 +59,7 @@ export * from "./loro-ws.js";
 export * from "./paths.js";
 export * from "./recent-documents.js";
 export * from "./run-boundary.js";
+export * from "./socket-liveness.js";
 export * from "./thread-documents.js";
 export * from "./thread-snapshot.js";
 export * from "./transport-serializer.js";

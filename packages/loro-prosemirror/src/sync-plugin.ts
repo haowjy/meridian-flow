@@ -40,37 +40,21 @@ import { attachCompositionHold, listenToImports } from "./room-imports.js";
 export const loroSyncKey = new PluginKey<LoroSyncState>("loro-sync");
 
 export interface LoroSyncOptions {
-  /** The copy the editor shows and writes: a Live copy, or a draft's fork (writes go to overrides). */
   docs: RoomDocs;
-  /** The commit origin of the editor's tracked writes (default `editor`). */
   origin?: string;
-  /** A fresh block id, for the empty paragraph a local transaction is the first write into. */
   newBlockId: () => BlockId;
-  /** Every local write's doc changes with their frontiers: what the copy publishes. */
   onLocalWrite?: (changes: DocChange[]) => void;
-  /**
-   * The copy's Ctrl+Z, which records every write but one marked `addToHistory: false`; that one
-   * commits under `UNTRACKED_ORIGIN` and closes the open step.
-   */
   history?: UndoHistory;
 }
 
 export interface LoroSyncState {
   docs: RoomDocs;
-  /**
-   * Removed blocks the editor still shows because the selection's head is in them (design §1,
-   * "The caret rule"): a peer removed them, and the writer has not acted in them or moved away.
-   */
   kept: ReadonlySet<BlockId>;
 }
 
-/** Meta on the transactions the binding dispatches itself (a peer's batch): never written back. */
 export const REMOTE_META = "remote";
-/** Meta on a remote transaction: the blocks its read kept. */
 const KEPT_META = "loro-kept";
-/** Meta on a remote transaction: who wrote what its batch brought (`remoteAuthors`). */
 const AUTHORS_META = "loro-authors";
-/** Meta on a local transaction: each placeholder id it stored, with the fresh id it took. */
 const STORED_META = "loro-stored";
 const NONE: ReadonlySet<BlockId> = new Set();
 
@@ -108,9 +92,6 @@ const NONE: ReadonlySet<BlockId> = new Set();
 export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> {
   const { docs, history } = options;
   const tracked = options.origin ?? "editor";
-  // The text docs a restore in `apply` changed besides the blocks it brought back (a join's copy
-  // it took out, `restore`): the editor's document still shows them as they were, and
-  // `appendTransaction` reads them again.
   let restoredTexts: DocKey[] = [];
   return new Plugin<LoroSyncState>({
     key: loroSyncKey,
@@ -129,8 +110,6 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
         let { kept } = value;
         if (tr.docChanged) {
           if (kept.size > 0 && touchesKept(tr, kept)) {
-            // The writer acts in a block a peer removed: it comes back first, and is then an
-            // ordinary block (design §1, rule 2).
             const restored = restore(docs, kept);
             if (restored.length) options.onLocalWrite?.(restored);
             restoredTexts = restored.map(({ key }) => key).filter((key) => key !== STRUCTURE_KEY);
@@ -138,9 +117,7 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
           }
           const recorded = tr.getMeta("addToHistory") !== false;
           const typing = typingOf(docs, oldState, newState, tr);
-          // Typing into an empty paragraph stores it: typing for the history, a full write.
           const fast = typing && !typing.stores ? typing : null;
-          // Typing joins the open Undo step; any other write starts one (design §2).
           if (recorded) history?.beforeWrite(oldState, { joins: typing !== null });
           else history?.endStep();
           const origin = recorded ? tracked : UNTRACKED_ORIGIN;
@@ -159,7 +136,6 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
         return kept === value.kept ? value : { docs, kept };
       },
     },
-    // The selection left a kept block: read without it, so it goes from the screen.
     appendTransaction(trs, oldState, newState) {
       if (trs.every((tr) => tr.getMeta(loroSyncKey) === REMOTE_META)) return null;
       const was = loroSyncKey.getState(oldState)?.kept ?? NONE;
@@ -178,8 +154,6 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
       const hold = attachCompositionHold(docs, view);
       let cursors: SelectionCursors | null = null;
       let head: BlockId | null = null;
-      // The comments the editor's document shows bodies of: a batch that adds or removes a body
-      // changes how every block's text reads.
       let comments = visibleComments(docs);
       const unlisten = listenToImports(docs, {
         before: () => {
@@ -193,8 +167,6 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
           let kept = was;
           if (changed.has(STRUCTURE_KEY)) {
             comments = visibleComments(docs);
-            // A peer's removal on the head's path is kept; a local write (an Undo, a command)
-            // keeps nothing new, and what it brought back is no longer kept.
             const path = head === null ? [] : removedOnPath(docs, head);
             const now = remote ? path : path.filter((id) => was.has(id));
             if (now.length !== was.size || now.some((id) => !was.has(id)))
@@ -221,18 +193,11 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
   });
 }
 
-/**
- * The turn whose write a peer's batch brought into the editor, by doc key (a block's text doc is
- * keyed by its block id): a doc is named only when that turn wrote all the batch brought into it,
- * and the batch is a write landing, not a catch-up (`importRemoteUpdate`). Null for any
- * transaction that is not a peer's batch.
- */
 export function remoteAuthors(tr: Transaction): ReadonlyMap<DocKey, CommitAuthor> | null {
   const authors = tr.getMeta(AUTHORS_META) as (() => ReadonlyMap<DocKey, CommitAuthor>) | undefined;
   return authors ? authors() : null;
 }
 
-/** The kept blocks the selection's head is still in. */
 function holding(state: EditorState, kept: ReadonlySet<BlockId>): ReadonlySet<BlockId> {
   const { $head } = state.selection;
   const path = new Set<unknown>();
@@ -241,7 +206,6 @@ function holding(state: EditorState, kept: ReadonlySet<BlockId>): ReadonlySet<Bl
   return still.length === kept.size ? kept : still.length > 0 ? new Set(still) : NONE;
 }
 
-/** Whether a step of `tr` changes anything inside a kept block. */
 function touchesKept(tr: Transaction, kept: ReadonlySet<BlockId>): boolean {
   return tr.steps.some((step, i) => {
     const range = rangeOf(step);
@@ -265,12 +229,6 @@ function rangeOf(step: Transaction["steps"][number]): { from: number; to: number
   return pos === undefined ? null : { from: pos, to: pos + 1 };
 }
 
-/**
- * Give a fresh id to every node near what `tr` changed that holds a placeholder id but is not
- * that placeholder: its parent's one child, an empty paragraph with no attributes. Only the
- * changed ranges and one position either side are read, so the neighbour of an inserted sibling
- * is too, and typing elsewhere costs the depth of the block it types in.
- */
 function storePlaceholders(tr: Transaction, newBlockId: () => BlockId): void {
   const stale = new Map<number, BlockId>();
   tr.steps.forEach((step, i) => {
@@ -298,10 +256,6 @@ function storePlaceholders(tr: Transaction, newBlockId: () => BlockId): void {
   tr.setMeta(STORED_META, stored);
 }
 
-/**
- * Typing: one replace step of inline content inside one textblock. `stores`: the block was an
- * empty paragraph's placeholder, which the transaction stores under `id` (`storePlaceholders`).
- */
 type Typing = {
   id: string;
   rule: NodeRule;
@@ -311,11 +265,6 @@ type Typing = {
   stores: boolean;
 };
 
-/**
- * Typing: one replace step of inline content inside one textblock, besides the steps that store
- * placeholders. Without those it is the text fast path, written with `replaceText` into that
- * block's text doc alone (so typing inside bold is one op). Null when the transaction is not.
- */
 function typingOf(
   docs: RoomDocs,
   oldState: EditorState,
@@ -335,7 +284,6 @@ function typingOf(
   const rule = docs.shape.node(block.type.name);
   if (!block.isTextblock || !rule || typeof was !== "string") return null;
   const id = stored?.get(was) ?? was;
-  // Any other placeholder the transaction stored makes it more than typing.
   if (stored && (stored.size !== 1 || id === was)) return null;
   if (
     step.to > $from.end() ||
@@ -373,19 +321,12 @@ function writeTyping(
   return [{ key: id, doc, before, after: doc.frontiers() }];
 }
 
-/** Whether two nodes' attributes match, their ids aside. */
 function sameAttrs(a: Node, b: Node): boolean {
   for (const key of Object.keys(a.attrs))
     if (key !== "id" && a.attrs[key] !== b.attrs[key]) return false;
   return true;
 }
 
-/**
- * The transaction that brings the editor to the docs after an import (with the blocks it keeps),
- * or null if nothing shows. The selection follows its cursors. A selected node that still stands
- * stays selected. A caret whose block went goes to that block's neighbour, the end of the one
- * before it where there is one.
- */
 function remoteTransaction(
   docs: RoomDocs,
   state: EditorState,

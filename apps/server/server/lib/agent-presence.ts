@@ -1,22 +1,10 @@
-/**
- * Each chat's agent as one more peer in the room it last wrote in: a caret labelled with the
- * agent's name, at the end of its latest write, published through the presence relay. It shows
- * while the chat's run is awake, and after the run for as long as the prompt cache of its last
- * model request stays warm (`cacheColdAt`, the rule the cache prediction applies); then it goes.
- * Lifecycle: `.context/state-machines.md`, "An agent's caret".
- */
 import { type DocumentRoom, loroRoomName } from "@meridian/contracts/protocol";
 import { type DocCursor, encodePoint } from "@meridian/loro-prosemirror";
 import type { PresenceRelay } from "./loro-presence.js";
 
 type Chat = {
   agentName: string | null;
-  /**
-   * When the cache of the chat's last request goes cold; null when the model names no lifetime.
-   * A chat whose run is awake has no expiry, whatever this says.
-   */
   warmUntil: number | null;
-  /** The room the caret is in and its entry there. */
   caret: { roomId: string; cursor: DocCursor } | null;
   expiry: ReturnType<typeof setTimeout> | null;
 };
@@ -45,7 +33,6 @@ export function createAgentPresence(relay: Pick<PresenceRelay, "publish">) {
   };
 
   return {
-    /** The chat sent a model request: it is awake, and warm until `warmUntil`. */
     requested(threadId: string, request: { agentName: string | null; warmUntil: number | null }) {
       const chat = chats.get(threadId);
       if (!chat) {
@@ -60,12 +47,7 @@ export function createAgentPresence(relay: Pick<PresenceRelay, "publish">) {
       show(threadId, chat);
     },
 
-    /**
-     * A write by the chat committed: its caret moves to where the write ended, or goes when the
-     * write left nowhere to hold it (null).
-     */
     place(threadId: string, room: DocumentRoom, cursor: DocCursor | null) {
-      // A chat that sent no request from this process has no lifetime to keep its caret by.
       const chat = chats.get(threadId);
       if (!chat) return;
       const roomId = loroRoomName(room);
@@ -75,7 +57,6 @@ export function createAgentPresence(relay: Pick<PresenceRelay, "publish">) {
       show(threadId, chat);
     },
 
-    /** The chat's run ended: the caret stays until its cache goes cold. */
     settled(threadId: string) {
       const chat = chats.get(threadId);
       if (!chat) return;
@@ -86,7 +67,6 @@ export function createAgentPresence(relay: Pick<PresenceRelay, "publish">) {
       chat.expiry.unref?.();
     },
 
-    /** The chat was deleted: its caret goes at once. */
     deleted: forget,
   };
 }

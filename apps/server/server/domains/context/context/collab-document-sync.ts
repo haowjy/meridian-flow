@@ -1,13 +1,5 @@
-/**
- * Collab-backed whole-document writes for ContextFS. The adapter keeps ContextFS
- * provenance vocabulary out of the collab domain while routing agent/human
- * writes through the richer write APIs that return attribution metadata.
- *
- * Content arrives bound (`BoundWrite`): ContextFS binds it before
- * opening its command transaction, and this runs inside that transaction. A
- * fresh write that finds the document already holds content is `stale_target`.
- */
 import type { ThreadId } from "@meridian/contracts/runtime";
+import { restartsTransaction } from "../../../shared/tree-owners.js";
 import { DocumentSyncError } from "../../collab/domain/markdown-document.js";
 import type {
   BoundWrite,
@@ -101,6 +93,7 @@ export async function writeCollabMarkdown(input: {
       });
       return { ok: true, markdown: result.markdown };
     } catch (error) {
+      if (restartsTransaction(error)) throw error;
       return { ok: false, error: thrownFault(error) };
     }
   }

@@ -1,10 +1,3 @@
-/**
- * ContextFS over Postgres: a move or rename is a record of the project's list, and a write
- * overlapping it keeps one document identity.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - alias-only rename no-ops (kb/wiki/documents/placement-and-naming.md#a-document-has-one-canonical-name)
- */
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import { contextSources, documents, projects, treeNodes, users } from "@meridian/database/schema";
 import { eq } from "drizzle-orm";
@@ -69,7 +62,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         links: createTestDocumentLinkScopes(db),
         store,
         writes: createSourceTree({ store: treeLists, db, sourceId: async () => SOURCE_ID }),
-        actor: `user:${USER_ID}`,
+        userId: USER_ID,
         scheme: "kb",
         documentSync: {
           readAsMarkdown: async (documentId: string) =>
@@ -78,7 +71,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           seedFromMarkdown: async (documentId: string, { markdown }: { markdown: string }) => {
             await beforeCollabWrite?.();
             markdownByDocument.set(documentId, markdown);
-            // This sync fake supplies the collab-owned projection effect.
             await db
               .update(documents)
               .set({ sizeBytes: Buffer.byteLength(markdown, "utf8"), updatedAt: new Date() })
@@ -97,7 +89,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             await hook();
           };
         },
-        /** A rename or move to `destination`, as the records a tree command makes. */
         move: (nodeId: string, destination: string) => {
           const parts = destination.split("/");
           return context.tree.command({
@@ -139,7 +130,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const write = context.write("chapter", "Revised chapter");
       await writeStarted;
-      // The rename waits for the write's document key, then lands after it.
       const renamed = move(chapter, "renamed chapter.txt");
       releaseWrite();
       await expect(renamed).resolves.toMatchObject({ ok: true });

@@ -28,14 +28,10 @@ import { markEditorTarget } from "./reading-position-navigation";
 
 type EditorMountBase = {
   documentId: string;
-  /** Stable local binding identity across a pre-authority remint. */
   bindingKey?: string;
-  /** Asset image rendering resolves `asset:` refs against the owning project. */
   projectId?: string;
-  /** The Work the viewer is in; a draft-only picture is signed through it. */
   viewingOwner?: string;
   schemaType: TrackedSchemaType;
-  /** A code document's filetype: the language its fence is painted in. */
   filetype?: Filetype;
   /** CollaborationCaret is an extension, so toggling peers needs a new editor. */
   collaborationDecorations: boolean;
@@ -47,57 +43,28 @@ type EditorMountBase = {
  * remount — and nothing outside this type may cause one.
  */
 export type EditorMountIdentity = EditorMountBase & {
-  /** Not-yet-materialized document kept off server transport. */
   detached: boolean;
 };
 
-/** Values that may change while the same editor keeps running. */
 export type EditorSurfaceOptions = {
   editable: boolean;
-  /**
-   * ProseMirror props: DOM attributes and handlers. Applied live, so a caller
-   * that rebuilds this object pays an extra `view.setProps` — never a remount.
-   */
   editorProps: NonNullable<EditorOptions["editorProps"]>;
-  /**
-   * Whether this editor may publish the client's caret. A view hidden
-   * behind another one of the same session must not (see `gateCaretPresence`).
-   */
   publishPresence: boolean;
 };
 
-/** React key that owns the editor's lifetime. Equal keys keep the instance. */
 export function editorMountKey(identity: EditorMountIdentity): string {
-  // Only a code file's editor is built from its filetype: a prose rename keeps the editor.
   const filetype = identity.schemaType === "code" ? (identity.filetype ?? "") : "";
   return `${identity.bindingKey ?? identity.documentId}|${identity.projectId ?? ""}|${identity.viewingOwner ?? ""}|${identity.schemaType}|${filetype}|${identity.collaborationDecorations}`;
 }
 
 export type MountedEditorInput = {
   identity: EditorMountIdentity;
-  /**
-   * Session for `identity.documentId`. The caller's mount key covers every
-   * input the session lookup depends on, so it is constant for this mount.
-   */
   session: DocumentSession;
-  /** The signed-in writer, published with the caret. Read once at mount. */
   user: EditorUser;
   placeholder: string;
-  /**
-   * Reads the insertion catalog when the menu opens. Mounting the extension is
-   * a construction fact; its localized labels and host callbacks are not, so
-   * they arrive through this getter instead of the mount key.
-   */
   slashCommandCatalog?: () => SlashCommandCatalog | null;
-  /**
-   * Reads the reference catalog when the `@` menu opens. Same reason as the
-   * slash catalog: mounting the trigger is a construction fact, and the list it
-   * offers — which changes every time the writer creates or renames a file —
-   * is not.
-   */
   atReferenceCatalog?: () => AtReferenceCatalog | null;
   referenceDrop?: ReferenceDropOptions;
-  /** Read at paste time: what a pasted `[[Name]]` may link to. Same reason again. */
   wikilinkPasteCatalog?: () => WikilinkPasteCatalog | null;
   surface: EditorSurfaceOptions;
 };
@@ -113,9 +80,6 @@ export function useMountedEditor({
   wikilinkPasteCatalog,
   surface,
 }: MountedEditorInput): Editor | null {
-  // The getter is read at menu-open time, so freezing the reference is safe
-  // only if it never goes stale. Keep the live one in a ref the frozen getter
-  // reads through.
   const catalogRef = useRef(slashCommandCatalog);
   catalogRef.current = slashCommandCatalog;
   const atReferenceCatalogRef = useRef(atReferenceCatalog);
@@ -134,9 +98,6 @@ export function useMountedEditor({
     const editorConfig = createEditorConfig({
       copy: { docs: session.docs, publish: (changes) => session.publish(changes) },
       history: session.history,
-      // The session owns whether this client is visible, so it owns every local
-      // awareness field the editor publishes — the caret's included. Its caret is arbitrated, because another view of
-      // this session may be the one in front.
       presence: caretGate.presence,
       schemaType: identity.schemaType,
       filetype: identity.filetype,
@@ -149,7 +110,7 @@ export function useMountedEditor({
       atReferences: { catalog: () => atReferenceCatalogRef.current?.() ?? null },
       referenceDrop: referenceDrop
         ? {
-            activeDrag: () => referenceDropRef.current?.activeDrag() ?? null,
+            draggedEntries: (event) => referenceDropRef.current?.draggedEntries(event) ?? null,
             content: (schema, entries) =>
               referenceDropRef.current?.content(schema, entries) ?? null,
             label: (kind) => referenceDropRef.current?.label(kind) ?? referenceDrop.label(kind),
@@ -180,7 +141,6 @@ export function useMountedEditor({
 
   const [editor, setEditor] = useState<Editor | null>(null);
 
-  // Going to the back takes the caret off the wire, once, on this editor's say.
   useEffect(() => {
     if (!surface.publishPresence) construction.caretGate.retire();
   }, [construction, surface.publishPresence]);

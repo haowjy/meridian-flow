@@ -17,12 +17,19 @@ boot-script preferences are separate from this envelope.
 `src/server/config.ts` is server-only. It parses `APP_ENV`, `LOG_LEVEL`, the WorkOS
 redirect URI, and `MERIDIAN_WWW_ORIGIN`; isomorphic helpers keep guarded environment reads local instead of
 importing server config. Auth is WorkOS AuthKit: the hosted callback mints the
-sealed `wos-session` cookie and logout clears it. Reach `/logout` with a
-full-document `<a href>`, never `<Link>`: `signOut()` redirects to api.workos.com,
-which a client-side navigation would `fetch` and fail on CORS. Logout passes
-`returnTo` = `MERIDIAN_WWW_ORIGIN` when set, otherwise `/login` on the request origin,
-and that URL must be registered in WorkOS as a sign-out redirect. With no WorkOS session
-`/logout` redirects there itself, because `signOut` would loop on an absolute `returnTo`.
+sealed `wos-session` cookie and logout clears it. `/logout` runs in the browser: it builds an
+account lifetime for the session's account and runs its sign-out (`clearForSignOut`: deliver,
+then delete every copy, or "Couldn't log out" with Retry), the same one the menu runs ([Account
+lifetime](../src/client/account/.context/state-machines.md)), then loads `/end-session` as a
+full document. Without JavaScript `/logout` ends nothing. `/end-session?account=` names the WorkOS
+user id (`AuthMeResponse.user.externalId`); `/end-session` ends the session on the server unless
+that id isn't the session's (`getAuth().user.id`), when it goes to `/`: an account signed in
+since stays signed in. The comparison is local to the request,
+so there is no case where it can't tell; reach it only as a full document, never
+by a client-side navigation: `signOut()` redirects to api.workos.com, which a `fetch` fails on
+CORS. It passes `returnTo` = `MERIDIAN_WWW_ORIGIN` when set, otherwise `/login` on the request
+origin, and that URL must be registered in WorkOS as a sign-out redirect. With no WorkOS session
+it redirects there itself, because `signOut` would loop on an absolute `returnTo`.
 
 `MERIDIAN_WWW_ORIGIN` also receives signed-out `/`; set it only once the landing page is
 live ([go-live order][signed-out]). Other signed-out paths still go to sign-in and back,
@@ -51,7 +58,7 @@ The production-client profiler uses that same route-owner inventory in
 built Nitro server, while server-owned HTTP and WebSocket paths go to the paired
 dev server. The built client is production code; the local Nitro runtime stays
 in development mode so the dev auth bypass and debug routes remain available. The launcher requires the
-dev-stack marker, a dev application environment, and a local Portless API
+dev-stack marker, a dev application environment, and a local API
 origin before it can make that override. It owns the Nitro child, gateway,
 proxied HTTP transactions, and upgraded sockets as one lifetime: any child,
 bind, gateway, or signal exit tears down the rest. Signal handling stays in
@@ -66,9 +73,10 @@ ports, not adapter internals:
 - `ThreadStoreState`/`ThreadStoreActions` own per-thread turns and actions;
   features import through `@/client/stores`. `ThreadCachePort` keeps list and
   snapshot projections in React Query while per-thread turns stay in the store.
-- `useRenameThread` is the title command: project immediately, fence overlap
-  and stale completion, revert a 4xx with row Retry, and retain an unknown
-  outcome while invalidating for reconciliation.
+- Renaming a chat or a project, and pinning, deleting or restoring a chat, are
+  command-driver kinds (`chat_rename`, `project_rename`, `chat_favorite`, `chat_delete`,
+  `chat_restore`); `useProjectThreads`, `useProjectChatFeed` and `useProjectList` show the
+  unsettled change over what the server last returned.
 - `useRebindThreadWork` is the one explicit composer-only Work rebind adapter.
   Work management and navigation never invoke it. Its cache convergence and
   durable transport owners remain separate.
@@ -150,7 +158,7 @@ thread entities use string IDs and ISO timestamps. Both transports emit the same
 shape and the reducer consumes it.
 
 Snapshot application is data-sync/transport recovery work, never a view effect.
-`applyThreadSnapshot` applies the package's `applyRead` to the chat's `SyncedThread` (`syncedByThread`), reconciling server history with local optimistic rows.
+`useThreadSnapshotSync` binds the chat's `ThreadSync` (`@meridian/thread-client/sync`), whose read path applies `applyRead` to the chat's `SyncedThread` (`syncedByThread`), reconciling server history with local optimistic rows.
 HTTP sync runs on route activation, new run, and gap; WebSocket recovery applies
 snapshots on reconnect/gap. A mounted snapshot hook owns addressed block-upsert
 projection and refetches missing targets instead of creating synthetic turns.
@@ -189,11 +197,13 @@ account is not decided here.
 
 The project address is `/p/<project-id>`, where the UUID is stable across title
 and slug edits. After it the path names the kind of main's item: `chats` (bare is
-the new-chat composer, `chats/<chat-id>` a chat) or `editor` (bare, or
-`editor/<scheme>/<path>` for a document). The bare project route is the new-chat
-composer. The Work scope is never in the address: it is a stored per-project
-choice (`use-work-scope.ts`). Recognized query keys are `owner`, `item`, `change`,
-`trash` and `settings`. `owner` (`work:<id>` or `lineage:<root-chat-id>`) appears
+the new-chat composer, `chats/recent` the chat lane's Recent chats page,
+`chats/<chat-id>` a chat), `editor` (bare, or `editor/<scheme>/<path>` for a
+document) or `trash` (bare, or `trash/<document-id>`). The bare project route is
+the new-chat composer. The Work scope is never in the address: it is a stored
+per-project choice (`use-work-scope.ts`). Recognized query keys are `owner`,
+`item`, `review`, `change` and `settings`; `review` is legal only with `item`,
+and `change` only with `review`. `owner` (`work:<id>` or `lineage:<root-chat-id>`) appears
 only on a Scratch document, whose path alone does not name its owner; a stray one is
 dropped from the canonical href. `item` (`<draft-id>:<document-id>`) names the draft
 item under review. Duplicate keys and
@@ -205,7 +215,7 @@ unavailable". The grammar lives in `features/project/routing/project-address.ts`
 
 `ReadableProjectRoute` is the browser address parser and
 `createProjectNavigation` owns history admission; keep route parsing and browser
-history out of `routing/project-route.ts`. Chat UUIDs resolve by snapshot
+history out of `client/project-shell/project-route.ts`. Chat UUIDs resolve by snapshot
 identity, including subagents absent from the primary list. Main-destination
 navigation pushes; the current chat (the side's chat beside a document) is browser-local and
 writes no history; canonicalization and repair replace only while their captured
@@ -219,8 +229,18 @@ Deleted.
 
 ## Authenticated shell and settings
 
-`/_authenticated` mounts one unconditional composition:
-Query → account lifetime → settings → project → thread → transport → copilot.
+`/_authenticated` mounts one unconditional composition, `AccountComposition`
+(`client/account/account-composition.tsx`), around the imports provider and the page:
+Query → connectivity → account lifetime → command driver → settings → failure log →
+thread → transport → copilot → density. The lifetime (`account-lifetime.ts`) builds what one
+account holds, only from `client/` and `core/`. The contexts and hooks that hand it out (account
+id, `requests`, epoch signal, sign-out, tree lists, standings, removal, the session registry,
+draft commands, presented documents) are in `account-context.tsx`, which imports the lifetime's
+parts only as types: modules under the composition's providers import those hooks, so a hook
+that lives with a provider makes an import loop. Two sit beside the object they hand out
+instead, in modules that import nothing from the account: the live document opener's context
+next to the opener (`core/editor/project-document-live-opener-context.tsx`), and the link
+settlements' context in `client/link-settlements.ts`.
 Never gate providers by pathname; conditional light and workspace branches once
 dropped `ThreadStoreProvider` during transitions.
 Account replacement synchronously fences the old lifetime before constructing the

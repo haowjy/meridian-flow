@@ -1,8 +1,3 @@
-/** Context router metadata propagation at the adapter-to-public-port boundary.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - Stale-target translation and owner-list row shape
- */
 import { describe, expect, it, vi } from "vitest";
 import { Ok } from "../../../shared/result.js";
 import { testWorkHandle } from "../../../test-support/work-handle.js";
@@ -78,7 +73,6 @@ describe("context router owner resolution", () => {
     work("w4", "Gone", "deleted"),
     work("w7", "W2"),
   ];
-  // The real owner component over fake storage, so the corrections under test are the shipped ones.
   const owners = bindOwners(
     createOwnerLookup({
       chats: { byRef: async (_p, ref) => ({ chatId: ref, chatRef: ref, live: ref === "c1" }) },

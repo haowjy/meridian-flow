@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/** Witness: a cache reader above a `useQuery` that builds the key must not update mid-render.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - observer-free snapshot cache subscription
- */
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -36,7 +31,6 @@ it("does not warn when a child's useQuery builds the key the parent reads", asyn
         </QueryClientProvider>,
       );
     });
-  // The parent is already subscribed when the child opens the chat and builds the key.
   await render(false);
   await render(true);
   expect(errors).not.toHaveBeenCalled();

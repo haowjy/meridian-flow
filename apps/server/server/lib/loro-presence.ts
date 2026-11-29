@@ -1,10 +1,3 @@
-/**
- * Presence on `/ws/loro` (design §4): each room's `%EPH` channel, relayed between the sockets on
- * it. The server keeps one ephemeral store per room so a socket that joins hears who is there,
- * and clears what a socket wrote when it leaves, so its caret goes from the other screens at once
- * instead of when its entry times out. The server publishes entries of its own too (an agent's
- * caret, `agent-presence.ts`): held until it clears them, whether or not a socket is on the room.
- */
 import { freshBatchId } from "@meridian/contracts/protocol";
 import { EphemeralStore, type Value } from "loro-crdt";
 import { CrdtType, MessageType, type ProtocolMessage } from "loro-protocol";
@@ -16,18 +9,15 @@ type Send = (message: ProtocolMessage) => void;
 
 interface PresenceRoom {
   store: EphemeralStore;
-  /** Each member's send, and the keys it wrote. */
   members: Map<object, { send: Send; keys: Set<string> }>;
-  /** The member whose update is being applied, credited with the keys it touches. */
   applying: object | null;
   stop(): void;
 }
 
 export function createPresenceRelay() {
   const rooms = new Map<string, PresenceRoom>();
-  /** The server's own entries, by room and key. */
   const held = new Map<string, Map<string, Value>>();
-  // Peers drop an entry PRESENCE_TIMEOUT_MS after its last write, so a held entry is re-sent.
+  // Without a refresh, peers expire the server's entries even while the agent is still running.
   let refresh: ReturnType<typeof setInterval> | null = null;
   const refreshHeld = () => {
     for (const [roomId, entries] of held)
@@ -45,7 +35,6 @@ export function createPresenceRelay() {
       for (const key of [...event.added, ...event.updated]) keys?.add(key);
       for (const key of event.removed) keys?.delete(key);
     });
-    // The server's own writes: its entries, and a leaving member's keys, which the others drop.
     const offLocal = store.subscribeLocalUpdates((bytes) => {
       for (const member of room.members.values()) member.send(frame(roomId, bytes));
     });
@@ -60,7 +49,6 @@ export function createPresenceRelay() {
   }
 
   return {
-    /** A socket joins a room's presence: it hears the presence the room holds now. */
     join(member: object, roomId: string, send: Send) {
       const room = open(roomId);
       room.members.set(member, { send, keys: room.members.get(member)?.keys ?? new Set() });
@@ -68,7 +56,6 @@ export function createPresenceRelay() {
       if (all.byteLength > 0) send(frame(roomId, all));
     },
 
-    /** A member's update: kept, and sent to the room's other members. Not acknowledged. */
     update(member: object, roomId: string, updates: readonly Uint8Array[]) {
       const room = rooms.get(roomId);
       if (!room?.members.has(member)) return;
@@ -82,7 +69,6 @@ export function createPresenceRelay() {
         if (other !== member) for (const update of updates) send(frame(roomId, update));
     },
 
-    /** A socket leaves a room's presence: what it wrote is deleted for everyone else. */
     leave(member: object, roomId: string) {
       const room = rooms.get(roomId);
       const left = room?.members.get(member);
@@ -95,10 +81,6 @@ export function createPresenceRelay() {
       }
     },
 
-    /**
-     * The server's own entry `key` in a room, sent to its sockets and to every socket that joins
-     * until it is cleared with null.
-     */
     publish(roomId: string, key: string, value: Value | null) {
       const entries = held.get(roomId) ?? new Map<string, Value>();
       if (value === null) {
@@ -119,7 +101,6 @@ export function createPresenceRelay() {
       }
     },
 
-    /** Free every room's store: the server is stopping. */
     dispose() {
       if (refresh) clearInterval(refresh);
       refresh = null;

@@ -1,14 +1,4 @@
-/**
- * http-client — shared fetch helpers for the app's API calls.
- *
- * Response payload parsing, error-message extraction, and typed
- * `getJson`/`postJson`/`deleteRequest` wrappers (proxy to `apps/server`). The
- * single low-level HTTP surface the other `*-api.ts` modules build on.
- *
- * Key decision: every HTTP failure preserves its status. Structured envelopes
- * additionally remain `MeridianApiError` instances so the HTTP and WS paths
- * share the same domain error fields.
- */
+import { EXPECTED_ACCOUNT_HEADER, WRONG_ACCOUNT_CODE } from "@meridian/contracts/commands";
 import { deserializeTransport } from "@meridian/contracts/protocol";
 
 import { isMeridianApiError, meridianApiErrorFromPayload } from "./meridian-error";
@@ -28,12 +18,59 @@ export class HttpResponseError extends Error {
   }
 }
 
-/** A successful HTTP exchange whose body cannot prove the requested result. */
 export class InvalidResponseError extends HttpResponseError {
   readonly code = "malformed_response";
   constructor(response: Response) {
     super("Unexpected server response.", response.status, undefined, response.headers);
   }
+}
+
+export type RequestAccount = { id: string; changed: () => void };
+
+let requestAccount: RequestAccount | null = null;
+
+// Kept until the next lifetime mounts, not cleared on unmount: a request sent between one account's close and the next one's mount must be refused, not sent as the cookie's account
+export function sendRequestsAs(account: RequestAccount): void {
+  requestAccount = account;
+}
+
+// Another origin's URL (signed storage, a pasted web address) is never named: the header would cost it a CORS preflight it can't answer
+export function accountFor(
+  url: string,
+  account: RequestAccount | null = requestAccount,
+): RequestAccount | null {
+  return account && new URL(url, location.href).origin === location.origin ? account : null;
+}
+
+export function accountHeaders(account: RequestAccount | null): Record<string, string> {
+  return account ? { [EXPECTED_ACCOUNT_HEADER]: account.id } : {};
+}
+
+export function answeredFor(
+  account: RequestAccount | null,
+  status: number,
+  payload: unknown,
+): void {
+  if (
+    account &&
+    status === 409 &&
+    meridianApiErrorFromPayload(payload, status)?.code === WRONG_ACCOUNT_CODE
+  )
+    account.changed();
+}
+
+export async function apiFetch(
+  url: string,
+  init: RequestInit = {},
+  account: RequestAccount | null = requestAccount,
+): Promise<Response> {
+  const named = accountFor(url, account);
+  const headers = new Headers(init.headers);
+  for (const [name, value] of Object.entries(accountHeaders(named))) headers.set(name, value);
+  const response = await fetch(url, { ...init, headers });
+  if (named && response.status === 409)
+    answeredFor(named, 409, await readResponsePayload(response.clone()));
+  return response;
 }
 
 type JsonSchema<T> = {
@@ -50,16 +87,11 @@ function decodeResponse<T>(payload: unknown, response: Response, schema?: JsonSc
   return parsed.data;
 }
 
-/** The headers of the response a request failed with; undefined when it got none. */
 export function httpErrorHeaders(error: unknown): Headers | undefined {
   if (error instanceof HttpResponseError) return error.headers;
   return isMeridianApiError(error) ? error.headers : undefined;
 }
 
-/**
- * The response's `Retry-After` in milliseconds (delta-seconds or an HTTP date),
- * or null when it sent none or an unreadable one.
- */
 export function retryAfterMs(error: unknown, now = Date.now()): number | null {
   const value = httpErrorHeaders(error)?.get("Retry-After")?.trim();
   if (!value) return null;
@@ -68,18 +100,11 @@ export function retryAfterMs(error: unknown, now = Date.now()): number | null {
   return Number.isNaN(at) ? null : Math.max(0, at - now);
 }
 
-/** The status a request failed with; undefined when it got no HTTP answer (a lost request). */
 export function httpErrorStatus(error: unknown): number | undefined {
   if (error instanceof HttpResponseError) return error.status;
   return isMeridianApiError(error) ? error.status : undefined;
 }
 
-/**
- * Build the error thrown for a non-OK response. Prefers the structured
- * `MeridianError` envelope when the server sends one (top-level or wrapped as
- * `{ kind: "error", error }`), so consumers can read `code`/`retryable`/
- * `source`. Plain Nitro error bodies still become a typed status-bearing error.
- */
 function errorFromResponse(payload: unknown, response: Response): Error {
   const { status, headers } = response;
   const structured = meridianApiErrorFromPayload(payload, status, headers);
@@ -115,7 +140,7 @@ export async function getJson<T>(url: string, init?: JsonOptions<T>): Promise<T>
     requestInit.signal = init.signal;
   }
 
-  const response = await fetch(url, requestInit);
+  const response = await apiFetch(url, requestInit);
   const payload = await readResponsePayload(response);
 
   if (!response.ok) {
@@ -126,11 +151,8 @@ export async function getJson<T>(url: string, init?: JsonOptions<T>): Promise<T>
 }
 
 export type PostJsonOptions<T = unknown> = JsonOptions<T> & {
-  /** Extra headers to merge with the default Content-Type. */
   headers?: HeadersInit;
-  /** Allow lifecycle flushes to outlive the page that initiated them. */
   keepalive?: boolean;
-  /** Drop the request when the caller that wanted it is gone. */
   signal?: AbortSignal;
 };
 
@@ -139,7 +161,7 @@ export async function postJson<T>(
   body: unknown,
   options?: PostJsonOptions<T>,
 ): Promise<T> {
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
     body: JSON.stringify(body),
@@ -160,7 +182,7 @@ export async function putJson<T>(
   body: unknown,
   options?: PostJsonOptions<T>,
 ): Promise<T> {
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     method: "PUT",
     headers: { "Content-Type": "application/json", ...options?.headers },
     body: JSON.stringify(body),
@@ -181,7 +203,7 @@ export async function patchJson<T>(
   body: unknown,
   options?: PostJsonOptions<T>,
 ): Promise<T> {
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...options?.headers },
     body: JSON.stringify(body),
@@ -201,7 +223,7 @@ export async function deleteRequest(
   url: string,
   init?: { body?: unknown; signal?: AbortSignal },
 ): Promise<void> {
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     method: "DELETE",
     ...(init?.body === undefined
       ? {}
@@ -217,7 +239,7 @@ export async function deleteRequest(
 }
 
 export async function deleteJson<T>(url: string, options?: JsonOptions<T>): Promise<T> {
-  const response = await fetch(url, { method: "DELETE", signal: options?.signal });
+  const response = await apiFetch(url, { method: "DELETE", signal: options?.signal });
   const payload = await readResponsePayload(response);
   if (!response.ok) throw errorFromResponse(payload, response);
   return decodeResponse(payload, response, options?.schema);

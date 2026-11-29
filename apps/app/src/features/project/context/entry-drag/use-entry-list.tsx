@@ -1,32 +1,21 @@
-/**
- * One list of rows is one selection, one route for rows dropped on it and one
- * drop scope. The sidebar is one list over the project's areas, User and the
- * picked Work's Scratch, a chat's Scratch one over the current and Earlier
- * notes, and a Work's Files one over its Scratch.
- * Shells declare the trees they show; this owns the rest: what a hovered
- * target would do and what a drop does. A list row dropped within one system
- * moves at once; a drop across systems, and any other source (a chip, tab,
- * crumb, Recent row, receipt or Uploads entry), waits for the writer's choice
- * at the drop point, Move or Copy (see `drop-choice.ts`).
- */
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type TrashEntry, useTrashRows } from "@/client/query/useDocumentTrash";
 import {
   useOptionalContextRemovalCoordinator,
   useOptionalLiveDocumentSessionRegistry,
-} from "../account-feature-context";
+} from "@/client/account/account-context";
+import { type TrashEntry, useTrashRows } from "@/client/query/useDocumentTrash";
 import { useDocumentTrashRestore } from "../DocumentTrashRestoreProvider";
 import {
   type EntriesRoute,
   type EntriesVerdict,
   type FilesRoute,
   TreeDropScope,
+  type TreeDropTarget,
   treeDropTargetKey,
 } from "../tree-drop/tree-drop";
 import { revealPlaced } from "../tree-reveal";
 import { DropChoiceMenu, type DropChoiceState } from "./DropChoiceMenu";
-import { activeDragSession } from "./drag-session";
 import {
   askLabel,
   type DropAction,
@@ -36,7 +25,7 @@ import {
   noLongerThere,
   type PendingChoice,
 } from "./drop-choice";
-import { trashRef } from "./entry";
+import { type EntryDrag, trashRef } from "./entry";
 import { useEntryActions } from "./entry-actions";
 import { runCopy, runMove } from "./entry-failure";
 import {
@@ -53,7 +42,6 @@ import { type EntrySelection, EntrySelectionProvider, useEntrySelection } from "
 type EntryListController = {
   selection: EntrySelection;
   route: EntriesRoute;
-  /** The menu a drop across systems waits on; null while none does. */
   choice: DropChoiceState | null;
 };
 
@@ -62,7 +50,6 @@ export function useEntryList({
   areas,
 }: {
   projectId: string;
-  /** Every tree this list shows; a target names its tree by root ID. */
   areas: readonly MoveArea[];
 }): EntryListController {
   const actions = useEntryActions(projectId);
@@ -93,14 +80,7 @@ export function useEntryList({
   );
 
   const route = useMemo<EntriesRoute>(() => {
-    const resolve = (target: Parameters<EntriesRoute["verdict"]>[0]) => {
-      const drag = activeDragSession();
-      if (!drag) return null;
-      const view = latest.current;
-      return { drag, resolved: resolveDrop(view, drag, target) };
-    };
-    // Trash rows the drag carries, as Trash lists them now; a row Trash no longer lists is gone.
-    const trashed = (drag: NonNullable<ReturnType<typeof activeDragSession>>) => {
+    const trashed = (drag: EntryDrag) => {
       const listed = latest.current.trashRows ?? [];
       const entries = drag.entries.flatMap(({ ref }) => {
         const found = listed.find(({ nodeId }) => nodeId === ref.id);
@@ -108,19 +88,16 @@ export function useEntryList({
       });
       return entries.length === drag.entries.length ? entries : ([] as TrashEntry[]);
     };
-    const judge = (target: Parameters<EntriesRoute["verdict"]>[0]): EntriesVerdict | null => {
-      const dragging = activeDragSession();
-      if (dragging?.source === "trash") {
-        const plan = planRestore(latest.current, trashed(dragging), target);
+    const judge = (drag: EntryDrag, target: TreeDropTarget): EntriesVerdict | null => {
+      if (drag.source === "trash") {
+        const plan = planRestore(latest.current, trashed(drag), target);
         if (plan.kind === "refuse") return { kind: "refuse", label: plan.label };
         return plan.kind === "ready" ? { kind: "accept", label: restoreLabel(plan) } : null;
       }
-      const drop = resolve(target);
-      const resolved = drop?.resolved;
-      if (!drop || !resolved) return null;
+      const resolved = resolveDrop(latest.current, drag, target);
+      if (!resolved) return null;
       if (resolved.unavailable.length > 0) return { kind: "refuse", label: noLongerThere() };
       if (resolved.insideItself) return { kind: "refuse", label: insideItself() };
-      // A drop that asks offers what the menu would; the hint is the first thing it offers.
       if (resolved.asks) {
         const first = dropChoices(resolved, target).items.find((item) => item.enabled);
         if (!first) return null;
@@ -130,25 +107,22 @@ export function useEntryList({
       if (planned.kind !== "ready") return null;
       return { kind: "accept", label: moveLabel(planned) };
     };
-    // `dragover` repeats many times a second over one target; its answer changes
-    // only with the drag, the target or what the list shows.
     let last: { key: string; inputs: readonly unknown[]; verdict: EntriesVerdict | null } | null =
       null;
     return {
-      verdict(target) {
+      verdict(drag, target) {
         const { areas } = latest.current;
         const key = treeDropTargetKey(target);
-        const inputs = [activeDragSession(), areas];
+        const inputs = [drag, areas];
         if (last?.key === key && last.inputs.every((input, index) => input === inputs[index]))
           return last.verdict;
-        const verdict = judge(target);
+        const verdict = judge(drag, target);
         last = { key, inputs, verdict };
         return verdict;
       },
-      drop(target, point) {
-        const dragging = activeDragSession();
-        if (dragging?.source === "trash") {
-          const plan = planRestore(latest.current, trashed(dragging), target);
+      drop(drag, target, point) {
+        if (drag.source === "trash") {
+          const plan = planRestore(latest.current, trashed(drag), target);
           if (plan.kind !== "ready") return;
           const restored = plan.entries.map((entry) => ({
             ref: trashRef(entry),
@@ -162,14 +136,12 @@ export function useEntryList({
           );
           return;
         }
-        const drop = resolve(target);
-        const resolved = drop?.resolved;
-        if (!drop || !resolved) return;
+        const resolved = resolveDrop(latest.current, drag, target);
+        if (!resolved) return;
         if (resolved.asks) {
           if (dropChoices(resolved, target).items.some((item) => item.enabled))
-            // `dragend` clears the drag session after this, so the choice keeps the drag.
             setPending({
-              drag: drop.drag,
+              drag,
               target,
               point,
               returnFocus: () => latest.current.selection.focus(),
@@ -203,7 +175,6 @@ export function useEntryList({
   return useMemo(() => ({ selection, route, choice }), [selection, route, choice]);
 }
 
-/** Gives a list's rows and targets its selection and drop scope. */
 export function EntryList({
   list,
   files,

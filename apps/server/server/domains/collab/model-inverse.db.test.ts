@@ -1,9 +1,3 @@
-/**
- * Strict model stacks, immutable history and bounded receipts.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - card-target eligibility for model inverses and bounded receipt context (kb/wiki/collaboration/agent-editing-and-reversal.md#undo-of-a-reply)
- */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { testFileGrant } from "../../test-support/file-grants.js";
@@ -105,7 +99,6 @@ describe("model document stack", () => {
         ).toMatchObject({ status: "success" });
         return turnId;
       };
-      // Stack actions change the original edit's state, but are not new card targets.
       {
         const turnId = await command("undo");
         const text = await harness.liveMarkdown(ALPHA_ID);
@@ -120,7 +113,6 @@ describe("model document stack", () => {
         ).toMatchObject({ status: "nothing_to_undo" });
         expect(await harness.liveMarkdown(ALPHA_ID)).toBe(text);
       }
-      // The undone edit can't be reverted; the model writes it again, and reverts that.
       const again = await core.write(
         {
           command: "replace",

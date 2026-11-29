@@ -1,9 +1,3 @@
-/** The summarizer's provider-neutral request and paid-attempt contracts.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - Warm and rolling summary strategy (kb/wiki/chat/compaction.md#two-summary-paths)
- */
-
 import type { Block, Turn } from "@meridian/contracts/threads";
 import type {
   Gateway,
@@ -14,7 +8,6 @@ import type {
 } from "@meridian-flow/runtime/gateway";
 import { describe, expect, it, vi } from "vitest";
 import { createInMemoryEventSink } from "../../observability/index.js";
-import { createTestAgentBinding } from "../loop/__tests__/runtime-fixtures.js";
 import { estimateRequestTokens } from "../loop/compaction/index.js";
 import { createInMemoryModelRequestDebugStore } from "../model-request-debug/index.js";
 import { createToolRegistry } from "../tools/index.js";
@@ -92,8 +85,6 @@ function setup(
     gateway,
     eventSink,
     prefixCacheStateFor,
-    agentRevisions: createTestAgentBinding(threadModel.id, "", () => ["thread"]),
-    threads: { findById: async () => null },
     modelRequestDebug,
     toolRegistry: createToolRegistry(),
     config: { model: cheapModel.id },
@@ -117,7 +108,13 @@ describe("conversation summarizer", () => {
   it.each([
     ["max_tokens", reply("partial", { finishReason: "max_tokens" })],
     ["provider_error", reply("", { finishReason: "error" })],
-    ["tool_use", reply("", { toolCalls: [{ id: "call", name: "read", arguments: {} }] })],
+    [
+      "tool_use",
+      reply("", {
+        content: [{ type: "tool_use", toolCallId: "call", toolName: "read", input: {} }],
+        toolCalls: [{ id: "call", name: "read", arguments: {} }],
+      }),
+    ],
     ["empty_text", reply("   ")],
   ] as const)("labels rejected summary output as %s", async (reason, result) => {
     const rig = setup({

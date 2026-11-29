@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/** React disclosure ownership survives remount and storage failure without scope bleed.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - tab-local tree expansion persistence
- */
 import { act, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { withReactRoot } from "@/test-support/react-dom-harness";
@@ -16,7 +11,7 @@ import {
 } from "./tree-expansion-state";
 import { useTreeExpansion } from "./use-tree-expansion";
 
-vi.mock("./account-feature-context", () => ({ useAccountId: () => "account" }));
+vi.mock("@/client/account/account-context", () => ({ useAccountId: () => "account" }));
 afterEach(() => vi.restoreAllMocks());
 
 it("keeps live toggles in memory when storage is blocked", async () => {
@@ -104,7 +99,7 @@ it("restores only this tab's account, project, and tree, including explicit coll
     values.set(other, values.get(key) ?? "");
     expect(readTreeExpansion(other, "account")).toEqual(EMPTY_TREE_EXPANSION);
   }
-  values.clear(); // a fresh tab has no expansion seed
+  values.clear();
   expect(readTreeExpansion(key, "account")).toEqual(EMPTY_TREE_EXPANSION);
 });
 
