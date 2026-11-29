@@ -173,7 +173,9 @@ Local presence is owned by `local-presence.ts`, on a Loro `EphemeralStore` keyed
 session's peer id; the transport relays it on the room's ephemeral channel. Extensions receive
 `setField`, read-only peer state, and a caret facade; they never receive the mutable store.
 Suspension publishes null while retaining the desired map, nested suspension republished only at
-the outer boundary. A second presence write path creates ghost carets. `detachTransport` holds
+the outer boundary. On every Join the transport calls `resetRemote()` (a fresh store holding only this
+tab's own entry) and uploads only that entry, so a peer or agent caret that went while the tab was
+offline is never relayed back. A second presence write path creates ghost carets. `detachTransport` holds
 one suspension and the next attach releases it; the session also suspends on `pagehide` and
 resumes on `pageshow` only if it holds that suspension.
 

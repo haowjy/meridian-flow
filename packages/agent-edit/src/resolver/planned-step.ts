@@ -21,6 +21,7 @@ export type PlannedStep =
       parsed: ParsedContentWithSpans;
       splice: SplicedGroup["splice"];
       windows: CutWindows | null;
+      caret: { block: number; offset: number } | null;
     };
 
 export interface CutWindows {

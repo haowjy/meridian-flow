@@ -40,6 +40,7 @@ import {
   createLocalPresence,
   type LocalPresence,
   type LocalPresenceFields,
+  type PresenceTransport,
 } from "./local-presence";
 import { documentShape } from "./room-content";
 import type { SchemaFence } from "./schema-fence";
@@ -95,7 +96,7 @@ export type DocumentSessionTransportFactory = (opts: {
   room: DocumentRoom;
   peer: string;
   copy: TransportedCopy;
-  presence: LocalPresence["store"];
+  presence: PresenceTransport;
 }) => DocumentSessionTransportProvider;
 
 export type DocumentSessionOptions = {
@@ -444,7 +445,7 @@ export class DocumentSession {
           this.recomputeStatus();
         },
       },
-      presence: this.localPresence.store,
+      presence: this.localPresence.transport,
     });
     this.transportAttachmentPending = false;
     this.transportProvider = provider;

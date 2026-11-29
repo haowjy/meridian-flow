@@ -16,6 +16,7 @@ import {
   type SplicedGroup,
   spliceFindMatches,
   type TextFindMatch,
+  type TextWindow,
 } from "./find.js";
 import { type HashLocateContext, hashLocateContext, locateBlockByHash } from "./hash-locator.js";
 import { landCopies } from "./land-copies.js";
@@ -182,18 +183,8 @@ function assignPlannedWrite(
           start: step.scope.startIndex,
           shift: blocks.length - step.scope.blocks.length,
         });
-        if (step.kind === "spliced" && step.windows) {
-          for (let block = step.windows.new.length - 1; block >= 0; block--) {
-            const window = step.windows.new[block]?.at(-1);
-            if (!window) continue;
-            placements.push({
-              start: step.scope.startIndex,
-              block,
-              offset: window.to,
-            });
-            break;
-          }
-        }
+        if (step.kind === "spliced" && step.caret)
+          placements.push({ start: step.scope.startIndex, ...step.caret });
         break;
       }
     }
@@ -560,6 +551,9 @@ function planSplicedGroup(
       parsed.blocks,
       within,
     );
+    const last = spliced.cuts.at(-1);
+    const end = last && { start: last.new.end, end: last.new.end };
+    const caret = end && cutTextWindows(ctx, spliced.text, [end], parsed.blocks, within);
     return {
       kind: "spliced",
       scope,
@@ -570,6 +564,7 @@ function planSplicedGroup(
       parsed,
       splice: spliced.splice,
       windows: oldWindows && newWindows ? { old: oldWindows, new: newWindows } : null,
+      caret: caretIn(caret),
     };
   } catch (cause) {
     if (cause instanceof CodecParseError) {
@@ -577,6 +572,14 @@ function planSplicedGroup(
     }
     return error("invalid_write", cause instanceof Error ? cause.message : String(cause));
   }
+}
+
+function caretIn(
+  windows: TextWindow[][] | null | undefined,
+): { block: number; offset: number } | null {
+  const block = windows?.findLastIndex((each) => each.length > 0) ?? -1;
+  const window = windows?.[block]?.at(-1);
+  return window ? { block, offset: window.to } : null;
 }
 
 const unclosed = (text: string) => text.replace(/\p{P}+$/u, "");

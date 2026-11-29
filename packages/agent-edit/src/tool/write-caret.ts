@@ -5,11 +5,10 @@ import {
   type RoomDocs,
   type RoomVersion,
   scoped,
-  shownUnits,
   withVector,
 } from "@meridian/document-model";
 import type { DocCursor } from "@meridian/loro-prosemirror";
-import { resolveCursor } from "@meridian/loro-prosemirror";
+import { cursorAt, resolveCursor } from "@meridian/loro-prosemirror";
 import type { PMNode } from "@meridian/markup";
 import type { Frontiers, LoroDoc } from "loro-crdt";
 import type { TextEnd } from "../ports/model.js";
@@ -25,7 +24,7 @@ export function writeCaret(
   if (planned) {
     const doc = documentOf(after);
     const position = resolveCursor(docs, doc, planned);
-    if (position !== null) return cursorAfterPosition(docs, doc, position);
+    if (position !== null) return cursorAt(docs, doc.resolve(position));
   }
   const blocks = textblocks(after);
   const keys = new Set(written);
@@ -58,9 +57,7 @@ export function plannedWriteCaret(
     }
     return !node.isTextblock;
   });
-  return targetStart === undefined
-    ? null
-    : cursorAfterPosition(docs, doc, targetStart + targetOffset);
+  return targetStart === undefined ? null : cursorAt(docs, doc.resolve(targetStart + targetOffset));
 }
 
 export function plannedBlockCaret(
@@ -79,7 +76,7 @@ export function plannedBlockCaret(
       return !node.isTextblock;
     });
   });
-  return target === undefined ? null : cursorAfterPosition(docs, doc, target);
+  return target === undefined ? null : cursorAt(docs, doc.resolve(target));
 }
 
 export function plannedResolvedCaret(
@@ -117,12 +114,11 @@ export function plannedResolvedCaret(
       : candidates.find(({ target }) => target.id === applied?.block);
   if (!chosen) return null;
   const pmOffset = textOffset(chosen.target.node, chosen.local);
-  if (pmOffset !== null) return cursorAfterPosition(docs, doc, chosen.target.start + pmOffset);
+  if (pmOffset !== null) return cursorAt(docs, doc.resolve(chosen.target.start + pmOffset));
   if (!applied || chosen.target.id !== applied.block) return null;
-  return cursorAfterPosition(
+  return cursorAt(
     docs,
-    doc,
-    chosen.target.start + Math.min(applied.offset, chosen.target.node.content.size),
+    doc.resolve(chosen.target.start + Math.min(applied.offset, chosen.target.node.content.size)),
   );
 }
 
@@ -150,25 +146,6 @@ function documentOf(blocks: readonly PMNode[]): PMNode {
   const schema = blocks[0]?.type.schema;
   if (!schema) throw new Error("Cannot make a caret in an empty document");
   return schema.topNodeType.create(null, [...blocks]);
-}
-
-function cursorAfterPosition(docs: RoomDocs, doc: PMNode, position: number): DocCursor | null {
-  const $position = doc.resolve(position);
-  const block = $position.parent;
-  const id = block.attrs.id;
-  const textDoc = typeof id === "string" && block.isTextblock ? docs.textOf(id) : undefined;
-  const rule = textDoc && docs.shape.node(block.type.name);
-  if (!textDoc || !rule) return null;
-  const units = shownUnits(textDoc, rule, docs.shape);
-  const offset = $position.parentOffset;
-  // Anchor to the previous unit so a concurrent insert at this point stays after the caret.
-  const unit = offset > 0 ? units[Math.min(offset, units.length) - 1] : units[0];
-  if (!unit) return null;
-  const cursor = inText(textDoc, (text) => {
-    const made = text.getCursor(unit.pos);
-    return made && scoped(made, (held) => held.encode());
-  });
-  return cursor ? { block: id, cursor, after: offset > 0 } : null;
 }
 
 function textblocks(blocks: readonly PMNode[]): PMNode[] {

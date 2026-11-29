@@ -52,7 +52,9 @@ export function cursorAt(docs: RoomDocs, $pos: ResolvedPos): DocCursor | null {
   if (!doc || !rule) return null;
   const units = shownUnits(doc, rule, docs.shape);
   const offset = $pos.parentOffset;
-  const unit = units[offset > 0 ? offset - 1 : offset];
+  let at = offset > 0 ? offset - 1 : offset;
+  if (isLowSurrogate(units[at]?.ch) && isHighSurrogate(units[at - 1]?.ch)) at--;
+  const unit = units[at];
   const cursor = inText(doc, (text) => {
     const made = text.getCursor(unit ? unit.pos : 0);
     return made && scoped(made, (each) => each.encode());
@@ -91,10 +93,20 @@ export function resolveCursor(docs: RoomDocs, doc: Node, at: DocCursor): number 
   if (!position) return null;
   const held = at.after && position.update === undefined;
   position.update?.free();
+  const units = textUnits(text, rule, docs.shape);
   let shown = 0;
-  for (const unit of textUnits(text, rule, docs.shape)) {
-    if (unit.pos >= position.offset) break;
+  let anchored = 0;
+  for (const [index, unit] of units.entries()) {
+    if (unit.pos >= position.offset) {
+      anchored = isHighSurrogate(unit.ch) && isLowSurrogate(units[index + 1]?.ch) ? 2 : 1;
+      break;
+    }
     if (!unit.hidden) shown++;
   }
-  return found.start + Math.min(shown + (held ? 1 : 0), found.node.content.size);
+  return found.start + Math.min(shown + (held ? anchored : 0), found.node.content.size);
 }
+
+const isHighSurrogate = (ch: string | undefined) =>
+  ch !== undefined && ch >= "\ud800" && ch <= "\udbff";
+const isLowSurrogate = (ch: string | undefined) =>
+  ch !== undefined && ch >= "\udc00" && ch <= "\udfff";

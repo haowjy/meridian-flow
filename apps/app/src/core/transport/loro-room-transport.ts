@@ -23,7 +23,6 @@ import {
   versionCovers,
 } from "@meridian/document-model";
 import { COLLAB_SCHEMA_VERSION, formatCollabSchemaVersion } from "@meridian/prosemirror-schema";
-import type { EphemeralStore } from "loro-crdt";
 import {
   bytesToHex,
   CrdtType,
@@ -36,6 +35,7 @@ import {
   UpdateStatusCode,
 } from "loro-protocol";
 import type { DocumentSessionAccess } from "@/core/editor/document-session";
+import type { PresenceTransport } from "@/core/editor/local-presence";
 import type { ConnectivityHintsPort } from "./connectivity-hints";
 import { buildSameOriginWsUrl } from "./dev-transport";
 import { notifyLoroMessage, notifyLoroSocketClose, notifyLoroSocketOpen } from "./wire-tap";
@@ -70,7 +70,7 @@ export type LoroRoomTransportOptions = {
   account: string;
   onAccountChanged: () => void;
   copy: TransportedCopy;
-  presence?: EphemeralStore;
+  presence?: PresenceTransport;
   onJoined?: (extra: Uint8Array | undefined) => "rejoin" | undefined;
   connectivityHints?: ConnectivityHintsPort;
 };
@@ -302,6 +302,7 @@ export function createLoroRoomTransport({
         if (message.permission === "write") emitAccess("edit", null);
         else emitAccess("read", readOnlyWhy ?? null);
         if (presence) {
+          presence.resetRemote();
           write({
             type: MessageType.JoinRequest,
             crdt: CrdtType.LoroEphemeralStore,
@@ -309,7 +310,7 @@ export function createLoroRoomTransport({
             auth: new Uint8Array(),
             version: new Uint8Array(),
           });
-          const local = presence.encodeAll();
+          const local = presence.encodeSelf();
           if (local.length > 0) sendBatch(CrdtType.LoroEphemeralStore, local);
         }
         sendLacking();
