@@ -1,5 +1,5 @@
 import { inText, type RoomDocs, scoped, shownUnits, textUnits } from "@meridian/document-model";
-import { Cursor } from "loro-crdt";
+import { Cursor, type LoroDoc } from "loro-crdt";
 import type { Node, ResolvedPos } from "prosemirror-model";
 import type { EditorState } from "prosemirror-state";
 
@@ -60,6 +60,20 @@ export function cursorAt(docs: RoomDocs, $pos: ResolvedPos): DocCursor | null {
     return made && scoped(made, (each) => each.encode());
   });
   return cursor ? { block: id, cursor, after: offset > 0 && unit !== undefined } : null;
+}
+
+export function cursorInText(doc: LoroDoc, block: string, offset: number): DocCursor | null {
+  let after = false;
+  const cursor = inText(doc, (text) => {
+    const raw = text.toString();
+    const clamped = Math.min(offset, raw.length);
+    let at = clamped > 0 ? clamped - 1 : 0;
+    if (at > 0 && isLowSurrogate(raw[at]) && isHighSurrogate(raw[at - 1])) at--;
+    after = clamped > 0;
+    const made = text.getCursor(at);
+    return made && scoped(made, (each) => each.encode());
+  });
+  return cursor ? { block, cursor, after } : null;
 }
 
 export function selectionCursors(docs: RoomDocs, state: EditorState): SelectionCursors {

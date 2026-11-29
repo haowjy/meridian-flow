@@ -14,6 +14,7 @@ export {
 } from "./codec.js";
 export {
   cursorAt,
+  cursorInText,
   type DocCursor,
   decodePoint,
   type EncodedPoint,

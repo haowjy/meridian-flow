@@ -72,11 +72,10 @@ export function createLocalPresence(self: string): LocalPresence {
         return () => localListeners.delete(listener);
       },
       resetRemote() {
-        const own = store.get(self) === undefined ? null : store.encode(self);
         store.destroy();
         store = new EphemeralStore(PRESENCE_TIMEOUT_MS);
+        if (suspensions === 0 && desired) store.set(self, desired);
         watch(store);
-        if (own) store.apply(own);
         notify();
       },
     },

@@ -4,11 +4,10 @@ import {
   inText,
   type RoomDocs,
   type RoomVersion,
-  scoped,
   withVector,
 } from "@meridian/document-model";
 import type { DocCursor } from "@meridian/loro-prosemirror";
-import { cursorAt, resolveCursor } from "@meridian/loro-prosemirror";
+import { cursorAt, cursorInText, resolveCursor } from "@meridian/loro-prosemirror";
 import type { PMNode } from "@meridian/markup";
 import type { Frontiers, LoroDoc } from "loro-crdt";
 import type { TextEnd } from "../ports/model.js";
@@ -32,7 +31,7 @@ export function writeCaret(
     const block = blocks[i].attrs.id as string;
     const doc = keys.has(block) ? docs.textOf(block) : undefined;
     const end = doc && lastChange(doc, since.get(block));
-    if (doc && end !== undefined && end !== null) return cursorIn(doc, block, end);
+    if (doc && end !== undefined && end !== null) return cursorInText(doc, block, end);
   }
   return besideStructure(docs, textblocks(before), blocks);
 }
@@ -206,13 +205,5 @@ function besideStructure(
   const block = at.node.attrs.id as string;
   const doc = docs.textOf(block);
   if (!doc) return null;
-  return cursorIn(doc, block, at.end ? inText(doc, (text) => text.length) : 0);
-}
-
-function cursorIn(doc: LoroDoc, block: string, units: number): DocCursor | null {
-  const cursor = inText(doc, (text) => {
-    const made = text.getCursor(units > 0 ? units - 1 : 0);
-    return made && scoped(made, (held) => held.encode());
-  });
-  return cursor ? { block, cursor, after: units > 0 } : null;
+  return cursorInText(doc, block, at.end ? inText(doc, (text) => text.length) : 0);
 }

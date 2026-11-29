@@ -552,8 +552,6 @@ function planSplicedGroup(
       within,
     );
     const last = spliced.cuts.at(-1);
-    const end = last && { start: last.new.end, end: last.new.end };
-    const caret = end && cutTextWindows(ctx, spliced.text, [end], parsed.blocks, within);
     return {
       kind: "spliced",
       scope,
@@ -564,13 +562,43 @@ function planSplicedGroup(
       parsed,
       splice: spliced.splice,
       windows: oldWindows && newWindows ? { old: oldWindows, new: newWindows } : null,
-      caret: caretIn(caret),
+      caret: last ? caretAtCutEnd(ctx, spliced.text, last.new.end, parsed.blocks, within) : null,
     };
   } catch (cause) {
     if (cause instanceof CodecParseError) {
       return error("invalid_write", cause.message, { line: cause.line, column: cause.column });
     }
     return error("invalid_write", cause instanceof Error ? cause.message : String(cause));
+  }
+}
+
+function caretAtCutEnd(
+  ctx: ConcreteResolveContext,
+  markdown: string,
+  at: number,
+  blocks: readonly Block[],
+  within: string | null,
+): { block: number; offset: number } | null {
+  if (blocks.length === 0) return null;
+  const marked = cutTextWindows(ctx, markdown, [{ start: at, end: at }], blocks, within);
+  const fromMark = caretIn(marked);
+  if (fromMark) return fromMark;
+  if (at >= markdown.trimEnd().length) {
+    const block = blocks.length - 1;
+    return { block, offset: blocks[block].textContent.length };
+  }
+  if (at <= 0) return { block: 0, offset: 0 };
+  try {
+    const prefix = ctx.codec.parse(markdown.slice(0, at), { within }).blocks;
+    if (prefix.length === 0) return { block: 0, offset: 0 };
+    const block = Math.min(prefix.length - 1, blocks.length - 1);
+    return {
+      block,
+      offset: Math.min(prefix[block].textContent.length, blocks[block].textContent.length),
+    };
+  } catch (cause) {
+    if (cause instanceof CodecParseError) return null;
+    throw cause;
   }
 }
 
