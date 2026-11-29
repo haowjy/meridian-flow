@@ -372,6 +372,17 @@ export function useThreadActions(): ThreadStoreActions {
   return useStore(useThreadStoreApi(), useShallow(selectThreadActions));
 }
 
+function readThreadPendingCreation(
+  store: ThreadStoreApi,
+  threadId: string | null | undefined,
+): boolean {
+  return isThreadAwaitingCreation(
+    getChatSubmissionAccountId() ?? "",
+    threadId,
+    Boolean(threadId && store.getState().pendingCreation.threadIds[threadId]),
+  );
+}
+
 export function useIsThreadPendingCreation(threadId: string | null | undefined): boolean {
   const store = useThreadStoreApi();
   const subscribe = useCallback(
@@ -387,11 +398,19 @@ export function useIsThreadPendingCreation(threadId: string | null | undefined):
     },
     [store],
   );
-  const snapshot = () =>
-    isThreadAwaitingCreation(
-      getChatSubmissionAccountId() ?? "",
-      threadId,
-      Boolean(threadId && store.getState().pendingCreation.threadIds[threadId]),
-    );
+  const snapshot = () => readThreadPendingCreation(store, threadId);
   return useSyncExternalStore(subscribe, snapshot, () => false);
+}
+
+export function useIsThreadCreated(threadId: string | null | undefined): boolean {
+  const pending = useIsThreadPendingCreation(threadId);
+  return Boolean(threadId) && !pending;
+}
+
+export function useCheckThreadCreated(): (threadId: string | null | undefined) => boolean {
+  const store = useThreadStoreApi();
+  return useCallback(
+    (threadId) => Boolean(threadId) && !readThreadPendingCreation(store, threadId),
+    [store],
+  );
 }
