@@ -1,29 +1,3 @@
-/**
- * This browser's local copies of one account's documents: the IndexedDB databases
- * a session persists a document into, named by the account and the document id. The registry
- * holds one inventory per account, whoever has a view of the document: a copy is found and
- * deleted by its document id.
- *
- * A copy is deleted only on a fact that is final (`list-removal-observer`: the node's purge, its
- * Work or chat purged, the account removed from the project) or when the account signs out here.
- * A session closing or an access the account lost for now never deletes one.
- *
- * One Web Lock per database keeps a tab from deleting a database another tab has open: a session
- * holds it shared while it lives, a deletion takes it exclusive. A deletion that finds a hold
- * gives up (`clear`) or, at sign-out, waits for the tab holding it to let go (`clearAll`): a
- * copy left behind is not a completed deletion.
- *
- * A room has one current *incarnation* of its copy: a database named by the room's key and a
- * trailing number (none means 0). A session that must stop offering what its copy holds opens the
- * next one instead of emptying the copy under the tabs that have it open: nothing is cleared, no
- * message is sent, and two tabs that advance at once both end on the same next number. A copy is
- * deleted on a final fact; an incarnation that is no longer current is deleted when no tab holds
- * it (`openOlder`).
- *
- * A copy is working storage only (`local-copy-store.ts`). What the server is known to have saved
- * is in the copy, its mark (`SAVED_META`): what it holds beyond its mark is what a room that ends
- * for good drops.
- */
 import type { DraftId } from "@meridian/contracts";
 import type { AccountId, DocumentRoom } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
@@ -249,6 +223,33 @@ export class LocalDocumentCopies {
     } finally {
       hold.release();
     }
+  }
+
+  async discardRefused(key: string, incarnation: number, drop: () => void): Promise<void> {
+    const idb = this.idb;
+    if (!idb) return;
+    const names = (await this.names()).filter((name) => {
+      const parsed = parseName(name);
+      return parsed.key === key && parsed.incarnation <= incarnation;
+    });
+    let words = false;
+    for (const name of names) {
+      try {
+        const loaded = await load(idb, name);
+        words ||= loaded !== null && storedWordsBeyond(loaded);
+      } catch (error) {
+        reportError(error);
+      }
+      await this.deleteDatabase(name);
+    }
+    if (words) drop();
+    const room = roomOf(key, this.accountId);
+    if (
+      room &&
+      (await this.namesOf(room.documentId)).length === 0 &&
+      this.known?.delete(room.documentId)
+    )
+      this.publish();
   }
 
   async clear(documentId: DocumentId, drop: () => void): Promise<boolean> {

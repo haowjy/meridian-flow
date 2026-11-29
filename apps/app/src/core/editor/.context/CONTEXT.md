@@ -63,10 +63,9 @@ The browser's local copy of a room is the IndexedDB database
 `documentSessionPersistenceKey(accountId, room)` (`local-document-copies.ts`, store layout in
 `local-copy-store.ts`): a snapshot per doc key, a log of envelope batches folded into snapshots
 every `COMPACT_EVERY` batches and at open, and a `meta` store holding the room version the server
-is known to have saved (`SAVED_META`, key `"server"`). A fork room's copy is named under its document's, so a document's
-copies (Live and every fork) are found and deleted together. It is
-deleted only when it cannot come back to this account: the node's `purge`, the project, Work
-or chat deleted for good, the account removed from the project, or sign-out. A `delete` (a
+is known to have saved (`SAVED_META`, key `"server"`). A fork copy is named under its document's
+Live copy so a purge can find and delete all copies of that document together. A permanent
+server refusal deletes only the refused room's copies. A `delete` (a
 document in Trash) touches nothing: the server's text room admits a document in Trash until its
 purge, so text typed offline into a document someone else deleted is saved into it and a
 restore brings it back. `clearLocalCopy` closes the session and deletes the copy; it is called
@@ -74,10 +73,10 @@ from the project's list (`features/project/context/list-removal-observer.ts`), w
 local databases at start and clears the ones whose node the list says is purged (a tab that
 crashed half way leaves one).
 
-One Web Lock per copy keeps a tab from deleting a database another has open: a session holds it
-shared from creation to teardown, a deletion takes it exclusive and gives up when it is held.
-The tab that holds it clears the copy itself when it reads the same `purge`; a tab whose copy
-another tab deletes stops writing to it on IndexedDB `versionchange`.
+A session holds its copy's Web Lock shared from creation to teardown. List-driven deletion
+takes it exclusive and gives up if another tab holds it; that tab clears the copy when it
+reads the same list change. Sign-out waits for tabs to release their holds. Refusal-driven
+deletion instead uses IndexedDB `versionchange` to close other tabs' stores before deletion.
 
 A document made in this browser has its session in the registry from the start, under its final
 id; there is no handover. Its room connects once the server has the `create` (a Join for a
@@ -508,11 +507,11 @@ keyboard, pointer, drop, or recovery answer.
   clock runs only while the connection is up and restarts on each drop, so offline time
   never counts and a writer who types on a train gets delivery on reconnect, however
   long it takes. (Elapsed connected time, not a refusal count.)
-  The edits stay in IndexedDB in every case but a removed room.
-- A removed room (4208) retires at once, before an availability check can prove a
-  restore and restart it. The local copy stays until the list's purge (`clearLocalCopy`).
-- Restarting a removed or unavailable room cancels its pending teardown and schedules
-  it again when no host retains the room.
+  The edits stay in IndexedDB unless the server permanently refuses the room or the history
+  and read-admission rules below discard them.
+- Restarting an unavailable room cancels its pending teardown and schedules it again when no
+  host retains the room. A permanently refused copy has already been discarded or is being
+  deleted; restart waits for deletion and replaces the session rather than sending its old docs.
 
 ### Unsent typing dropped
 
@@ -531,13 +530,18 @@ a repeat replaces it). A change with no words (a deletion, a format change) is d
   another's back. Marks written by builds before saved frames were received marks and are read as
   saved. Ops the copy holds beyond the mark are all the server can lack. Whether those hold words is `unsent-words.ts`: it reads the text inserted beyond the
   version in each text doc; a change with no words is dropped silently.
-- **Who drops.** A closing or removing retirement (`DocumentSessionTeardownOwner`'s `retiring`)
-  reads its copy beyond its mark (`LocalDocumentCopies.holds` with `storedWordsBeyond`); the copy has every
-  write of the session's by then. Not at the reset: a session kept on screen still shows that
-  text, and a restore that restarts it delivers it. An access change (`RejoinSuggested`,
-  `access-changed`) is no reset: the room rejoins and keeps its typing. `LocalDocumentCopies.clear`, the only deletion on a final
-  fact, reads each copy beyond its mark before deleting it. A copy with no mark counts as marking
-  nothing: all of it counts.
+- **Who drops.** On `document-deleted` (JoinError or RoomError), `corrupt-update` (RoomError: bytes the server can never read) or a `permission-denied` JoinError,
+  the session stops its other-tab channel, flushes and closes its local store, and discards the
+  refused incarnation and older copies of that room. Deletion uses IndexedDB's `versionchange`
+  to close stores open in other tabs; waiting for the other tabs' Web Locks would leave the copy
+  around as long as any retained or detached session held it. The session keeps its terminal
+  status and in-memory docs until retirement or an explicit restart. Deletion reads the stored
+  mark to decide whether to show "Couldn't save", and runs even if the copy cannot be read.
+  A list purge (`clearLocalCopy`) also reads each copy's mark before deleting it. A copy with no
+  mark counts as marking nothing.
+- An unknown document or draft may still be created. A socket upgrade denial, a lapsed sign-in,
+  an account mismatch, a schema refusal, or a dropped connection is not proof that the room will
+  never accept these edits, and does not discard a copy.
 - What it cannot reach: a document no tab has open keeps its typing in its copy until its next
   open, its purge, or a sign-out, which opens it to deliver first ([Account
   lifetime](../../../client/account/.context/state-machines.md)).

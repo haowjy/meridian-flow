@@ -123,22 +123,28 @@ export function SessionEditor(props: SessionEditorProps) {
   return <ActiveSessionEditorView {...props} snapshot={snapshot} />;
 }
 
-type SessionView = Pick<DocumentSessionSnapshot, "connectionState" | "schemaFence" | "access">;
+type SessionView = Pick<
+  DocumentSessionSnapshot,
+  "connectionState" | "schemaFence" | "access" | "copyDiscarded"
+>;
 
 const viewOf = ({
   connectionState,
   schemaFence,
   access,
+  copyDiscarded,
 }: DocumentSessionSnapshot): SessionView => ({
   connectionState,
   schemaFence,
   access,
+  copyDiscarded,
 });
 
 const sameView = (shown: SessionView, next: DocumentSessionSnapshot) =>
   shown.connectionState === next.connectionState &&
   shown.schemaFence === next.schemaFence &&
-  shown.access === next.access;
+  shown.access === next.access &&
+  shown.copyDiscarded === next.copyDiscarded;
 
 type ActiveSessionEditorViewProps = SessionEditorProps & { snapshot: SessionView };
 
@@ -172,7 +178,8 @@ function ActiveSessionEditorView({
   const editorRef = useRef<Editor | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const effectiveEditableRef = useRef(true);
-  const effectiveEditable = editable && !snapshot.schemaFence && snapshot.access !== "read";
+  const effectiveEditable =
+    editable && !snapshot.schemaFence && snapshot.access !== "read" && !snapshot.copyDiscarded;
   effectiveEditableRef.current = effectiveEditable;
 
   const { noWork } = useWorks(projectId ?? "", { enabled: Boolean(projectId) });
