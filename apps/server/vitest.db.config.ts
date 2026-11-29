@@ -20,6 +20,7 @@ const expectedSuites = [
   "apps/server/server/domains/import/import-resume.db.test.ts",
   "apps/server/server/domains/import/import-upload.db.test.ts",
   "apps/server/server/domains/collab/seed-batch.db.test.ts",
+  "apps/server/server/domains/collab/rooms/postgres-document-rooms.db.test.ts",
   "apps/server/server/lib/thread-deletion-proof.db.test.ts",
   "apps/server/server/domains/preferences/adapters/drizzle/account-settings-repository.db.test.ts",
   "apps/server/server/domains/mcp/adapters/drizzle/connection-store.db.test.ts",
