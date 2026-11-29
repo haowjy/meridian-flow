@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
+import { useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
+import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
+import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
 import {
   createBoundAgentCatalog,
-  createInMemoryAgentRevisionStore,
+  createDrizzleAgentRevisionStore,
   noLevelFiles,
   resolveAgentConfiguration,
 } from "../../packages/index.js";
-import { createInMemoryProjectRepository } from "../../projects/index.js";
-import { createInMemoryRepositories } from "../../threads/index.js";
 import {
   resolveThreadModelAvailableSkills,
   resolveThreadUserInvocableSkills,
 } from "./available-skills.js";
+
+const database = useRollbackTestDatabase();
 
 const skillMd = (
   slug: string,
@@ -28,12 +31,9 @@ const skillMd = (
 
 describe("skill catalogs", () => {
   it("drops user-invocable false from slash and model-invocable false from the model catalog", async () => {
-    const projects = createInMemoryProjectRepository();
-    const project = await projects.create({ userId: "user-1", title: "Serial" });
-    const repos = createInMemoryRepositories({ projects });
-    const agentRevisions = createInMemoryAgentRevisionStore({
-      threadExists: async (id) => Boolean(await repos.threads.findById(id)),
-    });
+    const project = await seedThreadProject(database.current);
+    const repos = createDrizzleRepositoriesForTest(database.current);
+    const agentRevisions = createDrizzleAgentRevisionStore(database.current);
     const launch = {
       coordinate: "meridian-launch-agents",
       files: {
@@ -81,7 +81,7 @@ You are Writer.
     });
     const thread = await repos.threads.create({
       aiWriteMode: "direct",
-      userId: "user-1",
+      userId: project.userId,
       projectId: project.id,
       title: "Writer chat",
     });

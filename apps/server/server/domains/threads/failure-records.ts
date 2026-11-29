@@ -5,7 +5,6 @@ import {
   isInDrizzleTransaction,
   runAfterDrizzleCommit,
 } from "../../shared/drizzle-transaction.js";
-import type { InMemoryTransactionOwner } from "../../shared/in-memory-transaction.js";
 
 type Pending = { record: FailureRecord; emit: (record: FailureRecord) => void };
 type FailureState = { pending: Map<string, Pending> };
@@ -30,10 +29,9 @@ const participant: DrizzleTransactionParticipant<FailureState> = {
 export function recordFailureAfterCommit(
   record: FailureRecord,
   emit: (record: FailureRecord) => void,
-  inMemoryOwner?: InMemoryTransactionOwner,
 ): void {
   if (!isInDrizzleTransaction()) {
-    if (!inMemoryOwner?.afterCommit(() => emit(record))) emit(record);
+    emit(record);
     return;
   }
   const state = enlistDrizzleTransactionParticipant(participant);

@@ -3,20 +3,22 @@ import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import { describe, expect, it } from "vitest";
 import { registryTokenRateSource } from "../../../lib/gateway/registry.js";
 import { createDetachedWorkTracker } from "../../../shared/detached-work.js";
+import { useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
+import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-writer.js";
+import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
+import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
 import { createInMemoryEventSink } from "../../observability/index.js";
-import {
-  createInMemoryEventJournalWriter,
-  createInMemoryRepositories,
-  handoffSeedMetadata,
-} from "../../threads/index.js";
+import { handoffSeedMetadata } from "../../threads/index.js";
 import type { HeldRunClaim } from "../loop/ports.js";
 import { createHandoffBriefs } from "./brief-service.js";
 
+const database = useRollbackTestDatabase();
+
 describe("handoff brief service", () => {
   it("leaves a pending seed repairable after its ending transaction fails", async () => {
-    const repos = createInMemoryRepositories();
-    const userId = crypto.randomUUID();
-    const projectId = crypto.randomUUID();
+    const db = database.current;
+    const repos = createDrizzleRepositoriesForTest(db);
+    const { id: projectId, userId } = await seedThreadProject(db);
     const source = await repos.threads.create({ aiWriteMode: "direct", userId, projectId });
     const cutoff = await repos.turns.create({
       threadId: source.id,
@@ -72,7 +74,7 @@ describe("handoff brief service", () => {
           throw new Error("ending commit failure");
         },
       },
-      eventWriter: createInMemoryEventJournalWriter(repos.transactionOwner),
+      eventWriter: createQuietDrizzleJournalWriter(db),
       eventSink: createInMemoryEventSink(),
       threadLock: { withThreadLock: (_threadId, operation) => operation() },
       runClaim,

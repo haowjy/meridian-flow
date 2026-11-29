@@ -3,10 +3,12 @@ import type { LinkView } from "@meridian/contracts";
 import type { UserMessageBlock } from "@meridian/contracts/protocol";
 import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import { type ToolContentPart, toolContentText } from "@meridian/contracts/threads";
+import { contextSources } from "@meridian/database/schema";
 import type { SpelledLinkFact } from "@meridian/markup/links";
 import type { GenerateResult } from "@meridian-flow/runtime/gateway";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { createDrizzleModelEvidence } from "../../domains/collab/adapters/drizzle-model-evidence.js";
 import { ContextFS } from "../../domains/context/adapters/context-fs/context-fs.js";
 import { createContextPortRouter } from "../../domains/context/context/router.js";
 import { emptyOwnerLookup } from "../../domains/context/owner-lookup.js";
@@ -15,8 +17,9 @@ import type {
   ContextDocumentStore,
 } from "../../domains/context/ports/context-document-store.js";
 import type { PathResolution } from "../../domains/context/tree/tree-view.js";
+import { createDrizzleProjectWorkAuthorityResolver } from "../../domains/projects/index.js";
+import { createProjectWorkRepositoriesForTest } from "../../domains/projects/test-support/project-repository.js";
 import {
-  createInMemoryDocumentEvidence,
   createInspectionToolRegistrations,
   createToolExecutor,
   createToolRegistry,
@@ -28,12 +31,16 @@ import { runtimeScenario } from "../../domains/runtime/loop/__tests__/runtime-ha
 import { scriptedGateway } from "../../domains/runtime/loop/__tests__/test-gateway.js";
 import type { ReferenceReader } from "../../domains/runtime/loop/reference-context.js";
 import { dispatchToolCall } from "../../domains/runtime/loop/tool-dispatch.js";
-import { createInMemoryRepositories } from "../../domains/threads/adapters/in-memory/index.js";
-import { InMemoryTransactionOwner } from "../../shared/in-memory-transaction.js";
 import type { ResultEvidence } from "../../shared/model-evidence.js";
+import { useCommittedThreadDatabase } from "../../test-support/drizzle-reset.js";
+import { seedThreadProject } from "../../test-support/thread-fixtures.js";
+import { createDrizzleRepositoriesForTest } from "../../test-support/thread-repositories.js";
+import { treeSeeder } from "../../test-support/tree-seed.js";
 import { createModelToolRegistrations, createReferenceReader } from "./index.js";
 import { showingOf } from "./shown-link-capture.js";
-import type { ResolvedModelContextPort, ToolWiringDeps } from "./tool-context.js";
+import type { ToolWiringDeps } from "./tool-context.js";
+
+const db = useCommittedThreadDatabase();
 
 const PROJECT = crypto.randomUUID() as ProjectId;
 const USER = crypto.randomUUID() as UserId;
@@ -43,24 +50,6 @@ const HIDDEN = crypto.randomUUID();
 const DRAFT_ID = crypto.randomUUID();
 const DRAFT: LinkView = { kind: "draft", draftId: DRAFT_ID };
 const TARGET_URI = "user://target";
-
-const call: { context?: ResolvedModelContextPort } = {};
-
-vi.mock("./tool-context.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./tool-context.js")>();
-  return {
-    ...actual,
-    resolveToolCall: async () => ({ context: call.context, principal: {}, execution: {} }),
-    resolveContextPort: async () => call.context,
-  };
-});
-vi.mock("./file-access.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./file-access.js")>();
-  return {
-    ...actual,
-    documentGrant: async () => ({ destination: { kind: "live" } }),
-  };
-});
 
 const fact = (n: number): SpelledLinkFact => ({
   ref: `doc:${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`,
@@ -153,12 +142,7 @@ async function harness(
     }) => Promise<WriteOutcome>;
   } = {},
 ) {
-  const transactionOwner = new InMemoryTransactionOwner();
-  const inner = createInMemoryDocumentEvidence({
-    transactionOwner,
-    threads: { findByIdIncludingDeleted: async () => null },
-    turns: { findById: async () => null },
-  });
+  const inner = createDrizzleModelEvidence(db);
   const recordedTurns: Array<{ documentId: string; turnId: string }> = [];
   const store: ShownLinkStore = {
     ...inner,
@@ -253,12 +237,18 @@ async function harness(
       metadata: null,
     })),
   );
-  const repos = createInMemoryRepositories({ transactionOwner });
+  const repos = createDrizzleRepositoriesForTest(db);
+  const { works } = createProjectWorkRepositoriesForTest(db);
+  const work = await works.ensureNoWork(PROJECT);
   const deps = {
     threads: repos.threads,
+    works,
+    threadWorks: repos.threadWorks,
+    workAuthorityResolver: createDrizzleProjectWorkAuthorityResolver(db),
+    readAgentChain: async () => [],
     documentSync,
     shownLinks: store,
-    contextPorts: { chatFiles: emptyOwnerLookup },
+    contextPorts: { chatFiles: emptyOwnerLookup, forWork: () => port },
     fileAccess: {
       authorize: async () => ({ level: "edit", destination: { kind: "live" }, facts: {} }),
       listAccess: async (_principal: unknown, ids: readonly string[]) =>
@@ -281,7 +271,6 @@ async function harness(
     sources: new Map([["user", { adapter, authority: { kind: "contextual" } }]]),
     workAuthorities: new Map(),
   });
-  call.context = { port, resolution: { thread: { projectId: PROJECT } } as never };
   const registrations = createModelToolRegistrations(deps).map(
     (registration): ToolRegistration =>
       registration.definition.type === "function" &&
@@ -292,16 +281,16 @@ async function harness(
   );
   return {
     deps,
+    work,
     store,
     repos,
     registrations,
-    transactionOwner,
     recordedTurns,
     referenceReader: createReferenceReader(deps, { admit: async () => null }),
   };
 }
 
-type ShownLinkStore = ReturnType<typeof createInMemoryDocumentEvidence>;
+type ShownLinkStore = ReturnType<typeof createDrizzleModelEvidence>;
 
 type Harness = Awaited<ReturnType<typeof harness>>;
 
@@ -341,16 +330,17 @@ async function runTurn(
   });
   inspection.registry = toolRegistry;
   const gateway = scriptedGateway({ results: [...calls, done] });
-  const rig = await runtimeScenario({
+  const rig = await runtimeScenario(db, {
+    project: { id: PROJECT, userId: USER },
     gateway,
     toolRegistry,
     toolExecutor: createToolExecutor(toolRegistry, {
       resolveCommand: async () => ({ status: "never" }),
     }),
     documentEvidence: h.store,
-    transactionOwner: h.transactionOwner,
     referenceReader: control.referenceReader ?? h.referenceReader,
   });
+  await rig.repos.threadWorks.addMembership(rig.thread.id, h.work.id, true);
   inspection.repos = rig.repos;
   await control.history?.(rig);
   let turnId: string | undefined;
@@ -369,9 +359,8 @@ async function runTurn(
     await control.during?.(rig);
   }
   const outcome = await executed;
-  const results = rig.journal
-    .getEvents(rig.thread.id)
-    .map((entry) => entry.event)
+  const results = (await rig.journal.readAfter(rig.thread.id, 0n))
+    .map((entry) => entry.payload)
     .filter((event) => event.type === "tool.result");
   const blocks = await rig.repos.blocks.listByThread(rig.thread.id as ThreadId);
   const turns = await rig.repos.turns.listByThread(rig.thread.id as ThreadId);
@@ -441,7 +430,7 @@ const rows: Array<{
         }),
       ]);
       check(results, "the write succeeded").toEqual([
-        expect.objectContaining({ isError: undefined }),
+        expect.objectContaining({ result: expect.objectContaining({ status: "success" }) }),
       ]);
       check(JSON.stringify(results), "the echo's result carries no host facts").not.toMatch(
         HOST_FACTS,
@@ -824,6 +813,18 @@ const rows: Array<{
 
 describe("shown-link capture", () => {
   it("E-2: only results the model was shown become evidence", async () => {
+    await seedThreadProject(db, USER, PROJECT);
+    const sourceId = crypto.randomUUID();
+    await db
+      .insert(contextSources)
+      .values({ id: sourceId, projectId: PROJECT, slug: "kb", scope: "project" });
+    for (const [id, name] of [
+      [SOURCE, "source"],
+      [TARGET, "target"],
+      [HIDDEN, "hidden"],
+    ] as const) {
+      await treeSeeder(db).document(sourceId, name, { id });
+    }
     for (const row of rows) {
       const check = (actual: unknown, what: string) => expect.soft(actual, `${row.name}: ${what}`);
       try {

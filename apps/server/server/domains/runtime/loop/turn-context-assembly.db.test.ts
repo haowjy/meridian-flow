@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
+import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
+import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
 import { testWorkHandle } from "../../../test-support/work-handle.js";
-import { createInMemoryAgentRevisionStore } from "../../packages/index.js";
-import { createInMemoryProjectRepository } from "../../projects/index.js";
-import { createInMemoryRepositories } from "../../threads/index.js";
+import { createDrizzleAgentRevisionStore } from "../../packages/index.js";
 import { createToolRegistry } from "../tools/index.js";
 import { assembleNextTurnContext } from "./turn-context-assembly.js";
 import type { WorkContextReader } from "./work-context.js";
+
+const database = useRollbackTestDatabase();
 
 function emptyWorkContext(projectId: string): WorkContextReader {
   return {
@@ -30,15 +33,12 @@ function emptyWorkContext(projectId: string): WorkContextReader {
 
 describe("assembleNextTurnContext invoked skill tool", () => {
   it("offers skill on the turn after a later /skill in a chat baked without skills", async () => {
-    const projects = createInMemoryProjectRepository();
-    const project = await projects.create({ userId: "user-1", title: "Serial" });
-    const repos = createInMemoryRepositories({ projects });
-    const agentRevisions = createInMemoryAgentRevisionStore({
-      threadExists: async (id) => Boolean(await repos.threads.findById(id)),
-    });
+    const project = await seedThreadProject(database.current);
+    const repos = createDrizzleRepositoriesForTest(database.current);
+    const agentRevisions = createDrizzleAgentRevisionStore(database.current);
     const thread = await repos.threads.create({
       aiWriteMode: "direct",
-      userId: "user-1",
+      userId: project.userId,
       projectId: project.id,
     });
     await agentRevisions.bindThread(
@@ -96,15 +96,12 @@ describe("assembleNextTurnContext invoked skill tool", () => {
 
 describe("assembleNextTurnContext agentless overlay freeze", () => {
   it("keeps a spawn-time overlay in a later frozen turn", async () => {
-    const projects = createInMemoryProjectRepository();
-    const project = await projects.create({ userId: "user-1", title: "Serial" });
-    const repos = createInMemoryRepositories({ projects });
-    const agentRevisions = createInMemoryAgentRevisionStore({
-      threadExists: async (id) => Boolean(await repos.threads.findById(id)),
-    });
+    const project = await seedThreadProject(database.current);
+    const repos = createDrizzleRepositoriesForTest(database.current);
+    const agentRevisions = createDrizzleAgentRevisionStore(database.current);
     const parent = await repos.threads.create({
       aiWriteMode: "direct",
-      userId: "user-1",
+      userId: project.userId,
       projectId: project.id,
     });
     const parentTurn = await repos.turns.create({
@@ -115,7 +112,7 @@ describe("assembleNextTurnContext agentless overlay freeze", () => {
     });
     const child = await repos.threads.createSubagent({
       aiWriteMode: "direct",
-      userId: "user-1",
+      userId: project.userId,
       projectId: project.id,
       parentThreadId: parent.id,
       rootThreadId: parent.id,

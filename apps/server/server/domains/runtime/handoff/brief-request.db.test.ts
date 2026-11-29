@@ -2,12 +2,16 @@ import type { JsonValue } from "@meridian/contracts/threads";
 import type { ModelInfo, Tool } from "@meridian-flow/runtime/gateway";
 import { expect, it } from "vitest";
 import { z } from "zod";
+import { useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
+import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
 import { createRuntimeHarness } from "../loop/__tests__/runtime-harness.js";
 import { scriptedSummarizer } from "../loop/__tests__/scripted-summarizer.js";
 import { createInertGateway } from "../loop/__tests__/test-gateway.js";
 import { readDocumentText } from "../tools/document-text.js";
 import { createToolRegistry } from "../tools/index.js";
 import { generateHandoffBrief } from "./brief-request.js";
+
+const database = useRollbackTestDatabase();
 
 const model: ModelInfo = {
   id: "writer-model",
@@ -52,7 +56,9 @@ async function prepareBrief(input: { userCutoff: boolean; previousTooLarge?: boo
       },
     ],
   });
-  const rig = createRuntimeHarness({
+  const db = database.current;
+  const { id: projectId, userId } = await seedThreadProject(db);
+  const rig = createRuntimeHarness(db, {
     gateway,
     summarizer,
     toolRegistry,
@@ -65,8 +71,8 @@ async function prepareBrief(input: { userCutoff: boolean; previousTooLarge?: boo
   });
   const source = await rig.repos.threads.create({
     aiWriteMode: "direct",
-    userId: "writer",
-    projectId: "project",
+    userId,
+    projectId,
   });
   sourceId = source.id;
   await rig.repos.threads.bakeInitialPrompt(source.id, {

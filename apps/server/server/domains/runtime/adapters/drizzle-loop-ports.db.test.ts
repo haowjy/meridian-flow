@@ -212,7 +212,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       const fail = (boundaryDelivery: typeof delivery) =>
         failCompactionSuccessor({
-          deps: createRuntimeHarness({
+          deps: createRuntimeHarness(db, {
             repos,
             runClaim: authority,
             delivery: boundaryDelivery,

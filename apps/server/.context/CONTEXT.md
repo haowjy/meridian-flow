@@ -126,8 +126,7 @@ through it; WebSocket subscribers read from it.
   but O(history); there is no checkpoint or bounded-bootstrap contract.
 - **Eviction:** per-thread hub state is removed after idle timeout.
 
-Hot cache is process-local. Journal rows persist through Drizzle/in-memory
-journal adapters selected by composition.
+Hot cache is process-local. Journal rows persist in Postgres.
 
 ## Event projection pipeline
 
@@ -244,8 +243,8 @@ to `server/lib/*-route.ts` and unit-test that route-core directly.
 
 ## Testing strategy
 
-- **`pnpm test` is deterministic** — pure unit + in-memory adapter conformance;
-  DB tests remain opt-in.
+- **`pnpm test` is deterministic** — unit tests and scripted port tests; DB tests remain opt-in.
+  Thread repositories and runtime delivery are exercised against Postgres.
 - **Database checks** run through root `pnpm test:db`, whose owned local
   database lifecycle is in `tools/dev/run-db-tests.ts`. The closed manifest in
   `apps/server/vitest.db.config.ts` must exactly match every discovered

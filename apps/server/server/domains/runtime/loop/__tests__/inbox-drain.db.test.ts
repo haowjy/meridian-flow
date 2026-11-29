@@ -1,14 +1,15 @@
-import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import type { Turn } from "@meridian/contracts/threads";
 import type { ContentPart, Gateway, GenerateResult, Message } from "@meridian-flow/runtime/gateway";
 import { describe, expect, it, vi } from "vitest";
+import { useCommittedThreadDatabase } from "../../../../test-support/drizzle-reset.js";
+import { seedThreadProject } from "../../../../test-support/thread-fixtures.js";
 import {
   childCompletionMetadata,
   classifyHistoryItem,
   decodeMediaInclusionMetadata,
   skillBodyMetadata,
 } from "../../../threads/index.js";
-import { createInMemoryRunClaim } from "../../adapters/in-memory/loop-ports.js";
 import { MediaResolutionError } from "../../ports/media-resolver.js";
 import { createReportPublisher } from "../../spawn/report-publisher.js";
 import {
@@ -16,7 +17,6 @@ import {
   createToolExecutor,
   createToolRegistry,
 } from "../../tools/index.js";
-import { failCompactionSuccessor } from "../compaction-successor.js";
 import type { MessageDraft } from "../ports.js";
 import type { ReferenceReader } from "../reference-context.js";
 import { bytesMedia } from "./media-test-support.js";
@@ -24,7 +24,9 @@ import { createTestAgentBinding, createTestNoticePort } from "./runtime-fixtures
 import { runtimeScenario } from "./runtime-harness.js";
 import { scriptedGateway } from "./test-gateway.js";
 
-const USER_ID = "user-1";
+const db = useCommittedThreadDatabase();
+
+const USER_ID = "00000000-0000-4000-8000-000000000001" as UserId;
 
 function required<T>(value: T | undefined): T {
   if (value === undefined) throw new Error("expected a value");
@@ -165,7 +167,8 @@ async function setup(
   if (options.realSpawnTools) {
     for (const registration of createSpawnToolRegistrations()) toolRegistry.register(registration);
   }
-  const rig = await runtimeScenario({
+  const rig = await runtimeScenario(db, {
+    project: await seedThreadProject(db, USER_ID),
     gateway: {
       ...gateway,
       listModels: () => [
@@ -225,53 +228,6 @@ async function execute(run: import("../run-turn-port.js").PreparedRun) {
 }
 
 describe("inbox drain", () => {
-  it("releases the in-memory receipt with a failed compaction successor", async () => {
-    const runClaim = createInMemoryRunClaim();
-    const rig = await runtimeScenario({ gateway: scriptedGateway({ results: [] }), runClaim });
-    const threadId = rig.thread.id as ThreadId;
-    const adopted = await rig.delivery.enqueue(message("failed-summary", threadId));
-    await rig.repos.turns.create({
-      id: adopted.id,
-      threadId,
-      role: "user",
-      origin: "writer",
-      status: "complete",
-    });
-    const placeholder = await rig.repos.turns.create({
-      threadId,
-      prevTurnId: adopted.id,
-      role: "compaction",
-      origin: "system",
-      status: "pending",
-    });
-    const lease = await runClaim.startExecution(threadId, "failed-summary", async () => {});
-    if (!lease) throw new Error("Expected compaction lease");
-    await runClaim.bindTurn(lease, placeholder.id, [adopted.id], "compaction");
-
-    const failed = await failCompactionSuccessor({
-      deps: rig.deps,
-      threadId,
-      placeholder,
-      settleResponses: async () => {},
-      failure: new Error("Summary provider failed"),
-      boundary: {
-        lease,
-        currentTurn: placeholder,
-        continueTask: true,
-        knownTurnIds: new Set([adopted.id, placeholder.id]),
-        expectedLeafTurnId: placeholder.id,
-        current: { kind: "assistant" },
-        prepareNextContext: async () => {
-          throw new Error("Unexpected optional compaction path");
-        },
-      },
-    });
-    expect((await rig.repos.turns.findById(placeholder.id))?.status).toBe("error");
-    expect(failed.next.status).toBe("error");
-    expect(await runClaim.read(threadId)).toEqual({ kind: "asleep" });
-    expect(await rig.delivery.readPendingProjection(threadId)).toEqual({ messages: [], run: null });
-  });
-
   it("keeps return_result capture run-scoped without ending the steered turn's tool loop", async () => {
     const { thread, inbox, requests, orchestrator, repos } = await setup({
       onStream: async (call) => {
@@ -416,9 +372,8 @@ describe("inbox drain", () => {
     ).toHaveLength(0);
     expect(await inbox.selectPending(thread.id)).toEqual([]);
     expect(
-      journal
-        .getEvents(thread.id)
-        .map(({ event }) => event)
+      (await journal.readAfter(thread.id, 0n))
+        .map(({ payload }) => payload)
         .find((event) => event.type === "turn.error" && event.turn.id === first.executionTurnId),
     ).toMatchObject({
       error: {
@@ -427,7 +382,12 @@ describe("inbox drain", () => {
       },
     });
 
-    const retry = await orchestrator.prepare({ threadId: thread.id, userText: "try again" });
+    const retry = await orchestrator.prepare({
+      threadId: thread.id,
+      drain: true,
+      retryOf: first.executionTurnId,
+      replyTurnId: crypto.randomUUID() as TurnId,
+    });
     await retry.execute();
     expect(requests).toHaveLength(1);
     expect(

@@ -70,9 +70,8 @@ lose that receipt and replay its adopted message. Terminal paths release their
 lease in their own terminal transaction, including terminal placeholders,
 normal close, and failed compaction successors.
 
-Recovery decisions must be proven against the production database adapter; an
-in-memory claim is not parity authority. Paid response rows held only in memory
-at process death are lost and cannot be debited.
+Recovery tests use the Postgres lease and session lock. Paid response rows held
+only in memory at process death are lost and cannot be debited.
 
 Questions use a separate 15-second recovery lane. It conditionally claims open
 asks whose deadline passed (see `tools.md`), writes the timeout tool result, completes

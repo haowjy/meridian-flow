@@ -3,12 +3,6 @@ export { createDrizzleAskRepository } from "./adapters/drizzle/ask-repository.js
 export { createDrizzleEventJournalReader } from "./adapters/drizzle/event-reader.js";
 export { createDrizzleEventJournalWriter } from "./adapters/drizzle/event-writer.js";
 export { createDrizzleTopPrimaryChatResolver } from "./adapters/drizzle/top-primary-chat.js";
-export {
-  createInMemoryEventJournalReader,
-  createInMemoryEventJournalWriter,
-  createInMemoryRepositories,
-  type InMemoryRepositories,
-} from "./adapters/in-memory/index.js";
 export { askToolResult, threadAsk } from "./domain/ask.js";
 export { createBoundConversation } from "./domain/bound-conversation.js";
 export { ForkCutoffOwnerNotFoundError, findCutoffOwnerThreadId } from "./domain/cutoff-owner.js";

@@ -8,16 +8,15 @@ import type {
   Tool,
 } from "@meridian-flow/runtime/gateway";
 import { describe, expect, it, vi } from "vitest";
+import { useCommittedThreadDatabase } from "../../../../test-support/drizzle-reset.js";
 import { createInMemoryLevelFiles } from "../../../../test-support/in-memory-level-files.js";
+import { seedThreadProject } from "../../../../test-support/thread-fixtures.js";
+import { createDrizzleRepositoriesForTest } from "../../../../test-support/thread-repositories.js";
 import {
   createBoundAgentCatalog,
-  createInMemoryAgentRevisionStore,
+  createDrizzleAgentRevisionStore,
 } from "../../../packages/index.js";
-import {
-  createInMemoryProjectRepository,
-  createInMemoryWorkRepository,
-} from "../../../projects/index.js";
-import { createInMemoryRepositories } from "../../../threads/adapters/in-memory/repositories.js";
+import { createProjectWorkRepositoriesForTest } from "../../../projects/test-support/project-repository.js";
 import {
   decodeMediaInclusionMetadata,
   forkThreadAgent,
@@ -35,6 +34,8 @@ import { bytesMedia } from "./media-test-support.js";
 import { createRuntimeHarness } from "./runtime-harness.js";
 import { scriptedGateway } from "./test-gateway.js";
 
+const db = useCommittedThreadDatabase();
+
 function systemHash(messages: Message[]) {
   const system = messages.filter((message) => message.role === "system");
   expect(system).toHaveLength(1);
@@ -48,16 +49,11 @@ async function fixture(
   gatewayOverride?: ReturnType<typeof scriptedGateway> & Pick<Gateway, "listModels">,
   mediaResolver?: MediaResolverPort,
 ) {
-  const projects = createInMemoryProjectRepository();
-  const works = createInMemoryWorkRepository();
-  const repos = createInMemoryRepositories({
-    projects,
-    works,
-    boundAgent: (id) => agentRevisions.boundAgent(id),
-  });
-  const agentRevisions = createInMemoryAgentRevisionStore({
-    threadExists: async (id) => Boolean(await repos.threads.findById(id)),
-  });
+  const project = await seedThreadProject(db);
+  const { userId } = project;
+  const { projects, works } = createProjectWorkRepositoriesForTest(db);
+  const repos = createDrizzleRepositoriesForTest(db);
+  const agentRevisions = createDrizzleAgentRevisionStore(db);
   const levels = createInMemoryLevelFiles();
   const agentCatalog = createBoundAgentCatalog({
     store: agentRevisions,
@@ -72,16 +68,15 @@ async function fixture(
     "agents/writer.md",
     "---\nname: Writer\nmode: primary\n---\n\nOriginal writer.",
   );
-  await agentCatalog.savePackages("user-1", { packages: [{ level: "user", folder: "" }] });
-  const original = (await agentCatalog.list("user-1", {})).agents.find(
+  await agentCatalog.savePackages(userId, { packages: [{ level: "user", folder: "" }] });
+  const original = (await agentCatalog.list(userId, {})).agents.find(
     (agent) => agent.slug === "writer",
   ) as { selection: { slug: string; definitionRevisionId: string } };
-  const project = await projects.create({ userId: "user-1", title: "Serial" });
   const noWork = await works.ensureNoWork(project.id);
   const thread = await repos.threads.create({
     aiWriteMode: "direct",
     id: threadId,
-    userId: "user-1",
+    userId,
     projectId: project.id,
   });
   await repos.threadWorks.addMembership(thread.id, noWork.id, true);
@@ -107,7 +102,7 @@ async function fixture(
     },
     readChainPermission: async () => "edit" as const,
   });
-  const rig = createRuntimeHarness({
+  const rig = createRuntimeHarness(db, {
     repos,
     agentRevisions,
     gateway,

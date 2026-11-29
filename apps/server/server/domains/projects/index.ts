@@ -5,7 +5,6 @@ export {
 export { createDrizzleProjectWorkAuthorityResolver } from "./adapters/drizzle-work-authority.js";
 export { createDrizzleWorkPurger } from "./adapters/drizzle-work-purge.js";
 export { createDrizzleProjectRepository } from "./adapters/project-repository/drizzle.js";
-export { createInMemoryProjectRepository } from "./adapters/project-repository/in-memory.js";
 export { createDrizzleUserRepository } from "./adapters/user-repository/drizzle.js";
 export { createInMemoryUserRepository } from "./adapters/user-repository/in-memory.js";
 export {
