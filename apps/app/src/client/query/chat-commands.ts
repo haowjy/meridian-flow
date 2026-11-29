@@ -13,10 +13,15 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
-import { isThreadAwaitingCreation, subscribeChatSubmissions } from "@/client/chat-submissions";
+import {
+  getChatSubmissionAccountId,
+  isThreadAwaitingCreation,
+  subscribeChatSubmissions,
+} from "@/client/chat-submissions";
 import type { CommandDomain } from "@/client/commands/driver-context";
 import { useCommandDriver } from "@/client/commands/driver-context";
 import { settleCommand } from "@/client/commands/submit";
+import { useCheckThreadCreated } from "@/client/stores";
 import { projectQueryKeys } from "./project-query-keys";
 import { renameCommand } from "./rename-command";
 import { threadQueryKeys } from "./thread-query-keys";
@@ -200,18 +205,21 @@ export function useRenameChat(
   onRenamed?: (title: string) => void,
 ): (title: string) => Promise<void> {
   const driver = useCommandDriver();
+  const isCreated = useCheckThreadCreated();
   return useCallback(
     (title: string) =>
-      renameCommand(
-        driver,
-        {
-          kind: CHAT_RENAME_KIND,
-          lanes: [chatLane(threadId)],
-          body: { projectId, threadId, title: title.trim() } satisfies ChatRenameBody,
-        },
-        onRenamed,
-      ),
-    [driver, projectId, threadId, onRenamed],
+      isCreated(threadId)
+        ? renameCommand(
+            driver,
+            {
+              kind: CHAT_RENAME_KIND,
+              lanes: [chatLane(threadId)],
+              body: { projectId, threadId, title: title.trim() } satisfies ChatRenameBody,
+            },
+            onRenamed,
+          )
+        : Promise.resolve(),
+    [driver, isCreated, projectId, threadId, onRenamed],
   );
 }
 
@@ -221,6 +229,9 @@ export function pinChat(
   threadId: string,
   isFavorite: boolean,
 ): Promise<CommandRecord | null> {
+  if (isThreadAwaitingCreation(getChatSubmissionAccountId() ?? "", threadId)) {
+    return Promise.resolve(null);
+  }
   return settleCommand(driver, {
     kind: CHAT_FAVORITE_KIND,
     lanes: [chatLane(threadId)],

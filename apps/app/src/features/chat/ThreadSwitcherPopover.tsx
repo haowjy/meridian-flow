@@ -96,7 +96,7 @@ export function ThreadSwitcherPopover({
             </>
           }
           actions={
-            active ? (
+            active && onRename ? (
               <IconButton size="xs" label={t`Rename chat`} onClick={startRename} className="mr-1">
                 <Pencil aria-hidden />
               </IconButton>

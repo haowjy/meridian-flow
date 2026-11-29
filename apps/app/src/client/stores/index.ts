@@ -11,6 +11,8 @@ export {
 export {
   ThreadStoreProvider,
   useAskReceipt,
+  useCheckThreadCreated,
+  useIsThreadCreated,
   useIsThreadPendingCreation,
   useOpenAsk,
   useRunState,

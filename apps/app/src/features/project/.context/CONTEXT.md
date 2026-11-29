@@ -252,8 +252,9 @@ urgent first; then "Other chats", folded by default (its open state is kept per 
 the trees' folders), holding every other Work's chats, their pinned ones first, then newest first,
 with a mark while folded when one of them waits on the writer or is working. Each chat is listed
 once, in its own Work's list, and opening it does not move it; all come from the project's thread
-list (`chat-groups.ts`). Each row renames in place, pins or unpins from
-its ⋯ menu, and deletes with an Undo line in the list. The Undo line stays on screen until it
+list (`chat-groups.ts`). Each created row renames in place, pins or unpins from
+its ⋯ menu, and deletes with an Undo line in the list; a never-created chat acts as a ghost shell
+(delete only — no rename, pin or overrides until the server creates it). The Undo line stays on screen until it
 settles or is dismissed. Its place is the chat's home, its Work and whether it was pinned, not the
 list it was clicked in: while a search is shown it sits in the results; otherwise in the scoped list
 when its Work is the scope, else in "Other chats" (below the heading when that is folded). A group
@@ -274,7 +275,7 @@ in New chat since the delete, New chat keeps the words, since taking them would 
 typing, and its note stays and says where they are; a never-created chat gets all of them back
 (its unsent messages re-recorded, its box text back in its box), so the note says the chat is back
 with these words and a copy stays below. Undo's restore doesn't wait for the chat's creation the way
-rename and pin do: its delete is ahead of it on the lane, and a re-recorded create that failed would
+delete does: its delete is ahead of it on the lane, and a re-recorded create that failed would
 hold the Undo line until the writer pressed Retry. Undo returns main to
 the chat only if main is still on `/chats`, and the chat slot only if nothing has replaced it since. A
 chat with a reply running asks first: the server stops the run in the delete and Undo can't

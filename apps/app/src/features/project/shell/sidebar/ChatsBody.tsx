@@ -7,6 +7,7 @@ import { announce, announceError } from "@/client/announcements";
 import { useCommandDriver } from "@/client/commands/driver-context";
 import { pinChat, useRenameChat } from "@/client/query/chat-commands";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
+import { useCheckThreadCreated, useIsThreadCreated } from "@/client/stores";
 import { AskOnce } from "@/components/app/AskOnce";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { RowWord, withGone } from "@/components/app/RowWord";
@@ -484,6 +485,8 @@ const ChatRow = memo(function ChatRow({
   nested: boolean;
 }) {
   const driver = useCommandDriver();
+  const created = useIsThreadCreated(chat.id);
+  const isCreated = useCheckThreadCreated();
   const title = displayThreadTitle(chat.title);
   const [menuOpen, setMenuOpen] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -491,7 +494,8 @@ const ChatRow = memo(function ChatRow({
   const rename = useRenameChat(projectId, chat.id, (confirmed) => {
     announce(t`Renamed to ${confirmed}`);
   });
-  const onPin = (value: boolean) =>
+  const onPin = (value: boolean) => {
+    if (!isCreated(chat.id)) return;
     void pinChat(driver, projectId, chat.id, value).then(
       (done) => {
         if (done) announce(value ? t`Pinned ${title}` : t`Unpinned ${title}`);
@@ -501,6 +505,8 @@ const ChatRow = memo(function ChatRow({
         onMoved(chat.id, !value);
       },
     );
+    onMoved(chat.id, value);
+  };
   const onDelete = () =>
     replying ? setAsking(true) : deletes.delete(chat.id, title, placeOf(chat, pinned));
   return (
@@ -542,19 +548,22 @@ const ChatRow = memo(function ChatRow({
                 onCloseAutoFocus={onCloseAutoFocus}
                 label={t`Actions for ${title}`}
               >
-                <DropdownMenuItem onSelect={() => dispatch(() => start(title))}>
-                  <span>{t`Rename`}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={() =>
-                    dispatch(() => {
-                      onPin(!pinned);
-                      onMoved(chat.id, !pinned);
-                    })
-                  }
-                >
-                  <span>{pinned ? t`Unpin` : t`Pin`}</span>
-                </DropdownMenuItem>
+                {created ? (
+                  <>
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        dispatch(() => {
+                          if (isCreated(chat.id)) start(title);
+                        })
+                      }
+                    >
+                      <span>{t`Rename`}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => dispatch(() => onPin(!pinned))}>
+                      <span>{pinned ? t`Unpin` : t`Pin`}</span>
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
                 <DropdownMenuItem variant="destructive" onSelect={() => dispatch(onDelete)}>
                   <span>{t`Delete chat`}</span>
                 </DropdownMenuItem>
