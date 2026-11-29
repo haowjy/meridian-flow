@@ -1340,6 +1340,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       );
       const sourceId = await createWorkContextDocumentStore(
         db,
+        work.projectId,
         work.id,
         "scratch",
       ).contextSourceId();

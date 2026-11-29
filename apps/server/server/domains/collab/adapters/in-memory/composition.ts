@@ -66,7 +66,7 @@ export function createInMemoryCollabDomain(
     aheadRefs: UNSUPPORTED_AHEAD_REFS,
     inTransaction: () => false,
     rooms: memory,
-    transaction: (work) => memory.transaction(work),
+    transaction: (_label, _documentIds, work) => memory.transaction(work),
     lockDocument: async () => {},
     runDocumentWriteHook,
     resolveDocumentFiletype,

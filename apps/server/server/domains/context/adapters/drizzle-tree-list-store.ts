@@ -34,7 +34,8 @@ import type {
   TreeList,
   TreeListStore,
 } from "../ports/tree-list-store.js";
-import { listIdOf, readConnection, writeKeysForLists } from "./tree-list-facts.js";
+import { writeKeysForLists } from "../ports/tree-list-store.js";
+import { listIdOf, readConnection } from "./tree-list-facts.js";
 import { claimNodeIds, NodeIdRefusedError, syncRows } from "./tree-list-rows.js";
 
 type Copy = { doc: LoroDoc; writer: TreeWriter; pending: object | null; retired: boolean };

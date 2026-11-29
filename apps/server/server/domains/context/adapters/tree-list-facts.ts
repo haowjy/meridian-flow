@@ -12,13 +12,6 @@ import { readOwners } from "../../../shared/work-lifecycle-lock.js";
 import type { TreeList } from "../ports/tree-list-store.js";
 import { ownerFrom, ownerProjectIdSql } from "../tree/source-owner.js";
 
-export function writeKeysForLists(lists: readonly TreeList[]) {
-  return {
-    projects: lists.flatMap((list) => (list.kind === "project" ? [list.projectId] : [])),
-    accounts: lists.flatMap((list) => (list.kind === "account" ? [list.userId] : [])),
-  };
-}
-
 export async function listIdOf(db: DrizzleDb, list: TreeList): Promise<string | null> {
   const tx = currentDrizzleDb(db as Database);
   const [row] = await tx.execute<{ id: string }>(

@@ -22,8 +22,18 @@ open, even an unkeyed one: another transaction could hold the child's key
 while waiting for a lock the parent holds. Postgres can't see that the
 parent is waiting for its child. Flush rooms before entering the transaction
 and do follow-up writes after commit. Room timers run independently of the
-transactions that scheduled them. A plain chat send or Stop does not take
-the project's key.
+transactions that scheduled them.
+
+A plain chat send, Stop, or ordinary ask answer does not take a project key.
+A chat action that also writes a Work, including an allow answer that runs a
+stored Work mutation, takes the project key before it locks the chat. The
+answer and the action still commit together. A Work purge takes both the
+project key and its owner's account key: the draft can span both lists.
+
+ContextFS declares the destination's owner before it provisions a source or
+creates a document. A draft write to the account's files also takes the
+draft's project key. Standalone Markdown and inverse writes without an owner
+in hand resolve the rooms' owners before opening a transaction.
 
 Extract the measurements with
 `pnpm exec bun tools/qa/summarize-write-keys.ts logs/dev.log`. The table

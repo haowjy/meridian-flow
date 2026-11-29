@@ -403,11 +403,15 @@ describe("the tree list store (postgres)", () => {
         });
       await create("Kept");
       await expect(
-        runInDrizzleTransaction(db, async () => {
-          await runInDrizzleSavepoint(db, () => create("Phantom"));
-          await store.submit({ lists: [list], make: () => {} });
-          throw new Error("refused");
-        }),
+        runInDrizzleTransaction(
+          db,
+          { label: "tree_list.write", writeKeys: { projects: [PROJECT] } },
+          async () => {
+            await runInDrizzleSavepoint(db, () => create("Phantom"));
+            await store.submit({ lists: [list], make: () => {} });
+            throw new Error("refused");
+          },
+        ),
       ).rejects.toThrow("refused");
 
       await create("Next");

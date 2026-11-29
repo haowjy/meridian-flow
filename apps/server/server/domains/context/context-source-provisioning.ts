@@ -11,7 +11,6 @@ import {
   setDrizzleTransactionLocal,
 } from "../../shared/drizzle-transaction.js";
 import { requireLockedActiveWorks } from "../../shared/work-lifecycle-lock.js";
-import { projectWriteKeys } from "../../shared/write-key-owners.js";
 import { type WriteKeys, writeKeysEnabled } from "../../shared/write-keys.js";
 import {
   DrizzleContextDocumentStore,
@@ -121,7 +120,7 @@ class SourceResolvedContextDocumentStore implements ContextDocumentStore {
     private readonly db: Database,
     private readonly ensureSourceId: () => Promise<string>,
     private readonly findSourceId: () => Promise<string | null>,
-    private readonly writeKeys: WriteKeys | (() => Promise<WriteKeys>),
+    private readonly writeKeys: WriteKeys,
     private readonly workId?: string | (() => Promise<string>),
     private readonly beforeWrite?: () => Promise<void>,
   ) {}
@@ -130,12 +129,8 @@ class SourceResolvedContextDocumentStore implements ContextDocumentStore {
     return typeof this.workId === "function" ? this.workId() : this.workId;
   }
 
-  private async keysForWrite() {
-    return typeof this.writeKeys === "function" ? this.writeKeys() : this.writeKeys;
-  }
-
   private async sourceStore(): Promise<DrizzleContextDocumentStore> {
-    const writeKeys = writeKeysEnabled ? await this.keysForWrite() : undefined;
+    const writeKeys = writeKeysEnabled ? this.writeKeys : undefined;
     const sourceId = await runInDrizzleTransaction(
       this.db,
       { label: "context.ensure_source", writeKeys },
@@ -224,7 +219,7 @@ class SourceResolvedContextDocumentStore implements ContextDocumentStore {
   }
 
   async transaction<T>(operation: () => Promise<T>) {
-    const writeKeys = writeKeysEnabled ? await this.keysForWrite() : undefined;
+    const writeKeys = writeKeysEnabled ? this.writeKeys : undefined;
     return runInDrizzleTransaction(this.db, { label: "context.write", writeKeys }, async () => {
       const workId = await this.resolvedWorkId();
       if (workId) await requireLockedActiveWorks(this.db, [workId]);
@@ -260,6 +255,7 @@ export function createProjectContextDocumentStore(
 
 export function createWorkContextDocumentStore(
   db: Database,
+  projectId: string,
   workId: string,
   scheme: WorkScopedContextFsScheme,
 ): ContextDocumentStore {
@@ -268,7 +264,7 @@ export function createWorkContextDocumentStore(
     db,
     required(find, contextRootUri(scheme)),
     find,
-    () => projectWriteKeys(db, "work", workId),
+    { projects: [projectId] },
     workId,
   );
 }

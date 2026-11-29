@@ -20,6 +20,7 @@ import type {
   ContextSubtree,
   LocatedContextDocument,
 } from "../../ports/context-document-store.js";
+import { writeKeysForLists } from "../../ports/tree-list-store.js";
 import {
   createTreeReader,
   type PathResolution,
@@ -28,7 +29,7 @@ import {
   visibleDocuments,
   visibleFolders,
 } from "../../tree/tree-view.js";
-import { treeListOfSource, writeKeysForLists } from "../tree-list-facts.js";
+import { treeListOfSource } from "../tree-list-facts.js";
 
 type DocumentRow = Pick<
   VisibleDocument,

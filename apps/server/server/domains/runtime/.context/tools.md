@@ -113,7 +113,10 @@ Allow runs the saved command through the same executor as a direct call
 (`executeWorkCommand`), as the agent's action: an Allowed `write_mode` queues an agent
 switch and leaves the Work's default mode alone, and the ask's receipt records that
 the writer allowed it. `createAllowedWorkExecutor` (`lib/model-tools/work-tool.ts`)
-runs it in a savepoint of the answer transaction, and the tool executor's
+runs it in a savepoint of the answer transaction. With write keys enabled, an
+allow answer that carries a Work mutation takes the project key before it
+locks the chat; a question answer, deny, or agent-only mode switch does not.
+The tool executor's
 `handlerToolResult` shapes it as that call's result would be. A domain refusal rolls
 the savepoint back, writes and after-commit effects included, and only then becomes
 the error tool result, so the answer still commits; any other failure rolls back the

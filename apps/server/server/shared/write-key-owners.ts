@@ -1,16 +1,21 @@
 import { documents, drafts, threads, works } from "@meridian/database/schema";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "./drizzle-transaction.js";
 import type { WriteKeys } from "./write-keys.js";
 
-export async function documentWriteKeys(db: DrizzleDb, id: string): Promise<WriteKeys> {
-  const [owner] = await currentDrizzleDb(db)
+export async function documentWriteKeys(
+  db: DrizzleDb,
+  ids: string | readonly string[],
+): Promise<WriteKeys> {
+  if (ids.length === 0) return {};
+  const owners = await currentDrizzleDb(db)
     .select({ projectId: documents.projectId, userId: documents.userId })
     .from(documents)
-    .where(eq(documents.id, id));
-  if (owner?.projectId) return { projects: [owner.projectId] };
-  if (owner?.userId) return { accounts: [owner.userId] };
-  return {};
+    .where(typeof ids === "string" ? eq(documents.id, ids) : inArray(documents.id, ids));
+  return {
+    projects: owners.flatMap(({ projectId }) => (projectId ? [projectId] : [])),
+    accounts: owners.flatMap(({ projectId, userId }) => (!projectId && userId ? [userId] : [])),
+  };
 }
 
 export async function projectWriteKeys(

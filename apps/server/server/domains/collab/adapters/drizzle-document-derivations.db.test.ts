@@ -163,8 +163,10 @@ describe("durable document derivations", () => {
       const doc = toLoroHandle(new LoroDocument(docs, schema));
       model.insertBlocks(doc, model.getBlocks(doc).at(-1) ?? null, { blocks });
       const batch = encodeEnvelope(docs.exportSince(before));
-      await runInDrizzleTransaction(db, () =>
-        rooms.commit(currentDrizzleDb(db), live, batch, "server:test"),
+      await runInDrizzleTransaction(
+        db,
+        { label: "room.commit", writeKeys: { projects: [projectId] } },
+        () => rooms.commit(currentDrizzleDb(db), live, batch, "server:test"),
       );
     } finally {
       docs.free();
@@ -231,11 +233,15 @@ describe("durable document derivations", () => {
     oldCut.doc.docs.free();
     expect(await links()).toEqual(expected);
     await expect(
-      runInDrizzleTransaction(db, async () => {
-        await append("rolled back", link("manuscript://wrong", `doc:${randomUUID()}`));
-        await service.derive(documentId);
-        throw new Error("rollback certification");
-      }),
+      runInDrizzleTransaction(
+        db,
+        { label: "derivation.certify", writeKeys: { projects: [projectId] } },
+        async () => {
+          await append("rolled back", link("manuscript://wrong", `doc:${randomUUID()}`));
+          await service.derive(documentId);
+          throw new Error("rollback certification");
+        },
+      ),
     ).rejects.toThrow("rollback certification");
     expect(await links()).toEqual(expected);
     expect(await projection()).toBe("[next]() new");
