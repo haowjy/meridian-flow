@@ -338,6 +338,24 @@
     inset -1px -1px 0 0.125rem var(--color-primary);
 }
 
+.meridian-editor .tableWrapper {
+  position: relative;
+}
+
+.meridian-editor .meridian-cell-selection-overlay {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.meridian-editor .meridian-cell-selection-overlay path {
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-width: 4;
+  stroke-linecap: square;
+}
+
 .meridian-peer-carets {
   position: absolute;
   top: 0;

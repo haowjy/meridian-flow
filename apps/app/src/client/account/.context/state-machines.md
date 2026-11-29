@@ -33,7 +33,8 @@ stateDiagram-v2
   next call.
 - **One owner signs an account out of this browser: `clearForSignOut`.** Every sign-out started
   in this browser (the menu, `/logout`) runs it, so every one deletes the account's copies after delivering
-  what they hold, or refuses ("Couldn't log out", Retry) and deletes nothing. The menu runs it in
+  what can still be delivered, or refuses ("Couldn't log out", Retry) and keeps the undelivered
+  copies. A copy the server permanently refused is deleted even if sign-out fails for another reason. The menu runs it in
   the tab's mounted lifetime, which holds the open sessions and their typing. `/logout`, typed or
   opened in a new tab, runs it in a lifetime it builds for the session's account
   (`/api/auth/me`), shows "Logging out…" meanwhile and "Couldn't log out" with Retry on a
@@ -55,10 +56,11 @@ stateDiagram-v2
   (below), not a sign-out.
 - **Closing does not by itself delete local copies.** A copy goes on a fact that is final (the
   node's purge, its Work or chat purged, the account removed from the project:
-  `list-removal-observer`) or at sign-out (`clearForSignOut` → `clearAccountCopies`, which fails
-  the sign-out with `SignOutIncomplete("copies")` when one remains). Sign-out first waits for
-  every edit to be saved by the server, not only received (`SignOutIncomplete("unsent")`
-  otherwise): its own, those another tab typed into a copy this tab has open, and those in a
+  `list-removal-observer` or a permanent room refusal) or at sign-out
+  (`clearForSignOut` → `clearAccountCopies`, which fails the sign-out with
+  `SignOutIncomplete("copies")` when one remains). Sign-out first waits for
+  edits still in play to be saved by the server, not only received
+  (`SignOutIncomplete("unsent")` otherwise): its own, those another tab typed into a copy this tab has open, and those in a
   stored copy no session has open. The wait is `UNSENT_EDITS_WAIT_MS`, the server's save cap
   (`ROOM_SAVE_MAX_WAIT_MS`, 10 s) plus 2 s, since anyone typing in the chapter restarts its 2 s
   save debounce; right after typing it ends in about 2 s. While another tab or device keeps typing
@@ -138,19 +140,20 @@ stateDiagram-v2
 - **Words a lifetime ended this way holds undelivered** stay in that account's stored copies.
   The next lifetime of another account in this browser deletes them unread (below), which is
   what happens when the account changed. Otherwise they go out only when their document is opened
-  again, or at the next sign-out's wait, which reads every stored copy; nothing at a lifetime's
-  start delivers them. Whether to keep them for that account is the open account-switch question.
+  again, at the next sign-out's wait, or when a new lifetime for that account mounts and scans
+  stored copies. Whether to keep them for that account is the open account-switch question.
 - **What reaches `clearAll` without that wait**, as it stands: a Retry after
   `SignOutIncomplete("copies")` (the account is already closed, so it deletes again);
   the copies a lifetime ended elsewhere had open, since it closes whatever its own wait answers and
   the owner's deletion then takes them; an account switch, which deletes another
   account's copies unread (below). A lapsed sign-in never reaches `clearAll`: its copies stay.
-- **Words in a room the server won't take writes from are dropped** at sign-out, open or stored:
-  they aren't waited for and their copy is deleted. Read access shows one "Couldn't save" from the
-  menu (likely hidden by the navigation to `/end-session` that follows), and nothing on `/logout`'s
-  page, which has no pills; a room unauthorized, deleted or ended drops
-  them with no notice. Whether words typed offline into a chapter deleted or made read-only
-  meanwhile should be kept is the owner's call.
+- **A room that cannot deliver does not block sign-out.** A session whose transport ended for
+  good (a permanent refusal, `bad-auth`, a schema refusal, socket close 4403) can never send in
+  this lifetime, so the wait skips it (`canDeliverUnsentEdits`). A permanent refusal (document
+  deleted, room `permission-denied`, `corrupt-update`) also discards the copy and waits for
+  deletion at teardown; the other ended rooms keep their copy. See
+  [Editor sessions](../../../core/editor/.context/state-machines.md). The account menu shows "Couldn't save" when a copy loses words; the
+  standalone `/logout` page has no pills.
 - **Another account's copies are deleted unread.** `endOtherAccounts`, at each account
   lifetime's start, deletes every copy of every other account in this browser. Their undelivered
   ops are lost, since only that account's session may send them; keeping them for that account's

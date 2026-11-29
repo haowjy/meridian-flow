@@ -3,10 +3,9 @@ import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import { goldenAssistantTurn } from "@meridian/contracts/test-support";
 import { describe, expect, it, vi } from "vitest";
 import { createNoopEventSink } from "../domains/observability/index.js";
-import { createInMemoryEventJournalWriter } from "../domains/threads/adapters/in-memory/index.js";
 import type { EventJournalReader } from "../domains/threads/ports/index.js";
 import { createThreadEventHub } from "../domains/threads/thread-event-hub.js";
-import { noTransactionOwner } from "../shared/in-memory-transaction.js";
+import { scriptedJournal } from "../test-support/scripted-journal.js";
 import type { AppServices } from "./app.js";
 import { createThreadWebSocketSession, type WsPeer } from "./ws-thread-handler.js";
 
@@ -40,7 +39,7 @@ async function harness(
     onFirstCatchupReady?: () => void;
   } = {},
 ) {
-  const journal = createInMemoryEventJournalWriter(noTransactionOwner);
+  const journal = scriptedJournal();
   await journal.appendEvent(THREAD_ID, {
     type: "turn.created",
     turn: goldenAssistantTurn("turn-handoff", THREAD_ID),

@@ -92,11 +92,9 @@ export function isThreadAwaitingCreation(
   threadId: string | null | undefined,
   pendingCreation = false,
 ): boolean {
-  return Boolean(
-    threadId &&
-      (pendingCreation ||
-        readChatSubmissions(accountId).some(
-          (entry) => entry.threadId === threadId && entry.creation,
-        )),
-  );
+  if (!threadId) return false;
+  if (pendingCreation) return true;
+  const current = browserJournal();
+  if (!current || current.accountId !== accountId) return false;
+  return current.awaitingCreationThreadIds().has(threadId);
 }

@@ -42,10 +42,9 @@ export interface InMemoryAgentRevisionStore extends AgentRevisionStore {
 }
 
 export function createInMemoryAgentRevisionStore(input: {
-  transactionOwner?: InMemoryTransactionOwner;
   threadExists(threadId: string): Promise<boolean>;
 }): InMemoryAgentRevisionStore {
-  const transactionOwner = input.transactionOwner ?? new InMemoryTransactionOwner();
+  const transactionOwner = new InMemoryTransactionOwner();
   const current: State = {
     sources: transactionOwner.map(),
     revisions: transactionOwner.map(),

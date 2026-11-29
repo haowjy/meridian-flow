@@ -17,6 +17,7 @@ import { isThreadAwaitingCreation, subscribeChatSubmissions } from "@/client/cha
 import type { CommandDomain } from "@/client/commands/driver-context";
 import { useCommandDriver } from "@/client/commands/driver-context";
 import { settleCommand } from "@/client/commands/submit";
+import { useCheckThreadCreated } from "@/client/stores";
 import { projectQueryKeys } from "./project-query-keys";
 import { renameCommand } from "./rename-command";
 import { threadQueryKeys } from "./thread-query-keys";
@@ -200,32 +201,41 @@ export function useRenameChat(
   onRenamed?: (title: string) => void,
 ): (title: string) => Promise<void> {
   const driver = useCommandDriver();
+  const isCreated = useCheckThreadCreated();
   return useCallback(
     (title: string) =>
-      renameCommand(
-        driver,
-        {
-          kind: CHAT_RENAME_KIND,
-          lanes: [chatLane(threadId)],
-          body: { projectId, threadId, title: title.trim() } satisfies ChatRenameBody,
-        },
-        onRenamed,
-      ),
-    [driver, projectId, threadId, onRenamed],
+      isCreated(threadId)
+        ? renameCommand(
+            driver,
+            {
+              kind: CHAT_RENAME_KIND,
+              lanes: [chatLane(threadId)],
+              body: { projectId, threadId, title: title.trim() } satisfies ChatRenameBody,
+            },
+            onRenamed,
+          )
+        : Promise.resolve(),
+    [driver, isCreated, projectId, threadId, onRenamed],
   );
 }
 
-export function pinChat(
-  driver: CommandDriver | null,
+export function usePinChat(
   projectId: string,
   threadId: string,
-  isFavorite: boolean,
-): Promise<CommandRecord | null> {
-  return settleCommand(driver, {
-    kind: CHAT_FAVORITE_KIND,
-    lanes: [chatLane(threadId)],
-    body: { projectId, threadId, isFavorite } satisfies ChatFavoriteBody,
-  });
+): (isFavorite: boolean) => Promise<CommandRecord | null> {
+  const driver = useCommandDriver();
+  const isCreated = useCheckThreadCreated();
+  return useCallback(
+    (isFavorite: boolean) =>
+      isCreated(threadId)
+        ? settleCommand(driver, {
+            kind: CHAT_FAVORITE_KIND,
+            lanes: [chatLane(threadId)],
+            body: { projectId, threadId, isFavorite } satisfies ChatFavoriteBody,
+          })
+        : Promise.resolve(null),
+    [driver, isCreated, projectId, threadId],
+  );
 }
 
 export function trashChat(

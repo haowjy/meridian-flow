@@ -2,45 +2,37 @@ import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import { createDefaultTreeBudget, type SpawnResult } from "@meridian/contracts/spawn";
 import type { OrchestratorEvent } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
+import { works } from "@meridian/database/schema";
 import { describe, expect, it, vi } from "vitest";
-import { InMemoryTransactionOwner } from "../../../shared/in-memory-transaction.js";
+import { processDetachedWork } from "../../../shared/detached-work.js";
+import { useCommittedThreadDatabase } from "../../../test-support/drizzle-reset.js";
+import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
+import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
 import { createInMemoryEventSink } from "../../observability/index.js";
 import {
   type AgentRevision,
-  createInMemoryAgentRevisionStore,
+  createDrizzleAgentRevisionStore,
   generalAgentSource,
 } from "../../packages/index.js";
 import {
-  createInMemoryRepositories,
   type LiveEventWriter,
   readThreadActivity,
   TurnStartConflictError,
 } from "../../threads/index.js";
 import { noFailureRecorder } from "../../threads/ports/event-journal.js";
-import {
-  createInMemoryInbox,
-  createInMemoryRunClaim,
-  createInMemoryRunStarter,
-  createInMemoryThreadLock,
-} from "../adapters/in-memory/loop-ports.js";
-import { createRuntimeHarness } from "../loop/__tests__/runtime-harness.js";
-import type { scriptedGateway } from "../loop/__tests__/test-gateway.js";
+import { createDrizzleRunClaim } from "../adapters/drizzle-run-claim.js";
+import { createTestDrizzleDelivery } from "../loop/__tests__/test-drizzle-delivery.js";
 import type { RunTurnPort } from "../loop/run-turn-port.js";
 import { createChildRunCoordinator } from "./child-run-coordinator.js";
 import { createChildRunDriver } from "./child-run-driver.js";
 import { createReportPublisher } from "./report-publisher.js";
 import type { SpawnTranscript } from "./spawn-transcript.js";
 
-type RecordedTurn = {
-  threadId: ThreadId;
-  userText: string;
-  assistantTurnId: TurnId;
-};
+const db = useCommittedThreadDatabase();
 
 function stubOrchestrator(
-  records: RecordedTurn[],
-  repos: ReturnType<typeof createInMemoryRepositories>,
-  authority = createInMemoryRunClaim(),
+  repos: ReturnType<typeof createDrizzleRepositoriesForTest>,
+  authority = createDrizzleRunClaim(db),
   publish: (threadId: ThreadId, executionTurnId: TurnId) => Promise<unknown> = async () => {},
 ): RunTurnPort {
   let counter = 0;
@@ -53,12 +45,7 @@ function stubOrchestrator(
       );
       if (!lease) throw new TurnStartConflictError(input.threadId, "already_running");
       counter += 1;
-      const assistantTurnId = `assistant-turn-${counter}` as TurnId;
-      records.push({
-        threadId: input.threadId,
-        userText: "userText" in input ? input.userText : "",
-        assistantTurnId,
-      });
+      const assistantTurnId = crypto.randomUUID() as TurnId;
       const userTurn = await repos.turns.create({
         threadId: input.threadId,
         role: "user",
@@ -126,23 +113,23 @@ async function fixture(
   options: {
     orchestrator?:
       | RunTurnPort
-      | ((repos: ReturnType<typeof createInMemoryRepositories>) => RunTurnPort);
+      | ((repos: ReturnType<typeof createDrizzleRepositoriesForTest>) => RunTurnPort);
     eventWriter?: LiveEventWriter;
-    realRuntime?: boolean;
-    gateway?: ReturnType<typeof scriptedGateway>;
     parentAiWriteMode?: AiWriteMode;
   } = {},
 ) {
-  const transactionOwner = new InMemoryTransactionOwner();
-  let repos: ReturnType<typeof createInMemoryRepositories>;
-  const revisions = createInMemoryAgentRevisionStore({
-    transactionOwner,
-    threadExists: async (id) => Boolean(await repos.threads.findProjectIdByIdIncludingDeleted(id)),
-  });
-  repos = createInMemoryRepositories({
-    transactionOwner,
-    boundAgent: (id) => revisions.boundAgent(id),
-  });
+  const project = await seedThreadProject(db);
+  const repos = createDrizzleRepositoriesForTest(db);
+  const revisions = createDrizzleAgentRevisionStore(db);
+  const [work] = await db
+    .insert(works)
+    .values({
+      projectId: project.id,
+      createdByUserId: project.userId,
+      name: "Work",
+      handle: "w1",
+    })
+    .returning();
 
   await revisions.installSource(generalAgentSource("general-model"));
 
@@ -176,8 +163,8 @@ async function fixture(
 
   const parent = await repos.threads.create({
     aiWriteMode: options.parentAiWriteMode ?? "direct",
-    userId: "user-1",
-    projectId: "project-1",
+    userId: project.userId,
+    projectId: project.id,
   });
   const namedTargets = [
     { name: "critic", definitionRevisionId: critic.id },
@@ -194,9 +181,7 @@ async function fixture(
   await revisions.bindThread(parent.id, parentRevision.id, parentConfiguration, null);
 
   const journal: Array<{ threadId: string; type: string; childThreadId?: string }> = [];
-  const abortedChildren: string[] = [];
-  const turns: RecordedTurn[] = [];
-  const runClaim = createInMemoryRunClaim();
+  const runClaim = createDrizzleRunClaim(db);
   const eventWriter: LiveEventWriter = options.eventWriter ?? {
     ...noFailureRecorder,
     async appendEvents(threadId, events) {
@@ -218,36 +203,14 @@ async function fixture(
       { threads: repos.threads, statusReader: runClaim, executionReports: repos.executionReports },
       threadId,
     );
-  const inbox = createInMemoryInbox();
-  const runStarter = createInMemoryRunStarter();
-  let publisher!: ReturnType<typeof createReportPublisher>;
-  const reports = {
-    publish: (threadId: ThreadId, execution: TurnId) => publisher.publish(threadId, execution),
-  };
-  const runtimeHarness = createRuntimeHarness({
-    reports,
-    repos,
-    eventWriter,
-    agentRevisions: revisions,
-    ...(options.gateway ? { gateway: options.gateway } : {}),
-    runClaim,
-    inbox,
-    threadLock: createInMemoryThreadLock(),
-    runStarter,
-    schedulePostCommit: (task) => task(),
-  });
-  const delivery = runtimeHarness.delivery;
-  publisher = createReportPublisher({ repos, eventWriter, delivery, eventSink });
-
+  const delivery = createTestDrizzleDelivery(db, { repos, eventWriter, runClaim });
+  const publisher = createReportPublisher({ repos, eventWriter, delivery, eventSink });
   const driver = createChildRunDriver({
-    backgroundTasks: runtimeHarness.backgroundTasks,
+    backgroundTasks: processDetachedWork,
     orchestrator:
       typeof options.orchestrator === "function"
         ? options.orchestrator(repos)
-        : (options.orchestrator ??
-          (options.realRuntime
-            ? runtimeHarness.orchestrator
-            : stubOrchestrator(turns, repos, runClaim, reports.publish))),
+        : (options.orchestrator ?? stubOrchestrator(repos, runClaim, publisher.publish)),
     repos: { executionReports: repos.executionReports },
     eventWriter,
     readActivity,
@@ -263,7 +226,7 @@ async function fixture(
       subagentThreads: repos.threads,
       transaction: repos.transaction,
     },
-    resolveWorkMembership: async () => "no-work",
+    resolveWorkMembership: async () => work.id,
     eventWriter,
     readActivity,
     agentRevisions: revisions,
@@ -327,24 +290,24 @@ async function fixture(
     parentConfiguration,
     critic: critic as AgentRevision,
     journal,
-    abortedChildren,
-    turns,
-    inbox,
-    runStarter,
-    runClaim,
     eventWriter,
     eventSink,
-    runtimeHarness,
   };
 }
 
+const PARENT_TURN_ID = "00000000-0000-4000-8000-000000000001" as TurnId;
+const RESTRICTED_PARENT_TURN_ID = "00000000-0000-4000-8000-000000000002" as TurnId;
 const prompt = "do the thing";
 const budget = createDefaultTreeBudget();
 
 function transcriptFor(
   threadId: ThreadId,
-  deps: { repos: ReturnType<typeof createInMemoryRepositories>; eventWriter: LiveEventWriter },
-  turnId = "turn-1",
+  deps: {
+    repos: ReturnType<typeof createDrizzleRepositoriesForTest>;
+    eventWriter: LiveEventWriter;
+  },
+  turnId = PARENT_TURN_ID,
+  blockSequence = 0,
 ): SpawnTranscript & { journal: OrchestratorEvent[] } {
   const journal: OrchestratorEvent[] = [];
   return {
@@ -366,7 +329,7 @@ function transcriptFor(
     },
     threadId,
     turnId,
-    blockSeqRef: { value: 0 },
+    blockSeqRef: { value: blockSequence },
     allBlocks: [],
     store: (persist) => persist(),
     journal,
@@ -380,7 +343,7 @@ describe("ChildRunCoordinator spawn selection", () => {
       {
         kind: "spawn",
         parentThread: { ...parent, spawnDepth: 3 },
-        parentTurnId: "turn-1" as TurnId,
+        parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",
         agentSlug: "",
         prompt,
@@ -396,7 +359,7 @@ describe("ChildRunCoordinator spawn selection", () => {
       {
         kind: "spawn",
         parentThread: { ...parent, spawnDepth: 2 },
-        parentTurnId: "turn-1" as TurnId,
+        parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",
         agentSlug: "",
         prompt,
@@ -413,7 +376,7 @@ describe("ChildRunCoordinator spawn selection", () => {
       {
         kind: "spawn",
         parentThread: parent,
-        parentTurnId: "turn-1" as TurnId,
+        parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",
         agentSlug: "",
         prompt,
@@ -432,7 +395,7 @@ describe("ChildRunCoordinator spawn selection", () => {
       {
         kind: "spawn",
         parentThread: parent,
-        parentTurnId: "turn-1" as TurnId,
+        parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",
         agentSlug: "hidden",
         prompt,
@@ -447,11 +410,11 @@ describe("ChildRunCoordinator spawn selection", () => {
 
 describe("ChildRunCoordinator invocation overlay", () => {
   it("refuses a named child with a tool its parent lacks until the spawn denies it", async () => {
-    const { coordinator, revisions, repos, critic, journal } = await fixture();
+    const { coordinator, revisions, repos, critic, journal, parent } = await fixture();
     const restrictedParent = await repos.threads.create({
       aiWriteMode: "direct",
-      userId: "user-1",
-      projectId: "project-1",
+      userId: parent.userId,
+      projectId: parent.projectId,
     });
     await revisions.bindThread(
       restrictedParent.id,
@@ -470,7 +433,7 @@ describe("ChildRunCoordinator invocation overlay", () => {
         {
           kind: "spawn",
           parentThread: restrictedParent,
-          parentTurnId: "turn-1" as TurnId,
+          parentTurnId: RESTRICTED_PARENT_TURN_ID,
           parentExecutionId: "parent-execution",
           agentSlug: "critic",
           prompt,
@@ -505,7 +468,7 @@ describe("ChildRunCoordinator invocation overlay", () => {
         {
           kind: "spawn",
           parentThread,
-          parentTurnId: "turn-1" as TurnId,
+          parentTurnId: parentThread.id === parent.id ? PARENT_TURN_ID : RESTRICTED_PARENT_TURN_ID,
           parentExecutionId: "parent-execution",
           agentSlug,
           prompt,
@@ -523,8 +486,8 @@ describe("ChildRunCoordinator invocation overlay", () => {
     const spawnsBefore = journal.filter((event) => event.type === "agent.spawn").length;
     const readParent = await repos.threads.create({
       aiWriteMode: "direct",
-      userId: "user-1",
-      projectId: "project-1",
+      userId: parent.userId,
+      projectId: parent.projectId,
     });
     const parentBinding = await revisions.readThreadBinding(parent.id);
     if (!parentBinding) throw new Error("Missing parent binding");
@@ -567,7 +530,7 @@ describe("ChildRunCoordinator thread_message", () => {
       {
         kind: "spawn",
         parentThread: parent,
-        parentTurnId: "turn-1" as TurnId,
+        parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",
         agentSlug: "",
         prompt,
@@ -578,14 +541,23 @@ describe("ChildRunCoordinator thread_message", () => {
     if (spawned.status !== "completed") throw new Error("spawn failed");
     const childId = spawned.report.threadId as ThreadId;
     const childHandle = spawned.report.handle;
-    const firstTranscript = transcriptFor(parent.id as ThreadId, { repos, eventWriter }, "turn-2");
-    const secondTranscript = transcriptFor(parent.id as ThreadId, { repos, eventWriter }, "turn-3");
+    const firstTranscript = transcriptFor(
+      parent.id as ThreadId,
+      { repos, eventWriter },
+      PARENT_TURN_ID,
+    );
+    const secondTranscript = transcriptFor(
+      parent.id as ThreadId,
+      { repos, eventWriter },
+      PARENT_TURN_ID,
+      1,
+    );
 
     const first = await coordinator.runChild(
       {
         kind: "message",
         parentThread: parent,
-        parentTurnId: "turn-2" as TurnId,
+        parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",
         ref: childHandle,
         prompt: "first follow-up",
@@ -598,7 +570,7 @@ describe("ChildRunCoordinator thread_message", () => {
       {
         kind: "message",
         parentThread: parent,
-        parentTurnId: "turn-3" as TurnId,
+        parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",
         ref: childHandle,
         prompt: "second follow-up",
@@ -623,7 +595,7 @@ describe("ChildRunCoordinator thread_message", () => {
     expect((await repos.blocks.findById(firstCardId ?? ""))?.content).toMatchObject({
       kind: "helper-result",
       props: {
-        parentTurnId: "turn-2",
+        parentTurnId: PARENT_TURN_ID,
         toolCallId: "call-first",
         childThreadId: childId,
         deliveryMode: "direct",
@@ -633,7 +605,7 @@ describe("ChildRunCoordinator thread_message", () => {
     expect((await repos.blocks.findById(secondCardId ?? ""))?.content).toMatchObject({
       kind: "helper-result",
       props: {
-        parentTurnId: "turn-3",
+        parentTurnId: PARENT_TURN_ID,
         toolCallId: "call-second",
         childThreadId: childId,
         deliveryMode: "direct",
@@ -653,7 +625,7 @@ describe("ChildRunCoordinator thread_message", () => {
     });
     const { coordinator, parent, repos, eventWriter } = await fixture({
       orchestrator: (repositories) => {
-        const base = stubOrchestrator([], repositories);
+        const base = stubOrchestrator(repositories);
         return {
           ...base,
           async prepare(input) {
@@ -677,7 +649,7 @@ describe("ChildRunCoordinator thread_message", () => {
         {
           kind: "spawn",
           parentThread: parent,
-          parentTurnId: "turn-1" as TurnId,
+          parentTurnId: PARENT_TURN_ID,
           parentExecutionId: "parent-execution",
           prompt,
           budget,
@@ -688,32 +660,39 @@ describe("ChildRunCoordinator thread_message", () => {
         returned = true;
         return result;
       });
-    await vi.waitFor(() =>
-      expect(transcript.journal.some((event) => event.type === "block.upserted")).toBe(true),
-    );
-    expect(returned).toBe(false);
-    allowAdmission();
-    const result = await running;
-    expect(result.status).toBe("background");
-    if (result.status !== "background") throw new Error("expected background run");
-    if (!result.threadId || !result.execution) throw new Error("background run has no execution");
-    const childThreadId = result.threadId;
-    const execution = result.execution;
-    expect(
-      (await repos.executionReports.findByExecution(childThreadId, execution))?.outcome,
-    ).toBeNull();
-    const cardId = transcript.journal.find((event) => event.type === "block.upserted")?.block.id;
-    expect((await repos.blocks.findById(cardId ?? ""))?.content).toMatchObject({
-      kind: "helper-result",
-      props: {
-        terminalAt: null,
-        parentTurnId: "turn-1",
-        toolCallId: "test-invocation-1",
-        deliveryMode: "background_notification",
-        execution: result.execution,
-      },
-    });
-    allowTerminal();
+    let childThreadId: string;
+    let execution: string;
+    try {
+      await vi.waitFor(() =>
+        expect(transcript.journal.some((event) => event.type === "block.upserted")).toBe(true),
+      );
+      expect(returned).toBe(false);
+      allowAdmission();
+      const result = await running;
+      expect(result.status).toBe("background");
+      if (result.status !== "background") throw new Error("expected background run");
+      if (!result.threadId || !result.execution) throw new Error("background run has no execution");
+      childThreadId = result.threadId;
+      execution = result.execution;
+      expect(
+        (await repos.executionReports.findByExecution(childThreadId, execution))?.outcome,
+      ).toBeNull();
+      const cardId = transcript.journal.find((event) => event.type === "block.upserted")?.block.id;
+      expect((await repos.blocks.findById(cardId ?? ""))?.content).toMatchObject({
+        kind: "helper-result",
+        props: {
+          terminalAt: null,
+          parentTurnId: PARENT_TURN_ID,
+          toolCallId: "test-invocation-1",
+          deliveryMode: "background_notification",
+          execution: result.execution,
+        },
+      });
+    } finally {
+      allowAdmission();
+      allowTerminal();
+      await running;
+    }
     await vi.waitFor(async () => {
       expect(
         (await repos.executionReports.findByExecution(childThreadId, execution))?.outcome,
@@ -735,7 +714,7 @@ describe("ChildRunCoordinator thread_message", () => {
         {
           kind: "spawn",
           parentThread: parent,
-          parentTurnId: "turn-1" as TurnId,
+          parentTurnId: PARENT_TURN_ID,
           parentExecutionId: "parent-execution",
           agentSlug: "",
           prompt,
@@ -754,7 +733,7 @@ describe("ChildRunCoordinator thread_message", () => {
       props: {
         reason: "setup rolled back",
         terminalAt: expect.any(String),
-        parentTurnId: "turn-1",
+        parentTurnId: PARENT_TURN_ID,
         toolCallId: "test-invocation-1",
         deliveryMode: "background_notification",
       },
@@ -774,7 +753,7 @@ describe("ChildRunCoordinator direct-parent activity journal", () => {
       {
         kind: "spawn",
         parentThread: parent,
-        parentTurnId: "outer-turn" as TurnId,
+        parentTurnId: "00000000-0000-4000-8000-0a6f75746572" as TurnId,
         parentExecutionId: "parent-execution",
         agentSlug: "",
         prompt,
@@ -792,7 +771,7 @@ describe("ChildRunCoordinator direct-parent activity journal", () => {
       {
         kind: "spawn",
         parentThread: nestedParent,
-        parentTurnId: "nested-turn" as TurnId,
+        parentTurnId: "00000000-0000-4000-8000-0b6e65737465" as TurnId,
         parentExecutionId: "parent-execution",
         agentSlug: "",
         prompt,
@@ -838,7 +817,7 @@ describe("ChildRunCoordinator direct-parent activity journal", () => {
       {
         kind: "spawn",
         parentThread: parent,
-        parentTurnId: "turn-1" as TurnId,
+        parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",
         agentSlug: "",
         prompt,
@@ -884,7 +863,7 @@ describe("ChildRunCoordinator direct-parent activity journal", () => {
       {
         kind: "spawn",
         parentThread: parent,
-        parentTurnId: "turn-1" as TurnId,
+        parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",
         agentSlug: "",
         prompt,

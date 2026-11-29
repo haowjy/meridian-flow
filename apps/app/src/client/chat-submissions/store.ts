@@ -192,10 +192,19 @@ function parseSubmission(value: unknown): ChatSubmission | null {
   };
 }
 
+function awaitingCreationIdsFrom(entries: readonly ChatSubmission[]): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const entry of entries) {
+    if (entry.creation) ids.add(entry.threadId);
+  }
+  return ids;
+}
+
 export class DeviceChatSubmissionJournal {
   private state: { accountId: string } | null = null;
   private bindEpoch = 0;
   private lastKnown: ChatSubmission[] = [];
+  private awaitingCreationCache: ReadonlySet<string> | null = null;
   private readonly listeners = new Set<() => void>();
 
   subscribe = (listener: () => void): (() => void) => {
@@ -210,6 +219,7 @@ export class DeviceChatSubmissionJournal {
   }
 
   private notify(): void {
+    this.awaitingCreationCache = null;
     for (const listener of this.listeners) {
       try {
         listener();
@@ -241,6 +251,12 @@ export class DeviceChatSubmissionJournal {
     return this.snapshot() ?? this.lastKnown;
   }
 
+  awaitingCreationThreadIds(): ReadonlySet<string> {
+    if (this.awaitingCreationCache !== null) return this.awaitingCreationCache;
+    this.snapshot();
+    return this.awaitingCreationCache ?? awaitingCreationIdsFrom(this.lastKnown);
+  }
+
   snapshot(): ChatSubmission[] | null {
     const accountId = this.state?.accountId;
     if (!accountId) return [];
@@ -254,13 +270,18 @@ export class DeviceChatSubmissionJournal {
         const parsed = this.recordFor(accountId, key, () => {
           failed = true;
         }).read();
-        if (failed) return null;
+        if (failed) {
+          this.awaitingCreationCache = null;
+          return null;
+        }
         if (parsed) found.push(parsed);
       }
     } catch {
+      this.awaitingCreationCache = null;
       return null;
     }
     this.lastKnown = found;
+    this.awaitingCreationCache = awaitingCreationIdsFrom(found);
     return found;
   }
 

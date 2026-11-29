@@ -55,7 +55,7 @@ else
           .select({ slug: schema.projects.slug })
           .from(schema.projects)
           .where(eq(schema.projects.id, first.projectId)),
-      ).toEqual([{ slug: "my-serial" }]);
+      ).toEqual([{ slug: "untitled-project" }]);
       expect(Object.keys(first).sort()).toEqual([
         "documentId",
         "manuscriptSourceId",

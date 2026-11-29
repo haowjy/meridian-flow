@@ -1,6 +1,11 @@
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
-import { loroRoomName, WS_CLOSE } from "@meridian/contracts/protocol";
+import {
+  LORO_JOIN_ERROR,
+  LORO_ROOM_ERROR,
+  loroRoomName,
+  WS_CLOSE,
+} from "@meridian/contracts/protocol";
 import {
   batchEnd,
   type DocChange,
@@ -81,6 +86,7 @@ export type DocumentSessionSnapshot = {
   localPersistenceSynced: boolean;
   contentHeld: boolean;
   schemaFence: SchemaFence | null;
+  copyDiscarded: boolean;
   holdsUndeliverableEdits: boolean;
 };
 
@@ -107,6 +113,7 @@ export type DocumentSessionOptions = {
   persistSchemaFence?: (fence: SchemaFence) => void;
   access?: DocumentSessionAccess | null;
   onUndeliveredTabWrites?: () => void;
+  onCopyRefused?: () => Promise<void>;
 };
 
 const noop = () => {};
@@ -126,6 +133,7 @@ export class DocumentSession {
   readonly history: DocumentHistory;
 
   private store: LocalCopyStore | null = null;
+  private discard: Promise<void> | null = null;
   private readonly storeName: string | null;
   private readonly persistenceGranted: Promise<boolean> | null;
   private appended = 0;
@@ -145,6 +153,7 @@ export class DocumentSession {
   private readonly unsaved = new Map<DocKey, DocVersion>();
   private tabQuietTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly onUndeliveredTabWrites: () => void;
+  private readonly onCopyRefused: (() => Promise<void>) | undefined;
   private status: DocumentSessionStatus = "detached";
   private serverHasLocalChanges = false;
   private emittedKey = "";
@@ -187,12 +196,14 @@ export class DocumentSession {
     persistSchemaFence,
     access = null,
     onUndeliveredTabWrites = noop,
+    onCopyRefused,
   }: DocumentSessionOptions) {
     if ((room.kind === "fork") !== (live !== undefined))
       throw new Error("a fork session takes its Live session, and only a fork session does");
     this.roomKey = sessionRoomKey(room);
     this.access = access;
     this.onUndeliveredTabWrites = onUndeliveredTabWrites;
+    this.onCopyRefused = onCopyRefused;
     this.room = room;
     this.documentId = room.documentId;
     this.docs = live
@@ -314,17 +325,17 @@ export class DocumentSession {
       this.recomputeStatus();
       return;
     }
+    let opening: LocalCopyStore | null = null;
     try {
       const store = await LocalCopyStore.open(indexedDB, this.storeName);
-      if (this.destroyed) {
+      opening = store;
+      store.db.onversionchange = () => {
+        if (this.store === store) this.store = null;
         void store.close();
-        return;
-      }
+      };
+      if (this.destroyed) return;
       const loaded = await store.read();
-      if (this.destroyed) {
-        void store.close();
-        return;
-      }
+      if (this.destroyed || store.isClosed) return;
       if (loaded.snapshots.size > 0) this.importRemote(encodeEnvelope(loaded.snapshots), "stored");
       for (const batch of loaded.updates) this.importRemote(batch, "stored");
       this.forwardFromLive();
@@ -332,17 +343,13 @@ export class DocumentSession {
       if (mark instanceof Uint8Array) mergeVersion(this.saved, decodeRoomVersion(mark));
       this.countStored();
       this.store = store;
-      store.db.onversionchange = () => {
-        this.store = null;
-        void store.close();
-      };
       if (loaded.updates.length > 0) this.compact();
-      this.localPersistenceSynced = true;
       this.startTabs();
-      this.recomputeStatus();
     } catch (error) {
       reportError(error);
       this.countStored();
+    } finally {
+      if (opening !== this.store) await opening?.close();
       this.localPersistenceSynced = true;
       this.recomputeStatus();
     }
@@ -367,6 +374,7 @@ export class DocumentSession {
     if (
       this.tabs ||
       this.inert ||
+      this.discard ||
       this.destroyed ||
       !this.storeName ||
       typeof BroadcastChannel !== "function"
@@ -458,6 +466,18 @@ export class DocumentSession {
           requireReload();
           this.raiseSchemaFence({ reason: "client-superseded" });
         }
+        if (
+          !this.discard &&
+          this.onCopyRefused &&
+          ((state.kind === "reset" && state.disposition === "removed") ||
+            (state.kind === "terminal" && state.reason === LORO_ROOM_ERROR.CORRUPT_UPDATE.reason) ||
+            (state.kind === "unauthorized" &&
+              state.reason === LORO_JOIN_ERROR.PERMISSION_DENIED.appCode &&
+              state.code === LORO_JOIN_ERROR.PERMISSION_DENIED.code))
+        ) {
+          this.discard = this.discardLocalCopy(this.onCopyRefused);
+          void this.discard.catch(reportError);
+        }
         if (historyCutOff(state)) this.holdsUndeliverable = this.computeUndeliverable();
         this.recomputeStatus();
       }),
@@ -480,6 +500,18 @@ export class DocumentSession {
     void this.watchTransportSync(provider);
     this.recomputeStatus();
     this.emit();
+  }
+
+  get refusedCopyDeletion(): Promise<void> | null {
+    return this.discard;
+  }
+
+  private async discardLocalCopy(remove: () => Promise<void>): Promise<void> {
+    await this.localPersistenceSyncedPromise;
+    const store = this.store;
+    this.store = null;
+    await store?.close();
+    await remove();
   }
 
   private noteSaved(): void {
@@ -623,6 +655,7 @@ export class DocumentSession {
       localPersistenceSynced: this.localPersistenceSynced,
       contentHeld: this.contentHeld,
       schemaFence: this.schemaFence,
+      copyDiscarded: this.discard !== null,
       holdsUndeliverableEdits: this.holdsUndeliverable,
     };
   }
@@ -776,6 +809,7 @@ export class DocumentSession {
         await store.compact(this.docs.snapshots()).catch(noop);
       await store?.close();
       await this.localPersistenceSyncedPromise.catch(noop);
+      await this.discard?.catch(noop);
       this.docs.free();
       this.listeners.clear();
     })();

@@ -13,6 +13,7 @@ import {
   documentBlockRooms,
   documentBlocks,
   documentLinks,
+  documents,
   linkAheadRefs,
   projects,
   users,
@@ -370,6 +371,34 @@ describe("durable document derivations", () => {
       await db.select().from(linkAheadRefs).where(eq(linkAheadRefs.aheadId, valid)),
     ).toHaveLength(1);
     await aheadService.stop();
+  });
+
+  it("recovers stale prose without replacing the sizes of stored GIF and DOCX files", async () => {
+    const gif = await seeder.file(sourceId, "map.gif", {
+      storageKey: "map.gif",
+      mime: "image/gif",
+      size: 1234,
+    });
+    const docx = await seeder.file(sourceId, "outline.docx", {
+      storageKey: "outline.docx",
+      mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      size: 5678,
+    });
+    await append("Recovered prose");
+
+    await service.sweep();
+
+    expect(await projection()).toBe("Recovered prose");
+    const sizes = await db
+      .select({ id: documents.id, size: documents.sizeBytes })
+      .from(documents)
+      .where(inArray(documents.id, [gif, docx]));
+    expect(new Map(sizes.map(({ id, size }) => [id, size]))).toEqual(
+      new Map([
+        [gif, 1234],
+        [docx, 5678],
+      ]),
+    );
   });
 
   it("the recovery sweep retries a missed derive without a local hint", async () => {
