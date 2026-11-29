@@ -51,7 +51,7 @@ it("keeps the diagram source caret on the same text through a peer's two-place e
   let peerEditor: Editor | undefined;
   try {
     local.writeDocument(initial);
-    importRemoteUpdate(peer.docs, encodeEnvelope(local.docs.snapshots()), () => {});
+    importRemoteUpdate(peer.docs, encodeEnvelope(local.docs.snapshots()), () => {}, false);
     localEditor = mount(local);
 
     const hold = holdNode(localEditor.state, before.nodeSize);
@@ -66,7 +66,7 @@ it("keeps the diagram source caret on the same text through a peer's two-place e
     document.dispatchEvent(new Event("selectionchange"));
 
     peerEditor = mount(peer, (changes) =>
-      importRemoteUpdate(local.docs, encodeChanges(changes), () => {}),
+      importRemoteUpdate(local.docs, encodeChanges(changes), () => {}, true),
     );
     const diagramStart = before.nodeSize + 1;
     const inserted = "C --> D\n";

@@ -1,5 +1,5 @@
 import { freshBatchId } from "@meridian/contracts/protocol";
-import { EphemeralStore } from "loro-crdt";
+import { EphemeralStore, type Value } from "loro-crdt";
 import { CrdtType, MessageType, type ProtocolMessage } from "loro-protocol";
 
 /** A peer's entry expires this long after its last update, as the client's does. */
@@ -16,6 +16,13 @@ interface PresenceRoom {
 
 export function createPresenceRelay() {
   const rooms = new Map<string, PresenceRoom>();
+  const held = new Map<string, Map<string, Value>>();
+  // Without a refresh, peers expire the server's entries even while the agent is still running.
+  let refresh: ReturnType<typeof setInterval> | null = null;
+  const refreshHeld = () => {
+    for (const [roomId, entries] of held)
+      for (const [key, value] of entries) rooms.get(roomId)?.store.set(key, value);
+  };
 
   function open(roomId: string): PresenceRoom {
     const existing = rooms.get(roomId);
@@ -37,6 +44,7 @@ export function createPresenceRelay() {
       store.destroy();
     };
     rooms.set(roomId, room);
+    for (const [key, value] of held.get(roomId) ?? []) store.set(key, value);
     return room;
   }
 
@@ -73,7 +81,30 @@ export function createPresenceRelay() {
       }
     },
 
+    publish(roomId: string, key: string, value: Value | null) {
+      const entries = held.get(roomId) ?? new Map<string, Value>();
+      if (value === null) {
+        entries.delete(key);
+        rooms.get(roomId)?.store.delete(key);
+      } else {
+        entries.set(key, value);
+        rooms.get(roomId)?.store.set(key, value);
+      }
+      if (entries.size > 0) held.set(roomId, entries);
+      else held.delete(roomId);
+      if (held.size > 0 && !refresh) {
+        refresh = setInterval(refreshHeld, PRESENCE_TIMEOUT_MS / 3);
+        refresh.unref?.();
+      } else if (held.size === 0 && refresh) {
+        clearInterval(refresh);
+        refresh = null;
+      }
+    },
+
     dispose() {
+      if (refresh) clearInterval(refresh);
+      refresh = null;
+      held.clear();
       for (const room of rooms.values()) room.stop();
       rooms.clear();
     },

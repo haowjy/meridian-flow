@@ -30,8 +30,8 @@ the headless seams here.
   A doc-changing transaction marked `addToHistory: false` commits under
   `UNTRACKED_ORIGIN` and closes the open step; any other local write into the session's docs
   outside the editor must commit under it too, or the next Ctrl+Z on that doc stops at it.
-- Positions that must survive remote writes are Loro cursors (`loro-points.ts`), and nodes are
-  found by block id (`findBlock`), never by a stored offset.
+- Positions that must survive remote writes are Loro cursors (`@meridian/loro-prosemirror`); find
+  nodes by block id (`findBlock` in `loro-points.ts`), never by a stored offset.
 - Reading memory persists only account-stamped Loro cursors and dimensionless
   viewport offsets. Only a new mount restores, without taking focus; an explicit
   destination always beats mount-time memory, so every new jump path claims through

@@ -16,6 +16,11 @@ export interface FormatRange {
   attrs: Record<string, unknown> | null;
 }
 
+export interface TextEnd {
+  block: string;
+  offset: number;
+}
+
 export type EditOp =
   | { kind: "text"; path: readonly number[]; splices: TextSplice[]; formats: FormatRange[] }
   | {
@@ -32,7 +37,9 @@ export type EditOp =
       unit?: number;
     };
 
-type EditOpsResult = { ok: true } | { ok: false; code: "invalid_write"; message: string };
+type EditOpsResult =
+  | { ok: true; textEnds: TextEnd[] }
+  | { ok: false; code: "invalid_write"; message: string };
 
 export interface DocumentModel {
   getBlocks(doc: DocHandle): BlockRef[];

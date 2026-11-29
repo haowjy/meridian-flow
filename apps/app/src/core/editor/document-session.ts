@@ -19,7 +19,6 @@ import {
   freshPeerId,
   mergeVersion,
   RoomDocs,
-  type RoomVersion,
   versionCovers,
 } from "@meridian/document-model";
 import {
@@ -37,6 +36,8 @@ import type {
   LoroRoomTransport,
   ResetDisposition,
   RoomConnectionState,
+  ServerBatch,
+  TransportedCopy,
 } from "@/core/transport/loro-room-transport";
 import { DocumentHistory } from "./editor-history";
 import { INITIALIZED_META, LocalCopyStore, SAVED_META } from "./local-copy-store";
@@ -44,6 +45,7 @@ import {
   createLocalPresence,
   type LocalPresence,
   type LocalPresenceFields,
+  type PresenceTransport,
 } from "./local-presence";
 import { documentShape } from "./room-content";
 import type { SchemaFence } from "./schema-fence";
@@ -99,12 +101,8 @@ export type DocumentSessionTransportProvider = LoroRoomTransport;
 export type DocumentSessionTransportFactory = (opts: {
   room: DocumentRoom;
   peer: string;
-  copy: {
-    version(): RoomVersion;
-    exportSince(since: RoomVersion): Uint8Array | null;
-    importRemote(batch: Uint8Array): void;
-  };
-  presence: LocalPresence["store"];
+  copy: TransportedCopy;
+  presence: PresenceTransport;
 }) => DocumentSessionTransportProvider;
 
 export type DocumentSessionOptions = {
@@ -123,6 +121,8 @@ const noop = () => {};
 type Listener = (snapshot: DocumentSessionSnapshot) => void;
 
 type TabMessage = { batch: Uint8Array };
+
+type BatchSource = "stored" | "tab" | ServerBatch;
 
 export class DocumentSession {
   readonly roomKey: string;
@@ -272,18 +272,19 @@ export class DocumentSession {
     this.recomputeStatus();
   }
 
-  private importRemote(batch: Uint8Array, store = false): void {
+  private importRemote(batch: Uint8Array, source: BatchSource): void {
     if (this.destroyed || this.docs.isFreed) return;
     this.importing = true;
     try {
-      importRemoteUpdate(this.docs, batch, (changes) => this.publish(changes));
+      const landing = source === "landing";
+      importRemoteUpdate(this.docs, batch, (changes) => this.publish(changes), landing);
     } catch (error) {
       reportError(error);
       return;
     } finally {
       this.importing = false;
     }
-    if (store) {
+    if (source === "catch-up" || source === "landing") {
       mergeVersion(this.unsaved, batchEnd(batch));
       this.append(batch);
     }
@@ -335,8 +336,8 @@ export class DocumentSession {
       if (this.destroyed) return;
       const loaded = await store.read();
       if (this.destroyed || store.isClosed) return;
-      if (loaded.snapshots.size > 0) this.importRemote(encodeEnvelope(loaded.snapshots));
-      for (const batch of loaded.updates) this.importRemote(batch);
+      if (loaded.snapshots.size > 0) this.importRemote(encodeEnvelope(loaded.snapshots), "stored");
+      for (const batch of loaded.updates) this.importRemote(batch, "stored");
       this.forwardFromLive();
       const mark = loaded.meta.get(SAVED_META);
       if (mark instanceof Uint8Array) mergeVersion(this.saved, decodeRoomVersion(mark));
@@ -383,7 +384,7 @@ export class DocumentSession {
     tabs.onmessage = (event: MessageEvent<TabMessage>) => {
       const batch = event.data?.batch;
       if (!(batch instanceof Uint8Array)) return;
-      this.importRemote(batch);
+      this.importRemote(batch, "tab");
       mergeVersion(this.unsaved, batchEnd(batch));
       this.recomputeStatus();
       clearTimeout(this.tabQuietTimer);
@@ -447,12 +448,12 @@ export class DocumentSession {
           const entries = this.docs.exportSince(since);
           return entries.size > 0 ? encodeEnvelope(entries) : null;
         },
-        importRemote: (batch) => {
-          this.importRemote(batch, true);
+        importRemote: (batch, source) => {
+          this.importRemote(batch, source);
           this.recomputeStatus();
         },
       },
-      presence: this.localPresence.store,
+      presence: this.localPresence.transport,
     });
     this.transportAttachmentPending = false;
     this.transportProvider = provider;

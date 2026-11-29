@@ -863,6 +863,10 @@ msgstr ""
 msgid "Agents not saved"
 msgstr ""
 
+#: src/core/editor/extensions/peer-carets.ts
+msgid "AI"
+msgstr ""
+
 #: src/features/chat/composer/work-controls/WriteModeControl.tsx
 msgid "AI write mode"
 msgstr ""

@@ -16,6 +16,7 @@ import {
   type SplicedGroup,
   spliceFindMatches,
   type TextFindMatch,
+  type TextWindow,
 } from "./find.js";
 import { type HashLocateContext, hashLocateContext, locateBlockByHash } from "./hash-locator.js";
 import { landCopies } from "./land-copies.js";
@@ -59,6 +60,7 @@ export type ResolveWriteResult =
   | {
       ok: true;
       edits: ResolvedEdit[];
+      caret?: { block: number; offset: number };
     }
   | {
       ok: false;
@@ -149,6 +151,12 @@ function assignPlannedWrite(
   links: WriteLinks,
 ): ResolveWriteResult {
   const edits: ResolvedEdit[] = [];
+  const placements: {
+    start: number;
+    block: number;
+    offset: number;
+  }[] = [];
+  const replacements: { start: number; shift: number }[] = [];
   for (const step of steps) {
     switch (step.kind) {
       case "edits":
@@ -161,20 +169,39 @@ function assignPlannedWrite(
       }
       case "replace":
       case "spliced": {
+        const blocks = assignScope(ctx, step, links);
         edits.push(
           ...replaceScope(
             ctx,
             params,
             step.scope,
-            assignScope(ctx, step, links),
+            blocks,
             step.kind === "spliced" ? step.windows : null,
           ),
         );
+        replacements.push({
+          start: step.scope.startIndex,
+          shift: blocks.length - step.scope.blocks.length,
+        });
+        if (step.kind === "spliced" && step.caret)
+          placements.push({ start: step.scope.startIndex, ...step.caret });
         break;
       }
     }
   }
-  return { ok: true, edits };
+  const placed = placements
+    .map((placement) => ({
+      block:
+        placement.start +
+        placement.block +
+        replacements
+          .filter((replacement) => replacement.start < placement.start)
+          .reduce((shift, replacement) => shift + replacement.shift, 0),
+      offset: placement.offset,
+    }))
+    .sort((a, b) => a.block - b.block)
+    .at(-1);
+  return { ok: true, edits, ...(placed ? { caret: placed } : {}) };
 }
 
 function assignScope(
@@ -524,6 +551,7 @@ function planSplicedGroup(
       parsed.blocks,
       within,
     );
+    const last = spliced.cuts.at(-1);
     return {
       kind: "spliced",
       scope,
@@ -534,6 +562,7 @@ function planSplicedGroup(
       parsed,
       splice: spliced.splice,
       windows: oldWindows && newWindows ? { old: oldWindows, new: newWindows } : null,
+      caret: last ? caretAtCutEnd(ctx, spliced.text, last.new.end, parsed.blocks, within) : null,
     };
   } catch (cause) {
     if (cause instanceof CodecParseError) {
@@ -541,6 +570,44 @@ function planSplicedGroup(
     }
     return error("invalid_write", cause instanceof Error ? cause.message : String(cause));
   }
+}
+
+function caretAtCutEnd(
+  ctx: ConcreteResolveContext,
+  markdown: string,
+  at: number,
+  blocks: readonly Block[],
+  within: string | null,
+): { block: number; offset: number } | null {
+  if (blocks.length === 0) return null;
+  const marked = cutTextWindows(ctx, markdown, [{ start: at, end: at }], blocks, within);
+  const fromMark = caretIn(marked);
+  if (fromMark) return fromMark;
+  if (at >= markdown.trimEnd().length) {
+    const block = blocks.length - 1;
+    return { block, offset: blocks[block].textContent.length };
+  }
+  if (at <= 0) return { block: 0, offset: 0 };
+  try {
+    const prefix = ctx.codec.parse(markdown.slice(0, at), { within }).blocks;
+    if (prefix.length === 0) return { block: 0, offset: 0 };
+    const block = Math.min(prefix.length - 1, blocks.length - 1);
+    return {
+      block,
+      offset: Math.min(prefix[block].textContent.length, blocks[block].textContent.length),
+    };
+  } catch (cause) {
+    if (cause instanceof CodecParseError) return null;
+    throw cause;
+  }
+}
+
+function caretIn(
+  windows: TextWindow[][] | null | undefined,
+): { block: number; offset: number } | null {
+  const block = windows?.findLastIndex((each) => each.length > 0) ?? -1;
+  const window = windows?.[block]?.at(-1);
+  return window ? { block, offset: window.to } : null;
 }
 
 const unclosed = (text: string) => text.replace(/\p{P}+$/u, "");

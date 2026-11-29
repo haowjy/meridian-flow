@@ -1,5 +1,5 @@
 import type { Frontiers, LoroDoc } from "loro-crdt";
-import { type CommitAuthor, commitMessage } from "./commit-message.js";
+import type { CommitAuthor } from "./commit-message.js";
 import { commonEnds } from "./common-ends.js";
 import { encodeEnvelope } from "./envelope.js";
 import { inMap, inText } from "./handles.js";
@@ -316,7 +316,7 @@ export function commitStructure(
   before: Frontiers,
   options: WriteOptions,
 ): DocChange | null {
-  docs.structure.commit({ message: commitMessage(options.by), origin: options.origin });
+  docs.commit(docs.structure, options);
   const after = docs.structure.frontiers();
   return sameValue(before, after)
     ? null
@@ -348,7 +348,7 @@ export function writeText(
     target.slice(splice.index, splice.index + splice.insert),
   );
   inText(doc, (text) => patchStyles(text, shownUnits(doc, rules.rule, rules.shape), target, rules));
-  doc.commit({ message: commitMessage(options.by), origin: options.origin });
+  docs.commit(doc, options);
   const after = doc.frontiers();
   return sameValue(before, after) ? null : { key: id, doc, before, after };
 }

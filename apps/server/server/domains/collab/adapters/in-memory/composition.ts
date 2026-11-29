@@ -57,6 +57,7 @@ export function createInMemoryCollabDomain(
         transaction: () => null as unknown as DrizzleDb,
         origin: "server:agent",
         recordWrite: async () => {},
+        wrote: () => {},
       }),
       ordinals: inMemoryWriteOrdinals(),
       documentEdits: NO_EDIT_HISTORY,
