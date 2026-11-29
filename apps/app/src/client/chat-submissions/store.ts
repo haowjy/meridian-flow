@@ -196,6 +196,7 @@ export class DeviceChatSubmissionJournal {
   private state: { accountId: string } | null = null;
   private bindEpoch = 0;
   private lastKnown: ChatSubmission[] = [];
+  private awaitingCreationCache: ReadonlySet<string> | null = null;
   private readonly listeners = new Set<() => void>();
 
   subscribe = (listener: () => void): (() => void) => {
@@ -210,6 +211,7 @@ export class DeviceChatSubmissionJournal {
   }
 
   private notify(): void {
+    this.awaitingCreationCache = null;
     for (const listener of this.listeners) {
       try {
         listener();
@@ -241,6 +243,16 @@ export class DeviceChatSubmissionJournal {
     return this.snapshot() ?? this.lastKnown;
   }
 
+  awaitingCreationThreadIds(): ReadonlySet<string> {
+    if (this.awaitingCreationCache) return this.awaitingCreationCache;
+    const ids = new Set<string>();
+    for (const entry of this.entries()) {
+      if (entry.creation) ids.add(entry.threadId);
+    }
+    this.awaitingCreationCache = ids;
+    return ids;
+  }
+
   snapshot(): ChatSubmission[] | null {
     const accountId = this.state?.accountId;
     if (!accountId) return [];
@@ -261,6 +273,7 @@ export class DeviceChatSubmissionJournal {
       return null;
     }
     this.lastKnown = found;
+    this.awaitingCreationCache = null;
     return found;
   }
 

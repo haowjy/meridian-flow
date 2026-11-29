@@ -4,8 +4,7 @@ import { THREAD_TITLE_MAX_LENGTH, type ThreadListItem } from "@meridian/contract
 import { Pin } from "lucide-react";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { announce, announceError } from "@/client/announcements";
-import { useCommandDriver } from "@/client/commands/driver-context";
-import { pinChat, useRenameChat } from "@/client/query/chat-commands";
+import { usePinChat, useRenameChat } from "@/client/query/chat-commands";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { useCheckThreadCreated, useIsThreadCreated } from "@/client/stores";
 import { AskOnce } from "@/components/app/AskOnce";
@@ -484,7 +483,6 @@ const ChatRow = memo(function ChatRow({
   current: boolean;
   nested: boolean;
 }) {
-  const driver = useCommandDriver();
   const created = useIsThreadCreated(chat.id);
   const isCreated = useCheckThreadCreated();
   const title = displayThreadTitle(chat.title);
@@ -494,9 +492,10 @@ const ChatRow = memo(function ChatRow({
   const rename = useRenameChat(projectId, chat.id, (confirmed) => {
     announce(t`Renamed to ${confirmed}`);
   });
+  const pin = usePinChat(projectId, chat.id);
   const onPin = (value: boolean) => {
     if (!isCreated(chat.id)) return;
-    void pinChat(driver, projectId, chat.id, value).then(
+    void pin(value).then(
       (done) => {
         if (done) announce(value ? t`Pinned ${title}` : t`Unpinned ${title}`);
       },

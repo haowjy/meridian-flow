@@ -13,11 +13,7 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
-import {
-  getChatSubmissionAccountId,
-  isThreadAwaitingCreation,
-  subscribeChatSubmissions,
-} from "@/client/chat-submissions";
+import { isThreadAwaitingCreation, subscribeChatSubmissions } from "@/client/chat-submissions";
 import type { CommandDomain } from "@/client/commands/driver-context";
 import { useCommandDriver } from "@/client/commands/driver-context";
 import { settleCommand } from "@/client/commands/submit";
@@ -223,20 +219,23 @@ export function useRenameChat(
   );
 }
 
-export function pinChat(
-  driver: CommandDriver | null,
+export function usePinChat(
   projectId: string,
   threadId: string,
-  isFavorite: boolean,
-): Promise<CommandRecord | null> {
-  if (isThreadAwaitingCreation(getChatSubmissionAccountId() ?? "", threadId)) {
-    return Promise.resolve(null);
-  }
-  return settleCommand(driver, {
-    kind: CHAT_FAVORITE_KIND,
-    lanes: [chatLane(threadId)],
-    body: { projectId, threadId, isFavorite } satisfies ChatFavoriteBody,
-  });
+): (isFavorite: boolean) => Promise<CommandRecord | null> {
+  const driver = useCommandDriver();
+  const isCreated = useCheckThreadCreated();
+  return useCallback(
+    (isFavorite: boolean) =>
+      isCreated(threadId)
+        ? settleCommand(driver, {
+            kind: CHAT_FAVORITE_KIND,
+            lanes: [chatLane(threadId)],
+            body: { projectId, threadId, isFavorite } satisfies ChatFavoriteBody,
+          })
+        : Promise.resolve(null),
+    [driver, isCreated, projectId, threadId],
+  );
 }
 
 export function trashChat(
