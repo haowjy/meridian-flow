@@ -104,7 +104,6 @@ export function createDrizzleProjectBootstrapRepository(deps: {
       if (await hasLiveProject(tx, userId)) return null;
       const project = await deps.projects.create({
         userId,
-        title: "My Serial",
         description: "You are a helpful writing assistant for long-form fiction.",
       });
       const manuscriptSourceId = await presentSourceId(db, {
