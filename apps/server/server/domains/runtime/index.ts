@@ -15,7 +15,6 @@ export {
 } from "./adapters/drizzle-run-claim.js";
 export { readRunStateAtHead } from "./adapters/drizzle-run-state.js";
 export { createDrizzleThreadLock } from "./adapters/drizzle-thread-lock.js";
-export { createInMemoryDocumentEvidence } from "./adapters/in-memory/document-evidence.js";
 export {
   type AdmissionPersistencePort,
   createDrizzleAdmissionRecords,

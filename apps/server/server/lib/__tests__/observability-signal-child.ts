@@ -1,4 +1,5 @@
 import { appendFileSync } from "node:fs";
+import { createDb } from "@meridian/database";
 import type { Gateway, StreamEvent } from "@meridian-flow/runtime/gateway";
 import { runtimeScenario } from "../../domains/runtime/loop/__tests__/runtime-harness.js";
 import {
@@ -12,6 +13,14 @@ if (!tracePath) throw new Error("Missing shutdown trace path");
 const record = (event: string) => appendFileSync(tracePath, `${event}\n`);
 const keepAlive = setInterval(() => {}, 1_000);
 
+const databaseUrl = process.env.DATABASE_URL;
+if (process.env.RUN_DB_TESTS !== "1" || !databaseUrl) throw new Error("Run with pnpm test:db");
+const db = createDb(databaseUrl);
+
+let providerStarted!: () => void;
+const started = new Promise<void>((resolve) => {
+  providerStarted = resolve;
+});
 const gateway: Gateway = {
   listModels: () => [],
   getDefaultModel: () => "gpt-5.6-luna",
@@ -21,6 +30,7 @@ const gateway: Gateway = {
       () => record(`abort:${String(request.signal?.reason)}`),
       { once: true },
     );
+    providerStarted();
     yield { type: "text.delta", text: "partial" } satisfies StreamEvent;
     await new Promise<void>((resolve) => {
       if (request.signal?.aborted) resolve();
@@ -41,13 +51,10 @@ const gateway: Gateway = {
   },
 };
 
-let runtime!: Awaited<ReturnType<typeof runtimeScenario>>;
-runtime = await runtimeScenario({
-  gateway,
-  runStarter: { start: (threadId) => runtime.startDrain(threadId) },
-});
+const runtime = await runtimeScenario(db, { gateway });
 await runtime.send(runtime.thread.id, "A reply interrupted by shutdown");
-await runtime.gatewaySignal.promise;
+await runtime.startDrain(runtime.thread.id);
+await started;
 
 getOrBindProcessObservability(() => ({
   sink: {
@@ -60,7 +67,7 @@ getOrBindProcessObservability(() => ({
 }));
 registerProcessShutdownCallback(async () => {
   record("begin-shutdown");
-  runtime.runner.beginShutdown();
+  runtime.orchestrator.beginShutdown();
   record("drain-start");
   const drained = await runtime.backgroundTasks.drain(5_000);
   const turns = await runtime.repos.turns.listByThread(runtime.thread.id);
@@ -75,6 +82,7 @@ registerProcessShutdownCallback(async () => {
   record(`settle-paid-response:${responses.length}`);
   record(`reply-error-shutdown:${reason}:${reply?.error}`);
   record(`acknowledge-adopted-message:${pending.length === 0}`);
+  await db.close();
   clearInterval(keepAlive);
 });
 installObservabilityShutdownHooks();

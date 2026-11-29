@@ -9,7 +9,6 @@ import {
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { OrchestratorEvent } from "@meridian/contracts/threads";
 import { processDetachedWork } from "../../shared/detached-work.js";
-import type { InMemoryTransactionOwner } from "../../shared/in-memory-transaction.js";
 import {
   type EventSink,
   emitEvent,
@@ -47,7 +46,6 @@ type ThreadEventHubDeps = {
   journalReader: EventJournalReader;
   eventSink: EventSink;
   scheduleAfterCommit?: (callback: () => void | Promise<void>) => void;
-  inMemoryTransactionOwner?: InMemoryTransactionOwner;
   onLifecycleCommitted?: (threadId: ThreadId) => void;
 };
 
@@ -352,11 +350,7 @@ export function createThreadEventHub(
   return {
     invalidateCommittedJournal,
     recordFailure(record: FailureRecord): void {
-      recordFailureAfterCommit(
-        record,
-        (emitted) => recordFailure(eventSink, emitted),
-        deps.inMemoryTransactionOwner,
-      );
+      recordFailureAfterCommit(record, (emitted) => recordFailure(eventSink, emitted));
     },
     async appendEvents(
       threadId: ThreadId,

@@ -5,22 +5,12 @@ type Snapshot = { version: number; data: Map<unknown, unknown>; dirty: boolean; 
 type Frame = {
   active: boolean;
   snapshots: Map<Participant, Snapshot>;
-  afterCommit: Array<() => void>;
 };
-
-export const noTransactionOwner: unique symbol = Symbol("noTransactionOwner");
 
 export class InMemoryTransactionOwner {
   private readonly context = new AsyncLocalStorage<Frame>();
   private readonly participants = new Set<Participant>();
   private tail = Promise.resolve();
-
-  afterCommit(callback: () => void): boolean {
-    const frame = this.context.getStore();
-    if (!frame?.active) return false;
-    frame.afterCommit.push(callback);
-    return true;
-  }
 
   async run<T>(operation: () => Promise<T>): Promise<T> {
     if (this.context.getStore()?.active) return operation();
@@ -30,7 +20,7 @@ export class InMemoryTransactionOwner {
       release = resolve;
     });
     await previous;
-    const frame: Frame = { active: true, snapshots: new Map(), afterCommit: [] };
+    const frame: Frame = { active: true, snapshots: new Map() };
     try {
       for (const participant of this.participants) {
         frame.snapshots.set(participant, {
@@ -52,7 +42,6 @@ export class InMemoryTransactionOwner {
           participant.version++;
         }
       }
-      for (const callback of frame.afterCommit) callback();
       return result;
     } finally {
       frame.active = false;
@@ -112,45 +101,6 @@ export class InMemoryTransactionOwner {
       override forEach(callback: (value: V, key: K, map: Map<K, V>) => void, thisArg?: unknown) {
         structuredClone(data()).forEach((value, key) => {
           callback.call(thisArg, value, key, this);
-        });
-      }
-    })();
-  }
-
-  set<T>(): Set<T> {
-    const map = this.map<T, T>();
-    return new (class extends Set<T> {
-      override get size() {
-        return map.size;
-      }
-      override has(value: T) {
-        return map.has(value);
-      }
-      override add(value: T) {
-        map.set(value, value);
-        return this;
-      }
-      override delete(value: T) {
-        return map.delete(value);
-      }
-      override clear() {
-        map.clear();
-      }
-      override keys() {
-        return map.keys();
-      }
-      override values() {
-        return map.values();
-      }
-      override entries() {
-        return map.entries();
-      }
-      override [Symbol.iterator]() {
-        return map.values();
-      }
-      override forEach(callback: (value: T, key: T, set: Set<T>) => void, thisArg?: unknown) {
-        map.forEach((value) => {
-          callback.call(thisArg, value, value, this);
         });
       }
     })();

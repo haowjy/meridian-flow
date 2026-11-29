@@ -2,6 +2,7 @@ import { modelResult } from "@meridian/agent-edit/integration";
 import type { ToolContentPart } from "@meridian/contracts/threads";
 import type { ContentPart, GenerateResult } from "@meridian-flow/runtime/gateway";
 import { describe, expect, it } from "vitest";
+import { useCommittedThreadDatabase } from "../../../../test-support/drizzle-reset.js";
 import {
   type CoreToolHandlers,
   createCoreToolRegistrations,
@@ -11,6 +12,8 @@ import {
 import { createTestAgentBinding } from "./runtime-fixtures.js";
 import { runtimeScenario } from "./runtime-harness.js";
 import { scriptedGateway } from "./test-gateway.js";
+
+const db = useCommittedThreadDatabase();
 
 const usage = { inputTokens: 1, outputTokens: 1 };
 
@@ -88,7 +91,7 @@ describe("document command recovery through the runtime loop", () => {
     ];
     const gateway = scriptedGateway({ results });
     const { requests } = gateway;
-    const rig = await runtimeScenario({
+    const rig = await runtimeScenario(db, {
       gateway,
       toolRegistry,
       toolExecutor: createToolExecutor(toolRegistry, unusedCommands),
@@ -97,7 +100,7 @@ describe("document command recovery through the runtime loop", () => {
 
     const handle = await orchestrator.prepare({ threadId: thread.id, userText: "Read chapter." });
     expect((await handle.execute()).status).toBe("complete");
-    const events = eventWriter.getEvents(thread.id).map((entry) => entry.event);
+    const events = (await eventWriter.readAfter(thread.id, 0n)).map((entry) => entry.payload);
 
     const toolResults = events.filter((event) => event.type === "tool.result");
     expect(toolResults).toEqual(
@@ -125,7 +128,6 @@ describe("document command recovery through the runtime loop", () => {
             },
           ],
           result: CHAPTER_READ,
-          isError: undefined,
         }),
       ]),
     );
@@ -195,7 +197,7 @@ describe("document command recovery through the runtime loop", () => {
           : undefined;
       },
     };
-    const rig = await runtimeScenario({
+    const rig = await runtimeScenario(db, {
       gateway,
       toolRegistry,
       toolExecutor: createToolExecutor(toolRegistry, unusedCommands),
@@ -205,7 +207,7 @@ describe("document command recovery through the runtime loop", () => {
 
     const handle = await orchestrator.prepare({ threadId: thread.id, userText: "Read chapter." });
     expect((await handle.execute()).status).toBe("complete");
-    const events = eventWriter.getEvents(thread.id).map((entry) => entry.event);
+    const events = (await eventWriter.readAfter(thread.id, 0n)).map((entry) => entry.payload);
 
     expect(requests[0]?.tools?.map((tool) => (tool.type === "function" ? tool.name : ""))).toEqual([
       "read",

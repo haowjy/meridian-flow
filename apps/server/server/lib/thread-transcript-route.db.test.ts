@@ -1,19 +1,17 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import { describe, expect, it } from "vitest";
-import { createInMemoryRepositories } from "../domains/threads/adapters/in-memory/index.js";
+import { useRollbackTestDatabase } from "../test-support/drizzle-reset.js";
+import { seedThreadProject } from "../test-support/thread-fixtures.js";
+import { createDrizzleRepositoriesForTest } from "../test-support/thread-repositories.js";
 import { handleReadThreadTranscript } from "./thread-transcript-route.js";
 
-const USER_ID = "writer" as never;
-const PROJECT_ID = "project" as never;
+const database = useRollbackTestDatabase();
 
 describe("handleReadThreadTranscript", () => {
   it("404s another owner and serves whole inherited turns from a trashed source", async () => {
-    const repos = createInMemoryRepositories({
-      projects: {
-        findById: async () => ({ userId: USER_ID, deletedAt: null }),
-      },
-    });
+    const { id: PROJECT_ID, userId: USER_ID } = await seedThreadProject(database.current);
+    const repos = createDrizzleRepositoriesForTest(database.current);
     const source = await repos.threads.create({
       aiWriteMode: "direct",
       id: "00000000-0000-4000-8000-0000000006c1" as ThreadId,
@@ -22,14 +20,12 @@ describe("handleReadThreadTranscript", () => {
       title: "Source transcript",
     });
     const cutoff = await repos.turns.create({
-      id: "source-turn" as TurnId,
       threadId: source.id as ThreadId,
       role: "user",
       origin: "writer",
       status: "complete",
     });
-    await repos.blocks.create({
-      id: "source-block",
+    const block = await repos.blocks.create({
       turnId: cutoff.id as TurnId,
       blockType: "reasoning",
       sequence: 0,
@@ -47,7 +43,6 @@ describe("handleReadThreadTranscript", () => {
       originTurnId: cutoff.id as TurnId,
     });
     await repos.turns.create({
-      id: "fork-local" as TurnId,
       threadId: local.thread.id as ThreadId,
       prevTurnId: cutoff.id as TurnId,
       role: "assistant",
@@ -76,7 +71,7 @@ describe("handleReadThreadTranscript", () => {
     expect(response.entries.map((entry) => entry.turn.id)).toEqual([cutoff.id]);
     expect(response.entries[0]?.blocks).toEqual([
       expect.objectContaining({
-        id: "source-block",
+        id: block.id,
         content: { text: "hidden provider detail" },
       }),
     ]);

@@ -136,7 +136,7 @@ else
 
     async function destinationRunner(
       fixture: Awaited<ReturnType<typeof handoffSeed>>,
-      agentRevisions?: NonNullable<Parameters<typeof createRuntimeHarness>[0]>["agentRevisions"],
+      agentRevisions?: NonNullable<Parameters<typeof createRuntimeHarness>[1]>["agentRevisions"],
     ) {
       const backgroundTasks = createDetachedWorkTracker();
       const runClaim = createDrizzleRunClaim(db, { holderId: "brief-wake-runner" });
@@ -160,13 +160,12 @@ else
         runClaim,
         runStarter,
       });
-      runtime = createRuntimeHarness({
+      runtime = createRuntimeHarness(db, {
         backgroundTasks,
         repos: fixture.repos,
         eventWriter,
         runClaim,
         delivery,
-        runStarter,
         creditLedger,
         agentRevisions:
           agentRevisions ??

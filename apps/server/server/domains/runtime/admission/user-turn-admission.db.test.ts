@@ -26,7 +26,7 @@ if (!RUN) {
     const { createDrizzleAdmissionRecords } = await import("./drizzle-admission-records.js");
     const { createWriterTurnProducer } = await import("./writer-turn-producer.js");
     const { createUserTurnAdmission } = await import("./user-turn-admission.js");
-    const { createInMemoryRunClaim } = await import("../adapters/in-memory/loop-ports.js");
+    const { createDrizzleRunClaim } = await import("../adapters/drizzle-run-claim.js");
     const { createTestDrizzleDelivery } = await import(
       "../loop/__tests__/test-drizzle-delivery.js"
     );
@@ -127,7 +127,7 @@ if (!RUN) {
         chatMedia: {
           admit: async () => ({ mediaType: "image/png", sizeBytes: 5, name: "image.png" }),
         },
-        runClaim: createInMemoryRunClaim(),
+        runClaim: createDrizzleRunClaim(firstDb),
         records,
         availability: {
           async placed() {
@@ -466,7 +466,6 @@ if (!RUN) {
     it.each(["lookup"] as const)(
       "recovers expired orphan admissions through %s",
       async (operation) => {
-        const { createDrizzleRunClaim } = await import("../adapters/drizzle-run-claim.js");
         const { canonicalAdmissionFingerprint } = await import("./user-turn-admission.js");
         const input = {
           actorUserId: USER as never,

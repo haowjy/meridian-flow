@@ -1,15 +1,19 @@
-import type { ProjectId, UserId } from "@meridian/contracts/runtime";
 import { describe, expect, it } from "vitest";
-import { createInMemoryRepositories } from "../adapters/in-memory/repositories.js";
+import { useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
+import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
+import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
 import { projectReadModelEvent } from "./read-model-projector.js";
+
+const database = useRollbackTestDatabase();
 
 describe("block.updated", () => {
   it("preserves card placement and rejects a missing target", async () => {
-    const repos = createInMemoryRepositories();
+    const repos = createDrizzleRepositoriesForTest(database.current);
+    const { id: projectId, userId } = await seedThreadProject(database.current);
     const thread = await repos.threads.create({
       aiWriteMode: "direct",
-      userId: crypto.randomUUID() as UserId,
-      projectId: crypto.randomUUID() as ProjectId,
+      userId,
+      projectId,
     });
     const turn = await repos.turns.create({
       threadId: thread.id,

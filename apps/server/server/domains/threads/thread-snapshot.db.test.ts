@@ -1,9 +1,13 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { describe, expect, it } from "vitest";
+import { useRollbackTestDatabase } from "../../test-support/drizzle-reset.js";
 import { EMPTY_RUN_STATE } from "../../test-support/run-state.js";
-import { createInMemoryRepositories } from "./adapters/in-memory/repositories.js";
+import { seedThreadProject } from "../../test-support/thread-fixtures.js";
+import { createDrizzleRepositoriesForTest } from "../../test-support/thread-repositories.js";
 import type { ThreadEventHub } from "./thread-event-hub.js";
 import { buildThreadSnapshot } from "./thread-snapshot.js";
+
+const database = useRollbackTestDatabase();
 
 function stubHub(): ThreadEventHub {
   return {
@@ -18,11 +22,12 @@ function stubHub(): ThreadEventHub {
 
 describe("buildThreadSnapshot ancestors", () => {
   it("aggregates all billed calls and reflects the next persisted response in a fresh snapshot", async () => {
-    const repos = createInMemoryRepositories();
+    const project = await seedThreadProject(database.current);
+    const repos = createDrizzleRepositoriesForTest(database.current);
     const thread = await repos.threads.create({
       aiWriteMode: "direct",
-      userId: "user-1",
-      projectId: "project-1",
+      userId: project.userId,
+      projectId: project.id,
       title: "Muse chat",
     });
     const firstTurn = await repos.turns.create({
@@ -32,7 +37,6 @@ describe("buildThreadSnapshot ancestors", () => {
       status: "complete",
     });
     await repos.modelResponses.create({
-      id: "response-a",
       turnId: firstTurn.id,
       sequence: 0,
       provider: "test",
@@ -76,7 +80,6 @@ describe("buildThreadSnapshot ancestors", () => {
       status: "complete",
     });
     await repos.modelResponses.create({
-      id: "response-b",
       turnId: branchedTurn.id,
       sequence: 0,
       provider: "test",
@@ -91,7 +94,6 @@ describe("buildThreadSnapshot ancestors", () => {
       cacheReset: true,
     });
     await repos.modelResponses.create({
-      id: "response-c",
       turnId: branchedTurn.id,
       sequence: 1,
       provider: "provider-without-cache-reporting",
@@ -116,8 +118,8 @@ describe("buildThreadSnapshot ancestors", () => {
 
     const child = await repos.threads.createSubagent({
       aiWriteMode: "direct",
-      userId: "user-1",
-      projectId: "project-1",
+      userId: project.userId,
+      projectId: project.id,
       parentThreadId: thread.id as ThreadId,
       rootThreadId: thread.id as ThreadId,
       spawnDepth: 1,
@@ -131,7 +133,6 @@ describe("buildThreadSnapshot ancestors", () => {
       status: "complete",
     });
     await repos.modelResponses.create({
-      id: "child-response",
       turnId: childTurn.id,
       sequence: 0,
       provider: "test",

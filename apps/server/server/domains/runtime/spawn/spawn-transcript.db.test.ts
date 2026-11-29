@@ -1,21 +1,21 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { describe, expect, it } from "vitest";
-import { createInMemoryProjectRepository } from "../../projects/index.js";
-import {
-  createInMemoryEventJournalWriter,
-  createInMemoryRepositories,
-} from "../../threads/index.js";
+import { useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
+import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-writer.js";
+import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
+import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
 import { noFailureRecorder } from "../../threads/ports/event-journal.js";
 import { finalizeExecution } from "../loop/execution-finalizer.js";
 import { persistReturnResult, type SpawnTranscript } from "./spawn-transcript.js";
 
+const database = useRollbackTestDatabase();
+
 async function setup() {
-  const projects = createInMemoryProjectRepository();
-  const repos = createInMemoryRepositories({ projects });
-  const project = await projects.create({ userId: "writer", title: "Return" });
+  const repos = createDrizzleRepositoriesForTest(database.current);
+  const project = await seedThreadProject(database.current);
   const parent = await repos.threads.create({
     aiWriteMode: "direct",
-    userId: "writer",
+    userId: project.userId,
     projectId: project.id,
   });
   const originTurn = await repos.turns.create({
@@ -26,7 +26,7 @@ async function setup() {
   });
   const child = await repos.threads.createSubagent({
     aiWriteMode: "direct",
-    userId: "writer",
+    userId: project.userId,
     projectId: project.id,
     parentThreadId: parent.id,
     rootThreadId: parent.id,
@@ -52,7 +52,7 @@ async function setup() {
     cardBlockId: null,
   });
   const transcript: SpawnTranscript = {
-    persistence: { repos, eventWriter: createInMemoryEventJournalWriter(repos.transactionOwner) },
+    persistence: { repos, eventWriter: createQuietDrizzleJournalWriter(database.current) },
     threadId: child.id as ThreadId,
     turnId: turn.id,
     blockSeqRef: { value: 0 },

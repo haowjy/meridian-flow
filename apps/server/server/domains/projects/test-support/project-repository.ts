@@ -23,22 +23,27 @@ export function createProjectRepositoryForTest(
   });
 }
 
-export function createProjectBootstrapRepositoryForTest(
-  deps: Omit<Parameters<typeof createDrizzleProjectBootstrapRepository>[0], "projects">,
-): ProjectBootstrapRepository {
+export function createProjectWorkRepositoriesForTest(db: Database) {
   const fileAccessChanges = createLocalFileAccessChanges();
   const works = createDrizzleWorkRepository({
-    db: deps.db,
-    projectionMutation: createTestWorkProjectionMutation(deps.db),
+    db,
+    projectionMutation: createTestWorkProjectionMutation(db),
     fileAccessChanges,
-    lineageScratch: createDrizzleLineageScratchLifecycle(deps.db),
+    lineageScratch: createDrizzleLineageScratchLifecycle(db),
   });
-  return createDrizzleProjectBootstrapRepository({
-    ...deps,
+  return {
+    works,
     projects: createDrizzleProjectRepository({
-      db: deps.db,
+      db,
       fileAccessChanges,
       ensureNoWork: (projectId) => works.ensureNoWork(projectId),
     }),
-  });
+  };
+}
+
+export function createProjectBootstrapRepositoryForTest(
+  deps: Omit<Parameters<typeof createDrizzleProjectBootstrapRepository>[0], "projects">,
+): ProjectBootstrapRepository {
+  const { projects } = createProjectWorkRepositoriesForTest(deps.db);
+  return createDrizzleProjectBootstrapRepository({ ...deps, projects });
 }

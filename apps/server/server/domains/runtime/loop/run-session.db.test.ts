@@ -1,30 +1,32 @@
 import type { TurnId } from "@meridian/contracts/runtime";
 import { describe, expect, it, vi } from "vitest";
+import { useCommittedThreadDatabase } from "../../../test-support/drizzle-reset.js";
+import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
+import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
 import { createInMemoryEventSink } from "../../observability/index.js";
-import {
-  createInMemoryEventJournalWriter,
-  createInMemoryRepositories,
-} from "../../threads/index.js";
+import { createDrizzleEventJournalReader } from "../../threads/adapters/drizzle/event-reader.js";
 import { createRuntimeHarness } from "./__tests__/runtime-harness.js";
 import type { OrchestratorDeps } from "./orchestrator.js";
 import { DEFAULT_LEASE_TTL_MS } from "./ports.js";
 import { sweepWakes } from "./sweep-wakes.js";
 
+const db = useCommittedThreadDatabase();
+
 async function fixture(configure?: (deps: OrchestratorDeps) => void) {
-  const repos = createInMemoryRepositories();
-  const journal = createInMemoryEventJournalWriter(repos.transactionOwner);
+  const repos = createDrizzleRepositoriesForTest(db);
+  const { id: projectId, userId } = await seedThreadProject(db);
+  const journal = createDrizzleEventJournalReader(db);
   const sink = createInMemoryEventSink();
   let calls = 0;
   const requests: string[] = [];
   const thread = await repos.threads.create({
     aiWriteMode: "direct",
-    userId: "user-1",
-    projectId: "project-1",
+    userId,
+    projectId,
   });
   const boundThreadIds = new Set([thread.id]);
-  const harness = createRuntimeHarness({
+  const harness = createRuntimeHarness(db, {
     repos,
-    eventWriter: journal,
     eventSink: sink,
     headSeq: (id) => journal.headSeq(id),
     boundThreads: () => [...boundThreadIds],
@@ -135,11 +137,12 @@ describe("RunSession", () => {
       body: { kind: "text", text: "Keep writing" },
       idempotencyKey: "context-failure",
     });
+    const missingCutoff = crypto.randomUUID() as TurnId;
     const findById = f.repos.threads.findById;
     f.repos.threads.findById = async (threadId) => {
       const thread = await findById(threadId);
       return thread?.id === f.thread.id
-        ? { ...thread, originType: "fork", originTurnId: "missing-cutoff" as TurnId }
+        ? { ...thread, originType: "fork", originTurnId: missingCutoff }
         : thread;
     };
 
@@ -157,9 +160,8 @@ describe("RunSession", () => {
       error: "This response failed.",
       metadata: { reason: "missing_cutoff_turn" },
     });
-    const terminal = f.journal
-      .getEvents(f.thread.id)
-      .map(({ event }) => event)
+    const terminal = (await f.journal.readAfter(f.thread.id, 0n))
+      .map(({ payload }) => payload)
       .find((event) => event.type === "turn.error");
     expect(terminal).toMatchObject({
       type: "turn.error",
@@ -179,7 +181,7 @@ describe("RunSession", () => {
         correlation: { threadId: f.thread.id },
         payload: {
           threadId: f.thread.id,
-          cutoffTurnId: "missing-cutoff",
+          cutoffTurnId: missingCutoff,
           errorCode: "missing_cutoff_turn",
         },
       }),

@@ -1,40 +1,27 @@
-import { type AGUIEvent, EventType, type UserMessageBlock } from "@meridian/contracts/protocol";
-import type { Gateway, StreamEvent } from "@meridian-flow/runtime/gateway";
+import type { UserMessageBlock } from "@meridian/contracts/protocol";
+import type { Database } from "@meridian/database";
+import type { Gateway } from "@meridian-flow/runtime/gateway";
 import { registryTokenRateSource } from "../../../../lib/gateway/registry.js";
-import {
-  createDetachedWorkTracker,
-  type DetachedWorkTracker,
-} from "../../../../shared/detached-work.js";
-import {
-  InMemoryTransactionOwner,
-  noTransactionOwner,
-} from "../../../../shared/in-memory-transaction.js";
+import { type DetachedWorkTracker, processDetachedWork } from "../../../../shared/detached-work.js";
+import { createQuietDrizzleJournalWriter } from "../../../../test-support/journal-writer.js";
+import { seedThreadProject } from "../../../../test-support/thread-fixtures.js";
+import { createDrizzleRepositoriesForTest } from "../../../../test-support/thread-repositories.js";
 import { testWorkHandle } from "../../../../test-support/work-handle.js";
 import {
   type CreditLedger,
   createBillingUsagePolicy,
-  createInMemoryCreditLedger,
+  createDrizzleCreditLedger,
 } from "../../../billing/index.js";
-import { createProjectWakeHub } from "../../../context/project-wake-hub.js";
+import { createDrizzleModelEvidence } from "../../../collab/adapters/drizzle-model-evidence.js";
 import type { NoticePort } from "../../../notices/index.js";
 import { createInMemoryEventSink } from "../../../observability/index.js";
-import { createInMemoryProjectRepository } from "../../../projects/index.js";
-import { readThreadActivity } from "../../../threads/domain/thread-activity.js";
+import { createDrizzleEventJournalReader } from "../../../threads/adapters/drizzle/event-reader.js";
 import {
-  createInMemoryEventJournalWriter,
-  createInMemoryRepositories,
   createThreadEventHub,
-  type InMemoryRepositories,
   type SequencedEventInternal,
   type ThreadRepositories,
 } from "../../../threads/index.js";
-import { createInMemoryDocumentEvidence } from "../../adapters/in-memory/document-evidence.js";
-import {
-  createInMemoryInbox,
-  createInMemoryRunClaim,
-  createInMemoryRuntimeDelivery,
-  createInMemoryThreadLock,
-} from "../../adapters/in-memory/loop-ports.js";
+import { createDrizzleRunClaim } from "../../adapters/drizzle-run-claim.js";
 import { createWriterTurnProducer } from "../../admission/writer-turn-producer.js";
 import { createAskService, refusingPermissionExecutor } from "../../asks/ask-service.js";
 import { createInMemoryModelRequestDebugStore } from "../../model-request-debug/index.js";
@@ -43,12 +30,11 @@ import { createToolExecutor, createToolRegistry } from "../../tools/index.js";
 import type { OrchestratorDeps } from "../orchestrator.js";
 import { createOrchestrator } from "../orchestrator.js";
 import { createRunStarter } from "../run-starter.js";
-import type { PreparedRun } from "../run-turn-port.js";
 import { createWakeIfRunnable } from "../wake-if-runnable.js";
-import { writeModeSwitchNotice } from "../write-mode-switch.js";
 import { admitted } from "./media-test-support.js";
-import { createTestAgentBinding, createTestNoticePort } from "./runtime-fixtures.js";
+import { createTestAgentBinding } from "./runtime-fixtures.js";
 import { scriptedSummarizer } from "./scripted-summarizer.js";
+import { createTestDrizzleDelivery } from "./test-drizzle-delivery.js";
 import { createInertGateway } from "./test-gateway.js";
 
 function noopChildRunCoordinator(): ChildRunCoordinator {
@@ -60,45 +46,25 @@ function noopChildRunCoordinator(): ChildRunCoordinator {
 }
 
 export function createRuntimeHarness(
-  overrides: Omit<Partial<OrchestratorDeps>, "backgroundTasks"> & {
+  db: Database,
+  overrides: Omit<Partial<OrchestratorDeps>, "repos"> & {
+    repos?: ThreadRepositories;
     backgroundTasks?: DetachedWorkTracker;
-    repos?: ThreadRepositories | InMemoryRepositories;
-    inbox?: import("../delivery/delivery-ports.js").DeliveryStore;
-    threadLock?: import("../thread-lock.js").ThreadLock;
     creditLedger?: CreditLedger;
     boundThreads?: () => readonly string[];
     notices?: NoticePort;
-    runStarter?: Parameters<typeof createInMemoryRuntimeDelivery>[0]["runStarter"];
-    schedulePostCommit?: Parameters<typeof createInMemoryRuntimeDelivery>[0]["schedulePostCommit"];
   } = {},
 ) {
-  const {
-    boundThreads,
-    inbox: suppliedInbox,
-    threadLock: suppliedLock,
-    runStarter,
-    schedulePostCommit,
-    backgroundTasks: suppliedBackgroundTasks,
-    creditLedger: suppliedLedger,
-    notices: suppliedNotices,
-    ...dependencies
-  } = overrides;
-  const backgroundTasks = suppliedBackgroundTasks ?? createDetachedWorkTracker();
-  const projects = createInMemoryProjectRepository();
-  const repos = overrides.repos ?? createInMemoryRepositories({ projects });
-  const transactionOwner =
-    "transactionOwner" in repos ? repos.transactionOwner : noTransactionOwner;
-
-  const creditLedger = suppliedLedger ?? createInMemoryCreditLedger();
+  const { boundThreads, notices, creditLedger: suppliedLedger, ...dependencies } = overrides;
+  const backgroundTasks = overrides.backgroundTasks ?? processDetachedWork;
+  const repos = overrides.repos ?? createDrizzleRepositoriesForTest(db);
+  const creditLedger = suppliedLedger ?? createDrizzleCreditLedger(db);
   const gateway = overrides.gateway ?? createInertGateway();
 
-  const journal = createInMemoryEventJournalWriter(transactionOwner);
-  const eventWriter = overrides.eventWriter ?? journal;
+  const journal = createDrizzleEventJournalReader(db);
+  const eventWriter = overrides.eventWriter ?? createQuietDrizzleJournalWriter(db);
   const toolRegistry = overrides.toolRegistry ?? createToolRegistry();
-  const notices = suppliedNotices ?? createTestNoticePort();
-  const inbox = suppliedInbox ?? createInMemoryInbox();
-  const runClaim = overrides.runClaim ?? createInMemoryRunClaim();
-  const threadLock = suppliedLock ?? createInMemoryThreadLock();
+  const runClaim = overrides.runClaim ?? createDrizzleRunClaim(db);
   const shutdown = overrides.shutdown ?? { started: false };
   const workContext = overrides.workContext ?? {
     async renderForThread() {
@@ -118,10 +84,6 @@ export function createRuntimeHarness(
       };
     },
   };
-  const wakes: Array<() => Promise<void>> = [];
-  const flushWakes = async () => {
-    for (const wake of wakes.splice(0)) await wake();
-  };
   let wakeIfRunnable!: (threadId: string) => Promise<void>;
   const deps: OrchestratorDeps & { creditLedger: CreditLedger } = {
     creditLedger,
@@ -140,9 +102,7 @@ export function createRuntimeHarness(
     },
     repos,
     eventWriter,
-    headSeq: overrides.eventWriter
-      ? async (id) => BigInt((await repos.threads.findById(id))?.nextSeq ?? 0)
-      : (id) => journal.headSeq(id),
+    headSeq: journal.headSeq,
     agentRevisions: createTestAgentBinding(
       gateway.getDefaultModel?.() ?? "stub-model",
       "",
@@ -190,43 +150,21 @@ export function createRuntimeHarness(
     },
     delivery:
       overrides.delivery ??
-      createInMemoryRuntimeDelivery({
+      createTestDrizzleDelivery(db, {
         backgroundTasks,
-        recoverCommands: async () => {},
         toolRegistry,
         workContext,
         repos,
         eventWriter,
-        headSeq: (id) => journal.headSeq(id),
-        notices,
-        runClaim: runClaim as ReturnType<typeof createInMemoryRunClaim>,
-        inbox,
-        threadLock,
-        runStarter: runStarter ?? { async start() {} },
-        async publishFinalizedReports() {},
-        writeModeSwitch: {
-          async renderNotice(_threadId, mode) {
-            return writeModeSwitchNotice({ archivedAt: null, isNoWork: false }, mode, false);
-          },
-          async setWorkDefault() {},
-        },
-        schedulePostCommit:
-          schedulePostCommit ??
-          ((task) => {
-            wakes.push(task);
-          }),
+        ...(notices && { notices }),
+        runClaim,
       }),
     mediaResolver: overrides.mediaResolver ?? {
       async resolve() {
         return null;
       },
     },
-    documentEvidence: createInMemoryDocumentEvidence({
-      transactionOwner:
-        transactionOwner === noTransactionOwner ? new InMemoryTransactionOwner() : transactionOwner,
-      threads: repos.threads,
-      turns: repos.turns,
-    }),
+    documentEvidence: createDrizzleModelEvidence(db),
     ...dependencies,
     backgroundTasks,
     shutdown,
@@ -275,7 +213,6 @@ export function createRuntimeHarness(
   return {
     deps,
     backgroundTasks,
-    flushWakes,
     repos,
     creditLedger,
     eventWriter,
@@ -307,7 +244,6 @@ export function createRuntimeHarness(
         blocks: admitted(blocks),
         references: [],
       });
-      await flushWakes();
       if (!("userTurnId" in result)) throw new Error("Expected accepted fixture send");
       return result;
     },
@@ -316,52 +252,28 @@ export function createRuntimeHarness(
 }
 
 export async function runtimeScenario(
-  options: Omit<Partial<OrchestratorDeps>, "repos" | "eventWriter" | "headSeq"> & {
+  db: Database,
+  options: Parameters<typeof createRuntimeHarness>[1] & {
     gateway: Gateway;
-    userId?: string;
-    projectTitle?: string;
     creditsMillicredits?: string;
-    signalGatewayEvent?: (event: StreamEvent) => boolean;
-    runStarter?: NonNullable<Parameters<typeof createRuntimeHarness>[0]>["runStarter"];
-    notices?: NonNullable<Parameters<typeof createRuntimeHarness>[0]>["notices"];
-    transactionOwner?: InMemoryTransactionOwner;
+    project?: Awaited<ReturnType<typeof seedThreadProject>>;
   },
 ) {
-  const {
-    userId = "user-1",
-    projectTitle = "Runtime",
-    creditsMillicredits = "1000000",
-    signalGatewayEvent,
-    transactionOwner = new InMemoryTransactionOwner(),
-    ...ports
-  } = options;
-  const projects = createInMemoryProjectRepository();
-  const repos = createInMemoryRepositories({ projects, transactionOwner });
-  const project = await projects.create({ userId, title: projectTitle });
+  const { creditsMillicredits = "1000000", project: suppliedProject, ...ports } = options;
+  const project = suppliedProject ?? (await seedThreadProject(db));
+  const { userId } = project;
+  const repos = createDrizzleRepositoriesForTest(db);
   const thread = await repos.threads.create({
     aiWriteMode: "direct",
     userId,
     projectId: project.id,
   });
-  const journal = createInMemoryEventJournalWriter(transactionOwner);
-  const eventSink = options.eventSink ?? createInMemoryEventSink();
+  const journal = createDrizzleEventJournalReader(db);
   const hub = createThreadEventHub({
-    journalWriter: journal,
+    journalWriter: createQuietDrizzleJournalWriter(db),
     journalReader: journal,
-    eventSink,
-    inMemoryTransactionOwner: transactionOwner,
+    eventSink: options.eventSink ?? createInMemoryEventSink(),
   });
-  const gatewaySignal = runtimeGate();
-  const gateway: Gateway = {
-    ...options.gateway,
-    async *stream(request) {
-      for await (const event of options.gateway.stream(request)) {
-        if ((signalGatewayEvent ?? ((e: StreamEvent) => e.type.endsWith(".delta")))(event))
-          gatewaySignal.open();
-        yield event;
-      }
-    },
-  };
   let settledRuns = 0;
   const settled = new Map<number, ReturnType<typeof runtimeGate<void>>>();
   function untilSettled(count = 1) {
@@ -373,12 +285,11 @@ export async function runtimeScenario(
     }
     return gate.promise;
   }
-  const harness = createRuntimeHarness({
+  const harness = createRuntimeHarness(db, {
     ...ports,
-    gateway,
     repos,
     eventWriter: hub,
-    headSeq: (id) => hub.headSeq(id),
+    headSeq: hub.headSeq,
     boundThreads: () => [thread.id],
     onRunSettled(id) {
       options.onRunSettled?.(id);
@@ -392,90 +303,22 @@ export async function runtimeScenario(
     reason: "runtime fixture",
   });
   const projectedEvents: SequencedEventInternal[] = [];
-  const waiters = new Set<{ type: AGUIEvent["type"]; resolve: (event: AGUIEvent) => void }>();
-  await hub.catchupAndSubscribe(thread.id, 0n, (entry) => {
-    projectedEvents.push(entry);
-    for (const waiter of waiters)
-      if (waiter.type === entry.event.type) {
-        waiters.delete(waiter);
-        waiter.resolve(entry.event);
-      }
-  });
-  function awaitEvent(type: AGUIEvent["type"]): Promise<AGUIEvent> {
-    const existing = projectedEvents.find((entry) => entry.event.type === type);
-    if (existing) return Promise.resolve(existing.event);
-    return new Promise((resolve) => waiters.add({ type, resolve }));
-  }
+  await hub.catchupAndSubscribe(thread.id, 0n, (entry) => projectedEvents.push(entry));
   return {
     ...harness,
     repos,
     userId,
     project,
     thread,
-    gateway,
-    gatewaySignal,
     journal,
-    hub,
     projectedEvents,
-    runner: harness.orchestrator,
-    awaitEvent,
     untilSettled,
-    balance: () => harness.creditLedger.getBalance({ userId }),
-    turn: (turnId: string) => repos.turns.findById(turnId),
-    async execute(run: PreparedRun) {
-      const outcome = await run.execute();
-      return { outcome, events: journal.getEvents(thread.id).map((entry) => entry.event) };
-    },
-    async awaitCancelled(turnId: string) {
-      await awaitEvent(EventType.RUN_FINISHED);
-      return repos.transaction(() => repos.turns.findById(turnId));
-    },
-    createAppServices() {
-      return {
-        runner: harness.orchestrator,
-        eventSink,
-        threadEventHub: hub,
-        projectRepo: projects,
-        projectWakeHub: createProjectWakeHub(),
-        threadRuntime: {
-          async requireOwnedThread(id: string, owner: string) {
-            const row = await repos.threads.findById(id);
-            if (!row || row.userId !== owner) throw new Error("Thread not found");
-            return {
-              ...row,
-              activeLeafTurnId: row.activeLeafTurnId ?? null,
-              workId: null,
-              nextSeq: await hub.headSeq(id),
-            };
-          },
-          async liveState(id: string, _owner?: string) {
-            return {
-              threadId: id,
-              status: await harness.runClaim.read(id),
-              activity: await readThreadActivity(
-                {
-                  threads: repos.threads,
-                  statusReader: harness.runClaim,
-                  executionReports: repos.executionReports,
-                },
-                id,
-              ),
-              runState: await harness.delivery.answerRunState(id),
-              resumeAfterSeq: (await hub.headSeq(id)).toString(),
-            };
-          },
-        },
-      };
-    },
   };
 }
-export type RuntimeHarness = Awaited<ReturnType<typeof runtimeScenario>>;
-export function runtimeGate<T = void>() {
+function runtimeGate<T = void>() {
   let open!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((resolve, fail) => {
+  const promise = new Promise<T>((resolve) => {
     open = resolve;
-    reject = fail;
   });
-  return { promise, open, reject };
+  return { promise, open };
 }

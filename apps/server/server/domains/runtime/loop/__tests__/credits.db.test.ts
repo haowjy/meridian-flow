@@ -1,8 +1,10 @@
 import type { Gateway, GenerateResult, StreamEvent } from "@meridian-flow/runtime/gateway";
 import { describe, expect, it } from "vitest";
-import { createToolExecutor, createToolRegistry } from "../../tools/index.js";
+import { useCommittedThreadDatabase } from "../../../../test-support/drizzle-reset.js";
 import { runtimeScenario } from "./runtime-harness.js";
 import { gatewayStubDefaults, scriptedGateway } from "./test-gateway.js";
+
+const db = useCommittedThreadDatabase();
 
 function pricedTextResult(text = "done"): GenerateResult {
   return {
@@ -15,21 +17,10 @@ function pricedTextResult(text = "done"): GenerateResult {
   };
 }
 
-async function setup(gateway: Gateway, creditsMillicredits = "1000000") {
-  const registry = createToolRegistry();
-  const rig = await runtimeScenario({
-    gateway,
-    creditsMillicredits,
-    toolRegistry: registry,
-    toolExecutor: createToolExecutor(registry),
-  });
-  return { ...rig, registry };
-}
-
 describe("runtime credits", () => {
   it("records a drain's credit refusal without creating a reply, then clears it on start", async () => {
     let allowed = false;
-    const rig = await runtimeScenario({
+    const rig = await runtimeScenario(db, {
       gateway: scriptedGateway(),
       billingUsage: {
         async canStartTurn() {
@@ -46,7 +37,7 @@ describe("runtime credits", () => {
     const row = await rig.inbox.enqueue({
       threadId: rig.thread.id,
       intent: "message",
-      provenance: { kind: "writer", actorId: "user-1" },
+      provenance: { kind: "writer", actorId: rig.userId },
       body: { kind: "text", text: "kept" },
       idempotencyKey: "kept",
     });
@@ -69,71 +60,29 @@ describe("runtime credits", () => {
     );
     await run.execute();
   });
-  it("clears a withdrawn usage block and refuses to block an empty inbox in memory", async () => {
-    const rig = await runtimeScenario({
-      gateway: scriptedGateway(),
-      billingUsage: {
-        async canStartTurn() {
-          return false;
-        },
-        async canContinueModelCall() {
-          return true;
-        },
-        async debit() {
-          return { transactionId: "debit" };
-        },
-      },
-    });
-    await rig.repos.turns.create({
-      threadId: rig.thread.id,
-      role: "assistant",
-      origin: "assistant",
-      status: "complete",
-    });
-    const row = await rig.delivery.enqueue({
-      threadId: rig.thread.id,
-      intent: "control",
-      provenance: { kind: "writer", actorId: "user-1" },
-      body: { kind: "compact" },
-      idempotencyKey: "withdraw",
-    });
-    await expect(
-      rig.orchestrator.prepare({ threadId: rig.thread.id, drain: true }),
-    ).rejects.toMatchObject({ code: "credits_exhausted" });
-    expect((await rig.delivery.readPendingProjection(rig.thread.id)).blocked).toBeDefined();
-    await rig.delivery.withdrawControl(rig.thread.id, row.id);
-    expect((await rig.delivery.readPendingProjection(rig.thread.id)).blocked).toBeUndefined();
-    await rig.orchestrator.prepare({ threadId: rig.thread.id, drain: true }).catch(() => undefined);
-    expect((await rig.delivery.readPendingProjection(rig.thread.id)).blocked).toBeUndefined();
-    await rig.delivery.enqueue({
-      threadId: rig.thread.id,
-      intent: "message",
-      provenance: { kind: "writer", actorId: "user-1" },
-      body: { kind: "text", text: "new work" },
-      idempotencyKey: "new",
-    });
-    expect((await rig.delivery.readPendingProjection(rig.thread.id)).blocked).toBeUndefined();
-  });
-  it("allows one turn at exact zero balance before blocking negative balances", async () => {
+  it("refuses a new reply after billing has pushed the balance below zero", async () => {
     const gateway: Gateway = {
       ...gatewayStubDefaults,
       async *stream(): AsyncGenerator<StreamEvent> {
         yield { type: "end", result: pricedTextResult() };
       },
     };
-    const { thread, creditLedger, orchestrator } = await setup(gateway, "200000");
+    const { userId, thread, creditLedger, orchestrator } = await runtimeScenario(db, {
+      gateway,
+      creditsMillicredits: "200000",
+    });
 
     const completed = await (
       await orchestrator.prepare({ threadId: thread.id, userText: "first" })
     ).execute();
     expect(completed.status).toBe("complete");
-    expect(await creditLedger.getBalance({ userId: "user-1" })).toBe("170000");
+    expect(await creditLedger.getBalance({ userId })).toBe("170000");
 
     const second = await (
       await orchestrator.prepare({ threadId: thread.id, userText: "second" })
     ).execute();
     expect(second.status).toBe("complete");
-    expect(await creditLedger.getBalance({ userId: "user-1" })).toBe("-60000");
+    expect(await creditLedger.getBalance({ userId })).toBe("-60000");
 
     await expect(
       orchestrator.prepare({ threadId: thread.id, userText: "third" }),

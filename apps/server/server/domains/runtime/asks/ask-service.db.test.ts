@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { createInMemoryRepositories } from "../../threads/index.js";
+import { useCommittedThreadDatabase } from "../../../test-support/drizzle-reset.js";
+import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
 import { createRuntimeHarness } from "../loop/__tests__/runtime-harness.js";
 import { createAskService, refusingPermissionExecutor } from "./ask-service.js";
 
-const USER_ID = "writer";
+const db = useCommittedThreadDatabase();
 
 async function openQuestion() {
-  const { repos, eventWriter, delivery } = createRuntimeHarness({
-    repos: createInMemoryRepositories(),
-  });
+  const { id: projectId, userId } = await seedThreadProject(db);
+  const { repos, eventWriter, delivery } = createRuntimeHarness(db);
   const asks = createAskService({
     repos,
     eventWriter,
@@ -17,20 +17,21 @@ async function openQuestion() {
   });
   const thread = await repos.threads.create({
     aiWriteMode: "direct",
-    projectId: "project",
-    userId: USER_ID,
+    projectId,
+    userId,
   });
+  const executionId = crypto.randomUUID();
   const turn = await repos.turns.create({
     threadId: thread.id,
     role: "assistant",
     origin: "assistant",
     status: "awaiting_answer",
-    executionId: "execution",
+    executionId,
   });
   const ask = await repos.asks.create({
     threadId: thread.id,
     askingTurnId: turn.id,
-    executionId: "execution",
+    executionId,
     toolCallId: "ask-call",
     kind: "question",
     payload: {
@@ -49,18 +50,19 @@ async function openQuestion() {
     resolution: null,
     submissionId: null,
   });
-  return { asks, repos, ask, thread, turn };
+  return { asks, repos, ask, thread, turn, userId };
 }
 
 describe("durable ask claims", () => {
   it("returns the first result for a repeated submission id", async () => {
-    const { asks, repos, ask, thread, turn } = await openQuestion();
+    const { asks, repos, ask, thread, turn, userId } = await openQuestion();
+    const submissionId = crypto.randomUUID();
     const submit = () =>
       asks.answer({
-        userId: USER_ID,
+        userId,
         threadId: thread.id,
         askId: ask.id,
-        submissionId: "same-submission",
+        submissionId,
         answer: { kind: "answers", answers: [{ kind: "option", label: "Right" }] },
       });
 

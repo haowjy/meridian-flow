@@ -3,41 +3,32 @@ import { describe, expect, it } from "vitest";
 import { createNoopEventSink } from "../domains/observability/index.js";
 import {
   createBoundAgentCatalog,
-  createInMemoryAgentRevisionStore,
+  createDrizzleAgentRevisionStore,
   generalAgentSource,
   noLevelFiles,
 } from "../domains/packages/index.js";
-import {
-  createInMemoryProjectRepository,
-  createInMemoryWorkRepository,
-} from "../domains/projects/index.js";
-import { createInMemoryRepositories } from "../domains/threads/adapters/in-memory/index.js";
-import { InMemoryTransactionOwner } from "../shared/in-memory-transaction.js";
+import { createProjectWorkRepositoriesForTest } from "../domains/projects/test-support/project-repository.js";
 import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle-lock.js";
+import { useCommittedThreadDatabase } from "../test-support/drizzle-reset.js";
+import { seedThreadProject } from "../test-support/thread-fixtures.js";
+import { createDrizzleRepositoriesForTest } from "../test-support/thread-repositories.js";
 import {
   createThreadForProject,
   InvalidWorkAttachmentError,
   ThreadCreationConflictError,
 } from "./thread-creation.js";
 
-function inMemoryThreads() {
-  const transactionOwner = new InMemoryTransactionOwner();
-  const threadRepos = createInMemoryRepositories({
-    transactionOwner,
-    boundAgent: (id) => agentRevisions.boundAgent(id),
-  });
-  const agentRevisions = createInMemoryAgentRevisionStore({
-    transactionOwner,
-    threadExists: async (id) =>
-      Boolean(await threadRepos.threads.findProjectIdByIdIncludingDeleted(id)),
-  });
-  return { threadRepos, agentRevisions, eventSink: createNoopEventSink() };
-}
+const db = useCommittedThreadDatabase();
 
 async function fixture() {
-  const app = inMemoryThreads();
-  const projects = createInMemoryProjectRepository();
-  const project = await projects.create({ userId: "owner", title: "Agents" });
+  const project = await seedThreadProject(db);
+  const { userId } = project;
+  const { projects, works: workRepo } = createProjectWorkRepositoriesForTest(db);
+  const app = {
+    threadRepos: createDrizzleRepositoriesForTest(db),
+    agentRevisions: createDrizzleAgentRevisionStore(db),
+    eventSink: createNoopEventSink(),
+  };
   const agentCatalog = createBoundAgentCatalog({
     modelFor: (name) => name ?? "test-model",
     store: app.agentRevisions,
@@ -46,11 +37,10 @@ async function fixture() {
     unavailableReasons: () => [],
     modelUnavailable: () => [],
   });
-  const general = (await agentCatalog.list("owner", {})).agents.find(
+  const general = (await agentCatalog.list(userId, {})).agents.find(
     (agent) => agent.slug === "general",
   );
   if (!general?.selection) throw new Error("Missing General");
-  const workRepo = createInMemoryWorkRepository();
   await workRepo.ensureNoWork(project.id);
   const deps = {
     projects,
@@ -65,7 +55,7 @@ async function fixture() {
   const args = {
     id: crypto.randomUUID(),
     projectId: project.id,
-    userId: "owner",
+    userId,
     title: "Draft a scene",
     workId: null,
     agentSelection: general.selection,
@@ -155,7 +145,7 @@ describe("exact thread creation", () => {
   it("conflicts when the same user reuses the id in another project", async () => {
     const { deps, args, projects } = await fixture();
     await createThreadForProject(deps, args);
-    const other = await projects.create({ userId: "owner", title: "Other" });
+    const other = await projects.create({ userId: args.userId, title: "Other" });
     await expect(
       createThreadForProject(deps, { ...args, projectId: other.id }),
     ).rejects.toBeInstanceOf(ThreadCreationConflictError);
@@ -222,9 +212,9 @@ describe("exact thread creation", () => {
         agentSelection: { slug: "no-such-agent", definitionRevisionId: crypto.randomUUID() },
       }),
     ).rejects.toThrow("Agent not found");
-    await expect(createThreadForProject(deps, { ...args, workId: "missing-work" })).rejects.toThrow(
-      "Work is not available",
-    );
+    await expect(
+      createThreadForProject(deps, { ...args, workId: crypto.randomUUID() }),
+    ).rejects.toThrow("Work is not available");
     expect(await app.threadRepos.threads.findById(args.id)).toBeNull();
   });
 });
