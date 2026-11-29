@@ -62,11 +62,7 @@ import {
   runOutsideDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import { documentWriteKeys, projectWriteKeys } from "../../../shared/write-key-owners.js";
-import {
-  assertNoOverlappingWrite,
-  namesOfWriteKeys,
-  writeKeysEnabled,
-} from "../../../shared/write-keys.js";
+import { assertNoNestedWrite, writeKeysEnabled } from "../../../shared/write-keys.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 
 export interface RoomBounds {
@@ -522,7 +518,8 @@ export function createPostgresDocumentRooms(input: {
 
   async function save(loaded: Loaded, reason: string): Promise<void> {
     const writeKeys = writeKeysEnabled ? await roomWriteKeys(loaded.room) : undefined;
-    if (writeKeys) assertNoOverlappingWrite("room.save", new Set(namesOfWriteKeys(writeKeys)));
+    if (writeKeys?.projects?.length || writeKeys?.accounts?.length)
+      assertNoNestedWrite("room.save");
     loaded.saving++;
     const run = loaded.queue.then(() => saveUnlessIdle(loaded, reason, writeKeys));
     loaded.queue = Promise.allSettled([run]).then(() => {

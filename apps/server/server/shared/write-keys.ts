@@ -48,15 +48,12 @@ export function assertKeysHeld(attempt: WriteKeyAttempt, required: WriteKeys | u
   throw new WriteKeysMissing(missing);
 }
 
-export function assertNoOverlappingWrite(label: string, keys: ReadonlySet<string>): void {
+export function assertNoNestedWrite(label: string): void {
   for (const parent of held.getStore() ?? []) {
-    if (!parent.open) continue;
-    const overlap = [...keys].filter((key) => parent.keys.has(key));
-    if (overlap.length) {
+    if (parent.open && parent.keys.size)
       throw new Error(
-        `${label} cannot take write keys held by ${parent.label}: ${overlap.join(", ")}`,
+        `${label} cannot start a keyed transaction while ${parent.label} holds write keys`,
       );
-    }
   }
 }
 

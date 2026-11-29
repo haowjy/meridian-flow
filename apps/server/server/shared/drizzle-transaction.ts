@@ -4,7 +4,7 @@ import { processDetachedWork } from "./detached-work.js";
 import { runOutsideEditConfirmation } from "./edit-confirmation.js";
 import {
   assertKeysHeld,
-  assertNoOverlappingWrite,
+  assertNoNestedWrite,
   namesOfWriteKeys,
   type WriteKeyAttempt,
   WriteKeysMissing,
@@ -129,7 +129,7 @@ async function runNewTransaction<T>(
   let keys = new Set(writeKeysEnabled ? namesOfWriteKeys(options?.writeKeys) : []);
   let missingKeyRerun = false;
   for (let attempt = 1; ; ) {
-    if (writeKeysEnabled) assertNoOverlappingWrite(label, keys);
+    if (keys.size) assertNoNestedWrite(label);
     assertOutsideCommandTransaction("A second connection");
     const context = newTransactionContext(db);
     if (writeKeysEnabled) context.writeAttempt = { label, keys, missing: new Set(), open: true };

@@ -13,9 +13,11 @@ run `WRITE_KEYS=1 WRITE_KEYS_NO_QUEUE=1 pnpm test:db`.
 
 A nested call or savepoint shares its root's keys. If a call finds missing
 keys, the runner rolls the root back and retries once with the enlarged set.
-A separate root in the same call chain cannot take an overlapping key. Flush
-rooms before entering the keyed transaction and do follow-up writes after
-commit. A plain chat send or Stop does not take the project's key.
+A separate root in the same call chain cannot take any write key while the
+parent holds keys, even if the two sets do not overlap: another transaction
+could hold the child's key while waiting for the parent's. Postgres can't
+see that the parent is waiting for its child. Flush rooms before entering the
+keyed transaction and do follow-up writes after commit. A plain chat send or Stop does not take the project's key.
 
 Extract the measurements with
 `pnpm exec bun tools/qa/summarize-write-keys.ts logs/dev.log`. The table
