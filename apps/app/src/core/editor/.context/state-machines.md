@@ -110,10 +110,11 @@ stateDiagram-v2
   sign-out's wait runs the same scan (`openStoredUnsent`). It opens nothing while the account is
   closing or after a sign-out was counted. A copy the pass can't read (a newer build's database,
   any IndexedDB error) is reported and skipped, and the scan goes on to the next; sign-out counts
-  it as unsent and refuses. A permanent room refusal leaves the session in `access-lost` and
-  deletes its IndexedDB copy, even if a view retains the session. Nothing opens it again on
-  app load, and sign-out waits for deletion at teardown instead of waiting for those edits
-  to be saved. The sign-out scan rechecks the inventory after waiting for earlier teardowns
+  it as unsent and refuses. A permanent room refusal (document deleted, room `permission-denied`,
+  `corrupt-update`) deletes the session's IndexedDB copy, even if a view retains the session,
+  and the editor stops accepting typing. Nothing opens it again on app load, and sign-out
+  waits for deletion at teardown instead of waiting for those edits to be saved. Any room whose
+  transport has ended (`canDeliverUnsentEdits` false) is skipped by the sign-out wait. The sign-out scan rechecks the inventory after waiting for earlier teardowns
   so it doesn't reopen a copy deleted in the meantime. A `history-cutoff` takes the
   replacement path instead; that room can still take edits made against a fresh copy.
 - **`none` after a retirement is not available until the destroy finishes.** `retire` and

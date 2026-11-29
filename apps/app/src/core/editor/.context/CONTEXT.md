@@ -530,7 +530,7 @@ a repeat replaces it). A change with no words (a deletion, a format change) is d
   another's back. Marks written by builds before saved frames were received marks and are read as
   saved. Ops the copy holds beyond the mark are all the server can lack. Whether those hold words is `unsent-words.ts`: it reads the text inserted beyond the
   version in each text doc; a change with no words is dropped silently.
-- **Who drops.** On `document-deleted` (JoinError or RoomError) or a `permission-denied` JoinError,
+- **Who drops.** On `document-deleted` (JoinError or RoomError), `corrupt-update` (RoomError: bytes the server can never read) or a `permission-denied` JoinError,
   the session stops its other-tab channel, flushes and closes its local store, and discards the
   refused incarnation and older copies of that room. Deletion uses IndexedDB's `versionchange`
   to close stores open in other tabs; waiting for the other tabs' Web Locks would leave the copy

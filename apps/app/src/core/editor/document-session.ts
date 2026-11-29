@@ -1,6 +1,11 @@
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
-import { LORO_JOIN_ERROR, loroRoomName, WS_CLOSE } from "@meridian/contracts/protocol";
+import {
+  LORO_JOIN_ERROR,
+  LORO_ROOM_ERROR,
+  loroRoomName,
+  WS_CLOSE,
+} from "@meridian/contracts/protocol";
 import {
   batchEnd,
   type DocChange,
@@ -79,6 +84,7 @@ export type DocumentSessionSnapshot = {
   localPersistenceSynced: boolean;
   contentHeld: boolean;
   schemaFence: SchemaFence | null;
+  copyDiscarded: boolean;
   holdsUndeliverableEdits: boolean;
 };
 
@@ -463,6 +469,7 @@ export class DocumentSession {
           !this.discard &&
           this.onCopyRefused &&
           ((state.kind === "reset" && state.disposition === "removed") ||
+            (state.kind === "terminal" && state.reason === LORO_ROOM_ERROR.CORRUPT_UPDATE.reason) ||
             (state.kind === "unauthorized" &&
               state.reason === LORO_JOIN_ERROR.PERMISSION_DENIED.appCode &&
               state.code === LORO_JOIN_ERROR.PERMISSION_DENIED.code))
@@ -647,6 +654,7 @@ export class DocumentSession {
       localPersistenceSynced: this.localPersistenceSynced,
       contentHeld: this.contentHeld,
       schemaFence: this.schemaFence,
+      copyDiscarded: this.discard !== null,
       holdsUndeliverableEdits: this.holdsUndeliverable,
     };
   }

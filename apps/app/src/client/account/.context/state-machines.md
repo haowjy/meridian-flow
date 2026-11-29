@@ -147,10 +147,12 @@ stateDiagram-v2
   the copies a lifetime ended elsewhere had open, since it closes whatever its own wait answers and
   the owner's deletion then takes them; an account switch, which deletes another
   account's copies unread (below). A lapsed sign-in never reaches `clearAll`: its copies stay.
-- **A permanent room refusal does not block sign-out.** The registry discards the copy and waits
-  for deletion at teardown, just as it would if the refusal arrived while delivering on app load.
-  See [Editor sessions](../../../core/editor/.context/state-machines.md). Other undelivered edits
-  still block sign-out. The account menu shows "Couldn't save" when a copy loses words; the
+- **A room that cannot deliver does not block sign-out.** A session whose transport ended for
+  good (a permanent refusal, `bad-auth`, a schema refusal, socket close 4403) can never send in
+  this lifetime, so the wait skips it (`canDeliverUnsentEdits`). A permanent refusal (document
+  deleted, room `permission-denied`, `corrupt-update`) also discards the copy and waits for
+  deletion at teardown; the other ended rooms keep their copy. See
+  [Editor sessions](../../../core/editor/.context/state-machines.md). The account menu shows "Couldn't save" when a copy loses words; the
   standalone `/logout` page has no pills.
 - **Another account's copies are deleted unread.** `endOtherAccounts`, at each account
   lifetime's start, deletes every copy of every other account in this browser. Their undelivered

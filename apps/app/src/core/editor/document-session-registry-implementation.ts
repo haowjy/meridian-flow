@@ -131,7 +131,7 @@ export class DocumentSessionRegistry {
           !session.replaced &&
           !session.refusedCopyDeletion &&
           session.hasUnsavedEdits() &&
-          (storedCopies || session.canDeliverUnsentEdits()),
+          session.canDeliverUnsentEdits(),
       );
       if (pending.length === 0) {
         if (storedCopies && waited) {
