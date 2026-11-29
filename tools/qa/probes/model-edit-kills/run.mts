@@ -203,7 +203,7 @@ const cases: ModelEditCase[] = [
       await first.script(oneCall(path));
       await send(first, h, thread);
       await first.at("command.afterClaim");
-      await dropRunClaim(h, first);
+      await dropRunClaim(h, first, thread);
       const second = await start();
       const swept = second.post({ op: "sweep" });
       await waitForKeyWaiter(h);

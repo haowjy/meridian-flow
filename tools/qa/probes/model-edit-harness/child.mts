@@ -68,6 +68,8 @@ type Op = { id?: number } & (
       projectId: string;
     }
   | { op: "timeout"; tool: string; ms: number }
+  | { op: "writer-batch"; documentId: string; batch: string }
+  | { op: "writer-flush"; documentId: string }
   | { op: "sweep" | "exit" }
 );
 
@@ -115,6 +117,14 @@ async function handle(message: Op): Promise<unknown> {
         accountId: message.accountId as never,
         projectId: message.projectId as never,
       });
+    case "writer-batch":
+      return ports.documentSync.rooms.write(
+        { kind: "live", documentId: message.documentId },
+        Buffer.from(message.batch, "base64"),
+        "socket:writer",
+      );
+    case "writer-flush":
+      return ports.documentSync.rooms.flush({ kind: "live", documentId: message.documentId });
     case "timeout": {
       const registration = app.toolRegistry.getRegistration(message.tool);
       if (!registration) throw new Error(`no tool ${message.tool}`);
