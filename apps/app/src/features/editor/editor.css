@@ -338,6 +338,62 @@
     inset -1px -1px 0 0.125rem var(--color-primary);
 }
 
+.meridian-editor .ProseMirror .selectedCell::selection,
+.meridian-editor .ProseMirror .selectedCell ::selection {
+  background: transparent;
+}
+
+.meridian-editor .ProseMirror [data-cell-selection-edges]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: -1px;
+  bottom: -1px;
+  z-index: 1;
+  pointer-events: none;
+  border: 0 solid var(--color-primary);
+}
+
+.meridian-editor .ProseMirror [data-cell-selection-edges~="top"]::after {
+  border-top-width: 0.125rem;
+}
+
+.meridian-editor .ProseMirror [data-cell-selection-edges~="bottom"]::after {
+  border-bottom-width: 0.125rem;
+}
+
+.meridian-editor .ProseMirror [data-cell-selection-edges~="left"]::after {
+  border-left-width: 0.125rem;
+}
+
+.meridian-editor .ProseMirror [data-cell-selection-edges~="right"]::after {
+  border-right-width: 0.125rem;
+}
+
+.meridian-editor .ProseMirror [data-cell-selection-edges~="corner-tl"]::after {
+  border-top-left-radius: calc(var(--radius-md) - 1px);
+}
+
+.meridian-editor .ProseMirror [data-cell-selection-edges~="corner-tr"]::after {
+  border-top-right-radius: var(--radius-md);
+}
+
+.meridian-editor .ProseMirror [data-cell-selection-edges~="corner-bl"]::after {
+  border-bottom-left-radius: calc(var(--radius-md) - 1px);
+}
+
+.meridian-editor .ProseMirror [data-cell-selection-edges~="corner-br"]::after {
+  border-bottom-right-radius: var(--radius-md);
+}
+
+.meridian-editor
+  .ProseMirror
+  table:has([rowspan]:not([rowspan="1"]))
+  [data-cell-selection-edges~="corner-br"]::after {
+  border-bottom-right-radius: 0;
+}
+
 .meridian-peer-carets {
   position: absolute;
   top: 0;
