@@ -98,29 +98,35 @@ export function createDrizzleProjectBootstrapRepository(deps: {
   }
 
   async function attemptDefaultBootstrap(userId: UserId): Promise<ProjectBootstrapResult | null> {
-    return runInDrizzleTransaction(db, async () => {
-      const tx = currentDrizzleDb(db) as BootstrapDb;
-      await lockUserProjects(db, userId);
-      if (await hasLiveProject(tx, userId)) return null;
-      const project = await deps.projects.create({
-        userId,
-        title: "My Serial",
-        description: "You are a helpful writing assistant for long-form fiction.",
-      });
-      const manuscriptSourceId = await presentSourceId(db, {
-        scheme: "manuscript",
-        workId: null,
-        owner: { kind: "project", projectId: project.id },
-      });
-      if (!manuscriptSourceId) throw new Error("The new project has no manuscript source");
-      const documentId = await createChapter(tx, manuscriptSourceId);
-      return {
-        projectId: project.id,
-        documentId,
-        manuscriptSourceId,
-        uri: MANUSCRIPT_URI,
-      } satisfies ProjectBootstrapResult;
-    });
+    const projectId = randomUUID() as ProjectId;
+    return runInDrizzleTransaction(
+      db,
+      { label: "project.bootstrap", writeKeys: { accounts: [userId], projects: [projectId] } },
+      async () => {
+        const tx = currentDrizzleDb(db) as BootstrapDb;
+        await lockUserProjects(db, userId);
+        if (await hasLiveProject(tx, userId)) return null;
+        const project = await deps.projects.create({
+          id: projectId,
+          userId,
+          title: "My Serial",
+          description: "You are a helpful writing assistant for long-form fiction.",
+        });
+        const manuscriptSourceId = await presentSourceId(db, {
+          scheme: "manuscript",
+          workId: null,
+          owner: { kind: "project", projectId: project.id },
+        });
+        if (!manuscriptSourceId) throw new Error("The new project has no manuscript source");
+        const documentId = await createChapter(tx, manuscriptSourceId);
+        return {
+          projectId: project.id,
+          documentId,
+          manuscriptSourceId,
+          uri: MANUSCRIPT_URI,
+        } satisfies ProjectBootstrapResult;
+      },
+    );
   }
 
   return {

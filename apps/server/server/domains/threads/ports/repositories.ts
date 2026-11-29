@@ -500,7 +500,10 @@ export type ThreadRepositories = {
   readSnapshot<T>(operation: () => Promise<T>): Promise<T>;
   threadDocuments: ThreadDocumentRepository;
   promptBakes: PromptBakeRepository;
-  transaction<T>(operation: () => Promise<T>): Promise<T>;
+  transaction<T>(
+    operation: () => Promise<T>,
+    projectWrite?: { projectId: string; label: string },
+  ): Promise<T>;
   runTurnStartTransition<T>(
     threadId: ThreadId,
     expectedActiveLeafTurnId: TurnId | null,

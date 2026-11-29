@@ -61,6 +61,12 @@ import {
   runInDrizzleTransaction,
   runOutsideDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
+import { documentWriteKeys, projectWriteKeys } from "../../../shared/write-key-owners.js";
+import {
+  assertNoOverlappingWrite,
+  namesOfWriteKeys,
+  writeKeysEnabled,
+} from "../../../shared/write-keys.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 
 export interface RoomBounds {
@@ -508,9 +514,17 @@ export function createPostgresDocumentRooms(input: {
     return { bytes, docs: rows.length, stored };
   }
 
-  function save(loaded: Loaded, reason: string): Promise<void> {
+  async function roomWriteKeys(room: DocumentRoom) {
+    return room.kind === "live"
+      ? documentWriteKeys(db, room.documentId)
+      : projectWriteKeys(db, "draft", room.draftId);
+  }
+
+  async function save(loaded: Loaded, reason: string): Promise<void> {
+    const writeKeys = writeKeysEnabled ? await roomWriteKeys(loaded.room) : undefined;
+    if (writeKeys) assertNoOverlappingWrite("room.save", new Set(namesOfWriteKeys(writeKeys)));
     loaded.saving++;
-    const run = loaded.queue.then(() => saveUnlessIdle(loaded, reason));
+    const run = loaded.queue.then(() => saveUnlessIdle(loaded, reason, writeKeys));
     loaded.queue = Promise.allSettled([run]).then(() => {
       loaded.saving--;
       settleIfIdle(loaded);
@@ -525,7 +539,11 @@ export function createPostgresDocumentRooms(input: {
     loaded.settleSave = null;
   }
 
-  async function saveUnlessIdle(loaded: Loaded, reason: string) {
+  async function saveUnlessIdle(
+    loaded: Loaded,
+    reason: string,
+    writeKeys: Awaited<ReturnType<typeof roomWriteKeys>> | undefined,
+  ) {
     if (loaded.docs.isFreed) return;
     if (reason === "debounce" && loaded.dirty.size === 0) return;
     cancelSave(loaded);
@@ -536,7 +554,7 @@ export function createPostgresDocumentRooms(input: {
     let written: Written = NOTHING_WRITTEN;
     try {
       await runOutsideDrizzleTransaction(() =>
-        runInDrizzleTransaction(db, async () => {
+        runInDrizzleTransaction(db, { label: "room.save", writeKeys }, async () => {
           const tx = currentDrizzleDb(db);
           await lockRoom(tx, loaded.room);
           if (loaded.docs.isFreed) return;
@@ -617,8 +635,9 @@ export function createPostgresDocumentRooms(input: {
 
   async function compact(live: DocumentRoom & { kind: "live" }) {
     const name = loroRoomName(live);
+    const writeKeys = writeKeysEnabled ? await roomWriteKeys(live) : undefined;
     const result = await runOutsideDrizzleTransaction(() =>
-      runInDrizzleTransaction(db, async () => {
+      runInDrizzleTransaction(db, { label: "room.compact", writeKeys }, async () => {
         const tx = currentDrizzleDb(db);
         await lockRoom(tx, live);
         const [size] = await tx
@@ -829,8 +848,9 @@ export function createPostgresDocumentRooms(input: {
       return { pending };
     },
 
-    commit: (_given, room, batch, origin) =>
-      runInDrizzleTransaction(db, async () => {
+    async commit(_given, room, batch, origin) {
+      const writeKeys = writeKeysEnabled ? await roomWriteKeys(room) : undefined;
+      return runInDrizzleTransaction(db, { label: "room.commit", writeKeys }, async () => {
         const tx = currentDrizzleDb(db);
         const entries = decodeEnvelope(batch);
         await lockRoom(tx, room);
@@ -855,10 +875,12 @@ export function createPostgresDocumentRooms(input: {
           emitSaved(loroRoomName(room), written.stored);
         };
         runAfterDrizzleCommit(land);
-      }),
+      });
+    },
 
-    seed: (_given, room, snapshots) =>
-      runInDrizzleTransaction(db, async () => {
+    async seed(_given, room, snapshots) {
+      const writeKeys = writeKeysEnabled ? await roomWriteKeys(room) : undefined;
+      return runInDrizzleTransaction(db, { label: "room.seed", writeKeys }, async () => {
         const tx = currentDrizzleDb(db);
         const entries = decodeEnvelope(snapshots);
         const name = loroRoomName(room);
@@ -880,7 +902,8 @@ export function createPostgresDocumentRooms(input: {
           noteSaved(loaded, written.stored);
         };
         runAfterDrizzleCommit(land);
-      }),
+      });
+    },
 
     subscribe(room, listener) {
       const name = loroRoomName(room);
@@ -955,8 +978,9 @@ export function createPostgresDocumentRooms(input: {
       for (const { draftId, documentId } of due) {
         const room: ForkRoom = { kind: "fork", draftId, documentId };
         if (rooms.has(loroRoomName(room))) continue;
+        const writeKeys = writeKeysEnabled ? await roomWriteKeys(room) : undefined;
         const gone = await runOutsideDrizzleTransaction(() =>
-          runInDrizzleTransaction(db, async () => {
+          runInDrizzleTransaction(db, { label: "room.retire_empty_fork", writeKeys }, async () => {
             const tx = currentDrizzleDb(db);
             await lockRoom(tx, room);
             const docs = await copyInTransaction(tx, room, freshServerPeerId());

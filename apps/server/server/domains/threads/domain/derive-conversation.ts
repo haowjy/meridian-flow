@@ -120,85 +120,88 @@ export async function handoffThreadAgent(
   const claim = await deps.handoffBriefs.hold(input.id as ThreadId);
   if (!claim) throw new HandoffInProgressError();
   try {
-    const result = await deps.transaction(async () => {
-      const lockedSource = await deps.threads.lockByIdIncludingDeleted(source.id as ThreadId);
-      if (!lockedSource || lockedSource.deletedAt) throw new DerivedSourceNotFoundError();
-      const existing = await findIdempotentDerivation(
-        deps,
-        lockedSource.projectId,
-        input,
-        "handoff",
-      );
-      if (existing) return { thread: existing, created: false };
-      const cutoff = await requireDerivationCutoff(
-        deps,
-        lockedSource,
-        input.originTurnId,
-        "handoff",
-      );
-      const owner = await deps.threads.findByIdIncludingDeleted(cutoff.turn.threadId);
-      if (!owner) throw new DerivedSourceNotFoundError();
-      const workId = await requirePrimaryWorkId(deps, lockedSource.id, lockedSource.projectId);
-      const binding = await resolveDerivedBinding(
-        deps,
-        lockedSource,
-        input.userId,
-        input.agentSelection,
-      );
-      const sameRevision =
-        (binding.revision?.id ?? null) === lockedSource.agentDefinitionRevisionId;
-      const inheritedBake = sameRevision ? await bakeInEffect(deps, lockedSource) : null;
-      const result = await deps.threads.createDerivedPrimary({
-        id: input.id as ThreadId,
-        userId: lockedSource.userId,
-        projectId: lockedSource.projectId,
-        workId,
-        aiWriteMode: await deps.effectiveWriteMode(lockedSource.id as ThreadId),
-        source: owner,
-        initialPromptBakeId: inheritedBake?.id ?? null,
-        originType: "handoff",
-        ...(input.draftId ? { draftId: input.draftId } : {}),
-        overrides: input.overrides,
-        originTurnId: cutoff.turn.id as TurnId,
-        title: `Handoff from ${lockedSource.title ?? "thread"}`,
-      });
-      if (!result.created)
-        return {
-          thread: requireIdempotentDerivation(
-            result.thread,
-            lockedSource.projectId,
-            input,
-            "handoff",
-          ),
-          created: false,
-        };
-      const target = await bindDerivedPrimary(deps, result.thread, workId, binding);
-      await inheritEditingDocuments(deps, lockedSource, target);
-      const seedId = crypto.randomUUID();
-      const seed = await deps.turns.create({
-        id: seedId,
-        threadId: target.id,
-        role: "system",
-        origin: "system",
-        status: "pending",
-        metadata: handoffSeedMetadata({
+    const result = await deps.transaction(
+      async () => {
+        const lockedSource = await deps.threads.lockByIdIncludingDeleted(source.id as ThreadId);
+        if (!lockedSource || lockedSource.deletedAt) throw new DerivedSourceNotFoundError();
+        const existing = await findIdempotentDerivation(
+          deps,
+          lockedSource.projectId,
+          input,
+          "handoff",
+        );
+        if (existing) return { thread: existing, created: false };
+        const cutoff = await requireDerivationCutoff(
+          deps,
+          lockedSource,
+          input.originTurnId,
+          "handoff",
+        );
+        const owner = await deps.threads.findByIdIncludingDeleted(cutoff.turn.threadId);
+        if (!owner) throw new DerivedSourceNotFoundError();
+        const workId = await requirePrimaryWorkId(deps, lockedSource.id, lockedSource.projectId);
+        const binding = await resolveDerivedBinding(
+          deps,
+          lockedSource,
+          input.userId,
+          input.agentSelection,
+        );
+        const sameRevision =
+          (binding.revision?.id ?? null) === lockedSource.agentDefinitionRevisionId;
+        const inheritedBake = sameRevision ? await bakeInEffect(deps, lockedSource) : null;
+        const result = await deps.threads.createDerivedPrimary({
+          id: input.id as ThreadId,
+          userId: lockedSource.userId,
+          projectId: lockedSource.projectId,
+          workId,
+          aiWriteMode: await deps.effectiveWriteMode(lockedSource.id as ThreadId),
+          source: owner,
+          initialPromptBakeId: inheritedBake?.id ?? null,
+          originType: "handoff",
+          ...(input.draftId ? { draftId: input.draftId } : {}),
+          overrides: input.overrides,
+          originTurnId: cutoff.turn.id as TurnId,
+          title: `Handoff from ${lockedSource.title ?? "thread"}`,
+        });
+        if (!result.created)
+          return {
+            thread: requireIdempotentDerivation(
+              result.thread,
+              lockedSource.projectId,
+              input,
+              "handoff",
+            ),
+            created: false,
+          };
+        const target = await bindDerivedPrimary(deps, result.thread, workId, binding);
+        await inheritEditingDocuments(deps, lockedSource, target);
+        const seedId = crypto.randomUUID();
+        const seed = await deps.turns.create({
+          id: seedId,
+          threadId: target.id,
+          role: "system",
+          origin: "system",
+          status: "pending",
+          metadata: handoffSeedMetadata({
+            sourceThreadId: owner.id,
+            sourceRef: owner.ref ?? owner.id,
+            sourceTitle: owner.title,
+            cutoffTurnId: cutoff.turn.id,
+          }),
+        });
+        await deps.eventWriter.appendEvent(target.id, { type: "turn.created", turn: seed });
+        deps.handoffBriefs.launchAfterCommit({ threadId: target.id, seedTurnId: seed.id, claim });
+        await deps.eventWriter.appendEvent(lockedSource.id, {
+          type: "agent.handoff",
           sourceThreadId: owner.id,
-          sourceRef: owner.ref ?? owner.id,
-          sourceTitle: owner.title,
-          cutoffTurnId: cutoff.turn.id,
-        }),
-      });
-      await deps.eventWriter.appendEvent(target.id, { type: "turn.created", turn: seed });
-      deps.handoffBriefs.launchAfterCommit({ threadId: target.id, seedTurnId: seed.id, claim });
-      await deps.eventWriter.appendEvent(lockedSource.id, {
-        type: "agent.handoff",
-        sourceThreadId: owner.id,
-        targetThreadId: target.id,
-        targetAgentSlug: binding.revision?.slug ?? null,
-        originTurnId: cutoff.turn.id,
-      });
-      return { thread: target, created: true };
-    });
+          targetThreadId: target.id,
+          targetAgentSlug: binding.revision?.slug ?? null,
+          originTurnId: cutoff.turn.id,
+        });
+        return { thread: target, created: true };
+      },
+      { label: "thread.handoff", projectId: source.projectId },
+    );
     if (!result.created) await claim.release();
     return result;
   } catch (error) {
@@ -221,81 +224,89 @@ export async function forkThreadAgent(
 
   const source = await requireOwnedSourceThread(deps, input.threadId, input.userId);
   if (source.kind === "subagent") throw new SubagentDerivationError(source.id, "fork");
-  return deps.transaction(async () => {
-    const lockedSource = await deps.threads.lockByIdIncludingDeleted(source.id as ThreadId);
-    if (!lockedSource || lockedSource.deletedAt) throw new Error("Source thread no longer exists");
+  return deps.transaction(
+    async () => {
+      const lockedSource = await deps.threads.lockByIdIncludingDeleted(source.id as ThreadId);
+      if (!lockedSource || lockedSource.deletedAt)
+        throw new Error("Source thread no longer exists");
 
-    const existing = await findIdempotentDerivation(deps, lockedSource.projectId, input);
-    if (existing) return { thread: existing, created: false };
+      const existing = await findIdempotentDerivation(deps, lockedSource.projectId, input);
+      if (existing) return { thread: existing, created: false };
 
-    const cutoff = await requireDerivationCutoff(deps, lockedSource, input.originTurnId, "fork");
-    const inheritedBake = await bakeAt(deps, cutoff.turn);
-    const sourceWorkId = await requirePrimaryWorkId(deps, lockedSource.id, lockedSource.projectId);
-    const binding = await resolveDerivedBinding(deps, lockedSource, input.userId);
-    const result = await deps.threads.createDerivedPrimary({
-      id: input.id as ThreadId,
-      userId: lockedSource.userId,
-      projectId: lockedSource.projectId,
-      workId: sourceWorkId,
-      aiWriteMode: await deps.effectiveWriteMode(lockedSource.id as ThreadId),
-      source: lockedSource,
-      originType: "fork",
-      overrides: lockedSource.overrides,
-      originTurnId: cutoff.turn.id as TurnId,
-      title: `Fork from ${lockedSource.title ?? "thread"}`,
-      initialPromptBakeId: inheritedBake?.id ?? null,
-    });
-    if (!result.created) {
-      return {
-        thread: requireIdempotentDerivation(result.thread, lockedSource.projectId, input),
-        created: false,
-      };
-    }
-    const target = await bindDerivedPrimary(deps, result.thread, sourceWorkId, binding);
-    for (const [slug, reference] of Object.entries(binding.invokedSkills)) {
-      await deps.agentRevisions.recordInvokedSkill(target.id, slug, reference);
-    }
-    const inheritedBlockIds = new Set(cutoff.blocks.map((block) => block.id));
-    const turnOrder = new Map(cutoff.turns.map((turn, index) => [turn.id, index]));
-    const decisionsAtCutoff: ThreadMediaInclusion[] = [];
-    for (const decision of await deps.mediaInclusions.listByThread(lockedSource.id as ThreadId)) {
-      const rank = turnOrder.get(decision.decisionTurnId);
-      if (!inheritedBlockIds.has(decision.blockId) || rank === undefined) continue;
-      decisionsAtCutoff.push(decision);
-    }
-    decisionsAtCutoff.sort(
-      (left, right) =>
-        (turnOrder.get(left.decisionTurnId) ?? -1) - (turnOrder.get(right.decisionTurnId) ?? -1),
-    );
-    for (const decision of decisionsAtCutoff) {
-      const event = {
-        type: "media.inclusion_decided" as const,
-        threadId: target.id,
-        blockId: decision.blockId,
-        partIndex: decision.partIndex,
-        decisionTurnId: decision.decisionTurnId,
-        included: decision.included,
-      };
-      await projectMediaInclusionDecision(deps, event);
-      await deps.eventWriter.appendEvent(target.id as ThreadId, event);
-    }
-    await inheritEditingDocuments(deps, lockedSource, target);
-    const owner =
-      (await deps.threads.findByIdIncludingDeleted(cutoff.turn.threadId)) ?? lockedSource;
-    await seedSystemTurn(
-      deps,
-      target,
-      `Forked conversation through turn ${cutoff.turn.id}.\n${continuesFromLine(owner.ref ?? owner.id)}`,
-    );
-    await deps.eventWriter.appendEvent(source.id as ThreadId, {
-      type: "agent.fork",
-      sourceThreadId: source.id,
-      targetThreadId: target.id,
-      targetAgentSlug: binding.revision?.slug ?? null,
-      originTurnId: cutoff.turn.id,
-    });
-    return { thread: target, created: true };
-  });
+      const cutoff = await requireDerivationCutoff(deps, lockedSource, input.originTurnId, "fork");
+      const inheritedBake = await bakeAt(deps, cutoff.turn);
+      const sourceWorkId = await requirePrimaryWorkId(
+        deps,
+        lockedSource.id,
+        lockedSource.projectId,
+      );
+      const binding = await resolveDerivedBinding(deps, lockedSource, input.userId);
+      const result = await deps.threads.createDerivedPrimary({
+        id: input.id as ThreadId,
+        userId: lockedSource.userId,
+        projectId: lockedSource.projectId,
+        workId: sourceWorkId,
+        aiWriteMode: await deps.effectiveWriteMode(lockedSource.id as ThreadId),
+        source: lockedSource,
+        originType: "fork",
+        overrides: lockedSource.overrides,
+        originTurnId: cutoff.turn.id as TurnId,
+        title: `Fork from ${lockedSource.title ?? "thread"}`,
+        initialPromptBakeId: inheritedBake?.id ?? null,
+      });
+      if (!result.created) {
+        return {
+          thread: requireIdempotentDerivation(result.thread, lockedSource.projectId, input),
+          created: false,
+        };
+      }
+      const target = await bindDerivedPrimary(deps, result.thread, sourceWorkId, binding);
+      for (const [slug, reference] of Object.entries(binding.invokedSkills)) {
+        await deps.agentRevisions.recordInvokedSkill(target.id, slug, reference);
+      }
+      const inheritedBlockIds = new Set(cutoff.blocks.map((block) => block.id));
+      const turnOrder = new Map(cutoff.turns.map((turn, index) => [turn.id, index]));
+      const decisionsAtCutoff: ThreadMediaInclusion[] = [];
+      for (const decision of await deps.mediaInclusions.listByThread(lockedSource.id as ThreadId)) {
+        const rank = turnOrder.get(decision.decisionTurnId);
+        if (!inheritedBlockIds.has(decision.blockId) || rank === undefined) continue;
+        decisionsAtCutoff.push(decision);
+      }
+      decisionsAtCutoff.sort(
+        (left, right) =>
+          (turnOrder.get(left.decisionTurnId) ?? -1) - (turnOrder.get(right.decisionTurnId) ?? -1),
+      );
+      for (const decision of decisionsAtCutoff) {
+        const event = {
+          type: "media.inclusion_decided" as const,
+          threadId: target.id,
+          blockId: decision.blockId,
+          partIndex: decision.partIndex,
+          decisionTurnId: decision.decisionTurnId,
+          included: decision.included,
+        };
+        await projectMediaInclusionDecision(deps, event);
+        await deps.eventWriter.appendEvent(target.id as ThreadId, event);
+      }
+      await inheritEditingDocuments(deps, lockedSource, target);
+      const owner =
+        (await deps.threads.findByIdIncludingDeleted(cutoff.turn.threadId)) ?? lockedSource;
+      await seedSystemTurn(
+        deps,
+        target,
+        `Forked conversation through turn ${cutoff.turn.id}.\n${continuesFromLine(owner.ref ?? owner.id)}`,
+      );
+      await deps.eventWriter.appendEvent(source.id as ThreadId, {
+        type: "agent.fork",
+        sourceThreadId: source.id,
+        targetThreadId: target.id,
+        targetAgentSlug: binding.revision?.slug ?? null,
+        originTurnId: cutoff.turn.id,
+      });
+      return { thread: target, created: true };
+    },
+    { label: "thread.fork", projectId: source.projectId },
+  );
 }
 
 async function resolveDerivedBinding(

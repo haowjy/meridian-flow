@@ -37,6 +37,7 @@ import {
 import { runWithEditConfirmation } from "../../../shared/edit-confirmation.js";
 import { setTestHook } from "../../../shared/test-hooks.js";
 import { lockSeamWorks } from "../../../shared/work-lifecycle-lock.js";
+import { waitForWrite } from "../../../test-support/lock-interleave.js";
 import { insertWorks } from "../../../test-support/work-rows.js";
 import {
   closeDatabase,
@@ -629,20 +630,26 @@ describe("the tree list store (postgres)", () => {
     const held = new Promise<void>((resolve) => {
       holding = resolve;
     });
-    const b = runInDrizzleTransaction(db, async () => {
-      await lockSeamWorks(currentDrizzleDb(db), [WORK]);
-      holding();
-      await expect
-        .poll(async () => {
-          const [row] = await db.execute<{ n: number }>(
-            sql`SELECT count(*)::int AS n FROM pg_stat_activity
-                WHERE datname = current_database() AND wait_event_type = 'Lock'`,
-          );
-          return row?.n;
-        })
-        .toBeGreaterThan(0);
-      return other.submit({ lists: [list], make: () => {} });
-    });
+    const b = runInDrizzleTransaction(
+      db,
+      { label: "test.tree_list_holder", writeKeys: { projects: [PROJECT] } },
+      async () => {
+        await lockSeamWorks(currentDrizzleDb(db), [WORK]);
+        holding();
+        await waitForWrite(db, { projects: [PROJECT] }, () =>
+          expect
+            .poll(async () => {
+              const [row] = await db.execute<{ n: number }>(
+                sql`SELECT count(*)::int AS n FROM pg_stat_activity
+                  WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+              );
+              return row?.n;
+            })
+            .toBeGreaterThan(0),
+        );
+        return other.submit({ lists: [list], make: () => {} });
+      },
+    );
     await held;
     const a = runWithEditConfirmation(
       { workIds: [WORK], lineageRootIds: [], confirm: async () => {}, covers: async () => true },

@@ -19,6 +19,8 @@ import { and, asc, eq, gt, inArray, isNotNull, lte, notInArray, or, sql } from "
 import { workDefaultDraftSql } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { lockWorkThreadTree } from "../../../shared/thread-work-lock.js";
+import { projectWriteKeys } from "../../../shared/write-key-owners.js";
+import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import { type DocumentContentEnd, releaseDocumentContent } from "../../context/index.js";
 import type { TreeListStore } from "../../context/ports/tree-list-store.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
@@ -124,7 +126,10 @@ export function createDrizzleWorkPurger(deps: {
       lineageRootIds: readonly string[],
     ) => Promise<{ releasedObjects: readonly string[]; draftIds: readonly DraftId[] }>,
   ): Promise<{ purged: boolean; objectKeys: string[]; threadIds: readonly string[] }> {
-    return runInDrizzleTransaction(deps.db, async () => {
+    const writeKeys = writeKeysEnabled
+      ? await projectWriteKeys(deps.db, "work", workId)
+      : undefined;
+    return runInDrizzleTransaction(deps.db, { label: "work.purge", writeKeys }, async () => {
       const lockedTree = await lockWorkThreadTree(deps.db, workId, { includeMarked: true });
       if (lockedTree.lifecycle !== "deleted" || lockedTree.changed) {
         return { purged: false, objectKeys: [], threadIds: [] };

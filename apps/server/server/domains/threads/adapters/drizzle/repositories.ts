@@ -42,11 +42,18 @@ export function createDrizzleRepositories(
       return runInRootDrizzleReadSnapshot(db, operation);
     },
     threadDocuments: createDrizzleThreadDocumentRepository(db),
-    transaction(operation) {
-      return runInDrizzleTransaction(db, operation);
+    transaction(operation, projectWrite) {
+      return runInDrizzleTransaction(
+        db,
+        {
+          label: projectWrite?.label ?? "thread.transaction",
+          writeKeys: projectWrite && { projects: [projectWrite.projectId] },
+        },
+        operation,
+      );
     },
     runTurnStartTransition(threadId, expectedActiveLeafTurnId, operation) {
-      return runInDrizzleTransaction(db, async () => {
+      return runInDrizzleTransaction(db, { label: "thread.turn_start" }, async () => {
         const thread = await lockThreadForTurnTransition(db, threadId);
         if (thread.activeLeafTurnId !== expectedActiveLeafTurnId) {
           throw new TurnStartConflictError(threadId, "already_running");

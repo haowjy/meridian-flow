@@ -2,7 +2,7 @@ import type { DraftId } from "@meridian/contracts";
 import type { DraftHint } from "@meridian/contracts/protocol";
 import type { WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { drafts, works } from "@meridian/database/schema";
+import { drafts, threads, works } from "@meridian/database/schema";
 import { type AnyColumn, and, inArray, ne, or, sql } from "drizzle-orm";
 import {
   draftOwnerSql,
@@ -26,6 +26,7 @@ import {
   lockWorksInIdOrder,
   WorkLifecycleUnavailableError,
 } from "../../../shared/work-lifecycle-lock.js";
+import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import type { ProjectHintPort } from "../../context/ports/project-hints.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { WorkDraftPendingCounts } from "../ports/work-draft-pending-counts.js";
@@ -139,11 +140,17 @@ export function createWorkProjectionMutation(input: {
     wake: ReadonlyMap<string, DraftHint>,
   ): Promise<void> {
     try {
-      await runInRootDrizzleTransaction(input.db, () => {
-        const state = worksNoticeState();
-        for (const [owner, hint] of wake) state.wake.set(owner, hint);
-        return mutation.mutate({ works: workIds, lineages }, async () => undefined);
-      });
+      const set = { works: workIds, lineages };
+      const writeKeys = writeKeysEnabled ? await keysFor(set) : undefined;
+      await runInRootDrizzleTransaction(
+        input.db,
+        () => {
+          const state = worksNoticeState();
+          for (const [owner, hint] of wake) state.wake.set(owner, hint);
+          return mutation.mutate(set, async () => undefined);
+        },
+        { label: "work.recount", writeKeys },
+      );
     } catch (error) {
       if (input.eventSink)
         emitEvent(input.eventSink, {
@@ -153,6 +160,31 @@ export function createWorkProjectionMutation(input: {
           payload: { workIds, lineages, ...unknownToEventPayload(error) },
         });
     }
+  }
+
+  async function keysFor(set: WorkWriteSet) {
+    const tx = currentDrizzleDb(input.db);
+    const groups = await Promise.all([
+      set.works?.length
+        ? tx
+            .selectDistinct({ id: works.projectId })
+            .from(works)
+            .where(inArray(works.id, [...set.works]))
+        : [],
+      set.lineages?.length
+        ? tx
+            .selectDistinct({ id: threads.projectId })
+            .from(threads)
+            .where(inArray(threads.id, [...set.lineages] as never[]))
+        : [],
+      set.drafts?.length
+        ? tx
+            .selectDistinct({ id: drafts.projectId })
+            .from(drafts)
+            .where(inArray(drafts.id, [...set.drafts]))
+        : [],
+    ]);
+    return { projects: groups.flat().map(({ id }) => id) };
   }
 
   function worksNoticeState(): WorksNoticeState {
@@ -333,8 +365,9 @@ export function createWorkProjectionMutation(input: {
       if (work.draftId)
         input.draftOwnerHints.publishDraftHints([draftHint(work.projectId, work.draftId)]);
     },
-    mutate(set, operation, options) {
-      return runInDrizzleTransaction(input.db, async () =>
+    async mutate(set, operation, options) {
+      const writeKeys = writeKeysEnabled ? await keysFor(set) : undefined;
+      return runInDrizzleTransaction(input.db, { label: "work.mutate", writeKeys }, async () =>
         operation(await lockWriteSet(set, options)),
       );
     },

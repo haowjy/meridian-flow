@@ -9,6 +9,8 @@ import {
 } from "../../../../shared/drizzle-transaction.js";
 import { lockThreadAndWorks } from "../../../../shared/thread-work-lock.js";
 import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle-lock.js";
+import { projectWriteKeys } from "../../../../shared/write-key-owners.js";
+import { writeKeysEnabled } from "../../../../shared/write-keys.js";
 import type { WorkProjectionMutation } from "../../../projects/adapters/work-projection-mutation.js";
 import {
   ThreadMembershipUnavailableError,
@@ -34,7 +36,8 @@ export function createDrizzleThreadWorksRepository(
       currentWorkId: WorkId | null;
     }) => Promise<T>,
   ): Promise<T> {
-    return runInDrizzleTransaction(db, async () => {
+    const writeKeys = writeKeysEnabled ? await projectWriteKeys(db, "thread", threadId) : undefined;
+    return runInDrizzleTransaction(db, { label: "thread.bind_work", writeKeys }, async () => {
       const activeDb = currentDrizzleDb(db);
       const thread = await lockThreadAndWorks(db, threadId, [targetWorkId]);
       if (!thread || thread.deletedAt) throw new ThreadMembershipUnavailableError(threadId);

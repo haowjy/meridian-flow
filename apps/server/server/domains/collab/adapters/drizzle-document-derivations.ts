@@ -16,6 +16,8 @@ import {
   runAfterDrizzleCommit,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
+import { documentWriteKeys } from "../../../shared/write-key-owners.js";
+import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import type { DocumentLastAddress } from "../../context/document-uri-resolver.js";
 import { livingDocumentSql } from "../../context/tree/living-document.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
@@ -262,8 +264,9 @@ export function createDrizzleDocumentDerivationStore(
         return captureDocumentDerivation(tx, documentId, lastAddress, readLive);
       });
     },
-    certify(cut, outputs, at) {
-      return runInDrizzleTransaction(db, async () => {
+    async certify(cut, outputs, at) {
+      const writeKeys = writeKeysEnabled ? await documentWriteKeys(db, cut.documentId) : undefined;
+      return runInDrizzleTransaction(db, { label: "derivation.certify", writeKeys }, async () => {
         const tx = currentDrizzleDb(db);
         await lockDocumentMutation(tx, cut.documentId);
         return certifyDocumentDerivation(tx, cut, outputs, at);

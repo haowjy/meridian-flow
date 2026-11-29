@@ -2,7 +2,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { ThreadId } from "@meridian/contracts/runtime";
 
 export interface ThreadLock {
-  withThreadLock<T>(threadId: ThreadId, operation: () => Promise<T>): Promise<T>;
+  withThreadLock<T>(
+    threadId: ThreadId,
+    operation: () => Promise<T>,
+    options?: { label: string; projectWrite: boolean | (() => Promise<boolean>) },
+  ): Promise<T>;
 }
 
 const multiThreadLocker = new AsyncLocalStorage<true>();

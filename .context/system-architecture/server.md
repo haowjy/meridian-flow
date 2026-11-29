@@ -100,7 +100,7 @@ The startup plugin boots the process and, in a built server, ends it on a boot f
 
 The composition root: builds every domain into `AppServices` and gives it to the routes.
 
-`compose.ts` builds `AppServices` and `app.ts` holds it as the process singleton. It is the one place allowed to import every domain's adapters, and also holds auth, the route cores (`*-route.ts`) and `lib/model-tools`, which binds the model's tools to the documents. `shared/` beside it holds small helpers: the Drizzle transaction wrapper, keyed mutexes and `lockSeamWorks`, which a new write path calls before any other lock.
+`compose.ts` builds `AppServices` and `app.ts` holds it as the process singleton. It is the one place allowed to import every domain's adapters, and also holds auth, the route cores (`*-route.ts`) and `lib/model-tools`, which binds the model's tools to the documents. `shared/` beside it holds small helpers: the Drizzle transaction wrapper, keyed mutexes and `lockSeamWorks`, which a new write path calls before any other lock. The [write-key experiment](../../apps/server/server/shared/.context/write-keys.md) adds one lock before that order when enabled.
 
 - Kind: module
 - Paths: `apps/server/server/lib`, `apps/server/server/shared`

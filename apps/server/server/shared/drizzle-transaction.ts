@@ -2,6 +2,16 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { Database } from "@meridian/database";
 import { processDetachedWork } from "./detached-work.js";
 import { runOutsideEditConfirmation } from "./edit-confirmation.js";
+import {
+  assertKeysHeld,
+  assertNoOverlappingWrite,
+  namesOfWriteKeys,
+  type WriteKeyAttempt,
+  WriteKeysMissing,
+  type WriteTransaction,
+  withWriteKeys,
+  writeKeysEnabled,
+} from "./write-keys.js";
 
 export type DrizzleDatabase = Database;
 export type DrizzleTransaction = Parameters<Parameters<DrizzleDatabase["transaction"]>[0]>[0];
@@ -15,6 +25,7 @@ type DrizzleTransactionContext = {
   participants: Map<object, ParticipantFrame<unknown>>;
   flushingParticipants: boolean;
   closed: boolean;
+  writeAttempt?: WriteKeyAttempt;
 };
 
 export type DrizzleTransactionParticipant<State> = {
@@ -72,29 +83,94 @@ export function currentDrizzleDb(db: DrizzleDb): DrizzleDb {
   return db;
 }
 
+type TransactionOptions = Partial<WriteTransaction> & {
+  isolationLevel?: "repeatable read";
+  accessMode?: "read only";
+};
+
+function joinTransaction<T>(
+  active: DrizzleTransactionContext,
+  operation: () => Promise<T>,
+  options: TransactionOptions | undefined,
+): Promise<T> {
+  if (active.writeAttempt && options?.writeKeys)
+    assertKeysHeld(active.writeAttempt, options.writeKeys);
+  return operation();
+}
+
+type Operation<T> = () => Promise<T>;
+
 export async function runInDrizzleTransaction<T>(
   db: DrizzleDatabase,
-  operation: () => Promise<T>,
+  operation: Operation<T>,
+): Promise<T>;
+export async function runInDrizzleTransaction<T>(
+  db: DrizzleDatabase,
+  options: WriteTransaction,
+  operation: Operation<T>,
+): Promise<T>;
+export async function runInDrizzleTransaction<T>(
+  db: DrizzleDatabase,
+  ...args: [Operation<T>] | [WriteTransaction, Operation<T>]
 ): Promise<T> {
-  if (activeTransaction()) return operation();
-  assertOutsideCommandTransaction("A second connection");
-  const context = newTransactionContext(db);
-  let result: T;
-  try {
-    result = await db.transaction((tx) => {
-      context.db = tx;
-      return runAsTransactionBody(context, async () => {
-        const result = await operation();
-        await flushDrizzleTransactionParticipants(context);
-        return result;
-      });
-    });
-  } catch (cause) {
-    await dispatchAfterRollback(context.afterRollback, cause);
-    throw cause;
+  const [options, operation] = args.length === 1 ? [undefined, args[0]] : args;
+  const active = activeTransaction();
+  if (active) return joinTransaction(active, operation, options);
+  return runNewTransaction(db, operation, options);
+}
+
+async function runNewTransaction<T>(
+  db: DrizzleDatabase,
+  operation: () => Promise<T>,
+  options?: TransactionOptions,
+  retrySql = false,
+): Promise<T> {
+  const label = options?.label ?? "unlabelled";
+  let keys = new Set(writeKeysEnabled ? namesOfWriteKeys(options?.writeKeys) : []);
+  let missingKeyRerun = false;
+  for (let attempt = 1; ; ) {
+    if (writeKeysEnabled) assertNoOverlappingWrite(label, keys);
+    assertOutsideCommandTransaction("A second connection");
+    const context = newTransactionContext(db);
+    if (writeKeysEnabled) context.writeAttempt = { label, keys, missing: new Set(), open: true };
+    const transact = (beforeBody?: (tx: DrizzleTransaction) => Promise<void>) =>
+      db.transaction(
+        (tx) => {
+          context.db = tx;
+          return runAsTransactionBody(context, async () => {
+            await beforeBody?.(tx);
+            const result = await operation();
+            const missing = context.writeAttempt?.missing;
+            if (missing?.size) throw new WriteKeysMissing([...missing]);
+            await flushDrizzleTransactionParticipants(context);
+            if (missing?.size) throw new WriteKeysMissing([...missing]);
+            return result;
+          });
+        },
+        options?.isolationLevel || options?.accessMode
+          ? { isolationLevel: options.isolationLevel, accessMode: options.accessMode }
+          : undefined,
+      );
+    let result: T;
+    try {
+      result = context.writeAttempt
+        ? await withWriteKeys(db, context.writeAttempt, missingKeyRerun, transact, sqlState)
+        : await transact();
+    } catch (cause) {
+      await dispatchAfterRollback(context.afterRollback, cause);
+      const missing = context.writeAttempt?.missing;
+      if (missing?.size && !missingKeyRerun && options?.accessMode !== "read only") {
+        missingKeyRerun = true;
+        keys = new Set([...keys, ...missing].sort());
+        continue;
+      }
+      if (!retrySql || attempt++ === COMMAND_ATTEMPTS || !isRetryableTransactionError(cause))
+        throw cause;
+      continue;
+    }
+    await dispatchAfterCommit(context.afterCommit);
+    return result;
   }
-  await dispatchAfterCommit(context.afterCommit);
-  return result;
 }
 
 const joinsRoots = { name: "joins-roots" };
@@ -107,21 +183,30 @@ const COMMAND_ATTEMPTS = 3;
 
 export async function runInCommandTransaction<T>(
   db: DrizzleDatabase,
-  operation: () => Promise<T>,
+  operation: Operation<T>,
+): Promise<T>;
+export async function runInCommandTransaction<T>(
+  db: DrizzleDatabase,
+  options: WriteTransaction,
+  operation: Operation<T>,
+): Promise<T>;
+export async function runInCommandTransaction<T>(
+  db: DrizzleDatabase,
+  ...args: [Operation<T>] | [WriteTransaction, Operation<T>]
 ): Promise<T> {
   if (activeTransaction())
     throw new Error("A command opens its own transaction; it cannot join one");
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await runInDrizzleTransaction(db, () => {
-        const context = activeTransaction() as DrizzleTransactionContext;
-        context.locals.set(joinsRoots, true);
-        return commandStorage.run(context, operation);
-      });
-    } catch (cause) {
-      if (attempt === COMMAND_ATTEMPTS || !isRetryableTransactionError(cause)) throw cause;
-    }
-  }
+  const [options, operation] = args.length === 1 ? [undefined, args[0]] : args;
+  return runNewTransaction(
+    db,
+    () => {
+      const context = activeTransaction() as DrizzleTransactionContext;
+      context.locals.set(joinsRoots, true);
+      return commandStorage.run(context, operation);
+    },
+    options,
+    true,
+  );
 }
 
 export function isInCommandTransaction(): boolean {
@@ -141,29 +226,11 @@ export function assertOutsideTransaction(what: string): void {
 export async function runInRootDrizzleTransaction<T>(
   db: DrizzleDatabase,
   operation: () => Promise<T>,
-  options?: { isolationLevel?: "repeatable read"; accessMode?: "read only" },
+  options?: TransactionOptions,
 ): Promise<T> {
-  if (getDrizzleTransactionLocal<boolean>(joinsRoots)) return operation();
-  assertOutsideCommandTransaction("A second connection");
-  return transactionStorage.exit(async () => {
-    const context = newTransactionContext(db);
-    let result: T;
-    try {
-      result = await db.transaction((tx) => {
-        context.db = tx;
-        return runAsTransactionBody(context, async () => {
-          const result = await operation();
-          await flushDrizzleTransactionParticipants(context);
-          return result;
-        });
-      }, options);
-    } catch (cause) {
-      await dispatchAfterRollback(context.afterRollback, cause);
-      throw cause;
-    }
-    await dispatchAfterCommit(context.afterCommit);
-    return result;
-  });
+  const active = activeTransaction();
+  if (active?.locals.get(joinsRoots)) return joinTransaction(active, operation, options);
+  return transactionStorage.exit(() => runNewTransaction(db, operation, options));
 }
 
 export async function runInRootDrizzleReadSnapshot<T>(
@@ -185,6 +252,7 @@ export async function runInDrizzleSavepoint<T>(
   const transactional = parent.db as DrizzleTransaction;
   const child: DrizzleTransactionContext = {
     ...newTransactionContext(transactional),
+    writeAttempt: parent.writeAttempt,
     locals: new Map(parent.locals),
     participants: new Map(
       [...parent.participants].map(([key, frame]) => [
@@ -302,11 +370,15 @@ export function isRetryableTransactionError(error: unknown): boolean {
 export function sqlState(cause: unknown): string | null {
   let current: unknown = cause;
   while (current) {
-    const code = (current as { code?: unknown }).code;
+    const code = (current as { code?: unknown } | null | undefined)?.code;
     if (typeof code === "string") return code;
     current = (current as { cause?: unknown }).cause;
   }
   return null;
+}
+
+export function currentWriteKeys(): ReadonlySet<string> | undefined {
+  return activeTransaction()?.writeAttempt?.keys;
 }
 
 export function isInDrizzleTransaction(): boolean {

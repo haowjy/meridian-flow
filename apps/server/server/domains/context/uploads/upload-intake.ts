@@ -129,7 +129,7 @@ export interface UploadIntakeRepository {
     intakeId: string;
     fileType: Filetype;
   }): Promise<ClaimUploadResult>;
-  transaction<T>(operation: () => Promise<T>): Promise<T>;
+  transaction<T>(operation: () => Promise<T>, projectId: string): Promise<T>;
   lockForFinalize(projectId: string, intakeId: string): Promise<UploadReservation>;
   finalize(projectId: string, intakeId: string, finalPath: string): Promise<PlacedUpload>;
   listAbandoned(
@@ -470,7 +470,7 @@ export function createUploadIntake<Bound>(deps: {
               persisted.finalPath,
             ),
           };
-        });
+        }, projectId);
       };
 
       try {

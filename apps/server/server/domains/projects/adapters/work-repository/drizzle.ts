@@ -24,6 +24,8 @@ import {
   lockWorkLifecycle,
   WorkLifecycleUnavailableError,
 } from "../../../../shared/work-lifecycle-lock.js";
+import { projectWriteKeys } from "../../../../shared/write-key-owners.js";
+import { writeKeysEnabled } from "../../../../shared/write-keys.js";
 import { type LineageScratchLifecycle, provisionWorkScratch } from "../../../context/index.js";
 import type { DocumentArrivals } from "../../../context/ports/document-arrivals.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
@@ -145,8 +147,15 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
     return existing;
   }
 
+  function workTransaction<T>(label: string, id: WorkId, operation: () => Promise<T>) {
+    if (!writeKeysEnabled || !isUuid(id)) return runInDrizzleTransaction(db, { label }, operation);
+    return projectWriteKeys(db, "work", id).then((writeKeys) =>
+      runInDrizzleTransaction(db, { label, writeKeys }, operation),
+    );
+  }
+
   async function updateWork(id: WorkId, patch: Partial<typeof works.$inferInsert>): Promise<Work> {
-    return runInDrizzleTransaction(db, async () => {
+    return workTransaction("work.update", id, async () => {
       if (!isUuid(id)) throw new Error(`Work not found: ${id}`);
       const [row] = await currentDrizzleDb(db)
         .update(works)
@@ -159,8 +168,10 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
   }
 
   return {
-    transaction<T>(operation: () => Promise<T>): Promise<T> {
-      return runInDrizzleTransaction(db, operation);
+    transaction<T>(operation: () => Promise<T>, workId?: WorkId): Promise<T> {
+      return workId
+        ? workTransaction("work.transition", workId, operation)
+        : runInDrizzleTransaction(db, operation);
     },
     readSnapshot<T>(operation: () => Promise<T>): Promise<T> {
       return runInRootDrizzleReadSnapshot(db, operation);
@@ -171,44 +182,48 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       return findWorkById(id);
     },
     async create(input: CreateWorkInput): Promise<Work> {
-      return runInDrizzleTransaction(db, async () => {
-        const id = input.id ?? crypto.randomUUID();
-        const activeDb = currentDrizzleDb(db);
-        await lockProjectWorkCreation(input.projectId);
-        const [project] = await activeDb
-          .select()
-          .from(projects)
-          .where(eq(projects.id, input.projectId))
-          .limit(1);
-        const handle = formatWorkHandle(
-          await allocateHandleNumber(activeDb, input.projectId, "work"),
-        );
-        const createdBy =
-          project?.userId ?? input.createdByUserId ?? "00000000-0000-4000-8000-000000000000";
-        // Insert the default draft before the Work row for the mint_work_default_draft trigger
-        const draftId = (input.draftId ?? newDraftId()) as DraftId;
-        await activeDb.insert(drafts).values({
-          id: draftId,
-          projectId: input.projectId,
-          workId: id,
-          isDefault: true,
-          createdBy,
-        });
-        const [row] = await activeDb
-          .insert(works)
-          .values({
-            id,
+      return runInDrizzleTransaction(
+        db,
+        { label: "work.create", writeKeys: { projects: [input.projectId] } },
+        async () => {
+          const id = input.id ?? crypto.randomUUID();
+          const activeDb = currentDrizzleDb(db);
+          await lockProjectWorkCreation(input.projectId);
+          const [project] = await activeDb
+            .select()
+            .from(projects)
+            .where(eq(projects.id, input.projectId))
+            .limit(1);
+          const handle = formatWorkHandle(
+            await allocateHandleNumber(activeDb, input.projectId, "work"),
+          );
+          const createdBy =
+            project?.userId ?? input.createdByUserId ?? "00000000-0000-4000-8000-000000000000";
+          // Insert the default draft before the Work row for the mint_work_default_draft trigger
+          const draftId = (input.draftId ?? newDraftId()) as DraftId;
+          await activeDb.insert(drafts).values({
+            id: draftId,
             projectId: input.projectId,
-            createdByUserId: createdBy,
-            name: input.name,
-            handle,
-            goal: input.goal ?? null,
-          })
-          .returning();
-        if (!row) throw new Error("Failed to create work");
-        await provisionWorkScratch(db, row.id);
-        return mapWork({ ...row, draftId });
-      });
+            workId: id,
+            isDefault: true,
+            createdBy,
+          });
+          const [row] = await activeDb
+            .insert(works)
+            .values({
+              id,
+              projectId: input.projectId,
+              createdByUserId: createdBy,
+              name: input.name,
+              handle,
+              goal: input.goal ?? null,
+            })
+            .returning();
+          if (!row) throw new Error("Failed to create work");
+          await provisionWorkScratch(db, row.id);
+          return mapWork({ ...row, draftId });
+        },
+      );
     },
     async findById(id: WorkId): Promise<Work | null> {
       return findWorkById(id);
@@ -225,31 +240,35 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       return findNoWorkRow(projectId);
     },
     async ensureNoWork(projectId: ProjectId): Promise<Work> {
-      return runInDrizzleTransaction(db, async () => {
-        await lockProjectWorkCreation(projectId);
-        const existing = await findNoWorkRow(projectId);
-        if (existing) return existing;
-        const activeDb = currentDrizzleDb(db);
-        const [project] = await activeDb
-          .select({ userId: projects.userId })
-          .from(projects)
-          .where(eq(projects.id, projectId))
-          .limit(1);
-        if (!project) throw new Error(`Project not found: ${projectId}`);
-        const [row] = await activeDb
-          .insert(works)
-          .values({
-            projectId,
-            createdByUserId: project.userId,
-            name: NO_WORK_NAME,
-            handle: null,
-            isNoWork: true,
-            defaultAiWriteMode: "direct",
-          })
-          .returning();
-        if (!row) throw new Error("Failed to create No Work");
-        return mapWork({ ...row, draftId: null });
-      });
+      return runInDrizzleTransaction(
+        db,
+        { label: "work.ensure_no_work", writeKeys: { projects: [projectId] } },
+        async () => {
+          await lockProjectWorkCreation(projectId);
+          const existing = await findNoWorkRow(projectId);
+          if (existing) return existing;
+          const activeDb = currentDrizzleDb(db);
+          const [project] = await activeDb
+            .select({ userId: projects.userId })
+            .from(projects)
+            .where(eq(projects.id, projectId))
+            .limit(1);
+          if (!project) throw new Error(`Project not found: ${projectId}`);
+          const [row] = await activeDb
+            .insert(works)
+            .values({
+              projectId,
+              createdByUserId: project.userId,
+              name: NO_WORK_NAME,
+              handle: null,
+              isNoWork: true,
+              defaultAiWriteMode: "direct",
+            })
+            .returning();
+          if (!row) throw new Error("Failed to create No Work");
+          return mapWork({ ...row, draftId: null });
+        },
+      );
     },
     async listByProject(projectId: ProjectId, opts?: ListWorksOptions): Promise<Work[]> {
       const where = and(
@@ -285,7 +304,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       return updateWork(id, patch);
     },
     async archive(id: WorkId): Promise<Work> {
-      return runInDrizzleTransaction(db, async () => {
+      return workTransaction("work.archive", id, async () => {
         const existing = await requireUnlocked(id);
         if (existing.archivedAt !== null) return existing;
         await lockProjectTreeList(db, existing.projectId);
@@ -295,7 +314,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       });
     },
     async unarchive(id: WorkId): Promise<Work> {
-      return runInDrizzleTransaction(db, async () => {
+      return workTransaction("work.unarchive", id, async () => {
         const existing = await requireUnlocked(id);
         if (existing.archivedAt === null) return existing;
         await lockProjectTreeList(db, existing.projectId);
@@ -305,7 +324,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       });
     },
     async softDelete(id: WorkId, endThreads) {
-      return runInDrizzleTransaction(db, async () => {
+      return workTransaction("work.soft_delete", id, async () => {
         const activeDb = currentDrizzleDb(db);
         const lockedTree = await lockWorkThreadTree(db, id, { beforeLock: endThreads });
         const before = await findWorkById(id);
@@ -339,7 +358,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       });
     },
     async restore(id: WorkId): Promise<WorkRestoration> {
-      return runInDrizzleTransaction(db, async () => {
+      return workTransaction("work.restore", id, async () => {
         const lockedTree = await lockWorkThreadTree(db, id, { includeMarked: true });
         const existing = await findWorkById(id);
         if (!existing) throw new Error(`Work not found: ${id}`);
@@ -387,7 +406,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       if (arriving.length > 0) await deps.arrivals.lockNamespaces(arriving);
     },
     async setDefaultAiWriteMode(id: WorkId, mode: AiWriteMode): Promise<void> {
-      await runInDrizzleTransaction(db, async () => {
+      await workTransaction("work.set_default_write_mode", id, async () => {
         await currentDrizzleDb(db)
           .update(works)
           .set({

@@ -74,10 +74,10 @@ export type ImportEntryPatch = Partial<
 >;
 export interface ImportRepository {
   organizeTransaction<T>(
-    fence: { importId: string; token: string },
+    fence: { importId: string; projectId: string; token: string },
     run: (record: ImportRecord) => Promise<T>,
   ): Promise<{ kind: "committed"; value: T } | { kind: "stale_owner" | "project_unavailable" }>;
-  transaction<T>(run: () => Promise<T>): Promise<T>;
+  transaction<T>(run: () => Promise<T>, projectId?: string | null, label?: string): Promise<T>;
   lockUser(userId: string): Promise<void>;
   lockIdentity(importId: string): Promise<void>;
   now(): Promise<Date>;

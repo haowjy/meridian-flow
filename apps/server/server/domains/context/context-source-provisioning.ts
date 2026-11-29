@@ -11,6 +11,8 @@ import {
   setDrizzleTransactionLocal,
 } from "../../shared/drizzle-transaction.js";
 import { requireLockedActiveWorks } from "../../shared/work-lifecycle-lock.js";
+import { projectWriteKeys } from "../../shared/write-key-owners.js";
+import { type WriteKeys, writeKeysEnabled } from "../../shared/write-keys.js";
 import {
   DrizzleContextDocumentStore,
   locateDocumentById,
@@ -119,6 +121,7 @@ class SourceResolvedContextDocumentStore implements ContextDocumentStore {
     private readonly db: Database,
     private readonly ensureSourceId: () => Promise<string>,
     private readonly findSourceId: () => Promise<string | null>,
+    private readonly writeKeys: WriteKeys | (() => Promise<WriteKeys>),
     private readonly workId?: string | (() => Promise<string>),
     private readonly beforeWrite?: () => Promise<void>,
   ) {}
@@ -127,21 +130,30 @@ class SourceResolvedContextDocumentStore implements ContextDocumentStore {
     return typeof this.workId === "function" ? this.workId() : this.workId;
   }
 
+  private async keysForWrite() {
+    return typeof this.writeKeys === "function" ? this.writeKeys() : this.writeKeys;
+  }
+
   private async sourceStore(): Promise<DrizzleContextDocumentStore> {
-    const sourceId = await runInDrizzleTransaction(this.db, async () => {
-      if (this.sourceId) return this.sourceId;
-      let pending = getDrizzleTransactionLocal<Promise<string>>(this.transactionSourceIdKey);
-      if (!pending) {
-        pending = (async () => {
-          return this.ensureSourceId();
-        })();
-        setDrizzleTransactionLocal(this.transactionSourceIdKey, pending);
-        runAfterDrizzleCommit(() => {
-          this.sourceId ??= pending ?? null;
-        });
-      }
-      return pending;
-    });
+    const writeKeys = writeKeysEnabled ? await this.keysForWrite() : undefined;
+    const sourceId = await runInDrizzleTransaction(
+      this.db,
+      { label: "context.ensure_source", writeKeys },
+      async () => {
+        if (this.sourceId) return this.sourceId;
+        let pending = getDrizzleTransactionLocal<Promise<string>>(this.transactionSourceIdKey);
+        if (!pending) {
+          pending = (async () => {
+            return this.ensureSourceId();
+          })();
+          setDrizzleTransactionLocal(this.transactionSourceIdKey, pending);
+          runAfterDrizzleCommit(() => {
+            this.sourceId ??= pending ?? null;
+          });
+        }
+        return pending;
+      },
+    );
     return this.storeForSource(sourceId);
   }
 
@@ -212,7 +224,8 @@ class SourceResolvedContextDocumentStore implements ContextDocumentStore {
   }
 
   async transaction<T>(operation: () => Promise<T>) {
-    return runInDrizzleTransaction(this.db, async () => {
+    const writeKeys = writeKeysEnabled ? await this.keysForWrite() : undefined;
+    return runInDrizzleTransaction(this.db, { label: "context.write", writeKeys }, async () => {
       const workId = await this.resolvedWorkId();
       if (workId) await requireLockedActiveWorks(this.db, [workId]);
       await this.beforeWrite?.();
@@ -237,7 +250,12 @@ export function createProjectContextDocumentStore(
   userId: string,
 ): ContextDocumentStore {
   const find = () => findProjectContextSource(db, projectId, scheme, userId);
-  return new SourceResolvedContextDocumentStore(db, required(find, contextRootUri(scheme)), find);
+  return new SourceResolvedContextDocumentStore(
+    db,
+    required(find, contextRootUri(scheme)),
+    find,
+    scheme === "user" ? { accounts: [userId] } : { projects: [projectId] },
+  );
 }
 
 export function createWorkContextDocumentStore(
@@ -250,6 +268,7 @@ export function createWorkContextDocumentStore(
     db,
     required(find, contextRootUri(scheme)),
     find,
+    () => projectWriteKeys(db, "work", workId),
     workId,
   );
 }
@@ -280,6 +299,7 @@ export function createLineageContextDocumentStore(
     db,
     () => lifecycle.ensureSource(projectId, rootThreadId),
     find,
+    { projects: [projectId] },
     undefined,
     () => lifecycle.requireLive(projectId, rootThreadId),
   );
@@ -348,5 +368,6 @@ export function createChatContextDocumentStore(
     db,
     () => ensureChatContextSource(db, projectId, chatId, scheme, hints),
     () => findChatContextSource(db, projectId, chatId, scheme),
+    { projects: [projectId] },
   );
 }

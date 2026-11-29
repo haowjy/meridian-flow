@@ -34,7 +34,7 @@ import type {
   TreeList,
   TreeListStore,
 } from "../ports/tree-list-store.js";
-import { listIdOf, readConnection } from "./tree-list-facts.js";
+import { listIdOf, readConnection, writeKeysForLists } from "./tree-list-facts.js";
 import { claimNodeIds, NodeIdRefusedError, syncRows } from "./tree-list-rows.js";
 
 type Copy = { doc: LoroDoc; writer: TreeWriter; pending: object | null; retired: boolean };
@@ -207,32 +207,36 @@ export function createDrizzleTreeListStore(deps: {
     body: (tx: DrizzleDb, held: readonly Held[], owner: object) => Promise<T>,
     mode: "take" | "held" = "take",
   ): Promise<T> {
-    return runInDrizzleTransaction(db, async () => {
-      const tx = currentDrizzleDb(db);
-      const { ids, owner } = await keysOf(tx, lists, mode);
-      const held: Held[] = [];
-      for (const [at, list] of lists.entries()) {
-        const listId = ids[at] as string;
-        const copy = await copyAtHead(tx, listId, owner.token);
-        hold(copy);
-        runAfterDrizzleCommit(() => release(copy));
-        deferUntilDrizzleRollback(() => {
-          retire(listId, copy);
-          release(copy);
-        });
-        held.push({ list, listId, copy });
-      }
-      const drop = () => {
-        for (const { listId, copy } of held) retire(listId, copy);
-      };
-      try {
-        await testHook("treeList.afterLock");
-        return await body(tx, held, owner.token);
-      } catch (cause) {
-        drop();
-        throw cause;
-      }
-    });
+    return runInDrizzleTransaction(
+      db,
+      { label: "tree_list.write", writeKeys: writeKeysForLists(lists) },
+      async () => {
+        const tx = currentDrizzleDb(db);
+        const { ids, owner } = await keysOf(tx, lists, mode);
+        const held: Held[] = [];
+        for (const [at, list] of lists.entries()) {
+          const listId = ids[at] as string;
+          const copy = await copyAtHead(tx, listId, owner.token);
+          hold(copy);
+          runAfterDrizzleCommit(() => release(copy));
+          deferUntilDrizzleRollback(() => {
+            retire(listId, copy);
+            release(copy);
+          });
+          held.push({ list, listId, copy });
+        }
+        const drop = () => {
+          for (const { listId, copy } of held) retire(listId, copy);
+        };
+        try {
+          await testHook("treeList.afterLock");
+          return await body(tx, held, owner.token);
+        } catch (cause) {
+          drop();
+          throw cause;
+        }
+      },
+    );
   }
 
   async function commitChange(
@@ -392,9 +396,13 @@ export function createDrizzleTreeListStore(deps: {
     },
 
     lock: async (lists) => {
-      await runInDrizzleTransaction(db, async () => {
-        await keysOf(currentDrizzleDb(db), lists, "take");
-      });
+      await runInDrizzleTransaction(
+        db,
+        { label: "tree_list.lock", writeKeys: writeKeysForLists(lists) },
+        async () => {
+          await keysOf(currentDrizzleDb(db), lists, "take");
+        },
+      );
     },
 
     resync: (lists) =>

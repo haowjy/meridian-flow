@@ -11,6 +11,7 @@ import {
   runInRootDrizzleTransaction,
   runOutsideWrite,
 } from "../../../shared/drizzle-transaction.js";
+import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import {
   createNoopEventSink,
   type EventSink,
@@ -150,9 +151,19 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
   async register(registrations: readonly AheadRegistration[]): Promise<void> {
     if (isInDrizzleTransaction()) throw new RegistrationInsideTransactionError();
     if (registrations.length === 0) return;
-    await runOutsideWrite(() =>
-      runInRootDrizzleTransaction(this.db, () => this.lockAndRegister(registrations)),
-    );
+    await runOutsideWrite(async () => {
+      const owners = writeKeysEnabled
+        ? (await this.resolveRegistrations(registrations)).map(({ address }) => address.owner)
+        : [];
+      const writeKeys = {
+        projects: owners.flatMap((owner) => (owner.kind === "project" ? [owner.projectId] : [])),
+        accounts: owners.flatMap((owner) => (owner.kind === "account" ? [owner.userId] : [])),
+      };
+      await runInRootDrizzleTransaction(this.db, () => this.lockAndRegister(registrations), {
+        label: "ahead.register",
+        writeKeys,
+      });
+    });
   }
 
   async registerInCommand(registrations: readonly AheadRegistration[]): Promise<void> {

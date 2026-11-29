@@ -23,6 +23,8 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, notExists, sql } f
 import { alias } from "drizzle-orm/pg-core";
 import type { LoroDoc } from "loro-crdt";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
+import { documentWriteKeys } from "../../../shared/write-key-owners.js";
+import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import { createObjectRelease, type ObjectStorePort } from "../../storage/index.js";
 import { trashActorsOf } from "../adapters/trash-removals.js";
@@ -258,41 +260,51 @@ export function createDrizzleDocumentTrash(deps: {
    */
   async function purgeEntry(list: TreeList, deleteId: string): Promise<Released | null> {
     try {
-      return await runInDrizzleTransaction(deps.db, async () => {
-        const { result: taken } = await deps.tree.submit({
-          lists: [list],
-          make: ([{ writer }]) => {
-            const view = writer.view(LIVE);
-            const entry = view.trash.find((each) => each.id === deleteId || each.from === deleteId);
-            if (!entry) throw new TreeRefusal("gone");
-            const nodes = new Set([entry.node, ...entry.cascade]);
-            const standing = [...nodes].some((id) =>
-              descendantsOf(view, id).some(
-                (below) => !nodes.has(below) && !view.nodes.get(below)?.purged,
-              ),
-            );
-            if (standing || unsettledOn(writer.doc, nodes)) throw new TreeRefusal("held");
-            return {
-              entry: { id: entry.id, node: entry.node },
-              nodes: [...nodes],
-              documentIds: [...nodes].filter(
-                (id) => view.nodes.get(id)?.kind !== "folder",
-              ) as DocumentId[],
-            };
-          },
-        });
-        if ((await deps.purges.settle(taken.documentIds)) === "pending")
-          throw new TreeRefusal("held");
-        await deps.tree.submit({
-          lists: [list],
-          make: ([{ writer }]) => {
-            // The records admitted since the first submission may have put a node inside:
-            // the purge names exactly what this one found, and the replay rescues the rest.
-            writer.purge(SYSTEM_ACTOR, taken.entry, taken.nodes);
-          },
-        });
-        return releaseDocumentContent(deps.db, deps.collab, taken.documentIds);
-      });
+      return await runInDrizzleTransaction(
+        deps.db,
+        {
+          label: "trash.purge_entry",
+          writeKeys:
+            list.kind === "project" ? { projects: [list.projectId] } : { accounts: [list.userId] },
+        },
+        async () => {
+          const { result: taken } = await deps.tree.submit({
+            lists: [list],
+            make: ([{ writer }]) => {
+              const view = writer.view(LIVE);
+              const entry = view.trash.find(
+                (each) => each.id === deleteId || each.from === deleteId,
+              );
+              if (!entry) throw new TreeRefusal("gone");
+              const nodes = new Set([entry.node, ...entry.cascade]);
+              const standing = [...nodes].some((id) =>
+                descendantsOf(view, id).some(
+                  (below) => !nodes.has(below) && !view.nodes.get(below)?.purged,
+                ),
+              );
+              if (standing || unsettledOn(writer.doc, nodes)) throw new TreeRefusal("held");
+              return {
+                entry: { id: entry.id, node: entry.node },
+                nodes: [...nodes],
+                documentIds: [...nodes].filter(
+                  (id) => view.nodes.get(id)?.kind !== "folder",
+                ) as DocumentId[],
+              };
+            },
+          });
+          if ((await deps.purges.settle(taken.documentIds)) === "pending")
+            throw new TreeRefusal("held");
+          await deps.tree.submit({
+            lists: [list],
+            make: ([{ writer }]) => {
+              // The records admitted since the first submission may have put a node inside:
+              // the purge names exactly what this one found, and the replay rescues the rest.
+              writer.purge(SYSTEM_ACTOR, taken.entry, taken.nodes);
+            },
+          });
+          return releaseDocumentContent(deps.db, deps.collab, taken.documentIds);
+        },
+      );
     } catch (cause) {
       if (cause instanceof TreeRefusal) return null;
       throw cause;
@@ -332,51 +344,56 @@ export function createDrizzleDocumentTrash(deps: {
   }
 
   async function purgeUnviewed(documentId: DocumentId, cutoff: Date): Promise<Released | null> {
+    const writeKeys = writeKeysEnabled ? await documentWriteKeys(deps.db, documentId) : undefined;
     const tx = () => currentDrizzleDb(deps.db);
     try {
-      return await runInDrizzleTransaction(deps.db, async () => {
-        const owner = await ownerOfDocument(tx(), documentId);
-        if (!owner) return null;
-        // Its owner's list holds its create (no view shows it, so nothing moved it to another
-        // list) and is the one an Undo of the Discard reshows it from: a read of what is still
-        // unsettled, under the list's key.
-        await deps.tree.submit({
-          lists: [owner],
-          make: (copies) => {
-            if (copies.some(({ writer }) => unsettledOn(writer.doc, new Set([documentId]))))
-              throw new TreeRefusal("held");
-          },
-        });
-        const [still] = await tx()
-          .select({ id: documents.id })
-          .from(documents)
-          .where(and(eq(documents.id, documentId), unviewedBefore(cutoff)))
-          .limit(1);
-        if (!still) return null;
-        if ((await deps.purges.settle([documentId])) === "pending") return null;
-        // The list that holds its create says the content is gone: the browsers keeping a copy
-        // of a Discarded document delete it on this record, the one fact they can trust.
-        await deps.tree.submit({
-          lists: [owner],
-          make: (copies) => {
-            for (const { writer } of copies) {
-              const create = listRecords(writer.doc).find(
-                (record) => record.type === "create" && record.node === documentId,
-              );
-              if (create)
-                writer.purge(
-                  "system",
-                  {
-                    id: lastSettlements(writer.doc).get(create.id)?.command ?? create.id,
-                    node: documentId,
-                  },
-                  [documentId],
+      return await runInDrizzleTransaction(
+        deps.db,
+        { label: "trash.purge_unviewed", writeKeys },
+        async () => {
+          const owner = await ownerOfDocument(tx(), documentId);
+          if (!owner) return null;
+          // Its owner's list holds its create (no view shows it, so nothing moved it to another
+          // list) and is the one an Undo of the Discard reshows it from: a read of what is still
+          // unsettled, under the list's key.
+          await deps.tree.submit({
+            lists: [owner],
+            make: (copies) => {
+              if (copies.some(({ writer }) => unsettledOn(writer.doc, new Set([documentId]))))
+                throw new TreeRefusal("held");
+            },
+          });
+          const [still] = await tx()
+            .select({ id: documents.id })
+            .from(documents)
+            .where(and(eq(documents.id, documentId), unviewedBefore(cutoff)))
+            .limit(1);
+          if (!still) return null;
+          if ((await deps.purges.settle([documentId])) === "pending") return null;
+          // The list that holds its create says the content is gone: the browsers keeping a copy
+          // of a Discarded document delete it on this record, the one fact they can trust.
+          await deps.tree.submit({
+            lists: [owner],
+            make: (copies) => {
+              for (const { writer } of copies) {
+                const create = listRecords(writer.doc).find(
+                  (record) => record.type === "create" && record.node === documentId,
                 );
-            }
-          },
-        });
-        return releaseDocumentContent(deps.db, deps.collab, [documentId]);
-      });
+                if (create)
+                  writer.purge(
+                    "system",
+                    {
+                      id: lastSettlements(writer.doc).get(create.id)?.command ?? create.id,
+                      node: documentId,
+                    },
+                    [documentId],
+                  );
+              }
+            },
+          });
+          return releaseDocumentContent(deps.db, deps.collab, [documentId]);
+        },
+      );
     } catch (cause) {
       if (cause instanceof TreeRefusal) return null;
       throw cause;
