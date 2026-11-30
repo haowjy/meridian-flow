@@ -1,4 +1,4 @@
-import type { SystemUpdateSection } from "../../threads/domain/turn-metadata.js";
+import type { SystemUpdateSection } from "../../threads/index.js";
 
 export const systemUpdate = (text: string, hints?: string) =>
   `<system_update>\n${hints ? `${text}\n\nHints:\n${hints}` : text}\n</system_update>`;

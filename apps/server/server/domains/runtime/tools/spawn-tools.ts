@@ -25,7 +25,7 @@ import type {
 } from "./types.js";
 
 const SPAWN_DESCRIPTION =
-  "Run a subagent in its own thread. Omitting `agent` runs a general subagent with your model, tools and permissions but not your instructions. Background runs return immediately and notify you when they finish. A child that stops says what it was missing.";
+  "Run a subagent in its own thread. Omitting `agent` runs a general subagent with your model, tools and permissions but not your instructions. Background runs return immediately and notify you when they finish. A child that stops says what it was missing. A subagent's thread id (`p2`) addresses it for tools; the writer sees its name.";
 const SPAWN_HINTS =
   "Prefer a named subagent from your roster; use a general one sparingly and brief it fully. Prefer a fresh subagent over messaging one that has finished, except for a quick follow-up. If you have nothing else to do while a background run works, end your turn; don't message a child just to wait. When a child stops for something it lacks, carry on yourself, send it what it needs, or ask the writer. Give parallel tasks distinct names. Change a child's model or effort only when the task needs it.";
 

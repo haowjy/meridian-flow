@@ -12,4 +12,5 @@ export const RUNTIME_URI_SYSTEM_INSTRUCTION = [
   `- \`user://\` holds the user's personal files (the sidebar's "${CONTEXT_URI_SCHEME_NAMES.user}"); \`~/…\` means \`user://…\`.`,
   "- `.agents/` holds this project's Agent files (`.agents/agents/critic.md`) and skills (`.agents/skills/x/SKILL.md`). The user's own are under `~/.agents/`.",
   "- File and folder names cannot start with `@`.",
+  "- URIs and the `@w3`, `@c12` handles address things for tools; the writer's sidebar shows names.",
 ].join("\n");
