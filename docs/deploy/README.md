@@ -74,8 +74,8 @@ default Postgres lack `pg_bigm`. Before installing any release, use an image bui
    ('pg_bigm', 'btree_gin', 'pg_trgm')` returns all three, and `show shared_preload_libraries`
    includes `pg_bigm`.
 
-Dev and CI already run pg_bigm: dev builds the same Dockerfile (`pnpm dev:infra:upgrade` moves
-an existing dev container onto it), and CI installs it on the runner's Postgres.
+Dev and CI already run pg_bigm: both build the same Dockerfile (`pnpm dev:infra:upgrade` moves
+an existing dev container onto a new tag within a major).
 `pnpm db:check-extensions` checks that `pg_bigm` is preloaded and that a `gin_bigm_ops` index
 serves a 1-character Han `LIKE` query.
 

@@ -13,8 +13,8 @@
     "smoke:thread-runtime": "tsx scripts/thread-runtime-smoke.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1169.0",
-    "@aws-sdk/s3-request-presigner": "^3.1169.0",
+    "@aws-sdk/client-s3": "^3.1179.0",
+    "@aws-sdk/s3-request-presigner": "^3.1179.0",
     "@meridian-flow/mars-schema": "0.35.0",
     "@meridian-flow/runtime": "catalog:",
     "@meridian/agent-edit": "workspace:*",
@@ -29,7 +29,7 @@
     "@sanity/diff-match-patch": "^3.2.1",
     "@t3-oss/env-core": "^0.13.11",
     "@workos/authkit-session": "^0.9.1",
-    "bmp-ts": "^1.0.9",
+    "bmp-ts": "^1.2.0",
     "busboy": "^1.6.0",
     "drizzle-orm": "catalog:",
     "fflate": "^0.8.3",
@@ -45,17 +45,17 @@
     "postgres": "catalog:",
     "proper-lockfile": "^4.1.2",
     "prosemirror-model": "^1.25.13",
-    "prosemirror-transform": "^1.12.5",
+    "prosemirror-transform": "^1.12.7",
     "re2js": "^2.10.0",
     "rehype-parse": "^9.0.1",
     "rehype-remark": "^10.0.1",
     "remark-gfm": "^4.0.1",
     "remark-stringify": "^11.0.0",
-    "sharp": "^0.35.5",
-    "stripe": "^23.1.0",
-    "undici": "8.12.4",
+    "sharp": "^0.35.6",
+    "stripe": "23.1.0",
+    "undici": "8.14.0",
     "unified": "^11.0.5",
-    "unpdf": "^2.2.0",
+    "unpdf": "^2.2.3",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
@@ -64,10 +64,10 @@
     "@types/picomatch": "^4.0.3",
     "@types/proper-lockfile": "^4.1.4",
     "@types/ws": "^8.18.2",
-    "rolldown": "1.2.19",
+    "rolldown": "1.3.4",
     "tsx": "^4.23.15",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "ws": "^8.23.0"
+    "ws": "^8.23.1"
   }
 }
