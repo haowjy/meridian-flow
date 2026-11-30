@@ -114,7 +114,7 @@ export class LocalRoomCopy {
     const tabs = new BroadcastChannel(`meridian:copy:${name}`);
     tabs.onmessage = ({ data }: MessageEvent<TabMessage>) => {
       if (!(data?.batch instanceof Uint8Array)) return;
-      if (data.scope !== (this.options.scope?.() ?? null)) return;
+      if (data.scope !== undefined && data.scope !== (this.options.scope?.() ?? null)) return;
       this.options.onTabBatch(data.batch);
     };
     this.tabs = tabs;
