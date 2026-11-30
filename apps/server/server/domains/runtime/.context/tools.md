@@ -185,13 +185,7 @@ Command details the model sees:
   model lazily (`lazyThreadModel`), only when the file turns out to be binary.
 
 Tool policy does not gate model-call cost. `turn-accounting.ts` uses
-`BillingUsagePolicy` (`canContinueModelCall`, `reserveModelCall`, `debit`) and `TreeBudget`; `costing/`
+`BillingUsagePolicy` (`canContinueModelCall`, `debit`) and `TreeBudget`; `costing/`
 resolves token rates and applies the
 fixed 1.15 multiplier before ledger debit. `Usage` is the shared runtime DTO,
 and pricing rejects a negative uncached remainder rather than clamping it.
-Nothing caps how many model calls a run or a spawn tree makes, so the balance is the limit:
-before each call the loop holds the call's maximum cost (request tokens uncached plus the
-model's full output, `maxModelCallMillicredits`) against the user's balance, and the debit
-releases it. A concurrent call fails with `credits_exhausted` once balance less what is held
-is below zero, so a fan-out cannot all pass the check before any debit lands. One call may
-still end past zero, as before. Holds live in the server process that makes the call.
