@@ -29,7 +29,7 @@ export interface ThreadContextResolution {
 
 export interface ThreadContextResolutionDeps {
   scratchLineages?: import("./scratch-owner.js").ScratchLineages;
-  topPrimaryChats?: TopPrimaryChatResolver;
+  topPrimaryChats: TopPrimaryChatResolver;
   uploadChats?: ChatUploadsOwners;
   threads: Pick<ThreadRepository, "findById">;
   threadWorks: Pick<ThreadWorksRepository, "findPrimary">;
@@ -64,7 +64,7 @@ async function resolveThreadContextFor(
   const [workAuthorities, primaryMembership, topChat] = await Promise.all([
     resolvedAuthorities(deps, thread.projectId),
     deps.threadWorks.findPrimary(thread.id),
-    deps.topPrimaryChats?.resolveTopPrimaryChat(thread.id),
+    deps.topPrimaryChats.resolveTopPrimaryChat(thread.id),
   ]);
   const [primaryWorkAuthority, primaryWork] = primaryMembership
     ? await Promise.all([

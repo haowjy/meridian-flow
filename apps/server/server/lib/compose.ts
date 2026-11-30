@@ -633,6 +633,7 @@ export async function createProductionAppPorts(input: {
     eventSink,
   });
   const contextPorts = createProductionUnifiedContextPortFactory({
+    topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
     links: documentLinks,
     db,
     documentSync,
@@ -862,7 +863,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     threads: ports.threadRepos.threads,
     works: ports.workRepo,
     threadWorks: ports.threadRepos.threadWorks,
-    topPrimaryChats: createDrizzleTopPrimaryChatResolver(ports.db),
+    topPrimaryChats: ports.contextPorts.topPrimaryChats,
     readChainPermission: ports.readChainPermission,
   });
   const toolRegistry = createToolRegistry();
@@ -1075,7 +1076,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     objects: ports.objectStore,
     eventSink: ports.eventSink,
   });
-  const topChats = createDrizzleTopPrimaryChatResolver(ports.db);
   const admissionProducer = createWriterTurnProducer({
     inbox,
     persistence: {
@@ -1102,7 +1102,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     },
     verifyChatUpload: createChatUploadVerifier({
       identities: ports.uploadIdentity,
-      chats: topChats,
+      chats: ports.contextPorts.topPrimaryChats,
     }),
     authorizeActivatedSkills: activatedSkillAuthorizer({
       threads: ports.threadRepos.threads,

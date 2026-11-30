@@ -13,6 +13,7 @@ import { createInMemoryCollabDomain } from "../../collab/index.js";
 import { createTestDocumentLinkScopes } from "../../collab/test-support/document-link-scopes.js";
 import { createObjectStorageUrl } from "../../storage/object-storage-url.js";
 import type { ObjectStorePort } from "../../storage/ports/object-store.js";
+import { createDrizzleTopPrimaryChatResolver } from "../../threads/index.js";
 import { createDrizzleFigureDocumentRepository } from "../adapters/figures/drizzle-figure-document-repository.js";
 import { createTreeReader, LIVE_TREE } from "../tree/tree-view.js";
 import { createProductionUnifiedContextPortFactory } from "../unified-context-port-factory.js";
@@ -80,6 +81,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("creates a distinct binary asset without changing the host document", async () => {
       const collab = createInMemoryCollabDomain();
       const contextPorts = createProductionUnifiedContextPortFactory({
+        topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
         sourceHints: NO_PROJECT_HINTS,
         pendingDraft: createTestWorkProjectionMutation(db),
         links: createTestDocumentLinkScopes(db),
