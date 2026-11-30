@@ -89,10 +89,6 @@ export class LocalCopyStore {
     return new LocalCopyStore(await openCopyDatabase(idb, name));
   }
 
-  get name(): string {
-    return this.db.name;
-  }
-
   get isClosed(): boolean {
     return this.closed;
   }
@@ -137,10 +133,6 @@ export class LocalCopyStore {
       transaction.objectStore(META).put(value, key);
       await done(transaction);
     });
-  }
-
-  flushed(): Promise<void> {
-    return this.chain;
   }
 
   close(): Promise<void> {

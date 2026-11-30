@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { type ReactNode, type RefObject, useMemo, useRef, useState } from "react";
-import { useOptionalLiveDocumentSessionRegistry } from "@/client/account/account-context";
+import { useOptionalDocumentSessionRegistry } from "@/client/account/account-context";
 import type { OpenDocumentOwner } from "@/client/stores";
 import { DrillInMenu, type DrillNode } from "@/components/app/DrillInMenu";
 import { Button } from "@/components/ui/button";
@@ -69,7 +69,7 @@ function OpenPicker({
   const shell = useShellTreeVersion();
   const actions = useEntryActions(projectId);
   const selection = useOptionalEntrySelection();
-  const registry = useOptionalLiveDocumentSessionRegistry();
+  const registry = useOptionalDocumentSessionRegistry();
   const [error, setError] = useState<string | null>(null);
   const placedRows = useRef(false);
   const scheme = from?.scheme;

@@ -2,7 +2,7 @@ import type { DraftId } from "@meridian/contracts";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { RoomDocs } from "@meridian/document-model";
 import { useEffect, useId, useState } from "react";
-import { useOptionalLiveDocumentSessionRegistry } from "@/client/account/account-context";
+import { useOptionalDocumentSessionRegistry } from "@/client/account/account-context";
 import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import type { ReviewMode } from "./review-mode";
 
@@ -22,7 +22,7 @@ export function referenceOf(target: string): ReviewAgainst {
 }
 
 export function useReviewReference(mode: ReviewMode | null): ReviewReference | null {
-  const registry = useOptionalLiveDocumentSessionRegistry();
+  const registry = useOptionalDocumentSessionRegistry();
   const host = useId();
   const files = useOwnerDrafts(mode?.projectId ?? null, mode?.draftId ?? null).files;
   const [docs, setDocs] = useState<{ key: string; docs: RoomDocs } | null>(null);

@@ -1,27 +1,21 @@
 import { EphemeralStore, type Value } from "loro-crdt";
+import type { PresenceTransport } from "@/core/transport/loro-room-transport";
 
 export type PeerState = { [field: string]: Value };
 
-export type PeerAwareness = {
-  readonly clientID: string;
-  getStates(): Map<string, PeerState>;
-  on(event: "change", handler: () => void): void;
-  off(event: "change", handler: () => void): void;
+export type Peers = {
+  readonly self: string;
+  /** The other peers' states, as of now. */
+  others(): [string, PeerState][];
+  /** Called when a peer's state changed; returns the unsubscribe. */
+  subscribe(handler: () => void): () => void;
 };
 
 export type LocalPresenceFields = {
-  readonly peers: PeerAwareness;
+  readonly peers: Peers;
   setField: (field: string, value: Value) => void;
-  localState: () => PeerState | null;
   readonly caretPublisher: { current: object | null };
 };
-export type PresenceTransport = {
-  apply(update: Uint8Array): void;
-  encodeSelf(): Uint8Array;
-  subscribeLocalUpdates(listener: (update: Uint8Array) => void): () => void;
-  resetRemote(): void;
-};
-
 export type LocalPresence = LocalPresenceFields & {
   readonly store: EphemeralStore;
   readonly transport: PresenceTransport;
@@ -80,13 +74,15 @@ export function createLocalPresence(self: string): LocalPresence {
       },
     },
     peers: {
-      clientID: self,
-      getStates: () => new Map(Object.entries(store.getAllStates()) as [string, PeerState][]),
-      on: (_event, handler) => handlers.add(handler),
-      off: (_event, handler) => handlers.delete(handler),
+      self,
+      others: () =>
+        Object.entries(store.getAllStates()).filter(([id]) => id !== self) as [string, PeerState][],
+      subscribe(handler) {
+        handlers.add(handler);
+        return () => handlers.delete(handler);
+      },
     },
     setField,
-    localState: () => desired,
     caretPublisher: { current: null },
     suspend() {
       if (suspensions++ > 0) return;
@@ -118,7 +114,6 @@ export function gateCaretPresence(
   return {
     presence: {
       peers: presence.peers,
-      localState: presence.localState,
       caretPublisher: publisher,
       setField(field, value) {
         if (field !== "cursor") return presence.setField(field, value);

@@ -1,7 +1,6 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
-import { listWorkDrafts } from "@/client/api/drafts-api";
-import { projectQueryKeys } from "./project-query-keys";
+import { workDraftsQueryOptions } from "./draft-commands";
 import { projectReadEnabled } from "./project-read-gate";
 import { projectThreadsQueryOptions } from "./useProjectThreads";
 import { useWorks, useWorksSnapshot } from "./useWorks";
@@ -24,8 +23,7 @@ export function useDraftStanding(
       (threadsList.data ?? []).some((thread) => thread.draftId === draftId));
   const workDrafts = useQueries({
     queries: (works ?? []).map((work) => ({
-      queryKey: projectQueryKeys.workDrafts(projectId, work.id),
-      queryFn: () => listWorkDrafts(work.id),
+      ...workDraftsQueryOptions(projectId, work.id),
       enabled: projectReadEnabled(!!draftId && !namedCheaply),
     })),
   });

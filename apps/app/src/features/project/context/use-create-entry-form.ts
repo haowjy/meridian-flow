@@ -5,7 +5,7 @@ import { classifyFiletype, documentFilenameAt } from "@meridian/contracts/protoc
 import type { LucideIcon } from "lucide-react";
 import { Folder } from "lucide-react";
 import { useCallback } from "react";
-import { useLiveDocumentSessionRegistry } from "@/client/account/account-context";
+import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { type InlineEdit, useInlineEdit } from "@/components/ui/use-inline-edit";
 import { writeFirstAgentText } from "@/features/agents/agent-file-template";
 import type { ContextCreateKind } from "./context-create-kind";
@@ -44,7 +44,7 @@ export function useCreateEntryForm({
   onCreated,
 }: UseCreateEntryFormOptions): CreateEntryForm {
   const actions = useEntryActions(projectId);
-  const registry = useLiveDocumentSessionRegistry();
+  const registry = useDocumentSessionRegistry();
 
   const handleSubmit = useCallback(
     (typed: string) => {

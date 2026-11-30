@@ -2,12 +2,12 @@ import type { ProjectContextTreeScheme, TrashEntryFacts } from "@meridian/contra
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { useAccountId } from "@/client/account/account-context";
-import { foldersAbove } from "@/core/tree-list/standing";
+import { foldersAbove, listIsReadable } from "@/core/tree-list/standing";
 import { getTrash, getTrashedDocument } from "../api/projects-api";
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
 import { useAccountContextSources, useProjectContextSources } from "./useContextSources";
-import { listIsComplete, useTreeList } from "./useProjectTree";
+import { useTreeList } from "./useProjectTree";
 
 export type TrashEntry = {
   nodeId: string;
@@ -29,7 +29,7 @@ export function useTrashRows(projectId: string): readonly TrashEntry[] | null {
   return useMemo(() => {
     if (!projectSources || !accountSources) return null;
     if (![project, account].every(({ session, snapshot }) => session && snapshot)) return null;
-    if (![project, account].every(({ snapshot }) => snapshot && listIsComplete(snapshot.status)))
+    if (![project, account].every(({ snapshot }) => snapshot && listIsReadable(snapshot.status)))
       return null;
     const schemes = new Map(
       [...projectSources, ...accountSources].map((source) => [source.id as string, source.scheme]),

@@ -6,6 +6,7 @@ What the features stand on. A document session is opened by the editor core (1);
 flowchart LR
   core-editor["core-editor<br/><small>the editor schema and document sessions</small>"]:::module
   core-transport["core-transport<br/><small>the Loro socket and connectivity</small>"]:::module
+  core-local-copy["core-local-copy<br/><small>a room's stored copy and its other-tabs channel</small>"]:::module
   core-tree-list["core-tree-list<br/><small>the browser's copy of the project tree's list</small>"]:::module
   core-project-tree["core-project-tree<br/><small>the tree's rows, sidebar Undo and bounced records</small>"]:::module
   core-uploads["core-uploads<br/><small>the upload store</small>"]:::module
@@ -19,6 +20,8 @@ flowchart LR
   server -->|"3. sends updates"| core-transport
   core-transport -->|"4. reports sync status"| core-editor
   core-tree-list -->|"connects the list's room on"| server
+  core-editor -->|"stores a document's copy in"| core-local-copy
+  core-tree-list -->|"stores the list's copy in"| core-local-copy
   core-project-tree -->|"reads its replay through"| core-tree-list
   core-editor -->|"tracks uploads in"| core-uploads
   core-editor -->|"offers suggestions from"| core-completion
@@ -36,7 +39,6 @@ The TipTap schema and the Loro document session.
 - Paths: `apps/app/src/core/editor`
 - Docs: [CONTEXT](../../apps/app/src/core/editor/.context/CONTEXT.md), [AGENTS](../../apps/app/src/core/editor/AGENTS.md)
 - Machines: [editor core](../../apps/app/src/core/editor/.context/state-machines.md)
-- Drift: `core/editor` and `core/transport` import each other (editor to transport 3 files, transport to editor 1, a type-only import).
 
 ## core-transport
 
@@ -48,6 +50,16 @@ A dev transport exists for local use. The thread socket is not here: it is `@mer
 - Paths: `apps/app/src/core/transport`
 - Docs: [CONTEXT](../../apps/app/src/core/transport/.context/CONTEXT.md), [AGENTS](../../apps/app/src/core/transport/AGENTS.md)
 - Machines: [room connection](../../apps/app/src/core/transport/.context/state-machines.md)
+
+## core-local-copy
+
+The browser's stored copy of one room, shared by document sessions and the tree list.
+
+`LocalRoomCopy` owns the IndexedDB store (a snapshot and a log of batches, compacted every 200), the `BroadcastChannel` that carries a tab's batches to the other tabs, and the `copy` port the transport joins with. Each session keeps what it does with an imported batch.
+
+- Kind: module
+- Paths: `apps/app/src/core/local-copy`
+- Docs: [AGENTS](../../apps/app/src/core/local-copy/AGENTS.md)
 
 ## core-tree-list
 

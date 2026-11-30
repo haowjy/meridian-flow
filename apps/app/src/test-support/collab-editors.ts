@@ -11,14 +11,14 @@ import {
 } from "@/core/editor/local-presence";
 import { documentShape } from "@/core/editor/room-content";
 
-type WireView = { getLocalState(): PeerState | null };
+type WireView = { ownState(): PeerState | null };
 
 export type CollabPair = {
   local: Editor;
   peer: Editor;
   sync: () => void;
-  syncAwareness: () => void;
-  awareness: { local: WireView; peer: WireView };
+  syncPresence: () => void;
+  wires: { local: WireView; peer: WireView };
   presence: LocalPresence;
   destroy: () => void;
 };
@@ -58,8 +58,8 @@ function push(from: Copy, to: Copy): void {
 
 function wireView(copy: Copy): WireView {
   return {
-    getLocalState: () =>
-      (copy.presence.store.get(copy.presence.peers.clientID) as PeerState | undefined) ?? null,
+    ownState: () =>
+      (copy.presence.store.get(copy.presence.peers.self) as PeerState | undefined) ?? null,
   };
 }
 
@@ -81,11 +81,11 @@ export function createCollabPair(content: JSONContent): CollabPair {
     local: localEditor,
     peer: peerEditor,
     sync,
-    syncAwareness: () => {
+    syncPresence: () => {
       peer.presence.store.apply(local.presence.store.encodeAll());
       local.presence.store.apply(peer.presence.store.encodeAll());
     },
-    awareness: { local: wireView(local), peer: wireView(peer) },
+    wires: { local: wireView(local), peer: wireView(peer) },
     presence: local.presence,
     destroy: () => {
       peerEditor.destroy();
