@@ -188,7 +188,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const derivations = createDocumentDerivationService({
     store: derivationStore,
     readCut: createCutReader({
-      schema,
       codec: () => runtime.codec,
       resolveFiletype: lookups.resolveDocumentFiletype,
     }),

@@ -5,7 +5,6 @@ import type { DocumentId } from "@meridian/contracts/runtime";
 import { encodeRoomVersion } from "@meridian/document-model";
 import { walkLinkOccurrences } from "@meridian/markup/links";
 import type { StoredLinkOccurrence } from "@meridian/markup/stored-links";
-import type { Schema } from "prosemirror-model";
 import { createKeyedCoalescer } from "../../../shared/keyed-coalescer.js";
 import { type DocumentLinkRow, deriveDocumentLinkRows } from "./document-link-rows.js";
 import { isCodeDocument } from "./document-schema-type.js";
@@ -122,7 +121,6 @@ async function deriveDocumentOutputs(
 }
 
 export function createCutReader(deps: {
-  schema: Schema;
   codec(): AgentEditCodecFactory;
   resolveFiletype(documentId: DocumentId): Promise<string | null>;
 }): ReadCut {

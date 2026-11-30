@@ -95,7 +95,6 @@ describe("durable document derivations", () => {
     });
   }
   const cutReader = createCutReader({
-    schema,
     codec: () => createAgentEditCodecFactory(mdxCodec({ schema })),
     resolveFiletype: async () => null,
   });
