@@ -26,4 +26,8 @@ export type {
   CompactionTrigger,
   ResolveCompactionTriggerInput,
 } from "./trigger.js";
-export { outputReserveTokens, resolveCompactionTrigger } from "./trigger.js";
+export {
+  NOTES_STEP_ROOM_TOKENS,
+  outputReserveTokens,
+  resolveCompactionTrigger,
+} from "./trigger.js";

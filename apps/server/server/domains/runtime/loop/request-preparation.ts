@@ -16,7 +16,11 @@ import {
   type ForcedCompactionDecision,
 } from "./compaction/decision.js";
 import { estimateRequestTokens } from "./compaction/estimate.js";
-import { outputReserveTokens, projectActiveHistoryWithBakes } from "./compaction/index.js";
+import {
+  NOTES_STEP_ROOM_TOKENS,
+  outputReserveTokens,
+  projectActiveHistoryWithBakes,
+} from "./compaction/index.js";
 import { type NotesContinuation, prepareCompactionNotes } from "./compaction/notes-step.js";
 import { frontierLookup } from "./frontier-recording.js";
 import { createLocalTurn } from "./local-turn.js";
@@ -183,8 +187,12 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     usable === null
       ? null
       : usable - (assembled.resolvedModel ? outputReserveTokens(assembled.resolvedModel) : 0);
+  const notesLimit =
+    updateLimit !== null && assembled.compactionTriggerTokens !== null
+      ? Math.min(updateLimit, assembled.compactionTriggerTokens + NOTES_STEP_ROOM_TOKENS)
+      : updateLimit;
   const continuing =
-    current.kind === "notes" && updateLimit !== null && measure(assembled) <= updateLimit;
+    current.kind === "notes" && notesLimit !== null && measure(assembled) <= notesLimit;
   const pendingSummary = current.kind !== "ordinary" && !continuing;
   const forcedDecision =
     input.forcedDecision ??

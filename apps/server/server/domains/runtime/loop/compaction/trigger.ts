@@ -13,7 +13,7 @@ export function outputReserveTokens(model: { maxOutputTokens: number }): number 
 }
 
 const OUTPUT_RESERVE_CEILING_TOKENS = 65_536;
-const NOTES_STEP_ROOM_TOKENS = 8_192;
+export const NOTES_STEP_ROOM_TOKENS = 8_192;
 
 export interface CompactionTrigger {
   thresholdTokens: number;
