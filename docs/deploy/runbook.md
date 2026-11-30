@@ -13,7 +13,7 @@ www is its own service and its own hostname.
 ```
 
 Production does not exist yet: no workflow deploys to it, and nothing here promotes a staging build.
-Do not generate a `*.up.railway.app` domain for `ingress` (below says why).
+Only `ingress` gets a public domain, and only after Access is in place (step 4 gives the order).
 
 ## 1. Railway project
 
@@ -43,7 +43,7 @@ Do not generate a `*.up.railway.app` domain for `ingress` (below says why).
 1. Source: this GitHub repository, branch `main`, **root directory** `tools/postgres`, watch path `/tools/postgres/**`
    (so only a change to the image redeploys it).
 2. Variables: `POSTGRES_PASSWORD` (random), `POSTGRES_DB=meridian`. No `PGDATA`: the image uses the Postgres 18+ layout, as in dev
-   ([#1983](https://github.com/haowjy/meridian-flow/pull/1983) moves `tools/postgres` onto it).
+   ([`tools/postgres`](../../tools/postgres/Dockerfile)).
 3. Volume mounted at `/var/lib/postgresql` (not `.../data`). Do not set a start command: it would replace the image's
    `shared_preload_libraries=pg_bigm` flag.
 4. After the first deploy, check from the Railway shell or `railway connect`:
@@ -71,7 +71,7 @@ may be IPv6-only).
 | | `LOCAL_OBJECT_STORE_DIR` | `/data/objects` |
 | | `OBJECT_STORE_SIGNING_SECRET` | `openssl rand -base64 32` |
 | | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLAN_FREE`, `STRIPE_PRICE_PLAN_STANDARD`, `STRIPE_PRICE_PLAN_PREMIUM` | Stripe **test mode** (step 5) |
-| | `FLOW_DEEPINFRA_API_KEY` | **required** once [#1990](https://github.com/haowjy/meridian-flow/pull/1990) (models config) merges: DeepInfra then serves the default model `deepseek-flash`, and after that the server **refuses to start** in production without the default model's host key (no mock fallback). Set it now regardless |
+| | `FLOW_DEEPINFRA_API_KEY` | **required**: DeepInfra serves the default model `deepseek-flash`, and the production server **refuses to start** without the default model's host key (no mock fallback) |
 | | `FLOW_DEEPSEEK_API_KEY` (and any other `FLOW_*_API_KEY`) | other model provider keys; optional `LIVE_TEST_MODEL=deepseek-flash` sends every call to that model |
 | `app` | `APP_ENV` | `staging` |
 | | `PORT` | `3000` |
@@ -84,29 +84,38 @@ may be IPv6-only).
 | `ingress` | `PORT` | `8080` |
 | | `APP_UPSTREAM` | `app.railway.internal:3000` |
 | | `SERVER_UPSTREAM` | `server.railway.internal:4000` |
-| | `INGRESS_ORIGIN_SECRET` | a random string (step 4) |
+| | `INGRESS_ORIGIN_SECRET` | **required**: `openssl rand -base64 32` (step 4). While it is unset, every request gets a 503 naming it |
 
 The workflow sets `MERIDIAN_RELEASE` on each service itself: it is the commit the build came from, baked into the
 bundle and reported by the smoke check.
 
 ## 4. Cloudflare
 
-`<staging host>` is a hostname on your Cloudflare zone, e.g. `staging.example.com`.
+`<staging host>` is a hostname on your Cloudflare zone, e.g. `staging.example.com`. Order matters: the host is public
+the moment Railway serves it, so set up the lock and Access first and add the domain last.
 
-1. **Ingress domain.** In Railway, on `ingress` only, add the **custom domain** `<staging host>` (target port 8080) and
-   create the CNAME it asks for in Cloudflare, proxied (orange cloud). Set the zone's SSL/TLS mode to **Full (strict)**.
-   Do not generate a `*.up.railway.app` domain for `ingress`: that address would reach Caddy without Cloudflare, and
-   the origin lock below is a second line, not the first. Whether Railway issues its certificate behind the proxy was
-   not tried here; if issuance stalls, turn the proxy off until it succeeds, then on again.
-2. **Origin lock.** Rules → Transform Rules → Modify Request Header: for hostname `<staging host>`, set the static
-   header `X-Meridian-Origin-Auth` to the same value as `INGRESS_ORIGIN_SECRET`. Caddy answers 403 to any request
-   without it, and removes it before proxying. Use the same mechanism for production later.
-3. **Access** (Zero Trust → Access → Applications → Self-hosted) for `<staging host>`:
-   - Policy **Allow**: your email.
-   - Policy **Bypass**, for paths `/api/billing/webhooks/*` and `/healthz`: Stripe cannot log in. The webhook route
+1. **Origin lock.** Set `INGRESS_ORIGIN_SECRET` on `ingress` (step 3). Rules → Transform Rules → Modify Request Header:
+   for hostname `<staging host>`, set the static header `X-Meridian-Origin-Auth` to that value. Caddy answers 403 to any
+   request without it, removes it before proxying, and answers 503 to everything while the variable is unset. Railway's
+   edge routes by hostname, so the custom domain is reachable around Cloudflare: this lock is what keeps Access in
+   front. Use the same mechanism for production later.
+2. **Access** (Zero Trust → Access → Applications → Self-hosted). Bypass is set per application, and the application
+   with the most specific path wins, so create three:
+   - `<staging host>` (the whole host): policy **Allow** for your email, and policy **Service Auth** for a service token
+     (Access → Service Auth → Create token; the smoke check sends it). Nothing else, no Bypass here.
+   - `<staging host>/api/billing/webhooks/stripe`: one policy, **Bypass** for Everyone. Stripe cannot log in; the route
      checks Stripe's signature itself.
-   - Policy **Service Auth** for a service token (Access → Service Auth → Create token): the smoke check sends it.
-4. Point `www` at its own hostname the same way (a custom domain on the `www` service) when the landing page goes live.
+   - `<staging host>/healthz`: one policy, **Bypass** for Everyone (a release probe; it carries only the release id).
+3. **Domain.** In Railway, on `ingress` only, add the **custom domain** `<staging host>` (target port 8080). Railway shows a
+   CNAME record and a verification TXT record (`_railway-verify...`): create **both** in Cloudflare, the CNAME proxied
+   (orange cloud). Without the TXT record Railway answers 404.
+4. **TLS.** Railway documents **Full** (not Full strict) for custom domains behind Cloudflare's proxy. Do not change the
+   zone's mode: Rules → Configuration Rules → SSL **Full** for hostname `<staging host>` only.
+5. **Check.** `curl -i https://<staging host>/` without credentials returns the Access login (a redirect to it), not the
+   app. Then check on Railway that only `ingress` has a public domain: `server`, `app`, `www` (until its own hostname) and
+   `postgres` have none, no `*.up.railway.app` and no TCP proxy. A domain on any of them reaches the staging app around
+   Cloudflare.
+6. Point `www` at its own hostname the same way (a custom domain on the `www` service) when the landing page goes live.
 
 ## 5. WorkOS and Stripe
 
@@ -114,13 +123,15 @@ bundle and reported by the smoke check.
   `https://<staging host>/api/auth/callback` and the sign-out redirects (the landing page and the app origin). The
   server accepts a `sk_test_` key when `APP_ENV=staging`.
 - **Stripe**: use **test mode** only. Create the three plans' prices and put their ids in `STRIPE_PRICE_PLAN_*`.
-  Add a webhook endpoint `https://<staging host>/api/billing/webhooks/stripe` (the Access bypass above lets it in) for
-  `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `invoice.paid`, and put its signing
+  Add a webhook endpoint `https://<staging host>/api/billing/webhooks/stripe` (its Access application lets it in) for
+  `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `invoice.payment_failed`,
+  `charge.refunded`, `charge.refund.updated` and `customer.subscription.deleted`, and put its signing
   secret in `STRIPE_WEBHOOK_SECRET`. The test endpoint is its own; never reuse production's.
 
 ## 6. GitHub
 
-Create the repository environment `staging` (Settings → Environments) with:
+Create the repository environment `staging` (Settings → Environments), with **Deployment branches** limited to `main`
+(without it any pushed branch can read the secrets below, and a manual dispatch can deploy any branch), and:
 
 | Kind | Name | Value |
 |---|---|---|
@@ -129,26 +140,25 @@ Create the repository environment `staging` (Settings → Environments) with:
 | variable | `STAGING_URL` | `https://<staging host>` |
 
 Then dispatch **Deploy Staging** from the Actions tab (or merge anything to `main`). A missing `RAILWAY_TOKEN` fails
-the job at its first step, a missing `STAGING_URL` or release fails the smoke check by name, and the smoke job stays red
-until the origin reports the commit: both services running that release, and a websocket upgrade at `/ws/loro`
-answered by the server. The project token's ability to set variables with `--skip-deploys` was not tried here; if
+the job at its first step; a missing `STAGING_URL` or Access credential fails the smoke check by name. The smoke job
+stays red until the origin answers as the commit: `/healthz` 200 and `/api/models` 401 from the app and server running
+that release, a real `101` upgrade at `/ws/loro`, and a request without the service token refused by Access.
+One service failing leaves the others deployed, so staging can run mixed releases; the next push to `main` repairs it.
+Concurrent pushes queue one run, so the latest `main` is what gets deployed, not every push. The ingress and `www` deploys
+are not covered by the smoke check: if one fails, the old one keeps serving. The project token's ability to set variables with `--skip-deploys` was not tried here; if
 Railway refuses, the first deploy shows it.
 
 ## Known limits
 
 - **Uploads above about 100 MB fail on staging.** Cloudflare's proxy caps request bodies at 100 MB on the Free and Pro
   plans, and uploads stream through it to the server (whose own limit is 200 MiB). Not fixed here.
-- Client IP: Caddy overwrites `X-Forwarded-For` with `CF-Connecting-IP` when `INGRESS_ORIGIN_SECRET` is set (the lock proves
-  Cloudflare sent the request), and with its TCP peer otherwise. The server's rate limiter reads the last entry, so
-  this must stay an overwrite. Which address Railway's edge presents when the lock is off was not checked.
 - One server replica, no backup of Postgres, no schema check at readiness (see the hosting page).
 
 ## Secrets
 
 Railway disclosed in October 2026 that environment variables may have been exposed. **Rotate any secret that was stored
 in Railway before 2026-10-21** (none should exist for this new project; do not reuse keys from an older one). Never
-generate a `*.up.railway.app` domain for `ingress`: it would bypass Cloudflare Access entirely, and the origin lock is
-only a second line.
+generate a `*.up.railway.app` domain for any service: it would bypass Cloudflare Access entirely.
 
 ## Cost
 

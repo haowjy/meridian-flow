@@ -1,7 +1,7 @@
 # Build context is the repository root. Railway: set RAILWAY_DOCKERFILE_PATH=apps/server/Dockerfile
 # and the pre-deploy command `node /app/migrate.mjs` (docs/deploy/runbook.md).
 FROM node:26.13.1-bookworm-slim AS build
-RUN npm install --global pnpm@12.21.0
+RUN npm install --global pnpm
 WORKDIR /repo
 COPY . .
 # The release id is baked into the bundle and reported by the server in its x-meridian-release header

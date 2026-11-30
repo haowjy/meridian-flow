@@ -1,10 +1,9 @@
 # Build context is the repository root. Railway: set RAILWAY_DOCKERFILE_PATH=apps/www/Dockerfile.
 FROM node:26.13.1-bookworm-slim AS build
-RUN npm install --global pnpm@12.21.0
+RUN npm install --global pnpm
 WORKDIR /repo
 COPY . .
-ARG MERIDIAN_RELEASE
-ENV MERIDIAN_RELEASE=$MERIDIAN_RELEASE CI=true
+ENV CI=true
 RUN pnpm install --frozen-lockfile --ignore-scripts
 RUN pnpm --filter @meridian/www build
 

@@ -1,8 +1,9 @@
 name: Deploy Staging
 
-# Every push to main builds the four services on Railway from their Dockerfiles and then
-# waits until the staging origin reports this commit. docs/deploy/runbook.md lists the
-# `staging` GitHub environment's secrets and variables.
+# Every push to main builds the four services on Railway from their Dockerfiles, waits for each deploy to finish,
+# then checks that the staging origin answers as this commit. A failed service leaves the others deployed (staging
+# can run mixed releases); the next push to main repairs it. docs/deploy/runbook.md lists the `staging` GitHub
+# environment's secrets and variables.
 on:
   push:
     branches: [main]
@@ -10,29 +11,20 @@ on:
 
 concurrency:
   group: deploy-staging
+  # One deploy at a time; a newer push replaces a queued one, so the latest main is what gets deployed
   cancel-in-progress: false
 
 env:
   RAILWAY_CLI_VERSION: 5.77.0
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      id: ${{ steps.id.outputs.id }}
-    steps:
-      - id: id
-        run: echo "id=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
-
   deploy:
     name: deploy ${{ matrix.service }}
-    needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: staging
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         service: [server, app, www, ingress]
     steps:
@@ -49,13 +41,12 @@ jobs:
       - name: Build and deploy ${{ matrix.service }}
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          RELEASE: ${{ needs.release.outputs.id }}
         run: |
-          railway variable set "MERIDIAN_RELEASE=${RELEASE}" --service "${{ matrix.service }}" --environment staging --skip-deploys
+          railway variable set "MERIDIAN_RELEASE=${GITHUB_SHA::12}" --service "${{ matrix.service }}" --environment staging --skip-deploys
           railway up --ci --service "${{ matrix.service }}" --environment staging
 
   smoke:
-    needs: [release, deploy]
+    needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -66,7 +57,6 @@ jobs:
       - name: Smoke check
         env:
           SMOKE_URL: ${{ vars.STAGING_URL }}
-          SMOKE_RELEASE: ${{ needs.release.outputs.id }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-        run: bash tools/deploy/smoke-check.sh
+        run: SMOKE_RELEASE="${GITHUB_SHA::12}" bash tools/deploy/smoke-check.sh

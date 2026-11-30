@@ -1,6 +1,6 @@
 # Build context is the repository root. Railway: set RAILWAY_DOCKERFILE_PATH=apps/app/Dockerfile.
 FROM node:26.13.1-bookworm-slim AS build
-RUN npm install --global pnpm@12.21.0
+RUN npm install --global pnpm
 WORKDIR /repo
 COPY . .
 ARG MERIDIAN_RELEASE
