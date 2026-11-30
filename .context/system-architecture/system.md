@@ -89,7 +89,7 @@ One process serves `/api/*`, the thread socket at `/api/threads/ws`, and the Lor
 
 ## postgres
 
-Postgres 16 with the `pg_bigm` extension: the only database.
+Postgres 19 with the `pg_bigm` extension: the only database.
 
 The server listens on `thread_events` to wake the thread hub. The baseline creates the `pg_bigm`
 extension, so a hosted Postgres without it won't do.

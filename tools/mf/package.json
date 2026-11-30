@@ -18,7 +18,7 @@
     "@meridian/thread-client": "workspace:*",
     "loro-crdt": "catalog:",
     "loro-protocol": "catalog:",
-    "ws": "^8.23.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "catalog:",

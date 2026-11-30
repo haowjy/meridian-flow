@@ -43,6 +43,9 @@ export function useLiveDocumentBinding({
   const accountSignal = useAccountEpochSignal();
   const hostId = useRef(`${owner}:${++hostSequence}`);
   const attemptRef = useRef(0);
+  // Admission, not identity: Apply or Discard ends the Work-only claim while the room stays the same.
+  const workOnlyRef = useRef(workOnly);
+  workOnlyRef.current = workOnly;
   const [retryGeneration, setRetryGeneration] = useState(0);
   const [state, setState] = useState<LiveDocumentBindingState>(
     documentId ? { kind: "opening", documentId } : { kind: "absent" },
@@ -64,7 +67,7 @@ export function useLiveDocumentBinding({
           projectId,
           documentId,
           trashed,
-          workOnly,
+          workOnly: workOnlyRef.current,
           ...(draftId ? { draftId } : {}),
           signal: abort.signal,
         });
@@ -103,7 +106,7 @@ export function useLiveDocumentBinding({
       stopSession();
       binding?.release();
     };
-  }, [accountSignal, documentId, draftId, opener, projectId, retryGeneration, trashed, workOnly]);
+  }, [accountSignal, documentId, draftId, opener, projectId, retryGeneration, trashed]);
 
   const retry = useCallback(() => setRetryGeneration((value) => value + 1), []);
   return useMemo(() => ({ state, retry }), [retry, state]);
