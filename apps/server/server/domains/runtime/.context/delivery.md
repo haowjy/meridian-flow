@@ -14,6 +14,9 @@ through `ack` in `loop/delivery/execution-settlement.ts`; a yield, a cancelled c
 and compaction orphan repair don't acknowledge, so a later execution takes the
 messages on.
 
+An inbox enqueue starts the wake after commit without waiting for run preparation.
+The wake sweep can pick up a committed message if the process stops first.
+
 ## Run state
 
 `RunState` is a pure function of rows (`loop/run-state.ts`), never of the clock

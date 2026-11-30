@@ -8,6 +8,7 @@ import {
   resetThreadWorkRaceFixture,
   THREAD_WORK_RACE,
 } from "../domains/threads/test-support/thread-work-postgres-harness.js";
+import { processDetachedWork } from "../shared/detached-work.js";
 import { createQuietDrizzleJournalWriter } from "../test-support/journal-writer.js";
 import { waitForPostgresLock } from "../test-support/lock-interleave.js";
 import { createTestWorkProjectionMutation } from "../test-support/work-projection.js";
@@ -157,6 +158,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
               { workId: TARGET_WORK_ID, isPrimary: true },
             ]),
           );
+          await processDetachedWork.drain();
           const touched = await works.findById(first === "writer" ? WORK_ID : TARGET_WORK_ID);
           const untouched = await works.findById(first === "writer" ? TARGET_WORK_ID : WORK_ID);
           expect(touched?.updatedAt).not.toBe(untouchedAt.toISOString());

@@ -72,14 +72,11 @@ a run is still asking) only when it belongs to the execution the decision cancel
 a spared execution keeps its question, and a cancelled run whose session is in
 another process cancels its own pending ask when it closes.
 
-**Lock order.** A thread lock takes its thread's held ask rows (live asks and owed
-continuations) before its advisory lock (`shared/thread-work-lock.ts`,
-`lockThreadAsks`), so no ask transition under a thread lock waits on an ask row.
-A transaction that locks thread rows before it calls `stopThreads` (a card reversal's early
-locks) takes them in this order too (`lockThreadAsRuntime`), so the cancellation's locks re-enter.
-Lineage cancellation is the only transaction that takes more than one thread's lock
-(`asMultiThreadLocker`); outside production the Postgres thread lock throws on a
-second thread's lock anywhere else. After a transaction's first thread lock,
+**Chat lock order.** Take held ask rows (live asks and owed continuations), then
+the thread's advisory lock, then its row (`lockThreadAsRuntime`). Card reversal
+takes the same locks early so cancellation can re-enter. Outside production
+the runtime lock rejects a second thread unless the caller is in a lineage
+cancellation (`asMultiThreadLocker`). After a transaction's first thread lock,
 `lockThreadAsks` and the claim use `FOR UPDATE SKIP LOCKED`, so an ask row another
 transaction holds is skipped, never waited on: its holder may be waiting on a thread
 lock this command holds. After commit that holder sees the cancellation. A flagged

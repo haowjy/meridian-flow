@@ -75,32 +75,23 @@ text never enters event logs.
 
 ## Mutation lock order
 
-The shared order is **in-process lease, thread row (`NO KEY UPDATE`), participating
-Work rows sorted by id (`NO KEY UPDATE`), namespace/advisory keys, then document
-locks**. `lockThreadAndWorks` stabilizes primary membership under the thread lock
-before locking current and target Works together. Don't take a Work lock first for a
-thread mutation, and don't acquire a thread lock from a Work-only mutation: either
-inverts turn persistence's thread-then-Work order. Runtime delivery takes its advisory
-lock before the thread row; its long-lived run claim is outside the DB transaction.
+A chat action that changes project state declares its project write key at the
+transaction boundary, before any thread lock. This covers creating, spawning,
+forking and handing off a chat, binding it to a Work, changing the Work's
+default write mode, and registering a promoted result. Handle allocation requires
+that key even when the thread repository is called directly. See
+[thread lock order](../../runtime/.context/spawn.md#lineage-cancellation).
 
-Spawn, handoff and fork lock the existing source thread before creating the new row
-because the source journal is written in the same transaction. Work-only mutations may
-enqueue immutable inbox markers while holding Work rows; the thread FK's `KEY SHARE`
-doesn't conflict with `NO KEY UPDATE`.
+Plain Send, Stop, and question answers need only chat locks. Admission reads
+the primary Work without locking its row: rebinding and Work deletion already
+lock the chat, and archive does not block Send. Work mutations still lock their
+participating Work rows; the project key comes first.
 
-Work lifecycle guards: a mutation whose validity depends on an active Work locks that
-Work row and rechecks lifecycle in the same transaction, so delete can't commit
-between authorization and the dependent write. Stability guards (namespace and
-provisioning, membership, authority reads) take `FOR KEY SHARE` and stay compatible
-with each other and with activity updates; activity and projection mutations take
-`FOR NO KEY UPDATE`; lifecycle transitions take `FOR UPDATE`. Namespace mutation has
-its own exclusive guard. Derived threads take the stability guard after the source
-thread lock and before allocating the handle counter. Work delete and purge read the
-Work's chat forest, lock those threads, then the Work, and recheck, so a chat that
-joined meanwhile retries rather than escaping the cascade. A durable file write
-confirms its grants under the owning Work's row guard before any advisory or document
-lock; project-owned and No Work files lock no Work row. Named Work creation serializes
-handle minting through the project advisory lock.
+A writer or assistant turn commits before its Work and project activity stamps
+are written. The stamp uses the Work that was primary when the turn was saved.
+It runs in a separate keyed transaction and never delays the chat. A crash can
+leave those lists sorted by older activity until another write stamps them;
+the turn and the chat's own activity are already committed.
 
 ## Contracts
 

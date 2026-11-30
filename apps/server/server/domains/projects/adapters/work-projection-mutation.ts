@@ -327,7 +327,10 @@ export function createWorkProjectionMutation(input: {
         if (untouched.length === 0) return;
         const rows = await currentDrizzleDb(input.db)
           .update(works)
-          .set({ entityRevision: sql`${works.entityRevision} + 1`, updatedAt: activityAt })
+          .set({
+            entityRevision: sql`${works.entityRevision} + 1`,
+            updatedAt: sql`greatest(${works.updatedAt}, ${activityAt.toISOString()}::timestamptz)`,
+          })
           .where(inArray(works.id, untouched))
           .returning({ id: works.id });
         for (const { id } of rows) state.touchedWorkIds.add(id as WorkId);

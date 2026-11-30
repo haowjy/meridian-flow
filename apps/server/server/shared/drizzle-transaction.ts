@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Database } from "@meridian/database";
-import { processDetachedWork } from "./detached-work.js";
+import { type DetachedWorkTracker, processDetachedWork } from "./detached-work.js";
 import { runOutsideEditConfirmation } from "./edit-confirmation.js";
 import {
   assertKeysHeld,
@@ -344,10 +344,23 @@ export function runAfterDrizzleCommit(callback: () => void | Promise<void>): Pro
     active.afterCommit.push(callback);
     return Promise.resolve();
   }
-  const run = processDetachedWork.track(
-    Promise.resolve(runOutsideWrite(callback)),
-    "after-commit callback",
-  );
+  return dispatchDetached(callback, processDetachedWork);
+}
+
+export function runDetachedAfterDrizzleCommit(
+  callback: () => void | Promise<void>,
+  tracker: DetachedWorkTracker = processDetachedWork,
+): void {
+  void runAfterDrizzleCommit(() => {
+    void dispatchDetached(callback, tracker);
+  });
+}
+
+function dispatchDetached(
+  callback: () => void | Promise<void>,
+  tracker: DetachedWorkTracker,
+): Promise<void> {
+  const run = tracker.track(Promise.resolve(runOutsideWrite(callback)), "after-commit callback");
   run.catch(warnAfterCommitFailed);
   return run;
 }

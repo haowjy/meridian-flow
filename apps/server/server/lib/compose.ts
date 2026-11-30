@@ -245,7 +245,6 @@ import { createThreadEventHub, type ThreadEventHub } from "../domains/threads/th
 import { type CommandStore, createCommandStore } from "../shared/commands/drizzle-commands.js";
 import { type DetachedWorkTracker, processDetachedWork } from "../shared/detached-work.js";
 import { runAfterDrizzleCommit, runInDrizzleSavepoint } from "../shared/drizzle-transaction.js";
-import { lockThreadAndWorks } from "../shared/thread-work-lock.js";
 import { type AgentPresence, createAgentPresence } from "./agent-presence.js";
 import { resolveDebugPathsEnabled, resolveObsVerbose } from "./env.js";
 import { createGatewayFromEnv } from "./gateway/create-from-env.js";
@@ -1099,8 +1098,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     turns: ports.threadRepos.turns,
     delivery,
     records: admissionRecords,
-    requireWritableThread: (threadId) =>
-      requireWritableThread((id) => lockThreadAndWorks(ports.db, id), threadId),
+    requireWritableThread: (threadId) => requireWritableThread(ports.db, threadId),
     attachDocument: (threadId, documentId, relationship) =>
       ports.threadRepos.threadDocuments.attach(threadId as never, documentId, relationship),
   });

@@ -1,5 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { API_AUTH_ME_PATH, type AuthMeResponse, EventType } from "@meridian/contracts/protocol";
+import { agentCatalogSchema } from "@meridian/contracts/agents";
+import {
+  API_AUTH_ME_PATH,
+  type AuthMeResponse,
+  type CreateThreadRequest,
+  deserializeTransport,
+  EventType,
+  type SendMessageRequest,
+  type SendMessageResponse,
+} from "@meridian/contracts/protocol";
+import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import {
   createDb,
   creditLots,
@@ -7,7 +17,6 @@ import {
   eventJournal,
   projects,
   threads,
-  threadWorks,
   turnBlocks,
   turns,
   works,
@@ -115,20 +124,24 @@ await db.insert(works).values({
   name: "Smoke work",
   handle: "w1",
 });
-await db.insert(threads).values({
-  rootThreadId: threadId,
-  id: threadId,
-  projectId,
-  createdByUserId: userId,
-  title: "Smoke thread",
-  aiWriteMode: "direct",
+const agentResponse = await fetch(new URL(`/api/agents?projectId=${projectId}`, serverUrl));
+const catalog = agentCatalogSchema.parse(deserializeTransport(await agentResponse.json()));
+const agentSelection = catalog.agents.find((agent) => agent.slug === "general")?.selection;
+if (!agentSelection) throw new Error("General Agent is unavailable");
+const createResponse = await fetch(new URL("/api/threads", serverUrl), {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    id: threadId,
+    projectId,
+    workId,
+    title: "Smoke thread",
+    aiWriteMode: "direct",
+    agentSelection,
+    overrides: NO_OVERRIDES,
+  } satisfies CreateThreadRequest),
 });
-await db.insert(threadWorks).values({
-  threadId,
-  workId,
-  projectId,
-  isPrimary: true,
-});
+if (!createResponse.ok) throw new Error(`Create chat failed: ${await createResponse.text()}`);
 const creditLotId = randomUUID();
 await db.insert(creditLots).values({
   id: creditLotId,
@@ -166,11 +179,16 @@ await subscribedPromise;
 const response = await fetch(new URL(`/api/threads/${threadId}/messages`, serverUrl), {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ text: "hello phase three" }),
+  body: JSON.stringify({
+    submissionId: randomUUID(),
+    text: "hello phase three",
+    blocks: [{ type: "text", text: "hello phase three" }],
+    references: [],
+  } satisfies SendMessageRequest),
 });
 if (response.status !== 202)
   throw new Error(`POST failed: ${response.status} ${await response.text()}`);
-const postBody = (await response.json()) as { userTurnId: string; assistantTurnId: string };
+const postBody = (await response.json()) as SendMessageResponse;
 const seenEvents = await eventsPromise;
 ws.close();
 
@@ -204,21 +222,22 @@ const coldResumeEvents = await coldReplayHub.catchup(threadId, BigInt(contentSeq
 
 const [thread] = await db.select().from(threads).where(eq(threads.id, threadId)).limit(1);
 const createdTurns = await db.select().from(turns).where(eq(turns.threadId, threadId));
+const assistantTurn = createdTurns.find((turn) => turn.role === "assistant");
+if (!assistantTurn) throw new Error("assistant turn missing");
 const createdBlocks = await db
   .select()
   .from(turnBlocks)
-  .where(inArray(turnBlocks.turnId, [postBody.userTurnId, postBody.assistantTurnId]));
+  .where(inArray(turnBlocks.turnId, [postBody.userTurnId, assistantTurn.id]));
 const journalRows = await db.select().from(eventJournal).where(eq(eventJournal.threadId, threadId));
 const [project] = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
 
 if (!thread) throw new Error("thread missing after POST");
-if (thread.activeLeafTurnId !== postBody.assistantTurnId)
-  throw new Error("active leaf did not advance");
-if (thread.turnCount !== 2) throw new Error(`turn_count=${thread.turnCount}, expected 2`);
+if (thread.activeLeafTurnId !== assistantTurn.id) throw new Error("active leaf did not advance");
+if (thread.turnCount !== 1) throw new Error(`turn_count=${thread.turnCount}, expected 1`);
 if (createdTurns.length !== 2) throw new Error(`turn rows=${createdTurns.length}, expected 2`);
 const userBlock = createdBlocks.find((block) => block.turnId === postBody.userTurnId);
 const assistantTextBlock = createdBlocks.find(
-  (block) => block.turnId === postBody.assistantTurnId && block.blockType === "text",
+  (block) => block.turnId === assistantTurn.id && block.blockType === "text",
 );
 if (userBlock?.modelText !== "hello phase three") throw new Error("user text block missing");
 if (!assistantTextBlock?.modelText || assistantTextBlock.modelText.length === 0) {
@@ -265,7 +284,7 @@ console.log(
       serverUrl,
       threadId,
       userTurnId: postBody.userTurnId,
-      assistantTurnId: postBody.assistantTurnId,
+      assistantTurnId: assistantTurn.id,
       turnCount: thread.turnCount,
       journalSeqs: journalRows
         .map((row) => row.seq.toString())

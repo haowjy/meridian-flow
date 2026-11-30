@@ -1,4 +1,3 @@
-// Canonical mutation lock order is thread, then Works by id, and threads parents first by `(spawn_depth, id)`; any other order deadlocks against a Stop
 import type { ThreadId, WorkId } from "@meridian/contracts/runtime";
 import { asks, threads, threadWorks } from "@meridian/database/schema";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
