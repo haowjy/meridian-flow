@@ -12,9 +12,7 @@ paid, beside the credits they buy: a plan's price and the extra-credits amounts.
   handoff saves the Checkout session id the server returned. A plan is confirmed when
   the Stripe subscription read (the one the plan card shows) reports that plan active;
   extra credits when the ledger lists a purchase with that `checkoutSessionId`. Otherwise
-  show reconciling, then an honest timeout. A handoff saved by the build before
-  sessions (`amountUsd`, `transactionFingerprints`) is still read, in `parseCheckoutBaseline`:
-  delete that branch once no such handoff can be open.
+  show reconciling, then an honest timeout.
 - A subscriber's plan card comes from Stripe (`/api/billing/subscription`), not the
   ledger: it shows when the plan renews or ends, or that a payment failed, and the
   one way into Stripe's portal, Manage or cancel plan. The terms and `/support` name

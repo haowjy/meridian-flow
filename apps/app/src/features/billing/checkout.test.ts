@@ -39,29 +39,6 @@ describe("parseCheckoutBaseline", () => {
       ),
     ).toBeNull();
   });
-
-  it("reads a handoff the previous build saved", () => {
-    expect(
-      parseCheckoutBaseline(
-        JSON.stringify({
-          entryId: "plan-a",
-          amountUsd: null,
-          handoffKind: "checkout",
-          transactionFingerprints: [],
-        }),
-      ),
-    ).toEqual(planBaseline);
-    expect(
-      parseCheckoutBaseline(
-        JSON.stringify({
-          entryId: "extra",
-          amountUsd: "10.00",
-          handoffKind: "checkout",
-          transactionFingerprints: ["purchase|2026-09-01T00:00:00.000Z|10.00"],
-        }),
-      ),
-    ).toEqual({ ...extraBaseline, sessionId: null, legacySeenAt: ["2026-09-01T00:00:00.000Z"] });
-  });
 });
 
 const subscription = (
@@ -86,18 +63,6 @@ describe("isCheckoutConfirmed", () => {
         transactions: [purchase("cs_other"), purchase("cs_paid")],
       }),
     ).toBe(true);
-  });
-
-  it("confirms a handoff saved by the previous build on a purchase it had not seen", () => {
-    const legacy = {
-      ...extraBaseline,
-      sessionId: null,
-      legacySeenAt: ["2026-09-01T00:00:00.000Z"],
-    };
-    expect(
-      isCheckoutConfirmed(legacy, { transactions: [purchase(null, "2026-09-01T00:00:00.000Z")] }),
-    ).toBe(false);
-    expect(isCheckoutConfirmed(legacy, { transactions: [purchase("cs_paid")] })).toBe(true);
   });
 
   it("confirms a plan once Stripe reports that plan active", () => {
