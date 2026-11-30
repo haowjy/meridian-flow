@@ -1,3 +1,4 @@
+import { resetApplicationSchemas } from "@meridian/database/migration-runner";
 import postgres from "postgres";
 
 export const LOCAL_DEV_POSTGRES_PORT = 54423;
@@ -221,16 +222,6 @@ export async function cloneDatabaseForUrl(
   }
 }
 
-export async function executeSqlForUrl(databaseUrl: string, body: string): Promise<void> {
-  if (!body.trim()) return;
-  const sql = postgres(databaseUrl, { max: 1 });
-  try {
-    await sql.unsafe(body);
-  } finally {
-    await sql.end();
-  }
-}
-
 export function formatPgError(error: unknown): string {
   const err = error as PgLikeError;
   const message = typeof err.message === "string" ? err.message : String(error);
@@ -250,14 +241,12 @@ export async function resetSchemaForUrl(databaseUrl: string): Promise<{ targetDb
   assertLocalDevPostgresEndpoint(databaseUrl, "reset schema");
   const { targetDb } = parseTargetDatabase(databaseUrl);
   validateDbName(targetDb);
-  await executeSqlForUrl(
-    databaseUrl,
-    `
-      DROP SCHEMA IF EXISTS public CASCADE;
-      CREATE SCHEMA public;
-      DROP SCHEMA IF EXISTS drizzle CASCADE;
-    `,
-  );
+  const sql = postgres(databaseUrl, { max: 1 });
+  try {
+    await sql.begin(resetApplicationSchemas);
+  } finally {
+    await sql.end();
+  }
   return { targetDb };
 }
 

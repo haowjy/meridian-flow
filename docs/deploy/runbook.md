@@ -60,6 +60,7 @@ may be IPv6-only).
 | Service | Variable | Value |
 |---|---|---|
 | `server` | `APP_ENV` | `staging` |
+| | `DB_RESET_ON_BASELINE_CHANGE` | `1` on the staging server only; lets pre-deploy reset the app schemas when the image's baseline changes |
 | | `PORT` | `4000` |
 | | `DATABASE_URL` | `postgresql://postgres:${{postgres.POSTGRES_PASSWORD}}@postgres.railway.internal:5432/meridian` (direct, never a pooler) |
 | | `WORKOS_API_KEY`, `WORKOS_CLIENT_ID` | the **WorkOS staging environment's** keys (step 5) |
@@ -82,6 +83,17 @@ may be IPv6-only).
 | | `APP_UPSTREAM` | `app.railway.internal:3000` |
 | | `SERVER_UPSTREAM` | `server.railway.internal:4000` |
 | | `INGRESS_ORIGIN_SECRET` | **required**: `openssl rand -base64 32` (step 4). While it is unset, every request gets a 503 naming it |
+
+The reset is for disposable staging data only. It requires `APP_ENV=staging`
+and `DB_RESET_ON_BASELINE_CHANGE=1`. When the installed history differs from
+the image's baseline, pre-deploy resets the `public` and `drizzle` schemas and
+installs the baseline in one transaction. Files under `/data` for wiped rows are
+left as orphans. After a wipe, clear the staging site's data in testers' browsers
+before reopening it: browser storage can push pre-wipe content back to staging.
+
+The staging workflow runs one deploy at a time; do not overlap it with a manual
+server deploy. Remove the reset code and variable when add-only migrations start.
+Never set the variable in production.
 
 The workflow sets `MERIDIAN_RELEASE` on each Railway service it deploys: it is the commit the build came from, baked into the
 bundle and reported by the smoke check.

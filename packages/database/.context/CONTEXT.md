@@ -13,10 +13,17 @@ deferrable foreign keys and storage settings Drizzle cannot express. There is no
 separate function-sync path: the SQL hash covers all of them.
 
 The runner snapshots the baseline before waiting on its session advisory lock,
-then applies all SQL and its ledger row in one transaction. Repeating the same
-baseline is a no-op. Any other installed hash or multiple ledger rows refuses
-and directs local developers to reset their own database. It never upgrades or
-resets a deployed database. Dev startup checks the same identity.
+then checks the installed history under the lock. A matching baseline is a no-op.
+A different installed hash or multiple ledger rows stop the runner by default.
+Dev startup checks the same identity and tells developers to reset their own
+database.
+
+The deploy command can replace mismatched history only with `APP_ENV=staging`
+and `DB_RESET_ON_BASELINE_CHANGE=1`. It uses the same schema reset as
+`pnpm db:reset`, then applies the baseline and records its ledger row, all in
+one transaction under the advisory lock. Files for wiped rows stay on `/data`.
+Remove this path when add-only migrations start. Production never resets
+automatically.
 
 Generated metadata uses a fixed timestamp and snapshot UUID so schema-equivalent
 branches regenerate byte-identical output. Resolve schema conflicts first and
