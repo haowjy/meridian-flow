@@ -1,17 +1,19 @@
 import type {
   BillingBalanceResponse,
   BillingProductsResponse,
+  BillingSubscriptionResponse,
   BillingTransaction,
   BillingTransactionsResponse,
   BillingWebhookResponse,
   CreateCheckoutSessionRequest,
   CreateCheckoutSessionResponse,
+  CreatePortalSessionResponse,
 } from "@meridian/contracts/protocol";
-import type { StripeBillingGateway, StripeWebhookEvent } from "./adapters/stripe/stripe-gateway.js";
 import {
   BILLING_PLANS,
   type BillingCatalogServerEntry,
-  type BillingPlanCatalogEntry,
+  type BillingPlanPriceBinding,
+  billingPlanPriceBindings,
   catalogEntry,
   EXTRA_USAGE,
   publicCatalogEntry,
@@ -20,10 +22,12 @@ import type { CreditLedger, CreditLotView, CreditTransactionRow } from "./domain
 import { BillingRequestError } from "./domain/errors.js";
 import { ensureFreeTier } from "./domain/free-grants.js";
 import { millicreditsToUsd, usdToMillicredits } from "./domain/money.js";
-import { ownReturnUrl } from "./domain/return-urls.js";
+import { appUrl, ownReturnUrl } from "./domain/return-urls.js";
+import type { StripeBillingGateway, StripeCustomers } from "./domain/stripe.js";
 import {
   resolvePaymentGrant,
   resolveStripeGrantOrigin,
+  type StripeWebhookEventLike,
   subscriptionOf,
 } from "./domain/stripe-webhook-grants.js";
 import { type BillingUsagePolicy, createBillingUsagePolicy } from "./domain/usage-policy.js";
@@ -34,7 +38,7 @@ export interface BillingServiceDeps {
   ledger: CreditLedger;
   usagePolicy: BillingUsagePolicy;
   stripeGateway: StripeBillingGateway | null;
-  getOrCreateStripeCustomer: (userId: string) => Promise<string>;
+  stripeCustomers: StripeCustomers;
   env: NodeJS.ProcessEnv;
 }
 
@@ -154,31 +158,31 @@ async function billingTransactions(
   };
 }
 
-function billingProducts(deps: BillingServiceDeps): BillingProductsResponse {
+function billingProducts(
+  deps: BillingServiceDeps,
+  planPrices: ReadonlyMap<string, BillingPlanPriceBinding>,
+): BillingProductsResponse {
   const stripeConfigured = deps.stripeGateway !== null;
   return {
     entries: [...BILLING_PLANS, EXTRA_USAGE].map((entry) =>
       publicCatalogEntry(entry, {
-        checkoutAvailable: entryCheckoutAvailable(deps, entry),
+        checkoutAvailable:
+          stripeConfigured &&
+          (entry.kind === "extra-usage" || planPriceForEntry(planPrices, entry.id) !== null),
       }),
     ),
     stripeConfigured,
   };
 }
 
-function entryCheckoutAvailable(
-  deps: BillingServiceDeps,
-  entry: BillingCatalogServerEntry,
-): boolean {
-  if (!deps.stripeGateway) return false;
-  if (entry.kind === "extra-usage") return true;
-  return Boolean(deps.env[entry.stripePriceEnv]);
-}
-
-function stripePriceId(env: NodeJS.ProcessEnv, entry: BillingPlanCatalogEntry): string {
-  const priceId = env[entry.stripePriceEnv];
-  if (!priceId) throw new Error(`Stripe price env ${entry.stripePriceEnv} is not configured`);
-  return priceId;
+function planPriceForEntry(
+  planPrices: ReadonlyMap<string, BillingPlanPriceBinding>,
+  entryId: string,
+): string | null {
+  for (const [priceId, binding] of planPrices) {
+    if (binding.entryId === entryId) return priceId;
+  }
+  return null;
 }
 
 function extraUsageGrantMillicredits(body: CreateCheckoutSessionRequest): string {
@@ -207,6 +211,7 @@ function checkoutEntry(entry: BillingCatalogServerEntry, body: CreateCheckoutSes
 
 async function createBillingCheckoutSession(
   deps: BillingServiceDeps,
+  planPrices: ReadonlyMap<string, BillingPlanPriceBinding>,
   input: { userId: string; body: CreateCheckoutSessionRequest },
 ): Promise<CreateCheckoutSessionResponse> {
   if (!deps.stripeGateway) throw new Error("Stripe checkout is not configured");
@@ -214,14 +219,15 @@ async function createBillingCheckoutSession(
   const cancelUrl = ownReturnUrl(deps.env, "cancelUrl", input.body.cancelUrl);
   const entry = catalogEntry(input.body.entryId);
   if (!entry) throw new BillingRequestError("Unknown billing entry");
-  if (!entryCheckoutAvailable(deps, entry)) {
+  const stripePriceId = entry.kind === "plan" ? planPriceForEntry(planPrices, entry.id) : null;
+  if (entry.kind === "plan" && !stripePriceId) {
     throw new BillingRequestError("Billing entry is not available for checkout");
   }
 
-  const customerId = await deps.getOrCreateStripeCustomer(input.userId);
+  const customerId = await deps.stripeCustomers.getOrCreate(input.userId);
   if (entry.kind === "plan") {
-    const liveSubscription = await deps.stripeGateway.getLiveSubscription(customerId);
-    if (liveSubscription) {
+    const subscription = await deps.stripeGateway.getSubscription(customerId);
+    if (subscription) {
       const portal = await deps.stripeGateway.createPortalSession({
         customerId,
         returnUrl: cancelUrl,
@@ -234,17 +240,51 @@ async function createBillingCheckoutSession(
     customerId,
     userId: input.userId,
     entry: checkoutEntry(entry, input.body),
-    stripePriceId: entry.kind === "plan" ? stripePriceId(deps.env, entry) : null,
+    stripePriceId,
     successUrl,
     cancelUrl,
   });
   return { kind: "checkout", sessionId: session.id, url: session.url };
 }
 
+async function billingSubscription(
+  deps: BillingServiceDeps,
+  planPrices: ReadonlyMap<string, BillingPlanPriceBinding>,
+  input: { userId: string },
+): Promise<BillingSubscriptionResponse> {
+  if (!deps.stripeGateway) return { subscription: null };
+  const customerId = await deps.stripeCustomers.find(input.userId);
+  if (!customerId) return { subscription: null };
+  const subscription = await deps.stripeGateway.getSubscription(customerId);
+  if (!subscription) return { subscription: null };
+  const plan = subscription.priceId ? planPrices.get(subscription.priceId) : undefined;
+  return {
+    subscription: {
+      entryId: plan?.entryId ?? null,
+      status: subscription.status,
+      ending: subscription.cancelAt !== null,
+      periodEnd: subscription.cancelAt ?? subscription.periodEnd,
+    },
+  };
+}
+
+async function createBillingPortalSession(
+  deps: BillingServiceDeps,
+  input: { userId: string },
+): Promise<CreatePortalSessionResponse> {
+  if (!deps.stripeGateway) throw new Error("Stripe checkout is not configured");
+  const customerId = await deps.stripeCustomers.find(input.userId);
+  if (!customerId) throw new BillingRequestError("No Stripe customer for this account");
+  return deps.stripeGateway.createPortalSession({
+    customerId,
+    returnUrl: appUrl(deps.env, "/billing"),
+  });
+}
+
 function constructWebhookEvent(
   gateway: StripeBillingGateway,
   input: { payload: string; signature: string | null },
-): StripeWebhookEvent {
+): StripeWebhookEventLike {
   if (!input.signature) throw new BillingRequestError("Stripe signature is required");
   try {
     return gateway.constructWebhookEvent({ rawBody: input.payload, signature: input.signature });
@@ -255,6 +295,7 @@ function constructWebhookEvent(
 
 async function handleBillingWebhook(
   deps: BillingServiceDeps,
+  planPrices: ReadonlyMap<string, BillingPlanPriceBinding>,
   input: { payload: string; signature: string | null },
 ): Promise<BillingWebhookResponse> {
   const gateway = deps.stripeGateway;
@@ -269,9 +310,7 @@ async function handleBillingWebhook(
         object: event.data.object,
       });
       if (!origin) break;
-      if (origin.source === "subscription" && (await deps.ledger.hasStripeGrant(origin))) break;
-      const grant = await resolvePaymentGrant(origin, gateway.getPriceBinding);
-      await deps.ledger.grant(grant);
+      await deps.ledger.grant(resolvePaymentGrant(origin, planPrices));
       break;
     }
     case "charge.refunded":
@@ -311,6 +350,8 @@ export interface BillingService {
     userId: string;
     body: CreateCheckoutSessionRequest;
   }): Promise<CreateCheckoutSessionResponse>;
+  subscription(input: { userId: string }): Promise<BillingSubscriptionResponse>;
+  createPortalSession(input: { userId: string }): Promise<CreatePortalSessionResponse>;
   handleWebhook(input: {
     payload: string;
     signature: string | null;
@@ -318,12 +359,17 @@ export interface BillingService {
 }
 
 function createBillingService(deps: BillingServiceDeps): BillingService {
+  const planPrices = billingPlanPriceBindings(deps.env, {
+    requireRetired: deps.stripeGateway !== null,
+  });
   return {
     balance: (input) => billingBalance(deps, input),
     transactions: (input) => billingTransactions(deps, input),
-    products: () => billingProducts(deps),
-    createCheckoutSession: (input) => createBillingCheckoutSession(deps, input),
-    handleWebhook: (input) => handleBillingWebhook(deps, input),
+    products: () => billingProducts(deps, planPrices),
+    createCheckoutSession: (input) => createBillingCheckoutSession(deps, planPrices, input),
+    subscription: (input) => billingSubscription(deps, planPrices, input),
+    createPortalSession: (input) => createBillingPortalSession(deps, input),
+    handleWebhook: (input) => handleBillingWebhook(deps, planPrices, input),
   };
 }
 

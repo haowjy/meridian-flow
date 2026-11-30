@@ -10,7 +10,6 @@ import {
   API_ACCOUNT_CONTEXT_SOURCES_PATH,
   API_PROJECTS_PATH,
   apiProjectChatFeedPath,
-  apiProjectContextCopyPath,
   apiProjectContextLineagePath,
   apiProjectContextSourcesPath,
   apiProjectDocumentReadPath,
@@ -18,8 +17,6 @@ import {
   apiProjectThreadsPath,
   apiProjectWorksPath,
   type ContextReadResponse,
-  type CopyContextEntriesRequest,
-  type CopyContextEntriesResult,
   type CreateProjectRequest,
   type CreateProjectResponse,
   type CreateThreadRequest,
@@ -165,17 +162,6 @@ export async function createProjectThread(
 ): Promise<CreateThreadResponse> {
   return postJson<CreateThreadResponse>(urlFor(apiProjectThreadsPath(projectId), init), data, {
     schema: threadSchema,
-    headers: init?.headers,
-    signal: init?.signal,
-  });
-}
-
-export async function copyContextEntries(
-  projectId: string,
-  body: CopyContextEntriesRequest,
-  init?: RequestInitOptions,
-): Promise<CopyContextEntriesResult> {
-  return postJson(urlFor(apiProjectContextCopyPath(projectId), init), body, {
     headers: init?.headers,
     signal: init?.signal,
   });

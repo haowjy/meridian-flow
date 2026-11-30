@@ -111,7 +111,7 @@ Required baseline:
 | `WORKOS_COOKIE_PASSWORD` | Sealed session cookie encryption (≥32 chars) |
 | `WORKOS_REDIRECT_URI` | AuthKit callback URL registered in WorkOS |
 | `MCP_TOKEN_KEY` | Key that encrypts writers' MCP connection tokens: 32 random bytes, base64 (`openssl rand -base64 32`). Losing or changing it makes every saved token unreadable, and each writer enters theirs again |
-| `MERIDIAN_APP_ORIGIN` or `WORKOS_REDIRECT_URI` | The server accepts billing return URLs only on `MERIDIAN_APP_ORIGIN` or on the origin of `WORKOS_REDIRECT_URI`; with neither set, checkout is refused |
+| `MERIDIAN_APP_ORIGIN` or `WORKOS_REDIRECT_URI` | The server accepts billing return URLs only on `MERIDIAN_APP_ORIGIN` or on the origin of `WORKOS_REDIRECT_URI`; with neither set, checkout and the billing portal are refused |
 | `MERIDIAN_API_ORIGIN` | Public server/API origin used by app SSR when the app and server are not same-process |
 | `APP_ENV` | Set to `production` for production deploys and `staging` for staging; with `NODE_ENV=production` and `APP_ENV` unset, the server counts as production |
 
@@ -131,18 +131,14 @@ model, or names a model whose provider has no key. Leave it unset in production.
 
 ### Stripe webhook
 
-For each paid subscription tier, create a recurring Stripe Price and set its
-metadata before exposing it through Checkout or the customer portal:
-
-| Price | `entryId` | `grantMillicredits` | Checkout variable |
-| --- | --- | ---: | --- |
-| Standard | `plan_standard` | `1000000` | `STRIPE_PRICE_PLAN_STANDARD` |
-| Premium | `plan_premium` | `2800000` | `STRIPE_PRICE_PLAN_PREMIUM` |
-
-Free does not use Stripe. If a tier's credit grant changes, create a new Price
-with new metadata. Keep the metadata on retired Prices: a delayed invoice or
-a renewal at the old Price still reads it. Set the metadata on any existing
-subscription Prices before deploying this webhook.
+For each paid subscription tier, create a recurring Stripe Price and set the
+environment variable named by its row in
+[`billing-config.json`](../../apps/server/server/domains/billing/domain/billing-config.json).
+Free does not use Stripe. The config sets the credit grant; Stripe Price metadata
+is not needed. To change a grant, add a new Price with its own row and variable.
+Deploy the binding before exposing the Price through Checkout or the customer
+portal. Retire old rows with `offered: false` and keep their variables pointing to
+the same Prices permanently, so delayed invoice deliveries still settle.
 
 Register `/api/billing/webhooks/stripe` on the public app origin as a Stripe
 snapshot endpoint with API version `2026-11-18.endive`. Use test mode in

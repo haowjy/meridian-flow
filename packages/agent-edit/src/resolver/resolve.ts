@@ -237,20 +237,22 @@ function planInsert(
     if (!scope.ok) return scopeError(scope);
     const found = findTextMatches(ctx, scope.scope, params.find, params.all === true);
     if (!found.ok) return findError(found);
-    const sectionCheck = checkFindSection(ctx, params, found.matches);
-    if (!sectionCheck.ok) return sectionCheck;
     return planFindMatches(ctx, params, found.matches, "insert");
   }
 
   const lowered = lowerInsertPosition(ctx, params);
   if (!lowered.ok) return lowered;
-  const parsed = params.blocks
-    ? sectionChecked(ctx, params, { blocks: [...params.blocks] })
-    : parseAt(ctx, params, lowered.beside);
-  if (!parsed.ok) return parsed;
-  const blocks = params.blocks
-    ? landCopies(params.blocks, lowered.beside === null ? null : ctx.projected[lowered.beside].node)
-    : parsed.parsed.blocks;
+  let blocks: Block[];
+  if (params.blocks) {
+    blocks = landCopies(
+      params.blocks,
+      lowered.beside === null ? null : ctx.projected[lowered.beside].node,
+    );
+  } else {
+    const parsed = parseAt(ctx, params, lowered.beside);
+    if (!parsed.ok) return parsed;
+    blocks = parsed.parsed.blocks;
+  }
   return {
     steps: [{ kind: "insert", after: lowered.after, blocks, assign: !params.blocks }],
   };
@@ -304,8 +306,6 @@ function planReplace(
     if (!scope.ok) return scopeError(scope);
     const found = findTextMatches(ctx, scope.scope, params.find, params.all === true);
     if (!found.ok) return findError(found);
-    const sectionCheck = checkFindSection(ctx, params, found.matches);
-    if (!sectionCheck.ok) return sectionCheck;
     return planFindMatches(ctx, params, found.matches, "replace");
   }
 
@@ -317,13 +317,9 @@ function planReplace(
   if (!scope.ok) return scopeError(scope);
   if (params.blocks) {
     if (params.blocks.length === 0) return error("invalid_write", "from selected no blocks");
-    const sectionCheck = sectionChecked(ctx, params, { blocks: [...params.blocks] });
-    if (!sectionCheck.ok) return sectionCheck;
     return replaceScopeWithCopies(ctx, params, scope.scope, params.blocks);
   }
-  if (params.content.length === 0 && !params.parsedContent) {
-    return error("invalid_write", "replace content must not be empty; `remove` removes blocks");
-  }
+  if (params.content.length === 0 && !params.parsedContent) return planRemove(ctx, params);
   const parsed = parseAt(ctx, params, params.wholeDocument ? null : scope.scope.startIndex);
   if (!parsed.ok) return parsed;
   return { steps: [{ kind: "replace", scope: scope.scope, blocks: parsed.parsed.blocks }] };
@@ -381,52 +377,11 @@ function parseAt(
     }
     return error("invalid_write", cause instanceof Error ? cause.message : String(cause));
   }
-  return sectionChecked(ctx, params, parsed);
-}
-
-function sectionChecked(
-  ctx: ConcreteResolveContext,
-  params: NormalizedParams,
-  parsed: ParsedContent,
-): ResolveWriteFailure | { ok: true; parsed: ParsedContent } {
-  const sectionCheck = validateSectionContent(ctx, params, parsed);
-  return sectionCheck.ok ? { ok: true, parsed } : sectionCheck;
+  return { ok: true, parsed };
 }
 
 function openAt(ctx: ConcreteResolveContext, index: number | null): string | null {
   return index === null ? null : (documentEntries(ctx)[index]?.open ?? null);
-}
-
-function checkFindSection(
-  ctx: ConcreteResolveContext,
-  params: NormalizedParams,
-  matches: readonly TextFindMatch[],
-): ResolveWriteFailure | { ok: true } {
-  const parsed = parseAt(ctx, params, matches[0]?.startIndex ?? null);
-  return parsed.ok ? { ok: true } : parsed;
-}
-
-function validateSectionContent(
-  ctx: ConcreteResolveContext,
-  params: NormalizedParams,
-  parsed: ParsedContent,
-): ResolveWriteFailure | { ok: true } {
-  if (parsed.blocks.length === 0) return { ok: true };
-  const target = params.in ?? fragmentScope(params);
-  if (typeof target !== "string" || !target.startsWith("#")) return { ok: true };
-  const scope = resolveScope(ctx, target, { allowSlugFallback: false });
-  if (!scope.ok) return scopeError(scope);
-  if (scope.scope.kind !== "section" || scope.scope.headingLevel === undefined) return { ok: true };
-  const sectionLevel = scope.scope.headingLevel;
-  const conflicting = parsed.blocks.find(
-    (block) => block.attrs.level != null && Number(block.attrs.level) <= sectionLevel,
-  );
-  if (!conflicting) return { ok: true };
-  return error(
-    "invalid_write",
-    "Section-scoped writes cannot insert a heading at the section level or above",
-    { sectionLevel, insertedLevel: conflicting.attrs.level },
-  );
 }
 
 function lowerInsertPosition(

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { StripeBillingGateway, StripeWebhookEvent } from "./adapters/stripe/stripe-gateway.js";
 import type { ChargeRefunds } from "./domain/credit-ledger.js";
+import type { StripeBillingGateway } from "./domain/stripe.js";
 import { BillingRequestError, createInMemoryCreditLedger, ensureFreeTier } from "./index.js";
 import { type BillingDomainDeps, createBillingDomain } from "./service.js";
 
@@ -12,14 +12,9 @@ function createMockStripeBillingGateway(): StripeBillingGateway {
       url: "https://stripe.test/checkout",
     })),
     createPortalSession: vi.fn(async () => ({ url: "https://stripe.test/portal" })),
-    getLiveSubscription: vi.fn(async () => null),
-    getPriceBinding: vi.fn(async (priceId: string) => {
-      if (priceId === "price_standard")
-        return { entryId: "plan_standard", grantMillicredits: "1000000" };
-      throw new Error(`Missing price binding: ${priceId}`);
-    }),
+    getSubscription: vi.fn(async () => null),
     getChargeRefundContext: vi.fn(async () => null),
-    constructWebhookEvent: vi.fn((input) => JSON.parse(input.rawBody) as StripeWebhookEvent),
+    constructWebhookEvent: vi.fn((input) => JSON.parse(input.rawBody)),
   };
 }
 
@@ -30,7 +25,10 @@ function deps(input: Partial<BillingDomainDeps> = {}): BillingDomainDeps {
     stripeGateway: Object.hasOwn(input, "stripeGateway")
       ? (input.stripeGateway ?? null)
       : createMockStripeBillingGateway(),
-    getOrCreateStripeCustomer: input.getOrCreateStripeCustomer ?? vi.fn(async () => "cus_123"),
+    stripeCustomers: input.stripeCustomers ?? {
+      find: vi.fn(async () => "cus_123"),
+      getOrCreate: vi.fn(async () => "cus_123"),
+    },
     env: input.env ?? {
       MERIDIAN_APP_ORIGIN: "https://app.test",
       STRIPE_PRICE_PLAN_STANDARD: "price_standard",
@@ -179,7 +177,13 @@ describe("billing service", () => {
       expect.objectContaining({ stripePriceId: "price_standard" }),
     );
 
-    vi.mocked(gateway.getLiveSubscription).mockResolvedValueOnce({ id: "sub_1", status: "active" });
+    vi.mocked(gateway.getSubscription).mockResolvedValueOnce({
+      id: "sub_1",
+      status: "active",
+      priceId: "price_standard",
+      periodEnd: "2026-12-30T00:00:00.000Z",
+      cancelAt: null,
+    });
     await expect(
       createBillingDomain(billingDeps).service.createCheckoutSession({
         userId: "user-1",
@@ -253,7 +257,10 @@ describe("billing service", () => {
   });
 
   it("rejects checkout for unavailable catalog entries before Stripe customer provisioning", async () => {
-    const getOrCreateStripeCustomer = vi.fn(async () => "cus_123");
+    const stripeCustomers = {
+      find: vi.fn(async () => null),
+      getOrCreate: vi.fn(async () => "cus_123"),
+    };
     await expect(
       createBillingDomain(
         deps({
@@ -261,7 +268,7 @@ describe("billing service", () => {
             MERIDIAN_APP_ORIGIN: "https://app.test",
             STRIPE_PRICE_PLAN_STANDARD: "price_standard",
           },
-          getOrCreateStripeCustomer,
+          stripeCustomers,
         }),
       ).service.createCheckoutSession({
         userId: "user-1",
@@ -272,7 +279,7 @@ describe("billing service", () => {
         },
       }),
     ).rejects.toThrow("Billing entry is not available for checkout");
-    expect(getOrCreateStripeCustomer).not.toHaveBeenCalled();
+    expect(stripeCustomers.getOrCreate).not.toHaveBeenCalled();
   });
 
   it("rejects invalid extra-usage amountUsd at the route core", async () => {
@@ -333,8 +340,11 @@ describe("billing service", () => {
     expect(await ledger.getBalance({ userId: "user-1" })).toBe("500000");
   });
   it("rejects checkout return URLs outside the app origin before calling Stripe", async () => {
-    const getOrCreateStripeCustomer = vi.fn(async () => "cus_123");
-    const service = createBillingDomain(deps({ getOrCreateStripeCustomer })).service;
+    const stripeCustomers = {
+      find: vi.fn(async () => "cus_123"),
+      getOrCreate: vi.fn(async () => "cus_123"),
+    };
+    const service = createBillingDomain(deps({ stripeCustomers })).service;
     for (const url of [
       "https://evil.test/ok",
       "//evil.test",
@@ -349,7 +359,7 @@ describe("billing service", () => {
         }),
       ).rejects.toBeInstanceOf(BillingRequestError);
     }
-    expect(getOrCreateStripeCustomer).not.toHaveBeenCalled();
+    expect(stripeCustomers.getOrCreate).not.toHaveBeenCalled();
   });
 
   describe("refunds and cancelled subscriptions", () => {

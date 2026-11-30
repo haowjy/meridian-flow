@@ -8,6 +8,7 @@ import { seedThreadProject } from "../../../../test-support/thread-fixtures.js";
 import { createDrizzleRepositoriesForTest } from "../../../../test-support/thread-repositories.js";
 import { testWorkHandle } from "../../../../test-support/work-handle.js";
 import {
+  BILLING_MARGIN,
   type CreditLedger,
   createBillingUsagePolicy,
   createDrizzleCreditLedger,
@@ -89,6 +90,7 @@ export function createRuntimeHarness(
     creditLedger,
     summarizer: scriptedSummarizer(),
     gateway,
+    toolHintsOn: () => false,
     toolExecutor: overrides.toolExecutor ?? createToolExecutor(toolRegistry),
     documentRevisions: {
       async current({ documentIds }) {
@@ -116,6 +118,7 @@ export function createRuntimeHarness(
     toolRegistry,
     billingUsage: overrides.billingUsage ?? createBillingUsagePolicy(creditLedger),
     rateSource: registryTokenRateSource(),
+    margin: BILLING_MARGIN,
     childRunCoordinator: noopChildRunCoordinator(),
     eventSink: createInMemoryEventSink(),
     wakeIfRunnable: (threadId) => wakeIfRunnable(threadId),
@@ -231,11 +234,11 @@ export function createRuntimeHarness(
           actorUserId: thread.userId,
           threadId,
           submissionId: crypto.randomUUID(),
-          text,
           blocks,
           references: [],
           activatedSkillSlugs: options.activatedSkillSlugs,
         },
+        text,
         fingerprint: "fixture-fingerprint",
         blocks: admitted(blocks),
         references: [],

@@ -1699,6 +1699,10 @@ msgstr ""
 msgid "Copying from {source} into"
 msgstr ""
 
+#: src/features/project/context/CopyRows.tsx
+msgid "Copying…"
+msgstr "正在复制…"
+
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't add the connection."
 msgstr ""
@@ -1742,7 +1746,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Couldn't copy"
 msgstr ""
 
@@ -1823,6 +1827,10 @@ msgstr ""
 msgid "Couldn't load"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Couldn’t load activity."
+msgstr ""
+
 #: src/features/chat/CreationComposer.tsx
 msgid "Couldn't load agents."
 msgstr ""
@@ -1851,6 +1859,10 @@ msgstr ""
 
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "Couldn't load more chats."
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Couldn’t load plans."
 msgstr ""
 
 #: src/features/project/context/DocumentProperties.tsx
@@ -1889,6 +1901,10 @@ msgstr ""
 msgid "Couldn't load Trash."
 msgstr ""
 
+#: src/features/billing/UsageCard.tsx
+msgid "Couldn’t load usage."
+msgstr ""
+
 #: src/features/agents/AgentPicker.tsx
 msgid "Couldn't load what this chat runs."
 msgstr ""
@@ -1924,6 +1940,10 @@ msgstr ""
 
 #: src/features/project/context/open-project-document.ts
 msgid "Couldn't open"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Couldn’t open"
 msgstr ""
 
 #: src/features/project/context/ContextDocumentHost.tsx
@@ -2209,6 +2229,10 @@ msgstr ""
 msgid "CRLF line ending"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Current plan"
+msgstr ""
+
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Current Work for this chat."
 msgstr ""
@@ -2442,6 +2466,7 @@ msgstr ""
 #: src/components/app/failure-toast.tsx
 #: src/components/app/FailureCard.tsx
 #: src/components/app/InlineErrorRow.tsx
+#: src/features/project/context/CopyRows.tsx
 #: src/features/project/work/GoneWord.tsx
 msgid "Dismiss"
 msgstr ""
@@ -2644,6 +2669,10 @@ msgstr ""
 msgid "Enclosing folder"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Ends on {date}"
+msgstr ""
+
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Enter an amount in USD."
 msgstr ""
@@ -2808,6 +2837,10 @@ msgstr "已完成"
 msgid "First name"
 msgstr "名"
 
+#: src/features/billing/BillingPage.tsx
+msgid "First payment not completed."
+msgstr ""
+
 #: src/features/editor/surfaces/objects/ViewerCanvas.tsx
 msgid "Fit"
 msgstr ""
@@ -2816,7 +2849,7 @@ msgstr ""
 msgid "flowchart"
 msgstr ""
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Folder into itself"
 msgstr ""
 
@@ -3396,6 +3429,10 @@ msgstr ""
 msgid "Manage billing"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Manage or cancel plan"
+msgstr ""
+
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Manage Works"
 msgstr ""
@@ -3762,7 +3799,7 @@ msgstr ""
 msgid "No"
 msgstr ""
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "No access"
 msgstr ""
 
@@ -4207,6 +4244,10 @@ msgstr ""
 msgid "Opening document…"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Opening Stripe…"
+msgstr ""
+
 #: src/features/links/FollowOutcomeContent.tsx
 msgid "Opening the link"
 msgstr ""
@@ -4274,6 +4315,14 @@ msgstr ""
 
 #: src/features/import/reason-copy.ts
 msgid "Path too long"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Paused. Add a card to resume this plan."
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Payment failed. Update your card to keep this plan."
 msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
@@ -4616,6 +4665,18 @@ msgstr ""
 msgid "Rendering diagram…"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Renews monthly until you cancel."
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Renews on {date}"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Renews yearly until you cancel."
+msgstr ""
+
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Replace"
 msgstr ""
@@ -4750,7 +4811,7 @@ msgstr ""
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/context/ContextDocumentHost.tsx
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 #: src/features/project/context/open-project-document.ts
 #: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/ProjectCreationNotice.tsx
@@ -5686,10 +5747,6 @@ msgid "This compaction already started."
 msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
-#~ msgid "This destination couldn’t load."
-#~ msgstr ""
-
-#: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "This destination is unavailable."
 msgstr ""
 
@@ -5765,10 +5822,6 @@ msgstr ""
 #: src/features/connections/AddConnectionForm.tsx
 msgid "This project"
 msgstr ""
-
-#: src/routes/_authenticated/p/$projectId.tsx
-#~ msgid "This project couldn’t load"
-#~ msgstr ""
 
 #: src/client/api/meridian-error.ts
 msgid "This project was deleted."
@@ -6358,7 +6411,7 @@ msgstr ""
 msgid "Work archived"
 msgstr ""
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Work closed"
 msgstr ""
 
@@ -6511,6 +6564,10 @@ msgstr ""
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Your own answer"
 msgstr "你自己的回答"
+
+#: src/features/billing/BillingPage.tsx
+msgid "Your plan"
+msgstr ""
 
 #: src/features/home/ProjectLibrary.tsx
 msgid "Your projects"

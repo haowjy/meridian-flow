@@ -6,8 +6,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import {
   createCheckoutSession,
+  createPortalSession,
   getBillingBalance,
   getBillingProducts,
+  getBillingSubscription,
   getBillingTransactions,
 } from "@/client/api/billing-api";
 
@@ -15,6 +17,7 @@ export const billingQueryKeys = {
   balance: ["billing", "balance"] as const,
   transactions: ["billing", "transactions"] as const,
   products: ["billing", "products"] as const,
+  subscription: ["billing", "subscription"] as const,
 };
 
 export function useBillingBalance() {
@@ -38,6 +41,21 @@ export function useBillingProducts() {
     queryKey: billingQueryKeys.products,
     queryFn: getBillingProducts,
     staleTime: 60_000,
+  });
+}
+
+export function useBillingSubscription() {
+  return useQuery({
+    queryKey: billingQueryKeys.subscription,
+    queryFn: getBillingSubscription,
+    staleTime: 30_000,
+  });
+}
+
+export function useCreatePortalSession() {
+  return useMutation({
+    mutationFn: createPortalSession,
+    onSuccess: (session) => window.location.assign(session.url),
   });
 }
 

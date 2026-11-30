@@ -13,7 +13,7 @@ export interface ConnectionBake {
 }
 
 const HEADER =
-  "Connections (not loaded). Before the first call to one of these tools, call mcp_describe with its name to read its arguments. Then call it with mcp_call.";
+  "Connections (not loaded). mcp_describe with a tool's name reads its arguments; mcp_call calls it.";
 
 const WHY = {
   unreachable: "could not be reached",
@@ -43,9 +43,7 @@ function catalogueOf(entries: readonly { baked: McpBakedConnection; pin: Pin }[]
   );
   const byName = entries.flatMap(({ baked }) =>
     baked.listing === "by_name"
-      ? [
-          `${baked.name}: ${WHY[baked.reason]}. Do not use it unless you are asked to; then call mcp_describe with "${baked.name}" to list its tools, and try one.`,
-        ]
+      ? [`${baked.name}: ${WHY[baked.reason]}. mcp_describe with "${baked.name}" lists its tools.`]
       : [],
   );
   return [

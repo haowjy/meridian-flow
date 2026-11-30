@@ -57,20 +57,11 @@ server only). The browser's Copy has its own recipe, [Copy in the tree](../../..
    `copies/` count is unchanged).
 6. **Replay.** A second POST of one `operationId` answers the stored receipt, a
    `returned` or `left_out` answer included; another body under the id is `command_conflict`.
-7. **Source not caught up.** POST a source with `roomVersion` one client edit ahead of
-   the room: after a wait of about 2 s, `io_error` ("The source has edits the server has
-   not received yet") as a 503 with `details.reason: "source_behind"`, `retryable: true`, and no
-   `commands` row. Resend the same `operationId` with the room's own
-   version: it copies and the row appears. A version that arrives within the wait (a
-   client reconnecting 800 ms after the request) copies on the first send, with the
-   typing in the copy. With
-   `view: draft` the version is compared with the same Live room. A `roomVersion` on a folder
-   source and one that does not decode (`////////`) are `bad_request`.
-8. **Position and order.** Copy two roots with `--position after:<P1>` into a
+7. **Position and order.** Copy two roots with `--position after:<P1>` into a
    parent holding `P1 P2 P3`: the order is `P1 root-1 root-2 P2 P3` and the parent
    shows that order. Copy a root with no position into that parent: it lands last.
    Copy a hand-ordered folder into another parent: the copy keeps the source's child order.
-9. **Settled answers.** A source moved after the writer saw it copies from where it is; one
+8. **Settled answers.** A source moved after the writer saw it copies from where it is; one
    in Trash (a document, or a folder with its documents) copies from Trash; an id the project
    does not hold is left out (`settled: left_out`, `purged`) and the rest lands. A
    destination folder that moved is followed; one in Trash stands again around the copy;
@@ -78,48 +69,48 @@ server only). The browser's Copy has its own recipe, [Copy in the tree](../../..
    (`would_loop`). A destination in an archived or deleted Work answers `returned`
    (`work_archived`, `work_deleted`) with `kept: true` and the entries it created; a
    source in an archived Work copies out. All answers are `done` and stored.
-10. **Refusals.** Uploads as the destination (`bad_request`), a destination path that is a
+9. **Refusals.** Uploads as the destination (`bad_request`), a destination path that is a
     document (`conflict`), a path with `..` (`bad_request`), an uploads folder named by
    identity as the destination (`bad_request`, the same out-only answer as by path),
    and a draft view whose Work belongs to another project or does not exist
    (404 `work_missing`). Each answer is typed and non-retryable.
-11. **Other owners.** Copy a Work's Scratch folder into a project area, a project
+10. **Other owners.** Copy a Work's Scratch folder into a project area, a project
     document into a Work's Scratch and into a chat's Scratch, an upload out into a
     Work's Scratch, and a chat lineage Scratch note out. A Work note's link to the
     project keeps its target; its link to a sibling copied with it names the sibling's
     copy.
-12. **The model's copy.** Send `write` `{command: "copy", path, from: {path}}` on the
+11. **The model's copy.** Send `write` `{command: "copy", path, from: {path}}` on the
     mock model for a document that links to itself: the copy's own link names the
     copy, and its other links keep their targets. The turn's live lineage gives the
     copy `tree: {op: "copy", from, to}`, which the chat receipt reads as
     `Copied <source> to <name>`. The model names the exact path, so a path another
     entry holds with text makes a twin there, and the result prints its `~id` path; one
     that holds an empty document fills it.
-13. **Arrival.** Write a link to an address that does not exist yet, then copy a
+12. **Arrival.** Write a link to an address that does not exist yet, then copy a
     document to that address: `link_ahead_refs.settled_document_id` is the copy.
-14. **Nested selection.** `./mf doc copy "manuscript://Book" "manuscript://Book/Ch1"
+13. **Nested selection.** `./mf doc copy "manuscript://Book" "manuscript://Book/Ch1"
     --to kb://Nested` (and the child first, and a root named twice): one `Book` copy
     holds `Ch1`, no stray `Nested/Ch1` exists, and a sibling's link to `Ch1` names the
     copy inside the folder. Two roots that do not nest still copy separately.
-15. **The model's excerpt.** Send `write` `{command: "copy", path: "…/Excerpt", from:
+14. **The model's excerpt.** Send `write` `{command: "copy", path: "…/Excerpt", from:
     {path: "…/Src#part-a"}}` for a source that links to itself: the excerpt's links
     still name `Src`. Copying the whole document names the copy (step 11).
-16. **A big tree.** Copy 200 chapters of about 1,500 words, each linked to its
+15. **A big tree.** Copy 200 chapters of about 1,500 words, each linked to its
     neighbours, into a new folder while a script puts a document into the destination
     tree and into an unrelated source folder every second. Each of those puts waits
     about a second at most (an idle put takes 0.1-0.3 s); on the previous code every
     put waited as long as the copy took, 40 s or more. The 200 rows show one
     transaction start; the copies' links reach `document_links` through the post-commit
     derivation, so a read taken the moment the copy returns may not see them yet.
-17. **Cold rooms.** Restart the server and copy 40 documents that were never opened at
+16. **Cold rooms.** Restart the server and copy 40 documents that were never opened at
     once into distinct folders: all 40 answer 200. (Before the reads moved out of the
     transaction, ten or more of them held every pool connection and waited for one
     more.)
-18. **A taken name.** While a `./mf doc copy` prepares, create the folder or file it
+17. **A taken name.** While a `./mf doc copy` prepares, create the folder or file it
     would take in the destination: the copy lands as its twin (`Book~…`) and its internal
     links name the copy. Only a temporary sleep between the plan and
     the lock makes the race reproducible, so no step here reaches it without one. The
-    model's copy has no plan to reallocate, so it refuses instead; step 11.
+    model's copy has no plan to reallocate, so it refuses instead (step 11).
 
 ## Cleanup
 

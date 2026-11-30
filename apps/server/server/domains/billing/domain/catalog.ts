@@ -3,59 +3,35 @@ import type {
   BillingExtraUsageEntry,
   BillingPlanEntry,
 } from "@meridian/contracts/protocol";
+import { EXTRA_USAGE_CONFIG, FREE_GRANT, PLANS } from "./billing-config.js";
 
 export interface BillingPlanCatalogEntry extends Omit<BillingPlanEntry, "checkoutAvailable"> {
   interval: "month" | "year";
   stripePriceEnv: string;
+  offered: boolean;
 }
 
-export interface ExtraUsageConfig extends Omit<BillingExtraUsageEntry, "checkoutAvailable"> {}
+export interface ExtraUsageConfig extends Omit<BillingExtraUsageEntry, "checkoutAvailable"> {
+  stripeProductName: string;
+}
 
 export type BillingCatalogServerEntry = BillingPlanCatalogEntry | ExtraUsageConfig;
 
-export const FREE_TIER = {
-  id: "plan_free",
-  kind: "plan" as const,
-  name: "Free",
-  description: "Monthly starter usage for trying Meridian Flow.",
-  priceUsd: "0.00",
-  grantMillicredits: "200000",
-  interval: "month" as const,
-  stripePriceEnv: "STRIPE_PRICE_PLAN_FREE",
-};
+export interface BillingPlanPriceBinding {
+  entryId: string;
+  grantMillicredits: string;
+}
 
-export const BILLING_PLANS = [
-  {
-    id: "plan_standard",
-    kind: "plan" as const,
-    name: "Standard",
-    description: "Monthly usage for steady serial drafting.",
-    priceUsd: "10.00",
-    interval: "month" as const,
-    stripePriceEnv: "STRIPE_PRICE_PLAN_STANDARD",
-  },
-  {
-    id: "plan_premium",
-    kind: "plan" as const,
-    name: "Premium",
-    description: "Higher monthly usage for long drafting days.",
-    priceUsd: "25.00",
-    interval: "month" as const,
-    stripePriceEnv: "STRIPE_PRICE_PLAN_PREMIUM",
-  },
-] satisfies BillingPlanCatalogEntry[];
+export const FREE_TIER = { ...FREE_GRANT, kind: "plan" as const } satisfies BillingPlanCatalogEntry;
+
+const allPlans: BillingPlanCatalogEntry[] = PLANS.map((plan) => ({ ...plan, kind: "plan" }));
+
+/** The plans writers can list and buy: rows with `offered: false` are retired. */
+export const BILLING_PLANS = allPlans.filter((plan) => plan.offered);
 
 export const EXTRA_USAGE = {
-  id: "extra_usage",
+  ...EXTRA_USAGE_CONFIG,
   kind: "extra-usage" as const,
-  name: "Extra usage",
-  description: "Add standalone pay-as-you-go balance.",
-  amountOptions: {
-    minUsd: "5.00",
-    maxUsd: "500.00",
-    defaultUsd: "10.00",
-    presetsUsd: ["5.00", "10.00", "25.00", "50.00"],
-  },
 } satisfies ExtraUsageConfig;
 
 export const BILLING_CATALOG = {
@@ -64,6 +40,35 @@ export const BILLING_CATALOG = {
 
 export function catalogEntry(id: string): BillingCatalogServerEntry | null {
   return BILLING_CATALOG.entries.find((entry) => entry.id === id) ?? null;
+}
+
+export function billingPlanPriceBindings(
+  env: NodeJS.ProcessEnv,
+  options: { requireRetired: boolean },
+): ReadonlyMap<string, BillingPlanPriceBinding> {
+  const byPrice = new Map<string, BillingPlanPriceBinding>();
+  for (const entry of PLANS) {
+    const stripePriceId = env[entry.stripePriceEnv];
+    if (!stripePriceId) {
+      if (options.requireRetired && !entry.offered) {
+        throw new Error(
+          `${entry.stripePriceEnv} is unset, but retired plan ${entry.id} can still be invoiced; set it`,
+        );
+      }
+      continue;
+    }
+    const other = byPrice.get(stripePriceId);
+    if (other) {
+      throw new Error(
+        `Plans ${other.entryId} and ${entry.id} are bound to the same Stripe Price ${stripePriceId}`,
+      );
+    }
+    byPrice.set(stripePriceId, {
+      entryId: entry.id,
+      grantMillicredits: entry.grantMillicredits,
+    });
+  }
+  return byPrice;
 }
 
 export function publicCatalogEntry(

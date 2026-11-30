@@ -134,7 +134,7 @@ export async function admitMessage(session: Session, input: Omit<SendInput, "tim
         apiThreadMessagePath(input.threadId),
         {
           submissionId,
-          ...message,
+          blocks: message.blocks,
           references: [...message.references],
           activatedSkillSlugs: [...message.activatedSkillSlugs],
         } satisfies SendMessageRequest,

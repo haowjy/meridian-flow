@@ -32,6 +32,20 @@ The model's skill path is read-only; `write` and `grep` refuse it. The
 canonical tool schemas live in runtime and their handlers are bound from
 `lib/model-tools`.
 
+## Facts and hints
+
+A tool description states facts: what the tool does, its parameters and formats. Coaching about how
+to behave goes in the registration's `hints`, and a system-prompt section's coaching beside its facts
+in `loop/composed-system-prompt.ts`; a stored system update's coaching is in `SYSTEM_UPDATE_HINTS`
+(`loop/system-update.ts`), keyed by its metadata section. Results, refusals and invalid-argument text get no hints and stay facts.
+The bake stores both: each baked tool carries its `hints`, and `composed_system_hints` holds the
+system prompt's hint lines, left out with the section they belong to. A request only chooses whether to append
+them (`loop/model-hints.ts`), under a `Hints:` heading, when the resolved model has `toolHints` in
+`model-data.json` (`toolHintsOn`, off by default). A mid-thread model change switches hints on or off at the next request with no rebake,
+and a deploy never changes the hints of a baked tool or system-prompt section. Two paths read hints live, on purpose: stored system updates (`SYSTEM_UPDATE_HINTS`) and the `skill` tool that `withInvokedSkillTool` adds to a bake that lacks it. A deploy that edits one of those changes the request for existing hints-on threads and loses their prompt cache after the system prompt.
+Parameter `.describe()` text is facts too; its coaching moves to the tool's hints.
+Hints are off for some models, so the facts carry what a model needs to behave right unprompted: where it first meets a block hash, `~id`, Work handle, thread id or context URI, the text says these address things for tools and the writer sees names and text. The "don't show them" coaching stays in the hints.
+
 ## Permissions
 
 Three checks are independent: the agent must have the tool, the file policy must
@@ -53,7 +67,7 @@ allow the target, and the action policy must allow the operation.
 Advertisement and the per-turn gate use this policy. Dispatch and direct
 executor calls do not silently reapply it; callers must choose the policy seam.
 `ask_user` creates a durable question for a primary chat and ends that execution.
-One call carries 1–4 questions (`askUserInputSchema`), each with 2–4 options and an optional
+One call carries one or more questions (`askUserInputSchema`), each with two or more options and an optional
 `recommended`. A call's questions are one ask row: the writer answers the set with one
 submission, and the tool result is `{answers: [{question, answer, free_text?, skipped?}]}`,
 one entry per question in order (flags and extra keys appear only when true), each echoing
@@ -64,10 +78,10 @@ answers all of them in one submission, and each call gets the answers to its own
 as its tool result. The answers' tool results are written onto the asking turn before an
 internal continuation starts through ordinary request assembly. The tool and the Mars
 capability share one name. Subagents never get `ask_user`
-(`projectToolPolicy`): a child does its task with reasonable calls, or stops and
-says in its report what is missing (`SUBAGENT_GUIDANCE`). The parent carries on
-from the report: it does the work itself, sends the child what it needs, or asks
-the writer with its own `ask_user` (the spawn description says so).
+(`projectToolPolicy`): a child finishes with `return_result`
+(`SUBAGENT_GUIDANCE`); the hints for a model that has them turned on say to make
+reasonable calls or report what is missing. The parent's own `spawn` hints say it can
+carry on itself, send the child what it needs, or ask the writer.
 
 An open ask never expires. A structured answer, an ordinary chat message, Stop or
 thread deletion can close it. Archive leaves the ask alone. When a writer message
@@ -152,5 +166,5 @@ Command details the model sees:
 Tool policy does not gate model-call cost. `turn-accounting.ts` uses
 `BillingUsagePolicy` (`canContinueModelCall`, `debit`) and `TreeBudget`; `costing/`
 resolves token rates and applies the
-fixed 1.15 multiplier before ledger debit. `Usage` is the shared runtime DTO,
+margin billing owns (passed in as `margin`) before ledger debit. `Usage` is the shared runtime DTO,
 and pricing rejects a negative uncached remainder rather than clamping it.

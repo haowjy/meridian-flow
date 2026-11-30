@@ -1,9 +1,5 @@
-import type { DocumentId } from "@meridian/contracts/runtime";
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  useOptionalContextRemovalCoordinator,
-  useOptionalDocumentSessionRegistry,
-} from "@/client/account/account-context";
+import { useOptionalContextRemovalCoordinator } from "@/client/account/account-context";
 import { type TrashEntry, useTrashRows } from "@/client/query/useDocumentTrash";
 import { useDocumentTrashRestore } from "../DocumentTrashRestoreProvider";
 import {
@@ -27,7 +23,8 @@ import {
 } from "./drop-choice";
 import { type EntryDrag, trashRef } from "./entry";
 import { useEntryActions } from "./entry-actions";
-import { runCopy, runMove } from "./entry-failure";
+import { runMove } from "./entry-failure";
+import { useCopyEntries } from "./execute-copy";
 import {
   type MoveArea,
   type PlacementView,
@@ -54,11 +51,7 @@ export function useEntryList({
 }): EntryListController {
   const actions = useEntryActions(projectId);
   const removal = useOptionalContextRemovalCoordinator();
-  const registry = useOptionalDocumentSessionRegistry();
-  const roomVersionOf = useCallback(
-    (documentId: string) => registry?.openRoomVersion(documentId as DocumentId) ?? null,
-    [registry],
-  );
+  const copyEntries = useCopyEntries(projectId);
   const { restoreInto } = useDocumentTrashRestore();
   const selection = useEntrySelection();
   const trashRows = useTrashRows(projectId);
@@ -74,9 +67,8 @@ export function useEntryList({
     [actions, projectId, removal],
   );
   const runListCopy = useCallback(
-    (copy: ReadyCopy) =>
-      void runCopy({ actions, projectId, removal, roomVersionOf }, copy, latest.current.selection),
-    [actions, projectId, removal, roomVersionOf],
+    (copy: ReadyCopy) => copyEntries(copy, latest.current.selection),
+    [copyEntries],
   );
 
   const route = useMemo<EntriesRoute>(() => {

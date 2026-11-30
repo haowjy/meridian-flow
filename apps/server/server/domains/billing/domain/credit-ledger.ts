@@ -72,7 +72,6 @@ export interface CreditTransactionRow {
 
 export interface CreditLedger {
   grant(input: CreditGrantInput): Promise<CreditGrantResult>;
-  hasStripeGrant(input: StripeGrantReference): Promise<boolean>;
   recordStripeRefunds(input: StripeGrantReference & ChargeRefunds): Promise<void>;
   debit(input: CreditDebitInput): Promise<{ transactionId: string }>;
   getBalance(input: { userId: string }): Promise<string>;
@@ -86,6 +85,9 @@ export interface CreditLedger {
 export function assertPositiveMillicredits(value: string): bigint {
   const parsed = BigInt(value);
   if (parsed <= 0n) throw new Error(`Millicredits must be positive; got ${value}`);
+  if (parsed > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error(`Millicredits must be at most ${Number.MAX_SAFE_INTEGER}; got ${value}`);
+  }
   return parsed;
 }
 

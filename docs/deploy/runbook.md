@@ -123,7 +123,7 @@ the moment Railway serves it, so set up the lock and Access first and add the do
   `https://<staging host>/api/auth/callback` and the sign-out redirects (the landing page and the app origin). The
   server accepts a `sk_test_` key when `APP_ENV=staging`.
 - **Stripe**: use **test mode** only. Follow the [Stripe webhook setup](README.md#stripe-webhook)
-  to set Price metadata, create the staging endpoint and choose its event list and API version.
+  to bind the test-mode Prices, create the staging endpoint and choose its event list and API version.
   The staging endpoint has its own signing secret; never reuse production's.
 
 ## 6. GitHub

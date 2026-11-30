@@ -1,10 +1,10 @@
 import { describe as __mergedSuite, expect, it } from "vitest";
 import { createInMemoryCreditLedger } from "../adapters/in-memory/credit-ledger.js";
+import { billingPlanPriceBindings } from "./catalog.js";
 import { ensureFreeTier } from "./free-grants.js";
 import {
   resolvePaymentGrant,
   resolveStripeGrantOrigin,
-  type StripePriceBinding,
   type StripeWebhookEventLike,
 } from "./stripe-webhook-grants.js";
 
@@ -31,23 +31,20 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
     };
   }
 
-  const getPriceBinding = async (priceId: string): Promise<StripePriceBinding> => {
-    switch (priceId) {
-      case "price_standard":
-        return { entryId: "plan_standard", grantMillicredits: "1000000" };
-      case "price_premium":
-        return { entryId: "plan_premium", grantMillicredits: "2800000" };
-      default:
-        throw new Error(`Missing Stripe Price binding: ${priceId}`);
-    }
-  };
+  const planPrices = billingPlanPriceBindings(
+    {
+      STRIPE_PRICE_PLAN_STANDARD: "price_standard",
+      STRIPE_PRICE_PLAN_PREMIUM: "price_premium",
+    },
+    { requireRetired: true },
+  );
 
   async function grantFor(event: StripeWebhookEventLike) {
     const origin = resolveStripeGrantOrigin({
       kind: event.type === "invoice.paid" ? "invoice" : "checkout-session",
       object: event.data.object,
     });
-    return origin && resolvePaymentGrant(origin, getPriceBinding);
+    return origin && resolvePaymentGrant(origin, planPrices);
   }
 
   __mergedSuite("Stripe payment grant", () => {

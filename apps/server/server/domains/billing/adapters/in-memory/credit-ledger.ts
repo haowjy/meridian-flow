@@ -189,10 +189,6 @@ export function createInMemoryCreditLedger(
       return result;
     },
 
-    async hasStripeGrant(input) {
-      return Boolean(stripeLot(input));
-    },
-
     async recordStripeRefunds(input) {
       if (!input.refunds.length) return;
       const key = refundKey(input);

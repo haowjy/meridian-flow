@@ -409,6 +409,7 @@ export const promptBakes = pgTable(
       .references((): PgColumn => threads.id, { onDelete: "cascade" }),
     workBinding: jsonb("work_binding").$type<ThreadWorkBinding>(),
     composedSystemPrompt: text("composed_system_prompt").notNull(),
+    composedSystemHints: text("composed_system_hints").notNull(),
     bakedSkillSlugs: jsonb("baked_skill_slugs").$type<string[]>().notNull(),
     bakedTools: jsonb("baked_tools").notNull(),
     bakedConnections: jsonb("baked_connections")

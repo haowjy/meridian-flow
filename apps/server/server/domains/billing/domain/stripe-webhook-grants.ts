@@ -1,3 +1,4 @@
+import type { BillingPlanPriceBinding } from "./catalog.js";
 import type { CreditGrantInput, StripeGrantReference, SubscriptionEnd } from "./credit-ledger.js";
 
 export interface StripeWebhookEventLike {
@@ -46,11 +47,6 @@ type InvoiceLike = {
   } | null;
   lines?: { data?: InvoiceLineLike[] } | null;
 };
-
-export interface StripePriceBinding {
-  entryId: string;
-  grantMillicredits: string;
-}
 
 type StripeGrantOrigin = StripeGrantReference &
   (
@@ -172,14 +168,15 @@ export function resolveStripeGrantOrigin(origin: StripePaymentOrigin): StripeGra
   };
 }
 
-export async function resolvePaymentGrant(
+export function resolvePaymentGrant(
   origin: StripeGrantOrigin,
-  getPriceBinding: (priceId: string) => Promise<StripePriceBinding>,
-): Promise<CreditGrantInput> {
+  planPrices: ReadonlyMap<string, BillingPlanPriceBinding>,
+): CreditGrantInput {
   if (origin.source === "stripe") return { ...origin, displayReason: "Extra usage" };
   const { priceId, ...input } = origin;
   if (!priceId) throw new Error("Stripe subscription invoice line is missing a price ID");
-  const binding = await getPriceBinding(priceId);
+  const binding = planPrices.get(priceId);
+  if (!binding) throw new Error(`Missing Stripe Price binding: ${priceId}`);
   return {
     ...input,
     amountMillicredits: binding.grantMillicredits,

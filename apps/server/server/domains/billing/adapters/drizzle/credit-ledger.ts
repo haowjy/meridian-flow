@@ -247,14 +247,6 @@ export function createDrizzleCreditLedger(db: Database): CreditLedger {
       });
     },
 
-    async hasStripeGrant(input) {
-      const [lot] = await activeDb(db)
-        .select({ id: creditLots.id })
-        .from(creditLots)
-        .where(stripeLotKey(input));
-      return Boolean(lot);
-    },
-
     async recordStripeRefunds(input) {
       if (!input.refunds.length) return;
       await runInDrizzleTransaction(db, async () => {

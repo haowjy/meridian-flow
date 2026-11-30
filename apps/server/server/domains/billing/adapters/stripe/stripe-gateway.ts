@@ -1,40 +1,34 @@
 import Stripe from "stripe";
-import type { ChargeRefunds, StripeRefund } from "../../domain/credit-ledger.js";
+import { EXTRA_USAGE } from "../../domain/catalog.js";
+import type { StripeRefund } from "../../domain/credit-ledger.js";
 import { millicreditsToStripeCents } from "../../domain/money.js";
-import type {
-  StripePaymentOrigin,
-  StripePriceBinding,
-} from "../../domain/stripe-webhook-grants.js";
-
-export type StripeWebhookEvent = Stripe.Event;
-
-export interface StripeBillingGateway {
-  createCustomer(input: { userId: string }): Promise<{ id: string }>;
-  createCheckoutSession(input: StripeCheckoutInput): Promise<{ id: string; url: string }>;
-  createPortalSession(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
-  getLiveSubscription(customerId: string): Promise<{ id: string; status: string } | null>;
-  getPriceBinding(priceId: string): Promise<StripePriceBinding>;
-  getChargeRefundContext(
-    object: Stripe.Charge | Stripe.Refund,
-  ): Promise<(ChargeRefunds & { origin: StripePaymentOrigin | null }) | null>;
-  constructWebhookEvent(input: { rawBody: string; signature: string }): StripeWebhookEvent;
-}
-
-export interface StripeCheckoutInput {
-  customerId: string;
-  userId: string;
-  entry: { kind: "plan" } | { kind: "extra-usage"; grantMillicredits: string; catalogId: string };
-  stripePriceId: string | null;
-  successUrl: string;
-  cancelUrl: string;
-}
+import type { StripeBillingGateway, StripeSubscriptionStatus } from "../../domain/stripe.js";
+import type { StripePaymentOrigin } from "../../domain/stripe-webhook-grants.js";
 
 type StripeGatewayConfig = {
   secretKey: string;
   webhookSecret: string;
 };
 
-const LIVE_SUBSCRIPTION_STATUSES = new Set(["active", "past_due", "trialing"]);
+// A writer with any of these already has a subscription: a new checkout would bill them twice
+const OPEN_SUBSCRIPTION_STATUSES = new Set<string>([
+  "active",
+  "trialing",
+  "past_due",
+  "unpaid",
+  "incomplete",
+  "paused",
+] satisfies StripeSubscriptionStatus[]);
+
+function isOpen(
+  subscription: Stripe.Subscription,
+): subscription is Stripe.Subscription & { status: StripeSubscriptionStatus } {
+  return OPEN_SUBSCRIPTION_STATUSES.has(subscription.status);
+}
+
+function isoFromStripeSeconds(seconds: number): string {
+  return new Date(seconds * 1000).toISOString();
+}
 
 function requirePlanPriceId(stripePriceId: string | null): string {
   if (!stripePriceId) throw new Error("Plan checkout requires a Stripe Price ID");
@@ -97,7 +91,7 @@ export function createStripeBillingGateway(config: StripeGatewayConfig): StripeB
           : {
               price_data: {
                 currency: "usd",
-                product_data: { name: "Extra usage" },
+                product_data: { name: EXTRA_USAGE.stripeProductName },
                 unit_amount: millicreditsToStripeCents(input.entry.grantMillicredits),
               },
               quantity: 1,
@@ -133,33 +127,29 @@ export function createStripeBillingGateway(config: StripeGatewayConfig): StripeB
       return { url: session.url };
     },
 
-    async getLiveSubscription(customerId) {
+    async getSubscription(customerId) {
       const subscriptions = await stripe.subscriptions.list({
         customer: customerId,
         status: "all",
         limit: 100,
       });
-      const subscription = subscriptions.data.find((candidate) =>
-        LIVE_SUBSCRIPTION_STATUSES.has(candidate.status),
-      );
-      return subscription ? { id: subscription.id, status: subscription.status } : null;
+      const subscription = subscriptions.data.find(isOpen);
+      if (!subscription) return null;
+      const item = subscription.items.data[0];
+      if (!item) throw new Error(`Stripe subscription ${subscription.id} has no item`);
+      return {
+        id: subscription.id,
+        status: subscription.status,
+        priceId: item.price.id,
+        periodEnd: isoFromStripeSeconds(item.current_period_end),
+        cancelAt: subscription.cancel_at ? isoFromStripeSeconds(subscription.cancel_at) : null,
+      };
     },
 
-    async getPriceBinding(priceId) {
-      const { metadata } = await stripe.prices.retrieve(priceId);
-      const { entryId, grantMillicredits } = metadata;
-      if (
-        !entryId ||
-        !grantMillicredits ||
-        !/^[1-9]\d*$/.test(grantMillicredits) ||
-        !Number.isSafeInteger(Number(grantMillicredits))
-      ) {
-        throw new Error(`Stripe Price ${priceId} is missing a valid credit grant binding`);
-      }
-      return { entryId, grantMillicredits };
-    },
-
-    async getChargeRefundContext(object) {
+    async getChargeRefundContext(value) {
+      if (!value || typeof value !== "object") return null;
+      const object = value as Stripe.Charge | Stripe.Refund;
+      if (object.object !== "charge" && object.object !== "refund") return null;
       const isRefund = object.object === "refund";
       const chargeRef = isRefund ? object.charge : object.id;
       const chargeId = typeof chargeRef === "string" ? chargeRef : chargeRef?.id;
