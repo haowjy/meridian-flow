@@ -17,7 +17,7 @@ stateDiagram-v2
   unreachable --> connected: a check or a call is answered
   unreachable --> needs_sign_in: a 401 to a check or a call
   needs_sign_in --> connected: a call is answered, or Try again is answered
-  needs_sign_in --> unreachable: Try again fails twice
+  needs_sign_in --> unreachable: Try again fails twice or a call cannot connect or times out
 ```
 
 `status` is null or one of three values, and `status_version` is the `settings_version` it was
