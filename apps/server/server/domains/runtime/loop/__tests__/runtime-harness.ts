@@ -177,7 +177,9 @@ export function createRuntimeHarness(
     shutdown,
   });
   const producer = createWriterTurnProducer({
-    async requireWritableThread() {},
+    async threadHasLiveWork() {
+      return true;
+    },
     persistence: { repos, eventWriter },
     hub: { headSeq: deps.headSeq },
     runner: { getRunningTurn: (id) => orchestrator().getRunningTurn(id) },
@@ -189,21 +191,10 @@ export function createRuntimeHarness(
       async lookup() {
         return null;
       },
-      async reserve() {
-        return { kind: "reserved" };
-      },
-      async recoverExpiredPending() {
-        return null;
-      },
-      async reject() {
-        throw new Error("Unexpected rejection");
-      },
       async retire(input) {
         return { kind: "retired", submissionId: input.submissionId, code: "retired" };
       },
-      async accept(input) {
-        return { kind: "accepted", response: input.response };
-      },
+      async insert() {},
     },
     async attachDocument() {},
   });

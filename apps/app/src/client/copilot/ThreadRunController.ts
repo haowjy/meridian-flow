@@ -45,7 +45,6 @@ type SessionFence = () => boolean;
 
 export function classifyWriteFailure(error: unknown): "rejected" | "ambiguous" {
   if (error instanceof HttpResponseError || isMeridianApiError(error)) {
-    if (error.status === 409 && error.message.includes("admission_pending")) return "ambiguous";
     if (isMeridianApiError(error) && error.code === WRONG_ACCOUNT_CODE) return "ambiguous";
     if (error.status === undefined || (error.status >= 400 && error.status < 500))
       return "rejected";
@@ -218,21 +217,23 @@ export class ThreadRunController {
       return outcome("ambiguous");
     }
     if (!current()) return outcome("abandoned");
-    if (result.kind === "accepted" || result.kind === "already-accepted") {
-      this.actions.acknowledgeUserTurn(
-        threadId,
-        options.optimisticUserTurnId,
-        result.userTurnId,
-        result.snapshotFloorNextSeq,
-      );
-      this.attachAcceptedRun(threadId, result);
-      return outcome("accepted");
+    switch (result.kind) {
+      case "accepted":
+      case "already-accepted":
+        this.actions.acknowledgeUserTurn(
+          threadId,
+          options.optimisticUserTurnId,
+          result.userTurnId,
+          result.snapshotFloorNextSeq,
+        );
+        this.attachAcceptedRun(threadId, result);
+        return outcome("accepted");
+      case "rejected":
+      case "retired":
+        return outcome("rejected");
+      case "not-seen":
+        return outcome("not-seen");
     }
-    if (result.kind === "rejected" || result.kind === "retired") {
-      return outcome("rejected");
-    }
-    if (result.kind === "not-seen") return outcome("not-seen");
-    return outcome("ambiguous");
   }
 
   private attachAcceptedRun(

@@ -116,19 +116,18 @@ One writer submission being admitted exactly once (`user_turn_admissions.state`;
 
 ```mermaid
 stateDiagram-v2
-  [*] --> pending: reserve
-  [*] --> retired: retire an id that was never reserved
-  pending --> accepted: the turn is committed
-  pending --> rejected: refused, or the claim expired with no turn
+  [*] --> accepted: commit the writer turn and inbox entry
+  [*] --> rejected: Work deleted or missing
+  [*] --> retired: retire an unseen submission id
   accepted --> [*]
   rejected --> [*]
   retired --> [*]
 ```
 
-A repeat of the same submission id returns the stored record; the same id with another
-fingerprint is a conflict. `accepted` is written in the transaction that writes the turn, so a
-retry can never produce a second turn. An expired `pending` is rejected only under the thread
-claim the runner would hold, because without it the turn may still be committing.
+Admission and retirement check for an existing answer under the same thread row lock.
+A repeated submission returns the stored answer; the same id with another
+fingerprint is a conflict. A lookup sees `not-seen` until a decision commits.
+After a rollback there is no record, so the same id can still be sent.
 
 This is the server half of [a command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).
 

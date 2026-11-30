@@ -55,7 +55,6 @@ type PendingCreationState = {
 
 type ThreadStoreSliceState = ThreadStoreState & {
   pendingCreation: PendingCreationState;
-  turnCounter: number;
 };
 
 type ThreadStoreSlice = ThreadStoreSliceState & ThreadStoreActions;
@@ -65,11 +64,6 @@ type ThreadStoreConfig = {
 };
 
 type ThreadStoreApi = StoreApi<ThreadStoreSlice>;
-
-function nextTurnId(counter: number): { id: string; next: number } {
-  const next = counter + 1;
-  return { id: `${OPTIMISTIC_TURN_ID_PREFIX}${next}`, next };
-}
 
 type ThreadListLifecyclePatch = Pick<ThreadListItem, "actionRequired" | "runningTurnId">;
 
@@ -98,7 +92,7 @@ function selectThreadActions(state: ThreadStoreSlice): ThreadStoreActions {
     syncPorts: state.syncPorts,
     setStreamingThreadId: state.setStreamingThreadId,
     ensureThread: state.ensureThread,
-    appendUserTurn: state.appendUserTurn,
+    ensureOptimisticUserTurn: state.ensureOptimisticUserTurn,
     acknowledgeUserTurn: state.acknowledgeUserTurn,
     removeOptimisticUserTurn: state.removeOptimisticUserTurn,
     invalidateThreadSnapshot: state.invalidateThreadSnapshot,
@@ -172,7 +166,6 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
           pendingCreation: { threadIds: {} },
           streamingThreadId: null,
           streamingProjectId: null,
-          turnCounter: 0,
 
           turns(id: string) {
             return readCell(id)?.turns;
@@ -198,30 +191,19 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
             if (!readCell(thread.id)) writeCell(thread.id, EMPTY_SYNCED_THREAD);
           },
 
-          appendUserTurn(threadId, blocks) {
-            const { turnCounter } = get();
-            const { id, next } = nextTurnId(turnCounter);
-            const existing = cellOf(threadId).turns;
-            const prevTurnId = existing.length > 0 ? existing[existing.length - 1].id : null;
+          ensureOptimisticUserTurn(threadId, recordId, blocks) {
+            const id = `${OPTIMISTIC_TURN_ID_PREFIX}${recordId}`;
+            const synced = cellOf(threadId);
+            const existing = synced.turns.find((turn) => turn.id === id);
+            if (existing) return existing;
             const turn = buildOptimisticUserTurn({
               id,
               threadId,
               blocks,
               now: Date.now(),
-              prevTurnId,
+              prevTurnId: synced.turns.at(-1)?.id ?? null,
             });
-
-            set((state) => ({
-              turnCounter: next,
-              syncedByThread: {
-                ...state.syncedByThread,
-                [threadId]: sync.appendLocalUserTurn(
-                  state.syncedByThread[threadId] ?? EMPTY_SYNCED_THREAD,
-                  turn,
-                ),
-              },
-            }));
-
+            writeCell(threadId, sync.appendLocalUserTurn(synced, turn));
             return turn;
           },
 

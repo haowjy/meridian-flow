@@ -3324,12 +3324,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "claim_expires_at": {
-          "name": "claim_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3375,7 +3369,7 @@
       "checkConstraints": {
         "user_turn_admissions_state_valid": {
           "name": "user_turn_admissions_state_valid",
-          "value": "\"user_turn_admissions\".\"state\" IN ('pending', 'accepted', 'rejected', 'retired')"
+          "value": "\"user_turn_admissions\".\"state\" IN ('accepted', 'rejected', 'retired')"
         }
       },
       "isRLSEnabled": false

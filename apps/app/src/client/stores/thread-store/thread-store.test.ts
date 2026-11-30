@@ -8,7 +8,9 @@ it("keeps a failed optimistic writer row local instead of invalidating server tr
   const key = ["threads", "thread-1", "snapshot"];
   client.setQueryData(key, { turns: [] });
   const store = createThreadStore({ threadCache: createThreadCache(client) });
-  const row = store.getState().appendUserTurn("thread-1", [{ type: "text", text: "Keep it" }]);
+  const row = store
+    .getState()
+    .ensureOptimisticUserTurn("thread-1", "record", [{ type: "text", text: "Keep it" }]);
   store.getState().patchTurnStatus("thread-1", row.id, "error");
   await Promise.resolve();
   expect(store.getState().turns("thread-1")?.[0]?.status).toBe("error");

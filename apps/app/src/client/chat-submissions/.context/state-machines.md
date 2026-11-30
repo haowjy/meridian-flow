@@ -8,10 +8,11 @@ and `answer` are set. The rules are in [CONTEXT.md](CONTEXT.md).
 ```mermaid
 stateDiagram-v2
   [*] --> journalled: the record is written to the account's journal
+  journalled --> journalled: chat creation unanswered, replay creation
   journalled --> posted: posted is saved, then the POST is sent
   posted --> [*]: accepted, the record is retired
   posted --> rejected: a structured refusal from the server
-  posted --> posted: no usable answer, look the submission up and post again
+  posted --> posted: no usable answer, replay without a click
   rejected --> journalled: Retry, with a new submission id
   rejected --> [*]: Edit, after the server retires the submission
   posted --> answered: a switch is answered, the record is stamped
@@ -24,11 +25,10 @@ stateDiagram-v2
   success body that fails its schema all leave the record `posted`, because the server may
   have taken the message. Calling any of those a rejection lets the writer edit and resend
   words the server already has.
-- **Retry on a rejected record mints a new submission id** and clears `posted`. Retry on an
-  unanswered one keeps the id, so the server deduplicates.
-- **A rejected record blocks the ones behind it in its chat.** Records are posted in `seq`
-  order, and those after a rejected one wait until it is retried, edited or withdrawn; sending around it would
-  reorder the conversation.
+- **Replay keeps the id.** An unanswered message looks up the id and only posts again if
+  it is unseen. Retry after confirmed message rejection mints a new id and clears `posted`.
+- **Unanswered records and rejected switches block later sends in the chat.** A later
+  message could otherwise land before the still-unresolved message or switch.
 - A write-mode switch is stamped with `answer` instead of being deleted, so every tab reads
   the same server fact. A stamped record is never posted again and is pruned at the first write after
   `ANSWER_GRACE_MS`.

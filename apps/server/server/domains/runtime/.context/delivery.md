@@ -99,11 +99,12 @@ write-mode switch. The row is only a wake hint. The reservation claims
 `asks.continuation` in its commit (`continuationOwedSql` is the rule) and acknowledges
 the row. A hint whose ask owes nothing is retired without a run.
 
-`UserTurnAdmission` is the writer fence under the thread lock, in the order
-validate, record, enqueue: replay identity settles first, then the writer turn,
-inbox message, activated-skill metadata, provenance, admission ledger, upload
-consumption and document attachments commit together. Archiving the bound Work does
-not freeze its chats: sends, retries and ask answers remain admissible.
+`UserTurnAdmission` validates the payload and prepares references before taking
+the thread lock. Under that lock, the writer producer checks the submission id
+again against concurrent sends and retirement. The writer turn, inbox message,
+activated-skill metadata, provenance, admission receipt and document attachments
+commit together. Archiving the bound Work does not freeze its chats: sends,
+retries and ask answers remain admissible.
 
 A writer turn that joins a live assistant binding with no queued write-mode switch
 is stamped `metadata.delivery: "steer"`; otherwise (idle, or behind a queued switch)

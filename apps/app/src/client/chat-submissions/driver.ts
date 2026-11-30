@@ -44,12 +44,25 @@ export type SubmissionDriverOptions = {
   timeoutMs?: number;
 };
 
+const REPLAY_DELAY_MS = 2_000;
+
 export class ChatSubmissionDriver {
   private readonly deletedThreads = new Set<string>();
   private readonly incompleteDeletions = new Map<string, "deleted" | "project-deleted">();
   private readonly localFailures = new Map<string, ChatSubmission>();
   private readonly drives = new Map<string, Promise<void>>();
-  constructor(private readonly options: SubmissionDriverOptions) {}
+  private readonly replayTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  constructor(private readonly options: SubmissionDriverOptions) {
+    options.signal.addEventListener(
+      "abort",
+      () => {
+        for (const timer of this.replayTimers.values()) clearTimeout(timer);
+        this.replayTimers.clear();
+      },
+      { once: true },
+    );
+  }
 
   private current = () => !this.options.signal.aborted && this.options.isCurrent();
   private read(recordId: string) {
@@ -95,12 +108,14 @@ export class ChatSubmissionDriver {
   }
 
   drive(threadId: string): Promise<void> {
-    if (this.deletedThreads.has(threadId)) return Promise.resolve();
+    if (!this.current() || this.deletedThreads.has(threadId)) return Promise.resolve();
     const existing = this.drives.get(threadId);
     if (existing) return existing;
+    clearTimeout(this.replayTimers.get(threadId));
+    this.replayTimers.delete(threadId);
     const tried = new Set<string>();
     let entered = false;
-    let blocked = false;
+    let unsettled: ChatSubmission | undefined;
     const waiting = this.options.journal
       .entries()
       .filter((entry) => entry.threadId === threadId && !entry.state && !entry.answer)
@@ -130,7 +145,7 @@ export class ChatSubmissionDriver {
           // An unresolved predecessor may still land. Do not let later messages overtake it.
           const unresolved = this.read(entry.recordId);
           if (unresolved && !unresolved.state && !unresolved.answer) {
-            blocked = true;
+            unsettled = unresolved;
             break;
           }
         }
@@ -138,10 +153,21 @@ export class ChatSubmissionDriver {
       waiting,
     ).finally(() => {
       this.drives.delete(threadId);
+      if (unsettled) {
+        if (this.current() && !this.localFailures.has(unsettled.recordId)) {
+          this.replayTimers.set(
+            threadId,
+            setTimeout(() => {
+              this.replayTimers.delete(threadId);
+              void this.drive(threadId);
+            }, REPLAY_DELAY_MS),
+          );
+        }
+        return;
+      }
       // A Send can arrive after the final scan but before the lock callback settles.
       if (
         entered &&
-        !blocked &&
         this.current() &&
         this.options.journal
           .entries()
@@ -188,9 +214,7 @@ export class ChatSubmissionDriver {
     )
       .finally(() => this.options.finished(original))
       .then(() => {
-        if (!this.current()) return;
-        const remaining = this.read(original.recordId);
-        if (!remaining || remaining.state || remaining.answer) return this.drive(original.threadId);
+        if (!this.localFailures.has(original.recordId)) return this.drive(original.threadId);
       });
   }
 
@@ -327,7 +351,7 @@ export class ChatSubmissionDriver {
           const availability = threadAvailability(error, this.options.accountId);
           if (availability === "deleted" || availability === "project-deleted")
             await this.deleted(entry, { kind: availability, submissionId: entry.submissionId });
-          else this.settle(entry, classifyWriteFailure(error));
+          else if (classifyWriteFailure(error) === "rejected") this.settle(entry, "rejected");
         }
         return;
       }
@@ -364,10 +388,6 @@ export class ChatSubmissionDriver {
       );
       if (!this.current()) return;
       if (await this.deleted(entry, outcome)) return;
-      if (outcome.kind === "abandoned") {
-        this.settle(entry, "ambiguous");
-        return;
-      }
       if (outcome.kind === "accepted") {
         this.settle(entry, "accepted");
         return;
@@ -377,7 +397,7 @@ export class ChatSubmissionDriver {
         entry = { ...unposted, submissionId: crypto.randomUUID(), state: undefined };
         if (!this.current() || !this.write(entry)) return;
       } else if (outcome.kind !== "not-seen") {
-        this.settle(entry, outcome.kind === "rejected" ? "rejected" : "ambiguous");
+        if (outcome.kind === "rejected") this.settle(entry, "rejected");
         return;
       }
     }
@@ -397,18 +417,9 @@ export class ChatSubmissionDriver {
     );
     if (!this.current()) return;
     if (await this.deleted(entry, outcome)) return;
-    if (outcome.kind === "abandoned") {
-      this.settle(entry, "ambiguous");
-      return;
+    if (outcome.kind === "accepted" || outcome.kind === "rejected") {
+      this.settle(entry, outcome.kind);
     }
-    if (outcome.kind === "ambiguous") {
-      await this.reconcileAmbiguous(entry, options);
-      return;
-    }
-    this.settle(
-      entry,
-      outcome.kind === "accepted" || outcome.kind === "rejected" ? outcome.kind : "ambiguous",
-    );
   }
 
   private async postControl(original: ChatSubmission) {
@@ -425,7 +436,7 @@ export class ChatSubmissionDriver {
       const availability = threadAvailability(error, this.options.accountId);
       if (availability === "deleted" || availability === "project-deleted")
         await this.deleted(entry, { kind: availability, submissionId: entry.submissionId });
-      else this.settle(entry, classifyWriteFailure(error));
+      else if (classifyWriteFailure(error) === "rejected") this.settle(entry, "rejected");
       return;
     }
     if (!this.current()) return;
@@ -459,26 +470,6 @@ export class ChatSubmissionDriver {
     return result;
   }
 
-  private async reconcileAmbiguous(
-    entry: ChatSubmission,
-    options: { optimisticUserTurnId: string },
-  ) {
-    const outcome = await this.admissionRequest((signal) =>
-      this.options.controller.lookupSubmission(
-        entry.threadId,
-        entry.submissionId,
-        { ...options, signal },
-        this.options.session,
-      ),
-    );
-    if (!this.current()) return;
-    if (await this.deleted(entry, outcome)) return;
-    this.settle(
-      entry,
-      outcome.kind === "accepted" || outcome.kind === "rejected" ? outcome.kind : "ambiguous",
-    );
-  }
-
   private async deleted(entry: ChatSubmission, outcome: SubmissionOutcome): Promise<boolean> {
     if (outcome.kind !== "deleted" && outcome.kind !== "project-deleted") return false;
     this.incompleteDeletions.set(entry.threadId, outcome.kind);
@@ -492,16 +483,13 @@ export class ChatSubmissionDriver {
     return true;
   }
 
-  private settle(entry: ChatSubmission, kind: "accepted" | "rejected" | "ambiguous") {
+  private settle(entry: ChatSubmission, kind: "accepted" | "rejected") {
     if (!this.current()) return;
     if (kind === "accepted") {
       if (!this.options.journal.retire(entry.recordId)) this.localFailure(entry, "unsaved");
     } else {
-      if (kind === "rejected") {
-        entry = { ...entry, state: "rejected" };
-        if (!this.write(entry)) return;
-      }
-      if (this.current()) this.options.status(entry, "error");
+      const rejected = { ...entry, state: "rejected" as const };
+      if (this.write(rejected) && this.current()) this.options.status(rejected, "error");
     }
   }
 
@@ -559,10 +547,7 @@ export class ChatSubmissionDriver {
             this.settle(entry, "accepted");
             return;
           }
-          if (outcome.kind !== "rejected") {
-            this.settle(entry, "ambiguous");
-            return;
-          }
+          if (outcome.kind !== "rejected") return;
         }
         if (!this.current()) return;
         const cohort = entry.creation

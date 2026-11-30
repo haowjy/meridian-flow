@@ -74,7 +74,9 @@ function rig(options: ConstructorParameters<typeof ThreadRunScenario>[0] = {}) {
       row: (entry) => {
         let id = rows.get(entry.recordId);
         if (!id) {
-          id = scenario.store.getState().appendUserTurn(entry.threadId, entry.blocks).id;
+          id = scenario.store
+            .getState()
+            .ensureOptimisticUserTurn(entry.threadId, entry.recordId, entry.blocks).id;
           rows.set(entry.recordId, id);
         }
         return id;
@@ -99,7 +101,9 @@ function rig(options: ConstructorParameters<typeof ThreadRunScenario>[0] = {}) {
         if (entry.control) return;
         let id = rows.get(entry.recordId);
         if (!id) {
-          id = scenario.store.getState().appendUserTurn(entry.threadId, entry.blocks).id;
+          id = scenario.store
+            .getState()
+            .ensureOptimisticUserTurn(entry.threadId, entry.recordId, entry.blocks).id;
           rows.set(entry.recordId, id);
         }
         if (id) scenario.store.getState().patchTurnStatus(entry.threadId, id, status);
@@ -142,7 +146,6 @@ it("classifies the write failure table identically for creation and admission", 
       ),
       "ambiguous",
     ],
-    [new HttpResponseError("admission_pending", 409, null), "ambiguous"],
     [new HttpResponseError("committed then failed", 500, null), "ambiguous"],
     [new TypeError("Failed to fetch"), "ambiguous"],
     [new DOMException("Timed out", "TimeoutError"), "ambiguous"],
@@ -151,7 +154,8 @@ it("classifies the write failure table identically for creation and admission", 
 });
 
 describe("the journal driver", () => {
-  it("keeps a create abort on the writer row; Retry creates and admits once", async () => {
+  it("keeps an unanswered create pending and replays it without Retry", async () => {
+    vi.useFakeTimers();
     let postedAtAdmission: boolean | undefined;
     let r!: ReturnType<typeof rig>;
     r = rig({
@@ -172,7 +176,8 @@ describe("the journal driver", () => {
       expect(r.records.get("record-1")?.state).toBeUndefined();
       expect(r.scenario.turns().map((turn) => turn.role)).toEqual(["user"]);
       expect(r.scenario.appendRequests).toHaveLength(0);
-      await owner.retry("sub-1");
+      expect(r.scenario.turns()[0]?.status).toBe("pending");
+      await vi.advanceTimersByTimeAsync(2_000);
       expect(attempts).toBe(2);
       expect(r.scenario.appendRequests).toHaveLength(1);
       expect(postedAtAdmission).toBe(true);
@@ -180,6 +185,7 @@ describe("the journal driver", () => {
       expect(r.records.size).toBe(0);
     } finally {
       r.dispose();
+      vi.useRealTimers();
     }
   });
   it("persists a create refusal and never re-drives it on mount", async () => {
@@ -239,7 +245,9 @@ describe("the journal driver", () => {
     });
     try {
       r.records.set("record-1", { ...record(), creation: undefined, state: "rejected" });
-      const row = r.scenario.store.getState().appendUserTurn("thread_1", record().blocks);
+      const row = r.scenario.store
+        .getState()
+        .ensureOptimisticUserTurn("thread_1", record().recordId, record().blocks);
       const owner = r.mount({
         row: () => row.id,
         status: (_entry, status) =>
@@ -588,7 +596,9 @@ it("Retry and Edit finish incomplete deletion before handling a received first s
 
 it("Edit retires a posted failed-derivation send but returns an unposted one locally", async () => {
   const r = rig({
-    lookup: async ({ submissionId }) => ({ kind: "pending", submissionId }),
+    lookup: async () => {
+      throw new TypeError("Failed to fetch");
+    },
     retire: async ({ submissionId }) => ({
       kind: "already-accepted",
       submissionId,

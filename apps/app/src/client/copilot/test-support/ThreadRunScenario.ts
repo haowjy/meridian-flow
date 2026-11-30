@@ -152,7 +152,9 @@ export class ThreadRunScenario {
     const envelope = serializeComposerDraft(plainComposerDoc(text));
     const optimisticUserTurnId =
       options.optimisticUserTurnId ??
-      this.store.getState().appendUserTurn(threadId, envelope.blocks).id;
+      this.store
+        .getState()
+        .ensureOptimisticUserTurn(threadId, envelope.submissionId, envelope.blocks).id;
     return this.controller.recoverSubmission(
       threadId,
       envelope,

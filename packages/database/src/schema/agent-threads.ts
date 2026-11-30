@@ -718,13 +718,12 @@ export const userTurnAdmissions = pgTable(
     submissionId: text("submission_id").notNull(),
     actorUserId: uuid("actor_user_id").$type<UserId>().notNull(),
     fingerprint: text("fingerprint"),
-    state: text("state").notNull(),
+    state: text("state", { enum: ["accepted", "rejected", "retired"] }).notNull(),
     rejectionCode: text("rejection_code"),
     userTurnId: uuid("user_turn_id").$type<TurnId>(),
     runStateVersion: text("run_state_version"),
     resumeAfterSeq: text("resume_after_seq"),
     snapshotFloorNextSeq: text("snapshot_floor_next_seq"),
-    claimExpiresAt: timestamp("claim_expires_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -732,7 +731,7 @@ export const userTurnAdmissions = pgTable(
     primaryKey({ columns: [table.threadId, table.submissionId] }),
     check(
       "user_turn_admissions_state_valid",
-      sql`${table.state} IN ('pending', 'accepted', 'rejected', 'retired')`,
+      sql`${table.state} IN ('accepted', 'rejected', 'retired')`,
     ),
   ],
 );

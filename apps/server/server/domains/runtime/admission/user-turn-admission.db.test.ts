@@ -26,18 +26,15 @@ if (!RUN) {
     const { createDrizzleAdmissionRecords } = await import("./drizzle-admission-records.js");
     const { createWriterTurnProducer } = await import("./writer-turn-producer.js");
     const { createUserTurnAdmission } = await import("./user-turn-admission.js");
-    const { createDrizzleRunClaim } = await import("../adapters/drizzle-run-claim.js");
     const { createTestDrizzleDelivery } = await import(
       "../loop/__tests__/test-drizzle-delivery.js"
     );
     const { createDrizzleInbox } = await import("../adapters/drizzle-inbox.js");
-    const { requireWritableThread } = await import("./require-writable-thread.js");
+    const { threadHasLiveWork } = await import("./thread-has-live-work.js");
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL disappeared after the DB test gate");
     const firstDb = createDb(url, { max: 2 });
     const secondDb = createDb(url, { max: 2 });
-    const repos = createDrizzleRepositoriesForTest(firstDb);
-    const records = createDrizzleAdmissionRecords(firstDb);
     const retireRecords = createDrizzleAdmissionRecords(secondDb);
     const USER = "00000000-0000-4000-8000-000000000f51";
     const PROJECT = "00000000-0000-4000-8000-000000000f52";
@@ -108,25 +105,28 @@ if (!RUN) {
       return uri;
     }
 
-    async function composeAdmission(input: {
-      threadId: typeof THREAD;
-      documentId: string;
-      uri: string;
-      failAfterProvenance?: boolean;
-      prepareLookup?: () => Promise<void>;
-    }) {
-      const eventReader = createDrizzleEventJournalReader(firstDb);
+    async function composeAdmission(
+      input: {
+        documentId: string;
+        uri: string;
+        afterProvenance?: () => Promise<void>;
+        prepareLookup?: () => Promise<void>;
+      },
+      db = firstDb,
+    ) {
+      const repos = createDrizzleRepositoriesForTest(db);
+      const records = createDrizzleAdmissionRecords(db);
+      const eventReader = createDrizzleEventJournalReader(db);
       const hub = createThreadEventHub({
-        journalWriter: createDrizzleEventJournalWriter(firstDb),
+        journalWriter: createDrizzleEventJournalWriter(db),
         journalReader: eventReader,
         eventSink: createNoopEventSink(),
       });
-      const delivery = createTestDrizzleDelivery(firstDb, { repos, eventWriter: hub });
+      const delivery = createTestDrizzleDelivery(db, { repos, eventWriter: hub });
       return createUserTurnAdmission({
         chatMedia: {
           admit: async () => ({ mediaType: "image/png", sizeBytes: 5, name: "image.png" }),
         },
-        runClaim: createDrizzleRunClaim(firstDb),
         records,
         availability: {
           async placed() {
@@ -179,8 +179,8 @@ if (!RUN) {
           return true;
         },
         producer: createWriterTurnProducer({
-          requireWritableThread: (threadId) => requireWritableThread(firstDb, threadId),
-          inbox: createDrizzleInbox(firstDb),
+          threadHasLiveWork: (threadId) => threadHasLiveWork(db, threadId),
+          inbox: createDrizzleInbox(db),
           persistence: { repos, eventWriter: hub },
           hub,
           runner: { getRunningTurn: () => null },
@@ -194,7 +194,7 @@ if (!RUN) {
               documentId,
               relationship,
             );
-            if (input.failAfterProvenance) throw new Error("rollback after provenance");
+            await input.afterProvenance?.();
             return attached;
           },
         }),
@@ -202,7 +202,7 @@ if (!RUN) {
     }
 
     it("admits sends while the thread's Work is archived", async () => {
-      const service = await composeAdmission({ threadId: THREAD, documentId: DOCUMENT, uri: "" });
+      const service = await composeAdmission({ documentId: DOCUMENT, uri: "" });
       await firstDb
         .update(schema.works)
         .set({ archivedAt: new Date() })
@@ -280,7 +280,7 @@ if (!RUN) {
         ],
       });
 
-      const service = await composeAdmission({ threadId: THREAD, documentId: DOCUMENT, uri });
+      const service = await composeAdmission({ documentId: DOCUMENT, uri });
       const request = admission(THREAD, DOCUMENT, uri);
       const accepted = await service.admit(request);
       expect(accepted).toMatchObject({ kind: "accepted" });
@@ -348,10 +348,11 @@ if (!RUN) {
       ]);
 
       const rollbackService = await composeAdmission({
-        threadId: ROLLBACK_THREAD,
         documentId: ROLLBACK_DOCUMENT,
         uri: rollbackUri,
-        failAfterProvenance: true,
+        async afterProvenance() {
+          throw new Error("rollback after provenance");
+        },
       });
       const rollbackRequest = admission(ROLLBACK_THREAD, ROLLBACK_DOCUMENT, rollbackUri);
       await expect(rollbackService.admit(rollbackRequest)).rejects.toThrow(
@@ -360,208 +361,83 @@ if (!RUN) {
       const allTurns = await firstDb.select().from(schema.turns);
       expect(allTurns.filter((turn) => turn.threadId === ROLLBACK_THREAD)).toHaveLength(0);
       const allAdmissions = await firstDb.select().from(schema.userTurnAdmissions);
-      expect(allAdmissions.find((row) => row.threadId === ROLLBACK_THREAD)).toMatchObject({
-        state: "pending",
+      expect(allAdmissions.find((row) => row.threadId === ROLLBACK_THREAD)).toBeUndefined();
+      const inbox = await firstDb.select().from(schema.threadInboxMessages);
+      expect(inbox.some((row) => row.threadId === ROLLBACK_THREAD)).toBe(false);
+      await expect(rollbackService.lookup(rollbackRequest)).resolves.toMatchObject({
+        kind: "not-seen",
       });
       const provenance = await firstDb.select().from(schema.threadDocuments);
       expect(provenance.some((row) => row.threadId === ROLLBACK_THREAD)).toBe(false);
+      const recovered = await composeAdmission({ documentId: ROLLBACK_DOCUMENT, uri: rollbackUri });
+      await expect(recovered.admit(rollbackRequest)).resolves.toMatchObject({ kind: "accepted" });
     });
 
-    it("lets exactly one same-identity contender reserve the pending row", async () => {
-      const request = {
-        threadId: THREAD,
-        submissionId: "contended",
-        actorUserId: USER,
-        fingerprint: "same-fingerprint",
-        claimExpiresAt: new Date("2026-01-01T00:05:00.000Z"),
-      };
-      const results = await Promise.all([records.reserve(request), retireRecords.reserve(request)]);
-      expect(results).toEqual(
-        expect.arrayContaining([
-          { kind: "reserved" },
-          {
-            kind: "winner",
-            record: {
-              state: "pending",
-              fingerprint: "same-fingerprint",
-              claimExpiresAt: request.claimExpiresAt,
-            },
-          },
-        ]),
-      );
-      await expect(firstDb.select().from(schema.userTurnAdmissions)).resolves.toHaveLength(1);
+    const textSend = (submissionId: string) => ({
+      actorUserId: USER as never,
+      threadId: THREAD,
+      submissionId,
+      blocks: [{ type: "text" as const, text: "Keep writing" }],
+      references: [],
+    });
+
+    it("commits exactly one turn and inbox entry for concurrent sends of the same submission", async () => {
+      const first = await composeAdmission({ documentId: DOCUMENT, uri: "" });
+      const second = await composeAdmission({ documentId: DOCUMENT, uri: "" }, secondDb);
+      const request = textSend("contended");
+      const outcomes = await Promise.all([first.admit(request), second.admit(request)]);
+      expect(outcomes.map(({ kind }) => kind).sort()).toEqual(["accepted", "already-accepted"]);
+      const [turn] = await firstDb.select().from(schema.turns);
+      for (const outcome of outcomes) expect(outcome).toMatchObject({ userTurnId: turn?.id });
+      await expect(firstDb.select().from(schema.turns)).resolves.toHaveLength(1);
+      await expect(firstDb.select().from(schema.threadInboxMessages)).resolves.toHaveLength(1);
     });
 
     it("returns the accepted winner when admission holds the turn-start lock first", async () => {
+      const { createDrizzleThreadLock } = await import("../adapters/drizzle-thread-lock.js");
+      const threadLock = createDrizzleThreadLock(firstDb);
+      const service = await composeAdmission({ documentId: DOCUMENT, uri: "" });
+      const request = textSend("admission-first");
+      let enter!: () => void;
+      const entered = new Promise<void>((resolve) => {
+        enter = resolve;
+      });
       let release!: () => void;
       const barrier = new Promise<void>((resolve) => {
         release = resolve;
       });
-      let locked!: () => void;
-      const acquired = new Promise<void>((resolve) => {
-        locked = resolve;
-      });
-      const response = {
-        kind: "accepted" as const,
-        threadId: THREAD,
-        submissionId: "submission",
-        userTurnId: "00000000-0000-4000-8000-000000000f54" as never,
-        runStateVersion: null,
-        resumeAfterSeq: "0",
-        snapshotFloorNextSeq: "4",
-      };
-      await records.reserve({
-        threadId: THREAD,
-        submissionId: response.submissionId,
-        actorUserId: USER,
-        fingerprint: "fingerprint",
-        claimExpiresAt: new Date("2026-01-01T00:05:00.000Z"),
-      });
-      const admission = repos.runTurnStartTransition(THREAD, null, async () => {
-        locked();
+      const admission = threadLock.withThreadLock(THREAD, async () => {
+        const result = await service.admit(request);
+        enter();
         await barrier;
-        return records.accept({ response, fingerprint: "fingerprint" });
+        return result;
       });
-      await acquired;
-      const retirement = retireRecords.retire({
-        actorUserId: USER as never,
-        threadId: THREAD,
-        submissionId: "submission",
-      });
-      release();
-      await expect(admission).resolves.toMatchObject({ kind: "accepted" });
-      await expect(retirement).resolves.toMatchObject({
-        kind: "already-accepted",
-        userTurnId: response.userTurnId,
-      });
+      const beforeCommit = await Promise.race([entered, admission]);
+      expect(beforeCommit).toBeUndefined();
+      let retirement: ReturnType<typeof retireRecords.retire>;
+      try {
+        await expect(retireRecords.lookup(THREAD, request.submissionId)).resolves.toBeNull();
+        retirement = retireRecords.retire(request);
+      } finally {
+        release();
+      }
+      const accepted = await admission;
+      expect(accepted.kind).toBe("accepted");
+      await expect(retirement).resolves.toEqual({ ...accepted, kind: "already-accepted" });
     });
 
     it("retirement of an unseen identity prevents delayed acceptance", async () => {
-      await expect(
-        retireRecords.retire({
-          actorUserId: USER as never,
-          threadId: THREAD,
-          submissionId: "late",
-        }),
-      ).resolves.toMatchObject({ kind: "retired" });
-      await repos.runTurnStartTransition(THREAD, null, async () => {
-        const winner = await records.accept({
-          response: {
-            kind: "accepted",
-            threadId: THREAD,
-            submissionId: "late",
-            userTurnId: "00000000-0000-4000-8000-000000000f56" as never,
-            runStateVersion: null,
-            resumeAfterSeq: "0",
-            snapshotFloorNextSeq: "4",
-          },
-          fingerprint: "fingerprint",
-        });
-        expect(winner).toMatchObject({ kind: "winner", record: { state: "retired" } });
+      const request = textSend("retirement-first");
+      const service = await composeAdmission({
+        documentId: DOCUMENT,
+        uri: "",
+        async prepareLookup() {
+          await expect(retireRecords.retire(request)).resolves.toMatchObject({ kind: "retired" });
+        },
       });
-    });
-
-    it.each(["lookup"] as const)(
-      "recovers expired orphan admissions through %s",
-      async (operation) => {
-        const { canonicalAdmissionFingerprint } = await import("./user-turn-admission.js");
-        const input = {
-          actorUserId: USER as never,
-          threadId: THREAD,
-          submissionId: "orphan",
-          text: "saved",
-          blocks: [{ type: "text" as const, text: "saved" }],
-          references: [],
-        };
-        await records.reserve({
-          ...input,
-          fingerprint: canonicalAdmissionFingerprint(input),
-          claimExpiresAt: new Date(0),
-        });
-        const service = createUserTurnAdmission({
-          chatMedia: {
-            admit: async () => ({ mediaType: "image/png", sizeBytes: 5, name: "image.png" }),
-          },
-          records,
-          runClaim: createDrizzleRunClaim(firstDb),
-          availability: {
-            async placed() {
-              throw new Error("Recovery entered reference effects");
-            },
-            async held() {
-              throw new Error("Recovery entered held-id effects");
-            },
-          },
-          async threadProject() {
-            throw new Error("Recovery entered project resolution");
-          },
-          producer: {
-            async enqueue() {
-              throw new Error("Recovery started a duplicate turn");
-            },
-          },
-        });
-        const remoteOwnership = createDrizzleRunClaim(secondDb);
-        const liveClaim = await remoteOwnership.startExecution(
-          THREAD,
-          crypto.randomUUID(),
-          async () => {},
-        );
-        expect(liveClaim).not.toBeNull();
-        try {
-          await expect(service[operation](input)).resolves.toMatchObject({ kind: "pending" });
-        } finally {
-          if (liveClaim) await remoteOwnership.release(liveClaim);
-        }
-        await expect(service[operation](input)).resolves.toMatchObject({
-          kind: "rejected",
-          code: "recovery_no_committed_turn",
-        });
-        await expect(
-          service.admit({ ...input, blocks: [{ type: "text", text: "changed" }] }),
-        ).rejects.toMatchObject({ code: "idempotency_conflict" });
-        expect(await firstDb.select().from(schema.turns)).toHaveLength(0);
-        expect(await firstDb.select().from(schema.eventJournal)).toHaveLength(0);
-        const releasedClaim = await remoteOwnership.startExecution(
-          THREAD,
-          crypto.randomUUID(),
-          async () => {},
-        );
-        expect(releasedClaim).not.toBeNull();
-        if (releasedClaim) await remoteOwnership.release(releasedClaim);
-      },
-    );
-
-    it("does not turn claim expiry into rejection until recovery proves no live claim or committed turn", async () => {
-      await firstDb.insert(schema.userTurnAdmissions).values({
-        threadId: THREAD,
-        submissionId: "pending",
-        actorUserId: USER,
-        fingerprint: "fingerprint",
-        state: "pending",
-        claimExpiresAt: new Date("2026-01-01T00:00:00.000Z"),
-      });
-      await expect(records.lookup(THREAD, "pending")).resolves.toMatchObject({ state: "pending" });
-      await expect(
-        records.recoverExpiredPending({
-          threadId: THREAD,
-          submissionId: "pending",
-          now: new Date("2026-01-02T00:00:00.000Z"),
-          async hasLiveClaim() {
-            return true;
-          },
-        }),
-      ).resolves.toMatchObject({ state: "pending" });
-      await expect(
-        records.recoverExpiredPending({
-          threadId: THREAD,
-          submissionId: "pending",
-          now: new Date("2026-01-02T00:00:00.000Z"),
-          async hasLiveClaim() {
-            return false;
-          },
-        }),
-      ).resolves.toMatchObject({ state: "rejected", code: "recovery_no_committed_turn" });
+      await expect(service.admit(request)).resolves.toMatchObject({ kind: "retired" });
+      await expect(firstDb.select().from(schema.turns)).resolves.toHaveLength(0);
+      await expect(firstDb.select().from(schema.threadInboxMessages)).resolves.toHaveLength(0);
     });
   });
 }

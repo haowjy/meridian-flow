@@ -66,8 +66,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it.each(["writer", "rebind"] as const)(
       "commits concurrent writer enqueue and Work rebind with %s first",
       async (first) => {
-        const { createDrizzleEventJournalReader } = await import("../domains/threads/index.js");
-        const { persistWriterEnqueue } = await import("../domains/runtime/loop/writer-enqueue.js");
+        const { persistWriterTurn } = await import("../domains/runtime/loop/writer-enqueue.js");
         const { createDrizzleTopPrimaryChatResolver } = await import(
           "../domains/threads/adapters/drizzle/top-primary-chat.js"
         );
@@ -106,23 +105,24 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         }
         const turnId = crypto.randomUUID();
         const writer = () =>
-          persistWriterEnqueue({
-            persistence: { repos: threads, eventWriter: createQuietDrizzleJournalWriter(db) },
-            hub: createDrizzleEventJournalReader(db),
-            threadId: THREAD_ID,
-            userTurnId: turnId,
-            userBlocks: [{ type: "text", text: "Keep writing" }],
-            delivery,
-            draft: {
-              id: turnId,
+          delivery.withThreadLock(THREAD_ID, (producer) =>
+            persistWriterTurn({
+              persistence: { repos: threads, eventWriter: createQuietDrizzleJournalWriter(db) },
+              producer,
+              origin: "writer",
               threadId: THREAD_ID,
-              intent: "message",
-              provenance: { kind: "writer", actorId: USER_ID },
-              body: { kind: "text", text: "Keep writing" },
-              idempotencyKey: turnId,
-            },
-            settle: async () => "accepted",
-          });
+              userTurnId: turnId,
+              userBlocks: [{ type: "text", text: "Keep writing" }],
+              draft: {
+                id: turnId,
+                threadId: THREAD_ID,
+                intent: "message",
+                provenance: { kind: "writer", actorId: USER_ID },
+                body: { kind: "text", text: "Keep writing" },
+                idempotencyKey: turnId,
+              },
+            }),
+          );
         const rebind = () =>
           handleRebindThreadWorkRequest(
             {

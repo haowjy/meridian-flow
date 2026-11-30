@@ -266,9 +266,9 @@ messages. Plain `tail` and `send`'s live output don't draw queued rows.
 - `events` prints the replay, then exits 6 `replay_truncated` if a gap arrived.
   Otherwise its complete result proves only that the printed replay had no gap.
 - If a message POST loses its HTTP answer, send looks up its `submissionId`
-  once through the app's admission route. Accepted resumes following; rejected
-  or not seen exits 1; a failed lookup or still-pending admission exits 6
-  `admission_unknown`. `send --no-wait` proves admission only and reports `outcome: "accepted"`, never `complete`.
+  once through the app's admission route. Accepted resumes following; not seen
+  replays the POST with the same id. Rejected or retired exits 1. A failed
+  lookup or unanswered replay exits 6 `admission_unknown`. `send --no-wait` proves admission only and reports `outcome: "accepted"`, never `complete`.
 - A `send` follows one subscription and, on each trigger (the subscribed state, a
   `meridian.run_state` or `meridian.messages.handed_back` frame, `interrupt.requested`, a
   gap), reads a snapshot and runs `messageFate` on it. What the fate means:

@@ -95,13 +95,10 @@ const key = (accountId: string, recordId: string) => `${accountId}:${recordId}`;
 function projectRow(accountId: string, entry: NewChatSubmission, actions: ThreadStoreActions): Row {
   const rows = threadModel(accountId, entry.threadId).rows;
   const id = key(accountId, entry.recordId);
+  const turn = actions.ensureOptimisticUserTurn(entry.threadId, entry.recordId, entry.blocks);
   let row = rows.get(id);
-  if (!row || !actions.turns(entry.threadId)?.some((turn) => turn.id === row?.turnId)) {
-    row = {
-      threadId: entry.threadId,
-      turnId: actions.appendUserTurn(entry.threadId, entry.blocks).id,
-      fresh: row?.fresh ?? false,
-    };
+  if (!row) {
+    row = { threadId: entry.threadId, turnId: turn.id, fresh: false };
     rows.set(id, row);
   }
   return row;

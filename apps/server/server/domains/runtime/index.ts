@@ -15,17 +15,13 @@ export {
 } from "./adapters/drizzle-run-claim.js";
 export { readRunStateAtHead } from "./adapters/drizzle-run-state.js";
 export { createDrizzleThreadLock } from "./adapters/drizzle-thread-lock.js";
-export {
-  type AdmissionPersistencePort,
-  createDrizzleAdmissionRecords,
-} from "./admission/drizzle-admission-records.js";
-export { requireWritableThread } from "./admission/require-writable-thread.js";
+export { createDrizzleAdmissionRecords } from "./admission/drizzle-admission-records.js";
+export { threadHasLiveWork } from "./admission/thread-has-live-work.js";
 export {
   AdmissionConflictError,
   activatedSkillAuthorizer,
   createUserTurnAdmission,
   InvalidAdmissionError,
-  ThreadWorkUnavailableAdmissionError,
   type UserTurnAdmission,
 } from "./admission/user-turn-admission.js";
 export { createWriterTurnProducer } from "./admission/writer-turn-producer.js";

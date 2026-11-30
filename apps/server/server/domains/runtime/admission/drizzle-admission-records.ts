@@ -1,10 +1,10 @@
-import type { AcceptedAdmission, RetireAdmissionResult } from "@meridian/contracts/protocol";
+import type { RetireAdmissionResult } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import { turns, userTurnAdmissions } from "@meridian/database/schema";
+import { userTurnAdmissions } from "@meridian/database/schema";
 import { and, eq } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { lockThreadForMutation } from "../../../shared/thread-work-lock.js";
-import type { AdmissionRecord, AdmissionRecordPort } from "./user-turn-admission.js";
+import type { AdmissionPersistencePort, AdmissionRecord } from "./user-turn-admission.js";
 
 function map(row: typeof userTurnAdmissions.$inferSelect): AdmissionRecord {
   if (row.state === "accepted") {
@@ -30,24 +30,11 @@ function map(row: typeof userTurnAdmissions.$inferSelect): AdmissionRecord {
       },
     };
   }
-  if (row.state === "pending") {
-    if (!row.fingerprint) throw new Error("Pending admission row is missing fingerprint");
-    return { state: "pending", fingerprint: row.fingerprint, claimExpiresAt: row.claimExpiresAt };
-  }
   return {
-    state: row.state as "rejected" | "retired",
+    state: row.state,
     fingerprint: row.fingerprint,
     code: row.rejectionCode ?? row.state,
   };
-}
-
-export interface AdmissionPersistencePort extends AdmissionRecordPort {
-  accept(input: {
-    response: AcceptedAdmission;
-    fingerprint: string;
-  }): Promise<
-    { kind: "accepted"; response: AcceptedAdmission } | { kind: "winner"; record: AdmissionRecord }
-  >;
 }
 
 export function createDrizzleAdmissionRecords(db: Database): AdmissionPersistencePort {
@@ -64,158 +51,38 @@ export function createDrizzleAdmissionRecords(db: Database): AdmissionPersistenc
       .limit(1);
     return row ? map(row) : null;
   };
+  const insert: AdmissionPersistencePort["insert"] = async (request, record) => {
+    await currentDrizzleDb(db)
+      .insert(userTurnAdmissions)
+      .values({
+        threadId: request.threadId,
+        submissionId: request.submissionId,
+        actorUserId: request.actorUserId,
+        fingerprint: record.fingerprint,
+        state: record.state,
+        ...(record.state === "accepted"
+          ? {
+              userTurnId: record.response.userTurnId,
+              runStateVersion: record.response.runStateVersion,
+              resumeAfterSeq: record.response.resumeAfterSeq,
+              snapshotFloorNextSeq: record.response.snapshotFloorNextSeq,
+            }
+          : { rejectionCode: record.code }),
+      });
+  };
   return {
     lookup: read,
-    async reserve(input) {
-      return runInDrizzleTransaction(db, async () => {
-        await lockThreadForMutation(db, input.threadId as never);
-        const existing = await read(input.threadId, input.submissionId);
-        if (existing) return { kind: "winner", record: existing };
-        await currentDrizzleDb(db)
-          .insert(userTurnAdmissions)
-          .values({
-            threadId: input.threadId as never,
-            submissionId: input.submissionId,
-            actorUserId: input.actorUserId as never,
-            fingerprint: input.fingerprint,
-            state: "pending",
-            claimExpiresAt: input.claimExpiresAt,
-          });
-        return { kind: "reserved" };
-      });
-    },
-    async reject(input) {
-      return runInDrizzleTransaction(db, async () => {
-        await lockThreadForMutation(db, input.threadId as never);
-        const [row] = await currentDrizzleDb(db)
-          .select()
-          .from(userTurnAdmissions)
-          .where(
-            and(
-              eq(userTurnAdmissions.threadId, input.threadId as never),
-              eq(userTurnAdmissions.submissionId, input.submissionId),
-            ),
-          )
-          .for("update");
-        if (!row) throw new Error("Reserved admission disappeared before rejection");
-        if (row.state !== "pending" || row.fingerprint !== input.fingerprint) return map(row);
-        const [rejected] = await currentDrizzleDb(db)
-          .update(userTurnAdmissions)
-          .set({
-            state: "rejected",
-            rejectionCode: input.code,
-            claimExpiresAt: null,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(userTurnAdmissions.threadId, input.threadId as never),
-              eq(userTurnAdmissions.submissionId, input.submissionId),
-            ),
-          )
-          .returning();
-        if (!rejected) throw new Error("Reserved admission disappeared during rejection");
-        return map(rejected);
-      });
-    },
-    async recoverExpiredPending(input) {
-      return runInDrizzleTransaction(db, async () => {
-        await lockThreadForMutation(db, input.threadId as never);
-        const [row] = await currentDrizzleDb(db)
-          .select()
-          .from(userTurnAdmissions)
-          .where(
-            and(
-              eq(userTurnAdmissions.threadId, input.threadId as never),
-              eq(userTurnAdmissions.submissionId, input.submissionId),
-            ),
-          )
-          .for("update");
-        if (row?.state !== "pending" || !row.claimExpiresAt) return row ? map(row) : null;
-        if (row.claimExpiresAt > input.now || (await input.hasLiveClaim(input.threadId))) {
-          return map(row);
-        }
-        if (row.userTurnId) {
-          const committed = await currentDrizzleDb(db)
-            .select({ id: turns.id })
-            .from(turns)
-            .where(eq(turns.id, row.userTurnId));
-          if (committed.length > 0) return map(row);
-        }
-        const [rejected] = await currentDrizzleDb(db)
-          .update(userTurnAdmissions)
-          .set({
-            state: "rejected",
-            rejectionCode: "recovery_no_committed_turn",
-            claimExpiresAt: null,
-            updatedAt: input.now,
-          })
-          .where(
-            and(
-              eq(userTurnAdmissions.threadId, input.threadId as never),
-              eq(userTurnAdmissions.submissionId, input.submissionId),
-            ),
-          )
-          .returning();
-        if (!rejected) throw new Error("Expired pending admission disappeared during recovery");
-        return map(rejected);
-      });
-    },
-    async accept(input) {
-      const [row] = await currentDrizzleDb(db)
-        .select()
-        .from(userTurnAdmissions)
-        .where(
-          and(
-            eq(userTurnAdmissions.threadId, input.response.threadId),
-            eq(userTurnAdmissions.submissionId, input.response.submissionId),
-          ),
-        )
-        .for("update");
-      if (!row) throw new Error("Admission was not reserved before acceptance");
-      if (row.state !== "pending" || row.fingerprint !== input.fingerprint) {
-        return { kind: "winner", record: map(row) };
-      }
-      const [accepted] = await currentDrizzleDb(db)
-        .update(userTurnAdmissions)
-        .set({
-          state: "accepted",
-          userTurnId: input.response.userTurnId,
-          runStateVersion: input.response.runStateVersion,
-          resumeAfterSeq: input.response.resumeAfterSeq,
-          snapshotFloorNextSeq: input.response.snapshotFloorNextSeq,
-          claimExpiresAt: null,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(userTurnAdmissions.threadId, input.response.threadId),
-            eq(userTurnAdmissions.submissionId, input.response.submissionId),
-          ),
-        )
-        .returning();
-      if (!accepted) throw new Error("Reserved admission disappeared during acceptance");
-      return { kind: "accepted", response: input.response };
-    },
+    insert,
     async retire(request): Promise<RetireAdmissionResult> {
       return runInDrizzleTransaction(db, async () => {
         await lockThreadForMutation(db, request.threadId);
         const existing = await read(request.threadId, request.submissionId);
         if (existing?.state === "accepted")
           return { ...existing.response, kind: "already-accepted" };
-        if (existing?.state === "pending")
-          return { kind: "pending", submissionId: request.submissionId };
         if (existing?.state === "rejected")
           return { kind: "rejected", submissionId: request.submissionId, code: existing.code };
         if (!existing) {
-          await currentDrizzleDb(db).insert(userTurnAdmissions).values({
-            threadId: request.threadId,
-            submissionId: request.submissionId,
-            actorUserId: request.actorUserId,
-            fingerprint: null,
-            state: "retired",
-            rejectionCode: "retired",
-          });
+          await insert(request, { state: "retired", fingerprint: null, code: "retired" });
         }
         return { kind: "retired", submissionId: request.submissionId, code: "retired" };
       });
