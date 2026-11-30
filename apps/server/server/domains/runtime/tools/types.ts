@@ -132,6 +132,7 @@ export interface ToolRegistration {
   historyKind?: "routine" | ((input: JsonObject) => "routine" | "receipt");
   source: "core" | "spawn" | "skill" | "mcp";
   definition: Tool;
+  hints?: string;
   input: z.ZodType;
   advertise?: boolean;
   execution:

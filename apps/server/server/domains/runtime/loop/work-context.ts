@@ -84,7 +84,7 @@ export function describeWriteMode(input: {
       return {
         label: "archived",
         instructions: [
-          "This Work's scratch:// is frozen and your permission is read, so you can't change any file here. Ask the user to unarchive it if you need to.",
+          "This Work's scratch:// is frozen and your permission is read, so you can't change any file here.",
         ],
       };
     }
@@ -99,7 +99,7 @@ export function describeWriteMode(input: {
     return {
       label: "archived in draft mode",
       instructions: [
-        "This Work's drafts and scratch:// are frozen, so your changes are refused. Unarchive it with work unarchive, or ask the user to switch this chat to auto-apply: changes outside scratch:// are then written straight into the writer's documents, and its drafts stay frozen.",
+        "This Work's drafts and scratch:// are frozen, so your changes are refused. `work unarchive` unarchives it. In auto-apply, changes outside scratch:// are written straight into the writer's documents, and its drafts stay frozen.",
       ],
     };
   }
@@ -115,7 +115,7 @@ export function describeWriteMode(input: {
         (input.noWork
           ? "The draft belongs to this conversation: its forks and subagents write into it too, and a handoff starts a fresh one."
           : "The writer picks which of this Work's drafts the chat writes into; other chats on the same draft write into it too."),
-      "The writer can type in the draft, and applies or discards each change; until then only chats on this draft see its changes. When you draft a change, tell the user it is waiting for their review.",
+      "The writer can type in the draft, and applies or discards each change; until then only chats on this draft see its changes.",
     ],
   };
 }

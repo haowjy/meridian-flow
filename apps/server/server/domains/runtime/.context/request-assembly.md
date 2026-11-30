@@ -82,8 +82,9 @@ commits; a losing prepare attempt changes no in-process continuation state.
 
 ## History and cache
 
-`context-builder.ts` renders persisted system turns as user messages wrapped in
-`<system_update>`, preserves tool-call adjacency, and synthesizes transient
+`context-builder.ts` renders persisted system turns, and user turns whose metadata
+is `system_update`, as user messages and adds the `<system_update>` wrapper itself:
+stored text is unwrapped. It preserves tool-call adjacency, and synthesizes transient
 missing-tool results without persisting repairs. Child reports remain body-free;
 the model reads them through `thread_report`.
 

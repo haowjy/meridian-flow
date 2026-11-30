@@ -32,6 +32,16 @@ The model's skill path is read-only; `write` and `grep` refuse it. The
 canonical tool schemas live in runtime and their handlers are bound from
 `lib/model-tools`.
 
+## Facts and hints
+
+A tool description states facts: what the tool does, its parameters and formats. Coaching about how
+to behave goes in the registration's `hints`, and the runtime's own system-prompt coaching
+in `loop/model-hints.ts`. Results, refusals and invalid-argument text get no hints and stay facts.
+`renderPreparedTurnContext` joins the hints after the facts under a `Hints:` heading, per request, when the
+resolved model has `toolHints` in `model-data.json` (`toolHintsOn`, off by default). The bake keeps facts
+only, so a mid-thread model change switches hints on or off at the next request with no rebake.
+Parameter `.describe()` text is facts too; its coaching moves to the tool's hints.
+
 ## Permissions
 
 Three checks are independent: the agent must have the tool, the file policy must
@@ -60,10 +70,10 @@ are one ask row: the writer answers the set with one submission, and the tool re
 in order (flags and extra keys appear only when true), each echoing its question text. The answer's tool result is written onto the asking turn before an internal
 continuation starts through ordinary request assembly. The tool and the Mars
 capability share one name. Subagents never get `ask_user`
-(`projectToolPolicy`): a child does its task with reasonable calls, or stops and
-says in its report what is missing (`SUBAGENT_GUIDANCE`). The parent carries on
-from the report: it does the work itself, sends the child what it needs, or asks
-the writer with its own `ask_user` (the spawn description says so).
+(`projectToolPolicy`): a child finishes with `return_result`
+(`SUBAGENT_GUIDANCE`); the hints for a model that has them turned on say to make
+reasonable calls or report what is missing. The parent's own `spawn` hints say it can
+carry on itself, send the child what it needs, or ask the writer.
 
 A question ask times out on a clock the server owns (`asks/ask-deadline.ts`): idle for 4 minutes, restarted by each `ask.presence` message the takeover sends while the writer is active
 on the page (any pointer, key, wheel or touch, at most one per 30 s; not `scroll`, which the page causes itself), and never past five minutes short of its long lifetime after the ask opened (`asks.opened_at`; 55 minutes on Claude). The hard limit is stored on the ask when it is requested (`asks.hard_limit_seconds`), so a later model change leaves an open ask alone; a model with no documented lifetime gets 55 minutes by policy. A presence

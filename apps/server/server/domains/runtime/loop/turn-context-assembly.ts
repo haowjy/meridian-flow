@@ -49,6 +49,7 @@ import {
   projectMediaBlocksForModel,
 } from "./media-context.js";
 import { linkWindowAt } from "./media-link-window.js";
+import { hintedSystemPrompt, hintedTools, type ModelHints } from "./model-hints.js";
 import { linkWindowSeconds, promptCacheRetentionFor } from "./prefix-cache-state.js";
 import type { WorkContextReader } from "./work-context.js";
 
@@ -72,6 +73,7 @@ export interface AssembleNextTurnContextInput {
   threads: Parameters<typeof resolveAgentThreadTurnContext>[0]["threads"];
   toolRegistry: Parameters<typeof resolveAgentThreadTurnContext>[0]["toolRegistry"];
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
+  toolHintsOn?: (modelId: string | undefined) => boolean;
   mediaResolver?: MediaResolverPort;
   mediaLinkWindowSeconds?: number;
   mediaInclusions?: Pick<ThreadMediaInclusionRepository, "findByThread">;
@@ -104,6 +106,7 @@ export interface AssembledNextTurnContext {
   policy: ToolPolicy;
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
   resolvedModel: ModelInfo | null;
+  hints: ModelHints | null;
   baked: boolean;
   bakedConnections: McpBakedConnection[];
   compactionTriggerTokens: number | null;
@@ -362,6 +365,9 @@ export async function prepareNextTurnContext(
     policy: agentContext.policy,
     gatewayParams,
     resolvedModel: resolvedModel ?? null,
+    hints: input.toolHintsOn?.(resolvedModel?.id)
+      ? { toolRegistry: input.toolRegistry, threadKind: thread.kind, policy: agentContext.policy }
+      : null,
     baked,
     bakedConnections,
     compactionTriggerTokens: compactionTrigger?.thresholdTokens ?? null,
@@ -377,16 +383,18 @@ export function renderPreparedTurnContext(
   prepared: PreparedNextTurnContext,
 ): AssembledNextTurnContext {
   const { advertisedTools, recordedCalls, promptCacheKey, eventSink, ...context } = prepared;
+  const systemPrompt = hintedSystemPrompt(context.systemPrompt, context.hints);
   const built = buildContext({
     thread: context.thread,
     ...context.activeHistory,
-    systemPrompt: context.systemPrompt,
-    tools: advertisedTools,
+    systemPrompt,
+    tools: hintedTools(advertisedTools, context.hints),
     recordedCalls,
     eventSink,
   });
   return {
     ...context,
+    systemPrompt,
     tools: built.tools ?? [],
     generateRequest: {
       messages: built.messages,
@@ -409,9 +417,12 @@ export async function persistPreparedPromptBake(
   assembled.thread = result.thread;
   assembled.baked = true;
   assembled.pendingBake = undefined;
-  assembled.systemPrompt = result.bake.composedSystemPrompt;
+  assembled.systemPrompt = hintedSystemPrompt(result.bake.composedSystemPrompt, assembled.hints);
   assembled.bakedConnections = result.bake.bakedConnections;
-  const tools = toolsFromBakedJson(result.bake.bakedTools) ?? assembled.generateRequest.tools ?? [];
+  const baked = toolsFromBakedJson(result.bake.bakedTools);
+  const tools = baked
+    ? hintedTools(baked, assembled.hints)
+    : (assembled.generateRequest.tools ?? []);
   assembled.generateRequest.tools = tools.length ? tools : undefined;
   assembled.tools = tools;
 

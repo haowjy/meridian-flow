@@ -39,6 +39,7 @@ export interface RegisteredModel {
   maxLinkBytes?: number;
   projectToolSchema?: true;
   functionCallIds?: true;
+  toolHints?: true;
   reasoning: ReasoningSupport;
 }
 
@@ -310,6 +311,7 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
             ...(facts.maxLinkBytes ? { maxLinkBytes: facts.maxLinkBytes.value } : {}),
             ...(facts.projectToolSchema ? { projectToolSchema: true as const } : {}),
             ...(facts.functionCallIds ? { functionCallIds: true as const } : {}),
+            ...(facts.toolHints ? { toolHints: true as const } : {}),
             reasoning: toReasoning(model, facts.thinksByDefault !== undefined),
           },
           pricing: toPricing(row, snapshot, id, model),
@@ -375,6 +377,12 @@ export function resolveModelName(name: string, available: readonly { id: string 
     .flatMap((provider) => provider.offerings)
     .find(({ model }) => model.displayName === name && ids.has(model.id));
   return found?.model.id ?? name;
+}
+
+export function toolHintsOn(modelId: string | undefined): boolean {
+  return MODEL_REGISTRY.providers.some((provider) =>
+    provider.offerings.some(({ model }) => model.id === modelId && model.toolHints === true),
+  );
 }
 
 export function modelFor(gateway: {

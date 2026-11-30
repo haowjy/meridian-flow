@@ -241,6 +241,7 @@ export interface OrchestratorDeps {
   runClaim: RunClaim;
   mediaResolver: MediaResolverPort;
   mediaLinkWindowSeconds?: number;
+  toolHintsOn(modelId: string | undefined): boolean;
   documentEvidence: DocumentEvidence;
 }
 
@@ -1170,7 +1171,7 @@ function createSkillBodyArtifacts(
     turnId: turn.id,
     blockType: "text",
     sequence: 0,
-    textContent: `<system_update>\n${formatInvokedSkills(skills)}\n</system_update>`,
+    textContent: formatInvokedSkills(skills),
     status: "complete",
   });
   return { turn, block };

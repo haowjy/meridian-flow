@@ -23,12 +23,14 @@ import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
   ChildCompletionMetadataCodec,
   ChildCompletionMetadataTagCodec,
+  SystemUpdateMetadataCodec,
 } from "../../threads/index.js";
 import { orderTurnsByPosition } from "../../threads/order-turns.js";
 import { componentModelText } from "./component-model-text.js";
 import { assembleComposedSystemPrompt, isThreadPromptFrozen } from "./composed-system-prompt.js";
 import { describeMedia } from "./media-context.js";
 import { referenceReadText } from "./reference-context.js";
+import { systemUpdate } from "./system-update.js";
 
 export interface BuildContextInput {
   thread: Thread;
@@ -116,7 +118,18 @@ export function turnContextMessages(turn: Turn, blocks: readonly Block[]): Messa
   if (turn.role === "user") {
     const parts = userTurnContentParts(turnBlocks);
     if (parts.length > 0) {
-      messages.push({ role: "user", content: parts });
+      messages.push({
+        role: "user",
+        content: SystemUpdateMetadataCodec.safeParse(turn.metadata).success
+          ? [
+              text(
+                systemUpdate(
+                  parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
+                ),
+              ),
+            ]
+          : parts,
+      });
     }
     return messages;
   }
@@ -132,13 +145,7 @@ export function turnContextMessages(turn: Turn, blocks: readonly Block[]): Messa
             : [],
       )
       .join("\n");
-    if (textParts) {
-      const update =
-        textParts.startsWith("<system_update>") && textParts.endsWith("</system_update>")
-          ? textParts
-          : `<system_update>\n${textParts}\n</system_update>`;
-      messages.push({ role: "user", content: [text(update)] });
-    }
+    if (textParts) messages.push({ role: "user", content: [text(systemUpdate(textParts))] });
     return messages;
   }
 

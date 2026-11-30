@@ -32,7 +32,7 @@ when the registry is built, not in the deployment that holds that provider's key
   checked, note? }`: `maker` (only to override the models.dev provider the row comes from), `tokenizer`, `promptCache`
   (`kind` and both lifetimes in seconds, null for a provider that documents none), `longCacheWrite` (the long-TTL
   cache-write multiple of the input price: Claude 2x, OpenAI 2.5x), `thinksByDefault`, `maxLinkBytes`,
-  `functionCallIds`, `projectToolSchema` and `price`, the one way Flow charges a price other than models.dev's: DeepSeek's peak rates, and
+  `functionCallIds`, `toolHints` (Flow's own choice, off unless set: send the model the tools' and system prompt's `Hints:` coaching; `toolHintsOn` reads it when a request is built, and it stays off the runtime's `ModelInfo`; `source` points at the probe that showed the model needs it), `projectToolSchema` and `price`, the one way Flow charges a price other than models.dev's: DeepSeek's peak rates, and
   Gemini 4 Argon's standard rates while models.dev lists Google's introductory ones. An override replaces every rate
   models.dev lists for its model, and it is absolute (no multiplier, which would double-charge once models.dev catches
   up). A model with no `tokenizer` or `promptCache` fact fails the build. A refresh report flags a fact older than 90

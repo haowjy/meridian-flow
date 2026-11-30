@@ -251,6 +251,7 @@ import {
   compactionSummarizerModel,
   modelFor,
   registryTokenRateSource,
+  toolHintsOn,
 } from "./gateway/registry.js";
 import { createPresenceRelay, type PresenceRelay } from "./loro-presence.js";
 import {
@@ -1213,6 +1214,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     runClaim: runClaim,
     handoffBriefs: handoffBriefStopper,
     mediaResolver,
+    toolHintsOn,
   };
   const orchestrator = createOrchestrator(orchestratorDeps);
   runner = orchestrator;

@@ -129,8 +129,8 @@ else
           turnId: notice.id,
           blockType: "text",
           sequence: 0,
-          content: `<system_update>\nMedia context changed.\n${breaks.map(({ uri }) => `Removed the image ${uri} to fit the media budget.`).join("\n")}\n</system_update>`,
-          textContent: `<system_update>\nMedia context changed.\n${breaks.map(({ uri }) => `Removed the image ${uri} to fit the media budget.`).join("\n")}\n</system_update>`,
+          content: `Media context changed.\n${breaks.map(({ uri }) => `Removed the image ${uri} to fit the media budget.`).join("\n")}`,
+          textContent: `Media context changed.\n${breaks.map(({ uri }) => `Removed the image ${uri} to fit the media budget.`).join("\n")}`,
           status: "complete",
         });
         exclusionTurnId = notice.id;

@@ -22,10 +22,7 @@ export function assembleComposedSystemPrompt(input: AssembleComposedSystemPrompt
     input.appendPrompt,
     input.workContext,
     input.permissionGuidance,
-    inventorySection(
-      "Available skills\nLoad a skill with skill before doing work it covers.",
-      input.availableSkills,
-    ),
+    inventorySection("Available skills\nLoad a skill with skill.", input.availableSkills),
     input.preloadedSkills?.length ? formatInvokedSkills(input.preloadedSkills) : undefined,
     inventorySection("Named subagents", input.namedSubagents),
     input.connectionCatalogue,

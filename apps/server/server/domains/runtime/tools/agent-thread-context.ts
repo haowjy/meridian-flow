@@ -17,7 +17,6 @@ import { agentDefinitionUnsupportedReasons } from "../agent-definition-support.j
 import { bindingNamesSkills } from "../loop/available-skills.js";
 import { readChainPermission } from "../loop/permissions/agent-chain.js";
 import { advertiseTools } from "../loop/permissions/tool-policy.js";
-import { spawnToolDescription } from "./spawn-tools.js";
 import type { ToolRegistry } from "./types.js";
 
 export interface AgentThreadTurnContext {
@@ -41,7 +40,7 @@ export interface ResolveAgentThreadTurnContextInput {
 }
 
 export const SUBAGENT_GUIDANCE =
-  "You are a subagent. Do the task, making reasonable calls where it leaves choices open, and finish by calling return_result with a report for your parent that says what you assumed. If you can't do it, stop and report what is missing.";
+  "You are a subagent. Finish by calling return_result with a report for your parent.";
 
 const READ_PERMISSION_GUIDANCE =
   "Your permission is read: you can read every file, and edit only scratch://.";
@@ -82,17 +81,7 @@ export async function resolveAgentThreadTurnContext(
     binding,
   );
   const report = input.toolRegistry.getRegistration("return_result")?.definition;
-  const tools = advertiseTools(
-    [...(input.baseTools ?? []), ...(report ? [report] : [])],
-    policy,
-  ).map((tool) =>
-    tool.name === "spawn"
-      ? {
-          ...tool,
-          description: spawnToolDescription(binding.configuration.namedTargets.length > 0),
-        }
-      : tool,
-  );
+  const tools = advertiseTools([...(input.baseTools ?? []), ...(report ? [report] : [])], policy);
   const agentBody = binding.revision?.definition.systemPrompt ?? GENERIC_AGENT_BODY;
   return {
     agentSlug: binding.revision?.slug ?? GENERIC_SUBAGENT_SLUG,
