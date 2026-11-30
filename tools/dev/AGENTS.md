@@ -25,10 +25,13 @@ this directory never imports application packages. The `./mf` CLI lives in
   worktree URLs through `applyDevEnvToProcess()` and administer databases
   through `lib/dev-db.ts`. Never regex-edit a URL, fall back to a shared
   database, or open an ad-hoc admin client.
-- `meridian-dev-postgres-1` serves every worktree on the machine: test compose
+- `meridian-dev-postgres19-1` serves every worktree on the machine: test compose
   changes under another project name and port, never recreate it from a branch you
-  are still checking. Only `pnpm dev:infra:upgrade`, run from a checkout that has
-  merged `main`, moves it to a new image
+  are still checking. A new Postgres major gets a new
+  service, volume and port instead (old checkouts keep the old container), with
+  `RETIRED_DEV_POSTGRES_PORT` in `lib/dev-db.ts` pointing old `.env` files at it. Only
+  `pnpm dev:infra:upgrade`, run from a checkout that has merged `main`, moves it to a
+  new image within a major
   ([DEVELOPMENT.md](../../DEVELOPMENT.md)); `pnpm dev`, `pnpm dev:infra` and bootstrap
   start a missing or stopped server as it is and never recreate one.
 - Change schemas with `pnpm db:generate` plus `pnpm db:reset`, never `push`.
