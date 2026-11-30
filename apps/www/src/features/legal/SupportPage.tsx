@@ -22,8 +22,9 @@ export function SupportPage() {
 
       <h2>Deleting your account</h2>
       <p>
-        Email us from the address you sign in with and we delete your account and everything in it.
-        Export any project you want to keep first: the app saves it as a ZIP file.
+        Email us from the address you sign in with and we delete your account. The privacy policy
+        says what we may keep afterwards. Export any project you want to keep first: the app saves
+        it as a ZIP file.
       </p>
     </LegalPage>
   );
