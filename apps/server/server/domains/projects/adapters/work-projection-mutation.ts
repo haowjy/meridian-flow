@@ -22,7 +22,7 @@ import {
   runInRootDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import {
-  type LockedWork,
+  type LockedOwners,
   lockSeamWorks,
   lockWorksInIdOrder,
   WorkLifecycleUnavailableError,
@@ -42,18 +42,13 @@ export type WorkWriteOptions = {
   requireActive?: boolean;
 };
 
-export type LockedWorkWriteSet = {
-  works: ReadonlyMap<string, LockedWork>;
-  lineages: ReadonlyMap<string, "active" | "frozen">;
-};
-
 export type WorkProjectionMutation = {
   touchWorks(workIds: readonly WorkId[], activityAt: Date): Promise<void>;
-  lockWorks(set: WorkWriteSet, options?: WorkWriteOptions): Promise<LockedWorkWriteSet>;
+  lockWorks(set: WorkWriteSet, options?: WorkWriteOptions): Promise<LockedOwners>;
   ownersOf(set: WorkWriteSet): Promise<OwnerLocks>;
   mutate<T>(
     set: WorkWriteSet & { projects: readonly string[] },
-    operation: (locked: LockedWorkWriteSet) => Promise<T>,
+    operation: (locked: LockedOwners) => Promise<T>,
     options?: WorkWriteOptions,
   ): Promise<T>;
   recountAfterCommit(projectId: string, owners: OwnerLocks): void;
@@ -285,7 +280,7 @@ export function createWorkProjectionMutation(input: {
   async function lockWriteSet(
     set: WorkWriteSet,
     options: WorkWriteOptions = {},
-  ): Promise<LockedWorkWriteSet> {
+  ): Promise<LockedOwners> {
     if (!isInDrizzleTransaction()) {
       throw new Error("Work locks are held by the caller's transaction; none is open");
     }
@@ -299,10 +294,10 @@ export function createWorkProjectionMutation(input: {
           lineages: await lockLineageOwners(db, rootIds),
         };
     requireWriteKeys({
-      projects: workIds.flatMap((id) => {
-        const projectId = locked.works.get(id)?.projectId;
-        return projectId ? [projectId] : [];
-      }),
+      projects: [
+        ...workIds.map((id) => locked.works.get(id)),
+        ...rootIds.map((id) => locked.lineages.get(id)),
+      ].flatMap((owner) => (owner?.projectId ? [owner.projectId] : [])),
     });
     if (options.requireActive) {
       for (const workId of workIds) {
@@ -312,7 +307,7 @@ export function createWorkProjectionMutation(input: {
         }
       }
       for (const root of rootIds) {
-        if (locked.lineages.get(root) !== "active") {
+        if (locked.lineages.get(root)?.state !== "active") {
           throw new LineageDraftsUnavailableError(root);
         }
       }

@@ -3,6 +3,7 @@ import { works } from "@meridian/database/schema";
 import { asc, inArray } from "drizzle-orm";
 import {
   LineageDraftsUnavailableError,
+  type LineageOwner,
   lockLineageOwners,
   readLineageOwners,
 } from "./draft-owner.js";
@@ -28,7 +29,7 @@ export class WorkLifecycleUnavailableError extends Error {
 
 export type LockedOwners = {
   works: ReadonlyMap<string, LockedWork>;
-  lineages: ReadonlyMap<string, "active" | "frozen">;
+  lineages: ReadonlyMap<string, LineageOwner>;
 };
 
 export interface LockedWork {
@@ -137,7 +138,7 @@ export async function requireLockedActiveWorks(
     }
   }
   for (const root of [...new Set(lineageRootIds)].sort()) {
-    if (locked.lineages.get(root) !== "active") {
+    if (locked.lineages.get(root)?.state !== "active") {
       throw new LineageDraftsUnavailableError(root);
     }
   }

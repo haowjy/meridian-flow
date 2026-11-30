@@ -42,8 +42,8 @@ ContextFS declares the destination's owner before it provisions a source or
 creates a document. A draft write to the account's files also takes the
 draft's project key. Room commits and seeds join their caller's transaction;
 the Markdown adapter can still open a keyed transaction for a standalone
-write. Work and thread mutations check the owner on the row they already read
-against the held keys. Turn inverses carry the chat's project; standalone
+write. Work write sets check the held keys against the Work, draft, and lineage
+root rows. Thread mutations check the thread row in the same way. Turn inverses carry the chat's project; standalone
 inverses also resolve the rooms' owners before opening a transaction.
 
 Extract the measurements with

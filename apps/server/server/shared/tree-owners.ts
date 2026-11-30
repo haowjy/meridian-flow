@@ -74,9 +74,7 @@ type SourceOwner = { workId: string | null; rootThreadId: string | null };
 export function closedWhyOf(owner: SourceOwner, owners: LockedOwners): ClosedOwnerWhy | null {
   if (owner.workId) return closedOwnerOf(owners.works.get(owner.workId)?.state ?? "missing");
   if (owner.rootThreadId)
-    return closedOwnerOf(
-      owners.lineages.get(owner.rootThreadId) === "active" ? "active" : "frozen",
-    );
+    return closedOwnerOf(owners.lineages.get(owner.rootThreadId)?.state ?? "frozen");
   return null;
 }
 
