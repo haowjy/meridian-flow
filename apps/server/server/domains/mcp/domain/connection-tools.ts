@@ -426,28 +426,22 @@ function unreachableMessage(
   outcome: Extract<CallOutcome, { kind: "unreachable" }>,
 ): string {
   const may = outcome.sent ? " The call may have run." : "";
-  if (
-    ["start_failed", "connect_timeout", "disconnected", "call_timeout", "unauthorized"].includes(
-      outcome.reason,
-    )
-  ) {
-    const problem =
-      outcome.reason === "unauthorized"
-        ? "needs sign-in"
-        : outcome.reason === "call_timeout"
-          ? "did not answer in time"
-          : `could not be reached (${outcome.message})`;
-    const action =
-      outcome.reason === "unauthorized" ? "sign in again" : "check the connection and try again";
-    return `${connection} ${problem}. Ask the writer to ${action} in Connections.${may}`;
-  }
   switch (outcome.reason) {
     case "start_failed":
     case "connect_timeout":
     case "disconnected":
     case "call_timeout":
-    case "unauthorized":
-      throw new Error("Handled above");
+    case "unauthorized": {
+      const problem =
+        outcome.reason === "unauthorized"
+          ? "needs sign-in"
+          : outcome.reason === "call_timeout"
+            ? "did not answer in time"
+            : `could not be reached (${outcome.message})`;
+      const action =
+        outcome.reason === "unauthorized" ? "sign in again" : "check the connection and try again";
+      return `${connection} ${problem}. Ask the writer to ${action} in Connections.${may}`;
+    }
     case "forbidden":
       return `${connection} refused the request (HTTP 403).${may}`;
     case "rate_limited":
