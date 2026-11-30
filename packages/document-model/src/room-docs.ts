@@ -8,7 +8,7 @@ import {
 import { DiscardedChanges } from "./discarded.js";
 import type { Envelope } from "./envelope.js";
 import { draftTextPeer, isDraftTextPeer, isServerPeer, type PeerId, peerBeside } from "./peer.js";
-import { answerRemovals, removedOnPath } from "./removals.js";
+import { answerRemovals } from "./removals.js";
 import {
   type BlockId,
   baseTextKey,
@@ -20,7 +20,7 @@ import {
   STRUCTURE_KEY,
   type TextDocKey,
 } from "./shape.js";
-import { draftTextKeyOf, draftTextOf, removalOf, StructureView } from "./structure.js";
+import { draftTextKeyOf, draftTextOf } from "./structure.js";
 import {
   type DocVersion,
   docCovers,
@@ -330,18 +330,6 @@ export class RoomDocs {
     }
   }
 
-  /** A fork removal with no visible counterpart in Live, even if Live retains its history. */
-  isRestorableDraftBlock(id: BlockId): boolean {
-    if (!this.live) return false;
-    const path = removedOnPath(this, id);
-    if (path.length === 0) return false;
-    const fork = new StructureView(this);
-    return (
-      path.some((at) => removalOf(fork.override("order", at))) &&
-      !new StructureView(this.live).shown.has(id)
-    );
-  }
-
   private *shownTexts(): Iterable<[TextDocKey, LoroDoc]> {
     yield* this.currentTexts();
     for (const [key, doc] of this.live?.texts ?? [])
@@ -607,25 +595,8 @@ export class RoomDocs {
       const current = this.textKey(id);
       if (current === key) continue;
       const record = draftTextOf(this.structure, id);
-      const old = this.texts.get(key);
-      if (!old) continue;
       const own = this.texts.get(current);
-      const base = live.textOf(id);
-      const liveVersion = base && docVersion(base);
-      const ownVersion = own && docVersion(own);
-      if (
-        ![...docVersion(old)].some(
-          ([peer, end]) =>
-            isDraftTextPeer(peer) &&
-            end >
-              Math.max(
-                record?.seen.get(peer) ?? 0,
-                liveVersion?.get(peer) ?? 0,
-                ownVersion?.get(peer) ?? 0,
-              ),
-        )
-      )
-        continue;
+      if (!this.hasUnreadDraftText(key, record?.seen, own && docVersion(own))) continue;
       const change = this.mergeText(key);
       if (change) merged.push(change);
     }
@@ -636,6 +607,20 @@ export class RoomDocs {
         this.mergeText(key),
       ),
     ];
+  }
+
+  hasUnreadDraftText(key: TextDocKey, seen?: DocVersion, merged?: DocVersion): boolean {
+    const doc = this.texts.get(key);
+    if (!doc) return false;
+    const base = this.live?.textOf(blockOfText(key));
+    const live = base && docVersion(base);
+    for (const [peer, end] of docVersion(doc))
+      if (
+        isDraftTextPeer(peer) &&
+        end > Math.max(seen?.get(peer) ?? 0, merged?.get(peer) ?? 0, live?.get(peer) ?? 0)
+      )
+        return true;
+    return false;
   }
 
   private mergeText(key: TextDocKey): (DocChange & { key: TextDocKey }) | undefined {

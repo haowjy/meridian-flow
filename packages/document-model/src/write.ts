@@ -91,6 +91,14 @@ export class StructureWriter {
     at = this.view.order(id) as string,
     saw?: (key: TextDocKey) => DocVersion | undefined,
   ): void {
+    this.set("order", id, encodeRemoval(this.removal(id, at, saw)));
+  }
+
+  removal(
+    id: BlockId,
+    at = this.view.order(id) as string,
+    saw?: (key: TextDocKey) => DocVersion | undefined,
+  ) {
     const seen = new Map<DocKey, DocVersion>();
     for (const block of this.view.textKeysUnder(id)) {
       const doc = this.docs.textOf(block);
@@ -100,7 +108,7 @@ export class StructureWriter {
       const read = saw?.(key) ?? (doc && plainVersion(doc.version()));
       if (read) seen.set(key, read);
     }
-    this.set("order", id, encodeRemoval({ at, seen }));
+    return { at, seen };
   }
 
   discardText(id: BlockId): void {

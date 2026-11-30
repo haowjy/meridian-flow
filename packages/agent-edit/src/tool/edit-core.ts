@@ -1,4 +1,5 @@
 import {
+  canRestoreDraftBlock,
   decodeEnvelope,
   editSince,
   encodeEnvelope,
@@ -781,7 +782,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
       return !(
         edit.kind === "ops" &&
         edit.ops.some(({ kind }) => kind === "text") &&
-        current.docs.isRestorableDraftBlock(edit.block.id)
+        canRestoreDraftBlock(current.docs, edit.block.id)
       );
     });
   }

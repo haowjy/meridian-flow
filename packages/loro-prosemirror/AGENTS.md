@@ -70,7 +70,8 @@ Our binding of ProseMirror to the document shape in `@meridian/document-model`. 
   writer's.
 - The caret rule (design §1, "Removed blocks"): when a peer's batch removes the block holding the
   selection's head, or a block above it, the editor keeps every removed block on that path in its
-  document. A local transaction with a step inside a kept block restores them (`restore`, which
+  document. A removal written by Discard is not kept: the restored Live paragraph may show the
+  same text. A local transaction with a step inside a kept block restores them (`restore`, which
   publishes) and then writes as usual; any other write leaves them removed in the docs. The head
   leaving them ends it, and `appendTransaction` reads them off the screen. A local import
   (`notifyChanged`: an Undo, a command) keeps nothing new.

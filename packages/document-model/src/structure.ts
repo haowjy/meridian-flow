@@ -7,6 +7,7 @@ import {
   type Attrs,
   type BlockId,
   blockOfText,
+  DISCARDED_MAP,
   type DocKey,
   DRAFT_TEXT_MAP,
   overrideMap,
@@ -24,6 +25,7 @@ type MapValues = Readonly<Record<string, unknown>>;
 export interface Removal {
   at: string;
   seen: ReadonlyMap<DocKey, DocVersion>;
+  discarded?: true;
 }
 
 /**
@@ -38,6 +40,7 @@ export function isOrderKey(value: unknown): value is string {
 type StoredRemoval = {
   at?: unknown;
   seen?: Record<DocKey, Record<PeerId, number>>;
+  discarded?: unknown;
 };
 
 export function removalOf(value: unknown): Removal | null {
@@ -48,10 +51,11 @@ export function removalOf(value: unknown): Removal | null {
   } catch {
     return null;
   }
-  const { at, seen } = parsed;
+  const { at, seen, discarded } = parsed;
   if (!isOrderKey(at) || seen === null || typeof seen !== "object") return null;
   return {
     at,
+    discarded: discarded === true ? true : undefined,
     seen: new Map(
       Object.entries(seen).map(([key, version]) => [
         key as DocKey,
@@ -61,17 +65,64 @@ export function removalOf(value: unknown): Removal | null {
   };
 }
 
-export const encodeRemoval = ({ at, seen }: Removal): string =>
+export const encodeRemoval = ({ at, seen, discarded }: Removal): string =>
   JSON.stringify({
     at,
+    discarded,
     seen: Object.fromEntries([...seen].map(([key, version]) => [key, Object.fromEntries(version)])),
   });
 
 export interface DiscardedChange {
   docs: Record<TextDocKey, Record<PeerId, number>>;
-  values: [StructureMap, string, unknown][];
   shown: BlockId[];
-  removed: BlockId[];
+  orders: BlockId[];
+}
+
+function object(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+export function discardedChangeOf(value: unknown): DiscardedChange | undefined {
+  if (!object(value)) return undefined;
+  const { docs, shown, orders } = value;
+  if (
+    !object(docs) ||
+    !Object.values(docs).every(
+      (version) =>
+        object(version) && Object.values(version).every((end) => Number.isSafeInteger(end)),
+    ) ||
+    !Array.isArray(shown) ||
+    !shown.every((id) => typeof id === "string") ||
+    !Array.isArray(orders) ||
+    !orders.every((id) => typeof id === "string")
+  )
+    return undefined;
+  return { docs, shown, orders } as DiscardedChange;
+}
+
+export interface DiscardedOverride {
+  discardedOverride: string;
+  reopen?: unknown;
+  closed?: string;
+}
+
+export function discardedOverrideOf(raw: unknown): DiscardedOverride | undefined {
+  return raw &&
+    typeof raw === "object" &&
+    "discardedOverride" in raw &&
+    typeof raw.discardedOverride === "string"
+    ? (raw as DiscardedOverride)
+    : undefined;
+}
+
+export function shownOverride(raw: unknown, closed: (id: string) => boolean): unknown {
+  const value = discardedOverrideOf(raw);
+  if (!value) return raw;
+  return closed(value.discardedOverride) ? value.closed : value.reopen;
+}
+
+export function shownOverrideOf(doc: LoroDoc, raw: unknown): unknown {
+  return shownOverride(raw, (id) => inMap(doc, DISCARDED_MAP, (map) => map.get(id) !== undefined));
 }
 
 export interface DraftText {
@@ -206,10 +257,27 @@ export class StructureView {
       MapValues
     >;
     this.overrides = draft
-      ? (Object.fromEntries(STRUCTURE_MAPS.map((n) => [n, read(overrideMap(n))])) as Record<
-          StructureMap,
-          MapValues
-        >)
+      ? inMap(doc, DISCARDED_MAP, (discarded) => {
+          const states = new Map<string, boolean>();
+          const closed = (id: string) => {
+            const cached = states.get(id);
+            if (cached !== undefined) return cached;
+            const value = discarded.get(id) !== undefined;
+            states.set(id, value);
+            return value;
+          };
+          return Object.fromEntries(
+            STRUCTURE_MAPS.map((name) => {
+              const values = read(overrideMap(name)) as Record<string, unknown>;
+              for (const key in values) {
+                const value = shownOverride(values[key], closed);
+                if (value === undefined) delete values[key];
+                else values[key] = value;
+              }
+              return [name, values];
+            }),
+          ) as Record<StructureMap, MapValues>;
+        })
       : null;
     this.ids = [
       ...new Set([...Object.keys(this.base.order), ...Object.keys(this.overrides?.order ?? {})]),

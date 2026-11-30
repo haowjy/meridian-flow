@@ -60,6 +60,7 @@ export {
   unitEditors,
 } from "./read.js";
 export {
+  canRestoreDraftBlock,
   removedOnPath,
   restore,
   UNTRACKED_ORIGIN,

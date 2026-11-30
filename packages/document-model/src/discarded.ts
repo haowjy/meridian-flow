@@ -1,48 +1,11 @@
 import type { Frontiers } from "loro-crdt";
 import { inMap } from "./handles.js";
-import { isDraftTextPeer } from "./peer.js";
+import type { PeerId } from "./peer.js";
 import { UNTRACKED_ORIGIN } from "./removals.js";
 import type { RoomDocs } from "./room-docs.js";
-import {
-  blockOfText,
-  DISCARDED_MAP,
-  overrideMap,
-  STRUCTURE_MAPS,
-  type TextDocKey,
-} from "./shape.js";
-import { type DiscardedChange, removalOf, StructureView } from "./structure.js";
-import { docVersion } from "./version.js";
-import { commitStructure, type DocChange, StructureWriter } from "./write.js";
-
-function object(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
-
-function recordOf(value: unknown): DiscardedChange | undefined {
-  if (!object(value)) return undefined;
-  const { docs, values, shown, removed } = value;
-  if (
-    !object(docs) ||
-    !Object.values(docs).every(
-      (version) =>
-        object(version) && Object.values(version).every((end) => Number.isSafeInteger(end)),
-    ) ||
-    !Array.isArray(values) ||
-    !values.every(
-      (value) =>
-        Array.isArray(value) &&
-        value.length === 3 &&
-        STRUCTURE_MAPS.some((name) => name === value[0]) &&
-        typeof value[1] === "string",
-    ) ||
-    !Array.isArray(shown) ||
-    !shown.every((id) => typeof id === "string") ||
-    !Array.isArray(removed) ||
-    !removed.every((id) => typeof id === "string")
-  )
-    return undefined;
-  return { docs, values, shown, removed } as DiscardedChange;
-}
+import { blockOfText, DISCARDED_MAP, type TextDocKey } from "./shape.js";
+import { type DiscardedChange, discardedChangeOf } from "./structure.js";
+import { commitStructure, type DocChange } from "./write.js";
 
 export class DiscardedChanges {
   private at?: Frontiers;
@@ -65,15 +28,6 @@ export class DiscardedChanges {
       const record = this.records.get(id);
       if (!record || !this.late(docs, record)) continue;
       const before = docs.structure.frontiers();
-      const view = new StructureView(docs);
-      for (const [name, key, value] of record.values)
-        if (view.override(name, key) === undefined)
-          inMap(docs.structure, overrideMap(name), (map) => map.set(key, value as never));
-      const writer = new StructureWriter(docs, view);
-      for (const id of record.removed) {
-        const removal = removalOf(view.override("order", id));
-        if (removal) writer.set("order", id, removal.at);
-      }
       inMap(docs.structure, DISCARDED_MAP, (map) => map.delete(id));
       const commit = commitStructure(docs, before, { origin: UNTRACKED_ORIGIN });
       if (commit) changes.push(commit);
@@ -92,16 +46,9 @@ export class DiscardedChanges {
   }
 
   private late(docs: RoomDocs, record: DiscardedChange): boolean {
-    return (Object.entries(record.docs) as [TextDocKey, Record<string, number>][]).some(
-      ([key, seen]) => {
-        const doc = docs.doc(key);
-        return (
-          doc &&
-          [...docVersion(doc)].some(
-            ([peer, end]) => isDraftTextPeer(peer) && end > (seen[peer] ?? 0),
-          )
-        );
-      },
+    return (Object.entries(record.docs) as [TextDocKey, Record<PeerId, number>][]).some(
+      ([key, seen]) =>
+        docs.hasUnreadDraftText(key, new Map(Object.entries(seen) as [PeerId, number][])),
     );
   }
 
@@ -120,7 +67,7 @@ export class DiscardedChanges {
     inMap(structure, DISCARDED_MAP, (map) => {
       for (const id of keys ?? map.keys()) {
         this.drop(id);
-        const record = recordOf(map.get(id));
+        const record = discardedChangeOf(map.get(id));
         if (!record) continue;
         changed.add(id);
         this.records.set(id, record);

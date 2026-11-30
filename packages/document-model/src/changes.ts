@@ -20,6 +20,7 @@ import {
 import { blockDiffers, Side } from "./side.js";
 import {
   type DiscardedChange,
+  type DiscardedOverride,
   encodeRemoval,
   isOrderKey,
   removalOf,
@@ -229,10 +230,10 @@ function deletePressed(
   draft: RoomDocs,
   view: StructureView,
   chosen: readonly BlockChange[],
-  discard?: { keep: ReadonlySet<BlockId>; removed: ReadonlySet<BlockId> },
+  discard?: { keep: ReadonlySet<BlockId>; removals: ReadonlyMap<BlockId, string> },
 ): Map<string, BlockId> {
   const pieces = piecesOf(
-    draft,
+    view,
     chosen.flatMap((change) => change.blocks),
   );
   const byBlock = new Map<BlockId, [StructureMap, string][]>();
@@ -247,27 +248,42 @@ function deletePressed(
       ...(discard?.keep.has(id) ? [] : overridesOf(view, id)),
       ...(byBlock.get(id) ?? []),
     ]);
-    if (discard && (ids.length > 1 || read.length > 0)) {
-      const record: DiscardedChange = {
-        docs: Object.fromEntries(
-          ids.flatMap((id) => {
-            const doc = draft.ownTextOf(id);
-            return doc
-              ? [[draft.textKey(id), Object.fromEntries(plainVersion(doc.version()))]]
-              : [];
-          }),
-        ),
-        values: read.map(([name, key]) => [name, key, view.override(name, key)]),
-        shown: ids.filter((id) => view.shown.has(id)),
-        removed: ids.filter((id) => discard.removed.has(id)),
-      };
-      if (Object.keys(record.docs).length > 0)
-        inMap(draft.structure, DISCARDED_MAP, (map) =>
-          map.set(`${blocks[0]}/${crypto.randomUUID()}`, record as never),
-        );
+    const removals = ids.filter((id) => discard?.removals.has(id));
+    if (discard && (ids.length > 1 || read.length > 0 || removals.length > 0)) {
+      const docs = Object.fromEntries(
+        ids.flatMap((id) => {
+          const doc = draft.ownTextOf(id);
+          return doc ? [[draft.textKey(id), Object.fromEntries(plainVersion(doc.version()))]] : [];
+        }),
+      );
+      if (Object.keys(docs).length > 0) {
+        const id = `${blocks[0]}/${crypto.randomUUID()}`;
+        const gate = (name: StructureMap, key: string, closed?: string) => {
+          const reopen = view.override(name, key);
+          const value: DiscardedOverride = {
+            discardedOverride: id,
+            ...(reopen !== undefined && { reopen }),
+            ...(closed !== undefined && { closed }),
+          };
+          inMap(draft.structure, overrideMap(name), (map) => map.set(key, value as never));
+        };
+        for (const [name, key] of read) gate(name, key);
+        for (const root of removals) gate("order", root, discard.removals.get(root));
+        const record: DiscardedChange = {
+          docs,
+          shown: ids.filter((id) => view.shown.has(id)),
+          orders: [...removals, ...read.flatMap(([name, key]) => (name === "order" ? [key] : []))],
+        };
+        inMap(draft.structure, DISCARDED_MAP, (map) => map.set(id, record as never));
+        continue;
+      }
     }
     for (const [name, key] of read)
       inMap(draft.structure, overrideMap(name), (map) => map.delete(key));
+    for (const id of removals)
+      inMap(draft.structure, overrideMap("order"), (map) =>
+        map.set(id, discard?.removals.get(id) as string),
+      );
   }
   return pieces;
 }
@@ -474,8 +490,10 @@ export function discardBlocks(
       return typeof parent !== "string" || !removed.has(parent);
     }),
   );
-  for (const id of roots) writer.remove(id);
-  const retired = deletePressed(draft, view, result.chosen, { keep: removed, removed: roots });
+  const removals = new Map(
+    [...roots].map((id) => [id, encodeRemoval({ ...writer.removal(id), discarded: true })]),
+  );
+  const retired = deletePressed(draft, view, result.chosen, { keep: removed, removals });
   for (const { blocks, hidden } of result.chosen)
     for (const id of [...blocks, ...hidden]) if (!removed.has(id)) writer.discardText(id);
   const commit = commitStructure(draft, structure, { by: options.by });

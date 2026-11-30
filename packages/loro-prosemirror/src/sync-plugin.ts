@@ -155,7 +155,7 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
           const was = loroSyncKey.getState(view.state)?.kept ?? NONE;
           let kept = was;
           if (changed.has(STRUCTURE_KEY)) {
-            const path = head === null ? [] : removedOnPath(docs, head);
+            const path = head === null ? [] : removedOnPath(docs, head, { keepForCaret: true });
             const now = remote ? path : path.filter((id) => was.has(id));
             if (now.length !== was.size || now.some((id) => !was.has(id)))
               kept = now.length > 0 ? new Set(now) : NONE;

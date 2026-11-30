@@ -15,10 +15,11 @@ import {
   type ShapeBlock,
   type ShapeSchema,
   STRUCTURE_KEY,
+  type StructureMap,
   sameValue,
   storedAttrs,
 } from "./shape.js";
-import { StructureView } from "./structure.js";
+import { StructureView, shownOverrideOf } from "./structure.js";
 
 /**
  * The id every peer gives the unstored empty paragraph of a cell, container or document with no
@@ -186,12 +187,18 @@ function blocksById(blocks: readonly ShapeBlock[]): Map<BlockId, ShapeBlock> {
 const sameList = <T>(a: readonly T[], b: readonly T[]) =>
   a.length === b.length && a.every((item, i) => item === b[i]);
 
-export function structureValues(docs: RoomDocs): Pick<StructureView, "value"> {
+export function structureValues(
+  docs: RoomDocs,
+): Pick<StructureView, "value" | "override" | "baseValue"> {
   const get = (name: string, key: string) => inMap(docs.structure, name, (map) => map.get(key));
+  const override = (name: StructureMap, key: string) =>
+    docs.draft ? shownOverrideOf(docs.structure, get(overrideMap(name), key)) : undefined;
   return {
+    baseValue: get,
+    override,
     value(name, key) {
-      const override = docs.draft ? get(overrideMap(name), key) : undefined;
-      return override === undefined ? get(name, key) : override;
+      const found = override(name, key);
+      return found === undefined ? get(name, key) : found;
     },
   };
 }

@@ -610,10 +610,48 @@ const draft18 = await host.draft("ch14", "d1");
 check(
   !discard18.isError &&
     draft18[0].textContent === "The old tower stood alone." &&
-    !draft18[0].attrs.level &&
-    (discard18.result.concurrent?.groups ?? []).some((group) => group.author === "the user's Apply or Discard"),
-  "a write after a Discard plans on the read: late text restores the old words but not the discarded heading, and the receipt names the press",
+    draft18[0].attrs.level === 2 &&
+    texts(await host.live("ch14")).join("|") === "The tower stood.|A crow called.|Wind.",
+  "a write after Discard reopens the old words and heading in Draft, leaving Live untouched",
   { draft: texts(draft18), level: draft18[0].attrs.level, text: text(discard18) },
+);
+
+await host.seed("press-attribution", [paragraph("p1", "The tower stood."), paragraph("p2", "Wind.")]);
+await host.writerEdit(
+  "press-attribution",
+  ([first, second]) => [
+    schema.nodes.paragraph.create({ id: "p1", level: 2 }, first.content),
+    second,
+  ],
+  "d1",
+);
+const pressChat = chat("thread-press-attribution", "turn-press-attribution");
+pressChat.request();
+const pressRead = pressChat.record(
+  await draftCore.read({ ...file("press-attribution") } as never, pressChat.context()),
+);
+const [headingHash, secondHash] = pressRead.result.blocks?.[0]?.items.map((item) => item.hash) ?? [];
+check(
+  (await host.press("discard", "press-attribution", "d1", ["p1"])) === 1,
+  "the writer discards a heading whose text was unchanged",
+);
+pressChat.request();
+const pressReceipt = pressChat.record(
+  await run(() =>
+    draftCore.write(
+      { command: "replace", ...file("press-attribution"), in: secondHash, content: "A cold wind." } as never,
+      pressChat.context(),
+    ),
+  ),
+);
+check(
+  !pressReceipt.isError &&
+    !(await host.draft("press-attribution", "d1"))[0].attrs.level &&
+    (pressReceipt.result.concurrent?.groups ?? []).some(
+      (group) => group.author === "the user's Apply or Discard" && group.changed?.includes(headingHash),
+    ),
+  "the next write receipt attributes the heading's removal to Discard",
+  text(pressReceipt),
 );
 
 await host.seed("ch15", [

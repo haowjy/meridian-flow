@@ -14,7 +14,15 @@ import {
   sameValue,
   type TextDocKey,
 } from "./shape.js";
-import { isOrderKey, removalOf, StructureView } from "./structure.js";
+import {
+  discardedOverrideOf,
+  encodeRemoval,
+  isOrderKey,
+  type Removal,
+  removalOf,
+  StructureView,
+  shownOverrideOf,
+} from "./structure.js";
 import {
   type DocVersion,
   docCovers,
@@ -122,8 +130,21 @@ export function putBackValues(
   if (removals.length > 0) {
     const wrote = puts.some(({ value, at }) => at === undefined || value !== undefined);
     const writer = new StructureWriter(docs, wrote ? new StructureView(docs) : read);
-    for (const { key, at, seen } of removals)
-      writer.remove(key, at ?? undefined, sawOf(docs, writer.view, key, text.read, seen));
+    for (const { name, key, at, value, removal } of removals) {
+      const saw = sawOf(docs, writer.view, key, text.read, removal?.seen);
+      if (!removal) {
+        writer.remove(key, at ?? undefined, saw);
+        continue;
+      }
+      const record = writer.removal(key, removal.at, saw);
+      const renewed = encodeRemoval({ ...record, discarded: removal.discarded });
+      const gated = discardedOverrideOf(value);
+      const side = gated?.closed === shownOverrideOf(structure, value) ? "closed" : "reopen";
+      const updated = gated ? { ...gated, [side]: renewed } : renewed;
+      inMap(structure, name, (map) => {
+        if (!sameValue(map.get(key), updated)) map.set(key, updated as never);
+      });
+    }
   }
   const change = commitStructure(docs, before, { by: options.by });
   for (const [name, keys] of back)
@@ -134,7 +155,11 @@ export function putBackValues(
     .filter(({ name, key, value }) => {
       const { map } = mapKind(name);
       if (map === "parent") return typeof value === "string" && read.shown.has(key);
-      return map === "order" && isOrderKey(value) && removalOf(read.value("order", key)) !== null;
+      return (
+        map === "order" &&
+        isOrderKey(shownOverrideOf(structure, value)) &&
+        removalOf(read.value("order", key)) !== null
+      );
     })
     .map(({ key }) => key);
   return {
@@ -209,7 +234,7 @@ interface Put {
   key: string;
   value: unknown;
   at?: string | null;
-  seen?: ReadonlyMap<DocKey, DocVersion>;
+  removal?: Removal;
 }
 
 function planOf(docs: RoomDocs, view: StructureView, values: EditValues): Put[] {
@@ -232,10 +257,10 @@ function planOf(docs: RoomDocs, view: StructureView, values: EditValues): Put[] 
         continue;
       }
       if (name !== order && membersOf(name, key).every((id) => made.has(id))) continue;
-      const removal = name === order ? removalOf(before) : null;
+      const removal = name === order ? removalOf(shownOverrideOf(docs.structure, before)) : null;
       puts.push(
         removal
-          ? { name, key, value: before, at: removal.at, seen: removal.seen }
+          ? { name, key, value: before, at: removal.at, removal }
           : { name, key, value: before },
       );
     }
