@@ -21,8 +21,8 @@ const WORK_HINTS =
 const SKILL_HINTS = "Load a skill before doing work it covers.";
 const CONNECTION_HINTS =
   "Call mcp_describe on a connection tool before its first call. Use a connection listed as not working only when asked.";
-const URI_HINTS =
-  "When you tell the writer where something is, use the sidebar's names, not the URI schemes.";
+const WRITER_NAMES_HINT =
+  "When you talk to the writer, refer to things by their names rather than by block hashes, `~id`s, Work handles, thread ids or URIs.";
 const SUBAGENT_HINTS =
   "Make reasonable calls where the task leaves choices open, and say in your report what you assumed. If you can't do the task, stop and report what is missing.";
 
@@ -47,7 +47,7 @@ export function assembleComposedSystemPrompt(
     [inventorySection("Named subagents", input.namedSubagents)],
     [input.connectionCatalogue, CONNECTION_HINTS],
     [DOCUMENT_DIALECT_CORE_INSTRUCTION],
-    [RUNTIME_URI_SYSTEM_INSTRUCTION, URI_HINTS],
+    [RUNTIME_URI_SYSTEM_INSTRUCTION, WRITER_NAMES_HINT],
     [input.subagentGuidance, SUBAGENT_HINTS],
   ];
   const present = sections.filter(([facts]) => facts);
