@@ -91,9 +91,8 @@ review?" confirmation; each chat owns its write mode.
 27. Edit a Work goal, then try to leave before saving. Choose to keep editing;
     the goal remains. Try again and discard it; navigation continues. In one
     client, edit the goal and hold its Save request. Archive the Work from a
-    second client, then deliver the Save refusal before the first client receives
-    the archive update, while it still shows the Work as active. The draft
-    remains without exposing the raw server error.
+    second client, then deliver the held Save request. Reopen the Work under
+    Archived and check that its new goal persisted without unarchiving it.
 28. Hold the account-settings request open. Settings that require the account
     record, including Sync, remain disabled until the request settles.
 

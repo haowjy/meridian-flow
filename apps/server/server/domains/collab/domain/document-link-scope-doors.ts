@@ -12,7 +12,6 @@ export function scopeMarkdownEngine(
   const by = (documentId: string) => ({ documentId });
   return {
     readRoom: engine.readRoom,
-    currentBlocks: engine.currentBlocks,
     serializeVersionedDocument: (documentId, doc, view) =>
       scopes.within(by(documentId), () => engine.serializeVersionedDocument(documentId, doc, view)),
     readVersionedMarkdown: (documentId) =>

@@ -10,7 +10,7 @@ stateDiagram-v2
     [*] --> active
     active --> archived: archive
     archived --> active: unarchive
-    archived --> archived: arrived write kept in draft
+    archived --> archived: arrived content write kept, metadata saved
   }
   state "deletedAt" as D {
     [*] --> present
@@ -42,15 +42,11 @@ stateDiagram-v2
   `settled: [{ rule: "already", state }]` (`lib/work-command.ts`); a restore of an archived live
   Work stores `already("archived")`, the state that held. Every Work route puts `settled` in its
   body beside the Work (`workAnswer`).
-- **What changes a closed Work itself bounces.** A writer's rename or goal on an archived or
-  deleted Work, and archive or unarchive of a deleted one, store `done`, change nothing, and
-  carry the Work as it stands with
-  `settled: [{ rule: "returned", why: "work_archived" | "work_deleted" }]`, so the client keeps
-  the typed words (`orReturnedWhenClosed` in `lib/work-command.ts`). The app's update command reads
-  `returned` as a failure: the field reopens with the typed words and "This Work is archived.
-  Unarchive it to edit." (`WorkReturnedError`). The model's Work tool
-  isn't a stored command: its `update` on a closed Work answers "Nothing changed: w1 is archived,
-  so the update wasn't made." with the Work as it stands, not an error.
+- **Metadata writes that arrive after archive still save.** The app does not open a new metadata
+  edit session on an archived Work. A rename or goal sent before the editor closed still updates
+  the Work under its key. On a deleted Work, metadata, archive and unarchive store `done` with
+  `settled: [{ rule: "returned", why: "work_deleted" }]` and change nothing
+  (`orReturnedWhenDeleted` in `lib/work-command.ts`).
   Names may repeat (no unique index): a Work is told apart by its id and
   handle, and a name that matches two Works resolves to neither in the model's lookups
   (`context/owner-lookup.ts`), which answer with every handle (the lookup caps at 5 and says "5 or
@@ -64,6 +60,6 @@ stateDiagram-v2
   (`WorkLockedError`, answered 400 `work_locked`).
 - A caller that finds the Work unavailable gets `WorkLifecycleUnavailableError` with
   `missing`, `deleted` or `archived` ([`shared/work-lifecycle.ts`](../../../shared/work-lifecycle.ts))
-  when changing Work metadata or starting a new binding. The writer's Work
-  routes settle the closed metadata change as `returned`. `missing` is a lookup result,
+  when changing deleted Work metadata or starting a new binding. The writer's Work
+  routes settle the deleted metadata change as `returned`. `missing` is a lookup result,
   never a stored state.

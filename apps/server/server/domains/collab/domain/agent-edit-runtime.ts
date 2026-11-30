@@ -39,6 +39,7 @@ export function createAgentEditRuntime<Tx>(input: {
   links: DocumentLinkScopes;
   aheadRefs: AheadRefRegistrar;
   rooms: DocumentRooms<Tx>;
+  roomFor: Parameters<typeof createMarkdownDocumentEngine<Tx>>[0]["roomFor"];
   transaction<T>(
     label: string,
     documentIds: DocumentId | readonly DocumentId[],
@@ -66,6 +67,13 @@ export function createAgentEditRuntime<Tx>(input: {
     rethrowError: restartsTransaction,
     ...input.observability,
   });
+  const linkBinder = createLinkBinder({
+    codec: markupCodec,
+    schema,
+    links: input.links,
+    registrar: input.aheadRefs,
+    resolveFiletype: input.resolveDocumentFiletype,
+  });
   const markdownDocuments = scopeMarkdownEngine(
     createMarkdownDocumentEngine({
       schema,
@@ -73,20 +81,14 @@ export function createAgentEditRuntime<Tx>(input: {
       exportCodec: mdxCodec({ schema, export: true }),
       links: input.links,
       rooms: input.rooms,
+      roomFor: input.roomFor,
+      bindMarkdown: linkBinder.bindMarkdown,
       transaction: input.transaction,
       afterWrite: input.runDocumentWriteHook,
       resolveFiletype: input.resolveDocumentFiletype,
     }),
     input.links,
   );
-  const linkBinder = createLinkBinder({
-    codec: markupCodec,
-    schema,
-    currentBlocks: markdownDocuments.currentBlocks,
-    links: input.links,
-    registrar: input.aheadRefs,
-    resolveFiletype: input.resolveDocumentFiletype,
-  });
   const importBinder = createImportLinkBinder({ codec: markupCodec, schema, links: input.links });
   return {
     schema,

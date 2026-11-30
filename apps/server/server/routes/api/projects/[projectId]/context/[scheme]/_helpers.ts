@@ -19,6 +19,7 @@ import {
   requireFileGrant,
   withEditGrants,
 } from "../../../../../../lib/file-access-http.js";
+import type { UserLimit } from "../../../../../../lib/rate-limit.js";
 
 export function parseScheme(value: string): ProjectContextTreeScheme {
   if (isProjectContextTreeScheme(value)) return value;
@@ -37,8 +38,11 @@ export type ResolvedContextRoute = {
   edit<T>(targets: readonly FileTarget[], operation: () => Promise<T>): Promise<T>;
 };
 
-export async function resolveContextRoute(event: H3Event): Promise<ResolvedContextRoute> {
-  const { app, user } = await requireAppUser(event);
+export async function resolveContextRoute(
+  event: H3Event,
+  limit?: UserLimit,
+): Promise<ResolvedContextRoute> {
+  const { app, user } = await requireAppUser(event, limit);
   const projectId = getRouterParam(event, "projectId") ?? "";
   await requireProjectOwner({ projects: app.projectRepo }, projectId, user.userId);
   const userId = user.userId;
