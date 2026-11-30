@@ -21,8 +21,7 @@ if [[ -n "${CF_ACCESS_CLIENT_ID:-}" || -n "${CF_ACCESS_CLIENT_SECRET:-}" || -n "
   auth=(-H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET}")
 fi
 
-# Prints the HTTP status of a request, or 000 when the connection failed; curl's exit status is not an answer
-status() { curl --silent --max-time 20 -o /dev/null -w '%{http_code}' "$@" 2>/dev/null || true; }
+# Prints nothing when the connection failed: a failed request is retried, not fatal
 fetch() { curl --silent --max-time 20 ${auth[@]+"${auth[@]}"} "$@" 2>/dev/null || true; }
 
 # The app's /healthz answers 200 and carries its release. The server's /api/models answers an unauthenticated
@@ -62,12 +61,12 @@ while true; do
 done
 echo "/ws/loro upgraded"
 
-# Access must be in front: the same request without the service token is refused (a redirect to login or a 401/403)
+# Access must be in front: the same request without the service token is refused or sent to the Access login
 if [[ ${#auth[@]} -gt 0 ]]; then
-  anon="$(status "${url}/")"
+  anon="$(curl --silent --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "${url}/" 2>/dev/null || true)"
   case "$anon" in
-    302 | 401 | 403) echo "an unauthenticated request to ${url}/ is refused (${anon})" ;;
-    *) fail "an unauthenticated request to ${url}/ answered ${anon}: Cloudflare Access is not protecting the origin" ;;
+    401* | 403* | "302 https://"*.cloudflareaccess.com/*) echo "an unauthenticated request to ${url}/ is refused" ;;
+    *) fail "an unauthenticated request to ${url}/ answered '${anon}', not an Access refusal or login redirect: Cloudflare Access is not protecting the origin" ;;
   esac
 fi
 echo "Smoke check passed for ${url}"
