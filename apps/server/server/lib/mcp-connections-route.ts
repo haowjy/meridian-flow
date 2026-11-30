@@ -11,7 +11,6 @@ const STATUS: Record<McpConnectionError["code"], number> = {
   invalid: 400,
   not_found: 404,
   not_listed: 422,
-  not_read_only: 422,
 };
 
 const bodyObject = (raw: unknown): Record<string, unknown> => {

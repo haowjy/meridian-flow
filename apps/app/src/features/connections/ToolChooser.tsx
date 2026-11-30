@@ -1,4 +1,3 @@
-import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { McpToolView } from "@meridian/contracts/mcp";
 import { useId, useState } from "react";
@@ -23,8 +22,6 @@ export function ToolChooser({
   onCancel?: () => void;
 }) {
   const [chosen, setChosen] = useState(() => new Set(initial));
-  const readable = tools.filter((tool) => tool.readOnly);
-  const withEffects = tools.filter((tool) => !tool.readOnly);
   const toggle = (name: string, on: boolean) =>
     setChosen((current) => {
       const next = new Set(current);
@@ -32,7 +29,7 @@ export function ToolChooser({
       else next.delete(name);
       return next;
     });
-  const names = readable.filter((tool) => chosen.has(tool.name)).map((tool) => tool.name);
+  const names = tools.filter((tool) => chosen.has(tool.name)).map((tool) => tool.name);
   return (
     <div className="space-y-3">
       {tools.length === 0 ? (
@@ -40,9 +37,9 @@ export function ToolChooser({
           <Trans>This server lists no tools.</Trans>
         </p>
       ) : null}
-      {readable.length > 0 ? (
+      {tools.length > 0 ? (
         <ul className="space-y-1">
-          {readable.map((tool) => (
+          {tools.map((tool) => (
             <ToolLine
               key={tool.name}
               tool={tool}
@@ -51,21 +48,6 @@ export function ToolChooser({
             />
           ))}
         </ul>
-      ) : null}
-      {withEffects.length > 0 ? (
-        <section aria-label={t`Tools that can change things`} className="space-y-1">
-          <h4 className={role.subgroupLabel}>
-            <Trans>Tools that can change things</Trans>
-          </h4>
-          <p className="text-xs text-muted-foreground">
-            <Trans>For now the AI can use only tools that read.</Trans>
-          </p>
-          <ul className="space-y-1">
-            {withEffects.map((tool) => (
-              <ToolLine key={tool.name} tool={tool} checked={false} disabled />
-            ))}
-          </ul>
-        </section>
       ) : null}
       {error ? <InlineErrorRow message={error} className="px-0" /> : null}
       <div className="flex flex-wrap items-center gap-2">
@@ -90,12 +72,10 @@ export function ToolChooser({
 function ToolLine({
   tool,
   checked,
-  disabled = false,
   onChange,
 }: {
   tool: McpToolView;
   checked: boolean;
-  disabled?: boolean;
   onChange?: (on: boolean) => void;
 }) {
   const label = useId();
@@ -114,7 +94,6 @@ function ToolLine({
       <Switch
         className="mt-0.5 shrink-0"
         checked={checked}
-        disabled={disabled}
         onCheckedChange={onChange}
         aria-labelledby={label}
       />

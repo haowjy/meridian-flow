@@ -47,7 +47,6 @@ export type McpConnectionLevel = "account" | "project";
 export interface McpToolView {
   name: string;
   description: string;
-  readOnly: boolean;
 }
 
 export interface McpConnectionView {

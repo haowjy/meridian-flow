@@ -38,8 +38,7 @@ system:
   whichever returns first.
 
 `check_finished_at` is separate: it records that a check of the current version ended, kept or not,
-and paces the next one. A failure's age (the two-minute rule for listing a chat's connection by name)
-is `status_started_at`, never `check_finished_at`.
+and paces the next one. A connection with a current failure is omitted from new prompt bakes.
 
 ## What moves the status (`domain/connection-checks.ts`)
 

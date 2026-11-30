@@ -26,7 +26,7 @@ import type { TokenCipher } from "./token-cipher.js";
 
 export class McpConnectionError extends Error {
   constructor(
-    readonly code: "invalid" | "not_found" | "not_listed" | "not_read_only",
+    readonly code: "invalid" | "not_found" | "not_listed",
     message: string,
   ) {
     super(message);
@@ -48,18 +48,12 @@ export interface McpConnectionsDeps {
 const LIST_TIMEOUT_MS = 15_000;
 export const REMOVED_RETENTION_MS = 30 * 24 * 60 * 60_000;
 
-const isReadOnly = (tool: { annotations?: unknown }): boolean => {
-  const { annotations } = tool as { annotations?: { readOnlyHint?: unknown } };
-  return annotations?.readOnlyHint === true;
-};
-
 function toolViews(
   tools: readonly { name: string; listed: Record<string, unknown> }[],
 ): McpToolView[] {
   return tools.map(({ name, listed }) => ({
     name,
     description: typeof listed.description === "string" ? listed.description : "",
-    readOnly: isReadOnly(listed),
   }));
 }
 
@@ -188,9 +182,7 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
     if (chosen.length === 0) return;
     const listing = await listingOf(after);
     if (!listing) return;
-    const names = chosen.filter((name) =>
-      listing.tools.some((tool) => String(tool.name) === name && isReadOnly(tool)),
-    );
+    const names = chosen.filter((name) => listing.tools.some((tool) => String(tool.name) === name));
     if (names.length === 0) return;
     const made = makePin(listing, { tools: names, pinnedAt: now().toISOString() });
     if ("problems" in made) return;
@@ -292,14 +284,6 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
       const stored = await owned(accountId, id);
       const listing = await listingOf(stored);
       if (!listing) throw new McpConnectionError("not_listed", "Couldn't list tools");
-      const effects = listing.tools.filter(
-        (tool) => toolNames.includes(String(tool.name)) && !isReadOnly(tool),
-      );
-      if (effects.length > 0)
-        throw new McpConnectionError(
-          "not_read_only",
-          `Read-only tools only: ${effects.map((tool) => String(tool.name)).join(", ")}.`,
-        );
       const made = makePin(listing, { tools: toolNames, pinnedAt: now().toISOString() });
       if ("problems" in made)
         throw new McpConnectionError(
