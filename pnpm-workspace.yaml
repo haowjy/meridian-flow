@@ -34,6 +34,7 @@ minimumReleaseAgeExclude:
 # Use the upstream traversal-delta fix plus the scoped stale-POP/go(0) patch below.
 overrides:
   "@tanstack/history": 1.162.5
+  "@meridian-flow/runtime": link:/Users/jimyao/dev/meridian-runtime.worktrees/media-provider-limits
 patchedDependencies:
   '@tanstack/history@1.162.5': patches/@tanstack__history@1.162.5.patch
   '@tiptap/core@3.34.0': patches/@tiptap__core@3.34.0.patch
