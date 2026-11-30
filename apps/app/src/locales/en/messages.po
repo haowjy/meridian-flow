@@ -133,11 +133,6 @@ msgstr "{0, plural, one {# not in use} other {# not in use}}"
 msgid "{0, plural, one {# note} other {# notes}}"
 msgstr "{0, plural, one {# note} other {# notes}}"
 
-#. placeholder {0}: Math.floor(seconds / 60)
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "{0, plural, one {Continues in # min} other {Continues in # min}}"
-msgstr "{0, plural, one {Continues in # min} other {Continues in # min}}"
-
 #. placeholder {0}: card.count
 #: src/features/chat/chat-card-copy.ts
 msgid "{0, plural, one {Couldn't move your queued message.} other {Couldn't move your queued messages.}}"
@@ -219,38 +214,6 @@ msgstr "{0} subagents finished ({1} stopped)"
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "{0} tok/s"
 msgstr "{0} tok/s"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to archive {work}?"
-msgstr "{agent} wants to archive {work}?"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to create the Work “{name}”?"
-msgstr "{agent} wants to create the Work “{name}”?"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to move this chat to {work}?"
-msgstr "{agent} wants to move this chat to {work}?"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to rename {work} to “{name}”?"
-msgstr "{agent} wants to rename {work} to “{name}”?"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to switch this chat to auto-apply?"
-msgstr "{agent} wants to switch this chat to auto-apply?"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to switch this chat to draft mode?"
-msgstr "{agent} wants to switch this chat to draft mode?"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to unarchive {work}?"
-msgstr "{agent} wants to unarchive {work}?"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to update {work}?"
-msgstr "{agent} wants to update {work}?"
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "{answered, plural, one {# answered} other {# answered}}"
@@ -459,10 +422,6 @@ msgstr "{n, plural, one {Restore # item} other {Restore # items}}"
 msgid "{name} ({skill})"
 msgstr "{name} ({skill})"
 
-#: src/features/chat/ask/permission-request.ts
-msgid "{name} (@{handle})"
-msgstr "{name} (@{handle})"
-
 #: src/features/chat/derivation/SourceChatLink.tsx
 msgid "{name} (in the trash)"
 msgstr "{name} (in the trash)"
@@ -577,10 +536,6 @@ msgstr "{position} of {count}"
 msgid "{remainingPercent}% remaining"
 msgstr "{remainingPercent}% remaining"
 
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "{seconds, plural, one {Continues in # second} other {Continues in # seconds}}"
-msgstr "{seconds, plural, one {Continues in # second} other {Continues in # seconds}}"
-
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of {total}"
 msgstr "{shown} of {total}"
@@ -612,10 +567,6 @@ msgstr "{title} restored"
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "{toReview} to review"
 msgstr "{toReview} to review"
-
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "{unanswered, plural, one {# unanswered} other {# unanswered}}"
-msgstr "{unanswered, plural, one {# unanswered} other {# unanswered}}"
 
 #: src/features/agents/findings.ts
 msgid "{unavailable, plural, one {# unavailable} other {# unavailable}}"
@@ -703,10 +654,6 @@ msgstr "A chat you had open was deleted."
 #: src/features/agents/ThreadAgentDefinition.tsx
 msgid "A newer version is saved"
 msgstr "A newer version is saved"
-
-#: src/features/chat/tool-failure.tsx
-msgid "A question is already waiting"
-msgstr "A question is already waiting"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "A skill named {name} is already here."
@@ -906,22 +853,6 @@ msgstr "All projects"
 #: src/features/account/SettingsDialog.tsx
 msgid "All your devices"
 msgstr "All your devices"
-
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Allow"
-msgstr "Allow"
-
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Allow always"
-msgstr "Allow always"
-
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "Allowed"
-msgstr "Allowed"
-
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "Allowed always"
-msgstr "Allowed always"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Already finished"
@@ -1497,14 +1428,6 @@ msgstr "Clear"
 msgid "Clear search"
 msgstr "Clear search"
 
-#: src/features/chat/ask/permission-request.ts
-msgid "Clear the goal"
-msgstr "Clear the goal"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "Clear the status"
-msgstr "Clear the status"
-
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 msgid "Clipboard unavailable"
@@ -1677,10 +1600,6 @@ msgstr "Continue…"
 msgid "Continues from <0/>"
 msgstr "Continues from <0/>"
 
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Continuing…"
-msgstr "Continuing…"
-
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
 msgid "Conversation compacted"
@@ -1780,6 +1699,10 @@ msgstr "Copying {source} to"
 msgid "Copying from {source} into"
 msgstr "Copying from {source} into"
 
+#: src/features/project/context/CopyRows.tsx
+msgid "Copying…"
+msgstr "Copying…"
+
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't add the connection."
 msgstr "Couldn't add the connection."
@@ -1823,7 +1746,7 @@ msgstr "Couldn’t confirm this preference saved."
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Couldn't copy"
 msgstr "Couldn't copy"
 
@@ -2474,14 +2397,6 @@ msgstr "Deleting"
 msgid "Deleting a Work…"
 msgstr "Deleting a Work…"
 
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "Denied"
-msgstr "Denied"
-
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Deny"
-msgstr "Deny"
-
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
 msgid "Describe the picture for a reader who cannot see it"
 msgstr "Describe the picture for a reader who cannot see it"
@@ -2551,6 +2466,7 @@ msgstr "Discarded {what}"
 #: src/components/app/failure-toast.tsx
 #: src/components/app/FailureCard.tsx
 #: src/components/app/InlineErrorRow.tsx
+#: src/features/project/context/CopyRows.tsx
 #: src/features/project/work/GoneWord.tsx
 msgid "Dismiss"
 msgstr "Dismiss"
@@ -2933,7 +2849,7 @@ msgstr "Fit"
 msgid "flowchart"
 msgstr "flowchart"
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Folder into itself"
 msgstr "Folder into itself"
 
@@ -3883,7 +3799,7 @@ msgstr "Next change"
 msgid "No"
 msgstr "No"
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "No access"
 msgstr "No access"
 
@@ -3903,15 +3819,6 @@ msgstr "No Agents match “{0}”."
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "No Agents or skills in this project yet."
 msgstr "No Agents or skills in this project yet."
-
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "No answer"
-msgstr "No answer"
-
-#. placeholder {0}: answer.label
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "No answer, went with {0}"
-msgstr "No answer, went with {0}"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "No archived Work."
@@ -4027,7 +3934,6 @@ msgstr "No Work yet."
 msgid "No Works match “{query}”."
 msgstr "No Works match “{query}”."
 
-#: src/features/chat/ask/permission-request.ts
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
@@ -4134,11 +4040,6 @@ msgstr "Not saved: {label}"
 #: src/components/app/AppStatus.tsx
 msgid "Not sent"
 msgstr "Not sent"
-
-#. placeholder {0}: answer.text
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "Not sent: {0}"
-msgstr "Not sent: {0}"
 
 #: src/components/app/AppStatus.tsx
 msgid "Not sent. Log in"
@@ -4747,10 +4648,6 @@ msgstr "Rename project"
 msgid "Rename project: {title}"
 msgstr "Rename project: {title}"
 
-#: src/features/chat/ask/permission-request.ts
-msgid "Rename to “{name}”"
-msgstr "Rename to “{name}”"
-
 #: src/features/project/work/WorkTitles.tsx
 msgid "Rename Work"
 msgstr "Rename Work"
@@ -4793,6 +4690,10 @@ msgstr "Replace image"
 msgid "Replaced by this project's own {0}"
 msgstr "Replaced by this project's own {0}"
 
+#: src/features/chat/ask/AskReceipt.tsx
+msgid "Replied in chat"
+msgstr "Replied in chat"
+
 #: src/features/chat/mcp-renderers.tsx
 msgid "Reply"
 msgstr "Reply"
@@ -4809,9 +4710,9 @@ msgstr "Reply declined"
 msgid "Reply failed"
 msgstr "Reply failed"
 
-#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "Reply in progress"
-msgstr "Reply in progress"
+#: src/features/chat/composer/Composer.tsx
+msgid "Reply in chat"
+msgstr "Reply in chat"
 
 #: src/features/chat/tool-failure.tsx
 msgid "Reply too large"
@@ -4910,7 +4811,7 @@ msgstr "Results"
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/context/ContextDocumentHost.tsx
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 #: src/features/project/context/open-project-document.ts
 #: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/ProjectCreationNotice.tsx
@@ -5246,14 +5147,6 @@ msgstr "Sent a message to {line}"
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Set"
 msgstr "Set"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "Set the goal to “{goal}”"
-msgstr "Set the goal to “{goal}”"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "Set the status to “{status}”"
-msgstr "Set the status to “{status}”"
 
 #: src/features/account/AccountMenu.tsx
 #: src/features/account/PhoneSettings.tsx
@@ -6518,7 +6411,7 @@ msgstr "Work {name} was already up to date"
 msgid "Work archived"
 msgstr "Work archived"
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Work closed"
 msgstr "Work closed"
 

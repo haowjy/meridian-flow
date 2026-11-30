@@ -35,7 +35,7 @@ else
       "../loop/__tests__/test-drizzle-delivery.js"
     );
     const { createLineageCancellation } = await import("../spawn/lineage-cancellation.js");
-    const { createAskService, refusingPermissionExecutor } = await import("./ask-service.js");
+    const { createAskService } = await import("./ask-service.js");
     const { WakeRefusedError } = await import("../loop/run-turn-port.js");
 
     assertThrowawayDatabaseForRunDbTests(databaseUrl);
@@ -44,12 +44,7 @@ else
     const eventWriter = createQuietDrizzleJournalWriter(db);
     const delivery = createTestDrizzleDelivery(db, { repos, eventWriter });
     const runClaim = createDrizzleRunClaim(db);
-    const asks = createAskService({
-      repos,
-      eventWriter,
-      delivery,
-      permission: refusingPermissionExecutor,
-    });
+    const asks = createAskService({ repos, eventWriter, delivery });
     const lineage = createLineageCancellation({
       transaction: repos.transaction,
       threads: repos.threads,
@@ -70,7 +65,7 @@ else
       await db.$client.end();
     });
 
-    it("leaves nothing owed and no wake hint, whichever resolver claims first", async () => {
+    it("leaves nothing owed and no wake hint, whether the answer or the cancel claims first", async () => {
       let prev = ids.callerTurn;
       for (let round = 0; round < 8; round += 1) {
         const executionId = crypto.randomUUID();
@@ -87,19 +82,15 @@ else
           threadId: ids.caller,
           askingTurnId: turn.id,
           executionId,
-          toolCallId: `ask-${round}`,
-          kind: "question",
+          toolCalls: [{ toolCallId: `ask-${round}`, questions: 1 }],
           payload: {
             questions: [{ question: "Which?", options: [{ label: "A" }, { label: "B" }] }],
           },
-          permissionCommand: null,
-          deadlineAt: new Date(0),
-          hardLimitSeconds: 3300,
           status: "open",
           resolution: null,
           submissionId: null,
         });
-        const [answer, expired] = await Promise.all([
+        await Promise.all([
           asks.answer({
             userId: ids.user,
             threadId: ids.caller,
@@ -107,17 +98,15 @@ else
             submissionId: `submission-${round}`,
             answer: { kind: "answers", answers: [{ kind: "option", label: "A" }] },
           }),
-          asks.expireDue(new Date()),
           lineage.cancel(ids.caller, async () => ({
             result: null,
             reach: { kind: "thread" as const },
             execution: null,
           })),
         ]);
-        expect(Number(answer.ok) + expired).toBeLessThanOrEqual(1);
         const settled = await repos.asks.findById(ask.id);
         expect(settled).toMatchObject({ continuation: "cancelled" });
-        expect(settled?.status).toMatch(/^(answered|expired|cancelled)$/);
+        expect(settled?.status).toMatch(/^(answered|cancelled)$/);
         const hints = await db
           .select({ id: schema.threadInboxMessages.id })
           .from(schema.threadInboxMessages)
@@ -129,111 +118,6 @@ else
             ),
           );
         expect(hints).toEqual([]);
-      }
-    });
-
-    const openQuestion = async (round: number, prev: TurnId) => {
-      const executionId = crypto.randomUUID();
-      const turn = await repos.turns.create({
-        threadId: ids.caller,
-        prevTurnId: prev,
-        role: "assistant",
-        origin: "assistant",
-        status: "awaiting_answer",
-        executionId,
-      });
-      const now = new Date();
-      const ask = await repos.asks.create({
-        threadId: ids.caller,
-        askingTurnId: turn.id,
-        executionId,
-        toolCallId: `ask-presence-${round}`,
-        kind: "question",
-        payload: {
-          questions: [
-            { question: "One?", options: [{ label: "A" }, { label: "B" }], recommended: "B" },
-            { question: "Two?", options: [{ label: "C" }, { label: "D" }], recommended: "D" },
-          ],
-        },
-        permissionCommand: null,
-        deadlineAt: now,
-        hardLimitSeconds: 3300,
-        status: "open",
-        resolution: null,
-        submissionId: null,
-      });
-      await db
-        .update(schema.asks)
-        .set({ openedAt: now, deadlineAt: now })
-        .where(eq(schema.asks.id, ask.id));
-      return { ask, turn, now };
-    };
-
-    it("keeps the stored draft when a presence carries no answers", async () => {
-      const { ask, now } = await openQuestion(100, ids.callerTurn);
-      const held = [{ kind: "option" as const, label: "A" }, null];
-      const input = { userId: ids.user, threadId: ids.caller, askId: ask.id, now };
-      expect(await asks.presence({ ...input, answers: held })).toBeNull();
-      expect(await asks.presence(input)).toBeNull();
-      expect((await repos.asks.findById(ask.id))?.draftAnswers).toEqual(held);
-    });
-
-    it("settles a presence bump against the sweep cleanly, and keeps what the writer held", async () => {
-      const held = [{ kind: "option" as const, label: "A" }, null];
-
-      let prev = ids.callerTurn;
-      for (let round = 0; round < 8; round += 1) {
-        const { ask, turn, now } = await openQuestion(round, prev);
-        prev = turn.id;
-        const stranger = await asks.presence({
-          userId: crypto.randomUUID(),
-          threadId: ids.caller,
-          askId: ask.id,
-          answers: held,
-          now,
-        });
-        expect(stranger).toBe("not_owner");
-        expect(await repos.asks.findById(ask.id)).toMatchObject({
-          deadlineAt: now,
-          hardLimitSeconds: 3300,
-          draftAnswers: null,
-        });
-
-        await Promise.all([
-          asks.presence({
-            userId: ids.user,
-            threadId: ids.caller,
-            askId: ask.id,
-            answers: held,
-            now,
-          }),
-          asks.expireDue(now),
-        ]);
-        const settled = await repos.asks.findById(ask.id);
-        if (settled?.status === "open") {
-          expect(settled.deadlineAt?.getTime()).toBeGreaterThan(now.getTime());
-          expect(settled.draftAnswers).toEqual(held);
-          const expired = await asks.expireDue(new Date(now.getTime() + 10 * 60_000));
-          expect(expired).toBe(1);
-          expect(await repos.asks.findById(ask.id)).toMatchObject({
-            status: "expired",
-            resolution: {
-              kind: "timeout",
-              answers: [
-                { kind: "option", label: "A" },
-                { kind: "timeout", label: "D" },
-              ],
-            },
-          });
-        } else {
-          expect(settled?.status).toBe("expired");
-          expect(settled?.draftAnswers).toBeNull();
-        }
-        expect(
-          (await repos.blocks.listByTurn(turn.id)).filter(
-            (block) => block.blockType === "tool_result",
-          ),
-        ).toHaveLength(1);
       }
     });
 
@@ -251,12 +135,8 @@ else
         threadId: ids.caller,
         askingTurnId: turn.id,
         executionId,
-        toolCallId: "ask-old-server",
-        kind: "question",
+        toolCalls: [{ toolCallId: "ask-old-server", questions: 1 }],
         payload: { questions: [{ question: "Which?", options: [{ label: "A" }, { label: "B" }] }] },
-        permissionCommand: null,
-        deadlineAt: null,
-        hardLimitSeconds: 3300,
         status: "answered",
         resolution: { kind: "answers", answers: [{ kind: "option", label: "A" }] },
         submissionId: "old-server-submission",
@@ -286,12 +166,8 @@ else
         threadId: ids.caller,
         askingTurnId: turn.id,
         executionId,
-        toolCallId: "ask-spared",
-        kind: "question",
+        toolCalls: [{ toolCallId: "ask-spared", questions: 1 }],
         payload: { questions: [{ question: "Which?", options: [{ label: "A" }, { label: "B" }] }] },
-        permissionCommand: null,
-        deadlineAt: null,
-        hardLimitSeconds: 3300,
         status: "pending",
         resolution: null,
         submissionId: null,

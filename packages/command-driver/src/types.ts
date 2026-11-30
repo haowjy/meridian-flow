@@ -53,7 +53,7 @@ export type CommandKind<Body = unknown> = {
   migrate(body: unknown, from: number): Body;
   request(record: Pick<CommandRecord<Body>, "id" | "body">): HttpRequest;
   holdsLane?: boolean;
-  ready?(record: CommandRecord<Body>, signal: AbortSignal): Promise<void>;
+  ready?(record: CommandRecord<Body>, signal: AbortSignal): Promise<boolean> | Promise<void>;
   onSettled?(record: CommandRecord<Body>): void;
 };
 

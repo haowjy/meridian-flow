@@ -70,8 +70,9 @@ text never enters event logs.
 - Every custom event name the orchestrator projector emits needs an explicit client
   decision in `@meridian/thread-client`'s `src/turns/reduce-turn-event.ts` (apply,
   refetch or ignore); otherwise the app renders an opaque unknown component.
-- Write-time routing reads the thread's mode over its current primary Work
-  (`threadExecutionContext`).
+- Model tools route through the Work and draft shown in their request, paired
+  with the chat's write mode (`threadExecutionContext`). Writer routes still read
+  the live binding.
 
 ## Mutation lock order
 

@@ -80,9 +80,11 @@ The tree half of a reviewed document is its row in the pane (`ReviewTreeRow`): D
 
 An Apply or Discard is a press (`usePressCommands`, `client/query/press-commands.ts`) with a scope:
 one change, one document, the draft, or the Work. It is sent through the command driver, which
-resends it under the same id until the server answers. Before each send the driver waits on
-`ready`: the server holds what this browser's copies of the press's rooms had
-(`registry.whenSentAcknowledged`), so the server presses what the writer saw. A press holds one
+resends it under the same id until the server answers. Before the first send, `ready` waits for
+the server to acknowledge the press's rooms. The journal captures the submitting tab's unsent
+room versions before any asynchronous work, so replacing a room while the press is queued does
+not let the press through with older text. The driver also waits for stored copies in scope.
+A room that can no longer deliver fails the press without sending it. A press holds one
 lane per draft it presses (`press:<draft>`, from `pressDrafts`): a Work's press names in its body
 the drafts the Changes list showed, the server presses exactly those, and it holds their lanes, so
 it goes after an Apply or Discard pressed earlier on any of them; its Undo holds the same lanes.

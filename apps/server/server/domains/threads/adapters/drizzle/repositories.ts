@@ -1,3 +1,4 @@
+import type { ThreadId } from "@meridian/contracts/runtime";
 import {
   type DrizzleDatabase,
   runInDrizzleTransaction,
@@ -24,6 +25,7 @@ export function createDrizzleRepositories(
   db: DrizzleDatabase,
   workActivity: Pick<WorkProjectionMutation, "touchWorks" | "recountAtCommit">,
   lineageScratch: LineageScratchLifecycle,
+  threadWorkContextChanged: (threadId: ThreadId) => Promise<void>,
   statusReader?: ThreadStatusReader,
 ): InternalThreadRepositories {
   return {
@@ -31,7 +33,7 @@ export function createDrizzleRepositories(
     threads: createDrizzleThreadRepository(db, { statusReader, lineageScratch }),
     chatFeed: createDrizzleProjectChatFeedRepository(db),
     threadUserState: createDrizzleThreadUserStateRepository(db),
-    threadWorks: createDrizzleThreadWorksRepository(db, workActivity),
+    threadWorks: createDrizzleThreadWorksRepository(db, workActivity, threadWorkContextChanged),
     turns: createDrizzleTurnRepository(db, workActivity),
     promptBakes: createDrizzlePromptBakeRepository(db),
     blocks: createDrizzleBlockRepository(db),

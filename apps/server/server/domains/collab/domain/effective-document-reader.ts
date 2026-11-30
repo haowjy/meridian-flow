@@ -116,7 +116,6 @@ export function createEffectiveDocumentReader(input: {
             version: view ? "draft" : "live",
             revision: viewRevision(cutRevision({ version, blocks }, scope), view),
             holderUri: scope.holder.uri,
-            roomVersion: version,
             aheadSettlements: settledAheads(blocks, scope),
           };
         },

@@ -24,10 +24,10 @@ import type {
   ToolRegistration,
 } from "./types.js";
 
-const SPAWN_REUSE_GUIDANCE =
-  "Prefer a fresh subagent over messaging one that has finished, except for a quick follow-up.";
-const SPAWN_DESCRIPTION = `Run a subagent in its own thread. Prefer a named subagent from your roster; omitting \`agent\` runs a general subagent with your model, tools and permissions but not your instructions, so use that sparingly and brief it fully. ${SPAWN_REUSE_GUIDANCE} Background runs return immediately and notify you when they finish; if you have nothing else to do while waiting, end your turn. Don't message a child just to wait. A child that stops says what it was missing: carry on yourself, send it what it needs, or ask the writer.`;
-const SPAWN_DESCRIPTION_EMPTY_ROSTER = `Run a subagent in its own thread. You have no named subagents; spawn only when the user asks. ${SPAWN_REUSE_GUIDANCE} Background runs return immediately and notify you when they finish; if you have nothing else to do while waiting, end your turn. Don't message a child just to wait. A child that stops says what it was missing: carry on yourself, send it what it needs, or ask the writer.`;
+const SPAWN_DESCRIPTION =
+  "Run a subagent in its own thread. Omitting `agent` runs a general subagent with your model, tools and permissions but not your instructions. Background runs return immediately and notify you when they finish. A child that stops says what it was missing. A subagent's thread id (`p2`) addresses it for tools; the writer sees its name.";
+const SPAWN_HINTS =
+  "Prefer a named subagent from your roster; use a general one sparingly and brief it fully. Prefer a fresh subagent over messaging one that has finished, except for a quick follow-up. If you have nothing else to do while a background run works, end your turn; don't message a child just to wait. When a child stops for something it lacks, carry on yourself, send it what it needs, or ask the writer. Give parallel tasks distinct names. Change a child's model or effort only when the task needs it.";
 
 const { "disallowed-tools": _authoringToolList, ...invocationPatchShape } =
   invocationPatchSchema.shape;
@@ -80,7 +80,7 @@ export const SpawnInputSchema = z
       .string()
       .min(1)
       .describe(
-        "Roster name. Omit to run a general subagent with your model, tools and permissions but not your instructions; brief it fully.",
+        "Roster name. Omit to run a general subagent with your model, tools and permissions but not your instructions.",
       )
       .optional(),
     from: z
@@ -95,7 +95,7 @@ export const SpawnInputSchema = z
       .string()
       .min(1)
       .describe(
-        '2–5 word task label the user sees, e.g. "Chapter 12 continuity check". Make parallel tasks distinct. Not the agent\'s name.',
+        '2–5 word task label the user sees, e.g. "Chapter 12 continuity check". Not the agent\'s name.',
       )
       .optional(),
     mode: z
@@ -107,15 +107,11 @@ export const SpawnInputSchema = z
       .describe("Extra system-prompt text for this run only.")
       .optional(),
     overrides: SpawnOverridesSchema.describe(
-      "Change this run's model, effort, permission, disallowed_tools, subagents or skills; omitted keys keep the child's own. Change model or effort only when the task needs it.",
+      "Change this run's model, effort, permission, disallowed_tools, subagents or skills; omitted keys keep the child's own.",
     ).optional(),
   })
   .strict();
 export type SpawnToolArgs = z.output<typeof SpawnInputSchema>;
-
-export function spawnToolDescription(hasNamedTargets: boolean): string {
-  return hasNamedTargets ? SPAWN_DESCRIPTION : SPAWN_DESCRIPTION_EMPTY_ROSTER;
-}
 
 const ReturnResultInputSchema = returnResultCaptureSchema.extend({
   summary: returnResultCaptureSchema.shape.summary.describe("Report for the parent."),
@@ -186,6 +182,7 @@ export function createSpawnToolRegistrations(): ToolRegistration[] {
         description: SPAWN_DESCRIPTION,
         inputSchema: modelToolSchema(SpawnInputSchema),
       },
+      hints: SPAWN_HINTS,
       input: SpawnInputSchema,
       execution: {
         type: "server",

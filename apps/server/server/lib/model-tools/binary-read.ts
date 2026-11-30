@@ -21,8 +21,6 @@ import { isToolError, type ToolCall, type ToolWiringDeps, writeToolError } from 
 
 export type ReadPlacement = "tool-result" | "user-message";
 
-export const OUTLINE_FIRST_CHARS = 30_000;
-
 const schema = buildDocumentSchema();
 const staticReader = {
   schema,
@@ -199,28 +197,18 @@ async function text(
         : `no text could be extracted: ${extracted.message}`,
     );
   }
-  const whole = input.in === undefined && input.around === undefined && !fragment && !input.format;
-  const outlined = whole && extracted.markdown.length > OUTLINE_FIRST_CHARS;
   const read = readStaticMarkdown(staticReader, extracted.markdown, {
     file: formatDocumentFile({ filePath: file.uri, fragment }),
     documentId: file.documentId,
     ...(input.in !== undefined ? { in: input.in } : {}),
     ...(input.around !== undefined ? { around: input.around } : {}),
     ...(input.format ? { format: input.format } : {}),
-    ...(outlined ? { format: "outline" as const } : {}),
   }).result;
   if (read.status !== "success") return read;
   const note = `This is the text extracted from the ${label} ${file.name}, not the file itself. Its layout, images and formatting are not shown.`;
   return {
     ...read,
     file: { ...file, given: "text" },
-    notice: [
-      note,
-      outlined
-        ? `It is long (${extracted.markdown.length.toLocaleString("en-US")} characters), so this is its outline.`
-        : null,
-    ]
-      .filter(Boolean)
-      .join(" "),
+    notice: note,
   };
 }

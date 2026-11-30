@@ -139,7 +139,8 @@ stateDiagram-v2
   the session once deletion finishes, so the new transport never sends the old session's words.
 - **The account closing.** Aborting the account's signal makes `admit`, `whenSentAcknowledged`,
   `clearLocalCopy` and every call that takes a lease (`get`, `retain`,
-  `restartUnavailableRoom`) refuse, and stops `deliverTabWrites`; sessions stay where they are
+  `restartUnavailableRoom`) refuse, and stops `deliverTabWrites`. A pending acknowledgement wait
+  cannot send after the account closes. Sessions stay where they are
   until `close`, which the account lifetime calls after the abort, retires every document.
   `release` still runs. Retiring at the abort itself would destroy sessions during render on
   an account switch, where `beginClose` aborts, while editors still subscribe to them.

@@ -466,7 +466,8 @@ export function createRunSessions(deps: {
     },
     stop: (threadId: ThreadId, request: StopRequest): Promise<StopResponse> =>
       cancelLineage(threadId, async () => {
-        const response = await deps.delivery.stop(threadId, request);
+        const { applied, response } = await deps.delivery.stop(threadId, request);
+        if (!applied) return { result: response, reach: null, execution: null };
         const thread = await deps.repos.threads.findById(threadId);
         return {
           result: response,

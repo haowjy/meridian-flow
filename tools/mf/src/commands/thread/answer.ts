@@ -1,8 +1,8 @@
 import { apiThreadSnapshotPath, threadSnapshotSchema } from "@meridian/contracts/protocol";
 import {
   type AskAnswer,
-  draftAnswersSchema,
   type QuestionAnswer,
+  questionAnswerSchema,
 } from "@meridian/contracts/threads";
 import {
   answerAsk,
@@ -30,34 +30,30 @@ export const ANSWER_OPTIONS: Record<string, OptionSpec> = {
     type: "string",
     multiple: true,
     description:
-      "One question's answer, repeated in question order: option:<label>, text:<words> or skip (presence also takes none)",
+      "One question's answer, repeated in question order: option:<label>, text:<words> or skip",
   },
   answers: {
     type: "string",
     description:
-      "All answers as JSON: [{kind:'option',label}|{kind:'text',text}|{kind:'skipped'}|null, …]",
+      "All answers as JSON: [{kind:'option',label}|{kind:'text',text}|{kind:'skipped'}, …]",
   },
 };
 
-export function answerArgs(ctx: CommandContext): (QuestionAnswer | null)[] {
+function answerArgs(ctx: CommandContext): QuestionAnswer[] {
   const repeated = listOption(ctx, "answer");
   const json = stringOption(ctx, "answers");
   if (repeated.length > 0 === (json !== undefined))
     throw usageError("Pass --answer once per question, or --answers as JSON");
-  if (json !== undefined) return draftAnswersSchema.parse(readJsonArg(json, "--answers"));
+  if (json !== undefined) return questionAnswerSchema.array().parse(readJsonArg(json, "--answers"));
   return repeated.map((raw) => {
     if (raw === "skip") return { kind: "skipped" };
-    if (raw === "none") return null;
     if (raw.startsWith("option:")) return { kind: "option", label: raw.slice(7) };
     if (raw.startsWith("text:")) return { kind: "text", text: raw.slice(5) };
     throw usageError(`--answer ${raw}: use option:<label>, text:<words> or skip`);
   });
 }
 
-export async function resolveOpenAsk(
-  ctx: CommandContext,
-  type: "thread.answer" | "thread.presence",
-) {
+async function resolveOpenAsk(ctx: CommandContext, type: "thread.answer") {
   const session = await ctx.session();
   const threadId = await resolveThreadId(
     session,
@@ -96,9 +92,7 @@ export const threadAnswerCommand: CommandSpec = {
   ],
   async run(ctx) {
     const answers = answerArgs(ctx);
-    if (answers.some((answer) => answer === null))
-      throw usageError("An answer can't be left out: use skip");
-    const answer: AskAnswer = { kind: "answers", answers: answers as QuestionAnswer[] };
+    const answer: AskAnswer = { kind: "answers", answers };
 
     const target = await resolveOpenAsk(ctx, "thread.answer");
     if (!target) return EXIT.notFound;

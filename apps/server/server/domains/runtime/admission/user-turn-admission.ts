@@ -27,14 +27,6 @@ import {
 import type { RunClaim } from "../loop/ports.js";
 import type { ChatMediaPort } from "../ports/chat-media.js";
 
-export const MAX_USER_MESSAGE_BLOCKS = 64;
-export const MAX_USER_MESSAGE_IMAGES = 16;
-export const MAX_SUBMITTED_REFERENCES = 128;
-export const MAX_REFERENCE_OCCURRENCES = 128;
-export const MAX_DISTINCT_REFERENCE_IDENTITIES = 128;
-export const MAX_USER_MESSAGE_TEXT = 200_000;
-export const MAX_ACTIVATED_SKILL_SLUGS = 32;
-
 export class InvalidAdmissionError extends Error {
   readonly code = "invalid_message" as const;
 }
@@ -90,6 +82,7 @@ export type AdmissionRecord =
 export interface AdmissionWriterProducer {
   enqueue(input: {
     admission: UserTurnAdmissionInput;
+    text: string;
     fingerprint: AdmissionFingerprint;
     blocks: readonly AdmittedMessageBlock[];
     references: readonly AuthorizedReference[];
@@ -103,11 +96,8 @@ export interface UserTurnAdmission {
   retire(request: RetireAdmissionRequest): Promise<RetireAdmissionResult>;
 }
 
-function exactObject(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
-  return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 function canonicalUri(value: unknown, location: string): string {
@@ -122,146 +112,99 @@ function canonicalUri(value: unknown, location: string): string {
   return value;
 }
 
-export function parseUserMessageBlocks(value: unknown, text: string): UserMessageBlock[] {
-  if (typeof text !== "string" || text.length === 0 || text.length > MAX_USER_MESSAGE_TEXT) {
-    throw new InvalidAdmissionError("text is outside the accepted limits");
-  }
-  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_USER_MESSAGE_BLOCKS) {
-    throw new InvalidAdmissionError("blocks must be a non-empty bounded array");
-  }
-  let images = 0;
-  let references = 0;
-  const blocks = value.map((candidate, index): UserMessageBlock => {
-    if (exactObject(candidate, ["type", "text"]) && candidate.type === "text") {
-      if (typeof candidate.text !== "string" || candidate.text.length === 0) {
+function userMessageText(blocks: readonly UserMessageBlock[]): string {
+  return blocks.map((block) => (block.type === "image" ? "" : block.text)).join("");
+}
+
+export function parseUserMessageBlocks(value: unknown): UserMessageBlock[] {
+  if (!Array.isArray(value)) throw new InvalidAdmissionError("blocks must be an array");
+  const blocks: UserMessageBlock[] = [];
+  for (const [index, candidate] of value.entries()) {
+    if (!isRecord(candidate)) {
+      throw new InvalidAdmissionError(`blocks[${index}] has an invalid shape`);
+    }
+    if (candidate.type === "text") {
+      if (typeof candidate.text !== "string") {
         throw new InvalidAdmissionError(`blocks[${index}] has invalid text`);
       }
-      return { type: "text", text: candidate.text };
+      if (candidate.text.length > 0) blocks.push({ type: "text", text: candidate.text });
+      continue;
     }
-    if (candidate?.type === "reference" && candidate.kind === "document") {
-      if (!exactObject(candidate, ["type", "kind", "text", "documentId", "uri"])) {
-        throw new InvalidAdmissionError(`blocks[${index}] has invalid reference identity`);
-      }
+    if (candidate.type === "reference" && candidate.kind === "document") {
       const documentId = parseIdentity(candidate.documentId);
       if (!documentId || typeof candidate.text !== "string" || candidate.text.length === 0) {
         throw new InvalidAdmissionError(`blocks[${index}] has invalid reference identity`);
       }
-      references += 1;
-      if (references > MAX_REFERENCE_OCCURRENCES) {
-        throw new InvalidAdmissionError("too many reference occurrences");
-      }
-      return {
+      blocks.push({
         type: "reference",
         kind: "document",
         text: candidate.text,
         documentId: documentId as Extract<UserMessageBlock, { kind: "document" }>["documentId"],
         uri: canonicalUri(candidate.uri, `blocks[${index}].uri`),
-      };
+      });
+      continue;
     }
-    if (candidate?.type === "reference" && candidate.kind === "folder") {
-      if (!exactObject(candidate, ["type", "kind", "text", "folderId", "uri"])) {
-        throw new InvalidAdmissionError(`blocks[${index}] has invalid reference identity`);
-      }
+    if (candidate.type === "reference" && candidate.kind === "folder") {
       const folderId = parseIdentity(candidate.folderId);
       if (!folderId || typeof candidate.text !== "string" || candidate.text.length === 0) {
         throw new InvalidAdmissionError(`blocks[${index}] has invalid reference identity`);
       }
-      references += 1;
-      if (references > MAX_REFERENCE_OCCURRENCES) {
-        throw new InvalidAdmissionError("too many reference occurrences");
-      }
-      return {
+      blocks.push({
         type: "reference",
         kind: "folder",
         text: candidate.text,
         folderId: folderId as Extract<UserMessageBlock, { kind: "folder" }>["folderId"],
         uri: canonicalUri(candidate.uri, `blocks[${index}].uri`),
-      };
+      });
+      continue;
     }
-    if (
-      exactObject(candidate, ["description", "name", "slug", "text", "type"]) &&
-      candidate.type === "skill"
-    ) {
-      if (
-        typeof candidate.slug !== "string" ||
-        candidate.slug.length === 0 ||
-        typeof candidate.name !== "string" ||
-        typeof candidate.description !== "string" ||
-        typeof candidate.text !== "string" ||
-        candidate.text !== `/${candidate.slug}`
-      ) {
+    if (candidate.type === "skill") {
+      if (typeof candidate.slug !== "string" || candidate.slug.length === 0) {
         throw new InvalidAdmissionError(`blocks[${index}] has invalid skill identity`);
       }
-      return {
+      blocks.push({
         type: "skill",
-        text: candidate.text,
+        text: `/${candidate.slug}`,
         slug: candidate.slug,
-        name: candidate.name,
-        description: candidate.description,
-      };
+        name: typeof candidate.name === "string" ? candidate.name : "",
+        description: typeof candidate.description === "string" ? candidate.description : "",
+      });
+      continue;
     }
-    if (exactObject(candidate, ["type", "documentId", "uri"]) && candidate.type === "image") {
+    if (candidate.type === "image") {
       const documentId =
         typeof candidate.documentId === "string" ? parseRequestId(candidate.documentId) : null;
       if (!documentId) throw new InvalidAdmissionError(`blocks[${index}] has invalid documentId`);
-      images += 1;
-      if (images > MAX_USER_MESSAGE_IMAGES)
-        throw new InvalidAdmissionError("too many image blocks");
-      return {
+      blocks.push({
         type: "image",
         documentId: documentId as Extract<UserMessageBlock, { type: "image" }>["documentId"],
         uri: canonicalUri(candidate.uri, `blocks[${index}].uri`),
-      } as UserMessageBlock;
+      } as UserMessageBlock);
+      continue;
     }
     throw new InvalidAdmissionError(`blocks[${index}] has an invalid shape`);
-  });
-  if (
-    blocks
-      .filter(
-        (block) => block.type === "text" || block.type === "reference" || block.type === "skill",
-      )
-      .map((block) => block.text)
-      .join("") !== text
-  ) {
-    throw new InvalidAdmissionError("text must equal concatenated text blocks");
   }
+  if (blocks.length === 0) throw new InvalidAdmissionError("blocks must not be empty");
   return blocks;
 }
 
 export function parseSubmittedReferences(value: unknown): SubmittedReference[] {
-  if (!Array.isArray(value) || value.length > MAX_SUBMITTED_REFERENCES) {
-    throw new InvalidAdmissionError("references must be a bounded array");
-  }
-  const identities = new Set<string>();
-  return value.map((candidate, index) => {
-    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+  if (!Array.isArray(value)) throw new InvalidAdmissionError("references must be an array");
+  const parsed = new Map<string, SubmittedReference>();
+  for (const [index, record] of value.entries()) {
+    if (!isRecord(record)) {
       throw new InvalidAdmissionError(`references[${index}] has an invalid shape`);
     }
-    const record = candidate as Record<string, unknown>;
     if (record.kind === "folder") {
-      if (!exactObject(record, ["kind", "folderId", "uri"])) {
-        throw new InvalidAdmissionError(`references[${index}] has an invalid shape`);
-      }
       const folderId = parseIdentity(record.folderId);
       if (!folderId) throw new InvalidAdmissionError(`references[${index}] has invalid identity`);
       const uri = canonicalUri(record.uri, `references[${index}].uri`);
       const key = `folder:${folderId}\0${uri}`;
-      if (identities.has(key)) {
-        throw new InvalidAdmissionError("references must be deduplicated by identity");
-      }
-      identities.add(key);
-      return { kind: "folder", folderId: folderId as never, uri };
+      if (!parsed.has(key)) parsed.set(key, { kind: "folder", folderId: folderId as never, uri });
+      continue;
     }
     const purpose = record.purpose;
-    const expected =
-      purpose === "upload"
-        ? ["kind", "documentId", "uri", "purpose", "intakeId"]
-        : ["kind", "documentId", "uri", "purpose"];
-    if (
-      !exactObject(record, expected) ||
-      record.kind !== "document" ||
-      (purpose !== "reference" && purpose !== "upload")
-    ) {
+    if (record.kind !== "document" || (purpose !== "reference" && purpose !== "upload")) {
       throw new InvalidAdmissionError(`references[${index}] has an invalid shape`);
     }
     const documentId =
@@ -274,18 +217,20 @@ export function parseSubmittedReferences(value: unknown): SubmittedReference[] {
     }
     const uri = canonicalUri(record.uri, `references[${index}].uri`);
     const key = `${documentId}\0${uri}`;
-    if (identities.has(key)) {
-      throw new InvalidAdmissionError("references must be deduplicated by identity");
-    }
-    identities.add(key);
-    return {
+    const reference: SubmittedReference = {
       kind: "document",
       documentId: documentId as Extract<SubmittedReference, { kind: "document" }>["documentId"],
       uri,
       purpose,
       ...(purpose === "upload" ? { intakeId: record.intakeId as string } : {}),
     };
-  });
+    const earlier = parsed.get(key);
+    if (earlier && (earlier.kind !== "document" || earlier.purpose !== purpose)) {
+      throw new InvalidAdmissionError("one document is referenced as both reference and upload");
+    }
+    if (!earlier) parsed.set(key, reference);
+  }
+  return [...parsed.values()];
 }
 
 function requalifyLinkText(text: string, kind: LinkAddressKind, from: string, to: string): string {
@@ -317,11 +262,9 @@ function validateReferenceMembership(
   references: readonly SubmittedReference[],
 ): void {
   const submitted = new Set(references.map(referenceIdentity));
-  const distinct = new Set(submitted);
   for (const [index, block] of blocks.entries()) {
     if (block.type === "text" || block.type === "skill") continue;
     const key = referenceIdentity(block);
-    distinct.add(key);
     if (!submitted.has(key)) {
       throw new InvalidAdmissionError(`blocks[${index}] has no submitted reference`);
     }
@@ -336,16 +279,12 @@ function validateReferenceMembership(
       }
     }
   }
-  if (distinct.size > MAX_DISTINCT_REFERENCE_IDENTITIES) {
-    throw new InvalidAdmissionError("too many distinct reference identities");
-  }
 }
 
 export function parseActivatedSkillSlugs(value: unknown): string[] {
   if (value == null) return [];
-  if (!Array.isArray(value) || value.length > MAX_ACTIVATED_SKILL_SLUGS) {
-    throw new InvalidAdmissionError("activatedSkillSlugs must be a bounded array");
-  }
+  if (!Array.isArray(value))
+    throw new InvalidAdmissionError("activatedSkillSlugs must be an array");
   const seen = new Set<string>();
   const slugs: string[] = [];
   for (const [index, item] of value.entries()) {
@@ -362,7 +301,6 @@ export function parseActivatedSkillSlugs(value: unknown): string[] {
 export function canonicalAdmissionFingerprint(input: {
   actorUserId: string;
   threadId: string;
-  text: string;
   blocks: readonly UserMessageBlock[];
   references: readonly SubmittedReference[];
   activatedSkillSlugs?: readonly string[];
@@ -370,7 +308,7 @@ export function canonicalAdmissionFingerprint(input: {
   const canonical = JSON.stringify({
     actorUserId: input.actorUserId,
     threadId: input.threadId,
-    text: input.text,
+    text: userMessageText(input.blocks),
     blocks: input.blocks,
     references: input.references,
     activatedSkillSlugs: [...(input.activatedSkillSlugs ?? [])].sort(),
@@ -470,7 +408,7 @@ export function createUserTurnAdmission(deps: {
       return deps.records.retire(request);
     },
     async admit(input) {
-      const blocks = parseUserMessageBlocks(input.blocks, input.text);
+      const blocks = parseUserMessageBlocks(input.blocks);
       const references = parseSubmittedReferences(input.references);
       validateReferenceMembership(blocks, references);
       const activatedSkillSlugs = parseActivatedSkillSlugs(input.activatedSkillSlugs);
@@ -613,13 +551,11 @@ export function createUserTurnAdmission(deps: {
         if (!sent) throw attachmentFailed();
         storedBlocks.push({ ...block, ...sent });
       }
-      const admittedText = admittedBlocks
-        .filter((block) => block.type !== "image")
-        .map((block) => block.text)
-        .join("");
+      const admittedText = userMessageText(admittedBlocks);
       try {
         return await deps.producer.enqueue({
-          admission: { ...input, text: admittedText, activatedSkillSlugs },
+          admission: { ...input, activatedSkillSlugs },
+          text: admittedText,
           fingerprint,
           blocks: storedBlocks,
           references: admittedReferences,

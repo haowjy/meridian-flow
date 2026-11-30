@@ -139,7 +139,6 @@ export class ThreadRunController {
           data: {
             threadId,
             submissionId: envelope.submissionId,
-            text: envelope.text,
             blocks: envelope.blocks,
             references: envelope.references,
             activatedSkillSlugs: envelope.activatedSkillSlugs,

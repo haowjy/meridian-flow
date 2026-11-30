@@ -77,6 +77,7 @@ async function prepareBrief(input: { userCutoff: boolean; previousTooLarge?: boo
   sourceId = source.id;
   await rig.repos.threads.bakeInitialPrompt(source.id, {
     composedSystemPrompt: "Frozen source prompt",
+    composedSystemHints: "",
     bakedTools: [bakedTool as unknown as JsonValue],
     bakedSkillSlugs: [],
     bakedConnections: [],
