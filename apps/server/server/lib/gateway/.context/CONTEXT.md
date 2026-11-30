@@ -102,7 +102,7 @@ model (`followRemovedModel`, which stores the new binding). `refreshBinding` at 
 the Agent's `model` line is unchanged and the model is still offered; otherwise the chat follows the Agent's current model.
 
 Provider keys are read only from `FLOW_`-prefixed variables (`FLOW_ANTHROPIC_API_KEY`,
-`FLOW_DEEPSEEK_API_KEY`, …), never the vendors' unprefixed names. The owner's machine sets the unprefixed
+`FLOW_DEEPINFRA_API_KEY`, …), never the vendors' unprefixed names. The owner's machine sets the unprefixed
 keys for local subscriptions, and Flow must not bill those.
 Each provider's key goes in `ProviderConfig.auth` as `{ apiKey }`; Flow sets no per-call `GenerateRequest.auth`.
 
@@ -152,7 +152,8 @@ model's, as `asks/ask-deadline.ts` does (a model with no lifetime gets a policy 
 
 `validateModelRegistry` runs in `compileModelRegistry` and throws on: lifetimes not both set or both null; a long
 lifetime shorter than the short one; two lifetimes with `cache_write` but no `cache_write_long`; and writer price tiers
-that do not ascend or do not all sit below the context window. A `model-data.json` price override must set every cache
+that do not ascend or do not all sit below the context window; a writer price or provider cost with a rate that is not a
+finite non-negative number, or provider tiers that do not ascend. A `model-data.json` price override must set every cache
 class models.dev bills for the row.
 
 | Provider (`"*"` entry) | kind | short | long |
@@ -192,7 +193,7 @@ resolution before provider dispatch; no local-data remapping or compatibility al
 
 With no provider key, or `MODEL_PROVIDER=mock`, `createGatewayFromEnv` starts the package's in-process mock
 server. In production it refuses instead whenever the registry's default model has no key: the error names the host and
-its key variable (`FLOW_DEEPINFRA_API_KEY` for `deepseek-flash`). `MOCK_MODEL_RESPONSE` is a JSON default response for it (tool-free; the same content and pacing
+its key variable (`FLOW_DEEPINFRA_API_KEY` for `deepseek-flash`), or `MODEL_PROVIDER=mock` when that is the cause. `MOCK_MODEL_RESPONSE` is a JSON default response for it (tool-free; the same content and pacing
 fields as a script step, never `times`). Controls and fixtures:
 [debugging guide](../../../../../../docs/debugging.md#mock-provider-responses). Recipe:
 [rich mock provider](qa/mock-provider.md).

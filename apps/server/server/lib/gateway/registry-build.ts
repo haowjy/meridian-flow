@@ -65,8 +65,9 @@ export interface SnapshotModel {
   name: string;
   release_date?: string;
   tool_call: boolean;
-  limit: { context: number; output: number };
-  modalities: { input: readonly InputModality[] };
+  /** Absent on a routed model's maker row: only its host's row is served. */
+  limit?: { context: number; output: number };
+  modalities?: { input: readonly InputModality[] };
   reasoning_options: readonly (
     | { type: "toggle" }
     | { type: "effort"; values: readonly string[] }
@@ -305,7 +306,7 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
       );
     }
     const problem = unservableReason(row);
-    if (problem || !row.cost) {
+    if (problem || !row.cost || !row.limit || !row.modalities) {
       throw new Error(`${provider.id}/${hostModel}: ${problem ?? "models.dev lists no price"}`);
     }
     const facts = factsOf(provider, hostModel);
@@ -378,9 +379,33 @@ function inputTierTokens(price: PriceSchedule): number | undefined {
   return price.tiers && Math.min(...price.tiers.map((step) => step.tier.size));
 }
 
+const RATE_FIELDS = ["input", "output", "cache_read", "cache_write", "cache_write_long"] as const;
+
+function scheduleProblem(label: string, schedule: PriceSchedule): string | undefined {
+  const steps = schedule.tiers ?? [];
+  for (const rates of [schedule, ...steps]) {
+    const bad = RATE_FIELDS.find(
+      (rate) => rates[rate] !== undefined && !(Number.isFinite(rates[rate]) && rates[rate] >= 0),
+    );
+    if (bad) return `${label} has a ${bad} rate that is not a finite non-negative number`;
+  }
+  const sizes = steps.map((step) => step.tier.size);
+  if (sizes.some((size, at) => !Number.isFinite(size) || (at > 0 && size <= sizes[at - 1]))) {
+    return `${label} has input tiers that do not ascend`;
+  }
+  return undefined;
+}
+
 export function validateModelRegistry(registry: ModelRegistry): void {
   for (const offering of registry.providers.flatMap((provider) => provider.offerings)) {
     const { model, writerPrice } = offering;
+    const problem =
+      scheduleProblem(`The writer price of ${model.id}`, writerPrice) ??
+      scheduleProblem(
+        `The provider cost of ${model.id} on ${offering.providerCost.host}`,
+        offering.providerCost.schedule,
+      );
+    if (problem) throw new Error(problem);
     const sizes = (writerPrice.tiers ?? []).map((step) => step.tier.size);
     if (
       sizes.some((size, at) => size >= model.contextWindow || (at > 0 && size <= sizes[at - 1]))

@@ -10,6 +10,17 @@ import { dropDatabaseForUrl, ensureDatabaseForUrl } from "./lib/dev-db";
 import { applyDevEnvToProcess, resolveCurrentRepoRoot } from "./lib/dev-env";
 
 const HOST = "127.0.0.1";
+
+/** The caller's environment without its model setup (a mock provider, a live-test model, real keys): the smoke boots production on its own stub key. */
+function inheritedEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  delete env.MODEL_PROVIDER;
+  delete env.LIVE_TEST_MODEL;
+  for (const name of Object.keys(env)) {
+    if (/^FLOW_.*_API_KEY$/.test(name)) delete env[name];
+  }
+  return env;
+}
 const PROD_BOOT_ENV: NodeJS.ProcessEnv = {
   NODE_ENV: "production",
   APP_ENV: "production",
@@ -100,7 +111,7 @@ async function main(): Promise<void> {
     command: "pnpm",
     args: ["--filter", "@meridian/app", "start"],
     cwd: repoRoot,
-    env: { ...process.env, ...PROD_BOOT_ENV },
+    env: { ...inheritedEnv(), ...PROD_BOOT_ENV },
     boundOriginPattern: /Listening on:\s+(http:\/\/[^\s]+)/,
     serverName: "App production server",
     requiredOutputMarker: "Production start env validation passed.",
@@ -137,7 +148,7 @@ async function main(): Promise<void> {
       args: ["--filter", "@meridian/server", "start"],
       cwd: repoRoot,
       env: {
-        ...process.env,
+        ...inheritedEnv(),
         ...serverEnv(await reserveEphemeralPort(), databaseUrl.toString(), objectStoreDir),
       },
       boundOriginPattern: /Listening on:\s+(http:\/\/[^\s]+)/,

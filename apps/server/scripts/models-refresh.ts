@@ -45,8 +45,8 @@ function pick(model: CatalogModel): SnapshotModel {
     name: model.name,
     release_date: model.release_date,
     tool_call: model.tool_call,
-    limit: { context: model.limit.context, output: model.limit.output },
-    modalities: { input: model.modalities.input },
+    ...(model.limit ? { limit: { context: model.limit.context, output: model.limit.output } } : {}),
+    ...(model.modalities ? { modalities: { input: model.modalities.input } } : {}),
     reasoning_options: model.reasoning_options ?? [],
     ...(cost
       ? {

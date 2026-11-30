@@ -86,6 +86,9 @@ export async function createGatewayFromEnv(
     );
   }
   if (production && !registryDefaultModel) {
+    if (env.MODEL_PROVIDER === "mock") {
+      throw new Error("MODEL_PROVIDER=mock: not allowed in production; unset it.");
+    }
     const host = MODEL_REGISTRY.providers.find((provider) =>
       provider.offerings.some((offering) => offering.model.id === MODEL_REGISTRY.defaultModel),
     );
