@@ -96,10 +96,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         move: (nodeId: string, destination: string) => {
           const parts = destination.split("/");
           return context.tree.command({
-            make: (scope) => ({
-              result: undefined,
-              arrived: moveInScope(scope, nodeId, parts.slice(0, -1), parts.at(-1)).arrived,
-            }),
+            make: (scope) => {
+              moveInScope(scope, nodeId, parts.slice(0, -1), parts.at(-1));
+              return { result: undefined };
+            },
           });
         },
       };

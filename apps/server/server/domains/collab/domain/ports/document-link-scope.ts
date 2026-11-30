@@ -55,23 +55,14 @@ export interface DocumentLinkScopes {
 
 export const LIVE_VIEW: LinkView = { kind: "live" };
 
+export type AheadRegistration = ({ holderProjectId: string } | { holderUserId: string }) & {
+  aheadId: string;
+  address: string;
+};
+
 export interface AheadRefRegistrar {
-  /**
-   * `register` for a write already inside its command transaction: it takes the targets'
-   * namespace keys on that transaction's connection, never a second one.
-   */
-  registerInCommand(
-    registrations: readonly {
-      aheadId: string;
-      holderProjectId: string;
-      address: string;
-    }[],
-  ): Promise<void>;
   register(
-    registrations: readonly {
-      aheadId: string;
-      holderProjectId: string;
-      address: string;
-    }[],
+    registrations: readonly AheadRegistration[],
+    onInvalid?: (error: Error) => void,
   ): Promise<void>;
 }

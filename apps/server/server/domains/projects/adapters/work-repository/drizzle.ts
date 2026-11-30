@@ -9,7 +9,7 @@ import {
 } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
 import { contextSources, drafts, projects, treeNodes, works } from "@meridian/database/schema";
-import { and, desc, eq, getTableColumns, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, isNull, ne, sql } from "drizzle-orm";
 import { workDefaultDraftSql } from "../../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
@@ -25,7 +25,7 @@ import {
   WorkLifecycleUnavailableError,
 } from "../../../../shared/work-lifecycle-lock.js";
 import { type LineageScratchLifecycle, provisionWorkScratch } from "../../../context/index.js";
-import type { DocumentArrivals } from "../../../context/ports/document-arrivals.js";
+import type { LinkAheadRegistry } from "../../../context/ports/link-ahead-registry.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
 import { decideWorkRestore } from "../../domain/work-restore.js";
 import type {
@@ -73,7 +73,7 @@ export interface DrizzleWorkRepositoryDeps {
   projectionMutation: WorkProjectionMutation;
   fileAccessChanges: Pick<FileAccessChanges, "publish">;
   lineageScratch: LineageScratchLifecycle;
-  arrivals?: Pick<DocumentArrivals, "lockNamespaces" | "settle">;
+  arrivals?: Pick<LinkAheadRegistry, "settleArrivals">;
   now?: () => Date;
 }
 export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): WorkRepository {
@@ -373,7 +373,6 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
         }
         await requireAccountDraftKey(existing.projectId);
         const arriving = deps.arrivals ? await workSourceDocumentIds(id) : [];
-        if (arriving.length > 0) await deps.arrivals?.lockNamespaces(arriving);
         const restoredAt = now();
         const [row] = await currentDrizzleDb(db)
           .update(works)
@@ -397,21 +396,10 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
           lineageRootIds: [],
         });
         await lineageScratch.reconcile(lockedTree.threadIds);
-        if (arriving.length > 0) await deps.arrivals?.settle(arriving);
+        if (arriving.length > 0) await deps.arrivals?.settleArrivals(arriving);
         await lifecycleChanged(existing, existing.archivedAt ? "work_archived" : undefined);
         return { before: existing, after: mapWork(row), changed: true };
       });
-    },
-    async lockRestoreNamespaces(ids: readonly WorkId[]): Promise<void> {
-      if (!deps.arrivals || ids.length === 0) return;
-      const deleted = await currentDrizzleDb(db)
-        .select({ id: works.id })
-        .from(works)
-        .where(and(inArray(works.id, [...ids]), isNotNull(works.deletedAt)));
-      const arriving = (
-        await Promise.all(deleted.map(({ id }) => workSourceDocumentIds(id)))
-      ).flat();
-      if (arriving.length > 0) await deps.arrivals.lockNamespaces(arriving);
     },
     async setDefaultAiWriteMode(
       id: WorkId,

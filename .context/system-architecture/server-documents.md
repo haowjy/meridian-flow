@@ -21,6 +21,7 @@ flowchart LR
   browser -->|"opens a document"| collab
   file-policy -->|"reads Work facts"| workspace
   context -->|"writes whole documents through the collab engine"| collab
+  context -->|"stores tree changes and settles waiting links"| postgres
   files -->|"writes an imported tree"| context
   context -->|"copies binary bytes"| objectstore
   note1["Every route, tool, live room and write asks file-policy before it touches a document. The built-in Critic, Continuity-checker and Reader-sim Agents may read documents but edit only Scratch."]:::note
@@ -44,7 +45,7 @@ Holds each document's Live text in a Loro room stored as `document_snapshots` ro
 
 The context filesystem behind `manuscript://`, `kb://`, `user://`, `unfiled://`, `scratch://`, `uploads://` and `agents://`.
 
-The sources query, the tree, copy, uploads, links and arrivals. `skills://` exists for the model only. Writes to documents go through the collab engine. The project tree's list of records is a Loro document stored as one `document_snapshots` row, its rows written in the same transaction (the tree list store), and synced to clients in its room on `/ws/loro`. The model's tree commands (move, delete, restore, folders) are one command per tool call on that list; each resolves paths through the names the chat was shown and keeps a receipt for its Undo. Trash entries for a view are read from the same list.
+The sources query, the tree, copy, uploads, links and arrivals. `skills://` exists for the model only. Writes to documents go through the collab engine. The project tree's list of records is a Loro document stored as one `document_snapshots` row, its rows written in the same transaction (the tree list store), and synced to clients in its room on `/ws/loro`. The tree store settles waiting links against the new Live paths, under the same owner key that covers a link's registration. The model's tree commands (move, delete, restore, folders) are one command per tool call on that list; each resolves paths through the names the chat was shown and keeps a receipt for its Undo. Trash entries for a view are read from the same list.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/context`

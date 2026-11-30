@@ -118,6 +118,11 @@ list past the client's version.
 
 What a change must keep:
 
+- **Arrivals settle in the list transaction.** The row writer compares the old and new
+  Live paths, including descendants of a moved folder and documents restored from Trash.
+  The store settles waiting links against the new rows under the list owner's key.
+  A draft-only or deleted row does not settle a link.
+
 - **The room's sockets hear only what the store committed.** A client's batch goes to `admit` as
   sent and is acked after the commit; what reaches the sockets, the sender's included, is the
   stored list past what the room last sent, read after `onListAdvanced`. The `NOTIFY` each commit

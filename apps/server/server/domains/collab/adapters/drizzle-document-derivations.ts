@@ -258,8 +258,6 @@ export function createDrizzleDocumentDerivationStore(
       const register = async () => {
         await drain({ documentId });
       };
-      // Inside create or push completion the rows are not committed yet; registration takes
-      // namespace keys in its own root transaction, so it waits for this commit (§6.1, O6).
       await runAfterDrizzleCommit(register);
     },
     recoverAheads: (after) => page(undefined, after),

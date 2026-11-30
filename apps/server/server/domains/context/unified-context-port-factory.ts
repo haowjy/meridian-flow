@@ -10,8 +10,8 @@ import { sourceDestination } from "../file-policy/index.js";
 import { createDrizzleTopPrimaryChatResolver } from "../threads/adapters/drizzle/top-primary-chat.js";
 import type { TopPrimaryChatResolver } from "../threads/index.js";
 import { createDrizzleChatUploadsOwners } from "./adapters/chat-uploads-owners.js";
+import { requireActiveContextWorks } from "./adapters/context-fs/active-works.js";
 import { ContextFS, type ContextFSDeps } from "./adapters/context-fs/context-fs.js";
-import { lockContextNamespaces } from "./adapters/context-fs/document-locations.js";
 import type { ContextPlacement } from "./adapters/context-fs/placement.js";
 import { createSourceTree } from "./adapters/context-fs/tree-writes.js";
 import { createDrizzleOwnerLookup } from "./adapters/owner-lookup.js";
@@ -45,7 +45,6 @@ import type {
   UploadsOwner,
   WorkScopedContextFsScheme,
 } from "./ports/context-port.js";
-import type { DocumentArrivals } from "./ports/document-arrivals.js";
 import type { ProjectHintPort } from "./ports/project-hints.js";
 import type { TreeListStore } from "./ports/tree-list-store.js";
 import type { ScratchLineage, ScratchLineages } from "./scratch-owner.js";
@@ -103,7 +102,6 @@ interface AdapterAssembly {
   thread?: ThreadContextView;
   treeLists: Pick<TreeListStore, "submit" | "read">;
   db: Database;
-  arrivals?: DocumentArrivals;
   owner: { projectId: string; userId: string };
 }
 
@@ -142,7 +140,6 @@ function contextFsAdapter(
       sourceId: () => deps.store.contextSourceId(),
     }),
     userId: assembly.owner.userId,
-    ...(assembly.arrivals ? { arrivals: assembly.arrivals } : {}),
     placement: placementFor(assembly, deps.scheme),
     documentSync: assembly.documentSync,
     links: assembly.links,
@@ -223,7 +220,6 @@ function buildUnifiedContextPort(input: {
   commandTransaction?: ContextCommandTransaction;
   treeLists: AdapterAssembly["treeLists"];
   db: Database;
-  arrivals?: DocumentArrivals;
   resolveDestinationFolder?: (folderId: string, view?: CopySourceView) => Promise<string | null>;
   copyCommands?: CopyCommands;
   copy?: ContextCopyCommandDeps;
@@ -237,7 +233,6 @@ function buildUnifiedContextPort(input: {
     commandTransaction: input.commandTransaction,
     treeLists: input.treeLists,
     db: input.db,
-    ...(input.arrivals ? { arrivals: input.arrivals } : {}),
     owner: { projectId: scope.projectId, userId: scope.userId },
     ...(scope.kind === "work" && scope.thread ? { thread: scope.thread } : {}),
   };
@@ -376,7 +371,6 @@ export function createProductionUnifiedContextPortFactory(options: {
   documentSync: ContextFSDeps["documentSync"] & DocumentCreationAggregate;
   treeLists: Pick<TreeListStore, "submit" | "read">;
   sourceHints: Pick<ProjectHintPort, "publishSourcesHint">;
-  arrivals?: DocumentArrivals;
   drafts: Drafts;
   copy?: ContextCopyCommandDeps;
   /**
@@ -410,23 +404,22 @@ export function createProductionUnifiedContextPortFactory(options: {
         };
         return runInDrizzleTransaction(
           options.db,
-          { label: "context.command", writeKeys },
+          { label: "context.command", writeKeys, retryMissingWriteKeys: true },
           async () => {
             const command: ContextCommandContext = { draft: null };
-            await lockContextNamespaces(options.db, scopes, {
+            await requireActiveContextWorks(options.db, scopes, {
               workIds: draftWrite?.owner.kind === "work" ? [draftWrite.owner.workId] : [],
               lineageRootIds:
                 draftWrite?.owner.kind === "lineage" ? [draftWrite.owner.rootThreadId] : [],
               sourceIds: commandOptions.sourceIds ?? [],
-              afterWorkLocks: async () => {
-                if (!draftWrite) return;
-                approveDraftWriteJoin();
-                command.draft = await options.drafts.lockForWrite(
-                  draftWrite.owner,
-                  draftWrite.draftId,
-                );
-              },
             });
+            if (draftWrite) {
+              approveDraftWriteJoin();
+              command.draft = await options.drafts.lockForWrite(
+                draftWrite.owner,
+                draftWrite.draftId,
+              );
+            }
             const draft = command.draft;
             return draft
               ? options.pendingDraft.mutate({ projects: [projectId], drafts: [draft.id] }, () =>
@@ -463,7 +456,6 @@ export function createProductionUnifiedContextPortFactory(options: {
         commandTransaction: commandTransaction(projectId, userId),
         treeLists: options.treeLists,
         db: options.db,
-        ...(options.arrivals ? { arrivals: options.arrivals } : {}),
         ...(options.copy ? { copy: options.copy } : {}),
       });
     },
@@ -486,7 +478,6 @@ export function createProductionUnifiedContextPortFactory(options: {
         commandTransaction: commandTransaction(projectId, userId),
         treeLists: options.treeLists,
         db: options.db,
-        ...(options.arrivals ? { arrivals: options.arrivals } : {}),
         ...(options.copy ? { copy: options.copy } : {}),
       });
     },

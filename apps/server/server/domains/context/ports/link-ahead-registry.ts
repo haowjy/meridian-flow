@@ -36,31 +36,13 @@ export class UnregistrableAheadRefError extends RangeError {
   }
 }
 
-export class RegistrationInsideTransactionError extends Error {
-  constructor() {
-    super("Ahead-ref registration must run outside an existing Drizzle transaction");
-    this.name = "RegistrationInsideTransactionError";
-  }
-}
-
 export interface LinkAheadRegistry {
-  /**
-   * Throws `UnregistrableAheadRefError` for a ref it refuses for good (the whole batch
-   * rolls back; register refs one by one to keep the rest). Independent root transaction. Takes
-   * the targets' namespace keys sorted (no Work, draft or holder lock), inserts idempotently by id (re-registering an id for another address
-   * throws), then settles any row whose address already holds a live document. With a
-   * `draftId` it is idempotent per (ahead id, draft), not per row: a ref with no live
-   * settlement whose address holds exactly one document in that draft's view is settled
-   * there, whether or not the id was registered before.
-   */
-  register(registrations: readonly AheadRegistration[]): Promise<void>;
-  registerInCommand(registrations: readonly AheadRegistration[]): Promise<void>;
-  /** Caller transaction already holds every canonical target namespace key. */
-  registerWithinTransaction(registrations: readonly AheadRegistration[]): Promise<void>;
-  /**
-   * Inside the caller's transaction, which already holds each arrival's namespace key. Takes no
-   * lock; skips deleted documents and draft-only membership. Returns rows settled.
-   */
+  /** Registers under the writing transaction's target-owner keys, settling any occupied paths. */
+  register(
+    registrations: readonly AheadRegistration[],
+    onInvalid?: (error: Error) => void,
+  ): Promise<void>;
+  /** Settles refs for documents now visible in Live, under their owners' write keys. */
   settleArrivals(documentIds: readonly DocumentId[]): Promise<number>;
   /**
    * Client-minted refs (contract §11.3): registers one page of ahead ids the link index holds

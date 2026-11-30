@@ -21,7 +21,6 @@ export {
   type ImportLinkBinder,
   type ImportLinkBinderDeps,
   type LinkBinder,
-  LinkBindingInsideTransactionError,
   type PlannedMarkdownInput,
 } from "./domain/link-binding.js";
 export { DocumentSyncError } from "./domain/markdown-document.js";

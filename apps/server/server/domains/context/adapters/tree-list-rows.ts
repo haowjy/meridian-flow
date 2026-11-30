@@ -249,7 +249,7 @@ async function writeLive(
   next: Map<string, ProjectedRow>,
   trash: ReadonlyMap<string, { record: string; by: string | null }>,
   made: ReadonlySet<string>,
-): Promise<{ changed: string[]; reassigned: string[] }> {
+): Promise<{ changed: string[]; reassigned: string[]; arrivals: DocumentId[] }> {
   const prev = await loadLive(tx, listId);
   await dropUnowned(tx, listId, prev, next);
   const trashed = (id: string) => (next.get(id)?.deleted ? (trash.get(id) ?? null) : null);
@@ -259,7 +259,7 @@ async function writeLive(
     (id) => prev.has(id) && (prev.get(id)?.trashRecord ?? null) !== trashOf(id),
   );
   if (upserts.length === 0 && gone.length === 0 && retrashed.length === 0)
-    return { changed: [], reassigned: [] };
+    return { changed: [], reassigned: [], arrivals: [] };
 
   const was = addresses(prev);
   const now = addresses(next);
@@ -318,6 +318,7 @@ async function writeLive(
       .delete(treeNodes)
       .where(and(eq(treeNodes.listId, listId), inArray(treeNodes.id, batch)));
 
+  const arrivals: DocumentId[] = [];
   const vacated: { contextSourceId: string; path: string; documentId: string }[] = [];
   const claimed: { contextSourceId: string; path: string }[] = [];
   for (const [id, row] of next) {
@@ -326,6 +327,7 @@ async function writeLive(
     const path = (now.get(id) as { path: string }).path;
     if (before && !before.deleted && was.get(id)?.path === path && before.sourceId === row.sourceId)
       continue;
+    arrivals.push(id as DocumentId);
     claimed.push({ contextSourceId: row.sourceId, path });
     if (before && !before.deleted)
       vacated.push({
@@ -342,7 +344,7 @@ async function writeLive(
       ? [id]
       : [],
   );
-  return { changed: [...changed.keys(), ...gone], reassigned };
+  return { changed: [...changed.keys(), ...gone], reassigned, arrivals };
 }
 
 async function writeDraft(
@@ -456,6 +458,7 @@ export async function syncRows(
   changedDrafts: string[];
   liveChangedUnder: string[];
   reassigned: string[];
+  arrivals: DocumentId[];
 }> {
   const tx = currentDrizzleDb(db as Database);
   const live = replayView(doc, LIVE);
@@ -499,7 +502,7 @@ export async function syncRows(
         )
       : [];
   const actors = new Map(listRecords(doc).map((record) => [record.id, record.actor]));
-  const { changed, reassigned } = await writeLive(
+  const { changed, reassigned, arrivals } = await writeLive(
     tx,
     listId,
     liveRows,
@@ -537,7 +540,13 @@ export async function syncRows(
     changed.push(...written);
   }
   await markUnviewed(tx, changed);
-  return { created, changedDrafts: [...new Set(changedDrafts)], liveChangedUnder, reassigned };
+  return {
+    created,
+    changedDrafts: [...new Set(changedDrafts)],
+    liveChangedUnder,
+    reassigned,
+    arrivals,
+  };
 }
 
 async function draftsWithText(

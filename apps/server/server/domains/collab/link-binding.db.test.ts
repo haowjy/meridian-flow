@@ -28,12 +28,10 @@ import { eq } from "drizzle-orm";
 import { Cursor, type VersionVector } from "loro-crdt";
 import { afterAll, describe, expect, it } from "vitest";
 import { composeAppServices, createProductionAppPorts } from "../../lib/compose.js";
-import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { deleteDrizzleRows } from "../../test-support/drizzle-reset.js";
 import { entryAt, moveTo } from "../../test-support/entry-ref.js";
 import { uploadBytes } from "../context/uploads/upload-test-support.js";
 import { createNoopEventSink } from "../observability/index.js";
-import { LinkBindingInsideTransactionError } from "./domain/link-binding.js";
 
 const enabled = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
 describe.skipIf(!enabled || !process.env.DATABASE_URL)(
@@ -59,7 +57,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
       return row ? `${row.scheme}://${row.path} in ${row.projectId}` : null;
     }
 
-    it("binds before the transaction: refs survive, saves are desired state, holders are certified", async () => {
+    it("binds in the writing transaction: refs survive and saves are desired state", async () => {
       await deleteDrizzleRows(db, [users]);
       const userId = randomUUID();
       const projectId = randomUUID();
@@ -114,7 +112,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
         if (!settled.ok) throw new Error(JSON.stringify(settled.error));
         return settled.value;
       };
-      const read = async (uri: string) => (await ok(port.read(uri))).content;
+      const _read = async (uri: string) => (await ok(port.read(uri))).content;
       const writerEdit = async (
         documentId: string,
         edit = (top: readonly ShapeBlock[]): ShapeOp[] => [
@@ -206,7 +204,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
             refs: () => [targetRef, expect.not.stringMatching(soon ?? "")],
           },
           {
-            door: "create with content binds before its transaction",
+            door: "create with content binds in its transaction",
             act: async () =>
               (
                 await ok(
@@ -216,7 +214,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
             refs: () => [expect.stringMatching(/^ahead:/)],
           },
           {
-            door: "an upload binds before finalize's transaction and persists under its locks",
+            door: "upload binding and text commit with finalize",
             act: async () => {
               const bytes = new TextEncoder().encode("# Upload\n\n[Ahead](manuscript://future)");
               const uploaded = await uploadBytes(app.uploadIntake, app.objectStore, {
@@ -330,29 +328,6 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
             })),
           ),
           {
-            door: "a write bound for one holder never lands on the document that replaced it",
-            act: async () => {
-              const first = (
-                await ok(port.createTrackedDocument("manuscript://occupant", "First.\n\n[A](a)"))
-              ).documentId;
-              afterNextBind = async () => {
-                await ok(
-                  moveTo(port, "manuscript://occupant", "manuscript://first-moved", {
-                    expected: await entryAt(port, "manuscript://occupant"),
-                  }),
-                );
-                await ok(port.createTrackedDocument("manuscript://occupant", "Second."));
-              };
-              const saved = await port.write("manuscript://occupant", "First.\n\nAppend.", writer);
-              expect(saved).toMatchObject({ ok: false, error: { code: "stale_target" } });
-              expect(await read("manuscript://first-moved")).toBe("First.\n\n[A](a)\n");
-              expect(await read("manuscript://occupant")).toBe("Second.\n");
-              return first;
-            },
-            refs: () => [expect.stringMatching(/^ahead:/)],
-            markdown: "First.\n\n[A](a)\n",
-          },
-          {
             door: "a new code file is created with its content, as code",
             act: async () =>
               (
@@ -384,15 +359,6 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
         }
         expect(failures).toEqual([]);
         expect(await registeredAddress(soon)).toBe(`manuscript://soon in ${projectId}`);
-
-        await expect(
-          runInDrizzleTransaction(db, () =>
-            bindMarkdown({
-              holder: { documentId: holder as never },
-              markdown: "[N](new)",
-            }),
-          ),
-        ).rejects.toBeInstanceOf(LinkBindingInsideTransactionError);
       } finally {
         await app.shutdown();
       }

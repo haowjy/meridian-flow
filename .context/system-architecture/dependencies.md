@@ -28,7 +28,7 @@ the break is gone.
 |---|---|---|---|
 | `collab` | `context` | domains are acyclic | `apps/server/server/domains/collab/adapters/drizzle-collab-lookups.ts` |
 | `collab` | `file-policy` | domains are acyclic | `apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts` |
-| `context` | `collab` | domains are acyclic | `apps/server/server/domains/context/adapters/context-fs/bound-writes.ts` |
+| `context` | `collab` | domains are acyclic | `apps/server/server/domains/context/adapters/context-fs/context-fs.ts` |
 | `context` | `file-policy` | domains are acyclic | `apps/server/server/domains/context/adapters/context-fs/context-fs.ts` |
 | `context` | `threads` | domains are acyclic | `apps/server/server/domains/context/document-revisions.ts` |
 | `file-policy` | `context` | domains are acyclic | `apps/server/server/domains/file-policy/adapters/drizzle-file-facts.ts` |

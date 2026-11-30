@@ -43,7 +43,6 @@ import {
   createDrizzleChatUploadsOwners,
   createDrizzleContextSources,
   createDrizzleDocumentAddressStore,
-  createDrizzleDocumentArrivals,
   createDrizzleDocumentLinkHistory,
   createDrizzleDocumentLinkScopes,
   createDrizzleDocumentPropertiesReader,
@@ -63,7 +62,6 @@ import {
   createPromotionService,
   createUploadIntake,
   type DocumentAddressResolver,
-  type DocumentArrivals,
   type DocumentLinkResolver,
   type DocumentPropertiesReader,
   type DocumentRemovals,
@@ -383,7 +381,6 @@ export type ProductionAppPorts = {
   linkScopes: DocumentLinkScopes;
   exportSnapshot: ExportSnapshotStore;
   linkAheadRegistry: LinkAheadRegistry;
-  documentArrivals: DocumentArrivals;
   organizeWake: OrganizeWakeHub;
   projects: ProjectBootstrapRepository;
   projectRepo: ProjectRepository;
@@ -486,10 +483,9 @@ export async function createProductionAppPorts(input: {
   });
   const statusReader = createDrizzleHandoffStatusReader(db, runClaim);
   const linkAheadRegistry = createDrizzleLinkAheadRegistry(db, { eventSink });
-  const arrivals = createDrizzleDocumentArrivals(db, linkAheadRegistry);
   const organizeWake = createOrganizeWakeHub();
   const fileAccessChanges = createPgFileAccessChanges({ db, eventSink });
-  const lineageScratch = createDrizzleLineageScratchLifecycle(db, arrivals, {
+  const lineageScratch = createDrizzleLineageScratchLifecycle(db, linkAheadRegistry, {
     fileAccessChanges,
     hints: projectHints,
   });
@@ -591,6 +587,7 @@ export async function createProductionAppPorts(input: {
   });
   const treeLists = createDrizzleTreeListStore({
     db,
+    arrivals: linkAheadRegistry,
     recountAfterCommit: (project, owners) =>
       workProjectionMutation.recountAfterCommit(project, owners),
     liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
@@ -607,7 +604,6 @@ export async function createProductionAppPorts(input: {
   const documentSync = createCollabDomain({
     db,
     agentCarets: agentPresence,
-    arrivals,
     aheadRegistrations: linkAheadRegistry,
     fileAccess,
     links: documentLinks,
@@ -643,7 +639,6 @@ export async function createProductionAppPorts(input: {
     db,
     documentSync,
     treeLists,
-    arrivals,
     drafts: documentSync.drafts,
     pendingDraft: workProjectionMutation,
     sourceHints: projectHints,
@@ -702,7 +697,7 @@ export async function createProductionAppPorts(input: {
     projectionMutation: workProjectionMutation,
     fileAccessChanges,
     lineageScratch,
-    arrivals,
+    arrivals: linkAheadRegistry,
   });
   const creditLedger = createDrizzleCreditLedger(db);
   const stripeGateway = stripeReady(environment)
@@ -738,7 +733,6 @@ export async function createProductionAppPorts(input: {
     eventQuery: input.eventQuery,
     documentSync,
     treeLists,
-    documentArrivals: arrivals,
     organizeWake,
     linkAheadRegistry,
     contextPorts,
@@ -864,7 +858,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
       db: ports.db,
       tree: ports.treeLists,
       ahead: ports.linkAheadRegistry,
-      arrivals: ports.documentArrivals,
     }),
   });
   const workContext = createWorkContextReader({

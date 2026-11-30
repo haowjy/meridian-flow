@@ -71,21 +71,19 @@ shown, extension included; readers never render a filename from a name and an ex
 
 File policy decides whether a caller may read or edit and whether an agent
 write is live or drafted. Context asks that policy before mutation. Storage
-transactions declare their project and account write keys at the runner. Take
-Work lifecycle rows and lineage keys before namespace locks.
+transactions declare their project and account write keys at the runner.
 
 `lockSeamWorks` confirms bound edit grants and holds Work lifecycle rows.
 Context seams repeat their own active-Work check because replay, derivation,
-and lifecycle-owned writes may have no grant scope. A root transaction that
-registers an ahead ref takes only sorted namespace keys. Arrival settlement
-runs in the already locked caller transaction and takes no new lock.
+and lifecycle-owned writes may have no grant scope. Ahead-ref registration
+and arrival settlement use the same key: the project or account that owns
+the target path.
 
 Work-scoped source provisioning and mutations lock and recheck the owning Work
 in their transaction; read paths never provision a missing source and return
-empty or not-found. Whole-document writes bind before the namespace-locked
-transaction (`stale_target` if the occupant changed). Binding is preparation,
-not creation: the source's single `requireCreation` policy is the only
-lineage-creation guard, so never move it to bind time or add a second one.
+empty or not-found. A whole-document write finds the occupant, binds Markdown,
+and commits text in one transaction. The source's `requireCreation` policy
+still guards lineage creation.
 
 Scheme capabilities are declared in `ports/context-adapter.ts`. Uploads
 authority is separate from `UploadIntake`: uploads are flat
@@ -95,7 +93,7 @@ collab's document-aware engine; they never seed a document with an assumed
 Markdown schema. Binary documents are storage-backed and are read through
 storage, not the text engine. A whole-file `write` overwrites a living document and
 answers `not_found` at an empty path: it never creates (W52); creation is
-`createTrackedDocument`, `createBoundDocument` or `ensureTrackedDocument`.
+`createTrackedDocument` or `ensureTrackedDocument`.
 
 ## Grep
 
@@ -394,16 +392,19 @@ relative links from the holder's current URI. Folder identities resolve to
 their current canonical URI and spell with a trailing slash.
 Moves and renames therefore do not rewrite document content. An ahead ref is a
 path until an arrival claims it; once a document arrives, settlement binds the
-ref through the final tree. Every tracked create, upload, move-in, Work
-restore, and Apply settles arrivals once in its completion transaction. A ref
+ref through the final tree. The tree-list store settles arrivals as it writes
+replayed rows, for both browser batches and server commands. Restoring a Work
+or chat can also reveal paths without editing the tree; those restores settle
+the paths they reveal in the same transaction. A ref
 binds once, to the first live document its address reaches through the tree's walk (a `Kael/Note` link reaches a Note in a folder `Kael~f1` beside a document `Kael`), for every holder:
 a later occupant never captures it, nothing rebinds it, and a paste copies it
 as is. A draft's hidden create and a deleted row are no arrival. Lineage
 registrations compare the root id as well as the path, so two chats cannot
 capture each other's waiting refs; a soft-deleted Work keeps its identity and
-its files until the purge, so refs to its address bind while it is deleted. Refs in a document only a Work has, register globally and best effort: an agent's mint at its write, and
-a link the writer types when the document's derivation runs (`registerUnregistered`, any
-document a view still shows); a failed registration never fails the write. The context link-scope adapter must receive the same scope instance as
+its files until the purge. Refs register globally, including refs in draft
+content; only Live arrivals settle them. A room saves the text even if a
+client-minted ref has no valid target address. The context link-scope adapter
+must receive the same scope instance as
 collab, whose [document authority notes](../../collab/.context/document-authority-and-schema.md)
 hold the scope rules.
 
@@ -433,8 +434,8 @@ it never makes a path-only URL a capability.
 ## Lineage and special namespaces
 
 Lineage Scratch sources carry project and root-thread identity, not a Work.
-Provisioning is lazy on the first AI write and shares the Scratch namespace
-lock with trash/restore liveness. The source remains while any lineage member
+Provisioning is lazy on the first AI write and shares the project key with
+trash and restore. The source remains while any lineage member
 is live, hides when the last member leaves, and restores with a live member.
 The first chat may be trashed and still names its lineage; `ls` lists only
 available notes. A lineage root names Scratch ownership, never a reader: draft
@@ -464,5 +465,5 @@ it is `domains/recent-documents`.
 
 ## Import reveal
 
-An import stages nothing in tables of its own: each planned text seeds the document's Live room under the id its node will have, and the reveal (`adapters/drizzle-import-reveal.ts`) is one `submit` of `create` records for every planned node, in the transaction that finishes the import. The writer's `createAll` stores each name as planned (beside a node of that name it is a twin), ranks the top level after what the destination folder holds and a new folder's children in name order, and the store derives the `documents` rows from the records. A destination folder deleted meanwhile stands again (the replay). Then the reveal writes the properties and previews the records do not carry, registers ahead refs under the namespace keys they settle, and settles the arrivals.
+An import stages nothing in tables of its own: each planned text seeds the document's Live room under the id its node will have, and the reveal (`adapters/drizzle-import-reveal.ts`) is one `submit` of `create` records for every planned node, in the transaction that finishes the import. The writer's `createAll` stores each name as planned (beside a node of that name it is a twin), ranks the top level after what the destination folder holds and a new folder's children in name order, and the store derives the `documents` rows from the records. A destination folder deleted meanwhile stands again (the replay). Then the reveal writes the properties and previews the records do not carry, and registers the imported documents’ ahead refs under the target owners’ write keys. The tree-list submission settles refs already waiting for the imported paths.
 

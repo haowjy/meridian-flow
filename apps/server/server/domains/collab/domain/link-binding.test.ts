@@ -14,6 +14,13 @@ const A = "00000000-0000-4000-8000-000000000a01" as DocumentId;
 const B = "00000000-0000-4000-8000-000000000a02" as DocumentId;
 const HOLDER = "00000000-0000-4000-8000-000000000a03" as DocumentId;
 const schema = buildDocumentSchema();
+const plannedHolder = {
+  documentId: HOLDER,
+  uri: "kb://holder",
+  projectId: "binding",
+  filetype: "markdown",
+};
+const emptyPlan = new Set<DocumentId>();
 function setup() {
   const registered: string[] = [];
   const deps = {
@@ -41,33 +48,31 @@ function setup() {
       register: async (rows: readonly { aheadId: string }[]) => {
         registered.push(...rows.map(({ aheadId }) => `ahead:${aheadId}`));
       },
-      registerInCommand: async () => {},
     },
     resolveFiletype: async () => "markdown",
-    inTransaction: () => false,
   };
-  const { currentBlocks: _currentBlocks, ...importDeps } = deps;
   return {
     ordinary: createLinkBinder(deps),
-    planned: createImportLinkBinder(importDeps),
+    planned: createImportLinkBinder(deps),
     registered,
   };
 }
 
 describe("planned link binding", () => {
-  it("binds each supplied occurrence to identity and registers only the remaining minted refs", async () => {
+  it("binds each supplied occurrence to identity and returns only the remaining minted refs", async () => {
     const subject = setup();
-    const result = await subject.planned.bindMarkdown({
-      holder: { documentId: HOLDER },
+    const result = await subject.planned.bindPlannedMarkdown({
+      holder: plannedHolder,
+      planned: emptyPlan,
       markdown: "[x](kb://A) [y](kb://unknown) [z](kb://later)",
       targets: new Map([
         [0, B],
         [1, B],
       ]),
     });
-    const refs = walkLinkOccurrences(result.blocks).map(({ attrs }) => attrs.ref);
+    const refs = walkLinkOccurrences(result.content.blocks).map(({ attrs }) => attrs.ref);
     expect(refs.slice(0, 2)).toEqual([`doc:${B}`, `doc:${B}`]);
-    expect(subject.registered).toEqual([refs[2]]);
+    expect(result.aheadMints.map((mint) => mint.ref)).toEqual([refs[2]]);
   });
 
   it("a planned target binds doc:<id> without resolution while other unresolved addresses still mint ahead refs", async () => {
@@ -98,12 +103,16 @@ describe("planned link binding", () => {
   it("an invalid id binds nothing rather than falling back to the written occupant", async () => {
     const subject = setup();
     const invalidId = "not-an-id" as DocumentId;
-    const result = await subject.planned.bindMarkdown({
-      holder: { documentId: HOLDER },
+    const result = await subject.planned.bindPlannedMarkdown({
+      holder: plannedHolder,
+      planned: emptyPlan,
       markdown: "[x](kb://A)",
       targets: new Map([[0, invalidId]]),
     });
-    expect(walkLinkOccurrences(result.blocks)[0]?.attrs).toMatchObject({ ref: null, href: "" });
+    expect(walkLinkOccurrences(result.content.blocks)[0]?.attrs).toMatchObject({
+      ref: null,
+      href: "",
+    });
     expect(subject.registered).toEqual([]);
   });
 
@@ -118,8 +127,9 @@ describe("planned link binding", () => {
       } as never),
     ).rejects.toThrow("import binder");
     await expect(
-      subject.planned.bindMarkdown({
-        holder: { documentId: HOLDER },
+      subject.planned.bindPlannedMarkdown({
+        holder: plannedHolder,
+        planned: emptyPlan,
         markdown: "[x](kb://A)",
         targets: new Map([[1, B]]),
       }),

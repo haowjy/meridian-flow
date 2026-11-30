@@ -9,7 +9,7 @@ cap; the unique import ID resolves cross-account conflicts. Agent Save and
 MCP naming take the folder or connection owner's key. Two other locks went
 away without a replacement: the unused entry creation lock and the settings
 lock, whose upsert already merges concurrent edits. The owner key also covers
-room commits, tree-list updates and block certification. Namespace, Work-row,
+room commits, tree-list updates, ahead refs and block certification. Work-row,
 lineage and draft-row locks still apply.
 
 Pass the transaction's label and owner IDs to [the transaction runner](../drizzle-transaction.ts).
@@ -48,7 +48,10 @@ the Markdown adapter can still open a keyed transaction for a standalone
 write. Work write sets check the held keys against the Work, draft, and lineage
 root rows. Thread mutations check the thread row in the same way. Turn inverses
 run in a command transaction with the chat's project key. If a room needs an
-additional key, the command retries with it.
+additional key, the command retries with it. A new waiting link to a home
+path can add the account key even when its holder is a project document.
+The registry checks all target owners before registering a batch. ContextFS
+writes, upload finalize, import reveal and room saves also opt into one rerun.
 
 Extract the measurements with
 `pnpm exec bun tools/qa/summarize-write-keys.ts logs/dev.log`. The table

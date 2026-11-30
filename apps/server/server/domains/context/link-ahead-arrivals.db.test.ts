@@ -15,6 +15,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { composeAppServices, createProductionAppPorts } from "../../lib/compose.js";
+import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { deleteDrizzleRows } from "../../test-support/drizzle-reset.js";
 import { deleteAt, entryAt, moveTo } from "../../test-support/entry-ref.js";
 import { createNoopEventSink } from "../observability/index.js";
@@ -75,9 +76,17 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("ahead-ref arrivals (post
       );
       const register = (address: string) => {
         const aheadId = randomUUID();
-        return ports.linkAheadRegistry
-          .register([{ aheadId, holderProjectId: projectId as never, address }])
-          .then(() => aheadId);
+        return runInDrizzleTransaction(
+          db,
+          {
+            label: "test.ahead_register",
+            writeKeys: { projects: [projectId], accounts: [userId] },
+          },
+          () =>
+            ports.linkAheadRegistry.register([
+              { aheadId, holderProjectId: projectId as never, address },
+            ]),
+        ).then(() => aheadId);
       };
       const create = async (uri: string) => {
         const created = await port.createTrackedDocument(uri, "");

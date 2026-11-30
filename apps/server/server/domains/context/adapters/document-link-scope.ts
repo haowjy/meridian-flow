@@ -437,12 +437,12 @@ export function createDrizzleDocumentLinkScopes(deps: {
           id: address.documentId,
           list: address.owner,
           scheme: address.scheme,
-          owner: contextOwner(address.lockWorkId, address.rootThreadId, address.chatThreadId),
+          owner: contextOwner(address.sourceWorkId, address.rootThreadId, address.chatThreadId),
           path: address.path,
           uri: address.uri,
           deleted: address.deleted,
           image: address.image,
-          manuscript: address.scheme === "manuscript" && address.lockWorkId === null,
+          manuscript: address.scheme === "manuscript" && address.sourceWorkId === null,
         });
       }
     }

@@ -23,7 +23,6 @@ import { createWorkProjectionMutation } from "../../projects/adapters/work-proje
 import { createDrizzleProjectWorkRepository } from "../../projects/index.js";
 import { createDrizzleThreadRepository } from "../../threads/adapters/drizzle/thread-repository.js";
 import { createDrizzleChatUploads } from "../uploads/index.js";
-import { createDrizzleDocumentArrivals } from "./document-arrivals.js";
 import { createDrizzleLineageScratchLifecycle } from "./lineage-scratch-lifecycle.js";
 import { createDrizzleProjectContextAvailability } from "./project-context-availability.js";
 
@@ -94,9 +93,8 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
     it(`settles only live content through ${door} restore`, async () => {
       const db = database.current;
       const registry = createTestLinkAheadRegistry(db);
-      const arrivals = createDrizzleDocumentArrivals(db, registry);
       const fileAccessChanges = createLocalFileAccessChanges();
-      const lifecycle = createDrizzleLineageScratchLifecycle(db, arrivals, {
+      const lifecycle = createDrizzleLineageScratchLifecycle(db, registry, {
         fileAccessChanges,
         hints: NO_PROJECT_HINTS,
       });
@@ -105,7 +103,7 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
       const workRepo = createDrizzleProjectWorkRepository({
         db,
         lineageScratch: lifecycle,
-        arrivals,
+        arrivals: registry,
         projectionMutation: createWorkProjectionMutation({
           db,
           pendingCounts: createDrizzleWorkDraftPendingStore(db),
@@ -151,11 +149,16 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
       const ahead = crypto.randomUUID(),
         deletedAhead = crypto.randomUUID(),
         hiddenAhead = crypto.randomUUID();
-      await registry.register([
-        { aheadId: ahead, holderProjectId: p, address: "scratch://@c1/note.toml" },
-        { aheadId: deletedAhead, holderProjectId: p, address: "scratch://@c1/deleted.toml" },
-        { aheadId: hiddenAhead, holderProjectId: p, address: "scratch://@c1/hidden/note.toml" },
-      ]);
+      await runInDrizzleTransaction(
+        db,
+        { label: "test.ahead_register", writeKeys: { projects: [p] } },
+        () =>
+          registry.register([
+            { aheadId: ahead, holderProjectId: p, address: "scratch://@c1/note.toml" },
+            { aheadId: deletedAhead, holderProjectId: p, address: "scratch://@c1/deleted.toml" },
+            { aheadId: hiddenAhead, holderProjectId: p, address: "scratch://@c1/hidden/note.toml" },
+          ]),
+      );
       if (door === "chat")
         await runInDrizzleTransaction(
           db,
@@ -185,7 +188,11 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
       });
       const replacement = crypto.randomUUID();
       await seed.document(source, "note.toml", { id: replacement });
-      await arrivals.settle([replacement as never]);
+      await runInDrizzleTransaction(
+        db,
+        { label: "test.ahead_settle", writeKeys: { projects: [p] } },
+        () => registry.settleArrivals([replacement as never]),
+      );
       expect((await settlements()).get(ahead)).toBe(note);
     });
 });

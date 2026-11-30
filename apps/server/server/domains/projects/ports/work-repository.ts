@@ -71,7 +71,6 @@ export interface WorkRepository {
     endThreads?: (threadIds: readonly ThreadId[]) => Promise<void>,
   ): Promise<WorkDeletion>;
   restore(id: WorkId, projectId: ProjectId): Promise<WorkRestoration>;
-  lockRestoreNamespaces(ids: readonly WorkId[]): Promise<void>;
   touch(id: WorkId, projectId: ProjectId): Promise<void>;
   setDefaultAiWriteMode(id: WorkId, mode: AiWriteMode, projectId: ProjectId): Promise<void>;
 }

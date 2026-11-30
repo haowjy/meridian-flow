@@ -85,7 +85,6 @@ export type Done = {
   leftOut?: LeftOut[];
   concurrent: Array<{ author: string; lines: string[] }>;
   taken: string[];
-  arrived: string[];
   touched: TouchedNode[];
   delta: ShownDelta;
 };
@@ -173,7 +172,6 @@ function nothingDone(
     ...facts,
     concurrent: [],
     taken: [],
-    arrived: [],
     touched: [],
     delta: { whole: [], names: [] },
   };
@@ -583,7 +581,6 @@ function landed(
     notMoved: [],
     concurrent: [],
     taken: [],
-    arrived: item.node.kind === "folder" ? [] : [item.node.id],
     touched: [],
     delta: { whole: [], names: [] },
   };
@@ -746,7 +743,6 @@ export function runTreeCommand(
         notMoved: [],
         concurrent: [],
         taken: [],
-        arrived: [],
         touched: [],
         delta: changeDelta([], filled),
       });
@@ -860,7 +856,6 @@ export function runTreeCommand(
       }
       const into = decided[0]?.folder;
       let placedAtEnd: string | undefined;
-      const arrived: string[] = [];
       if (into !== undefined) {
         const placed = placeFor(
           cx,
@@ -870,9 +865,7 @@ export function runTreeCommand(
         );
         placedAtEnd = placed.atEnd;
         writeMoves(cx, decided, into, placed.place);
-        for (const item of decided) {
-          arrived.push(...landed(cx, item, filled, emptied).arrived);
-        }
+        for (const item of decided) landed(cx, item, filled, emptied);
       }
       if (made === 0) {
         if (nothingToMake !== undefined && notMoved.length + leftOut.length === command.from.length)
@@ -902,7 +895,6 @@ export function runTreeCommand(
         ...(placedAtEnd ? { placedAtEnd } : {}),
         concurrent: [],
         taken: [],
-        arrived,
         touched: [],
         delta: changeDelta(emptied, filled),
       });
@@ -971,7 +963,6 @@ export function runTreeCommand(
         notMoved: [],
         concurrent: [],
         taken: took,
-        arrived: [],
         touched: [],
         delta: changeDelta([{ folder: node.parent, name: segmentOf(node) }], []),
       });
@@ -1030,7 +1021,6 @@ export function runTreeCommand(
         notMoved: [],
         concurrent: [],
         taken: [],
-        arrived: landedNode.kind === "folder" ? [] : [node.id],
         touched: [],
         delta: changeDelta(
           [],

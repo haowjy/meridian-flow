@@ -27,7 +27,7 @@ dropped into a document (see Source uploads) share the routes' flow.
    decide nothing. Text is decoded strictly: UTF-8, or UTF-16 with a byte-order mark. Bytes
    that decode as neither (GBK, Latin-1) stay a stored file through `keptAsFile`, whole. A
    tracked file with bytes but no text read from them is a failure, never an empty document. Then `claim` records the type
-   (`reserved → object_stored`, guarded on `reserved`), then preview, the name, bind, and one
+   (`reserved → object_stored`, guarded on `reserved`), then preview, the name, and one
    transaction of persist and `finalized`. Afterwards the incoming object goes, and a
    tracked document's final object too (its text lives in the document).
 
@@ -91,7 +91,7 @@ the door starts the upload before it inserts the chip.
 
 Every upload keeps its own name where it lands: a chat's in its flat `uploads`, a source upload in
 `<scheme>://assets/<name>`. The same file sent twice keeps both, each named `notes.zip`: the later is
-a twin (rule 14), its path `notes.zip~b21c`. Finish binds and persists once; `finalize` records the
+a twin (rule 14), its path `notes.zip~b21c`. Finish binds and persists in the finalize transaction; `finalize` records the
 path the file landed at (`UploadContentPort.persist` answers it), a twin's leaf with its `~id`.
 `finish.failed` logs a fixed `reason`, never writer text.
 

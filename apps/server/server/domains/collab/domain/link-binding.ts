@@ -1,28 +1,3 @@
-/**
- * Whole-document link binding (contract §6.2): written Markdown becomes a
- * `BoundWrite` here, outside any transaction, and the engine applies it
- * inside one without parsing again.
- *
- * Binding can mint ahead refs, and registering them opens a root transaction
- * that takes namespace keys. A command transaction that already holds those
- * keys would wait on itself forever, invisibly to PostgreSQL. So every
- * whole-document door (ContextFS write and create, uploads, import, writer
- * writes, seeds) binds first and passes the result in;
- * the binder refuses to run inside a transaction so a door that forgot to
- * hoist fails at once. A copy is the exception: its content is already bound to
- * identities by `copied-blocks.ts`, so `bindCopiedBlocks` spells nothing
- * against a catalog and mints nothing, and may run where the copy's names are
- * final (inside its transaction).
- *
- * A bound write is desired state: its assigned blocks, applied under the
- * document owner's write key like an agent-edit overwrite, which
- * keeps the items of blocks left as they were and computes the write's IR and
- * authorship there. Like any whole-document save, it replaces what was
- * admitted before it applied. It names the one holder it was bound for, so
- * it is never applied to another; bound fresh, it lands only in an empty
- * document.
- */
-
 import {
   type AheadMint,
   assignLinkRefs,
@@ -85,20 +60,9 @@ export interface BindCopiedBlocksInput {
 }
 
 export interface LinkBinder {
-  /**
-   * Outside any transaction: open the holder's scope, parse, prepare, assign
-   * (fresh, or against the current document) and register minted ahead refs.
-   */
   bindMarkdown(input: BindMarkdownInput): Promise<BoundWrite>;
   bindCopiedBlocks(input: BindCopiedBlocksInput): BoundWrite;
   bindStatic(markdown: string, filetype?: string | null): BoundWrite;
-}
-
-export class LinkBindingInsideTransactionError extends Error {
-  constructor() {
-    super("Link binding must run before the command transaction opens (contract §6.2)");
-    this.name = "LinkBindingInsideTransactionError";
-  }
 }
 
 export interface LinkBinderDeps {
@@ -108,7 +72,6 @@ export interface LinkBinderDeps {
   links: DocumentLinkScopes;
   registrar: AheadRefRegistrar;
   resolveFiletype(documentId: DocumentId): Promise<string | null>;
-  inTransaction(): boolean;
 }
 
 function createUnboundParser(deps: { codec: MarkupCodec; schema: Schema }) {
@@ -191,7 +154,6 @@ export function createLinkBinder(deps: LinkBinderDeps): LinkBinder {
 
   return {
     async bindMarkdown(input) {
-      if (deps.inTransaction()) throw new LinkBindingInsideTransactionError();
       if ("targets" in input || "hrefs" in input || "plannedHolderId" in input)
         throw new Error("Planned targets require the import binder");
       const key =
@@ -234,23 +196,20 @@ export function createLinkBinder(deps: LinkBinderDeps): LinkBinder {
 /** Identity overrides are an import-only capability, never on the model/editor binder. */
 export interface ImportLinkBinder {
   bindPlannedCode(documentId: DocumentId, filetype: string, text: string): BoundWrite;
-  bindMarkdown(input: ImportBindInput): Promise<BoundWrite>;
   bindPlannedMarkdown(
     input: PlannedMarkdownInput,
   ): Promise<{ content: BoundWrite; aheadMints: AheadMint[] }>;
 }
 
-export type ImportBindInput = Omit<BindMarkdownInput, "against"> & {
+export type PlannedMarkdownInput = {
+  markdown: string;
   targets?: ReadonlyMap<number, DocumentId>;
   hrefs?: ReadonlyMap<number, string>;
-};
-
-export type PlannedMarkdownInput = Pick<ImportBindInput, "markdown" | "targets" | "hrefs"> & {
   holder: { documentId: DocumentId; uri: string; projectId: string; filetype: string | null };
   planned: ReadonlySet<DocumentId>;
 };
 
-export type ImportLinkBinderDeps = Omit<LinkBinderDeps, "currentBlocks">;
+export type ImportLinkBinderDeps = Pick<LinkBinderDeps, "codec" | "schema" | "links">;
 
 export function createImportLinkBinder(deps: ImportLinkBinderDeps): ImportLinkBinder {
   const makeBound = (input: Omit<BoundWrite, typeof boundBrand>) => input as BoundWrite;
@@ -268,42 +227,13 @@ export function createImportLinkBinder(deps: ImportLinkBinderDeps): ImportLinkBi
     });
   }
 
-  async function bindFresh(
-    input: ImportBindInput & {
-      planned?: ReadonlySet<DocumentId>;
-      plannedHolderId?: DocumentId;
-      returnAhead?: true;
-    },
-  ): Promise<{ content: BoundWrite; aheadMints: AheadMint[] }> {
-    if (deps.inTransaction()) throw new LinkBindingInsideTransactionError();
-    if (input.view && input.view.kind !== "live")
-      throw new Error("Import binding requires a live view");
-    const holder = input.holder;
-    const documentId = "documentId" in holder ? holder.documentId : null;
-    const holderUri = "documentId" in holder ? null : holder.uri;
-    const filetype =
-      "documentId" in holder ? await deps.resolveFiletype(holder.documentId) : holder.filetype;
-    const classification = classifyFiletype(filetype);
-    const schemaType =
-      classification.kind === "tracked"
-        ? classification.schemaType
-        : classification.kind === "unknown"
-          ? "document"
-          : null;
-    if (!schemaType)
-      throw new Error(`Cannot bind ${classification.kind} content as a tracked document`);
-    if (schemaType === "code") {
-      const holderId = input.plannedHolderId ?? documentId;
-      if (!holderId) throw new Error("Planned code requires its document identity");
-      return {
-        content: code(holderId, filetype ?? "text", input.markdown),
-        aheadMints: [],
-      };
-    }
-
-    const key =
-      "documentId" in holder ? { documentId: holder.documentId } : { projectId: holder.projectId };
-    return deps.links.within(key, async () => {
+  async function bindPlannedMarkdown(input: PlannedMarkdownInput) {
+    const { holder } = input;
+    const { filetype, uri: holderUri, projectId, documentId } = holder;
+    const schemaType = schemaTypeOf(filetype);
+    if (schemaType === "code")
+      return { content: code(documentId, filetype ?? "text", input.markdown), aheadMints: [] };
+    return deps.links.within({ projectId }, async () => {
       const parsed = deps.codec.parse(input.markdown).blocks;
       const spelled = walkLinkOccurrences(parsed);
       for (const occurrence of [...(input.targets?.keys() ?? []), ...(input.hrefs?.keys() ?? [])]) {
@@ -323,11 +253,11 @@ export function createImportLinkBinder(deps: ImportLinkBinderDeps): ImportLinkBi
             occurrences.map(({ attrs }) => attrs),
           )
         : parsed;
-      const writtenTargets = documentId ? [] : writtenAddresses(written, holderUri);
+      const writtenTargets = writtenAddresses(written, holderUri);
       await deps.links.prepare({
-        holders: documentId ? [{ documentId, view: LIVE_VIEW }] : [],
+        holders: [],
         refs: [...(input.targets?.values() ?? [])]
-          .filter((id) => !input.planned?.has(id) && parseLinkRef(`doc:${id}`)?.kind === "doc")
+          .filter((id) => !input.planned.has(id) && parseLinkRef(`doc:${id}`)?.kind === "doc")
           .map(documentRef),
         stored: [],
         written,
@@ -337,18 +267,16 @@ export function createImportLinkBinder(deps: ImportLinkBinderDeps): ImportLinkBi
         folderAddresses: writtenTargets
           .filter((target) => target.kind === "folder")
           .map((target) => target.uri),
-        ...(documentId ? {} : { views: [LIVE_VIEW] }),
+        views: [LIVE_VIEW],
       });
-      const scope = documentId
-        ? deps.links.holder({ documentId, view: LIVE_VIEW })
-        : deps.links.reader({ uri: holderUri, view: LIVE_VIEW });
+      const scope = deps.links.reader({ uri: holderUri, view: LIVE_VIEW });
       const assigned = assignOccurrences({ old: [], written: occurrences, scope, shown: [] });
       const attrs = occurrences.map((occurrence, index) => {
         const target = input.targets?.get(index);
         if (!input.targets?.has(index)) return assigned.attrs[index];
         const parsedRef = parseLinkRef(`doc:${target ?? ""}`);
         const ref = parsedRef?.kind === "doc" ? documentRef(parsedRef.documentId) : null;
-        if (ref && input.planned?.has(target as DocumentId)) return { ...occurrence.attrs, ref };
+        if (ref && input.planned.has(target as DocumentId)) return { ...occurrence.attrs, ref };
         const resolved = ref ? scope.resolve({ ref, href: occurrence.attrs.href }) : null;
         if (
           resolved?.kind !== "document" ||
@@ -361,15 +289,9 @@ export function createImportLinkBinder(deps: ImportLinkBinderDeps): ImportLinkBi
       const nodes = rebuildOccurrences(parsed, spelled, attrs);
       const keptRefs = new Set(walkLinkOccurrences(nodes).map(({ attrs }) => attrs.ref));
       const aheadMints = assigned.minted.filter(({ ref }) => keptRefs.has(ref));
-      if (!input.returnAhead && aheadMints.length > 0)
-        await deps.registrar.register(aheadRegistrations(aheadMints));
       return {
         content: makeBound({
-          holder: input.plannedHolderId
-            ? { kind: "document", documentId: input.plannedHolderId }
-            : documentId
-              ? { kind: "document", documentId }
-              : { kind: "new", uri: holderUri ?? "" },
+          holder: { kind: "document", documentId },
           fresh: true,
           blocks: nodes,
           markdown: input.markdown,
@@ -380,19 +302,5 @@ export function createImportLinkBinder(deps: ImportLinkBinderDeps): ImportLinkBi
     });
   }
 
-  return {
-    bindPlannedCode: code,
-    async bindMarkdown(input) {
-      return (await bindFresh(input)).content;
-    },
-    async bindPlannedMarkdown({ holder, ...input }) {
-      const { documentId, ...address } = holder;
-      return bindFresh({
-        ...input,
-        holder: address,
-        plannedHolderId: documentId,
-        returnAhead: true,
-      });
-    },
-  };
+  return { bindPlannedCode: code, bindPlannedMarkdown };
 }

@@ -139,22 +139,10 @@ export interface UploadIntakeRepository {
   dropAbandoned(projectId: string, intakeId: string, cutoff: Date): Promise<boolean>;
 }
 
-/**
- * ContextFS adapter seam; it is the only content/catalog mutation dependency.
- * `bind` runs before finalize's transaction opens: binding tracked text
- * assigns its link refs and may register ahead refs, which must not wait on the
- * locks finalize holds (contract §6.2). `persist` applies what it bound.
- */
-export interface UploadContentPort<Bound = unknown> {
-  bind(input: {
-    reservation: PlacedUpload;
-    actorUserId: string;
-    text: string;
-    source?: UploadSourceDestination;
-  }): Promise<{ ok: true; bound: Bound } | { ok: false }>;
+export interface UploadContentPort {
   persist(input: {
     reservation: PlacedUpload;
-    bound: Bound;
+    text: string;
     actorUserId: string;
     mimeType: string;
     sizeBytes: number;
@@ -265,9 +253,9 @@ const invalidFilename = {
   error: { code: "invalid_filename", reason: "name/empty" },
 } as const;
 
-export function createUploadIntake<Bound>(deps: {
+export function createUploadIntake(deps: {
   repository: UploadIntakeRepository;
-  content: UploadContentPort<Bound>;
+  content: UploadContentPort;
   objectStore: ObjectStorePort;
   release: ObjectRelease;
   eventSink: EventSink;
@@ -439,20 +427,13 @@ export function createUploadIntake<Bound>(deps: {
           : false;
 
       const place = async (placed: PlacedUpload) => {
-        const bound = await deps.content.bind({
-          reservation: placed,
-          actorUserId: raw.actorUserId,
-          text: text ?? "",
-          ...(source ? { source } : {}),
-        });
-        if (!bound.ok) throw new FinishFault("upload binding failed");
         return deps.repository.transaction(async () => {
           const current = await deps.repository.readForFinalize(projectId, raw.intakeId);
           if (current.state === "finalized")
             return { kind: "finalized" as const, reservation: placedOf(claimedOf(current)) };
           const persisted = await deps.content.persist({
             reservation: placed,
-            bound: bound.bound,
+            text: text ?? "",
             actorUserId: raw.actorUserId,
             mimeType,
             sizeBytes,

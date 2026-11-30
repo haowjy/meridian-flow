@@ -4,7 +4,7 @@ import { documentMetadataFacts } from "../../document-metadata.js";
 import type { AdapterFault, AdapterFileRef } from "../../ports/context-adapter.js";
 import type { ContextDocument } from "../../ports/context-document-store.js";
 import type { VisibleDocument } from "../../tree/tree-view.js";
-import { DEFAULT_EDITABLE_FILETYPE } from "./bound-writes.js";
+import { DEFAULT_EDITABLE_FILETYPE } from "./create-target.js";
 import { mapDocument } from "./drizzle-store.js";
 
 function trackedSchemaForPersistedFiletype(

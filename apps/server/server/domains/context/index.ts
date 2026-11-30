@@ -5,7 +5,6 @@ export { DrizzleContextDocumentStore } from "./adapters/context-fs/drizzle-store
 export { fileRefOfVisible } from "./adapters/context-fs/file-ref.js";
 export { createDrizzleContextSources } from "./adapters/context-sources.js";
 export { createDrizzleDocumentAddressStore } from "./adapters/document-address.js";
-export { createDrizzleDocumentArrivals } from "./adapters/document-arrivals.js";
 export { createDrizzleDocumentLinkHistory } from "./adapters/document-link-history.js";
 export { createDrizzleDocumentLinkScopes } from "./adapters/document-link-scope.js";
 export { createDrizzleDocumentPropertiesReader } from "./adapters/drizzle-document-properties-reader.js";
@@ -109,7 +108,6 @@ export type {
 } from "./ports/context-port.js";
 export type { ContextSources } from "./ports/context-sources.js";
 export type { DocumentAddressResolver } from "./ports/document-address.js";
-export type { DocumentArrivals } from "./ports/document-arrivals.js";
 export type {
   DocumentLinkResolver,
   ResolveDocumentLinkInput,
@@ -119,10 +117,9 @@ export type { DocumentPropertiesReader } from "./ports/document-properties-reade
 export type { DocumentRemovals } from "./ports/document-removal.js";
 export type { DocumentRevisions } from "./ports/document-revisions.js";
 export type { DocumentTrash } from "./ports/document-trash.js";
-export {
-  type AheadRegistration,
-  type LinkAheadRegistry,
-  RegistrationInsideTransactionError,
+export type {
+  AheadRegistration,
+  LinkAheadRegistry,
 } from "./ports/link-ahead-registry.js";
 export type {
   HeldContextNode,

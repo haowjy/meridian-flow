@@ -142,7 +142,7 @@ export async function runTreeToolCommand(
         drafted,
         make: (scope) => {
           const result = runTreeCommand(scope, places, shown, local);
-          return { result, arrived: result.ok ? result.arrived : [], refused: !result.ok };
+          return { result, refused: !result.ok };
         },
         afterWrite: async (result, scope) => {
           if (!result.ok || result.made.length === 0) return;

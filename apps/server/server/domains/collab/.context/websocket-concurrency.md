@@ -22,6 +22,11 @@ save that moved one, a frame naming the docs it moved, encoded once per save. Bo
 same fragmenting writer as batches; nothing rides in the unfragmented `JoinResponseOk`, which a
 large room's statement would push past loro-protocol's 256 KiB. Rows only grow (every save merges the stored rows
 first), so a process's `saved` is a lower bound of what Postgres holds, whichever process wrote it.
+
+Client-minted ahead refs from the saved content register on the save's
+connection. The save and the first file to occupy a linked path share that
+path owner's write key; a home link can add the account key on one rerun.
+A rollback returns the exported keys to the dirty set before the rerun.
 The browser's copy decides whether it may delete words from that, not from the ack
 (`apps/app/src/core/transport/.context/CONTEXT.md`).
 Two sockets relaying one update import it twice; Loro ignores the copy.

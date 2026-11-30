@@ -6,7 +6,7 @@ export type ContextCommandScope = { scheme: ContextScheme; workId: string | null
 /**
  * A command that writes an owner's draft for a draft-mode chat (contract §2.3): the transaction
  * locks that owner with its other Works, then its draft (refusing a closed owner, as for any new
- * AI write), before any namespace lock.
+ * AI write).
  */
 export type ContextCommandDraft = {
   owner: DraftOwner;

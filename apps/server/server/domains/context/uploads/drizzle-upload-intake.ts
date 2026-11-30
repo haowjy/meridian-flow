@@ -114,6 +114,7 @@ export function createDrizzleUploadIntakeRepository(
         db,
         {
           label: "upload.finalize",
+          retryMissingWriteKeys: true,
           writeKeys: { projects: [projectId] },
         },
         operation,

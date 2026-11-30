@@ -17,8 +17,8 @@ import type {
   ContextSubtree,
 } from "../../ports/context-document-store.js";
 import type { TreeView } from "../../tree/tree-view.js";
-import { DEFAULT_EDITABLE_FILETYPE } from "./bound-writes.js";
 import { type CopyTreeDeps, insertPlannedTrees, planCopyTree } from "./copy-tree.js";
+import { DEFAULT_EDITABLE_FILETYPE } from "./create-target.js";
 
 type ContextFsCopyDeps = CopyTreeDeps & {
   store: ContextDocumentStore;

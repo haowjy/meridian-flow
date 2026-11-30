@@ -370,18 +370,17 @@ if (!RUN) {
     });
 
     describe("start, PUT, finish", () => {
-      type Content = UploadContentPort<null>;
+      type Content = UploadContentPort;
 
       async function flow(overrides: { content?: Partial<Content> } = {}) {
         const repo = await seed();
         const store = createInMemoryObjectStore();
         const bound: string[] = [];
         const content: Content = {
-          bind: async ({ text }) => {
+          persist: async ({ reservation, text }) => {
             bound.push(text);
-            return { ok: true, bound: null };
+            return { ok: true, finalPath: reservation.finalPath };
           },
-          persist: async ({ reservation }) => ({ ok: true, finalPath: reservation.finalPath }),
           ...overrides.content,
         };
         const intake: UploadIntake = createUploadIntake({

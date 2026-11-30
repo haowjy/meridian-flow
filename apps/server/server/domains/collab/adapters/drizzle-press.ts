@@ -64,7 +64,6 @@ import {
 } from "../../../shared/drizzle-transaction.js";
 import { NO_OWNERS, type TreeOwners, withTreeOwners } from "../../../shared/tree-owners.js";
 import { documentWriteKeys } from "../../../shared/write-key-owners.js";
-import type { DocumentArrivals } from "../../context/ports/document-arrivals.js";
 import {
   type TreeList,
   type TreeListStore,
@@ -113,7 +112,6 @@ export function createDrizzlePress(
     workProjection: Pick<WorkProjectionMutation, "mutate">;
     drafts: Pick<Drafts, "lock">;
     rooms: DocumentRooms<DrizzleDb>;
-    arrivals?: Pick<DocumentArrivals, "settle">;
     treeLists: Pick<TreeListStore, "read" | "submit">;
     onCommitted(documentId: DocumentId): Promise<void>;
     usage?: Pick<UsageEvents, "pressUndone">;
@@ -123,7 +121,6 @@ export function createDrizzlePress(
   const treeHalf = createApplyTreeOperations({
     db,
     treeLists: deps.treeLists,
-    arrivals: deps.arrivals,
     onCommitted: deps.onCommitted,
   });
 

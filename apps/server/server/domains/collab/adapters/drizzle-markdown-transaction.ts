@@ -16,6 +16,8 @@ export function createDrizzleMarkdownTransaction(db: Database) {
   ): Promise<T> => {
     if (isInDrizzleTransaction()) return work(currentDrizzleDb(db));
     const writeKeys = await documentWriteKeys(db, documentIds);
-    return runInDrizzleTransaction(db, { label, writeKeys }, () => work(currentDrizzleDb(db)));
+    return runInDrizzleTransaction(db, { label, writeKeys, retryMissingWriteKeys: true }, () =>
+      work(currentDrizzleDb(db)),
+    );
   };
 }

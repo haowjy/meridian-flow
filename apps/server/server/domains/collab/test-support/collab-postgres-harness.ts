@@ -287,7 +287,6 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
     runDocumentWriteHook,
     resolveDocumentFiletype: async () => null,
     observability,
-    inTransaction: isInDrizzleTransaction,
   });
   const projections = { refresh: runDocumentWriteHook };
   const agentEditRouter = createAgentEditRouter({ core: runtime.core });
