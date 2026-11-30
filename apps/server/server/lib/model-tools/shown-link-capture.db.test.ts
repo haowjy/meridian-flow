@@ -248,7 +248,11 @@ async function harness(
     readAgentChain: async () => [],
     documentSync,
     shownLinks: store,
-    contextPorts: { chatFiles: emptyOwnerLookup, forWork: () => port },
+    contextPorts: {
+      chatFiles: emptyOwnerLookup,
+      topPrimaryChats: { resolveTopPrimaryChat: async () => null },
+      forWork: () => port,
+    },
     fileAccess: {
       authorize: async () => ({ level: "edit", destination: { kind: "live" }, facts: {} }),
       listAccess: async (_principal: unknown, ids: readonly string[]) =>
