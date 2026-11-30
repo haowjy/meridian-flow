@@ -53,7 +53,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     async function createFixture() {
       const runtime = await runtimes.compose();
-      const { app, ports } = runtime;
+      const { app } = runtime;
       const routeDeps = {
         contextPorts: app.contextPorts,
         topPrimaryChats: app.contextPorts.topPrimaryChats,
@@ -83,7 +83,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       };
       const callWrite = (input: Record<string, unknown>) => callTool("write", input);
       return {
-        collab: ports.documentSync,
+        collab: app.documentSync,
         contextPorts: app.contextPorts,
         routeDeps,
         callWrite,
