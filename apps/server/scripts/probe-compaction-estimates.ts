@@ -397,7 +397,7 @@ for (const { id: provider, apiKeyEnv } of MODEL_REGISTRY.providers) {
       }
       if (corpus.id === "cjk-heavy" && reported > 0) {
         const chars = cjkCodePoints(request);
-        const currentRate = CJK_CODE_POINT_TOKEN_RATES[model.tokenizer];
+        const currentRate = CJK_CODE_POINT_TOKEN_RATES[model.tokenizer].han;
         const base = estimate - chars * currentRate;
         successes.push({
           corpus: corpus.id,
@@ -418,11 +418,13 @@ for (const { id: provider, apiKeyEnv } of MODEL_REGISTRY.providers) {
 for (const [tokenizer, rate] of Object.entries(CJK_CODE_POINT_TOKEN_RATES)) {
   const measured = successes.filter((success) => success.tokenizer === tokenizer);
   if (measured.length === 0) {
-    console.log(`${tokenizer} | current ${rate} | no live CJK usage; recommendation unavailable`);
+    console.log(
+      `${tokenizer} | current ${JSON.stringify(rate)} | no live CJK usage; recommendation unavailable`,
+    );
     continue;
   }
   const required = Math.max(...measured.map(({ requiredRate }) => requiredRate));
   console.log(
-    `${tokenizer} | current ${rate} | recommended ${Math.ceil(required * 10) / 10} for 10% headroom (${measured.map(({ provider, corpus }) => `${provider}/${corpus}`).join(", ")})`,
+    `${tokenizer} | current ${JSON.stringify(rate)} | recommended ${Math.ceil(required * 10) / 10} for 10% headroom (${measured.map(({ provider, corpus }) => `${provider}/${corpus}`).join(", ")})`,
   );
 }
