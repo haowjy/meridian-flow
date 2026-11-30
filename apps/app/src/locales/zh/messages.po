@@ -1699,6 +1699,10 @@ msgstr ""
 msgid "Copying from {source} into"
 msgstr ""
 
+#: src/features/project/context/CopyRows.tsx
+msgid "Copying…"
+msgstr "正在复制…"
+
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't add the connection."
 msgstr ""
@@ -1742,7 +1746,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Couldn't copy"
 msgstr ""
 
@@ -2442,6 +2446,7 @@ msgstr ""
 #: src/components/app/failure-toast.tsx
 #: src/components/app/FailureCard.tsx
 #: src/components/app/InlineErrorRow.tsx
+#: src/features/project/context/CopyRows.tsx
 #: src/features/project/work/GoneWord.tsx
 msgid "Dismiss"
 msgstr ""
@@ -2816,7 +2821,7 @@ msgstr ""
 msgid "flowchart"
 msgstr ""
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Folder into itself"
 msgstr ""
 
@@ -3762,7 +3767,7 @@ msgstr ""
 msgid "No"
 msgstr ""
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "No access"
 msgstr ""
 
@@ -4750,7 +4755,7 @@ msgstr ""
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/context/ContextDocumentHost.tsx
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 #: src/features/project/context/open-project-document.ts
 #: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/ProjectCreationNotice.tsx
@@ -6358,7 +6363,7 @@ msgstr ""
 msgid "Work archived"
 msgstr ""
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Work closed"
 msgstr ""
 

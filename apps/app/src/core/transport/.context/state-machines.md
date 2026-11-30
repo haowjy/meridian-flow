@@ -35,7 +35,7 @@ stateDiagram-v2
   so it ends the room `terminal`. So does `account-changed`: the browser's cookie is another
   account's, and the transport tells its owner (`onAccountChanged`), which ends the lifetime.
 - **`reset`, `unauthorized` and `terminal` end the room** (`ended()`): it never connects again, a
-  retry-now hint does nothing, and `whenSentAcknowledged` waiters resolve. The transport never
+  retry-now hint does nothing, and `whenSentAcknowledged` reports failure to active waiters. The transport never
   comes back; its owner replaces it. A document session's registry does it with
   `restartUnavailableRoom` when an open binds the room again. A tree list's `TreeListRegistry`
   closes the session when its last hold is released, and the next `acquire` opens a new one.
@@ -44,10 +44,10 @@ stateDiagram-v2
   lasts until a Join is answered: a retry doesn't pass through `connecting`, and a retry that
   closes with any other code (the network dropped too, or the browser went offline) stays
   `signed-out`, so the sign-in prompt goes only on a rejoin and doesn't flicker. Only a `permission-denied`
-  Join error ends it. `whenSentAcknowledged` waiters stay pending, so a press waits for
+  Join error ends it. `whenSentAcknowledged` waiters stay pending, so a press or Copy waits for
   the writer to sign in (in any tab: the cookie is shared) and leaves once the Join's batch, which
   carries the typing, is acknowledged. `DocumentSession` reads it as `offline`, `TreeListSession`
-  as `unauthenticated`. Signing in from the prompt reloads the page, and the journaled press waits
+  as `unauthenticated`. Signing in from the prompt reloads the page, and a journaled press or Copy that has not sent waits
   again on the reloaded rooms.
 - **A rejoin is a close and a connect.** A `RejoinSuggested` (an access change, or a server
   error) and `onJoined` asking for a rejoin close the socket with reason `rejoin`, which reconnects
