@@ -66,7 +66,13 @@ export interface PrefixCacheHistory {
   turns: readonly Turn[];
   responses: readonly Pick<
     ModelResponse,
-    "turnId" | "sequence" | "model" | "requestStartedAt" | "inputTokens" | "requestMessageCount"
+    | "turnId"
+    | "sequence"
+    | "model"
+    | "provider"
+    | "requestStartedAt"
+    | "inputTokens"
+    | "requestMessageCount"
   >[];
 }
 
@@ -79,6 +85,7 @@ export interface PrefixCacheState {
 
 export interface DerivePrefixCacheStateInput {
   model: string;
+  provider: string;
   promptCache: PromptCacheDescriptor;
   nowMs: number;
   history: PrefixCacheHistory;
@@ -90,6 +97,7 @@ type LastResponse = {
   inputTokens: number;
   requestMessageCount: number;
   model: string;
+  provider?: string | null;
   requestStartedAt: string | null;
   turn: Turn;
 };
@@ -214,7 +222,10 @@ export function selectReusablePrefixResponse(input: DerivePrefixCacheStateInput)
   if (!response) return unavailable("no_response");
   const boundary = boundaryAtOrAfterResponse(history, response);
   if (boundary) return unavailable(boundary);
-  if (response.model !== input.model) return unavailable("model_changed");
+  // A route switch keeps the model id and empties the cache: a response with no provider reads cold too.
+  if (response.model !== input.model || response.provider !== input.provider) {
+    return unavailable("model_changed");
+  }
   if (responseBakeChanged(history, response)) return unavailable("prompt_epoch");
 
   return { response, reason: "reusable_prefix" as const };
@@ -315,6 +326,7 @@ export function createPrefixCacheStateService(deps: PrefixCacheStateServiceDeps)
     const nowMs = input.now instanceof Date ? input.now.getTime() : (input.now ?? Date.now());
     return {
       model: input.model.id,
+      provider: input.model.provider,
       promptCache: input.model.promptCache,
       nowMs,
       ...(input.mediaLinkWindowSeconds === undefined
