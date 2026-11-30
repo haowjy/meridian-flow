@@ -12,7 +12,7 @@ export type DocumentUriResolver = (documentId: string) => Promise<string | null>
 export type DocumentLastAddress = (
   documentId: DocumentId,
   draftId?: DraftId,
-) => Promise<{ uri: string; deleted: boolean } | null>;
+) => Promise<{ uri: string; deleted: boolean; draftId?: DraftId } | null>;
 
 export function createDocumentUriResolver(db: Database): DocumentUriResolver {
   return async (documentId) =>
@@ -21,8 +21,11 @@ export function createDocumentUriResolver(db: Database): DocumentUriResolver {
 
 export function createDocumentLastAddress(db: Database): DocumentLastAddress {
   return async (documentId, draftId) => {
-    const [live] = await loadDocumentAddresses(db, { ids: [documentId] });
-    if (live) return live;
+    const selection = { ids: [documentId] };
+    if (!draftId) {
+      const [live] = await loadDocumentAddresses(db, selection);
+      if (live) return live;
+    }
     const placedIn =
       draftId ??
       (
@@ -35,6 +38,7 @@ export function createDocumentLastAddress(db: Database): DocumentLastAddress {
       )[0]?.draftId;
     if (!placedIn) return null;
     const view = { kind: "draft", draftId: placedIn } as const;
-    return (await loadDocumentAddresses(db, { ids: [documentId] }, view))[0] ?? null;
+    const [draft] = await loadDocumentAddresses(db, selection, view);
+    return draft ? { ...draft, draftId: placedIn } : null;
   };
 }

@@ -7,6 +7,7 @@ import { type EditorSurfaceOptions, PendingEditorShell, SessionEditor } from "./
 
 export type EditorViewProps = Omit<EditorSurfaceOptions, "held"> & {
   documentId: string;
+  draftId?: string | null;
   session?: DocumentSession;
   bindingKey?: string;
   detached?: boolean;
@@ -41,6 +42,7 @@ export function EditorView(props: EditorViewProps) {
             <SessionEditor
               key={surface}
               identity={identity}
+              draftId={props.draftId}
               surfaceOptions={{
                 editable: props.editable,
                 showToolbar: props.showToolbar,

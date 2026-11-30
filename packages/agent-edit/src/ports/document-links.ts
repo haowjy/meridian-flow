@@ -27,6 +27,7 @@ export interface AheadMint {
   ref: AheadRef;
   address: string;
   holderProjectId: string;
+  holderAccountId?: string;
   view: LinkView;
 }
 

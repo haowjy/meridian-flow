@@ -9,8 +9,8 @@ outcomes, create-on-miss and the document index.
 
 The Editor's adapter over `useLinkFollower`. `SessionEditor` finds the held document's URI by id in the
 scope's index and hands the same value to the `@` catalog, so a relative link resolves against the
-holder it is spelled from. Project and link Work come from `useEditorScope()`; route Work is never
-read for links.
+holder it is spelled from. The editor sends the draft it is showing, or explicit Live. The
+link Work from `useEditorScope()` still names bare Scratch; it does not choose the draft.
 
 Registering the navigator is also what makes the link menu's Open link verb exist: the verb is absent
 until something can follow.

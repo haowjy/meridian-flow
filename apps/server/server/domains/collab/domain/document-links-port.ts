@@ -37,6 +37,7 @@ export function aheadRegistrations(mints: readonly AheadMint[]) {
     return {
       aheadId: parsed.aheadId,
       holderProjectId: mint.holderProjectId,
+      ...(mint.holderAccountId ? { holderAccountId: mint.holderAccountId } : {}),
       address: mint.address,
       ...(mint.view.kind === "draft" ? { draftId: mint.view.draftId } : {}),
     };

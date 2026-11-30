@@ -29,6 +29,7 @@ import { registerLiveRangeEditor } from "@/core/editor/live-range-navigation-run
 import { type EditorMountIdentity, useMountedEditor } from "@/core/editor/mounted-editor";
 import { holdPictureCapThroughKeyboard } from "@/core/editor/objects";
 import { useReadingPosition } from "@/core/editor/use-reading-position";
+import { draftTreeVersion, LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { useLinkableDocuments } from "@/features/links";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { removalAnswer } from "@/features/project/context/removal-answer";
@@ -67,6 +68,7 @@ export type EditorSurfaceOptions = {
 };
 
 type SessionEditorProps = {
+  draftId?: string | null;
   identity: EditorMountIdentity;
   session: DocumentSession;
   surfaceOptions: EditorSurfaceOptions;
@@ -155,6 +157,7 @@ function ActiveSessionEditorView({
   focusKey,
   inMain = false,
   holderUri: reviewHolderUri,
+  draftId = null,
   snapshot,
 }: ActiveSessionEditorViewProps) {
   const {
@@ -183,7 +186,8 @@ function ActiveSessionEditorView({
   effectiveEditableRef.current = effectiveEditable;
 
   const { noWork } = useWorks(projectId ?? "", { enabled: Boolean(projectId) });
-  const holder = useProjectTrees(projectId ?? "").find(documentId);
+  const version = draftId ? draftTreeVersion(draftId) : LIVE_VERSION;
+  const holder = useProjectTrees(projectId ?? "", { version }).find(documentId);
   const holderOwner = holder?.source.owner;
   const linkRootThreadId = holderOwner?.kind === "lineage" ? holderOwner.rootThreadId : null;
   const linkWorkId = !holderOwner
@@ -196,8 +200,13 @@ function ActiveSessionEditorView({
           ? null
           : (noWork?.id ?? null);
   const scope = useMemo<EditorScope>(
-    () => ({ projectId: projectId ?? null, workId: linkWorkId, rootThreadId: linkRootThreadId }),
-    [projectId, linkWorkId, linkRootThreadId],
+    () => ({
+      projectId: projectId ?? null,
+      workId: linkWorkId,
+      rootThreadId: linkRootThreadId,
+      draftId,
+    }),
+    [projectId, linkWorkId, linkRootThreadId, draftId],
   );
 
   // A fence has to withdraw the catalog, not just the surface's editability:
@@ -376,6 +385,7 @@ function ActiveSessionEditorView({
   return (
     <EditorScopeProvider
       projectId={scope.projectId}
+      draftId={draftId}
       workId={scope.workId}
       rootThreadId={scope.rootThreadId}
     >

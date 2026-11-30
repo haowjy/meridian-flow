@@ -1,4 +1,4 @@
-import type { DocumentId, ProjectId, UserId } from "@meridian/contracts";
+import type { DocumentId, DraftId, ProjectId, UserId } from "@meridian/contracts";
 import { entrySegment, filetypeForStoredFile } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import {
@@ -30,6 +30,7 @@ import type { LoroDoc } from "loro-crdt";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { testHook } from "../../../shared/test-hooks.js";
 import { isUuid } from "../../../shared/uuid.js";
+import type { DraftLinkChange } from "../ports/link-ahead-registry.js";
 import type { TreeList } from "../ports/tree-list-store.js";
 import { recordLocationHistory } from "../tree/node-locations.js";
 import { pendingText } from "../tree/pending-documents.js";
@@ -456,6 +457,7 @@ export async function syncRows(
 ): Promise<{
   created: CreateRecord[];
   changedDrafts: string[];
+  draftLinkChanges: DraftLinkChange[];
   liveChangedUnder: string[];
   reassigned: string[];
   arrivals: DocumentId[];
@@ -528,21 +530,32 @@ export async function syncRows(
   const holding = await draftsWithText(tx, kept, [...liveIds].filter(isUuid));
   const changedDrafts: string[] = [...holding];
   liveChangedUnder.push(...holding.filter((draftId) => !liveChangedUnder.includes(draftId)));
+  const draftLinkChanges: DraftLinkChange[] = [];
   for (const draftId of new Set([...prev.keys(), ...next.keys()])) {
-    const written = await writeDraft(
-      tx,
-      listId,
-      draftId,
-      prev.get(draftId) ?? new Map(),
-      next.get(draftId) ?? new Map(),
-    );
+    const before = prev.get(draftId) ?? new Map<string, DraftRow>();
+    const after = next.get(draftId) ?? new Map<string, DraftRow>();
+    const written = await writeDraft(tx, listId, draftId, before, after);
     if (written.length > 0) changedDrafts.push(draftId);
     changed.push(...written);
+    if (!written.length && !liveChangedUnder.includes(draftId)) continue;
+    const visibleDraftDocument = (row: DraftRow | undefined) =>
+      row?.kind === "document" && row.existsOnlyInDraft && !row.deleted;
+    const arrivals = [...after.values()].flatMap((row) =>
+      visibleDraftDocument(row) ? [row.id as DocumentId] : [],
+    );
+    const departed = [...before.values()].flatMap((row) =>
+      visibleDraftDocument(row) && !visibleDraftDocument(after.get(row.id))
+        ? [row.id as DocumentId]
+        : [],
+    );
+    if (arrivals.length || departed.length)
+      draftLinkChanges.push({ draftId: draftId as DraftId, arrivals, departed });
   }
   await markUnviewed(tx, changed);
   return {
     created,
     changedDrafts: [...new Set(changedDrafts)],
+    draftLinkChanges,
     liveChangedUnder,
     reassigned,
     arrivals,

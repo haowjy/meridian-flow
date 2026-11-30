@@ -1,10 +1,13 @@
-import type { DraftId, DraftOwner, WorkId } from "@meridian/contracts";
+import type { DraftId, DraftOwner, ProjectId, WorkId } from "@meridian/contracts";
 import type { TreeView } from "../../context/tree/tree-view.js";
 import type { WorkWriteOptions } from "../../projects/index.js";
 import type { Draft, DraftOwnerView, DraftStore, DraftWriteBoundary } from "./ports/draft-store.js";
 
 export interface Drafts {
-  viewForOwner(owner: DraftOwner | null): Promise<TreeView>;
+  viewForOwner(
+    owner: DraftOwner | null,
+    selected?: { draftId: DraftId; projectId: ProjectId },
+  ): Promise<TreeView>;
   resolveForWrite(owner: DraftOwner, draftId: DraftId, options?: WorkWriteOptions): Promise<Draft>;
   ownerOf(draftId: DraftId): Promise<DraftOwnerView | null>;
   ofOwner(owner: DraftOwner): Promise<Draft | null>;
@@ -23,7 +26,13 @@ class OwnerWithoutDraftError extends Error {
 export function createDrafts(deps: { store: DraftStore; boundary: DraftWriteBoundary }): Drafts {
   const { store } = deps;
   return {
-    async viewForOwner(owner) {
+    async viewForOwner(owner, selected) {
+      if (selected) {
+        const [draft] = await store.byIds([selected.draftId]);
+        return draft?.projectId === selected.projectId && !draft.deletedAt
+          ? { kind: "draft", draftId: draft.id }
+          : { kind: "live" };
+      }
       if (owner === null) return { kind: "live" };
       const draft = await store.ofOwner(owner);
       return draft ? { kind: "draft", draftId: draft.id } : { kind: "live" };

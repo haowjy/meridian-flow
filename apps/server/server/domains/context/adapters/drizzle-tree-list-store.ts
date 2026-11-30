@@ -91,7 +91,7 @@ export type PgTreeListStore = TreeListStore & {
 
 export function createDrizzleTreeListStore(deps: {
   db: Database;
-  arrivals: Pick<LinkAheadRegistry, "settleArrivals">;
+  arrivals: Pick<LinkAheadRegistry, "settleArrivals" | "settleDraftChanges">;
   recountAtCommit?: (projectId: string, owners: OwnerIds) => void;
   liveChangedUnder?: (draftIds: readonly string[]) => void;
   fileAccessChanges?: Pick<FileAccessChanges, "publish">;
@@ -229,13 +229,8 @@ export function createDrizzleTreeListStore(deps: {
     // Delivered at the commit, to every instance: a room on another process catches up from it.
     await tx.execute(sql`select pg_notify(${CHANNEL}, ${listId})`);
     await testHook("treeList.afterAppend");
-    const { changedDrafts, liveChangedUnder, reassigned, arrivals } = await syncRows(
-      tx,
-      list,
-      listId,
-      copy.doc,
-      created,
-    );
+    const { changedDrafts, draftLinkChanges, liveChangedUnder, reassigned, arrivals } =
+      await syncRows(tx, list, listId, copy.doc, created);
     if (changedDrafts.length > 0 && deps.recountAtCommit) {
       const named = draftOwnerSql();
       const owners = await tx
@@ -249,6 +244,8 @@ export function createDrizzleTreeListStore(deps: {
           lineageRootIds: root ? [root] : [],
         });
     }
+    if (draftLinkChanges.length)
+      await deps.arrivals.settleDraftChanges(list, draftLinkChanges, arrivals);
     if (arrivals.length) await deps.arrivals.settleArrivals(arrivals);
     if (liveChangedUnder.length > 0) deps.liveChangedUnder?.(liveChangedUnder);
     for (const documentId of reassigned) await deps.fileAccessChanges?.publish({ documentId });

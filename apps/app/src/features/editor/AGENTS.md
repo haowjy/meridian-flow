@@ -14,7 +14,7 @@ writer-facing controls. Schemas, Loro sessions and ProseMirror extensions belong
   `core/editor/landing`. Layout components don't answer presses or choose selection
   policy.
 - `EditorScopeProvider` is the only app-to-editor scope seam; read
-  `{ projectId, workId, rootThreadId }` with `useEditorScope`. Scope stays out of editor
+  `{ projectId, workId, rootThreadId, draftId }` with `useEditorScope`. Scope stays out of editor
   mount identity, or moving a holder destroys its editor and undo manager.
 - The link and image runtimes render nothing. Visible outcomes are chrome surfaces; a
   runtime with its own Radix root is a surface the kernel can't subordinate.

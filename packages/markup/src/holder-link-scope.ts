@@ -141,7 +141,11 @@ export function assignFreshLink(input: {
   href: string;
   grammar: WrittenGrammar;
   holderUri: string | null;
-  documentFor: (uri: string) => { documentId: string; uri: string } | null;
+  documentFor: (
+    uri: string,
+  ) =>
+    | (Pick<CatalogDocument, "documentId" | "uri"> & Partial<Pick<CatalogDocument, "presence">>)
+    | null;
   folderFor: (uri: string) => { folderId: string; uri: string } | null;
   mint?: () => AheadRef;
 }): FreshAssignment {
@@ -165,13 +169,13 @@ export function assignFreshLink(input: {
         };
   }
   const document = input.documentFor(classified.uri);
-  if (document)
+  if (document && document.presence !== "draft")
     return {
       kind: "document",
       ref: documentRef(document.documentId),
       href: storedHref({ kind: "document", uri: document.uri }, classified.suffix),
     };
-  const address = aheadAddress(classified.uri, input.grammar);
+  const address = aheadAddress(document?.uri ?? classified.uri, input.grammar);
   if (!address) return { kind: "literal" };
   const ref = (input.mint ?? mintAheadRef)();
   return {

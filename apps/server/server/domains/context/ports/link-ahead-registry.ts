@@ -1,16 +1,27 @@
+import type { DraftId } from "@meridian/contracts";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
+import type { TreeList } from "./tree-list-store.js";
 
 export type AheadRegistration = AheadHolder & {
   aheadId: string;
   /** Decoded canonical Context URI of the (extension-bearing) target. */
   address: string;
+  draftId?: DraftId;
 };
 
 /**
  * Who names the address: a holder read in a project, or a home document read in none, which
  * can name only its account's home folder.
  */
-export type AheadHolder = { holderProjectId: ProjectId } | { holderUserId: UserId };
+export type AheadHolder =
+  | { holderProjectId: ProjectId; holderAccountId?: UserId }
+  | { holderUserId: UserId };
+
+export type DraftLinkChange = {
+  draftId: DraftId;
+  arrivals: DocumentId[];
+  departed: DocumentId[];
+};
 
 /** Which holders' index rows a registration recovery reads: one holder's. */
 export type AheadRecoveryScope = { documentId: DocumentId };
@@ -44,6 +55,11 @@ export interface LinkAheadRegistry {
   ): Promise<void>;
   /** Settles refs for documents now visible in Live, under their owners' write keys. */
   settleArrivals(documentIds: readonly DocumentId[]): Promise<number>;
+  settleDraftChanges(
+    list: TreeList,
+    changes: readonly DraftLinkChange[],
+    liveArrivals: readonly DocumentId[],
+  ): Promise<void>;
   /**
    * Client-minted refs (contract §11.3): registers one page of ahead ids the link index holds
    * with no registry row, each independently, in scope (everywhere when absent). Logs and skips

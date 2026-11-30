@@ -291,6 +291,7 @@ export function isCanonicalAddress(raw: string): boolean {
 
 export function writtenForm(raw: string): "address" | "foreign" | "path" {
   const trimmed = raw.trim();
+  if (HOME_ALIAS.test(trimmed)) return "address";
   const prefix = schemePrefix(trimmed);
   if (prefix) return isContextUriScheme(prefix.name) ? "address" : "foreign";
   return /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? "foreign" : "path";

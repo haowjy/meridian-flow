@@ -16,6 +16,7 @@ export type LinkView = { kind: "live" } | { kind: "draft"; draftId: string };
 export interface LinkHolder {
   uri: string | null;
   projectId: string;
+  accountId?: string;
   view: LinkView;
 }
 

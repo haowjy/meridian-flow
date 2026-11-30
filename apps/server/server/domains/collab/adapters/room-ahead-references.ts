@@ -59,7 +59,10 @@ export function createRoomAheadCollector(input: {
         ? { holderProjectId: projectId }
         : { holderUserId: owner.userId as string };
       const registrations = deriveDocumentLinkRows({ occurrences, holderUri: address.uri }).flatMap(
-        ({ aheadId, address }) => (aheadId && address ? [{ ...holder, aheadId, address }] : []),
+        ({ aheadId, address: target }) =>
+          aheadId && target
+            ? [{ ...holder, aheadId, address: target, draftId: address.draftId }]
+            : [],
       );
       await input.registry.register(registrations, {
         onInvalid: input.onInvalid,

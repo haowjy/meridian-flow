@@ -110,6 +110,7 @@ export function useProjectTreeViews<S extends ProjectContextTreeScheme>(
           list.session && snapshot && source
             ? buildTreeView({
                 projection: list.session.replay(view),
+                ...(view.draft ? { liveProjection: list.session.replay(LIVE_VERSION.view) } : {}),
                 scheme,
                 source,
                 authority: source.authority,

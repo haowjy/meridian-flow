@@ -56,7 +56,13 @@ export async function handleDocumentLinkResolveRequest(
     : workId
       ? { kind: "work", workId: workId as WorkId }
       : null;
-  const view: LinkView = await deps.drafts.viewForOwner(owner);
+  const view: LinkView =
+    request.draftId === null
+      ? { kind: "live" }
+      : await deps.drafts.viewForOwner(
+          owner,
+          request.draftId ? { draftId: request.draftId, projectId } : undefined,
+        );
   const answers: DocumentLinkAnswer[] = new Array(request.links.length);
   let holderUri: string | undefined;
   const refResolutions: Array<{
@@ -244,7 +250,10 @@ async function answerFromDraftView(
 }
 
 function answerOf(resolution: LinkResolution, trashedDocumentId?: string): DocumentLinkAnswer {
-  const marks: AheadMarks = "settled" in resolution ? { settled: true as const } : {};
+  const marks: AheadMarks =
+    "settled" in resolution && !(resolution.kind === "document" && resolution.inDraft)
+      ? { settled: true }
+      : {};
   if (resolution.kind === "document") {
     const { document, inDraft } = resolution;
     const described = describeDocument(document);

@@ -55,6 +55,7 @@ export function useLinkFollower({
   const pending = scope === "pending";
   const projectId = ready?.projectId ?? null;
   const workId = ready?.workId ?? null;
+  const draftId = ready?.draftId;
   const rootThreadId = ready?.rootThreadId ?? null;
   const chatThreadId = ready?.chatThreadId ?? null;
   const baseUri = ready?.baseUri ?? null;
@@ -85,7 +86,7 @@ export function useLinkFollower({
     };
     const unregister = resolution.registerResolver(
       createProjectLinkResolver(
-        { projectId, workId, rootThreadId, chatThreadId, baseUri, holderDocumentId },
+        { projectId, workId, draftId, rootThreadId, chatThreadId, baseUri, holderDocumentId },
         registered,
         settlements,
       ),
@@ -97,6 +98,7 @@ export function useLinkFollower({
     return () => queueMicrotask(unregister);
   }, [
     baseUri,
+    draftId,
     holderDocumentId,
     projectId,
     resolution,
@@ -140,7 +142,7 @@ export function useLinkFollower({
 
   const answeredScope = useRef<string | null>(null);
   const scopeKey = ready
-    ? `${ready.projectId}\u0000${ready.workId}\u0000${ready.rootThreadId ?? ""}\u0000${ready.chatThreadId ?? ""}`
+    ? `${ready.projectId}\u0000${ready.workId}\u0000${ready.rootThreadId ?? ""}\u0000${ready.chatThreadId ?? ""}\u0000${ready.draftId ?? ""}`
     : pending
       ? null
       : "";

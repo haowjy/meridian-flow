@@ -36,6 +36,7 @@ type TreeFileBase = {
   entryId: string;
   parentId: string;
   documentId: string;
+  presence?: "draft";
   name: string;
   extension: string;
   aliases?: readonly string[];
@@ -117,12 +118,18 @@ function classification(node: TreeNode) {
 
 export function buildTreeView(input: {
   projection: TreeProjection;
+  liveProjection?: TreeProjection;
   scheme: ProjectContextTreeScheme;
   source: Pick<ContextSource, "id">;
   authority: CanonicalContextAuthority;
 }): TreeView {
   const { projection, scheme, source, authority } = input;
   const sourceId = source.id;
+  const isDraftOnly = (id: string) => {
+    if (!input.liveProjection) return false;
+    const live = input.liveProjection.nodes.get(id);
+    return !live || live.trashed || live.purged;
+  };
   const uriOf = (path: string) => canonicalContextUri(scheme, path, authority);
   const root: TreeDirectory = {
     kind: "dir",
@@ -159,6 +166,7 @@ export function buildTreeView(input: {
             entryId: node.id,
             parentId: parentIdOf(node),
             documentId: node.id,
+            ...(isDraftOnly(node.id) ? { presence: "draft" as const } : {}),
             name: node.name,
             extension: entryExtension(node),
             ...(node.aliases ? { aliases: node.aliases } : {}),

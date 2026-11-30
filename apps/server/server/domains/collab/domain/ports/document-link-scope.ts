@@ -58,6 +58,8 @@ export const LIVE_VIEW: LinkView = { kind: "live" };
 export type AheadRegistration = ({ holderProjectId: string } | { holderUserId: string }) & {
   aheadId: string;
   address: string;
+  draftId?: string;
+  holderAccountId?: string;
 };
 
 export interface AheadRefRegistrar {
