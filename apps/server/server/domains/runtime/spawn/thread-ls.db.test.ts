@@ -111,7 +111,10 @@ describe("thread_ls", () => {
       ok: false,
       error: { code: "thread_not_connected" },
     });
-    await f.repos.threads.setTrashState(child.id, "deleted");
+    await f.repos.transaction(() => f.repos.threads.setTrashState(child.id, "deleted"), {
+      label: "thread.trash",
+      projectId: child.projectId,
+    });
     expect(await f.read(f.root, { ref: child.ref })).toMatchObject({
       ok: false,
       error: { code: "thread_not_found" },
@@ -135,7 +138,10 @@ describe("thread_ls", () => {
     const fork = await f.fork();
     const fork2 = await f.fork(fork);
     const child = await f.child(fork, "grandchild");
-    await f.repos.threads.setTrashState(fork.id, "deleted");
+    await f.repos.transaction(() => f.repos.threads.setTrashState(fork.id, "deleted"), {
+      label: "thread.trash",
+      projectId: fork.projectId,
+    });
     expect(await f.read(child)).toContain(`${fork.ref} (in trash)`);
     expect(await f.read()).toContain(fork2.ref);
     expect(await f.read()).not.toContain(`${fork.ref} `);

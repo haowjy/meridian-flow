@@ -3,6 +3,7 @@ import type { Database } from "@meridian/database";
 import {
   currentDrizzleDb,
   type DrizzleDb,
+  isInDrizzleTransaction,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import { documentWriteKeys } from "../../../shared/write-key-owners.js";
@@ -13,6 +14,7 @@ export function createDrizzleMarkdownTransaction(db: Database) {
     documentIds: DocumentId | readonly DocumentId[],
     work: (tx: DrizzleDb) => Promise<T>,
   ): Promise<T> => {
+    if (isInDrizzleTransaction()) return work(currentDrizzleDb(db));
     const writeKeys = await documentWriteKeys(db, documentIds);
     return runInDrizzleTransaction(db, { label, writeKeys }, () => work(currentDrizzleDb(db)));
   };

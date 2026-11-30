@@ -126,7 +126,10 @@ describe("exact thread creation", () => {
   it("does not resurrect a deleted thread on same-user retry", async () => {
     const { deps, args } = await fixture();
     const created = await createThreadForProject(deps, args);
-    await deps.threads.setTrashState(created.id, "deleted");
+    await deps.transaction(() => deps.threads.setTrashState(created.id, "deleted"), {
+      label: "thread.trash",
+      projectId: args.projectId,
+    });
     await expect(createThreadForProject(deps, args)).rejects.toMatchObject({
       statusCode: 404,
       data: {

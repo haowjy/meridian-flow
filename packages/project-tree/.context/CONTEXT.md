@@ -289,7 +289,7 @@ the replay uses them (package `AGENTS.md`).
 
 ## What the server must do
 
-- Give each server copy a fresh server peer id, and call `admit` under the list's lock; it
+- Give each server copy a fresh server peer id, and call `admit` under the list owner's write key; it
   changes that copy in place, so reload the copy from storage if anything throws. Write the list's
   snapshot row and the rows in the same transaction.
 - Fill `Connection` with the open drafts and the closed Works' sources: the package knows no Work.

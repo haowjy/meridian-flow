@@ -19,7 +19,7 @@ The Markdown engine's reads, writes and seeds (`domain/markdown-document.ts`), d
 
 ## One connection
 
-The edit holds the document owner's write key while it plans, so a second connection or a process mutex waiting on a lock the first holds would never return, and Postgres would not see it. Every command shares this rule and its guard (`CONTEXT.md`, the lock order): a root transaction or read snapshot opened under `runInCommandTransaction` runs inside it, and in dev and test a second connection throws. What cannot join moved:
+The edit holds the document owner's write key while it plans, so a second connection or a process mutex waiting on a lock the first holds would never return, and Postgres would not see it. Every command shares this rule and its guard: a root transaction or read snapshot opened under `runInCommandTransaction` runs inside it, and in dev and test a second connection throws. What cannot join moved:
 
 | Step | Where it went |
 |---|---|

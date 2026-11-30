@@ -4,7 +4,6 @@
  * inside `make`, under the list owner's write key. A write answers with what the replay shows afterwards
  * (final names, and paths whose segments carry a twin's `~id`); a refusal makes no record. No
  * write is refused for a name a sibling has: it makes a twin (rule 14).
-
  */
 
 import type { DocumentId, DraftId } from "@meridian/contracts";

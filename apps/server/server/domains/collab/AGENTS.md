@@ -8,9 +8,9 @@ the agent-edit host picks the room from the call's destination (`agentRoomFor`).
 
 - A model write is one `modelEdits().write` in its command transaction: it commits a Loro batch through `DocumentRooms` ([model edits](.context/model-edits.md#edits-on-loro-rooms)). Nothing holds a write for a later save.
 - Every room copy (`DocumentRooms.read`, a `RoomDocs`) has one owner that frees it.
-- Derive read models from a cut of the Live room taken under its owner's write key and stamped with
-  `documents.content_seq`, which every committed Live save bumps. Anything that rewrites room rows
-  without changing the text (history compaction) leaves `content_seq` alone.
+- Derive read models from a cut of the Live room. Capture reads `documents.content_seq` before
+  reading the room; certification rechecks the stamp under the owner's write key. Every committed
+  Live save bumps `content_seq`, but history compaction leaves it alone.
 - Flush rooms before the caller opens a transaction or after it commits. A save opens
   its own keyed transaction; it cannot join a command.
 - Schema-aware reads, seeds and writes go through `domain/markdown-document.ts` and

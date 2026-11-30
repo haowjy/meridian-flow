@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { createDrizzleWorkDraftPendingStore } from "../collab/adapters/drizzle-work-draft-pending.js";
 import { createDrizzleLineageScratchLifecycle } from "../context/adapters/lineage-scratch-lifecycle.js";
 import { createLocalFileAccessChanges } from "../file-policy/index.js";
@@ -121,12 +122,20 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: first.id,
       });
       expect(await chats.findLiveByProjectRef(another.id, "c1")).toBeNull();
-      await chats.setTrashState(first.id, "deleted");
+      await runInDrizzleTransaction(
+        db,
+        { label: "thread.trash", writeKeys: { projects: [project.id] } },
+        () => chats.setTrashState(first.id, "deleted"),
+      );
       expect(await chats.findLiveByProjectRef(project.id, "c1")).toBeNull();
       expect(
         (await chats.create({ aiWriteMode: "direct", projectId: project.id, userId })).ref,
       ).toBe("c3");
-      await chats.setTrashState(first.id, "visible");
+      await runInDrizzleTransaction(
+        db,
+        { label: "thread.restore", writeKeys: { projects: [project.id] } },
+        () => chats.setTrashState(first.id, "visible"),
+      );
       expect(await chats.findLiveByProjectRef(project.id, "c1")).toMatchObject({
         id: first.id,
       });

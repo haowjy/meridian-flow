@@ -16,7 +16,7 @@ import {
   runAfterDrizzleCommit,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
-import { documentWriteKeys, keysForOwner } from "../../../shared/write-key-owners.js";
+import { keysForOwner } from "../../../shared/write-key-owners.js";
 import type { DocumentLastAddress } from "../../context/document-uri-resolver.js";
 import { livingDocumentSql } from "../../context/tree/living-document.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
@@ -32,9 +32,8 @@ import { liveLocationVersion, staleForSweep } from "./drizzle-block-text.js";
 export type ReadLiveCopy = (documentId: DocumentId) => Promise<LoroDocument>;
 
 /**
- * The caller holds the document owner's write key. The cut reads the Live room as
- * this process holds it, with the rows the transaction sees merged in, so it may run ahead of
- * `content_seq` by typing not yet saved; the save that stores that typing makes the cut stale.
+ * Read the watermark before the room. Saves and moves that race this read will
+ * advance the watermark and keep certification from publishing the cut.
  */
 export async function captureDocumentDerivation(
   tx: DrizzleDb,
@@ -55,7 +54,6 @@ export async function captureDocumentDerivation(
     .where(eq(documents.id, documentId))
     .limit(1);
   if (!row) return null;
-  requireWriteKeys(keysForOwner(row));
   const address = await lastAddress(documentId);
   if (row.inLive && !address)
     throw new Error(`Missing canonical URI for live document ${documentId}`);
@@ -265,12 +263,10 @@ export function createDrizzleDocumentDerivationStore(
       await runAfterDrizzleCommit(register);
     },
     recoverAheads: (after) => page(undefined, after),
-    async capture(documentId) {
-      const writeKeys = await documentWriteKeys(db, documentId);
-      return runInDrizzleTransaction(db, { label: "derivation.capture", writeKeys }, async () => {
-        const tx = currentDrizzleDb(db);
-        return captureDocumentDerivation(tx, documentId, lastAddress, readLive);
-      });
+    capture(documentId) {
+      return runInDrizzleTransaction(db, () =>
+        captureDocumentDerivation(currentDrizzleDb(db), documentId, lastAddress, readLive),
+      );
     },
     async certify(cut, outputs, at) {
       const writeKeys = keysForOwner(cut.owner);

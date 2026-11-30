@@ -237,8 +237,6 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
       const deliveries: (() => Promise<void>)[] = [];
       let result: { value: (typeof admitting)["value"]; committed: InverseCommitted } | undefined;
       const operation = async () => {
-        // the selection runs again on the committed text, and its steps
-        // commit what they took on these copies.
         const selection = await select(await capture(query, ids, held));
         for (const { step } of selection.steps)
           for (const part of step.parts)

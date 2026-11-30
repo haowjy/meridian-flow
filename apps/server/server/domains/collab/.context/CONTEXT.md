@@ -170,8 +170,9 @@ cut plans on the transcript instead ([agent-edit](../../../../../../packages/age
 
 `domain/document-derivations.ts` is the sole pipeline from a document's text to stored text:
 block rows, the order and counts on the room row, `documents.size_bytes` and
-`updated_at`, and the link index. It derives from a cut of the Live Loro room taken under the
-document owner's write key (`captureDocumentDerivation`), stamped with `documents.content_seq`.
+`updated_at`, and the link index. Capture reads `documents.content_seq` and the location version
+before reading the Live Loro room. Only certification takes the owner's write key: it rechecks both
+stamps before publishing the result.
 Every committed save of a Live room bumps `content_seq` in its transaction and, after commit,
 schedules a derive (`onLiveSaved`); a compaction rewrites rows without bumping it. Typing a tab
 sent but the room has not saved yet can be in a cut, and that save makes the cut stale. Recovery

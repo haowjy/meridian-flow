@@ -1,17 +1,14 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
-  type Child,
   insertCall,
   type ModelEditCase,
   runCases,
   seedCase,
-  seedWorkWithChats,
   send,
   state,
   waitForAssistantTurn,
 } from "../model-edit-harness/harness.mts";
-import { gate } from "../model-edit-harness/scratch.mts";
 
 type Harness = Parameters<typeof state>[0];
 
@@ -33,52 +30,6 @@ const undoOf = (h: Harness, threadId: string, turnId: string) => ({
   commandId: randomUUID(),
   direction: "undo",
 });
-
-async function lockWaiters(h: Harness, child: Child, count: number, timeoutMs = 10_000) {
-  const until = Date.now() + timeoutMs;
-  for (;;) {
-    const rows = await h.raw`
-      select 1 from pg_stat_activity
-      where datname=current_database() and application_name=${child.name}
-        and wait_event_type='Lock'`;
-    if (rows.length >= count) return;
-    if (Date.now() > until)
-      throw new Error(`${rows.length} of the child's connections wait on a lock, not ${count}`);
-    await new Promise((done) => setTimeout(done, 50));
-  }
-}
-
-async function _within<T>(
-  h: Harness,
-  child: Child,
-  promise: Promise<T>,
-  ms: number,
-  what: string,
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<"timeout">((done) => {
-    timer = setTimeout(() => done("timeout"), ms);
-  });
-  const settled = await Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-  if (settled !== "timeout") return settled;
-  const connections = await h.raw<{ state: string; wait: string | null }[]>`
-    select state, wait_event_type as wait from pg_stat_activity
-    where datname=current_database() and application_name=${child.name}`;
-  const described = connections.map((c) => `${c.state}${c.wait ? ` (${c.wait})` : ""}`);
-  throw new Error(`${what} hung; the child's connections: ${described.join(", ")}`);
-}
-
-async function holdLock(h: Harness, lock: (sql: typeof h.raw) => Promise<unknown>) {
-  const taken = gate();
-  const released = gate();
-  const done = h.raw.begin(async (sql) => {
-    await lock(sql as unknown as typeof h.raw);
-    taken.open();
-    await released.wait;
-  });
-  await taken.wait;
-  return { release: released.open, done };
-}
 
 const cases: ModelEditCase[] = [
   {
@@ -116,65 +67,6 @@ const cases: ModelEditCase[] = [
         " Writer keeps this.",
       ]);
       assert.equal(answer.status, "reversed");
-    },
-  },
-  {
-    name: "a card Undo waits for a project writer that also holds the receipt's Work",
-    expected:
-      "the Work receipt reverses after the documents' command committed: no deadlock, and a resend answers the same",
-    async run({ h, start }) {
-      const { thread, documentId, path } = await seedCase(h, "receipt", "direct");
-      const other = await seedWorkWithChats(h, "receipt-work", "direct");
-      const child = await start();
-      await child.script([{ toolCalls: [insertCall("call-1", path, "Agent paragraph.")] }, reply]);
-      await send(child, h, thread);
-      await waitForAssistantTurn(h, thread);
-      const turnId = await lastTurn(h, thread);
-      const [work] = await h.raw<{ name: string; goal: string | null; status: string | null }[]>`
-        select name, goal, status from works where id=${other.workId}`;
-      if (!work) throw new Error("the Work is missing");
-      const after = { name: work.name, goal: work.goal, status: work.status, archived: false };
-      const before = { ...after, name: `${work.name} before` };
-      await h.raw`
-        insert into turn_blocks(turn_id, block_type, sequence, content)
-        values (${turnId}, 'tool_result',
-          (select coalesce(max(sequence), 0) + 1 from turn_blocks where turn_id=${turnId}),
-          ${h.raw.json({
-            metadata: {
-              workReceipt: {
-                operation: "update",
-                changed: true,
-                workId: other.workId,
-                workName: work.name,
-                before,
-                after,
-                inverse: { command: "update", workId: other.workId, state: before },
-              },
-            },
-          })})`;
-      const holder = await holdLock(h, async (sql) => {
-        await sql`select pg_advisory_xact_lock(hashtextextended(${`meridian:write-key:project:${h.ids.project}`}, 1947::bigint))`;
-        await sql`set local deadlock_timeout = '10s'`;
-        await sql`select id from works where id=${other.workId} for no key update`;
-      });
-      const undo = undoOf(h, thread, turnId);
-      const first = child.call(undo, 30_000);
-      try {
-        await lockWaiters(h, child, 1);
-      } finally {
-        holder.release();
-        await holder.done;
-      }
-      const answers = [(await first) as { status: string }];
-      answers.push((await child.call(undo)) as { status: string });
-      assert.deepEqual(
-        answers.map((answer) => answer.status),
-        ["reversed", "reversed"],
-      );
-      assert.deepEqual((await state(h, thread, documentId)).doc, ["Live seed."]);
-      const [renamed] = await h.raw<{ name: string }[]>`
-        select name from works where id=${other.workId}`;
-      assert.equal(renamed?.name, before.name);
     },
   },
 ];

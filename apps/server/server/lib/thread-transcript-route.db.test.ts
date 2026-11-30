@@ -49,7 +49,10 @@ describe("handleReadThreadTranscript", () => {
       origin: "assistant",
       status: "complete",
     });
-    await repos.threads.setTrashState(source.id as ThreadId, "deleted");
+    await repos.transaction(() => repos.threads.setTrashState(source.id as ThreadId, "deleted"), {
+      label: "thread.trash",
+      projectId: PROJECT_ID,
+    });
     const routeDeps = {
       repos,
       threads: repos.threads,

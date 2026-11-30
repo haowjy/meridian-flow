@@ -10,7 +10,6 @@ import {
   currentDrizzleDb,
   type DrizzleDatabase,
   type DrizzleDb,
-  isInDrizzleTransaction,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { allocateHandleNumber } from "../../../../shared/handle-counter.js";
@@ -632,15 +631,6 @@ export function createDrizzleThreadRepository(
         .where(and(eq(schema.threads.id, id), isNotNull(schema.threads.deletedAt)));
     },
     async setTrashState(id, target) {
-      if (!isInDrizzleTransaction()) {
-        const projectId = await this.findProjectIdByIdIncludingDeleted(id);
-        if (!projectId) throw new Error(`Thread not found: ${id}`);
-        return runInDrizzleTransaction(
-          db,
-          { label: "thread.trash_state", writeKeys: { projects: [projectId] } },
-          () => this.setTrashState(id, target),
-        );
-      }
       const deletedAt = target === "deleted" ? new Date() : null;
       const [row] = await currentDrizzleDb(db)
         .update(schema.threads)
