@@ -33,9 +33,18 @@ export async function runWorkCommand(
   },
   effect: () => Promise<{ work?: Work; settled?: Settlement[] }>,
 ): Promise<{ work?: Work; settled?: Settlement[] }> {
+  const changesDraftAdmission =
+    input.kind === "work_archive" ||
+    input.kind === "work_unarchive" ||
+    input.kind === "work_delete" ||
+    input.kind === "work_restore";
   const result = await runRouteCommand<WorkCommandResult>(
     store,
-    { ...input, selectors: { workId: input.workId ?? null } },
+    {
+      ...input,
+      selectors: { workId: input.workId ?? null },
+      writeAccounts: changesDraftAdmission ? [input.userId] : undefined,
+    },
     async () => {
       const { work, settled } = await effect();
       return { status: "done", ...(work && { work }), ...(settled && { settled }) };

@@ -15,13 +15,11 @@ deletes the snapshot row with its project or account.
 
 `createDrizzleTreeListStore({ db })` (`adapters/drizzle-tree-list-store.ts`) has these entries.
 `admit` (a client's Loro update for a connection) and `submit` (records the server made, joining the
-caller's transaction) change lists over one transaction skeleton (`withLists`); `read` and `resync`
-are the other two:
+caller's transaction) change lists over one transaction skeleton (`withLists`):
 
-- `submit({ lists, make })` works on one list or several. The keys of all of them are taken in
-  list-id order whatever order the caller names them, so no path on the same lists deadlocks with
-  another (Discard spans a project's list and the account's; retention takes both; a card's Undo
-  of a reply that touched both). `make` is synchronous and gets a writer per list;
+- `submit({ lists, make })` works on one list or several. Each list uses the write key of
+  its project or account. The runner takes the whole set before the transaction body or
+  checks that the caller already holds it. `make` is synchronous and gets a writer per list;
   it returns what the caller reads back. The store derives what was made from the copy's own
   change: the new nodes are the creates in the tail of the records that no earlier create names
   (a copy of a create, as Apply's live copy of a drafted one, claims nothing), and a state that
@@ -31,13 +29,8 @@ are the other two:
 - `read({ lists, view })` reads the replays as stored, with no key and no Work lock. A
   copy this process changed and has not committed is never read: the list is loaded afresh. A
   `make` and a `view` are synchronous, so a copy is never seen half changed.
-- `resync(lists)` brings the rows to the list's replay when something the rows read changed outside
-  the list: a draft ended (a Work purged). It takes no key: it throws unless the transaction
-  already holds the list's key. A draft opening changes no row:
-  the document must show in the Work's view for the draft to open.
 
-After write keys, take Work rows and lineage keys (`lockSeamWorks`), then the list's advisory lock
-(`lockDocumentMutation` on the list id), in this order:
+After the write keys and any bound grant's Work and lineage locks (`lockSeamWorks`):
 
 1. bring this process's copy to the stored list: when the row's frontiers name ops the copy
    lacks (another process wrote), the copy imports the stored snapshot;
@@ -60,11 +53,8 @@ After write keys, take Work rows and lineage keys (`lockSeamWorks`), then the li
    kept, so retention and "living" never lose a Work that can come back;
 6. after the outermost commit, `onCommitted` listeners get the update (the list's room is one).
 
-`submit` and `resync` join the caller's transaction, so a caller must hold no document or namespace
-key it did not already hold with the list's (the list's key sorts before them; see the lock order
-in `collab/.context/CONTEXT.md`); a path that needs a list and documents submits first. A purge asks
-what holds a document (`tree/retention-holds.ts`) after a `submit` that only reads under the key and
-before the one that purges, because a purge removes the rows the question reads.
+A purge asks what holds a document (`tree/retention-holds.ts`) under the owner key
+before submitting the purge record, because that record removes the rows the question reads.
 
 Test hook points `treeList.*` mark each step; the kill suite stops a real process at each.
 

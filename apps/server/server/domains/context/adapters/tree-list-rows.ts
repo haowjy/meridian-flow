@@ -440,7 +440,7 @@ async function markUnviewed(tx: DrizzleDb, ids: readonly string[]): Promise<void
 
 /**
  * Brings the rows to the list's replay: `added` are the records this transaction admitted, whose
- * documents get their `documents` rows. Call under the list's lock, after the update is
+ * documents get their `documents` rows. Call under the list owner's write key, after the update is
  * in the list, so the rows are never behind the list. The views replayed are live and every open
  * Work with pending tree records or pending text. Returns the creates that made a document row,
  * and the Works' drafts whose rows changed (their review count may have moved).

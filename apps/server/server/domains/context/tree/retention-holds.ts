@@ -9,7 +9,7 @@
  *   a delete of its document, and a Discard of that delete brings both back).
  *
  * The third source, an unsettled record in the list for a kept Work, is read from the list's
- * copy by the paths that hold its key (`purgeEntry`, `purgeUnviewed`); its rows are the first
+ * copy by the paths that hold its owner's write key (`purgeEntry`, `purgeUnviewed`); its rows are the first
  * arm here. Ask before the purge: a purge removes the rows this reads.
  */
 import type { DocumentId } from "@meridian/contracts";

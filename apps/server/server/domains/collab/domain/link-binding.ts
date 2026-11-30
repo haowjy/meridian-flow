@@ -15,7 +15,7 @@
  * final (inside its transaction).
  *
  * A bound write is desired state: its assigned blocks, applied under the
- * document's lock as agent-edit's ordinary whole-document overwrite, which
+ * document owner's write key like an agent-edit overwrite, which
  * keeps the items of blocks left as they were and computes the write's IR and
  * authorship there. Like any whole-document save, it replaces what was
  * admitted before it applied. It names the one holder it was bound for, so

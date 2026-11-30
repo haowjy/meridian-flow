@@ -66,7 +66,6 @@ export function createInMemoryCollabDomain(
     inTransaction: () => false,
     rooms: memory,
     transaction: (_label, _documentIds, work) => memory.transaction(work),
-    lockDocument: async () => {},
     runDocumentWriteHook,
     resolveDocumentFiletype,
     observability: createAgentEditObservabilityOptions({}),

@@ -14,14 +14,13 @@ just read, pass their versions to the import (`imported`'s `stored`). A room wit
 reads as an empty document, so a document created without text needs no row and no repair.
 
 A command reads its copy of the room in its transaction (`DocumentRooms.read` merges the stored
-rows with what the loaded room holds) under the document's advisory lock
-(`shared/document-mutation-lock.ts`), so what it plans on is what it holds the lock for.
+rows with what the loaded room holds) under the document owner's write key, so a room save cannot land between the read and write.
 
 ## First text
 
 `domain/markdown-document.ts` writes a document's first text two ways:
 
-- `seedFromMarkdown` takes a fresh `BoundWrite` and, under the document's lock, writes it only
+- `seedFromMarkdown` takes a fresh `BoundWrite` and, under the owner key, writes it only
   when the room holds no state; otherwise it does nothing. Creates, bootstrap and seeds use it.
 - A bulk create (Copy, an import) encodes each document's first state with `encodeSeed` before
   its transaction and installs them inside it with `installSeeds`. It takes no lock, because

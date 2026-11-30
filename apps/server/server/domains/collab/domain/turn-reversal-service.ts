@@ -29,8 +29,7 @@ export type TurnReversalServiceDeps = {
   >;
   /**
    * Takes the owners' locks, then the chat's thread with them, in the order every Work mutation
-   * keeps (threads, Works, lineages, then the project's tree list when `treeListProjectId` is
-   * given), all before the documents' locks. Only `receiptWorkIds` have their threads locked, as
+   * keeps (threads, Works, lineages). Only `receiptWorkIds` have their threads locked, as
    * the runtime locks them: their step ends those chats. `changed` is a thread that joined such
    * a Work's tree meanwhile: the locks are not the tree's.
    */
@@ -38,7 +37,6 @@ export type TurnReversalServiceDeps = {
     owners: OwnerLocks;
     receiptWorkIds: readonly WorkId[];
     threadId: ThreadId;
-    treeListProjectId: ProjectId | null;
   }): Promise<{ changed: boolean }>;
   resolveDocumentUri(documentId: string): Promise<string | null>;
   listTurnTargets(threadId: string, turnId: string): Promise<TurnEditedDocumentId[]>;
@@ -79,7 +77,7 @@ export function createTurnReversalService(input: TurnReversalServiceDeps): TurnR
 
   /**
    * The click, in one transaction under its claim: the owners it locks, declared and locked
-   * first, then the turn's documents, then the Work receipts, so that both halves hold or
+   * first, then the turn's documents and Work receipts, so that both halves hold or
    * neither does. `learned` is what an earlier attempt's commit found it needed
    * (`untilOwnersHold`).
    */
@@ -108,7 +106,6 @@ export function createTurnReversalService(input: TurnReversalServiceDeps): TurnR
       owners,
       receiptWorkIds: alongside?.workIds ?? [],
       threadId: command.threadId,
-      treeListProjectId: alongside?.workIds.length ? projectId : null,
     });
     if (changed) throw new TreeOwnersMoved();
     await alongside?.lockNamespaces();

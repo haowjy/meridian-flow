@@ -668,7 +668,6 @@ export async function createProductionAppPorts(input: {
     levelFiles: createAgentLevelFiles({
       db,
       documentSync,
-      treeLists,
       links: documentLinks,
     }),
     onSaved: (userId, projectId, level) =>

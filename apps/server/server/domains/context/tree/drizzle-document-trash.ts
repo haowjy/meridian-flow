@@ -257,7 +257,7 @@ export function createDrizzleDocumentTrash(deps: {
    * row stands fails the deferred foreign key). Null when the entry is not there, a node outside
    * it stands inside it, or a Work can still bring it back: retention waits.
    *
-   * What holds a document is asked before the purge, under the list's key: the purge removes the
+   * What holds a document is asked before the purge, under the list owner's write key: the purge removes the
    * rows the question reads. The first submission makes nothing (a read under the key, which the
    * transaction keeps), the second purges.
    */
@@ -360,7 +360,7 @@ export function createDrizzleDocumentTrash(deps: {
         async () => {
           // Its owner's list holds its create (no view shows it, so nothing moved it to another
           // list) and is the one an Undo of the Discard reshows it from: a read of what is still
-          // unsettled, under the list's key.
+          // unsettled, under the list owner's write key.
           await deps.tree.submit({
             lists: [list],
             make: (copies) => {

@@ -105,8 +105,7 @@ export interface ContextFSDeps {
  *
  * Content lives in Loro rooms: the tree is the project's list (read through the store's views,
  * written by records made at the call), and read/write content flows through the collab domain.
- * A create, move or delete runs in one command transaction: the Work and draft locks first,
- * then the list's lock inside `treeListStore.submit`, then the document's own.
+ * A create, move or delete runs in one command transaction: under the list owner's write key.
  */
 export class ContextFS implements ContextSchemeAdapter {
   readonly name: string;

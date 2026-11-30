@@ -33,7 +33,6 @@ export function createAgentEditRuntime<Tx>(input: {
     documentEdits: DocumentEdits<AgentCallContext>;
     authorOfTurn(turnId: string): Promise<string | null>;
   };
-  lockDocument(documentId: DocumentId): Promise<void>;
   runDocumentWriteHook: DocumentWriteHookRunner;
   resolveDocumentFiletype(documentId: string): Promise<string | null>;
   observability: AgentEditObservability;
@@ -76,7 +75,6 @@ export function createAgentEditRuntime<Tx>(input: {
       links: input.links,
       rooms: input.rooms,
       transaction: input.transaction,
-      lockDocument: input.lockDocument,
       afterWrite: input.runDocumentWriteHook,
       resolveFiletype: input.resolveDocumentFiletype,
     }),

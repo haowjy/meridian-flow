@@ -133,7 +133,15 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("retention (postgres)", (
       db,
       { label: "draft.discard", writeKeys: { projects: [PROJECT], accounts: [USER] } },
       () =>
-        discardTreeRecords(db, { treeLists }, { draftId, userId: USER, commandId: randomUUID() }),
+        discardTreeRecords(
+          { treeLists },
+          {
+            draftId,
+            lists: [{ kind: "project", projectId: PROJECT }],
+            userId: USER,
+            commandId: randomUUID(),
+          },
+        ),
     );
     expect(await draftRow(id)).toBeUndefined();
     await backdate("documents", id);

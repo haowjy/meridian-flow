@@ -51,9 +51,9 @@ never makes one.
   (`storedAnswer` in `lib/draft-review-route.ts`). The driver then resolves the id: a `never`
   settles as never-ran, but an id that holds another body's `done` resolves to that body's result,
   since resolve reads the id alone. Every command route shares this; only a client bug reaches it.
-- Lock order is the Apply click's: Works, drafts in id order, lists, documents in id order, then
-  writes.
-  Deliveries run after commit.
+- Press starts with the project key. If the selected text or tree changes touch
+  a home file, the runner rolls back the plan and starts again with the acting
+  account's key too. Deliveries run after commit.
 
 ## Restore: the turn card's Undo turn
 

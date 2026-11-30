@@ -7,7 +7,6 @@ import {
   drafts,
   eventJournal,
   projectResults,
-  projects,
   promptBakes,
   threads,
   threadWorks,
@@ -128,7 +127,8 @@ export function createDrizzleWorkPurger(deps: {
       lineageRootIds: readonly string[],
     ) => Promise<{ releasedObjects: readonly string[]; draftIds: readonly DraftId[] }>,
   ): Promise<{ purged: boolean; objectKeys: string[]; threadIds: readonly string[] }> {
-    return runInDrizzleTransaction(deps.db, { label: "work.purge", writeKeys }, async () => {
+    const options = { label: "work.purge", writeKeys, retryMissingWriteKeys: true };
+    return runInDrizzleTransaction(deps.db, options, async () => {
       const lockedTree = await lockWorkThreadTree(deps.db, workId, { includeMarked: true });
       if (lockedTree.lifecycle !== "deleted" || lockedTree.changed) {
         return { purged: false, objectKeys: [], threadIds: [] };
@@ -312,11 +312,9 @@ export function createDrizzleWorkPurger(deps: {
           .select({
             id: works.id,
             projectId: works.projectId,
-            userId: projects.userId,
             deletedAt: sql<Date>`${works.deletedAt}`.mapWith(works.deletedAt),
           })
           .from(works)
-          .innerJoin(projects, eq(works.projectId, projects.id))
           .where(
             and(
               isNotNull(works.deletedAt),
@@ -338,7 +336,6 @@ export function createDrizzleWorkPurger(deps: {
           try {
             result = await purge(candidate.id, cutoff, {
               projects: [candidate.projectId],
-              accounts: [candidate.userId],
             });
           } catch (error) {
             emitEvent(deps.eventSink, {

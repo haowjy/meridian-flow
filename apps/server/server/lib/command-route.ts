@@ -76,6 +76,7 @@ export async function runRouteCommand<R extends { status: "done" | "refused" }>(
     projectId: ProjectId;
     kind: CommandKind;
     mintsProject?: boolean;
+    writeAccounts?: readonly string[];
     selectors?: Record<string, string | null>;
     body: unknown;
   },
@@ -98,6 +99,7 @@ export async function runRouteCommand<R extends { status: "done" | "refused" }>(
   try {
     return await store.run(envelope, effect, {
       outcomeOf: (result) => result.status,
+      writeAccounts: input.writeAccounts,
       refusal,
     });
   } catch (cause) {

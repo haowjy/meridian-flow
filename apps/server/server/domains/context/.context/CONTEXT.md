@@ -71,10 +71,8 @@ shown, extension included; readers never render a filename from a name and an ex
 
 File policy decides whether a caller may read or edit and whether an agent
 write is live or drafted. Context asks that policy before mutation. Storage
-transactions begin with the complete resolved Work set, lock user/project
-provisioning where needed, then take sorted Work lifecycle and logical
-the list's lock and then namespace keys before source provisioning, preflight or DML. Source locks and document locks follow the caller's established order;
-never add a larger lock set after entering a single-source transaction.
+transactions declare their project and account write keys at the runner. Take
+Work lifecycle rows and lineage keys before namespace locks.
 
 `lockSeamWorks` confirms bound edit grants and holds Work lifecycle rows.
 Context seams repeat their own active-Work check because replay, derivation,
@@ -167,8 +165,8 @@ and still under a live source and project. The list returns removal metadata;
 the identity read adds the document's Markdown, serialized from its retained room on request. Both authorize
 through the project before exposing the tombstone or its text. The hourly
 purge releases content after the shared 30-day retention period while keeping
-the tombstone and incoming identity links. It takes the Work, draft,
-namespace, document, and draft locks before rechecking eligibility. Pending
+the tombstone and incoming identity links. It rechecks eligibility under the
+owner's write key. Pending
 draft text or tree changes defer purge; otherwise collab closes active drafts
 before the storage-release kernel erases the content.
 
@@ -176,12 +174,10 @@ before the storage-release kernel erases the content.
 
 Every write of the tree is records made at the call through `treeListStore.submit({ lists, make })`
 ([the list store](tree-list-store.md)): ContextFS creates, moves, renames, deletes, copies and uploads,
-and the model's tree tools. `make` runs under the lists' locks in the command's transaction, gets one
+and the model's tree tools. `make` runs under the lists' owner keys in the command's transaction, gets one
 `ListWriter` per list, reads the list's replay (final names and paths come from it, never from a read
 before the lock) and records the changes through that writer; what it returns is the caller's own
-read-back. Only records that create new nodes claim ids. One command is one `submit`. Lock order:
-Work lifecycle rows, the list's key, then namespace keys (an arrival settling ahead refs), then
-document keys; a caller holds no document or namespace key when it submits. `context-fs/tree-writes.ts`
+read-back. Only records that create new nodes claim ids. Each submission keeps the owner keys from planning through the commit. `context-fs/tree-writes.ts`
 (`SourceTree`) is the one place ContextFS makes records.
 
 - **Placement.** People write live (`LIVE`), and so does an auto-apply chat in a place whose AI access

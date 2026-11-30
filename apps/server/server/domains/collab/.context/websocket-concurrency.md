@@ -26,11 +26,11 @@ The browser's copy decides whether it may delete words from that, not from the a
 (`apps/app/src/core/transport/.context/CONTEXT.md`).
 Two sockets relaying one update import it twice; Loro ignores the copy.
 
-A command takes the document's advisory lock (`lockDocumentMutation`) and reads its copy of the
+A command takes the document owner's write key and reads its copy of the
 room inside its transaction, merged from the stored rows and the loaded room
 (`DocumentRooms.read`, `commit`). It writes the rows of the docs it changed and hands its batch to
 the loaded room only after commit, so a rollback never reaches an open editor. A tab's batch
-takes no lock; the room's save of it takes the document's lock, so a save never lands between a
+takes no lock; the room's save takes the same key, so a save never lands between a
 command's read and its commit.
 
 A room loads only once its owner row exists. It keeps the owner’s write key

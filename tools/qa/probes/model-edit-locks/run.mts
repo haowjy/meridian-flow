@@ -68,18 +68,13 @@ async function _within<T>(
   throw new Error(`${what} hung; the child's connections: ${described.join(", ")}`);
 }
 
-async function holdLock(
-  h: Harness,
-  lock: (sql: typeof h.raw) => Promise<unknown>,
-  then?: (sql: typeof h.raw) => Promise<unknown>,
-) {
+async function holdLock(h: Harness, lock: (sql: typeof h.raw) => Promise<unknown>) {
   const taken = gate();
   const released = gate();
   const done = h.raw.begin(async (sql) => {
     await lock(sql as unknown as typeof h.raw);
     taken.open();
     await released.wait;
-    await then?.(sql as unknown as typeof h.raw);
   });
   await taken.wait;
   return { release: released.open, done };
@@ -124,7 +119,7 @@ const cases: ModelEditCase[] = [
     },
   },
   {
-    name: "a card Undo's Work receipt waits on a Work whose holder then wants the document",
+    name: "a card Undo waits for a project writer that also holds the receipt's Work",
     expected:
       "the Work receipt reverses after the documents' command committed: no deadlock, and a resend answers the same",
     async run({ h, start }) {
@@ -157,15 +152,11 @@ const cases: ModelEditCase[] = [
               },
             },
           })})`;
-      const holder = await holdLock(
-        h,
-        async (sql) => {
-          await sql`set local deadlock_timeout = '10s'`;
-          await sql`select id from works where id=${other.workId} for no key update`;
-        },
-        (sql) =>
-          sql`select pg_advisory_xact_lock(hashtextextended(${`document-mutation:${documentId}`}, 0::bigint))`,
-      );
+      const holder = await holdLock(h, async (sql) => {
+        await sql`select pg_advisory_xact_lock(hashtextextended(${`meridian:write-key:project:${h.ids.project}`}, 1947::bigint))`;
+        await sql`set local deadlock_timeout = '10s'`;
+        await sql`select id from works where id=${other.workId} for no key update`;
+      });
       const undo = undoOf(h, thread, turnId);
       const first = child.call(undo, 30_000);
       try {

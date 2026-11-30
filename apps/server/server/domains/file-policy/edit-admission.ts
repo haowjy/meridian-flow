@@ -13,19 +13,11 @@ export async function runEditAdmission<T>(input: {
   workProjection: Pick<WorkProjectionMutation, "mutate">;
   works: WorkWriteSet & { projects: readonly string[] };
   commitScope(operation: () => Promise<T>): Promise<T>;
-  acquireMutationScope(): Promise<void>;
   operation(): Promise<T>;
 }): Promise<EditAdmissionResult<T>> {
   const commit = () =>
     input.commitScope(() =>
-      input.workProjection.mutate(
-        input.works,
-        async () => {
-          await input.acquireMutationScope();
-          return input.operation();
-        },
-        { seam: true },
-      ),
+      input.workProjection.mutate(input.works, input.operation, { seam: true }),
     );
   return input.grants
     ? runWithEditGrants(input.fileAccess, input.grants, commit)

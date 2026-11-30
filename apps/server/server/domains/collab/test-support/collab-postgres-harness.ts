@@ -64,7 +64,6 @@ export const {
   runOutsideDrizzleTransaction,
   runOutsideWrite,
 } = await import("../../../shared/drizzle-transaction.js");
-const { lockDocumentMutation } = await import("../../../shared/document-mutation-lock.js");
 export const { DOCUMENT_RUNTIME_RESET_TABLES, deleteDrizzleRows } = await import(
   "../../../test-support/drizzle-reset.js"
 );
@@ -283,7 +282,6 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
     },
     links,
     aheadRefs: UNSUPPORTED_AHEAD_REFS,
-    lockDocument: (documentId) => lockDocumentMutation(currentDrizzleDb(db), documentId),
     rooms,
     transaction: createDrizzleMarkdownTransaction(db),
     runDocumentWriteHook,
@@ -302,9 +300,8 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
         createModelEditWriter({
           core: runtime.core,
           fileAccess: options.fileAccess ?? createAllowAllFileAccess(),
-          enterSeam: async (documentId) => {
+          enterSeam: async () => {
             await lockSeamWorks(db, []);
-            await lockDocumentMutation(currentDrizzleDb(db), documentId);
           },
         }),
         links,

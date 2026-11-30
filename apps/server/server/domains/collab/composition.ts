@@ -11,10 +11,10 @@ import {
   unpackCollabSchemaVersion,
 } from "@meridian/prosemirror-schema";
 import { and, eq } from "drizzle-orm";
-import { lockDocumentMutation } from "../../shared/document-mutation-lock.js";
 import {
   currentDrizzleDb,
   isInDrizzleTransaction,
+  requireWriteKeys,
   runOutsideDrizzleTransaction,
 } from "../../shared/drizzle-transaction.js";
 import { requireAgentWriteGrant } from "../../shared/edit-confirmation.js";
@@ -26,6 +26,7 @@ import {
 import type { DocumentArrivals } from "../context/ports/document-arrivals.js";
 import type { DocumentRemovals } from "../context/ports/document-removal.js";
 import type { TreeListStore } from "../context/ports/tree-list-store.js";
+import { writeKeysForLists } from "../context/ports/tree-list-store.js";
 import { createTreeReader } from "../context/tree/tree-view.js";
 import type { FileAccess } from "../file-policy/index.js";
 import type { NoticePort } from "../notices/index.js";
@@ -233,7 +234,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
       documentEdits: createModelDocumentEdits({ service: () => turnInverse }),
       authorOfTurn: loroHost.authorOfTurn,
     },
-    lockDocument: (documentId) => lockDocumentMutation(currentDrizzleDb(deps.db), documentId),
     rooms,
     transaction: createDrizzleMarkdownTransaction(deps.db),
     runDocumentWriteHook,
@@ -252,12 +252,10 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const modelEditWrite = createModelEditWriter({
     core: runtime.core,
     fileAccess: deps.fileAccess,
-    // The seam a write enters before it reads, so the room it plans on is the one it
-    // commits to: its grants, the Works, then the document's lock.
-    enterSeam: async (documentId) => {
+    enterSeam: async (documentId, owner) => {
+      requireWriteKeys(writeKeysForLists([owner]));
       await requireAgentWriteGrant([documentId]);
       await lockSeamWorks(deps.db, []);
-      await lockDocumentMutation(currentDrizzleDb(deps.db), documentId);
     },
   });
   const modelEdits = createDrizzleModelEdits(

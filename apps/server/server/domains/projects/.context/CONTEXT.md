@@ -45,9 +45,9 @@ pending record of the Work (`collab/.context/press.md`, "Work purge"); the docum
 context retention releases them after its window. Purge also deletes the documents of the Work's own nodes before
 their source rows go (the nodes follow the sources by foreign key).
 
-Delete, restore, archive and unarchive take the project's tree list lock
-(`shared/tree-list-lock.ts`) after the Work rows and before the namespaces, so the open Works an
-admission reads under that key are current.
+Delete, restore, archive and unarchive take the project and account keys. An
+admission into either list checks whether the destination Work is open, even if
+its draft has not yet staged a change in that list.
 
 Work delete, and a receipt reversal that deletes a Work, ends each deleted
 thread's run and subagent subtree, its open questions included, in the delete's
@@ -55,7 +55,7 @@ own transaction (`stopThreads`), before `lockWorkThreadTree` locks the tree's
 rows parents first.
 
 A lineage lock (`pg_advisory_xact_lock` on `draft-owner:lineage:<root>`) follows the
-Work locks and precedes draft, list, namespace and document locks; the thread tree lock,
+Work locks and precedes draft rows and namespace keys; the thread tree lock,
 trash and restore take it too, because they change whether a lineage is live. Purge
 also disposes the active drafts of the lineages it deletes.
 Delete and purge lock the thread tree before the Work, then recheck the full

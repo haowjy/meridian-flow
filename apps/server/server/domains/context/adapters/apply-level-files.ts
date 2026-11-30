@@ -7,14 +7,11 @@ import { isInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import type { CollabDomain } from "../../collab/index.js";
 import type { ApplyFilesInput, FileChanges } from "../../packages/ports/agent-level-files.js";
 import { createProjectContextDocumentStore } from "../context-source-provisioning.js";
-import type { TreeListStore } from "../ports/tree-list-store.js";
 import { levelFilePaths } from "./level-file-paths.js";
-import { treeListOfSource } from "./tree-list-facts.js";
 
 export interface ApplyLevelFilesDeps {
   db: Database;
   documentSync: Pick<CollabDomain, "mergeCodeText" | "readAsMarkdown">;
-  treeLists: TreeListStore;
 }
 
 export function prepareLevelFiles(deps: ApplyLevelFilesDeps, input: ApplyFilesInput) {
@@ -29,8 +26,6 @@ export function prepareLevelFiles(deps: ApplyLevelFilesDeps, input: ApplyFilesIn
     async applyFiles(): Promise<FileChanges> {
       if (!isInDrizzleTransaction())
         throw new Error("applyFiles requires the caller's transaction");
-      const sourceId = await store.contextSourceId();
-      await deps.treeLists.lock([await treeListOfSource(deps.db, sourceId)]);
       const paths = await levelFilePaths(store);
       const results: FileChanges = {};
       const existing = [];
@@ -40,7 +35,6 @@ export function prepareLevelFiles(deps: ApplyLevelFilesDeps, input: ApplyFilesIn
           results[path] = { outcome: "skipped", clashes: found.kind === "obstructed" ? 1 : 0 };
         else existing.push({ path, change, id: found.document.id as DocumentId });
       }
-      existing.sort((a, b) => a.id.localeCompare(b.id));
       for (const {
         path,
         change: { base, target },

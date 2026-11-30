@@ -69,7 +69,6 @@ export type TurnInverseQuery = TurnInverseReadQuery & {
    * Documents the caller writes after the inverse, in the same transaction: a commit takes their
    * keys with its own, in one ID order after the list keys.
    */
-  alsoLock?: readonly DocumentId[];
   declared?: OwnerLocks;
 };
 export type CapturedRoom = {

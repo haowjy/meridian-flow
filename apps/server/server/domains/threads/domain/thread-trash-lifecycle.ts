@@ -36,13 +36,56 @@ export async function transitionThreadTrash(
   deps: TransitionThreadTrashDeps,
   input: { threadId: ThreadId; userId: UserId; target: ThreadTrashState },
 ): Promise<ThreadTrashTransition> {
+  const projectId = await deps.repos.threads.findProjectIdByIdIncludingDeleted(input.threadId);
+  if (!projectId) throw new ThreadTrashUnavailableError(input.threadId);
   if (input.target === "visible") {
-    const projectId = await deps.repos.threads.findProjectIdByIdIncludingDeleted(input.threadId);
-    if (!projectId) throw new ThreadTrashUnavailableError(input.threadId);
     const noWork = await deps.works.findNoWork(projectId);
     if (!noWork) throw new Error("No Work is missing for this project");
-    return deps.repos.transaction(async () => {
-      const before = await deps.repos.threads.lockByIdIncludingDeleted(input.threadId, [noWork.id]);
+    return deps.repos.transaction(
+      async () => {
+        const before = await deps.repos.threads.lockByIdIncludingDeleted(input.threadId, [
+          noWork.id,
+        ]);
+        if (!before || before.userId !== input.userId) {
+          throw new ThreadTrashUnavailableError(input.threadId);
+        }
+        const project = await deps.projects.findById(before.projectId);
+        if (!project || project.userId !== input.userId) {
+          throw new ThreadTrashUnavailableError(input.threadId);
+        }
+        if (!before.deletedAt) return { thread: before, changed: false };
+        const rootThreadId = before.rootThreadId ?? before.id;
+        const primary = await deps.repos.threadWorks.findPrimary(rootThreadId);
+        const holder = before.deletedByWorkId ?? primary?.workId;
+        const holderWork = holder ? await deps.works.findById(holder) : null;
+        if (before.deletedByWorkId || holderWork?.deletedAt) {
+          if (holderWork && !before.deletedByWorkId)
+            await deps.repos.threads.keepWithDeletedWork(input.threadId, holderWork.id);
+          return {
+            thread: before,
+            changed: false,
+            ...(holderWork && { keptWith: { workId: holderWork.id, name: holderWork.name } }),
+          };
+        }
+        const threadPrimary = await deps.repos.threadWorks.findPrimary(input.threadId);
+        const availableAuthority = threadPrimary
+          ? await deps.workAuthorityResolver.lockById(before.projectId, threadPrimary.workId)
+          : null;
+        if (!availableAuthority) {
+          await deps.workAuthorityResolver.lockById(before.projectId, noWork.id);
+          await deps.repos.threadWorks.rebindPrimaryForRestore(input.threadId, noWork.id);
+        }
+        const thread = await deps.repos.threads.setTrashState(input.threadId, "visible");
+        await deps.workContextNotices.threadChanged(input.threadId);
+        return { thread, changed: true };
+      },
+      { projectId, label: "thread.restore" },
+    );
+  }
+  return deps.repos.transaction(
+    async () => {
+      await deps.stopThreads([input.threadId]);
+      const before = await deps.repos.threads.lockByIdIncludingDeleted(input.threadId);
       if (!before || before.userId !== input.userId) {
         throw new ThreadTrashUnavailableError(input.threadId);
       }
@@ -50,45 +93,10 @@ export async function transitionThreadTrash(
       if (!project || project.userId !== input.userId) {
         throw new ThreadTrashUnavailableError(input.threadId);
       }
-      if (!before.deletedAt) return { thread: before, changed: false };
-      const rootThreadId = before.rootThreadId ?? before.id;
-      const primary = await deps.repos.threadWorks.findPrimary(rootThreadId);
-      const holder = before.deletedByWorkId ?? primary?.workId;
-      const holderWork = holder ? await deps.works.findById(holder) : null;
-      if (before.deletedByWorkId || holderWork?.deletedAt) {
-        if (holderWork && !before.deletedByWorkId)
-          await deps.repos.threads.keepWithDeletedWork(input.threadId, holderWork.id);
-        return {
-          thread: before,
-          changed: false,
-          ...(holderWork && { keptWith: { workId: holderWork.id, name: holderWork.name } }),
-        };
-      }
-      const threadPrimary = await deps.repos.threadWorks.findPrimary(input.threadId);
-      const availableAuthority = threadPrimary
-        ? await deps.workAuthorityResolver.lockById(before.projectId, threadPrimary.workId)
-        : null;
-      if (!availableAuthority) {
-        await deps.workAuthorityResolver.lockById(before.projectId, noWork.id);
-        await deps.repos.threadWorks.rebindPrimaryForRestore(input.threadId, noWork.id);
-      }
-      const thread = await deps.repos.threads.setTrashState(input.threadId, "visible");
-      await deps.workContextNotices.threadChanged(input.threadId);
+      if (before.deletedAt) return { thread: before, changed: false };
+      const thread = await deps.repos.threads.setTrashState(input.threadId, "deleted");
       return { thread, changed: true };
-    });
-  }
-  return deps.repos.transaction(async () => {
-    await deps.stopThreads([input.threadId]);
-    const before = await deps.repos.threads.lockByIdIncludingDeleted(input.threadId);
-    if (!before || before.userId !== input.userId) {
-      throw new ThreadTrashUnavailableError(input.threadId);
-    }
-    const project = await deps.projects.findById(before.projectId);
-    if (!project || project.userId !== input.userId) {
-      throw new ThreadTrashUnavailableError(input.threadId);
-    }
-    if (before.deletedAt) return { thread: before, changed: false };
-    const thread = await deps.repos.threads.setTrashState(input.threadId, "deleted");
-    return { thread, changed: true };
-  });
+    },
+    { projectId, label: "thread.trash" },
+  );
 }
