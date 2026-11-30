@@ -116,7 +116,8 @@ Provider-conditioned model variables:
 |---|---|
 | `FLOW_ANTHROPIC_API_KEY` | Anthropic model provider |
 | `FLOW_OPENAI_API_KEY` | OpenAI model provider |
-| `FLOW_DEEPSEEK_API_KEY` | DeepSeek provider (Anthropic-compatible endpoint) |
+| `FLOW_DEEPSEEK_API_KEY` | DeepSeek provider (Anthropic-compatible endpoint); no model routes to it today |
+| `FLOW_DEEPINFRA_API_KEY` | DeepInfra provider; serves `deepseek-flash`, the default and summarizer model, so production refuses to start without it |
 | `FLOW_GEMINI_API_KEY` | Google Gemini provider |
 
 `LIVE_TEST_MODEL=<registry model id>` sends every model call to that model. Production
