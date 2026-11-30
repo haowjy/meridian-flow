@@ -132,24 +132,30 @@ export function TreeVersionProvider({
   children: ReactNode;
 }) {
   const accountId = useAccountId();
-  const { draftId, work, picked, known, workDrafts } = useScopeDraftOwner(projectId, chatThreadId);
+  const { draftId, work, picked, known, workDrafts, writesLive } = useScopeDraftOwner(
+    projectId,
+    chatThreadId,
+  );
   const queryClient = useQueryClient();
-  const ownerKey = known ? draftId || (newChat ? NO_OWNER : "") : "";
+  const ownerKey = known ? draftId || (chatThreadId === null || newChat ? NO_OWNER : "") : "";
   const pickedId = picked?.id ?? null;
-  const owner = useRef({ key: ownerKey, work: pickedId });
+  const owner = useRef({ key: ownerKey, work: pickedId, writesLive });
   useLayoutEffect(() => {
-    if (!ownerKey) return;
+    if (!ownerKey || writesLive === null) return;
     const before = owner.current;
+    const enters = writesLive ? "live" : "draft";
     if (before.key && before.key !== ownerKey)
       enterScope(
         queryClient,
         accountId,
         projectId,
         ownerKey === NO_OWNER ? null : ownerKey,
-        pickedId !== null && before.work === pickedId,
+        pickedId !== null && before.work === pickedId ? null : enters,
       );
-    owner.current = { key: ownerKey, work: pickedId };
-  }, [queryClient, accountId, projectId, ownerKey, pickedId]);
+    else if (before.key && before.writesLive !== null && before.writesLive !== writesLive)
+      writeTreeVersionChoice(accountId, projectId, enters);
+    owner.current = { key: ownerKey, work: pickedId, writesLive };
+  }, [queryClient, accountId, projectId, ownerKey, pickedId, writesLive]);
   const drafts = useOwnerDrafts(projectId, draftId);
   const { draftId: listedDraft, fileForDocument } = drafts;
   const { data: rows } = drafts;
