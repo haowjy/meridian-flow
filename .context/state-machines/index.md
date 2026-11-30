@@ -26,6 +26,7 @@ have it:
 |---|---|---|
 | Turn status | One turn: `pending` to `complete`, `cancelled`, `error` or `awaiting_answer` | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | Run lease and phase | Whether a thread has a live run, and what it is doing | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
+| Model-call hold | One model request waiting, holding credits or settling usage | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#model-call-hold) |
 | Ask | One set of questions from the model to the writer | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | User-turn admission | One writer submission, admitted exactly once | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | Media inclusion | Whether one picture or tool-result media part is in the model request | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |

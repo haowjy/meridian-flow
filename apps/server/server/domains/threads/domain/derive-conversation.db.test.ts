@@ -449,7 +449,6 @@ else
       const fixture = await setupSource();
       const initialContent = {
         composedSystemPrompt: "Grandsource initial prompt",
-        composedSystemHints: "",
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],
@@ -472,7 +471,6 @@ else
       });
       const boundaryContent = {
         composedSystemPrompt: "Grandsource second epoch",
-        composedSystemHints: "",
         bakedSkillSlugs: ["updated"],
         bakedConnections: [],
         bakedTools: [],
@@ -502,7 +500,6 @@ else
       });
       const forkEpochContent = {
         composedSystemPrompt: "First fork's later epoch",
-        composedSystemHints: "",
         bakedSkillSlugs: ["later"],
         bakedConnections: [],
         bakedTools: [],
@@ -718,8 +715,8 @@ else
       expect(launchRequests).toEqual([{ threadId: handoff.id, seedTurnId: seed.id }]);
 
       const model: import("@meridian-flow/runtime/gateway").ModelInfo = {
-        id: "handoff-test-model",
-        provider: "test-provider",
+        id: "gpt-5.6-luna",
+        provider: "openai",
         tokenizer: "o200k" as const,
         displayName: "Handoff test model",
         contextWindow: 100_000,
@@ -758,6 +755,7 @@ else
       });
       const summarizer = createConversationSummarizer({
         gateway,
+        modelCall: runtime.deps.modelCall,
         eventSink: runtime.deps.eventSink,
         async prefixCacheStateFor() {
           return { state: "warm", reason: "reusable_prefix" };

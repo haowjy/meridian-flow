@@ -592,6 +592,19 @@ For an agent or script, query the same endpoint and projection:
 ./mf thread context <thread-id> --call <gateway-call-id> --view raw --json
 ```
 
+To see which hints the next request would use, inspect the system prompt and
+tool descriptions in the debug preview:
+
+```bash
+./mf api GET '/api/threads/<thread-id>/debug/turn-context-preview'
+./mf thread context <thread-id> --view raw --json
+```
+
+The preview does not persist a prompt bake. An unbaked chat's facts can change
+before its first send. Compare with the captured request after sending. Capture
+precedes the `LIVE_TEST_MODEL` redirect; for a redirected call, compare the
+captured request's model with the response model.
+
 The latest readable request is the default. `--iteration`, `--call`, or
 `--all` selects other records; `--view readable|raw|summary` controls the
 payload. Exact selectors transfer only the match and its immediately preceding

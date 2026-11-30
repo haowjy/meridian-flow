@@ -60,10 +60,12 @@ handlers resolve one unified `ContextPort` per call. Put model-facing error
 text beside the check that detects the failure. [File access](../model-tools/file-access.ts)
 and [context errors](../model-tools/tool-context.ts) render the facts shared
 across tools. Domain failures can supply their own facts; the host keeps them.
-Name the next step when it helps; otherwise report
-`<operation> failed (<reason>)`. A deleted Work names the time left to restore
-it when known. Work switch races keep their result codes without guessing
-which Work the model should try next.
+Name the next step when it helps; otherwise report `<operation> failed (<reason>)`.
+Switching into a deleted Work is refused, with the time left to restore it when
+known. Update, archive and unarchive leave a deleted Work unchanged; the routes
+and the model tool share the settlement, which the tool reports as `closed: "deleted"`.
+When a rebind fails, the host distinguishes the chat's current Work from the
+requested target without guessing which Work to try next.
 Ordinary writes that arrive after a Work closes stay in that Work or its draft;
 they are not permission denials. The app renders localized writer copy from
 the structured result, not from the model's transcript text.

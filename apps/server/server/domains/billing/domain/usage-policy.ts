@@ -1,10 +1,14 @@
+import { assertOutsideTransaction } from "../../../shared/drizzle-transaction.js";
 import type { CreditDebitInput, CreditLedger } from "./credit-ledger.js";
 import { ensureFreeTier } from "./free-grants.js";
 
 export interface BillingUsagePolicy {
   canStartTurn(userId: string): Promise<boolean>;
-  canContinueModelCall(userId: string): Promise<boolean>;
-  debit(input: CreditDebitInput): Promise<{ transactionId: string }>;
+  reserve(
+    owner: Omit<CreditDebitInput, "millicredits">,
+    estimate: bigint,
+    signal?: AbortSignal,
+  ): Promise<((millicredits: string) => Promise<void>) | null>;
 }
 
 async function balanceAfterEntitlement(ledger: CreditLedger, userId: string): Promise<bigint> {
@@ -12,17 +16,88 @@ async function balanceAfterEntitlement(ledger: CreditLedger, userId: string): Pr
   return BigInt(await ledger.getBalance({ userId }));
 }
 
+interface AccountHolds {
+  held: bigint;
+  references: number;
+  tail: Promise<unknown>;
+  waiters: Set<() => void>;
+}
+
+function underLock<T>(state: AccountHolds, body: () => T | Promise<T>): Promise<T> {
+  const work = state.tail.then(body);
+  state.tail = work.catch(() => undefined);
+  return work;
+}
+
+function waitForRelease(state: AccountHolds, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const wake = () => {
+      state.waiters.delete(wake);
+      signal?.removeEventListener("abort", wake);
+      resolve();
+    };
+    state.waiters.add(wake);
+    signal?.addEventListener("abort", wake, { once: true });
+  });
+}
+
 export function createBillingUsagePolicy(ledger: CreditLedger): BillingUsagePolicy {
+  const accounts = new Map<string, AccountHolds>();
   return {
     async canStartTurn(userId) {
       return (await balanceAfterEntitlement(ledger, userId)) > 0n;
     },
-    async canContinueModelCall(userId) {
-      return (await balanceAfterEntitlement(ledger, userId)) >= 0n;
-    },
-    async debit(input) {
-      await ensureFreeTier(ledger, input.userId);
-      return ledger.debit(input);
+    async reserve(owner, estimate, signal) {
+      assertOutsideTransaction("model call reservation");
+      const { userId } = owner;
+      const state = accounts.get(userId) ?? {
+        held: 0n,
+        references: 0,
+        tail: Promise.resolve(),
+        waiters: new Set<() => void>(),
+      };
+      accounts.set(userId, state);
+      state.references++;
+      const dropReference = () => {
+        if (--state.references === 0) accounts.delete(userId);
+      };
+      try {
+        for (;;) {
+          const admission = await underLock(state, async () => {
+            signal?.throwIfAborted();
+            const balance = await balanceAfterEntitlement(ledger, userId);
+            signal?.throwIfAborted();
+            if (balance <= 0n) return { kind: "spent" } as const;
+            if (balance < state.held) {
+              return { kind: "wait", released: waitForRelease(state, signal) } as const;
+            }
+            state.held += estimate;
+            state.references++;
+            return { kind: "held" } as const;
+          });
+          if (admission.kind === "spent") return null;
+          if (admission.kind === "wait") {
+            await admission.released;
+            signal?.throwIfAborted();
+            continue;
+          }
+          return async (millicredits) => {
+            try {
+              assertOutsideTransaction("model call settlement");
+              if (BigInt(millicredits) > 0n) await ledger.debit({ ...owner, millicredits });
+            } finally {
+              // A balance read started before commit must still see this hold.
+              await underLock(state, () => {
+                state.held -= estimate;
+                for (const wake of state.waiters) wake();
+                dropReference();
+              });
+            }
+          };
+        }
+      } finally {
+        dropReference();
+      }
     },
   };
 }

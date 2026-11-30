@@ -45,7 +45,6 @@ async function fixture() {
   });
   const { thread, bake } = await repos.threads.bakeInitialPrompt(root.id, {
     composedSystemPrompt: "INITIAL PROMPT",
-    composedSystemHints: "",
     bakedTools: [],
     bakedSkillSlugs: [],
     bakedConnections: [],
@@ -260,7 +259,6 @@ describe("thread_history", () => {
     const next = await f.repos.promptBakes.create({
       ownerThreadId: f.thread.id,
       composedSystemPrompt: "NEW PROMPT",
-      composedSystemHints: "",
       bakedTools: [],
       bakedSkillSlugs: [],
       bakedConnections: [],

@@ -33,7 +33,7 @@ are not provider-performance evidence. Avoid concurrent globally queued scripts.
    should show an ordinary write receipt in the browser.
 5. Sequential variant: script four short responses with one Scratch call each,
    followed by a tool-free response. Keep the requests within the notes
-   allowance and leave enough tree turns for the reply. Expect all four calls
+   allowance and leave credits for the reply. Expect all four calls
    to run under one invitation. Only after the tool-free response should the
    summary start.
 6. Failed and held variant: in one batch, read a missing Scratch file, try a
@@ -72,11 +72,6 @@ are not provider-performance evidence. Avoid concurrent globally queued scripts.
      again, expect the same committed marker and a summary, not a new
      invitation or another notes response. See [RP-5](runtime-probes.md#rp-5-kill-the-server-mid-summary)
      for restarting an owned stack after killing only its server.
-   - **Tree budget:** with one shared tree turn left, skip notes and spend it
-     on the post-summary reply. With two left, one notes response may run;
-     script a small Scratch call in it to check that the next request is
-     still the summary. Keep enough token room so the turn budget is what
-     ends the step.
 8. Read the marker: it requests shared working-state updates only if useful,
    not a handoff file. List Scratch after each run: no automatic `.handoffs`,
    `handoff.md`, chat folders or copied notes.

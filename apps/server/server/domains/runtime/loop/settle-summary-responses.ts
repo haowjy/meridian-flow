@@ -1,44 +1,15 @@
-import type { TreeBudget } from "@meridian/contracts/spawn";
-import type { Thread } from "@meridian/contracts/threads";
+import type { ThreadId } from "@meridian/contracts/runtime";
 import type { SummaryResponse } from "../ports/conversation-summarizer.js";
 import { type PersistenceDeps, persistAndAppendEvents } from "./persistence.js";
-import type { TurnAccounting } from "./turn-accounting.js";
 
 export async function settleSummaryResponses(input: {
   deps: PersistenceDeps;
-  thread: Thread;
+  threadId: ThreadId;
   rows: readonly SummaryResponse[];
-  accounting: TurnAccounting;
-  treeBudget: TreeBudget;
 }): Promise<void> {
   if (input.rows.length === 0) return;
-  await persistAndAppendEvents(input.deps, input.thread.id, async () => {
-    const events = [];
-    for (const { usage, meteringStatus, ...row } of input.rows) {
-      const cost = await input.accounting.computeAndDebit(
-        {
-          provider: row.provider,
-          model: row.model,
-          usage,
-          meteringStatus,
-        },
-        input.thread,
-        input.thread.id,
-        row.turnId,
-        input.treeBudget,
-        row.id,
-      );
-      events.push({
-        type: "model.response_received" as const,
-        response: {
-          ...row,
-          costUsd: cost.costUsd,
-          millicredits: cost.millicredits,
-          priceSource: cost.priceSource,
-          pricingSnapshot: cost.pricingSnapshot,
-        },
-      });
-    }
-    return { result: undefined, events };
-  });
+  await persistAndAppendEvents(input.deps, input.threadId, async () => ({
+    result: undefined,
+    events: input.rows.map((response) => ({ type: "model.response_received", response })),
+  }));
 }

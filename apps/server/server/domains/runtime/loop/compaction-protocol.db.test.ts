@@ -1,4 +1,3 @@
-import { createDefaultTreeBudget } from "@meridian/contracts/spawn";
 import type { JsonObject } from "@meridian/contracts/threads";
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import type { ContentPart, GenerateRequest } from "@meridian-flow/runtime/gateway";
@@ -371,7 +370,7 @@ else
       const turns = await rig.repos.turns.listByThread(rig.threadId);
       const blocks = await rig.repos.blocks.listByThread(rig.threadId);
       const rebuilt = await assembleNextTurnContext({
-        toolHintsOn: () => false,
+        promptHintsFor: () => [],
         thread,
         turns: turns.filter((t) => t.position <= c!.position),
         blocks: blocks.filter((b) => turns.find((t) => t.id === b.turnId)!.position <= c!.position),
@@ -610,7 +609,7 @@ else
       const thread = await rig.repos.threads.findById(rig.threadId);
       if (!thread) throw new Error("Missing thread");
       const rebuilt = await assembleNextTurnContext({
-        toolHintsOn: () => false,
+        promptHintsFor: () => [],
         thread,
         turns: turns.slice(0, -1),
         blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(
@@ -701,6 +700,7 @@ else
       const rig = await fixture({ gateway });
       const realSummarizer = createConversationSummarizer({
         gateway: rig.deps.gateway,
+        modelCall: rig.deps.modelCall,
         eventSink: rig.deps.eventSink,
         prefixCacheStateFor: async () => ({ state: "warm", reason: "reusable_prefix" }),
         modelRequestDebug: rig.deps.modelRequestDebug,
@@ -796,6 +796,7 @@ else
       rig.setThreshold(undefined);
       const real = createConversationSummarizer({
         gateway: rig.deps.gateway,
+        modelCall: rig.deps.modelCall,
         eventSink: rig.deps.eventSink,
         prefixCacheStateFor: async () => ({ state: "warm", reason: "reusable_prefix" }),
         modelRequestDebug: rig.deps.modelRequestDebug,
@@ -884,6 +885,7 @@ else
         rig = await fixture({ gateway });
         rig.deps.summarizer = createConversationSummarizer({
           gateway: rig.deps.gateway,
+          modelCall: rig.deps.modelCall,
           eventSink: rig.deps.eventSink,
           prefixCacheStateFor: createPrefixCacheStateService({ repos: rig.repos })
             .prefixCacheStateFor,
@@ -941,87 +943,6 @@ else
       },
     );
 
-    it("stops the successor iteration when settled compaction cost exhausts the tree budget", async () => {
-      const summarizer = scriptedSummarizer(async ({ owner: { turnId } }) => ({
-        kind: "complete",
-        text: "Earlier facts.",
-        model: "gpt-5.6-luna",
-        modelResponses: [
-          {
-            id: crypto.randomUUID(),
-            turnId,
-            sequence: 0,
-            provider: "openai",
-            model: "gpt-5.6-luna",
-            inputTokens: 100_000,
-            outputTokens: 20,
-            usage: { inputTokens: 100_000, outputTokens: 20 },
-            requestMessageCount: 7,
-            priceSource: "unknown",
-            predictedCacheState: "cold",
-            predictedCacheReason: "summary_transcript",
-          },
-        ],
-      }));
-      const rig = await fixture({ summarizer });
-      const treeBudget = createDefaultTreeBudget({ maxCostMillicredits: 1 });
-      const run = await rig.orchestrator.prepare({
-        threadId: rig.threadId,
-        treeBudget,
-        tools: [],
-        userText: "Continue.",
-      });
-
-      expect((await run.execute()).status).toBe("error");
-      const compaction = await rig.repos.turns.findById(run.executionTurnId);
-      expect(compaction).toMatchObject({ role: "compaction", status: "complete" });
-      const summaryRows = await rig.repos.modelResponses.listByTurn(run.executionTurnId);
-      expect(summaryRows).toHaveLength(1);
-      expect(Number(summaryRows[0]?.millicredits)).toBeGreaterThan(treeBudget.maxCostMillicredits);
-      expect(treeBudget.spent.costMillicredits).toBe(Number(summaryRows[0]?.millicredits));
-      expect(rig.gateway.requests).toEqual([]);
-
-      const terminal = (await rig.repos.turns.listByThread(rig.threadId)).at(-1);
-      expect(terminal).toMatchObject({ role: "assistant", status: "error" });
-      expect(terminal?.error).toBe("This response failed.");
-    });
-
-    it("settles a summary's long cache writes at the long rate", async () => {
-      const summarizer = scriptedSummarizer(async ({ owner: { turnId } }) => ({
-        kind: "complete",
-        text: "Earlier facts.",
-        model: "claude-opus-5-5",
-        modelResponses: [
-          {
-            id: crypto.randomUUID(),
-            turnId,
-            sequence: 0,
-            provider: "anthropic",
-            model: "claude-opus-5-5",
-            usage: {
-              inputTokens: 1_000_000,
-              outputTokens: 0,
-              cacheWriteTokens: 1_000_000,
-              cacheWriteLongTokens: 1_000_000,
-            },
-            requestMessageCount: 7,
-            priceSource: "unknown",
-            predictedCacheState: "cold",
-            predictedCacheReason: "summary_transcript",
-          },
-        ],
-      }));
-      const rig = await fixture({ summarizer });
-      const run = await rig.orchestrator.prepare({
-        threadId: rig.threadId,
-        tools: [],
-        userText: "Continue.",
-      });
-      await run.execute();
-      const [row] = await rig.repos.modelResponses.listByTurn(run.executionTurnId);
-      expect(row?.costUsd).toBe("8.000000");
-    });
-
     it.each([true])(
       "reserves C at run start and commits B over an unchanged rebake (child=%s)",
       async (child) => {
@@ -1057,7 +978,7 @@ else
         const thread = await rig.repos.threads.findById(rig.threadId);
         if (!thread) throw new Error("Missing thread");
         const rebuilt = await assembleNextTurnContext({
-          toolHintsOn: () => false,
+          promptHintsFor: () => [],
           thread,
           turns: turns.slice(0, -1),
           blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(
@@ -1338,7 +1259,7 @@ else
               model: "gpt-5.6-luna",
               inputTokens: 100,
               outputTokens: 10,
-              usage: { inputTokens: 100, outputTokens: 10 },
+              millicredits: "1",
               requestMessageCount: 2,
               predictedCacheState: "cold",
               predictedCacheReason: "summary_transcript",
@@ -1375,10 +1296,6 @@ else
       const rows = await rig.repos.modelResponses.listByTurn(tail[0].id);
       expect(rows).toHaveLength(1);
       expect(BigInt(rows[0].millicredits ?? "0")).toBeGreaterThan(0n);
-      const debits = (await db.select().from(schema.creditTransactions)).filter(
-        (row) => row.usageEventId === rows[0].id,
-      );
-      expect(debits).toHaveLength(1);
       const events = await db
         .select({ payload: schema.eventJournal.payload })
         .from(schema.eventJournal);
@@ -1524,7 +1441,7 @@ else
                 model: "gpt-5.6-luna",
                 inputTokens: 100,
                 outputTokens: 10,
-                usage: { inputTokens: 100, outputTokens: 10 },
+                millicredits: "1",
                 requestMessageCount: 7,
                 priceSource: "unknown",
                 predictedCacheState: "cold",
@@ -1547,8 +1464,6 @@ else
         ]);
         const rows = await rig.repos.modelResponses.listByTurn(run.executionTurnId);
         expect(BigInt(rows[0].millicredits ?? "0")).toBeGreaterThan(0n);
-        const debits = await db.select().from(schema.creditTransactions);
-        expect(debits.some((row) => row.usageEventId === rows[0].id)).toBe(true);
         if (child)
           expect(
             await rig.repos.executionReports.findByExecution(rig.threadId, run.executionTurnId),
@@ -1730,7 +1645,7 @@ else
       const thread = await rig.repos.threads.findById(rig.threadId);
       if (!thread) throw new Error("Missing thread");
       const rebuilt = await assembleNextTurnContext({
-        toolHintsOn: () => false,
+        promptHintsFor: () => [],
         thread,
         turns: turns.slice(0, -1),
         blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(
@@ -1748,7 +1663,7 @@ else
       expect(promptBytes(request)).toBe(promptBytes(rebuilt.generateRequest));
     });
 
-    it("settles the paid summary when Stop races the live failure landing", async () => {
+    it("stores the priced summary when Stop races the live failure landing", async () => {
       const summarizer = scriptedSummarizer(async ({ owner: { turnId } }) => ({
         kind: "complete",
         text: "Summary.",
@@ -1762,7 +1677,7 @@ else
             model: "gpt-5.6-luna",
             inputTokens: 100,
             outputTokens: 10,
-            usage: { inputTokens: 100, outputTokens: 10 },
+            millicredits: "1",
             requestMessageCount: 7,
             predictedCacheState: "cold",
             predictedCacheReason: "summary_transcript",
@@ -1796,14 +1711,12 @@ else
       const rows = await rig.repos.modelResponses.listByTurn(run.executionTurnId);
       expect(rows).toHaveLength(1);
       expect(BigInt(rows[0].millicredits ?? "0")).toBeGreaterThan(0n);
-      const debits = await db.select().from(schema.creditTransactions);
-      expect(debits.filter((row) => row.usageEventId === rows[0].id)).toHaveLength(1);
       expect(await rig.inbox.selectPending(rig.threadId)).toHaveLength(1);
       await expect(processDetachedWork.drain(1_000)).resolves.toBe(true);
     });
 
     it.each([false, true])(
-      "leaves C pending without debiting uncommitted paid rows if failure landing fails (lease read fails=%s)",
+      "leaves C pending without publishing the priced rows if failure landing fails (lease read fails=%s)",
       async (readFails) => {
         const responseId = crypto.randomUUID();
         const summarizer = scriptedSummarizer(async ({ owner: { turnId } }) => ({
@@ -1819,7 +1732,7 @@ else
               model: "gpt-5.6-luna",
               inputTokens: 100,
               outputTokens: 10,
-              usage: { inputTokens: 100, outputTokens: 10 },
+              millicredits: "1",
               requestMessageCount: 7,
               predictedCacheState: "cold",
               predictedCacheReason: "summary_transcript",
@@ -1904,7 +1817,7 @@ else
               model: "gpt-5.6-luna",
               inputTokens: 100,
               outputTokens: 10,
-              usage: { inputTokens: 100, outputTokens: 10 },
+              millicredits: "1",
               requestMessageCount: 7,
               priceSource: "unknown",
               predictedCacheState: "cold",
@@ -1915,9 +1828,7 @@ else
       });
       rig = await fixture({ summarizer, notices });
       await documentTail(rig);
-      const treeBudget = createDefaultTreeBudget();
       const run = await rig.orchestrator.prepare({
-        treeBudget,
         threadId: rig.threadId,
         tools: [],
         userText: "Continue.",
@@ -1940,10 +1851,6 @@ else
       expect(tail[2].error).toBe("This response failed.");
       expect(await rig.inbox.selectPending(rig.threadId)).toEqual([]);
       expect(rig.summarizer.calls).toHaveLength(1);
-      const rows = await rig.repos.modelResponses.listByTurn(run.executionTurnId);
-      const debits = await db.select().from(schema.creditTransactions);
-      expect(debits.filter((row) => row.usageEventId === rows[0].id)).toHaveLength(1);
-      expect(treeBudget.spent.costMillicredits).toBe(Number(rows[0].millicredits));
     });
 
     it("includes every cold segment response in a child report's cost", async () => {
@@ -1961,10 +1868,10 @@ else
         inputModalities: ["text" as const],
       };
       rig.deps.gateway.listModels = () => [model];
-      const originalStream = rig.deps.gateway.stream.bind(rig.deps.gateway);
+      const originalStream = rig.rawGateway.stream.bind(rig.deps.gateway);
       const requests: GenerateRequest[] = [];
       let summaryCalls = 0;
-      rig.deps.gateway.stream = async function* (request) {
+      rig.rawGateway.stream = async function* (request) {
         requests.push(request);
         const isSummary = request.messages.some((message) =>
           message.content.some(
@@ -1990,6 +1897,7 @@ else
       };
       rig.deps.summarizer = createConversationSummarizer({
         gateway: rig.deps.gateway,
+        modelCall: rig.deps.modelCall,
         eventSink: rig.deps.eventSink,
         prefixCacheStateFor: async () => ({ state: "cold", reason: "ttl_expired" }),
         modelRequestDebug: rig.deps.modelRequestDebug,
@@ -2090,7 +1998,7 @@ else
               model: "gpt-5.6-luna",
               inputTokens: 100,
               outputTokens: 10,
-              usage: { inputTokens: 100, outputTokens: 10 },
+              millicredits: "1",
               requestMessageCount: 7,
               priceSource: "unknown" as const,
               predictedCacheState: "cold" as const,
@@ -2126,8 +2034,6 @@ else
         ]);
         const rows = await rig.repos.modelResponses.listByTurn(tail[0].id);
         expect(BigInt(rows[0].millicredits ?? "0")).toBeGreaterThan(0n);
-        const debits = await db.select().from(schema.creditTransactions);
-        expect(debits.some((row) => row.usageEventId === rows[0].id)).toBe(true);
         expect(await rig.inbox.selectPending(rig.threadId)).toEqual([]);
         const before = rig.summarizer.calls[0].requestInHand;
         if (!before) throw new Error("Missing request in hand");
@@ -2159,7 +2065,7 @@ else
           const thread = await rig.repos.threads.findById(rig.threadId);
           if (!thread) throw new Error("Missing thread");
           const rebuilt = await assembleNextTurnContext({
-            toolHintsOn: () => false,
+            promptHintsFor: () => [],
             thread,
             turns: (await rig.repos.turns.listByThread(rig.threadId)).slice(0, -1),
             blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(

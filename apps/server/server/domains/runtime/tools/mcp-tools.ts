@@ -72,7 +72,6 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
           "Read the description and input schema of tools listed under Connections, or list a connection's tools by its name.",
         inputSchema: modelToolSchema(DescribeInputSchema),
       },
-      hints: "Describe each tool before its first call.",
       input: DescribeInputSchema,
       historySummary: (_input, result) =>
         `${(result as unknown as McpDescribeResult).items?.length ?? 0} read`,
@@ -95,8 +94,6 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         description: runDescription(connections.scriptLimits),
         inputSchema: modelToolSchema(RunInputSchema),
       },
-      hints:
-        "Use mcp_run when a task needs many calls, or a large result cut down; for one call, use mcp_call. Read a tool's arguments with mcp_describe before you use it. If you do not know a result's fields, call the tool once with mcp_call and look: at the object and at one record in it, not only the object's keys.",
       input: RunInputSchema,
       sequential: true,
       historySummary: (_input, result) => (result as unknown as McpRunResult).ended,
@@ -121,7 +118,6 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
           "Call a tool listed under Connections and get its reply. A failed call comes back with the tool's schema.",
         inputSchema: modelToolSchema(CallInputSchema),
       },
-      hints: "Describe each tool with mcp_describe before its first call.",
       input: CallInputSchema,
       historySummary: (_input, result) => (result as unknown as McpCallResult).outcome,
       renderResult: (result) => {

@@ -11,6 +11,7 @@ import {
   updateWorkTransition,
   WorkLockedError,
   WorkNameRequiredError,
+  type WorkTransition,
 } from "../../domains/projects/index.js";
 import {
   actionPolicy,
@@ -21,6 +22,7 @@ import {
 } from "../../domains/runtime/index.js";
 import { RebindThreadWorkError, switchThreadWork } from "../../domains/threads/index.js";
 import { WorkLifecycleUnavailableError } from "../../shared/work-lifecycle.js";
+import { orReturnedWhenDeleted } from "../work-command.js";
 import {
   isToolError,
   operationFailed,
@@ -65,15 +67,15 @@ function receiptState(work: Work): WorkReceiptState {
   };
 }
 
-function updateReceipt({
-  before,
-  after,
-  changed,
-}: {
-  before: Work;
-  after: Work;
-  changed: boolean;
-}) {
+async function settleMutation(
+  deps: ToolWiringDeps,
+  work: Work,
+  effect: () => Promise<WorkTransition>,
+) {
+  const result = await orReturnedWhenDeleted(deps.works, work.id, effect);
+  if ("work" in result) return { ...modelWork(result.work), closed: "deleted" };
+
+  const { before, after, changed } = result;
   return {
     output: modelWork(after),
     metadata: {
@@ -127,10 +129,23 @@ async function resolveSwitch(
     };
   }
   if (isToolError(work)) return { ok: false, result: work };
-  if (work.deletedAt) {
-    return { ok: false, result: deletedWorkError(work.handle, work.deletedAt) };
+  const { handle: workHandle, deletedAt } = work;
+  if (deletedAt) {
+    const days = deletionRestorableDays(deletedAt);
+    const name = workHandle ? `Work ${workHandle}` : "That Work";
+    return {
+      ok: false,
+      result: toolError({
+        code: "work_not_found",
+        message:
+          days === null
+            ? `${name} was deleted. Choose an active Work from work list.`
+            : `${name} was deleted; restorable for ${days} ${days === 1 ? "day" : "days"}. Ask the writer to restore it, or choose an active Work from work list.`,
+        ...(workHandle ? { workHandle } : {}),
+      }),
+    };
   }
-  const named = work.handle ?? "No Work";
+  const named = workHandle ?? "No Work";
   if (workLifecycleState(work) === "archived") {
     return {
       ok: false,
@@ -178,28 +193,12 @@ type Resolution =
   | { ok: true; command: ResolvedWorkCommand }
   | { ok: false; result: ToolErrorOutput };
 
-function deletedWorkError(handle: string | null, deletedAt: string | null): ToolErrorOutput {
-  const days = deletionRestorableDays(deletedAt);
-  const work = handle ? `Work ${handle}` : "That Work";
-  const message =
-    days === null
-      ? `${work} was deleted. Choose an active Work from work list.`
-      : `${work} was deleted; restorable for ${days} ${days === 1 ? "day" : "days"}. Ask the writer to restore it, or choose an active Work from work list.`;
-  return toolError({
-    code: "work_not_found",
-    message,
-    ...(handle ? { workHandle: handle } : {}),
-  });
-}
-
 function expectedWorkError(error: unknown, command: ResolvedWorkCommand): ToolErrorOutput | null {
   if (error instanceof WorkNameRequiredError)
     return toolError({ code: "invalid_work_name", message: error.message });
   if (error instanceof WorkLockedError)
     return toolError({ code: error.code, message: error.message });
   if (error instanceof WorkLifecycleUnavailableError) {
-    const handle = error.workHandle ?? ("work" in command ? command.work.handle : null);
-    if (error.state === "deleted") return deletedWorkError(handle, error.deletedAt);
     return toolError({
       code: "work_not_found",
       message: operationFailed(`work ${command.command}`, "work_unavailable"),
@@ -210,7 +209,7 @@ function expectedWorkError(error: unknown, command: ResolvedWorkCommand): ToolEr
       error.code === "current_work_unavailable" || error.code === "target_work_unavailable";
     return toolError({
       code: workUnavailable ? "work_unavailable" : "work_not_found",
-      message: operationFailed("work switch", workUnavailable ? "work_unavailable" : error.code),
+      message: operationFailed("work switch", error.code),
     });
   }
   return null;
@@ -225,8 +224,8 @@ type CommandHandler<C extends CommandName> = (
 ) => Promise<unknown>;
 
 async function archiving(deps: ToolWiringDeps, thread: Thread, work: Work, archived: boolean) {
-  return updateReceipt(
-    await setWorkArchived(
+  return settleMutation(deps, work, () =>
+    setWorkArchived(
       { works: deps.works, workContextNotices: deps.workContextNotices },
       work.id,
       archived,
@@ -279,24 +278,16 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       drafts,
     } satisfies WorkShowResult;
   },
-  async update(deps, thread, command) {
-    try {
-      return updateReceipt(
-        await updateWorkTransition(
-          { works: deps.works, workContextNotices: deps.workContextNotices },
-          command.work.id,
-          { name: command.name, goal: command.goal, status: command.status },
-          command.work.projectId,
-          { originThreadId: thread.id },
-        ),
-      );
-    } catch (cause) {
-      if (cause instanceof WorkLifecycleUnavailableError && cause.state === "deleted") {
-        const work = await deps.works.findById(command.work.id);
-        if (work) return { ...modelWork(work), closed: cause.state };
-      }
-      throw cause;
-    }
+  update(deps, thread, command) {
+    return settleMutation(deps, command.work, () =>
+      updateWorkTransition(
+        { works: deps.works, workContextNotices: deps.workContextNotices },
+        command.work.id,
+        { name: command.name, goal: command.goal, status: command.status },
+        command.work.projectId,
+        { originThreadId: thread.id },
+      ),
+    );
   },
   archive: (deps, thread, { work }) => archiving(deps, thread, work, true),
   unarchive: (deps, thread, { work }) => archiving(deps, thread, work, false),

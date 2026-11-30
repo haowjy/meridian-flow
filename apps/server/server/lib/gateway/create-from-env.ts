@@ -2,6 +2,7 @@ import { effortLevels } from "@meridian-flow/mars-schema";
 import {
   createGateway,
   type Gateway,
+  type ModelInfo,
   type ProviderConfig,
   type TraceSpan,
 } from "@meridian-flow/runtime/gateway";
@@ -24,6 +25,7 @@ import { MODEL_REGISTRY } from "./registry.js";
 
 export interface GatewayFromEnv {
   gateway: Gateway;
+  resolveDispatchModel(id: string | undefined): ModelInfo | undefined;
   defaultModel: string;
   cleanup?: () => Promise<void>;
   mockScript?: MockScriptQueue;
@@ -78,7 +80,7 @@ export async function createGatewayFromEnv(
   let mockScript: MockScriptQueue | undefined;
   const { providers, defaultModel: registryDefaultModel } = buildProviderConfigs(env);
 
-  const liveTestModel = env.LIVE_TEST_MODEL;
+  const liveTestModel = env.LIVE_TEST_MODEL || undefined;
   const production = isProductionEnv({ rawNodeEnv: env.NODE_ENV, rawAppEnv: env.APP_ENV });
   if (liveTestModel && production) {
     throw new Error(
@@ -140,7 +142,9 @@ export async function createGatewayFromEnv(
     onWarning: options?.onWarning,
   });
 
+  const dispatchModels = new Map(gateway.listModels().map((model) => [model.id, model]));
   return {
+    resolveDispatchModel: (id) => dispatchModels.get(liveTestModel ?? id ?? defaultModel),
     gateway: liveTestModel ? withLiveTestModel(gateway, liveTestModel) : gateway,
     defaultModel,
     cleanup,

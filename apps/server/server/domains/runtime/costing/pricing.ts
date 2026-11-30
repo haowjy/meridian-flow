@@ -152,6 +152,33 @@ function scheduleMicros(split: UsageSplit, schedule: PriceSchedule): bigint {
   );
 }
 
+export function estimateModelMillicredits(
+  schedule: PriceSchedule,
+  inputTokens: number,
+  outputTokens: number,
+  margin: CostMargin,
+): bigint {
+  let most = 0n;
+  const schedules = [
+    schedule,
+    ...(schedule.tiers ?? []).filter((step) => inputTokens > step.tier.size),
+  ];
+  for (const rates of schedules) {
+    const shortWrite = rates.cache_write ?? rates.input;
+    const maxInputRate = Math.max(
+      rates.input,
+      rates.cache_read ?? rates.input,
+      shortWrite,
+      rates.cache_write_long ?? shortWrite,
+    );
+    const micros =
+      usdMicrosForTokens(inputTokens, maxInputRate) +
+      usdMicrosForTokens(outputTokens, rates.output);
+    if (micros > most) most = micros;
+  }
+  return meteredMillicredits(most, margin);
+}
+
 function computeMissingUsageCost(input: { provider: string; model: string }): ComputedModelCost {
   return {
     costUsd: "0.000000",
@@ -169,7 +196,7 @@ function computeMissingUsageCost(input: { provider: string; model: string }): Co
   };
 }
 
-function findModelTokenRate(
+export function findModelTokenRate(
   provider: string,
   model: string,
   rateSource: ModelTokenRateSource,

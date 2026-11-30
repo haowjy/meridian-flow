@@ -244,10 +244,9 @@ export async function prepareCompactionSuccessor(args: {
   if (outcome.kind !== "complete")
     return {
       kind: "failed",
-      failure:
-        outcome.kind === "failed"
-          ? summaryCompactionFailure(outcome.rejectionReason)
-          : summaryCompactionFailure(undefined),
+      failure: summaryCompactionFailure(
+        outcome.kind === "failed" ? outcome.rejectionReason : undefined,
+      ),
     };
   const parsed = parseImportantFiles(outcome.text);
   if (!parsed.summary) return { kind: "failed", failure: summaryCompactionFailure("empty_text") };
@@ -286,18 +285,13 @@ export async function prepareCompactionSuccessor(args: {
       : deps;
     const contextInput = {
       thread,
-      turns: allTurns,
-      blocks: allBlocks,
       agentRevisions: successorDeps.agentRevisions,
       agentCatalog: deps.agentCatalog,
-      gateway: successorDeps.gateway,
       threads: deps.repos.threads,
       toolRegistry: deps.toolRegistry,
       baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
-      promptBakes: deps.repos.promptBakes,
       workContext: deps.workContext,
       connections: deps.connections,
-      toolHintsOn: deps.toolHintsOn,
     };
     const agentContext = await resolveAgentThreadTurnContext(contextInput);
     const composition = await composeLivePromptBake(contextInput, agentContext);

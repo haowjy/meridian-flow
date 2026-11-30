@@ -1128,7 +1128,7 @@ else
           ),
         ).not.toContain(queued.response.id);
       });
-      it("ends the reply at the next request boundary for a message behind a queued switch, even out of budget", async () => {
+      it("ends the reply at the next request boundary for a message behind a queued switch", async () => {
         let rig: Rig;
         let queued: Awaited<ReturnType<typeof switchMode>> | undefined;
         let admitted: Awaited<ReturnType<Rig["send"]>> | undefined;
@@ -1146,11 +1146,6 @@ else
           },
         });
         rig = await manualFixture({ gateway });
-        vi.spyOn(rig.deps.billingUsage, "canContinueModelCall").mockImplementation(async () =>
-          (await rig.delivery.selectPending(rig.threadId)).every(
-            (row) => row.body.kind !== "write_mode",
-          ),
-        );
         const start = (await rig.repos.turns.listByThread(rig.threadId)).length;
 
         const outcome = await (

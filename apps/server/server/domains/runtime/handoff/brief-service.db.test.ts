@@ -2,11 +2,9 @@ import { NO_OVERRIDES } from "@meridian/contracts/threads";
 
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { registryTokenRateSource } from "../../../lib/gateway/registry.js";
 import { processDetachedWork } from "../../../shared/detached-work.js";
 import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-writer.js";
 import { releaseLeaseUnderLock } from "../../../test-support/release-lease.js";
-import { BILLING_MARGIN } from "../../billing/index.js";
 import { createInMemoryEventSink } from "../../observability/index.js";
 import { createDrizzleRunClaim } from "../adapters/drizzle-run-claim.js";
 import { createDrizzleThreadLock } from "../adapters/drizzle-thread-lock.js";
@@ -101,8 +99,6 @@ else
         runClaim,
         async wakeIfRunnable() {},
         billingUsage: { canStartTurn: options.canStartTurn ?? (async () => true) },
-        rateSource: registryTokenRateSource(),
-        margin: BILLING_MARGIN,
         generate:
           options.generate ??
           (async () => ({
@@ -238,8 +234,6 @@ else
       const published: unknown[] = [];
       const postCommit: Array<() => Promise<void>> = [];
       const service = createHandoffBriefs({
-        rateSource: registryTokenRateSource(),
-        margin: BILLING_MARGIN,
         shutdown: { started: false },
         backgroundTasks: processDetachedWork,
         repos,
@@ -322,8 +316,6 @@ else
         });
         const postCommit: Array<() => Promise<void>> = [];
         const service = createHandoffBriefs({
-          rateSource: registryTokenRateSource(),
-          margin: BILLING_MARGIN,
           shutdown: { started: false },
           backgroundTasks,
           repos: fixture.repos,
@@ -460,19 +452,14 @@ else
         model: "gpt-5.6-luna",
         inputTokens: 1_000,
         outputTokens: 10,
-        usage: { inputTokens: 1_000, outputTokens: 10 },
+        millicredits: "1",
         requestMessageCount: 1,
         predictedCacheState: "cold" as const,
         predictedCacheReason: "summary_transcript" as const,
       };
-      let debitCount = 0;
       const billingUsage = {
         async canStartTurn() {
           return true;
-        },
-        async debit() {
-          debitCount += 1;
-          return { transactionId: crypto.randomUUID() };
         },
       };
       let markProviderStarted!: () => void;
@@ -482,8 +469,6 @@ else
       let providerSignal: AbortSignal | undefined;
       const postCommit: Array<() => Promise<void>> = [];
       const service = createHandoffBriefs({
-        rateSource: registryTokenRateSource(),
-        margin: BILLING_MARGIN,
         shutdown: { started: false },
         backgroundTasks: processDetachedWork,
         repos: fixture.repos,
@@ -540,7 +525,6 @@ else
       expect(await fixture.repos.modelResponses.listByTurn(fixture.seed.id)).toMatchObject([
         { id: responseId },
       ]);
-      expect(debitCount).toBe(1);
       expect(startAttempts).toBe(1);
       expect(startedRuns).toBe(0);
       const reacquired = await runClaim.hold(fixture.destination.id);

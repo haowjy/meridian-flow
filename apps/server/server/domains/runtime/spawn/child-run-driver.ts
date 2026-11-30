@@ -1,10 +1,6 @@
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type {
-  ExecutionReportCorrelation,
-  SpawnResult,
-  TreeBudget,
-} from "@meridian/contracts/spawn";
+import type { ExecutionReportCorrelation, SpawnResult } from "@meridian/contracts/spawn";
 import type { BlockUpsertedRow, Thread, ThreadActivity } from "@meridian/contracts/threads";
 import type { DetachedWorkTracker } from "../../../shared/detached-work.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
@@ -18,7 +14,6 @@ export interface ChildDriveInput {
   parentTurnId: TurnId;
   parentExecutionId: string;
   prompt: string;
-  budget: TreeBudget;
   reportCorrelation?: ExecutionReportCorrelation;
 }
 
@@ -94,7 +89,6 @@ export function createChildRunDriver(deps: ChildRunDriverDeps): ChildRunDriver {
         origin: prepared.origin,
         sender: { ref: input.parentThread.ref, title: input.parentThread.title },
       },
-      treeBudget: input.budget,
       executionReport: {
         correlation: input.reportCorrelation,
         agentSlug: prepared.resolvedSlug,

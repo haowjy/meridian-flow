@@ -43,7 +43,6 @@ import {
 
 export type PrepareRequestInput = {
   continuation?: NotesContinuation;
-  remainingIterations?: number;
   deps: OrchestratorDeps;
   thread: Thread;
   threadId: ThreadId;
@@ -118,7 +117,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     threads: input.deps.repos.threads,
     toolRegistry: input.deps.toolRegistry,
     gateway: input.deps.gateway,
-    toolHintsOn: input.deps.toolHintsOn,
+    promptHintsFor: input.deps.promptHintsFor,
     mediaResolver: input.deps.mediaResolver,
     mediaLinkWindowSeconds: input.deps.mediaLinkWindowSeconds,
     mediaInclusions: input.deps.repos.mediaInclusions,
@@ -170,10 +169,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
       ? Math.min(updateLimit, assembled.compactionTriggerTokens + NOTES_STEP_ROOM_TOKENS)
       : updateLimit;
   const continuing =
-    current.kind === "notes" &&
-    (input.remainingIterations ?? 0) >= 2 &&
-    notesLimit !== null &&
-    measure(assembled) <= notesLimit;
+    current.kind === "notes" && notesLimit !== null && measure(assembled) <= notesLimit;
   const pendingSummary = current.kind !== "ordinary" && !continuing;
   const forcedDecision =
     input.forcedDecision ??
@@ -253,7 +249,6 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     !input.forcedDecision &&
     !input.controlMessageId &&
     !input.skipCompaction &&
-    (input.remainingIterations ?? 0) >= 2 &&
     notesLimit !== null
   ) {
     const latest = activeCompaction(input.turns);

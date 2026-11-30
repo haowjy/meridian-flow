@@ -17,13 +17,12 @@ import { agentDefinitionUnsupportedReasons } from "../agent-definition-support.j
 import { bindingNamesSkills } from "../loop/available-skills.js";
 import { readChainPermission } from "../loop/permissions/agent-chain.js";
 import { advertiseTools } from "../loop/permissions/tool-policy.js";
-import { hintedDefinition } from "./tool-registry.js";
-import type { HintedTool, ToolRegistry } from "./types.js";
+import type { ToolRegistry } from "./types.js";
 
 export interface AgentThreadTurnContext {
   agentSlug: string;
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
-  tools: HintedTool[];
+  tools: Tool[];
   agentBody: string;
   appendPrompt: string | undefined;
   subagentGuidance: string | undefined;
@@ -37,7 +36,7 @@ export interface ResolveAgentThreadTurnContextInput {
   agentCatalog: Pick<BoundAgentCatalog, "followRemovedModel">;
   threads: Pick<ThreadRepository, "findByIdIncludingDeleted">;
   toolRegistry: ToolRegistry;
-  baseTools: HintedTool[] | undefined;
+  baseTools: Tool[] | undefined;
 }
 
 export const SUBAGENT_GUIDANCE =
@@ -82,7 +81,7 @@ export async function resolveAgentThreadTurnContext(
     binding,
   );
   const returnResult = input.toolRegistry.getRegistration("return_result");
-  const report = returnResult && hintedDefinition(returnResult);
+  const report = returnResult?.definition;
   const tools = advertiseTools([...(input.baseTools ?? []), ...(report ? [report] : [])], policy);
   const agentBody = binding.revision?.definition.systemPrompt ?? GENERIC_AGENT_BODY;
   return {
