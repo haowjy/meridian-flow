@@ -64,9 +64,9 @@ describe("billing service", () => {
     await expect(
       createBillingDomain(deps({ ledger })).service.balance({ userId: "user-1" }),
     ).resolves.toEqual({
-      purchasedBalanceUsd: "7.35",
+      extraCredits: 735,
       canStartTurn: true,
-      includedUsage: { mode: "subscription", remainingPercent: 75, overBudget: false },
+      monthlyCredits: { mode: "subscription", remaining: 750, allowance: 1000, overBudget: false },
     });
   });
 
@@ -77,9 +77,9 @@ describe("billing service", () => {
     await expect(
       createBillingDomain(deps({ ledger })).service.balance({ userId: "user-1" }),
     ).resolves.toEqual({
-      purchasedBalanceUsd: "5",
+      extraCredits: 500,
       canStartTurn: true,
-      includedUsage: { mode: "free", remainingPercent: 100, overBudget: false },
+      monthlyCredits: { mode: "free", remaining: 200, allowance: 200, overBudget: false },
     });
   });
 
@@ -116,7 +116,7 @@ describe("billing service", () => {
       createBillingDomain(deps({ ledger })).service.balance({ userId: "user-1" }),
     ).resolves.toMatchObject({
       canStartTurn: false,
-      includedUsage: { mode: "free", remainingPercent: 0, overBudget: true },
+      monthlyCredits: { mode: "free", remaining: 0, allowance: 200, overBudget: true },
     });
   });
 
@@ -134,11 +134,11 @@ describe("billing service", () => {
       createBillingDomain(deps({ ledger })).service.balance({ userId: "user-1" }),
     ).resolves.toMatchObject({
       canStartTurn: true,
-      includedUsage: { mode: "free", remainingPercent: 100, overBudget: false },
+      monthlyCredits: { mode: "free", remaining: 200, allowance: 200, overBudget: false },
     });
   });
 
-  it("ensures free tier on balance and transaction reads and maps transactions to USD", async () => {
+  it("ensures free tier on balance and transaction reads and lists only what arrived, in credits", async () => {
     const ledger = createInMemoryCreditLedger();
     await ledger.grant({ userId: "user-1", source: "stripe", amountMillicredits: "500000" });
     await debit(ledger, "12345");
@@ -146,12 +146,11 @@ describe("billing service", () => {
     const billingDeps = deps({ ledger });
     const txs = await createBillingDomain(billingDeps).service.transactions({ userId: "user-1" });
 
-    expect(txs.usage.totalConsumedUsd).toBe("0.12345");
-    expect(txs.transactions.map((tx) => tx.amountUsd)).toContain("-0.12345");
+    expect(txs.transactions.map((tx) => tx.credits).sort()).toEqual([200, 500]);
     await expect(
       createBillingDomain(billingDeps).service.balance({ userId: "user-1" }),
     ).resolves.toMatchObject({
-      includedUsage: { mode: "free", remainingPercent: 100, overBudget: false },
+      monthlyCredits: { mode: "free", remaining: 200, allowance: 200, overBudget: false },
     });
   });
 
@@ -444,13 +443,13 @@ describe("billing service", () => {
       await expect(balance()).resolves.toBe("750000");
     });
 
-    it("does not count refund adjustments as consumption", async () => {
+    it("lists a refund as a negative adjustment", async () => {
       const { send, stripe, service } = setup();
       await send("checkout.session.completed", session);
       stripe.refunds = [refund(250)];
       await send("charge.refunded", charge);
-      const { usage } = await service.transactions({ userId: "user-1" });
-      expect(usage.totalConsumedUsd).toBe("0");
+      const { transactions } = await service.transactions({ userId: "user-1" });
+      expect(transactions.find((tx) => tx.kind === "adjustment")?.credits).toBe(-250);
     });
 
     describe("a cancelled subscription", () => {

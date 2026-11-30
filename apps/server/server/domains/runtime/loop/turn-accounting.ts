@@ -57,7 +57,7 @@ export function createTurnAccounting(deps: TurnAccountingDeps): TurnAccounting {
       if (!(await deps.billingUsage.canContinueModelCall(thread.userId))) {
         return meridianErrorFromSystem(
           "credits_exhausted",
-          "Your usage balance is exhausted; add balance before starting another model call",
+          "Your credits are used up; add credits before starting another model call",
         );
       }
 

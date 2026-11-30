@@ -30,8 +30,8 @@ export type { FreeTierClock, FreeTierConfig } from "./domain/free-grants.js";
 export { ensureFreeTier } from "./domain/free-grants.js";
 export {
   MILLICREDITS_PER_USD,
+  millicreditsToCredits,
   millicreditsToStripeCents,
-  millicreditsToUsd,
   usdToMillicredits,
 } from "./domain/money.js";
 export type { BillingUsagePolicy } from "./domain/usage-policy.js";

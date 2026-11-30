@@ -32,7 +32,7 @@ export function chatCardText(card: ChatCard): string {
         other: "Couldn't move your queued messages.",
       });
     case "usage-blocked":
-      return t`Out of usage`;
+      return t`Out of credits`;
     case "send-failed":
       return t`Couldn't send.`;
     case "compact-enqueue-failed":

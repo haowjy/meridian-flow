@@ -18,10 +18,16 @@ import {
   EXTRA_USAGE,
   publicCatalogEntry,
 } from "./domain/catalog.js";
-import type { CreditLedger, CreditLotView, CreditTransactionRow } from "./domain/credit-ledger.js";
+import {
+  type CreditLedger,
+  type CreditLotView,
+  type CreditTransactionRow,
+  spendableAfterDebt,
+} from "./domain/credit-ledger.js";
 import { BillingRequestError } from "./domain/errors.js";
 import { ensureFreeTier } from "./domain/free-grants.js";
-import { millicreditsToUsd, usdToMillicredits } from "./domain/money.js";
+import { isFreeTierGrantReason } from "./domain/grant-identity.js";
+import { exactCredits, millicreditsToCredits, usdToMillicredits } from "./domain/money.js";
 import { appUrl, ownReturnUrl } from "./domain/return-urls.js";
 import type { StripeBillingGateway, StripeCustomers } from "./domain/stripe.js";
 import {
@@ -63,39 +69,16 @@ function includedLot(lots: CreditLotView[]): CreditLotView | null {
   );
 }
 
-function debtMagnitude(lots: CreditLotView[]): bigint {
-  return lots.reduce((sum, lot) => {
-    if (lot.source !== "debt") return sum;
-    const balance = BigInt(lot.balanceMillicredits);
-    return balance < 0n ? sum - balance : sum;
-  }, 0n);
-}
-
-function includedUsagePercent(lot: CreditLotView, lots: CreditLotView[]): number {
-  const original = BigInt(lot.originalMillicredits);
-  if (original <= 0n) return 0;
-  const used = original - BigInt(lot.balanceMillicredits) + debtMagnitude(lots);
-  return Number((used * 10_000n) / original) / 100;
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
-}
-
-function includedUsage(
+function monthlyCredits(
   lot: CreditLotView | null,
-  lots: CreditLotView[],
-): BillingBalanceResponse["includedUsage"] {
+  uncoveredDebt: bigint,
+): BillingBalanceResponse["monthlyCredits"] {
   if (!lot) return { mode: "none" };
-  const consumedPercent = includedUsagePercent(lot, lots);
   return {
     mode: lot.source === "subscription" ? "subscription" : "free",
-    remainingPercent: clamp(round2(100 - consumedPercent), 0, 100),
-    overBudget: consumedPercent > 100,
+    remaining: millicreditsToCredits(lot.balanceMillicredits),
+    allowance: millicreditsToCredits(lot.originalMillicredits),
+    overBudget: uncoveredDebt > 0n,
   };
 }
 
@@ -105,28 +88,30 @@ async function billingBalance(
 ): Promise<BillingBalanceResponse> {
   const canStartTurn = await deps.usagePolicy.canStartTurn(input.userId);
   const breakdown = await deps.ledger.getBalanceBreakdown({ userId: input.userId });
-  const displayLot = includedLot(breakdown.lots);
-  const purchasedBalance = breakdown.lots.reduce((sum, lot) => {
+  const { lots, uncoveredDebt } = spendableAfterDebt(breakdown.lots);
+  const extra = lots.reduce((sum, lot) => {
     return lot.source === "purchase" ? sum + BigInt(lot.balanceMillicredits) : sum;
   }, 0n);
 
   return {
-    purchasedBalanceUsd: millicreditsToUsd(purchasedBalance),
+    extraCredits: millicreditsToCredits(extra),
     canStartTurn,
-    includedUsage: includedUsage(displayLot, breakdown.lots),
+    monthlyCredits: monthlyCredits(includedLot(lots), uncoveredDebt),
   };
 }
 
 function transactionKind(row: CreditTransactionRow): BillingTransaction["kind"] {
   if (row.transactionType === "purchase") return "purchase";
   if (row.transactionType === "grant") return "grant";
-  if (row.transactionType === "consumption") return "consumption";
   return "adjustment";
 }
 
 function transactionLabel(row: CreditTransactionRow): string {
-  if (row.displayReason) return row.displayReason;
-  if (row.transactionType === "consumption") return "Model usage";
+  if (row.transactionType === "refund") return "Refund";
+  if (row.sourceType === "purchase") return "Extra credits";
+  if (row.sourceType === "subscription" || isFreeTierGrantReason(row.grantReason)) {
+    return "Monthly credits";
+  }
   return "Billing adjustment";
 }
 
@@ -134,7 +119,11 @@ function billingTransaction(row: CreditTransactionRow): BillingTransaction {
   return {
     kind: transactionKind(row),
     label: transactionLabel(row),
-    amountUsd: millicreditsToUsd(row.amountMillicredits),
+    checkoutSessionId: row.transactionType === "purchase" ? row.stripeGrantId : null,
+    credits:
+      row.transactionType === "refund"
+        ? exactCredits(row.amountMillicredits)
+        : millicreditsToCredits(row.amountMillicredits),
     createdAt: row.createdAt,
   };
 }
@@ -144,18 +133,8 @@ async function billingTransactions(
   input: { userId: string; limit?: number },
 ): Promise<BillingTransactionsResponse> {
   await ensureFreeTier(deps.ledger, input.userId);
-  const transactions = await deps.ledger.listTransactions(input);
-  const totalConsumed = transactions.reduce(
-    (sum, tx) => (tx.transactionType === "consumption" ? sum - BigInt(tx.amountMillicredits) : sum),
-    0n,
-  );
-  return {
-    transactions: transactions.map(billingTransaction),
-    usage: {
-      totalConsumedUsd: millicreditsToUsd(totalConsumed),
-      transactionCount: transactions.length,
-    },
-  };
+  const transactions = await deps.ledger.listTransactions({ ...input, arrivalsOnly: true });
+  return { transactions: transactions.map(billingTransaction) };
 }
 
 function billingProducts(

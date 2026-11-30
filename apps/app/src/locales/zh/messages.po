@@ -163,10 +163,15 @@ msgstr "{0}"
 #~ msgid "{0} ({message} Click to retry, or remove it to send.)"
 #~ msgstr ""
 
+#. placeholder {0}: formatUsd(validation.amountUsd)
+#: src/features/billing/ExtraUsagePicker.tsx
+#~ msgid "{0} → {credits} extra credits"
+#~ msgstr ""
+
 #. placeholder {0}: formatUsd(data.purchasedBalanceUsd)
 #: src/features/billing/UsageCard.tsx
-msgid "{0} additional balance"
-msgstr ""
+#~ msgid "{0} additional balance"
+#~ msgstr ""
 
 #. placeholder {0}: list(names)
 #: src/features/chat/subagent/DeliveryEventRows.tsx
@@ -291,6 +296,10 @@ msgstr ""
 msgid "{count} uploaded. Pick {name} again to continue."
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "{credits} monthly credits"
+msgstr ""
+
 #: src/features/chat/chat-upload-display.ts
 msgid "{days, plural, one {# day ago} other {# days ago}}"
 msgstr ""
@@ -370,6 +379,10 @@ msgstr ""
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "{label}…"
+msgstr ""
+
+#: src/features/billing/UsageCard.tsx
+msgid "{left} of {total} monthly credits left"
 msgstr ""
 
 #: src/features/chat/tool-result-preview.ts
@@ -543,8 +556,8 @@ msgid "{position} of {count}"
 msgstr "{position} / {count}"
 
 #: src/features/billing/UsageCard.tsx
-msgid "{remainingPercent}% remaining"
-msgstr ""
+#~ msgid "{remainingPercent}% remaining"
+#~ msgstr ""
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of {total}"
@@ -582,6 +595,10 @@ msgstr ""
 msgid "{unavailable, plural, one {# unavailable} other {# unavailable}}"
 msgstr ""
 
+#: src/features/billing/ExtraUsagePicker.tsx
+msgid "{usd} → {credits} extra credits"
+msgstr ""
+
 #: src/features/editor/WordCount.tsx
 msgid "{words, plural, one {# word} other {# words}}"
 msgstr "{words, plural, other {# 字}}"
@@ -600,6 +617,10 @@ msgstr ""
 
 #: src/features/draft-review/tree-line.ts
 msgid "{work} is reordering this."
+msgstr ""
+
+#: src/features/billing/UsageCard.tsx
+msgid "+ {extra} extra credits"
 msgstr ""
 
 #: src/features/chat/AssistantTurnActions.tsx
@@ -749,6 +770,10 @@ msgstr ""
 msgid "Add connection"
 msgstr ""
 
+#: src/features/chat/ChatCards.tsx
+msgid "Add credits"
+msgstr ""
+
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Add link"
 msgstr ""
@@ -758,8 +783,8 @@ msgid "Add row"
 msgstr ""
 
 #: src/features/chat/ChatCards.tsx
-msgid "Add usage"
-msgstr ""
+#~ msgid "Add usage"
+#~ msgstr ""
 
 #: src/features/agents/PackageChanges.tsx
 msgid "added"
@@ -1017,8 +1042,8 @@ msgstr ""
 msgid "Beside your current screen"
 msgstr ""
 
-#. placeholder {0}: formatPreset(amountOptions.minUsd)
-#. placeholder {1}: formatPreset(amountOptions.maxUsd)
+#. placeholder {0}: formatUsd(amountOptions.minUsd)
+#. placeholder {1}: formatUsd(amountOptions.maxUsd)
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Between {0} and {1}."
 msgstr ""
@@ -1071,8 +1096,12 @@ msgid "Bulleted list"
 msgstr ""
 
 #: src/features/billing/ExtraUsagePicker.tsx
-msgid "Buy extra usage"
+msgid "Buy extra credits"
 msgstr ""
+
+#: src/features/billing/ExtraUsagePicker.tsx
+#~ msgid "Buy extra usage"
+#~ msgstr ""
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Cache hit"
@@ -1855,6 +1884,10 @@ msgstr ""
 msgid "Couldn't load chats."
 msgstr ""
 
+#: src/features/billing/UsageCard.tsx
+msgid "Couldn’t load credits."
+msgstr ""
+
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Couldn't load documents."
 msgstr ""
@@ -1912,8 +1945,8 @@ msgid "Couldn't load Trash."
 msgstr ""
 
 #: src/features/billing/UsageCard.tsx
-msgid "Couldn’t load usage."
-msgstr ""
+#~ msgid "Couldn’t load usage."
+#~ msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
 msgid "Couldn't load what this chat runs."
@@ -2233,6 +2266,11 @@ msgstr ""
 
 #: src/features/project/ProjectCreationNotice.tsx
 msgid "Creating project…"
+msgstr ""
+
+#: src/features/account/SettingsDialog.tsx
+#: src/features/billing/UsageCard.tsx
+msgid "Credits"
 msgstr ""
 
 #: src/features/agents/SavedDiffDialog.tsx
@@ -2736,13 +2774,21 @@ msgstr ""
 msgid "Exporting {project}."
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Extra credits"
+msgstr ""
+
+#: src/features/billing/UsageCard.tsx
+msgid "extra credits left"
+msgstr ""
+
 #: src/features/agents/AgentPicker.tsx
 msgid "Extra high"
 msgstr "超高"
 
 #: src/features/billing/BillingPage.tsx
-msgid "Extra usage"
-msgstr ""
+#~ msgid "Extra usage"
+#~ msgstr ""
 
 #: src/features/chat/SpawnReportCard.tsx
 #: src/features/chat/subagent/SubagentMark.tsx
@@ -3481,7 +3527,7 @@ msgstr ""
 msgid "Max"
 msgstr ""
 
-#. placeholder {0}: formatPreset(amountOptions.maxUsd)
+#. placeholder {0}: formatUsd(amountOptions.maxUsd)
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Maximum is {0}."
 msgstr ""
@@ -3521,7 +3567,7 @@ msgstr ""
 msgid "Minimal"
 msgstr "极低"
 
-#. placeholder {0}: formatPreset(amountOptions.minUsd)
+#. placeholder {0}: formatUsd(amountOptions.minUsd)
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Minimum is {0}."
 msgstr ""
@@ -3549,8 +3595,8 @@ msgid "model must be a model's name, like model: sonnet."
 msgstr ""
 
 #: src/features/billing/UsageCard.tsx
-msgid "Monthly usage"
-msgstr ""
+#~ msgid "Monthly usage"
+#~ msgstr ""
 
 #: src/features/editor/chrome/OverlayIconRow.tsx
 #: src/features/editor/surfaces/objects/CodeBlockChips.tsx
@@ -4284,8 +4330,12 @@ msgid "Other drafts"
 msgstr ""
 
 #: src/features/chat/chat-card-copy.ts
-msgid "Out of usage"
+msgid "Out of credits"
 msgstr ""
+
+#: src/features/chat/chat-card-copy.ts
+#~ msgid "Out of usage"
+#~ msgstr ""
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Output speed"
@@ -4296,8 +4346,12 @@ msgid "Output tokens"
 msgstr "输出词元"
 
 #: src/features/billing/UsageCard.tsx
-msgid "Over your monthly usage"
+msgid "Over your monthly credits"
 msgstr ""
+
+#: src/features/billing/UsageCard.tsx
+#~ msgid "Over your monthly usage"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Paragraph"
@@ -4609,8 +4663,8 @@ msgid "Reload to update"
 msgstr ""
 
 #: src/features/billing/UsageCard.tsx
-msgid "remaining"
-msgstr ""
+#~ msgid "remaining"
+#~ msgstr ""
 
 #: src/core/editor/images/ImageNodeView.tsx
 msgid "Remove"
@@ -6285,9 +6339,8 @@ msgid "Uploads for {name}"
 msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
-#: src/features/billing/UsageCard.tsx
-msgid "Usage"
-msgstr ""
+#~ msgid "Usage"
+#~ msgstr ""
 
 #. placeholder {0}: shown.name
 #: src/features/agents/AgentPicker.tsx

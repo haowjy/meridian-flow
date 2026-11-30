@@ -4,6 +4,7 @@ export interface BillingPlanEntry {
   name: string;
   description: string;
   priceUsd: string;
+  monthlyCredits: number;
   interval: "month" | "year";
   checkoutAvailable: boolean;
 }
@@ -19,6 +20,7 @@ export interface BillingExtraUsageEntry {
     maxUsd: string;
     defaultUsd: string;
     presetsUsd: string[];
+    creditsPerUsd: number;
   };
 }
 
@@ -65,26 +67,29 @@ export interface CreatePortalSessionResponse {
   url: string;
 }
 
-export type BillingIncludedUsage =
+/** Whole credits; the server rounds what's left down. `overBudget` means debt is left after the monthly and extra credits are used up. */
+export type BillingMonthlyCredits =
   | { mode: "none" }
-  | { mode: "subscription" | "free"; remainingPercent: number; overBudget: boolean };
+  | { mode: "subscription" | "free"; remaining: number; allowance: number; overBudget: boolean };
 
 export interface BillingBalanceResponse {
-  purchasedBalanceUsd: string;
+  extraCredits: number;
   canStartTurn: boolean;
-  includedUsage: BillingIncludedUsage;
+  monthlyCredits: BillingMonthlyCredits;
 }
 
+/** What arrives in a writer's balance. Replies' consumption isn't listed. Arrivals are whole credits; an adjustment (a refund) is exact, to the millicredit. */
 export interface BillingTransaction {
-  kind: "purchase" | "grant" | "consumption" | "adjustment";
+  kind: "purchase" | "grant" | "adjustment";
   label: string;
-  amountUsd: string;
+  /** The Checkout session that paid for a purchase. */
+  checkoutSessionId: string | null;
+  credits: number;
   createdAt: string;
 }
 
 export interface BillingTransactionsResponse {
   transactions: BillingTransaction[];
-  usage: { totalConsumedUsd: string; transactionCount: number };
 }
 
 export interface BillingWebhookResponse {

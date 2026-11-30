@@ -16,7 +16,7 @@ export function SupportPage() {
 
       <h2>Billing</h2>
       <p>
-        Your plan, usage and recent payments are on the billing page in the app.{" "}
+        Your plan, credits and recent payments are on the billing page in the app.{" "}
         <b>Manage or cancel plan</b> there opens Stripe, where you can update your card or cancel.
         For a charge you don’t recognise, email us from the address you sign in with.
       </p>

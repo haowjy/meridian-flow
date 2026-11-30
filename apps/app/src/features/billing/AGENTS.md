@@ -1,17 +1,20 @@
 # features/billing
 
 The client projects neither credits nor balance. Stripe owns payment truth and
-the server `CreditLedger` owns balances and transactions.
+the server `CreditLedger` owns balances and transactions. Writers see credits only
+(`format.ts` formats the server's whole numbers); dollars show only where money is
+paid, beside the credits they buy: a plan's price and the extra-credits amounts.
 
 - One checkout attempt owns only the clicked control: the catalog stays usable,
   and pending, failure and Retry show on that control. Attempts are
-  generation-fenced; only the latest may redirect or write the handoff baseline.
-- `?checkout=success` is a claim, not proof: the URL carries no session id. A plan
-  is confirmed when the Stripe subscription read (the one the plan card shows)
-  reports that plan active; extra usage when a fresh ledger read shows a new
-  `purchase` of the requested amount that the same-tab handoff baseline doesn't
-  hold. Otherwise show reconciling, then an honest timeout. If the baseline read
-  fails, fail closed: a baseline from a stale cache could fake a delta.
+  generation-fenced; only the latest may redirect or write the handoff.
+- `?checkout=success` is a claim, not proof: the URL carries no session id, so the
+  handoff saves the Checkout session id the server returned. A plan is confirmed when
+  the Stripe subscription read (the one the plan card shows) reports that plan active;
+  extra credits when the ledger lists a purchase with that `checkoutSessionId`. Otherwise
+  show reconciling, then an honest timeout. A handoff saved by the build before
+  sessions (`amountUsd`, `transactionFingerprints`) is still read, in `parseCheckoutBaseline`:
+  delete that branch once no such handoff can be open.
 - A subscriber's plan card comes from Stripe (`/api/billing/subscription`), not the
   ledger: it shows when the plan renews or ends, or that a payment failed, and the
   one way into Stripe's portal, Manage or cancel plan. The terms and `/support` name
