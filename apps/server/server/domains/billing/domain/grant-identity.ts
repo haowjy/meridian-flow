@@ -29,15 +29,3 @@ export function grantIdentity(input: CreditGrantInput): GrantIdentity {
 export function isFreeTierGrantReason(reason: string | null): boolean {
   return reason?.startsWith("free_tier_") ?? false;
 }
-
-export function displayReasonFor(input: {
-  displayReason?: string | null;
-  sourceType: string | null;
-  grantReason: string | null;
-}): string | null {
-  if (input.displayReason && input.displayReason.length > 0) return input.displayReason;
-  if (isFreeTierGrantReason(input.grantReason)) return "Monthly credits";
-  if (input.sourceType === "purchase") return "Extra credits";
-  if (input.sourceType === "subscription") return "Monthly credits";
-  return null;
-}

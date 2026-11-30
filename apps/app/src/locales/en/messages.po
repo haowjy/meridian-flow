@@ -760,6 +760,10 @@ msgstr "Add column"
 msgid "Add connection"
 msgstr "Add connection"
 
+#: src/features/chat/ChatCards.tsx
+msgid "Add credits"
+msgstr "Add credits"
+
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Add link"
 msgstr "Add link"
@@ -769,8 +773,8 @@ msgid "Add row"
 msgstr "Add row"
 
 #: src/features/chat/ChatCards.tsx
-msgid "Add usage"
-msgstr "Add usage"
+#~ msgid "Add usage"
+#~ msgstr "Add usage"
 
 #: src/features/agents/PackageChanges.tsx
 msgid "added"
@@ -1870,6 +1874,10 @@ msgstr "Couldn't load Agents."
 msgid "Couldn't load chats."
 msgstr "Couldn't load chats."
 
+#: src/features/billing/UsageCard.tsx
+msgid "Couldn’t load credits."
+msgstr "Couldn’t load credits."
+
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Couldn't load documents."
 msgstr "Couldn't load documents."
@@ -1927,8 +1935,8 @@ msgid "Couldn't load Trash."
 msgstr "Couldn't load Trash."
 
 #: src/features/billing/UsageCard.tsx
-msgid "Couldn’t load usage."
-msgstr "Couldn’t load usage."
+#~ msgid "Couldn’t load usage."
+#~ msgstr "Couldn’t load usage."
 
 #: src/features/agents/AgentPicker.tsx
 msgid "Couldn't load what this chat runs."
@@ -2250,6 +2258,7 @@ msgstr "Creating a Work…"
 msgid "Creating project…"
 msgstr "Creating project…"
 
+#: src/features/account/SettingsDialog.tsx
 #: src/features/billing/UsageCard.tsx
 msgid "Credits"
 msgstr "Credits"
@@ -4311,8 +4320,12 @@ msgid "Other drafts"
 msgstr "Other drafts"
 
 #: src/features/chat/chat-card-copy.ts
-msgid "Out of usage"
-msgstr "Out of usage"
+msgid "Out of credits"
+msgstr "Out of credits"
+
+#: src/features/chat/chat-card-copy.ts
+#~ msgid "Out of usage"
+#~ msgstr "Out of usage"
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Output speed"
@@ -6316,8 +6329,8 @@ msgid "Uploads for {name}"
 msgstr "Uploads for {name}"
 
 #: src/features/account/SettingsDialog.tsx
-msgid "Usage"
-msgstr "Usage"
+#~ msgid "Usage"
+#~ msgstr "Usage"
 
 #. placeholder {0}: shown.name
 #: src/features/agents/AgentPicker.tsx

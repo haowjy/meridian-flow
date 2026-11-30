@@ -5,7 +5,6 @@ export interface CreditGrantInput {
   source: CreditGrantSource;
   amountMillicredits: string;
   reason?: string | null;
-  displayReason?: string | null;
   expiresAt?: string | Date | null;
   stripeSubscriptionId?: string | null;
   stripeGrantId?: string | null;
@@ -64,7 +63,7 @@ export interface CreditTransactionRow {
   transactionType: string;
   amountMillicredits: string;
   sourceType: string | null;
-  displayReason: string | null;
+  grantReason: string | null;
   usageEventId: string | null;
   createdAt: string;
   metadata: Record<string, unknown>;

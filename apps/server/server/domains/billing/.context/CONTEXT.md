@@ -13,8 +13,9 @@ toward zero so a balance never reads higher than it is) and the app formats a nu
 arrived (`arrivalsOnly` leaves out consumption, so the limit counts arrivals), in `credits`. Dollars cross
 the wire only where money is paid: a plan's `priceUsd` and the extra-usage amounts, each with the credits it
 buys (`monthlyCredits`, `creditsPerUsd`). A plan grants its price times the margin, so Standard ($10) grants
-1,150 credits and Premium ($25) 2,875; the sizing rule is never written in the app. Rows already stored
-keep their old `displayReason` text.
+1,150 credits and Premium ($25) 2,875; the sizing rule is never written in the app. A transaction's label is derived on read
+from its type and lot source (`transactionLabel`), so rows stored under older wording read the same as new ones;
+the ledger stores no label.
 
 ## Plans and products are data
 

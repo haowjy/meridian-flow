@@ -11,7 +11,7 @@ import {
   type StripeGrantReference,
   type StripeRefund,
 } from "../../domain/credit-ledger.js";
-import { displayReasonFor, grantIdentity, lotSourceForGrant } from "../../domain/grant-identity.js";
+import { grantIdentity, lotSourceForGrant } from "../../domain/grant-identity.js";
 
 type LotSource = CreditLotView["source"];
 
@@ -58,11 +58,7 @@ function row(tx: Tx): CreditTransactionRow {
     transactionType: tx.transactionType,
     amountMillicredits: tx.amountMillicredits.toString(),
     sourceType: tx.sourceType,
-    displayReason: displayReasonFor({
-      displayReason: typeof tx.metadata.reason === "string" ? tx.metadata.reason : null,
-      sourceType: tx.sourceType,
-      grantReason: tx.reason,
-    }),
+    grantReason: tx.reason,
     usageEventId: tx.usageEventId,
     createdAt: tx.createdAt.toISOString(),
     metadata: tx.metadata,
@@ -139,7 +135,6 @@ export function createInMemoryCreditLedger(
         lotId,
         source: input.source,
         sourceType: source,
-        reason: input.displayReason ?? null,
         stripeGrantId: input.stripeGrantId ?? null,
       },
     });

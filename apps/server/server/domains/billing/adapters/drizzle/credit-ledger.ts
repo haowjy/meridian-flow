@@ -22,7 +22,6 @@ import {
   type StripeGrantReference,
 } from "../../domain/credit-ledger.js";
 import {
-  displayReasonFor,
   type GrantIdentity,
   grantIdentity,
   isFreeTierGrantReason,
@@ -160,7 +159,6 @@ async function grantLot(tx: ActiveDb, input: CreditGrantInput) {
         ...metadata,
         source: input.source,
         sourceType: identity.sourceType,
-        reason: input.displayReason ?? null,
         stripeGrantId: input.stripeGrantId ?? null,
       },
     })
@@ -370,16 +368,7 @@ export function createDrizzleCreditLedger(db: Database): CreditLedger {
         transactionType: row.transactionType,
         amountMillicredits: toBigInt(row.amountMillicredits).toString(),
         sourceType: row.sourceType ?? null,
-        displayReason: displayReasonFor({
-          displayReason:
-            row.metadata &&
-            typeof row.metadata === "object" &&
-            typeof (row.metadata as Record<string, unknown>).reason === "string"
-              ? ((row.metadata as Record<string, unknown>).reason as string)
-              : null,
-          sourceType: row.sourceType ?? null,
-          grantReason: row.lotReason ?? null,
-        }),
+        grantReason: row.lotReason ?? null,
         usageEventId: row.usageEventId ?? null,
         createdAt: iso(row.createdAt),
         metadata: (row.metadata && typeof row.metadata === "object" ? row.metadata : {}) as Record<

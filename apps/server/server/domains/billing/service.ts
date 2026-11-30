@@ -21,6 +21,7 @@ import {
 import type { CreditLedger, CreditLotView, CreditTransactionRow } from "./domain/credit-ledger.js";
 import { BillingRequestError } from "./domain/errors.js";
 import { ensureFreeTier } from "./domain/free-grants.js";
+import { isFreeTierGrantReason } from "./domain/grant-identity.js";
 import { millicreditsToCredits, usdToMillicredits } from "./domain/money.js";
 import { appUrl, ownReturnUrl } from "./domain/return-urls.js";
 import type { StripeBillingGateway, StripeCustomers } from "./domain/stripe.js";
@@ -110,7 +111,10 @@ function transactionKind(row: CreditTransactionRow): BillingTransaction["kind"] 
 }
 
 function transactionLabel(row: CreditTransactionRow): string {
-  if (row.displayReason) return row.displayReason;
+  if (row.sourceType === "purchase") return "Extra credits";
+  if (row.sourceType === "subscription" || isFreeTierGrantReason(row.grantReason)) {
+    return "Monthly credits";
+  }
   return "Billing adjustment";
 }
 

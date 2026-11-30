@@ -69,7 +69,6 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
         amountMillicredits: "750000",
         source: "stripe",
         stripeGrantId: "cs_async",
-        displayReason: "Extra credits",
       });
     });
     it("grants extra usage for paid checkout.session.completed", async () => {
@@ -88,7 +87,6 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
         amountMillicredits: "500000",
         source: "stripe",
         stripeGrantId: "cs_paid",
-        displayReason: "Extra credits",
       });
     });
     it("does not grant for subscription checkout.session.completed", async () => {
@@ -131,7 +129,6 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
         amountMillicredits: "1150000",
         source: "subscription",
         stripeGrantId: "il_period",
-        displayReason: "Monthly credits",
         expiresAt: "2026-08-01T00:00:00.000Z",
         stripeSubscriptionId: "sub_123",
         metadata: { entryId: "plan_standard" },

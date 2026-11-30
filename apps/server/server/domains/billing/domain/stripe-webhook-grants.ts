@@ -172,7 +172,7 @@ export function resolvePaymentGrant(
   origin: StripeGrantOrigin,
   planPrices: ReadonlyMap<string, BillingPlanPriceBinding>,
 ): CreditGrantInput {
-  if (origin.source === "stripe") return { ...origin, displayReason: "Extra credits" };
+  if (origin.source === "stripe") return origin;
   const { priceId, ...input } = origin;
   if (!priceId) throw new Error("Stripe subscription invoice line is missing a price ID");
   const binding = planPrices.get(priceId);
@@ -180,7 +180,6 @@ export function resolvePaymentGrant(
   return {
     ...input,
     amountMillicredits: binding.grantMillicredits,
-    displayReason: "Monthly credits",
     metadata: { entryId: binding.entryId },
   };
 }

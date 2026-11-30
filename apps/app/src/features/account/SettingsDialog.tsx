@@ -92,7 +92,7 @@ function SectionLabel({ section }: { section: SettingsSection }) {
     case "connections":
       return <Trans>Connections</Trans>;
     case "usage":
-      return <Trans>Usage</Trans>;
+      return <Trans>Credits</Trans>;
   }
 }
 
@@ -443,7 +443,7 @@ function UsageSection() {
   return (
     <div>
       <SectionHeading
-        title={<Trans>Usage</Trans>}
+        title={<Trans>Credits</Trans>}
         description={<Trans>How much of your plan you have used this month.</Trans>}
       />
 

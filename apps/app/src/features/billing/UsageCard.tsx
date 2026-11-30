@@ -26,7 +26,7 @@ export function UsageCard({ variant }: { variant: UsageCardVariant }) {
       ) : balance.isError ? (
         <InlineErrorRow
           className="mt-2 px-0"
-          message={<Trans>Couldn’t load usage.</Trans>}
+          message={<Trans>Couldn’t load credits.</Trans>}
           onRetry={() => void balance.refetch()}
         />
       ) : (
