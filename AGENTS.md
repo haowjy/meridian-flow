@@ -72,7 +72,7 @@ prices, or the `FLOW_` variables: that stays in `apps/server/server/lib/gateway/
 To try a gateway change here before it is published, follow [the package's AGENTS.md](https://github.com/haowjy/meridian-runtime/blob/main/AGENTS.md#trying-a-change-in-flow-before-it-is-published).
 
 **Diagrams stay current.** The [architecture map](.context/system-architecture/README.md)
-draws the system, the code, the writer journeys and the broken dependency rules; each state
+draws the system, the code, the writer journeys and the import rules; each state
 machine is drawn in a `state-machines.md` beside its code, listed in
 [the index](.context/state-machines/index.md). A change that adds, removes or moves something
 the map names, changes a writer journey, or changes a machine's states or transitions updates

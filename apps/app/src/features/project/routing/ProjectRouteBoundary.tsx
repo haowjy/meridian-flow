@@ -63,7 +63,7 @@ export function ProjectRouteBoundary({
             {issue === "error" && onRetry ? (
               <div className="flex flex-col items-center gap-3">
                 <p>
-                  <Trans>This destination couldn’t load.</Trans>
+                  <Trans>Couldn’t open this.</Trans>
                 </p>
                 <Button size="sm" variant="outline" onClick={onRetry}>
                   <Trans>Retry</Trans>
@@ -72,7 +72,7 @@ export function ProjectRouteBoundary({
             ) : issue === "resource-viewing" ? (
               <Trans>Not available</Trans>
             ) : issue === "error" ? (
-              <Trans>This destination couldn’t load.</Trans>
+              <Trans>Couldn’t open this.</Trans>
             ) : unavailable?.kind === "removed" ? (
               <RemovedDestination documentId={unavailable.documentId} />
             ) : unavailable?.kind === "in-draft" ? (

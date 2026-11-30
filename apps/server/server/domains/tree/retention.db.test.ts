@@ -14,14 +14,14 @@ import {
 import { agentActor, LIVE } from "@meridian/project-tree";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
-import { createTestRemovalDeps } from "../../../test-support/document-removal.js";
-import { deleteDrizzleRows } from "../../../test-support/drizzle-reset.js";
-import { treeListOfSource, treeSeeder } from "../../../test-support/tree-seed.js";
-import { defaultDraftOf } from "../../../test-support/work-rows.js";
-import { createDrizzleDocumentPurgeDisposal } from "../../collab/adapters/drizzle-document-purge-disposal.js";
-import { createDrizzleModelEvidence } from "../../collab/adapters/drizzle-model-evidence.js";
-import { discardTreeRecords } from "../../collab/adapters/drizzle-work-tree-discard.js";
+import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
+import { createTestRemovalDeps } from "../../test-support/document-removal.js";
+import { deleteDrizzleRows } from "../../test-support/drizzle-reset.js";
+import { treeListOfSource, treeSeeder } from "../../test-support/tree-seed.js";
+import { defaultDraftOf } from "../../test-support/work-rows.js";
+import { createDrizzleDocumentPurgeDisposal } from "../collab/adapters/drizzle-document-purge-disposal.js";
+import { createDrizzleModelEvidence } from "../collab/adapters/drizzle-model-evidence.js";
+import { discardTreeRecords } from "../collab/adapters/drizzle-work-tree-discard.js";
 import { createDrizzleDocumentTrash } from "./drizzle-document-trash.js";
 
 const enabled = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";

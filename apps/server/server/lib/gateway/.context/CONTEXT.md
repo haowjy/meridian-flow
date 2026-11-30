@@ -120,9 +120,8 @@ cache-write prices, and a "Not from models.dev" section listing each `model-data
 note (marked **re-check** after 90 days). It refuses to write when the new snapshot would not compile, with the same errors as boot. A person runs it on a
 branch, reads the report, and opens a PR; no charge changes from a refresh, because a writer price changes only in
 `model-catalog.json`. `--dry-run` is report mode: it leaves the snapshot alone, and a snapshot that would not build becomes
-a report section instead of an error. The daily `.github/workflows/models-refresh.yml` runs it with `--dry-run` and keeps
-one open issue, "models.dev changes", whose body is the report; it closes the issue when the snapshot matches models.dev,
-and a failed run puts its error into the same issue. It uses the built-in `GITHUB_TOKEN` and commits and opens nothing.
+a report section instead of an error. Nothing runs it on a
+schedule: the owner dropped the daily check.
 
 The model-request debug capture (`domains/runtime/model-request-debug/build-record.ts`) copies named
 request fields, so `GenerateRequest.auth` and any field the package adds later stay out of it.

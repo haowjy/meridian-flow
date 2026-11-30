@@ -23,8 +23,8 @@ import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
   ChildCompletionMetadataCodec,
   ChildCompletionMetadataTagCodec,
+  orderTurnsByPosition,
 } from "../../threads/index.js";
-import { orderTurnsByPosition } from "../../threads/order-turns.js";
 import { componentModelText } from "./component-model-text.js";
 import { assembleComposedSystemPrompt, isThreadPromptFrozen } from "./composed-system-prompt.js";
 import { describeMedia } from "./media-context.js";

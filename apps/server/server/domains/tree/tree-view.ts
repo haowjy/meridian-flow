@@ -8,9 +8,9 @@ import { addressCandidates, readSegment } from "@meridian/contracts/protocol";
 import type { JsonObject } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import { and, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
-import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { isUuid } from "../../../shared/uuid.js";
-import type { TreeList } from "../ports/tree-list-store.js";
+import { currentDrizzleDb, type DrizzleDb } from "../../shared/drizzle-transaction.js";
+import { isUuid } from "../../shared/uuid.js";
+import type { TreeList } from "./ports/tree-list-store.js";
 import {
   chainPrefix,
   type DocumentCoordinates,

@@ -87,27 +87,10 @@ export function projectCreationFor(
   return found;
 }
 
-type AccountJournal = { driver: CommandDriver | null; opened: Deferred };
-type Deferred = { promise: Promise<void>; resolve: () => void };
+type AccountJournal = { driver: CommandDriver; opened: Promise<void> };
 
 const journals = new Map<string, AccountJournal>();
 let mountedAccount: string | null = null;
-
-function deferred(): Deferred {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-
-function journalOf(accountId: string): AccountJournal {
-  const known = journals.get(accountId);
-  if (known) return known;
-  const journal: AccountJournal = { driver: null, opened: deferred() };
-  journals.set(accountId, journal);
-  return journal;
-}
 
 function pendingCreationIn(
   accountId: string | null,
@@ -124,8 +107,10 @@ export async function awaitPendingProjectCreation(
   accountId: string,
   projectId: string,
 ): Promise<ProjectCreation | undefined> {
-  if (typeof window === "undefined") return undefined;
-  await journalOf(accountId).opened.promise;
+  const journal = journals.get(accountId);
+  // The account layout opens the journal; with no layout mounted, waiting would block the load that mounts it.
+  if (!journal) return undefined;
+  await journal.opened;
   return pendingCreationIn(accountId, projectId);
 }
 
@@ -196,16 +181,12 @@ export function projectDomain(client: QueryClient): CommandDomain {
     kinds,
     bind: (driver, accountId, opened = Promise.resolve()) => {
       bound = driver;
-      const journal = journalOf(accountId);
-      journal.driver = driver;
+      journals.set(accountId, { driver, opened: opened.catch(() => undefined) });
       mountedAccount = accountId;
-      const { resolve } = journal.opened;
-      void opened.then(resolve, resolve);
       return () => {
         if (bound === driver) bound = null;
-        if (journal.driver !== driver) return;
-        journal.driver = null;
-        journal.opened = deferred();
+        if (journals.get(accountId)?.driver !== driver) return;
+        journals.delete(accountId);
         if (mountedAccount === accountId) mountedAccount = null;
       };
     },

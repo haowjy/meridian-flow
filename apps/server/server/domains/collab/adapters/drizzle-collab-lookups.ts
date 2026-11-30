@@ -4,7 +4,7 @@ import { threads } from "@meridian/database/schema";
 import { inArray } from "drizzle-orm";
 
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { loadDocumentPlacement } from "../../context/tree/tree-addresses.js";
+import { loadDocumentPlacement } from "../../tree/index.js";
 
 export function createDrizzleCollabLookups(db: Database) {
   return {

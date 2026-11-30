@@ -10,9 +10,14 @@ import {
   currentDrizzleDb,
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
+import {
+  createTreeReader,
+  LIVE_TREE,
+  loadDocumentAddresses,
+  visibleDocuments,
+  visibleFolders,
+} from "../../tree/index.js";
 import type { ContextImportArea, ContextImportRead } from "../ports/context-import-read.js";
-import { loadDocumentAddresses } from "./tree-addresses.js";
-import { createTreeReader, LIVE_TREE, visibleDocuments, visibleFolders } from "./tree-view.js";
 
 export function createDrizzleContextImportRead(db: Database, projectId: string): ContextImportRead {
   const tree = createTreeReader(db);

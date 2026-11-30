@@ -5,6 +5,11 @@ import type { DetachedWorkTracker } from "../../../shared/detached-work.js";
 import type { BillingUsagePolicy } from "../../billing/index.js";
 import type { EventSink } from "../../observability/index.js";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
+import type {
+  HandoffBriefHold,
+  HandoffBriefLauncher,
+  LiveEventWriter,
+} from "../../threads/index.js";
 import {
   type HandoffFailureOutcome,
   HandoffSeedMetadataCodec,
@@ -12,11 +17,6 @@ import {
   handoffSeedMetadata,
   type ThreadRepositories,
 } from "../../threads/index.js";
-import type { LiveEventWriter } from "../../threads/ports/event-journal.js";
-import type {
-  HandoffBriefHold,
-  HandoffBriefLauncher,
-} from "../../threads/ports/handoff-brief-launcher.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
 import type { ModelTokenRateSource } from "../costing/pricing.js";
 import { recordEnded } from "../loop/failure-detection.js";

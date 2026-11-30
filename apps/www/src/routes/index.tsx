@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { LandingPage } from "~/features/landing/LandingPage";
+import { SITE } from "~/utils/seo";
 
-const SITE = "https://www.meridian-flow.com/";
 const PRODUCTION_APP_ORIGIN = "https://app.meridian-flow.com";
 const DEV_APP_ORIGIN = "http://localhost:20000";
 

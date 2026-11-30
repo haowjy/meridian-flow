@@ -2,8 +2,8 @@ import { type MeridianError, meridianErrorFromSystem } from "@meridian/contracts
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
 import { parseThreadRef } from "@meridian/contracts/threads";
-import { isInSubtree } from "../../threads/domain/lineage.js";
 import type { ThreadRepository } from "../../threads/index.js";
+import { isInSubtree } from "../../threads/index.js";
 import type { ThreadMessageMode } from "../tools/spawn-tools.js";
 
 export type ThreadMessageTargetOutcome =

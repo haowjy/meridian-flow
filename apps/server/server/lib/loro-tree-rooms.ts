@@ -9,8 +9,8 @@ import {
   encodeRoomVersion,
 } from "@meridian/document-model";
 import { decodeImportBlobMeta } from "loro-crdt";
-import type { TreeList, TreeListStore } from "../domains/context/ports/tree-list-store.js";
 import { emitEvent, unknownToEventPayload } from "../domains/observability/index.js";
+import type { TreeList, TreeListStore } from "../domains/tree/ports/tree-list-store.js";
 import { createDetachedWorkTracker } from "../shared/detached-work.js";
 import type { AppServices } from "./app.js";
 

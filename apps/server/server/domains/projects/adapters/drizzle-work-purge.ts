@@ -20,8 +20,6 @@ import { workDefaultDraftSql } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { lockWorkChats } from "../../../shared/thread-work-lock.js";
 import type { WriteKeys } from "../../../shared/write-keys.js";
-import { type DocumentContentEnd, releaseDocumentContent } from "../../context/index.js";
-import type { TreeListStore } from "../../context/ports/tree-list-store.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
   chatMediaPrefix,
@@ -30,6 +28,8 @@ import {
   type ObjectStorePort,
   objectStoreKeyFromStorageUrl,
 } from "../../storage/index.js";
+import type { TreeListStore } from "../../tree/index.js";
+import { type DocumentContentEnd, releaseDocumentContent } from "../../tree/index.js";
 import type { WorkDraftDisposal } from "../ports/work-draft-disposal.js";
 import type { WorkProjectionMutation } from "./work-projection-mutation.js";
 

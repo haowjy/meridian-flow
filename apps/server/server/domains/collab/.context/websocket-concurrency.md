@@ -48,5 +48,5 @@ grant and takes no write key. Document rooms register under their Work and linea
 project and their document (`accessKeys` in `lib/loro-ws-handler.ts`), so an archive, a project's
 deletion, a document's move to another source, or its coming into Live from a Work's draft (an
 applied create, whose room was admitted as the Work's) ends them (`RoomError` `access-changed`),
-and the client joins again at the new access (`writeLive` in `context/adapters/tree-list-rows.ts`
+and the client joins again at the new access (`writeLive` in `tree/adapters/tree-list-rows.ts`
 names both).

@@ -7,7 +7,8 @@ import {
   parseContextUri,
 } from "@meridian/contracts";
 import type { ContextSource, ContextSourceOwner } from "@meridian/contracts/protocol";
-import type { ProjectWorkAuthorityResolver } from "../projects/domain/work-authority.js";
+import type { ProjectWorkAuthorityResolver } from "../projects/index.js";
+import { LIVE_TREE, type TreeReader } from "../tree/index.js";
 import type { ChatUploadsOwners } from "./chat-uploads-owners.js";
 import type { ContextSources } from "./ports/context-sources.js";
 import type {
@@ -16,7 +17,6 @@ import type {
   ResolveDocumentLinkInput,
   ResolvedDocumentLink,
 } from "./ports/document-link-resolver.js";
-import { LIVE_TREE, type TreeReader } from "./tree/tree-view.js";
 
 type Owner = ContextSourceOwner;
 type Location = { owner: Owner; scheme: ContextUriScheme; path: string };
@@ -31,7 +31,7 @@ export function createDocumentLinkResolver({
 }: {
   sources: ContextSources;
   tree: Pick<TreeReader, "resolveDocumentAddress">;
-  lineages?: import("./scratch-owner.js").ScratchLineages;
+  lineages?: import("../tree/index.js").ScratchLineages;
   chats?: ChatUploadsOwners;
   history?: DocumentLinkHistory;
   workAuthorityResolver: ProjectWorkAuthorityResolver;

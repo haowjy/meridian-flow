@@ -94,3 +94,10 @@ export function intakeFilename(filename: string, fileType: Filetype, mimeType: s
     ? { ok: true as const, value: filenameForBinary(parsed.value, fileType, mimeType) }
     : parsed;
 }
+export { createHtmlToMarkdown } from "./html-markdown.js";
+export {
+  type ImagePreviewFailureReason,
+  needsPreviewConversion,
+  PREVIEW_SOURCE_MAX_BYTES,
+  saveImagePreview,
+} from "./image-preview.js";
