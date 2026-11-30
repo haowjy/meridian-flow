@@ -2,7 +2,6 @@ import { WRONG_ACCOUNT_CODE } from "@meridian/contracts/commands";
 import { meridianErrorFromSystem, type Thread } from "@meridian/contracts/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { HttpResponseError, MeridianApiError } from "@/client/api/http-client";
-import { classifyWriteFailure } from "@/client/copilot/ThreadRunController";
 import {
   defaultSendResponse,
   scenarioGate,
@@ -10,7 +9,11 @@ import {
 } from "@/client/copilot/test-support/ThreadRunScenario";
 import { MemorySubmissionLock } from "./adapters/memory-lock";
 import { plainComposerDoc, serializeComposerDraft } from "./composer-document";
-import { ChatSubmissionDriver, type SubmissionDriverOptions } from "./driver";
+import {
+  ChatSubmissionDriver,
+  isDefiniteCommandRefusal,
+  type SubmissionDriverOptions,
+} from "./driver";
 import type { ChatSubmission } from "./store";
 
 function record(): ChatSubmission {
@@ -129,7 +132,7 @@ function rig(options: ConstructorParameters<typeof ThreadRunScenario>[0] = {}) {
   };
 }
 
-it("classifies the write failure table identically for creation and admission", () => {
+it("only treats definitive creation and control HTTP errors as refusals", () => {
   const cases: [unknown, string][] = [
     [new HttpResponseError("work_unavailable", 400, null), "rejected"],
     [new HttpResponseError("forbidden", 403, null), "rejected"],
@@ -150,7 +153,8 @@ it("classifies the write failure table identically for creation and admission", 
     [new TypeError("Failed to fetch"), "ambiguous"],
     [new DOMException("Timed out", "TimeoutError"), "ambiguous"],
   ];
-  for (const [error, expected] of cases) expect(classifyWriteFailure(error)).toBe(expected);
+  for (const [error, expected] of cases)
+    expect(isDefiniteCommandRefusal(error)).toBe(expected === "rejected");
 });
 
 describe("the journal driver", () => {

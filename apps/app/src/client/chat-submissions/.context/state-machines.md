@@ -11,8 +11,8 @@ stateDiagram-v2
   journalled --> journalled: chat creation unanswered, replay creation
   journalled --> posted: posted is saved, then the POST is sent
   posted --> [*]: accepted, the record is retired
-  posted --> rejected: a structured refusal from the server
-  posted --> posted: no usable answer, replay without a click
+  posted --> rejected: admission lookup confirms rejection or a switch is refused
+  posted --> posted: unanswered, back off then reconcile the same id
   rejected --> journalled: Retry, with a new submission id
   rejected --> [*]: Edit, after the server retires the submission
   posted --> answered: a switch is answered, the record is stamped
@@ -21,10 +21,14 @@ stateDiagram-v2
 
 - **`posted` is saved before the first POST.** It means the server may have the message, so
   the record is removed only on the server's word. A record without it can be deleted locally.
-- **Only a structured refusal is a rejection.** A transport error, a timeout, a 5xx, or a
-  success body that fails its schema all leave the record `posted`, because the server may
-  have taken the message. Calling any of those a rejection lets the writer edit and resend
-  words the server already has.
+- **A writer POST cannot prove rejection.** A failed POST, even an HTTP 4xx, might
+  not have checked this ID. The lookup distinguishes a recorded rejection from a
+  request the server has not seen. A timeout, 429, 5xx or an invalid success body
+  never settles it.
+- **Waiting changes presentation, not the journal.** After an unanswered attempt,
+  the message shows “Waiting to send” and the driver backs off. Recovery signals can
+  shorten the wait except for the server's `Retry-After`. A missing destination
+  without deletion proof leaves the same record and offers Copy.
 - **Replay keeps the id.** An unanswered message looks up the id and only posts again if
   it is unseen. Retry after confirmed message rejection mints a new id and clears `posted`.
 - **Unanswered records and rejected switches block later sends in the chat.** A later

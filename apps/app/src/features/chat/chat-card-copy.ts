@@ -33,6 +33,8 @@ export function chatCardText(card: ChatCard): string {
       });
     case "usage-blocked":
       return t`Out of usage`;
+    case "send-unavailable":
+      return t`Chat unavailable`;
     case "send-failed":
       return t`Couldn't send.`;
     case "compact-enqueue-failed":

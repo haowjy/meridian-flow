@@ -1,6 +1,7 @@
 import {
   classifyCommandFailure,
   classifyReplyFailure,
+  classifyUnavailable,
   type Failure,
   type FailureOccurrence,
   usageFailure,
@@ -195,12 +196,15 @@ export function chatCards(input: ChatCardsInput): ChatCards {
 
   for (const [turnId, failure] of input.sends) {
     if (input.movingTurnIds?.has(turnId)) continue;
+    const missing = failure.code === "thread_not_found";
     cards.push(
       card({
         key: occurrenceKey(failure),
-        failure: classifyCommandFailure(failure),
-        copy: "send-failed",
-        action: "edit_or_send",
+        failure: missing
+          ? classifyUnavailable("thread_not_found", 404)
+          : classifyCommandFailure(failure),
+        copy: missing ? "send-unavailable" : "send-failed",
+        action: missing ? "copy" : "edit_or_send",
         anchor: { message: turnId },
       }),
     );

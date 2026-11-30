@@ -7,6 +7,7 @@ import type { ProjectDto } from "../projects/index.js";
 import type {
   Block,
   BlockType,
+  EnqueueThreadControlResponse,
   ModelRequestDebugRecord,
   ModelRequestDebugRetention,
   ModelResponse,
@@ -336,6 +337,12 @@ const handBackResultShape = {
   answered: z.array(z.string()),
   gone: z.array(z.string()),
 };
+
+export const enqueueThreadControlResponseSchema = z.object({
+  id: z.string().min(1),
+  turnId: z.string().min(1).nullable(),
+  runState: runStateSchema,
+}) satisfies z.ZodType<EnqueueThreadControlResponse>;
 
 export const stopResponseSchema = z.object({
   threadId: z.string(),

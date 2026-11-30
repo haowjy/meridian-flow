@@ -198,9 +198,11 @@ it("Edit dissolves every never-created message in order before newer New chat wr
 it("cross-tab updates project the latest refusal and retire failed or pending writer rows", async () => {
   recordChatSubmission(account, { ...entry(), state: undefined });
   const scenario = new ThreadRunScenario({
-    append: async () => {
-      throw new HttpResponseError("invalid_message", 400, null);
-    },
+    lookup: async ({ submissionId }) => ({
+      kind: "rejected",
+      submissionId,
+      code: "invalid_message",
+    }),
   });
   const mounted = await mount(scenario);
   expect(scenario.turns()).toHaveLength(1);
@@ -426,13 +428,10 @@ it("a chat send during creation hands off its chat draft even if projection thro
 });
 
 it("two same-thread owners publish rejection and busy to the same readable snapshot", async () => {
-  recordChatSubmission(account, { ...entry(), state: undefined });
+  recordChatSubmission(account, { ...entry(), state: undefined, posted: true });
   const gate = scenarioGate<never>();
   const scenario = new ThreadRunScenario({
-    lookup: async ({ submissionId }) => ({ kind: "not-seen", submissionId }),
-    append: async () => {
-      throw new HttpResponseError("refused", 400, null);
-    },
+    lookup: async ({ submissionId }) => ({ kind: "rejected", submissionId, code: "refused" }),
     retire: () => gate.promise,
   });
   const first = await mount(scenario);

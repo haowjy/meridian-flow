@@ -16,6 +16,7 @@ export type ChatCardCopy =
   | "send-now-failed"
   | "usage-blocked"
   | "send-failed"
+  | "send-unavailable"
   | "compact-enqueue-failed"
   | "switch-draft-failed"
   | "switch-direct-failed"
@@ -30,6 +31,7 @@ export type ChatCardAction =
   | "add_usage"
   | "dismiss"
   | "edit_or_send"
+  | "copy"
   | null;
 
 export type ChatCardAnchor =

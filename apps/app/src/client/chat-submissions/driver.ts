@@ -1,9 +1,11 @@
+import { WRONG_ACCOUNT_CODE } from "@meridian/contracts/commands";
 import type { Thread } from "@meridian/contracts/protocol";
 import type { EnqueueThreadControlResponse } from "@meridian/contracts/threads";
 import { nextOccurrence } from "@meridian/thread-client";
+import { httpErrorStatus, isMeridianApiError, retryAfterMs } from "@/client/api/http-client";
 import type { SubmissionOutcome, ThreadRunController } from "@/client/copilot/ThreadRunController";
-import { classifyWriteFailure } from "@/client/copilot/ThreadRunController";
 import { abortable, type SubmissionLock } from "./lock";
+import type { SubmissionDelivery } from "./presentation";
 import { type ChatSubmission, compareSubmissions } from "./store";
 import { threadAvailability } from "./thread-availability";
 
@@ -34,6 +36,7 @@ export type SubmissionDriverOptions = {
     status: "pending" | "error",
     localFailure?: "unsaved" | "lost",
   ): void;
+  delivery?(state: SubmissionDelivery | undefined): void;
   /** Consumed immediately before dispatch, never after an awaited request. */
   takeFresh(recordId: string): boolean;
   finished(entry: ChatSubmission): void;
@@ -44,21 +47,51 @@ export type SubmissionDriverOptions = {
   timeoutMs?: number;
 };
 
-const REPLAY_DELAY_MS = 2_000;
+const FIRST_REPLAY_MS = 2_000;
+const MAX_REPLAY_MS = 60_000;
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+type Unanswered = { delivery?: SubmissionDelivery; retryAfterMs?: number };
+type Replay = {
+  recordId: string;
+  delay: number;
+  notBefore: number;
+  scheduledAt: number;
+  timer?: ReturnType<typeof setTimeout>;
+};
+
+function unanswered(outcome: SubmissionOutcome): Unanswered {
+  return {
+    ...(outcome.kind === "not-found" ? { delivery: "unavailable" as const } : {}),
+    retryAfterMs: outcome.retryAfterMs,
+  };
+}
+
+export function isDefiniteCommandRefusal(error: unknown): boolean {
+  const status = httpErrorStatus(error);
+  return (
+    status !== undefined &&
+    status >= 400 &&
+    status < 500 &&
+    status !== 408 &&
+    status !== 429 &&
+    !(isMeridianApiError(error) && error.code === WRONG_ACCOUNT_CODE)
+  );
+}
 
 export class ChatSubmissionDriver {
   private readonly deletedThreads = new Set<string>();
   private readonly incompleteDeletions = new Map<string, "deleted" | "project-deleted">();
   private readonly localFailures = new Map<string, ChatSubmission>();
   private readonly drives = new Map<string, Promise<void>>();
-  private readonly replayTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly replays = new Map<string, Replay>();
 
   constructor(private readonly options: SubmissionDriverOptions) {
     options.signal.addEventListener(
       "abort",
       () => {
-        for (const timer of this.replayTimers.values()) clearTimeout(timer);
-        this.replayTimers.clear();
+        for (const replay of this.replays.values()) clearTimeout(replay.timer);
+        this.replays.clear();
       },
       { once: true },
     );
@@ -107,19 +140,68 @@ export class ChatSubmissionDriver {
     }
   }
 
-  drive(threadId: string): Promise<void> {
+  private clearReplay(threadId: string) {
+    clearTimeout(this.replays.get(threadId)?.timer);
+    this.replays.delete(threadId);
+    this.options.delivery?.(undefined);
+  }
+
+  private scheduleReplay(entry: ChatSubmission, result: Unanswered) {
+    const previous = this.replays.get(entry.threadId);
+    clearTimeout(previous?.timer);
+    const delay =
+      previous?.recordId === entry.recordId
+        ? Math.min(previous.delay * 2, MAX_REPLAY_MS)
+        : FIRST_REPLAY_MS;
+    const now = Date.now();
+    const notBefore = now + (result.retryAfterMs ?? 0);
+    const replay = {
+      recordId: entry.recordId,
+      delay,
+      notBefore,
+      scheduledAt: Math.max(now + delay, notBefore),
+    };
+    this.replays.set(entry.threadId, replay);
+    this.options.delivery?.(result.delivery ?? "stalled");
+    this.armReplay(entry.threadId, replay);
+  }
+
+  private armReplay(threadId: string, replay: Replay) {
+    replay.timer = setTimeout(
+      () => {
+        replay.timer = undefined;
+        void this.drive(threadId);
+      },
+      Math.min(MAX_TIMER_MS, Math.max(0, replay.scheduledAt - Date.now())),
+    );
+  }
+
+  wake(threadId: string): Promise<void> {
+    return this.drive(threadId, true);
+  }
+
+  drive(threadId: string, waking = false): Promise<void> {
     if (!this.current() || this.deletedThreads.has(threadId)) return Promise.resolve();
     const existing = this.drives.get(threadId);
     if (existing) return existing;
-    clearTimeout(this.replayTimers.get(threadId));
-    this.replayTimers.delete(threadId);
     const tried = new Set<string>();
     let entered = false;
-    let unsettled: ChatSubmission | undefined;
+    let unsettled: { entry: ChatSubmission; result: Unanswered | undefined } | undefined;
     const waiting = this.options.journal
       .entries()
       .filter((entry) => entry.threadId === threadId && !entry.state && !entry.answer)
       .sort(compareSubmissions)[0];
+    const replay = this.replays.get(threadId);
+    if (replay && waiting?.recordId === replay.recordId) {
+      if (Date.now() < (waking ? replay.notBefore : replay.scheduledAt)) {
+        if (!replay.timer) this.armReplay(threadId, replay);
+        return Promise.resolve();
+      }
+      clearTimeout(replay.timer);
+      replay.timer = undefined;
+    } else if (replay) {
+      this.clearReplay(threadId);
+    }
     const driving = this.locked(
       threadId,
       async (derived) => {
@@ -140,31 +222,25 @@ export class ChatSubmissionDriver {
             .sort(compareSubmissions)[0];
           if (!entry) break;
           tried.add(entry.recordId);
-          await this.guard(entry, () => this.attempt(entry, false, derived));
+          const result = await this.guard(entry, () => this.attempt(entry, false, derived));
           if (!this.current()) return;
           // An unresolved predecessor may still land. Do not let later messages overtake it.
           const unresolved = this.read(entry.recordId);
           if (unresolved && !unresolved.state && !unresolved.answer) {
-            unsettled = unresolved;
+            unsettled = { entry: unresolved, result };
             break;
           }
+          if (this.replays.get(threadId)?.recordId === entry.recordId) this.clearReplay(threadId);
         }
       },
       waiting,
     ).finally(() => {
       this.drives.delete(threadId);
-      if (unsettled) {
-        if (this.current() && !this.localFailures.has(unsettled.recordId)) {
-          this.replayTimers.set(
-            threadId,
-            setTimeout(() => {
-              this.replayTimers.delete(threadId);
-              void this.drive(threadId);
-            }, REPLAY_DELAY_MS),
-          );
-        }
-        return;
-      }
+      if (!this.current()) return;
+      if (unsettled?.result && !this.localFailures.has(unsettled.entry.recordId))
+        this.scheduleReplay(unsettled.entry, unsettled.result);
+      else if (this.replays.has(threadId)) this.clearReplay(threadId);
+      if (unsettled) return;
       // A Send can arrive after the final scan but before the lock callback settles.
       if (
         entered &&
@@ -208,7 +284,12 @@ export class ChatSubmissionDriver {
       async (derived) => {
         const entry = this.read(original.recordId);
         if (!entry || entry.submissionId !== submissionId || !this.current()) return;
-        await this.guard(requested, () => this.attempt(entry, true, derived, requested));
+        const result = await this.guard(requested, () =>
+          this.attempt(entry, true, derived, requested),
+        );
+        const pending = this.read(entry.recordId);
+        if (this.current() && result && pending && !pending.state && !pending.answer)
+          this.scheduleReplay(pending, result);
       },
       requested,
     )
@@ -244,9 +325,12 @@ export class ChatSubmissionDriver {
     }
   }
 
-  private async guard(entry: ChatSubmission, operation: () => Promise<void>) {
+  private async guard<T>(
+    entry: ChatSubmission,
+    operation: () => Promise<T>,
+  ): Promise<T | undefined> {
     try {
-      await operation();
+      return await operation();
     } catch (error) {
       if (!this.current()) return;
       reportError(error);
@@ -297,7 +381,7 @@ export class ChatSubmissionDriver {
     retry: boolean,
     derived: boolean,
     requested?: ChatSubmission,
-  ) {
+  ): Promise<Unanswered | undefined> {
     let entry = this.read(original.recordId);
     if (!entry || !this.current()) return;
     const deletion = this.incompleteDeletions.get(entry.threadId);
@@ -347,13 +431,7 @@ export class ChatSubmissionDriver {
       try {
         thread = await this.request((signal) => this.options.create(creating, signal));
       } catch (error) {
-        if (this.current()) {
-          const availability = threadAvailability(error, this.options.accountId);
-          if (availability === "deleted" || availability === "project-deleted")
-            await this.deleted(entry, { kind: availability, submissionId: entry.submissionId });
-          else if (classifyWriteFailure(error) === "rejected") this.settle(entry, "rejected");
-        }
-        return;
+        return this.commandFailure(entry, error);
       }
       if (!this.current()) return;
       for (const record of this.options.journal
@@ -370,10 +448,7 @@ export class ChatSubmissionDriver {
       if (!entry || !this.current()) return;
     }
 
-    if (entry.control) {
-      await this.postControl(entry);
-      return;
-    }
+    if (entry.control) return this.postControl(entry);
     const rowId = this.options.row(entry);
     const options = { optimisticUserTurnId: rowId };
     if (!fresh) {
@@ -398,6 +473,7 @@ export class ChatSubmissionDriver {
         if (!this.current() || !this.write(entry)) return;
       } else if (outcome.kind !== "not-seen") {
         if (outcome.kind === "rejected") this.settle(entry, "rejected");
+        else return unanswered(outcome);
         return;
       }
     }
@@ -417,12 +493,11 @@ export class ChatSubmissionDriver {
     );
     if (!this.current()) return;
     if (await this.deleted(entry, outcome)) return;
-    if (outcome.kind === "accepted" || outcome.kind === "rejected") {
-      this.settle(entry, outcome.kind);
-    }
+    if (outcome.kind === "accepted") this.settle(entry, "accepted");
+    else return unanswered(outcome);
   }
 
-  private async postControl(original: ChatSubmission) {
+  private async postControl(original: ChatSubmission): Promise<Unanswered | undefined> {
     // The mark is durable before the request leaves: from here the server may hold the
     // switch, so only its own Withdraw may remove it. A mark that cannot be written means
     // no request, and the writer keeps Retry and Withdraw.
@@ -432,12 +507,7 @@ export class ChatSubmissionDriver {
     try {
       response = await this.request((signal) => this.options.postControl(entry, signal));
     } catch (error) {
-      if (!this.current()) return;
-      const availability = threadAvailability(error, this.options.accountId);
-      if (availability === "deleted" || availability === "project-deleted")
-        await this.deleted(entry, { kind: availability, submissionId: entry.submissionId });
-      else if (classifyWriteFailure(error) === "rejected") this.settle(entry, "rejected");
-      return;
+      return this.commandFailure(entry, error);
     }
     if (!this.current()) return;
     if (
@@ -448,6 +518,24 @@ export class ChatSubmissionDriver {
       })
     )
       return;
+  }
+
+  private async commandFailure(
+    entry: ChatSubmission,
+    error: unknown,
+  ): Promise<Unanswered | undefined> {
+    if (!this.current()) return;
+    const availability = threadAvailability(error, this.options.accountId);
+    if (availability === "deleted" || availability === "project-deleted")
+      await this.deleted(entry, { kind: availability, submissionId: entry.submissionId });
+    else if (availability !== "not-found" && isDefiniteCommandRefusal(error))
+      this.settle(entry, "rejected");
+    else
+      return unanswered({
+        kind: availability ?? "ambiguous",
+        submissionId: entry.submissionId,
+        retryAfterMs: retryAfterMs(error) ?? undefined,
+      });
   }
 
   async withdrawControl(
