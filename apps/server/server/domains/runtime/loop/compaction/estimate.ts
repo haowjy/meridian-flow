@@ -13,7 +13,7 @@ export const CJK_CODE_POINT_TOKEN_RATES: Record<TokenizerFamily, number> = {
   anthropic: 3.0,
   o200k: 1.1,
   gemini: 1.2,
-  deepseek: 0.8,
+  deepseek: 1.0,
 };
 
 function encodedBytes(value: unknown): number {
