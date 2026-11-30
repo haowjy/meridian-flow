@@ -20,6 +20,7 @@ import {
   type CancelTurnResponse,
   cancelTurnResponseSchema,
   deserializeTransport,
+  enqueueThreadControlResponseSchema,
   type ForkThreadRequest,
   type HandoffBriefRetryRequest,
   type HandoffThreadRequest,
@@ -187,7 +188,10 @@ export function enqueueThreadControl(
   request: EnqueueThreadControlRequest,
   options?: { signal?: AbortSignal },
 ): Promise<EnqueueThreadControlResponse> {
-  return postJson(apiThreadControlsPath(threadId), request, options);
+  return postJson(apiThreadControlsPath(threadId), request, {
+    ...options,
+    schema: enqueueThreadControlResponseSchema.refine((answer) => answer.id === request.id),
+  });
 }
 
 export function withdrawThreadControl(

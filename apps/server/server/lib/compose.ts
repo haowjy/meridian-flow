@@ -186,12 +186,12 @@ import {
   readAgentChain,
   readChainPermission,
   readRunStateAtHead,
-  requireWritableThread,
   sweepWakes,
   type ThreadControls,
   type ToolExecutor,
   type ToolRegistry,
   type TurnRunner,
+  threadHasLiveWork,
   type UserTurnAdmission,
   type WorkContextNotices,
   type WorkContextReader,
@@ -1086,13 +1086,12 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     delivery,
     asks,
     records: admissionRecords,
-    requireWritableThread: (threadId) => requireWritableThread(ports.db, threadId),
+    threadHasLiveWork: (threadId) => threadHasLiveWork(ports.db, threadId),
     attachDocument: (threadId, documentId, relationship) =>
       ports.threadRepos.threadDocuments.attach(threadId as never, documentId, relationship),
   });
   const userTurnAdmission = createUserTurnAdmission({
     chatMedia,
-    runClaim: runClaim,
     records: admissionRecords,
     availability: ports.projectContextAvailability,
     async threadProject(threadId) {

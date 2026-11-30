@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { readChatSubmissions } from "@/client/chat-submissions";
 import { threadAvailability } from "@/client/chat-submissions/thread-availability";
 import { dropMainTabChat } from "@/client/project-shell/main-tabs";
 import type { NavigationOptions, NavigationSettlement } from "@/client/project-shell/project-route";
@@ -148,8 +149,14 @@ function useMissingChatFallback(accountId: string, threadId: string | null, onMi
       pendingAt.current = Date.now();
       return;
     }
-    if (notFound && errorUpdatedAt > pendingAt.current) latest.current();
-  }, [threadId, pending, notFound, errorUpdatedAt]);
+    // A 404 without deletion proof can't displace the pane holding the writer's words.
+    if (
+      notFound &&
+      errorUpdatedAt > pendingAt.current &&
+      !readChatSubmissions(accountId).some((entry) => entry.threadId === threadId && !entry.control)
+    )
+      latest.current();
+  }, [accountId, threadId, pending, notFound, errorUpdatedAt]);
 }
 
 const ChatNavigationContext = createContext<ChatNavigation | null>(null);

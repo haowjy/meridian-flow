@@ -94,12 +94,18 @@ function UserTurnComponent({
       )}
       {turn.status === "pending" ? (
         <p
-          data-user-turn-status="pending"
+          data-user-turn-status={submissionRecovery?.waiting ? "stalled" : "pending"}
           role="status"
           className="mt-[var(--chat-space-inline)] flex items-center justify-end gap-[var(--chat-space-inline)] text-xs text-muted-foreground"
         >
-          <Loader2 className="size-3 animate-spin" aria-hidden />
-          {t`Sending`}
+          {submissionRecovery?.waiting ? (
+            t`Waiting to send`
+          ) : (
+            <>
+              <Loader2 className="size-3 motion-safe:animate-spin" aria-hidden />
+              {t`Sending`}
+            </>
+          )}
         </p>
       ) : null}
       {queuedRow &&

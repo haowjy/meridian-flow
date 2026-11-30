@@ -168,7 +168,8 @@ contains. It carries no run identity: `turn.started` has only the turn id.
   selectors (`isBusy`, `isOwed`, `usageBlockedMessages`, `writerMessages`), the same
   the app uses; `commands/thread/run-state.ts` only holds the view.
 - **`send`** admits (a lost HTTP admission answer is recovered with one app-route lookup,
-  `submissionId`; a failed lookup or pending admission is 6 `admission_unknown`), raises the
+  by `submissionId`, replaying the same id once if unseen; a failed lookup or unanswered
+  replay is 6 `admission_unknown`), raises the
   cell's floor to the admission's `snapshotFloorNextSeq` (`acknowledgeAdmission`), then starts the
   sync, which asks for the first read and joins on it. The stream only decides when to look: the
   subscribed state, a `meridian.run_state` or `meridian.messages.handed_back` frame, or a gap

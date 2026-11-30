@@ -100,10 +100,11 @@ two tabs and on a 390px phone viewport.
 - During a reply, the queued notice sits at the tail with Undo. After the reply
   ends it becomes “Switched to …” and remains pending until the next reply;
   Undo removes it. Switching and switching back leaves no control row.
-- Abort `**/controls`, switch, then send. The switch row shows “Couldn't
-  switch…” with Retry and no Undo while the message remains Sending. Restore
-  the route and Retry; the switch queues and can be stopped. Reloading instead
-  admits the switch before the message.
+- Hold `**/controls`, switch, then send. Return a successful HTTP status with
+  `{}` for the switch. The later message must show “Waiting to send” and must
+  not POST. Restore the route and focus the window; the same switch ID
+  settles before the message sends, without Retry. Repeat with an aborted
+  response and with a reload while the switch waits.
 - In two tabs, the other tab sees the queued mode and can Stop it. A hidden tab
   whose control response is held converges on the queued row when a visible tab
   drives it. Sample the row, Stop and toolbar label while the reply ends; no

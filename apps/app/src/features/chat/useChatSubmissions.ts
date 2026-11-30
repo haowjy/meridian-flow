@@ -92,10 +92,13 @@ export function useChatSubmissions(
         undefined,
         cachedChatTitle(queryClient, threadId),
       ).catch(reportError);
-    const wake = () => {
+    const drive = () => {
       if (current()) void owner.driver.drive(threadId);
     };
-    wake();
+    const wake = () => {
+      if (current()) void owner.driver.wake(threadId);
+    };
+    drive();
     const unsubscribe = subscribeChatSubmissions(owner.rebuild);
     const storage = (event: StorageEvent) => {
       if (event.storageArea !== window.localStorage) return;
@@ -105,10 +108,11 @@ export function useChatSubmissions(
       )
         return;
       owner.rebuild();
-      if (event.key === null || submissionReplayChanged(event.oldValue, event.newValue)) wake();
+      if (event.key === null || submissionReplayChanged(event.oldValue, event.newValue)) drive();
     };
     window.addEventListener("storage", storage);
     window.addEventListener("online", wake);
+    window.addEventListener("focus", wake);
     const unsubscribeQuery = queryClient.getQueryCache().subscribe((event) => {
       if (
         event.type === "updated" &&
@@ -134,7 +138,7 @@ export function useChatSubmissions(
         event.action.type === "success" &&
         JSON.stringify(event.query.queryKey) === JSON.stringify(threadQueryKeys.snapshot(threadId))
       )
-        wake();
+        drive();
     });
     const unsubscribeConnection = transport?.onConnectionState((state) => {
       if (state.kind === "connected") wake();
@@ -149,6 +153,7 @@ export function useChatSubmissions(
       unsubscribeConnection?.();
       window.removeEventListener("storage", storage);
       window.removeEventListener("online", wake);
+      window.removeEventListener("focus", wake);
     };
   }, [
     threadId,

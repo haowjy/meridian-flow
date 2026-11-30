@@ -88,7 +88,6 @@ function harness(
   }) => Promise<void>,
 ) {
   const lookup = vi.fn(async () => existing);
-  let reservedFingerprint = "";
   let capturedStart: Parameters<AdmissionWriterProducer["enqueue"]>[0] | null = null;
   const producer: AdmissionWriterProducer["enqueue"] = async (start) => {
     capturedStart = start;
@@ -119,21 +118,8 @@ function harness(
   const threadProject = vi.fn(async () => projectId);
   const service = createUserTurnAdmission({
     chatMedia: { admit: async () => IMAGE_FACTS },
-    runClaim: { withExclusiveThread: (_id, operation) => operation() },
     records: {
       lookup,
-      recoverExpiredPending: vi.fn(async () => existing),
-      reserve: vi.fn(async (request) => {
-        reservedFingerprint = request.fingerprint;
-        return existing
-          ? { kind: "winner" as const, record: existing }
-          : { kind: "reserved" as const };
-      }),
-      reject: vi.fn(async (request) => ({
-        state: "rejected" as const,
-        fingerprint: reservedFingerprint,
-        code: request.code,
-      })),
       retire: vi.fn(async (request) => ({
         kind: "retired" as const,
         submissionId: request.submissionId,

@@ -127,9 +127,8 @@ export async function admitMessage(session: Session, input: Omit<SendInput, "tim
       : (await enqueueMockScript(session, input.mock, message.text)).id;
   const submissionId = randomUUID();
   try {
-    let admitted: SendMessageResponse;
-    try {
-      admitted = await session.request(
+    const post = () =>
+      session.request(
         "POST",
         apiThreadMessagePath(input.threadId),
         {
@@ -140,6 +139,9 @@ export async function admitMessage(session: Session, input: Omit<SendInput, "tim
         } satisfies SendMessageRequest,
         { decode: jsonResponse(sendMessageResponseSchema) },
       );
+    let admitted: SendMessageResponse;
+    try {
+      admitted = await post();
     } catch (error) {
       if (
         !(error instanceof CliError) ||
@@ -162,10 +164,16 @@ export async function admitMessage(session: Session, input: Omit<SendInput, "tim
       }
       if (lookup.kind === "accepted" || lookup.kind === "already-accepted") {
         admitted = { ...lookup, status: "accepted" };
-      } else if (lookup.kind === "pending") {
-        throw new CliError("unproven", "Admission is still pending", {
-          details: { submissionId, reason: "admission_unknown" },
-        });
+      } else if (lookup.kind === "not-seen") {
+        try {
+          admitted = await post();
+        } catch (retryError) {
+          if (!(retryError instanceof CliError) || retryError.httpStatus !== undefined)
+            throw retryError;
+          throw new CliError("unproven", "Admission replay did not return an answer", {
+            details: { submissionId, reason: "admission_unknown" },
+          });
+        }
       } else {
         throw new CliError("http_error", `Admission ${lookup.kind}`, { details: { submissionId } });
       }
