@@ -15,9 +15,16 @@ export type LocalPresenceFields = {
   localState: () => PeerState | null;
   readonly caretPublisher: { current: object | null };
 };
+export type PresenceTransport = {
+  apply(update: Uint8Array): void;
+  encodeSelf(): Uint8Array;
+  subscribeLocalUpdates(listener: (update: Uint8Array) => void): () => void;
+  resetRemote(): void;
+};
 
 export type LocalPresence = LocalPresenceFields & {
   readonly store: EphemeralStore;
+  readonly transport: PresenceTransport;
   suspend: () => void;
   resume: () => void;
   release: () => void;
@@ -26,14 +33,23 @@ export type LocalPresence = LocalPresenceFields & {
 const PRESENCE_TIMEOUT_MS = 30_000;
 
 export function createLocalPresence(self: string): LocalPresence {
-  const store = new EphemeralStore(PRESENCE_TIMEOUT_MS);
+  let store = new EphemeralStore(PRESENCE_TIMEOUT_MS);
   let suspensions = 0;
   let desired: PeerState | null = null;
   const handlers = new Set<() => void>();
-  store.subscribe((event) => {
-    if (event.by === "local") return;
+  const notify = () => {
     for (const handler of [...handlers]) handler();
-  });
+  };
+  const localListeners = new Set<(update: Uint8Array) => void>();
+  const watch = (watched: EphemeralStore) => {
+    watched.subscribe((event) => {
+      if (event.by !== "local") notify();
+    });
+    watched.subscribeLocalUpdates((update) => {
+      for (const listener of [...localListeners]) listener(update);
+    });
+  };
+  watch(store);
   // Peers drop an entry PRESENCE_TIMEOUT_MS after its last write, so a still caret is re-sent.
   const refresh = setInterval(() => {
     if (suspensions === 0 && desired) store.set(self, desired);
@@ -45,7 +61,24 @@ export function createLocalPresence(self: string): LocalPresence {
   };
 
   return {
-    store,
+    get store() {
+      return store;
+    },
+    transport: {
+      apply: (update) => store.apply(update),
+      encodeSelf: () => (store.get(self) === undefined ? new Uint8Array() : store.encode(self)),
+      subscribeLocalUpdates(listener) {
+        localListeners.add(listener);
+        return () => localListeners.delete(listener);
+      },
+      resetRemote() {
+        store.destroy();
+        store = new EphemeralStore(PRESENCE_TIMEOUT_MS);
+        if (suspensions === 0 && desired) store.set(self, desired);
+        watch(store);
+        notify();
+      },
+    },
     peers: {
       clientID: self,
       getStates: () => new Map(Object.entries(store.getAllStates()) as [string, PeerState][]),

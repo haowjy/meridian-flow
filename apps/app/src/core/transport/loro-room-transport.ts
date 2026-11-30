@@ -23,7 +23,6 @@ import {
   versionCovers,
 } from "@meridian/document-model";
 import { COLLAB_SCHEMA_VERSION, formatCollabSchemaVersion } from "@meridian/prosemirror-schema";
-import type { EphemeralStore } from "loro-crdt";
 import {
   bytesToHex,
   CrdtType,
@@ -36,6 +35,7 @@ import {
   UpdateStatusCode,
 } from "loro-protocol";
 import type { DocumentSessionAccess } from "@/core/editor/document-session";
+import type { PresenceTransport } from "@/core/editor/local-presence";
 import type { ConnectivityHintsPort } from "./connectivity-hints";
 import { buildSameOriginWsUrl } from "./dev-transport";
 import { notifyLoroMessage, notifyLoroSocketClose, notifyLoroSocketOpen } from "./wire-tap";
@@ -59,8 +59,10 @@ export type RoomConnectionState =
 export type TransportedCopy = {
   version(): RoomVersion;
   exportSince(since: RoomVersion): Uint8Array | null;
-  importRemote(batch: Uint8Array): void;
+  importRemote(batch: Uint8Array, source: ServerBatch): void;
 };
+
+export type ServerBatch = "catch-up" | "landing";
 
 export type LoroRoomTransportOptions = {
   room: LoroRoom;
@@ -68,7 +70,7 @@ export type LoroRoomTransportOptions = {
   account: string;
   onAccountChanged: () => void;
   copy: TransportedCopy;
-  presence?: EphemeralStore;
+  presence?: PresenceTransport;
   onJoined?: (extra: Uint8Array | undefined) => "rejoin" | undefined;
   connectivityHints?: ConnectivityHintsPort;
 };
@@ -173,16 +175,13 @@ export function createLoroRoomTransport({
     resolveSynced = resolve;
   });
   let synced = false;
-  /**
-   * Until synced: the Join's version, and what the transport handed the copy (its version at the
-   * Join and each batch received since). Decided from what was handed, not `copy.version()`: the
-   * composition guard can hold a batch and import it later without the transport seeing it.
-   */
+  // Count batches handed to the copy: IME can delay the actual import past this callback.
   let catchUp: { want: RoomVersion; handed: Map<DocKey, DocVersion> } | null = null;
-  const settleSynced = () => {
-    if (synced || !catchUp || !versionCovers(catchUp.handed, catchUp.want)) return;
-    synced = true;
+  const settleCatchUp = () => {
+    if (!catchUp || !versionCovers(catchUp.handed, catchUp.want)) return;
     catchUp = null;
+    if (synced) return;
+    synced = true;
     resolveSynced();
   };
 
@@ -274,9 +273,9 @@ export function createLoroRoomTransport({
     const received = batchEnd(bytes);
     // Before the import: the session reads the server's version to learn another tab's ops landed.
     mergeVersion(server, received);
-    copy.importRemote(bytes);
+    copy.importRemote(bytes, catchUp === null ? "landing" : "catch-up");
     if (catchUp) mergeVersion(catchUp.handed, received);
-    settleSynced();
+    settleCatchUp();
   };
 
   const onMessage = (message: ProtocolMessage) => {
@@ -303,6 +302,7 @@ export function createLoroRoomTransport({
         if (message.permission === "write") emitAccess("edit", null);
         else emitAccess("read", readOnlyWhy ?? null);
         if (presence) {
+          presence.resetRemote();
           write({
             type: MessageType.JoinRequest,
             crdt: CrdtType.LoroEphemeralStore,
@@ -310,12 +310,12 @@ export function createLoroRoomTransport({
             auth: new Uint8Array(),
             version: new Uint8Array(),
           });
-          const local = presence.encodeAll();
+          const local = presence.encodeSelf();
           if (local.length > 0) sendBatch(CrdtType.LoroEphemeralStore, local);
         }
         sendLacking();
-        if (!synced) catchUp = { want: joinVersion, handed: new Map(copy.version()) };
-        settleSynced();
+        catchUp = { want: joinVersion, handed: new Map(copy.version()) };
+        settleCatchUp();
         emitStatus({ kind: "connected" });
         emitSaved();
         return;

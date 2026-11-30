@@ -107,7 +107,7 @@ else
         invocationOverlay,
       );
 
-      const runtime = createRuntimeHarness({ repos, eventWriter });
+      const runtime = createRuntimeHarness(db, { repos, eventWriter });
       const deps = {
         threads: repos.threads,
         threadWorks: repos.threadWorks,
@@ -749,7 +749,7 @@ else
           };
         },
       };
-      const runtime = createRuntimeHarness({
+      const runtime = createRuntimeHarness(db, {
         repos,
         eventWriter,
         gateway,

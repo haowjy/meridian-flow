@@ -2,6 +2,14 @@
 
 Rules to know first: [AGENTS.md](../AGENTS.md).
 
+## Thread fixtures
+
+Use `useRollbackTestDatabase` for repository and assembly tests that need one
+connection. Use `useCommittedThreadDatabase` for tests that start a real run,
+hold a session advisory lock, or spawn a separate process. It resets through
+the user rows before each case; its after-all hook drains detached work before
+closing the pool.
+
 ## Detached work
 
 The server DB setup drains detached work after each case, once file-local

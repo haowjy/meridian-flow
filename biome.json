@@ -72,7 +72,6 @@
       "includes": [
         "apps/server/server/domains/threads/ports/**",
         "apps/server/server/domains/threads/adapters/drizzle/turn-repository.ts",
-        "apps/server/server/domains/threads/adapters/in-memory/repositories.ts",
         "apps/server/server/domains/threads/domain/thread-conversation-context.ts",
         "apps/server/server/domains/threads/domain/transcript-page.ts",
         "apps/server/server/domains/threads/thread-snapshot.ts",

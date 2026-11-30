@@ -1,6 +1,7 @@
 import type { DocumentRemovalRecord, DocumentRoom } from "@meridian/contracts/protocol";
 import type { RoomDocs, StoredEdit } from "@meridian/document-model";
 import type { DocumentRooms, RoomOrigin } from "@meridian/document-model/rooms";
+import type { DocCursor } from "@meridian/loro-prosemirror";
 import type { PMNode } from "@meridian/markup";
 import type { StoredDelta } from "../content-merge/delta.js";
 import type { MutationActor, ReadCommand, WriteStatus } from "../tool/types.js";
@@ -48,14 +49,20 @@ export interface AgentWriteRecord {
 export interface AgentEditRooms {
   readRoom(documentId: string): Promise<AgentRoomRead>;
 
-  save(room: DocumentRoom, batch: Uint8Array, record: AgentWriteRecord | null): Promise<void>;
+  save(
+    room: DocumentRoom,
+    batch: Uint8Array,
+    record: AgentWriteRecord,
+    caret: DocCursor | null,
+  ): Promise<void>;
 }
 
 export interface AgentEditRoomsHost<Tx> {
   roomFor(documentId: string): Promise<DocumentRoom>;
   transaction(): Tx;
   origin: RoomOrigin;
-  recordWrite(tx: Tx, record: AgentWriteRecord, batch: Uint8Array): Promise<void>;
+  recordWrite(tx: Tx, record: AgentWriteRecord): Promise<void>;
+  wrote(record: AgentWriteRecord, caret: DocCursor | null): void;
 }
 
 export function agentEditRooms<Tx>(
@@ -67,10 +74,11 @@ export function agentEditRooms<Tx>(
       const room = await host.roomFor(documentId);
       return { room, docs: await rooms.read(room) };
     },
-    async save(room, batch, record) {
+    async save(room, batch, record, caret) {
       const tx = host.transaction();
       await rooms.commit(tx, room, batch, host.origin);
-      if (record) await host.recordWrite(tx, record, batch);
+      await host.recordWrite(tx, record);
+      host.wrote(record, caret);
     },
   };
 }

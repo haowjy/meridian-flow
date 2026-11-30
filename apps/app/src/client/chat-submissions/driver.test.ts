@@ -1,6 +1,7 @@
-import type { Thread } from "@meridian/contracts/protocol";
+import { WRONG_ACCOUNT_CODE } from "@meridian/contracts/commands";
+import { meridianErrorFromSystem, type Thread } from "@meridian/contracts/protocol";
 import { describe, expect, it, vi } from "vitest";
-import { HttpResponseError } from "@/client/api/http-client";
+import { HttpResponseError, MeridianApiError } from "@/client/api/http-client";
 import { classifyWriteFailure } from "@/client/copilot/ThreadRunController";
 import {
   defaultSendResponse,
@@ -130,6 +131,17 @@ it("classifies the write failure table identically for creation and admission", 
     [new HttpResponseError("forbidden", 403, null), "rejected"],
     [new HttpResponseError("missing", 404, null), "rejected"],
     [new HttpResponseError("retired", 409, null), "rejected"],
+    [
+      new MeridianApiError(
+        meridianErrorFromSystem(
+          WRONG_ACCOUNT_CODE,
+          "This request was sent for another account",
+          false,
+        ),
+        409,
+      ),
+      "ambiguous",
+    ],
     [new HttpResponseError("admission_pending", 409, null), "ambiguous"],
     [new HttpResponseError("committed then failed", 500, null), "ambiguous"],
     [new TypeError("Failed to fetch"), "ambiguous"],

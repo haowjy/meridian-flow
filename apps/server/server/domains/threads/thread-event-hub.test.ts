@@ -2,12 +2,8 @@ import type { ThreadId } from "@meridian/contracts/runtime";
 import { goldenAssistantTurn } from "@meridian/contracts/test-support";
 import type { OrchestratorEvent, ThreadActivity } from "@meridian/contracts/threads";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { noTransactionOwner } from "../../shared/in-memory-transaction.js";
+import { scriptedJournal } from "../../test-support/scripted-journal.js";
 import { createNoopEventSink } from "../observability/index.js";
-import {
-  createInMemoryEventJournalReader,
-  createInMemoryEventJournalWriter,
-} from "./adapters/in-memory/index.js";
 import type { EventJournalReader, JournalEntry } from "./ports/index.js";
 import type { SequencedEventInternal } from "./thread-event-hub.js";
 import { createThreadEventHub } from "./thread-event-hub.js";
@@ -78,10 +74,10 @@ function createCappedHub(
 }
 
 function createHub() {
-  const journal = createInMemoryEventJournalWriter(noTransactionOwner);
+  const journal = scriptedJournal();
   const hub = createThreadEventHub({
     journalWriter: journal,
-    journalReader: createInMemoryEventJournalReader(journal),
+    journalReader: journal,
     eventSink: createNoopEventSink(),
   });
   return { hub, journal };
@@ -136,7 +132,7 @@ describe("thread event hub committed invalidations", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
   it("evicts idle state after a journal read rejects beyond the grace window", async () => {
-    const journal = createInMemoryEventJournalWriter(noTransactionOwner);
+    const journal = scriptedJournal();
     let entered!: () => void;
     let rejectRead!: (error: Error) => void;
     const started = new Promise<void>((resolve) => (entered = resolve));
@@ -163,7 +159,7 @@ describe("thread event hub committed invalidations", () => {
   });
 
   it("retains a requested follow-up drain after rejection, then evicts after its failure", async () => {
-    const journal = createInMemoryEventJournalWriter(noTransactionOwner);
+    const journal = scriptedJournal();
     let firstEntered!: () => void;
     let secondEntered!: () => void;
     let rejectFirst!: (error: Error) => void;
@@ -203,13 +199,13 @@ describe("thread event hub committed invalidations", () => {
   });
 
   it("keeps one state owner while an unsubscribed thread drain is in flight", async () => {
-    const journal = createInMemoryEventJournalWriter(noTransactionOwner);
+    const journal = scriptedJournal();
     const callbacks: Array<() => void | Promise<void>> = [];
     let readStarted!: () => void;
     let releaseRead!: () => void;
     const started = new Promise<void>((resolve) => (readStarted = resolve));
     const blocked = new Promise<void>((resolve) => (releaseRead = resolve));
-    const reader = createInMemoryEventJournalReader(journal);
+    const reader = journal;
     let blockRead = false;
     const blockingReader: EventJournalReader = {
       ...reader,
@@ -249,8 +245,8 @@ describe("thread event hub committed invalidations", () => {
   });
 
   it("keeps delayed text and tool projection on one side of the replay boundary", async () => {
-    const journal = createInMemoryEventJournalWriter(noTransactionOwner);
-    const reader = createInMemoryEventJournalReader(journal);
+    const journal = scriptedJournal();
+    const reader = journal;
     await journal.appendEvent(THREAD_ID, {
       type: "turn.created",
       turn: goldenAssistantTurn("turn-handoff", THREAD_ID),
@@ -332,11 +328,11 @@ describe("thread event hub committed invalidations", () => {
   });
 
   it("serializes reversed and duplicate invalidations through journal order", async () => {
-    const journal = createInMemoryEventJournalWriter(noTransactionOwner);
+    const journal = scriptedJournal();
     const callbacks: Array<() => void | Promise<void>> = [];
     const hub = createThreadEventHub({
       journalWriter: journal,
-      journalReader: createInMemoryEventJournalReader(journal),
+      journalReader: journal,
       eventSink: createNoopEventSink(),
       scheduleAfterCommit(callback) {
         callbacks.push(callback);
@@ -364,8 +360,8 @@ describe("thread event hub committed invalidations", () => {
   });
 
   it("keeps a committed append made during cold replay in the live handoff", async () => {
-    const journal = createInMemoryEventJournalWriter(noTransactionOwner);
-    const reader = createInMemoryEventJournalReader(journal);
+    const journal = scriptedJournal();
+    const reader = journal;
     const firstEvent: OrchestratorEvent = {
       type: "subagent.activity",
       childThreadId: "before-replay",
@@ -446,7 +442,7 @@ it("projects the spawn source hint live and on journal replay", async () => {
 
 describe("thread event hub complete replay", () => {
   it("reports a replay gap for a cursor below the retained transport boundary", async () => {
-    const journal = createInMemoryEventJournalWriter(noTransactionOwner);
+    const journal = scriptedJournal();
     const firstTurn = goldenAssistantTurn("turn-first-gap", THREAD_ID);
     const secondTurn = goldenAssistantTurn("turn-second-gap", THREAD_ID);
     await journal.appendEvent(THREAD_ID, { type: "turn.created", turn: firstTurn });
@@ -461,9 +457,10 @@ describe("thread event hub complete replay", () => {
       type: "turn.completed",
       turn: { ...secondTurn, status: "complete" },
     });
+    journal.remove(2n);
     const hub = createThreadEventHub({
       journalWriter: journal,
-      journalReader: createInMemoryEventJournalReader(journal),
+      journalReader: journal,
       eventSink: createNoopEventSink(),
     });
 
@@ -479,11 +476,11 @@ describe("thread event hub complete replay", () => {
   });
 
   it("tells a live subscriber when retention deleted rows it never received", async () => {
-    const journal = createInMemoryEventJournalWriter(noTransactionOwner);
+    const journal = scriptedJournal();
     const callbacks: Array<() => void | Promise<void>> = [];
     const hub = createThreadEventHub({
       journalWriter: journal,
-      journalReader: createInMemoryEventJournalReader(journal),
+      journalReader: journal,
       eventSink: createNoopEventSink(),
       scheduleAfterCommit: (callback) => callbacks.push(callback),
     });
@@ -510,6 +507,7 @@ describe("thread event hub complete replay", () => {
       type: "turn.completed",
       turn: { ...secondTurn, status: "complete" },
     });
+    journal.remove(2n);
 
     await callbacks[0]?.();
     await hub.catchup(THREAD_ID, await hub.headSeq(THREAD_ID));
@@ -518,10 +516,10 @@ describe("thread event hub complete replay", () => {
   });
 
   it("serves a cursor at the end of the retained boundary row from the hot cache", async () => {
-    const journal = createInMemoryEventJournalWriter(noTransactionOwner);
+    const journal = scriptedJournal();
     const hub = createThreadEventHub({
       journalWriter: journal,
-      journalReader: createInMemoryEventJournalReader(journal),
+      journalReader: journal,
       eventSink: createNoopEventSink(),
     });
     const received: bigint[] = [];
@@ -540,6 +538,7 @@ describe("thread event hub complete replay", () => {
       type: "turn.completed",
       turn: { ...secondTurn, status: "complete" },
     });
+    journal.remove(2n);
 
     const replayed = await hub.catchup(THREAD_ID, endOfFirstReply);
 

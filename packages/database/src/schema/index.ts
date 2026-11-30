@@ -14,7 +14,6 @@ export * from "./thread-asks";
 export * from "./tree-nodes";
 export * from "./user";
 export * from "./users";
-export * from "./waitlist";
 
 import * as agentDefinitionRevisions from "./agent-definition-revisions";
 import * as agentThreads from "./agent-threads";
@@ -33,7 +32,6 @@ import * as threadAsks from "./thread-asks";
 import * as treeNodes from "./tree-nodes";
 import * as user from "./user";
 import { users } from "./users";
-import * as waitlist from "./waitlist";
 
 export const schema = {
   users,
@@ -49,7 +47,6 @@ export const schema = {
   ...recentDocuments,
   ...results,
   ...user,
-  ...waitlist,
   ...collab,
   ...loro,
   ...documentEdits,

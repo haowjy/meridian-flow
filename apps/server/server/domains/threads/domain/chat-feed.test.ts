@@ -1,7 +1,6 @@
 import type { ProjectId } from "@meridian/contracts/runtime";
 import { describe, expect, it } from "vitest";
 import { createInMemoryWorkRepository } from "../../projects/adapters/work-repository/in-memory.js";
-import { createInMemoryRepositories } from "../adapters/in-memory/repositories.js";
 import { getProjectChatFeedPage, ProjectChatFeedWorkUnavailableError } from "./chat-feed.js";
 
 describe("getProjectChatFeedPage", () => {
@@ -11,11 +10,14 @@ describe("getProjectChatFeedPage", () => {
       projectId: "another-project" as ProjectId,
       name: "Elsewhere",
     });
-    const repos = createInMemoryRepositories({ works });
 
     await expect(
       getProjectChatFeedPage({
-        repository: repos.chatFeed,
+        repository: {
+          async queryPage() {
+            throw new Error("Unexpected feed query");
+          },
+        },
         works,
         projectId: "project",
         userId: "user",
@@ -28,11 +30,14 @@ describe("getProjectChatFeedPage", () => {
     const works = createInMemoryWorkRepository();
     const work = await works.create({ projectId: "project" as ProjectId, name: "Deleted" });
     await works.softDelete(work.id);
-    const repos = createInMemoryRepositories({ works });
 
     await expect(
       getProjectChatFeedPage({
-        repository: repos.chatFeed,
+        repository: {
+          async queryPage() {
+            throw new Error("Unexpected feed query");
+          },
+        },
         works,
         projectId: "project",
         userId: "user",

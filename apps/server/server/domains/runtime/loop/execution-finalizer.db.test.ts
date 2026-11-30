@@ -92,7 +92,7 @@ else
             return eventWriter.appendEvent(threadId, event);
           },
         };
-        const harness = createRuntimeHarness({
+        const harness = createRuntimeHarness(db, {
           backgroundTasks: processDetachedWork,
           repos,
           eventWriter: splitWriter,

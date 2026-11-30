@@ -48,7 +48,7 @@ export function createCompactionFixture(db: Database) {
     const gateway = options.gateway ?? scriptedGateway();
     const summarizer = options.summarizer ?? scriptedSummarizer();
     const { createDrizzleCreditLedger } = await import("../../../billing/index.js");
-    const rig = createRuntimeHarness({
+    const rig = createRuntimeHarness(db, {
       ...(options.holdWakes ? { wakeIfRunnable: async () => {} } : {}),
       backgroundTasks: processDetachedWork,
       creditLedger: createDrizzleCreditLedger(db),

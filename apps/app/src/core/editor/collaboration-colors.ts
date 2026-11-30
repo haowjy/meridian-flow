@@ -17,3 +17,5 @@ export function resolveCollaborationColor(token: string): string {
   const resolved = getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim();
   return resolved || token;
 }
+
+export const AGENT_CURSOR_COLOR = "var(--color-collab-agent)";

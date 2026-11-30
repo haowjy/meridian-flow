@@ -14,13 +14,26 @@ import type {
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { type Database, threads, turns } from "@meridian/database";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
+import type { DocCursor } from "@meridian/loro-prosemirror";
 import { eq } from "drizzle-orm";
-import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
+import {
+  currentDrizzleDb,
+  type DrizzleDb,
+  runAfterDrizzleCommit,
+} from "../../../shared/drizzle-transaction.js";
 import { currentDestination } from "../domain/agent-destination.js";
 import { agentRoomFor } from "./drizzle-agent-room.js";
 import { recordDocumentEdit } from "./drizzle-document-edits.js";
 
-export function createLoroAgentEditHost(input: { db: Database; rooms: DocumentRooms<DrizzleDb> }): {
+export type AgentCarets = {
+  place(threadId: string, room: DocumentRoom, caret: DocCursor | null): void;
+};
+
+export function createLoroAgentEditHost(input: {
+  db: Database;
+  rooms: DocumentRooms<DrizzleDb>;
+  carets: AgentCarets;
+}): {
   rooms: AgentEditRooms;
   authorOfTurn(turnId: string): Promise<string | null>;
 } {
@@ -31,6 +44,11 @@ export function createLoroAgentEditHost(input: { db: Database; rooms: DocumentRo
       transaction: db,
       origin: "server:agent",
       recordWrite,
+      wrote({ threadId, room, actor }, caret) {
+        // After the room's own after-commit import, so the batch reaches a tab before the caret.
+        if (actor.kind === "agent")
+          runAfterDrizzleCommit(() => input.carets.place(threadId, room, caret));
+      },
     }),
     async authorOfTurn(turnId) {
       const [row] = await db()

@@ -603,7 +603,7 @@ export function ChatView({
   const agentRevisionId = activeThread?.agentDefinitionRevisionId ?? null;
   const composerAgent = useMemo<ComposerAgentControlProps>(
     () =>
-      handoffCutoff || pendingCreation
+      handoffCutoff
         ? {
             mode: "started",
             projectId,
@@ -611,7 +611,7 @@ export function ChatView({
             bound: { name: agentName, definitionRevisionId: agentRevisionId },
             overrides,
             onOverridesChange: setOverrides,
-            onHandoff: handoffCutoff ? handoffFromLatest : null,
+            onHandoff: handoffFromLatest,
           }
         : { mode: "readonly", name: agentName ?? DEFAULT_AGENT_NAME, overrides },
     [
@@ -620,7 +620,6 @@ export function ChatView({
       handoffCutoff,
       handoffFromLatest,
       overrides,
-      pendingCreation,
       setOverrides,
       projectId,
       threadId,

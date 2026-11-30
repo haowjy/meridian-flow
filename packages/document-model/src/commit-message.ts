@@ -1,17 +1,14 @@
-/**
- * What a commit's message says (design §5): who wrote it, for attribution. Every commit message is
- * written by `commitMessage` and read by `readCommitMessage`.
- */
-
 export type CommitAuthor = { turn: string } | { press: string };
 
-/** The message a commit by `by` is committed under; none for the writer's own. */
-export function commitMessage(by: CommitAuthor | undefined): string | undefined {
-  return by ? JSON.stringify({ by }) : undefined;
+export function commitMessage(by: CommitAuthor | undefined, draft: boolean): string | undefined {
+  if (!by) return undefined;
+  return JSON.stringify({ by, draft });
 }
 
-/** Who a commit's message says wrote it. Messages come from any peer: what is not well formed says nothing. */
-export function readCommitMessage(message: string | undefined): { by?: CommitAuthor } {
+export function readCommitMessage(message: string | undefined): {
+  by?: CommitAuthor;
+  draft?: boolean;
+} {
   if (!message?.startsWith("{")) return {};
   let said: unknown;
   try {
@@ -20,10 +17,11 @@ export function readCommitMessage(message: string | undefined): { by?: CommitAut
     return {};
   }
   if (typeof said !== "object" || said === null) return {};
-  const { by } = said as { by?: unknown };
-  if (typeof by !== "object" || by === null) return {};
+  const { by, draft } = said as { by?: unknown; draft?: unknown };
+  const where = { draft: typeof draft === "boolean" ? draft : undefined };
+  if (typeof by !== "object" || by === null) return where;
   const { turn, press } = by as { turn?: unknown; press?: unknown };
-  if (typeof turn === "string") return { by: { turn } };
-  if (typeof press === "string") return { by: { press } };
-  return {};
+  if (typeof turn === "string") return { by: { turn }, ...where };
+  if (typeof press === "string") return { by: { press }, ...where };
+  return where;
 }

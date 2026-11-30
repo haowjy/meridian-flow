@@ -1,4 +1,5 @@
-import { decodeImportBlobMeta, type Frontiers, LoroDoc } from "loro-crdt";
+import { decodeImportBlobMeta, type Frontiers, type ImportStatus, LoroDoc } from "loro-crdt";
+import { type CommitAuthor, commitMessage, readCommitMessage } from "./commit-message.js";
 import type { Envelope } from "./envelope.js";
 import { freshPeerId, freshServerPeerId, isServerPeer, type PeerId } from "./peer.js";
 import { answerRemovals } from "./removals.js";
@@ -23,6 +24,33 @@ export interface Imported {
   changed: DocKey[];
   pending: boolean;
   restore: DocChange[];
+}
+
+export interface ImportedBatch extends Imported {
+  authors(): ReadonlyMap<DocKey, CommitAuthor>;
+}
+
+type Brought = Map<DocKey, { doc: LoroDoc; spans: ImportStatus["success"] }>;
+
+function authorsOf(brought: Brought, intoDraft: boolean): ReadonlyMap<DocKey, CommitAuthor> {
+  const out = new Map<DocKey, CommitAuthor>();
+  for (const [key, { doc, spans }] of brought) {
+    let turn: string | null = null;
+    let only = true;
+    for (const [peer, span] of spans) {
+      let counter = span.start;
+      while (only && counter < span.end) {
+        const change = doc.getChangeAt({ peer, counter });
+        const { by, draft } = readCommitMessage(change.message);
+        const same = by && "turn" in by && draft === intoDraft && (turn ?? by.turn) === by.turn;
+        if (same) turn = by.turn;
+        else only = false;
+        counter = change.counter + change.length;
+      }
+    }
+    if (only && turn !== null) out.set(key, { turn });
+  }
+  return out;
 }
 
 export class RoomDocsFreedError extends Error {
@@ -183,6 +211,10 @@ export class RoomDocs {
 
   get draft(): boolean {
     return this.live !== null;
+  }
+
+  commit(doc: LoroDoc, options: { by?: CommitAuthor; origin?: string }): void {
+    doc.commit({ message: commitMessage(options.by, this.draft), origin: options.origin });
   }
 
   get isFreed(): boolean {
@@ -359,7 +391,7 @@ export class RoomDocs {
    * ops not yet seen, and the restore this copy wrote, which its holder sends and saves like a
    * local write.
    */
-  importBatch(batch: Envelope): Imported {
+  importBatch(batch: Envelope): ImportedBatch {
     this.alive();
     for (const [key, bytes] of batch) {
       const meta = checkBytes(key, bytes, false);
@@ -369,6 +401,7 @@ export class RoomDocs {
     for (const listener of this.importListeners) listener();
     const before = this.structureDoc.frontiers();
     const changed: DocKey[] = [];
+    const brought: Brought = new Map();
     let pending = false;
     for (const [key, bytes] of batch) {
       let doc = this.doc(key);
@@ -381,8 +414,14 @@ export class RoomDocs {
       const status = doc.import(bytes);
       if (status.pending) pending = true;
       if (!sameFrontiers(doc.oplogFrontiers(), at)) changed.push(key);
+      if (status.success.size > 0) brought.set(key, { doc, spans: status.success });
     }
-    return { changed, pending, restore: this.answer(before, changed) };
+    return {
+      changed,
+      pending,
+      restore: this.answer(before, changed),
+      authors: () => authorsOf(brought, this.draft),
+    };
   }
 
   forward(): Imported {

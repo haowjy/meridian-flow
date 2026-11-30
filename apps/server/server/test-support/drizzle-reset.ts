@@ -1,9 +1,9 @@
 import { createDb, type Database } from "@meridian/database";
 import * as schema from "@meridian/database/schema";
-import { promptBakes, threads } from "@meridian/database/schema";
+import { promptBakes, threads, users } from "@meridian/database/schema";
 import { sql, TransactionRollbackError } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/pg-core";
-import { afterAll, aroundEach, beforeAll } from "vitest";
+import { afterAll, aroundEach, beforeAll, beforeEach } from "vitest";
 import { processDetachedWork } from "../shared/detached-work.js";
 
 type CatalogTableRow = {
@@ -221,12 +221,25 @@ export const DOCUMENT_RUNTIME_RESET_TABLES: readonly unknown[] = [
   schema.users,
 ];
 
+function requireDbTestUrl(): string {
+  const url = process.env.DATABASE_URL;
+  if (process.env.RUN_DB_TESTS !== "1" || !url) throw new Error("Run this suite with pnpm test:db");
+  return url;
+}
+
+export function useCommittedThreadDatabase() {
+  const db = createDb(requireDbTestUrl());
+  beforeEach(() => deleteDrizzleRows(db, [users]));
+  afterAll(() => closeTestDatabase(db));
+  return db;
+}
+
 export interface RollbackTestDatabase {
   readonly current: Database;
 }
 
 export function useRollbackTestDatabase(
-  databaseUrl: string,
+  databaseUrl = requireDbTestUrl(),
   options?: {
     max?: number;
     postgres?: NonNullable<Parameters<typeof createDb>[1]>["postgres"];

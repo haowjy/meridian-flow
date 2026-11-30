@@ -93,6 +93,10 @@ export class LocalCopyStore {
     return this.db.name;
   }
 
+  get isClosed(): boolean {
+    return this.closed;
+  }
+
   read(): Promise<LoadedCopy> {
     return readCopy(this.db);
   }

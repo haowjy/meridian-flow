@@ -246,6 +246,7 @@ import { type CommandStore, createCommandStore } from "../shared/commands/drizzl
 import { type DetachedWorkTracker, processDetachedWork } from "../shared/detached-work.js";
 import { runAfterDrizzleCommit, runInDrizzleSavepoint } from "../shared/drizzle-transaction.js";
 import { lockThreadAndWorks } from "../shared/thread-work-lock.js";
+import { type AgentPresence, createAgentPresence } from "./agent-presence.js";
 import { resolveDebugPathsEnabled, resolveObsVerbose } from "./env.js";
 import { createGatewayFromEnv } from "./gateway/create-from-env.js";
 import { createInstrumentedGateway } from "./gateway/instrumented-gateway.js";
@@ -254,6 +255,7 @@ import {
   modelFor,
   registryTokenRateSource,
 } from "./gateway/registry.js";
+import { createPresenceRelay, type PresenceRelay } from "./loro-presence.js";
 import {
   addressRefusal,
   createProcessMcpClient,
@@ -284,6 +286,7 @@ export type AppServices = {
   threadEventHub: ThreadEventHub;
   threadRuntime: ThreadRuntimeService;
   documentSync: CollabDomain;
+  presence: PresenceRelay;
   commands: CommandStore;
   treeLists: TreeListStore;
   contextPorts: UnifiedContextPortFactory;
@@ -367,6 +370,8 @@ export type ProductionAppPorts = {
   eventSink: EventSink;
   eventQuery?: EventQuery;
   documentSync: CollabDomain;
+  presence: PresenceRelay;
+  agentPresence: AgentPresence;
   treeLists: PgTreeListStore;
   contextPorts: UnifiedContextPortFactory;
   contextSources: ContextSources;
@@ -597,8 +602,11 @@ export async function createProductionAppPorts(input: {
     availability: projectContextAvailability,
     observer: createLinkScopeObserver(eventSink),
   });
+  const presence = createPresenceRelay();
+  const agentPresence = createAgentPresence(presence);
   const documentSync = createCollabDomain({
     db,
+    agentCarets: agentPresence,
     arrivals,
     aheadRegistrations: linkAheadRegistry,
     fileAccess,
@@ -716,6 +724,8 @@ export async function createProductionAppPorts(input: {
   return {
     db,
     backgroundTasks,
+    presence,
+    agentPresence,
     runClaim,
     statusReader,
     gateway,
@@ -886,7 +896,12 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
   let publishReport:
     | ((childThreadId: ThreadId, executionTurnId: TurnId) => Promise<unknown>)
     | undefined;
-  const stopThreads = (threadIds: readonly ThreadId[]) => runner.stopThreads(threadIds);
+  const stopThreads = async (threadIds: readonly ThreadId[]) => {
+    await runner.stopThreads(threadIds);
+    runAfterDrizzleCommit(() => {
+      for (const threadId of threadIds) ports.agentPresence.deleted(threadId);
+    });
+  };
   const commandResolver: CommandResolver = {
     resolveCommand: (key) => ports.documentSync.modelEdits().resolve(key),
   };
@@ -1162,7 +1177,9 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     onRunStarted: refreshSubagentActivity,
     onRunSettled(threadId: ThreadId) {
       refreshSubagentActivity(threadId);
+      ports.agentPresence.settled(threadId);
     },
+    agentPresence: ports.agentPresence,
     lineage: createLineageCancellation({
       transaction: ports.threadRepos.transaction,
       threads: ports.threadRepos.threads,
@@ -1239,6 +1256,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
       objects: ports.objectStore,
     }),
     gateway: ports.gateway,
+    presence: ports.presence,
     threadRepos: ports.threadRepos,
     journalReader: ports.journalReader,
     journalWriter: ports.journalWriter,

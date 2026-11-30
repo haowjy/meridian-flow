@@ -110,12 +110,13 @@ stateDiagram-v2
   sign-out's wait runs the same scan (`openStoredUnsent`). It opens nothing while the account is
   closing or after a sign-out was counted. A copy the pass can't read (a newer build's database,
   any IndexedDB error) is reported and skipped, and the scan goes on to the next; sign-out counts
-  it as unsent and refuses. A room that refuses for good (access removed, the document purged,
-  bytes the server can't read) is opened once per pass: it ends, its hold ends and it retires,
-  and the words stay in the copy until the next pass. A copy the server's history has moved past
-  (`history-cutoff`) is the exception: the replacement path drops its words with "Couldn't save",
-  moves the room to a fresh copy, and so the toast can appear on load with the document not open
-  and not named.
+  it as unsent and refuses. A permanent room refusal (document deleted, room `permission-denied`,
+  `corrupt-update`) deletes the session's IndexedDB copy, even if a view retains the session,
+  and the editor stops accepting typing. Nothing opens it again on app load, and sign-out
+  waits for deletion at teardown instead of waiting for those edits to be saved. Any room whose
+  transport has ended (`canDeliverUnsentEdits` false) is skipped by the sign-out wait. The sign-out scan rechecks the inventory after waiting for earlier teardowns
+  so it doesn't reopen a copy deleted in the meantime. A `history-cutoff` takes the
+  replacement path instead; that room can still take edits made against a fresh copy.
 - **`none` after a retirement is not available until the destroy finishes.** `retire` and
   `retireRoom` take the session out of the slot and hand it to the teardown owner, which calls
   `destroy` at once. Until that finishes, `admit` and opening the room throw (`assertAvailable`)
@@ -136,7 +137,8 @@ stateDiagram-v2
   the new Live session, and the old Live session retires only after the old forks have.
 - **Replaced, from any phase.** A session that must drop undeliverable edits (`makeInert`, then
   `replaceRoom`) leaves the slot with its phase stopped. The new session enters `open`, then
-  `grace` if nothing retains the room.
+  `grace` if nothing retains the room. Restarting after a permanent refusal also replaces
+  the session once deletion finishes, so the new transport never sends the old session's words.
 - **The account closing.** Aborting the account's signal makes `admit`, `whenSentAcknowledged`,
   `clearLocalCopy` and every call that takes a lease (`get`, `retain`,
   `restartUnavailableRoom`) refuse, and stops `deliverTabWrites`; sessions stay where they are
