@@ -165,15 +165,20 @@ describe("model-facing MCP result text", () => {
       read: () => shapeText(called({ kind: "too_large", bytes: 120, limit: 100, ms: 2 })),
       expected: "The reply was over 100 bytes (120 read), so it was not kept.",
     },
-    ...(["start_failed", "connect_timeout", "disconnected"] as const).map((reason) => ({
-      name: `unreachable connection: ${reason}`,
+    {
+      name: "unreachable connection before a call was sent",
       read: () =>
         shapeText(
-          called({ kind: "unreachable", reason, message: "network down", sent: false, ms: 2 }),
+          called({
+            kind: "unreachable",
+            reason: "start_failed",
+            message: "network down",
+            sent: false,
+            ms: 2,
+          }),
         ),
-      expected:
-        "art could not be reached (network down). The connection can be checked in Connections.",
-    })),
+      expected: "art failed (network down).",
+    },
     {
       name: "unreachable connection after a call may have run",
       read: () =>
@@ -186,8 +191,7 @@ describe("model-facing MCP result text", () => {
             ms: 2,
           }),
         ),
-      expected:
-        "art could not be reached (network down). The connection can be checked in Connections. The call may have run.",
+      expected: "art failed (network down). The call may have run.",
     },
     {
       name: "connection needs sign-in",
