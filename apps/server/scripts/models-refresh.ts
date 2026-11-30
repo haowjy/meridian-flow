@@ -19,13 +19,11 @@ const SNAPSHOT_PATH = fileURLToPath(
 );
 const RECHECK_AFTER_DAYS = 90;
 const MARGIN = Number(BILLING_MARGIN.numerator) / Number(BILLING_MARGIN.denominator);
-const MAX_REPORT_CHARS = 60_000;
 
 const { values: args } = parseArgs({
   options: {
     api: { type: "string", default: "https://models.dev/api.json" },
     "dry-run": { type: "boolean", default: false },
-    "report-file": { type: "string" },
   },
 });
 
@@ -309,7 +307,7 @@ function buildReport(input: {
         "",
         "Flow charges writer prices from `model-catalog.json`, so nothing here changes a charge. To apply it, run",
         "`pnpm models:refresh` on a branch, review the diff to `apps/server/server/lib/gateway/models-snapshot.json`,",
-        "and open a PR. This issue closes itself once the snapshot matches models.dev.",
+        "and open a PR.",
         ...(problems
           ? ["", "`pnpm models:refresh` refuses to write until the problems below are fixed."]
           : []),
@@ -380,12 +378,5 @@ const report = buildReport({
 
 if (snapshotChanged && !dryRun) {
   writeFileSync(SNAPSHOT_PATH, `${JSON.stringify(after, null, 2)}\n`);
-}
-if (changed && args["report-file"]) {
-  const body =
-    report.length > MAX_REPORT_CHARS
-      ? `${report.slice(0, MAX_REPORT_CHARS)}\n\n…truncated; run \`pnpm models:refresh\` for the full report.`
-      : report;
-  writeFileSync(args["report-file"], body);
 }
 console.log(report);
