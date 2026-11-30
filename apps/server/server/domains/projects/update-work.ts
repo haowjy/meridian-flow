@@ -2,7 +2,6 @@ import type { ProjectId, WorkId } from "@meridian/contracts/runtime";
 import {
   normalizeWorkMetadata,
   WORK_NAME_REQUIRED_MESSAGE,
-  WORK_STATUS_INVALID_MESSAGE,
   type Work,
   workLifecycleState,
 } from "@meridian/contracts/works";
@@ -17,13 +16,6 @@ import type { WorkChangeOrigin, WorkContextNotices } from "./work-context-notice
 export type UpdateWorkCommandInput = UpdateWorkInput;
 export type WorkTransition = { before: Work; after: Work; changed: boolean };
 
-export class WorkStatusInvalidError extends Error {
-  constructor() {
-    super(WORK_STATUS_INVALID_MESSAGE);
-    this.name = "WorkStatusInvalidError";
-  }
-}
-
 export class WorkNameRequiredError extends Error {
   constructor() {
     super(WORK_NAME_REQUIRED_MESSAGE);
@@ -34,7 +26,7 @@ export class WorkNameRequiredError extends Error {
 export function normalizeWorkUpdateInput(input: UpdateWorkCommandInput): UpdateWorkCommandInput {
   const normalized = normalizeWorkMetadata(input);
   if (normalized.ok) return normalized.value;
-  throw normalized.field === "name" ? new WorkNameRequiredError() : new WorkStatusInvalidError();
+  throw new WorkNameRequiredError();
 }
 
 export async function updateWorkTransition(

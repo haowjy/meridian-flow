@@ -112,6 +112,7 @@ export interface CreateWorkRequest {
 export interface UpdateWorkRequest {
   name?: string;
   goal?: string;
+  status?: string | null;
 }
 
 export type ThreadWorkScope = { workId: WorkId; workHandle: WorkHandle | null };

@@ -5758,10 +5758,6 @@
           "name": "works_handle_valid",
           "value": "\"works\".\"handle\" IS NULL OR \"works\".\"handle\" ~ '^w[1-9][0-9]*$'"
         },
-        "works_status_length": {
-          "name": "works_status_length",
-          "value": "\"works\".\"status\" IS NULL OR char_length(\"works\".\"status\") <= 32"
-        },
         "works_default_ai_write_mode_valid": {
           "name": "works_default_ai_write_mode_valid",
           "value": "\"works\".\"default_ai_write_mode\" IN ('direct', 'draft')"

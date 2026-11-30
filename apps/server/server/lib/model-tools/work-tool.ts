@@ -15,7 +15,6 @@ import {
   updateWorkTransition,
   WorkLockedError,
   WorkNameRequiredError,
-  WorkStatusInvalidError,
 } from "../../domains/projects/index.js";
 import type { PermissionExecutor } from "../../domains/runtime/asks/ask-service.js";
 import {
@@ -283,8 +282,6 @@ async function resolveStored(
 }
 
 function expectedWorkError(error: unknown, workHandle: string | undefined): ToolErrorOutput | null {
-  if (error instanceof WorkStatusInvalidError)
-    return toolError({ code: "invalid_work_status", message: error.message });
   if (error instanceof WorkNameRequiredError)
     return toolError({ code: "invalid_work_name", message: error.message });
   if (error instanceof WorkLockedError)

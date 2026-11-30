@@ -17,11 +17,9 @@ import {
 import {
   aiWriteModeSchema,
   INVALID_WORK_NAME,
-  INVALID_WORK_STATUS,
   normalizeWorkGoal,
   normalizeWorkName,
   normalizeWorkStatus,
-  WORK_STATUS_MAX_LENGTH,
 } from "@meridian/contracts/works";
 import { z } from "zod";
 import { grepDocumentText, readDocumentText, writeDocumentText } from "./document-text.js";
@@ -61,20 +59,7 @@ const WorkNameSchema = z
 
 const WorkGoalSchema = z.string().nullable().transform(normalizeWorkGoal);
 
-const WorkStatusSchema = z
-  .string()
-  .nullable()
-  .transform((raw, context) => {
-    const status = normalizeWorkStatus(raw);
-    if (status === INVALID_WORK_STATUS) {
-      context.addIssue({
-        code: "custom",
-        message: `must be one to three words and ${WORK_STATUS_MAX_LENGTH} characters or fewer`,
-      });
-      return z.NEVER;
-    }
-    return status;
-  });
+const WorkStatusSchema = z.string().nullable().transform(normalizeWorkStatus);
 
 const WorkVerboseSchema = z
   .boolean()
