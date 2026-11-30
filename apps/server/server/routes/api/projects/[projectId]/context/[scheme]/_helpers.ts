@@ -13,7 +13,7 @@ import type { FileTarget } from "../../../../../../domains/file-policy/index.js"
 import { requireProjectOwner } from "../../../../../../domains/projects/index.js";
 import { requireAppUser } from "../../../../../../lib/auth-gate.js";
 import type { AppServices } from "../../../../../../lib/compose.js";
-import { throwContextWorkUnavailableHttpError } from "../../../../../../lib/context-error-http.js";
+import { throwContextWorkMissingHttpError } from "../../../../../../lib/context-error-http.js";
 import {
   containerTarget,
   requireFileGrant,
@@ -68,7 +68,7 @@ export async function resolveContextRoute(
     rootThreadId,
     chatId,
   });
-  if (!port) throwContextWorkUnavailableHttpError("work_missing");
+  if (!port) throwContextWorkMissingHttpError();
   let authority: CanonicalContextAuthority = { kind: "contextual" };
   if (rootThreadId) {
     const lineage = await app.contextPorts.lineages.byId(projectId, rootThreadId);
@@ -85,7 +85,7 @@ export async function resolveContextRoute(
     else {
       const resolved = await app.workAuthorityResolver.byId(projectId, workId);
       if (!resolved) {
-        throwContextWorkUnavailableHttpError("work_missing");
+        throwContextWorkMissingHttpError();
       }
       authority = resolved;
     }

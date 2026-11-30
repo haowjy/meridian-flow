@@ -49,7 +49,6 @@ function refusalReason(record: CommandRecord): string | undefined {
   const closed = ["work_archived", "work_deleted"];
   if (
     code === "work_missing" ||
-    code === "work_deleted" ||
     leftOut.some((one) => one.rule === "returned" && closed.includes(one.why))
   )
     return t`Work closed`;

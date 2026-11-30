@@ -10,6 +10,7 @@ export class WorkLifecycleUnavailableError extends Error {
     readonly workId: string,
     readonly state: Exclude<WorkLifecycleStateOrMissing, "active">,
     readonly workHandle: string | null = null,
+    readonly deletedAt: string | null = null,
   ) {
     super(`Work lifecycle unavailable (${state})`);
     this.name = "WorkLifecycleUnavailableError";

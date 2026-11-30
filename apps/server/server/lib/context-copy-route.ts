@@ -26,7 +26,7 @@ import {
   requireProjectOwner,
 } from "../domains/projects/index.js";
 import { parseDestinationParent, parseSiblingPosition } from "./context-destination.js";
-import { contextErrorToHttp, throwContextWorkUnavailableHttpError } from "./context-error-http.js";
+import { contextErrorToHttp, throwContextWorkMissingHttpError } from "./context-error-http.js";
 import {
   type ContextLocator,
   canCommandContextUri,
@@ -168,7 +168,7 @@ function parseSourceLocator(source: Record<string, unknown>): CopySourceLocator 
     };
   }
   if (isWorkScopedScheme(scheme)) {
-    if (!workId) throwContextWorkUnavailableHttpError("work_missing");
+    if (!workId) throwContextWorkMissingHttpError();
     return { scope: "work", scheme, workId, path };
   }
   if (workId !== null) {
@@ -229,7 +229,7 @@ function parseDestination(body: Record<string, unknown>): CopyDestinationLocator
     };
   }
   if (isWorkScopedScheme(scheme)) {
-    if (!workId) throwContextWorkUnavailableHttpError("work_missing");
+    if (!workId) throwContextWorkMissingHttpError();
     return { scope: "work", scheme, workId, path };
   }
   if (workId !== null) {
@@ -289,7 +289,7 @@ export async function handleContextCopyRequest(
     const resolved = await resolveLocatorFor(deps, input.projectId, locator);
     if (resolved.ok) return resolved.value;
     if (options.destination && resolved.error.reason === "chat_missing")
-      throwContextWorkUnavailableHttpError("work_missing");
+      throwContextWorkMissingHttpError();
     return throwLocatorRefusal(resolved.error);
   }
 
@@ -389,7 +389,7 @@ export async function handleContextCopyRequest(
     workIds,
     primaryWorkId: destinationWorkId,
   });
-  if (!port) throwContextWorkUnavailableHttpError("work_missing");
+  if (!port) throwContextWorkMissingHttpError();
 
   const folder =
     destinationFolderId === null

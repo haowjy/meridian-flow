@@ -108,6 +108,8 @@ The `work` handler resolves every command's target first (`resolveWorkCommand`),
 unknown handle answers before policy, then applies the action policy:
 `allow` or `deny`. There is no writer-approval step: an `edit` agent's Work change lands, and
 the writer undoes it from its receipt. A deleted Work restores for 30 days from its receipt.
+Switching a chat into an archived Work is still blocked. It is a new binding,
+not an arrived change to a Work the chat already holds.
 
 ## Document and cost boundaries
 
