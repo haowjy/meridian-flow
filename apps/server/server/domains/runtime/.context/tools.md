@@ -35,11 +35,14 @@ canonical tool schemas live in runtime and their handlers are bound from
 ## Facts and hints
 
 A tool description states facts: what the tool does, its parameters and formats. Coaching about how
-to behave goes in the registration's `hints`, and the runtime's own system-prompt coaching
-in `loop/model-hints.ts`. Results, refusals and invalid-argument text get no hints and stay facts.
-`renderPreparedTurnContext` joins the hints after the facts under a `Hints:` heading, per request, when the
-resolved model has `toolHints` in `model-data.json` (`toolHintsOn`, off by default). The bake keeps facts
-only, so a mid-thread model change switches hints on or off at the next request with no rebake.
+to behave goes in the registration's `hints`, and a system-prompt section's coaching beside its facts
+in `loop/composed-system-prompt.ts`; a stored system update's coaching is in `SYSTEM_UPDATE_HINTS`
+(`loop/system-update.ts`), keyed by its metadata section. Results, refusals and invalid-argument text get no hints and stay facts.
+The bake stores both: each baked tool carries its `hints`, and `composed_system_hints` holds the
+system prompt's hint lines, left out with the section they belong to. A request only chooses whether to append
+them (`loop/model-hints.ts`), under a `Hints:` heading, when the resolved model has `toolHints` in
+`model-data.json` (`toolHintsOn`, off by default). A mid-thread model change switches hints on or off at the next request with no rebake,
+and a deploy never changes a baked thread's hints.
 Parameter `.describe()` text is facts too; its coaching moves to the tool's hints.
 
 ## Permissions
