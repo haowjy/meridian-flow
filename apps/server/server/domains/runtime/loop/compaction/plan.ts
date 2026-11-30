@@ -4,8 +4,8 @@ import {
   CompactionPlanMetadataCodec,
   classifyHistoryItem,
   isSystemUpdateMetadata,
+  orderTurnsByPosition,
 } from "../../../threads/index.js";
-import { orderTurnsByPosition } from "../../../threads/order-turns.js";
 import { estimateTurnTokens } from "./estimate.js";
 import { type CompactionCut, type RetainedTurnSlice, resolveCut, retainedTail } from "./tail.js";
 

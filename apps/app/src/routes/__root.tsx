@@ -44,6 +44,7 @@ export const Route = createRootRoute({
     const auth = await getAuthAction();
     return { auth };
   },
+  shellComponent: RootDocument,
   component: RootComponent,
   notFoundComponent: () => (
     <main className="grid min-h-svh place-items-center bg-background text-foreground">
@@ -54,6 +55,15 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   const { auth } = Route.useLoaderData();
+  useSignedOutCopyCleanup(!auth.user);
+  return (
+    <AuthKitProvider initialAuth={auth} onSessionExpired={false}>
+      <Outlet />
+    </AuthKitProvider>
+  );
+}
+
+function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   const matches = useMatches();
   const account = matches.find((match) => match.routeId === "/_authenticated")?.loaderData as
     | {
@@ -64,7 +74,6 @@ function RootComponent() {
       }
     | undefined;
   const user = account?.user;
-  useSignedOutCopyCleanup(!auth.user);
   const themeBootScript = createUiThemeBootScript(
     user ? { accountId: user.userId, theme: user.accountSettings?.theme } : undefined,
   );
@@ -82,26 +91,7 @@ function RootComponent() {
   }, []);
 
   return (
-    <RootDocument lang={locale} themeBootScript={themeBootScript}>
-      <I18nProvider i18n={i18n}>
-        <AuthKitProvider initialAuth={auth} onSessionExpired={false}>
-          <TooltipProvider>
-            <AnnouncementRegion />
-            <Outlet />
-          </TooltipProvider>
-        </AuthKitProvider>
-      </I18nProvider>
-    </RootDocument>
-  );
-}
-
-function RootDocument({
-  children,
-  lang,
-  themeBootScript,
-}: Readonly<{ children: ReactNode; lang: string; themeBootScript: string }>) {
-  return (
-    <html lang={lang} suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: TEXT_SIZE_BOOT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
@@ -110,7 +100,12 @@ function RootDocument({
         <script dangerouslySetInnerHTML={{ __html: IOS_FOCUS_ZOOM_BOOT_SCRIPT }} />
       </head>
       <body>
-        {children}
+        <I18nProvider i18n={i18n}>
+          <TooltipProvider>
+            <AnnouncementRegion />
+            {children}
+          </TooltipProvider>
+        </I18nProvider>
         <Scripts />
       </body>
     </html>

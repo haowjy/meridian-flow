@@ -13,13 +13,6 @@ import {
 } from "../../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../../shared/uuid.js";
 import type { WriteKeys } from "../../../../shared/write-keys.js";
-import type {
-  ContextDocument,
-  ContextDocumentStore,
-  ContextFolder,
-  ContextSubtree,
-  LocatedContextDocument,
-} from "../../ports/context-document-store.js";
 import {
   createTreeReader,
   type PathResolution,
@@ -27,7 +20,14 @@ import {
   type VisibleDocument,
   visibleDocuments,
   visibleFolders,
-} from "../../tree/tree-view.js";
+} from "../../../tree/index.js";
+import type {
+  ContextDocument,
+  ContextDocumentStore,
+  ContextFolder,
+  ContextSubtree,
+  LocatedContextDocument,
+} from "../../ports/context-document-store.js";
 
 type DocumentRow = Pick<
   VisibleDocument,

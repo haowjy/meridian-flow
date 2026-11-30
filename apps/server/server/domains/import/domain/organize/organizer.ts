@@ -10,7 +10,7 @@ import type {
   ContextImportReveal,
   ImportRevealNode,
 } from "../../../context/index.js";
-import type { ImagePreviewFailureReason } from "../../../file-intake/image-preview.js";
+import type { ImagePreviewFailureReason } from "../../../file-intake/index.js";
 import type { ObjectStorePort } from "../../../storage/index.js";
 import type { DocumentConverterPort } from "../../ports/document-converter.js";
 import type {

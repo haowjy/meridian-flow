@@ -1,5 +1,5 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
-import type { TopPrimaryChatResolver } from "../../threads/ports/top-primary-chat.js";
+import type { TopPrimaryChatResolver } from "../../threads/index.js";
 import type { UploadIdentityPort } from "./upload-identity.js";
 
 export function createChatUploadVerifier(deps: {
