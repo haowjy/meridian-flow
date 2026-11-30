@@ -9,14 +9,19 @@ numerator/denominator, so `runtime/costing` never imports billing.
 `domain/billing-config.json` holds the plans, the free grant, the extra-usage product (name, Stripe
 product name, amount bounds, presets) and the margin. `domain/billing-config.ts` validates it with
 zod at module load, relationships included: unique entry ids and Stripe price env names, grants as
-non-negative integer millicredit strings, `min <= default <= max`, presets within bounds, margin a
+positive integer millicredit strings no larger than the ledger can store (`assertPositiveMillicredits`), `min <= default <= max`, presets within bounds, margin a
 positive decimal. A bad file stops the server booting. `domain/catalog.ts` shapes it for callers.
 
-- Retire a plan by setting `offered: false` on its row (absent means true) and keeping the row until
-  its Stripe subscriptions end. The catalog and checkout skip retired rows, but
+- Never delete a plan row once its Price has been sold: retire it with `offered: false` (absent means
+  true) and keep it for good, since Stripe can deliver an invoice late, after a cancellation. Add a
+  Price's row before the Price is exposed anywhere (checkout, a Stripe dashboard link). The config is
+  the only source of a Price's grant; Price metadata carries none. The catalog and checkout skip retired rows, but
   `billingPlanPriceBindings` still binds their Price to the entry and grant, so an invoice paid on a
   retired Price still grants; settlement throws on an unknown price id
-  (`domain/stripe-webhook-grants.ts`). A retired row keeps its unique id and Price env name.
+  (`domain/stripe-webhook-grants.ts`). A retired row keeps its unique id and Price env name, and the Price that
+  name points at never changes: replacing a plan is a new row with a new env name, never re-pointing an
+  old one. The Price bindings are built once when the service starts: two rows whose env values name the
+  same Stripe Price stop it, and where Stripe is configured so does a retired row whose env value is unset.
 - Changing a grant changes new lots only; lots already granted keep their amount.
 
 ## Contracts

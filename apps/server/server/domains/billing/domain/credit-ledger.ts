@@ -58,5 +58,8 @@ export interface CreditLedger {
 export function assertPositiveMillicredits(value: string): bigint {
   const parsed = BigInt(value);
   if (parsed <= 0n) throw new Error(`Millicredits must be positive; got ${value}`);
+  if (parsed > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error(`Millicredits must be at most ${Number.MAX_SAFE_INTEGER}; got ${value}`);
+  }
   return parsed;
 }

@@ -12,6 +12,7 @@ import {
   BILLING_PLANS,
   type BillingCatalogServerEntry,
   type BillingPlanCatalogEntry,
+  type BillingPlanPriceBinding,
   billingPlanPriceBindings,
   catalogEntry,
   EXTRA_USAGE,
@@ -257,13 +258,12 @@ function constructWebhookEvent(
 
 async function handleBillingWebhook(
   deps: BillingServiceDeps,
+  planPrices: readonly BillingPlanPriceBinding[],
   input: { payload: string; signature: string | null },
 ): Promise<BillingWebhookResponse> {
   if (!deps.stripeGateway) throw new Error("Stripe webhook is not configured");
   const event = constructWebhookEvent(deps.stripeGateway, input);
-  const grant = resolveStripeWebhookGrant(event, {
-    planPrices: billingPlanPriceBindings(deps.env),
-  });
+  const grant = resolveStripeWebhookGrant(event, { planPrices });
   if (grant) await deps.ledger.grant(grant);
   return { received: true };
 }
@@ -283,12 +283,15 @@ export interface BillingService {
 }
 
 function createBillingService(deps: BillingServiceDeps): BillingService {
+  const planPrices = billingPlanPriceBindings(deps.env, {
+    requireRetired: deps.stripeGateway !== null,
+  });
   return {
     balance: (input) => billingBalance(deps, input),
     transactions: (input) => billingTransactions(deps, input),
     products: () => billingProducts(deps),
     createCheckoutSession: (input) => createBillingCheckoutSession(deps, input),
-    handleWebhook: (input) => handleBillingWebhook(deps, input),
+    handleWebhook: (input) => handleBillingWebhook(deps, planPrices, input),
   };
 }
 

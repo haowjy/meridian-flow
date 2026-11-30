@@ -44,13 +44,33 @@ export function catalogEntry(id: string): BillingCatalogServerEntry | null {
   return BILLING_CATALOG.entries.find((entry) => entry.id === id) ?? null;
 }
 
-export function billingPlanPriceBindings(env: NodeJS.ProcessEnv): BillingPlanPriceBinding[] {
-  return allPlans.flatMap((entry) => {
+export function billingPlanPriceBindings(
+  env: NodeJS.ProcessEnv,
+  options: { requireRetired: boolean },
+): BillingPlanPriceBinding[] {
+  const bindings = allPlans.flatMap((entry) => {
     const stripePriceId = env[entry.stripePriceEnv];
-    return stripePriceId
-      ? [{ entryId: entry.id, stripePriceId, grantMillicredits: entry.grantMillicredits }]
-      : [];
+    if (!stripePriceId) {
+      if (options.requireRetired && !entry.offered) {
+        throw new Error(
+          `${entry.stripePriceEnv} is unset, but retired plan ${entry.id} can still be invoiced; set it`,
+        );
+      }
+      return [];
+    }
+    return [{ entryId: entry.id, stripePriceId, grantMillicredits: entry.grantMillicredits }];
   });
+  const byPrice = new Map<string, string>();
+  for (const binding of bindings) {
+    const other = byPrice.get(binding.stripePriceId);
+    if (other) {
+      throw new Error(
+        `Plans ${other} and ${binding.entryId} are bound to the same Stripe Price ${binding.stripePriceId}`,
+      );
+    }
+    byPrice.set(binding.stripePriceId, binding.entryId);
+  }
+  return bindings;
 }
 
 export function publicCatalogEntry(
