@@ -10,7 +10,7 @@ allowBuilds:
   protobufjs: false
 
 catalog:
-  '@meridian-flow/runtime': ^0.6.1
+  '@meridian-flow/runtime': ^0.7.0
   '@types/node': ^26.6.11
   '@types/react': ^19.3.3
   '@types/react-dom': ^19.3.0

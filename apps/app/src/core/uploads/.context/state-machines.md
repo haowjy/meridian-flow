@@ -11,7 +11,7 @@ stateDiagram-v2
   [*] --> uploading: begin, before the node enters the text
   [*] --> failed: refuse, a file rejected before any byte left
   uploading --> failed: the send fails, or the writer stops it
-  failed --> uploading: retry, same id
+  failed --> uploading: retry, same id, only when retryable
   uploading --> [*]: the send succeeds
   uploading --> [*]: discard
   failed --> [*]: discard
@@ -19,8 +19,10 @@ stateDiagram-v2
 
 - **`begin` runs before the node is inserted**, so a node never draws without an entry behind
   it.
-- **A refused file cannot be retried**: its entry has no `run`, and `retry` does nothing
-  without one.
+- **A refusal cannot be retried**: a file refused before sending, or a send that fails with
+  `UploadRefusedError` (too large, a name the server won't take), leaves its entry with no
+  `run`. `failed.retryable` is false then, `retry` does nothing, and every surface offers only
+  removal. Other failures (the network, the server, a stop) keep `run` and offer Retry.
 - **An entry belongs to a holder** (the surface that sent it). `discardHeld` drops all of a
   holder's entries at once, when the Composer unmounts. Separately, an entry no mounted surface's
   text holds any more stops sending after `GRACE_MS` (10 s) and keeps its file, so an undo can

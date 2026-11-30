@@ -7,20 +7,19 @@ else shows a card.
 
 ## Setup
 
-Use the lane's `pnpm dev` stack (restarted after `sharp`, `heic-decode` and
-`bmp-ts` were installed) at 1440×900, in a throwaway project. Make these files in
+Use the lane's `pnpm dev` stack (restarted after `sharp` and `heic-decode`
+were installed) at 1440×900, in a throwaway project. Make these files in
 a scratch directory outside the checkout:
 
 - `map.tiff` (any TIFF, for example `sharp({create:{width:800,height:600,channels:3,background:'#c33'}}).tiff()`)
 - `photo.heic` (a HEVC HEIC; libheif's `examples/example.heic` works)
-- `plain.bmp` (a 24-bit BMP)
 - `notes.pdf`, `thing.xyz` (a few random bytes; a `.xyz` holding plain UTF-8 text imports as a document) and `thesis.docx` containing an embedded TIFF
 - `broken.tiff` (the first 200 bytes of `map.tiff`)
 
 ## Steps
 
 1. Import all of them (drop on the Manuscript area or **Import…**). Each lands
-   as a file. Open `map.tiff`, `photo.heic` and `plain.bmp`: the viewer shows the
+   as a file. Open `map.tiff` and `photo.heic`: the viewer shows the
    picture, and **Open original** in the footer downloads the original bytes.
 2. Open `thing.xyz`, `broken.tiff` and `notes.pdf` in a browser with no PDF viewer
    (or any `.xyz`): each shows the card (name, type, size, **Download**). Download
@@ -42,7 +41,7 @@ a scratch directory outside the checkout:
    when the network returns.
 
 10. On `pnpm dev` (a fresh start: the worker location comes from `nitro.config.ts`),
-    import `map.tiff`, `plain.bmp` and `photo.heic`. `./mf doc read
+    import `map.tiff` and `photo.heic`. `./mf doc read
     'kb://<folder>/map.tiff' --json` returns a `drawUrl` that differs from `url` (its key ends `.preview`), and `./mf log`
     shows no `image_preview.failed`. A `worker_unavailable` reason there means the
     worker file is not where `image-preview.ts` looks. Import `broken.tiff` and a
@@ -51,4 +50,4 @@ a scratch directory outside the checkout:
 
 Record the commit, date and a screenshot of each state in the active work
 item. Server-only checks without a restarted stack: `image-preview.test.ts` (a real
-TIFF and BMP through the real worker) and the DB tests in `context/` and `import/`.
+TIFF through the real worker) and the DB tests in `context/` and `import/`.

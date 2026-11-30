@@ -282,6 +282,14 @@ export function apiBillingCheckoutSessionsPath(): string {
   return `${API_BILLING_PATH}/checkout-sessions`;
 }
 
+export function apiBillingSubscriptionPath(): string {
+  return `${API_BILLING_PATH}/subscription`;
+}
+
+export function apiBillingPortalSessionsPath(): string {
+  return `${API_BILLING_PATH}/portal-sessions`;
+}
+
 export function apiThreadExecutionReportPath(
   threadId: string,
   childThreadId: string,

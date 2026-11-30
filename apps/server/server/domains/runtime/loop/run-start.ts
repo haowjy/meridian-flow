@@ -131,6 +131,7 @@ async function runDrainTurn(
   const accounting = createTurnAccounting({
     billingUsage: deps.billingUsage,
     rateSource: deps.rateSource,
+    margin: deps.margin,
   });
   const setup = await deps.delivery.advanceBoundary({
     currentTurn: null,

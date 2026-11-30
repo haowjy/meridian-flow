@@ -225,7 +225,9 @@ describe("estimateRequestTokens", () => {
       baseline: null,
       tokenizer: "deepseek",
     });
-    expect(estimated).toBeGreaterThanOrEqual(3 * text.length * CJK_CODE_POINT_TOKEN_RATES.deepseek);
+    expect(estimated).toBeGreaterThanOrEqual(
+      3 * text.length * CJK_CODE_POINT_TOKEN_RATES.deepseek.han,
+    );
   });
 });
 

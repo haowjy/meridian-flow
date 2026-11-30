@@ -16,7 +16,7 @@ import type {
 } from "../../threads/index.js";
 import { ThreadConversationContextError } from "../../threads/index.js";
 import type { AskService } from "../asks/ask-service.js";
-import type { ModelTokenRateSource } from "../costing/pricing.js";
+import type { CostMargin, ModelTokenRateSource } from "../costing/pricing.js";
 import type { ModelRequestDebugStore } from "../model-request-debug/index.js";
 import type { ConnectionsPort } from "../ports/connections.js";
 import type { ConversationSummarizer } from "../ports/conversation-summarizer.js";
@@ -90,6 +90,7 @@ export interface OrchestratorDeps {
   connections?: ConnectionsPort;
   billingUsage: BillingUsagePolicy;
   rateSource: ModelTokenRateSource;
+  margin: CostMargin;
   childRunCoordinator: ChildRunCoordinator;
   eventSink: EventSink;
   wakeIfRunnable(threadId: ThreadId): Promise<void>;

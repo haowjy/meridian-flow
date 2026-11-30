@@ -2,6 +2,7 @@ import { Trans } from "@lingui/react/macro";
 import type { BillingBalanceResponse } from "@meridian/contracts/protocol";
 
 import { useBillingBalance } from "@/client/query/useBilling";
+import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Progress } from "@/components/ui/progress";
 import { formatUsd, isPositiveUsd } from "./format";
 
@@ -22,6 +23,12 @@ export function UsageCard({ variant }: { variant: UsageCardVariant }) {
       </p>
       {balance.data ? (
         <UsageBody data={balance.data} variant={variant} />
+      ) : balance.isError ? (
+        <InlineErrorRow
+          className="mt-2 px-0"
+          message={<Trans>Couldn’t load usage.</Trans>}
+          onRetry={() => void balance.refetch()}
+        />
       ) : (
         <p
           className={

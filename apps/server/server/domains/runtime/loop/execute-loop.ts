@@ -118,6 +118,7 @@ export async function executeLoop({
   const turnAccounting = createTurnAccounting({
     billingUsage: deps.billingUsage,
     rateSource: deps.rateSource,
+    margin: deps.margin,
   });
   const { prefixCacheStateFor } = createPrefixCacheStateService({ repos });
 

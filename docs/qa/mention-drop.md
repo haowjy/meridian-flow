@@ -122,10 +122,10 @@ own file drag adds nothing to what the door reads. Read the rows from `upload_in
 2. Drop a PDF, a picture and a second PDF together. They land in that order, the picture in its own
    lane (`manuscript://assets/`). The two PDFs and any run of chips between pictures are one edit:
    one Undo.
-3. Include a file over 200 MB with others. Only that one is refused, with
-   **File too large**; nothing is inserted or sent for it.
-4. Drop a 200 MB file and watch the chip: it fills left to right and reads `Uploading n%`, and
-   settles to `BIN · 200 MB`. Its hint names only the destination while it uploads. In a second
+3. Include a file over 100 MB (100,000,001 bytes) with others. Only that one is refused, with
+   **File too large (limit: 100 MB)**; nothing is inserted or sent for it.
+4. Drop a file of exactly 100,000,000 bytes and watch the chip: it fills left to right and reads `Uploading n%`, and
+   settles to `BIN · 100 MB`. Its hint names only the destination while it uploads. In a second
    tab on the same document, the chip reads `Uploading` (from the sender's presence, not the
    server) and flips with no reload when the file finalizes. Close the sending tab mid-upload: the
    other tab's chip reads gone at once. A reload of the sending tab is the same close.

@@ -408,7 +408,7 @@ function mediaContextBreakText(breaks: readonly MediaContextBreak[]): string {
     "Media context changed.",
     ...breaks.map((entry) =>
       entry.reason === "budget_eviction"
-        ? `Removed the ${mediaKind(entry.mediaType) ?? "file"} ${entry.uri} to fit the media budget.`
+        ? `Removed the ${mediaKind(entry.mediaType) ?? "file"} ${entry.uri} to stay within the model's media limits.`
         : entry.reason === "asset_unavailable"
           ? `The model request no longer includes the ${mediaKind(entry.mediaType) ?? "file"} ${entry.uri} because it is unavailable.`
           : `The model could not include the ${mediaKind(entry.mediaType) ?? "file"} ${entry.uri} because it is unavailable.`,
