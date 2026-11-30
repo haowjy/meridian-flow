@@ -164,8 +164,8 @@ export class LocalCopyStore {
    * Swaps in the copy for `owner` in one transaction: `snapshots` replace every stored snapshot,
    * the log is cleared and the owner is recorded. Unlike `compact` it is never skipped for another
    * tab's writes, because they belong to the copy being dropped. When another tab already stored
-   * this owner, its snapshots and log are kept (they may hold edits made since), and this tab only
-   * adopts the stored generation, so its compactions skip until it has read the log.
+   * this owner, its snapshots and log are kept (they may hold edits made since), and this tab's
+   * known generation is marked unloaded so its compactions skip until it has read that snapshot.
    */
   replace(snapshots: ReadonlyMap<DocKey, Uint8Array>, owner: CopyOwner): Promise<void> {
     return this.queue(async () => {
@@ -175,7 +175,7 @@ export class LocalCopyStore {
         request(metaStore.get(GENERATION_META)),
         request(metaStore.get(owner.key)),
       ]);
-      let next = generation;
+      let next: unknown = Symbol("unloaded");
       if (stored !== owner.value) {
         const snapshotStore = transaction.objectStore(SNAPSHOTS);
         snapshotStore.clear();
