@@ -2,9 +2,10 @@ import { type DocumentRoom, loroRoomName } from "@meridian/contracts/protocol";
 import { type DocCursor, encodePoint } from "@meridian/loro-prosemirror";
 import type { PresenceRelay } from "./loro-presence.js";
 
+const CARET_INACTIVITY_MS = 5 * 60_000;
+
 type Chat = {
   agentName: string | null;
-  warmUntil: number | null;
   caret: { roomId: string; cursor: DocCursor } | null;
   expiry: ReturnType<typeof setTimeout> | null;
 };
@@ -33,15 +34,14 @@ export function createAgentPresence(relay: Pick<PresenceRelay, "publish">) {
   };
 
   return {
-    requested(threadId: string, request: { agentName: string | null; warmUntil: number | null }) {
+    requested(threadId: string, request: { agentName: string | null }) {
       const chat = chats.get(threadId);
       if (!chat) {
-        chats.set(threadId, { ...request, caret: null, expiry: null });
+        chats.set(threadId, { agentName: request.agentName, caret: null, expiry: null });
         return;
       }
       if (chat.expiry) clearTimeout(chat.expiry);
       chat.expiry = null;
-      chat.warmUntil = request.warmUntil;
       if (chat.agentName === request.agentName) return;
       chat.agentName = request.agentName;
       show(threadId, chat);
@@ -60,10 +60,8 @@ export function createAgentPresence(relay: Pick<PresenceRelay, "publish">) {
     settled(threadId: string) {
       const chat = chats.get(threadId);
       if (!chat) return;
-      const left = (chat.warmUntil ?? 0) - Date.now();
-      if (left <= 0) return forget(threadId);
       if (chat.expiry) clearTimeout(chat.expiry);
-      chat.expiry = setTimeout(() => forget(threadId), left);
+      chat.expiry = setTimeout(() => forget(threadId), CARET_INACTIVITY_MS);
       chat.expiry.unref?.();
     },
 

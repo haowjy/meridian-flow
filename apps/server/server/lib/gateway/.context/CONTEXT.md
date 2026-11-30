@@ -69,7 +69,7 @@ the Agent's `model` line is unchanged and the model is still offered; otherwise 
 
 Provider keys are read only from `FLOW_`-prefixed variables (`FLOW_ANTHROPIC_API_KEY`,
 `FLOW_DEEPSEEK_API_KEY`, …), never the vendors' unprefixed names. The owner's machine sets the unprefixed
-keys for local subscriptions, and Flow must not bill those. `check:negative-space` enforces the prefix.
+keys for local subscriptions, and Flow must not bill those.
 Each provider's key goes in `ProviderConfig.auth` as `{ apiKey }`; Flow sets no per-call `GenerateRequest.auth`.
 
 Model facts come from models.dev through the snapshot; a provider's API docs are only for what models.dev lacks, which
