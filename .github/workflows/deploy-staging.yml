@@ -1,9 +1,7 @@
 name: Deploy Staging
 
-# Every push to main (once the repository variable STAGING_DEPLOY_ENABLED is true) builds the four services on Railway from their Dockerfiles, waits for each deploy to finish,
-# then checks that the staging origin answers as this commit. A failed service leaves the others deployed (staging
-# can run mixed releases); the next push to main repairs it. docs/deploy/runbook.md lists the `staging` GitHub
-# environment's secrets and variables.
+# Deploy one commit to Railway and Cloudflare Pages, then smoke both staging origins.
+# A failed deploy leaves the others in place. See docs/deploy/runbook.md for setup.
 on:
   push:
     branches: [main]
@@ -16,6 +14,7 @@ concurrency:
 
 env:
   RAILWAY_CLI_VERSION: 5.77.0
+  WRANGLER_VERSION: 4.169.1
 
 jobs:
   deploy:
@@ -28,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [server, app, www, ingress]
+        service: [server, app, ingress]
     steps:
       - uses: actions/checkout@v7
       - name: Require the Railway token
@@ -47,8 +46,40 @@ jobs:
           railway variable set "MERIDIAN_RELEASE=${GITHUB_SHA::12}" --service "${{ matrix.service }}" --environment staging --skip-deploys
           railway up --ci --service "${{ matrix.service }}" --environment staging
 
+  deploy-www:
+    name: deploy www
+    if: github.event_name == 'workflow_dispatch' || vars.STAGING_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.13.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Prerender the landing site
+        env:
+          MERIDIAN_APP_ORIGIN: ${{ vars.STAGING_URL }}
+        run: |
+          : "${MERIDIAN_APP_ORIGIN:?Set STAGING_URL to the staging app origin in the staging GitHub environment}"
+          MERIDIAN_RELEASE="${GITHUB_SHA::12}" pnpm --filter @meridian/www build
+      - name: Upload static files to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: ${{ vars.STAGING_PAGES_PROJECT }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN secret in the staging GitHub environment}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID secret in the staging GitHub environment}"
+          : "${PAGES_PROJECT:?Set STAGING_PAGES_PROJECT to the Pages project name in the staging GitHub environment}"
+          pnpm dlx "wrangler@${WRANGLER_VERSION}" pages deploy apps/www/dist/client \
+            --project-name "$PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA"
+
   smoke:
-    needs: deploy
+    needs: [deploy, deploy-www]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -59,6 +90,7 @@ jobs:
       - name: Smoke check
         env:
           SMOKE_URL: ${{ vars.STAGING_URL }}
+          SMOKE_WWW_URL: ${{ vars.STAGING_WWW_URL }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: SMOKE_RELEASE="${GITHUB_SHA::12}" bash tools/deploy/smoke-check.sh

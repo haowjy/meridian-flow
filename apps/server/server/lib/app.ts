@@ -1,17 +1,16 @@
 import { createImportObjectSweeper } from "../domains/import/index.js";
 import { listenForThreadEvents } from "../domains/threads/adapters/drizzle/event-relay.js";
-import { type AppServices, composeAppServices, createProductionAppPorts } from "./compose.js";
+import { type AppServices, createProductionApp } from "./compose.js";
 import { getDb } from "./db.js";
 import { resolveWakeSweepIntervalMs } from "./env.js";
 import { createEventSinkFromEnv } from "./event-sink-factory.js";
-import { getOrBindProcessObservability, registerProcessShutdownCallback } from "./observability.js";
+import { getOrBindProcessObservability } from "./observability.js";
+import {
+  isProcessStopping,
+  registerProcessShutdownCallback,
+  settleCleanups,
+} from "./process-shutdown.js";
 import { startRecoveryScheduler } from "./recovery-scheduler.js";
-
-const APP_SINGLETON_KEY = Symbol.for("meridian.app.v1");
-
-type AppGlobal = typeof globalThis & {
-  [APP_SINGLETON_KEY]?: Promise<AppServices>;
-};
 
 const SYSTEM_UPDATE_SWEEP_MS = 1_000;
 const RETENTION_PURGE_INTERVAL_MS = 60 * 60 * 1_000;
@@ -19,28 +18,57 @@ const WAKE_SWEEP_INTERVAL_MS = resolveWakeSweepIntervalMs(process.env.WAKE_SWEEP
 
 let initPromise: Promise<AppServices> | undefined;
 
+function assertAppRunning(): void {
+  if (isProcessStopping()) throw new Error("Server is shutting down");
+}
+
 async function createAppServices(): Promise<AppServices> {
   const db = getDb();
+  const releases: Array<() => Promise<void>> = [];
+  registerProcessShutdownCallback(async () => {
+    try {
+      await settleCleanups(releases);
+    } finally {
+      await db.close();
+    }
+  });
+
+  function acquire<T>(start: () => Promise<T>, release: (resource: T) => Promise<void>) {
+    const resource = Promise.resolve().then(start);
+    // Each listener is released when it arrives, even if one of its siblings fails first.
+    releases.push(() => resource.then(release, () => {}));
+    return resource;
+  }
+
   const observability = getOrBindProcessObservability(createEventSinkFromEnv);
   const eventSink = observability.sink;
-  const ports = await createProductionAppPorts({
-    db,
-    eventSink,
-    eventQuery: observability.eventQuery,
-    environment: process.env,
-  });
-  const app = composeAppServices(ports);
-  const listeners = await Promise.all([
-    listenForThreadEvents({ db, eventHub: app.threadEventHub, eventSink }),
-    ports.fileAccessChanges.listen(),
-    ports.treeLists.listen(),
+  const { app, listenForFileAccessChanges, listenForTreeChanges } = await acquire(
+    () =>
+      createProductionApp({
+        db,
+        eventSink,
+        eventQuery: observability.eventQuery,
+        environment: process.env,
+      }),
+    ({ app }) => app.shutdown(),
+  );
+  assertAppRunning();
+
+  type Listener = Awaited<ReturnType<typeof listenForThreadEvents>>;
+  const unlisten = (listener: Listener) => listener.unlisten();
+  await Promise.all([
+    acquire(() => listenForThreadEvents({ db, eventHub: app.threadEventHub, eventSink }), unlisten),
+    acquire(listenForFileAccessChanges, unlisten),
+    acquire(listenForTreeChanges, unlisten),
   ]);
+  assertAppRunning();
+
   const scheduler = startRecoveryScheduler(
     [
       {
         name: "import-object-sweep",
         delayMs: WAKE_SWEEP_INTERVAL_MS,
-        run: createImportObjectSweeper(db, ports.objectStore, ports.documentSync),
+        run: createImportObjectSweeper(db, app.objectStore, app.documentSync),
       },
       {
         name: "upload-sweep",
@@ -88,25 +116,18 @@ async function createAppServices(): Promise<AppServices> {
     ],
     eventSink,
   );
-  app.organizeWake.bind(() => scheduler.wake("import-organize"));
-  registerProcessShutdownCallback(async () => {
-    // Postgres.js drops the listener before unlisten's first await, so the drain cannot be joined by a notification and must not wait on one
-    await Promise.all([
-      ...listeners.map((listener) => listener.unlisten()),
-      scheduler.stop(),
-      app.shutdown(),
-    ]);
+  releases.push(async () => {
+    if (!(await scheduler.stop()))
+      throw new Error("Recovery lanes did not drain before their deadline");
   });
+  app.organizeWake.bind(() => scheduler.wake("import-organize"));
   return app;
 }
 
 export type { AppServices } from "./compose.js";
 
 export async function getApp(): Promise<AppServices> {
-  const globalStore = globalThis as AppGlobal;
-  if (!initPromise) {
-    initPromise = globalStore[APP_SINGLETON_KEY] ?? createAppServices();
-    globalStore[APP_SINGLETON_KEY] = initPromise;
-  }
+  assertAppRunning();
+  initPromise ??= createAppServices();
   return initPromise;
 }

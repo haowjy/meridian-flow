@@ -28,11 +28,7 @@ export type McpBakedConnection = {
   name: string;
   connectionId: McpConnectionId;
   pinId: McpPinId;
-} & McpBakedListing;
-
-export type McpBakedListing =
-  | { listing: "full" }
-  | { listing: "by_name"; reason: Exclude<McpConnectionStatus, "connected"> };
+};
 
 export const MCP_SESSIONS_PER_ACCOUNT = 8;
 
@@ -47,7 +43,6 @@ export type McpConnectionLevel = "account" | "project";
 export interface McpToolView {
   name: string;
   description: string;
-  readOnly: boolean;
 }
 
 export interface McpConnectionView {

@@ -87,7 +87,7 @@ export function ConnectionRow({
             <InlineErrorRow message={t`Couldn't remove it.`} onRetry={onRemove} />
           ) : tryAgain.isError ? (
             <InlineErrorRow
-              message={t`Couldn't reach Flow to check it.`}
+              message={t`Couldn't reach Meridian to check it.`}
               onRetry={() => tryAgain.mutate()}
               onDismiss={() => tryAgain.reset()}
             />

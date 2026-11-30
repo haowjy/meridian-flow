@@ -785,6 +785,7 @@ CREATE TABLE "mcp_connections" (
 	"name" text NOT NULL,
 	"spec" jsonb NOT NULL,
 	"selected_tool_names" text[],
+	"pin_pending" boolean DEFAULT false NOT NULL,
 	"current_pin_id" uuid,
 	"settings_version" integer DEFAULT 1 NOT NULL,
 	"status" text,

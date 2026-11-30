@@ -1,26 +1,25 @@
 import { isMainThread } from "node:worker_threads";
+import { definePlugin } from "nitro";
 import { emitEvent, unknownToEventPayload } from "../domains/observability";
 import { getApp } from "../lib/app";
 import { validateAuthConfiguration } from "../lib/auth";
 import { createEventSinkFromEnv } from "../lib/event-sink-factory";
-import {
-  getOrBindProcessObservability,
-  installObservabilityShutdownHooks,
-  registerProcessShutdownCallback,
-} from "../lib/observability";
+import { getOrBindProcessObservability } from "../lib/observability";
 import { installOutboundHttp1 } from "../lib/outbound-http1";
 import { installApiProcessCrashPolicy } from "../lib/process-crash-policy";
+import {
+  installProcessSignalHandlers,
+  isProcessStopping,
+  stopProcess,
+} from "../lib/process-shutdown";
 import { assertApiStartupGuards } from "../lib/startup-guards";
-import { getLoroGateway } from "../routes/ws/loro";
 import { installTestHookController } from "../shared/test-hook-controller";
 
 const eventSink = getOrBindProcessObservability(createEventSinkFromEnv).sink;
-let loroGateway: ReturnType<typeof getLoroGateway> | undefined;
 
 installOutboundHttp1();
 installApiProcessCrashPolicy({ eventSink });
 installTestHookController();
-installObservabilityShutdownHooks();
 
 async function boot() {
   const { warnings, replicaCount, durableEventBackend } = await assertApiStartupGuards();
@@ -33,12 +32,10 @@ async function boot() {
     });
   }
 
-  loroGateway = getLoroGateway(await getApp());
-  registerProcessShutdownCallback(async () => {
-    await loroGateway?.drain();
-  });
+  await getApp();
 
   await validateAuthConfiguration();
+  if (isProcessStopping()) return;
 
   emitEvent(eventSink, {
     level: "info",
@@ -52,9 +49,15 @@ async function boot() {
   });
 }
 
-// Nitro does not await plugins and the crash policy survives rejections, so a failed boot must exit a built server; in `nitro dev` the worker stays up instead, which Nitro would restart without limit
-export default function startupPlugin() {
-  boot().catch(async (error: unknown) => {
+// Boot runs in the background so health can answer. A failed dev worker stays up after rollback because Nitro would otherwise restart it without limit.
+export default definePlugin((nitro) => {
+  nitro.hooks.hook("close", async () => {
+    await stopProcess();
+  });
+  if (isMainThread) installProcessSignalHandlers();
+
+  void boot().catch(async (error: unknown) => {
+    if (isProcessStopping()) return;
     const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
     process.stderr.write(`Server startup failed: ${detail}\n`);
     try {
@@ -64,9 +67,9 @@ export default function startupPlugin() {
         name: "startup.failed",
         payload: unknownToEventPayload(error),
       });
-      await eventSink.flush();
     } finally {
+      await stopProcess();
       if (isMainThread) process.exit(1);
     }
   });
-}
+});

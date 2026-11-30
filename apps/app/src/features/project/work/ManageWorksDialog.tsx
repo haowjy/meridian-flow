@@ -15,6 +15,7 @@ import {
 import { useWorks } from "@/client/query/useWorks";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -131,7 +132,7 @@ function ManageWorksDialog({ projectId, onClose }: { projectId: string; onClose:
 
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : leaveVia(close))}>
-      <DialogContent className="flex h-[80vh] max-w-3xl flex-col gap-3">
+      <DialogContent className="flex h-[80svh] max-w-3xl flex-col gap-3">
         <DialogHeader>
           <div className="flex items-center gap-2">
             {view.kind === "work" ? (
@@ -151,7 +152,7 @@ function ManageWorksDialog({ projectId, onClose }: { projectId: string; onClose:
             <Trans>Manage Works and review their changes</Trans>
           </DialogDescription>
         </DialogHeader>
-        <div ref={body} className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
+        <DialogBody ref={body} className="flex flex-1 flex-col">
           {view.kind === "list" ? (
             <WorkCollection
               projectId={projectId}
@@ -177,7 +178,7 @@ function ManageWorksDialog({ projectId, onClose }: { projectId: string; onClose:
               }}
             />
           )}
-        </div>
+        </DialogBody>
         {creating ? (
           <CreationDialog
             title={t`Create a Work`}

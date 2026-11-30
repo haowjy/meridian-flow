@@ -93,7 +93,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     async function start() {
       const runtime = await runtimes.compose();
-      await writeMarkdown(runtime.ports.documentSync, {
+      await writeMarkdown(runtime.app.documentSync, {
         documentId: CHAPTER_ID,
         markdown: "Writer chapter.",
         origin: { type: "user", actorUserId: USER_ID },
@@ -157,9 +157,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(await switchTo("w3")).toBe("Work w3 is archived. (work_archived)");
       expect(await switchTo("@w1")).toBe("This chat is already in w1.");
       expect(await switchTo("w2")).toBe("This chat is now in w2 (Other).");
-      const target = await script.runtime.ports.workRepo.findByHandle(PROJECT_ID, "w2");
+      const target = await script.runtime.app.workRepo.findByHandle(PROJECT_ID, "w2");
       expect(
-        (await script.runtime.ports.threadRepos.threadWorks.findPrimary(THREAD.threadId))?.workId,
+        (await script.runtime.app.threadRepos.threadWorks.findPrimary(THREAD.threadId))?.workId,
       ).toBe(target?.id);
     });
 
@@ -171,7 +171,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         name: "Other",
         handle: "w2",
       });
-      await script.runtime.ports.agentRevisions.bindThread(
+      await script.runtime.app.agentRevisions.bindThread(
         THREAD.threadId,
         null,
         {
@@ -182,13 +182,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         },
         null,
       );
-      const thread = await script.runtime.ports.threadRepos.threads.findById(THREAD.threadId);
+      const thread = await script.runtime.app.threadRepos.threads.findById(THREAD.threadId);
       if (!thread) throw new Error("thread missing");
       const context = await resolveAgentThreadTurnContext({
         thread,
-        agentRevisions: script.runtime.ports.agentRevisions,
+        agentRevisions: script.runtime.app.agentRevisions,
         agentCatalog: { followRemovedModel: async (_userId, _projectId, _thread, bound) => bound },
-        threads: script.runtime.ports.threadRepos.threads,
+        threads: script.runtime.app.threadRepos.threads,
         toolRegistry: script.runtime.app.toolRegistry,
         baseTools: script.runtime.app.toolExecutor.getDefinitions?.(),
       });
@@ -244,7 +244,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       expect(notes.isError).toBeFalsy();
 
-      const chapter = await script.runtime.ports.documentSync.readAsMarkdown(CHAPTER_ID);
+      const chapter = await script.runtime.app.documentSync.readAsMarkdown(CHAPTER_ID);
       expect(chapter.ok && chapter.value).toContain("Writer chapter.");
       expect(await script.text("scratch://ideas")).toContain("Agent ideas.");
       const { call: next } = await script.begin();

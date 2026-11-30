@@ -2028,8 +2028,12 @@ msgid "Couldn't queue the compaction."
 msgstr "Couldn't queue the compaction."
 
 #: src/features/connections/ConnectionRow.tsx
-msgid "Couldn't reach Flow to check it."
-msgstr "Couldn't reach Flow to check it."
+#~ msgid "Couldn't reach Flow to check it."
+#~ msgstr "Couldn't reach Flow to check it."
+
+#: src/features/connections/ConnectionRow.tsx
+msgid "Couldn't reach Meridian to check it."
+msgstr "Couldn't reach Meridian to check it."
 
 #: src/client/api/upload-request.ts
 msgid "Couldn't reach the server"
@@ -2935,8 +2939,8 @@ msgid "Folders can't be attached"
 msgstr "Folders can't be attached"
 
 #: src/features/connections/ToolChooser.tsx
-msgid "For now the AI can use only tools that read."
-msgstr "For now the AI can use only tools that read."
+#~ msgid "For now the AI can use only tools that read."
+#~ msgstr "For now the AI can use only tools that read."
 
 #: src/features/chat/derivation/DeriveTurnActions.tsx
 msgid "Fork from here"
@@ -6017,8 +6021,8 @@ msgid "Tool error"
 msgstr "Tool error"
 
 #: src/features/connections/ToolChooser.tsx
-msgid "Tools that can change things"
-msgstr "Tools that can change things"
+#~ msgid "Tools that can change things"
+#~ msgstr "Tools that can change things"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Tools the AI can use"

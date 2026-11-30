@@ -1,19 +1,14 @@
-import type { AgentPermission } from "@meridian/contracts/agents";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import type { Gateway } from "@meridian-flow/runtime/gateway";
 import type { MockScriptQueue } from "@meridian-flow/runtime/gateway/mock";
-import type { McpClient } from "@meridian-flow/runtime/mcp";
-import type { ScriptRunner } from "@meridian-flow/runtime/script";
 import { createQuickJsRunner } from "@meridian-flow/runtime/script/quickjs";
 import { createStripeCustomerProvisioner } from "../domains/billing/adapters/drizzle/stripe-customer-provisioner.js";
 import { createStripeBillingGateway } from "../domains/billing/adapters/stripe/stripe-gateway.js";
 import {
   BILLING_MARGIN,
   type BillingService,
-  type BillingSpendReader,
-  type BillingUsagePolicy,
   createBillingDomain,
   createDrizzleCreditLedger,
 } from "../domains/billing/index.js";
@@ -45,7 +40,6 @@ import {
   createDrizzleLineageScratchLifecycle,
   createDrizzleLinkAheadRegistry,
   createDrizzleProjectContextAvailability,
-  createDrizzleResultRepository,
   createDrizzleScratchLineages,
   createDrizzleUploadIdentityPort,
   createDrizzleUploadIntakeRepository,
@@ -53,14 +47,12 @@ import {
   createProductionUnifiedContextPortFactory,
   createProjectHints,
   createProjectWakeHub,
-  createPromotionService,
   createUploadIntake,
   type DocumentLinkResolver,
   type DocumentPropertiesReader,
   type FigureAssetService,
   type ProjectContextAvailabilityPort,
   type ProjectWakeHub,
-  type PromotionService,
   type UnifiedContextPortFactory,
   type UploadIdentityPort,
   type UploadIntake,
@@ -71,9 +63,7 @@ import {
   type ProjectExport,
 } from "../domains/export/domain/project-export.js";
 import type { ExportDocumentReader } from "../domains/export/ports/export-documents.js";
-import type { ExportSnapshotStore } from "../domains/export/ports/export-snapshot.js";
 import {
-  type AgentChain,
   createDrizzleFileFacts,
   createFileAccess,
   createOwnerFileGrants,
@@ -92,7 +82,6 @@ import {
   type OrganizeWakeHub,
 } from "../domains/import/index.js";
 import {
-  type ConnectionStore,
   createDrizzleCallStore,
   createDrizzleConnectionStore,
   createMcpConnections,
@@ -133,7 +122,6 @@ import {
   type ProjectWorkAuthorityResolver,
   type WorkRepository as ProjectWorkRepository,
   type UserRepository,
-  type WorkProjectionMutation,
 } from "../domains/projects/index.js";
 import {
   createDrizzleRecentDocumentsRepository,
@@ -144,7 +132,6 @@ import {
   agentModelUnavailableReasons,
 } from "../domains/runtime/agent-definition-support.js";
 import { type AskService, createAskService } from "../domains/runtime/asks/ask-service.js";
-import type { CostMargin, ModelTokenRateSource } from "../domains/runtime/costing/pricing.js";
 import { generateHandoffBrief } from "../domains/runtime/handoff/brief-request.js";
 import {
   createHandoffBriefs,
@@ -205,7 +192,6 @@ import type { HandoffBriefStopper } from "../domains/runtime/ports/handoff-brief
 import {
   createObjectRelease,
   type LocalObjectStoreAdapter,
-  type ObjectRelease,
   type ObjectStorePort,
 } from "../domains/storage/index.js";
 import { createDrizzleEventJournalReader } from "../domains/threads/adapters/drizzle/event-reader.js";
@@ -221,7 +207,6 @@ import type {
   EventJournalWriter,
   InternalThreadRepositories,
   ThreadRepositories,
-  ThreadStatusReader,
 } from "../domains/threads/ports/index.js";
 import {
   createThreadRuntimeService,
@@ -238,16 +223,15 @@ import {
   createDrizzleDocumentTrash,
   createTreeReader,
   type DocumentAddressResolver,
-  type DocumentRemovals,
   type DocumentTrash,
   type LinkAheadRegistry,
   type TreeListStore,
   type TreeReader,
 } from "../domains/tree/index.js";
 import { type CommandStore, createCommandStore } from "../shared/commands/drizzle-commands.js";
-import { type DetachedWorkTracker, processDetachedWork } from "../shared/detached-work.js";
+import { processDetachedWork } from "../shared/detached-work.js";
 import { runAfterDrizzleCommit, runInDrizzleSavepoint } from "../shared/drizzle-transaction.js";
-import { type AgentPresence, createAgentPresence } from "./agent-presence.js";
+import { createAgentPresence } from "./agent-presence.js";
 import { resolveDebugPathsEnabled, resolveObsVerbose } from "./env.js";
 import { createGatewayFromEnv } from "./gateway/create-from-env.js";
 import { createInstrumentedGateway } from "./gateway/instrumented-gateway.js";
@@ -257,7 +241,9 @@ import {
   registryTokenRateSource,
   toolHintsOn,
 } from "./gateway/registry.js";
-import { createPresenceRelay, type PresenceRelay } from "./loro-presence.js";
+import { createPresenceRelay } from "./loro-presence.js";
+import { createTreeRooms } from "./loro-tree-rooms.js";
+import { createLoroGateway, type LoroGateway } from "./loro-ws-handler.js";
 import {
   addressRefusal,
   createProcessMcpClient,
@@ -267,6 +253,7 @@ import {
 import { resolveMcpTokenKey } from "./mcp-token-key.js";
 import { createModelToolRegistrations, createReferenceReader } from "./model-tools/index.js";
 import { createObjectStoreFromEnv } from "./object-store-factory.js";
+import { settleCleanups } from "./process-shutdown.js";
 import { createChatMedia } from "./runtime-host/chat-media.js";
 import { createConnections } from "./runtime-host/connections.js";
 import { createContextMediaResolver } from "./runtime-host/media-resolver.js";
@@ -287,7 +274,7 @@ export type AppServices = {
   threadEventHub: ThreadEventHub;
   threadRuntime: ThreadRuntimeService;
   documentSync: CollabDomain;
-  presence: PresenceRelay;
+  loroGateway: Pick<LoroGateway, "connect" | "message" | "close">;
   commands: CommandStore;
   treeLists: TreeListStore;
   contextPorts: UnifiedContextPortFactory;
@@ -354,81 +341,23 @@ function stripeReady(env: NodeJS.ProcessEnv): boolean {
   return Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
 }
 
-export type ProductionAppPorts = {
-  db: Database;
-  backgroundTasks: DetachedWorkTracker;
-  readAgentChain(threadId: ThreadId): Promise<AgentChain>;
-  readChainPermission(threadId: ThreadId): Promise<AgentPermission>;
-  fileAccess: FileAccess;
-  fileAccessChanges: PgFileAccessChanges;
-  gateway: Gateway;
-  summarizerConfig: { model: string };
-  threadRepos: InternalThreadRepositories;
-  journalReader: EventJournalReader;
-  journalWriter: EventJournalWriter;
-  eventSink: EventSink;
-  eventQuery?: EventQuery;
-  documentSync: CollabDomain;
-  presence: PresenceRelay;
-  agentPresence: AgentPresence;
-  treeLists: PgTreeListStore;
-  contextPorts: UnifiedContextPortFactory;
-  contextSources: ContextSources;
-  documentTrash: DocumentTrash;
-  projectContextAvailability: ProjectContextAvailabilityPort;
-  documentAddresses: DocumentAddressResolver;
-  projectWakeHub: ProjectWakeHub;
-  workProjectionMutation: WorkProjectionMutation;
-  documentLinks: DocumentLinkResolver;
-  linkScopes: DocumentLinkScopes;
-  exportSnapshot: ExportSnapshotStore;
-  linkAheadRegistry: LinkAheadRegistry;
-  organizeWake: OrganizeWakeHub;
-  projects: ProjectBootstrapRepository;
-  projectRepo: ProjectRepository;
-  users: UserRepository;
-  workRepo: ProjectWorkRepository;
-  workAuthorityResolver: ProjectWorkAuthorityResolver;
-  billing: BillingService;
-  billingUsage: BillingUsagePolicy;
-  rateSource: ModelTokenRateSource;
-  margin: CostMargin;
-  billingSpendReader: BillingSpendReader;
-  agentRevisions: AgentRevisionStore;
-  agentCatalog: BoundAgentCatalog;
-  packageFetcher: PackageFetcher;
-  accountSettings: AccountSettingsRepository;
-  mcpConnections: McpConnections;
-  mcpStore: ConnectionStore;
-  connections: ConnectionsPort;
-  mcpClient: McpClient;
-  scriptRunner: ScriptRunner;
-  recentDocuments: RecentDocumentsRepository;
-  modelRequestDebug: ModelRequestDebugStore;
-  mockModelScript: MockScriptQueue | null;
-  objectStore: ObjectStorePort;
-  objectRelease: ObjectRelease;
-  localObjectStore: LocalObjectStoreAdapter | null;
-  uploadIntake: UploadIntake;
-  uploadIdentity: UploadIdentityPort;
-  chatUploads: ChatUploads;
-  figureAssets: FigureAssetService;
-  documentProperties: DocumentPropertiesReader;
-  promotionService: PromotionService;
-  notices: NoticePort;
-  runClaim: RunClaim;
-  statusReader: ThreadStatusReader;
-  documentRemovals: DocumentRemovals;
-};
-
 const WAKE_SWEEP_LIMIT = 100;
 
-export async function createProductionAppPorts(input: {
+export async function createProductionApp(input: {
   db: Database;
   eventSink: EventSink;
   eventQuery?: EventQuery;
   environment?: NodeJS.ProcessEnv;
-}): Promise<ProductionAppPorts> {
+}): Promise<{
+  app: AppServices;
+  listenForFileAccessChanges: PgFileAccessChanges["listen"];
+  listenForTreeChanges: PgTreeListStore["listen"];
+  fixtures: {
+    rawRunClaim: Pick<RunClaim, "startExecution" | "release">;
+    linkAheadRegistry: LinkAheadRegistry;
+    createSubagent: InternalThreadRepositories["threads"]["createSubagent"];
+  };
+}> {
   const environment = input.environment ?? process.env;
   const eventSink = input.eventSink;
   const debugPaths = resolveDebugPathsEnabled({
@@ -462,6 +391,7 @@ export async function createProductionAppPorts(input: {
       });
     },
   });
+  const builtins = await readBuiltinPackages(defaultModel);
   const gateway = createInstrumentedGateway(rawGateway, {
     sink: eventSink,
     verbose: resolveObsVerbose({
@@ -481,10 +411,10 @@ export async function createProductionAppPorts(input: {
     draftOwnerHints: projectHints,
     pendingCounts: createDrizzleWorkDraftPendingStore(db),
   });
-  const runClaim = createDrizzleRunClaim(db, {
+  const rawRunClaim = createDrizzleRunClaim(db, {
     holderId: `${process.pid}-${crypto.randomUUID()}`,
   });
-  const statusReader = createDrizzleHandoffStatusReader(db, runClaim);
+  const statusReader = createDrizzleHandoffStatusReader(db, rawRunClaim);
   const linkAheadRegistry = createDrizzleLinkAheadRegistry(db, { eventSink });
   const organizeWake = createOrganizeWakeHub();
   const fileAccessChanges = createPgFileAccessChanges({ db, eventSink });
@@ -573,6 +503,7 @@ export async function createProductionAppPorts(input: {
     works: { findById: (id: string) => workRepo.findById(id) },
   };
   const readChain = (threadId: ThreadId) => readAgentChain(chainDeps, threadId);
+  const readPermission = (threadId: ThreadId) => readChainPermission(chainDeps, threadId);
   const fileAccess = createFileAccess({
     facts: createDrizzleFileFacts(db),
     grants: createOwnerFileGrants(),
@@ -596,7 +527,7 @@ export async function createProductionAppPorts(input: {
     liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
     fileAccessChanges,
   });
-  const documentLinks = createDrizzleDocumentLinkScopes({
+  const linkScopes = createDrizzleDocumentLinkScopes({
     db,
     fileAccess,
     availability: projectContextAvailability,
@@ -604,19 +535,20 @@ export async function createProductionAppPorts(input: {
   });
   const presence = createPresenceRelay();
   const agentPresence = createAgentPresence(presence);
+  const documentRemovals = createTrashRemovals(db);
   const documentSync = createCollabDomain({
     db,
     agentCarets: agentPresence,
     aheadRegistrations: linkAheadRegistry,
     fileAccess,
-    links: documentLinks,
+    links: linkScopes,
     aheadRefs: linkAheadRegistry,
     eventSink,
     notices,
     workProjectionMutation,
     threadWorkContextChanged,
     treeLists,
-    removals: createTrashRemovals(db),
+    removals: documentRemovals,
     liveTextHints: createAgentFilesHints({ db, backgroundTasks, wake: projectWakeHub, eventSink }),
     threadContext: {
       async requireThreadOwner(input) {
@@ -629,18 +561,9 @@ export async function createProductionAppPorts(input: {
       },
     },
   });
-  const results = createDrizzleResultRepository(db);
-  const promotionService = createPromotionService({
-    lineages: createDrizzleScratchLineages(db),
-    objectStore,
-    release: objectRelease,
-    results,
-    workAuthorityResolver,
-    eventSink,
-  });
   const contextPorts = createProductionUnifiedContextPortFactory({
     topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
-    links: documentLinks,
+    links: linkScopes,
     db,
     documentSync,
     treeLists,
@@ -668,7 +591,7 @@ export async function createProductionAppPorts(input: {
     levelFiles: createAgentLevelFiles({
       db,
       documentSync,
-      links: documentLinks,
+      links: linkScopes,
     }),
     onSaved: (userId, projectId, level) =>
       runAfterDrizzleCommit(() => {
@@ -684,7 +607,7 @@ export async function createProductionAppPorts(input: {
           }));
         }
       }),
-    builtins: await readBuiltinPackages(defaultModel),
+    builtins,
     modelFor: modelFor(gateway),
     unavailableReasons: (definition, model) =>
       agentExecutionUnavailableReasons(definition, gateway, model),
@@ -719,103 +642,50 @@ export async function createProductionAppPorts(input: {
     env: environment,
   });
 
-  return {
+  const documentTrash = createDrizzleDocumentTrash({
     db,
-    backgroundTasks,
-    presence,
-    agentPresence,
-    runClaim,
-    statusReader,
-    gateway,
-    summarizerConfig: { model: summarizerModel },
+    objectStore,
+    eventSink,
+    purges: documentSync.documentPurgeDisposal,
+    collab: {
+      endRooms: documentSync.endDocumentRooms,
+      evidence: documentSync.modelEvidence(),
+    },
+    tree: treeLists,
+  });
+  const tree = createTreeReader(db);
+  const documentLinks = createDocumentLinkResolver({
+    sources: contextSources,
+    tree,
+    workAuthorityResolver,
+    history: createDrizzleDocumentLinkHistory(db),
+    lineages: createDrizzleScratchLineages(db),
+    chats: createDrizzleChatUploadsOwners(db),
+  });
+  const { service: billing, usagePolicy: billingUsage } = billingDomain;
+  const rateSource = registryTokenRateSource();
+  const modelRequestDebug = createModelRequestDebugStore({ enabled: debugPaths, eventSink });
+
+  const loroGateway = createLoroGateway({
     fileAccess,
     fileAccessChanges,
-    threadRepos,
-    journalReader,
-    journalWriter,
+    rooms: documentSync.rooms,
+    trees: createTreeRooms({ treeLists, eventSink }),
+    documents: {
+      draftsHolding: documentSync.draftsHolding,
+      roomRemoval: documentSync.roomRemoval,
+      schemaVersion: documentSync.documentSchemaVersion,
+      onRoomsEnded: documentSync.onRoomsEnded,
+    },
     eventSink,
-    eventQuery: input.eventQuery,
-    documentSync,
-    treeLists,
-    organizeWake,
-    linkAheadRegistry,
-    contextPorts,
-    contextSources,
-    documentTrash: createDrizzleDocumentTrash({
-      db,
-      objectStore,
-      eventSink,
-      purges: documentSync.documentPurgeDisposal,
-      collab: {
-        endRooms: documentSync.endDocumentRooms,
-        evidence: documentSync.modelEvidence(),
-      },
-      tree: treeLists,
-    }),
-    projectContextAvailability,
-    documentAddresses: createDocumentAddressResolver({
-      locations: createDrizzleDocumentAddressStore(db),
-      availability: projectContextAvailability,
-    }),
-    projectWakeHub,
-    workProjectionMutation,
-    documentLinks: createDocumentLinkResolver({
-      sources: contextSources,
-      tree: createTreeReader(db),
-      workAuthorityResolver,
-      history: createDrizzleDocumentLinkHistory(db),
-      lineages: createDrizzleScratchLineages(db),
-      chats: createDrizzleChatUploadsOwners(db),
-    }),
-    exportSnapshot: createDrizzleExportSnapshotStore(db),
-    linkScopes: documentLinks,
-    projects,
-    projectRepo,
-    users,
-    workRepo,
-    workAuthorityResolver,
-    billing: billingDomain.service,
-    billingUsage: billingDomain.usagePolicy,
-    rateSource: registryTokenRateSource(),
-    margin: BILLING_MARGIN,
-    billingSpendReader: billingDomain.spendReader,
-    agentRevisions,
-    agentCatalog,
-    packageFetcher: createCachedPackageFetcher(
-      createGithubPackageFetcher({ token: environment.FLOW_GITHUB_TOKEN }),
-    ),
-    accountSettings,
-    mcpConnections,
-    mcpStore,
-    connections,
-    mcpClient,
-    scriptRunner,
-    recentDocuments,
-    modelRequestDebug: createModelRequestDebugStore({ enabled: debugPaths, eventSink }),
-    mockModelScript: debugPaths ? (mockScript ?? null) : null,
-    objectStore,
-    objectRelease,
-    localObjectStore,
-    uploadIntake,
-    uploadIdentity,
-    chatUploads,
-    figureAssets,
-    documentProperties: createDrizzleDocumentPropertiesReader(db),
-    promotionService,
-    notices,
-    readAgentChain: readChain,
-    readChainPermission: (threadId: ThreadId) => readChainPermission(chainDeps, threadId),
-    documentRemovals: createTrashRemovals(db),
-  };
-}
+    presence,
+  });
 
-export function composeAppServices(ports: ProductionAppPorts): AppServices {
-  const { backgroundTasks } = ports;
   const shutdown = { started: false };
-  const runClaim = wakeOnContendedRelease(ports.runClaim, (threadId) => {
+  const runClaim = wakeOnContendedRelease(rawRunClaim, (threadId) => {
     backgroundTasks.track(
       wakeIfRunnable(threadId).catch((error) =>
-        emitEvent(ports.eventSink, {
+        emitEvent(eventSink, {
           level: "warn",
           source: "runtime.wake",
           name: "contended_release_wake.failed",
@@ -827,23 +697,23 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     );
   });
   const threadEventHub = createThreadEventHub({
-    journalReader: ports.journalReader,
-    journalWriter: ports.journalWriter,
-    eventSink: ports.eventSink,
+    journalReader,
+    journalWriter,
+    eventSink,
     scheduleAfterCommit: runAfterDrizzleCommit,
     onLifecycleCommitted: (threadId) =>
       backgroundTasks.track(
-        ports.threadRepos.threads
+        threadRepos.threads
           .findById(threadId)
           .then((thread) => {
             if (thread)
-              ports.projectWakeHub.publish({
+              projectWakeHub.publish({
                 type: "project-chats-hint",
                 projectId: thread.projectId,
               });
           })
           .catch((error) =>
-            emitEvent(ports.eventSink, {
+            emitEvent(eventSink, {
               level: "warn",
               source: "threads.event_hub",
               name: "project_chats_hint.failed",
@@ -855,32 +725,29 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
       ),
   });
   const importOrganizer = createProductionImportOrganizer({
-    db: ports.db,
-    objects: ports.objectStore,
-    eventSink: ports.eventSink,
-    documents: ports.documentSync,
+    db,
+    objects: objectStore,
+    eventSink,
+    documents: documentSync,
     reveal: createDrizzleContextImportReveal({
-      db: ports.db,
-      tree: ports.treeLists,
-      ahead: ports.linkAheadRegistry,
+      db,
+      tree: treeLists,
+      ahead: linkAheadRegistry,
     }),
   });
   const workContext = createWorkContextReader({
-    threads: ports.threadRepos.threads,
-    works: ports.workRepo,
-    topPrimaryChats: ports.contextPorts.topPrimaryChats,
-    readChainPermission: ports.readChainPermission,
+    threads: threadRepos.threads,
+    works: workRepo,
+    topPrimaryChats: contextPorts.topPrimaryChats,
+    readChainPermission: readPermission,
   });
   const toolRegistry = createToolRegistry();
   let runner: TurnRunner;
-  const runStarter = createRunStarter(
-    { startDrain: (id) => runner.startDrain(id) },
-    ports.eventSink,
-  );
+  const runStarter = createRunStarter({ startDrain: (id) => runner.startDrain(id) }, eventSink);
   const publishThreadStatus = async (threadId: ThreadId) => {
     const [status, runningTurnId] = await Promise.all([
-      ports.statusReader.read(threadId),
-      ports.statusReader.readRunningTurnId(threadId),
+      statusReader.read(threadId),
+      statusReader.readRunningTurnId(threadId),
     ]);
     await threadEventHub.appendEvent(threadId, {
       type: "thread.status",
@@ -895,33 +762,33 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
   const stopThreads = async (threadIds: readonly ThreadId[]) => {
     const stopped = await runner.stopThreads(threadIds);
     runAfterDrizzleCommit(() => {
-      for (const threadId of stopped) ports.agentPresence.deleted(threadId);
+      for (const threadId of stopped) agentPresence.deleted(threadId);
     });
   };
   const commandResolver: CommandResolver = {
-    resolveCommand: (key) => ports.documentSync.modelEdits().resolve(key),
+    resolveCommand: (key) => documentSync.modelEdits().resolve(key),
   };
   const recoverCommands = createCommandRecovery({
-    repos: ports.threadRepos,
+    repos: threadRepos,
     eventWriter: threadEventHub,
     toolRegistry,
     commands: commandResolver,
   });
-  const delivery = createDrizzleRuntimeDelivery(ports.db, {
+  const delivery = createDrizzleRuntimeDelivery(db, {
     backgroundTasks,
     toolRegistry,
     recoverCommands,
-    repos: ports.threadRepos,
+    repos: threadRepos,
     eventWriter: threadEventHub,
-    runClaim: runClaim,
-    notices: ports.notices,
+    runClaim,
+    notices,
     runStarter,
     workContext,
     publishStatus: publishThreadStatus,
     writeModeSwitch: createWriteModeSwitchPort({
-      works: ports.workRepo,
-      threadWorks: ports.threadRepos.threadWorks,
-      readChainPermission: ports.readChainPermission,
+      works: workRepo,
+      threadWorks: threadRepos.threadWorks,
+      readChainPermission: readPermission,
     }),
     async publishFinalizedReports(reports) {
       if (!publishReport) throw new Error("Report publisher is not initialized");
@@ -932,36 +799,36 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
   const wakeIfRunnable = createWakeIfRunnable({ delivery, runStarter, shutdown });
   const workContextNotices = delivery;
   const chatMedia = createChatMedia({
-    identities: ports.uploadIdentity,
-    objects: ports.objectStore,
+    identities: uploadIdentity,
+    objects: objectStore,
   });
   const coreToolDeps = {
-    threads: ports.threadRepos.threads,
-    contextPorts: ports.contextPorts,
-    documentSync: ports.documentSync,
-    threadWorks: ports.threadRepos.threadWorks,
-    works: ports.workRepo,
-    workAuthorityResolver: ports.workAuthorityResolver,
-    drafts: ports.documentSync,
+    threads: threadRepos.threads,
+    contextPorts,
+    documentSync,
+    threadWorks: threadRepos.threadWorks,
+    works: workRepo,
+    workAuthorityResolver,
+    drafts: documentSync,
     workContextNotices,
-    notices: ports.notices,
+    notices,
     controls: delivery,
-    transaction: ports.threadRepos.transaction,
+    transaction: threadRepos.transaction,
     stopThreads,
-    eventSink: ports.eventSink,
-    objectStore: ports.objectStore,
-    release: ports.objectRelease,
-    fileAccess: ports.fileAccess,
-    agentRevisions: ports.agentRevisions,
-    readAgentChain: ports.readAgentChain,
-    readChainPermission: ports.readChainPermission,
-    shownLinks: ports.documentSync.modelEvidence(),
-    documentRemovals: ports.documentRemovals,
-    documentTrash: ports.documentTrash,
-    agentCatalog: ports.agentCatalog,
+    eventSink,
+    objectStore,
+    release: objectRelease,
+    fileAccess,
+    agentRevisions,
+    readAgentChain: readChain,
+    readChainPermission: readPermission,
+    shownLinks: documentSync.modelEvidence(),
+    documentRemovals,
+    documentTrash,
+    agentCatalog,
   };
   const asks = createAskService({
-    repos: ports.threadRepos,
+    repos: threadRepos,
     eventWriter: threadEventHub,
     delivery,
   });
@@ -969,18 +836,18 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     toolRegistry.register(registration);
   }
   for (const registration of createInspectionToolRegistrations({
-    repos: ports.threadRepos,
-    statusReader: ports.statusReader,
+    repos: threadRepos,
+    statusReader,
     registry: toolRegistry,
-    chatFiles: ports.contextPorts.chatFiles,
+    chatFiles: contextPorts.chatFiles,
     async tokenizer(caller) {
       const modelId = await threadModelId({
         thread: caller,
-        agentRevisions: ports.agentRevisions,
-        agentCatalog: ports.agentCatalog,
-        gateway: ports.gateway,
+        agentRevisions,
+        agentCatalog,
+        gateway,
       });
-      const model = modelInfo(ports.gateway, modelId);
+      const model = modelInfo(gateway, modelId);
       if (!model)
         return {
           ok: false,
@@ -993,44 +860,44 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
   for (const registration of createSpawnToolRegistrations()) {
     toolRegistry.register(registration);
   }
-  for (const registration of createMcpToolRegistrations(ports.connections)) {
+  for (const registration of createMcpToolRegistrations(connections)) {
     toolRegistry.register(registration);
   }
   const toolExecutor = createToolExecutor(toolRegistry, commandResolver);
   const readActivity = (threadId: ThreadId) =>
     readThreadActivity(
       {
-        threads: ports.threadRepos.threads,
-        statusReader: ports.statusReader,
-        executionReports: ports.threadRepos.executionReports,
+        threads: threadRepos.threads,
+        statusReader,
+        executionReports: threadRepos.executionReports,
       },
       threadId,
     );
   const refreshSubagentActivity = createSubagentActivityRefresher({
-    findThread: (id) => ports.threadRepos.threads.findById(id),
+    findThread: (id) => threadRepos.threads.findById(id),
     eventWriter: threadEventHub,
     readActivity,
-    eventSink: ports.eventSink,
+    eventSink,
   });
-  const threadLock = createDrizzleThreadLock(ports.db, threadEventHub);
+  const threadLock = createDrizzleThreadLock(db, threadEventHub);
   const reportPublisher = createReportPublisher({
-    repos: ports.threadRepos,
+    repos: threadRepos,
     eventWriter: threadEventHub,
     delivery,
-    eventSink: ports.eventSink,
+    eventSink,
   });
   publishReport = reportPublisher.publish;
   const workPurger = createDrizzleWorkPurger({
-    db: ports.db,
-    objectStore: ports.objectStore,
-    eventSink: ports.eventSink,
-    drafts: ports.documentSync.workDraftDisposal,
+    db,
+    objectStore,
+    eventSink,
+    drafts: documentSync.workDraftDisposal,
     collab: {
-      endRooms: ports.documentSync.endDocumentRooms,
-      evidence: ports.documentSync.modelEvidence(),
+      endRooms: documentSync.endDocumentRooms,
+      evidence: documentSync.modelEvidence(),
     },
-    tree: ports.treeLists,
-    works: ports.workProjectionMutation,
+    tree: treeLists,
+    works: workProjectionMutation,
   });
   const orphanRepair = createOrphanReportRepair({
     toolRegistry,
@@ -1038,12 +905,12 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     settleStaleExecution: delivery.settleStaleExecution,
     retireOrphanedReply: delivery.retireOrphanedReply,
     clearOrphanedTurn: delivery.clearOrphanedTurn,
-    repos: ports.threadRepos,
+    repos: threadRepos,
     eventWriter: threadEventHub,
     recoverCommands,
     authority: runClaim,
     publisher: reportPublisher,
-    eventSink: ports.eventSink,
+    eventSink,
   });
   let wakeCursor: ThreadId | undefined;
   const recovery = {
@@ -1054,7 +921,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
         runStarter,
         limit: WAKE_SWEEP_LIMIT,
         afterThreadId: wakeCursor,
-        eventSink: ports.eventSink,
+        eventSink,
       });
       wakeCursor = page.cursor;
       return page.count;
@@ -1062,86 +929,83 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     repairOrphans: () => orphanRepair.sweep(WAKE_SWEEP_LIMIT),
     publishReports: () => reportPublisher.sweep(WAKE_SWEEP_LIMIT),
     purgeWorks: () => workPurger.sweep(),
-    purgeDocuments: () => ports.documentTrash.purge(),
-    purgeDiscards: () => ports.documentSync.draftReview.purgeDiscards(),
+    purgeDocuments: () => documentTrash.purge(),
+    purgeDiscards: () => documentSync.draftReview.purgeDiscards(),
   };
-  const admissionRecords = createDrizzleAdmissionRecords(ports.db);
+  const admissionRecords = createDrizzleAdmissionRecords(db);
   const mediaResolver = createContextMediaResolver({
-    fileAccess: ports.fileAccess,
-    identities: ports.uploadIdentity,
-    availability: ports.projectContextAvailability,
-    objects: ports.objectStore,
-    eventSink: ports.eventSink,
+    fileAccess,
+    identities: uploadIdentity,
+    availability: projectContextAvailability,
+    objects: objectStore,
+    eventSink,
   });
   const admissionProducer = createWriterTurnProducer({
     inbox: delivery,
     persistence: {
-      repos: ports.threadRepos,
+      repos: threadRepos,
       eventWriter: threadEventHub,
-      savepoint: (operation) => runInDrizzleSavepoint(ports.db, operation),
+      savepoint: (operation) => runInDrizzleSavepoint(db, operation),
     },
     hub: threadEventHub,
     runner: { getRunningTurn: (id) => runner.getRunningTurn(id) },
-    turns: ports.threadRepos.turns,
+    turns: threadRepos.turns,
     delivery,
     asks,
     records: admissionRecords,
-    threadHasLiveWork: (threadId) => threadHasLiveWork(ports.db, threadId),
+    threadHasLiveWork: (threadId) => threadHasLiveWork(db, threadId),
     attachDocument: (threadId, documentId, relationship) =>
-      ports.threadRepos.threadDocuments.attach(threadId as never, documentId, relationship),
+      threadRepos.threadDocuments.attach(threadId as never, documentId, relationship),
   });
   const userTurnAdmission = createUserTurnAdmission({
     chatMedia,
     records: admissionRecords,
-    availability: ports.projectContextAvailability,
+    availability: projectContextAvailability,
     async threadProject(threadId) {
-      return (await ports.threadRepos.threads.findById(threadId as never))?.projectId ?? null;
+      return (await threadRepos.threads.findById(threadId as never))?.projectId ?? null;
     },
     verifyChatUpload: createChatUploadVerifier({
-      identities: ports.uploadIdentity,
-      chats: ports.contextPorts.topPrimaryChats,
+      identities: uploadIdentity,
+      chats: contextPorts.topPrimaryChats,
     }),
     authorizeActivatedSkills: activatedSkillAuthorizer({
-      threads: ports.threadRepos.threads,
-      agentCatalog: ports.agentCatalog,
-      agentRevisions: ports.agentRevisions,
+      threads: threadRepos.threads,
+      agentCatalog,
+      agentRevisions,
     }),
     producer: admissionProducer,
   });
   const childRunDriver = createChildRunDriver({
     backgroundTasks,
     orchestrator: { prepare: (input) => runner.prepare(input) },
-    repos: { executionReports: ports.threadRepos.executionReports },
+    repos: { executionReports: threadRepos.executionReports },
     // The live hub, not the bare journal writer: background lifecycle must reach
     // subscribers at append time, in append order. A notifier-relayed write lands
     // after later in-process appends and is dropped as stale by the WS cursor.
     eventWriter: threadEventHub,
     readActivity,
-    eventSink: ports.eventSink,
+    eventSink,
   });
   const childRunCoordinator = createChildRunCoordinator({
     driver: childRunDriver,
     delivery,
     wakes: runClaim,
     unavailableReasons: (definition, model) =>
-      agentExecutionUnavailableReasons(definition, ports.gateway, model),
-    modelUnavailable: (model) => agentModelUnavailableReasons(ports.gateway, model),
-    modelFor: modelFor(ports.gateway),
+      agentExecutionUnavailableReasons(definition, gateway, model),
+    modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model),
+    modelFor: modelFor(gateway),
     repos: {
-      threads: ports.threadRepos.threads,
-      turns: ports.threadRepos.turns,
-      subagentThreads: ports.threadRepos.threads,
-      transaction: ports.threadRepos.transaction,
+      threads: threadRepos.threads,
+      turns: threadRepos.turns,
+      subagentThreads: threadRepos.threads,
+      transaction: threadRepos.transaction,
     },
     resolveWorkMembership: (input) =>
-      resolveWorkMembership(
-        { workRepo: ports.workRepo, threadWorks: ports.threadRepos.threadWorks },
-        input,
-      ),
+      resolveWorkMembership({ workRepo, threadWorks: threadRepos.threadWorks }, input),
     eventWriter: threadEventHub,
     readActivity,
-    agentRevisions: ports.agentRevisions,
-    eventSink: ports.eventSink,
+    agentRevisions,
+    eventSink,
   });
   let handoffBriefs!: HandoffBriefs;
   const handoffBriefStopper: HandoffBriefStopper = {
@@ -1151,64 +1015,64 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     backgroundTasks,
     shutdown,
     summarizer: createConversationSummarizer({
-      gateway: ports.gateway,
-      eventSink: ports.eventSink,
-      prefixCacheStateFor: createPrefixCacheStateService({ repos: ports.threadRepos })
+      gateway,
+      eventSink,
+      prefixCacheStateFor: createPrefixCacheStateService({ repos: threadRepos })
         .prefixCacheStateFor,
-      modelRequestDebug: ports.modelRequestDebug,
+      modelRequestDebug,
       toolRegistry,
-      config: ports.summarizerConfig,
+      config: { model: summarizerModel },
     }),
     headSeq: (id: ThreadId) => threadEventHub.headSeq(id),
     onRunStarted: refreshSubagentActivity,
     onRunSettled(threadId: ThreadId) {
       refreshSubagentActivity(threadId);
-      ports.agentPresence.settled(threadId);
+      agentPresence.settled(threadId);
     },
-    agentPresence: ports.agentPresence,
+    agentPresence,
     lineage: createLineageCancellation({
-      transaction: ports.threadRepos.transaction,
-      threads: ports.threadRepos.threads,
+      transaction: threadRepos.transaction,
+      threads: threadRepos.threads,
       runClaim,
       delivery,
       asks,
-      askRows: ports.threadRepos.asks,
-      reports: ports.threadRepos.executionReports,
+      askRows: threadRepos.asks,
+      reports: threadRepos.executionReports,
       refreshActivity: refreshSubagentActivity,
       afterCommit: runAfterDrizzleCommit,
     }),
     afterCommit: runAfterDrizzleCommit,
     askRequests: asks,
     reports: { publish: reportPublisher.publish },
-    gateway: ports.gateway,
+    gateway,
     referenceReader: createReferenceReader(coreToolDeps, chatMedia),
-    documentEvidence: ports.documentSync.modelEvidence(),
+    documentEvidence: documentSync.modelEvidence(),
     documentRevisions: createDocumentRevisions({
-      links: ports.linkScopes,
-      threads: ports.threadRepos.threads,
-      documents: ports.documentSync,
+      links: linkScopes,
+      threads: threadRepos.threads,
+      documents: documentSync,
       threadWorks: coreToolDeps.threadWorks,
       works: coreToolDeps.works,
-      fileAccess: ports.fileAccess,
-      readAgentChain: ports.readAgentChain,
+      fileAccess,
+      readAgentChain: readChain,
     }),
     toolExecutor,
-    repos: ports.threadRepos,
+    repos: threadRepos,
     eventWriter: threadEventHub,
-    agentRevisions: ports.agentRevisions,
-    agentCatalog: ports.agentCatalog,
+    agentRevisions,
+    agentCatalog,
     toolRegistry,
     workContext,
-    connections: ports.connections,
+    connections,
     childRunCoordinator,
-    billingUsage: ports.billingUsage,
-    rateSource: ports.rateSource,
-    margin: ports.margin,
-    eventSink: ports.eventSink,
+    billingUsage,
+    rateSource,
+    margin: BILLING_MARGIN,
+    eventSink,
     wakeIfRunnable,
-    modelRequestDebug: ports.modelRequestDebug,
+    modelRequestDebug,
     delivery,
-    runClaim: runClaim,
+    runClaim,
     handoffBriefs: handoffBriefStopper,
     mediaResolver,
     toolHintsOn,
@@ -1217,16 +1081,16 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
   runner = orchestrator;
   handoffBriefs = createHandoffBriefs({
     backgroundTasks,
-    repos: ports.threadRepos,
+    repos: threadRepos,
     eventWriter: threadEventHub,
-    eventSink: ports.eventSink,
+    eventSink,
     threadLock,
-    runClaim: runClaim,
+    runClaim,
     shutdown,
     wakeIfRunnable,
-    billingUsage: ports.billingUsage,
-    rateSource: ports.rateSource,
-    margin: ports.margin,
+    billingUsage,
+    rateSource,
+    margin: BILLING_MARGIN,
     toolRegistry,
     generate: ({ destination, seed, signal }) =>
       generateHandoffBrief(orchestratorDeps, destination, seed, signal),
@@ -1234,70 +1098,75 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     schedulePostCommit: runAfterDrizzleCommit,
   });
 
-  return {
+  const app: AppServices = {
     projectExport: createProjectExport({
-      snapshot: ports.exportSnapshot,
+      snapshot: createDrizzleExportSnapshotStore(db),
       pendingDocuments: {
-        count: (projectId) => ports.documentSync.draftReview.pendingDocumentCount(projectId),
+        count: (projectId) => documentSync.draftReview.pendingDocumentCount(projectId),
       },
-      documents: exportDocumentsFrom(ports.documentSync),
-      files: ports.fileAccess,
-      objects: ports.objectStore,
+      documents: exportDocumentsFrom(documentSync),
+      files: fileAccess,
+      objects: objectStore,
     }),
-    gateway: ports.gateway,
-    presence: ports.presence,
-    threadRepos: ports.threadRepos,
-    journalReader: ports.journalReader,
-    journalWriter: ports.journalWriter,
+    gateway,
+    loroGateway,
+    threadRepos,
+    journalReader,
+    journalWriter,
     threadEventHub,
     threadRuntime: createThreadRuntimeService({
-      statusReader: ports.statusReader,
-      threads: ports.threadRepos.threads,
-      executionReports: ports.threadRepos.executionReports,
-      readRunState: (threadId) => readRunStateAtHead(ports.db, threadId),
+      statusReader,
+      threads: threadRepos.threads,
+      executionReports: threadRepos.executionReports,
+      readRunState: (threadId) => readRunStateAtHead(db, threadId),
     }),
-    documentSync: ports.documentSync,
-    commands: createCommandStore(ports.db),
-    treeLists: ports.treeLists,
-    liveDocuments: createTreeReader(ports.db),
-    contextPorts: ports.contextPorts,
-    openImports: (userId) => listOpenImports(ports.db, userId),
+    documentSync,
+    commands: createCommandStore(db),
+    treeLists,
+    liveDocuments: tree,
+    contextPorts,
+    openImports: (userId) => listOpenImports(db, userId),
     importOrganizer,
-    organizeWake: ports.organizeWake,
+    organizeWake,
     imports: (projectId, _userId) =>
       createProductionImportService(
         {
-          db: ports.db,
-          objects: ports.objectStore,
-          eventSink: ports.eventSink,
-          wake: ports.organizeWake,
+          db,
+          objects: objectStore,
+          eventSink,
+          wake: organizeWake,
         },
         projectId,
       ),
-    contextSources: ports.contextSources,
-    documentTrash: ports.documentTrash,
-    projectContextAvailability: ports.projectContextAvailability,
-    documentAddresses: ports.documentAddresses,
-    projectWakeHub: ports.projectWakeHub,
-    documentLinks: ports.documentLinks,
-    linkScopes: ports.linkScopes,
-    projects: ports.projects,
-    projectRepo: ports.projectRepo,
-    users: ports.users,
-    workRepo: ports.workRepo,
-    workAuthorityResolver: ports.workAuthorityResolver,
+    contextSources,
+    documentTrash,
+    projectContextAvailability,
+    documentAddresses: createDocumentAddressResolver({
+      locations: createDrizzleDocumentAddressStore(db),
+      availability: projectContextAvailability,
+    }),
+    projectWakeHub,
+    documentLinks,
+    linkScopes,
+    projects,
+    projectRepo,
+    users,
+    workRepo,
+    workAuthorityResolver,
     workContext,
     workContextNotices,
-    billing: ports.billing,
-    agentRevisions: ports.agentRevisions,
-    agentCatalog: ports.agentCatalog,
-    packageFetcher: ports.packageFetcher,
-    eventSink: ports.eventSink,
-    eventQuery: ports.eventQuery,
-    accountSettings: ports.accountSettings,
-    mcpConnections: ports.mcpConnections,
-    connections: ports.connections,
-    recentDocuments: ports.recentDocuments,
+    billing,
+    agentRevisions,
+    agentCatalog,
+    packageFetcher: createCachedPackageFetcher(
+      createGithubPackageFetcher({ token: environment.FLOW_GITHUB_TOKEN }),
+    ),
+    eventSink,
+    eventQuery: input.eventQuery,
+    accountSettings,
+    mcpConnections,
+    connections,
+    recentDocuments,
     orchestrator,
     runner,
     stopThreads,
@@ -1307,42 +1176,62 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     recovery,
     handoffBriefs,
     userTurnAdmission,
-    runClaim: runClaim,
+    runClaim,
     toolRegistry,
     toolExecutor,
-    modelRequestDebug: ports.modelRequestDebug,
-    mockModelScript: ports.mockModelScript,
-    objectStore: ports.objectStore,
-    localObjectStore: ports.localObjectStore,
-    uploadIntake: ports.uploadIntake,
-    uploadIdentity: ports.uploadIdentity,
-    chatUploads: ports.chatUploads,
-    figureAssets: ports.figureAssets,
-    documentProperties: ports.documentProperties,
-    fileAccess: ports.fileAccess,
-    fileAccessChanges: ports.fileAccessChanges,
-    notices: ports.notices,
+    modelRequestDebug,
+    mockModelScript: debugPaths ? (mockScript ?? null) : null,
+    objectStore,
+    localObjectStore,
+    uploadIntake,
+    uploadIdentity,
+    chatUploads,
+    figureAssets,
+    documentProperties: createDrizzleDocumentPropertiesReader(db),
+    fileAccess,
+    fileAccessChanges,
+    notices,
     async shutdown() {
       runner.beginShutdown();
       handoffBriefs.beginShutdown();
-      await ports.scriptRunner.close();
-      await ports.mcpClient.close();
-      await ports.documentSync.dispose();
-      await ports.documentSync.documentDerivations.stop();
-      const timeoutMs = APP_DRAIN_DEADLINE_MS;
-      const drained = await backgroundTasks.drain(timeoutMs);
-      ports.agentPresence.dispose();
-      if (!drained)
-        emitEvent(ports.eventSink, {
-          level: "warn",
-          source: "runtime.background-work",
-          name: "shutdown.drain_timed_out",
-          payload: {
-            pendingCount: backgroundTasks.pendingCount,
-            pendingTasks: backgroundTasks.pendingTasks,
-            timeoutMs,
-          },
-        });
+      const gatewayDrained = loroGateway.drain();
+      await settleCleanups([
+        () => gatewayDrained.finally(() => documentSync.dispose()),
+        () => scriptRunner.close(),
+        () => mcpClient.close(),
+        () => documentSync.documentDerivations.stop(),
+        async () => {
+          const timeoutMs = APP_DRAIN_DEADLINE_MS;
+          try {
+            if (!(await backgroundTasks.drain(timeoutMs))) {
+              emitEvent(eventSink, {
+                level: "warn",
+                source: "runtime.background-work",
+                name: "shutdown.drain_timed_out",
+                payload: {
+                  pendingCount: backgroundTasks.pendingCount,
+                  pendingTasks: backgroundTasks.pendingTasks,
+                  timeoutMs,
+                },
+              });
+              throw new Error("Runtime background work did not drain before its deadline");
+            }
+          } finally {
+            agentPresence.dispose();
+            presence.dispose();
+          }
+        },
+      ]);
+    },
+  };
+  return {
+    app,
+    listenForFileAccessChanges: fileAccessChanges.listen,
+    listenForTreeChanges: treeLists.listen,
+    fixtures: {
+      rawRunClaim,
+      linkAheadRegistry,
+      createSubagent: threadRepos.threads.createSubagent,
     },
   };
 }

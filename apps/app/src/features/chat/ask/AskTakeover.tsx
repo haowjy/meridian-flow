@@ -143,7 +143,7 @@ function QuestionTakeover({
   const positionId = useId();
   const { questions } = ask.payload;
   const { step, entries } = draft;
-  const { question, options, recommended } = questions[step];
+  const { question, options } = questions[step];
   const entry = entries[step];
   const count = questions.length;
   const position = step + 1;
@@ -219,7 +219,7 @@ function QuestionTakeover({
                 <span className="block text-xs text-muted-foreground">{option.description}</span>
               ) : null}
             </span>
-            {option.label === recommended ? (
+            {option.recommended ? (
               <Chip kind="label" className="mt-0.5">
                 {t`Recommended`}
               </Chip>

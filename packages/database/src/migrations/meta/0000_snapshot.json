@@ -7689,6 +7689,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "pin_pending": {
+          "name": "pin_pending",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "current_pin_id": {
           "name": "current_pin_id",
           "type": "uuid",

@@ -4,19 +4,24 @@ import { withObservabilityChild } from "./__tests__/observability-child.js";
 
 describe("process shutdown hooks", () => {
   it("starts every drain on SIGTERM before a hung callback reaches the process deadline", async () => {
-    await withObservabilityChild("deadline", 100, async ({ child, exited, tracePath }) => {
-      const signalledAt = Date.now();
-      child.kill("SIGTERM");
-      expect(await exited).toEqual([0, null]);
-      expect(Date.now() - signalledAt).toBeGreaterThanOrEqual(75);
-      expect(new Set((await readFile(tracePath, "utf8")).trim().split("\n"))).toEqual(
-        new Set(["runtime-drain-start", "rooms-drain-start"]),
-      );
-    });
+    const stderr = await withObservabilityChild(
+      "deadline",
+      100,
+      async ({ child, exited, tracePath }) => {
+        const signalledAt = Date.now();
+        child.kill("SIGTERM");
+        expect(await exited).toEqual([1, null]);
+        expect(Date.now() - signalledAt).toBeGreaterThanOrEqual(75);
+        expect(new Set((await readFile(tracePath, "utf8")).trim().split("\n"))).toEqual(
+          new Set(["runtime-drain-start", "rooms-drain-start"]),
+        );
+      },
+    );
+    expect(stderr).toContain("Server shutdown deadline expired after 100 ms");
   });
 
   it("forces exit on a second signal while a drain is still running", async () => {
-    await withObservabilityChild(
+    const stderr = await withObservabilityChild(
       "deadline",
       60_000,
       async ({ child, exited, tracePath, waitFor }) => {
@@ -27,5 +32,6 @@ describe("process shutdown hooks", () => {
         expect(await readFile(tracePath, "utf8")).not.toContain("flush");
       },
     );
+    expect(stderr).toContain("Server shutdown interrupted by a second signal");
   });
 });

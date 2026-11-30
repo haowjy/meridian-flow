@@ -11,7 +11,7 @@ of this ([design](https://github.com/haowjy/meridian-flow-docs/tree/main/work/sh
 - `mcp_connections`: name (letters, digits, `-`, `_`; unique among live rows of its level: add and
   Undo never refuse a name taken there, they take the next free `<name>-2`, `-3`…, and there is no cap on
   how many connections a writer has), a
-  transport-tagged `spec`, the writer’s selected tool names, the current pin, a **settings version**, soft delete, and the status
+  transport-tagged `spec`, the writer’s selected tool names, the current pin and whether a listing is needed, a **settings version**, soft delete, and the status
   columns ([state machine](state-machines.md)). Removal is soft so Undo brings back the selection, the pin and the token. A sweep on the recovery scheduler (`mcp-removed-purge`) deletes a connection removed
   more than 30 days ago, with its pins and token; its `mcp_calls` rows stay with their chats.
 - `mcp_pins`: insert-only (a trigger, as for `prompt_bakes`); a re-pin is a new row. A thread's
@@ -36,13 +36,14 @@ of this ([design](https://github.com/haowjy/meridian-flow-docs/tree/main/work/sh
   one process-wide client lives in `lib/`, over Flow's `fetch` on the public-address dispatcher
   (https, port 443, no redirects, HTTP/1.1 only through `lib/outbound-http1.ts`, which every outbound request shares; `addressRefusal` in `lib/mcp-client.ts` is the one rule for the address, applied by the shared `publicFetch` (`lib/public-address-dispatcher.ts`, the only way the server fetches an address a writer supplied; it follows a redirect only for a GET or HEAD with no body and no header beyond `accept`, `accept-language` and `user-agent`, so a token never reaches the origin a redirect names) to each request and by the service at add and edit, so an address Flow will never contact is refused on the screen at once, not saved; its scheme and port part is `mcpAddressProblem` in `@meridian/contracts/mcp`, which the app also applies before it sends an add or edit; a redirect is refused with a reason of its own: undici's HTTP/2 path leaves an orphan stream after an aborted request, whose idle close throws an uncaught `UND_ERR_INFO`, nodejs/undici#6143). Domains never import `lib/`, so the service takes the client
   and the key function as dependencies.
-- **Selection and pin have different owners.** The writer chooses tool names; only saving the
-  chooser replaces that selection. An address edit clears the pin so a new chat cannot get
-  tool definitions from the old address. The selection stays. A reachable check or a tool
-  listing restores whichever selected tools the current address lists and Flow can offer.
-  Until they are all pinned, later checks look for the rest. Selected names alone never
-  reach a bake; a new chat takes only the current pin, if any, while a chat with a held pin
-  keeps its snapshot. See [the recovery states](state-machines.md#tool-selection-and-pin).
+- **Selection and pin have different owners.** The writer chooses tool names, and a chooser save
+  keeps that choice even if the settings changed while it was saving. Any listed tool can be
+  pinned and called. An address edit clears the pin, not the selection: the old pin describes
+  what the old address listed, so the connection is absent from new chats until the new address
+  lists matching tools. A stale or failed reachability check alone never hides a pin. On the first
+  successful listing for the edited settings, pin the available subset and stop recovering,
+  even if none matched. A chat that already holds a pin keeps its snapshot.
+  See [the recovery states](state-machines.md#tool-selection-and-pin).
 - **Starting a chat never waits for a check**, and a check runs no tool.
 
 ## The tools and the bake
@@ -51,8 +52,7 @@ of this ([design](https://github.com/haowjy/meridian-flow-docs/tree/main/work/sh
 connections are prompt text, not tool definitions.
 
 - **A thread's pins live in its prompt bake.** `prompt_bakes.baked_connections` holds, for each
-  connection, the name the thread knows it by, the connection id, the pin id and how it was listed
-  (`full` or `by_name`). It is in the bake's content hash, so a changed pin makes a new bake. The
+  connection, the name the thread knows it by, the connection id and the pin id. It is in the bake's content hash, so a changed pin makes a new bake. The
   catalogue is one section of the composed system prompt: `connectionCatalogue`
   (`domain/connection-bake.ts`) builds it into the bake, and
   `assembleComposedSystemPrompt` (`domains/runtime/loop/composed-system-prompt.ts`) splices it
@@ -66,10 +66,7 @@ connections are prompt text, not tool definitions.
   network call is made while a bake is composed or saved; saving a prompt starts the checks its
   connections are due (`saved`), in the background, after the transaction that saved it commits
   (`afterCommit`), so a rolled-back bake starts none.
-- **Listed by name.** A connection whose status is needs sign-in, or unreachable from a check that
-  started within two minutes (`status_started_at`: a later check that learned nothing, a rate
-  limit, does not make an old failure look fresh), is one line with the reason and no tool lines. `mcp_describe` with its
-  name lists its tools from the pin, and `mcp_call` goes out whatever the status.
+- **Switched-on connections.** Every connection with a pin is included, regardless of its last status. Held pins keep the catalogue stable across status changes; deleted connections and missing pins are dropped. Call failures tell the model what happened and direct the writer to Connections.
 - **`callConnectionTool`** (`domain/connection-tools.ts`) is the one function that calls a
   connection's tool, and each call of an `mcp_run` script goes through it too. It reads the pin through the bake, writes
   the `mcp_calls` row on the plain `db` (never the ambient transaction) before the client is

@@ -1,7 +1,7 @@
 # Connection status
 
 What Flow last learned about whether a connection works. It is stored on the connection row, so
-settings, a new chat and every server process read the same one. Design:
+settings and every server process read the same one. Chat bakes do not filter on status. Design:
 [connection status](https://github.com/haowjy/meridian-flow-docs/blob/main/work/shared-mcp-design/design/CONNECTION-STATUS.md).
 It follows the [load status](../../../../../../.context/state-machines/load-status.md) rule that a
 result counts only if it is still the one being waited for, with two kinds of failure.
@@ -10,14 +10,14 @@ result counts only if it is still the one being waited for, with two kinds of fa
 stateDiagram-v2
   [*] --> no_result: added, or the address or token changed
   no_result --> connected: a check or a call is answered
-  no_result --> unreachable: a check fails twice
+  no_result --> unreachable: a check fails twice or a call cannot connect or times out
   no_result --> needs_sign_in: a 401
-  connected --> unreachable: a check fails twice
+  connected --> unreachable: a check fails twice or a call cannot connect or times out
   connected --> needs_sign_in: a 401 to a check or a call
   unreachable --> connected: a check or a call is answered
   unreachable --> needs_sign_in: a 401 to a check or a call
   needs_sign_in --> connected: a call is answered, or Try again is answered
-  needs_sign_in --> unreachable: Try again fails twice
+  needs_sign_in --> unreachable: Try again fails twice or a call cannot connect or times out
 ```
 
 `status` is null or one of three values, and `status_version` is the `settings_version` it was
@@ -38,8 +38,7 @@ system:
   whichever returns first.
 
 `check_finished_at` is separate: it records that a check of the current version ended, kept or not,
-and paces the next one. A failure's age (the two-minute rule for listing a chat's connection by name)
-is `status_started_at`, never `check_finished_at`.
+and paces the next one. A connection with a pin remains in prompt bakes regardless of its current status.
 
 ## What moves the status (`domain/connection-checks.ts`)
 
@@ -50,10 +49,10 @@ is `status_started_at`, never `check_finished_at`.
 | A check fails, and a second one 3 s later (`start_failed`, `connect_timeout`, `disconnected`, `server_error`, `bad_reply`, `forbidden`, a timeout) | `unreachable`, with the reason |
 | A check Flow refused to make (a private address) or a redirect it will not follow | `unreachable` at once, with no second try, and a reason of its own for a redirect |
 | A check is `rate_limited` | unchanged |
-| A call `start_failed`, `connect_timeout` or `disconnected` | unchanged; starts a check |
+| A call `start_failed`, `connect_timeout`, `disconnected` or `call_timeout` | `unreachable`, with the reason |
 | Any other call failure | unchanged |
 
-A failed call never sets `unreachable`. `needs_sign_in` waits for the writer: background checks
+`needs_sign_in` waits for the writer: background checks
 skip it, a new token starts from no result, **Try again** (`POST …/check`) runs one now.
 
 ## When a check starts
@@ -61,8 +60,7 @@ skip it, a new token starts from no result, **Try again** (`POST …/check`) run
 `startDue` runs a check in the background when there is no result, or the last one finished more
 than a minute ago (`CHECK_INTERVAL_MS`), and the connection is not `needs_sign_in`. Callers: the
 list route (app open, return after being away, new chat, settings open, and once a minute while
-a screen shows an unreachable connection or a connected one with tools not yet pinned: the app asks again), and, for the tools, a prompt being
-saved and a call that could not reach the session. Adding or editing a connection and Try again
+a screen shows an unreachable connection: the app asks again), and a prompt being saved. Adding or editing a connection and Try again
 check at once. Within one process a second request joins the check already running. A status that
 changes publishes `mcp-connections-hint` to the account's open projects (`publishToUser`), and the
 app asks again.
@@ -75,15 +73,24 @@ the names. A new chat only reads the pin, and a held pin does not change.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> unchosen: connection added
-  unchosen --> pinned: writer saves the chooser
-  pinned --> pending: address changes with tools selected
-  pending --> pinned: current server lists all selected tools, or writer saves a new selection
-  pending --> pending: listing fails or only some selected tools can be pinned
+  [*] --> no_pin: connection added
+  no_pin --> pinned: chooser save pins tools
+  no_pin --> no_pin: address edit with nothing selected
+  no_pin --> pending: address edit with tools selected
+  pinned --> pending: address edit clears the pin
+  pinned --> no_pin: chooser saves empty selection
+  pending --> pinned: successful listing with matching tools
+  pending --> no_pin: successful listing has no match or chooser saves empty selection
+  pending --> pending: listing fails
+  no_pin --> pending: chooser save needs a current listing
+  pinned --> pending: chooser save needs a current listing
 ```
 
-`pending` means the selected names outnumber the current pin's tools. A successful check or an
-explicit tool listing pins the available subset without changing the selection. A failed
-listing changes neither. A recovery write locks the connection and compares both the settings
-version and the pin id, so a later address edit or chooser save wins. The chooser save also
-checks the settings version before replacing the selection and pin together.
+The connection stores `pin_pending` when it needs a listing for the current selection.
+A reachable check or an explicit tool listing pins the available subset on the first
+successful listing and clears that flag, even if no tools match. The app does not poll
+a connected row. The recovery write checks the settings version, selection, and pending
+flag under the same lock, so a later edit or save wins. A chooser save writes the selected
+names even if settings changed or the listing failed; it only replaces the pin if the
+settings version still matches and the listing succeeded (an empty selection needs no
+listing).

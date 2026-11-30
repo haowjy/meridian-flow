@@ -25,15 +25,7 @@ export function useMcpConnections(projectId: string | null, { watch = false } = 
       ? (query) => {
           const connections = query.state.data ?? [];
           if (connections.some((connection) => connection.status === null)) return CHECKING_POLL_MS;
-          if (
-            connections.some(
-              (connection) =>
-                connection.status === "unreachable" ||
-                (connection.status === "connected" &&
-                  (connection.selectedToolNames?.length ?? 0) >
-                    (connection.pin?.tools.length ?? 0)),
-            )
-          )
+          if (connections.some((connection) => connection.status === "unreachable"))
             return CHECK_INTERVAL_MS;
           return false;
         }

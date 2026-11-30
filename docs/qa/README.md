@@ -94,9 +94,8 @@ the Postgres; `pnpm test:probes <name> ...` runs some, and an unknown name fails
 that has not exited after five minutes (`PROBE_TIMEOUT_MS`) is killed and counted as failed.
 
 - `pnpm smoke:app-dev-transform`: [dev startup and public routes](../../tools/dev/smoke-app-dev-transform.ts).
-- [Dev route ownership](../../tools/dev/.context/qa/dev-route-ownership.md): detached-checkout names, conflict refusal and explicit takeover without disturbing sibling stacks.
 - `pnpm smoke:prod-boot`: [production build and startup of the app and the API server (against a throwaway database), their public routes, and the server build's chunk imports](../../tools/dev/smoke-prod-boot.ts). Both boot checks also run when CI is dispatched; neither verifies authenticated writing.
-- `bash tools/deploy/smoke-check.sh`: [staging smoke check](../../tools/deploy/smoke-check.sh). Needs `SMOKE_URL` and `SMOKE_RELEASE`, and fails without them; it waits for the app and server to report that release, then checks a websocket upgrade reaches the server.
+- `bash tools/deploy/smoke-check.sh`: [staging smoke check](../../tools/deploy/smoke-check.sh). Needs `SMOKE_URL`, `SMOKE_WWW_URL` and `SMOKE_RELEASE`; it checks the release on the app, server, and landing site, checks a WebSocket upgrade and the landing signup target, and verifies Access on both origins in CI.
 - `CHAT_SMOKE_TURNS=200 pnpm exec playwright test --config apps/app/e2e/playwright.chat-smoke.config.ts`: [chat virtualization](../../apps/app/e2e/chat-performance-smoke.pw.ts). Supply the owned app URL and database URL; a missing database skips the scenario. Capture the runner report and trace.
 - `pnpm exec tsx apps/server/scripts/probe-link-resolution.ts`: [import link resolution and frontmatter parse timings](../../apps/server/scripts/probe-link-resolution.ts) at vault scale; pure, no database. These scale checks stay out of the correctness gate.
 - [Project repository smoke](../../tools/dev/smoke-project-domain.mts) is not recommended on a shared database: it deletes a fixed project UUID before seeding. It needs run-scoped fixture ownership before becoming a safe catalog entry.

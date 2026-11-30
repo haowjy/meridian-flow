@@ -18,6 +18,7 @@ import {
 import type {
   ConnectionRow,
   ConnectionStore,
+  PinWrite,
   StoredConnection,
 } from "../ports/connection-store.js";
 import { createConnectionChecks } from "./connection-checks.js";
@@ -26,7 +27,7 @@ import type { TokenCipher } from "./token-cipher.js";
 
 export class McpConnectionError extends Error {
   constructor(
-    readonly code: "invalid" | "not_found" | "not_listed" | "not_read_only",
+    readonly code: "invalid" | "not_found",
     message: string,
   ) {
     super(message);
@@ -48,18 +49,12 @@ export interface McpConnectionsDeps {
 const LIST_TIMEOUT_MS = 15_000;
 export const REMOVED_RETENTION_MS = 30 * 24 * 60 * 60_000;
 
-const isReadOnly = (tool: { annotations?: unknown }): boolean => {
-  const { annotations } = tool as { annotations?: { readOnlyHint?: unknown } };
-  return annotations?.readOnlyHint === true;
-};
-
 function toolViews(
   tools: readonly { name: string; listed: Record<string, unknown> }[],
 ): McpToolView[] {
   return tools.map(({ name, listed }) => ({
     name,
     description: typeof listed.description === "string" ? listed.description : "",
-    readOnly: isReadOnly(listed),
   }));
 }
 
@@ -95,10 +90,9 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
     failed: deps.failed,
     now,
     loadServer: serverFor,
-    async refreshPin(stored, server) {
-      if (!hasUnpinnedTools(stored)) return;
+    async refreshPin(row, server) {
       const listing = await deps.client.list(server, { timeoutMs: LIST_TIMEOUT_MS });
-      if ("tools" in listing) await refreshPin(stored, listing);
+      if ("tools" in listing) await recoverPin(row, listing);
     },
   });
 
@@ -171,7 +165,7 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
   async function listTools(stored: StoredConnection): Promise<McpToolView[] | null> {
     const listing = await listingOf(stored);
     if (!listing) return null;
-    if (hasUnpinnedTools(stored)) await refreshPin(stored, listing);
+    if (stored.row.pinPending) await recoverPin(stored.row, listing);
     return toolViews(listing.tools.map((tool) => ({ name: String(tool.name), listed: tool })));
   }
 
@@ -181,32 +175,28 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
     const outcome = await deps.client.list(loaded.server, { timeoutMs: LIST_TIMEOUT_MS });
     if ("tools" in outcome) return outcome;
     if (outcome.kind !== "aborted")
-      void checks.check(stored).catch((cause) => deps.failed(cause, stored.row));
+      void checks.check(stored.row).catch((cause) => deps.failed(cause, stored.row));
     return null;
   }
 
-  function hasUnpinnedTools({ row, pin }: StoredConnection): boolean {
-    return (row.selectedToolNames?.length ?? 0) > (pin?.pin.tools.length ?? 0);
-  }
-
-  async function refreshPin({ row, pin }: StoredConnection, listing: Listing): Promise<void> {
-    const pinned = pin?.pin.tools ?? [];
-    const available = new Set(listing.tools.filter(isReadOnly).map((tool) => tool.name));
-    const names = (row.selectedToolNames ?? []).filter((name) => available.has(name));
+  function pinFrom(listing: Listing, selected: readonly string[]): PinWrite | null {
+    const available = new Set(listing.tools.map((tool) => String(tool.name)));
+    const names = selected.filter((name) => available.has(name));
+    if (names.length === 0) return null;
     const pinnedAt = now().toISOString();
     let made = makePin(listing, { tools: names, pinnedAt });
     if ("problems" in made) {
       const invalid = new Set(made.problems.map((problem) => problem.tool));
       made = makePin(listing, { tools: names.filter((name) => !invalid.has(name)), pinnedAt });
-      if ("problems" in made) return;
     }
-    if (
-      made.pin.tools.length === pinned.length &&
-      made.pin.tools.every((tool, i) => tool.name === pinned[i]?.name)
-    )
-      return;
-    const saved = await deps.store.savePin(row, { pin: made.pin, pinHash: pinHash(made.pin) });
-    if (saved) deps.statusChanged(row);
+    return "pin" in made && made.pin.tools.length > 0
+      ? { pin: made.pin, pinHash: pinHash(made.pin) }
+      : null;
+  }
+
+  async function recoverPin(row: ConnectionRow, listing: Listing): Promise<void> {
+    if (await deps.store.recoverPin(row, pinFrom(listing, row.selectedToolNames ?? [])))
+      deps.statusChanged(row);
   }
 
   return {
@@ -216,7 +206,7 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
 
     async list(accountId: UserId, projectId: ProjectId | null): Promise<McpConnectionView[]> {
       const resolved = await resolve(accountId, projectId);
-      checks.startDue(resolved.map((entry) => entry.item));
+      checks.startDue(resolved.map((entry) => entry.item.row));
       return resolved.map((entry) => view(entry.item, entry.shadowedBy));
     },
 
@@ -238,7 +228,7 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
       });
       const startedAt = now();
       const tools = await listTools(added);
-      if (tools === null) await checks.check(added);
+      if (tools === null) await checks.check(added.row);
       else
         await deps.store.writeStatus({
           connectionId: id,
@@ -275,7 +265,7 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
       if (!after) throw new McpConnectionError("not_found", "Connection not found.");
       void deps.client.close(deps.sessionKey(before.row));
       deps.statusChanged(after.row);
-      void checks.check(after).catch((cause) => deps.failed(cause, after.row));
+      void checks.check(after.row).catch((cause) => deps.failed(cause, after.row));
       return view(after, null);
     },
 
@@ -292,29 +282,10 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
       toolNames: string[],
     ): Promise<McpConnectionView> {
       const stored = await owned(accountId, id);
-      const listing = await listingOf(stored);
-      if (!listing) throw new McpConnectionError("not_listed", "Couldn't list tools");
-      const effects = listing.tools.filter(
-        (tool) => toolNames.includes(String(tool.name)) && !isReadOnly(tool),
-      );
-      if (effects.length > 0)
-        throw new McpConnectionError(
-          "not_read_only",
-          `Read-only tools only: ${effects.map((tool) => String(tool.name)).join(", ")}.`,
-        );
-      const made = makePin(listing, { tools: toolNames, pinnedAt: now().toISOString() });
-      if ("problems" in made)
-        throw new McpConnectionError(
-          "invalid",
-          made.problems.map((problem) => problem.message).join(" "),
-        );
-      const saved = await deps.store.savePin(stored.row, {
-        pin: made.pin,
-        pinHash: pinHash(made.pin),
-        selectedToolNames: made.pin.tools.map((tool) => tool.name),
-      });
-      if (!saved)
-        throw new McpConnectionError("invalid", "The connection changed. List its tools again.");
+      const names = [...new Set(toolNames)];
+      const listing = names.length > 0 ? await listingOf(stored) : null;
+      const listedPin = names.length === 0 ? null : listing ? pinFrom(listing, names) : undefined;
+      await deps.store.saveSelection(stored.row, names, listedPin);
       deps.statusChanged(stored.row);
       return view((await deps.store.find(accountId, id)) ?? stored, null);
     },
@@ -332,7 +303,7 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
       await deps.store.setRemoved(stored.row, null);
       deps.statusChanged(stored.row);
       const fresh = (await deps.store.find(accountId, id)) ?? stored;
-      checks.startDue([fresh]);
+      checks.startDue([fresh.row]);
       return view(fresh, null);
     },
 
@@ -342,7 +313,7 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
 
     async tryAgain(accountId: UserId, id: McpConnectionId): Promise<McpConnectionView> {
       const stored = await owned(accountId, id);
-      await checks.check(stored);
+      await checks.check(stored.row);
       return view((await deps.store.find(accountId, id)) ?? stored, null);
     },
   };

@@ -1,9 +1,9 @@
 import { appendFileSync } from "node:fs";
+import { getOrBindProcessObservability } from "../observability.js";
 import {
-  getOrBindProcessObservability,
-  installObservabilityShutdownHooks,
+  installProcessSignalHandlers,
   registerProcessShutdownCallback,
-} from "../observability.js";
+} from "../process-shutdown.js";
 
 const tracePath = process.argv.at(-1);
 if (!tracePath) throw new Error("Missing shutdown trace path");
@@ -27,6 +27,6 @@ registerProcessShutdownCallback(() => {
   record("rooms-drain-start");
 });
 
-installObservabilityShutdownHooks({ deadlineMs: Number(process.env.SHUTDOWN_DEADLINE_MS) });
+installProcessSignalHandlers(Number(process.env.SHUTDOWN_DEADLINE_MS));
 process.stdout.write("ready\n");
 setInterval(() => {}, 1_000);

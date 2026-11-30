@@ -339,12 +339,7 @@ function ToolsPart({
       {tools ? (
         <ToolChooser
           tools={tools}
-          initial={
-            new Set(
-              connection.selectedToolNames ??
-                tools.filter((tool) => tool.readOnly).map((tool) => tool.name),
-            )
-          }
+          initial={new Set(connection.selectedToolNames ?? tools.map((tool) => tool.name))}
           pending={pin.isPending}
           error={pin.isError ? pin.error.message : null}
           onSave={(names) => pin.mutate(names)}

@@ -1,10 +1,6 @@
 import type { McpConnectionStatus } from "@meridian/contracts/mcp";
 import type { CallOutcome, McpClient, Server, Unreachable } from "@meridian-flow/runtime/mcp";
-import type {
-  ConnectionRow,
-  ConnectionStore,
-  StoredConnection,
-} from "../ports/connection-store.js";
+import type { ConnectionRow, ConnectionStore } from "../ports/connection-store.js";
 
 export const CHECK_INTERVAL_MS = 60_000;
 const CHECK_TIMEOUT_MS = 10_000;
@@ -16,7 +12,7 @@ export interface ConnectionChecksDeps {
   store: ConnectionStore;
   client: McpClient;
   loadServer(row: ConnectionRow): Promise<ServerLoad>;
-  refreshPin(stored: StoredConnection, server: Server): Promise<void>;
+  refreshPin(row: ConnectionRow, server: Server): Promise<void>;
   statusChanged(row: ConnectionRow): void;
   failed(cause: unknown, row: ConnectionRow): void;
   now?: () => Date;
@@ -112,8 +108,7 @@ export function createConnectionChecks(deps: ConnectionChecksDeps) {
       deps.statusChanged(row);
   }
 
-  function check(stored: StoredConnection): Promise<void> {
-    const { row } = stored;
+  function check(row: ConnectionRow): Promise<void> {
     const key = `${row.id}/${row.settingsVersion}`;
     const joined = running.get(key);
     if (joined) return joined;
@@ -123,12 +118,12 @@ export function createConnectionChecks(deps: ConnectionChecksDeps) {
       const learned = await learn(loaded);
       if (learned !== "aborted") await store(row, startedAt, learned);
       if (
-        learned !== "aborted" &&
-        learned !== "unchanged" &&
+        row.pinPending &&
+        typeof learned === "object" &&
         learned.status === "connected" &&
         "server" in loaded
       )
-        await deps.refreshPin(stored, loaded.server);
+        await deps.refreshPin(row, loaded.server);
     })().finally(() => running.delete(key));
     running.set(key, run);
     return run;
@@ -143,20 +138,19 @@ export function createConnectionChecks(deps: ConnectionChecksDeps) {
     );
   };
 
-  function startDue(connections: readonly StoredConnection[]): void {
-    for (const stored of connections)
-      if (isDue(stored.row)) void check(stored).catch((cause) => deps.failed(cause, stored.row));
+  function startDue(rows: readonly ConnectionRow[]): void {
+    for (const row of rows)
+      if (isDue(row)) void check(row).catch((cause) => deps.failed(cause, row));
   }
 
   return {
     check,
     startDue,
     async recordCall(
-      stored: StoredConnection,
+      row: ConnectionRow,
       call: { startedAt: Date; loaded: ServerLoad },
       outcome: CallOutcome,
     ): Promise<void> {
-      const { row } = stored;
       let learned: Learned = "unchanged";
       if (
         outcome.kind === "answered" ||
@@ -168,13 +162,9 @@ export function createConnectionChecks(deps: ConnectionChecksDeps) {
         learned = { status: "needs_sign_in", reason: signInReason(call.loaded) };
       else if (
         outcome.kind === "unreachable" &&
-        (outcome.reason === "start_failed" ||
-          outcome.reason === "connect_timeout" ||
-          outcome.reason === "disconnected")
-      ) {
-        startDue([stored]);
-        return;
-      }
+        ["start_failed", "connect_timeout", "disconnected", "call_timeout"].includes(outcome.reason)
+      )
+        learned = { status: "unreachable", reason: reasonText(outcome) };
       if (learned === "unchanged") return;
       const written = await deps.store.writeStatus({
         connectionId: row.id,
@@ -184,7 +174,12 @@ export function createConnectionChecks(deps: ConnectionChecksDeps) {
         reason: learned.reason,
         finishedAt: now(),
       });
-      if (written && (row.status !== learned.status || row.statusVersion !== row.settingsVersion))
+      if (
+        written &&
+        (row.status !== learned.status ||
+          row.statusVersion !== row.settingsVersion ||
+          row.statusReason !== learned.reason)
+      )
         deps.statusChanged(row);
     },
   };

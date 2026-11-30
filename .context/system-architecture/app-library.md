@@ -84,7 +84,7 @@ project"; adding, choosing tools, status with Try again and Update the token, th
 and remove with Undo. A new chat's composer shows a card for a connection that isn't working. The
 list is one query (`client/query/useMcpConnections.ts`): reading it starts the server's checks, so
 it is read at app open, on return, and once a minute while a screen shows an unreachable
-connection or a connected one still missing selected tools. The server's `mcp-connections-hint`
+connection. The server's `mcp-connections-hint`
 makes it stale.
 
 - Kind: feature

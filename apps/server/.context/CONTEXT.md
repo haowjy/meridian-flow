@@ -5,28 +5,16 @@ and the conventions for extending the server without bypassing domain seams.
 
 ## Composition root
 
-`server/lib/app.ts` owns the production singleton and binds process resources. `server/lib/compose.ts` defines the `AppServices` aggregate, constructs production adapter ports, and owns pure runtime service wiring.
+`server/lib/compose.ts` builds the production graph in `createProductionApp`.
+Routes get `AppServices`. The constructor returns PostgreSQL listener starters
+and fixture handles separately, so the route contract need not expose them.
 
-The production graph is intentionally assembled at the edge:
-
-```
-getDb() / Drizzle repositories / event journal
-createGatewayFromEnv()
-createProductionAppPorts({ gateway, repos, hub, ... })
-composeAppServices(ports)
-```
-
-`app.ts` wires the concrete production graph:
-
-- **Concrete adapters**: Drizzle repositories, context/collab stores, package
-  store, project repositories, credit ledger, package seeder, and
-  provider gateway.
-- **Pure service wiring**: event hub, tool registry/executor, late-bound turn
-  runner, child-run coordination, orchestrator, and returned `AppServices`
-  aggregate.
-
-`getApp()` caches the resulting `Promise<AppServices>` on a process-global symbol
-so hot reloads do not compose duplicate singletons.
+`server/lib/app.ts` binds the database and event sink and owns the listeners and
+recovery scheduler as they start. `getApp()` gives each server process or Nitro dev
+worker one graph; replacing the worker builds a new graph. The startup plugin
+starts the graph without importing a route. Startup rollback, Nitro's `close` hook
+and process signals use one stop; listeners that finish starting after a sibling
+fails are still released.
 
 Composing the app (`lib/app.ts`, `recovery-scheduler.ts`) also starts recovery polling for
 durable delivery outboxes; the startup plugin does not. A Work-context
@@ -108,9 +96,9 @@ sibling voluma project. Startup guards (`server/lib/startup-guards.ts`) accept a
 placeholder credentials. `pnpm bootstrap` applies schema only; the dev user is
 provisioned on first sign-in. With `DEV_AUTH_BYPASS=1` (local dev only) `resolveUser`
 returns the dev user and startup skips WorkOS validation. The startup plugin's boot
-failure ends a built server's process, because Nitro does not await plugins. Under
-`nitro dev` it does not exit: the plugin runs in a worker thread that Nitro restarts
-without limit, so the worker stays up and the per-request auth rules still refuse.
+failure stops the graph and exits a built server. Under `nitro dev` it stops the
+graph but leaves the worker up, since Nitro would restart a crashing worker
+without limit. Readiness stays false until the next reload.
 
 ## HTTP rate limits and health
 
