@@ -18,7 +18,7 @@ stay chat resources, not documents main opens.
   the rows together, the first at the position and each next right after the one before it. Don't place entries anywhere else. A move
   stays in one list: Move… and the filing chip offer only the row's own list (the project's
   files, or Your files), and a drop on the other list offers Copy and Cancel. The one server
-  route is Copy (`execute-copy.ts`).
+  route is Copy (`execute-copy.ts`), which waits for this tab's source rooms before sending.
 - Drags that name a document or folder start through `entry-drag/reference-source.ts` and
   nothing else. What a drag may do is judged in `resolveDrop`.
 - `tree-drop/` is the one drop scope that row moves and desktop import share: add a route,

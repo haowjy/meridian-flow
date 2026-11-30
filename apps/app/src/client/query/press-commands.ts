@@ -2,11 +2,12 @@ import type { CommandDriver, CommandKind, CommandRecord } from "@meridian/comman
 import { type DraftId, parseDraftItemKey } from "@meridian/contracts";
 import type { PressAction, PressRequest, PressScope } from "@meridian/contracts/drafts";
 import { apiProjectPath } from "@meridian/contracts/protocol";
+import type { DocumentId } from "@meridian/contracts/runtime";
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { CommandDomain } from "@/client/commands/driver-context";
 import { submitCommand } from "@/client/commands/submit";
-import type { PressRooms } from "@/core/editor/document-session-registry";
+import type { RoomAcknowledgementScope } from "@/core/editor/document-session-registry";
 import { projectQueryKeys } from "./project-query-keys";
 import { refreshDraftReads } from "./useOwnerDrafts";
 import { whenRead } from "./when-read";
@@ -22,7 +23,7 @@ export type PressBody = { projectId: string } & (PressRequest extends infer R
   : never);
 export type PressUndoBody = { projectId: string; pressCommandId: string };
 
-export type PressGate = (projectId: string, rooms: PressRooms) => Promise<void>;
+export type PressGate = (projectId: string, scope: RoomAcknowledgementScope) => Promise<void>;
 
 /**
  * A press or Undo holds the lane of each draft it presses, so it goes after every earlier press
@@ -37,7 +38,10 @@ export function pressDrafts(scope: PressScope | PressAction["scope"]): DraftId[]
   return parsed ? [parsed.draftId] : [];
 }
 
-export function pressRooms(record: CommandRecord): PressRooms {
+export function pressRooms(record: CommandRecord): {
+  drafts: DraftId[];
+  documents: DocumentId[] | null;
+} {
   const scope = (record.body as Partial<PressBody>).scope;
   const parsed =
     scope && (scope.kind === "change" || scope.kind === "document")
@@ -48,6 +52,16 @@ export function pressRooms(record: CommandRecord): PressRooms {
       lane.startsWith(PRESS_LANE) ? [lane.slice(PRESS_LANE.length) as DraftId] : [],
     ),
     documents: parsed ? [parsed.documentId] : null,
+  };
+}
+
+function pressAcknowledgementScope(record: CommandRecord): RoomAcknowledgementScope {
+  const { drafts, documents } = pressRooms(record);
+  return {
+    storedCopies: true,
+    includes: (room) =>
+      (!documents || documents.includes(room.documentId)) &&
+      (room.kind === "fork" ? drafts.includes(room.draftId) : documents !== null),
   };
 }
 
@@ -83,7 +97,8 @@ export function pressDomain(client: QueryClient, gate: PressGate): CommandDomain
         const { projectId, ...request } = body as PressBody;
         return { method: "POST", path: `${apiProjectPath(projectId)}/press`, body: request };
       },
-      ready: (record) => gate((record.body as PressBody).projectId, pressRooms(record)),
+      ready: (record) =>
+        gate((record.body as PressBody).projectId, pressAcknowledgementScope(record)),
       onSettled: settled,
     },
     [PRESS_UNDO_KIND]: {
@@ -97,7 +112,8 @@ export function pressDomain(client: QueryClient, gate: PressGate): CommandDomain
           body: { pressCommandId },
         };
       },
-      ready: (record) => gate((record.body as PressUndoBody).projectId, pressRooms(record)),
+      ready: (record) =>
+        gate((record.body as PressUndoBody).projectId, pressAcknowledgementScope(record)),
       onSettled: settled,
     },
   };

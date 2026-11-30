@@ -9,11 +9,12 @@ import {
 } from "@/client/draft-commands/draft-notices";
 import type { ContextRemovalCoordinator } from "@/client/project-shell/context-removal-coordinator";
 import { notifyFailure } from "@/components/app/failure-toast";
+import type { DocumentSessionRegistryPort } from "@/core/editor/document-session-registry";
 import type { TreeStep } from "@/core/project-tree/tree-undo";
 import { revealPlaced } from "../tree-reveal";
 import type { EntryRef } from "./entry";
 import type { EntryActions } from "./entry-actions";
-import { copyRows, type RoomVersionOf } from "./execute-copy";
+import { copyRows } from "./execute-copy";
 import { moveRows } from "./execute-move";
 import type { ReadyCopy, ReadyMove } from "./move-plan";
 import { type EntrySelection, leaveSelections } from "./selection";
@@ -25,8 +26,9 @@ export type EntryContext = {
   notice?: { notices: DraftNotices; at: "tree" | "main" } | null;
 };
 
-export type CopyContext = EntryContext & {
-  roomVersionOf: RoomVersionOf;
+type CopyContext = {
+  projectId: string;
+  registry: Pick<DocumentSessionRegistryPort, "whenSentAcknowledged"> | null;
 };
 
 type CopyFailure = {
@@ -87,7 +89,7 @@ export async function runCopy(
   copy: ReadyCopy,
   selection: EntrySelection | null,
 ): Promise<void> {
-  const { copies, answered } = copyRows(context.projectId, copy, context.roomVersionOf);
+  const { copies, answered } = copyRows(context.projectId, copy, context.registry);
   revealPlaced(copy.into, copies, selection);
   try {
     const settled = await answered;

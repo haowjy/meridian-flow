@@ -63,13 +63,7 @@ export function contextErrorToHttp(error: ContextError): never {
         404,
       );
     case "io_error":
-      return throwHttpInterrupt(
-        {
-          ...meridianErrorFromSystem("io_error", error.message, true),
-          ...(error.reason ? { details: { reason: error.reason } } : {}),
-        },
-        error.reason === "source_behind" ? 503 : 502,
-      );
+      return throwHttpInterrupt(meridianErrorFromSystem("io_error", error.message, true), 502);
   }
 }
 

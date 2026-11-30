@@ -9,8 +9,8 @@ import {
 } from "./document-session";
 import type {
   DocumentSessionLease,
-  PressRooms,
   RetainedLiveDocumentReference,
+  RoomAcknowledgementScope,
 } from "./document-session-registry";
 import { DocumentSessionTeardownOwner } from "./document-session-teardown-owner";
 import {
@@ -57,7 +57,7 @@ export class DocumentSessionRegistry {
     (snapshot: readonly RetainedLiveDocumentReference[]) => void
   >();
   private undoClock = 0;
-  private pressWaits = 0;
+  private acknowledgementWaits = 0;
   private sessionCapWarningEmitted = false;
   private readonly droppedTypingObservers = new Set<() => void>();
   private readonly replacementObservers = new Map<
@@ -214,35 +214,29 @@ export class DocumentSessionRegistry {
     return this.open(this.requireLease(lease));
   }
 
-  openRoomVersion(documentId: DocumentId): Uint8Array | null {
-    return this.openSession({ kind: "live", documentId })?.roomVersion() ?? null;
-  }
-
   async whenSentAcknowledged(
     projectId: ProjectId,
-    { drafts, documents }: PressRooms,
+    { includes, storedCopies }: RoomAcknowledgementScope,
   ): Promise<void> {
     this.requireAccountOpen();
-    const copies = await this.copies.currentCopies();
-    const forks = new Map<string, DocumentRoom>();
-    for (const room of [...this.rooms().map(({ room }) => room), ...copies.map(({ room }) => room)])
-      if (
-        room.kind === "fork" &&
-        drafts.includes(room.draftId) &&
-        (!documents || documents.includes(room.documentId))
-      )
-        forks.set(loroRoomName(room), room);
-    const lives = new Set([...(documents ?? []), ...[...forks.values()].map((r) => r.documentId)]);
-    const rooms: DocumentRoom[] = [
-      ...forks.values(),
-      ...[...lives].map((documentId): DocumentRoom => ({ kind: "live", documentId })),
+    const copies = new Map(
+      (storedCopies ? await this.copies.currentCopies() : []).map((copy) => [
+        loroRoomName(copy.room),
+        copy,
+      ]),
+    );
+    const candidates = [
+      ...this.rooms().flatMap(({ room, slot }) => (slot || storedCopies ? [room] : [])),
+      ...[...copies.values()].map(({ room }) => room),
     ];
+    const rooms = new Map(
+      withLiveRooms(candidates.filter(includes)).map((room) => [loroRoomName(room), room]),
+    );
     const leases = (
       await Promise.all(
-        rooms.map(async (room) => {
+        [...rooms].map(async ([key, room]) => {
           if (!this.openSession(room)) {
-            const key = loroRoomName(room);
-            const copy = copies.find((each) => loroRoomName(each.room) === key);
+            const copy = copies.get(key);
             if (!copy || !(await this.copies.holds(copy.name, storedOpsBeyondMark))) return null;
           }
           return this.admit(
@@ -253,13 +247,13 @@ export class DocumentSessionRegistry {
         }),
       )
     ).filter((lease) => lease !== null);
+    this.requireAccountOpen();
     if (leases.length === 0) return;
-    const owner = `press:${++this.pressWaits}`;
+    const owner = `acknowledge:${++this.acknowledgementWaits}`;
     this.retain(owner, leases);
     try {
-      await Promise.all(
-        leases.map((lease) => this.openSession(lease.room)?.whenSentAcknowledged()),
-      );
+      await Promise.all(leases.map((lease) => this.get(lease).whenSentAcknowledged()));
+      this.requireAccountOpen();
     } finally {
       this.release(owner);
     }

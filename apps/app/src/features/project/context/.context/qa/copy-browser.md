@@ -32,13 +32,14 @@ Move… that stopped working because Copy joined them. This recipe drives the br
    to `/context/copy`: the server refuses it, the rows never appear, and a toast at the top right
    says "Couldn't copy Prologue to Templates." with the route's reason when it gave one. Retry
    sends the Copy again as a new Copy and the rows appear.
-5. **Unsynced edits.** `execute-copy.ts` sends the room version of each open live document
-   (`sources[].roomVersion`), so the server never copies less than the tab saw.
-
-   Open a document, patch `WebSocket.prototype.send` to drop frames, type an edit, copy the
-   document. The server waits about 2 s and answers a 503 `source_behind`; the browser sends the same
-   Copy again under the same id, backing off to every 5 s, and no toast shows. Restore the send and close the sockets: the
-   next send lands and the server copy holds the edit.
+5. **Unsynced edits.** Hold the outgoing Loro frames (buffer calls to
+   `WebSocket.prototype.send`), type in an open document, then immediately choose Copy.
+   No Copy request leaves the browser while the room is behind. Release the frames: one
+   Copy request lands and the copy has the typing. Repeat with edits in two open documents
+   in a folder, then Copy the folder: both copies have the edits. Go offline before typing
+   again, choose Copy, then reconnect: the copy appears with the typing after the room
+   catches up. If the source is only open in another tab, hold that tab's outgoing frames
+   and Copy from this tab: the copy lands now with only the text the server has received.
 6. **A hidden draft at the target name.** With the mock model and a draft-mode Work, have a
    chat create `kb://Hidden/Sheet` and `kb://Hidden/Vault/Note`. Create the live folder
    `kb://Hidden`, a live `kb://Sheet` and a live `kb://Vault/Item`, and Copy to… both into

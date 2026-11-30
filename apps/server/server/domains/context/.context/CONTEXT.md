@@ -306,24 +306,17 @@ one source's tree contributes.
   Nothing is `stale_target` or `destination_missing` now.
   What is still an error and stores nothing: `invalid_operation` for the source root or a
   placement destination that cannot take a copy; `permission_denied` for a destination the
-  writer cannot command; uploads as the destination (by path or by folder identity), a malformed
-  path or room version, and a version sent for a folder, which the route refuses before the domain
-  runs. A draft view names its Work and no chat: the server reads the document in that Work's draft
+  writer cannot command; uploads as the destination (by path or by folder identity); or a malformed
+  path. A draft view names its Work and no chat: the server reads the document in that Work's draft
   (its fork, or Live where the draft has none); a Work outside the project is refused
   as `work_missing`. A draft source reads the Work's tree by id, so a folder copies with the
   documents the Work places in it, a document only the Work has included, and a node the Work
   does not place is left out as purged. The one name outcome left to the address-model
   research is `conflict` (a copy id another row holds).
-- A client-held source sends its room version (`roomVersion`) with a document source (a folder source
-  with a vector is a 400). The vector is compared with the document's Live room, whichever view
-  is read: a Work's view has no room of its own. When the cut lacks updates it names, the read waits up to 2 s for the room to
-  catch up, then answers a 503 `io_error` with `reason: "source_behind"` ("The source has edits the
-  server has not received yet"): retryable and never recorded, so the same id may be sent
-  again, and distinct from a transport failure. The browser sends the version of every open document (`openRoomVersion` on the session
-  registry: its Live room) and sends
-  the same Copy again, backing off from 0.5 s to 5 s, for as long as the answer is
-  `source_behind` (`execute-copy.ts`): typing a tab holds always reaches the server
-  ([probe](https://github.com/haowjy/meridian-flow-docs/blob/main/work/local-first-design/never-refuse/findings/unsynced-probe.md)), so the wait ends.
+- The server takes one content read per source document, without checking a client version. The browser waits for acknowledgement of edits in
+  its matching document sessions (including a folder's descendants) before sending Copy, using
+  the same session wait as Apply and Discard. Copy does not open rooms solely to wait for other
+  tabs; it uses what the server has received from them by the time it reads the source.
 - There is no Undo command: Copy's Undo is ordinary deletion of the identities it created.
 
 ## Catalog and publication

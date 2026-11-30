@@ -77,7 +77,7 @@ can't force an old server on a new tab.
 `subscribeServerAcknowledgement` is true while the room is connected, joined, and every batch
 sent on this connection is acknowledged.
 
-`whenSentAcknowledged()` is what a press waits on before it leaves (design §4): it resolves once
+A press (design §4) or Copy waits on `whenSentAcknowledged()` before it leaves. It resolves once
 every batch sent so far is acknowledged. A room that is not connected (offline, reconnecting, signed
 out) is waited for until it is connected again and the Join's own batch, which carries everything typed
 while away, is acknowledged; a socket that drops mid-wait moves the wait to the next Join. A
@@ -90,11 +90,12 @@ in again in another tab, the press went out over HTTP while the typing stayed in
 
 The transport covers only a room that has one. The rest of the rule is above it:
 `DocumentSession.whenSentAcknowledged` waits while its copy is still loading and its transport is
-not attached yet, and the registry's `whenSentAcknowledged` names the press's rooms (the forks of
-its drafts, of its documents when it names them, and their Live rooms) and opens and retains the
-ones whose copy here holds ops beyond its saved mark (`storedOpsBeyondMark`) but that the tab
-has no session for, which is how a reload or another tab's typing is covered. Not covered: in a
-press of a whole draft or Work, the Live room of a document only the draft holds, which no fork names.
+not attached yet. The registry retains matching sessions and the Live rooms of matching forks
+until the wait ends. A press matches the forks of its drafts, limited to a named document when
+there is one, and can open copies that hold ops beyond their saved mark (`storedOpsBeyondMark`),
+including typing from a reload or another tab. A press of a whole draft or Work still does not
+cover a document only the draft holds if no fork names it. Copy matches the source view's rooms
+for the selected documents and folders, but only waits for sessions this tab already has.
 
 ## Errors
 

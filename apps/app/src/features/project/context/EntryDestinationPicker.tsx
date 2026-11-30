@@ -3,7 +3,6 @@ import type {
   ContextSiblingPosition,
   ProjectContextTreeScheme,
 } from "@meridian/contracts/protocol";
-import type { DocumentId } from "@meridian/contracts/runtime";
 import {
   ArrowDownToLine,
   ArrowDownUp,
@@ -207,15 +206,7 @@ function OpenPicker({
     if (!folder || !destination?.writable || refusalAt(destination)) return;
     const plan = copyPlan(destination, folder.name);
     if (!plan) return setError(unavailable);
-    void runCopy(
-      {
-        actions,
-        projectId,
-        roomVersionOf: (documentId) => registry?.openRoomVersion(documentId as DocumentId) ?? null,
-      },
-      plan,
-      selection,
-    );
+    void runCopy({ projectId, registry }, plan, selection);
     placedRows.current = true;
     onOpenChange(false);
   }
@@ -231,7 +222,7 @@ function OpenPicker({
               entry: row.ref,
               name: row.name,
               view: row.view,
-              place: { scheme: at.scheme, owner: at.owner, path: at.entry.path },
+              place: { scheme: at.scheme, owner: at.owner, tree: at.tree, path: at.entry.path },
             },
           ]
         : [],

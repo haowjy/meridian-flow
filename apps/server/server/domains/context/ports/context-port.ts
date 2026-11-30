@@ -214,7 +214,6 @@ export interface ContextCopyPlanRequest {
     view?: CopySourceView;
     expected: { kind: "file" | "folder"; nodeId: string };
     copyId?: string;
-    roomVersion?: Uint8Array;
   }[];
   destinationUri: string;
   destinationDraft?: ContextCommandDraft;

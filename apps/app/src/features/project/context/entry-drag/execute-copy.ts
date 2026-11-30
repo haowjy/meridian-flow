@@ -4,10 +4,11 @@ import type {
   ContextDestinationParent,
   CopyContextEntriesRequest,
 } from "@meridian/contracts/protocol";
-import { isMeridianApiError } from "@/client/api/meridian-error";
+import type { ProjectId } from "@meridian/contracts/runtime";
 import { copyContextEntries } from "@/client/api/projects-api";
+import type { DocumentSessionRegistryPort } from "@/core/editor/document-session-registry";
 import type { EntryRef } from "./entry";
-import type { MoveArea, ReadyCopy } from "./move-plan";
+import { type MoveArea, type ReadyCopy, within } from "./move-plan";
 
 const withoutLeadingSlash = (path: string) => path.replace(/^\/+/, "");
 
@@ -33,22 +34,10 @@ function ownerFields(area: Pick<MoveArea, "owner" | "scheme">) {
   };
 }
 
-const RESEND_FIRST_MS = 500;
-const RESEND_LAST_MS = 5_000;
-
-const isSourceBehind = (error: unknown) =>
-  isMeridianApiError(error) &&
-  !!error.details &&
-  typeof error.details === "object" &&
-  "reason" in error.details &&
-  error.details.reason === "source_behind";
-
-export type RoomVersionOf = (documentId: string) => Uint8Array | null;
-
 export function copyRows(
   projectId: string,
   copy: ReadyCopy,
-  roomVersionOf: RoomVersionOf,
+  registry: Pick<DocumentSessionRegistryPort, "whenSentAcknowledged"> | null,
 ): { copies: readonly EntryRef[]; answered: Promise<readonly Settlement[]> } {
   const minted = copy.copies.map((row) => ({ row, copyId: crypto.randomUUID() }));
   const destination = destinationOf(copy);
@@ -62,7 +51,6 @@ export function copyRows(
       ...ownerFields(row.place),
       view: row.view,
       copyId,
-      ...roomVersionField(row, roomVersionOf),
     })),
     destinationScheme: copy.scheme,
     destinationFolderPath: folder ? withoutLeadingSlash(folder.path) : "",
@@ -75,26 +63,20 @@ export function copyRows(
     ...(copy.position ? { position: copy.position } : {}),
   };
   const send = async (): Promise<readonly Settlement[]> => {
-    for (let wait = RESEND_FIRST_MS; ; wait = Math.min(wait * 2, RESEND_LAST_MS)) {
-      try {
-        return (await copyContextEntries(projectId, body)).settled ?? [];
-      } catch (error) {
-        if (!isSourceBehind(error)) throw error;
-      }
-      await new Promise((resolve) => setTimeout(resolve, wait));
-    }
+    await registry?.whenSentAcknowledged(projectId as ProjectId, {
+      includes: (room) =>
+        copy.copies.some(({ entry, place, view }) => {
+          if (room.kind === "fork" && (view.kind !== "draft" || view.draft !== room.draftId))
+            return false;
+          if (entry.kind === "file") return entry.id === room.documentId;
+          const file = place.tree.findDocument(room.documentId);
+          return file !== null && within(place, file.parentId, entry.id);
+        }),
+    });
+    return (await copyContextEntries(projectId, body)).settled ?? [];
   };
   return {
     copies: minted.map(({ row, copyId }) => ({ kind: row.entry.kind, id: copyId })),
     answered: send(),
   };
-}
-
-function roomVersionField(
-  row: ReadyCopy["copies"][number],
-  roomVersionOf: RoomVersionOf,
-): { roomVersion?: string } {
-  if (row.entry.kind !== "file") return {};
-  const vector = roomVersionOf(row.entry.id);
-  return vector ? { roomVersion: btoa(String.fromCharCode(...vector)) } : {};
 }

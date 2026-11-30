@@ -189,7 +189,6 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
         view: source.view ?? { kind: "live" },
         expected: source.expected,
         ...(source.copyId ? { copyId: source.copyId } : {}),
-        ...(source.roomVersion ? { roomVersion: source.roomVersion } : {}),
       });
     }
 

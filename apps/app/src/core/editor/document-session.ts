@@ -10,7 +10,6 @@ import {
   docCovers,
   encodeChanges,
   encodeEnvelope,
-  encodeRoomVersion,
   freshPeerId,
   mergeVersion,
   RoomDocs,
@@ -344,10 +343,6 @@ export class DocumentSession {
   private stopTabs(): void {
     clearTimeout(this.tabQuietTimer);
     this.copy.stopTabs();
-  }
-
-  roomVersion(): Uint8Array {
-    return encodeRoomVersion(this.docs.version());
   }
 
   attachTransport(transportFactory: DocumentSessionTransportFactory): void {

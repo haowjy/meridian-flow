@@ -356,7 +356,6 @@ export type EffectiveBlocksRead = VersionedDocumentRead<
 > & {
   version: "live" | "draft";
   holderUri: string | null;
-  roomVersion: Uint8Array;
   /**
    * The document each `ahead:` ref in this cut now settles to. A ref minted before its target
    * existed still reads as its target, so a copy has to remap it like a `doc:` ref.

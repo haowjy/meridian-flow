@@ -1,4 +1,3 @@
-import type { DocumentId } from "@meridian/contracts/runtime";
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   useOptionalContextRemovalCoordinator,
@@ -55,10 +54,6 @@ export function useEntryList({
   const actions = useEntryActions(projectId);
   const removal = useOptionalContextRemovalCoordinator();
   const registry = useOptionalDocumentSessionRegistry();
-  const roomVersionOf = useCallback(
-    (documentId: string) => registry?.openRoomVersion(documentId as DocumentId) ?? null,
-    [registry],
-  );
   const { restoreInto } = useDocumentTrashRestore();
   const selection = useEntrySelection();
   const trashRows = useTrashRows(projectId);
@@ -74,9 +69,8 @@ export function useEntryList({
     [actions, projectId, removal],
   );
   const runListCopy = useCallback(
-    (copy: ReadyCopy) =>
-      void runCopy({ actions, projectId, removal, roomVersionOf }, copy, latest.current.selection),
-    [actions, projectId, removal, roomVersionOf],
+    (copy: ReadyCopy) => void runCopy({ projectId, registry }, copy, latest.current.selection),
+    [projectId, registry],
   );
 
   const route = useMemo<EntriesRoute>(() => {

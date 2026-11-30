@@ -216,7 +216,7 @@ the same `outermost` rule: a path inside a folder it also names moves with that 
 same-parent placement is a reorder rather than "already there". A move between the account's files
 and a project is not a record the browser can append to two lists; the drop offers Copy there.
 Copy stays a server route: `copyRows` (`entry-drag/execute-copy.ts`) mints the copies' ids and the
-command's id, sends them once, and the copies arrive through the list. A refused Copy toasts with
+command's id, waits for this tab's source rooms, then sends once. The copies arrive through the list. A refused Copy toasts with
 Retry.
 
 The chat's Scratch renders one owner-bound `TreeEnvProvider` and `TreeChildren`
@@ -427,7 +427,9 @@ server with its root: a tree row copies the live document, a draft title or rece
 shows. A draft view names its Work and no chat; the server reads the document in that Work's draft,
 and where the Work holds no change to it, its live text, which is what Draft view shows. The copies are
 one request with one root per row: the browser mints the copies' ids and the command's id and sends
-them once (`copyRows`), and the answer places every root or refuses the whole Copy. The copies
+them once (`copyRows`). Before sending, it waits for acknowledgement in this tab's matching
+Live and draft sessions, including descendants of a copied folder. A source only open elsewhere
+is copied as the server has it. The copies
 arrive through the list like anyone's records.
 
 A refused Copy toasts "Couldn't copy chapter-3 to Vault. A source or the destination is no longer

@@ -15,9 +15,9 @@ export type DocumentSessionLease = Readonly<{
   room: DocumentRoom;
 }>;
 
-export type PressRooms = Readonly<{
-  drafts: readonly DraftId[];
-  documents: readonly DocumentId[] | null;
+export type RoomAcknowledgementScope = Readonly<{
+  includes(room: DocumentRoom): boolean;
+  storedCopies?: true;
 }>;
 
 export interface DocumentSessionRegistryPort {
@@ -26,8 +26,7 @@ export interface DocumentSessionRegistryPort {
   settleUnsentEdits(timeoutMs: number, options?: { storedCopies?: boolean }): Promise<boolean>;
   observeLocalCopies(observer: (documents: ReadonlySet<DocumentId>) => void): () => void;
   get(lease: DocumentSessionLease): DocumentSession;
-  openRoomVersion(documentId: DocumentId): Uint8Array | null;
-  whenSentAcknowledged(projectId: ProjectId, rooms: PressRooms): Promise<void>;
+  whenSentAcknowledged(projectId: ProjectId, scope: RoomAcknowledgementScope): Promise<void>;
   restartUnavailableRoom(lease: DocumentSessionLease): Promise<boolean>;
   retain(ownerId: string, leases: Iterable<DocumentSessionLease>): void;
   release(ownerId: string): void;
