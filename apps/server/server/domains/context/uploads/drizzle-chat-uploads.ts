@@ -3,7 +3,7 @@ import type { Database } from "@meridian/database";
 import { contextSources, uploadIntakes } from "@meridian/database/schema";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { LIVE_TREE, visibleDocuments } from "../tree/tree-view.js";
+import { LIVE_TREE, visibleDocuments } from "../../tree/index.js";
 
 export interface ChatUploads {
   list(projectId: string, chatId: string): Promise<ChatUploadsResult>;

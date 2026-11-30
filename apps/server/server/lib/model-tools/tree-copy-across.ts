@@ -4,8 +4,8 @@ import { canonicalLeaf, entryExtension, storedFilename } from "@meridian/contrac
 import { descendantsOf, listRecords, segmentOf } from "@meridian/project-tree";
 import type { TreeScope } from "../../domains/context/ports/context-adapter.js";
 import type { ContextPort, PreparedContextCopy } from "../../domains/context/ports/context-port.js";
-import type { ShownDelta } from "../../domains/context/tree/names-shown.js";
-import { movesInto, reachPath } from "../../domains/context/tree/tree-commands.js";
+import type { ShownDelta } from "../../domains/context/tree-commands/names-shown.js";
+import { movesInto, reachPath } from "../../domains/context/tree-commands/tree-commands.js";
 import type { FileDestination } from "../../domains/file-policy/index.js";
 import { agentDraftOwner } from "../../domains/file-policy/index.js";
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";

@@ -11,7 +11,7 @@ import {
 import { drafts } from "@meridian/database/schema";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { draftOwnerSql } from "../../../shared/draft-owner.js";
-import { livingDocumentSql } from "../../context/tree/living-document.js";
+import { livingDocumentSql } from "../../tree/index.js";
 import type { TurnInverseReadQuery } from "../domain/turn-inverse-service.js";
 import type { TurnEditedDocumentId, TurnFolderTarget } from "../domain/turn-live-lineage.js";
 

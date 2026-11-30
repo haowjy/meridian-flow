@@ -7,8 +7,8 @@ import {
 } from "@meridian/contracts/context-uri";
 import { classifyHandleToken, type WorkHandle } from "@meridian/contracts/handles";
 import type { WorkLifecycleState } from "@meridian/contracts/works";
+import type { ScratchLineages } from "../tree/index.js";
 import type { ChatUploadsOwners } from "./chat-uploads-owners.js";
-import type { ScratchLineages } from "./scratch-owner.js";
 
 export interface ChatFileAddresses {
   uploads: string;

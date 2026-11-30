@@ -31,7 +31,7 @@ import {
   takeBackAll,
   type UndoAnswer,
 } from "@meridian/project-tree";
-import { type ClosedSource, closedAnswer, type TreeJudge } from "../../../shared/tree-owners.js";
+import { type ClosedSource, closedAnswer, type TreeJudge } from "../../tree/index.js";
 import type { TreeScope } from "../ports/context-adapter.js";
 import {
   candidates,

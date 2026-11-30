@@ -32,8 +32,6 @@ import {
   type ThreadContextResolution,
 } from "../../domains/context/context-port-resolution.js";
 import type { ContextError, ContextPort } from "../../domains/context/ports/context-port.js";
-import type { DocumentRemovals } from "../../domains/context/ports/document-removal.js";
-import type { DocumentTrash } from "../../domains/context/ports/document-trash.js";
 import type { UnifiedContextPortFactory } from "../../domains/context/unified-context-port-factory.js";
 import type { AgentChain, FileAccess, Principal } from "../../domains/file-policy/index.js";
 import type { NoticePort } from "../../domains/notices/index.js";
@@ -54,6 +52,8 @@ import type {
   ThreadWorksRepository,
 } from "../../domains/threads/index.js";
 import { threadExecutionContext } from "../../domains/threads/index.js";
+import type { DocumentRemovals } from "../../domains/tree/ports/document-removal.js";
+import type { DocumentTrash } from "../../domains/tree/ports/document-trash.js";
 import { agentPrincipal } from "./file-access.js";
 
 export interface ToolWiringDeps {

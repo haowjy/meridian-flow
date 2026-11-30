@@ -3,7 +3,7 @@
 [CI](../../.github/workflows/ci.yml) runs on manual dispatch, or when Deploy Staging calls it,
 and its four parallel quality jobs are:
 
-- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), i18n (`check:i18n`), and the Nx graph (`check:graph`).
+- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), i18n (`check:i18n`), the Nx graph (`check:graph`), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
 - `quality-typecheck`: typecheck, with runner-local Nx caching only.
 - `quality-test-1` and `quality-test-2`: the default unit test projects, using
   Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script.

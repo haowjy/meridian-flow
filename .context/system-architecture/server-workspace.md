@@ -31,13 +31,12 @@ Projects and Works: ownership gates, bootstrap and the Work lifecycle.
 - Paths: `apps/server/server/domains/projects`
 - Docs: [CONTEXT](../../apps/server/server/domains/projects/.context/CONTEXT.md)
 - Machines: [projects](../../apps/server/server/domains/projects/.context/state-machines.md)
-- Breaks: In the import cycle, which the root CONTEXT.md rules out. It also reaches into Context's adapters and internals: `context/adapters/tree-list-facts.ts`, `context/context-source-provisioning.ts`, plus `context/index.ts` for the content release.
 
 ## recent-documents
 
 Recently opened documents.
 
-Lists what the writer opened lately, from the catalog. It imports four Context modules (`adapters/context-file-entry.ts`, `adapters/project-context-availability.ts`, `tree/source-owner.ts` and `tree/tree-view.ts`), not the Context port.
+Lists what the writer opened lately, from the catalog. It reads the catalog through the public indexes of `context` and `tree`, not the Context port.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/recent-documents`
@@ -64,7 +63,7 @@ The group of `runtime`, `threads`, `notices` and `packages`.
 
 The writer's documents.
 
-The group of `collab`, `context` and `file-policy`.
+The group of `collab`, `context`, `tree` and `file-policy`.
 
 - Kind: context
 - See: [documents](server.md#documents)

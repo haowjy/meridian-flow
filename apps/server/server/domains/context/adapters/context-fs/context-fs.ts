@@ -22,6 +22,7 @@ import type {
 } from "../../../collab/index.js";
 import { createDocumentCreationAggregate } from "../../../collab/index.js";
 import { type FileDestination, sourceDestination } from "../../../file-policy/index.js";
+import { LIVE_TREE, type TreeView } from "../../../tree/index.js";
 import { writeCollabMarkdown } from "../../context/collab-document-sync.js";
 import { joinPath, splitPath } from "../../context/paths.js";
 import {
@@ -55,7 +56,6 @@ import type {
   ThreadContextView,
   WriteProvenance,
 } from "../../ports/context-port.js";
-import { LIVE_TREE, type TreeView } from "../../tree/tree-view.js";
 import { LineageScratchUnavailableError } from "../lineage-scratch-lifecycle.js";
 import { createContextFsCopyAdapter } from "./copy-adapter.js";
 import { binaryTrackedWriteFault, resolveCreateTarget } from "./create-target.js";

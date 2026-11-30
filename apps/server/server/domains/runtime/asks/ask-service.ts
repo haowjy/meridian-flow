@@ -16,13 +16,13 @@ import type {
 import { permissionWorkCommandSchema } from "@meridian/contracts/threads";
 import type { PromptCacheDescriptor } from "@meridian-flow/runtime/gateway";
 import { testHook } from "../../../shared/test-hooks.js";
-import { askToolResult, threadAsk } from "../../threads/domain/ask.js";
 import type {
   ClaimedAsk,
   LiveEventWriter,
   StoredAsk,
   ThreadRepositories,
 } from "../../threads/index.js";
+import { askToolResult, threadAsk } from "../../threads/index.js";
 import { contentForBlockInput } from "../loop/block-helpers.js";
 import type { DeliveryProducer, DeliveryTransaction } from "../loop/delivery/runtime-delivery.js";
 import { persistAndAppendEvents } from "../loop/persistence.js";

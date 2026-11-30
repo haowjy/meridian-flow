@@ -4,10 +4,10 @@ import type { Notice } from "../../notices/index.js";
 import {
   childCompletionMetadata,
   inboxMessageMetadata,
+  nextTurnPosition,
   noticesMetadata,
   workUpdateMetadata,
 } from "../../threads/index.js";
-import { nextTurnPosition } from "../../threads/order-turns.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
 import { formatNotices } from "./context-builder.js";
