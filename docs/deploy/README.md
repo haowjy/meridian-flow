@@ -38,8 +38,10 @@ with the repository root as context and `--build-arg MERIDIAN_RELEASE=<id>`; the
 
 TanStack Start prerenders the HTML, including the Pages `404.html` fallback. Publish only
 `apps/www/dist/client`, not the server bundle that Vite uses to prerender. Set `MERIDIAN_APP_ORIGIN`
-when building for staging. A production build defaults to `https://app.meridian-flow.com` and goes to
-a separate Pages project on `www.meridian-flow.com`; there is no production deploy workflow yet.
+when building for staging. The smoke check reads the build’s `MERIDIAN_RELEASE` from a meta tag in the landing
+HTML; Wrangler’s upload commit label does not identify the files served by the custom domain. A production
+build defaults to `https://app.meridian-flow.com` and goes to a separate Pages project on
+`www.meridian-flow.com`; there is no production deploy workflow yet.
 
 ### Native dependency: sharp
 

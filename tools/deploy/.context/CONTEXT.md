@@ -12,12 +12,13 @@ for the first time is [the runbook](../../../docs/deploy/runbook.md); the public
    and runs `railway up --ci`. Railway builds its Dockerfile from the uploaded checkout and `--ci` waits
    for the deploy to finish. Postgres is deployed separately when its image changes.
 2. In parallel, the www job builds static HTML and assets from the same commit, baking in `STAGING_URL`
-   as the app origin. Wrangler uploads only `apps/www/dist/client` to the staging Pages project's custom
-   domain. Deploys don't cancel each other, so one failure can leave staging on mixed releases.
+   as the app origin and the same `MERIDIAN_RELEASE` in a meta tag. Wrangler uploads only `apps/www/dist/client`
+   to the staging Pages project. Deploys don’t cancel each other, so one failure can leave staging on mixed releases.
 3. After both deploy jobs pass, `smoke-check.sh` waits for the app (`/healthz` 200, JSON `release`) and server
    (`/api/models` 401, `x-meridian-release` header) to report that commit. It checks for a real `101` at
-   `/ws/loro` and makes sure the landing page serves its signup form pointing to the staging app. In CI,
-   both origins must accept the Access service token and refuse an unauthenticated request to `/`.
+   `/ws/loro` and checks that the landing page reports that commit and points signup to the staging app.
+   In CI, the token must reach the upstream at `/` on both origins (the app’s signed-out redirect and the
+   Pages HTML). Without the token both must redirect to the Access login. `/healthz` bypasses Access.
 
 CI is not a gate (`pnpm check` is the local gate; dispatch CI by hand when the full net is wanted).
 

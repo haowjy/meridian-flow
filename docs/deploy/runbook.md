@@ -111,6 +111,7 @@ the moment Railway serves it, so set up the lock and Access first and add the do
 5. **Check.** `curl -i https://<staging host>/` without credentials returns the Access login (a redirect to it), not the
    app. Then check on Railway that only `ingress` has a public domain: `server`, `app` and `postgres` have none,
    no `*.up.railway.app` and no TCP proxy. A domain on any of them reaches staging around Cloudflare.
+
 ### Landing site (Pages)
 
 Use a second hostname, `<staging www host>` (e.g. `www-staging.meridian-flow.com` for
@@ -118,19 +119,22 @@ Use a second hostname, `<staging www host>` (e.g. `www-staging.meridian-flow.com
 
 1. Create a [Direct Upload Pages project](https://developers.cloudflare.com/pages/get-started/direct-upload/#create-your-project)
    for staging, with production branch `main`. “Production branch” here means the branch that updates *this Pages
-   project's custom domain*, not Meridian Flow production. Don't connect Git: the same Actions run builds and uploads
-   the site and deploys the app. Give production its own Pages project later.
-2. Protect the default `<project>.pages.dev` and `*.<project>.pages.dev` hostnames using
-   [Pages’ Access steps](https://developers.cloudflare.com/pages/platform/known-issues/#enable-access-on-your-pagesdev-domain).
-   The Pages “Enable access policy” toggle alone gates previews, not the default hostname.
+   project's custom domain*, not Meridian Flow production. Don't connect Git. For the first upload, use a directory
+   containing only a placeholder `index.html` (for example, `<h1>Coming soon</h1>`). Leave automatic deploys disabled
+   and don't dispatch the workflow yet. Give production its own Pages project later.
+2. Add `<staging www host>` under **Custom domains** and follow the DNS instructions. Don't enable Access on this
+   hostname yet: [Cloudflare Pages cannot attach a domain with Access already on](https://developers.cloudflare.com/pages/platform/known-issues/#custom-domains).
+   Certificate validation must reach `http://<staging www host>/.well-known/acme-challenge/*` without a Worker or Access
+   blocking it. Wait for Pages to mark the domain active and confirm it serves only the placeholder over HTTPS.
 3. Create a **Self-hosted** Access application for `<staging www host>` with the same **Allow** and **Service Auth**
-   policies as for `<staging host>`, without any bypass paths. In the Pages project, add `<staging www host>` under
-   **Custom domains** and follow its DNS instructions. If Pages requires a first upload before adding the domain,
-   dispatch the workflow with the settings in step 6, finish domain setup, then rerun it. Smoke won't pass until the
-   custom domain serves the site.
-4. Check that requests without credentials to the custom domain, the default Pages hostname, and a deployment URL
-   are refused or redirected to Access. Leave `MERIDIAN_WWW_ORIGIN` unset until the custom domain and both deploys
-   pass smoke. Then follow [Putting the landing page live](../../tools/deploy/.context/CONTEXT.md#putting-the-landing-page-live).
+   policies as for `<staging host>`, with no bypass paths. Protect the default `<project>.pages.dev` and
+   `*.<project>.pages.dev` hostnames using [Pages’ Access steps](https://developers.cloudflare.com/pages/platform/known-issues/#enable-access-on-your-pagesdev-domain).
+   The Pages “Enable access policy” toggle alone gates previews, not the default hostname.
+4. From a client without credentials, request `/` on the custom domain, the default Pages hostname, and a deployment URL.
+   Each must redirect to the Access login (`302` to `https://<team>.cloudflareaccess.com/cdn-cgi/access/login/…`),
+   not serve the placeholder. Only after all three checks pass, let the workflow in step 6 upload the real site.
+   Leave `MERIDIAN_WWW_ORIGIN` unset until smoke passes, then follow
+   [Putting the landing page live](../../tools/deploy/.context/CONTEXT.md#putting-the-landing-page-live).
 
 ## 5. WorkOS and Stripe
 
@@ -158,11 +162,12 @@ Create the repository environment `staging` (Settings → Environments), with **
 
 Pushes to `main` skip the deploy until the **repository** variable `STAGING_DEPLOY_ENABLED` (Settings → Secrets and
 variables → Actions → Variables, not the environment's) is `true`, so `main` stays green while staging is unprovisioned.
-Dispatch **Deploy Staging** from the Actions tab on `main` first. Once it passes, set
-`STAGING_DEPLOY_ENABLED=true` so every push to `main` deploys. The smoke job waits for `/healthz` and
-`/api/models` to report that release, requires a real `101` upgrade at `/ws/loro`, and checks the Pages
-custom domain serves the landing page with a signup form pointing at the staging app. It uses the same
-Access service token on both origins and requires that both reject an unauthenticated request to `/`.
+After verifying the Cloudflare Access gates in step 4, dispatch **Deploy Staging** from the Actions tab on `main`.
+Once it passes, set `STAGING_DEPLOY_ENABLED=true` so every push to `main` deploys. The smoke job waits for
+`/healthz` and `/api/models` to report that release, requires a real `101` upgrade at `/ws/loro`, and checks the Pages
+custom domain serves that release with a signup form pointing at the staging app. With the Access service
+token, `/` must return the landing HTML on Pages and the app’s signed-out redirect on Railway. Without
+the token, `/` on both origins must redirect to the Access login.
 
 One deploy failing leaves the others deployed, so staging can run mixed releases; the next push to `main` repairs it.
 Concurrent pushes queue one run, so the latest `main` is what gets deployed, not every push.

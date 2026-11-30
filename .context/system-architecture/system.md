@@ -17,7 +17,7 @@ flowchart LR
   workos["workos<br/><small>hosted sign-in</small>"]:::external
   objectstore["objectstore<br/><small>uploaded and imported file bytes</small>"]:::store
   stripe["stripe<br/><small>payments for credits</small>"]:::external
-  www["www<br/><small>the public landing site</small>"]:::service
+  www["Cloudflare Pages<br/><small>serves the landing files (www)</small>"]:::external
   mf["mf<br/><small>command-line client for debugging</small>"]:::client
   ci["ci<br/><small>builds, tests, migrates</small>"]:::external
   browser -->|"1. sends the message"| server

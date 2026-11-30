@@ -65,7 +65,7 @@ jobs:
           MERIDIAN_APP_ORIGIN: ${{ vars.STAGING_URL }}
         run: |
           : "${MERIDIAN_APP_ORIGIN:?Set STAGING_URL to the staging app origin in the staging GitHub environment}"
-          pnpm --filter @meridian/www build
+          MERIDIAN_RELEASE="${GITHUB_SHA::12}" pnpm --filter @meridian/www build
       - name: Upload static files to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

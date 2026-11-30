@@ -11,12 +11,15 @@ import { SiteFooter } from "~/components/SiteFooter";
 import appCss from "~/styles/app.css?url";
 import { OG_IMAGE, seo } from "~/utils/seo";
 
+declare const __MERIDIAN_RELEASE__: string;
+
 export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "theme-color", content: MARKETING_THEME_COLOR },
+      { name: "meridian-release", content: __MERIDIAN_RELEASE__ },
       ...seo({
         title: "Meridian Flow: AI writing app for serial storytellers",
         description:
