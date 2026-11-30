@@ -80,7 +80,7 @@ export interface RoomBounds {
   historyMs: number;
 }
 
-export const DEFAULT_ROOM_BOUNDS: RoomBounds = {
+const DEFAULT_ROOM_BOUNDS: RoomBounds = {
   debounceMs: 2_000,
   maxDebounceMs: ROOM_SAVE_MAX_WAIT_MS,
   idleMs: 5 * 60_000,

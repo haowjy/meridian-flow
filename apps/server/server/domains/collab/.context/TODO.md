@@ -1,6 +1,6 @@
 # collab TODO
 
-- The live agent-edit coordinator: measure paths outside a command that hold a pooled connection while acquiring
+- Measure paths outside a command that hold a pooled connection while acquiring
   another (inside one, `assertOutsideCommandTransaction` refuses it in dev and test). Restructure
   on demonstrated pool exhaustion; preserve lock order.
 - `domain/markdown-document.ts`: evaluate replacing the constrained code schema
@@ -14,11 +14,6 @@
   backoff grows, on the server's `document-unknown` until the tab closes it; and at sign-out a
   stored copy of it holding typing makes the wait refuse. A purged draft's fork room answers the
   same: a tombstone of purged drafts would let the server refuse both terminally.
-- The turn inverse (`adapters/drizzle-turn-inverse.ts`, the card's Undo and the model's `undo`)
-  chooses its steps from a capture read before its locks, and `commitStep` does not read the
-  ledger again: an Undo of the same part committed between the two (another card press, a
-  restore) is taken twice and its deleted words show twice. Read `taken` again under the commit's
-  locks.
 - The press's `saveLoadedForks`: a fork's first words, still on its save debounce, are in no
   `document_forks` row and in no snapshot `rooms.read` copies inside a transaction
   (`copyInTransaction`), so the press flushes loaded forks before its transaction. Dropping it
@@ -27,7 +22,7 @@
   turn's words show again: `effectiveActionIndex` counts a write taken once any undo targets it,
   where `restorePlan` follows the chain to the undo receipt that carries the turn's text again.
   Following it needs a stack entry built from another edit's parts (selection, the `edits`
-  listing, `commitStep`'s receipt), not one predicate.
+  listing, the step's receipt), not one predicate.
 - The card offers Undo turn for a turn whose only text change the model undid within the turn:
   `someStands` sees both parts hold their edits, though taking both back changes nothing. The
   press is harmless (the draft reads as before) and the card then shows it restored.

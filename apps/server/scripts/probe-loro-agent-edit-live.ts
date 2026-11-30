@@ -1,6 +1,6 @@
 import {
   createAgentEditCodecFactory,
-  createLoroEditCore,
+  createEditCore,
   createReplyMutations,
   createStaticDocumentLinks,
   type ObservationFrontier,
@@ -9,7 +9,7 @@ import {
   WriteCommandSchema,
   type WriteOutcome,
 } from "@meridian/agent-edit/integration";
-import { createInMemoryLoroHost } from "@meridian/agent-edit/test-support";
+import { createInMemoryHost } from "@meridian/agent-edit/test-support";
 import { mdxCodec } from "@meridian/markup";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 import type { Message, Tool } from "@meridian-flow/runtime/gateway";
@@ -20,16 +20,17 @@ const model = process.env.LIVE_TEST_MODEL;
 if (!model) throw new Error("Set LIVE_TEST_MODEL (deepseek-flash)");
 const { gateway, cleanup } = await createGatewayFromEnv(process.env);
 const schema = buildDocumentSchema();
-const host = createInMemoryLoroHost(schema);
+const host = createInMemoryHost(schema);
 const coreFor = (draftId: string | null) => {
   const chat = host.chat(draftId);
-  return createLoroEditCore({
+  return createEditCore({
     rooms: chat.rooms,
     ordinals: host.ordinals,
     schema,
     codec: createAgentEditCodecFactory(mdxCodec({ schema })),
-    links: createStaticDocumentLinks(undefined, { preloaded: true }),
+    links: createStaticDocumentLinks(),
     documentEdits: chat.documentEdits,
+    authorOfTurn: async () => null,
   });
 };
 let core = coreFor(null);

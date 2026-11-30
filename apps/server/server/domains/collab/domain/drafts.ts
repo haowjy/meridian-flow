@@ -17,7 +17,7 @@ export interface Drafts {
   namedBy(input: { workId: WorkId; lineageRootIds: readonly string[] }): Promise<DraftId[]>;
 }
 
-export class OwnerWithoutDraftError extends Error {
+class OwnerWithoutDraftError extends Error {
   constructor(readonly owner: DraftOwner) {
     super(`No draft is named by ${JSON.stringify(owner)}`);
     this.name = "OwnerWithoutDraftError";

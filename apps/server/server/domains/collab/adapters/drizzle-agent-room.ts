@@ -1,14 +1,16 @@
 import { DocumentNotFoundError } from "@meridian/agent-edit/integration";
-import type { DocumentId, DraftId } from "@meridian/contracts";
+import type { DocumentId, DraftId, LinkView } from "@meridian/contracts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { documents, draftTreeNodes } from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import type { DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { currentDestination } from "../domain/agent-destination.js";
 
-export async function agentRoomFor(db: DrizzleDb, documentId: string): Promise<DocumentRoom> {
-  const destination = currentDestination();
-  const draftId = destination.kind === "draft" ? destination.draftId : null;
+export async function agentRoomFor(
+  db: DrizzleDb,
+  documentId: string,
+  view: LinkView,
+): Promise<DocumentRoom> {
+  const draftId = view.kind === "draft" ? view.draftId : null;
   const [row] = await db
     .select({ onlyInDraft: draftTreeNodes.existsOnlyInDraft })
     .from(documents)

@@ -1,6 +1,17 @@
-import { undoInRooms } from "@meridian/agent-edit/integration";
+import type { StoredDelta } from "@meridian/agent-edit/integration";
+import { captureDelta, undoInRooms } from "@meridian/agent-edit/integration";
 import { type DocumentRoom, loroRoomName } from "@meridian/contracts/protocol";
-import { freshServerPeerId, holdsEdit, type RoomDocs } from "@meridian/document-model";
+import {
+  changedBlocks,
+  editSince,
+  encodeChanges,
+  holdsEdit,
+  type RoomDocs,
+  readDocument,
+  type StoredEdit,
+} from "@meridian/document-model";
+import { nodeOf } from "@meridian/loro-prosemirror";
+import { inverseSchema } from "./edit-excerpt.js";
 import { partKey as key } from "./inverse-actions.js";
 import { type Entry, entries, inspectionActions } from "./model-inverse-selection.js";
 import type {
@@ -14,11 +25,15 @@ export type ModelInverseQuery = TurnInverseQuery & { model: true };
 export type UndoablePart = StoredInversePart & { edit: NonNullable<StoredInversePart["edit"]> };
 export const undoable = (part: StoredInversePart): part is UndoablePart => part.edit !== null;
 
-/**
- * One immutable capture's reversal policy. A retry creates a new planner from a new capture. The
- * caller frees it: it takes planned steps back on private copies of the captured rooms.
- */
-export function createCapturedReversalPlanner(document: InverseDocument, query: TurnInverseQuery) {
+export type TakenRoom = {
+  room: DocumentRoom;
+  batch: Uint8Array;
+  parts: UndoablePart[];
+  model?: { delta: StoredDelta | null; edit: StoredEdit };
+  inManuscript: boolean;
+};
+
+export function createReversalPlanner(document: InverseDocument, query: TurnInverseQuery) {
   const own = entries(document.history, query.threadId);
   const actions = inspectionActions(document.history, own);
   const poppableByTurn = new Map<string, Set<string>>();
@@ -34,29 +49,60 @@ export function createCapturedReversalPlanner(document: InverseDocument, query: 
     if (!captured) throw new Error("A part's room is not among the capture's rooms");
     return captured;
   };
-  const captured = (part: StoredInversePart) => capturedRoom(part.room);
-  const closed = (part: StoredInversePart) => captured(part).closed !== null;
-  const planned = new Map<string, RoomDocs>();
-  const docsNow = (part: StoredInversePart) =>
-    planned.get(loroRoomName(part.room)) ?? captured(part).docs;
-  const unavailable = (part: StoredInversePart) =>
-    taken(part)
-      ? ("already_removed" as const)
-      : !part.edit || !holdsEdit(docsNow(part), part.edit)
-        ? ("compacted" as const)
-        : null;
-  const planTakeOut = (parts: readonly StoredInversePart[]) => {
+  const closed = (part: StoredInversePart) => capturedRoom(part.room).closed !== null;
+  const unavailable = (part: StoredInversePart) => {
+    if (taken(part)) return "already_removed" as const;
+    const docs = capturedRoom(part.room).docs;
+    return !part.edit || (docs && !holdsEdit(docs, part.edit)) ? ("compacted" as const) : null;
+  };
+  const by = query.model && query.turnId ? { turn: query.turnId } : undefined;
+  const takeOut = (parts: readonly StoredInversePart[]) => {
     const held = parts.filter(undoable);
-    const { compacted } = undoInRooms(held, (room) => {
-      const name = loroRoomName(room);
-      let copy = planned.get(name);
-      if (!copy) {
-        copy = capturedRoom(room).docs.fork(freshServerPeerId());
-        planned.set(name, copy);
+    if (!document.copies) return { taken: held, compacted: 0, rooms: [] as TakenRoom[] };
+    const docsOf = (room: DocumentRoom) => capturedRoom(room).docs as RoomDocs;
+    const before = new Map<
+      string,
+      {
+        since: ReturnType<RoomDocs["shownVersion"]>;
+        blocks: ReturnType<typeof blocksIn> | null;
+        pending: Set<string> | null;
       }
-      return copy;
+    >();
+    for (const { room } of held) {
+      const name = loroRoomName(room);
+      if (before.has(name)) continue;
+      const docs = docsOf(room);
+      before.set(name, {
+        since: docs.shownVersion(),
+        blocks: query.model ? blocksIn(docs) : null,
+        pending: room.kind === "fork" ? pendingBlocks(docs) : null,
+      });
+    }
+    const undone = undoInRooms(held, docsOf, by);
+    const went = held.filter((part) => !undone.compacted.has(part));
+    const rooms = undone.rooms.map(({ room, changes }): TakenRoom => {
+      const name = loroRoomName(room);
+      const docs = docsOf(room);
+      const was = before.get(name);
+      const written = [...new Set(changes.map((change) => change.key))];
+      return {
+        room,
+        batch: encodeChanges(changes),
+        parts: went.filter((part) => loroRoomName(part.room) === name),
+        ...(was?.blocks
+          ? {
+              model: {
+                delta: captureDelta(was.blocks, blocksIn(docs)),
+                edit: editSince(docs, was.since, written),
+              },
+            }
+          : {}),
+        inManuscript: Boolean(
+          was?.pending && [...pendingBlocks(docs)].some((id) => !was.pending?.has(id)),
+        ),
+      };
     });
-    return { taken: held.filter((part) => !compacted.has(part)), compacted: compacted.size };
+    return { taken: rooms.length ? went : [], compacted: undone.compacted.size, rooms };
   };
 
   function textSelection(entry: Entry) {
@@ -113,16 +159,11 @@ export function createCapturedReversalPlanner(document: InverseDocument, query: 
     }
     return { selection, skipped };
   }
-  return {
-    own,
-    actions,
-    textPlan,
-    turnTextPlan,
-    takenBy,
-    planTakeOut,
-    unavailable,
-    free: () => {
-      for (const copy of planned.values()) copy.free();
-    },
-  };
+  return { own, actions, textPlan, turnTextPlan, takenBy, takeOut, unavailable };
 }
+
+const blocksIn = (docs: RoomDocs) =>
+  readDocument(docs).map((block) => nodeOf(inverseSchema, block));
+
+const pendingBlocks = (docs: RoomDocs) =>
+  new Set(changedBlocks(docs).flatMap((change) => change.blocks));

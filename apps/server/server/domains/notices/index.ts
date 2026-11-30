@@ -10,7 +10,6 @@ type NoticeFields = {
 
 export type NoticeInput =
   | ({ kind: "undo" } & NoticeFields)
-  | ({ kind: "awareness_degraded" } & NoticeFields)
   | {
       kind: "work_switched";
       scope: { kind: "thread"; threadId: ThreadId };

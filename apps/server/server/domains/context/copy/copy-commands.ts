@@ -9,7 +9,7 @@ import type {
 import type { Database } from "@meridian/database";
 import { CommandExistsError, commandDigest } from "../../../shared/commands/command-record.js";
 import { lookupCommand } from "../../../shared/commands/drizzle-commands.js";
-import { runDocumentCommand } from "../../collab/adapters/drizzle-document-commands.js";
+import { runDocumentCommand } from "../../collab/index.js";
 
 class FailedCopy extends Error {
   constructor(readonly result: Extract<ContextOperationResult, { ok: false }>) {

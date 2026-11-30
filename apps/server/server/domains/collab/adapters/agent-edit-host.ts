@@ -2,11 +2,13 @@ import {
   type AgentEditRooms,
   type AgentWriteRecord,
   agentEditRooms,
+  type WriteContext,
 } from "@meridian/agent-edit/integration";
 import type {
   DocumentId,
   DraftId,
   EditOrigin,
+  LinkView,
   ThreadId,
   TurnId,
   UserId,
@@ -21,7 +23,6 @@ import {
   type DrizzleDb,
   runAfterDrizzleCommit,
 } from "../../../shared/drizzle-transaction.js";
-import { currentDestination } from "../domain/agent-destination.js";
 import { agentRoomFor } from "./drizzle-agent-room.js";
 import { recordDocumentEdit } from "./drizzle-document-edits.js";
 
@@ -29,7 +30,7 @@ export type AgentCarets = {
   place(threadId: string, room: DocumentRoom, caret: DocCursor | null): void;
 };
 
-export function createLoroAgentEditHost(input: {
+export function createAgentEditHost(input: {
   db: Database;
   rooms: DocumentRooms<DrizzleDb>;
   carets: AgentCarets;
@@ -40,7 +41,7 @@ export function createLoroAgentEditHost(input: {
   const db = () => currentDrizzleDb(input.db);
   return {
     rooms: agentEditRooms(input.rooms, {
-      roomFor: (documentId) => agentRoomFor(db(), documentId),
+      roomFor: (documentId, context) => agentRoomFor(db(), documentId, viewOf(context)),
       transaction: db,
       origin: "server:agent",
       recordWrite,
@@ -61,15 +62,20 @@ export function createLoroAgentEditHost(input: {
   };
 }
 
-const originOf = (room: DocumentRoom): EditOrigin => {
+const viewOf = (context: WriteContext): LinkView => context.linkView ?? { kind: "live" };
+
+const originOf = (room: DocumentRoom, view: LinkView): EditOrigin => {
   if (room.kind === "fork") return { kind: "fork", draftId: room.draftId };
-  const destination = currentDestination();
-  return destination.kind === "draft"
-    ? { kind: "live", draftId: destination.draftId as DraftId }
+  return view.kind === "draft"
+    ? { kind: "live", draftId: view.draftId as DraftId }
     : { kind: "live" };
 };
 
-async function recordWrite(tx: DrizzleDb, record: AgentWriteRecord): Promise<void> {
+async function recordWrite(
+  tx: DrizzleDb,
+  record: AgentWriteRecord,
+  context: WriteContext,
+): Promise<void> {
   const { actor } = record;
   await recordDocumentEdit(tx, {
     documentId: record.documentId as DocumentId,
@@ -82,7 +88,7 @@ async function recordWrite(tx: DrizzleDb, record: AgentWriteRecord): Promise<voi
     actorUserId: actor.kind === "human" ? (actor.userId as UserId) : null,
     receipts: [
       {
-        origin: originOf(record.room),
+        origin: originOf(record.room, viewOf(context)),
         delta: record.delta,
         write: { edit: record.edit },
       },

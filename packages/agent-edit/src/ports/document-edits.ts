@@ -1,28 +1,25 @@
 import type { ReadCommand, WriteCommand, WriteContext, WriteStatus } from "../tool/types.js";
 
 export type ModelInverseCommand = Extract<WriteCommand, { command: "undo" | "revert" }>;
-export interface DocumentEditRequest {
+
+export interface DocumentEditRequest<C extends WriteContext = WriteContext> {
   documentId: string;
   threadId: string;
-  context: WriteContext;
+  context: C;
 }
+
 export type DocumentEditResult =
   | { status: Exclude<WriteStatus, "success">; message: string }
   | {
       status: "success";
       message: string;
-      actionId: string;
       writeId?: string;
-      room: string | null;
-      before?: Uint8Array;
-      after?: Uint8Array;
       updates?: readonly Uint8Array[];
-      destination?: "live" | "draft";
-      draftWork?: string;
     };
-export interface DocumentEdits {
+
+export interface DocumentEdits<C extends WriteContext = WriteContext> {
+  read(request: DocumentEditRequest<C> & { command: ReadCommand }): Promise<DocumentEditResult>;
   execute(
-    request: DocumentEditRequest & { command: ModelInverseCommand },
+    request: DocumentEditRequest<C> & { command: ModelInverseCommand },
   ): Promise<DocumentEditResult>;
-  read(request: DocumentEditRequest & { command: ReadCommand }): Promise<DocumentEditResult>;
 }

@@ -1,4 +1,4 @@
-import { LoroDocument, loroModel, toLoroHandle } from "@meridian/agent-edit/integration";
+import { LoroDocument, loroModel } from "@meridian/agent-edit/integration";
 import type { DraftId } from "@meridian/contracts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
@@ -61,7 +61,7 @@ it("reports only stored versions during a save and when a draft inherits Live st
     const docs = await rooms.read(room);
     try {
       const before = docs.version();
-      const doc = toLoroHandle(new LoroDocument(docs, schema));
+      const doc = new LoroDocument(docs, schema);
       model.insertBlocks(doc, model.getBlocks(doc).at(-1) ?? null, {
         blocks: [schema.nodes.paragraph.create(null, schema.text(text))],
       });
