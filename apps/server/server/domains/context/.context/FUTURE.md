@@ -37,7 +37,7 @@ more pool connections per copy; measure under concurrent copies first.
 
 The tree's records carry a name, not an extension. The app's rows and the
 `tree_nodes.extension` column (written from `packages/project-tree/src/rows.ts` by
-`adapters/tree-list-rows.ts`, with the generated `stem` beside it) derive it with
+`tree/adapters/tree-list-rows.ts`, with the generated `stem` beside it) derive it with
 `entryExtension` (contracts): exact for a document, through `parseDocumentFilename`, but
 the last dot of the name for a kept file (kind `file`). A kept file named `Ver 1.2` with no
 real extension therefore reads as extension `2`, and renaming it to `Ver 2` stores
@@ -54,7 +54,7 @@ the type change, or the writer is told the type stays.
 ## One vocabulary for who made a change
 
 The model hears who changed something in two vocabularies: tree commands
-(`tree/tree-commands.ts`) say "the user", "agent" or "unattributed" from the
+(`tree-commands/tree-commands.ts`) say "the user", "agent" or "unattributed" from the
 record's actor kind, and document reads (`packages/agent-edit/src/tool/loro-observation.ts`)
 say "the user", the other turn's agent label, or "another agent". Pick one after the
 agent-edit rewrite (#1894) settles; the wording is prompt text the DB tests pin.

@@ -52,6 +52,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const { app, ports } = runtime;
       const routeDeps = {
         contextPorts: app.contextPorts,
+        topPrimaryChats: app.contextPorts.topPrimaryChats,
         fileAccess: app.fileAccess,
         threads: app.threadRepos.threads,
         threadWorks: app.threadRepos.threadWorks,

@@ -22,8 +22,8 @@ import { lockWorkChats } from "../../../../shared/thread-work-lock.js";
 import { isUuid } from "../../../../shared/uuid.js";
 import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle.js";
 import { type LineageScratchLifecycle, provisionWorkScratch } from "../../../context/index.js";
-import type { LinkAheadRegistry } from "../../../context/ports/link-ahead-registry.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
+import type { LinkAheadRegistry } from "../../../tree/index.js";
 import { decideWorkRestore } from "../../domain/work-restore.js";
 import type {
   CreateWorkInput,

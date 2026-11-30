@@ -9,6 +9,7 @@ import {
   type DocumentCreationAggregate,
   type EffectiveDocumentReader,
 } from "../../../collab/index.js";
+import { NodeIdRefusedError } from "../../../tree/index.js";
 import type { AdapterFault } from "../../ports/context-adapter.js";
 import type {
   CopiedContent,
@@ -19,7 +20,6 @@ import type {
   PlannedCopyFile,
   PlannedCopyNode,
 } from "../../ports/context-copy.js";
-import { NodeIdRefusedError } from "../tree-list-rows.js";
 import { type NewNode, type SourceTree, viewOfDraft } from "./tree-writes.js";
 
 export interface CopyTreeDeps {

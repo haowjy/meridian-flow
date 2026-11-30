@@ -12,6 +12,7 @@ import {
 } from "../../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { WriteKeys } from "../../shared/write-keys.js";
+import type { TreeView } from "../tree/index.js";
 import {
   DrizzleContextDocumentStore,
   locateDocumentById,
@@ -23,7 +24,6 @@ import {
 import type { ContextDocumentStore } from "./ports/context-document-store.js";
 import type { ProjectContextFsScheme, WorkScopedContextFsScheme } from "./ports/context-port.js";
 import type { ProjectHintPort } from "./ports/project-hints.js";
-import type { TreeView } from "./tree/tree-view.js";
 
 export async function findNoWorkId(db: Database, projectId: string): Promise<string | null> {
   const [row] = await currentDrizzleDb(db)

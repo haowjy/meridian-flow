@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { shownFindings } from "@meridian/contracts/agents";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
+import { runMigrations } from "@meridian/database/migration-runner";
 import * as schema from "@meridian/database/schema";
 import postgres from "postgres";
 import { createDrizzleAgentRevisionStore } from "../../../../apps/server/server/domains/packages/adapters/drizzle-agent-revision-store.ts";
@@ -18,7 +19,6 @@ import {
   LOCAL_DEV_POSTGRES_PORT,
 } from "../../../dev/lib/dev-db.ts";
 import { resolveCurrentRepoRoot } from "../../../dev/lib/dev-env.ts";
-import { runMigrations } from "../../../dev/lib/migration-runner.ts";
 
 const USER = "00000000-0000-4000-8000-000000000a71";
 const PROJECT = "00000000-0000-4000-8000-000000000a72";

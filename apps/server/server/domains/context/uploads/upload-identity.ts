@@ -3,7 +3,7 @@ import type { Filetype } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { threads, uploadIntakes } from "@meridian/database/schema";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
-import { LIVE_TREE, visibleDocumentFields, visibleDocuments } from "../tree/tree-view.js";
+import { LIVE_TREE, visibleDocumentFields, visibleDocuments } from "../../tree/index.js";
 
 export interface UploadIdentity {
   intakeId: string | null;

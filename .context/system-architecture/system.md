@@ -117,7 +117,7 @@ The model providers: Anthropic, OpenAI, DeepSeek, Gemini and DeepInfra. A model 
 Called through one gateway, with no fallback between providers. With no provider key, or `MODEL_PROVIDER=mock`, a mock provider runs in process.
 
 - Kind: external
-- Paths: `apps/server/server/lib/gateway/registry.ts`, `apps/server/server/lib/gateway/registry-build.ts`, `apps/server/server/lib/gateway/model-catalog.json`, `apps/server/server/lib/gateway/model-data.json`, `apps/server/server/lib/gateway/models-snapshot.json`, `apps/server/scripts/models-refresh.ts`, `.github/workflows/models-refresh.yml`
+- Paths: `apps/server/server/lib/gateway/registry.ts`, `apps/server/server/lib/gateway/registry-build.ts`, `apps/server/server/lib/gateway/model-catalog.json`, `apps/server/server/lib/gateway/model-data.json`, `apps/server/server/lib/gateway/models-snapshot.json`, `apps/server/scripts/models-refresh.ts`
 - Docs: [gateway wiring CONTEXT](../../apps/server/server/lib/gateway/.context/CONTEXT.md), [gateway package CONTEXT](https://github.com/haowjy/meridian-runtime/blob/main/src/gateway/.context/CONTEXT.md), [runtime CONTEXT](../../apps/server/server/domains/runtime/.context/CONTEXT.md)
 
 ## workos
@@ -152,10 +152,10 @@ Uses the same HTTP routes, thread socket client and view model as the app. It ta
 
 ## ci
 
-GitHub Actions: build, test and, on a push to `staging`, a stub deploy.
+GitHub Actions: manual CI, and on every push to `main` a deploy of the four services to Railway staging.
 
-Builds the three apps, runs migrations when `STAGING_DATABASE_URL` is set, and calls a deploy script that only prints a warning.
+`deploy-staging.yml` runs `railway up` for `server`, `app`, `www` and `ingress`, each built by Railway from its Dockerfile, then `tools/deploy/smoke-check.sh` waits until the staging origin reports the commit. The ingress is a Caddy image (`tools/deploy/ingress/`) that gives app and API one origin. Production has no pipeline yet.
 
 - Kind: external
-- Paths: `.github/workflows/deploy-staging.yml`, `tools/deploy/deploy-staging.sh`
-- Drift: the hosting page says a `staging` branch was ruled out, but `deploy-staging.yml` still deploys on a push to `staging`. `docs/deploy/README.md` says a release pipeline promotes images by digest; no such pipeline exists.
+- Paths: `.github/workflows/deploy-staging.yml`, `tools/deploy/smoke-check.sh`, `tools/deploy/ingress/Caddyfile`
+- Docs: [deploy runbook](../../docs/deploy/runbook.md)

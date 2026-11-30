@@ -2021,6 +2021,18 @@ msgstr "Couldn't open this document."
 msgid "Couldn't open this folder."
 msgstr "Couldn't open this folder."
 
+#: src/components/app/LoadFailure.tsx
+msgid "Couldn’t open this page"
+msgstr "Couldn’t open this page"
+
+#: src/routes/_authenticated/p/$projectId.tsx
+msgid "Couldn’t open this project"
+msgstr "Couldn’t open this project"
+
+#: src/features/project/routing/ProjectRouteBoundary.tsx
+msgid "Couldn’t open this."
+msgstr "Couldn’t open this."
+
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn’t pin {title}"
 msgstr "Couldn’t pin {title}"
@@ -4629,6 +4641,10 @@ msgstr "Refused"
 msgid "Reload"
 msgstr "Reload"
 
+#: src/components/app/LoadFailure.tsx
+msgid "Reload page"
+msgstr "Reload page"
+
 #: src/features/chat/ChatCards.tsx
 msgid "Reload to see the latest replies."
 msgstr "Reload to see the latest replies."
@@ -4827,6 +4843,7 @@ msgid "Results"
 msgstr "Results"
 
 #: src/components/app/InlineErrorRow.tsx
+#: src/components/app/LoadFailure.tsx
 #: src/core/editor/FigureNodeView.tsx
 #: src/core/editor/images/ImageNodeView.tsx
 #: src/features/account/AccountMenu.tsx
@@ -4845,7 +4862,6 @@ msgstr "Results"
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/work/WorkCollection.tsx
 #: src/features/project/work/WorkCreationDestination.tsx
-#: src/routes/_authenticated/p/$projectId.tsx
 #: src/routes/logout.tsx
 msgid "Retry"
 msgstr "Retry"
@@ -5798,8 +5814,8 @@ msgid "This compaction already started."
 msgstr "This compaction already started."
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
-msgid "This destination couldn’t load."
-msgstr "This destination couldn’t load."
+#~ msgid "This destination couldn’t load."
+#~ msgstr "This destination couldn’t load."
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "This destination is unavailable."
@@ -5879,8 +5895,8 @@ msgid "This project"
 msgstr "This project"
 
 #: src/routes/_authenticated/p/$projectId.tsx
-msgid "This project couldn’t load"
-msgstr "This project couldn’t load"
+#~ msgid "This project couldn’t load"
+#~ msgstr "This project couldn’t load"
 
 #: src/client/api/meridian-error.ts
 msgid "This project was deleted."
