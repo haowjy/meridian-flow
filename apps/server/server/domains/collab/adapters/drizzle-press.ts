@@ -60,14 +60,16 @@ import {
   type DrizzleDb,
   requireWriteKeys,
 } from "../../../shared/drizzle-transaction.js";
-import { OPEN_TREE, readTreeJudge, sourcesNamedBy } from "../../../shared/tree-owners.js";
 import { documentWriteKeys } from "../../../shared/write-key-owners.js";
+import type { WorkProjectionMutation } from "../../projects/index.js";
 import {
+  OPEN_TREE,
+  readTreeJudge,
+  sourcesNamedBy,
   type TreeList,
   type TreeListStore,
   writeKeysForLists,
-} from "../../context/ports/tree-list-store.js";
-import type { WorkProjectionMutation } from "../../projects/index.js";
+} from "../../tree/index.js";
 import type { Drafts } from "../domain/drafts.js";
 import type { TreeCut } from "../domain/press.js";
 import { markFork } from "../rooms/postgres-document-rooms.js";

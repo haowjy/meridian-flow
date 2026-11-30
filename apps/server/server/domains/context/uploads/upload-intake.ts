@@ -17,15 +17,13 @@ import {
   splitExtension,
 } from "@meridian/contracts/protocol";
 import {
-  needsPreviewConversion,
-  PREVIEW_SOURCE_MAX_BYTES,
-  saveImagePreview,
-} from "../../file-intake/image-preview.js";
-import {
   classifyUpload,
   intakeFilename,
+  needsPreviewConversion,
   normalizeFilename,
   normalizeMime,
+  PREVIEW_SOURCE_MAX_BYTES,
+  saveImagePreview,
   TRACKED_TEXT_PERFORMANCE_FENCE_BYTES,
 } from "../../file-intake/index.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";

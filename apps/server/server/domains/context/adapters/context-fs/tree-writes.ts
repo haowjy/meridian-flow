@@ -32,23 +32,21 @@ import { eq } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
 import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
+import type { DocumentCreationMetadata } from "../../../tree/index.js";
 import {
+  type ListWriter,
   OPEN_TREE,
   readTreeJudge,
   sourcesNamedBy,
   type TreeJudge,
-} from "../../../../shared/tree-owners.js";
-import type { DocumentCreationMetadata } from "../../document-metadata.js";
-import type { AdapterFault, TreeScope } from "../../ports/context-adapter.js";
-import type { WriteProvenance } from "../../ports/context-port.js";
-import {
-  type ListWriter,
   type TreeList,
   type TreeListStore,
   TreeRefusal,
+  treeListOfSource,
   writeKeysForLists,
-} from "../../ports/tree-list-store.js";
-import { treeListOfSource } from "../tree-list-facts.js";
+} from "../../../tree/index.js";
+import type { AdapterFault, TreeScope } from "../../ports/context-adapter.js";
+import type { WriteProvenance } from "../../ports/context-port.js";
 
 export function actorOf(origin: WriteProvenance | undefined): Actor {
   if (origin?.type === "agent") return agentActor(origin.threadId, origin.turnId);

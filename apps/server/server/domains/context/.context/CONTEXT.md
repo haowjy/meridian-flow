@@ -140,7 +140,7 @@ uses that view for `stat`, `read`, `list`, `grep`, and `locate`; a draft's
 document or folder that exists only in that Work's draft appears only there. A draft create's text is
 its own Live room, which only the draft's view shows; a draft's edits to a document Live has are
 its fork room (`fork:<draft>:<document>`). Readers compose `visibleDocuments(view)` and
-`visibleFolders(view)` ([tree](../tree/AGENTS.md)); there is no hidden row to filter.
+`visibleFolders(view)` ([tree](../../tree/AGENTS.md)); there is no hidden row to filter.
 
 `DocumentRevisions.current` resolves the thread's current primary Work, asks file access
 (`listAccess`) for each document's decision, and delegates effective document reads to collab at
@@ -171,7 +171,7 @@ before the storage-release kernel erases the content.
 ## Writes to the tree
 
 Every write of the tree is records made at the call through `treeListStore.submit({ lists, make })`
-([the list store](tree-list-store.md)): ContextFS creates, moves, renames, deletes, copies and uploads,
+([the list store](../../tree/.context/tree-list-store.md)): ContextFS creates, moves, renames, deletes, copies and uploads,
 and the model's tree tools. `make` runs under the lists' owner keys in the command's transaction, gets one
 `ListWriter` per list, reads the list's replay (final names and paths come from it, never from a read
 before the lock) and records the changes through that writer; what it returns is the caller's own
@@ -469,7 +469,7 @@ it is `domains/recent-documents`.
 
 ## Downlinks
 
-- [Context tree visibility and lifecycle](../tree/.context/CONTEXT.md)
+- [Tree visibility and lifecycle](../../tree/.context/CONTEXT.md)
 - [Upload intake](../uploads/.context/CONTEXT.md)
 - [File access policy](../../file-policy/.context/CONTEXT.md)
 - [Collab codec and authority](../../collab/.context/CONTEXT.md)

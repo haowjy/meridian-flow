@@ -44,7 +44,7 @@ import {
   DOCUMENT_RUNTIME_RESET_TABLES,
   deleteDrizzleRows,
 } from "../../collab/test-support/collab-postgres-harness.js";
-import { createDrizzleLinkAheadRegistry } from "./drizzle-link-ahead-registry.js";
+import { createDrizzleLinkAheadRegistry } from "../../context/adapters/drizzle-link-ahead-registry.js";
 import { createDrizzleTreeListStore } from "./drizzle-tree-list-store.js";
 
 const ACCOUNT = "00000000-0000-4000-8000-000000000a01";

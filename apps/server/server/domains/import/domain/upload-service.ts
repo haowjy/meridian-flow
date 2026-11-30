@@ -6,7 +6,7 @@ import type {
   ImportSummary,
 } from "@meridian/contracts";
 import { parseContextUri } from "@meridian/contracts/context-uri";
-import type { ImagePreviewFailureReason } from "../../file-intake/image-preview.js";
+import type { ImagePreviewFailureReason } from "../../file-intake/index.js";
 import type { ObjectStorePort } from "../../storage/index.js";
 import type { ImportEntry, ImportRecord, ImportRepository } from "../ports/import-repository.js";
 import type { ImportDestination } from "../ports/import-tree-writer.js";

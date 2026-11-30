@@ -19,7 +19,7 @@ import type { ThreadId } from "@meridian/contracts/runtime";
 import type { JsonValue } from "@meridian/contracts/threads";
 import { markdownLinkDestination } from "@meridian/markup/links";
 import type { ProjectContextAvailabilityPort } from "../../context/index.js";
-import type { ThreadRepository } from "../../threads/ports/repositories.js";
+import type { ThreadRepository } from "../../threads/index.js";
 import {
   resolveThreadUserInvocableSkills,
   unavailableActivatedSkillSlugs,

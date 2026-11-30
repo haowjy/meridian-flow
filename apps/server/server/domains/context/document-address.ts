@@ -1,4 +1,4 @@
-import type { DocumentAddressResolver, DocumentAddressStore } from "./ports/document-address.js";
+import type { DocumentAddressResolver, DocumentAddressStore } from "../tree/index.js";
 import type { ProjectContextAvailabilityPort } from "./ports/project-context-availability.js";
 
 export function createDocumentAddressResolver(deps: {

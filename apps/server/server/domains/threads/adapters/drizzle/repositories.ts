@@ -4,7 +4,7 @@ import {
   runInRootDrizzleReadSnapshot,
 } from "../../../../shared/drizzle-transaction.js";
 import type { LineageScratchLifecycle } from "../../../context/index.js";
-import type { WorkProjectionMutation } from "../../../projects/adapters/work-projection-mutation.js";
+import type { WorkProjectionMutation } from "../../../projects/index.js";
 import { TurnStartConflictError } from "../../domain/turn-start-transition.js";
 import type { InternalThreadRepositories, ThreadStatusReader } from "../../ports/repositories.js";
 import { createDrizzleAskRepository } from "./ask-repository.js";

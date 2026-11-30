@@ -29,7 +29,6 @@ import {
   ModelEditRefusal,
   remapCopiedBlocks,
 } from "../../domains/collab/index.js";
-import type { DocumentCreationMetadata } from "../../domains/context/document-metadata.js";
 import {
   type FileAccessDenied,
   type FileDestination,
@@ -46,6 +45,7 @@ import {
   refuseSkillWrite,
   type ToolHandlerContext,
 } from "../../domains/runtime/index.js";
+import type { DocumentCreationMetadata } from "../../domains/tree/document-metadata.js";
 import type { OwnerFate } from "../../shared/draft-owner.js";
 import { removedFileResult } from "../file-access-denial-copy.js";
 import { threadContainerTarget } from "../file-targets.js";

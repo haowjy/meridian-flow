@@ -6,10 +6,9 @@ import { LIVE, SYSTEM_ACTOR, sourceRoot } from "@meridian/project-tree";
 import { and, eq, isNull } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import type { DocumentCreationAggregate, MarkdownDocumentStore } from "../../collab/index.js";
-import { treeListOfSource } from "../../context/adapters/tree-list-facts.js";
-import { MANUSCRIPT_URI } from "../../context/manuscript-uri.js";
-import type { TreeListStore } from "../../context/ports/tree-list-store.js";
-import { presentSourceId } from "../../context/tree/tree-addresses.js";
+import { MANUSCRIPT_URI } from "../../context/index.js";
+import type { TreeListStore } from "../../tree/index.js";
+import { presentSourceId, treeListOfSource } from "../../tree/index.js";
 import type { ProjectRepository } from "../ports/project-repository.js";
 
 class BootstrapDocumentSeedError extends Error {

@@ -4,8 +4,12 @@ import type { Database } from "@meridian/database";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
-import { pendingDocuments } from "../../context/tree/pending-documents.js";
-import { type IdentityStatus, LIVE_TREE, type TreeReader } from "../../context/tree/tree-view.js";
+import {
+  type IdentityStatus,
+  LIVE_TREE,
+  pendingDocuments,
+  type TreeReader,
+} from "../../tree/index.js";
 import type {
   DraftDocumentTree,
   DraftTreeChange,

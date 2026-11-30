@@ -4,9 +4,8 @@ import type { Database } from "@meridian/database";
 import { documentPreviousLocations, documents, projects } from "@meridian/database/schema";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { createDocumentUriResolver } from "../document-uri-resolver.js";
+import { createDocumentUriResolver, ownedByRequestSql } from "../../tree/index.js";
 import type { DocumentLinkHistory } from "../ports/document-link-resolver.js";
-import { ownedByRequestSql } from "../tree/source-owner.js";
 
 export function createDrizzleDocumentLinkHistory(db: Database): DocumentLinkHistory {
   const currentUri = createDocumentUriResolver(db);

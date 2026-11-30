@@ -4,9 +4,9 @@ import type { Database } from "@meridian/database";
 import { projects, threads, uploadIntakes } from "@meridian/database/schema";
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
+import { createTreeReader } from "../../tree/index.js";
 import { createChatContextDocumentStore } from "../context-source-provisioning.js";
 import type { ProjectHintPort } from "../ports/project-hints.js";
-import { createTreeReader } from "../tree/tree-view.js";
 import {
   claimedOf,
   type PlacedUpload,

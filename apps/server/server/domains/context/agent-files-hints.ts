@@ -4,8 +4,8 @@ import type { Database } from "@meridian/database";
 import type { DetachedWorkTracker } from "../../shared/detached-work.js";
 import { createKeyedCoalescer } from "../../shared/keyed-coalescer.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../observability/index.js";
+import { loadDocumentAddresses } from "../tree/index.js";
 import type { ProjectWakeHub } from "./project-wake-hub.js";
-import { loadDocumentAddresses } from "./tree/tree-addresses.js";
 
 const SETTLE_MS = 250;
 const PLACE_TTL_MS = 60_000;
