@@ -51,9 +51,6 @@ function report(headline: string, stack: StackSummary): void {
     `app     ${browserUrl(ports.app)}`,
     `server  ${browserUrl(ports.server)}`,
     ...(stack.www ? [`www     ${browserUrl(ports.www)}`] : []),
-    ...(stack.clientBuild === "development"
-      ? [`map     ${browserUrl(ports.app)}/architecture/`]
-      : []),
     ...(tailnetHost
       ? browserPorts(stack).map(
           (port) => `tailnet ${tailnetUrl(tailnetHost, port)}${port === ports.www ? " (www)" : ""}`,
