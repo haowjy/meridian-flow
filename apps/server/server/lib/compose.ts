@@ -238,8 +238,8 @@ import { createInstrumentedGateway } from "./gateway/instrumented-gateway.js";
 import {
   compactionSummarizerModel,
   modelFor,
+  promptHintsFor,
   registryTokenRateSource,
-  toolHintsOn,
 } from "./gateway/registry.js";
 import { createPresenceRelay } from "./loro-presence.js";
 import { createTreeRooms } from "./loro-tree-rooms.js";
@@ -268,6 +268,7 @@ export type AppServices = {
   organizeWake: OrganizeWakeHub;
   liveDocuments: Pick<TreeReader, "findById">;
   gateway: Gateway;
+  liveTestModel?: string;
   threadRepos: ThreadRepositories;
   journalReader: EventJournalReader;
   journalWriter: EventJournalWriter;
@@ -367,6 +368,7 @@ export async function createProductionApp(input: {
   });
   const {
     gateway: rawGateway,
+    liveTestModel,
     defaultModel,
     mockScript,
   } = await createGatewayFromEnv(environment, {
@@ -1075,7 +1077,8 @@ export async function createProductionApp(input: {
     runClaim,
     handoffBriefs: handoffBriefStopper,
     mediaResolver,
-    toolHintsOn,
+    promptHintsFor,
+    liveTestModel,
   };
   const orchestrator = createOrchestrator(orchestratorDeps);
   runner = orchestrator;
@@ -1109,6 +1112,7 @@ export async function createProductionApp(input: {
       objects: objectStore,
     }),
     gateway,
+    liveTestModel,
     loroGateway,
     threadRepos,
     journalReader,

@@ -25,6 +25,7 @@ import { MODEL_REGISTRY } from "./registry.js";
 export interface GatewayFromEnv {
   gateway: Gateway;
   defaultModel: string;
+  liveTestModel?: string;
   cleanup?: () => Promise<void>;
   mockScript?: MockScriptQueue;
 }
@@ -143,6 +144,7 @@ export async function createGatewayFromEnv(
   return {
     gateway: liveTestModel ? withLiveTestModel(gateway, liveTestModel) : gateway,
     defaultModel,
+    liveTestModel,
     cleanup,
     ...(mockScript ? { mockScript } : {}),
   };

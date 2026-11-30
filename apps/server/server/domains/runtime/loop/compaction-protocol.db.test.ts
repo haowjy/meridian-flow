@@ -371,7 +371,7 @@ else
       const turns = await rig.repos.turns.listByThread(rig.threadId);
       const blocks = await rig.repos.blocks.listByThread(rig.threadId);
       const rebuilt = await assembleNextTurnContext({
-        toolHintsOn: () => false,
+        promptHintsFor: () => [],
         thread,
         turns: turns.filter((t) => t.position <= c!.position),
         blocks: blocks.filter((b) => turns.find((t) => t.id === b.turnId)!.position <= c!.position),
@@ -610,7 +610,7 @@ else
       const thread = await rig.repos.threads.findById(rig.threadId);
       if (!thread) throw new Error("Missing thread");
       const rebuilt = await assembleNextTurnContext({
-        toolHintsOn: () => false,
+        promptHintsFor: () => [],
         thread,
         turns: turns.slice(0, -1),
         blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(
@@ -1057,7 +1057,7 @@ else
         const thread = await rig.repos.threads.findById(rig.threadId);
         if (!thread) throw new Error("Missing thread");
         const rebuilt = await assembleNextTurnContext({
-          toolHintsOn: () => false,
+          promptHintsFor: () => [],
           thread,
           turns: turns.slice(0, -1),
           blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(
@@ -1730,7 +1730,7 @@ else
       const thread = await rig.repos.threads.findById(rig.threadId);
       if (!thread) throw new Error("Missing thread");
       const rebuilt = await assembleNextTurnContext({
-        toolHintsOn: () => false,
+        promptHintsFor: () => [],
         thread,
         turns: turns.slice(0, -1),
         blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(
@@ -2159,7 +2159,7 @@ else
           const thread = await rig.repos.threads.findById(rig.threadId);
           if (!thread) throw new Error("Missing thread");
           const rebuilt = await assembleNextTurnContext({
-            toolHintsOn: () => false,
+            promptHintsFor: () => [],
             thread,
             turns: (await rig.repos.turns.listByThread(rig.threadId)).slice(0, -1),
             blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(

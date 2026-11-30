@@ -34,19 +34,25 @@ canonical tool schemas live in runtime and their handlers are bound from
 
 ## Facts and hints
 
-A tool description states facts: what the tool does, its parameters and formats. Coaching about how
-to behave goes in the registration's `hints`, and a system-prompt section's coaching beside its facts
-in `loop/composed-system-prompt.ts`; a stored system update's coaching is in `SYSTEM_UPDATE_HINTS`
-(`loop/system-update.ts`), keyed by its metadata section. Results, refusals and invalid-argument text get no hints and stay facts.
-The bake stores both: each baked tool carries its `hints`, and `composed_system_hints` holds the
-system prompt's hint lines, left out with the section they belong to. A request only chooses whether to append
-them (`loop/model-hints.ts`), under a `Hints:` heading, when the resolved model has `toolHints` in
-`model-data.json` (`toolHintsOn`, off by default). A mid-thread model change switches hints on or off at the next request with no rebake,
-and a deploy never changes the hints of a baked tool or system-prompt section. Two paths read hints live, on purpose: stored system updates (`SYSTEM_UPDATE_HINTS`) and the `skill` tool that `withInvokedSkillTool` adds to a bake that lacks it. A deploy that edits one of those changes the request for existing hints-on threads and loses their prompt cache after the system prompt.
-Parameter `.describe()` text is facts too; its coaching moves to the tool's hints.
-Facts explain how to address things in tool calls. Only the system-prompt hint reminds the model to
-use names with the writer instead of block hashes, `~id`s, Work handles, thread ids, or URIs.
-Models with hints off get no such coaching.
+A tool description and its parameters state facts. A hint is a short, named
+reminder for a repeated mistake observed on a model. The catalogue
+(`loop/prompt-hint-catalog.ts`) owns the text, placement and order. No models have
+hints by default. At request time, `loop/model-hints.ts` appends one `Hints:` block
+to the system prompt or to the description of each advertised tool that has an
+assigned hint. This includes the live `skill` tool only after advertisement. Hints
+never change which tools are advertised or what their schemas accept. Neither
+the bake nor stored history carries hint assignments.
+
+To turn a hint on, first reproduce the mistake without it on the serving route.
+Try clearer facts if the model lacks information. Then add or reuse a catalogue
+entry and put its name, evidence URL and date on that exact serving model row
+([gateway configuration](../../../lib/gateway/.context/CONTEXT.md)). Repeat the
+cases with and without the hint and keep it only if it helps without hurting
+ordinary cases. Live probes beyond `deepseek-flash` remain an open question for
+the owner; use the mock or runtime harness for other assembly checks.
+
+A model switch or hint deploy changes the next request without rebaking. A
+deploy that changes rendered hints costs one cold prefix per affected open chat.
 
 ## Permissions
 
@@ -81,9 +87,7 @@ as its tool result. The answers' tool results are written onto the asking turn b
 internal continuation starts through ordinary request assembly. The tool and the Mars
 capability share one name. Subagents never get `ask_user`
 (`projectToolPolicy`): a child finishes with `return_result`
-(`SUBAGENT_GUIDANCE`); the hints for a model that has them turned on say to make
-reasonable calls or report what is missing. The parent's own `spawn` hints say it can
-carry on itself, send the child what it needs, or ask the writer.
+(`SUBAGENT_GUIDANCE`).
 
 An open ask never expires. A structured answer, an ordinary chat message, Stop or
 thread deletion can close it. Archive leaves the ask alone. When a writer message

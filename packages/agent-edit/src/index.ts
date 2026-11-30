@@ -21,7 +21,6 @@ export type {
 } from "./tool/command-schema.js";
 export {
   DOCUMENT_NAMES_DESCRIPTION,
-  DOCUMENT_NAMES_HINTS,
   DocumentVersionSchema,
   ReadCommandSchema,
   ReadToolInputSchema,

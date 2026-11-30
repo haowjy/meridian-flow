@@ -139,14 +139,21 @@ function section(title: string, lines: readonly string[]): string[] {
 
 function notFromModelsDev(today: string): string[] {
   return PROVIDERS.flatMap((row) =>
-    Object.entries(row.models).flatMap(([model, facts]) =>
-      Object.entries(facts).map(([name, { value, source, checked, note }]) => {
+    Object.entries(row.models).flatMap(([model, { promptHints, ...facts }]) => {
+      const entries = [
+        ...Object.entries(facts),
+        ...Object.entries(promptHints ?? {}).map(
+          ([name, provenance]) =>
+            [`promptHints.${name}`, { ...provenance, value: undefined }] as const,
+        ),
+      ] as const;
+      return entries.map(([name, { value, source, checked, note }]) => {
         const age = Math.floor((Date.parse(today) - Date.parse(checked)) / 86_400_000);
         const flag =
           age > RECHECK_AFTER_DAYS ? " **re-check**: open the source before merging" : "";
-        return `- \`${row.id}/${model}\` ${name} ${JSON.stringify(value)}: ${source}, checked ${checked} (${age} days ago)${flag}${note ? `. ${note}` : ""}`;
-      }),
-    ),
+        return `- \`${row.id}/${model}\` ${name}${value === undefined ? "" : ` ${JSON.stringify(value)}`}: ${source}, checked ${checked} (${age} days ago)${flag}${note ? `. ${note}` : ""}`;
+      });
+    }),
   );
 }
 
