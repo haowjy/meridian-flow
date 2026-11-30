@@ -1,8 +1,9 @@
 import type { BillingPlanPriceBinding } from "./catalog.js";
-import type { CreditGrantInput } from "./credit-ledger.js";
+import type { CreditGrantInput, SubscriptionEnd } from "./credit-ledger.js";
 
 export interface StripeWebhookEventLike {
   type: string;
+  created?: number;
   data: { object: unknown };
 }
 
@@ -164,27 +165,14 @@ function resolvePaidInvoice(
     stripeIdempotencyId: line.id,
     displayReason: "Monthly usage",
     expiresAt: isoFromStripeSeconds(line.period.end),
-    metadata: {
-      entryId: catalogPlan.entryId,
-      subscriptionId: subscriptionIdFromLine(line) ?? subscriptionIdFromInvoice(paidInvoice),
-    },
+    stripeSubscriptionId: subscriptionIdFromLine(line),
+    metadata: { entryId: catalogPlan.entryId },
   };
 }
 
 export type StripePaymentOrigin =
   | { kind: "checkout-session"; object: unknown }
   | { kind: "invoice"; object: unknown };
-
-// The charge a refund event is about: the charge itself, or the refund's charge
-export function refundedChargeId(event: StripeWebhookEventLike): string | null {
-  const object = record(event.data.object);
-  if (event.type === "charge.refunded") return typeof object?.id === "string" ? object.id : null;
-  if (event.type === "charge.refund.updated") {
-    const charge = object?.charge;
-    return typeof charge === "string" ? charge : objectId(record(charge));
-  }
-  return null;
-}
 
 export function resolvePaymentGrant(
   origin: StripePaymentOrigin,
@@ -202,13 +190,14 @@ export function resolvePaymentGrant(
   );
 }
 
-export function subscriptionOf(
-  event: StripeWebhookEventLike,
-): { userId: string; subscriptionId: string } | null {
+export function subscriptionOf(event: StripeWebhookEventLike): SubscriptionEnd | null {
   const subscription = record(event.data.object);
   const subscriptionId = subscription?.id;
   const userId = metadataString(subscription?.metadata as MetadataLike, "userId");
-  return typeof subscriptionId === "string" && userId ? { userId, subscriptionId } : null;
+  if (typeof subscriptionId !== "string" || !userId) return null;
+  const endedAt = subscription?.ended_at ?? event.created;
+  if (typeof endedAt !== "number") throw new Error("Stripe subscription deletion has no end time");
+  return { userId, subscriptionId, endedAt: new Date(endedAt * 1000) };
 }
 
 export function resolveStripeWebhookGrant(

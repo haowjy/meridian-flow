@@ -7,18 +7,30 @@ export interface CreditGrantInput {
   reason?: string | null;
   displayReason?: string | null;
   expiresAt?: string | Date | null;
+  stripeSubscriptionId?: string | null;
   stripeSessionId?: string | null;
   stripeIdempotencyId?: string | null;
   metadata?: Record<string, unknown>;
 }
 
-// What a charge has refunded so far, as a share of what it charged; the ledger turns it into a share of the lot's original grant
-export interface CreditRefundInput {
-  userId: string;
-  source: "stripe" | "subscription";
-  stripeIdempotencyId: string;
-  refundedMinor: number;
+export const REFUND_STATUSES = ["pending", "succeeded", "terminal"] as const;
+export type RefundStatus = (typeof REFUND_STATUSES)[number];
+
+export interface StripeRefund {
+  id: string;
+  amountMinor: number;
+  status: RefundStatus;
+}
+
+export interface ChargeRefunds {
   chargedMinor: number;
+  refunds: readonly StripeRefund[];
+}
+
+export interface SubscriptionEnd {
+  userId: string;
+  subscriptionId: string;
+  endedAt: Date;
 }
 
 export interface CreditGrantResult {
@@ -55,15 +67,13 @@ export interface CreditTransactionRow {
 }
 
 export interface CreditLedger {
-  grant(input: CreditGrantInput): Promise<CreditGrantResult>;
+  grant(input: CreditGrantInput, refunds?: ChargeRefunds): Promise<CreditGrantResult>;
   debit(input: CreditDebitInput): Promise<{ transactionId: string }>;
   getBalance(input: { userId: string }): Promise<string>;
   getBalanceBreakdown(input: { userId: string }): Promise<{ lots: CreditLotView[] }>;
   listTransactions(input: { userId: string; limit?: number }): Promise<CreditTransactionRow[]>;
   getThreadDebitTotal(input: { userId: string; threadId: string }): Promise<string>;
-  // Idempotent: moves the lot to exactly the refunded share, revoking or restoring the difference, never below zero
-  reconcileRefund(input: CreditRefundInput): Promise<void>;
-  expireSubscription(input: { userId: string; subscriptionId: string }): Promise<void>;
+  endSubscription(input: SubscriptionEnd): Promise<void>;
   hasUnexpiredLot(input: { userId: string; source: CreditGrantSource }): Promise<boolean>;
 }
 
@@ -80,10 +90,15 @@ export function refundAdjustment(
     remaining: bigint;
     revokedSoFar: bigint;
   },
-  input: CreditRefundInput,
+  refundedMinor: bigint,
+  chargedMinor: bigint,
 ): bigint {
-  const refunded = BigInt(Math.min(input.refundedMinor, input.chargedMinor));
-  const delta = (lot.original * refunded) / BigInt(input.chargedMinor) - lot.revokedSoFar;
+  const refunded = refundedMinor < chargedMinor ? refundedMinor : chargedMinor;
+  const delta = (lot.original * refunded) / chargedMinor - lot.revokedSoFar;
   if (delta > 0n) return -(delta < lot.remaining ? delta : lot.remaining);
-  return -delta < lot.revokedSoFar ? -delta : lot.revokedSoFar;
+  return -delta;
+}
+
+export function capExpiry(expiry: Date | null, endedAt: Date | undefined): Date | null {
+  return endedAt && (!expiry || expiry > endedAt) ? endedAt : expiry;
 }

@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import type { ChargeRefunds, StripeRefund } from "../../domain/credit-ledger.js";
 import { millicreditsToStripeCents } from "../../domain/money.js";
 import type { StripePaymentOrigin } from "../../domain/stripe-webhook-grants.js";
 
@@ -9,12 +10,9 @@ export interface StripeBillingGateway {
   createCheckoutSession(input: StripeCheckoutInput): Promise<{ id: string; url: string }>;
   createPortalSession(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
   getLiveSubscription(customerId: string): Promise<{ id: string; status: string } | null>;
-  getChargeRefundContext(chargeId: string): Promise<{
-    chargedMinor: number;
-    refundedMinor: number;
-    origin: StripePaymentOrigin | null;
-  }>;
-  isSubscriptionEnded(subscriptionId: string): Promise<boolean>;
+  getChargeRefundContext(
+    object: Stripe.Charge | Stripe.Refund,
+  ): Promise<(ChargeRefunds & { origin: StripePaymentOrigin | null }) | null>;
   constructWebhookEvent(input: { rawBody: string; signature: string }): StripeWebhookEvent;
 }
 
@@ -72,7 +70,25 @@ async function paymentOrigin(
   ).data;
   const invoiceId =
     typeof payment?.invoice === "string" ? payment.invoice : (payment?.invoice?.id ?? null);
-  return invoiceId ? { kind: "invoice", object: await stripe.invoices.retrieve(invoiceId) } : null;
+  if (!invoiceId) return null;
+  const invoice = await stripe.invoices.retrieve(invoiceId);
+  return invoice.status === "paid" ? { kind: "invoice", object: invoice } : null;
+}
+
+function refundObservation(refund: Stripe.Refund): StripeRefund {
+  const { id, amount, status } = refund;
+  switch (status) {
+    case "pending":
+    case "requires_action":
+      return { id, amountMinor: amount, status: "pending" };
+    case "succeeded":
+      return { id, amountMinor: amount, status };
+    case "failed":
+    case "canceled":
+      return { id, amountMinor: amount, status: "terminal" };
+    default:
+      throw new Error(`Unknown Stripe refund status: ${status}`);
+  }
 }
 
 export function createStripeBillingGateway(config: StripeGatewayConfig): StripeBillingGateway {
@@ -134,26 +150,32 @@ export function createStripeBillingGateway(config: StripeGatewayConfig): StripeB
       return subscription ? { id: subscription.id, status: subscription.status } : null;
     },
 
-    async getChargeRefundContext(chargeId) {
+    async getChargeRefundContext(object) {
+      const isRefund = object.object === "refund";
+      const chargeRef = isRefund ? object.charge : object.id;
+      const chargeId = typeof chargeRef === "string" ? chargeRef : chargeRef?.id;
+      if (!chargeId) return null;
+
       const charge = await stripe.charges.retrieve(chargeId);
       const paymentIntentId =
         typeof charge.payment_intent === "string"
           ? charge.payment_intent
-          : (charge.payment_intent?.id ?? null);
-      let refundedMinor = 0;
-      for await (const refund of stripe.refunds.list({ charge: chargeId, limit: 100 })) {
-        if (refund.status === "succeeded") refundedMinor += refund.amount;
+          : charge.payment_intent?.id;
+      if (!paymentIntentId || charge.amount <= 0) return null;
+
+      const refunds: StripeRefund[] = [];
+      if (isRefund) {
+        refunds.push(refundObservation(object));
+      } else {
+        for await (const refund of stripe.refunds.list({ charge: chargeId, limit: 100 })) {
+          refunds.push(refundObservation(refund));
+        }
       }
       return {
         chargedMinor: charge.amount,
-        refundedMinor,
-        origin: paymentIntentId ? await paymentOrigin(stripe, paymentIntentId) : null,
+        refunds,
+        origin: await paymentOrigin(stripe, paymentIntentId),
       };
-    },
-
-    async isSubscriptionEnded(subscriptionId) {
-      const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-      return subscription.status === "canceled" || subscription.status === "incomplete_expired";
     },
 
     constructWebhookEvent(input) {

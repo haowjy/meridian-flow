@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import type { RefundStatus } from "../../domain/credit-ledger.js";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
@@ -211,27 +212,23 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     });
 
     it("moves a lot to the refunded share of its grant, capped at the unspent remainder, and expires a subscription's lots", async () => {
-      await ledger.grant({
+      const purchase = {
         userId,
-        source: "stripe",
+        source: "stripe" as const,
         amountMillicredits: "1000",
         stripeIdempotencyId: "cs_refund",
-      });
-      const refund = (refundedMinor: number, chargedMinor = 10) =>
-        ledger.reconcileRefund({
-          userId,
-          source: "stripe",
-          stripeIdempotencyId: "cs_refund",
-          refundedMinor,
-          chargedMinor,
-        });
+      };
+      const refund = (id: string, amountMinor: number, status: RefundStatus = "succeeded") =>
+        ledger.grant(purchase, { chargedMinor: 10, refunds: [{ id, amountMinor, status }] });
 
-      await refund(3);
-      await refund(3);
+      await refund("re_1", 3);
+      await ledger.grant(purchase);
+      await refund("re_1", 3);
       expect(await ledger.getBalance({ userId })).toBe("700");
-      await refund(0);
+      await refund("re_1", 3, "terminal");
+      await refund("re_1", 3);
       expect(await ledger.getBalance({ userId })).toBe("1000");
-      await refund(3);
+      await refund("re_2", 3);
 
       await ledger.debit({
         userId,
@@ -241,22 +238,25 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         millicredits: "650",
         usageEventId: "usage-refund",
       });
-      await refund(10);
+      await refund("re_3", 7);
       expect(await ledger.getBalance({ userId })).toBe("0");
-      await refund(10);
+      await refund("re_3", 7);
       expect(await ledger.getBalance({ userId })).toBe("0");
 
-      await ledger.grant({
+      const subscription = {
         userId,
-        source: "subscription",
+        source: "subscription" as const,
         amountMillicredits: "5000",
         stripeIdempotencyId: "il_1",
         expiresAt: "2099-07-01T00:00:00.000Z",
-        metadata: { subscriptionId: "sub_1" },
-      });
-      await ledger.expireSubscription({ userId, subscriptionId: "sub_other" });
+        stripeSubscriptionId: "sub_1",
+      };
+      const endedAt = new Date("2025-01-01T00:00:00.000Z");
+      await ledger.endSubscription({ userId, subscriptionId: "sub_other", endedAt });
+      await ledger.grant(subscription);
       expect(await ledger.hasUnexpiredLot({ userId, source: "subscription" })).toBe(true);
-      await ledger.expireSubscription({ userId, subscriptionId: "sub_1" });
+      await ledger.endSubscription({ userId, subscriptionId: "sub_1", endedAt });
+      await ledger.grant({ ...subscription, stripeIdempotencyId: "il_2" });
       expect(await ledger.hasUnexpiredLot({ userId, source: "subscription" })).toBe(false);
     });
 

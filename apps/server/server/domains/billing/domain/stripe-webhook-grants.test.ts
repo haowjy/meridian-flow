@@ -125,7 +125,8 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
         stripeIdempotencyId: "il_period",
         displayReason: "Monthly usage",
         expiresAt: "2026-08-01T00:00:00.000Z",
-        metadata: { entryId: "plan_standard", subscriptionId: "sub_123" },
+        stripeSubscriptionId: "sub_123",
+        metadata: { entryId: "plan_standard" },
       });
     });
     it("uses the paid invoice line price to resolve subscription grant amount after portal plan changes", () => {

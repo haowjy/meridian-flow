@@ -124,6 +124,18 @@ Provider-conditioned model variables:
 refuses it and staging allows it. Startup fails if it is set in production, names an unknown
 model, or names a model whose provider has no key. Leave it unset in production.
 
+### Stripe webhook
+
+Register `/api/billing/webhooks/stripe` on the public app origin as a Stripe
+snapshot endpoint with API version `2026-11-18.endive`. Use test mode in
+staging. Set the endpoint signing secret as `STRIPE_WEBHOOK_SECRET` on the
+server and enable the [billing event list](../../apps/server/server/domains/billing/.context/CONTEXT.md#stripe-webhooks).
+
+Before going live, use staging to make a test-mode purchase, refund it and check that the
+credit balance drops. Cancel a test subscription and check its monthly credit
+is no longer available. Confirm successful delivery through the public endpoint
+in Stripe.
+
 ### Object-store variables on the app service too
 
 The app service sets the page's `Content-Security-Policy: img-src …` header. It lists the

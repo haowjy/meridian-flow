@@ -125,7 +125,10 @@ owns their rules.
 
 Billing stores Stripe customer identity on `users.stripe_customer_id`; credit
 lots represent grants and purchases. The partial free-tier uniqueness guard
-prevents duplicate grants without requiring a subscription table.
+prevents duplicate grants. `credit_refunds` holds the forward-only status of
+each Stripe refund, and `ended_stripe_subscriptions` holds end times, not live
+subscription state. The [billing domain](../../../apps/server/server/domains/billing/.context/CONTEXT.md)
+owns how those records change spendable credit.
 
 ## Boundaries and tests
 

@@ -16,31 +16,35 @@ millicredits.
 
 ## Stripe webhooks
 
-Stripe owns payment truth; the ledger only follows its events. Events to register on the
-webhook endpoint: `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
-`invoice.paid`, `charge.refunded`, `charge.refund.updated`, `customer.subscription.deleted`
-(`invoice.payment_failed` may be registered; it changes nothing). Stripe does not order
-events, so every handler reads Stripe's current state and converges in either order.
+Stripe owns payment truth. [Register the snapshot endpoint](../../../../../../docs/deploy/README.md#stripe-webhook)
+for these events:
 
-- Grants: `checkout.session.completed` (payment mode, paid), its async-success twin and
-  `invoice.paid`. The grant's lot identity (checkout session id, or the invoice line id)
-  is also what a refund finds the lot by. After a subscription grant the handler asks
-  Stripe whether the subscription has ended and, if so, expires its lots, so a late
-  `invoice.paid` cannot revive a cancelled plan.
-- `charge.refunded` and `charge.refund.updated`: read the charge, the full set of its
-  refunds (paged) and the payment that granted the lot. Only `succeeded` refunds count.
-  `ledger.reconcileRefund` moves the lot to exactly `original grant × refunded / charged`
-  (a full refund is exactly the grant): it revokes the difference up to the lot's unspent
-  remainder, so spent credit stays spent and the balance never goes negative, and it
-  restores the difference when a refund that was counted later fails. It is idempotent by
-  construction and runs under the same per-user advisory lock as FIFO consumption. A
-  refund delivered before its payment grants the lot first (the grant is idempotent).
-  Refund adjustments are `refund` transactions and do not count as consumption.
-- `customer.subscription.deleted`: `ledger.expireSubscription` expires that subscription's
-  unexpired lots now (lots carry `subscriptionId` in metadata), so entitlement falls back to
-  the free grant.
-- Signature failures answer 400 with a fixed message; any other failure is a 500 and Stripe
-  retries.
+- `checkout.session.completed`, `checkout.session.async_payment_succeeded`
+- `invoice.paid`, `customer.subscription.deleted`
+- `refund.created`, `refund.updated`, `refund.failed`,
+  `charge.refund.updated`, `charge.refunded`
+
+`invoice.payment_failed` is optional; it makes no ledger change.
+
+- Paid Checkout sessions (payment mode) and subscription invoices grant lots keyed by
+  session ID or invoice line ID. Refunds use the same grant identity.
+- Refund snapshots advance a record per Stripe refund ID: pending or requires action →
+  succeeded → terminal (failed or canceled). A state can be skipped. A stale snapshot
+  cannot undo a later status or erase a refund it did not see. Refund events supply their
+  own snapshots; `charge.refunded` reads the paged refund list. Stripe lookups identify the
+  payment and amount before the ledger takes its lock.
+- The ledger takes the FIFO account lock, creates the lot if needed, records refund statuses,
+  and adjusts credit in one transaction. A reader cannot see a full lot created by an
+  already-refunded payment. The target is the original grant times the succeeded refund
+  total divided by the persisted charged amount, rounded down once and capped at the grant.
+  A refund only takes back unspent credit; a failed refund restores only the credit it no
+  longer needs to withhold. Refund adjustments do not count as usage.
+- `customer.subscription.deleted` records the subscription ID and Stripe end time, then
+  caps every lot for that subscription at that time under the same account lock. A late
+  invoice or refund-created lot uses that cap on insertion. No subscription lookup is
+  needed; a different subscription's lots remain unchanged.
+- A bad signature returns 400. A failed required Stripe lookup or ledger write returns
+  500 for Stripe to retry; the failed delivery does not publish a partial ledger update.
 
 Checkout and portal return URLs must be http(s) on `MERIDIAN_APP_ORIGIN` or the origin of
 `WORKOS_REDIRECT_URI`, else 400 (`domain/return-urls.ts`); Stripe is given the parsed

@@ -1,6 +1,15 @@
 import type { CreditLotId, CreditTransactionId, UserId } from "@meridian/contracts";
 import { sql } from "drizzle-orm";
-import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  check,
+  index,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { createdAt, idColumn, jsonbDefault, millicredits } from "./_shared";
 import { users } from "./users";
 
@@ -17,6 +26,9 @@ export const creditLots = pgTable(
     remainingMillicredits: millicredits("remaining_millicredits").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     stripeSessionId: text("stripe_session_id"),
+    stripeSubscriptionId: text("stripe_subscription_id"),
+    stripeChargeAmountMinor: millicredits("stripe_charge_amount_minor"),
+    refundRevokedMillicredits: millicredits("refund_revoked_millicredits").notNull().default(0),
     grantReason: text("grant_reason"),
     metadata: jsonbDefault("metadata"),
     createdAt: createdAt(),
@@ -32,6 +44,7 @@ export const creditLots = pgTable(
     uniqueIndex("credit_lots_subscription_reason")
       .on(table.userId, table.grantReason)
       .where(sql`${table.sourceType} = 'subscription' AND ${table.grantReason} IS NOT NULL`),
+    index("credit_lots_stripe_subscription").on(table.userId, table.stripeSubscriptionId),
     index("credit_lots_fifo_spend")
       .on(table.userId, table.expiresAt.asc().nullsLast(), table.createdAt, table.id)
       .where(sql`${table.remainingMillicredits} > 0`),
@@ -91,3 +104,33 @@ export const creditTransactions = pgTable(
       .where(sql`${table.consumptionGroupId} IS NOT NULL`),
   ],
 );
+
+// Enum order is the refund lifecycle. Upserts can only advance it.
+export const stripeRefundStatus = pgEnum("stripe_refund_status", [
+  "pending",
+  "succeeded",
+  "terminal",
+]);
+
+export const creditRefunds = pgTable(
+  "credit_refunds",
+  {
+    stripeRefundId: text("stripe_refund_id").primaryKey(),
+    lotId: uuid("lot_id")
+      .$type<CreditLotId>()
+      .notNull()
+      .references(() => creditLots.id, { onDelete: "cascade" }),
+    amountMinor: millicredits("amount_minor").notNull(),
+    status: stripeRefundStatus("status").notNull(),
+  },
+  (table) => [index("credit_refunds_lot_status").on(table.lotId, table.status)],
+);
+
+export const endedStripeSubscriptions = pgTable("ended_stripe_subscriptions", {
+  stripeSubscriptionId: text("stripe_subscription_id").primaryKey(),
+  userId: uuid("user_id")
+    .$type<UserId>()
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  endedAt: timestamp("ended_at", { withTimezone: true }).notNull(),
+});
