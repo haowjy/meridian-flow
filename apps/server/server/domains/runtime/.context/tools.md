@@ -67,7 +67,7 @@ allow the target, and the action policy must allow the operation.
 Advertisement and the per-turn gate use this policy. Dispatch and direct
 executor calls do not silently reapply it; callers must choose the policy seam.
 `ask_user` creates a durable question for a primary chat and ends that execution.
-One call carries 1–4 questions (`askUserInputSchema`), each with 2–4 options and an optional
+One call carries one or more questions (`askUserInputSchema`), each with two or more options and an optional
 `recommended`. A call's questions are one ask row: the writer answers the set with one
 submission, and the tool result is `{answers: [{question, answer, free_text?, skipped?}]}`,
 one entry per question in order (flags and extra keys appear only when true), each echoing
@@ -166,5 +166,5 @@ Command details the model sees:
 Tool policy does not gate model-call cost. `turn-accounting.ts` uses
 `BillingUsagePolicy` (`canContinueModelCall`, `debit`) and `TreeBudget`; `costing/`
 resolves token rates and applies the
-fixed 1.15 multiplier before ledger debit. `Usage` is the shared runtime DTO,
+margin billing owns (passed in as `margin`) before ledger debit. `Usage` is the shared runtime DTO,
 and pricing rejects a negative uncached remainder rather than clamping it.

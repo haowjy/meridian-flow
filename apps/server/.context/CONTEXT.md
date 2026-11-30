@@ -115,7 +115,7 @@ without limit, so the worker stays up and the per-request auth rules still refus
 ## HTTP rate limits and health
 
 Costly routes charge a per-account quota where they resolve the signed-in user:
-`requireAppUser(event, "spend")` for turn sends and checkout, `"upload"` for uploads and
+`requireAppUser(event, "spend")` for turn sends and the billing routes that call Stripe, `"upload"` for uploads and
 imports (`server/lib/rate-limit.ts` holds the numbers). Counters are in-process fixed
 windows (one replica, no shared store); a request over quota is a 429 with `Retry-After`.
 There is no per-address limit here: the app's SSR calls reach this server from one

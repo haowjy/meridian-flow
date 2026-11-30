@@ -110,7 +110,6 @@ export type UserTurnAdmissionInput = {
   actorUserId: UserId;
   threadId: ThreadId;
   submissionId: string;
-  text: string;
   blocks: unknown;
   references: readonly SubmittedReference[];
   activatedSkillSlugs?: readonly string[];

@@ -6,6 +6,7 @@ import type { GenerateResult } from "@meridian-flow/runtime/gateway";
 import type { BillingUsagePolicy } from "../../billing/index.js";
 import {
   type ComputedModelCost,
+  type CostMargin,
   computeModelCost,
   type ModelTokenRateSource,
 } from "../costing/pricing.js";
@@ -19,6 +20,7 @@ import {
 export interface TurnAccountingDeps {
   billingUsage: BillingUsagePolicy;
   rateSource: ModelTokenRateSource;
+  margin: CostMargin;
 }
 
 export interface TurnAccounting {
@@ -85,6 +87,7 @@ export function createTurnAccounting(deps: TurnAccountingDeps): TurnAccounting {
         usage: response.usage,
         meteringStatus: response.meteringStatus,
         rateSource: deps.rateSource,
+        margin: deps.margin,
       });
 
       if (BigInt(computedCost.millicredits) > 0n) {

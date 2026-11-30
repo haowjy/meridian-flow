@@ -46,10 +46,10 @@ export function TermsOfService() {
       <p>
         Paid plans are billed monthly in advance through Stripe and{" "}
         <b>renew automatically each month at the current price until you cancel</b>. You authorize
-        us to charge your payment method each month. You can cancel at any time from the billing
-        page in the app, which stops future renewals. A plan’s usage is for its month and doesn’t
-        carry over. Each AI request uses part of your usage according to the model’s price. Prices
-        don’t include taxes unless stated.{" "}
+        us to charge your payment method each month. You can cancel at any time with{" "}
+        <b>Manage or cancel plan</b> on the billing page in the app, which stops future renewals. A
+        plan’s usage is for its month and doesn’t carry over. Each AI request uses part of your
+        usage according to the model’s price. Prices don’t include taxes unless stated.{" "}
         <b>Payments are non-refundable, except where the law requires a refund.</b>
       </p>
       <p>

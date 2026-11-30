@@ -47,7 +47,7 @@ import {
 } from "../../threads/index.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
 import type { AskService } from "../asks/ask-service.js";
-import type { ModelTokenRateSource } from "../costing/pricing.js";
+import type { CostMargin, ModelTokenRateSource } from "../costing/pricing.js";
 import type { ModelRequestDebugStore } from "../model-request-debug/index.js";
 import type { ConnectionsPort } from "../ports/connections.js";
 import type { ConversationSummarizer } from "../ports/conversation-summarizer.js";
@@ -75,7 +75,6 @@ import {
   CompactionPreparationError,
   type ForcedCompactionDecision,
 } from "./compaction/decision.js";
-import { FLOW_ABSOLUTE_CEILING } from "./compaction/index.js";
 import { isScratchCall, type NotesContinuation } from "./compaction/notes-step.js";
 import {
   CompactionCancelledError,
@@ -149,8 +148,6 @@ import {
 } from "./turn-context-assembly.js";
 import type { WorkContextReader } from "./work-context.js";
 import { persistWriterTurn } from "./writer-enqueue.js";
-
-const MAX_TURN_ITERATIONS = 32;
 
 class RequestPreparationError extends Error {
   constructor(readonly original: unknown) {
@@ -228,6 +225,7 @@ export interface OrchestratorDeps {
   connections?: ConnectionsPort;
   billingUsage: BillingUsagePolicy;
   rateSource: ModelTokenRateSource;
+  margin: CostMargin;
   childRunCoordinator: ChildRunCoordinator;
   eventSink: EventSink;
   wakeIfRunnable(threadId: ThreadId): Promise<void>;
@@ -431,6 +429,7 @@ async function runDrainTurn(
   const accounting = createTurnAccounting({
     billingUsage: deps.billingUsage,
     rateSource: deps.rateSource,
+    margin: deps.margin,
   });
   let preparationError: Error | MeridianError | null = null;
   const setup = await deps.delivery.adoptBatch(
@@ -535,10 +534,7 @@ async function runDrainTurn(
             referenceTurnId: referenceUserTurnId,
             currentTurnId: input.replyTurnId ?? reservedTurnId,
             control: requestControl,
-            remainingIterations: Math.min(
-              MAX_TURN_ITERATIONS,
-              treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
-            ),
+            remainingIterations: treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
             pinnedRequestTurnIds: new Set([
               ...selection.outstanding.map((row) => row.id),
               ...retryReservedFor,
@@ -559,7 +555,7 @@ async function runDrainTurn(
             signal: input.signal,
           };
           const eligibilityError = await accounting.assertContinuationEligibility(
-            MAX_TURN_ITERATIONS,
+            treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
             treeBudget,
             setupThread,
           );
@@ -978,7 +974,7 @@ async function persistToolOutcome(input: {
   const content = denied
     ? jsonContent(result)
     : textContent(
-        "Not run: before compaction only Scratch operations within the 3-call budget execute. This call will not be replayed. Finish this step without tools to start the summary.",
+        "Not run: before compaction only Scratch operations execute. This call will not be replayed. Finish this step without tools to start the summary.",
       );
   const extraEvents: OrchestratorEvent[] =
     input.outcome.kind === "permission_denied"
@@ -1235,6 +1231,7 @@ async function executeLoop({
   const turnAccounting = createTurnAccounting({
     billingUsage: deps.billingUsage,
     rateSource: deps.rateSource,
+    margin: deps.margin,
   });
   const { prefixCacheStateFor } = createPrefixCacheStateService({ repos });
 
@@ -1410,10 +1407,7 @@ async function executeLoop({
           baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
           readReferences: false,
           continuation,
-          remainingIterations: Math.min(
-            MAX_TURN_ITERATIONS - iteration,
-            treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
-          ),
+          remainingIterations: treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
           signal: input.signal,
           forcedDecision,
           pinnedRequestTurnIds: new Set(selection.outstanding.map((row) => row.id)),
@@ -1606,7 +1600,7 @@ async function executeLoop({
         }
 
         const eligibilityError = await turnAccounting.assertContinuationEligibility(
-          MAX_TURN_ITERATIONS - iteration,
+          treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
           treeBudget,
           thread,
         );
@@ -1850,7 +1844,7 @@ async function executeLoop({
                   kind: "compact",
                   trigger: "auto",
                   knownTooLarge: true,
-                  fitLimitTokens: Math.min(usableWindowTokens, FLOW_ABSOLUTE_CEILING),
+                  fitLimitTokens: usableWindowTokens,
                 };
                 return true;
               }
@@ -1949,12 +1943,7 @@ async function executeLoop({
               }
 
               if (continuation.kind === "notes") {
-                const withinBudget = continuation.remaining > 0;
-                continuation = {
-                  ...continuation,
-                  remaining: Math.max(0, continuation.remaining - 1),
-                };
-                if (!withinBudget || !isScratchCall(call)) {
+                if (!isScratchCall(call)) {
                   const held = await persistToolOutcome({
                     deps,
                     lease: input.lease,
@@ -2036,10 +2025,7 @@ async function executeLoop({
             if (isCancelled()) {
               return cancelExit();
             }
-            if (continuation.kind === "notes") {
-              if (continuation.remaining === 0) continuation = { kind: "compaction_due" };
-              return true;
-            }
+            if (continuation.kind === "notes") return true;
 
             if (batchDisposition.kind === "end") {
               if (batchDisposition.cause === "asked") {

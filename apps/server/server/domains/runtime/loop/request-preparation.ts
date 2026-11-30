@@ -16,12 +16,12 @@ import {
   type ForcedCompactionDecision,
 } from "./compaction/decision.js";
 import { estimateRequestTokens } from "./compaction/estimate.js";
-import { outputReserveTokens, projectActiveHistoryWithBakes } from "./compaction/index.js";
 import {
-  MAX_SCRATCH_CALLS,
-  type NotesContinuation,
-  prepareCompactionNotes,
-} from "./compaction/notes-step.js";
+  NOTES_STEP_ROOM_TOKENS,
+  outputReserveTokens,
+  projectActiveHistoryWithBakes,
+} from "./compaction/index.js";
+import { type NotesContinuation, prepareCompactionNotes } from "./compaction/notes-step.js";
 import { frontierLookup } from "./frontier-recording.js";
 import { createLocalTurn } from "./local-turn.js";
 import type { CompactionMediaProjectionMode, MediaInclusionDecision } from "./media-context.js";
@@ -189,12 +189,15 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     usable === null
       ? null
       : usable - (assembled.resolvedModel ? outputReserveTokens(assembled.resolvedModel) : 0);
+  const notesLimit =
+    updateLimit !== null && assembled.compactionTriggerTokens !== null
+      ? Math.min(updateLimit, assembled.compactionTriggerTokens + NOTES_STEP_ROOM_TOKENS)
+      : updateLimit;
   const continuing =
     current.kind === "notes" &&
-    current.remaining > 0 &&
     (input.remainingIterations ?? 0) >= 2 &&
-    updateLimit !== null &&
-    measure(assembled) <= updateLimit;
+    notesLimit !== null &&
+    measure(assembled) <= notesLimit;
   const pendingSummary = current.kind !== "ordinary" && !continuing;
   const forcedDecision =
     input.forcedDecision ??
@@ -275,7 +278,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     !input.controlMessageId &&
     !input.skipCompaction &&
     (input.remainingIterations ?? 0) >= 2 &&
-    updateLimit !== null
+    notesLimit !== null
   ) {
     const latest = activeCompaction(input.turns);
     const since = input.turns.filter((turn) => !latest || turn.position > latest.position);
@@ -299,10 +302,10 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
           blocks: [...assembled.preparationUpdates.blocks, ...marker.blocks],
         },
       });
-      if (measure(candidate) <= updateLimit) {
+      if (measure(candidate) <= notesLimit) {
         assembled = candidate;
         events.push(...marker.events);
-        continuation = { kind: "notes", remaining: MAX_SCRATCH_CALLS };
+        continuation = { kind: "notes" };
         compaction = { kind: "generate" };
       }
     }

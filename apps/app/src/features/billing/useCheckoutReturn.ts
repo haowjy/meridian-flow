@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
-import { useBillingBalance, useBillingTransactions } from "@/client/query/useBilling";
+import {
+  useBillingBalance,
+  useBillingSubscription,
+  useBillingTransactions,
+} from "@/client/query/useBilling";
 import {
   CHECKOUT_RETURN_RECONCILE_INTERVAL_MS,
   CHECKOUT_RETURN_TIMEOUT_MS,
@@ -24,8 +28,9 @@ export function useCheckoutReturn(options: UseCheckoutReturnOptions = {}): Check
   const [status, setStatus] = useState<CheckoutReturnStatus>("idle");
   const { refetch: refetchBalance } = useBillingBalance();
   const { refetch: refetchTransactions } = useBillingTransactions();
-  const refetchRef = useRef({ refetchBalance, refetchTransactions });
-  refetchRef.current = { refetchBalance, refetchTransactions };
+  const { refetch: refetchSubscription } = useBillingSubscription();
+  const refetchRef = useRef({ refetchBalance, refetchTransactions, refetchSubscription });
+  refetchRef.current = { refetchBalance, refetchTransactions, refetchSubscription };
 
   const intervalMs = options.intervalMs ?? CHECKOUT_RETURN_RECONCILE_INTERVAL_MS;
   const timeoutMs = options.timeoutMs ?? CHECKOUT_RETURN_TIMEOUT_MS;
@@ -86,24 +91,17 @@ export function useCheckoutReturn(options: UseCheckoutReturnOptions = {}): Check
     deadlineTimer = setTimeout(() => settle("timeout"), timeoutMs);
 
     const tick = async () => {
-      try {
-        const [balanceResult, transactionsResult] = await Promise.all([
-          refetchRef.current.refetchBalance(),
-          refetchRef.current.refetchTransactions(),
-        ]);
-        if (!active) return;
-        if (
-          balanceResult.data &&
-          transactionsResult.data &&
-          isCheckoutConfirmed(baseline, balanceResult.data, transactionsResult.data)
-        ) {
-          settle("confirmed");
-          return;
-        }
-      } catch {
-        // A failed read proves nothing; keep waiting for the deadline.
-      }
+      const refetch = refetchRef.current;
+      void refetch.refetchBalance();
+      const evidence =
+        baseline.amountUsd === null
+          ? { subscription: (await refetch.refetchSubscription()).data?.subscription }
+          : { transactions: (await refetch.refetchTransactions()).data?.transactions };
       if (!active) return;
+      if (isCheckoutConfirmed(baseline, evidence)) {
+        settle("confirmed");
+        return;
+      }
       intervalTimer = setTimeout(() => void tick(), intervalMs);
     };
 

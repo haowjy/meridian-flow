@@ -7,6 +7,7 @@ import { useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js"
 import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-writer.js";
 import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
 import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
+import { BILLING_MARGIN } from "../../billing/index.js";
 import { createInMemoryEventSink } from "../../observability/index.js";
 import { handoffSeedMetadata } from "../../threads/index.js";
 import type { HeldRunClaim } from "../loop/ports.js";
@@ -66,6 +67,7 @@ describe("handoff brief service", () => {
     const backgroundTasks = createDetachedWorkTracker();
     const service = createHandoffBriefs({
       rateSource: registryTokenRateSource(),
+      margin: BILLING_MARGIN,
       shutdown: { started: false },
       backgroundTasks,
       repos: {

@@ -1827,6 +1827,10 @@ msgstr ""
 msgid "Couldn't load"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Couldn’t load activity."
+msgstr ""
+
 #: src/features/chat/CreationComposer.tsx
 msgid "Couldn't load agents."
 msgstr ""
@@ -1855,6 +1859,10 @@ msgstr ""
 
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "Couldn't load more chats."
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Couldn’t load plans."
 msgstr ""
 
 #: src/features/project/context/DocumentProperties.tsx
@@ -1893,6 +1901,10 @@ msgstr ""
 msgid "Couldn't load Trash."
 msgstr ""
 
+#: src/features/billing/UsageCard.tsx
+msgid "Couldn’t load usage."
+msgstr ""
+
 #: src/features/agents/AgentPicker.tsx
 msgid "Couldn't load what this chat runs."
 msgstr ""
@@ -1928,6 +1940,10 @@ msgstr ""
 
 #: src/features/project/context/open-project-document.ts
 msgid "Couldn't open"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Couldn’t open"
 msgstr ""
 
 #: src/features/project/context/ContextDocumentHost.tsx
@@ -2211,6 +2227,10 @@ msgstr ""
 
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "CRLF line ending"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Current plan"
 msgstr ""
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
@@ -2649,6 +2669,10 @@ msgstr ""
 msgid "Enclosing folder"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Ends on {date}"
+msgstr ""
+
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Enter an amount in USD."
 msgstr ""
@@ -2812,6 +2836,10 @@ msgstr "已完成"
 #: src/features/account/SettingsDialog.tsx
 msgid "First name"
 msgstr "名"
+
+#: src/features/billing/BillingPage.tsx
+msgid "First payment not completed."
+msgstr ""
 
 #: src/features/editor/surfaces/objects/ViewerCanvas.tsx
 msgid "Fit"
@@ -3399,6 +3427,10 @@ msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Manage billing"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Manage or cancel plan"
 msgstr ""
 
 #: src/features/project/work/ManageWorksDialog.tsx
@@ -4212,6 +4244,10 @@ msgstr ""
 msgid "Opening document…"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Opening Stripe…"
+msgstr ""
+
 #: src/features/links/FollowOutcomeContent.tsx
 msgid "Opening the link"
 msgstr ""
@@ -4279,6 +4315,14 @@ msgstr ""
 
 #: src/features/import/reason-copy.ts
 msgid "Path too long"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Paused. Add a card to resume this plan."
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Payment failed. Update your card to keep this plan."
 msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
@@ -4619,6 +4663,18 @@ msgstr ""
 
 #: src/core/editor/diagrams/DiagramBody.tsx
 msgid "Rendering diagram…"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Renews monthly until you cancel."
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Renews on {date}"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Renews yearly until you cancel."
 msgstr ""
 
 #: src/features/connections/ConnectionPanel.tsx
@@ -5691,10 +5747,6 @@ msgid "This compaction already started."
 msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
-#~ msgid "This destination couldn’t load."
-#~ msgstr ""
-
-#: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "This destination is unavailable."
 msgstr ""
 
@@ -5770,10 +5822,6 @@ msgstr ""
 #: src/features/connections/AddConnectionForm.tsx
 msgid "This project"
 msgstr ""
-
-#: src/routes/_authenticated/p/$projectId.tsx
-#~ msgid "This project couldn’t load"
-#~ msgstr ""
 
 #: src/client/api/meridian-error.ts
 msgid "This project was deleted."
@@ -6516,6 +6564,10 @@ msgstr ""
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Your own answer"
 msgstr "你自己的回答"
+
+#: src/features/billing/BillingPage.tsx
+msgid "Your plan"
+msgstr ""
 
 #: src/features/home/ProjectLibrary.tsx
 msgid "Your projects"

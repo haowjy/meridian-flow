@@ -4,6 +4,7 @@ import {
   MODEL_REGISTRY,
   registryTokenRateSource,
 } from "../../../lib/gateway/registry.js";
+import { BILLING_MARGIN } from "../../billing/index.js";
 import { computeModelCost, createLayeredTokenRateSource } from "./pricing.js";
 
 const REGISTRY_PINNED_RATES = extractPinnedRates(MODEL_REGISTRY);
@@ -20,6 +21,7 @@ describe("model pricing", () => {
         model: "claude-sonnet-5-5",
         usage: { inputTokens: 1_000_000, outputTokens: 0, ...usage },
         rateSource,
+        margin: BILLING_MARGIN,
       });
 
     expect(price({ cacheWriteTokens: 1_000_000 }).costUsd).toBe("2.500000");
@@ -40,6 +42,7 @@ describe("model pricing", () => {
         model: "deepseek-flash",
         usage,
         rateSource,
+        margin: BILLING_MARGIN,
       }),
     ).toMatchObject({
       costUsd: "0.000131",
@@ -66,6 +69,7 @@ describe("model pricing", () => {
         model: "deepseek-flash",
         usage: { inputTokens: inputTokens + cacheReadTokens, outputTokens, cacheReadTokens },
         rateSource,
+        margin: BILLING_MARGIN,
       }),
     );
 
@@ -89,6 +93,7 @@ describe("model pricing", () => {
           cacheReadTokens: 1_792,
         },
         rateSource,
+        margin: BILLING_MARGIN,
       }),
     ).toThrow(
       "Usage invariant violated: cacheReadTokens + cacheWriteTokens must not exceed inputTokens",
@@ -102,6 +107,7 @@ describe("model pricing", () => {
       usage: { inputTokens: 0, outputTokens: 0 },
       meteringStatus: "missing_usage",
       rateSource,
+      margin: BILLING_MARGIN,
     });
 
     expect(cost.costUsd).toBe("0.000000");
@@ -118,6 +124,7 @@ describe("model pricing", () => {
         model: "missing-model",
         usage: { inputTokens: 1, outputTokens: 1 },
         rateSource,
+        margin: BILLING_MARGIN,
       }),
     ).toThrow(/No pinned token price/);
   });
