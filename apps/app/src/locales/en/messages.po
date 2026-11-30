@@ -4738,8 +4738,8 @@ msgid "Reply failed"
 msgstr "Reply failed"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "Reply in progress"
-msgstr "Reply in progress"
+#~ msgid "Reply in progress"
+#~ msgstr "Reply in progress"
 
 #: src/features/chat/tool-failure.tsx
 msgid "Reply too large"

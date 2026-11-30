@@ -62,13 +62,13 @@ The shipped route surface covers:
 - Writer-message routes authenticate and delegate replay, exact block/reference
   admission, persistence, provenance, retirement, and late image degradation to
   the runtime `UserTurnAdmission` owner.
-- Authenticated `PUT /api/threads/:threadId/work` explicitly rebinds an idle
-  owned thread through the shared thread-domain transition while holding the
-  same cross-process run claim as model turns. Running threads return canonical,
-  retryable `thread_busy`; unavailable or unauthorized resources found during
-  preflight remain concealed. A target lost under the lifecycle lock returns a
-  refreshable conflict, while integrity and infrastructure failures stay
-  distinct. The claim is released before ordinary post-commit context delivery.
+- Authenticated `PUT /api/threads/:threadId/work` rebinds an owned thread through
+  the shared thread-domain transition, running or idle. The rebind never waits for a
+  reply: a running reply picks the change up at its next delivery boundary through the
+  inbox's `work_context_refresh`, as for the model's own `work.switch`, and the response's
+  `contextUpdate` is `pending` until then. Unavailable or unauthorized resources found
+  during preflight remain concealed. A target lost under the lifecycle lock returns a
+  refreshable conflict, while integrity and infrastructure failures stay distinct.
 - Project document-link resolution for wikilinks, the context URI schemes
   (`manuscript://`, `scratch://`, `user://` and the rest), and paths relative to a
   containing document.
