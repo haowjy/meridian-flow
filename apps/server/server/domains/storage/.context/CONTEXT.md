@@ -59,7 +59,7 @@ Both adapters validate before I/O.
 
 ## Previews
 
-An image browsers can't draw (TIFF, HEIC, BMP, ...) is stored as it arrived and
+An image browsers can't draw (TIFF, HEIC, ...) is stored as it arrived and
 gets a browser-drawable WebP preview (longest side 2048 px) beside it at
 `previewObjectKey(key)`: the original's key plus `.preview`. The key is derived,
 so `ObjectRelease` deletes a preview with its original, the copy command copies
@@ -78,16 +78,15 @@ import receive and DOCX-image extraction, chat Uploads intake, pasted or dropped
 figures. A copy duplicates the stored preview instead. It never throws: a file
 with no preview is drawn as a file card. Decoders: `sharp` (TIFF and other
 libvips formats), `heic-decode` (HEVC HEIC/HEIF; the bundled libvips has no
-HEVC), `bmp-ts`. EMF, WMF, ICO and PSD have no decoder; `makeImagePreview`
+HEVC). BMP, EMF, WMF, ICO and PSD have no decoder; `makeImagePreview`
 returns null for them without trying, so they stay cards and log nothing. Files
 saved before previews existed have none and show the card; nothing generates
 one later.
 
 Conversion runs in a two-worker `worker_threads` pool (`image-preview-worker.ts`; the pool is
-`file-intake/worker-pool.ts`, the one every conversion uses), never on the event loop: libheif's WASM and `bmp-ts` are synchronous and froze the
-server for seconds per photo. The worker reads HEIC and BMP dimensions before
-decoding and refuses an image over 50 MP (a phone photo fits; at the cap a
-BMP peaks near 360 MB RSS per worker). A worker that crashes, runs out of memory
+`file-intake/worker-pool.ts`, the one every conversion uses), never on the event loop: libheif's WASM is synchronous and froze the
+server for seconds per photo. The worker reads HEIC dimensions before
+decoding and refuses an image over 50 MP (a phone photo fits). A worker that crashes, runs out of memory
 or hangs for 60 s is replaced and its file gets the card; a worker that fails a
 HEIC decode is also replaced, since libheif's WASM may be left unusable. A
 failed preview logs `image_preview.failed` with a `reason` code
@@ -98,7 +97,7 @@ doesn't starve other writers' previews. `image-preview.ts` starts the worker wit
 `nitro.config.ts` (the plugin every worker entry shares) emits it as
 `workers/image-preview-worker.mjs` and rewrites the URL, in `nitro dev` and in a build alike.
 Nitro traces
-`sharp`, `heic-decode`, `libheif-js` and `bmp-ts` as external packages.
+`sharp`, `heic-decode` and `libheif-js` as external packages.
 
 Every delete of a stored object that may have a derived file, compensating deletes
 included, goes through `ObjectRelease`, so a derived file never outlives its original.

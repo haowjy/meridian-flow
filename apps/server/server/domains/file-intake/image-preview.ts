@@ -18,7 +18,6 @@ const CONVERTIBLE = new Set([
   "image/heif",
   "image/heic-sequence",
   "image/heif-sequence",
-  "image/bmp",
   "image/tiff",
 ]);
 

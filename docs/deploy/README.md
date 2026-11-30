@@ -35,7 +35,7 @@ with the repository root as context and `--build-arg MERIDIAN_RELEASE=<id>`; the
 
 ### Native dependency: sharp
 
-The server converts HEIC, BMP and TIFF images to WebP previews with `sharp`, which ships a
+The server converts HEIC and TIFF images to WebP previews with `sharp`, which ships a
 native `.node` binding and libvips as per-platform packages (`@img/sharp-<os>-<arch>`,
 `@img/sharp-libvips-<os>-<arch>`). Run `pnpm install` and the server build on the target OS,
 libc (glibc or musl) and architecture, or build in an image that matches it. Never copy
