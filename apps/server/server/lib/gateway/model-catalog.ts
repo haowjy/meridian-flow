@@ -1,3 +1,4 @@
+import { modelTierSchema } from "@meridian/contracts/protocol";
 import { resolveAlias } from "@meridian-flow/mars-schema";
 import { z } from "zod";
 import type { PriceSchedule } from "../../domains/runtime/costing/pricing.js";
@@ -28,7 +29,7 @@ const family = z.strictObject({
   maker: z.string(),
   match: z.array(z.string()).min(1),
   exclude: z.array(z.string()).optional(),
-  tier: z.enum(["primary", "experimental"]),
+  tier: modelTierSchema,
 });
 
 const catalogModel = z.strictObject({

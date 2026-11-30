@@ -1,5 +1,5 @@
+import { LIVE_TREE } from "../../tree/index.js";
 import type { ContextDocument, ContextDocumentStore } from "../ports/context-document-store.js";
-import { LIVE_TREE } from "../tree/tree-view.js";
 
 type Occupant = { kind: "folder" } | { kind: "document"; document: ContextDocument };
 

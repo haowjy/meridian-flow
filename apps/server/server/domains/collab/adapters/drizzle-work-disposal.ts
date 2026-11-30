@@ -1,8 +1,8 @@
 import type { DraftId, WorkId } from "@meridian/contracts";
 import type { Database } from "@meridian/database";
 import { newId } from "@meridian/project-tree";
-import type { TreeListStore } from "../../context/ports/tree-list-store.js";
 import type { WorkDraftDisposal } from "../../projects/index.js";
+import type { TreeListStore } from "../../tree/index.js";
 import type { Drafts } from "../domain/drafts.js";
 import { planDraftDisposal } from "./drizzle-draft-tree-lists.js";
 import { discardTreeRecords } from "./drizzle-work-tree-discard.js";

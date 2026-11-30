@@ -2,8 +2,8 @@ import type { Database } from "@meridian/database";
 import { contextSources, documents, projects, threadDocuments } from "@meridian/database";
 import { and, eq, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { loadDocumentPlacement } from "../../context/tree/tree-addresses.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
+import { loadDocumentPlacement } from "../../tree/index.js";
 import type { DocumentProjectionEffects } from "../domain/ports/document-projection-effects.js";
 
 export function createDrizzleDocumentProjectionEffects(

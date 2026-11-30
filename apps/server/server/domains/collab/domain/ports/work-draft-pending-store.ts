@@ -1,6 +1,6 @@
 import type { DraftId } from "@meridian/contracts";
 import type { DocumentId, ProjectId, WorkId } from "@meridian/contracts/runtime";
-import type { WorkDraftPendingCounts } from "../../../projects/ports/work-draft-pending-counts.js";
+import type { WorkDraftPendingCounts } from "../../../projects/index.js";
 
 /** An active draft with changes to one document, oldest first, and the owner it came from. */
 export type DocumentDraftOrigin = {
@@ -31,7 +31,7 @@ export type WorkDraftPendingStore = {
   ): Promise<WorkDraftTextChanges[]>;
   /**
    * The active drafts with changes to one document, by the one membership predicate of
-   * `draft-review-items.ts` (`context/tree/pending-documents.ts`).
+   * `draft-review-items.ts` (`tree/pending-documents.ts`).
    */
   listDraftsChangingDocument(input: {
     projectId: ProjectId;

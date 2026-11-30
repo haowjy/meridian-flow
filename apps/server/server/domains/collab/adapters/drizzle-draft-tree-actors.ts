@@ -2,7 +2,7 @@ import type { DraftId } from "@meridian/contracts";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { pendingRecords, readActor, recordsOfItem } from "@meridian/project-tree";
-import type { TreeListStore } from "../../context/ports/tree-list-store.js";
+import type { TreeListStore } from "../../tree/index.js";
 import { treeListsOfDraft } from "./drizzle-draft-tree-lists.js";
 
 export function createDrizzleDraftTreeActors(db: Database, treeLists: Pick<TreeListStore, "read">) {

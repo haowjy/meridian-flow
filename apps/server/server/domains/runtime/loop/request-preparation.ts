@@ -6,8 +6,8 @@ import {
   encodeMediaInclusionMetadata,
   isCompactionNotesTurn,
   type MediaContextBreak,
+  nextTurnPosition,
 } from "../../threads/index.js";
-import { nextTurnPosition } from "../../threads/order-turns.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
 import {
   type CompactionDecision,

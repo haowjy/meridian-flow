@@ -5,8 +5,8 @@ import {
   type JsonObject,
   type JsonValue,
 } from "@meridian/contracts/threads";
-import { toIsoString } from "../../threads/domain/contract-serialization.js";
 import type { BlockRepository } from "../../threads/index.js";
+import { toIsoString } from "../../threads/index.js";
 
 export function contentForBlockInput(
   input: Parameters<BlockRepository["create"]>[0],

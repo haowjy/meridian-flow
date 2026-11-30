@@ -21,18 +21,23 @@ import {
 } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
+import {
+  type CatalogFileRow,
+  type FolderLink,
+  LIVE_TREE,
+  loadFolderChains,
+  mapAuthoritativeFile,
+  placedNodesSql,
+  sourceAuthority,
+  type TreeView,
+  visibleDocuments,
+  visibleFolders,
+} from "../../tree/index.js";
 import type {
   HeldContextNode,
   PlacedNodes,
   ProjectContextAvailabilityPort,
 } from "../ports/project-context-availability.js";
-import { type FolderLink, loadFolderChains, placedNodesSql } from "../tree/tree-addresses.js";
-import { LIVE_TREE, type TreeView, visibleDocuments, visibleFolders } from "../tree/tree-view.js";
-import {
-  type CatalogFileRow,
-  mapAuthoritativeFile,
-  sourceAuthority,
-} from "./context-file-entry.js";
 
 type AvailabilityRow = {
   document: CatalogFileRow & { deleted?: boolean };

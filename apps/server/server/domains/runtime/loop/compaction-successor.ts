@@ -5,10 +5,10 @@ import type { TokenizerFamily } from "@meridian-flow/runtime/gateway";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import {
   compactionFailureMetadata,
+  orderTurnsByPosition,
   promptEpochMetadata,
   turnFailedCopy,
 } from "../../threads/index.js";
-import { orderTurnsByPosition } from "../../threads/order-turns.js";
 import type { SummaryOutcome } from "../ports/conversation-summarizer.js";
 import { resolveAgentThreadTurnContext } from "../tools/agent-thread-context.js";
 import type { DocumentTextPolicy } from "../tools/document-text.js";

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import mammoth from "mammoth";
-import { createHtmlToMarkdown } from "../../file-intake/html-markdown.js";
+import { createHtmlToMarkdown } from "../../file-intake/index.js";
 import type { ConvertedImage, DocumentConverterPort } from "../ports/document-converter.js";
 
 const EXTENSIONS: Record<string, string> = {

@@ -8,8 +8,8 @@ import { documentForks, drafts, threads, threadWorks, works } from "@meridian/da
 import { newId } from "@meridian/project-tree";
 import { and, asc, desc, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
-import type { TreeListStore } from "../../context/ports/tree-list-store.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
+import type { TreeListStore } from "../../tree/index.js";
 import { planDraftDisposal } from "./drizzle-draft-tree-lists.js";
 import { discardTreeRecords } from "./drizzle-work-tree-discard.js";
 

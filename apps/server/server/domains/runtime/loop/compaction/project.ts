@@ -1,15 +1,15 @@
 import { referenceOccurrenceContent } from "@meridian/contracts/protocol";
 import type { Block, JsonObject, PromptBake, Turn } from "@meridian/contracts/threads";
 import { z } from "zod";
+import type { PromptBakeRepository } from "../../../threads/index.js";
 import {
   activeCompaction,
   type CompactionPlanMetadata,
   CompactionPlanMetadataCodec,
   classifyHistoryItem,
   compactionSummaryMetadata,
+  orderTurnsByPosition,
 } from "../../../threads/index.js";
-import { orderTurnsByPosition } from "../../../threads/order-turns.js";
-import type { PromptBakeRepository } from "../../../threads/ports/repositories.js";
 import { bakeHasHistoryTool } from "../history-tool-availability.js";
 import { referenceReadText } from "../reference-context.js";
 import { importantFileText } from "./important-files.js";

@@ -2,7 +2,7 @@ import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { segmentOf } from "@meridian/project-tree";
 import type { ContextFileEntry } from "../../domains/context/index.js";
-import { listingDelta } from "../../domains/context/tree/names-shown.js";
+import { listingDelta } from "../../domains/context/tree-commands/names-shown.js";
 import {
   isSkillsUri,
   type LsEntry,
