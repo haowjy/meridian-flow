@@ -181,11 +181,11 @@ describe("resolveCompactionTrigger", () => {
 
 describe("outputReserveTokens", () => {
   it("leaves the notes step room above the default trigger on every registry model", () => {
-    for (const { model, pricing } of MODEL_REGISTRY.providers.flatMap((p) => p.offerings)) {
+    for (const { model, writerPrice } of MODEL_REGISTRY.providers.flatMap((p) => p.offerings)) {
       const { thresholdTokens, usableWindowTokens } = resolveCompactionTrigger({
         contextWindow: model.contextWindow,
         maxOutputTokens: model.maxOutputTokens,
-        inputTierTokens: pricing.inputTierTokens,
+        inputTierTokens: writerPrice.tiers?.[0]?.tier.size,
       });
       const notesLimit = usableWindowTokens - outputReserveTokens(model);
       expect(notesLimit, model.id).toBeGreaterThan(thresholdTokens);

@@ -10,7 +10,7 @@ import { browserRecord } from "@/client/storage/browser-record";
 import { dismissFailure, notifyFailure } from "@/components/app/failure-toast";
 import { countSignOut, signedInSince, watchSignOuts } from "@/core/account-sign-outs";
 import { DocumentSessionRegistry } from "@/core/editor/document-session-registry-implementation";
-import { clearAccountCopies, endOtherAccounts } from "@/core/editor/local-document-copies";
+import { clearAccountCopies, endAccountsExcept } from "@/core/editor/local-document-copies";
 import { ProjectDocumentLiveOpener } from "@/core/editor/project-document-live-opener";
 import type { ConnectivityHintsPort } from "@/core/transport/connectivity-hints";
 import { createLoroRoomTransport } from "@/core/transport/loro-room-transport";
@@ -89,7 +89,7 @@ export class AccountLifetime {
     dropRetiredTabSession(accountId);
     dismissFailure(SIGN_OUT_FAILURE);
     if (typeof window !== "undefined")
-      void endOtherAccounts(accountId as AccountId).catch((error: unknown) => reportError(error));
+      void endAccountsExcept(accountId as AccountId).catch((error: unknown) => reportError(error));
     this.opener = new ProjectDocumentLiveOpener({
       standings: this.standings,
       registry: this.registry,

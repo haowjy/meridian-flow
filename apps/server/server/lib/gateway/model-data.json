@@ -1,6 +1,4 @@
 {
-  "defaultModel": "deepseek-flash",
-  "compactionSummarizerModel": "deepseek-flash",
   "providers": {
     "anthropic": {
       "adapter": "anthropic",
@@ -116,24 +114,11 @@
       }
     },
     "deepinfra": {
-      "adapter": "anthropic",
+      "adapter": "openai-compatible",
       "apiKeyEnv": "FLOW_DEEPINFRA_API_KEY",
-      "testOnly": true,
-      "baseUrl": "https://api.deepinfra.com/anthropic",
+      "baseUrl": "https://api.deepinfra.com/v1/openai",
       "models": {
         "*": {
-          "maker": {
-            "value": "deepseek",
-            "source": "https://deepinfra.com/deepseek-ai/DeepSeek-V4.1-Flash-1017",
-            "checked": "2026-11-20",
-            "note": "DeepInfra serves the model; DeepSeek made it."
-          },
-          "tokenizer": {
-            "value": "deepseek",
-            "source": "https://api-docs.deepseek.com/quick_start/token_usage",
-            "checked": "2026-11-16",
-            "note": "The model's tokenizer is the same when DeepInfra serves it."
-          },
           "thinksByDefault": {
             "value": true,
             "source": "https://api-docs.deepseek.com/guides/thinking_mode",
@@ -146,21 +131,17 @@
               "shortTtlSeconds": 3600,
               "longTtlSeconds": 3600
             },
-            "source": "https://api-docs.deepseek.com/guides/kv_cache",
-            "checked": "2026-11-05",
-            "note": "Carried over from the DeepSeek provider for the same model. Flow sends no cache_control on this adapter; the lifetime is used for prediction only."
+            "source": "https://docs.deepinfra.com/chat/prompt-caching",
+            "checked": "2026-11-30",
+            "note": "Measured through Flow's gateway on 2026-11-30: a 61,462-token prefix sent twice 6 seconds apart read 61,440 tokens from cache on the second call. A hit says the cache works, not how long it lives: the 1h lifetime is DeepSeek's lower bound, carried over, and an estimate. Flow sends no cache_control and has no lifetime choice here; the lifetime is used for prediction only."
           }
         },
         "deepseek-ai/DeepSeek-V4.1-Flash-1017": {
-          "price": {
-            "value": {
-              "input": 0.3,
-              "output": 1.2,
-              "cache_read": 0.006
-            },
-            "source": "https://api-docs.deepseek.com/quick_start/pricing",
-            "checked": "2026-11-05",
-            "note": "Kept at the billed DeepSeek rate while testing DeepInfra, whose discount is promotional and temporary. This is not DeepInfra's list price."
+          "maxOutputTokens": {
+            "value": 65536,
+            "source": "https://deepinfra.com/blog/deepseek-v4-1-flash-model-overview-integration#output-limits",
+            "checked": "2026-11-30",
+            "note": "DeepInfra's default cap, or the remaining context if smaller. The gateway's OpenAI-compatible mapper sends no max_tokens, so this is the limit the host applies."
           }
         }
       }
@@ -199,18 +180,6 @@
             "source": "https://ai.google.dev/gemini-api/docs/function-calling",
             "checked": "2026-11-16",
             "note": "The API pairs function responses with calls \"by `id`\", and \"for Gemini 3 series models, you can include multimodal content in the function response parts\". A replayed call without a signature may send `skip_thought_signature_validator` (https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/thinking/thought-signatures)."
-          }
-        },
-        "gemini-4-argon": {
-          "price": {
-            "value": {
-              "input": 4,
-              "output": 20,
-              "cache_read": 0.2
-            },
-            "source": "https://ai.google.dev/gemini-api/docs/pricing",
-            "checked": "2026-11-16",
-            "note": "Google's standard rates; models.dev lists the introductory ones, which end 2026-11-30 (\"$2.00 through November 30, 2026. $4.00 starting December 1, 2026\")."
           }
         }
       }
