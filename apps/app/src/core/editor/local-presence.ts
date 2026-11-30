@@ -103,6 +103,7 @@ export function createLocalPresence(self: string): LocalPresence {
       suspensions = 0;
       desired = null;
       handlers.clear();
+      localListeners.clear();
       store.destroy();
     },
   };

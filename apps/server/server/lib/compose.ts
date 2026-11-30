@@ -897,9 +897,9 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     | ((childThreadId: ThreadId, executionTurnId: TurnId) => Promise<unknown>)
     | undefined;
   const stopThreads = async (threadIds: readonly ThreadId[]) => {
-    await runner.stopThreads(threadIds);
+    const stopped = await runner.stopThreads(threadIds);
     runAfterDrizzleCommit(() => {
-      for (const threadId of threadIds) ports.agentPresence.deleted(threadId);
+      for (const threadId of stopped) ports.agentPresence.deleted(threadId);
     });
   };
   const commandResolver: CommandResolver = {
@@ -1342,6 +1342,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
       await ports.documentSync.documentDerivations.stop();
       const timeoutMs = APP_DRAIN_DEADLINE_MS;
       const drained = await backgroundTasks.drain(timeoutMs);
+      ports.agentPresence.dispose();
       if (!drained)
         emitEvent(ports.eventSink, {
           level: "warn",

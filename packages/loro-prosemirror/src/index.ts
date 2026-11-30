@@ -14,7 +14,6 @@ export {
 } from "./codec.js";
 export {
   cursorAt,
-  cursorInText,
   type DocCursor,
   decodePoint,
   type EncodedPoint,
@@ -39,6 +38,7 @@ export {
   listenToImports,
   notifyChanged,
   type PublishWrite,
+  type RemoteAuthors,
   registerDraft,
 } from "./room-imports.js";
 export {

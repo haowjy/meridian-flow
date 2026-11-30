@@ -69,6 +69,23 @@ function pannedAway(view: EditorView, pos: number, x: number): boolean {
   return false;
 }
 
+function selectionKey(heads: readonly PeerCaret[]): string {
+  return heads
+    .filter((caret) => caret.from < caret.to)
+    .map((caret) => `${caret.from}:${caret.to}:${colorOf(caret.user)}`)
+    .sort()
+    .join("|");
+}
+
+function currentSelectionKey(set: DecorationSet | undefined): string {
+  if (!set) return "";
+  return set
+    .find()
+    .map((deco) => `${deco.from}:${deco.to}:${deco.spec.color ?? ""}`)
+    .sort()
+    .join("|");
+}
+
 export type PeerCaretsOptions = {
   docs: RoomDocs | null;
   presence: LocalPresenceFields | null;
@@ -85,18 +102,24 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
     const self = user.accountId;
     presence.setField("user", user);
 
-    const decorate = (doc: Node) =>
+    const decorate = (doc: Node, heads: readonly PeerCaret[] = peerCarets(docs, presence, doc)) =>
       DecorationSet.create(
         doc,
-        peerCarets(docs, presence, doc)
+        heads
           .filter((caret) => caret.from < caret.to)
-          .map((caret) =>
-            Decoration.inline(caret.from, caret.to, {
-              nodeName: "span",
-              class: "meridian-collab-selection",
-              style: `--caret-color: ${colorOf(caret.user)}`,
-            }),
-          ),
+          .map((caret) => {
+            const color = colorOf(caret.user);
+            return Decoration.inline(
+              caret.from,
+              caret.to,
+              {
+                nodeName: "span",
+                class: "meridian-collab-selection",
+                style: `--caret-color: ${color}`,
+              },
+              { color },
+            );
+          }),
       );
 
     return [
@@ -104,8 +127,11 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
         key,
         state: {
           init: (_config, state) => decorate(state.doc),
-          apply: (tr, value, _old, state) =>
-            tr.docChanged || tr.getMeta(REDRAW) ? decorate(state.doc) : value,
+          apply: (tr, value, _old, state) => {
+            if (tr.docChanged) return decorate(state.doc);
+            const redraw = tr.getMeta(REDRAW) as PeerCaret[] | undefined;
+            return redraw ? decorate(state.doc, redraw) : value;
+          },
         },
         props: { decorations: (state) => key.getState(state) ?? null },
         view(view) {
@@ -126,9 +152,8 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
             presence.setField("cursor", cursor);
           };
 
-          const draw = () => {
+          const draw = (heads = peerCarets(docs, presence, view.state.doc)) => {
             if (editor.isDestroyed) return;
-            const heads = peerCarets(docs, presence, view.state.doc);
             for (const [client, caret] of carets) {
               if (heads.some((head) => head.client === client)) continue;
               caret.element.remove();
@@ -170,14 +195,28 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
 
           // Coalesced and out of the current dispatch: our own field write notifies too.
           let scheduled = false;
+          let pendingRedraw = false;
           const onPeers = () => {
             if (scheduled) return;
             scheduled = true;
             queueMicrotask(() => {
               scheduled = false;
               if (editor.isDestroyed) return;
-              view.dispatch(view.state.tr.setMeta(REDRAW, true).setMeta("addToHistory", false));
-              draw();
+              const heads = peerCarets(docs, presence, view.state.doc);
+              if (selectionKey(heads) !== currentSelectionKey(key.getState(view.state))) {
+                if (view.composing) {
+                  pendingRedraw = true;
+                  draw(heads);
+                } else {
+                  pendingRedraw = false;
+                  view.dispatch(
+                    view.state.tr.setMeta(REDRAW, heads).setMeta("addToHistory", false),
+                  );
+                }
+              } else {
+                pendingRedraw = false;
+                draw(heads);
+              }
             });
           };
           presence.peers.on("change", onPeers);
@@ -185,7 +224,7 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
           view.dom.addEventListener("blur", onBlur);
           view.dom.addEventListener("focus", onBlur);
 
-          const stopWatching = watchManuscriptLayout(editor, [], draw);
+          const stopWatching = watchManuscriptLayout(editor, [], () => draw());
           const release = getEditorChrome(editor)?.registerHoverAnchor<HTMLElement>({
             id: "peer-caret",
             probe: ({ x, y }) => {
@@ -211,6 +250,7 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
             update: () => {
               publish();
               draw();
+              if (pendingRedraw && !view.composing) onPeers();
             },
             destroy: () => {
               presence.peers.off("change", onPeers);

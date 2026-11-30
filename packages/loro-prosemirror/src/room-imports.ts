@@ -1,21 +1,22 @@
 import {
+  type BlockId,
   type DocChange,
   type DocKey,
   decodeEnvelope,
   type Envelope,
-  type ImportedBatch,
   type RoomDocs,
+  type TurnAuthor,
 } from "@meridian/document-model";
 import type { EditorView } from "prosemirror-view";
 
+export type RemoteAuthors = ReadonlyMap<BlockId, TurnAuthor>;
+
+const EMPTY_AUTHORS: RemoteAuthors = new Map();
+
 export interface EditorListener {
   before(): void;
-  after(changed: ReadonlySet<DocKey>, remote: RemoteBatch | null): void;
+  after(changed: ReadonlySet<DocKey>, remote: RemoteAuthors | null): void;
 }
-
-export type RemoteBatch = Pick<ImportedBatch, "authors">;
-
-const UNAUTHORED: RemoteBatch = { authors: () => new Map() };
 
 export type PublishWrite = (changes: DocChange[]) => void;
 
@@ -85,13 +86,13 @@ function apply(
   const result = docs.importBatch(batch);
   if (result.restore.length) publish(result.restore);
   const changed = new Set(result.changed);
-  const remote = landing ? result : UNAUTHORED;
-  deliver(room, docs, changed, remote);
-  if (!docs.live) forwardInto(room, changed, remote);
+  const authors = landing ? result.authors() : EMPTY_AUTHORS;
+  deliver(room, docs, changed, authors);
+  if (!docs.live) forwardInto(room, changed, authors);
   return { changed: result.changed, pending: result.pending };
 }
 
-function forwardInto(room: Room, changed: ReadonlySet<DocKey>, live: RemoteBatch) {
+function forwardInto(room: Room, changed: ReadonlySet<DocKey>, authors: RemoteAuthors) {
   for (const [draft, publishDraft] of room.drafts) {
     const forwarded = draft.forward();
     if (forwarded.restore.length) publishDraft(forwarded.restore);
@@ -99,7 +100,7 @@ function forwardInto(room: Room, changed: ReadonlySet<DocKey>, live: RemoteBatch
       ...forwarded.changed,
       ...[...changed].filter((key) => !draft.texts.has(key)),
     ]);
-    deliver(room, draft, keys, live);
+    deliver(room, draft, keys, authors);
   }
 }
 
@@ -110,7 +111,7 @@ export function forwardLocalWrite(live: RoomDocs, changed: Iterable<DocKey>) {
   if (room.drafts.size === 0) return;
   for (const draft of room.drafts.keys())
     for (const listener of room.listeners.get(draft) ?? []) listener.before();
-  forwardInto(room, new Set(changed), UNAUTHORED);
+  forwardInto(room, new Set(changed), EMPTY_AUTHORS);
 }
 
 export function registerDraft(draft: RoomDocs, publish: PublishWrite): () => void {
@@ -126,7 +127,7 @@ function deliver(
   room: Room,
   docs: RoomDocs,
   changed: ReadonlySet<DocKey>,
-  remote: RemoteBatch | null,
+  remote: RemoteAuthors | null,
 ) {
   for (const listener of room.listeners.get(docs) ?? []) listener.after(changed, remote);
 }
