@@ -5,7 +5,7 @@ import { formatThreadRef } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import * as schema from "@meridian/database/schema";
 import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { rootDraftFor } from "../../../../shared/draft-owner.js";
+import { chatDraftId, rootDraftFor } from "../../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -66,19 +66,6 @@ const pendingWriteMode = sql<AiWriteMode | null>`(
   ORDER BY ${schema.threadInboxMessages.seq}
   LIMIT 1
 )`;
-
-const self = (column: string) => sql`${schema.threads}.${sql.identifier(column)}`;
-const chatDraftId = sql<string>`COALESCE(
-  (SELECT d.id FROM threads root JOIN drafts d ON d.id = root.draft_id
-    WHERE root.id = ${self("root_thread_id")} AND d.deleted_at IS NULL
-      AND d.work_id IS NOT DISTINCT FROM (
-        SELECT CASE WHEN w.is_no_work THEN NULL ELSE w.id END
-        FROM thread_works tw JOIN works w ON w.id = tw.work_id
-        WHERE tw.thread_id = ${self("id")} AND tw.is_primary)),
-  (SELECT d.id FROM thread_works tw JOIN drafts d ON d.work_id = tw.work_id AND d.is_default
-    WHERE tw.thread_id = ${self("id")} AND tw.is_primary),
-  ${self("draft_id")},
-  (SELECT root.draft_id FROM threads root WHERE root.id = ${self("root_thread_id")}))`;
 
 const threadColumns = {
   ...getTableColumns(schema.threads),

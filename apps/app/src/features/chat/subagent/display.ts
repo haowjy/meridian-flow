@@ -42,7 +42,11 @@ export function Elapsed({ startedAt }: { startedAt?: string | null }) {
   return createElement("span", null, formatSubagentElapsed(startedAt, null, now));
 }
 
-export function subagentCurrentToolLabel(toolName: string, input: unknown): string {
+export function subagentCurrentToolLabel(
+  toolName: string,
+  input: unknown,
+  argumentsComplete: boolean,
+): string {
   if (toolName === "spawn") {
     const values =
       input && typeof input === "object" && !Array.isArray(input)
@@ -52,5 +56,5 @@ export function subagentCurrentToolLabel(toolName: string, input: unknown): stri
     return i18n._("Waiting on {0}", { 0: agent || i18n._("Subagent") });
   }
   if (toolName === "return_result") return i18n._("Reporting back…");
-  return liveToolActivityLabel(toolName, input);
+  return liveToolActivityLabel(toolName, input, argumentsComplete);
 }

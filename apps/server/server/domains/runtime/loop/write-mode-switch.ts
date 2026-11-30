@@ -85,7 +85,7 @@ export function writeModeSwitchTurn(input: {
     id: turn.id,
     turnId: turn.id,
     blockType: "text",
-    textContent: `<system_update>\n${input.notice}\n</system_update>`,
+    textContent: input.notice,
     sequence: 0,
     status: "complete",
   });

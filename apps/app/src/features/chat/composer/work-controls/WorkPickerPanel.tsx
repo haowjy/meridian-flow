@@ -9,7 +9,6 @@ import { ListLine, ListRow } from "@/components/ui/list-row";
 import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
 
 export type WorkPickerFailure =
-  | { kind: "thread_busy" }
   | { kind: "work_unavailable" }
   | { kind: "current_work_missing" }
   | { kind: "reconciled_not_current" }
@@ -71,8 +70,6 @@ export function deriveWorkPickerViewModel(
 
 export const workFailureCopy = (failure: WorkPickerFailure) => {
   switch (failure.kind) {
-    case "thread_busy":
-      return t`Reply in progress`;
     case "work_unavailable":
       return t`Work unavailable`;
     case "current_work_missing":

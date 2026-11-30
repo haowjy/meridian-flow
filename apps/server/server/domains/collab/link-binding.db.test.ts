@@ -90,15 +90,6 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
       });
       const app = composeAppServices(ports);
       const { rooms } = ports.documentSync;
-      let afterNextBind: (() => Promise<void>) | null = null;
-      const bindMarkdown = ports.documentSync.bindMarkdown;
-      ports.documentSync.bindMarkdown = async (input) => {
-        const bound = await bindMarkdown(input);
-        const between = afterNextBind;
-        afterNextBind = null;
-        await between?.();
-        return bound;
-      };
       const port = app.contextPorts.forProject(projectId, userId, new Map());
       const writer = { origin: { type: "human" as const, userId } };
       const writerInThread = { origin: { type: "human" as const, userId, threadId } };
@@ -142,10 +133,53 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
           tab.free();
         }
         return async () => {
-          await rooms.write(room, batch, "test:tab");
-          await ports.documentSync.readAsMarkdown(documentId);
+          const { pending } = await rooms.write(room, batch, "test:tab");
+          expect(pending).toBe(false);
         };
       };
+
+      async function writeAroundCut<T>(
+        documentId: string,
+        when: "before" | "after",
+        marker: string,
+        deliver: () => Promise<void>,
+        write: () => Promise<T>,
+      ): Promise<T> {
+        const room = { kind: "live", documentId } as const;
+        if (when === "before") {
+          await deliver();
+          await rooms.flush(room);
+        }
+        const read = rooms.read;
+        let cut = false;
+        rooms.read = async (address, options) => {
+          const copy = await read(address, options);
+          if (address.kind !== "live" || address.documentId !== documentId || cut) return copy;
+          cut = true;
+          try {
+            const text = new LoroDocument(copy, schema)
+              .project()
+              .map(({ node }) => node.textContent)
+              .join("\n");
+            expect(text.includes(marker)).toBe(when === "before");
+            // The writer's batch reaches the resident room after this stored cut. It gets
+            // its own save after the overwrite releases the write key.
+            if (when === "after") await deliver();
+            return copy;
+          } catch (cause) {
+            copy.free();
+            throw cause;
+          }
+        };
+        try {
+          const result = await write();
+          expect(cut).toBe(true);
+          await rooms.flush(room);
+          return result;
+        } finally {
+          rooms.read = read;
+        }
+      }
 
       try {
         const target = (await ok(port.createTrackedDocument("manuscript://target", ""))).documentId;
@@ -239,9 +273,9 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
                 const id = (await ok(port.createTrackedDocument(uri, "Original.\n\n[T](c)")))
                   .documentId;
                 const edit = await writerEdit(id);
-                if (when === "before") afterNextBind = edit;
-                await ok(port.write(uri, "Original.\n\n[T](c)\n\nAppend.", actor));
-                if (when === "after") await edit();
+                await writeAroundCut(id, when, "Concurrent.", edit, () =>
+                  ok(port.write(uri, "Original.\n\n[T](c)\n\nAppend.", actor)),
+                );
                 return id;
               },
               refs: () => (when === "after" ? [] : [expect.stringMatching(/^ahead:/)]),
@@ -307,11 +341,9 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
                     formats: [],
                   },
                 ]);
-                if (when === "before") afterNextBind = edit;
-                await ok(
-                  port.write(uri, "Alpha.\n\nInserted.\n\nBravo.\n\nChanged Charlie.", actor),
+                await writeAroundCut(id, when, "Concurrent.", edit, () =>
+                  ok(port.write(uri, "Alpha.\n\nInserted.\n\nBravo.\n\nChanged Charlie.", actor)),
                 );
-                if (when === "after") await edit();
                 await withLive(rooms, id, (docs) => {
                   expect(idAt(readDocument(docs), 2)).toBe(kept);
                   const cursor = Cursor.decode(anchor);

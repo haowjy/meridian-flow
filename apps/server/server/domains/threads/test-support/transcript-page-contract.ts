@@ -41,6 +41,7 @@ export function defineTranscriptPageContract(
     });
     const rootBake = await repos.threads.bakeInitialPrompt(root.id as ThreadId, {
       composedSystemPrompt: "initial root prompt",
+      composedSystemHints: "",
       bakedSkillSlugs: [],
       bakedConnections: [],
       bakedTools: [],
@@ -50,6 +51,7 @@ export function defineTranscriptPageContract(
       return repos.promptBakes.create({
         ownerThreadId: root.id as ThreadId,
         composedSystemPrompt: label,
+        composedSystemHints: "",
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],

@@ -16,7 +16,6 @@ export default defineEventHandler(async (event) => {
       workContextNotices: app.workContextNotices,
       notices: app.notices,
       transaction: app.threadRepos.transaction,
-      runClaim: app.runClaim,
     },
     {
       threadId: getRouterParam(event, "threadId") ?? "",

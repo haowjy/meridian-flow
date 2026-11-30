@@ -191,6 +191,36 @@
             "checked": "2026-11-30",
             "note": "DeepInfra's default cap, or the remaining context if smaller. The gateway's OpenAI-compatible mapper sends no max_tokens, so this is the limit the host applies."
           }
+        },
+        "tencent/Hy4-flash": {
+          "tokenizer": {
+            "value": "o200k",
+            "source": "https://huggingface.co/tencent/Hy4-flash/blob/main/tokenizer.json",
+            "checked": "2026-11-30",
+            "note": "Hy4 publishes its own byte-level BPE (120,832 entries), which Flow has no counter for. Its published tokenizer counted 440,000 tokens for 480,000 Han characters (0.92 per CJK character), so the estimator family must rate CJK at or above that: o200k's 1.1 does, deepseek's 0.8 does not. Returned usage is authoritative."
+          },
+          "thinksByDefault": {
+            "value": true,
+            "source": "https://huggingface.co/tencent/Hy4-flash",
+            "checked": "2026-11-30",
+            "note": "The model card makes `reasoning_effort: \"high\"` the default; `none` gives direct replies."
+          },
+          "promptCache": {
+            "value": {
+              "kind": "automatic",
+              "shortTtlSeconds": null,
+              "longTtlSeconds": null
+            },
+            "source": "https://docs.deepinfra.com/chat/prompt-caching",
+            "checked": "2026-11-30",
+            "note": "Automatic prefix caching, cached input billed at $0.003. DeepInfra documents no lifetime for Hy4 (its 5m/1h retention applies to selected models, and Hy4's metadata lists no explicit-write rate), so prediction reads it as cold."
+          },
+          "maxOutputTokens": {
+            "value": 65536,
+            "source": "https://docs.deepinfra.com/api-reference/chat-completions/openai-chat-completions",
+            "checked": "2026-11-30",
+            "note": "With no `max_tokens`, DeepInfra uses min(context - input, 65,536). The gateway's OpenAI-compatible mapper sends none."
+          }
         }
       }
     },
@@ -221,7 +251,7 @@
             },
             "source": "https://ai.google.dev/gemini-api/docs/caching",
             "checked": "2026-11-05",
-            "note": "The Gemini API documents no lifetime for implicit caching, so prediction reads it as cold. Implicit cache only: no write fee."
+            "note": "The Gemini API documents no lifetime for implicit caching, so prediction reads it as cold. Flow uses implicit caching only (it never creates an explicit cache, so no write or storage fee applies), whatever explicit caching a model also offers."
           },
           "functionCallIds": {
             "value": true,

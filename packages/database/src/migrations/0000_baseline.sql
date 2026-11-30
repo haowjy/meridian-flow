@@ -100,7 +100,9 @@ CREATE TABLE "project_handle_counters" (
 CREATE TABLE "prompt_bakes" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"owner_thread_id" uuid NOT NULL,
+	"work_binding" jsonb,
 	"composed_system_prompt" text NOT NULL,
+	"composed_system_hints" text NOT NULL,
 	"baked_skill_slugs" jsonb NOT NULL,
 	"baked_tools" jsonb NOT NULL,
 	"baked_connections" jsonb DEFAULT '[]'::jsonb NOT NULL,
@@ -580,7 +582,6 @@ CREATE TABLE "works" (
 	CONSTRAINT "works_no_work_handle" CHECK (("works"."is_no_work" AND "works"."handle" IS NULL) OR (NOT "works"."is_no_work" AND "works"."handle" IS NOT NULL)),
 	CONSTRAINT "works_no_work_not_archived" CHECK (NOT "works"."is_no_work" OR "works"."archived_at" IS NULL),
 	CONSTRAINT "works_handle_valid" CHECK ("works"."handle" IS NULL OR "works"."handle" ~ '^w[1-9][0-9]*$'),
-	CONSTRAINT "works_status_length" CHECK ("works"."status" IS NULL OR char_length("works"."status") <= 32),
 	CONSTRAINT "works_default_ai_write_mode_valid" CHECK ("works"."default_ai_write_mode" IN ('direct', 'draft'))
 );
 --> statement-breakpoint
@@ -842,14 +843,8 @@ CREATE TABLE "asks" (
 	"thread_id" uuid NOT NULL,
 	"asking_turn_id" uuid NOT NULL,
 	"execution_id" uuid NOT NULL,
-	"tool_call_id" text NOT NULL,
-	"kind" text NOT NULL,
+	"tool_calls" jsonb NOT NULL,
 	"payload" jsonb NOT NULL,
-	"permission_command" jsonb,
-	"opened_at" timestamp with time zone,
-	"deadline_at" timestamp with time zone,
-	"hard_limit_seconds" integer NOT NULL,
-	"draft_answers" jsonb,
 	"status" text DEFAULT 'pending' NOT NULL,
 	"resolution" jsonb,
 	"submission_id" text,
@@ -857,18 +852,8 @@ CREATE TABLE "asks" (
 	"continuation_turn_id" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"resolved_at" timestamp with time zone,
-	CONSTRAINT "asks_turn_tool_call_unique" UNIQUE("asking_turn_id","tool_call_id"),
-	CONSTRAINT "asks_kind_valid" CHECK ("asks"."kind" IN ('question', 'permission')),
-	CONSTRAINT "asks_permission_command_coherent" CHECK (("asks"."kind" = 'permission' AND "asks"."permission_command" IS NOT NULL) OR ("asks"."kind" = 'question' AND "asks"."permission_command" IS NULL)),
-	CONSTRAINT "asks_status_valid" CHECK ("asks"."status" IN ('pending', 'open', 'answered', 'expired', 'cancelled')),
-	CONSTRAINT "asks_resolution_coherent" CHECK (("asks"."status" IN ('pending', 'open') AND "asks"."resolution" IS NULL AND "asks"."resolved_at" IS NULL) OR ("asks"."status" IN ('answered', 'expired', 'cancelled') AND "asks"."resolution" IS NOT NULL AND "asks"."resolved_at" IS NOT NULL))
-);
---> statement-breakpoint
-CREATE TABLE "project_action_grants" (
-	"project_id" uuid NOT NULL,
-	"action" text NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "project_action_grants_project_action_unique" UNIQUE("project_id","action")
+	CONSTRAINT "asks_status_valid" CHECK ("asks"."status" IN ('pending', 'open', 'answered', 'cancelled')),
+	CONSTRAINT "asks_resolution_coherent" CHECK (("asks"."status" IN ('pending', 'open') AND "asks"."resolution" IS NULL AND "asks"."resolved_at" IS NULL) OR ("asks"."status" IN ('answered', 'cancelled') AND "asks"."resolution" IS NOT NULL AND "asks"."resolved_at" IS NOT NULL))
 );
 --> statement-breakpoint
 CREATE TABLE "draft_tree_nodes" (
@@ -1057,7 +1042,6 @@ ALTER TABLE "project_results" ADD CONSTRAINT "project_results_turn_id_turns_id_f
 ALTER TABLE "project_results" ADD CONSTRAINT "project_results_deleted_by_work_id_works_id_fk" FOREIGN KEY ("deleted_by_work_id") REFERENCES "public"."works"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "asks" ADD CONSTRAINT "asks_thread_id_threads_id_fk" FOREIGN KEY ("thread_id") REFERENCES "public"."threads"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "asks" ADD CONSTRAINT "asks_asking_turn_fk" FOREIGN KEY ("thread_id","asking_turn_id") REFERENCES "public"."turns"("thread_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "project_action_grants" ADD CONSTRAINT "project_action_grants_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "draft_tree_nodes" ADD CONSTRAINT "draft_tree_nodes_draft_id_drafts_id_fk" FOREIGN KEY ("draft_id") REFERENCES "public"."drafts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "draft_tree_nodes" ADD CONSTRAINT "draft_tree_nodes_context_source_id_context_sources_id_fk" FOREIGN KEY ("context_source_id") REFERENCES "public"."context_sources"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "draft_tree_nodes" ADD CONSTRAINT "draft_tree_nodes_claimed_by_list" FOREIGN KEY ("id","list_id") REFERENCES "public"."tree_node_ids"("id","list_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -1169,7 +1153,6 @@ CREATE INDEX "user_recent_documents_user_opened_idx" ON "user_recent_documents" 
 CREATE INDEX "project_results_project_created_idx" ON "project_results" USING btree ("project_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "project_results_root_thread_idx" ON "project_results" USING btree ("root_thread_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "project_results_deleted_by_work_idx" ON "project_results" USING btree ("deleted_by_work_id") WHERE "project_results"."deleted_by_work_id" IS NOT NULL;--> statement-breakpoint
-CREATE INDEX "asks_open_deadline" ON "asks" USING btree ("deadline_at","id") WHERE "asks"."status" = 'open' AND "asks"."deadline_at" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "asks_thread_created" ON "asks" USING btree ("thread_id","created_at","id");--> statement-breakpoint
 CREATE INDEX "asks_held_by_thread" ON "asks" USING btree ("thread_id") WHERE "asks"."status" IN ('pending', 'open') OR "asks"."continuation" = 'pending';--> statement-breakpoint
 CREATE UNIQUE INDEX "asks_one_live_per_thread" ON "asks" USING btree ("thread_id") WHERE "asks"."status" IN ('pending', 'open');--> statement-breakpoint

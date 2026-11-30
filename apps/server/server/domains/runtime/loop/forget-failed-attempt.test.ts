@@ -53,13 +53,10 @@ function facts(
   return {
     latest: input.members[0]?.turn ?? null,
     failedSeeds: [],
-    answered: [],
-    summaryProtectedWriterIds: new Set(),
     ...input,
   };
 }
 
-const message = turn("u", "user");
 const writerNext: AppendedTurns = { closes: true, reservationExecutionId: null, retries: null };
 const run = (retries: string | null = null, executionId = "e2"): AppendedTurns => ({
   closes: true,
@@ -68,12 +65,10 @@ const run = (retries: string | null = null, executionId = "e2"): AppendedTurns =
 });
 
 describe("decideForgetting", () => {
-  it("forgets an empty failure and the message it answered when the chat moves on", () => {
+  it("forgets an empty failure but keeps the message it answered when the chat moves on", () => {
     const f = failed("f");
-    expect(
-      decideForgetting(facts({ members: [member(f)], answered: [message] }), writerNext),
-    ).toEqual({
-      forget: ["f", "u"],
+    expect(decideForgetting(facts({ members: [member(f)] }), writerNext)).toEqual({
+      forget: ["f"],
       ends: [{ turnId: "f", end: "forgotten" }],
       reason: "forgotten",
     });
@@ -81,9 +76,7 @@ describe("decideForgetting", () => {
 
   it("forgets nothing when the failure kept text, including a reply cut off at max_tokens", () => {
     const f = failed("f", { blocks: [text("f")], finishReason: "max_tokens" });
-    expect(
-      decideForgetting(facts({ members: [member(f)], answered: [message] }), writerNext),
-    ).toEqual({
+    expect(decideForgetting(facts({ members: [member(f)] }), writerNext)).toEqual({
       forget: [],
       ends: [{ turnId: "f", end: "moved_on" }],
       reason: null,
@@ -93,7 +86,7 @@ describe("decideForgetting", () => {
   it("forgets nothing when a delivery follows the failure", () => {
     const update = turn("s", "system", { metadata: { kind: "subagent_update" } });
     const decision = decideForgetting(
-      facts({ members: [member(failed("f"), [update])], answered: [message] }),
+      facts({ members: [member(failed("f"), [update])] }),
       writerNext,
     );
     expect(decision.forget).toEqual([]);
@@ -101,18 +94,14 @@ describe("decideForgetting", () => {
 
   it("forgets a failure that only holds an empty reasoning placeholder", () => {
     const f = failed("f", { blocks: [block("f", "reasoning", { content: { text: "" } })] });
-    expect(
-      decideForgetting(facts({ members: [member(f)], answered: [message] }), writerNext).forget,
-    ).toEqual(["f", "u"]);
+    expect(decideForgetting(facts({ members: [member(f)] }), writerNext).forget).toEqual(["f"]);
   });
 
   it("keeps a failure that made a hidden tool call, although the writer sees no reply", () => {
     const f = failed("f", {
       blocks: [block("f", "tool_use", { content: { toolName: "spawn", toolCallId: "c1" } })],
     });
-    expect(
-      decideForgetting(facts({ members: [member(f)], answered: [message] }), writerNext),
-    ).toEqual({
+    expect(decideForgetting(facts({ members: [member(f)] }), writerNext)).toEqual({
       forget: [],
       ends: [{ turnId: "f", end: "moved_on" }],
       reason: null,
@@ -121,9 +110,7 @@ describe("decideForgetting", () => {
 
   it("forgets the failed attempt at a Retry and keeps the message the Retry answers", () => {
     const f = failed("f", { blocks: [text("f")] });
-    expect(
-      decideForgetting(facts({ members: [member(f)], answered: [message] }), run("f")),
-    ).toEqual({
+    expect(decideForgetting(facts({ members: [member(f)] }), run("f"))).toEqual({
       forget: ["f"],
       ends: [{ turnId: "f", end: "retried" }],
       reason: "retried",
@@ -160,30 +147,16 @@ describe("decideForgetting", () => {
   it("never counts a null execution id as a continuation", () => {
     const f = failed("f", { executionId: null });
     const appended: AppendedTurns = { closes: true, reservationExecutionId: null, retries: null };
-    expect(
-      decideForgetting(facts({ members: [member(f)], answered: [message] }), appended).forget,
-    ).toEqual(["f", "u"]);
+    expect(decideForgetting(facts({ members: [member(f)] }), appended).forget).toEqual(["f"]);
   });
 
-  it("forgets an empty Retry and the message after a partial reply was retried", () => {
+  it("forgets an empty Retry after a partial reply was retried", () => {
     const earlier = failed("f", { blocks: [text("f")], forgottenBy: "r" });
     const decision = decideForgetting(
-      facts({ members: [member(failed("r")), member(earlier)], answered: [message] }),
+      facts({ members: [member(failed("r")), member(earlier)] }),
       writerNext,
     );
-    expect(decision.forget).toEqual(["r", "u"]);
-  });
-
-  it("keeps a message a complete compaction summarized without pinning", () => {
-    const decision = decideForgetting(
-      facts({
-        members: [member(failed("f"))],
-        answered: [message, turn("u0", "user")],
-        summaryProtectedWriterIds: new Set(["u0"]),
-      }),
-      writerNext,
-    );
-    expect(decision.forget).toEqual(["f", "u"]);
+    expect(decision.forget).toEqual(["r"]);
   });
 
   it("lists only the newest member of a kept Retry chain as ending now", () => {
@@ -205,7 +178,7 @@ describe("decideForgetting", () => {
       metadata: { retryOf: "f", retryReplyId: "r" },
     });
     const r = failed("r", { executionId: "e1" });
-    return facts({ members: [member(r), member(c), member(f)], answered: [message] });
+    return facts({ members: [member(r), member(c), member(f)] });
   };
 
   it("ends only the latest reply when a Retry forgets a continued compaction chain", () => {
@@ -216,7 +189,7 @@ describe("decideForgetting", () => {
 
   it("ends only the latest reply when the writer moves on from a continued compaction chain", () => {
     const decision = decideForgetting(chainFacts(), writerNext);
-    expect(decision.forget).toEqual(["r", "c", "u"]);
+    expect(decision.forget).toEqual(["r", "c"]);
     expect(decision.ends).toEqual([{ turnId: "r", end: "forgotten" }]);
   });
 
@@ -244,7 +217,6 @@ describe("loadForgettingFacts", () => {
         findById: async (id: string) => linked.find((held) => held.id === id) ?? null,
         latest: async () => linked.at(-1) ?? null,
       },
-      listMessageDeliveries: async () => new Map([["u", { byTurnId: "f" }]]),
       linked,
     };
   }
@@ -265,7 +237,7 @@ describe("loadForgettingFacts", () => {
       "w" as never,
     );
     expect(loaded.latest?.id).toBe("f");
-    expect(decideForgetting(loaded, writerNext).forget).toEqual(["f", "u"]);
+    expect(decideForgetting(loaded, writerNext).forget).toEqual(["f"]);
   });
 
   it("names the first closing row after a reply, not the latest, when two follow it", async () => {

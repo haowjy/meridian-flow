@@ -5,7 +5,7 @@ import { requireAppUser } from "../../../../lib/auth-gate.js";
 import { requireRequestId } from "../../../../lib/request-id.js";
 
 export default defineEventHandler(async (event) => {
-  const { app, user } = await requireAppUser(event);
+  const { app, user } = await requireAppUser(event, "spend");
   const threadId = requireRequestId(getRouterParam(event, "threadId"), "threadId");
   await app.threadRuntime.requireOwnedThread(threadId, user.userId);
   const parsed = sendNowRequestSchema.safeParse(await readBody(event));

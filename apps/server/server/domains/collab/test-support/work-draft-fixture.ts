@@ -17,6 +17,7 @@ import { treeSeeder } from "../../../test-support/tree-seed.js";
 import { createTestWorkProjectionMutation } from "../../../test-support/work-projection.js";
 import { insertWorks } from "../../../test-support/work-rows.js";
 import { createAllowAllFileAccess } from "../../file-policy/index.js";
+import { createDrizzleWorkContextRefreshPublisher } from "../../runtime/adapters/drizzle-inbox.js";
 import { createCollabDomain } from "../composition.js";
 import { NO_AGENT_CARETS } from "./agent-carets.js";
 import { type createTestDocumentLinkScopes, testCollabDeps } from "./document-link-scopes.js";
@@ -41,6 +42,7 @@ export function createWorkDraftFixture(db: Database) {
       fileAccess: createAllowAllFileAccess(),
       db,
       workProjectionMutation: createTestWorkProjectionMutation(db),
+      threadWorkContextChanged: createDrizzleWorkContextRefreshPublisher(db),
       ...createTestRemovalDeps(db),
       agentCarets: NO_AGENT_CARETS,
     });

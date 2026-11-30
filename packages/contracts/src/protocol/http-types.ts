@@ -134,7 +134,6 @@ export type CopyContextEntrySource = {
   chatRef?: string | null;
   view?: CopyContextEntryView;
   copyId?: string;
-  roomVersion?: string;
 };
 
 export type CopyContextEntriesRequest = {

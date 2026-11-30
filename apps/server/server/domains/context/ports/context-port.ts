@@ -62,12 +62,14 @@ export interface ContextReadResult {
 }
 
 export interface ContextWriteResult {
-  uri: string;
-  documentId?: string;
-  markdown?: string;
+  /** The landed path if the source in the request still owns this document. */
+  uri?: string;
+  documentId: string;
+  markdown: string;
 }
 
-export interface ContextBinaryWriteResult extends ContextWriteResult {
+export interface ContextBinaryWriteResult {
+  uri: string;
   documentId: string;
   placement: "live" | "draft";
 }
@@ -214,7 +216,6 @@ export interface ContextCopyPlanRequest {
     view?: CopySourceView;
     expected: { kind: "file" | "folder"; nodeId: string };
     copyId?: string;
-    roomVersion?: Uint8Array;
   }[];
   destinationUri: string;
   destinationDraft?: ContextCommandDraft;
@@ -245,6 +246,11 @@ export interface ContextWriteOptions {
   metadata?: DocumentCreationMetadata;
 }
 
+export type ContextOverwriteOptions = {
+  origin?: Exclude<WriteProvenance, { type: "agent" }>;
+  documentId?: string;
+};
+
 export interface ContextWriteBinaryOptions extends ContextWriteOptions {
   fileType: DocumentFileType;
   storageUrl: string;
@@ -270,10 +276,11 @@ export interface ContextPort {
 
   read(uri: string): Promise<Result<ContextReadResult, ContextError>>;
 
+  // Desired-state overwrite. Model writes go through modelEdits with their observation.
   write(
     uri: string,
     content: string,
-    options?: ContextWriteOptions,
+    options?: ContextOverwriteOptions,
   ): Promise<Result<ContextWriteResult, ContextError>>;
 
   createTrackedDocument(

@@ -21,8 +21,8 @@ export default defineEventHandler(async (event) => {
   if (body.goal !== undefined && typeof body.goal !== "string") {
     throw createError({ statusCode: 400, message: "goal must be a string" });
   }
-  if (body.status !== undefined) {
-    throw createError({ statusCode: 400, message: "status is managed by the AI" });
+  if (body.status !== undefined && body.status !== null && typeof body.status !== "string") {
+    throw createError({ statusCode: 400, message: "status must be a string or null" });
   }
 
   const answer = await updateWorkMetadataForWriter(
@@ -38,6 +38,7 @@ export default defineEventHandler(async (event) => {
       userId: user.userId,
       name: body.name as string | undefined,
       goal: body.goal as string | undefined,
+      status: body.status as string | null | undefined,
     },
   );
   return serializeTransport(workAnswer(answer));

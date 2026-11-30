@@ -69,7 +69,7 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       if (stored) {
         if (stored.fingerprint !== input.fingerprint)
           throw new HandBackConflictError(input.requestId);
-        return storedHandBack(threadId, stored);
+        return { ...(await storedHandBack(threadId, stored)), applied: false };
       }
       const facts = await store.readFacts(threadId, input.scope);
       const decision = input.decide(facts);
@@ -96,13 +96,14 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       }
       if (decision.cancelExecutionId)
         await store.cancelExecution(threadId, decision.cancelExecutionId);
-      return storedHandBack(threadId, {
+      const response = await storedHandBack(threadId, {
         fingerprint: input.fingerprint,
         handedBack: decision.handBack,
         answered: decision.answered,
         gone: decision.gone,
         cancelledExecutionId: decision.cancelExecutionId,
       });
+      return { ...response, applied: true };
     });
   }
 
@@ -117,13 +118,16 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       });
       return { handedBack, answered, gone, runState };
     },
-    async stop(threadId: ThreadId, request: StopRequest): Promise<StopResponse> {
+    async stop(
+      threadId: ThreadId,
+      request: StopRequest,
+    ): Promise<{ applied: boolean; response: StopResponse }> {
       const scope: HandBackScopeFacts = {
         kind: "seen",
         seenThrough: request.seenThrough,
         mine: request.mine,
       };
-      const result = await handBackRequest(threadId, {
+      const { applied, ...result } = await handBackRequest(threadId, {
         requestId: request.requestId,
         fingerprint: handBackFingerprint({
           kind: "stop",
@@ -138,7 +142,7 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
             mine: request.mine,
           }),
       });
-      return { threadId, ...result };
+      return { applied, response: { threadId, ...result } };
     },
     async sendNow(threadId: ThreadId, request: SendNowRequest): Promise<SendNowResponse> {
       return threadLock.withThreadLock(threadId, async () => {

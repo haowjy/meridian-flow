@@ -10,10 +10,10 @@ import {
   docCovers,
   encodeChanges,
   encodeEnvelope,
-  encodeRoomVersion,
   freshPeerId,
   mergeVersion,
   RoomDocs,
+  type RoomVersion,
   versionCovers,
 } from "@meridian/document-model";
 import {
@@ -346,10 +346,6 @@ export class DocumentSession {
     this.copy.stopTabs();
   }
 
-  roomVersion(): Uint8Array {
-    return encodeRoomVersion(this.docs.version());
-  }
-
   attachTransport(transportFactory: DocumentSessionTransportFactory): void {
     if (this.destroyed)
       throw new Error(`Cannot attach transport to destroyed room: ${this.roomKey}`);
@@ -496,16 +492,34 @@ export class DocumentSession {
     return this.transportState?.kind === "reset" ? this.transportState.disposition : null;
   }
 
-  async whenSentAcknowledged(): Promise<void> {
-    if (this.transportAttachmentPending)
+  unacknowledgedVersion(): RoomVersion {
+    const received = this.transportProvider?.serverVersion() ?? this.saved;
+    return new Map(
+      [...this.unsaved].filter(([key, version]) => !docCovers(received.get(key), version)),
+    );
+  }
+
+  async whenSentAcknowledged(signal?: AbortSignal, want?: RoomVersion): Promise<boolean> {
+    const attaching = () =>
+      !this.destroyed &&
+      !this.inert &&
+      (this.transportAttachmentPending || (want !== undefined && !this.localPersistenceSynced));
+    if (attaching() && !signal?.aborted)
       await new Promise<void>((resolve) => {
-        const stop = this.subscribe(() => {
-          if (this.transportAttachmentPending && !this.destroyed) return;
+        const finish = () => {
+          signal?.removeEventListener("abort", finish);
+          stop();
           resolve();
-          queueMicrotask(() => stop());
+        };
+        const stop = this.subscribe(() => {
+          if (!attaching()) finish();
         });
+        signal?.addEventListener("abort", finish, { once: true });
       });
-    await this.transportProvider?.whenSentAcknowledged();
+    if (signal?.aborted || this.destroyed || !this.transportProvider) return false;
+    if (!want && this.access === "read" && this.hasUnacknowledgedEdits()) return false;
+    const delivered = await this.transportProvider.whenSentAcknowledged(signal, want);
+    return delivered && (this.access !== "read" || !this.hasUnacknowledgedEdits());
   }
 
   undeliverableWords(): boolean {

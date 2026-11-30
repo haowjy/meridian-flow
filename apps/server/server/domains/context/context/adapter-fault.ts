@@ -11,8 +11,6 @@ export function adapterFaultToContextError(fault: AdapterFault, uri: string): Co
       return { code: "permission_denied", uri };
     case "conflict":
       return { code: "conflict", uri };
-    case "stale_target":
-      return { code: "stale_target", uri };
     case "invalid_name":
       return { code: "invalid_name", uri, message: fault.message };
     case "invalid_operation":
