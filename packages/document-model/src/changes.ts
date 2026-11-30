@@ -8,6 +8,7 @@ import type { Imported, RoomDocs } from "./room-docs.js";
 import {
   type BlockId,
   blockOfText,
+  DISCARDED_MAP,
   type DocKey,
   membersOf,
   overrideMap,
@@ -17,9 +18,21 @@ import {
   type TextDocKey,
 } from "./shape.js";
 import { blockDiffers, Side } from "./side.js";
-import { encodeRemoval, isOrderKey, removalOf, StructureView } from "./structure.js";
+import {
+  type DiscardedChange,
+  encodeRemoval,
+  isOrderKey,
+  removalOf,
+  StructureView,
+} from "./structure.js";
 import { type Edit, readOf, type TextSpan, takeBack, valuesOf } from "./take-back.js";
-import { type DocVersion, docVersion, type RoomVersion, withVector } from "./version.js";
+import {
+  type DocVersion,
+  docVersion,
+  plainVersion,
+  type RoomVersion,
+  withVector,
+} from "./version.js";
 import { commitStructure, type DocChange, StructureWriter } from "./write.js";
 
 /**
@@ -216,22 +229,46 @@ function deletePressed(
   draft: RoomDocs,
   view: StructureView,
   chosen: readonly BlockChange[],
-  keep: ReadonlySet<BlockId> = new Set(),
+  discard?: { keep: ReadonlySet<BlockId>; removed: ReadonlySet<BlockId> },
 ): Map<string, BlockId> {
   const pieces = piecesOf(
     draft,
     chosen.flatMap((change) => change.blocks),
   );
-  const read: [StructureMap, string][] = [
-    ...chosen.flatMap((change) =>
-      [...change.blocks, ...change.hidden].flatMap((id) =>
-        keep.has(id) ? [] : overridesOf(view, id),
-      ),
-    ),
-    ...[...pieces.keys()].map((key): [StructureMap, string] => ["pieces", key]),
-  ];
-  for (const [name, key] of read)
-    inMap(draft.structure, overrideMap(name), (map) => map.delete(key));
+  const byBlock = new Map<BlockId, [StructureMap, string][]>();
+  for (const [key, id] of pieces) {
+    const keys = byBlock.get(id) ?? [];
+    keys.push(["pieces", key]);
+    byBlock.set(id, keys);
+  }
+  for (const { blocks, hidden } of chosen) {
+    const ids = [...blocks, ...hidden];
+    const read = ids.flatMap((id) => [
+      ...(discard?.keep.has(id) ? [] : overridesOf(view, id)),
+      ...(byBlock.get(id) ?? []),
+    ]);
+    if (discard && (ids.length > 1 || read.length > 0)) {
+      const record: DiscardedChange = {
+        docs: Object.fromEntries(
+          ids.flatMap((id) => {
+            const doc = draft.ownTextOf(id);
+            return doc
+              ? [[draft.textKey(id), Object.fromEntries(plainVersion(doc.version()))]]
+              : [];
+          }),
+        ),
+        values: read.map(([name, key]) => [name, key, view.override(name, key)]),
+        shown: ids.filter((id) => view.shown.has(id)),
+        removed: ids.filter((id) => discard.removed.has(id)),
+      };
+      if (Object.keys(record.docs).length > 0)
+        inMap(draft.structure, DISCARDED_MAP, (map) =>
+          map.set(`${blocks[0]}/${crypto.randomUUID()}`, record as never),
+        );
+    }
+    for (const [name, key] of read)
+      inMap(draft.structure, overrideMap(name), (map) => map.delete(key));
+  }
   return pieces;
 }
 
@@ -431,13 +468,16 @@ export function discardBlocks(
       .flatMap(({ blocks }) => blocks)
       .filter((id) => view.shown.has(id) && !liveView.shown.has(id)),
   );
-  for (const id of removed) {
-    const parent = view.parent(id);
-    if (typeof parent !== "string" || !removed.has(parent)) writer.remove(id);
-  }
+  const roots = new Set(
+    [...removed].filter((id) => {
+      const parent = view.parent(id);
+      return typeof parent !== "string" || !removed.has(parent);
+    }),
+  );
+  for (const id of roots) writer.remove(id);
+  const retired = deletePressed(draft, view, result.chosen, { keep: removed, removed: roots });
   for (const { blocks, hidden } of result.chosen)
     for (const id of [...blocks, ...hidden]) if (!removed.has(id)) writer.discardText(id);
-  const retired = deletePressed(draft, view, result.chosen, removed);
   const commit = commitStructure(draft, structure, { by: options.by });
   if (commit) result.fork.push(commit);
   result.pressed = pressedOf(

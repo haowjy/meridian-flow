@@ -67,6 +67,13 @@ export const encodeRemoval = ({ at, seen }: Removal): string =>
     seen: Object.fromEntries([...seen].map(([key, version]) => [key, Object.fromEntries(version)])),
   });
 
+export interface DiscardedChange {
+  docs: Record<TextDocKey, Record<PeerId, number>>;
+  values: [StructureMap, string, unknown][];
+  shown: BlockId[];
+  removed: BlockId[];
+}
+
 export interface DraftText {
   key: TextDocKey;
   seen: DocVersion;
