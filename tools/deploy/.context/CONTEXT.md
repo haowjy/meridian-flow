@@ -30,8 +30,9 @@ its replacement is still beta, so settings stay in the dashboard until they chan
 
 The server image carries `/app/migrate.mjs` (built from `packages/database/src/deploy-migrate.ts`) and the
 baseline SQL. As Railway's pre-deploy command it applies the baseline to an empty database, does nothing when the
-database already has this baseline, and refuses a different one without touching it. There is no backup step and no
-schema check at readiness yet; add both before a database holds data worth keeping
+database already has this baseline, and refuses different history unless
+[staging opted into a reset](../../../docs/deploy/runbook.md#3-service-variables). There is no backup step and
+no schema check at readiness yet; add both before a database holds data worth keeping
 ([the transition](../../../docs/deploy/README.md#production-postgres-needs-the-pg_bigm-image)).
 
 ## Ingress

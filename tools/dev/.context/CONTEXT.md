@@ -40,8 +40,9 @@ command resolves the checkout the same way before touching a database.
 
 `drop-db` protects every reserved main-checkout database; new main-like names
 extend `RESERVED_DATABASES`, not the CLI. `db:reset` is the
-schema-only reset for an owned active database; a full infrastructure wipe is a
-separate explicit operation. `db:migrate` applies the generated baseline and its
+schema-only reset for an owned active database; it shares the schema reset SQL
+with the deploy runner. A full infrastructure wipe is a separate explicit
+operation. `db:migrate` applies the generated baseline and its
 ledger row in one locked transaction. Extensions, functions and triggers are
 included in the baseline; there is no post-install sync or code companion.
 

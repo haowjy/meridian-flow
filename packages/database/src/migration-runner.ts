@@ -24,22 +24,27 @@ function readBaseline(directory: string): Baseline {
 }
 
 async function baselineStatus(
-  session: postgres.Sql | postgres.ReservedSql,
+  session: postgres.ReservedSql,
   baseline: Baseline,
-  databaseUrl: string,
-  differentBaselineHint: string,
-): Promise<"pending" | "current"> {
+): Promise<"pending" | "current" | "different"> {
   const [present] =
     await session`SELECT to_regclass('drizzle.__drizzle_migrations') IS NOT NULL AS exists`;
   if (!present.exists) return "pending";
   const rows = await session<{ hash: string }[]>`SELECT hash FROM drizzle.__drizzle_migrations`;
   if (rows.length === 0) return "pending";
   if (rows.length === 1 && rows[0].hash === baseline.hash) return "current";
-  const databaseName = decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
-  throw new MigrationHistoryError(databaseName, differentBaselineHint, rows.length);
+  return "different";
 }
 
-export const DEPLOYED_BASELINE_HINT =
+export async function resetApplicationSchemas(
+  session: postgres.ReservedSql | postgres.TransactionSql,
+): Promise<void> {
+  await session`DROP SCHEMA IF EXISTS public CASCADE`;
+  await session`CREATE SCHEMA public`;
+  await session`DROP SCHEMA IF EXISTS drizzle CASCADE`;
+}
+
+const DEPLOYED_BASELINE_HINT =
   "This is a shared or deployed database and requires human repair. Do not reset it.";
 
 export const MIGRATION_ADVISORY_LOCK_ID = 4_884_217_039_117;
@@ -61,12 +66,8 @@ class MigrationStatementError extends Error {
   }
 }
 
-export class MigrationHistoryError extends Error {
-  constructor(
-    readonly databaseName: string,
-    hint: string,
-    readonly installedBaselineCount: number,
-  ) {
+class MigrationHistoryError extends Error {
+  constructor(databaseName: string, hint: string) {
     super(`db:migrate: database "${databaseName}" has a different baseline.\n${hint}`);
     this.name = "MigrationHistoryError";
   }
@@ -106,7 +107,8 @@ export async function runMigrations(input: {
   databaseUrl: string;
   migrationsDirectory: string;
   differentBaselineHint?: string;
-}): Promise<void> {
+  replaceDifferentBaseline?: boolean;
+}): Promise<"current" | "installed" | "replaced"> {
   let disconnected = false;
   let failed = false;
   const client = postgres(input.databaseUrl, {
@@ -140,18 +142,19 @@ export async function runMigrations(input: {
     const session = await client.reserve();
     try {
       await session`SELECT pg_advisory_lock(${MIGRATION_ADVISORY_LOCK_ID})`;
-      if (
-        (await baselineStatus(
-          session,
-          baseline,
-          input.databaseUrl,
+      const status = await baselineStatus(session, baseline);
+      if (status === "current") return "current";
+      if (status === "different" && !input.replaceDifferentBaseline) {
+        const [database] = await session<{ name: string }[]>`SELECT current_database() AS name`;
+        throw new MigrationHistoryError(
+          database.name,
           input.differentBaselineHint ?? DEPLOYED_BASELINE_HINT,
-        )) === "current"
-      )
-        return;
+        );
+      }
       const migrationPath = path.join(input.migrationsDirectory, "0000_baseline.sql");
       await session`BEGIN`;
       try {
+        if (status === "different") await resetApplicationSchemas(session);
         await session`CREATE SCHEMA IF NOT EXISTS drizzle`;
         await session`CREATE TABLE IF NOT EXISTS drizzle.__drizzle_migrations (
           id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint
@@ -161,6 +164,7 @@ export async function runMigrations(input: {
         }
         await session`INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES (${baseline.hash}, 0)`;
         await session`COMMIT`;
+        return status === "different" ? "replaced" : "installed";
       } catch (error) {
         observeFailure(error);
         if (!disconnected) await cleanup(() => session`ROLLBACK`);

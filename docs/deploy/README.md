@@ -95,9 +95,9 @@ serves a 1-character Han `LIKE` query.
 
 Before the first deploy with retained data, the baseline installs only where
 there is no installed baseline. A mismatch stops the deploy, except on
-[opted-in staging](./runbook.md#3-service-variables) with a single mismatched
-ledger row. In that case pre-deploy wipes the whole database and installs the
-new baseline. This deletes all staging rows, including documents and chats.
+[opted-in staging](./runbook.md#3-service-variables). In that case pre-deploy
+replaces the `public` and `drizzle` schemas and installs the new baseline in
+one transaction. This deletes staging rows, including documents and chats.
 
 At the first deploy with data worth keeping, remove the staging reset code and
 its opt-in variable, freeze the baseline and restore incremental migration
