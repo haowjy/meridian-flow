@@ -30,7 +30,8 @@ flowchart LR
   server -->|"stores and fetches bytes"| objectstore
   models -->|"fetch signed links to a file the model reads"| objectstore
   server <-->|"checkout, payment webhook"| stripe
-  www -->|"links to sign-in"| app
+  browser -->|"loads the landing page"| www
+  www -->|"links to sign-in and sign-up"| app
   note1["The server, not the app, owns chat, documents and files. The app only serves pages and signs the writer in."]:::note
   note1 -.- server
   note1 -.- app
@@ -77,11 +78,11 @@ One process serves `/api/*`, the thread socket at `/api/threads/ws`, and the Lor
 
 ## www
 
-`@meridian/www`: the public landing site.
+`@meridian/www`: the public landing site. Cloudflare Pages serves prerendered HTML and static assets.
 
 "Sign in" and "Start writing" are plain links to the app; www never calls it.
 
-- Kind: service
+- Kind: external
 - Paths: `apps/www/src/router.tsx`, `apps/www/src/routes/index.tsx`
 - Docs: [www AGENTS](../../apps/www/AGENTS.md)
 - Machines: [landing](../../apps/www/src/features/landing/.context/state-machines.md)
@@ -152,9 +153,12 @@ Uses the same HTTP routes, thread socket client and view model as the app. It ta
 
 ## ci
 
-GitHub Actions: manual CI, and on every push to `main` a deploy of the four services to Railway staging.
+GitHub Actions: manual CI and a staging deploy on pushes to `main` once enabled.
 
-`deploy-staging.yml` runs `railway up` for `server`, `app`, `www` and `ingress`, each built by Railway from its Dockerfile, then `tools/deploy/smoke-check.sh` waits until the staging origin reports the commit. The ingress is a Caddy image (`tools/deploy/ingress/`) that gives app and API one origin. Production has no pipeline yet.
+`deploy-staging.yml` deploys `server`, `app` and `ingress` to Railway and uploads the landing site
+to Cloudflare Pages from the same commit. The Caddy ingress (`tools/deploy/ingress/`) gives the app and
+API one origin, separate from the Pages origin. `tools/deploy/smoke-check.sh` checks both origins.
+Production has no pipeline yet.
 
 - Kind: external
 - Paths: `.github/workflows/deploy-staging.yml`, `tools/deploy/smoke-check.sh`, `tools/deploy/ingress/Caddyfile`

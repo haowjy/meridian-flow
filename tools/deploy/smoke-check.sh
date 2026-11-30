@@ -2,14 +2,17 @@
 # Waits until the environment behind the public origin runs the release SHA and answers the routes the ingress
 # exists to serve with the statuses a working release gives. Fails with the missing input or the failing check.
 #   SMOKE_URL            public origin (the Cloudflare hostname), required
+#   SMOKE_WWW_URL        landing site origin (its own Cloudflare hostname), required
 #   SMOKE_RELEASE        release id both services must report, required
 #   CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET   Cloudflare Access service token; required when CI is set
 #   SMOKE_TIMEOUT_SECONDS  default 600
 set -euo pipefail
 
 : "${SMOKE_URL:?SMOKE_URL is not set: the public origin of the environment, e.g. https://staging.example.com}"
+: "${SMOKE_WWW_URL:?SMOKE_WWW_URL is not set: the public origin of the landing site, e.g. https://www-staging.example.com}"
 : "${SMOKE_RELEASE:?SMOKE_RELEASE is not set: the release id the deploy built}"
 url="${SMOKE_URL%/}"
+www_url="${SMOKE_WWW_URL%/}"
 timeout="${SMOKE_TIMEOUT_SECONDS:-600}"
 
 fail() { echo "::error title=Smoke check failed::$*"; exit 1; }
@@ -61,12 +64,26 @@ while true; do
 done
 echo "/ws/loro upgraded"
 
-# Access must be in front: the same request without the service token is refused or sent to the Access login
+# A 200 alone could be an unrelated page. Check the form points back to this environment's app.
+while true; do
+  landing="$(fetch -w '\n%{http_code}' "${www_url}/")"
+  landing_status="${landing##*$'\n'}"
+  if [[ "$landing_status" == 200 && "$landing" == *"action=\"${url}/signup\""* ]]; then break; fi
+  if ((SECONDS >= deadline)); then
+    fail "${www_url}/ did not serve a landing page linking to ${url}/signup within ${timeout}s (status ${landing_status:-000}). Check the Pages deploy, STAGING_URL and Cloudflare Access."
+  fi
+  sleep 5
+done
+echo "${www_url}/ serves the landing page"
+
+# Both origins must refuse a request without the service token or send it to the Access login.
 if [[ ${#auth[@]} -gt 0 ]]; then
-  anon="$(curl --silent --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "${url}/" 2>/dev/null || true)"
-  case "$anon" in
-    401* | 403* | "302 https://"*.cloudflareaccess.com/*) echo "an unauthenticated request to ${url}/ is refused" ;;
-    *) fail "an unauthenticated request to ${url}/ answered '${anon}', not an Access refusal or login redirect: Cloudflare Access is not protecting the origin" ;;
-  esac
+  for origin in "$url" "$www_url"; do
+    anon="$(curl --silent --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' "${origin}/" 2>/dev/null || true)"
+    case "$anon" in
+      401* | 403* | "302 https://"*.cloudflareaccess.com/*) echo "an unauthenticated request to ${origin}/ is refused" ;;
+      *) fail "an unauthenticated request to ${origin}/ answered '${anon}', not an Access refusal or login redirect: Cloudflare Access is not protecting the origin" ;;
+    esac
+  done
 fi
-echo "Smoke check passed for ${url}"
+echo "Smoke check passed for ${url} and ${www_url}"

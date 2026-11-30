@@ -2,7 +2,7 @@
 
 import heroFont from "@fontsource/im-fell-french-canon/files/im-fell-french-canon-latin-400-normal.woff2?url";
 import { MARKETING_THEME_COLOR } from "@meridian/design-tokens/marketing-sky";
-import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Scripts, useMatch } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import type * as React from "react";
 import { DefaultCatchBoundary } from "~/components/DefaultCatchBoundary";
@@ -38,6 +38,7 @@ export const Route = createRootRoute({
 });
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+  const fallback = useMatch({ from: "/404", shouldThrow: false });
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -47,7 +48,8 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         {children}
         <SiteFooter />
         {import.meta.env.DEV ? <TanStackRouterDevtools position="bottom-right" /> : null}
-        <Scripts />
+        {/* Pages serves 404.html at arbitrary URLs; there is no matching route to hydrate. */}
+        {fallback ? null : <Scripts />}
       </body>
     </html>
   );
