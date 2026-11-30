@@ -223,6 +223,9 @@ export function replyScenario(wire: Wire, specs: ReplySpec | ReplySpec[]) {
     const spec = list[Math.min(n, list.length - 1)] ?? {};
     n += 1;
     const user = `u${n}`;
+    const sentText = (body.blocks as { type: string; text?: string }[])
+      .map((b) => b.text ?? "")
+      .join("");
     const reply = `a${n}`;
     const status = spec.status ?? "complete";
     const streamed = spec.streamed ?? (status === "complete" ? ["Hello there"] : []);
@@ -240,7 +243,7 @@ export function replyScenario(wire: Wire, specs: ReplySpec | ReplySpec[]) {
       seq: Number(resumeAfterSeq),
       record: { execution: { executionId: `exec-${reply}`, currentTurnId: reply } },
       turns: [
-        userTurn(user, 1, body.text, reply),
+        userTurn(user, 1, sentText, reply),
         replyTurn(reply, 2, { prevTurnId: user, status: "streaming" }),
       ],
     });
@@ -252,7 +255,7 @@ export function replyScenario(wire: Wire, specs: ReplySpec | ReplySpec[]) {
             seq: wire.head,
             record: { execution },
             turns: [
-              userTurn(user, 1, body.text, reply),
+              userTurn(user, 1, sentText, reply),
               replyTurn(reply, 2, {
                 prevTurnId: user,
                 status,

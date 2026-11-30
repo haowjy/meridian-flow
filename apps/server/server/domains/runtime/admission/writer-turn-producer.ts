@@ -62,6 +62,7 @@ export function createWriterTurnProducer(deps: {
   return {
     async enqueue(input: {
       admission: UserTurnAdmissionInput;
+      text: string;
       fingerprint: AdmissionFingerprint;
       blocks: readonly AdmittedMessageBlock[];
       references: readonly AuthorizedReference[];
@@ -103,7 +104,7 @@ export function createWriterTurnProducer(deps: {
             threadId,
             intent: "message",
             provenance: { kind: "writer", actorId: input.admission.actorUserId },
-            body: { kind: "text", text: input.admission.text },
+            body: { kind: "text", text: input.text },
             idempotencyKey: input.admission.submissionId,
           },
           settle: async ({

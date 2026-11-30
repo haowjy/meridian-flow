@@ -364,7 +364,6 @@ export type ForkThreadRequest = z.infer<typeof forkThreadRequestSchema>;
 
 export type SendMessageRequest = {
   submissionId: string;
-  text: string;
   blocks: unknown;
   references: SubmittedReference[];
   activatedSkillSlugs?: string[];

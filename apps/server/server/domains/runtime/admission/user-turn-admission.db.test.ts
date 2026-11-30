@@ -328,7 +328,6 @@ if (!RUN) {
       await expect(
         service.admit({
           ...request,
-          text: `Compare [Moved Map](${uri})\nwith ${spelled(uri)}`,
           blocks: request.blocks.map((block, index) =>
             index === 1 && block.type === "reference"
               ? { ...block, text: `[Moved Map](${uri})` }
@@ -518,7 +517,7 @@ if (!RUN) {
           code: "recovery_no_committed_turn",
         });
         await expect(
-          service.admit({ ...input, text: "changed", blocks: [{ type: "text", text: "changed" }] }),
+          service.admit({ ...input, blocks: [{ type: "text", text: "changed" }] }),
         ).rejects.toMatchObject({ code: "idempotency_conflict" });
         expect(await firstDb.select().from(schema.turns)).toHaveLength(0);
         expect(await firstDb.select().from(schema.eventJournal)).toHaveLength(0);

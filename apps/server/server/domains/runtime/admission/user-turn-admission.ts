@@ -82,6 +82,7 @@ export type AdmissionRecord =
 export interface AdmissionWriterProducer {
   enqueue(input: {
     admission: UserTurnAdmissionInput;
+    text: string;
     fingerprint: AdmissionFingerprint;
     blocks: readonly AdmittedMessageBlock[];
     references: readonly AuthorizedReference[];
@@ -300,7 +301,6 @@ export function parseActivatedSkillSlugs(value: unknown): string[] {
 export function canonicalAdmissionFingerprint(input: {
   actorUserId: string;
   threadId: string;
-  text: string;
   blocks: readonly UserMessageBlock[];
   references: readonly SubmittedReference[];
   activatedSkillSlugs?: readonly string[];
@@ -308,7 +308,7 @@ export function canonicalAdmissionFingerprint(input: {
   const canonical = JSON.stringify({
     actorUserId: input.actorUserId,
     threadId: input.threadId,
-    text: input.text,
+    text: userMessageText(input.blocks),
     blocks: input.blocks,
     references: input.references,
     activatedSkillSlugs: [...(input.activatedSkillSlugs ?? [])].sort(),
@@ -414,7 +414,6 @@ export function createUserTurnAdmission(deps: {
       const activatedSkillSlugs = parseActivatedSkillSlugs(input.activatedSkillSlugs);
       const fingerprint = canonicalAdmissionFingerprint({
         ...input,
-        text: userMessageText(blocks),
         blocks,
         references,
         activatedSkillSlugs,
@@ -555,7 +554,8 @@ export function createUserTurnAdmission(deps: {
       const admittedText = userMessageText(admittedBlocks);
       try {
         return await deps.producer.enqueue({
-          admission: { ...input, text: admittedText, activatedSkillSlugs },
+          admission: { ...input, activatedSkillSlugs },
+          text: admittedText,
           fingerprint,
           blocks: storedBlocks,
           references: admittedReferences,

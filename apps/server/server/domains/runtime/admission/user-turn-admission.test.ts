@@ -26,7 +26,6 @@ function input(overrides: Partial<UserTurnAdmissionInput> = {}): UserTurnAdmissi
     actorUserId: actor,
     threadId,
     submissionId: "submission-1",
-    text: `see ${occurrenceText}${occurrenceText}`,
     blocks: [
       { type: "text", text: "see " },
       { type: "reference", kind: "document", text: occurrenceText, documentId, uri },
@@ -202,7 +201,6 @@ describe("UserTurnAdmission", () => {
     const fingerprint = canonicalAdmissionFingerprint({ ...base, blocks: parsed });
     const variants: UserTurnAdmissionInput[] = [
       input({
-        text: `see [Map](uploads://@c1/map.png)${occurrenceText}`,
         blocks: [
           { type: "text", text: "see " },
           {
@@ -232,7 +230,6 @@ describe("UserTurnAdmission", () => {
         ],
       }),
       input({
-        text: `see ${occurrenceText}`,
         blocks: [
           { type: "text", text: "see " },
           { type: "reference", kind: "document", text: occurrenceText, documentId, uri },
@@ -286,7 +283,6 @@ describe("UserTurnAdmission", () => {
       canonicalAdmissionFingerprint({
         actorUserId: actor,
         threadId,
-        text: `${occurrenceText}[map](uploads://@c1/alternate.png)`,
         blocks: orderedBlocks,
         references: orderedReferences,
       }),
@@ -294,7 +290,6 @@ describe("UserTurnAdmission", () => {
       canonicalAdmissionFingerprint({
         actorUserId: actor,
         threadId,
-        text: `${occurrenceText}[map](uploads://@c1/alternate.png)`,
         blocks: [...orderedBlocks].reverse(),
         references: orderedReferences,
       }),
@@ -352,7 +347,6 @@ describe("UserTurnAdmission", () => {
       },
     };
     const folderInput = input({
-      text: folderText,
       blocks: [{ type: "reference", kind: "folder", text: folderText, folderId, uri: folderUri }],
       references: [{ kind: "folder", folderId, uri: folderUri }],
     });
@@ -420,7 +414,7 @@ describe("UserTurnAdmission", () => {
           ?.blocks.filter((block) => block.type === "text" || block.type === "reference")
           .map((block) => block.text)
           .join(""),
-      ).toBe(input().text);
+      ).toBe(`see ${occurrenceText}${occurrenceText}`);
       expect(h.availability.placed).toHaveBeenCalledTimes(1);
     },
   );
@@ -448,7 +442,7 @@ describe("UserTurnAdmission", () => {
       },
       { type: "image", documentId, uri: "uploads://@c1/moved.png", ...IMAGE_FACTS },
     ]);
-    expect(h.captured()?.admission.text).toBe(`see ${moved}${moved}`);
+    expect(h.captured()?.text).toBe(`see ${moved}${moved}`);
     expect(h.captured()?.references).toEqual([
       {
         documentId,
@@ -468,7 +462,6 @@ describe("UserTurnAdmission", () => {
       const bare = `uploads://${name}`;
       await h.service.admit(
         input({
-          text: spelled(bare),
           blocks: [
             { type: "reference", kind: "document", text: spelled(bare), documentId, uri: bare },
             { type: "image", documentId, uri: bare },
@@ -485,7 +478,7 @@ describe("UserTurnAdmission", () => {
         }),
       );
       expect(h.captured()?.blocks[0]).toMatchObject({ text: spelled(chatUri), uri: chatUri });
-      expect(h.captured()?.admission.text).toBe(spelled(chatUri));
+      expect(h.captured()?.text).toBe(spelled(chatUri));
     }
   });
 
@@ -495,7 +488,6 @@ describe("UserTurnAdmission", () => {
       h.service.admit(
         input({
           blocks: [{ type: "reference", kind: "document", text: occurrenceText, documentId, uri }],
-          text: occurrenceText,
           references: [],
         }),
       ),
@@ -508,7 +500,6 @@ describe("UserTurnAdmission", () => {
             { type: "image", documentId, uri },
             { type: "reference", kind: "document", text: occurrenceText, documentId, uri },
           ],
-          text: `see ${occurrenceText}`,
         }),
       ),
     ).rejects.toBeInstanceOf(InvalidAdmissionError);
@@ -523,7 +514,6 @@ describe("UserTurnAdmission", () => {
     const acceptedHarness = harness(null, [availableResolution()], true, authorize);
     await acceptedHarness.service.admit(
       input({
-        text: "plain",
         blocks: [{ type: "text", text: "plain" }],
         references: [],
         activatedSkillSlugs: ["creative-writing-modes"],
@@ -541,7 +531,6 @@ describe("UserTurnAdmission", () => {
     await expect(
       rejected.service.admit(
         input({
-          text: "plain",
           blocks: [{ type: "text", text: "plain" }],
           references: [],
           activatedSkillSlugs: ["missing-skill"],
