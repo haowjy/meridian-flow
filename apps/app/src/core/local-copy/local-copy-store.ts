@@ -75,6 +75,14 @@ export async function readCopy(db: IDBDatabase): Promise<LoadedCopy> {
   };
 }
 
+/** The meta entry naming whose data the copy holds. */
+export type CopyOwner = { key: string; value: string };
+
+async function isOtherOwner(meta: IDBObjectStore, owner: CopyOwner): Promise<boolean> {
+  const stored = await request(meta.get(owner.key));
+  return stored !== undefined && stored !== owner.value;
+}
+
 /** Merged into the stored mark, never over it: each tab writes its own view of the server. */
 async function mergeMark(meta: IDBObjectStore, version: RoomVersion): Promise<void> {
   const stored = await request(meta.get(SAVED_META));
@@ -111,9 +119,14 @@ export class LocalCopyStore {
     return request(this.db.transaction(META, "readonly").objectStore(META).get(key));
   }
 
-  append(batch: Uint8Array): Promise<void> {
+  /** With an `owner`, a copy stored for a different owner is left alone: this tab's batch belongs to a copy that was replaced. */
+  append(batch: Uint8Array, owner?: CopyOwner): Promise<void> {
     return this.queue(async () => {
-      const transaction = this.db.transaction(UPDATES, "readwrite");
+      const transaction = this.db.transaction([UPDATES, META], "readwrite");
+      if (owner && (await isOtherOwner(transaction.objectStore(META), owner))) {
+        await done(transaction);
+        return;
+      }
       const added = request(transaction.objectStore(UPDATES).add(batch));
       await done(transaction);
       this.knownKeys.add(await added);
@@ -148,25 +161,30 @@ export class LocalCopyStore {
   }
 
   /**
-   * Swaps in a different copy in one transaction: `snapshots` replace every stored snapshot, the
-   * log is cleared and `meta` is written. Unlike `compact` it is never skipped for another tab's
-   * writes, because they belong to the copy being dropped.
+   * Swaps in the copy for `owner` in one transaction: `snapshots` replace every stored snapshot,
+   * the log is cleared and the owner is recorded. Unlike `compact` it is never skipped for another
+   * tab's writes, because they belong to the copy being dropped. When another tab already stored
+   * this owner, its snapshots and log are kept (they may hold edits made since), and this tab only
+   * adopts the stored generation, so its compactions skip until it has read the log.
    */
-  replace(
-    snapshots: ReadonlyMap<DocKey, Uint8Array>,
-    meta: ReadonlyMap<string, unknown>,
-  ): Promise<void> {
+  replace(snapshots: ReadonlyMap<DocKey, Uint8Array>, owner: CopyOwner): Promise<void> {
     return this.queue(async () => {
       const transaction = this.db.transaction([SNAPSHOTS, UPDATES, META], "readwrite");
       const metaStore = transaction.objectStore(META);
-      const generation = await request(metaStore.get(GENERATION_META));
-      const snapshotStore = transaction.objectStore(SNAPSHOTS);
-      snapshotStore.clear();
-      for (const [key, bytes] of snapshots) snapshotStore.put(bytes, key);
-      transaction.objectStore(UPDATES).clear();
-      for (const [key, value] of meta) metaStore.put(value, key);
-      const next = typeof generation === "number" ? generation + 1 : 1;
-      metaStore.put(next, GENERATION_META);
+      const [generation, stored] = await Promise.all([
+        request(metaStore.get(GENERATION_META)),
+        request(metaStore.get(owner.key)),
+      ]);
+      let next = generation;
+      if (stored !== owner.value) {
+        const snapshotStore = transaction.objectStore(SNAPSHOTS);
+        snapshotStore.clear();
+        for (const [key, bytes] of snapshots) snapshotStore.put(bytes, key);
+        transaction.objectStore(UPDATES).clear();
+        metaStore.put(owner.value, owner.key);
+        next = typeof generation === "number" ? generation + 1 : 1;
+        metaStore.put(next, GENERATION_META);
+      }
       await done(transaction);
       this.knownKeys.clear();
       this.knownGeneration = next;

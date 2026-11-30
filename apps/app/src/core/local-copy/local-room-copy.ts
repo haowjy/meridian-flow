@@ -5,7 +5,7 @@ import {
   type RoomVersion,
 } from "@meridian/document-model";
 import type { TransportedCopy } from "../transport/loro-room-transport";
-import { type LoadedCopy, LocalCopyStore } from "./local-copy-store";
+import { type CopyOwner, type LoadedCopy, LocalCopyStore } from "./local-copy-store";
 
 const COMPACT_EVERY = 200;
 
@@ -29,6 +29,8 @@ export type LocalRoomCopyOptions = {
   onTabBatch: (batch: Uint8Array) => void;
   /** Tabs with different scopes share a name but not batches. */
   scope?: () => string | null;
+  /** Whose data this tab holds, when a copy can be replaced by another owner's: appends and `replace` check it in the store's own transaction. */
+  owner?: () => CopyOwner | null;
 };
 
 /**
@@ -84,7 +86,7 @@ export class LocalRoomCopy {
   append(batch: Uint8Array): void {
     const store = this.store;
     if (!store) return;
-    void store.append(batch).catch(noop);
+    void store.append(batch, this.options.owner?.() ?? undefined).catch(noop);
     if (++this.appended >= COMPACT_EVERY) this.compact();
   }
 
@@ -96,12 +98,13 @@ export class LocalRoomCopy {
     void store.compact(this.options.docs.snapshots()).catch(noop);
   }
 
-  /** Swaps the stored copy for the docs' snapshots and `meta` in one write: the copy's identity changes with its data. */
-  replace(meta: ReadonlyMap<string, unknown>): void {
+  /** Swaps the stored copy for the docs' snapshots and the current owner in one write: the copy's identity changes with its data. */
+  replace(): void {
     const store = this.store;
-    if (!store || this.options.docs.isFreed) return;
+    const owner = this.options.owner?.();
+    if (!store || !owner || this.options.docs.isFreed) return;
     this.appended = 0;
-    void store.replace(this.options.docs.snapshots(), meta).catch(noop);
+    void store.replace(this.options.docs.snapshots(), owner).catch(noop);
   }
 
   markSaved(version: RoomVersion): void {

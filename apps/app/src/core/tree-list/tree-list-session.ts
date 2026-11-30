@@ -63,6 +63,7 @@ export class TreeListSession {
       name: `${treeListCopyPrefix(accountId)}${loroRoomName({ kind: "tree", list })}`,
       persist: signedIn(),
       scope: () => this.listId,
+      owner: () => (this.listId === null ? null : { key: LIST_META, value: this.listId }),
       onTabBatch: (batch) => this.importBatch(batch, false),
     });
     this.loaded = this.load();
@@ -147,7 +148,7 @@ export class TreeListSession {
     // A render may still hold the old copy's snapshot: it is freed with the session.
     this.retired.push(this.current.doc);
     this.publish({ doc, version: this.current.version + 1 });
-    this.copy.replace(new Map([[LIST_META, named]]));
+    this.copy.replace();
     return "rejoin";
   };
 
