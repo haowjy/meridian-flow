@@ -8,7 +8,7 @@ boundaries. The app schema must remain structurally aligned with
 
 `DocumentSessionRegistry` (`document-session-registry-implementation.ts`) owns the account's
 document sessions: one entry per document holding its Live room and a fork room per draft, at
-most one session per room (named by `sessionRoomKey`: the bare document id for a Live room,
+most one session per room (named by `loroRoomName`: `live:<document>` for a Live room,
 `fork:<draft>:<document>` for a draft's fork room), held by retain/release, closed after a grace
 once no host wants it and the server has saved its edits. Each room's phase is drawn in
 [state-machines.md](state-machines.md) (Session registry room). A lease is only the account's right
@@ -60,9 +60,10 @@ detached session finds the typing saved at quiet; at or below it, a detached ses
 per typing burst.
 
 The browser's local copy of a room is the IndexedDB database
-`documentSessionPersistenceKey(accountId, room)` (`local-document-copies.ts`, store layout in
-`local-copy-store.ts`): a snapshot per doc key, a log of envelope batches folded into snapshots
-every `COMPACT_EVERY` batches and at open, and a `meta` store holding the room version the server
+`documentSessionPersistenceKey(accountId, room)` (`local-document-copies.ts`; store layout and the
+session-side open, compaction and other-tabs channel in
+[`core/local-copy`](../../local-copy/AGENTS.md), shared with the tree list): a snapshot per doc
+key, a log of envelope batches folded into snapshots every 200 batches and at open, and a `meta` store holding the room version the server
 is known to have saved (`SAVED_META`, key `"server"`). A fork copy is named under its document's
 Live copy so a purge can find and delete all copies of that document together. A permanent
 server refusal deletes only the refused room's copies. A `delete` (a
@@ -171,7 +172,7 @@ authorization.
 Local presence is owned by `local-presence.ts`, on a Loro `EphemeralStore` keyed by the
 session's peer id; the transport relays it on the room's ephemeral channel. Extensions receive
 `setField`, read-only peer state, and a caret facade; they never receive the mutable store.
-Suspension publishes null while retaining the desired map, nested suspension republished only at
+Suspension deletes this peer's entry while retaining the desired map, nested suspension republished only at
 the outer boundary. On every Join the transport calls `resetRemote()` (a fresh store holding only this
 tab's own entry) and uploads only that entry, so a peer or agent caret that went while the tab was
 offline is never relayed back. A second presence write path creates ghost carets. `detachTransport` holds

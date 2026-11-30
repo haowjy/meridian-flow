@@ -2,7 +2,7 @@ import type {
   ContextRemovalCoordinator,
   RemovalCommand,
 } from "@/client/project-shell/context-removal-coordinator";
-import type { LiveDocumentSessionRegistry } from "@/core/editor/document-session-registry";
+import type { DocumentSessionRegistryPort } from "@/core/editor/document-session-registry";
 import type { ProjectStandings } from "@/core/tree-list/project-standings";
 
 export type EndedSources = ReadonlySet<string>;
@@ -20,7 +20,7 @@ export function observeListRemovals(input: {
     "applyRemovals" | "clearLocalCopies" | "watchedDocumentIds"
   >;
   registry: Pick<
-    LiveDocumentSessionRegistry,
+    DocumentSessionRegistryPort,
     "observeLocalCopies" | "observeRetainedLiveDocuments"
   >;
   signInRequired(): void;

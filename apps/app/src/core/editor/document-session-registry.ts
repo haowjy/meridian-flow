@@ -20,7 +20,7 @@ export type PressRooms = Readonly<{
   documents: readonly DocumentId[] | null;
 }>;
 
-export interface LiveDocumentSessionRegistry {
+export interface DocumentSessionRegistryPort {
   admit(projectId: ProjectId, documentId: DocumentId, draftId?: DraftId): DocumentSessionLease;
   clearLocalCopy(documentId: DocumentId): Promise<void>;
   settleUnsentEdits(timeoutMs: number, options?: { storedCopies?: boolean }): Promise<boolean>;

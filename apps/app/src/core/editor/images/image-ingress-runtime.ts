@@ -123,7 +123,7 @@ export function carryLanding(
   mapping: Mappable,
 ): LandingImports | null {
   if (!landing) return null;
-  const carried = carryAnchor({ ...landing.range, relative: null }, mapping);
+  const carried = carryAnchor({ ...landing.range, cursors: null }, mapping);
   return carried
     ? { imports: landing.imports, range: { from: carried.from, to: carried.to } }
     : null;

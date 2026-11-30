@@ -1,9 +1,10 @@
+import { loroRoomName } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { ProjectStandings } from "@/core/tree-list/project-standings";
-import { type DocumentSession, sessionRoomKey } from "./document-session";
+import type { DocumentSession } from "./document-session";
 import type {
   DocumentSessionLease,
-  LiveDocumentSessionRegistry,
+  DocumentSessionRegistryPort,
 } from "./document-session-registry";
 
 export interface LiveDocumentBinding {
@@ -43,7 +44,7 @@ export class ProjectDocumentLiveOpener {
   constructor(
     private readonly dependencies: {
       registry: Pick<
-        LiveDocumentSessionRegistry,
+        DocumentSessionRegistryPort,
         "admit" | "retain" | "get" | "release" | "restartUnavailableRoom" | "observeReplacement"
       >;
       standings: Pick<ProjectStandings, "standing" | "whenReadable">;
@@ -112,7 +113,7 @@ export class ProjectDocumentLiveOpener {
           let released = false;
           const listeners = new Set<(session: DocumentSession) => void>();
           const stopObserving = registry.observeReplacement(
-            sessionRoomKey(lease.room),
+            loroRoomName(lease.room),
             (replacement) => {
               session = replacement;
               for (const listener of [...listeners]) listener(replacement);

@@ -2,7 +2,7 @@ import type { DocumentId } from "@meridian/contracts/runtime";
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   useOptionalContextRemovalCoordinator,
-  useOptionalLiveDocumentSessionRegistry,
+  useOptionalDocumentSessionRegistry,
 } from "@/client/account/account-context";
 import { type TrashEntry, useTrashRows } from "@/client/query/useDocumentTrash";
 import { useDocumentTrashRestore } from "../DocumentTrashRestoreProvider";
@@ -54,7 +54,7 @@ export function useEntryList({
 }): EntryListController {
   const actions = useEntryActions(projectId);
   const removal = useOptionalContextRemovalCoordinator();
-  const registry = useOptionalLiveDocumentSessionRegistry();
+  const registry = useOptionalDocumentSessionRegistry();
   const roomVersionOf = useCallback(
     (documentId: string) => registry?.openRoomVersion(documentId as DocumentId) ?? null,
     [registry],

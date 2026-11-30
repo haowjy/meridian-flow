@@ -113,7 +113,7 @@ HTTP clients, React Query hooks, the thread store and the transport provider. `a
 
 The editor core: document sessions, the socket to the server, the tree list.
 
-`core-editor`, `core-transport`, `core-tree-list`, `core-project-tree`, `core-uploads` and `core-completion`. They draw nothing of their own; the features use them.
+`core-editor`, `core-transport`, `core-local-copy`, `core-tree-list`, `core-project-tree`, `core-uploads` and `core-completion`. They draw nothing of their own; the features use them.
 
 - Kind: group
 - Opens: [Core](app-core.md)

@@ -1,12 +1,11 @@
 import type { DraftId } from "@meridian/contracts";
-import type { AccountId, DocumentRoom } from "@meridian/contracts/protocol";
+import { type AccountId, type DocumentRoom, loroRoomName } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
+import type { RoomAccess } from "@/core/transport/loro-room-transport";
 import {
   DocumentSession,
-  type DocumentSessionAccess,
   type DocumentSessionTransportFactory,
   historyCutOff,
-  sessionRoomKey,
 } from "./document-session";
 import type {
   DocumentSessionLease,
@@ -23,7 +22,7 @@ import {
 import { readSchemaFenceQuarantine, writeSchemaFenceQuarantine } from "./schema-fence";
 import { storedOpsBeyondMark, storedWordsBeyond } from "./unsent-words";
 
-const LIVE_DOC_SOFT_CAP = 50;
+const SESSION_SOFT_CAP = 50;
 const SESSION_TEARDOWN_GRACE_MS = 3_000;
 const KEPT_FOR_UNDO_CAP = 8;
 const UNSENT_EDITS_HOLD_MAX_MS = 10 * 60_000;
@@ -59,7 +58,7 @@ export class DocumentSessionRegistry {
   >();
   private undoClock = 0;
   private pressWaits = 0;
-  private liveDocCapWarningEmitted = false;
+  private sessionCapWarningEmitted = false;
   private readonly droppedTypingObservers = new Set<() => void>();
   private readonly replacementObservers = new Map<
     string,
@@ -80,7 +79,7 @@ export class DocumentSessionRegistry {
     if (draftId !== undefined) this.admit(projectId, documentId);
     const room: DocumentRoom =
       draftId === undefined ? { kind: "live", documentId } : { kind: "fork", draftId, documentId };
-    this.teardownOwner.assertAvailable(sessionRoomKey(room));
+    this.teardownOwner.assertAvailable(loroRoomName(room));
     this.roomFor(room);
     return Object.freeze({ accountId: this.accountId, projectId, documentId, room });
   }
@@ -95,7 +94,7 @@ export class DocumentSessionRegistry {
     if (document) {
       let retainedChanged = false;
       for (const room of roomsOf(document)) {
-        const key = sessionRoomKey(room.room);
+        const key = loroRoomName(room.room);
         for (const retained of this.retainedByOwner.values())
           retainedChanged = retained.delete(key) || retainedChanged;
       }
@@ -159,7 +158,7 @@ export class DocumentSessionRegistry {
     const rooms = withLiveRooms(unsent.map(({ room }) => room));
     let timer: ReturnType<typeof setTimeout> | undefined;
     const drained = await Promise.race([
-      Promise.all(rooms.map((room) => this.teardownOwner.drain(sessionRoomKey(room)))).then(
+      Promise.all(rooms.map((room) => this.teardownOwner.drain(loroRoomName(room)))).then(
         () => true,
         (error: unknown) => {
           reportError(error);
@@ -199,7 +198,7 @@ export class DocumentSessionRegistry {
 
   private openToDeliver(room: DocumentRoom): void {
     if (this.accountClosing.aborted || !this.signedIn()) return;
-    if (this.openSession(room) || this.teardownOwner.retiring(sessionRoomKey(room))) return;
+    if (this.openSession(room) || this.teardownOwner.retiring(loroRoomName(room))) return;
     if (room.kind === "fork" && !this.openSession({ kind: "live", documentId: room.documentId }))
       return;
     const target = this.roomFor(room);
@@ -232,7 +231,7 @@ export class DocumentSessionRegistry {
         drafts.includes(room.draftId) &&
         (!documents || documents.includes(room.documentId))
       )
-        forks.set(sessionRoomKey(room), room);
+        forks.set(loroRoomName(room), room);
     const lives = new Set([...(documents ?? []), ...[...forks.values()].map((r) => r.documentId)]);
     const rooms: DocumentRoom[] = [
       ...forks.values(),
@@ -242,8 +241,8 @@ export class DocumentSessionRegistry {
       await Promise.all(
         rooms.map(async (room) => {
           if (!this.openSession(room)) {
-            const key = sessionRoomKey(room);
-            const copy = copies.find((each) => sessionRoomKey(each.room) === key);
+            const key = loroRoomName(room);
+            const copy = copies.find((each) => loroRoomName(each.room) === key);
             if (!copy || !(await this.copies.holds(copy.name, storedOpsBeyondMark))) return null;
           }
           return this.admit(
@@ -293,7 +292,7 @@ export class DocumentSessionRegistry {
     const retained = new Map<string, DocumentSessionLease>();
     for (const lease of leases) {
       this.requireLease(lease);
-      retained.set(sessionRoomKey(lease.room), lease);
+      retained.set(loroRoomName(lease.room), lease);
     }
     this.retainedByOwner.set(ownerId, retained);
     this.reconcileRetainedSessions();
@@ -331,7 +330,7 @@ export class DocumentSessionRegistry {
     );
     this.retainedByOwner.clear();
     if (hadRetainedReferences) this.publishRetainedLiveDocuments();
-    this.liveDocCapWarningEmitted = false;
+    this.sessionCapWarningEmitted = false;
     const documents = [...this.documents.values()];
     this.documents.clear();
     return Promise.all([
@@ -353,7 +352,7 @@ export class DocumentSessionRegistry {
 
   private async retireRoom(room: Room): Promise<void> {
     const slot = await this.retireSession(room);
-    await this.teardownOwner.drain(sessionRoomKey(room.room));
+    await this.teardownOwner.drain(loroRoomName(room.room));
     (await slot?.copy.hold)?.release();
   }
 
@@ -374,7 +373,7 @@ export class DocumentSessionRegistry {
   private leasedRoom(lease: DocumentSessionLease): Room {
     if (lease.accountId !== this.accountId) throw new Error("Lease belongs to another account");
     const room = this.find(lease.room);
-    if (!room) throw new Error(`Lease is stale for ${sessionRoomKey(lease.room)}`);
+    if (!room) throw new Error(`Lease is stale for ${loroRoomName(lease.room)}`);
     return room;
   }
 
@@ -416,7 +415,7 @@ export class DocumentSessionRegistry {
 
   private open(room: Room): DocumentSession {
     if (room.slot) this.enter(room.slot, OPEN);
-    this.teardownOwner.assertAvailable(sessionRoomKey(room.room));
+    this.teardownOwner.assertAvailable(loroRoomName(room.room));
     if (room.slot) {
       const { session } = room.slot;
       if (session.getSnapshot().status === "detached") this.attachSessionTransport(session);
@@ -434,11 +433,7 @@ export class DocumentSessionRegistry {
     return slot.session;
   }
 
-  private openCopy(
-    room: DocumentRoom,
-    copyKey: string,
-    access: DocumentSessionAccess | null,
-  ): Slot {
+  private openCopy(room: DocumentRoom, copyKey: string, access: RoomAccess | null): Slot {
     const live =
       room.kind === "fork"
         ? (this.openSession({ kind: "live", documentId: room.documentId }) ?? undefined)
@@ -754,7 +749,7 @@ export class DocumentSessionRegistry {
   }
 
   private isRetained(room: Room): boolean {
-    const key = sessionRoomKey(room.room);
+    const key = loroRoomName(room.room);
     for (const retained of this.retainedByOwner.values()) if (retained.has(key)) return true;
     if (room.room.kind !== "live") return false;
     const forks = this.documents.get(room.room.documentId)?.forks.values() ?? [];
@@ -763,10 +758,10 @@ export class DocumentSessionRegistry {
 
   private maybeWarnLiveDocCap(): void {
     const liveCount = this.slots().length;
-    if (this.liveDocCapWarningEmitted || liveCount <= LIVE_DOC_SOFT_CAP) return;
-    this.liveDocCapWarningEmitted = true;
+    if (this.sessionCapWarningEmitted || liveCount <= SESSION_SOFT_CAP) return;
+    this.sessionCapWarningEmitted = true;
     console.warn(
-      `[document-session-registry] live document session count (${liveCount}) exceeds soft cap (${LIVE_DOC_SOFT_CAP})`,
+      `[document-session-registry] document session count (${liveCount}) exceeds soft cap (${SESSION_SOFT_CAP})`,
     );
   }
 }

@@ -14,7 +14,7 @@ import {
   withVector,
 } from "@meridian/document-model";
 import type { LoroDoc } from "loro-crdt";
-import { type LoadedCopy, SAVED_META } from "./local-copy-store";
+import { type LoadedCopy, SAVED_META } from "../local-copy/local-copy-store";
 import { documentShape } from "./room-content";
 
 type JsonOp = { content?: { type?: string; text?: unknown } };

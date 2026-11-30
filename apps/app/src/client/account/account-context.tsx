@@ -4,7 +4,7 @@ import type { DraftCommandOwner } from "@/client/draft-commands/draft-command-ow
 import type { ContextRemovalCoordinator } from "@/client/project-shell/context-removal-coordinator";
 import type { PresentedDocuments } from "@/client/project-shell/presented-documents";
 import type { OpenDocument } from "@/client/stores";
-import type { LiveDocumentSessionRegistry } from "@/core/editor/document-session-registry";
+import type { DocumentSessionRegistryPort } from "@/core/editor/document-session-registry";
 import type { ProjectStandings } from "@/core/tree-list/project-standings";
 import type { TreeListRegistry } from "@/core/tree-list/tree-list-registry";
 
@@ -14,7 +14,9 @@ export const SignOutContext = createContext<(() => Promise<string>) | null>(null
 export const TreeListsContext = createContext<TreeListRegistry | null>(null);
 export const ContextRemovalContext = createContext<ContextRemovalCoordinator | null>(null);
 export const ProjectStandingsContext = createContext<ProjectStandings | null>(null);
-export const LiveDocumentRegistryContext = createContext<LiveDocumentSessionRegistry | null>(null);
+export const DocumentSessionRegistryContext = createContext<DocumentSessionRegistryPort | null>(
+  null,
+);
 export const DraftCommandsContext = createContext<DraftCommandOwner | null>(null);
 export const PresentedContext = createContext<PresentedDocuments | null>(null);
 
@@ -62,14 +64,14 @@ export function useOptionalContextRemovalCoordinator(): ContextRemovalCoordinato
   return useContext(ContextRemovalContext);
 }
 
-export function useLiveDocumentSessionRegistry(): LiveDocumentSessionRegistry {
-  const registry = useContext(LiveDocumentRegistryContext);
+export function useDocumentSessionRegistry(): DocumentSessionRegistryPort {
+  const registry = useContext(DocumentSessionRegistryContext);
   if (!registry) throw new Error("AccountLifetimeProvider is required");
   return registry;
 }
 
-export function useOptionalLiveDocumentSessionRegistry(): LiveDocumentSessionRegistry | null {
-  return useContext(LiveDocumentRegistryContext);
+export function useOptionalDocumentSessionRegistry(): DocumentSessionRegistryPort | null {
+  return useContext(DocumentSessionRegistryContext);
 }
 
 export function useDraftCommandOwner(): DraftCommandOwner {

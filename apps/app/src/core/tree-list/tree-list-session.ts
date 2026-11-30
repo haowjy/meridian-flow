@@ -10,34 +10,24 @@ import {
 } from "@meridian/document-model";
 import { LIVE, replayView, type TreeProjection, type View } from "@meridian/project-tree";
 import { LoroDoc } from "loro-crdt";
-import { LocalCopyStore } from "../editor/local-copy-store";
+import { treeListCopyPrefix } from "../local-copy/copy-names";
+import { type CopiedDocs, LocalRoomCopy } from "../local-copy/local-room-copy";
 import {
   createLoroRoomTransport,
   type LoroRoomTransport,
   type RoomConnectionState,
 } from "../transport/loro-room-transport";
-import { treeListCopyPrefix } from "./copy-names";
-
-export type TreeListStatus =
-  | "waiting"
-  | "synced"
-  | "offline"
-  | "broken"
-  | "unauthenticated"
-  | "denied";
+import { type RoomSyncStatus, syncStatusOf } from "../transport/sync-status";
 
 export type TreeListSnapshot = {
   /** The copy. A copy of another list is replaced by a new document: read it from the snapshot each time. */
   readonly doc: LoroDoc;
   readonly version: number;
-  readonly status: TreeListStatus;
+  readonly status: RoomSyncStatus;
 };
 
 const LIST = STRUCTURE_KEY;
 const LIST_META = "list";
-const COMPACT_EVERY = 200;
-
-type TabMessage = { batch: Uint8Array; list: string | null };
 
 function freshDoc(): LoroDoc {
   const doc = new LoroDoc();
@@ -45,30 +35,12 @@ function freshDoc(): LoroDoc {
   return doc;
 }
 
-function statusOf(state: RoomConnectionState, synced: boolean): TreeListStatus {
-  switch (state.kind) {
-    case "connected":
-      return synced ? "synced" : "waiting";
-    case "connecting":
-    case "disconnected":
-      return synced ? "offline" : "waiting";
-    case "signed-out":
-      return "unauthenticated";
-    case "unauthorized":
-      return "denied";
-    default:
-      return "broken";
-  }
-}
-
 export class TreeListSession {
   private current: TreeListSnapshot;
   private readonly listeners = new Set<() => void>();
   private isClosed = false;
-  private store: LocalCopyStore | null = null;
-  private appended = 0;
+  private readonly copy: LocalRoomCopy;
   private listId: string | null = null;
-  private tabs: BroadcastChannel | null = null;
   private transport: LoroRoomTransport | null = null;
   private stopLocal: (() => void) | null = null;
   /** Counts changes to any copy as they land: `version` publishes a microtask later, and a record appended in this one must be in the next replay. */
@@ -80,50 +52,54 @@ export class TreeListSession {
   constructor(
     readonly accountId: string,
     readonly list: TreeListRef,
-    private readonly signedIn: () => boolean,
+    signedIn: () => boolean,
     private readonly accountChanged: () => void,
   ) {
     const doc = freshDoc();
     this.current = { doc, version: 0, status: "waiting" };
     this.watch(doc);
-    this.loaded = this.load(
-      `${treeListCopyPrefix(accountId)}${loroRoomName({ kind: "tree", list })}`,
-    );
+    this.copy = new LocalRoomCopy({
+      docs: this.listDocs(),
+      name: `${treeListCopyPrefix(accountId)}${loroRoomName({ kind: "tree", list })}`,
+      persist: signedIn(),
+      scope: () => this.listId,
+      owner: () => (this.listId === null ? null : { key: LIST_META, value: this.listId }),
+      onTabBatch: (batch) => this.importBatch(batch, false),
+    });
+    this.loaded = this.load();
   }
 
-  private async load(name: string): Promise<void> {
-    if (typeof indexedDB !== "undefined" && this.signedIn()) {
-      try {
-        const store = await LocalCopyStore.open(indexedDB, name);
-        if (this.isClosed) {
-          void store.close();
-          return;
-        }
-        const loaded = await store.read();
-        if (this.isClosed) {
-          void store.close();
-          return;
-        }
-        const snapshot = loaded.snapshots.get(LIST);
-        const batches = [
-          snapshot,
-          ...loaded.updates.map((batch) => decodeEnvelope(batch).get(LIST)),
-        ].filter((bytes): bytes is Uint8Array => bytes !== undefined);
-        if (batches.length > 0) this.current.doc.importBatch(batches);
-        const listId = loaded.meta.get(LIST_META);
-        this.listId = typeof listId === "string" ? listId : null;
-        this.store = store;
-        store.db.onversionchange = () => {
-          this.store = null;
-          void store.close();
-        };
-        if (loaded.updates.length > 0) this.compact();
-      } catch (error) {
-        reportError(error);
-      }
-    }
+  private listDocs(): CopiedDocs {
+    const session = this;
+    return {
+      get isFreed() {
+        return session.isClosed;
+      },
+      version: () => new Map([[LIST, docVersion(this.current.doc)]]),
+      exportSince: (since) => {
+        const doc = this.current.doc;
+        const from = since.get(LIST) ?? new Map();
+        if (docCovers(from, docVersion(doc))) return new Map();
+        const update = withVector(from, (vector) => doc.export({ mode: "update", from: vector }));
+        return new Map([[LIST, update]]);
+      },
+      snapshots: () => new Map([[LIST, this.current.doc.export({ mode: "snapshot" })]]),
+    };
+  }
+
+  private async load(): Promise<void> {
+    await this.copy.load((loaded) => {
+      const snapshot = loaded.snapshots.get(LIST);
+      const batches = [
+        snapshot,
+        ...loaded.updates.map((batch) => decodeEnvelope(batch).get(LIST)),
+      ].filter((bytes): bytes is Uint8Array => bytes !== undefined);
+      if (batches.length > 0) this.current.doc.importBatch(batches);
+      const listId = loaded.meta.get(LIST_META);
+      this.listId = typeof listId === "string" ? listId : null;
+    });
     if (this.isClosed) return;
-    this.startTabs(name);
+    this.copy.startTabs();
     this.connect();
   }
 
@@ -131,8 +107,8 @@ export class TreeListSession {
     this.stopLocal?.();
     this.stopLocal = doc.subscribeLocalUpdates((bytes) => {
       const batch = encodeEnvelope(new Map([[LIST, bytes]]));
-      this.append(batch);
-      this.tabs?.postMessage({ batch, list: this.listId } satisfies TabMessage);
+      this.copy.append(batch);
+      this.copy.postToTabs(batch);
       this.transport?.send(batch);
     });
     doc.subscribe(() => this.noteChange(doc));
@@ -153,33 +129,7 @@ export class TreeListSession {
     const bytes = decodeEnvelope(batch).get(LIST);
     if (!bytes) return;
     this.current.doc.import(bytes);
-    if (store) this.append(batch);
-  }
-
-  private append(batch: Uint8Array) {
-    const store = this.store;
-    if (!store) return;
-    void store.append(batch).catch(noop);
-    if (++this.appended >= COMPACT_EVERY) this.compact();
-  }
-
-  private compact() {
-    const store = this.store;
-    if (!store) return;
-    this.appended = 0;
-    void store
-      .compact(new Map([[LIST, this.current.doc.export({ mode: "snapshot" })]]))
-      .catch(noop);
-  }
-
-  private startTabs(name: string) {
-    if (typeof BroadcastChannel !== "function") return;
-    const tabs = new BroadcastChannel(`meridian:tree-list:v2:${name}`);
-    tabs.onmessage = ({ data }: MessageEvent<TabMessage>) => {
-      if (data?.batch instanceof Uint8Array && data.list === this.listId)
-        this.importBatch(data.batch, false);
-    };
-    this.tabs = tabs;
+    if (store) this.copy.append(batch);
   }
 
   private onJoined = (extra: Uint8Array | undefined): "rejoin" | undefined => {
@@ -189,14 +139,16 @@ export class TreeListSession {
     // such as a file made while the project's create was still on its way: it is this list's.
     const unjoined = this.listId === null;
     this.listId = named;
-    void this.store?.putMeta(LIST_META, named).catch(noop);
-    if (unjoined) return undefined;
+    if (unjoined) {
+      this.copy.putMeta(LIST_META, named);
+      return undefined;
+    }
     const doc = freshDoc();
     this.watch(doc);
-    this.store?.compact(new Map([[LIST, doc.export({ mode: "snapshot" })]])).catch(noop);
     // A render may still hold the old copy's snapshot: it is freed with the session.
     this.retired.push(this.current.doc);
     this.publish({ doc, version: this.current.version + 1 });
+    this.copy.replace();
     return "rejoin";
   };
 
@@ -206,22 +158,12 @@ export class TreeListSession {
       peer: this.current.doc.peerIdStr,
       account: this.accountId,
       onAccountChanged: this.accountChanged,
-      copy: {
-        version: () => new Map([[LIST, docVersion(this.current.doc)]]),
-        exportSince: (since) => {
-          const doc = this.current.doc;
-          const from = since.get(LIST) ?? new Map();
-          if (docCovers(from, docVersion(doc))) return null;
-          const update = withVector(from, (vector) => doc.export({ mode: "update", from: vector }));
-          return encodeEnvelope(new Map([[LIST, update]]));
-        },
-        importRemote: (batch) => this.importBatch(batch, true),
-      },
+      copy: this.copy.transportPort((batch) => this.importBatch(batch, true)),
       onJoined: this.onJoined,
     });
     this.transport = transport;
     let state: RoomConnectionState = { kind: "connecting", attempt: 1 };
-    const publishStatus = () => this.publish({ status: statusOf(state, transport.synced) });
+    const publishStatus = () => this.publish({ status: syncStatusOf(state, transport.synced) });
     transport.subscribeStatus((next) => {
       state = next;
       publishStatus();
@@ -265,17 +207,12 @@ export class TreeListSession {
 
   close() {
     if (this.isClosed) return;
+    void this.copy.close();
     this.isClosed = true;
     this.listeners.clear();
     this.transport?.destroy();
-    this.tabs?.close();
     this.stopLocal?.();
-    const store = this.store;
-    this.store = null;
-    void store?.close();
     this.replayed.clear();
     for (const doc of [...this.retired, this.current.doc]) doc.free();
   }
 }
-
-function noop() {}

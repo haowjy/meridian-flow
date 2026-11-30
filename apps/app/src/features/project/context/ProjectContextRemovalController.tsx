@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   useContextRemovalCoordinator,
-  useLiveDocumentSessionRegistry,
+  useDocumentSessionRegistry,
   useProjectStandings,
 } from "@/client/account/account-context";
 import type { ContextRemovalRoutePort } from "@/client/project-shell/context-removal-coordinator";
@@ -31,7 +31,7 @@ export function ProjectContextRemovalController({
 }: ProjectContextRemovalControllerProps) {
   const coordinator = useContextRemovalCoordinator();
   const standings = useProjectStandings();
-  const registry = useLiveDocumentSessionRegistry();
+  const registry = useDocumentSessionRegistry();
   const recent = useRecentDocuments(projectId);
   const openDocument = useOpenProjectDocument(projectId);
   const openRoute = useOpenContextRoute();

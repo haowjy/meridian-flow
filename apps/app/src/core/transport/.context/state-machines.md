@@ -6,7 +6,7 @@ One room's socket to `/ws/loro` (`createLoroRoomTransport` in `loro-room-transpo
 document's Live or fork room, or a tree list. The state is the transport's `RoomConnectionState`,
 published through `subscribeStatus`; `DocumentSession` derives its status from it
 ([document session status](../../editor/.context/state-machines.md)), and `TreeListSession` its
-`TreeListStatus` ([list connection](../../tree-list/.context/state-machines.md)). The server's half
+`RoomSyncStatus` ([list connection](../../tree-list/.context/state-machines.md)). The server's half
 is [a joined `/ws/loro` room](../../../../../server/server/lib/.context/state-machines.md).
 
 ```mermaid

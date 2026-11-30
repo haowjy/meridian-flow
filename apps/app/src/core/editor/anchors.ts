@@ -12,27 +12,27 @@ import { docsOf, findBlock, pointAt } from "./loro-points";
 export type AnchorRange = { from: number; to: number };
 
 export type EditorAnchor = AnchorRange & {
-  relative: { start: DocCursor; end: DocCursor } | null;
+  cursors: { start: DocCursor; end: DocCursor } | null;
 };
 
 export function anchorRange(state: EditorState, range: AnchorRange): EditorAnchor {
   const docs = docsOf(state);
   const start = docs && pointAt(docs, state.doc, range.from);
   const end = docs && pointAt(docs, state.doc, range.to);
-  const relative = start && end ? { start, end } : null;
-  const held = relative && resolveRelative(state, relative);
+  const cursors = start && end ? { start, end } : null;
+  const held = cursors && resolveCursors(state, cursors);
   const faithful = held?.from === range.from && held.to === range.to;
-  return { from: range.from, to: range.to, relative: faithful ? relative : null };
+  return { from: range.from, to: range.to, cursors: faithful ? cursors : null };
 }
 
-function resolveRelative(
+function resolveCursors(
   state: EditorState,
-  relative: { start: DocCursor; end: DocCursor },
+  cursors: { start: DocCursor; end: DocCursor },
 ): AnchorRange | null {
   const docs = docsOf(state);
   if (!docs) return null;
-  const from = resolveCursor(docs, state.doc, relative.start);
-  const to = resolveCursor(docs, state.doc, relative.end);
+  const from = resolveCursor(docs, state.doc, cursors.start);
+  const to = resolveCursor(docs, state.doc, cursors.end);
   if (from === null || to === null || to < from) return null;
   return { from, to };
 }
@@ -43,18 +43,18 @@ export function carryAnchor<Anchor extends EditorAnchor>(
 ): Anchor | null {
   if (anchor.from === anchor.to) {
     const at = mapping.mapResult(anchor.from, -1);
-    if (at.deleted && !anchor.relative) return null;
+    if (at.deleted && !anchor.cursors) return null;
     return { ...anchor, from: at.pos, to: at.pos };
   }
 
   const from = mapping.mapResult(anchor.from, 1);
   const to = mapping.mapResult(anchor.to, -1);
-  if ((from.deleted || to.deleted || to.pos < from.pos) && !anchor.relative) return null;
+  if ((from.deleted || to.deleted || to.pos < from.pos) && !anchor.cursors) return null;
   return { ...anchor, from: from.pos, to: Math.max(from.pos, to.pos) };
 }
 
 export function resolveAnchorIn(state: EditorState, anchor: EditorAnchor): AnchorRange | null {
-  if (anchor.relative && docsOf(state)) return resolveRelative(state, anchor.relative);
+  if (anchor.cursors && docsOf(state)) return resolveCursors(state, anchor.cursors);
   if (anchor.from < 0 || anchor.to > state.doc.content.size) return null;
   return { from: anchor.from, to: anchor.to };
 }

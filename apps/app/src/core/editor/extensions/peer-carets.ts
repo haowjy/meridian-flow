@@ -35,8 +35,7 @@ type PeerCaret = { client: string; head: number; from: number; to: number; user:
 function peerCarets(docs: RoomDocs, presence: LocalPresenceFields, doc: Node): PeerCaret[] {
   if (docs.isFreed) return [];
   const out: PeerCaret[] = [];
-  for (const [client, state] of presence.peers.getStates()) {
-    if (client === presence.peers.clientID) continue;
+  for (const [client, state] of presence.peers.others()) {
     const cursor = state.cursor as { anchor?: unknown; head?: unknown } | null | undefined;
     const headPoint = decodePoint(cursor?.head);
     const anchorPoint = decodePoint(cursor?.anchor);
@@ -250,7 +249,7 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
               }
             });
           };
-          presence.peers.on("change", onPeers);
+          const stopPeers = presence.peers.subscribe(onPeers);
           const onBlur = () => publish();
           const onCompositionEnd = () => {
             if (pendingRedraw) scheduleAfterComposition();
@@ -296,7 +295,7 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
             destroy: () => {
               currentView = null;
               clearReconcile();
-              presence.peers.off("change", onPeers);
+              stopPeers();
               view.dom.removeEventListener("blur", onBlur);
               view.dom.removeEventListener("focus", onBlur);
               view.dom.removeEventListener("compositionend", onCompositionEnd);

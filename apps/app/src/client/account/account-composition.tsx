@@ -32,15 +32,15 @@ import { AccountSettingsProvider } from "./AccountSettingsProvider";
 import {
   AccountEpochContext,
   ContextRemovalContext,
+  DocumentSessionRegistryContext,
   DraftCommandsContext,
-  LiveDocumentRegistryContext,
   PresentedContext,
   ProjectStandingsContext,
   RequestAccountContext,
   SignOutContext,
   TreeListsContext,
+  useDocumentSessionRegistry,
   useDraftCommandOwner,
-  useLiveDocumentSessionRegistry,
 } from "./account-context";
 import { AccountLifetime } from "./account-lifetime";
 
@@ -79,7 +79,7 @@ export function AccountComposition({
 }
 
 function AccountCommandDriver({ children }: { children: ReactNode }) {
-  const registry = useLiveDocumentSessionRegistry();
+  const registry = useDocumentSessionRegistry();
   return (
     <CommandDriverProvider
       domains={(client) =>
@@ -178,7 +178,7 @@ function LifetimeContexts({
           <TreeListsContext.Provider value={lifetime.treeLists}>
             <ContextRemovalContext.Provider value={lifetime.removal}>
               <ProjectStandingsContext.Provider value={lifetime.standings}>
-                <LiveDocumentRegistryContext.Provider value={lifetime.registry}>
+                <DocumentSessionRegistryContext.Provider value={lifetime.registry}>
                   <ProjectDocumentLiveOpenerContext.Provider value={lifetime.opener}>
                     <LinkSettlementsProvider value={lifetime.linkSettlements}>
                       <DraftCommandsContext.Provider value={lifetime.draftCommands}>
@@ -188,7 +188,7 @@ function LifetimeContexts({
                       </DraftCommandsContext.Provider>
                     </LinkSettlementsProvider>
                   </ProjectDocumentLiveOpenerContext.Provider>
-                </LiveDocumentRegistryContext.Provider>
+                </DocumentSessionRegistryContext.Provider>
               </ProjectStandingsContext.Provider>
             </ContextRemovalContext.Provider>
           </TreeListsContext.Provider>

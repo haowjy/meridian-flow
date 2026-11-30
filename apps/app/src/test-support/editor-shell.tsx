@@ -4,7 +4,7 @@ import { ContextRemovalCoordinator } from "@/client/project-shell/context-remova
 import * as threads from "@/client/query/useProjectThreads";
 import * as trees from "@/client/query/useProjectTrees";
 import * as works from "@/client/query/useWorks";
-import type { LiveDocumentSessionRegistry } from "@/core/editor/document-session-registry";
+import type { DocumentSessionRegistryPort } from "@/core/editor/document-session-registry";
 import * as chrome from "@/features/editor/chrome-surfaces";
 import * as references from "@/features/editor/references/useReferenceBrowserCatalog";
 import * as status from "@/features/editor/SyncStatus";
@@ -12,7 +12,7 @@ import * as links from "@/features/links";
 import * as phoneShell from "@/hooks/use-phone-shell";
 import { linkIndexOf } from "./link-trees";
 
-export function installEditorShell(registry: LiveDocumentSessionRegistry) {
+export function installEditorShell(registry: DocumentSessionRegistryPort) {
   const removal = new ContextRemovalCoordinator();
   const epoch = new AbortController();
   const seams = [
@@ -50,7 +50,7 @@ export function installEditorShell(registry: LiveDocumentSessionRegistry) {
     }),
     vi.spyOn(phoneShell, "usePhoneShell").mockReturnValue(false),
     vi.spyOn(account, "useContextRemovalCoordinator").mockReturnValue(removal),
-    vi.spyOn(account, "useLiveDocumentSessionRegistry").mockReturnValue(registry),
+    vi.spyOn(account, "useDocumentSessionRegistry").mockReturnValue(registry),
     vi
       .spyOn(links, "useLinkableDocuments")
       .mockReturnValue({ ...linkIndexOf([]), revision: "", complete: false }),

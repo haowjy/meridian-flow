@@ -128,8 +128,8 @@ function mount(document: string | JSONContent = "The gate opened."): Ingress {
 function mountPair(document: string | JSONContent = "The gate opened."): Ingress & {
   peer: Editor;
   sync: () => void;
-  syncAwareness: () => void;
-  awareness: CollabPair["awareness"];
+  syncPresence: () => void;
+  wires: CollabPair["wires"];
   presence: CollabPair["presence"];
 } {
   const pair = createCollabPair(typeof document === "string" ? documentSaying(document) : document);
@@ -138,8 +138,8 @@ function mountPair(document: string | JSONContent = "The gate opened."): Ingress
     ...withHeldPorts(pair.local),
     peer: pair.peer,
     sync: pair.sync,
-    syncAwareness: pair.syncAwareness,
-    awareness: pair.awareness,
+    syncPresence: pair.syncPresence,
+    wires: pair.wires,
     presence: pair.presence,
   };
 }
@@ -173,8 +173,8 @@ function slotStatus(editor: Editor, pos: number): string | null {
   return dom instanceof HTMLElement ? dom.getAttribute("data-pending-image") : null;
 }
 
-function announced(awareness: { getLocalState: () => Record<string, unknown> | null }) {
-  return (awareness.getLocalState()?.uploads ?? []) as readonly {
+function announced(wires: { ownState: () => Record<string, unknown> | null }) {
+  return (wires.ownState()?.uploads ?? []) as readonly {
     token: string;
     frame: { width: number; height: number } | null;
   }[];
@@ -317,17 +317,15 @@ describe("a pending picture can be moved while its bytes travel", () => {
 
 describe("closing the editor closes what it was carrying", () => {
   it("aborts every upload and releases its owner signal on destroy", async () => {
-    const { editor, awareness, held } = mountPair();
+    const { editor, wires, held } = mountPair();
     insertImageFile(editor, imageFile(), { kind: "inline", pos: 5 });
     await settle();
-    expect(announced(awareness.local)).toEqual([
-      { token: pendingImages(editor)[0].id, frame: null },
-    ]);
+    expect(announced(wires.local)).toEqual([{ token: pendingImages(editor)[0].id, frame: null }]);
 
     editor.destroy();
 
     expect(held[0].signal.aborted).toBe(true);
-    expect(announced(awareness.local)).toEqual([]);
+    expect(announced(wires.local)).toEqual([]);
   });
 });
 
@@ -523,19 +521,19 @@ describe("Replace aims at the picture the writer pointed at", () => {
 
 describe("an announcement made while the writer is hidden is still true after", () => {
   it("releases the slot it filled during a suspension, rather than resurrecting it", async () => {
-    const { editor, presence, awareness, held } = mountPair();
+    const { editor, presence, wires, held } = mountPair();
     insertImageFile(editor, imageFile(), { kind: "inline", pos: 5 });
     await settle();
     const token = pendingImages(editor)[0].id;
-    expect(announced(awareness.local)).toEqual([{ token, frame: null }]);
+    expect(announced(wires.local)).toEqual([{ token, frame: null }]);
 
     presence.suspend();
     held[0].settle(asset("landed"));
     await settle();
-    expect(awareness.local.getLocalState()).toBeNull();
+    expect(wires.local.ownState()).toBeNull();
 
     presence.resume();
 
-    expect(announced(awareness.local)).toEqual([]);
+    expect(announced(wires.local)).toEqual([]);
   });
 });
