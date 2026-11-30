@@ -6,10 +6,20 @@
 (upstream) {
 	reverse_proxy {args[0]} {
 		header_up -X-Meridian-Origin-Auth
+		# Contract: the server's rate limiter takes the LAST X-Forwarded-For entry as the client, so this
+		# header is overwritten, never appended to: whatever the client or Cloudflare sent is dropped.
+		header_up X-Forwarded-For {ingress_client_ip}
 	}
 }
 
 :{$PORT:8080} {
+	# With the origin lock set the request came through Cloudflare, which sets CF-Connecting-IP to the real client.
+	# Without it the best Caddy knows is its TCP peer (Railway's edge; its own forwarding headers are not trusted).
+	map {env.INGRESS_ORIGIN_SECRET} {ingress_client_ip} {
+		"" {http.request.remote.host}
+		default {http.request.header.CF-Connecting-IP}
+	}
+
 	# Cloudflare adds this header (a Transform Rule); a request without it did not come through Cloudflare. Unset secret, no lock.
 	@bypassed {
 		expression `{env.INGRESS_ORIGIN_SECRET} != ""`

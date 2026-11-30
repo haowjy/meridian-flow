@@ -35,7 +35,8 @@ schema check at readiness yet; add both before a database holds data worth keepi
 `ingress/` is a Caddy image giving app and API one origin: `/api/auth/callback` (the app owns the WorkOS callback)
 to the app, other `/api/*` and `/ws/*` to the server, everything else to the app. When `INGRESS_ORIGIN_SECRET` is
 set it answers 403 to a request lacking a matching `X-Meridian-Origin-Auth` header, which a Cloudflare Transform Rule
-adds, so the origin cannot be reached around Cloudflare. `apps/app/src/server/ingress-routes.test.ts` keeps its
+adds, so the origin cannot be reached around Cloudflare. Caddy overwrites (never appends to) `X-Forwarded-For` for the
+upstream: the server's rate limiter takes the last entry as the client, which is `CF-Connecting-IP` behind the lock. `apps/app/src/server/ingress-routes.test.ts` keeps its
 paths in step with `api-route-ownership.ts`, and the Dockerfiles' Node version in step with `.tool-versions`.
 
 ## Runtime assumptions

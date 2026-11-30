@@ -42,8 +42,9 @@ Do not generate a `*.up.railway.app` domain for `ingress` (below says why).
 
 1. Source: this GitHub repository, branch `main`, **root directory** `tools/postgres`, watch path `/tools/postgres/**`
    (so only a change to the image redeploys it).
-2. Variables: `POSTGRES_PASSWORD` (random), `POSTGRES_DB=meridian`, `PGDATA=/var/lib/postgresql/data/pgdata`.
-3. Volume mounted at `/var/lib/postgresql/data`. Do not set a start command: it would replace the image's
+2. Variables: `POSTGRES_PASSWORD` (random), `POSTGRES_DB=meridian`. No `PGDATA`: the image uses the Postgres 18+ layout, as in dev
+   ([#1983](https://github.com/haowjy/meridian-flow/pull/1983) moves `tools/postgres` onto it).
+3. Volume mounted at `/var/lib/postgresql` (not `.../data`). Do not set a start command: it would replace the image's
    `shared_preload_libraries=pg_bigm` flag.
 4. After the first deploy, check from the Railway shell or `railway connect`:
    `select name from pg_available_extensions where name in ('pg_bigm','btree_gin','pg_trgm')` returns three rows and
@@ -132,6 +133,22 @@ the job at its first step, a missing `STAGING_URL` or release fails the smoke ch
 until the origin reports the commit: both services running that release, and a websocket upgrade at `/ws/loro`
 answered by the server. The project token's ability to set variables with `--skip-deploys` was not tried here; if
 Railway refuses, the first deploy shows it.
+
+## Known limits
+
+- **Uploads above about 100 MB fail on staging.** Cloudflare's proxy caps request bodies at 100 MB on the Free and Pro
+  plans, and uploads stream through it to the server (whose own limit is 200 MiB). Not fixed here.
+- Client IP: Caddy overwrites `X-Forwarded-For` with `CF-Connecting-IP` when `INGRESS_ORIGIN_SECRET` is set (the lock proves
+  Cloudflare sent the request), and with its TCP peer otherwise. The server's rate limiter reads the last entry, so
+  this must stay an overwrite. Which address Railway's edge presents when the lock is off was not checked.
+- One server replica, no backup of Postgres, no schema check at readiness (see the hosting page).
+
+## Secrets
+
+Railway disclosed in October 2026 that environment variables may have been exposed. **Rotate any secret that was stored
+in Railway before 2026-10-21** (none should exist for this new project; do not reuse keys from an older one). Never
+generate a `*.up.railway.app` domain for `ingress`: it would bypass Cloudflare Access entirely, and the origin lock is
+only a second line.
 
 ## Cost
 
