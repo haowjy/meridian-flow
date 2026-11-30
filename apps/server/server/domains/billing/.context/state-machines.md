@@ -18,4 +18,5 @@ Only `succeeded` contributes to the amount withheld from a lot. Ignoring
 backwards transitions prevents an old success from withholding credit after
 a failure restored it. A charge's refund list may omit a refund another
 delivery already recorded; omission does not change its state. The state
-write and credit adjustment take effect together.
+write and an existing lot's credit adjustment take effect together. If no
+lot exists yet, the paid event applies the stored refund when it creates the lot.

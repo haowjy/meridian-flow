@@ -12,7 +12,6 @@ import {
   BILLING_PLANS,
   type BillingCatalogServerEntry,
   type BillingPlanCatalogEntry,
-  billingPlanPriceBindings,
   catalogEntry,
   EXTRA_USAGE,
   publicCatalogEntry,
@@ -24,7 +23,7 @@ import { millicreditsToUsd, usdToMillicredits } from "./domain/money.js";
 import { ownReturnUrl } from "./domain/return-urls.js";
 import {
   resolvePaymentGrant,
-  resolveStripeWebhookGrant,
+  resolveStripeGrantOrigin,
   subscriptionOf,
 } from "./domain/stripe-webhook-grants.js";
 import { type BillingUsagePolicy, createBillingUsagePolicy } from "./domain/usage-policy.js";
@@ -203,12 +202,7 @@ function checkoutEntry(entry: BillingCatalogServerEntry, body: CreateCheckoutSes
       catalogId: entry.id,
     };
   }
-  return {
-    kind: "plan" as const,
-    grantMillicredits: entry.grantMillicredits,
-    catalogId: entry.id,
-    interval: entry.interval,
-  };
+  return { kind: "plan" as const };
 }
 
 async function createBillingCheckoutSession(
@@ -270,10 +264,14 @@ async function handleBillingWebhook(
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded":
     case "invoice.paid": {
-      const grant = resolveStripeWebhookGrant(event, {
-        planPrices: billingPlanPriceBindings(deps.env),
+      const origin = resolveStripeGrantOrigin({
+        kind: event.type === "invoice.paid" ? "invoice" : "checkout-session",
+        object: event.data.object,
       });
-      if (grant) await deps.ledger.grant(grant);
+      if (!origin) break;
+      if (origin.source === "subscription" && (await deps.ledger.hasStripeGrant(origin))) break;
+      const grant = await resolvePaymentGrant(origin, gateway.getPriceBinding);
+      await deps.ledger.grant(grant);
       break;
     }
     case "charge.refunded":
@@ -283,10 +281,15 @@ async function handleBillingWebhook(
     case "refund.failed": {
       const context = await gateway.getChargeRefundContext(event.data.object);
       if (!context?.origin || !context.refunds.length) break;
-      const grant = resolvePaymentGrant(context.origin, {
-        planPrices: billingPlanPriceBindings(deps.env),
-      });
-      if (grant) await deps.ledger.grant(grant, context);
+      const origin = resolveStripeGrantOrigin(context.origin);
+      if (origin) {
+        await deps.ledger.recordStripeRefunds({
+          userId: origin.userId,
+          stripeGrantId: origin.stripeGrantId,
+          chargedMinor: context.chargedMinor,
+          refunds: context.refunds,
+        });
+      }
       break;
     }
     case "customer.subscription.deleted": {

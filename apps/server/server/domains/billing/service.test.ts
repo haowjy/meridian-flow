@@ -13,6 +13,11 @@ function createMockStripeBillingGateway(): StripeBillingGateway {
     })),
     createPortalSession: vi.fn(async () => ({ url: "https://stripe.test/portal" })),
     getLiveSubscription: vi.fn(async () => null),
+    getPriceBinding: vi.fn(async (priceId: string) => {
+      if (priceId === "price_standard")
+        return { entryId: "plan_standard", grantMillicredits: "1000000" };
+      throw new Error(`Missing price binding: ${priceId}`);
+    }),
     getChargeRefundContext: vi.fn(async () => null),
     constructWebhookEvent: vi.fn((input) => JSON.parse(input.rawBody) as StripeWebhookEvent),
   };
@@ -420,11 +425,11 @@ describe("billing service", () => {
       await expect(balance()).resolves.toBe("1000000");
     });
 
-    it("records the net grant when the refund arrives before the payment event", async () => {
+    it("applies a refund recorded before payment to the net grant", async () => {
       const { send, stripe, balance } = setup();
       stripe.refunds = [refund(250)];
       await send("charge.refunded", charge);
-      await expect(balance()).resolves.toBe("750000");
+      await expect(balance()).resolves.toBe("0");
       await send("checkout.session.completed", session);
       await expect(balance()).resolves.toBe("750000");
     });

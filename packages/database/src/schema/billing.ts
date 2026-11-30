@@ -25,9 +25,8 @@ export const creditLots = pgTable(
     originalAmountMillicredits: millicredits("original_amount_millicredits").notNull(),
     remainingMillicredits: millicredits("remaining_millicredits").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
-    stripeSessionId: text("stripe_session_id"),
+    stripeGrantId: text("stripe_grant_id"),
     stripeSubscriptionId: text("stripe_subscription_id"),
-    stripeChargeAmountMinor: millicredits("stripe_charge_amount_minor"),
     refundRevokedMillicredits: millicredits("refund_revoked_millicredits").notNull().default(0),
     grantReason: text("grant_reason"),
     metadata: jsonbDefault("metadata"),
@@ -35,9 +34,9 @@ export const creditLots = pgTable(
   },
   (table) => [
     check("credit_lots_original_positive", sql`${table.originalAmountMillicredits} > 0`),
-    uniqueIndex("credit_lots_stripe_session")
-      .on(table.stripeSessionId)
-      .where(sql`${table.stripeSessionId} IS NOT NULL`),
+    uniqueIndex("credit_lots_stripe_grant")
+      .on(table.stripeGrantId)
+      .where(sql`${table.stripeGrantId} IS NOT NULL`),
     uniqueIndex("credit_lots_free_tier_grant")
       .on(table.userId, table.grantReason)
       .where(sql`${table.sourceType} = 'grant' AND ${table.grantReason} LIKE 'free_tier_%'`),
@@ -54,8 +53,8 @@ export const creditLots = pgTable(
       sql`${table.sourceType} IN ('purchase', 'grant', 'subscription', 'debt')`,
     ),
     check(
-      "credit_lots_purchase_stripe",
-      sql`${table.sourceType} = 'purchase' OR ${table.stripeSessionId} IS NULL`,
+      "credit_lots_source_stripe",
+      sql`${table.sourceType} IN ('purchase', 'subscription') OR ${table.stripeGrantId} IS NULL`,
     ),
     check(
       "credit_lots_grant_reason",
@@ -116,14 +115,16 @@ export const creditRefunds = pgTable(
   "credit_refunds",
   {
     stripeRefundId: text("stripe_refund_id").primaryKey(),
-    lotId: uuid("lot_id")
-      .$type<CreditLotId>()
+    userId: uuid("user_id")
+      .$type<UserId>()
       .notNull()
-      .references(() => creditLots.id, { onDelete: "cascade" }),
+      .references(() => users.id, { onDelete: "cascade" }),
+    stripeGrantId: text("stripe_grant_id").notNull(),
+    chargedMinor: millicredits("charged_minor").notNull(),
     amountMinor: millicredits("amount_minor").notNull(),
     status: stripeRefundStatus("status").notNull(),
   },
-  (table) => [index("credit_refunds_lot_status").on(table.lotId, table.status)],
+  (table) => [index("credit_refunds_stripe_grant").on(table.userId, table.stripeGrantId)],
 );
 
 export const endedStripeSubscriptions = pgTable("ended_stripe_subscriptions", {

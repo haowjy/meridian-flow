@@ -1,5 +1,4 @@
-import type { BillingPlanPriceBinding } from "./catalog.js";
-import type { CreditGrantInput, SubscriptionEnd } from "./credit-ledger.js";
+import type { CreditGrantInput, StripeGrantReference, SubscriptionEnd } from "./credit-ledger.js";
 
 export interface StripeWebhookEventLike {
   type: string;
@@ -38,6 +37,7 @@ type InvoiceLineLike = {
 type InvoiceLike = {
   id?: string;
   metadata?: MetadataLike;
+  collection_method?: string | null;
   parent?: {
     subscription_details?: {
       subscription?: string | { id?: string | null } | null;
@@ -47,10 +47,21 @@ type InvoiceLike = {
   lines?: { data?: InvoiceLineLike[] } | null;
 };
 
-export type StripeWebhookGrant = CreditGrantInput & {
-  source: "stripe" | "subscription";
-  stripeIdempotencyId: string;
-};
+export interface StripePriceBinding {
+  entryId: string;
+  grantMillicredits: string;
+}
+
+type StripeGrantOrigin = StripeGrantReference &
+  (
+    | { source: "stripe"; amountMillicredits: string }
+    | {
+        source: "subscription";
+        priceId: string | null;
+        expiresAt: string;
+        stripeSubscriptionId: string | null;
+      }
+  );
 
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
@@ -124,70 +135,57 @@ function invoice(value: unknown): InvoiceLike | null {
   return candidate as InvoiceLike;
 }
 
-function resolvePaidCheckoutSession(session: CheckoutSessionLike): StripeWebhookGrant | null {
-  if (session.mode === "subscription") return null;
-  if (session.mode !== "payment" || session.payment_status !== "paid" || !session.id) return null;
-  const metadata = grantMetadata(session.metadata);
-  if (!metadata) return null;
-  return {
-    userId: metadata.userId,
-    amountMillicredits: metadata.grantMillicredits,
-    source: "stripe",
-    stripeIdempotencyId: session.id,
-    displayReason: "Extra usage",
-  };
-}
-
-function resolvePaidInvoice(
-  paidInvoice: InvoiceLike,
-  plansByPriceId: ReadonlyMap<string, BillingPlanPriceBinding>,
-): StripeWebhookGrant | null {
-  const metadataSource = paidInvoice.parent?.subscription_details?.metadata ?? paidInvoice.metadata;
-  const userId = metadataString(metadataSource, "userId");
-  if (!userId) return null;
-
-  const line = subscriptionGrantLine(paidInvoice);
-  if (!line?.id || !line.period?.end) return null;
-
-  const linePriceId = priceIdFromLine(line);
-  if (!linePriceId) {
-    throw new Error("Stripe subscription invoice line is missing a price ID");
-  }
-  const catalogPlan = plansByPriceId.get(linePriceId);
-  if (!catalogPlan) {
-    throw new Error(`Unknown Stripe subscription price ID: ${linePriceId}`);
-  }
-
-  return {
-    userId,
-    amountMillicredits: catalogPlan.grantMillicredits,
-    source: "subscription",
-    stripeIdempotencyId: line.id,
-    displayReason: "Monthly usage",
-    expiresAt: isoFromStripeSeconds(line.period.end),
-    stripeSubscriptionId: subscriptionIdFromLine(line),
-    metadata: { entryId: catalogPlan.entryId },
-  };
-}
-
 export type StripePaymentOrigin =
   | { kind: "checkout-session"; object: unknown }
   | { kind: "invoice"; object: unknown };
 
-export function resolvePaymentGrant(
-  origin: StripePaymentOrigin,
-  input: { planPrices?: readonly BillingPlanPriceBinding[] } = {},
-): StripeWebhookGrant | null {
+export function resolveStripeGrantOrigin(origin: StripePaymentOrigin): StripeGrantOrigin | null {
   if (origin.kind === "checkout-session") {
     const session = checkoutSession(origin.object);
-    return session ? resolvePaidCheckoutSession(session) : null;
+    if (session?.mode !== "payment" || session.payment_status !== "paid" || !session.id)
+      return null;
+    const metadata = grantMetadata(session.metadata);
+    return metadata
+      ? {
+          userId: metadata.userId,
+          stripeGrantId: session.id,
+          source: "stripe",
+          amountMillicredits: metadata.grantMillicredits,
+        }
+      : null;
   }
+
   const paidInvoice = invoice(origin.object);
-  if (!paidInvoice) return null;
-  return resolvePaidInvoice(
-    paidInvoice,
-    new Map((input.planPrices ?? []).map((plan) => [plan.stripePriceId, plan] as const)),
-  );
+  if (!paidInvoice || paidInvoice.collection_method === "send_invoice") return null;
+  const metadata = paidInvoice.parent?.subscription_details?.metadata ?? paidInvoice.metadata;
+  const userId = metadataString(metadata, "userId");
+  if (!userId) return null;
+  const line = subscriptionGrantLine(paidInvoice);
+  if (!line?.id || !line.period?.end) return null;
+  return {
+    userId,
+    stripeGrantId: line.id,
+    source: "subscription",
+    priceId: priceIdFromLine(line),
+    expiresAt: isoFromStripeSeconds(line.period.end),
+    stripeSubscriptionId: subscriptionIdFromLine(line),
+  };
+}
+
+export async function resolvePaymentGrant(
+  origin: StripeGrantOrigin,
+  getPriceBinding: (priceId: string) => Promise<StripePriceBinding>,
+): Promise<CreditGrantInput> {
+  if (origin.source === "stripe") return { ...origin, displayReason: "Extra usage" };
+  const { priceId, ...input } = origin;
+  if (!priceId) throw new Error("Stripe subscription invoice line is missing a price ID");
+  const binding = await getPriceBinding(priceId);
+  return {
+    ...input,
+    amountMillicredits: binding.grantMillicredits,
+    displayReason: "Monthly usage",
+    metadata: { entryId: binding.entryId },
+  };
 }
 
 export function subscriptionOf(event: StripeWebhookEventLike): SubscriptionEnd | null {
@@ -198,20 +196,4 @@ export function subscriptionOf(event: StripeWebhookEventLike): SubscriptionEnd |
   const endedAt = subscription?.ended_at ?? event.created;
   if (typeof endedAt !== "number") throw new Error("Stripe subscription deletion has no end time");
   return { userId, subscriptionId, endedAt: new Date(endedAt * 1000) };
-}
-
-export function resolveStripeWebhookGrant(
-  event: StripeWebhookEventLike,
-  input: { planPrices?: readonly BillingPlanPriceBinding[] } = {},
-): StripeWebhookGrant | null {
-  if (
-    event.type === "checkout.session.completed" ||
-    event.type === "checkout.session.async_payment_succeeded"
-  ) {
-    return resolvePaymentGrant({ kind: "checkout-session", object: event.data.object }, input);
-  }
-  if (event.type === "invoice.paid") {
-    return resolvePaymentGrant({ kind: "invoice", object: event.data.object }, input);
-  }
-  return null;
 }

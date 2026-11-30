@@ -5,7 +5,6 @@ import type {
 } from "@meridian/contracts/protocol";
 
 export interface BillingPlanCatalogEntry extends Omit<BillingPlanEntry, "checkoutAvailable"> {
-  grantMillicredits: string;
   interval: "month" | "year";
   stripePriceEnv: string;
 }
@@ -13,12 +12,6 @@ export interface BillingPlanCatalogEntry extends Omit<BillingPlanEntry, "checkou
 export interface ExtraUsageConfig extends Omit<BillingExtraUsageEntry, "checkoutAvailable"> {}
 
 export type BillingCatalogServerEntry = BillingPlanCatalogEntry | ExtraUsageConfig;
-
-export interface BillingPlanPriceBinding {
-  entryId: string;
-  stripePriceId: string;
-  grantMillicredits: string;
-}
 
 export const FREE_TIER = {
   id: "plan_free",
@@ -38,7 +31,6 @@ export const BILLING_PLANS = [
     name: "Standard",
     description: "Monthly usage for steady serial drafting.",
     priceUsd: "10.00",
-    grantMillicredits: "1000000",
     interval: "month" as const,
     stripePriceEnv: "STRIPE_PRICE_PLAN_STANDARD",
   },
@@ -48,7 +40,6 @@ export const BILLING_PLANS = [
     name: "Premium",
     description: "Higher monthly usage for long drafting days.",
     priceUsd: "25.00",
-    grantMillicredits: "2800000",
     interval: "month" as const,
     stripePriceEnv: "STRIPE_PRICE_PLAN_PREMIUM",
   },
@@ -73,15 +64,6 @@ export const BILLING_CATALOG = {
 
 export function catalogEntry(id: string): BillingCatalogServerEntry | null {
   return BILLING_CATALOG.entries.find((entry) => entry.id === id) ?? null;
-}
-
-export function billingPlanPriceBindings(env: NodeJS.ProcessEnv): BillingPlanPriceBinding[] {
-  return BILLING_PLANS.flatMap((entry) => {
-    const stripePriceId = env[entry.stripePriceEnv];
-    return stripePriceId
-      ? [{ entryId: entry.id, stripePriceId, grantMillicredits: entry.grantMillicredits }]
-      : [];
-  });
 }
 
 export function publicCatalogEntry(

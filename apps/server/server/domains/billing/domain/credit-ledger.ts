@@ -8,8 +8,7 @@ export interface CreditGrantInput {
   displayReason?: string | null;
   expiresAt?: string | Date | null;
   stripeSubscriptionId?: string | null;
-  stripeSessionId?: string | null;
-  stripeIdempotencyId?: string | null;
+  stripeGrantId?: string | null;
   metadata?: Record<string, unknown>;
 }
 
@@ -20,6 +19,11 @@ export interface StripeRefund {
   id: string;
   amountMinor: number;
   status: RefundStatus;
+}
+
+export interface StripeGrantReference {
+  userId: string;
+  stripeGrantId: string;
 }
 
 export interface ChargeRefunds {
@@ -67,7 +71,9 @@ export interface CreditTransactionRow {
 }
 
 export interface CreditLedger {
-  grant(input: CreditGrantInput, refunds?: ChargeRefunds): Promise<CreditGrantResult>;
+  grant(input: CreditGrantInput): Promise<CreditGrantResult>;
+  hasStripeGrant(input: StripeGrantReference): Promise<boolean>;
+  recordStripeRefunds(input: StripeGrantReference & ChargeRefunds): Promise<void>;
   debit(input: CreditDebitInput): Promise<{ transactionId: string }>;
   getBalance(input: { userId: string }): Promise<string>;
   getBalanceBreakdown(input: { userId: string }): Promise<{ lots: CreditLotView[] }>;

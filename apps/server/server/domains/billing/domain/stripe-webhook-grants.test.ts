@@ -1,7 +1,12 @@
 import { describe as __mergedSuite, expect, it } from "vitest";
 import { createInMemoryCreditLedger } from "../adapters/in-memory/credit-ledger.js";
 import { ensureFreeTier } from "./free-grants.js";
-import { resolveStripeWebhookGrant, type StripeWebhookEventLike } from "./stripe-webhook-grants.js";
+import {
+  resolvePaymentGrant,
+  resolveStripeGrantOrigin,
+  type StripePriceBinding,
+  type StripeWebhookEventLike,
+} from "./stripe-webhook-grants.js";
 
 __mergedSuite("stripe-webhook-grants.test.ts", () => {
   function event(type: string, object: unknown): StripeWebhookEventLike {
@@ -26,17 +31,34 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
     };
   }
 
-  __mergedSuite("resolveStripeWebhookGrant", () => {
-    it("does not grant for unpaid checkout.session.completed", () => {
-      expect(
-        resolveStripeWebhookGrant(
-          event("checkout.session.completed", checkoutSession({ paymentStatus: "unpaid" })),
-        ),
-      ).toBeNull();
+  const getPriceBinding = async (priceId: string): Promise<StripePriceBinding> => {
+    switch (priceId) {
+      case "price_standard":
+        return { entryId: "plan_standard", grantMillicredits: "1000000" };
+      case "price_premium":
+        return { entryId: "plan_premium", grantMillicredits: "2800000" };
+      default:
+        throw new Error(`Missing Stripe Price binding: ${priceId}`);
+    }
+  };
+
+  async function grantFor(event: StripeWebhookEventLike) {
+    const origin = resolveStripeGrantOrigin({
+      kind: event.type === "invoice.paid" ? "invoice" : "checkout-session",
+      object: event.data.object,
     });
-    it("grants extra usage for checkout.session.async_payment_succeeded", () => {
-      expect(
-        resolveStripeWebhookGrant(
+    return origin && resolvePaymentGrant(origin, getPriceBinding);
+  }
+
+  __mergedSuite("Stripe payment grant", () => {
+    it("does not grant for unpaid checkout.session.completed", async () => {
+      await expect(
+        grantFor(event("checkout.session.completed", checkoutSession({ paymentStatus: "unpaid" }))),
+      ).resolves.toBeNull();
+    });
+    it("grants extra usage for checkout.session.async_payment_succeeded", async () => {
+      await expect(
+        grantFor(
           event(
             "checkout.session.async_payment_succeeded",
             checkoutSession({
@@ -45,17 +67,17 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
             }),
           ),
         ),
-      ).toEqual({
+      ).resolves.toEqual({
         userId: "user_1",
         amountMillicredits: "750000",
         source: "stripe",
-        stripeIdempotencyId: "cs_async",
+        stripeGrantId: "cs_async",
         displayReason: "Extra usage",
       });
     });
-    it("grants extra usage for paid checkout.session.completed", () => {
-      expect(
-        resolveStripeWebhookGrant(
+    it("grants extra usage for paid checkout.session.completed", async () => {
+      await expect(
+        grantFor(
           event(
             "checkout.session.completed",
             checkoutSession({
@@ -64,24 +86,22 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
             }),
           ),
         ),
-      ).toEqual({
+      ).resolves.toEqual({
         userId: "user_2",
         amountMillicredits: "500000",
         source: "stripe",
-        stripeIdempotencyId: "cs_paid",
+        stripeGrantId: "cs_paid",
         displayReason: "Extra usage",
       });
     });
-    it("does not grant for subscription checkout.session.completed", () => {
-      expect(
-        resolveStripeWebhookGrant(
-          event("checkout.session.completed", checkoutSession({ mode: "subscription" })),
-        ),
-      ).toBeNull();
+    it("does not grant for subscription checkout.session.completed", async () => {
+      await expect(
+        grantFor(event("checkout.session.completed", checkoutSession({ mode: "subscription" }))),
+      ).resolves.toBeNull();
     });
-    it("grants subscription credits from invoice.paid line period and mapped price", () => {
-      expect(
-        resolveStripeWebhookGrant(
+    it("grants subscription credits from invoice.paid line period and mapped price", async () => {
+      await expect(
+        grantFor(
           event("invoice.paid", {
             id: "in_123",
             parent: {
@@ -108,30 +128,21 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
               ],
             },
           }),
-          {
-            planPrices: [
-              {
-                entryId: "plan_standard",
-                stripePriceId: "price_standard",
-                grantMillicredits: "1000000",
-              },
-            ],
-          },
         ),
-      ).toEqual({
+      ).resolves.toEqual({
         userId: "user_sub",
         amountMillicredits: "1000000",
         source: "subscription",
-        stripeIdempotencyId: "il_period",
+        stripeGrantId: "il_period",
         displayReason: "Monthly usage",
         expiresAt: "2026-08-01T00:00:00.000Z",
         stripeSubscriptionId: "sub_123",
         metadata: { entryId: "plan_standard" },
       });
     });
-    it("uses the paid invoice line price to resolve subscription grant amount after portal plan changes", () => {
-      expect(
-        resolveStripeWebhookGrant(
+    it("uses the paid invoice line price to resolve subscription grant amount after portal plan changes", async () => {
+      await expect(
+        grantFor(
           event("invoice.paid", {
             id: "in_123",
             parent: {
@@ -155,29 +166,15 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
               ],
             },
           }),
-          {
-            planPrices: [
-              {
-                entryId: "plan_standard",
-                stripePriceId: "price_standard",
-                grantMillicredits: "1000000",
-              },
-              {
-                entryId: "plan_premium",
-                stripePriceId: "price_premium",
-                grantMillicredits: "2800000",
-              },
-            ],
-          },
         ),
-      ).toMatchObject({
+      ).resolves.toMatchObject({
         amountMillicredits: "2800000",
         metadata: { entryId: "plan_premium" },
       });
     });
-    it("rejects subscription invoices with unknown Stripe price IDs so Stripe retries", () => {
-      expect(() =>
-        resolveStripeWebhookGrant(
+    it("rejects subscription invoices with unknown Stripe price IDs so Stripe retries", async () => {
+      await expect(
+        grantFor(
           event("invoice.paid", {
             id: "in_123",
             parent: {
@@ -194,21 +191,12 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
               ],
             },
           }),
-          {
-            planPrices: [
-              {
-                entryId: "plan_standard",
-                stripePriceId: "price_standard",
-                grantMillicredits: "1000000",
-              },
-            ],
-          },
         ),
-      ).toThrow("Unknown Stripe subscription price ID: price_rotated");
+      ).rejects.toThrow("Missing Stripe Price binding: price_rotated");
     });
-    it("rejects subscription invoices without a line price ID so Stripe retries", () => {
-      expect(() =>
-        resolveStripeWebhookGrant(
+    it("rejects subscription invoices without a line price ID so Stripe retries", async () => {
+      await expect(
+        grantFor(
           event("invoice.paid", {
             id: "in_123",
             parent: {
@@ -224,21 +212,12 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
               ],
             },
           }),
-          {
-            planPrices: [
-              {
-                entryId: "plan_standard",
-                stripePriceId: "price_standard",
-                grantMillicredits: "1000000",
-              },
-            ],
-          },
         ),
-      ).toThrow("Stripe subscription invoice line is missing a price ID");
+      ).rejects.toThrow("Stripe subscription invoice line is missing a price ID");
     });
-    it("does not grant from a proration-only invoice.paid", () => {
-      expect(
-        resolveStripeWebhookGrant(
+    it("does not grant from a proration-only invoice.paid", async () => {
+      await expect(
+        grantFor(
           event("invoice.paid", {
             id: "in_proration",
             parent: {
@@ -264,10 +243,7 @@ __mergedSuite("stripe-webhook-grants.test.ts", () => {
             },
           }),
         ),
-      ).toBeNull();
-    });
-    it("ignores unrelated events", () => {
-      expect(resolveStripeWebhookGrant(event("customer.created", { id: "cus_123" }))).toBeNull();
+      ).resolves.toBeNull();
     });
   });
 });
@@ -284,7 +260,7 @@ __mergedSuite("free-grants.test.ts", () => {
         userId,
         source: "subscription",
         amountMillicredits: "1000000",
-        stripeIdempotencyId: "invoice_1",
+        stripeGrantId: "invoice_1",
         expiresAt: "2099-07-01T00:00:00.000Z",
       });
       await ensureFreeTier(ledger, userId, { clock });

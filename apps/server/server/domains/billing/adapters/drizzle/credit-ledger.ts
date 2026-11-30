@@ -13,13 +13,13 @@ import {
 } from "../../../../shared/drizzle-transaction.js";
 import {
   assertPositiveMillicredits,
-  type ChargeRefunds,
   type CreditDebitInput,
   type CreditGrantInput,
   type CreditLedger,
   type CreditLotView,
   capExpiry,
   refundAdjustment,
+  type StripeGrantReference,
 } from "../../domain/credit-ledger.js";
 import {
   displayReasonFor,
@@ -58,10 +58,10 @@ interface LotConflictGuard {
 }
 
 function resolveLotConflictGuard(identity: GrantIdentity): LotConflictGuard | null {
-  if (identity.sourceType === "purchase" && identity.stripeSessionId) {
+  if (identity.stripeGrantId) {
     return {
-      target: creditLots.stripeSessionId,
-      where: sql`${creditLots.stripeSessionId} IS NOT NULL`,
+      target: creditLots.stripeGrantId,
+      where: sql`${creditLots.stripeGrantId} IS NOT NULL`,
     };
   }
   if (identity.sourceType === "subscription" && identity.grantReason) {
@@ -88,14 +88,14 @@ async function lockCreditAccount(tx: ActiveDb, userId: string): Promise<void> {
 }
 
 async function findExistingGrant(tx: ActiveDb, userId: string, identity: GrantIdentity) {
-  const key = identity.stripeSessionId
-    ? eq(creditLots.stripeSessionId, identity.stripeSessionId)
+  const key = identity.stripeGrantId
+    ? eq(creditLots.stripeGrantId, identity.stripeGrantId)
     : identity.grantReason
       ? eq(creditLots.grantReason, identity.grantReason)
       : null;
   if (!key) return undefined;
   const [existing] = await tx
-    .select({ transactionId: creditTransactions.id, lotId: creditLots.id })
+    .select({ transactionId: creditTransactions.id })
     .from(creditLots)
     .innerJoin(creditTransactions, eq(creditTransactions.lotId, creditLots.id))
     .where(
@@ -127,10 +127,7 @@ async function grantLot(tx: ActiveDb, input: CreditGrantInput) {
         .where(eq(endedStripeSubscriptions.stripeSubscriptionId, input.stripeSubscriptionId))
     : [];
   const expiresAt = capExpiry(input.expiresAt ? new Date(input.expiresAt) : null, end?.endedAt);
-  const metadata = {
-    ...(input.metadata ?? {}),
-    stripeIdempotencyId: input.stripeIdempotencyId ?? null,
-  };
+  const metadata = input.metadata ?? {};
   const guard = resolveLotConflictGuard(identity);
   const insert = tx.insert(creditLots).values({
     userId: input.userId,
@@ -138,7 +135,7 @@ async function grantLot(tx: ActiveDb, input: CreditGrantInput) {
     originalAmountMillicredits: Number(amount),
     remainingMillicredits: Number(amount),
     expiresAt,
-    stripeSessionId: identity.stripeSessionId,
+    stripeGrantId: identity.stripeGrantId,
     stripeSubscriptionId: input.stripeSubscriptionId,
     grantReason: identity.grantReason,
     metadata,
@@ -164,93 +161,124 @@ async function grantLot(tx: ActiveDb, input: CreditGrantInput) {
         source: input.source,
         sourceType: identity.sourceType,
         reason: input.displayReason ?? null,
-        stripeSessionId: input.stripeSessionId ?? null,
+        stripeGrantId: input.stripeGrantId ?? null,
       },
     })
     .returning({ id: creditTransactions.id });
   if (!transaction) throw new Error("Failed to create credit grant transaction");
-  return { lotId: lot.id, transactionId: transaction.id, created: true };
+  return { transactionId: transaction.id, created: true };
 }
 
-async function applyRefunds(
-  tx: ActiveDb,
-  userId: string,
-  lotId: typeof creditLots.$inferSelect.id,
-  input: ChargeRefunds,
-): Promise<void> {
-  const advanced = await tx
-    .insert(creditRefunds)
-    .values(
-      input.refunds.map((refund) => ({
-        stripeRefundId: refund.id,
-        lotId,
-        amountMinor: refund.amountMinor,
-        status: refund.status,
-      })),
-    )
-    .onConflictDoUpdate({
-      target: creditRefunds.stripeRefundId,
-      set: { status: sql`excluded.status` },
-      setWhere: sql`${creditRefunds.status} < excluded.status`,
-    })
-    .returning({ id: creditRefunds.stripeRefundId });
-  if (!advanced.length) return;
+function stripeLotKey(input: StripeGrantReference) {
+  return and(
+    eq(creditLots.userId, input.userId),
+    eq(creditLots.stripeGrantId, input.stripeGrantId),
+  );
+}
 
+async function reconcileRefunds(tx: ActiveDb, input: StripeGrantReference): Promise<void> {
   const [lot] = await tx
     .select({
+      id: creditLots.id,
       original: creditLots.originalAmountMillicredits,
       remaining: creditLots.remainingMillicredits,
-      charged: creditLots.stripeChargeAmountMinor,
+      charged: sql`MAX(${creditRefunds.chargedMinor})`,
+      refunded: sql`COALESCE(SUM(${creditRefunds.amountMinor}) FILTER (WHERE ${creditRefunds.status} = 'succeeded'), 0)`,
       revokedSoFar: creditLots.refundRevokedMillicredits,
     })
     .from(creditLots)
-    .where(eq(creditLots.id, lotId));
-  if (!lot) throw new Error("Refund lot disappeared");
-  const chargedMinor = lot.charged ?? input.chargedMinor;
-  const [refunded] = await tx
-    .select({ total: sql<bigint>`COALESCE(SUM(${creditRefunds.amountMinor}), 0)` })
-    .from(creditRefunds)
-    .where(and(eq(creditRefunds.lotId, lotId), eq(creditRefunds.status, "succeeded")));
+    .innerJoin(
+      creditRefunds,
+      and(
+        eq(creditRefunds.userId, creditLots.userId),
+        eq(creditRefunds.stripeGrantId, creditLots.stripeGrantId),
+      ),
+    )
+    .where(stripeLotKey(input))
+    .groupBy(creditLots.id);
+
+  if (!lot) return;
   const change = refundAdjustment(
     {
       original: BigInt(lot.original),
       remaining: BigInt(lot.remaining),
       revokedSoFar: BigInt(lot.revokedSoFar),
     },
-    toBigInt(refunded?.total),
-    BigInt(chargedMinor),
+    toBigInt(lot.refunded),
+    toBigInt(lot.charged),
   );
-  if (change !== 0n || lot.charged === null) {
-    await tx
-      .update(creditLots)
-      .set({
-        stripeChargeAmountMinor: chargedMinor,
-        remainingMillicredits: lot.remaining + Number(change),
-        refundRevokedMillicredits: lot.revokedSoFar - Number(change),
-      })
-      .where(eq(creditLots.id, lotId));
-  }
-  if (change !== 0n) {
-    await tx.insert(creditTransactions).values({
-      userId,
-      transactionType: "refund",
-      amountMillicredits: Number(change),
-      lotId,
-      metadata: { reason: "Refund" },
-    });
-  }
+  if (change !== 0n) await adjustRefund(tx, input.userId, lot.id, Number(change));
+}
+
+async function adjustRefund(
+  tx: ActiveDb,
+  userId: string,
+  lotId: typeof creditLots.$inferSelect.id,
+  change: number,
+): Promise<void> {
+  await tx
+    .update(creditLots)
+    .set({
+      remainingMillicredits: sql`${creditLots.remainingMillicredits} + ${change}`,
+      refundRevokedMillicredits: sql`${creditLots.refundRevokedMillicredits} - ${change}`,
+    })
+    .where(eq(creditLots.id, lotId));
+  await tx.insert(creditTransactions).values({
+    userId,
+    transactionType: "refund",
+    amountMillicredits: change,
+    lotId,
+    metadata: { reason: "Refund" },
+  });
 }
 
 export function createDrizzleCreditLedger(db: Database): CreditLedger {
   return {
-    async grant(input, refunds) {
+    async grant(input) {
       return runInDrizzleTransaction(db, async () => {
         const tx = activeDb(db);
         if (input.source === "stripe" || input.source === "subscription")
           await lockCreditAccount(tx, input.userId);
-        const { lotId, ...result } = await grantLot(tx, input);
-        if (refunds?.refunds.length) await applyRefunds(tx, input.userId, lotId, refunds);
+        const result = await grantLot(tx, input);
+        if (result.created && input.stripeGrantId) {
+          await reconcileRefunds(tx, { userId: input.userId, stripeGrantId: input.stripeGrantId });
+        }
         return result;
+      });
+    },
+
+    async hasStripeGrant(input) {
+      const [lot] = await activeDb(db)
+        .select({ id: creditLots.id })
+        .from(creditLots)
+        .where(stripeLotKey(input));
+      return Boolean(lot);
+    },
+
+    async recordStripeRefunds(input) {
+      if (!input.refunds.length) return;
+      await runInDrizzleTransaction(db, async () => {
+        const tx = activeDb(db);
+        await lockCreditAccount(tx, input.userId);
+        const advanced = await tx
+          .insert(creditRefunds)
+          .values(
+            input.refunds.map((refund) => ({
+              stripeRefundId: refund.id,
+              userId: input.userId,
+              stripeGrantId: input.stripeGrantId,
+              chargedMinor: input.chargedMinor,
+              amountMinor: refund.amountMinor,
+              status: refund.status,
+            })),
+          )
+          .onConflictDoUpdate({
+            target: creditRefunds.stripeRefundId,
+            set: { status: sql`excluded.status` },
+            setWhere: sql`${creditRefunds.status} < excluded.status`,
+          })
+          .returning({ id: creditRefunds.stripeRefundId });
+        if (advanced.length) await reconcileRefunds(tx, input);
       });
     },
 

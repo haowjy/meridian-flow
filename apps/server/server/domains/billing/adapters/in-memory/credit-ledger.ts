@@ -1,6 +1,5 @@
 import {
   assertPositiveMillicredits,
-  type ChargeRefunds,
   type CreditDebitInput,
   type CreditGrantInput,
   type CreditLedger,
@@ -9,6 +8,7 @@ import {
   capExpiry,
   REFUND_STATUSES,
   refundAdjustment,
+  type StripeGrantReference,
   type StripeRefund,
 } from "../../domain/credit-ledger.js";
 import { displayReasonFor, grantIdentity, lotSourceForGrant } from "../../domain/grant-identity.js";
@@ -22,9 +22,8 @@ type Lot = {
   originalMillicredits: bigint;
   balanceMillicredits: bigint;
   expiresAt: Date | null;
-  stripeSessionId: string | null;
+  stripeGrantId: string | null;
   stripeSubscriptionId: string | null;
-  chargeAmountMinor: number | null;
   refundRevokedMillicredits: bigint;
   reason: string | null;
   createdAt: Date;
@@ -79,7 +78,11 @@ export function createInMemoryCreditLedger(
   const debitIds = new Map<string, string>();
 
   const endedSubscriptions = new Map<string, Date>();
-  const refundsByLot = new Map<string, Map<string, StripeRefund>>();
+  const refundsByGrant = new Map<string, Map<string, StripeRefund & { chargedMinor: number }>>();
+  const refundKey = ({ userId, stripeGrantId }: StripeGrantReference) =>
+    `${userId}:${stripeGrantId}`;
+  const stripeLot = ({ userId, stripeGrantId }: StripeGrantReference) =>
+    lots.find((lot) => lot.userId === userId && lot.stripeGrantId === stripeGrantId);
 
   function grantLot(input: CreditGrantInput) {
     const amount = assertPositiveMillicredits(input.amountMillicredits);
@@ -87,8 +90,8 @@ export function createInMemoryCreditLedger(
     const source = identity.sourceType;
     const existing = lots.find((lot) => {
       if (lot.userId !== input.userId || lot.source !== source) return false;
-      if (source === "purchase" && identity.stripeSessionId !== null) {
-        return lot.stripeSessionId === identity.stripeSessionId;
+      if (identity.stripeGrantId !== null) {
+        return lot.stripeGrantId === identity.stripeGrantId;
       }
       return identity.grantReason !== null && lot.reason === identity.grantReason;
     });
@@ -115,9 +118,8 @@ export function createInMemoryCreditLedger(
         input.expiresAt ? new Date(input.expiresAt) : null,
         input.stripeSubscriptionId ? endedSubscriptions.get(input.stripeSubscriptionId) : undefined,
       ),
-      stripeSessionId: identity.stripeSessionId,
+      stripeGrantId: identity.stripeGrantId,
       stripeSubscriptionId: input.stripeSubscriptionId ?? null,
-      chargeAmountMinor: null,
       refundRevokedMillicredits: 0n,
       reason: identity.grantReason,
       createdAt,
@@ -138,29 +140,21 @@ export function createInMemoryCreditLedger(
         source: input.source,
         sourceType: source,
         reason: input.displayReason ?? null,
-        stripeSessionId: input.stripeSessionId ?? null,
-        stripeIdempotencyId: input.stripeIdempotencyId ?? null,
+        stripeGrantId: input.stripeGrantId ?? null,
       },
     });
     return { lot, transactionId, created: true };
   }
 
-  function applyRefunds(lot: Lot, input: ChargeRefunds): void {
-    const refunds = refundsByLot.get(lot.id) ?? new Map<string, StripeRefund>();
-    refundsByLot.set(lot.id, refunds);
-    lot.chargeAmountMinor ??= input.chargedMinor;
-    for (const refund of input.refunds) {
-      const previous = refunds.get(refund.id);
-      if (
-        !previous ||
-        REFUND_STATUSES.indexOf(previous.status) < REFUND_STATUSES.indexOf(refund.status)
-      ) {
-        refunds.set(refund.id, refund);
-      }
+  function reconcileRefunds(lot: Lot, input: StripeGrantReference): void {
+    const refunds = refundsByGrant.get(refundKey(input));
+    if (!refunds) return;
+    let refundedMinor = 0n;
+    let chargedMinor = 0;
+    for (const refund of refunds.values()) {
+      if (refund.status === "succeeded") refundedMinor += BigInt(refund.amountMinor);
+      chargedMinor = Math.max(chargedMinor, refund.chargedMinor);
     }
-    const refundedMinor = [...refunds.values()]
-      .filter((refund) => refund.status === "succeeded")
-      .reduce((total, refund) => total + BigInt(refund.amountMinor), 0n);
     const change = refundAdjustment(
       {
         original: lot.originalMillicredits,
@@ -168,7 +162,7 @@ export function createInMemoryCreditLedger(
         revokedSoFar: lot.refundRevokedMillicredits,
       },
       refundedMinor,
-      BigInt(lot.chargeAmountMinor),
+      BigInt(chargedMinor),
     );
     if (change === 0n) return;
     lot.balanceMillicredits += change;
@@ -187,10 +181,41 @@ export function createInMemoryCreditLedger(
   }
 
   return {
-    async grant(input, refunds) {
+    async grant(input) {
       const { lot, ...result } = grantLot(input);
-      if (refunds?.refunds.length) applyRefunds(lot, refunds);
+      if (result.created && input.stripeGrantId) {
+        reconcileRefunds(lot, { userId: input.userId, stripeGrantId: input.stripeGrantId });
+      }
       return result;
+    },
+
+    async hasStripeGrant(input) {
+      return Boolean(stripeLot(input));
+    },
+
+    async recordStripeRefunds(input) {
+      if (!input.refunds.length) return;
+      const key = refundKey(input);
+      const refunds = refundsByGrant.get(key) ?? new Map();
+      refundsByGrant.set(key, refunds);
+      let advanced = false;
+      for (const refund of input.refunds) {
+        const previous = refunds.get(refund.id);
+        if (
+          !previous ||
+          REFUND_STATUSES.indexOf(previous.status) < REFUND_STATUSES.indexOf(refund.status)
+        ) {
+          refunds.set(
+            refund.id,
+            previous
+              ? { ...previous, status: refund.status }
+              : { ...refund, chargedMinor: input.chargedMinor },
+          );
+          advanced = true;
+        }
+      }
+      const lot = advanced && stripeLot(input);
+      if (lot) reconcileRefunds(lot, input);
     },
 
     async debit(input: CreditDebitInput) {
@@ -230,9 +255,8 @@ export function createInMemoryCreditLedger(
             originalMillicredits: remaining,
             balanceMillicredits: 0n,
             expiresAt: null,
-            stripeSessionId: null,
+            stripeGrantId: null,
             stripeSubscriptionId: null,
-            chargeAmountMinor: null,
             refundRevokedMillicredits: 0n,
             reason: null,
             createdAt: now,

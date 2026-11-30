@@ -131,6 +131,19 @@ model, or names a model whose provider has no key. Leave it unset in production.
 
 ### Stripe webhook
 
+For each paid subscription tier, create a recurring Stripe Price and set its
+metadata before exposing it through Checkout or the customer portal:
+
+| Price | `entryId` | `grantMillicredits` | Checkout variable |
+| --- | --- | ---: | --- |
+| Standard | `plan_standard` | `1000000` | `STRIPE_PRICE_PLAN_STANDARD` |
+| Premium | `plan_premium` | `2800000` | `STRIPE_PRICE_PLAN_PREMIUM` |
+
+Free does not use Stripe. If a tier's credit grant changes, create a new Price
+with new metadata. Keep the metadata on retired Prices: a delayed invoice or
+a renewal at the old Price still reads it. Set the metadata on any existing
+subscription Prices before deploying this webhook.
+
 Register `/api/billing/webhooks/stripe` on the public app origin as a Stripe
 snapshot endpoint with API version `2026-11-18.endive`. Use test mode in
 staging. Set the endpoint signing secret as `STRIPE_WEBHOOK_SECRET` on the

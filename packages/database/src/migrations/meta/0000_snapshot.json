@@ -3409,8 +3409,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "stripe_session_id": {
-          "name": "stripe_session_id",
+        "stripe_grant_id": {
+          "name": "stripe_grant_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -3418,12 +3418,6 @@
         "stripe_subscription_id": {
           "name": "stripe_subscription_id",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stripe_charge_amount_minor": {
-          "name": "stripe_charge_amount_minor",
-          "type": "bigint",
           "primaryKey": false,
           "notNull": false
         },
@@ -3456,18 +3450,18 @@
         }
       },
       "indexes": {
-        "credit_lots_stripe_session": {
-          "name": "credit_lots_stripe_session",
+        "credit_lots_stripe_grant": {
+          "name": "credit_lots_stripe_grant",
           "columns": [
             {
-              "expression": "stripe_session_id",
+              "expression": "stripe_grant_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"credit_lots\".\"stripe_session_id\" IS NOT NULL",
+          "where": "\"credit_lots\".\"stripe_grant_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -3615,9 +3609,9 @@
           "name": "credit_lots_source_type",
           "value": "\"credit_lots\".\"source_type\" IN ('purchase', 'grant', 'subscription', 'debt')"
         },
-        "credit_lots_purchase_stripe": {
-          "name": "credit_lots_purchase_stripe",
-          "value": "\"credit_lots\".\"source_type\" = 'purchase' OR \"credit_lots\".\"stripe_session_id\" IS NULL"
+        "credit_lots_source_stripe": {
+          "name": "credit_lots_source_stripe",
+          "value": "\"credit_lots\".\"source_type\" IN ('purchase', 'subscription') OR \"credit_lots\".\"stripe_grant_id\" IS NULL"
         },
         "credit_lots_grant_reason": {
           "name": "credit_lots_grant_reason",
@@ -3636,9 +3630,21 @@
           "primaryKey": true,
           "notNull": true
         },
-        "lot_id": {
-          "name": "lot_id",
+        "user_id": {
+          "name": "user_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stripe_grant_id": {
+          "name": "stripe_grant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "charged_minor": {
+          "name": "charged_minor",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": true
         },
@@ -3657,17 +3663,17 @@
         }
       },
       "indexes": {
-        "credit_refunds_lot_status": {
-          "name": "credit_refunds_lot_status",
+        "credit_refunds_stripe_grant": {
+          "name": "credit_refunds_stripe_grant",
           "columns": [
             {
-              "expression": "lot_id",
+              "expression": "user_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "status",
+              "expression": "stripe_grant_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -3680,12 +3686,12 @@
         }
       },
       "foreignKeys": {
-        "credit_refunds_lot_id_credit_lots_id_fk": {
-          "name": "credit_refunds_lot_id_credit_lots_id_fk",
+        "credit_refunds_user_id_users_id_fk": {
+          "name": "credit_refunds_user_id_users_id_fk",
           "tableFrom": "credit_refunds",
-          "tableTo": "credit_lots",
+          "tableTo": "users",
           "columnsFrom": [
-            "lot_id"
+            "user_id"
           ],
           "columnsTo": [
             "id"

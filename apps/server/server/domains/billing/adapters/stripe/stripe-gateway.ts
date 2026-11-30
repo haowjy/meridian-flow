@@ -1,7 +1,10 @@
 import Stripe from "stripe";
 import type { ChargeRefunds, StripeRefund } from "../../domain/credit-ledger.js";
 import { millicreditsToStripeCents } from "../../domain/money.js";
-import type { StripePaymentOrigin } from "../../domain/stripe-webhook-grants.js";
+import type {
+  StripePaymentOrigin,
+  StripePriceBinding,
+} from "../../domain/stripe-webhook-grants.js";
 
 export type StripeWebhookEvent = Stripe.Event;
 
@@ -10,6 +13,7 @@ export interface StripeBillingGateway {
   createCheckoutSession(input: StripeCheckoutInput): Promise<{ id: string; url: string }>;
   createPortalSession(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
   getLiveSubscription(customerId: string): Promise<{ id: string; status: string } | null>;
+  getPriceBinding(priceId: string): Promise<StripePriceBinding>;
   getChargeRefundContext(
     object: Stripe.Charge | Stripe.Refund,
   ): Promise<(ChargeRefunds & { origin: StripePaymentOrigin | null }) | null>;
@@ -19,12 +23,7 @@ export interface StripeBillingGateway {
 export interface StripeCheckoutInput {
   customerId: string;
   userId: string;
-  entry: {
-    kind: "plan" | "extra-usage";
-    grantMillicredits: string;
-    catalogId?: string;
-    interval?: string;
-  };
+  entry: { kind: "plan" } | { kind: "extra-usage"; grantMillicredits: string; catalogId: string };
   stripePriceId: string | null;
   successUrl: string;
   cancelUrl: string;
@@ -37,21 +36,9 @@ type StripeGatewayConfig = {
 
 const LIVE_SUBSCRIPTION_STATUSES = new Set(["active", "past_due", "trialing"]);
 
-function entryId(input: StripeCheckoutInput): string {
-  return input.entry.catalogId ?? input.entry.kind;
-}
-
 function requirePlanPriceId(stripePriceId: string | null): string {
   if (!stripePriceId) throw new Error("Plan checkout requires a Stripe Price ID");
   return stripePriceId;
-}
-
-function checkoutMetadata(input: StripeCheckoutInput): Stripe.MetadataParam {
-  return {
-    userId: input.userId,
-    grantMillicredits: input.entry.grantMillicredits,
-    entryId: entryId(input),
-  };
 }
 
 async function paymentOrigin(
@@ -115,7 +102,15 @@ export function createStripeBillingGateway(config: StripeGatewayConfig): StripeB
               },
               quantity: 1,
             };
-      const metadata = checkoutMetadata(input);
+      const owner = { userId: input.userId };
+      const metadata =
+        input.entry.kind === "plan"
+          ? owner
+          : {
+              ...owner,
+              grantMillicredits: input.entry.grantMillicredits,
+              entryId: input.entry.catalogId,
+            };
       const session = await stripe.checkout.sessions.create({
         mode: input.entry.kind === "plan" ? "subscription" : "payment",
         customer: input.customerId,
@@ -124,7 +119,7 @@ export function createStripeBillingGateway(config: StripeGatewayConfig): StripeB
         cancel_url: input.cancelUrl,
         client_reference_id: input.userId,
         metadata,
-        subscription_data: input.entry.kind === "plan" ? { metadata } : undefined,
+        subscription_data: input.entry.kind === "plan" ? { metadata: owner } : undefined,
       });
       if (!session.url) throw new Error("Stripe checkout session did not include a URL");
       return { id: session.id, url: session.url };
@@ -148,6 +143,20 @@ export function createStripeBillingGateway(config: StripeGatewayConfig): StripeB
         LIVE_SUBSCRIPTION_STATUSES.has(candidate.status),
       );
       return subscription ? { id: subscription.id, status: subscription.status } : null;
+    },
+
+    async getPriceBinding(priceId) {
+      const { metadata } = await stripe.prices.retrieve(priceId);
+      const { entryId, grantMillicredits } = metadata;
+      if (
+        !entryId ||
+        !grantMillicredits ||
+        !/^[1-9]\d*$/.test(grantMillicredits) ||
+        !Number.isSafeInteger(Number(grantMillicredits))
+      ) {
+        throw new Error(`Stripe Price ${priceId} is missing a valid credit grant binding`);
+      }
+      return { entryId, grantMillicredits };
     },
 
     async getChargeRefundContext(object) {

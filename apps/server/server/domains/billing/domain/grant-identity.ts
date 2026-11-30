@@ -8,7 +8,7 @@ export type GrantLotSource = Extract<
 export interface GrantIdentity {
   sourceType: GrantLotSource;
   grantReason: string | null;
-  stripeSessionId: string | null;
+  stripeGrantId: string | null;
 }
 
 export function lotSourceForGrant(source: CreditGrantSource): GrantLotSource {
@@ -21,12 +21,8 @@ export function grantIdentity(input: CreditGrantInput): GrantIdentity {
   const sourceType = lotSourceForGrant(input.source);
   return {
     sourceType,
-    grantReason:
-      sourceType === "purchase" ? null : (input.stripeIdempotencyId ?? input.reason ?? null),
-    stripeSessionId:
-      sourceType === "purchase"
-        ? (input.stripeSessionId ?? input.stripeIdempotencyId ?? null)
-        : (input.stripeSessionId ?? null),
+    grantReason: sourceType === "purchase" ? null : (input.reason ?? null),
+    stripeGrantId: input.stripeGrantId ?? null,
   };
 }
 

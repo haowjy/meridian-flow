@@ -70,7 +70,7 @@ may be IPv6-only).
 | | `OBJECT_STORE_PROVIDER` | `local` |
 | | `LOCAL_OBJECT_STORE_DIR` | `/data/objects` |
 | | `OBJECT_STORE_SIGNING_SECRET` | `openssl rand -base64 32` |
-| | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLAN_FREE`, `STRIPE_PRICE_PLAN_STANDARD`, `STRIPE_PRICE_PLAN_PREMIUM` | Stripe **test mode** (step 5) |
+| | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLAN_STANDARD`, `STRIPE_PRICE_PLAN_PREMIUM` | Stripe **test mode** (step 5) |
 | | `FLOW_DEEPINFRA_API_KEY` | **required**: DeepInfra serves the default model `deepseek-flash`, and the production server **refuses to start** without the default model's host key (no mock fallback) |
 | | `FLOW_DEEPSEEK_API_KEY` (and any other `FLOW_*_API_KEY`) | other model provider keys; optional `LIVE_TEST_MODEL=deepseek-flash` sends every call to that model |
 | `app` | `APP_ENV` | `staging` |
@@ -122,11 +122,9 @@ the moment Railway serves it, so set up the lock and Access first and add the do
 - **WorkOS**: create a separate **staging environment** (not the production one). Register the redirect URI
   `https://<staging host>/api/auth/callback` and the sign-out redirects (the landing page and the app origin). The
   server accepts a `sk_test_` key when `APP_ENV=staging`.
-- **Stripe**: use **test mode** only. Create the three plans' prices and put their ids in `STRIPE_PRICE_PLAN_*`.
-  Add a webhook endpoint `https://<staging host>/api/billing/webhooks/stripe` (its Access application lets it in) for
-  `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `invoice.payment_failed`,
-  `charge.refunded`, `charge.refund.updated` and `customer.subscription.deleted`, and put its signing
-  secret in `STRIPE_WEBHOOK_SECRET`. The test endpoint is its own; never reuse production's.
+- **Stripe**: use **test mode** only. Follow the [Stripe webhook setup](README.md#stripe-webhook)
+  to set Price metadata, create the staging endpoint and choose its event list and API version.
+  The staging endpoint has its own signing secret; never reuse production's.
 
 ## 6. GitHub
 
