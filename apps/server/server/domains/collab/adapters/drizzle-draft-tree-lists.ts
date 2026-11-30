@@ -8,7 +8,7 @@ import {
   type DrizzleDb,
   requireWriteKeys,
 } from "../../../shared/drizzle-transaction.js";
-import type { TreeList, TreeListStore } from "../../context/ports/tree-list-store.js";
+import type { TreeList, TreeListStore } from "../../tree/index.js";
 
 export const treeCommand = (commandId: string, draft: DraftId) => `${commandId}_${draft}`;
 

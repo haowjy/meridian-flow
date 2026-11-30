@@ -16,16 +16,16 @@ import {
 import type { DocumentAddressStore } from "../ports/document-address.js";
 import type { AheadHolder } from "../ports/link-ahead-registry.js";
 import type { TreeList } from "../ports/tree-list-store.js";
-import { sameOwner } from "../tree/source-owner.js";
+import { sameOwner } from "../source-owner.js";
 import {
   type DocumentAddress,
   type DocumentCoordinates,
   loadDocumentAddresses,
   presentSourceId,
-} from "../tree/tree-addresses.js";
-import { createTreeReader, LIVE_TREE } from "../tree/tree-view.js";
+} from "../tree-addresses.js";
+import { createTreeReader, LIVE_TREE } from "../tree-view.js";
 
-export { loadDocumentAddresses, loadFolderAddresses } from "../tree/tree-addresses.js";
+export { loadDocumentAddresses, loadFolderAddresses } from "../tree-addresses.js";
 
 type CoordinateKey = Pick<
   DocumentCoordinates,

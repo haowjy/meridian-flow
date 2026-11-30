@@ -8,7 +8,7 @@
  * row for, then the Work's own rows. A path walk over it must step one level at a time with a
  * `LATERAL (... OFFSET 0)` subquery or a query per level; a recursive step that joins the
  * relation without it is planned as a hash join of the whole relation (measured in
- * `context/.context/tree-list-store.md`).
+ * `tree/.context/tree-list-store.md`).
  */
 import type { ContextSourceId, DocumentId, DraftId, FolderId } from "@meridian/contracts";
 import type { JsonObject } from "@meridian/contracts/threads";

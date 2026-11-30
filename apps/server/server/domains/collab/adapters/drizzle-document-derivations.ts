@@ -17,9 +17,9 @@ import {
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import { keysForOwner } from "../../../shared/write-key-owners.js";
-import type { DocumentLastAddress } from "../../context/document-uri-resolver.js";
-import { livingDocumentSql } from "../../context/tree/living-document.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
+import type { DocumentLastAddress } from "../../tree/index.js";
+import { livingDocumentSql } from "../../tree/index.js";
 import { documentHash } from "../domain/document-derivations.js";
 import {
   DOCUMENT_EXTRACTOR_VERSION,

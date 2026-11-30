@@ -13,7 +13,7 @@ import {
   readWorkLifecycles,
   WorkLifecycleUnavailableError,
 } from "../../../../shared/work-lifecycle.js";
-import type { WorkProjectionMutation } from "../../../projects/adapters/work-projection-mutation.js";
+import type { WorkProjectionMutation } from "../../../projects/index.js";
 import {
   ThreadMembershipUnavailableError,
   ThreadWorkProjectMismatchError,

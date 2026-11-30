@@ -1,6 +1,6 @@
 import type { DraftId, DraftOwner, ProjectId, WorkId } from "@meridian/contracts";
-import type { TreeView } from "../../context/tree/tree-view.js";
 import type { WorkWriteOptions } from "../../projects/index.js";
+import type { TreeView } from "../../tree/index.js";
 import type { Draft, DraftOwnerView, DraftStore, DraftWriteBoundary } from "./ports/draft-store.js";
 
 export interface Drafts {

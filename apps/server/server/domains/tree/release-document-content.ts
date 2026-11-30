@@ -20,9 +20,9 @@ import {
   currentDrizzleDb,
   requireWriteKeys,
   runAfterDrizzleCommit,
-} from "../../../shared/drizzle-transaction.js";
+} from "../../shared/drizzle-transaction.js";
 
-import { keysForOwner } from "../../../shared/write-key-owners.js";
+import { keysForOwner } from "../../shared/write-key-owners.js";
 
 const liveRoomKey = (documentId: DocumentId) => loroRoomName({ kind: "live", documentId });
 

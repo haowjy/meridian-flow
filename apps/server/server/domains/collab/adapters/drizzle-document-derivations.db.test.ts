@@ -28,11 +28,11 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { deleteDrizzleRows } from "../../../test-support/drizzle-reset.js";
 import { treeListOfSource, treeSeeder } from "../../../test-support/tree-seed.js";
+import { createNoopEventSink } from "../../observability/index.js";
 import {
   createDocumentLastAddress,
   createDocumentUriResolver,
-} from "../../context/document-uri-resolver.js";
-import { createNoopEventSink } from "../../observability/index.js";
+} from "../../tree/document-uri-resolver.js";
 import {
   createCutReader,
   createDocumentDerivationService,

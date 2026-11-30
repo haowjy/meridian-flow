@@ -30,11 +30,11 @@ import type { LoroDoc } from "loro-crdt";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { testHook } from "../../../shared/test-hooks.js";
 import { isUuid } from "../../../shared/uuid.js";
+import { recordLocationHistory } from "../node-locations.js";
+import { pendingText } from "../pending-documents.js";
 import type { DraftLinkChange } from "../ports/link-ahead-registry.js";
 import type { TreeList } from "../ports/tree-list-store.js";
-import { recordLocationHistory } from "../tree/node-locations.js";
-import { pendingText } from "../tree/pending-documents.js";
-import { ownerColumns, sourceOwnerProjectId } from "../tree/source-owner.js";
+import { ownerColumns, sourceOwnerProjectId } from "../source-owner.js";
 import { keptDrafts } from "./tree-list-facts.js";
 
 const BATCH = 500;

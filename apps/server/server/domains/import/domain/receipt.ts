@@ -3,10 +3,7 @@ import { IMPORT_ADMISSION } from "@meridian/contracts";
 import type { Filetype } from "@meridian/contracts/protocol";
 import { splitFrontmatter } from "@meridian/markup/wikilinks";
 import { frontmatterAliases } from "../../context/index.js";
-import {
-  type ImagePreviewFailureReason,
-  saveImagePreview,
-} from "../../file-intake/image-preview.js";
+import { type ImagePreviewFailureReason, saveImagePreview } from "../../file-intake/index.js";
 import type { ObjectStorePort } from "../../storage/index.js";
 import type {
   ImportEntry,

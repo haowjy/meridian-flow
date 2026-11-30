@@ -2,9 +2,9 @@ import type { Database } from "@meridian/database";
 import { contextSources } from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
+import { createTreeReader, LIVE_TREE } from "../../tree/index.js";
 import type { ContextImportDestinationLookup } from "../ports/context-import-destination.js";
 import type { ProjectContextFsScheme } from "../ports/context-port.js";
-import { createTreeReader, LIVE_TREE } from "./tree-view.js";
 
 export function createDrizzleContextImportDestinationLookup(
   db: Database,

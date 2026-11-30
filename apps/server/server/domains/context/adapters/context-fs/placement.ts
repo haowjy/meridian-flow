@@ -2,11 +2,11 @@ import type { DocumentId, DraftId, DraftOwner, ThreadId, UserId } from "@meridia
 import { entrySegment, renderFilename } from "@meridian/contracts/protocol";
 import { LIVE } from "@meridian/project-tree";
 import { Ok, type Result } from "../../../../shared/result.js";
+import { LIVE_TREE, type TreeView } from "../../../tree/index.js";
 import type { ResultAwareCommandExecutor } from "../../context/result-aware-command-executor.js";
 import type { AdapterFault, ContextEnsureTrackedOptions } from "../../ports/context-adapter.js";
 import type { ContextDocumentStore } from "../../ports/context-document-store.js";
 import type { ContextScheme, ContextWriteBinaryOptions } from "../../ports/context-port.js";
-import { LIVE_TREE, type TreeView } from "../../tree/tree-view.js";
 import { type CreateTarget, resolveBinaryTarget, resolveCreateTarget } from "./create-target.js";
 import type { LiveCreate } from "./live-create.js";
 import { actorOf, type SourceTree, type TreeWriteTarget, viewOfDraft } from "./tree-writes.js";

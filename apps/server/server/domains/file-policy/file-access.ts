@@ -1,6 +1,6 @@
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
-import type { TreeView } from "../context/tree/tree-view.js";
+import type { TreeView } from "../tree/index.js";
 import { decide, destinationFor, levelAt, personLevel } from "./domain/policy.js";
 import {
   type AgentChain,

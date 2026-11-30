@@ -80,6 +80,7 @@ else
           inputTokens: 200,
           requestMessageCount: 1,
           model: "test-model",
+          provider: "test-provider",
           requestStartedAt: newest.row.requestStartedAt,
         },
       );
