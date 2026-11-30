@@ -523,11 +523,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
       written.command === "restore" ||
       (written.command === "create" && written.path.endsWith("/"))
     )
-      return runTreeToolCommand(deps, call, written, ctx, settle, async () => {
-        const why = await deps.documentSync.modelEdits().writeOwner(edit.key);
-        if (why !== planned) throw new ModelWriteOwnerChanged(why);
-        if (!why) ctx.signal.throwIfAborted();
-      });
+      return runTreeToolCommand(deps, call, written, ctx, edit.key, settle);
     const { context, principal } = call;
     const isInverse = isInverseCommand(written.command);
     const creates = written.command === "create" || written.command === "copy";
@@ -847,7 +843,7 @@ function effectSettler(
         const destination =
           why !== "purged" && destinationOwner
             ? await deps.documentSync.modelEdits().writeOwner(edit.key, destinationOwner)
-            : null;
+            : why;
         const raw =
           why === "purged" || destination === "purged"
             ? {
@@ -857,7 +853,7 @@ function effectSettler(
                   payload: returnedWriteResult("purged").model,
                 }),
               }
-            : markKeptWrite(await effect(), destination ?? why);
+            : markKeptWrite(await effect(), destination);
         if (!retried && isServerFailure(raw)) throw new TransientEditFailure();
         const rendered = edit.render(raw);
         if (isErrorOutput(raw)) throw new ModelEditRefusal(rendered.toolResult, rendered.evidence);

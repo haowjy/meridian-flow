@@ -67,9 +67,13 @@ export function returnedWriteResult(
           ? "Waiting for review in the archived Work. Unarchive it to review the change."
           : `Saved in the archived Work’s ${place}. Unarchive it to see the change.`;
       case "work_deleted":
-        return `Saved in the deleted Work’s ${place}. Restore it from Trash to see the change.`;
+        return detail.review
+          ? "Waiting for review in the deleted Work. Restore it to review the change."
+          : `Saved in the deleted Work’s ${place}. Restore it from Trash to see the change.`;
       case "chat_frozen":
-        return `Saved in the deleted chat’s ${place}. Restore the chat from Trash to see the change.`;
+        return detail.review
+          ? "Waiting for review in the deleted chat. Restore it to review the change."
+          : `Saved in the deleted chat’s ${place}. Restore the chat from Trash to see the change.`;
       case "purged":
         return "The draft is gone. The change could not be kept.";
       case "block_gone":

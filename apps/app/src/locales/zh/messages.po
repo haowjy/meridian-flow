@@ -642,8 +642,8 @@ msgid "{work} is reordering this."
 msgstr ""
 
 #: src/features/project/context/use-tree-notice-words.tsx
-msgid "{work} was closed."
-msgstr ""
+#~ msgid "{work} was closed."
+#~ msgstr ""
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "<0.1 s"
@@ -4816,6 +4816,10 @@ msgstr ""
 msgid "Restoring"
 msgstr ""
 
+#: src/features/project/chat/ChatScreen.tsx
+msgid "Restoring chat…"
+msgstr ""
+
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/DocumentChoices.tsx
 #: src/features/project/side/SidePicker.tsx
@@ -5706,8 +5710,8 @@ msgid "The upload was stopped."
 msgstr ""
 
 #: src/features/project/context/use-tree-notice-words.tsx
-msgid "The Work was closed."
-msgstr ""
+#~ msgid "The Work was closed."
+#~ msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Theme"

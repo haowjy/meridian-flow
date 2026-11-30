@@ -284,8 +284,11 @@ restart it. The delete and Undo's restore are command-driver kinds on the chat's
 delete reached the server is sent after it, and both survive a reload; the notice itself does not.
 An Undo of a chat whose Work was deleted meanwhile is kept with that Work: the row stays struck
 through and says the chat comes back when the Work is restored.
-A settled restore resets the chat's snapshot query rather than invalidating it: a cached
-"deleted" error would read as proof the chat is gone when it next mounts. Nothing lists
+Undo opens the chat once the restore is in the command journal. While it sends,
+the route shows a pending chat shell without starting snapshot reads or stream
+subscriptions. A settled restore resets the chat's snapshot query rather than
+invalidating it: a cached "deleted" error would read as proof the chat is gone when
+it next mounts. Nothing lists
 trashed chats; after a reload a deleted chat is reachable only by its address.
 
 The displayed-chat variant is derived from the URL. Primary-list lookups may supply Work and

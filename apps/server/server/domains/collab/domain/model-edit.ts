@@ -33,6 +33,7 @@ export type ModelEdits = {
       settled?: Settlement[];
     }>;
   }): Promise<{ outcome: ModelEditOutcome; evidence?: ResultEvidence }>;
+  lookup(key: ModelEditKey): Promise<ModelEditOutcome | null>;
   resolve(key: ModelEditKey): Promise<ModelEditOutcome>;
   /**
    * The call's write at its destination, read, planned and appended under the lock the append

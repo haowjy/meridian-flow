@@ -1,6 +1,5 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { PURGED_TREE_REASON } from "@meridian/project-tree";
 import { type ReactNode, useCallback, useMemo, useSyncExternalStore } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useTreeList } from "@/client/query/useProjectTree";
@@ -16,7 +15,6 @@ import {
   type Was,
 } from "@/core/project-tree/tree-undo";
 import type { TreeView } from "@/core/project-tree/tree-view";
-import { useShellTreeVersion } from "../tree-version";
 import { useEntryActions } from "./entry-drag/entry-actions";
 
 export type TreeNoticeWords = {
@@ -56,7 +54,6 @@ export function useTreeNoticeWords(projectId: string, place: NoticePlace): TreeN
   const project = useTreeList({ kind: "project", projectId }).session;
   const account = useTreeList({ kind: "account", userId: accountId }).session;
   const actions = useEntryActions(projectId);
-  const workName = useShellTreeVersion()?.name ?? null;
   const revision = useSyncExternalStore(
     subscribeTreeNotices,
     treeNoticeRevision,
@@ -115,7 +112,7 @@ export function useTreeNoticeWords(projectId: string, place: NoticePlace): TreeN
     for (const bounce of [...bounced].reverse())
       if (holds(bounce.record.node) && drawn(bounce.record.node) && !words.has(bounce.record.node))
         words.set(bounce.record.node, () => (
-          <BounceWord key={bounce.record.node} bounce={bounce} work={workName} />
+          <BounceWord key={bounce.record.node} bounce={bounce} />
         ));
     for (const { step, list } of steps) {
       const takes = step.gesture === "delete" || step.gesture === "restore";
@@ -152,23 +149,15 @@ export function useTreeNoticeWords(projectId: string, place: NoticePlace): TreeN
       restored: (node) =>
         steps.some(({ step }) => step.gesture === "restore" && step.nodes.includes(node)),
     };
-  }, [revision, project, account, actions, end, place, workName]);
+  }, [revision, project, account, actions, end, place]);
 }
 
-export function bounceSaying(
-  bounce: Bounce,
-  work: string | null,
-): {
+function bounceSaying(bounce: Bounce): {
   word: ReactNode;
   sentence: string;
   copy: { word: ReactNode; label: string; take: () => void } | null;
 } {
-  const explanation =
-    bounce.reason === PURGED_TREE_REASON
-      ? t`This place no longer exists.`
-      : work
-        ? t`${work} was closed.`
-        : t`The Work was closed.`;
+  const explanation = t`This place no longer exists.`;
   const { record, typed } = bounce;
   if (typed) {
     const word = <Trans>Copy</Trans>;
@@ -200,8 +189,8 @@ export function bounceSaying(
   };
 }
 
-function BounceWord({ bounce, work }: { bounce: Bounce; work: string | null }) {
-  const { word, sentence, copy } = bounceSaying(bounce, work);
+function BounceWord({ bounce }: { bounce: Bounce }) {
+  const { word, sentence, copy } = bounceSaying(bounce);
   return copy ? (
     <RowWord word={copy.word} label={copy.label} sentence={sentence} onAction={copy.take} />
   ) : (

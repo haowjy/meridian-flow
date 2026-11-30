@@ -15,7 +15,7 @@ import { useCallback } from "react";
 
 import { isThreadAwaitingCreation, subscribeChatSubmissions } from "@/client/chat-submissions";
 import type { CommandDomain } from "@/client/commands/driver-context";
-import { useCommandDriver } from "@/client/commands/driver-context";
+import { useCommandDriver, useCommands } from "@/client/commands/driver-context";
 import { settleCommand } from "@/client/commands/submit";
 import { useCheckThreadCreated } from "@/client/stores";
 import { projectQueryKeys } from "./project-query-keys";
@@ -33,6 +33,14 @@ type ChatRenameBody = ChatBody & { title: string };
 type ChatFavoriteBody = ChatBody & { isFavorite: boolean };
 
 export const chatLane = (threadId: string) => `chat:${threadId}`;
+
+export function useIsChatRestoring(threadId: string | null): boolean {
+  const records = useCommands({
+    kind: CHAT_RESTORE_KIND,
+    lane: threadId ? chatLane(threadId) : undefined,
+  });
+  return !!threadId && records.some((record) => record.state === "sending");
+}
 
 type ChatChange = { title?: string; isFavorite?: boolean; deleted?: boolean };
 
@@ -243,10 +251,15 @@ export function trashChat(
   kind: typeof CHAT_DELETE_KIND | typeof CHAT_RESTORE_KIND,
   projectId: string,
   threadId: string,
+  afterSubmit?: () => void,
 ): Promise<CommandRecord | null> {
-  return settleCommand(driver, {
-    kind,
-    lanes: [chatLane(threadId)],
-    body: { projectId, threadId } satisfies ChatBody,
-  });
+  return settleCommand(
+    driver,
+    {
+      kind,
+      lanes: [chatLane(threadId)],
+      body: { projectId, threadId } satisfies ChatBody,
+    },
+    afterSubmit,
+  );
 }

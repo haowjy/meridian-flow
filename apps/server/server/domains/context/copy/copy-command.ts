@@ -34,13 +34,13 @@ import type {
   CopySourceFolder,
 } from "../ports/context-copy.js";
 import type {
-  ContextCopyRequest,
+  ContextCopyPlanRequest,
   ContextError,
   ContextScheme,
   CopySourceView,
+  PreparedContextCopy,
 } from "../ports/context-port.js";
 import { bindTree, type BoundTree as PlannedCopy } from "./bind-tree.js";
-import type { CopyCommands } from "./copy-commands.js";
 
 const SOURCE_CATCH_UP_MS = 2_000;
 const SOURCE_CATCH_UP_POLL_MS = 100;
@@ -73,119 +73,67 @@ export interface ContextCopyCommandDeps {
   release: Pick<ObjectRelease, "keys">;
 }
 
-export interface ContextCopyEnvironment {
-  commands: CopyCommands;
-  commandTransaction: ContextCommandTransaction;
-}
-
 export interface ContextCopyInput {
-  environment: ContextCopyEnvironment;
-  request: ContextCopyRequest;
+  commandTransaction: ContextCommandTransaction;
+  request: ContextCopyPlanRequest;
   sources: readonly CopySourceHandoff[];
   destination: CopyDestinationHandoff;
   resolveDestination?: (uri: string) => Promise<Result<CopyDestinationHandoff, ContextError>>;
 }
 
-export interface ContextCopyCommand {
-  copy(input: ContextCopyInput): Promise<Result<CopyContextEntriesResult, ContextError>>;
-}
-
-const inFlight = new Map<string, Promise<void>>();
-
-function tryHoldOperation(operationId: string): (() => void) | null {
-  if (inFlight.has(operationId)) return null;
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  inFlight.set(operationId, held);
-  return () => {
-    inFlight.delete(operationId);
-    release();
-  };
-}
-
-async function holdOperation(operationId: string): Promise<() => void> {
-  for (;;) {
-    const release = tryHoldOperation(operationId);
-    if (release) return release;
-    await inFlight.get(operationId);
-  }
-}
-
-export function createContextCopyCommand(deps: ContextCopyCommandDeps): ContextCopyCommand {
-  async function copy(
+export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
+  async function prepareCopy(
     input: ContextCopyInput,
-  ): Promise<Result<CopyContextEntriesResult, ContextError>> {
+  ): Promise<Result<PreparedContextCopy, ContextError>> {
     const selected = { ...input, sources: outermostRoots(input.sources) };
-    const { commands, commandTransaction } = input.environment;
-    let replay = await commands.lookup(input.request.operationId);
-    const release = replay ? null : await holdOperation(input.request.operationId);
-    try {
-      replay = replay ?? (await commands.lookup(input.request.operationId));
-      // A source room that is not open loads through a second connection, so Copies that each
-      // held a transaction while reading would starve the pool they wait on.
-      const prepared = replay ? null : await prepare(selected);
-      // The bytes are put once, before the command, which may rerun its transaction: only the
-      // attempt that commits a write marks them kept, a rolled-back one's callback is dropped.
-      let kept = false;
-      try {
-        return await commands.execute(
-          input.request.operationId,
-          receiptCommand(input.sources, input.destination.uri, input.request),
-          input.destination.uri,
-          async () => {
-            if (!prepared)
-              throw new Error("A stored receipt vanished between its lookup and its use");
-            if (!prepared.ok) return prepared;
-            await input.request.confirmDestination?.();
-            return commandTransaction.run(
-              async (command) => {
-                const dest = input.destination;
-                const owner =
-                  dest.draft?.owner ??
-                  dest.scratchOwner ??
-                  (dest.workScopeId ? { kind: "work" as const, workId: dest.workScopeId } : null);
-                const fate =
-                  dest.draft && !command.draft
-                    ? "purged"
-                    : owner
-                      ? await deps.ownerFate(owner, command.draft?.id)
-                      : null;
-                if (fate === "purged")
-                  return Ok({
-                    status: "copied",
-                    entries: [],
-                    folders: [],
-                    settled: [{ rule: "returned", why: "purged" }],
-                  });
-                const written = await write(selected, prepared.value, command.draft?.id ?? null);
-                if (!written.ok) return written;
-                runAfterDrizzleCommit(() => {
-                  kept = true;
-                });
-                if (!fate) return written;
-                return Ok({
-                  ...written.value,
-                  settled: [
-                    ...(written.value.settled ?? []),
-                    { rule: "returned", why: fate, kept: true },
-                  ],
-                });
-              },
-              [scopeOf(input.destination)],
-              {
-                ...(input.destination.draft ? { draft: input.destination.draft } : {}),
-              },
-            );
+    // Catch up source rooms before opening a transaction, or their saves can starve the connection pool.
+    const prepared = await prepare(selected);
+    if (!prepared.ok) return prepared;
+    // Only the attempt that commits can keep the staged bytes.
+    let kept = false;
+    const dest = input.destination;
+    return Ok({
+      write: () =>
+        input.commandTransaction.run(
+          async (command) => {
+            const owner =
+              dest.draft?.owner ??
+              dest.scratchOwner ??
+              (dest.workScopeId ? { kind: "work" as const, workId: dest.workScopeId } : null);
+            const fate =
+              dest.draft && !command.draft
+                ? "purged"
+                : owner
+                  ? await deps.ownerFate(owner, command.draft?.id)
+                  : null;
+            if (fate === "purged")
+              return Ok({
+                status: "copied",
+                entries: [],
+                folders: [],
+                settled: [{ rule: "returned", why: "purged" }],
+              });
+            const written = await write(selected, prepared.value, command.draft?.id ?? null);
+            if (!written.ok) return written;
+            runAfterDrizzleCommit(() => {
+              kept = true;
+            });
+            if (!fate) return written;
+            return Ok({
+              ...written.value,
+              settled: [
+                ...(written.value.settled ?? []),
+                { rule: "returned", why: fate, kept: true },
+              ],
+            });
           },
-        );
-      } finally {
-        if (prepared?.ok && !kept) await deps.release.keys(prepared.value.putKeys);
-      }
-    } finally {
-      release?.();
-    }
+          [scopeOf(dest)],
+          { ...(dest.draft ? { draft: dest.draft } : {}) },
+        ),
+      release: async () => {
+        if (!kept) await deps.release.keys(prepared.value.putKeys);
+      },
+    });
   }
 
   /**
@@ -240,16 +188,20 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps): ContextC
 
     const duplicated = await duplicateBinaries(binariesOf(roots));
     if (!duplicated.ok) return duplicated;
-    const ready = seededRoots(roots, duplicated.value.binaries);
-    const documents = new Map(roots.flatMap((root) => [...root.documents]));
-    return Ok({
-      roots,
-      putKeys: duplicated.value.putKeys,
-      ready,
-      documents,
-      settled,
-      plan: roots.length ? await planAndBind(input.destination, ready, documents) : null,
-    });
+    try {
+      const ready = seededRoots(roots, duplicated.value.binaries);
+      const documents = new Map(roots.flatMap((root) => [...root.documents]));
+      return Ok({
+        putKeys: duplicated.value.putKeys,
+        ready,
+        documents,
+        settled,
+        plan: roots.length ? await planAndBind(input.destination, ready, documents) : null,
+      });
+    } catch (cause) {
+      await deps.release.keys(duplicated.value.putKeys);
+      throw cause;
+    }
   }
 
   async function planAndBind(
@@ -451,7 +403,7 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps): ContextC
     }
     return resolved;
   }
-  return { copy };
+  return { prepareCopy };
 }
 
 interface PreparedRoot {
@@ -471,7 +423,6 @@ interface PreparedDocument {
 }
 
 interface PreparedCopy {
-  roots: PreparedRoot[];
   putKeys: string[];
   ready: CopySourceEntry[];
   documents: Map<string, PreparedDocument>;
@@ -499,7 +450,7 @@ function scopeOf(destination: CopyDestinationHandoff): ContextCommandScope {
 export function receiptCommand(
   sources: readonly Pick<CopySourceHandoff, "uri" | "view" | "expected" | "copyId">[],
   destinationUri: string,
-  request: Pick<ContextCopyRequest, "destinationParent" | "destinationDraft" | "position">,
+  request: Pick<ContextCopyPlanRequest, "destinationParent" | "destinationDraft" | "position">,
 ): ContextOperationCommand {
   return {
     kind: "copy",

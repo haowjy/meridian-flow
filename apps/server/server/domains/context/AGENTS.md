@@ -17,10 +17,11 @@ rest of the contracts: [context contracts](.context/CONTEXT.md).
 - A move writes no document content. Stable links re-spell on read. The tree-list
   store binds waiting links against the paths replay produces in each view.
 - A Copy (`copy/`) reads, plans names and binds refs before taking any lock, then
-  submits one command into the destination's list. Sources and the destination folder are
-  followed by node id, in Trash too; a source that is gone is left out (`settled`), a closed
-  destination Work keeps the new entries (`returned` with `kept`), and a source not yet caught up to the client
-  answers a 503 `source_behind`, which is retryable and records nothing.
+  writes into the destination's list. A standalone Copy has its own command; a
+  model move across lists writes the prepared Copy inside the move's command.
+  Copy follows source and destination folder IDs, even in Trash. It leaves out a
+  gone source and keeps a Copy into a closed Work (`returned` with `kept`).
+  An out-of-date source answers a retryable 503 `source_behind` and records nothing.
 - ContextFS reads the replay through a tree view; the browser reads the list itself and asks the sources query (`adapters/context-sources.ts`) for what a source is. Every write of the
   tree (ContextFS, copy, upload, the model's tree tools) is records made in `treeListStore.submit`;
   the browser has no tree routes, and no write inserts a `documents` or `tree_nodes` row itself.

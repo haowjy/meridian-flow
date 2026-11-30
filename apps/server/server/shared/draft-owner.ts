@@ -17,23 +17,6 @@ export type OwnerIds = { workIds: string[]; lineageRootIds: string[] };
 
 export type OwnerFate = ClosedOwnerWhy | "purged" | null;
 
-export function ownerFateOf(
-  state: "active" | "archived" | "frozen" | "deleted" | "missing",
-): OwnerFate {
-  switch (state) {
-    case "active":
-      return null;
-    case "archived":
-      return "work_archived";
-    case "frozen":
-      return "chat_frozen";
-    case "deleted":
-      return "work_deleted";
-    case "missing":
-      return "purged";
-  }
-}
-
 export type WriteOwner = { projectId: string } & (
   | { threadId: string }
   | { owner: DraftOwner; draftId?: string }
@@ -41,42 +24,61 @@ export type WriteOwner = { projectId: string } & (
 
 export async function readOwnerFate(db: DrizzleDb, input: WriteOwner): Promise<OwnerFate> {
   requireWriteKeys({ projects: [input.projectId] });
-  const owner =
-    "threadId" in input
-      ? sql`SELECT CASE WHEN w.is_no_work THEN NULL ELSE w.id END AS work_id,
-                 CASE WHEN w.is_no_work THEN root.id ELSE NULL END AS root_id,
-                 root.draft_id, true AS needs_draft
-          FROM threads t
-          JOIN threads root ON root.id = t.root_thread_id
-          JOIN thread_works tw ON tw.thread_id = t.id AND tw.is_primary
-          JOIN works w ON w.id = tw.work_id
-          WHERE t.id = ${input.threadId}::uuid AND t.project_id = ${input.projectId}::uuid`
-      : sql`SELECT ${input.owner.kind === "work" ? input.owner.workId : null}::uuid AS work_id,
-                 ${input.owner.kind === "lineage" ? input.owner.rootThreadId : null}::uuid AS root_id,
-                 ${input.draftId ?? null}::text AS draft_id,
-                 ${input.draftId !== undefined}::boolean AS needs_draft`;
-  const [row] = await currentDrizzleDb(db).execute<{
+  const [fate] = await readOwnerFates(db, [input]);
+  return fate!;
+}
+
+export async function readOwnerFates(
+  db: DrizzleDb,
+  inputs: readonly WriteOwner[],
+): Promise<OwnerFate[]> {
+  if (inputs.length === 0) return [];
+  const requests = inputs.map((input, i) => ({
+    i,
+    project_id: input.projectId,
+    thread_id: "threadId" in input ? input.threadId : null,
+    work_id: "owner" in input && input.owner.kind === "work" ? input.owner.workId : null,
+    root_id: "owner" in input && input.owner.kind === "lineage" ? input.owner.rootThreadId : null,
+    draft_id: "draftId" in input ? input.draftId : null,
+  }));
+  const rows = await currentDrizzleDb(db).execute<{
     kept: boolean;
     archived_at: Date | null;
     deleted_at: Date | null;
     frozen: boolean;
   }>(sql`
+    WITH requests AS (
+      SELECT * FROM json_to_recordset(${JSON.stringify(requests)}::json)
+        AS r(i int, project_id uuid, thread_id uuid, work_id uuid, root_id uuid, draft_id text)
+    ), owners AS (
+      SELECT r.i, r.project_id, r.work_id, r.root_id, r.draft_id, r.draft_id IS NOT NULL AS needs_draft
+      FROM requests r WHERE r.thread_id IS NULL
+      UNION ALL
+      SELECT r.i, r.project_id, CASE WHEN w.is_no_work THEN NULL ELSE w.id END,
+        CASE WHEN w.is_no_work THEN root.id ELSE NULL END, root.draft_id, true
+      FROM requests r
+      LEFT JOIN threads t ON t.id = r.thread_id AND t.project_id = r.project_id
+      LEFT JOIN threads root ON root.id = t.root_thread_id
+      LEFT JOIN thread_works tw ON tw.thread_id = t.id AND tw.is_primary
+      LEFT JOIN works w ON w.id = tw.work_id
+      WHERE r.thread_id IS NOT NULL
+    )
     SELECT (NOT o.needs_draft OR d.id IS NOT NULL) AND
            (w.id IS NOT NULL OR root.id IS NOT NULL) AS kept,
            w.archived_at, w.deleted_at,
            root.id IS NOT NULL AND NOT ${lineageHasLiveMember(sql`root.id`)} AS frozen
-    FROM (${owner}) o
-    LEFT JOIN works w ON w.id = o.work_id AND w.project_id = ${input.projectId}::uuid
-    LEFT JOIN threads root ON root.id = o.root_id AND root.project_id = ${input.projectId}::uuid
-    LEFT JOIN drafts d ON d.id = o.draft_id AND d.project_id = ${input.projectId}::uuid
+    FROM owners o
+    LEFT JOIN works w ON w.id = o.work_id AND w.project_id = o.project_id
+    LEFT JOIN threads root ON root.id = o.root_id AND root.project_id = o.project_id
+    LEFT JOIN drafts d ON d.id = o.draft_id AND d.project_id = o.project_id
+    ORDER BY o.i
   `);
-  return ownerFateOf(
-    !row?.kept
-      ? "missing"
-      : row.frozen
-        ? "frozen"
-        : workLifecycleState({ archivedAt: row.archived_at, deletedAt: row.deleted_at }),
-  );
+  return rows.map((row) => {
+    if (!row.kept) return "purged";
+    if (row.frozen) return "chat_frozen";
+    const state = workLifecycleState({ archivedAt: row.archived_at, deletedAt: row.deleted_at });
+    return state === "active" ? null : state === "archived" ? "work_archived" : "work_deleted";
+  });
 }
 
 export function lineageHasLiveMember(rootThreadId: string | SQLWrapper) {
@@ -134,36 +136,6 @@ export function draftOfOwnerSql(owner: DraftOwner): SQL<string | null> {
     : sql<
         string | null
       >`(SELECT t.draft_id FROM threads t WHERE t.id = ${owner.rootThreadId} AND t.project_id = ${owner.projectId})`;
-}
-
-export type LineageOwner = {
-  state: "active" | "frozen";
-  projectId: ProjectId | null;
-};
-
-export async function readLineageOwners(
-  db: DrizzleDb,
-  rootThreadIds: readonly string[],
-): Promise<ReadonlyMap<string, LineageOwner>> {
-  const roots = [...new Set(rootThreadIds)].sort();
-  const owners = new Map<string, LineageOwner>();
-  if (roots.length === 0) return owners;
-  const rows = await currentDrizzleDb(db).execute<{
-    root: string;
-    project_id: ProjectId | null;
-    live: boolean;
-  }>(
-    sql`SELECT r.id::text AS root, t.project_id, ${lineageHasLiveMember(sql`r.id`)} AS live
-        FROM unnest(${sql`ARRAY[${sql.join(
-          roots.map((root) => sql`${root}::uuid`),
-          sql`, `,
-        )}]`}) AS r(id)
-        LEFT JOIN threads t ON t.id = r.id`,
-  );
-  for (const row of rows) {
-    owners.set(row.root, { state: row.live ? "active" : "frozen", projectId: row.project_id });
-  }
-  return owners;
 }
 
 export async function rootDraftFor(

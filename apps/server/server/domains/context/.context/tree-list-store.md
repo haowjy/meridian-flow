@@ -39,7 +39,8 @@ Under the write keys, after confirming any bound edit grants:
    Only a record that reaches a gone source or a purged draft (or depends on a dropped create)
    is stamped `dropped`. Closing a Work, freezing a chat, and deleting a draft do not change
    admission. These states prevent new edits in the client; an update already on its way lands.
-3. claim the node ids the admitted creates name, each on its own (`claimNodeIds` returns the refused ones): one insert
+3. for account lists, require the project key for every kept draft an appended record names,
+   even if replay writes no draft rows; then claim the node ids the admitted creates name, each on its own (`claimNodeIds` returns the refused ones): one insert
    into `tree_node_ids`, whose key is the claim. An id that is not a uuid, or that a document,
    a list or another list's node has, is a failed claim: no row, no claim, and the rest of
    the update commits. A `dropped` record makes no claim or row change either. `syncRows` also drops
@@ -50,10 +51,16 @@ Under the write keys, after confirming any bound edit grants:
    ended: open, archived, or deleted and restorable) with pending tree records or pending text, then the `documents` rows of created documents from the
    replay's rows, compare with the rows last written, write the rows that differ, the
    previous locations and `location_version`. Draft pending counts commit with the rows.
-   If the account list changes a draft, the transaction needs that draft's project key as well
-   as the account key. Admission does not read draft deletion state under the account key, so a
-   standalone draft delete and a tab's last update settle the same way in either order;
+   A Live account-list change that rewrites a draft's rows or changes its link
+   bindings also needs that draft's project key. A draft file can inherit a new
+   path from a moved Live folder without changing its own row. A standalone draft delete and a tab's last update settle the same
+   way in either order;
 6. after the outermost commit, `onCommitted` listeners get the update (the list's room is one).
+
+Draft disposal reads both lists under the draft's project key. A new pending
+record cannot appear while that key is held, even if it would write no rows.
+Disposal also takes the account key if it must discard account-list records
+or remove home-file forks.
 
 A purge asks what holds a document (`tree/retention-holds.ts`) under the owner key
 before submitting the purge record, because that record removes the rows the question reads.
@@ -123,7 +130,7 @@ What a change must keep:
 - **Arrivals settle in the list transaction.** The row writer compares the old and new
   Live paths, including descendants of a moved folder and documents restored from Trash.
   The store settles waiting links against the new rows under the list owner's key.
-  The same registry handles draft-only arrivals. Only a new, restored or moved
+  The same registry handles draft-only arrivals under the draft's project key. Only a new, restored or moved
   target counts, including a document under a moved folder. When a target
   leaves its draft, the store drops the binding or promotes it if that identity
   arrived in Live in the same transaction. When Undo returns it from Live to
