@@ -37,7 +37,7 @@ export async function needsPreviewConversion(head: Uint8Array): Promise<boolean>
   const { width, height } = await sharp(head)
     .metadata()
     .catch(() => ({ width: undefined, height: undefined }));
-  // A head that doesn't show the size leaves the decision to the worker, which sees the whole file.
+  // A head that doesn't show the size is converted, so the whole file is read and `saveImagePreview` decides.
   return !width || !height || Math.max(width, height) > PREVIEW_MAX_DIMENSION;
 }
 

@@ -228,15 +228,21 @@ export async function projectMediaBlocksForModel(input: {
   // A longer side is read from storage (once per file, then remembered), and only for a model with
   // a rule that depends on it.
   const sides = new Map<ResolvedMedia, { original?: number; preview?: number }>();
+  const unmeasured = new Map<ResolvedMedia, MediaResolutionError>();
   if (limits?.maxSide !== undefined || limits?.manyImages)
     await Promise.all(
       readable
         .filter(({ file }) => mediaKind(file.mediaType) === "image")
         .map(async ({ file }) => {
-          sides.set(file, {
-            original: await file.longSide("original"),
-            preview: file.preview ? await file.longSide("preview") : undefined,
-          });
+          try {
+            sides.set(file, {
+              original: await file.longSide("original"),
+              preview: file.preview ? await file.longSide("preview") : undefined,
+            });
+          } catch (error) {
+            if (!(error instanceof MediaResolutionError)) throw error;
+            unmeasured.set(file, error);
+          }
         }),
     );
   const candidateOf = ({ file, unit }: Pick<Entry, "file" | "unit">): MediaCandidate => {
@@ -258,8 +264,8 @@ export async function projectMediaBlocksForModel(input: {
         : {}),
     };
   };
-  const textBytes =
-    limits?.maxRequestBytes === undefined || readable.length === 0 ? 0 : (input.textBytes?.() ?? 0);
+  let textBytesMemo: number | undefined;
+  const textBytes = () => (textBytesMemo ??= input.textBytes?.() ?? 0);
   const fitOf = (set: readonly Pick<Entry, "file" | "unit">[], share = 1) =>
     // Callers pass only entries of a model: with none there are no entries.
     fitMedia(model as MediaModel, set.map(candidateOf), {
@@ -277,6 +283,12 @@ export async function projectMediaBlocksForModel(input: {
   };
 
   for (const candidate of readable) {
+    const fault = unmeasured.get(candidate.file);
+    if (fault) {
+      // A storage fault reading a re-admission candidate's head leaves it out, as a fault resolving it does.
+      if (!candidate.reAdmissionCandidate) throw fault;
+      continue;
+    }
     const choice = model
       ? fitOf([candidate]).choices[0]
       : ({ send: "none", reason: "type" } as const);
@@ -347,7 +359,8 @@ export async function projectMediaBlocksForModel(input: {
     }
   }
 
-  // What goes out is decided over the final set: dropping images can lift the many-image rule.
+  // What goes out is decided over the final set. Every entry passed `fits`, so a refusal here is a
+  // file the set no longer needs to carry.
   const sending = entries.filter((entry) => entry.included);
   const choices = sending.length > 0 ? fitOf(sending).choices : [];
   const sent = new Map<string, MediaPart>();
