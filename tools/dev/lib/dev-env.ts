@@ -3,7 +3,12 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
 import { isMainCheckout, listCheckoutPaths, runGit } from "./checkout";
-import { validateDbName } from "./dev-db";
+import {
+  isLocalHostname,
+  LOCAL_DEV_POSTGRES_PORT,
+  RETIRED_DEV_POSTGRES_PORT,
+  validateDbName,
+} from "./dev-db";
 
 const MAX_SLUG_LENGTH = 48;
 
@@ -69,6 +74,9 @@ export function resolveWorktreeDatabaseName(baseDbName: string, slug: string): s
 function rewriteDatabaseName(url: string, dbName: string): string {
   const rewritten = new URL(url);
   rewritten.pathname = `/${dbName}`;
+  if (isLocalHostname(rewritten.hostname) && rewritten.port === String(RETIRED_DEV_POSTGRES_PORT)) {
+    rewritten.port = String(LOCAL_DEV_POSTGRES_PORT);
+  }
   return rewritten.toString();
 }
 

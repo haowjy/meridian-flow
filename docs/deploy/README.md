@@ -43,7 +43,7 @@ failed save.
 ## Database
 
 Production uses Postgres. Dev uses a Docker container built from `tools/postgres/Dockerfile`
-(`postgres:16` plus pg_bigm) for
+(`postgres:19.0` plus pg_bigm) for
 Postgres only; the app schema remains Drizzle-owned in `@meridian/database`.
 Auth is WorkOS AuthKit with `public.users` as the identity table.
 
@@ -56,7 +56,7 @@ pnpm --filter @meridian/database db:migrate
 The database baseline (`0000_baseline.sql`) creates `pg_bigm`, `btree_gin`, and `pg_trgm`
 (for planned writer project search, [#1173](https://github.com/haowjy/meridian-flow/issues/1173);
 document `grep` currently reads stored block text and Loro rooms and matches in RE2 worker
-threads, with no `pg_bigm` index in the schema yet). Stock `postgres:16` and Railway's
+threads, with no `pg_bigm` index in the schema yet). Stock `postgres:19.0` and Railway's
 default Postgres lack `pg_bigm`. Before installing any release, use an image built from
 `tools/postgres/Dockerfile` and confirm the extensions below are available.
 
@@ -65,7 +65,7 @@ default Postgres lack `pg_bigm`. Before installing any release, use an image bui
    the image built from `tools/postgres/Dockerfile` to one Railway can reach. Per
    [release promotion](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/architecture/hosting.md#releases-promote-the-same-images-from-staging-to-production),
    the release pipeline builds that file and promotes it by digest.
-3. **Change only the image.** Stay on Postgres 16 and keep the existing data volume. A major
+3. **Change only the image.** Stay on Postgres 19 and keep the existing data volume. A major
    version change or a new, empty service means a dump and restore instead.
 4. **Keep the preload.** The image starts Postgres with `shared_preload_libraries=pg_bigm` on
    its command line, so a data volume with an older `postgresql.conf` still loads it. A start
@@ -74,8 +74,8 @@ default Postgres lack `pg_bigm`. Before installing any release, use an image bui
    ('pg_bigm', 'btree_gin', 'pg_trgm')` returns all three, and `show shared_preload_libraries`
    includes `pg_bigm`.
 
-Dev and CI already run pg_bigm: dev builds the same Dockerfile (`pnpm dev:infra:upgrade` moves
-an existing dev container onto it), and CI installs it on the runner's Postgres.
+Dev and CI already run pg_bigm: both build the same Dockerfile (`pnpm dev:infra:upgrade` moves
+an existing dev container onto a new tag within a major).
 `pnpm db:check-extensions` checks that `pg_bigm` is preloaded and that a `gin_bigm_ops` index
 serves a 1-character Han `LIKE` query.
 
