@@ -31,7 +31,7 @@ describe("the ingress and Dockerfiles follow the repository", () => {
 
   it("builds on the Node version in .tool-versions", () => {
     const pinned = read(".tool-versions").match(/^node (\S+)/m)?.[1];
-    for (const service of ["server", "app", "www"]) {
+    for (const service of ["server", "app"]) {
       const from = [...read(`apps/${service}/Dockerfile`).matchAll(/^FROM node:(\S+?)-/gm)];
       expect(from.length, `${service} Dockerfile`).toBeGreaterThan(0);
       for (const [, version] of from) expect(version).toBe(pinned);

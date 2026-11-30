@@ -4,9 +4,14 @@ The public, unauthenticated marketing site. `@meridian/design-tokens` is the onl
 workspace package it imports. A route that needs domain or runtime packages, or
 anything authenticated, belongs in `@meridian/app`.
 
+Cloudflare Pages serves only `dist/client`. TanStack Start discovers and prerenders the file routes
+at build time. Don't add request-time server code. Don't hydrate `404.html`: Pages serves it at unknown URLs that don't
+match the `/404` route. The dev supervisor passes the dev app's
+origin as `MERIDIAN_APP_ORIGIN`; the deploy workflow passes the staging app's origin at build time.
+
 ## Landing page
 
-- React renders the markup, so the page is server-rendered and stacks without script.
+- React renders the markup, so the prerendered page stacks without script.
   `features/landing/film.ts` then writes that DOM frame by frame: typed text, `hidden`,
   positions, labels. React only touches what its own render changes, so a component
   must never render a changing value into a node the film writes. A value the visitor

@@ -1,32 +1,31 @@
-# Stand up staging on Railway behind Cloudflare
+# Stand up staging on Railway and Cloudflare Pages
 
 For the owner, once. Afterwards every push to `main` deploys by itself
 ([`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml)). The target shape is in the KB's
 [hosting page](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/architecture/hosting.md); this is
-the staging slice of it: five Railway services, one public origin, nobody but you reaching it.
+the staging slice of it: four Railway services and a static landing site on Cloudflare Pages. Access protects both hostnames.
 
 ```text
 browser ─▶ Cloudflare (Access, adds X-Meridian-Origin-Auth) ─▶ ingress (Caddy) ─┬─▶ app      /, /api/auth/callback
                                                                                 ├─▶ server   /api/*, /ws/*
-                                                                                └─ postgres (private) ◀─ server
-www is its own service and its own hostname.
+                                                postgres (private) ◀─ server
+browser ─▶ Cloudflare (Access) ─▶ Pages (www)
 ```
 
 Production does not exist yet: no workflow deploys to it, and nothing here promotes a staging build.
-Only `ingress` gets a public domain, and only after Access is in place (step 4 gives the order).
+Only Railway’s `ingress` gets a public domain. The landing hostname is a Pages custom domain (step 4).
 
 ## 1. Railway project
 
 1. Create a project with an environment named `staging`. Connect nothing to GitHub except `postgres` (step 3).
-2. Create the services `server`, `app`, `www`, `ingress` as **empty services** (the workflow uploads their code) and `postgres`.
+2. Create the services `server`, `app`, `ingress` as **empty services** (the workflow uploads their code) and `postgres`.
    The workflow addresses them by these names.
-3. For `server`, `app`, `www`, `ingress`, set the service variable `RAILWAY_DOCKERFILE_PATH`:
+3. For `server`, `app`, `ingress`, set the service variable `RAILWAY_DOCKERFILE_PATH`:
 
    | Service | `RAILWAY_DOCKERFILE_PATH` |
    |---|---|
    | `server` | `apps/server/Dockerfile` |
    | `app` | `apps/app/Dockerfile` |
-   | `www` | `apps/www/Dockerfile` |
    | `ingress` | `tools/deploy/ingress/Dockerfile` |
 
 4. `server` only, in its settings: **Pre-deploy command** `node /app/migrate.mjs`, and **draining seconds** 30
@@ -79,19 +78,17 @@ may be IPv6-only).
 | | `WORKOS_API_KEY`, `WORKOS_CLIENT_ID`, `WORKOS_COOKIE_PASSWORD`, `WORKOS_REDIRECT_URI` | same values as `server` |
 | | `MERIDIAN_WWW_ORIGIN` | leave unset until the landing page is live ([order](../../tools/deploy/.context/CONTEXT.md#putting-the-landing-page-live)) |
 | | object-store variables | none while `OBJECT_STORE_PROVIDER=local` (the CSP lists them only for `s3`) |
-| `www` | `PORT` | `3001` |
-| | `MERIDIAN_APP_ORIGIN` | `https://<staging host>` |
 | `ingress` | `PORT` | `8080` |
 | | `APP_UPSTREAM` | `app.railway.internal:3000` |
 | | `SERVER_UPSTREAM` | `server.railway.internal:4000` |
 | | `INGRESS_ORIGIN_SECRET` | **required**: `openssl rand -base64 32` (step 4). While it is unset, every request gets a 503 naming it |
 
-The workflow sets `MERIDIAN_RELEASE` on each service itself: it is the commit the build came from, baked into the
+The workflow sets `MERIDIAN_RELEASE` on each Railway service it deploys: it is the commit the build came from, baked into the
 bundle and reported by the smoke check.
 
 ## 4. Cloudflare
 
-`<staging host>` is a hostname on your Cloudflare zone, e.g. `staging.example.com`. Order matters: the host is public
+`<staging host>` is a hostname on your Cloudflare zone, e.g. `staging.meridian-flow.com`. Order matters: the host is public
 the moment Railway serves it, so set up the lock and Access first and add the domain last.
 
 1. **Origin lock.** Set `INGRESS_ORIGIN_SECRET` on `ingress` (step 3). Rules → Transform Rules → Modify Request Header:
@@ -112,16 +109,38 @@ the moment Railway serves it, so set up the lock and Access first and add the do
 4. **TLS.** Railway documents **Full** (not Full strict) for custom domains behind Cloudflare's proxy. Do not change the
    zone's mode: Rules → Configuration Rules → SSL **Full** for hostname `<staging host>` only.
 5. **Check.** `curl -i https://<staging host>/` without credentials returns the Access login (a redirect to it), not the
-   app. Then check on Railway that only `ingress` has a public domain: `server`, `app`, `www` (until its own hostname) and
-   `postgres` have none, no `*.up.railway.app` and no TCP proxy. A domain on any of them reaches the staging app around
-   Cloudflare.
-6. Point `www` at its own hostname the same way (a custom domain on the `www` service) when the landing page goes live.
+   app. Then check on Railway that only `ingress` has a public domain: `server`, `app` and `postgres` have none,
+   no `*.up.railway.app` and no TCP proxy. A domain on any of them reaches staging around Cloudflare.
+
+### Landing site (Pages)
+
+Use a second hostname, `<staging www host>` (e.g. `www-staging.meridian-flow.com` for
+`staging.meridian-flow.com`), on the Cloudflare zone. Do not point it at Railway.
+
+1. Create a [Direct Upload Pages project](https://developers.cloudflare.com/pages/get-started/direct-upload/#create-your-project)
+   for staging, with production branch `main`. “Production branch” here means the branch that updates *this Pages
+   project's custom domain*, not Meridian Flow production. Don't connect Git. For the first upload, use a directory
+   containing only a placeholder `index.html` (for example, `<h1>Coming soon</h1>`). Leave automatic deploys disabled
+   and don't dispatch the workflow yet. Give production its own Pages project later.
+2. Add `<staging www host>` under **Custom domains** and follow the DNS instructions. Don't enable Access on this
+   hostname yet: [Cloudflare Pages cannot attach a domain with Access already on](https://developers.cloudflare.com/pages/platform/known-issues/#custom-domains).
+   Certificate validation must reach `http://<staging www host>/.well-known/acme-challenge/*` without a Worker or Access
+   blocking it. Wait for Pages to mark the domain active and confirm it serves only the placeholder over HTTPS.
+3. Create a **Self-hosted** Access application for `<staging www host>` with the same **Allow** and **Service Auth**
+   policies as for `<staging host>`, with no bypass paths. Protect the default `<project>.pages.dev` and
+   `*.<project>.pages.dev` hostnames using [Pages’ Access steps](https://developers.cloudflare.com/pages/platform/known-issues/#enable-access-on-your-pagesdev-domain).
+   The Pages “Enable access policy” toggle alone gates previews, not the default hostname.
+4. From a client without credentials, request `/` on the custom domain, the default Pages hostname, and a deployment URL.
+   Each must redirect to the Access login (`302` to `https://<team>.cloudflareaccess.com/cdn-cgi/access/login/…`),
+   not serve the placeholder. Only after all three checks pass, let the workflow in step 6 upload the real site.
+   Leave `MERIDIAN_WWW_ORIGIN` unset until smoke passes, then follow
+   [Putting the landing page live](../../tools/deploy/.context/CONTEXT.md#putting-the-landing-page-live).
 
 ## 5. WorkOS and Stripe
 
 - **WorkOS**: create a separate **staging environment** (not the production one). Register the redirect URI
-  `https://<staging host>/api/auth/callback` and the sign-out redirects (the landing page and the app origin). The
-  server accepts a `sk_test_` key when `APP_ENV=staging`.
+  `https://<staging host>/api/auth/callback` and sign-out redirects for `https://<staging www host>` and `https://<staging host>/login`
+  (the fallback before the landing site goes live). The server accepts a `sk_test_` key when `APP_ENV=staging`.
 - **Stripe**: use **test mode** only. Follow the [Stripe webhook setup](README.md#stripe-webhook)
   to bind the test-mode Prices, create the staging endpoint and choose its event list and API version.
   The staging endpoint has its own signing secret; never reuse production's.
@@ -134,20 +153,24 @@ Create the repository environment `staging` (Settings → Environments), with **
 | Kind | Name | Value |
 |---|---|---|
 | secret | `RAILWAY_TOKEN` | a Railway **project token** for the `staging` environment (Project → Settings → Tokens) |
+| secret | `CLOUDFLARE_API_TOKEN` | [API token scoped to the Cloudflare account](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/#generate-an-api-token), with **Account → Cloudflare Pages → Edit** |
+| secret | `CLOUDFLARE_ACCOUNT_ID` | account ID in the Cloudflare zone Overview |
 | secret | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | the Access service token |
-| variable | `STAGING_URL` | `https://<staging host>` |
+| variable | `STAGING_URL` | `https://<staging host>` (no trailing slash; also passed to the landing build as `MERIDIAN_APP_ORIGIN`) |
+| variable | `STAGING_WWW_URL` | `https://<staging www host>` (the Pages custom domain, not a preview URL) |
+| variable | `STAGING_PAGES_PROJECT` | the name of the staging Pages project |
 
 Pushes to `main` skip the deploy until the **repository** variable `STAGING_DEPLOY_ENABLED` (Settings → Secrets and
 variables → Actions → Variables, not the environment's) is `true`, so `main` stays green while staging is unprovisioned.
-Dispatch **Deploy Staging** from the Actions tab first; a manual run always deploys. Once it passes, set
-`STAGING_DEPLOY_ENABLED=true` so every push to `main` deploys. A missing `RAILWAY_TOKEN` fails
-the job at its first step; a missing `STAGING_URL` or Access credential fails the smoke check by name. The smoke job
-stays red until the origin answers as the commit: `/healthz` 200 and `/api/models` 401 from the app and server running
-that release, a real `101` upgrade at `/ws/loro`, and a request without the service token refused by Access.
-One service failing leaves the others deployed, so staging can run mixed releases; the next push to `main` repairs it.
-Concurrent pushes queue one run, so the latest `main` is what gets deployed, not every push. The ingress and `www` deploys
-are not covered by the smoke check: if one fails, the old one keeps serving. The project token's ability to set variables with `--skip-deploys` was not tried here; if
-Railway refuses, the first deploy shows it.
+After verifying the Cloudflare Access gates in step 4, dispatch **Deploy Staging** from the Actions tab on `main`.
+Once it passes, set `STAGING_DEPLOY_ENABLED=true` so every push to `main` deploys. The smoke job waits for
+`/healthz` and `/api/models` to report that release, requires a real `101` upgrade at `/ws/loro`, and checks the Pages
+custom domain serves that release with a signup form pointing at the staging app. With the Access service
+token, `/` must return the landing HTML on Pages and the app’s signed-out redirect on Railway. Without
+the token, `/` on both origins must redirect to the Access login.
+
+One deploy failing leaves the others deployed, so staging can run mixed releases; the next push to `main` repairs it.
+Concurrent pushes queue one run, so the latest `main` is what gets deployed, not every push.
 
 ## Known limits
 
@@ -170,9 +193,10 @@ usage), **Pro $20/month** (includes $20). Usage: $20 per vCPU-month, $10 per GB-
 volume, $0.05 per GB of egress.
 
 My estimate for this shape at idle-to-light use (a guess at average draw, not a measurement): `server` 0.5 GB / 0.2 vCPU
-≈ $9, `app` 0.4 GB / 0.1 vCPU ≈ $6, `postgres` 0.5 GB / 0.1 vCPU ≈ $7, `www` and `ingress` ≈ $1–2 each, volumes (a few GB)
-under $1: about **$25 a month of usage, so roughly $25–30 on Hobby** after the credit. Real usage varies with
-traffic; check the first week's bill on Railway's usage page.
+≈ $9, `app` 0.4 GB / 0.1 vCPU ≈ $6, `postgres` 0.5 GB / 0.1 vCPU ≈ $7, `ingress` ≈ $1–2, and volumes (a few GB)
+under $1: about **$23–25 a month on Hobby**, including the usage credit. Static www files fit on the
+[Cloudflare Pages Free plan](https://developers.cloudflare.com/pages/platform/limits/); there is no Railway charge
+for www. Check the first week’s bill on Railway’s usage page.
 
 Also unknown: Railway disclosed in October 2026 that customer environment variables may have been exposed, and some
 networks block its addresses ([#1226](https://github.com/haowjy/meridian-flow/issues/1226)). Staging holds test-mode and
