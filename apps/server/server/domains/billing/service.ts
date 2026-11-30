@@ -7,7 +7,7 @@ import type {
   CreateCheckoutSessionRequest,
   CreateCheckoutSessionResponse,
 } from "@meridian/contracts/protocol";
-import type { StripeBillingGateway } from "./adapters/stripe/stripe-gateway.js";
+import type { StripeBillingGateway, StripeWebhookEvent } from "./adapters/stripe/stripe-gateway.js";
 import {
   BILLING_PLANS,
   type BillingCatalogServerEntry,
@@ -21,6 +21,7 @@ import type { CreditLedger, CreditLotView, CreditTransactionRow } from "./domain
 import { BillingRequestError } from "./domain/errors.js";
 import { ensureFreeTier } from "./domain/free-grants.js";
 import { millicreditsToUsd, usdToMillicredits } from "./domain/money.js";
+import { ownReturnUrl } from "./domain/return-urls.js";
 import { resolveStripeWebhookGrant } from "./domain/stripe-webhook-grants.js";
 import { type BillingUsagePolicy, createBillingUsagePolicy } from "./domain/usage-policy.js";
 
@@ -211,6 +212,8 @@ async function createBillingCheckoutSession(
   input: { userId: string; body: CreateCheckoutSessionRequest },
 ): Promise<CreateCheckoutSessionResponse> {
   if (!deps.stripeGateway) throw new Error("Stripe checkout is not configured");
+  const successUrl = ownReturnUrl(deps.env, "successUrl", input.body.successUrl);
+  const cancelUrl = ownReturnUrl(deps.env, "cancelUrl", input.body.cancelUrl);
   const entry = catalogEntry(input.body.entryId);
   if (!entry) throw new BillingRequestError("Unknown billing entry");
   if (!entryCheckoutAvailable(deps, entry)) {
@@ -223,7 +226,7 @@ async function createBillingCheckoutSession(
     if (liveSubscription) {
       const portal = await deps.stripeGateway.createPortalSession({
         customerId,
-        returnUrl: input.body.cancelUrl,
+        returnUrl: cancelUrl,
       });
       return { kind: "portal", url: portal.url };
     }
@@ -234,10 +237,22 @@ async function createBillingCheckoutSession(
     userId: input.userId,
     entry: checkoutEntry(entry, input.body),
     stripePriceId: entry.kind === "plan" ? stripePriceId(deps.env, entry) : null,
-    successUrl: input.body.successUrl,
-    cancelUrl: input.body.cancelUrl,
+    successUrl,
+    cancelUrl,
   });
   return { kind: "checkout", sessionId: session.id, url: session.url };
+}
+
+function constructWebhookEvent(
+  gateway: StripeBillingGateway,
+  input: { payload: string; signature: string | null },
+): StripeWebhookEvent {
+  if (!input.signature) throw new BillingRequestError("Stripe signature is required");
+  try {
+    return gateway.constructWebhookEvent({ rawBody: input.payload, signature: input.signature });
+  } catch {
+    throw new BillingRequestError("Invalid Stripe signature");
+  }
 }
 
 async function handleBillingWebhook(
@@ -245,11 +260,7 @@ async function handleBillingWebhook(
   input: { payload: string; signature: string | null },
 ): Promise<BillingWebhookResponse> {
   if (!deps.stripeGateway) throw new Error("Stripe webhook is not configured");
-  if (!input.signature) throw new Error("Stripe signature is required");
-  const event = deps.stripeGateway.constructWebhookEvent({
-    rawBody: input.payload,
-    signature: input.signature,
-  });
+  const event = constructWebhookEvent(deps.stripeGateway, input);
   const grant = resolveStripeWebhookGrant(event, {
     planPrices: billingPlanPriceBindings(deps.env),
   });
