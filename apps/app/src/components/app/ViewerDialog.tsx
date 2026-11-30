@@ -31,7 +31,7 @@ export function ViewerDialog({
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
         showCloseButton={false}
-        className="flex h-[min(48rem,calc(100dvh-2rem))] max-w-[min(56rem,calc(100vw-2rem))] flex-col gap-0 overflow-hidden rounded-lg p-0"
+        className="flex h-[48rem] max-w-[min(56rem,calc(100vw-2rem))] flex-col gap-0 overflow-hidden rounded-lg p-0"
       >
         <div className="flex items-center gap-2 border-b border-border-subtle py-1.5 pr-3 pl-4">
           <DialogTitle className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium">

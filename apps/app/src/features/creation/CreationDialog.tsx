@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,
@@ -51,53 +52,55 @@ export function CreationDialog({
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-xl gap-5">
+      <DialogContent className="max-w-xl grid-rows-[auto_minmax(0,1fr)] gap-5">
         <DialogHeader className="text-left sm:text-left">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="sr-only">{nameLabel}</DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-4"
+          className="grid grid-rows-[minmax(0,1fr)_auto] gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             create();
           }}
           noValidate
         >
-          <div className="grid gap-2">
-            <label htmlFor={nameId} className={labelClass}>
-              {nameLabel}
-            </label>
-            <Input
-              id={nameId}
-              autoFocus
-              autoComplete="off"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder={namePlaceholder}
-              className={fieldClass}
-            />
-          </div>
-          {details ? (
-            <div className="grid gap-2">
-              <label htmlFor={detailsId} className={labelClass}>
-                {details.label}
+          <DialogBody className="flex flex-col gap-4">
+            <div className="grid shrink-0 gap-2">
+              <label htmlFor={nameId} className={labelClass}>
+                {nameLabel}
               </label>
-              <Textarea
-                id={detailsId}
-                value={detailsText}
-                onChange={(event) => setDetailsText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                    event.preventDefault();
-                    create();
-                  }
-                }}
-                placeholder={details.placeholder}
-                className={`min-h-24 resize-y ${fieldClass}`}
+              <Input
+                id={nameId}
+                autoFocus
+                autoComplete="off"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder={namePlaceholder}
+                className={fieldClass}
               />
             </div>
-          ) : null}
+            {details ? (
+              <div className="flex min-h-0 flex-1 flex-col gap-2">
+                <label htmlFor={detailsId} className={`${labelClass} shrink-0`}>
+                  {details.label}
+                </label>
+                <Textarea
+                  id={detailsId}
+                  value={detailsText}
+                  onChange={(event) => setDetailsText(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                      event.preventDefault();
+                      create();
+                    }
+                  }}
+                  placeholder={details.placeholder}
+                  className={`min-h-24 flex-1 resize-none ${fieldClass}`}
+                />
+              </div>
+            ) : null}
+          </DialogBody>
           <DialogFooter className="gap-2 sm:gap-2">
             <DialogClose asChild>
               <Button type="button" variant="outline">
