@@ -1,21 +1,27 @@
-import { getAuthAction } from "@workos/authkit-tanstack-react-start/client";
 import { useEffect } from "react";
+import { endAccountsExcept } from "@/core/editor/local-document-copies";
+import { checkSession } from "@/server/session-check";
 
 /**
  * Checks, on reconnect and on refocus while online, that the session still exists, and leaves
- * through `/logout` when it is definitively gone. A failed check (offline, timeout, 5xx) says
- * nothing about the session: the loaded app stays and the next event checks again.
+ * through `/logout` only when the server says it is gone. An outage at the sign-in provider or a
+ * failed request says nothing about the session: the loaded app stays and the next event checks again.
  */
 export function useSessionCheckOnReconnect(): void {
   useEffect(() => {
+    let active = true;
     let checking = false;
     const check = async () => {
       if (checking || !navigator.onLine || document.visibilityState !== "visible") return;
       checking = true;
       try {
-        if (!(await signedIn())) window.location.assign("/logout");
+        const session = await checkSession();
+        if (active && session === "signed-out") {
+          const here = `${window.location.pathname}${window.location.search}`;
+          window.location.assign(`/logout?${new URLSearchParams({ return: here })}`);
+        }
       } catch {
-        // Transient: retried on the next online or focus event.
+        // Offline or a server error: the next online or focus event checks again.
       } finally {
         checking = false;
       }
@@ -24,6 +30,7 @@ export function useSessionCheckOnReconnect(): void {
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
     return () => {
+      active = false;
       window.removeEventListener("online", check);
       window.removeEventListener("focus", check);
       document.removeEventListener("visibilitychange", check);
@@ -31,7 +38,12 @@ export function useSessionCheckOnReconnect(): void {
   }, []);
 }
 
-async function signedIn(): Promise<boolean> {
-  const auth = await getAuthAction();
-  return "user" in auth && auth.user !== null;
+/** Deletes every local copy when the session is confirmed gone, for pages a signed-out visit lands on. */
+export function useSignedOutCopyCleanup(signedOut: boolean): void {
+  useEffect(() => {
+    if (!signedOut || window.location.pathname === "/logout") return;
+    void (async () => {
+      if ((await checkSession()) === "signed-out") await endAccountsExcept(null);
+    })().catch((error: unknown) => reportError(error));
+  }, [signedOut]);
 }

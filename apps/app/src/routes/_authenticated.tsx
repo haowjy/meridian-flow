@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { getAuth, getSignInUrl } from "@workos/authkit-tanstack-react-start";
+import { getAuth } from "@workos/authkit-tanstack-react-start";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { AccountComposition } from "@/client/account/account-composition";
 import { useSessionCheckOnReconnect } from "@/client/account/session-watch";
@@ -15,7 +15,6 @@ import { useMcpConnectionsAtOpen } from "@/client/query/useMcpConnections";
 import { bindAccountRecents } from "@/client/recents";
 import { FailureToaster } from "@/components/app/failure-toast";
 import { DEBUG_FEATURE_ALLOWED } from "@/core/debug-gate";
-import { endAccountsExcept } from "@/core/editor/local-document-copies";
 import { deleteStaleYjsCopies } from "@/core/stale-yjs-copies";
 import { SettingsDialog } from "@/features/account/SettingsDialog";
 import { isSettingsSection, type SettingsSection } from "@/features/account/settings-sections";
@@ -25,7 +24,6 @@ import { useProjectSurfacePrefsStore } from "@/features/project/layout";
 import { parseProjectAddress } from "@/features/project/routing/project-address";
 import { originalBrowserSearch } from "@/router-search";
 import { PERSISTENT_SHELL_OPTIONS } from "@/router-shell";
-import { getLandingUrl } from "@/server/landing-url";
 import { loadAccountSettingsWithDeadline } from "./authenticated-account-settings";
 
 // Composition-root prerequisite: product descendants create both client
@@ -53,13 +51,8 @@ export const Route = createFileRoute("/_authenticated")({
   loader: async ({ location }) => {
     const { user: workosUser } = await getAuth();
     if (!workosUser) {
-      if (typeof window !== "undefined")
-        await endAccountsExcept(null).catch((error: unknown) => reportError(error));
-      const landingUrl = location.pathname === "/" ? await getLandingUrl() : null;
-      if (landingUrl) throw redirect({ href: landingUrl });
       const path = `${location.pathname}${originalBrowserSearch(location.search)}`;
-      const href = await getSignInUrl({ data: { returnPathname: path } });
-      throw redirect({ href });
+      throw redirect({ to: "/logout", search: { return: path }, reloadDocument: true });
     }
 
     const requestInit = ssrApiRequestInit();

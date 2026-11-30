@@ -5,7 +5,7 @@ import { collabSchemaKeyTag } from "@meridian/prosemirror-schema";
 import { browserStorage, type RecordStorage } from "@/client/storage/browser-record";
 import { countSignOut, countSignOutsExcept } from "../account-sign-outs";
 import { type CrossContextLockManager, deferred, nativeLocks } from "../cross-context-locks";
-import { treeListCopyPrefix } from "../local-copy/copy-names";
+import { treeListCopyAccount, treeListCopyPrefix } from "../local-copy/copy-names";
 import { type LoadedCopy, openCopyDatabase, readCopy } from "../local-copy/local-copy-store";
 import { storedWordsBeyond } from "./unsent-words";
 
@@ -336,7 +336,10 @@ async function accountsWithCopies(idb: IDBFactory): Promise<AccountId[]> {
   const names = (await idb.databases?.()) ?? [];
   const accounts = new Set<AccountId>();
   for (const { name } of names) {
-    if (!name?.startsWith(LIVE_PREFIX)) continue;
+    if (!name) continue;
+    const treeAccount = treeListCopyAccount(name);
+    if (treeAccount) accounts.add(treeAccount as AccountId);
+    if (!name.startsWith(LIVE_PREFIX)) continue;
     const account = name.slice(LIVE_PREFIX.length).split("/")[0];
     if (account) accounts.add(decodeURIComponent(account) as AccountId);
   }
