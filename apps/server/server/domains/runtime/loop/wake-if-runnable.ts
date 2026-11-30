@@ -1,10 +1,9 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
-import type { RuntimeDelivery } from "./delivery/runtime-delivery.js";
 import { next } from "./next-inbox-work.js";
-import type { RunStarter } from "./ports.js";
+import type { InboxReader, RunStarter } from "./ports.js";
 
 export function createWakeIfRunnable(deps: {
-  delivery: Pick<RuntimeDelivery, "selectPending">;
+  delivery: Pick<InboxReader, "selectPending">;
   runStarter: RunStarter;
   shutdown?: { started: boolean };
 }): (threadId: ThreadId) => Promise<void> {

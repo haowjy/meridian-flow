@@ -235,6 +235,12 @@ function CardAction({
       return null;
     case "try_again":
       return tryAgain(card, handlers, button);
+    case "copy": {
+      const text = recovery?.copyText;
+      return text
+        ? button(t`Copy message`, () => void navigator.clipboard.writeText(text).catch(reportError))
+        : null;
+    }
     case "edit_or_send":
       return (
         <>

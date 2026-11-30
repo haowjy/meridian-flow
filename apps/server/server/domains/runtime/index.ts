@@ -15,17 +15,13 @@ export {
 } from "./adapters/drizzle-run-claim.js";
 export { readRunStateAtHead } from "./adapters/drizzle-run-state.js";
 export { createDrizzleThreadLock } from "./adapters/drizzle-thread-lock.js";
-export {
-  type AdmissionPersistencePort,
-  createDrizzleAdmissionRecords,
-} from "./admission/drizzle-admission-records.js";
-export { requireWritableThread } from "./admission/require-writable-thread.js";
+export { createDrizzleAdmissionRecords } from "./admission/drizzle-admission-records.js";
+export { threadHasLiveWork } from "./admission/thread-has-live-work.js";
 export {
   AdmissionConflictError,
   activatedSkillAuthorizer,
   createUserTurnAdmission,
   InvalidAdmissionError,
-  ThreadWorkUnavailableAdmissionError,
   type UserTurnAdmission,
 } from "./admission/user-turn-admission.js";
 export { createWriterTurnProducer } from "./admission/writer-turn-producer.js";
@@ -62,11 +58,7 @@ export {
   planCompaction,
   resolveCompactionTrigger,
 } from "./loop/compaction/index.js";
-export {
-  type DeliveryProducer,
-  HandBackConflictError,
-  type RuntimeDelivery,
-} from "./loop/delivery/runtime-delivery.js";
+export { HandBackConflictError } from "./loop/delivery/runtime-delivery.js";
 export { linkExpirySeconds } from "./loop/media-link-window.js";
 export { createOrchestrator } from "./loop/orchestrator.js";
 export { finalizeOrphanedTurns } from "./loop/orphaned-placeholder.js";
@@ -123,6 +115,7 @@ export {
 } from "./loop/skill-files.js";
 export { sweepWakes } from "./loop/sweep-wakes.js";
 export { threadControlRequestSchema } from "./loop/thread-control-request.js";
+export type { ThreadControls } from "./loop/thread-controls.js";
 export { ThreadControlError } from "./loop/thread-controls.js";
 export type { ThreadLock } from "./loop/thread-lock.js";
 export {

@@ -7,8 +7,8 @@ conversation. Policy is in [the delivery boundary and run claim][kb-delivery] an
 ## Run identity
 
 The membership, delivery and end facts are in [run identity][kb-run-identity].
-Reservation sites write `turns.execution_id` and `turns.reserved_for_user_turn_ids`
-through `reservationTurn`. A Retry's reserved-for list is execution state carried
+`reservationTurn` sets `turns.execution_id` and `turns.reserved_for_user_turn_ids`.
+Delivery projects the reserved turn and binds its receipt in one transaction. A Retry's reserved-for list is execution state carried
 through a start-time compaction to the first assistant. Every acknowledgement goes
 through `ack` in `loop/delivery/execution-settlement.ts`; a yield, a cancelled compaction
 and compaction orphan repair don't acknowledge, so a later execution takes the
@@ -99,11 +99,12 @@ write-mode switch. The row is only a wake hint. The reservation claims
 `asks.continuation` in its commit (`continuationOwedSql` is the rule) and acknowledges
 the row. A hint whose ask owes nothing is retired without a run.
 
-`UserTurnAdmission` is the writer fence under the thread lock, in the order
-validate, record, enqueue: replay identity settles first, then the writer turn,
-inbox message, activated-skill metadata, provenance, admission ledger, upload
-consumption and document attachments commit together. Archiving the bound Work does
-not freeze its chats: sends, retries and ask answers remain admissible.
+`UserTurnAdmission` validates the payload and prepares references before taking
+the thread lock. Under that lock, the writer producer checks the submission id
+again against concurrent sends and retirement. The writer turn, inbox message,
+activated-skill metadata, provenance, admission receipt and document attachments
+commit together. Archiving the bound Work does not freeze its chats: sends,
+retries and ask answers remain admissible.
 
 A writer turn that joins a live assistant binding with no queued write-mode switch
 is stamped `metadata.delivery: "steer"`; otherwise (idle, or behind a queued switch)
@@ -117,8 +118,18 @@ poll for restored balance.
 
 ## Prepare and commit
 
-One `prepareAndCommit` serves drain start and mid-run adoption
-([protocol][kb-run-prep]). Inbox receipt membership lives in
+Composition holds the inferred delivery service. The run loop can advance and
+settle boundaries; the session can release, recover and apply Stop, hand-back
+or Send now. Admission uses the thread-lock producer; routes see thread
+controls, and wake and repair use inbox or recovery methods. The test harness
+keeps the wider fixture handle separately from the runner's dependencies.
+
+`advanceBoundary` takes no current turn at run start, or a current assistant or
+compaction placeholder at continuation. Both use `prepareAndCommit` to recheck
+the selected leaf, inbox rows, ask eligibility and owned receipt under the thread
+lock before consuming notices ([protocol][kb-run-prep]). No-split adoption and
+yield do not reserve another assistant. A placeholder completes in the same
+transaction that binds its successor. Inbox receipt membership lives in
 `thread_run_leases.adopted_message_ids`, not turn metadata. Binding, response
 persistence, acknowledgement, receipt clearing and terminal lease release are
 transactionally paired. Orphan recovery never retires a receipt whose selector names

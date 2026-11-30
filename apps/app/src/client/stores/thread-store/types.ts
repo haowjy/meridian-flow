@@ -21,7 +21,11 @@ export type ThreadStoreActions = {
   syncPorts(threadId: string): Pick<ThreadSyncPorts, "state" | "observe">;
   setStreamingThreadId(id: string | null, projectId?: string | null): void;
   ensureThread(thread: Thread): void;
-  appendUserTurn(threadId: string, blocks: readonly UserMessageBlock[]): Turn;
+  ensureOptimisticUserTurn(
+    threadId: string,
+    recordId: string,
+    blocks: readonly UserMessageBlock[],
+  ): Turn;
   acknowledgeUserTurn(
     threadId: string,
     optimisticTurnId: string,

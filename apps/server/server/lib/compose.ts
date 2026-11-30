@@ -180,18 +180,18 @@ import {
   createWorkContextReader,
   createWriteModeSwitchPort,
   createWriterTurnProducer,
-  type DeliveryProducer,
   type RunClaim,
   type RunStarter,
   type RunTurnPort,
   readAgentChain,
   readChainPermission,
   readRunStateAtHead,
-  requireWritableThread,
   sweepWakes,
+  type ThreadControls,
   type ToolExecutor,
   type ToolRegistry,
   type TurnRunner,
+  threadHasLiveWork,
   type UserTurnAdmission,
   type WorkContextNotices,
   type WorkContextReader,
@@ -320,8 +320,7 @@ export type AppServices = {
   /** Ends deleted threads' runs and subagent subtrees; `threadIds` must be parents first (`parentsFirst`). */
   stopThreads(threadIds: readonly ThreadId[]): Promise<void>;
   runStarter: RunStarter;
-  delivery: DeliveryProducer &
-    import("../domains/runtime/loop/delivery/runtime-delivery.js").ThreadControls;
+  delivery: ThreadControls;
   asks: AskService;
   handoffBriefs: HandoffBriefs;
   shutdown(): Promise<void>;
@@ -1014,7 +1013,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     eventSink: ports.eventSink,
   });
   const threadLock = createDrizzleThreadLock(ports.db, threadEventHub);
-  const inbox = delivery;
   const reportPublisher = createReportPublisher({
     repos: ports.threadRepos,
     eventWriter: threadEventHub,
@@ -1076,7 +1074,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     eventSink: ports.eventSink,
   });
   const admissionProducer = createWriterTurnProducer({
-    inbox,
+    inbox: delivery,
     persistence: {
       repos: ports.threadRepos,
       eventWriter: threadEventHub,
@@ -1088,13 +1086,12 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     delivery,
     asks,
     records: admissionRecords,
-    requireWritableThread: (threadId) => requireWritableThread(ports.db, threadId),
+    threadHasLiveWork: (threadId) => threadHasLiveWork(ports.db, threadId),
     attachDocument: (threadId, documentId, relationship) =>
       ports.threadRepos.threadDocuments.attach(threadId as never, documentId, relationship),
   });
   const userTurnAdmission = createUserTurnAdmission({
     chatMedia,
-    runClaim: runClaim,
     records: admissionRecords,
     availability: ports.projectContextAvailability,
     async threadProject(threadId) {
@@ -1150,7 +1147,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
   const handoffBriefStopper: HandoffBriefStopper = {
     stop: (threadId, seedTurnId) => handoffBriefs.stop(threadId, seedTurnId),
   };
-  const orchestratorDeps = {
+  const orchestratorDeps: Parameters<typeof createOrchestrator>[0] = {
     backgroundTasks,
     shutdown,
     summarizer: createConversationSummarizer({

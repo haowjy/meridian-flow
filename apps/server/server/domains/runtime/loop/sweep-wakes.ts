@@ -1,11 +1,10 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import { TurnStartConflictError } from "../../threads/index.js";
-import type { RuntimeDelivery } from "./delivery/runtime-delivery.js";
-import type { RunClaim, RunStarter } from "./ports.js";
+import type { InboxReader, RunClaim, RunStarter } from "./ports.js";
 
 export async function sweepWakes(input: {
-  delivery: Pick<RuntimeDelivery, "pendingMessageThreads">;
+  delivery: Pick<InboxReader, "pendingMessageThreads">;
   authority: Pick<RunClaim, "readMany">;
   runStarter: RunStarter;
   eventSink: EventSink;

@@ -131,7 +131,7 @@ export const admissionLookupSchema = z.discriminatedUnion("kind", [
     kind: z.enum(["accepted", "already-accepted"]),
     submissionId: z.string().min(1),
   }),
-  z.object({ kind: z.enum(["pending", "not-seen"]), submissionId: z.string().min(1) }),
+  z.object({ kind: z.literal("not-seen"), submissionId: z.string().min(1) }),
   z.object({
     kind: z.enum(["rejected", "retired"]),
     submissionId: z.string().min(1),
@@ -151,7 +151,6 @@ export type AcceptedAdmission = {
 
 export type AdmissionLookup =
   | AcceptedAdmission
-  | { kind: "pending"; submissionId: string }
   | { kind: "rejected"; submissionId: string; code: string }
   | { kind: "retired"; submissionId: string; code: string }
   | { kind: "not-seen"; submissionId: string };
@@ -164,7 +163,6 @@ export type RetireAdmissionRequest = AdmissionLookupRequest;
 export type RetireAdmissionResult =
   | { kind: "retired"; submissionId: string; code: "retired" }
   | AcceptedAdmission
-  | { kind: "pending"; submissionId: string }
   | { kind: "rejected"; submissionId: string; code: string };
 
 export type UserTurnAdmissionResult = Exclude<AdmissionLookup, { kind: "not-seen" }>;

@@ -24,7 +24,6 @@ import {
   resolveThreadUserInvocableSkills,
   unavailableActivatedSkillSlugs,
 } from "../loop/available-skills.js";
-import type { RunClaim } from "../loop/ports.js";
 import type { ChatMediaPort } from "../ports/chat-media.js";
 
 export class InvalidAdmissionError extends Error {
@@ -37,45 +36,20 @@ export class AdmissionConflictError extends Error {
   readonly code = "idempotency_conflict" as const;
 }
 
-export class ThreadWorkUnavailableAdmissionError extends Error {
-  readonly code = "work_unavailable" as const;
-
-  constructor() {
-    super("Thread Work unavailable");
-    this.name = "ThreadWorkUnavailableAdmissionError";
-  }
-}
-
 export type AuthorizedReference = SubmittedReference & {
   relationship: "reading" | "created";
 };
 
 export interface AdmissionRecordPort {
-  recoverExpiredPending(input: {
-    threadId: string;
-    submissionId: string;
-    now: Date;
-    hasLiveClaim(threadId: string): Promise<boolean>;
-  }): Promise<AdmissionRecord | null>;
   lookup(threadId: string, submissionId: string): Promise<AdmissionRecord | null>;
-  reserve(input: {
-    threadId: string;
-    submissionId: string;
-    actorUserId: string;
-    fingerprint: AdmissionFingerprint;
-    claimExpiresAt: Date;
-  }): Promise<{ kind: "reserved" } | { kind: "winner"; record: AdmissionRecord }>;
-  reject(input: {
-    threadId: string;
-    submissionId: string;
-    fingerprint: AdmissionFingerprint;
-    code: string;
-  }): Promise<AdmissionRecord>;
   retire(request: RetireAdmissionRequest): Promise<RetireAdmissionResult>;
 }
 
+export interface AdmissionPersistencePort extends AdmissionRecordPort {
+  insert(request: AdmissionLookupRequest, record: AdmissionRecord): Promise<void>;
+}
+
 export type AdmissionRecord =
-  | { state: "pending"; fingerprint: AdmissionFingerprint; claimExpiresAt: Date | null }
   | { state: "rejected" | "retired"; fingerprint: AdmissionFingerprint | null; code: string }
   | { state: "accepted"; fingerprint: AdmissionFingerprint; response: AcceptedAdmission };
 
@@ -316,44 +290,20 @@ export function canonicalAdmissionFingerprint(input: {
   return createHash("sha256").update(canonical).digest("hex");
 }
 
-function lookupProjection(record: AdmissionRecord, submissionId: string): UserTurnAdmissionResult {
-  if (record.state === "accepted") return { ...record.response, kind: "already-accepted" };
-  if (record.state === "pending") return { kind: "pending", submissionId };
-  return { kind: record.state, submissionId, code: record.code };
-}
-
-function assertMatchingFingerprint(record: AdmissionRecord, fingerprint: string): void {
-  if (record.fingerprint !== null && record.fingerprint !== fingerprint) {
+export function replayAdmission(
+  record: AdmissionRecord,
+  submissionId: string,
+  fingerprint?: AdmissionFingerprint,
+): UserTurnAdmissionResult {
+  if (
+    fingerprint !== undefined &&
+    record.fingerprint !== null &&
+    record.fingerprint !== fingerprint
+  ) {
     throw new AdmissionConflictError();
   }
-}
-
-async function recoverAdmission(
-  deps: {
-    records: AdmissionRecordPort;
-    runClaim: Pick<RunClaim, "withExclusiveThread">;
-    now?: () => Date;
-  },
-  threadId: string,
-  submissionId: string,
-  record: AdmissionRecord,
-): Promise<AdmissionRecord> {
-  const now = deps.now?.() ?? new Date();
-  if (record.state !== "pending" || !record.claimExpiresAt || record.claimExpiresAt > now)
-    return record;
-  const recovered = await deps.runClaim.withExclusiveThread(threadId as never, () =>
-    deps.records.recoverExpiredPending({
-      threadId,
-      submissionId,
-      now,
-      async hasLiveClaim() {
-        return false;
-      },
-    }),
-  );
-  const refreshed = recovered ?? (await deps.records.lookup(threadId, submissionId));
-  if (!refreshed) throw new Error("Admission record disappeared during recovery");
-  return refreshed;
+  if (record.state === "accepted") return { ...record.response, kind: "already-accepted" };
+  return { kind: record.state, submissionId, code: record.code };
 }
 
 export function activatedSkillAuthorizer(
@@ -376,7 +326,6 @@ export function activatedSkillAuthorizer(
 
 export function createUserTurnAdmission(deps: {
   records: AdmissionRecordPort;
-  runClaim: Pick<RunClaim, "withExclusiveThread">;
   availability: ProjectContextAvailabilityPort;
   threadProject(threadId: string): Promise<string | null>;
   chatMedia: ChatMediaPort;
@@ -386,27 +335,15 @@ export function createUserTurnAdmission(deps: {
   ): Promise<boolean>;
   authorizeActivatedSkills?(input: { threadId: string; slugs: readonly string[] }): Promise<void>;
   producer: AdmissionWriterProducer;
-  now?: () => Date;
 }): UserTurnAdmission {
-  const recover = (
-    threadId: string,
-    submissionId: string,
-    record: AdmissionRecord,
-  ): Promise<AdmissionRecord> => recoverAdmission(deps, threadId, submissionId, record);
   return {
     async lookup(request) {
       const record = await deps.records.lookup(request.threadId, request.submissionId);
-      if (!record) return { kind: "not-seen", submissionId: request.submissionId };
-      return lookupProjection(
-        await recover(request.threadId, request.submissionId, record),
-        request.submissionId,
-      );
+      return record
+        ? replayAdmission(record, request.submissionId)
+        : { kind: "not-seen", submissionId: request.submissionId };
     },
-    async retire(request) {
-      const record = await deps.records.lookup(request.threadId, request.submissionId);
-      if (record) await recover(request.threadId, request.submissionId, record);
-      return deps.records.retire(request);
-    },
+    retire: (request) => deps.records.retire(request),
     async admit(input) {
       const blocks = parseUserMessageBlocks(input.blocks);
       const references = parseSubmittedReferences(input.references);
@@ -419,13 +356,7 @@ export function createUserTurnAdmission(deps: {
         activatedSkillSlugs,
       });
       const existing = await deps.records.lookup(input.threadId, input.submissionId);
-      if (existing) {
-        assertMatchingFingerprint(existing, fingerprint);
-        return lookupProjection(
-          await recover(input.threadId, input.submissionId, existing),
-          input.submissionId,
-        );
-      }
+      if (existing) return replayAdmission(existing, input.submissionId, fingerprint);
 
       if (activatedSkillSlugs.length > 0) {
         if (!deps.authorizeActivatedSkills) {
@@ -441,22 +372,6 @@ export function createUserTurnAdmission(deps: {
       for (const block of blocks)
         if (block.type === "image" && !media.has(block.documentId))
           media.set(block.documentId, await deps.chatMedia.admit(input.threadId, block.documentId));
-
-      const now = deps.now?.() ?? new Date();
-      const reservation = await deps.records.reserve({
-        threadId: input.threadId,
-        submissionId: input.submissionId,
-        actorUserId: input.actorUserId,
-        fingerprint,
-        claimExpiresAt: new Date(now.getTime() + 5 * 60_000),
-      });
-      if (reservation.kind === "winner") {
-        assertMatchingFingerprint(reservation.record, fingerprint);
-        return lookupProjection(
-          await recover(input.threadId, input.submissionId, reservation.record),
-          input.submissionId,
-        );
-      }
 
       const projectId = await deps.threadProject(input.threadId);
       if (!projectId) throw new Error(`Thread project is unavailable: ${input.threadId}`);
@@ -552,24 +467,13 @@ export function createUserTurnAdmission(deps: {
         storedBlocks.push({ ...block, ...sent });
       }
       const admittedText = userMessageText(admittedBlocks);
-      try {
-        return await deps.producer.enqueue({
-          admission: { ...input, activatedSkillSlugs },
-          text: admittedText,
-          fingerprint,
-          blocks: storedBlocks,
-          references: admittedReferences,
-        });
-      } catch (error) {
-        if (!(error instanceof ThreadWorkUnavailableAdmissionError)) throw error;
-        const rejected = await deps.records.reject({
-          threadId: input.threadId,
-          submissionId: input.submissionId,
-          fingerprint,
-          code: error.code,
-        });
-        return lookupProjection(rejected, input.submissionId);
-      }
+      return deps.producer.enqueue({
+        admission: { ...input, activatedSkillSlugs },
+        text: admittedText,
+        fingerprint,
+        blocks: storedBlocks,
+        references: admittedReferences,
+      });
     },
   };
 }

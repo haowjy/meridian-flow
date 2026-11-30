@@ -40,7 +40,7 @@ import {
 } from "./index";
 import { abortable } from "./lock";
 import { makeOptimisticThread } from "./optimistic-thread";
-import type { UserTurnRecovery } from "./presentation";
+import type { SubmissionDelivery, UserTurnRecovery } from "./presentation";
 import { type ChatSubmission, compareSubmissions, type NewChatSubmission } from "./store";
 import { threadAvailability } from "./thread-availability";
 
@@ -56,7 +56,9 @@ type Row = {
   attempt?: { session: object; submissionId: string; signal: AbortSignal };
 };
 type RecoveryState = {
-  failure: CommandFailure;
+  failure?: CommandFailure;
+  waiting?: boolean;
+  copyText?: string;
   recordId: string;
   submissionId: string;
   editable?: boolean;
@@ -67,6 +69,7 @@ type ThreadModel = {
   epoch: number;
   rows: Map<string, Row>;
   presentation: Map<string, RecoveryState>;
+  delivery?: SubmissionDelivery;
   bindings: Set<ChatSubmissionOwner>;
   failedSwitches: Map<string, CommandFailure>;
   switches: readonly JournalSwitch[];
@@ -95,13 +98,10 @@ const key = (accountId: string, recordId: string) => `${accountId}:${recordId}`;
 function projectRow(accountId: string, entry: NewChatSubmission, actions: ThreadStoreActions): Row {
   const rows = threadModel(accountId, entry.threadId).rows;
   const id = key(accountId, entry.recordId);
+  const turn = actions.ensureOptimisticUserTurn(entry.threadId, entry.recordId, entry.blocks);
   let row = rows.get(id);
-  if (!row || !actions.turns(entry.threadId)?.some((turn) => turn.id === row?.turnId)) {
-    row = {
-      threadId: entry.threadId,
-      turnId: actions.appendUserTurn(entry.threadId, entry.blocks).id,
-      fresh: row?.fresh ?? false,
-    };
+  if (!row) {
+    row = { threadId: entry.threadId, turnId: turn.id, fresh: false };
     rows.set(id, row);
   }
   return row;
@@ -186,7 +186,11 @@ export class ChatSubmissionOwner {
           busy: state.busy,
           moving: state.moving,
           failure: state.failure,
-          ...(!state.moving ? { onRetry: () => this.retry(turnId) } : {}),
+          waiting: state.waiting,
+          copyText: state.copyText,
+          ...(state.failure && state.copyText === undefined && !state.moving
+            ? { onRetry: () => this.retry(turnId) }
+            : {}),
           ...(state.editable ? { onEdit: () => this.edit(turnId) } : {}),
         },
       ]),
@@ -335,6 +339,11 @@ export class ChatSubmissionOwner {
           row.failed = false;
         }
         actions.patchTurnStatus(threadId, row.turnId, status);
+        this.rebuild();
+      },
+      delivery: (state) => {
+        if (this.model.delivery === state) return;
+        this.model.delivery = state;
         this.rebuild();
       },
       finished: (entry) => {
@@ -503,7 +512,30 @@ export class ChatSubmissionOwner {
       if (!pending) row.attempt = undefined;
       const moving = this.transferDestination(entry).hasReceived(entry.recordId);
       const failure = moving || (!pending && (row.status === "error" || row.failed || entry.state));
-      actions.patchTurnStatus(threadId, row.turnId, failure ? "error" : "pending");
+      const delivery = failure ? undefined : this.model.delivery;
+      actions.patchTurnStatus(
+        threadId,
+        row.turnId,
+        failure || delivery === "unavailable" ? "error" : "pending",
+      );
+      if (delivery) {
+        this.model.presentation.set(row.turnId, {
+          recordId: entry.recordId,
+          submissionId: entry.submissionId,
+          ...(delivery === "unavailable"
+            ? {
+                failure: {
+                  requestId: entry.submissionId,
+                  attempt: 1,
+                  kind: "lost",
+                  code: "thread_not_found",
+                },
+                copyText: entry.text,
+              }
+            : { waiting: true }),
+        });
+        continue;
+      }
       if (!failure) continue;
       const nextFailure = latestFailure(entry, row.failure);
       if (row.failure && occurrenceKey(row.failure) !== occurrenceKey(nextFailure))

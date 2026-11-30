@@ -133,10 +133,12 @@ it("Edit bridges an already-accepted submission rather than returning delivered 
   expect(scenario.appendRequests).toHaveLength(0);
 });
 
-it("Edit leaves a pending admission and its writer row untouched", async () => {
+it("Edit leaves the writer row untouched when retirement has no answer", async () => {
   recordChatSubmission(account, { ...entry(), posted: true });
   const scenario = new ThreadRunScenario({
-    retire: async ({ submissionId }) => ({ kind: "pending", submissionId }),
+    retire: async () => {
+      throw new TypeError("Failed to fetch");
+    },
   });
   const mounted = await mount(scenario);
   const row = scenario.turns()[0];
@@ -193,12 +195,14 @@ it("Edit dissolves every never-created message in order before newer New chat wr
   expect(scenario.retireRequests).toHaveLength(0);
 });
 
-it("cross-tab updates preserve failure identity and retire failed or pending writer rows", async () => {
+it("cross-tab updates project the latest refusal and retire failed or pending writer rows", async () => {
   recordChatSubmission(account, { ...entry(), state: undefined });
   const scenario = new ThreadRunScenario({
-    append: async () => {
-      throw new TypeError("Lost send");
-    },
+    lookup: async ({ submissionId }) => ({
+      kind: "rejected",
+      submissionId,
+      code: "invalid_message",
+    }),
   });
   const mounted = await mount(scenario);
   expect(scenario.turns()).toHaveLength(1);
@@ -212,7 +216,10 @@ it("cross-tab updates preserve failure identity and retire failed or pending wri
   raw.payload.occurrence = { requestId: "other-tab", attempt: (before?.attempt ?? 0) + 1 };
   window.localStorage.setItem(key, JSON.stringify(raw));
   window.dispatchEvent(new StorageEvent("storage", { key, storageArea: window.localStorage }));
-  expect(mounted.read().presentation.get(row.id)?.failure).toEqual(before);
+  expect(mounted.read().presentation.get(row.id)?.failure).toMatchObject({
+    ...raw.payload.occurrence,
+    kind: "refused",
+  });
   recordChatSubmission(account, {
     ...entry(),
     recordId: "two",
@@ -421,13 +428,10 @@ it("a chat send during creation hands off its chat draft even if projection thro
 });
 
 it("two same-thread owners publish rejection and busy to the same readable snapshot", async () => {
-  recordChatSubmission(account, { ...entry(), state: undefined });
+  recordChatSubmission(account, { ...entry(), state: undefined, posted: true });
   const gate = scenarioGate<never>();
   const scenario = new ThreadRunScenario({
-    lookup: async ({ submissionId }) => ({ kind: "not-seen", submissionId }),
-    append: async () => {
-      throw new HttpResponseError("refused", 400, null);
-    },
+    lookup: async ({ submissionId }) => ({ kind: "rejected", submissionId, code: "refused" }),
     retire: () => gate.promise,
   });
   const first = await mount(scenario);

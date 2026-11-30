@@ -63,6 +63,7 @@ async function fixture(configure?: (deps: OrchestratorDeps) => void) {
     runtime,
     repos,
     deps,
+    delivery: harness.delivery,
     backgroundTasks: harness.backgroundTasks,
     thread,
     boundThreadIds,
@@ -130,7 +131,7 @@ describe("RunSession", () => {
 
   it("finalizes fork-context prep failure on the adopted message without a wake retry", async () => {
     const f = await fixture();
-    const message = await f.deps.delivery.enqueue({
+    const message = await f.delivery.enqueue({
       threadId: f.thread.id,
       intent: "message",
       provenance: { kind: "writer", actorId: f.thread.userId },
@@ -187,12 +188,12 @@ describe("RunSession", () => {
       }),
     );
     expect(await f.deps.runClaim.holder(f.thread.id)).toBeNull();
-    expect(await f.deps.delivery.selectPending(f.thread.id)).toEqual([]);
-    expect(await f.deps.delivery.pendingMessageThreads(10)).toEqual([]);
+    expect(await f.delivery.selectPending(f.thread.id)).toEqual([]);
+    expect(await f.delivery.pendingMessageThreads(10)).toEqual([]);
 
     const start = vi.fn(async () => {});
     await sweepWakes({
-      delivery: f.deps.delivery,
+      delivery: f.delivery,
       authority: f.deps.runClaim,
       runStarter: { start },
       eventSink: f.deps.eventSink,

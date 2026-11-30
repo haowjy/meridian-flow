@@ -350,11 +350,10 @@ CREATE TABLE "user_turn_admissions" (
 	"run_state_version" text,
 	"resume_after_seq" text,
 	"snapshot_floor_next_seq" text,
-	"claim_expires_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "user_turn_admissions_thread_id_submission_id_pk" PRIMARY KEY("thread_id","submission_id"),
-	CONSTRAINT "user_turn_admissions_state_valid" CHECK ("user_turn_admissions"."state" IN ('pending', 'accepted', 'rejected', 'retired'))
+	CONSTRAINT "user_turn_admissions_state_valid" CHECK ("user_turn_admissions"."state" IN ('accepted', 'rejected', 'retired'))
 );
 --> statement-breakpoint
 CREATE TABLE "credit_lots" (

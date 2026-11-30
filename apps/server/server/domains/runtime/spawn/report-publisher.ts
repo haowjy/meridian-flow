@@ -20,7 +20,7 @@ export interface ReportPublisher {
 export function createReportPublisher(deps: {
   repos: ThreadRepositories;
   eventWriter: LiveEventWriter;
-  delivery: DeliveryProducer;
+  delivery: Pick<DeliveryProducer, "withThreadLock">;
   eventSink: EventSink;
 }): ReportPublisher {
   let cursor: TurnId | undefined;

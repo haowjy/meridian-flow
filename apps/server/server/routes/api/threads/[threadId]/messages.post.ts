@@ -33,9 +33,6 @@ export default defineEventHandler(async (event): Promise<SendMessageResponse> =>
       references: body.references,
       activatedSkillSlugs: body.activatedSkillSlugs,
     });
-    if (result.kind === "pending") {
-      throw createError({ statusCode: 409, message: "admission_pending" });
-    }
     if (result.kind === "retired") {
       throw createError({ statusCode: 409, message: "retired" });
     }

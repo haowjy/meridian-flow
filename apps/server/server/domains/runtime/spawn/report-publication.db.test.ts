@@ -43,6 +43,7 @@ else
     const { createTestDrizzleDelivery, createTestOrphanRepair } = await import(
       "../loop/__tests__/test-drizzle-delivery.js"
     );
+    const { createLocalTurn } = await import("../loop/local-turn.js");
     const { finalizeExecution } = await import("../loop/execution-finalizer.js");
     const { createOrphanReportRepair } = await import("./orphan-report-repair.js");
     const { createReportPublisher } = await import("./report-publisher.js");
@@ -970,24 +971,33 @@ else
       const assistantId = crypto.randomUUID() as TurnId;
 
       try {
-        await runDelivery.adoptBatch(lease, async (selection) => {
-          expect(selection.batch.map(({ id }) => id)).toEqual([message.id]);
-          return {
-            value: assistantId,
-            turnId: assistantId,
-            turnKind: "assistant",
-            messageIds: [message.id],
-            persist: async () => {
-              await repos.turns.create({
-                id: assistantId,
-                threadId: ids.child,
-                prevTurnId: message.id as TurnId,
-                role: "assistant",
-                origin: "assistant",
-                status: "streaming",
-              });
-            },
-          };
+        await runDelivery.advanceBoundary({
+          currentTurn: null,
+          lease,
+          prepare: async (selection) => {
+            expect(selection.batch.map(({ id }) => id)).toEqual([message.id]);
+            return {
+              value: assistantId,
+              turnId: assistantId,
+              turnKind: "assistant",
+              messageIds: [message.id],
+              events: [
+                {
+                  type: "turn.created",
+                  turn: createLocalTurn({
+                    id: assistantId,
+                    threadId: ids.child,
+                    position: 1,
+                    prevTurnId: message.id as TurnId,
+                    role: "assistant",
+                    origin: "assistant",
+                    status: "streaming",
+                    executionId: lease.executionId,
+                  }),
+                },
+              ],
+            };
+          },
         });
       } finally {
         await releaseLeaseUnderLock(db, authority, lease);

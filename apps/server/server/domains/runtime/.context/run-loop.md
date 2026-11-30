@@ -1,9 +1,11 @@
 # Run loop
 
 A run holds one thread claim through model calls, tool execution, and assistant
-turns. `orchestrator.ts` owns the skeleton; [delivery](delivery.md) decides what
-enters it, [request assembly](request-assembly.md) builds model input, and
-[compaction](compaction.md) shrinks history.
+turns. `orchestrator.ts` wires the run session to `run-start.ts` and classifies
+failures. `execute-loop.ts` sequences model calls, tool calls and delivery
+boundaries. `request-settlement.ts` commits responses, usage and tool refusals.
+[Delivery](delivery.md) decides what enters a run, [request assembly](request-assembly.md)
+builds model input, and [compaction](compaction.md) shrinks history.
 
 ## Ownership boundaries
 
@@ -13,7 +15,11 @@ an orchestrator generator. `RunSession` owns the process-local abort signal,
 current-turn registry, heartbeat, cancellation, and best-effort release.
 `RunClaim` is the cross-process authority: short exclusive work and observable
 heartbeating execution share one session claim. Only delivery binds the current
-turn and receipt.
+turn and receipt. Start reloads durable history on each preparation attempt; the
+request loop carries its live history forward. They share request assembly,
+reference updates and skill-body construction. A discarded preparation changes
+neither the saved prompt bake nor the live continuation. A child run installs a
+new report selector only after its reservation commits.
 
 A new holder settles a crashed run's row (repair, then end and delete) before
 inserting its own, so the crashed receipt is retired together with its turn.
@@ -78,7 +84,7 @@ client ID is answered with the same execution from durable facts, and once
 so no exit after preparation can strand a heartbeating claim.
 
 `persistModelResponse` mints the response ID used by tool handlers. One
-response's tool calls dispatch one at a time in call order (`orchestrator.ts`,
+response's tool calls dispatch one at a time in call order (`execute-loop.ts`,
 which awaits each `dispatchToolCall`), each result persisting before the next call
 runs; `tools/tool-executor.ts`'s parallel `executeTools` is not what the loop uses.
 A document-changing call (a registration with `documentCommand`) is a command
@@ -110,6 +116,9 @@ no disabled behavior is represented by an omitted dependency.
 
 Continuation eligibility is checked before preparation or compaction; iteration
 and tree-turn spend happen only when an assistant request actually dispatches.
+Just before dispatch, the loop reads the exact owned lease. A lost lease or a
+Stop on that lease blocks dispatch, even when its heartbeat has expired.
+Settlement of an already paid response still uses its own receipt check.
 Successful reply closure first asks delivery whether pending input needs another
 request. No input means success can close even if the last response spent into
 debt. Pending input goes through the same eligibility and split preparation as
@@ -132,7 +141,6 @@ the same shutdown hook sequence.
 
 ## Contracts
 
-- A turn permits at most 32 model/tool iterations.
 - Cancellation is authorized only by the run signal or durable cancel request,
   checked before calls, after stream events, and around tool execution.
 - One response's tool calls run sequentially, in the model's order; timeout and

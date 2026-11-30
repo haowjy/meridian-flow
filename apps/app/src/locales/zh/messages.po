@@ -1358,6 +1358,10 @@ msgid "Chat stopped"
 msgstr ""
 
 #: src/features/chat/chat-card-copy.ts
+msgid "Chat unavailable"
+msgstr ""
+
+#: src/features/chat/chat-card-copy.ts
 msgid "Chat updates disconnected"
 msgstr ""
 
@@ -1708,6 +1712,10 @@ msgstr ""
 
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 msgid "Copy link address"
+msgstr ""
+
+#: src/features/chat/ChatCards.tsx
+msgid "Copy message"
 msgstr ""
 
 #: src/features/editor/surfaces/link/LinkMenu.tsx
@@ -6401,6 +6409,10 @@ msgstr ""
 
 #: src/features/import/import-presentation.ts
 msgid "Waiting to organize {name}"
+msgstr ""
+
+#: src/features/chat/UserTurn.tsx
+msgid "Waiting to send"
 msgstr ""
 
 #. placeholder {0}: line.name

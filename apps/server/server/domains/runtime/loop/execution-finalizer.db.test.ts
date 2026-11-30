@@ -55,7 +55,7 @@ else
       async (boundary) => {
         const { createLockedDrizzleInbox } = await import("../../../test-support/locked-inbox.js");
         const { createDrizzleRunClaim } = await import("../adapters/drizzle-run-claim.js");
-        const { persistWriterEnqueue } = await import("./writer-enqueue.js");
+        const { persistWriterTurn } = await import("./writer-enqueue.js");
         const { createRuntimeHarness } = await import("./__tests__/runtime-harness.js");
         const { readThreadReport } = await import("../spawn/read-thread-report.js");
         const { readRunStateAtHead } = await import("../adapters/drizzle-run-state.js");
@@ -131,27 +131,24 @@ else
                 });
                 messageIds.push(child.id);
                 const writerId = crypto.randomUUID();
-                await persistWriterEnqueue({
-                  persistence: { repos, eventWriter },
-                  hub: {
-                    async headSeq() {
-                      return 0n;
-                    },
-                  },
-                  delivery: producer,
-                  threadId: ids.child,
-                  userTurnId: writerId,
-                  userBlocks: [{ type: "text", text: "writer steer" }],
-                  draft: {
-                    id: writerId,
+                await producer.withThreadLock(ids.child, (scope) =>
+                  persistWriterTurn({
+                    persistence: { repos, eventWriter },
+                    producer: scope,
+                    origin: "writer",
                     threadId: ids.child,
-                    intent: "message",
-                    provenance: { kind: "writer", actorId: ids.user },
-                    body: { kind: "text", text: "writer steer" },
-                    idempotencyKey: "writer",
-                  },
-                  settle: async () => true,
-                });
+                    userTurnId: writerId,
+                    userBlocks: [{ type: "text", text: "writer steer" }],
+                    draft: {
+                      id: writerId,
+                      threadId: ids.child,
+                      intent: "message",
+                      provenance: { kind: "writer", actorId: ids.user },
+                      body: { kind: "text", text: "writer steer" },
+                      idempotencyKey: "writer",
+                    },
+                  }),
+                );
                 messageIds.push(writerId);
                 await producer.enqueue({
                   threadId: ids.child,
@@ -245,7 +242,7 @@ else
             expect(await authority.holder(ids.child)).toBeNull();
             const { createWakeIfRunnable } = await import("./wake-if-runnable.js");
             const wake = createWakeIfRunnable({
-              delivery: harness.deps.delivery,
+              delivery: harness.delivery,
               runStarter: {
                 async start(threadId) {
                   const successor = await harness.orchestrator.prepare({ threadId, drain: true });

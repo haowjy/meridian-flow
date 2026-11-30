@@ -152,12 +152,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const lease = await authority.startExecution(THREAD_ID, "run-1", async () => {});
       if (!lease) throw new Error("expected the lease to be acquired");
-      await createTestDrizzleDelivery(db, { runClaim: authority }).adoptBatch(lease, async () => ({
-        value: undefined,
-        turnKind: "assistant" as const,
-        turnId: TURN_ID,
-        messageIds: [],
-      }));
+      await createTestDrizzleDelivery(db, { runClaim: authority }).advanceBoundary({
+        currentTurn: null,
+        lease,
+        prepare: async () => ({
+          value: undefined,
+          events: [],
+          turnKind: "assistant" as const,
+          turnId: TURN_ID,
+          messageIds: [],
+        }),
+      });
 
       const listed = (await repo.listByProject(PROJECT_ID)).find((row) => row.id === THREAD_ID);
       const live = await runtime.liveState(THREAD_ID, USER_ID);
