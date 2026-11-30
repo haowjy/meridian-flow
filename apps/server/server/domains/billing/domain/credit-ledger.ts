@@ -12,12 +12,13 @@ export interface CreditGrantInput {
   metadata?: Record<string, unknown>;
 }
 
-export interface CreditRevokeInput {
+// What a charge has refunded so far, as a share of what it charged; the ledger turns it into a share of the lot's original grant
+export interface CreditRefundInput {
   userId: string;
   source: "stripe" | "subscription";
   stripeIdempotencyId: string;
-  millicredits: string;
-  stripeRefundId: string;
+  refundedMinor: number;
+  chargedMinor: number;
 }
 
 export interface CreditGrantResult {
@@ -60,7 +61,8 @@ export interface CreditLedger {
   getBalanceBreakdown(input: { userId: string }): Promise<{ lots: CreditLotView[] }>;
   listTransactions(input: { userId: string; limit?: number }): Promise<CreditTransactionRow[]>;
   getThreadDebitTotal(input: { userId: string; threadId: string }): Promise<string>;
-  revoke(input: CreditRevokeInput): Promise<{ revokedMillicredits: string }>;
+  // Idempotent: moves the lot to exactly the refunded share, revoking or restoring the difference, never below zero
+  reconcileRefund(input: CreditRefundInput): Promise<void>;
   expireSubscription(input: { userId: string; subscriptionId: string }): Promise<void>;
   hasUnexpiredLot(input: { userId: string; source: CreditGrantSource }): Promise<boolean>;
 }
@@ -69,4 +71,19 @@ export function assertPositiveMillicredits(value: string): bigint {
   const parsed = BigInt(value);
   if (parsed <= 0n) throw new Error(`Millicredits must be positive; got ${value}`);
   return parsed;
+}
+
+// The lot's change in remaining credit that brings it to the refunded share of its original grant: negative revokes what is unspent, positive restores what a failed refund had taken back
+export function refundAdjustment(
+  lot: {
+    original: bigint;
+    remaining: bigint;
+    revokedSoFar: bigint;
+  },
+  input: CreditRefundInput,
+): bigint {
+  const refunded = BigInt(Math.min(input.refundedMinor, input.chargedMinor));
+  const delta = (lot.original * refunded) / BigInt(input.chargedMinor) - lot.revokedSoFar;
+  if (delta > 0n) return -(delta < lot.remaining ? delta : lot.remaining);
+  return -delta < lot.revokedSoFar ? -delta : lot.revokedSoFar;
 }

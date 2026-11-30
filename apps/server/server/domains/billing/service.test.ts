@@ -12,7 +12,12 @@ function createMockStripeBillingGateway(): StripeBillingGateway {
     })),
     createPortalSession: vi.fn(async () => ({ url: "https://stripe.test/portal" })),
     getLiveSubscription: vi.fn(async () => null),
-    getChargeRefundContext: vi.fn(async () => ({ refunds: [], origin: null })),
+    getChargeRefundContext: vi.fn(async () => ({
+      chargedMinor: 0,
+      refundedMinor: 0,
+      origin: null,
+    })),
+    isSubscriptionEnded: vi.fn(async () => false),
     constructWebhookEvent: vi.fn((input) => JSON.parse(input.rawBody) as StripeWebhookEvent),
   };
 }
@@ -329,7 +334,13 @@ describe("billing service", () => {
   it("rejects checkout return URLs outside the app origin before calling Stripe", async () => {
     const getOrCreateStripeCustomer = vi.fn(async () => "cus_123");
     const service = createBillingDomain(deps({ getOrCreateStripeCustomer })).service;
-    for (const url of ["https://evil.test/ok", "//evil.test", "javascript:alert(1)", "not a url"]) {
+    for (const url of [
+      "https://evil.test/ok",
+      "//evil.test",
+      "javascript:alert(1)",
+      "blob:https://app.test/x",
+      "not a url",
+    ]) {
       await expect(
         service.createCheckoutSession({
           userId: "user-1",
@@ -347,73 +358,134 @@ describe("billing service", () => {
       payment_status: "paid",
       metadata: { userId: "user-1", grantMillicredits: "1000000", entryId: "extra_usage" },
     };
-    const charge = { id: "ch_1", amount: 1000, payment_intent: "pi_1" };
+    const charge = { id: "ch_1" };
+    const refundEvent = { id: "re_1", charge: "ch_1", status: "succeeded" };
 
-    async function setup(refunds: { id: string; amount: number }[]) {
+    function setup() {
       const ledger = createInMemoryCreditLedger();
       const stripeGateway = createMockStripeBillingGateway();
+      const stripe = { chargedMinor: 1000, refundedMinor: 0, subscriptionEnded: false };
       vi.mocked(stripeGateway.getChargeRefundContext).mockImplementation(async () => ({
-        refunds,
+        chargedMinor: stripe.chargedMinor,
+        refundedMinor: stripe.refundedMinor,
         origin: { kind: "checkout-session", object: session },
       }));
+      vi.mocked(stripeGateway.isSubscriptionEnded).mockImplementation(
+        async () => stripe.subscriptionEnded,
+      );
       const service = createBillingDomain(deps({ ledger, stripeGateway })).service;
       const send = (type: string, object: unknown) =>
         service.handleWebhook({
           payload: JSON.stringify({ type, data: { object } }),
           signature: "sig",
         });
-      await send("checkout.session.completed", session);
-      return { ledger, send };
+      const balance = () => ledger.getBalance({ userId: "user-1" });
+      return { ledger, send, stripe, service, balance };
     }
 
     it("takes back the refunded share once, however often Stripe redelivers", async () => {
-      const { ledger, send } = await setup([{ id: "re_1", amount: 250 }]);
+      const { send, stripe, balance } = setup();
+      await send("checkout.session.completed", session);
+      stripe.refundedMinor = 250;
       await send("charge.refunded", charge);
+      await send("charge.refund.updated", refundEvent);
+      await expect(balance()).resolves.toBe("750000");
+    });
+
+    it("takes back exactly the grant for a full refund, whatever the split", async () => {
+      const { send, stripe, balance } = setup();
+      await send("checkout.session.completed", session);
+      stripe.chargedMinor = 3;
+      stripe.refundedMinor = 1;
       await send("charge.refunded", charge);
-      await expect(ledger.getBalance({ userId: "user-1" })).resolves.toBe("750000");
+      stripe.refundedMinor = 3;
+      await send("charge.refund.updated", refundEvent);
+      await expect(balance()).resolves.toBe("0");
     });
 
     it("caps the revoke at what is unspent and never goes negative", async () => {
-      const { ledger, send } = await setup([{ id: "re_1", amount: 1000 }]);
+      const { ledger, send, stripe, balance } = setup();
+      await send("checkout.session.completed", session);
       await debit(ledger, "900000");
+      stripe.refundedMinor = 1000;
       await send("charge.refunded", charge);
-      await expect(ledger.getBalance({ userId: "user-1" })).resolves.toBe("0");
+      await expect(balance()).resolves.toBe("0");
     });
 
-    it("sums several partial refunds of one charge", async () => {
-      const { ledger, send } = await setup([
-        { id: "re_1", amount: 100 },
-        { id: "re_2", amount: 300 },
-      ]);
+    it("restores credit when a refund that was counted later fails", async () => {
+      const { send, stripe, balance } = setup();
+      await send("checkout.session.completed", session);
+      stripe.refundedMinor = 400;
       await send("charge.refunded", charge);
-      await expect(ledger.getBalance({ userId: "user-1" })).resolves.toBe("600000");
+      await expect(balance()).resolves.toBe("600000");
+      stripe.refundedMinor = 0;
+      await send("charge.refund.updated", { ...refundEvent, status: "failed" });
+      await expect(balance()).resolves.toBe("1000000");
     });
 
-    it("expires the cancelled subscription's lot so entitlement falls back to the free grant", async () => {
-      const ledger = createInMemoryCreditLedger();
-      await ledger.grant({
-        userId: "user-1",
-        source: "subscription",
-        amountMillicredits: "1000000",
-        stripeIdempotencyId: "il_1",
-        expiresAt: new Date(Date.now() + 86_400_000),
-        metadata: { subscriptionId: "sub_1" },
+    it("grants first when the refund arrives before the payment event", async () => {
+      const { send, stripe, balance } = setup();
+      stripe.refundedMinor = 250;
+      await send("charge.refunded", charge);
+      await expect(balance()).resolves.toBe("750000");
+      await send("checkout.session.completed", session);
+      await expect(balance()).resolves.toBe("750000");
+    });
+
+    it("does not count refund adjustments as consumption", async () => {
+      const { send, stripe, service } = setup();
+      await send("checkout.session.completed", session);
+      stripe.refundedMinor = 250;
+      await send("charge.refunded", charge);
+      const { usage } = await service.transactions({ userId: "user-1" });
+      expect(usage.totalConsumedUsd).toBe("0");
+    });
+
+    describe("a cancelled subscription", () => {
+      const invoice = {
+        id: "in_1",
+        parent: {
+          subscription_details: { subscription: "sub_1", metadata: { userId: "user-1" } },
+        },
+        lines: {
+          data: [
+            {
+              id: "il_1",
+              period: { start: 1_700_000_000, end: Math.floor(Date.now() / 1000) + 86_400 },
+              subscription: "sub_1",
+              pricing: { price_details: { price: "price_standard" } },
+            },
+          ],
+        },
+      };
+      const deleted = { id: "sub_1", metadata: { userId: "user-1" } };
+
+      it("ends the entitlement when the invoice arrives first", async () => {
+        const { ledger, send, stripe } = setup();
+        await send("invoice.paid", invoice);
+        await expect(
+          ledger.hasUnexpiredLot({ userId: "user-1", source: "subscription" }),
+        ).resolves.toBe(true);
+        stripe.subscriptionEnded = true;
+        await send("customer.subscription.deleted", deleted);
+        await expect(
+          ledger.hasUnexpiredLot({ userId: "user-1", source: "subscription" }),
+        ).resolves.toBe(false);
+        await ensureFreeTier(ledger, "user-1");
+        await expect(ledger.hasUnexpiredLot({ userId: "user-1", source: "free" })).resolves.toBe(
+          true,
+        );
       });
-      const service = createBillingDomain(deps({ ledger })).service;
-      await service.handleWebhook({
-        payload: JSON.stringify({
-          type: "customer.subscription.deleted",
-          data: { object: { id: "sub_1", metadata: { userId: "user-1" } } },
-        }),
-        signature: "sig",
+
+      it("ends the entitlement when the invoice arrives after the cancellation", async () => {
+        const { ledger, send, stripe } = setup();
+        stripe.subscriptionEnded = true;
+        await send("customer.subscription.deleted", deleted);
+        await send("invoice.paid", invoice);
+        await expect(
+          ledger.hasUnexpiredLot({ userId: "user-1", source: "subscription" }),
+        ).resolves.toBe(false);
       });
-      await expect(
-        ledger.hasUnexpiredLot({ userId: "user-1", source: "subscription" }),
-      ).resolves.toBe(false);
-      await ensureFreeTier(ledger, "user-1");
-      await expect(ledger.hasUnexpiredLot({ userId: "user-1", source: "free" })).resolves.toBe(
-        true,
-      );
     });
   });
 });

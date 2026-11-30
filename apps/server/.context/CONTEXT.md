@@ -114,14 +114,13 @@ without limit, so the worker stays up and the per-request auth rules still refus
 
 ## HTTP rate limits and health
 
-`server/middleware/rate-limit.ts` limits every `/api/` request with in-process fixed
-windows (one replica, no shared store); the routes and numbers are in
-`server/lib/rate-limit-policy.ts`. Turn sends and checkout (`spend`) and uploads count
-per signed-in user, resolved once more by `resolveUser`; everything else counts per
-client address. The address is the last `X-Forwarded-For` entry: Caddy is the only hop
-in front of the server and appends what it saw, so earlier entries are client-supplied.
-A second proxy in front of Caddy would collapse every writer onto one address. Stripe's
-webhook, `/healthz`, `/readyz` and WebSocket upgrades are never limited. The WorkOS
+Costly routes charge a per-account quota where they resolve the signed-in user:
+`requireAppUser(event, "spend")` for turn sends and checkout, `"upload"` for uploads and
+imports (`server/lib/rate-limit.ts` holds the numbers). Counters are in-process fixed
+windows (one replica, no shared store); a request over quota is a 429 with `Retry-After`.
+There is no per-address limit here: the app's SSR calls reach this server from one
+address, and a forwarded-address header is only as good as every hop that sets it.
+Per-address flood control belongs to Cloudflare, which sees the real client. The WorkOS
 callback belongs to the app (`api-route-ownership.ts`), so this server cannot limit it.
 
 `/healthz` reports the release id and needs nothing else. `/readyz` answers 503 with a

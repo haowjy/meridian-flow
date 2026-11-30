@@ -5,6 +5,7 @@ import {
   type CreditLedger,
   type CreditLotView,
   type CreditTransactionRow,
+  refundAdjustment,
 } from "../../domain/credit-ledger.js";
 import { displayReasonFor, grantIdentity, lotSourceForGrant } from "../../domain/grant-identity.js";
 
@@ -244,18 +245,9 @@ export function createInMemoryCreditLedger(
         .toString();
     },
 
-    async revoke(input) {
-      const requested = assertPositiveMillicredits(input.millicredits);
-      const replay = transactions.find(
-        (tx) =>
-          tx.userId === input.userId &&
-          tx.transactionType === "refund" &&
-          tx.metadata.stripeRefundId === input.stripeRefundId,
-      );
-      if (replay) return { revokedMillicredits: (-replay.amountMillicredits).toString() };
-
+    async reconcileRefund(input) {
       const source = lotSourceForGrant(input.source);
-      const identity = grantIdentity({ ...input, amountMillicredits: input.millicredits });
+      const identity = grantIdentity({ ...input, amountMillicredits: "1" });
       const lot = lots.find(
         (candidate) =>
           candidate.userId === input.userId &&
@@ -266,21 +258,30 @@ export function createInMemoryCreditLedger(
       );
       if (!lot) throw new Error(`No credit lot for Stripe id ${input.stripeIdempotencyId}`);
 
-      const revoked = requested < lot.balanceMillicredits ? requested : lot.balanceMillicredits;
-      if (revoked <= 0n) return { revokedMillicredits: "0" };
-      lot.balanceMillicredits -= revoked;
+      const revokedSoFar = transactions
+        .filter((tx) => tx.transactionType === "refund" && tx.metadata.lotId === lot.id)
+        .reduce((sum, tx) => sum - tx.amountMillicredits, 0n);
+      const change = refundAdjustment(
+        {
+          original: lot.originalMillicredits,
+          remaining: lot.balanceMillicredits,
+          revokedSoFar,
+        },
+        input,
+      );
+      if (change === 0n) return;
+      lot.balanceMillicredits += change;
       transactions.push({
         id: crypto.randomUUID(),
         userId: input.userId,
         transactionType: "refund",
-        amountMillicredits: -revoked,
+        amountMillicredits: change,
         sourceType: source,
         reason: lot.reason,
         usageEventId: null,
         createdAt: clock.now(),
-        metadata: { lotId: lot.id, reason: "Refund", stripeRefundId: input.stripeRefundId },
+        metadata: { lotId: lot.id, reason: "Refund" },
       });
-      return { revokedMillicredits: revoked.toString() };
     },
 
     async expireSubscription(input) {

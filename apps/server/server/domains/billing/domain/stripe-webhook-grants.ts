@@ -175,27 +175,15 @@ export type StripePaymentOrigin =
   | { kind: "checkout-session"; object: unknown }
   | { kind: "invoice"; object: unknown };
 
-export interface StripeRefundedCharge {
-  chargeId: string;
-  paymentIntentId: string;
-  chargeAmount: number;
-}
-
-export function resolveRefundedCharge(event: StripeWebhookEventLike): StripeRefundedCharge | null {
-  if (event.type !== "charge.refunded") return null;
-  const charge = record(event.data.object);
-  const paymentIntent = charge?.payment_intent;
-  const paymentIntentId =
-    typeof paymentIntent === "string" ? paymentIntent : objectId(record(paymentIntent));
-  if (
-    typeof charge?.id !== "string" ||
-    typeof charge.amount !== "number" ||
-    charge.amount <= 0 ||
-    !paymentIntentId
-  ) {
-    return null;
+// The charge a refund event is about: the charge itself, or the refund's charge
+export function refundedChargeId(event: StripeWebhookEventLike): string | null {
+  const object = record(event.data.object);
+  if (event.type === "charge.refunded") return typeof object?.id === "string" ? object.id : null;
+  if (event.type === "charge.refund.updated") {
+    const charge = object?.charge;
+    return typeof charge === "string" ? charge : objectId(record(charge));
   }
-  return { chargeId: charge.id, paymentIntentId, chargeAmount: charge.amount };
+  return null;
 }
 
 export function resolvePaymentGrant(
@@ -214,10 +202,9 @@ export function resolvePaymentGrant(
   );
 }
 
-export function resolveSubscriptionEnd(
+export function subscriptionOf(
   event: StripeWebhookEventLike,
 ): { userId: string; subscriptionId: string } | null {
-  if (event.type !== "customer.subscription.deleted") return null;
   const subscription = record(event.data.object);
   const subscriptionId = subscription?.id;
   const userId = metadataString(subscription?.metadata as MetadataLike, "userId");

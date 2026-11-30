@@ -1,3 +1,5 @@
+import { HTTPError } from "nitro/h3";
+
 export interface RateLimitPolicy {
   name: string;
   limit: number;
@@ -9,29 +11,36 @@ export interface RateLimitDecision {
   retryAfterSeconds: number;
 }
 
+const MINUTE = 60_000;
 const MAX_KEYS = 50_000;
 
-// Fixed-window counters held in this process: Flow runs one server replica, so no shared store. Memory is bounded by sweeping expired windows once per sweep interval and by evicting the oldest keys past MAX_KEYS
+// Limits sit far above a writer's pace: they stop runaway spend and floods from one account, never normal writing. Per-address flood control belongs to Cloudflare, which sees the real client
+export const USER_LIMITS = {
+  spend: { name: "spend", limit: 120, windowMs: MINUTE },
+  upload: { name: "upload", limit: 600, windowMs: MINUTE },
+} satisfies Record<string, RateLimitPolicy>;
+
+export type UserLimit = keyof typeof USER_LIMITS;
+
+// Fixed-window counters held in this process: Flow runs one server replica, so no shared store. Expired windows are swept once a minute; a new key past MAX_KEYS evicts the oldest-inserted one
 export function createRateLimiter(now: () => number = Date.now) {
   const windows = new Map<string, { count: number; resetAt: number }>();
   let nextSweepAt = 0;
 
-  function sweep(at: number): void {
-    nextSweepAt = at + 60_000;
-    for (const [key, window] of windows) if (window.resetAt <= at) windows.delete(key);
-    for (const key of windows.keys()) {
-      if (windows.size <= MAX_KEYS) break;
-      windows.delete(key);
-    }
-  }
-
   return {
     hit(policy: RateLimitPolicy, subject: string): RateLimitDecision {
       const at = now();
-      if (at >= nextSweepAt) sweep(at);
+      if (at >= nextSweepAt) {
+        nextSweepAt = at + MINUTE;
+        for (const [key, window] of windows) if (window.resetAt <= at) windows.delete(key);
+      }
       const key = `${policy.name}:${subject}`;
       let window = windows.get(key);
       if (!window || window.resetAt <= at) {
+        if (!window && windows.size >= MAX_KEYS) {
+          const oldest = windows.keys().next();
+          if (!oldest.done) windows.delete(oldest.value);
+        }
         window = { count: 0, resetAt: at + policy.windowMs };
         windows.set(key, window);
       }
@@ -42,4 +51,18 @@ export function createRateLimiter(now: () => number = Date.now) {
       };
     },
   };
+}
+
+const limiter = createRateLimiter();
+
+// Called where a route has resolved its signed-in user, so the quota is per account
+export function limitUser(limit: UserLimit, userId: string): void {
+  const decision = limiter.hit(USER_LIMITS[limit], userId);
+  if (decision.allowed) return;
+  throw new HTTPError({
+    status: 429,
+    message: "Too many requests",
+    data: { code: "rate_limited" },
+    headers: { "Retry-After": String(decision.retryAfterSeconds) },
+  });
 }

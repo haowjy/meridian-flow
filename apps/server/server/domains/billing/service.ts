@@ -21,12 +21,13 @@ import type { CreditLedger, CreditLotView, CreditTransactionRow } from "./domain
 import { BillingRequestError } from "./domain/errors.js";
 import { ensureFreeTier } from "./domain/free-grants.js";
 import { millicreditsToUsd, usdToMillicredits } from "./domain/money.js";
-import { assertOwnReturnUrl } from "./domain/return-urls.js";
+import { ownReturnUrl } from "./domain/return-urls.js";
+import type { StripeWebhookGrant } from "./domain/stripe-webhook-grants.js";
 import {
+  refundedChargeId,
   resolvePaymentGrant,
-  resolveRefundedCharge,
   resolveStripeWebhookGrant,
-  resolveSubscriptionEnd,
+  subscriptionOf,
 } from "./domain/stripe-webhook-grants.js";
 import { type BillingUsagePolicy, createBillingUsagePolicy } from "./domain/usage-policy.js";
 
@@ -143,10 +144,10 @@ async function billingTransactions(
 ): Promise<BillingTransactionsResponse> {
   await ensureFreeTier(deps.ledger, input.userId);
   const transactions = await deps.ledger.listTransactions(input);
-  const totalConsumed = transactions.reduce((sum, tx) => {
-    const amount = BigInt(tx.amountMillicredits);
-    return amount < 0n ? sum - amount : sum;
-  }, 0n);
+  const totalConsumed = transactions.reduce(
+    (sum, tx) => (tx.transactionType === "consumption" ? sum - BigInt(tx.amountMillicredits) : sum),
+    0n,
+  );
   return {
     transactions: transactions.map(billingTransaction),
     usage: {
@@ -217,8 +218,8 @@ async function createBillingCheckoutSession(
   input: { userId: string; body: CreateCheckoutSessionRequest },
 ): Promise<CreateCheckoutSessionResponse> {
   if (!deps.stripeGateway) throw new Error("Stripe checkout is not configured");
-  assertOwnReturnUrl(deps.env, "successUrl", input.body.successUrl);
-  assertOwnReturnUrl(deps.env, "cancelUrl", input.body.cancelUrl);
+  const successUrl = ownReturnUrl(deps.env, "successUrl", input.body.successUrl);
+  const cancelUrl = ownReturnUrl(deps.env, "cancelUrl", input.body.cancelUrl);
   const entry = catalogEntry(input.body.entryId);
   if (!entry) throw new BillingRequestError("Unknown billing entry");
   if (!entryCheckoutAvailable(deps, entry)) {
@@ -231,7 +232,7 @@ async function createBillingCheckoutSession(
     if (liveSubscription) {
       const portal = await deps.stripeGateway.createPortalSession({
         customerId,
-        returnUrl: input.body.cancelUrl,
+        returnUrl: cancelUrl,
       });
       return { kind: "portal", url: portal.url };
     }
@@ -242,8 +243,8 @@ async function createBillingCheckoutSession(
     userId: input.userId,
     entry: checkoutEntry(entry, input.body),
     stripePriceId: entry.kind === "plan" ? stripePriceId(deps.env, entry) : null,
-    successUrl: input.body.successUrl,
-    cancelUrl: input.body.cancelUrl,
+    successUrl,
+    cancelUrl,
   });
   return { kind: "checkout", sessionId: session.id, url: session.url };
 }
@@ -260,30 +261,38 @@ function constructWebhookEvent(
   }
 }
 
-// Each refund takes back its share of what the payment granted; the ledger caps it at what is unspent
-async function revokeRefundedGrant(
+// The lot is granted first (a no-op once it exists), so a refund delivered before its payment still lands; the lot then sits at the refunded share of what was granted
+async function reconcileRefund(
   deps: BillingServiceDeps,
   gateway: StripeBillingGateway,
-  event: StripeWebhookEvent,
+  chargeId: string,
 ): Promise<void> {
-  const charge = resolveRefundedCharge(event);
-  if (!charge) return;
-  const { refunds, origin } = await gateway.getChargeRefundContext(charge);
+  const { chargedMinor, refundedMinor, origin } = await gateway.getChargeRefundContext(chargeId);
   const grant = origin
     ? resolvePaymentGrant(origin, { planPrices: billingPlanPriceBindings(deps.env) })
     : null;
-  if (!grant) return;
-  for (const refund of refunds) {
-    const share =
-      (BigInt(grant.amountMillicredits) * BigInt(refund.amount)) / BigInt(charge.chargeAmount);
-    if (share <= 0n) continue;
-    await deps.ledger.revoke({
-      userId: grant.userId,
-      source: grant.source,
-      stripeIdempotencyId: grant.stripeIdempotencyId,
-      millicredits: share.toString(),
-      stripeRefundId: refund.id,
-    });
+  if (!grant || chargedMinor <= 0) return;
+  await deps.ledger.grant(grant);
+  await deps.ledger.reconcileRefund({
+    userId: grant.userId,
+    source: grant.source,
+    stripeIdempotencyId: grant.stripeIdempotencyId,
+    refundedMinor,
+    chargedMinor,
+  });
+}
+
+// Stripe does not order events, so a grant can land after its subscription ended: asking Stripe for the subscription's state after the grant converges with either order
+async function grantAndCheckSubscription(
+  deps: BillingServiceDeps,
+  gateway: StripeBillingGateway,
+  grant: StripeWebhookGrant,
+): Promise<void> {
+  await deps.ledger.grant(grant);
+  const subscriptionId = grant.metadata?.subscriptionId;
+  if (typeof subscriptionId !== "string") return;
+  if (await gateway.isSubscriptionEnded(subscriptionId)) {
+    await deps.ledger.expireSubscription({ userId: grant.userId, subscriptionId });
   }
 }
 
@@ -291,15 +300,33 @@ async function handleBillingWebhook(
   deps: BillingServiceDeps,
   input: { payload: string; signature: string | null },
 ): Promise<BillingWebhookResponse> {
-  if (!deps.stripeGateway) throw new Error("Stripe webhook is not configured");
-  const event = constructWebhookEvent(deps.stripeGateway, input);
-  const grant = resolveStripeWebhookGrant(event, {
-    planPrices: billingPlanPriceBindings(deps.env),
-  });
-  if (grant) await deps.ledger.grant(grant);
-  await revokeRefundedGrant(deps, deps.stripeGateway, event);
-  const ended = resolveSubscriptionEnd(event);
-  if (ended) await deps.ledger.expireSubscription(ended);
+  const gateway = deps.stripeGateway;
+  if (!gateway) throw new Error("Stripe webhook is not configured");
+  const event = constructWebhookEvent(gateway, input);
+  switch (event.type) {
+    case "checkout.session.completed":
+    case "checkout.session.async_payment_succeeded":
+    case "invoice.paid": {
+      const grant = resolveStripeWebhookGrant(event, {
+        planPrices: billingPlanPriceBindings(deps.env),
+      });
+      if (grant) await grantAndCheckSubscription(deps, gateway, grant);
+      break;
+    }
+    case "charge.refunded":
+    case "charge.refund.updated": {
+      const chargeId = refundedChargeId(event);
+      if (chargeId) await reconcileRefund(deps, gateway, chargeId);
+      break;
+    }
+    case "customer.subscription.deleted": {
+      const ended = subscriptionOf(event);
+      if (ended) await deps.ledger.expireSubscription(ended);
+      break;
+    }
+    default:
+      break;
+  }
   return { received: true };
 }
 

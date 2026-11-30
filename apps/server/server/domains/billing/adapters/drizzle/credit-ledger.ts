@@ -12,6 +12,7 @@ import {
   type CreditGrantInput,
   type CreditLedger,
   type CreditLotView,
+  refundAdjustment,
 } from "../../domain/credit-ledger.js";
 import {
   displayReasonFor,
@@ -324,29 +325,19 @@ export function createDrizzleCreditLedger(db: Database): CreditLedger {
       return toBigInt(row?.total).toString();
     },
 
-    async revoke(input) {
-      const requested = assertPositiveMillicredits(input.millicredits);
-      return runInDrizzleTransaction(db as never, async () => {
+    async reconcileRefund(input) {
+      await runInDrizzleTransaction(db as never, async () => {
         const tx = activeDb(db);
         await tx.execute(
           sql`SELECT pg_advisory_xact_lock(hashtext('credit_fifo'), hashtext(${input.userId}::text))`,
         );
-        const [replay] = await tx
-          .select({ amount: creditTransactions.amountMillicredits })
-          .from(creditTransactions)
-          .where(
-            and(
-              eq(creditTransactions.userId, input.userId),
-              eq(creditTransactions.transactionType, "refund"),
-              sql`${creditTransactions.metadata}->>'stripeRefundId' = ${input.stripeRefundId}`,
-            ),
-          )
-          .limit(1);
-        if (replay) return { revokedMillicredits: (-toBigInt(replay.amount)).toString() };
-
-        const identity = grantIdentity({ ...input, amountMillicredits: input.millicredits });
+        const identity = grantIdentity({ ...input, amountMillicredits: "1" });
         const [lot] = await tx
-          .select({ id: creditLots.id, remaining: creditLots.remainingMillicredits })
+          .select({
+            id: creditLots.id,
+            original: creditLots.originalAmountMillicredits,
+            remaining: creditLots.remainingMillicredits,
+          })
           .from(creditLots)
           .where(
             and(
@@ -361,21 +352,35 @@ export function createDrizzleCreditLedger(db: Database): CreditLedger {
           .limit(1);
         if (!lot) throw new Error(`No credit lot for Stripe id ${input.stripeIdempotencyId}`);
 
+        const [done] = await tx
+          .select({
+            total: sql<bigint>`COALESCE(SUM(-${creditTransactions.amountMillicredits}), 0)`,
+          })
+          .from(creditTransactions)
+          .where(
+            and(
+              eq(creditTransactions.lotId, lot.id),
+              eq(creditTransactions.transactionType, "refund"),
+            ),
+          );
+        const revokedSoFar = toBigInt(done?.total);
         const remaining = toBigInt(lot.remaining);
-        const revoked = requested < remaining ? requested : remaining;
-        if (revoked <= 0n) return { revokedMillicredits: "0" };
+        const change = refundAdjustment(
+          { original: toBigInt(lot.original), remaining, revokedSoFar },
+          input,
+        );
+        if (change === 0n) return;
         await tx
           .update(creditLots)
-          .set({ remainingMillicredits: Number(remaining - revoked) })
+          .set({ remainingMillicredits: Number(remaining + change) })
           .where(eq(creditLots.id, lot.id));
         await tx.insert(creditTransactions).values({
           userId: input.userId,
           transactionType: "refund",
-          amountMillicredits: -Number(revoked),
+          amountMillicredits: Number(change),
           lotId: lot.id,
-          metadata: { reason: "Refund", stripeRefundId: input.stripeRefundId },
+          metadata: { reason: "Refund" },
         });
-        return { revokedMillicredits: revoked.toString() };
       });
     },
 
