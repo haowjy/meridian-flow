@@ -23,6 +23,7 @@ import {
   type StructureMap,
   sameValue,
   storedAttrs,
+  type TextDocKey,
 } from "./shape.js";
 import { encodeRemoval, isOrderKey, StructureView } from "./structure.js";
 import { patchStyles, replaceUnits, type TextRules, wantedUnits } from "./text.js";
@@ -86,11 +87,12 @@ export class StructureWriter {
   remove(
     id: BlockId,
     at = this.view.order(id) as string,
-    saw?: (key: DocKey) => DocVersion | undefined,
+    saw?: (key: TextDocKey) => DocVersion | undefined,
   ): void {
     const seen = new Map<DocKey, DocVersion>();
-    for (const key of this.view.textKeysUnder(id)) {
-      const doc = this.docs.textOf(key);
+    for (const block of this.view.textKeysUnder(id)) {
+      const doc = this.docs.textOf(block);
+      const key = this.docs.shownTextKey(block);
       // The version the copy shows, not its oplog's: a view checked out at a read (`RoomDocs.at`)
       // holds ops it never showed.
       const read = saw?.(key) ?? (doc && plainVersion(doc.version()));
@@ -300,7 +302,7 @@ export function writeText(
   const wantedItems = normalizeInline(inline);
   const current = readInline(docs.textOf(id), rules.rule, rules.shape);
   if (sameValue(current, wantedItems)) return null;
-  const { doc, before } = docs.writableText(id);
+  const { key, doc, before } = docs.writableText(id);
   const target = wantedUnits(wantedItems);
   const shown = shownUnits(doc, rules.rule, rules.shape);
   const splice = spliceOf(
@@ -317,7 +319,7 @@ export function writeText(
   inText(doc, (text) => patchStyles(text, shownUnits(doc, rules.rule, rules.shape), target, rules));
   docs.commit(doc, options);
   const after = doc.frontiers();
-  return sameValue(before, after) ? null : { key: id, doc, before, after };
+  return sameValue(before, after) ? null : { key, doc, before, after };
 }
 
 function spliceOf(a: string, b: string): { index: number; remove: number; insert: number } {

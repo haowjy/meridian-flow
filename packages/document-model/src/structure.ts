@@ -50,7 +50,7 @@ export function removalOf(value: unknown): Removal | null {
     at,
     seen: new Map(
       Object.entries(seen).map(([key, version]) => [
-        key,
+        key as DocKey,
         new Map(Object.entries(version)) as DocVersion,
       ]),
     ),
@@ -244,7 +244,7 @@ export class StructureView {
     return removalOf(this.value("order", id));
   }
 
-  textKeysUnder(id: BlockId): DocKey[] {
+  textKeysUnder(id: BlockId): BlockId[] {
     if (!this.below) {
       const below = new Map<BlockId, BlockId[]>();
       for (const [child, parent] of this.parentOf) {
@@ -256,7 +256,7 @@ export class StructureView {
       this.below = below;
     }
     const below = this.below;
-    const out: DocKey[] = [];
+    const out: BlockId[] = [];
     const walk = (at: BlockId) => {
       out.push(at);
       for (const child of below.get(at) ?? []) walk(child);

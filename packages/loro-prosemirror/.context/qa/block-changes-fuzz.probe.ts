@@ -465,9 +465,9 @@ export function runScript(seed, { verbose = false } = {}) {
         resetRestored.set(match[0], id);
     }
   }
-  const snapshotIds = (d) => new Map([...d.texts].map(([id, td]) => [id, charIds(td)]));
+  const snapshotIds = (d) => new Map([...d.ownedTexts()].map(([id, td]) => [id, charIds(td)]));
   function rememberAll(d, before) {
-    for (const [id, td] of d.texts) rememberInverse(td, id, before.get(id) ?? []);
+    for (const [id, td] of d.ownedTexts()) rememberInverse(td, id, before.get(id) ?? []);
   }
 
   function structureAfter(candidates) {
@@ -738,7 +738,7 @@ export function runScript(seed, { verbose = false } = {}) {
     const oldBlocks = blockValues(live);
     const liveView = new StructureView(live);
     const forkView = new StructureView(fork);
-    const leaf = chosen.find((id) => fork.texts.has(id) && live.texts.has(id) && liveView.shown.has(id) && forkView.shown.has(id));
+    const leaf = chosen.find((id) => fork.ownTextOf(id) && live.ownTextOf(id) && liveView.shown.has(id) && forkView.shown.has(id));
     const late = leaf && g.chance(0.7) ? track(fork.fork(next())) : null;
     const draftToken = `x${seed}0${stats.presses}k`;
     const liveToken = `y${seed}0${stats.presses}k`;
@@ -816,19 +816,19 @@ export function runScript(seed, { verbose = false } = {}) {
     for (const [key, edit] of p.written) {
       putBackWhole(key, edit, undone.get(key), "the press Undo");
       const mine = new Set(edit.inserted.map((c) => c.id));
-      const left = charIds(live.texts.get(key)).filter((id) => id && mine.has(id));
-      check(!left.length, "undo-whole", () => `the press Undo of ${key} left ${left.length} of the press's characters: ${textOfDoc(live.texts.get(key))}`);
+      const left = charIds(live.doc(key)).filter((id) => id && mine.has(id));
+      check(!left.length, "undo-whole", () => `the press Undo of ${key} left ${left.length} of the press's characters: ${textOfDoc(live.doc(key))}`);
       stats.wholeChecks++;
     }
     recordOrigins(live);
     recordOrigins(fork);
     for (const key of p.liveKeys) {
-      rememberInverse(live.texts.get(key), key, liveBefore.get(key) ?? []);
-      const td = fork.texts.get(key);
+      rememberInverse(live.doc(key), key, liveBefore.get(key) ?? []);
+      const td = fork.doc(key);
       if (td) {
         rememberInverse(td, key, forkBefore.get(key) ?? []);
         const kept = new Set(charIds(td));
-        for (const ch of charIds(live.texts.get(key))) if (ch && !kept.has(ch)) draftDeletedChars.add(ch);
+        for (const ch of charIds(live.doc(key))) if (ch && !kept.has(ch)) draftDeletedChars.add(ch);
       }
     }
     fwdLive();
@@ -991,7 +991,7 @@ export function runScript(seed, { verbose = false } = {}) {
     const before = render(fork);
     const pendingBefore = new Set(touched);
     const oldBlocks = blockValues(fork);
-    const oldTextTokens = new Map([...fork.texts].map(([id, d]) => [id, new Set(tokensOf(textOfDoc(d)))]));
+    const oldTextTokens = new Map([...fork.ownedTexts()].map(([id, d]) => [id, new Set(tokensOf(textOfDoc(d)))]));
     const ids = snapshotIds(fork);
     const r = command(
       fork,
@@ -1017,7 +1017,7 @@ export function runScript(seed, { verbose = false } = {}) {
     for (const key of r.textKeys) {
       const was = oldTextTokens.get(key) ?? new Set();
       const onLive = new Set(tokensOf(textOfDoc(live.textOf(key))));
-      for (const token of tokensOf(textOfDoc(fork.texts.get(key)))) if (!was.has(token) && onLive.has(token)) resetRestored.set(token, key);
+      for (const token of tokensOf(textOfDoc(fork.doc(key)))) if (!was.has(token) && onLive.has(token)) resetRestored.set(token, key);
     }
     structureAfter(done);
     const newBlocks = blockValues(fork);

@@ -3,6 +3,7 @@ import {
   applyBlocks,
   type ChangeSelection,
   type CommitAuthor,
+  type DocKey,
   discardBlocks,
   encodeChanges,
   encodeEnvelope,
@@ -256,7 +257,7 @@ export function createInMemoryHost(schema: Schema): InMemoryHost {
     },
     async compact(documentId) {
       const docs = await rooms.read(live(documentId));
-      const rows = new Map<string, Uint8Array>();
+      const rows = new Map<DocKey, Uint8Array>();
       try {
         for (const [key, doc] of docs.owned())
           rows.set(key, doc.export({ mode: "shallow-snapshot", frontiers: doc.frontiers() }));

@@ -4,7 +4,12 @@ export type BlockId = string;
 
 export const STRUCTURE_KEY = "s";
 
-export type DocKey = string;
+declare const textDocKeyBrand: unique symbol;
+export type TextDocKey = string & { readonly [textDocKeyBrand]: true };
+export type DocKey = typeof STRUCTURE_KEY | TextDocKey;
+
+export const baseTextKey = (id: BlockId): TextDocKey => id as TextDocKey;
+export const blockOfText = (key: TextDocKey): BlockId => key;
 
 export const STRUCTURE_MAPS = ["parent", "order", "node", "attrs", "pieces"] as const;
 export type StructureMap = (typeof STRUCTURE_MAPS)[number];

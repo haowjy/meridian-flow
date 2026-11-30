@@ -1,11 +1,12 @@
 import {
+  blockOfText,
   type DocChange,
-  type DocKey,
   type Edit,
   putBackValues,
   type RoomDocs,
   readOf,
   STRUCTURE_KEY,
+  type TextDocKey,
   UNTRACKED_ORIGIN,
   valuesOf,
 } from "@meridian/document-model";
@@ -57,7 +58,7 @@ export interface HistoryRun {
  * `destroy()` frees them all, and must run before the docs are freed.
  */
 export class UndoHistory {
-  private readonly watched = new Map<DocKey, Watched>();
+  private readonly watched = new Map<TextDocKey, Watched>();
   private readonly undoSteps: Step[] = [];
   private readonly redoSteps: Step[] = [];
   private open: Step | null = null;
@@ -194,7 +195,7 @@ export class UndoHistory {
         else step.outside.redo();
         return { changes: [], selection: null };
       }
-      const top = (key: DocKey) => {
+      const top = (key: TextDocKey) => {
         const manager = this.watched.get(key)?.manager;
         return (direction === "undo" ? manager?.topUndoValue() : manager?.topRedoValue()) as
           | Tag
@@ -203,7 +204,7 @@ export class UndoHistory {
       this.tag = { step: step.id, selection: now };
       this.popped.clear();
       const changes: DocChange[] = [];
-      const inserted = new Set<DocKey>();
+      const inserted = new Set<TextDocKey>();
       for (const key of step.edit.texts.keys()) {
         const { manager, doc } = this.watched.get(key) as Watched;
         const before = doc.frontiers();
@@ -231,12 +232,12 @@ export class UndoHistory {
   }
 
   private forget(step: Step): void {
-    const kept = (key: DocKey) =>
+    const kept = (key: TextDocKey) =>
       [this.undoSteps, this.redoSteps].some((list) => list.some(({ edit }) => edit.texts.has(key)));
     for (const key of step.edit.texts.keys()) if (!kept(key)) this.restart(key);
   }
 
-  private restart(key: DocKey): void {
+  private restart(key: TextDocKey): void {
     const watched = this.watched.get(key);
     if (!watched) return;
     watched.manager.free();
@@ -263,12 +264,12 @@ export class UndoHistory {
     for (const { manager } of this.watched.values()) manager.clearRedo();
   }
 
-  private watch(key: DocKey, doc: LoroDoc): void {
+  private watch(key: TextDocKey, doc: LoroDoc): void {
     if (this.watched.has(key)) return;
     this.watched.set(key, { manager: this.manager(key, doc), doc });
   }
 
-  private manager(key: DocKey, doc: LoroDoc): UndoManager {
+  private manager(key: TextDocKey, doc: LoroDoc): UndoManager {
     return new UndoManager(doc, {
       mergeInterval: 0,
       // The history keeps steps, not items (`DEPTH`): Loro would drop the oldest item of a step.
@@ -287,7 +288,7 @@ export class UndoHistory {
         const cursors: Cursor[] = [];
         for (const name of ["anchor", "head"] as const) {
           const at = tag?.selection[name];
-          if (at?.block !== key) continue;
+          if (at?.block !== blockOfText(key)) continue;
           ends.push(name);
           cursors.push(Cursor.decode(at.cursor));
         }

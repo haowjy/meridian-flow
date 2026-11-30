@@ -1,10 +1,12 @@
 import {
   type BlockId,
+  blockOfText,
   type DocChange,
   type DocKey,
   decodeEnvelope,
   type Envelope,
   type RoomDocs,
+  STRUCTURE_KEY,
   type TurnAuthor,
 } from "@meridian/document-model";
 import type { EditorView } from "prosemirror-view";
@@ -98,7 +100,7 @@ function forwardInto(room: Room, changed: ReadonlySet<DocKey>, authors: RemoteAu
     if (forwarded.restore.length) publishDraft(forwarded.restore);
     const keys = new Set([
       ...forwarded.changed,
-      ...[...changed].filter((key) => !draft.texts.has(key)),
+      ...[...changed].filter((key) => key === STRUCTURE_KEY || !draft.ownTextOf(blockOfText(key))),
     ]);
     deliver(room, draft, keys, authors);
   }

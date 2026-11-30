@@ -296,10 +296,10 @@ function writeTyping(
   { id, rule, from, to, content }: Typing,
   origin: string,
 ): DocChange[] {
-  const { doc, before } = docs.writableText(id);
+  const { key, doc, before } = docs.writableText(id);
   replaceText(doc, { rule, shape: docs.shape }, from, to, inlineOf(content));
   doc.commit({ origin });
-  return [{ key: id, doc, before, after: doc.frontiers() }];
+  return [{ key, doc, before, after: doc.frontiers() }];
 }
 
 function sameAttrs(a: Node, b: Node): boolean {

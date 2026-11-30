@@ -130,7 +130,7 @@ function readBlocks(docs: RoomDocs, view: StructureView, since?: ReadSince): Sha
     const was = previous.get(id);
     const same = was !== undefined && was.node === node && sameValue(was.attrs, attrs);
     if (rule.textblock) {
-      if (same && was.kind === "text" && !reread.has(id)) return was;
+      if (same && was.kind === "text" && !reread.has(docs.shownTextKey(id))) return was;
       return {
         kind: "text",
         id,
@@ -154,7 +154,7 @@ function readBlocks(docs: RoomDocs, view: StructureView, since?: ReadSince): Sha
 function readTexts(docs: RoomDocs, since: ReadSince): ShapeBlock[] {
   const again = (block: ShapeBlock): ShapeBlock => {
     if (block.kind === "text") {
-      if (!since.changed.has(block.id)) return block;
+      if (!since.changed.has(docs.shownTextKey(block.id))) return block;
       const rule = docs.shape.node(block.node) as NodeRule;
       return {
         ...block,

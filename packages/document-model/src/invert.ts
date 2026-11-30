@@ -1,7 +1,7 @@
 import type { Frontiers, LoroDoc } from "loro-crdt";
 import type { CommitAuthor } from "./commit-message.js";
 import type { RoomDocs } from "./room-docs.js";
-import { type DocKey, STRUCTURE_KEY } from "./shape.js";
+import { type DocKey, STRUCTURE_KEY, type TextDocKey } from "./shape.js";
 import { StructureView } from "./structure.js";
 import { type Edit, readOf, type SetValue, takeBack, valuesOf } from "./take-back.js";
 import {
@@ -25,7 +25,7 @@ type VersionJson = Record<string, number>;
 
 export interface StoredEdit {
   values: [string, [string, SetValue][]][];
-  texts: [DocKey, { before: VersionJson; after: VersionJson }][];
+  texts: [TextDocKey, { before: VersionJson; after: VersionJson }][];
   read: [DocKey, VersionJson][];
 }
 
@@ -33,7 +33,7 @@ export function storeEdit(docs: RoomDocs, edit: Edit): StoredEdit {
   const json = (version: DocVersion): VersionJson => Object.fromEntries(version);
   const texts: StoredEdit["texts"] = [];
   for (const [key, { before, after }] of edit.texts) {
-    const doc = docs.textOf(key);
+    const doc = docs.doc(key);
     if (doc)
       texts.push([
         key,
@@ -51,7 +51,7 @@ export function loadEdit(docs: RoomDocs, stored: StoredEdit): Edit {
   const version = (json: VersionJson): DocVersion => new Map(Object.entries(json)) as DocVersion;
   const texts: Edit["texts"] = new Map();
   for (const [key, { before, after }] of stored.texts) {
-    const doc = docs.textOf(key);
+    const doc = docs.doc(key);
     if (!doc) throw new Error(`no text doc ${key} for a stored edit`);
     texts.set(key, {
       before: frontiersOf(doc, version(before)),
@@ -92,7 +92,7 @@ export function editSince(docs: RoomDocs, since: RoomVersion, keys: Iterable<Doc
  */
 export function holdsEdit(docs: RoomDocs, stored: StoredEdit): boolean {
   return stored.texts.every(([key, { before }]) => {
-    const doc = docs.textOf(key);
+    const doc = docs.doc(key);
     return (
       !!doc &&
       (!doc.isShallow() ||

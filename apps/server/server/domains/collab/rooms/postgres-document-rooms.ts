@@ -15,6 +15,7 @@ import {
   type StoredFrontiers,
 } from "@meridian/database/schema";
 import {
+  blockOfText,
   changedBlocks,
   type DocKey,
   type DocVersion,
@@ -130,7 +131,7 @@ interface Loaded {
   unloading: Promise<void> | null;
 }
 
-type Row = { docKey: string; snapshot: Uint8Array; frontiers: StoredFrontiers };
+type Row = { docKey: DocKey; snapshot: Uint8Array; frontiers: StoredFrontiers };
 type Written = { bytes: number; docs: number; stored: RoomVersion };
 const NOTHING_WRITTEN: Written = { bytes: 0, docs: 0, stored: new Map() };
 type ForkRoom = Extract<DocumentRoom, { kind: "fork" }>;
@@ -222,7 +223,7 @@ export function createPostgresDocumentRooms(input: {
     const where = keys
       ? and(eq(documentSnapshots.roomKey, name), inArray(documentSnapshots.docKey, [...keys]))
       : eq(documentSnapshots.roomKey, name);
-    return tx
+    const rows = await tx
       .select({
         docKey: documentSnapshots.docKey,
         snapshot: documentSnapshots.snapshot,
@@ -230,13 +231,15 @@ export function createPostgresDocumentRooms(input: {
       })
       .from(documentSnapshots)
       .where(where);
+    return rows.map((row) => ({ ...row, docKey: row.docKey as DocKey }));
   }
 
   async function readFrontiers(tx: DrizzleDb, name: string) {
-    return tx
+    const rows = await tx
       .select({ docKey: documentSnapshots.docKey, frontiers: documentSnapshots.frontiers })
       .from(documentSnapshots)
       .where(eq(documentSnapshots.roomKey, name));
+    return rows.map((row) => ({ ...row, docKey: row.docKey as DocKey }));
   }
 
   async function build(
@@ -696,7 +699,7 @@ export function createPostgresDocumentRooms(input: {
             ),
           );
         if (ripe.length === 0) return null;
-        const marks = new Map(ripe.map((row) => [row.docKey, row.mark]));
+        const marks = new Map(ripe.map((row) => [row.docKey as DocKey, row.mark]));
         const liveDocs = await build(tx, live, null, freshServerPeerId());
         let after = before;
         let cut = 0;
@@ -717,9 +720,11 @@ export function createPostgresDocumentRooms(input: {
             if (stored.length === 0) continue;
             const docs = await build(tx, fork, liveDocs, freshServerPeerId());
             try {
-              for (const [key, doc] of docs.texts) {
-                const base = liveDocs.texts.get(key);
-                if (!base || !docCovers(docVersion(base), docVersion(doc))) held.add(key);
+              for (const [key, doc] of docs.ownedTexts()) {
+                const id = blockOfText(key);
+                const base = liveDocs.textOf(id);
+                if (!base || !docCovers(docVersion(base), docVersion(doc)))
+                  held.add(liveDocs.textKey(id));
               }
               for (const { docKey } of stored) {
                 const saved = await cutRow(

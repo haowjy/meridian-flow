@@ -2,7 +2,7 @@ import type { Frontiers } from "loro-crdt";
 import { inMap, scoped } from "./handles.js";
 import { structureValues } from "./read.js";
 import type { RoomDocs } from "./room-docs.js";
-import { type BlockId, type DocKey, overrideMap } from "./shape.js";
+import { type BlockId, blockOfText, overrideMap, type TextDocKey } from "./shape.js";
 import { isOrderKey, type Removal, removalOf, StructureView } from "./structure.js";
 import { docCovers, docVersion } from "./version.js";
 import { commitStructure, type DocChange, StructureWriter } from "./write.js";
@@ -35,22 +35,24 @@ export function restore(docs: RoomDocs, ids: Iterable<BlockId>): DocChange[] {
 export function answerRemovals(
   docs: RoomDocs,
   before: Frontiers,
-  { typed = [], moved = [] }: { typed?: Iterable<DocKey>; moved?: Iterable<BlockId> } = {},
+  { typed = [], moved = [] }: { typed?: Iterable<TextDocKey>; moved?: Iterable<BlockId> } = {},
 ): DocChange[] {
   const ids = new Set<BlockId>();
   const under = keysUnder(docs);
-  const unread = (removal: Removal | null, keys: readonly DocKey[]) =>
+  const unread = (removal: Removal | null, keys: readonly BlockId[]) =>
     keys.some((key) => {
       const doc = docs.textOf(key);
-      return doc !== undefined && !docCovers(removal?.seen.get(key), docVersion(doc));
+      return (
+        doc !== undefined && !docCovers(removal?.seen.get(docs.shownTextKey(key)), docVersion(doc))
+      );
     });
   for (const [id, removal] of removedSince(docs, before))
     if (unread(removal, under(id))) ids.add(id);
   let view: StructureView | undefined;
   for (const key of typed)
-    for (const removed of removedOnPath(docs, key)) {
+    for (const removed of removedOnPath(docs, blockOfText(key))) {
       view ??= new StructureView(docs);
-      if (unread(view.removal(removed), [key])) ids.add(removed);
+      if (unread(view.removal(removed), [blockOfText(key)])) ids.add(removed);
     }
   for (const id of moved) for (const removed of removedOnPath(docs, id)) ids.add(removed);
   return ids.size > 0 ? restore(docs, ids) : [];

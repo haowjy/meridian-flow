@@ -7,12 +7,14 @@ import { linkedPieces, piecesOf } from "./pieces.js";
 import type { Imported, RoomDocs } from "./room-docs.js";
 import {
   type BlockId,
+  blockOfText,
   type DocKey,
   membersOf,
   overrideMap,
   STRUCTURE_KEY,
   type StructureMap,
   sameValue,
+  type TextDocKey,
 } from "./shape.js";
 import { blockDiffers, Side } from "./side.js";
 import { encodeRemoval, isOrderKey, removalOf, StructureView } from "./structure.js";
@@ -66,7 +68,7 @@ export function changedBlocks(draft: RoomDocs): BlockChange[] {
     else if (!inLive) {
       if (overridden.has(id)) under.push(id);
     } else if (
-      (draft.texts.has(id) || overridden.has(id)) &&
+      (draft.ownTextOf(id) || overridden.has(id)) &&
       blockDiffers(sides.live, sides.fork, id)
     )
       changed.push(id);
@@ -154,7 +156,7 @@ export function pendingRemovalVersion(
       if (!removalOf(forkView.override("order", id))) continue;
       for (const key of liveView.textKeysUnder(id)) {
         const doc = live.textOf(key);
-        if (doc) out.set(key, docVersion(doc));
+        if (doc) out.set(live.textKey(key), docVersion(doc));
       }
     }
   return out;
@@ -237,7 +239,7 @@ function forwarded(draft: RoomDocs, into: DocChange[]): void {
 
 interface Wrote {
   docs: RoomDocs;
-  texts: Map<DocKey, TextSpan>;
+  texts: Map<TextDocKey, TextSpan>;
   structure: DocChange | null;
 }
 
@@ -257,7 +259,8 @@ function pressedOf(
     const edits = chosen.map(
       (): Pick<Edit, "values" | "texts"> => ({ values: new Map(), texts: new Map() }),
     );
-    for (const [key, span] of wrote.texts) edits[index.get(key) as number].texts.set(key, span);
+    for (const [key, span] of wrote.texts)
+      edits[index.get(blockOfText(key)) as number].texts.set(key, span);
     if (wrote.structure) {
       const { doc, before, after } = wrote.structure;
       for (const [name, keys] of valuesOf(doc, before, after))
@@ -307,16 +310,17 @@ export function applyBlocks(
   const forkView = new StructureView(draft);
   const liveView = new StructureView(live);
   const liveBefore = new Map<DocKey, Frontiers>();
-  const held = new Map<DocKey, DocVersion>();
-  const batch = new Map<DocKey, Uint8Array>();
+  const held = new Map<TextDocKey, DocVersion>();
+  const batch = new Map<TextDocKey, Uint8Array>();
   for (const id of blocks) {
-    const text = draft.texts.get(id);
+    const text = draft.ownTextOf(id);
     if (!text) continue;
-    const base = live.texts.get(id);
-    held.set(id, base ? docVersion(base) : new Map());
-    if (base) liveBefore.set(id, base.frontiers());
+    const base = live.ownTextOf(id);
+    const key = live.textKey(id);
+    held.set(key, base ? docVersion(base) : new Map());
+    if (base) liveBefore.set(key, base.frontiers());
     batch.set(
-      id,
+      key,
       base
         ? withVector(docVersion(base), (from) => text.export({ mode: "update", from }))
         : text.export({ mode: "update" }),
@@ -326,25 +330,26 @@ export function applyBlocks(
     const imported = live.importBatch(batch);
     result.live.push(...imported.restore);
   }
-  const liveTexts = new Map<DocKey, TextSpan>();
+  const liveTexts = new Map<TextDocKey, TextSpan>();
   for (const key of batch.keys()) {
     const at = liveBefore.get(key) ?? [];
-    const doc = live.texts.get(key);
+    const doc = live.doc(key);
     if (!doc || sameValue(at, doc.frontiers())) continue;
     const change = { key, doc, before: at, after: doc.frontiers() };
     result.live.push(change);
     liveTexts.set(key, spanOf(change));
   }
 
-  const seenOf = (key: DocKey): DocVersion => {
-    const base = live.textOf(key);
+  const seenOf = (id: BlockId): DocVersion => {
+    const key = live.textKey(id);
+    const base = live.textOf(id);
     const before = held.get(key) ?? (base ? docVersion(base) : new Map());
     const out = new Map<string, number>();
     for (const [peer, counter] of options.liveVersion.get(key) ?? []) {
       const capped = Math.min(counter, before.get(peer) ?? 0);
       if (capped > 0) out.set(peer, capped);
     }
-    const text = draft.texts.get(key);
+    const text = draft.ownTextOf(id);
     if (text)
       for (const [peer, counter] of docVersion(text))
         if (counter > (before.get(peer) ?? 0)) out.set(peer, counter);
@@ -363,7 +368,7 @@ export function applyBlocks(
       }
       const seen = new Map<DocKey, DocVersion>();
       for (const under of new Set([...forkView.textKeysUnder(id), ...liveView.textKeysUnder(id)]))
-        if (draft.textOf(under)) seen.set(under, seenOf(under));
+        if (draft.textOf(under)) seen.set(live.textKey(under), seenOf(under));
       const at = isOrderKey(liveView.baseValue("order", id))
         ? (liveView.baseValue("order", id) as string)
         : removal.at;
@@ -408,18 +413,18 @@ export function discardBlocks(
   if (blocks.length === 0) return result;
 
   const view = new StructureView(draft);
-  const texts = new Map<DocKey, TextSpan>();
+  const texts = new Map<TextDocKey, TextSpan>();
   for (const id of blocks) {
-    const text = draft.texts.get(id);
-    const base = live.texts.get(id);
+    const text = draft.ownTextOf(id);
+    const base = live.ownTextOf(id);
     if (!text || !base) continue;
     const before = text.frontiers();
     text.applyDiff(text.diff(before, base.frontiers(), false));
     draft.commit(text, options);
     if (sameValue(before, text.frontiers())) continue;
-    const change = { key: id, doc: text, before, after: text.frontiers() };
+    const change = { key: draft.textKey(id), doc: text, before, after: text.frontiers() };
     result.fork.push(change);
-    texts.set(id, spanOf(change));
+    texts.set(change.key, spanOf(change));
   }
   const structure = draft.structure.frontiers();
   const retired = deletePressed(draft, view, result.chosen);
@@ -463,14 +468,16 @@ export function undoPress(
       return stored ? [loadEdit(docs, stored)] : [];
     });
   result.live = takeBack(live, sides("live", live), new StructureView(live), options.by);
-  const pending = new Map<DocKey, Frontiers>();
+  const pending = new Map<TextDocKey, Frontiers>();
   for (const change of result.live) {
-    const own = change.key === STRUCTURE_KEY ? undefined : draft.texts.get(change.key);
-    if (own) pending.set(change.key, own.frontiers());
+    if (change.key === STRUCTURE_KEY) continue;
+    const id = blockOfText(change.key);
+    const own = draft.ownTextOf(id);
+    if (own) pending.set(draft.textKey(id), own.frontiers());
   }
   forwarded(draft, result.fork);
   for (const [key, at] of pending) {
-    const doc = draft.texts.get(key) as LoroDoc;
+    const doc = draft.doc(key) as LoroDoc;
     const after = doc.frontiers();
     if (sameValue(at, after)) continue;
     doc.applyDiff(doc.diff(after, at, false));

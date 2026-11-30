@@ -10,10 +10,13 @@ import { freshPeerId, freshServerPeerId, isServerPeer, type PeerId } from "./pee
 import { answerRemovals } from "./removals.js";
 import {
   type BlockId,
+  baseTextKey,
+  blockOfText,
   configureDoc,
   type DocKey,
   type ShapeSchema,
   STRUCTURE_KEY,
+  type TextDocKey,
 } from "./shape.js";
 import {
   type DocVersion,
@@ -154,10 +157,10 @@ export class RoomDocs {
   readonly shape: ShapeSchema;
   readonly peer: PeerId;
   private readonly structureDoc: LoroDoc;
-  readonly texts = new Map<BlockId, LoroDoc>();
+  private readonly texts = new Map<TextDocKey, LoroDoc>();
   readonly live: RoomDocs | null;
   private ownedLive: RoomDocs | null = null;
-  private readonly textWriteListeners = new Set<(id: BlockId, doc: LoroDoc) => void>();
+  private readonly textWriteListeners = new Set<(key: TextDocKey, doc: LoroDoc) => void>();
   private readonly importListeners = new Set<() => void>();
   private freed = false;
 
@@ -297,25 +300,39 @@ export class RoomDocs {
 
   textOf(id: BlockId): LoroDoc | undefined {
     this.alive();
-    return this.texts.get(id) ?? this.live?.textOf(id);
+    return this.ownTextOf(id) ?? this.live?.textOf(id);
   }
 
-  textKeys(): Set<BlockId> {
+  textKey(id: BlockId): TextDocKey {
+    return baseTextKey(id);
+  }
+
+  shownTextKey(id: BlockId): TextDocKey {
+    return this.ownTextOf(id) ? this.textKey(id) : baseTextKey(id);
+  }
+
+  ownTextOf(id: BlockId): LoroDoc | undefined {
     this.alive();
-    return new Set([...(this.live?.textKeys() ?? []), ...this.texts.keys()]);
+    return this.texts.get(this.textKey(id));
   }
 
-  writableText(id: BlockId): { doc: LoroDoc; before: Frontiers } {
-    const own = this.texts.get(id);
-    let written: { doc: LoroDoc; before: Frontiers };
-    if (own) written = { doc: own, before: own.frontiers() };
+  *ownedTexts(): Iterable<[TextDocKey, LoroDoc]> {
+    this.alive();
+    yield* this.texts;
+  }
+
+  writableText(id: BlockId): { key: TextDocKey; doc: LoroDoc; before: Frontiers } {
+    const key = this.textKey(id);
+    const own = this.texts.get(key);
+    let written: { key: TextDocKey; doc: LoroDoc; before: Frontiers };
+    if (own) written = { key, doc: own, before: own.frontiers() };
     else {
       const base = this.live?.textOf(id);
       const doc = this.adopt(base ? base.fork() : new LoroDoc());
-      written = { doc, before: base ? base.frontiers() : doc.frontiers() };
-      this.texts.set(id, doc);
+      written = { key, doc, before: base ? base.frontiers() : doc.frontiers() };
+      this.texts.set(key, doc);
     }
-    for (const listener of this.textWriteListeners) listener(id, written.doc);
+    for (const listener of this.textWriteListeners) listener(key, written.doc);
     return written;
   }
 
@@ -324,7 +341,7 @@ export class RoomDocs {
    * `writableText`), before its first op: a Loro `UndoManager` records only commits made after it
    * exists, so an Undo history starts watching a doc here. Returns the stop.
    */
-  beforeTextWrite(listener: (id: BlockId, doc: LoroDoc) => void): () => void {
+  beforeTextWrite(listener: (key: TextDocKey, doc: LoroDoc) => void): () => void {
     this.textWriteListeners.add(listener);
     return () => this.textWriteListeners.delete(listener);
   }
@@ -399,7 +416,8 @@ export class RoomDocs {
     this.alive();
     for (const [key, bytes] of batch) {
       const meta = checkBytes(key, bytes, false);
-      const target = this.doc(key) ?? this.live?.textOf(key);
+      const target =
+        this.doc(key) ?? (key !== STRUCTURE_KEY ? this.live?.textOf(blockOfText(key)) : undefined);
       if (target) checkCutoff(key, target, bytes, meta);
     }
     for (const listener of this.importListeners) listener();
@@ -408,18 +426,13 @@ export class RoomDocs {
     const brought: Brought = new Map();
     let pending = false;
     for (const [key, bytes] of batch) {
-      let doc = this.doc(key);
-      if (!doc) {
-        const base = this.live?.textOf(key);
-        doc = this.adopt(base ? base.fork() : new LoroDoc());
-        this.texts.set(key, doc);
-      }
+      const doc = key === STRUCTURE_KEY ? this.structureDoc : this.textForImport(key);
       const at = doc.oplogFrontiers();
       const status = doc.import(bytes);
       if (status.pending) pending = true;
       if (!sameFrontiers(doc.oplogFrontiers(), at)) changed.push(key);
       if (key !== STRUCTURE_KEY && status.success.size > 0)
-        brought.set(key, { doc, spans: status.success });
+        brought.set(blockOfText(key), { doc, spans: status.success });
     }
     return {
       changed,
@@ -445,7 +458,7 @@ export class RoomDocs {
     };
     pull(STRUCTURE_KEY, live.structure, this.structure);
     for (const [id, doc] of this.texts) {
-      const base = live.textOf(id);
+      const base = live.textOf(blockOfText(id));
       if (base) pull(id, base, doc);
     }
     return { changed, pending: false, restore: this.answer(before, changed) };
@@ -467,6 +480,15 @@ export class RoomDocs {
     this.textWriteListeners.clear();
     this.importListeners.clear();
     this.freed = true;
+  }
+
+  private textForImport(key: TextDocKey): LoroDoc {
+    const own = this.texts.get(key);
+    if (own) return own;
+    const base = this.live?.textOf(blockOfText(key));
+    const doc = this.adopt(base ? base.fork() : new LoroDoc());
+    this.texts.set(key, doc);
+    return doc;
   }
 
   private alive() {
