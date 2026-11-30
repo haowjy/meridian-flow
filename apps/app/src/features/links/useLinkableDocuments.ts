@@ -21,6 +21,7 @@ export type LinkableDocumentIndex = {
   readonly folders: readonly LinkableFolder[];
   readonly trees: readonly TreeView[];
   readonly revision: string;
+  readonly resolutionEpoch: number;
   readonly complete: boolean;
 };
 
@@ -71,10 +72,15 @@ export function useLinkableDocuments({
       documents,
       folders,
       trees,
-      revision: `${resolutionEpoch}\n${treeRevision(documents, folders)}`,
+      revision: treeRevision(documents, folders),
+      resolutionEpoch,
       complete,
     };
-    if (prior.current?.revision === next.revision && prior.current.complete === next.complete)
+    if (
+      prior.current?.revision === next.revision &&
+      prior.current.complete === next.complete &&
+      prior.current.resolutionEpoch === resolutionEpoch
+    )
       return prior.current;
     prior.current = next;
     return next;

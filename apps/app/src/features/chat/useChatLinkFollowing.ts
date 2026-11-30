@@ -68,6 +68,7 @@ function chatLinkScope({
   projectId,
   activeWork,
   thread,
+  draftId,
   rootThreadId,
   chatThreadId,
   noWorkId,
@@ -76,17 +77,19 @@ function chatLinkScope({
   projectId: string;
   activeWork: Pick<Work, "id"> | null;
   thread: Pick<Thread, "workId"> | null;
+  draftId: string | null;
   rootThreadId: string | null;
   chatThreadId: string | null;
   noWorkId: string | null;
   worksSettled: boolean;
 }): LinkResolutionScope | "pending" {
   if (activeWork)
-    return { projectId, workId: activeWork.id, rootThreadId, chatThreadId, baseUri: null };
+    return { projectId, workId: activeWork.id, draftId, rootThreadId, chatThreadId, baseUri: null };
   if (!worksSettled || !thread?.workId) return "pending";
   return {
     projectId,
     workId: thread.workId,
+    draftId,
     rootThreadId: thread.workId === noWorkId ? rootThreadId : null,
     chatThreadId,
     baseUri: null,
@@ -115,6 +118,7 @@ export function useChatLinkFollowing({
   const { status: worksStatus, noWork } = useWorks(projectId);
   const threadKnown = activeThread !== null;
   const threadWorkId = activeThread?.workId ?? null;
+  const draftId = activeThread?.draftId ?? null;
   const noWorkId = noWork?.id ?? null;
   const lineageId = activeThread?.rootThreadId ?? null;
   const chatThreadId =
@@ -126,6 +130,7 @@ export function useChatLinkFollowing({
         projectId,
         activeWork,
         thread: threadKnown ? { workId: threadWorkId } : null,
+        draftId,
         rootThreadId: activeWork?.isNoWork || threadWorkId === noWorkId ? lineageId : null,
         chatThreadId,
         noWorkId,
@@ -133,6 +138,7 @@ export function useChatLinkFollowing({
       }),
     [
       activeWork,
+      draftId,
       projectId,
       threadKnown,
       threadWorkId,
@@ -157,10 +163,7 @@ export function useChatLinkFollowing({
       }),
     [openReferenceDocument],
   );
-  const place = useLinkPlacement(
-    projectId,
-    activeWork && activeThread ? activeThread.draftId : null,
-  );
+  const place = useLinkPlacement(projectId, draftId);
   const linkWorkId = activeWork?.id ?? null;
   const open = useCallback<LinkDestination>(
     (document) => place(document, openLive, linkWorkId),

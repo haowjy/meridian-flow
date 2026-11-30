@@ -7,20 +7,20 @@ export type AheadRegistration = AheadHolder & {
   /** Decoded canonical Context URI of the (extension-bearing) target. */
   address: string;
   draftId?: DraftId;
+  targetDocumentId?: string;
 };
 
 /**
  * Who names the address: a holder read in a project, or a home document read in none, which
  * can name only its account's home folder.
  */
-export type AheadHolder =
-  | { holderProjectId: ProjectId; holderAccountId?: UserId }
-  | { holderUserId: UserId };
+export type AheadHolder = { holderProjectId: ProjectId } | { holderUserId: UserId };
 
 export type DraftLinkChange = {
   draftId: DraftId;
   arrivals: DocumentId[];
   departed: DocumentId[];
+  returnedFromLive: DocumentId[];
 };
 
 /** Which holders' index rows a registration recovery reads: one holder's. */

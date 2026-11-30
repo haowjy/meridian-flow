@@ -12,7 +12,7 @@ export const ResolveDocumentLinksRequestSchema = z
     links: z
       .array(
         z.object({
-          ref: z.string().max(64).nullable(),
+          ref: z.string().max(80).nullable(),
           href: z.string().max(2048),
         }),
       )

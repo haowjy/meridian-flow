@@ -6,8 +6,9 @@ what a link means before it reaches this module. The ladder of local answers is
 
 ## Resolving
 
-A resolver answers locally from the complete index. In a draft it asks the server for ahead
-refs instead of using the Live memo or a provisional answer by path. Both views batch up to
+A resolver answers locally from the complete index. In a draft it uses a known
+Live settlement when the index can show that target. Otherwise it asks the
+server rather than guessing which document the path reaches. Both views batch up to
 200 questions. A provisional local answer stands unless the server says gone or another
 document. A failed request keeps it and fails only the questions it carried.
 
@@ -28,10 +29,11 @@ document fits. Only links omit the extension; the tree's `findPath` does not. Ad
 
 **A settlement is a fact the client keeps.** The resolve endpoint marks an ahead ref's answer
 `settled: true` for Live settlement only. A draft binding never enters this memo. The resolver records it in the
-account's memo (`AccountLifetime.linkSettlements`), outside every generation and shared
-by every surface, and it is never cleared while the account lives. Settled `gone` records only
-"settled, identity unknown", because it may mean the document is unreachable in that scope; a
-later settled `document` teaches the id, and an id once learned is never replaced. From then
+account's memo (`AccountLifetime.linkSettlements`), shared by every surface in the same
+project and resolution epoch. A new epoch drops old settlements because Undo can
+return a target to its draft. Only Live reads can teach settled `gone`, which
+means "settled, identity unknown" and does not name a target. A settled document
+answer teaches its ID whether the caller reads a draft or Live. From then
 on the ref is answered like `doc:<id>`, never by its address, so a renumber that puts another
 document at the old address never draws or opens it.
 
@@ -53,7 +55,7 @@ the handle never shows.
 
 ## Resolution scope
 
-`{ projectId, workId, draftId, rootThreadId, chatThreadId, baseUri, holderDocumentId }` plus the index's `revision` is
+`{ projectId, workId, draftId, rootThreadId, chatThreadId, baseUri, holderDocumentId }` plus the index's `revision` and resolution epoch is
 the complete input to every question. The registration effect is keyed on exactly those and
 reads none of them through a ref.
 

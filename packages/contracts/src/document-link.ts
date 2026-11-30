@@ -16,7 +16,6 @@ export type LinkView = { kind: "live" } | { kind: "draft"; draftId: string };
 export interface LinkHolder {
   uri: string | null;
   projectId: string;
-  accountId?: string;
   view: LinkView;
 }
 
@@ -38,11 +37,13 @@ export interface CatalogFolder {
   nameable: boolean;
 }
 
+export const UNREGISTERED_AHEAD = Symbol("unregistered ahead ref");
+
 export interface LinkCatalog {
   document(documentId: string): CatalogDocument | null | undefined;
   folder(folderId: string): CatalogFolder | null | undefined;
   folderAt(uri: string): CatalogFolder | null | undefined;
-  settlement(aheadId: string): string | null | undefined;
+  settlement(aheadId: string): string | null | typeof UNREGISTERED_AHEAD | undefined;
   documentAt(uri: string): CatalogDocument | null | undefined;
 }
 
@@ -77,7 +78,7 @@ export function resolveStoredLink(
 
   const settled = catalog.settlement(ref.aheadId);
   if (settled === undefined) return { kind: "unknown" };
-  if (settled !== null) {
+  if (typeof settled === "string") {
     const resolution = resolveDocument(catalog.document(settled));
     return resolution.kind === "unknown" ? resolution : { ...resolution, settled: true };
   }
@@ -85,6 +86,17 @@ export function resolveStoredLink(
   const stored = address;
   if (stored?.kind !== "document") return { kind: "gone" };
   const parsed = parseContextUri(stored.uri);
+  if (settled === UNREGISTERED_AHEAD && ref.targetDocumentId) {
+    const hinted = catalog.document(ref.targetDocumentId);
+    if (hinted === undefined) return { kind: "unknown" };
+    if (
+      hinted &&
+      nameableLive(hinted) &&
+      parsed.ok &&
+      (hinted.projectId === null) === (parsed.value.scheme === "user")
+    )
+      return documentResolution(hinted);
+  }
   const uri = parsed.ok
     ? stored.uri.slice(0, -parsed.value.path.length) + documentPathKey(parsed.value.path)
     : stored.uri;

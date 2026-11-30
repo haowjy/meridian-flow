@@ -251,7 +251,8 @@ the writing transaction, using the current `LinkView` and folder addresses.
 Room saves register refs from the blocks they also save, in the holder's tree view;
 the derivation sweep recovers missing registry rows on already stored documents.
 A link typed to a draft-only file by path uses an ahead ref so that Discard can
-leave it waiting rather than tied to the discarded identity.
+leave it waiting rather than tied to the discarded identity. The ref carries the
+known target ID through the room save; the registry then owns the binding.
 
 A copy reads one document's frozen cut (`readEffectiveBlocks`): a Draft view reads the draft's
 fork room (Live where the draft wrote nothing), with links spelled in the Draft tree. The cut holds

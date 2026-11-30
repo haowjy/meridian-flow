@@ -401,7 +401,13 @@ draft-only document that reaches the address in each draft. A reader checks
 that binding against its selected draft's tree; it cannot see another draft's
 binding. Moves keep the binding by ID. Delete, Discard and purge remove it;
 Apply promotes it if that document arrives in Live, even at a different path.
-A home address uses the acting account's list. Lineage registrations compare
+Undo of Apply returns the settlement to the draft that holds the document again.
+A freshly assigned ahead ref can carry a target ID the writer already saw.
+Before the ref is registered, the selected view can answer from that ID. At
+registration, prefer the ID over the old path if the target still belongs to
+the address's list and is visible in Live or the writing draft. After that,
+the registry owns the answer. Home addresses use the project owner's account
+list, or the holder's account list for a home document without a project. Lineage registrations compare
 the root id as well as the path, so two chats cannot capture each other's
 waiting refs. A room saves the text even if a
 client-minted ref has no valid target address. The context link-scope adapter

@@ -1,4 +1,3 @@
-import type { DraftOwner } from "@meridian/contracts";
 import {
   type CatalogDocument,
   type DocumentLinkAnswer,
@@ -31,7 +30,7 @@ export interface DocumentLinkRouteDeps {
   linkScopes: DocumentLinkScopes;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
   fileAccess: Pick<FileAccess, "listAccess">;
-  drafts: Pick<Drafts, "viewForOwner">;
+  drafts: Pick<Drafts, "viewForDraft">;
   documentTrash: Pick<DocumentTrash, "retained">;
   files: Pick<UploadIdentityPort, "lookupDocuments">;
 }
@@ -51,18 +50,9 @@ export async function handleDocumentLinkResolveRequest(
   ) {
     throwContextWorkUnavailableHttpError("work_missing");
   }
-  const owner: DraftOwner | null = request.rootThreadId
-    ? { kind: "lineage", projectId: projectId as ProjectId, rootThreadId: request.rootThreadId }
-    : workId
-      ? { kind: "work", workId: workId as WorkId }
-      : null;
-  const view: LinkView =
-    request.draftId === null
-      ? { kind: "live" }
-      : await deps.drafts.viewForOwner(
-          owner,
-          request.draftId ? { draftId: request.draftId, projectId } : undefined,
-        );
+  const view: LinkView = request.draftId
+    ? await deps.drafts.viewForDraft(projectId, request.draftId)
+    : { kind: "live" };
   const answers: DocumentLinkAnswer[] = new Array(request.links.length);
   let holderUri: string | undefined;
   const refResolutions: Array<{

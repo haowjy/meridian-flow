@@ -71,5 +71,5 @@ export function linkIndexOf<D extends Row, F extends { folderId: string; uri: st
   documents: readonly D[],
   folders: readonly F[] = [],
 ) {
-  return { documents, folders, trees: treesOfRows(documents) };
+  return { documents, folders, trees: treesOfRows(documents), resolutionEpoch: 0 };
 }

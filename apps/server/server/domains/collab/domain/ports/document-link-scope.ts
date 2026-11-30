@@ -59,7 +59,7 @@ export type AheadRegistration = ({ holderProjectId: string } | { holderUserId: s
   aheadId: string;
   address: string;
   draftId?: string;
-  holderAccountId?: string;
+  targetDocumentId?: string;
 };
 
 export interface AheadRefRegistrar {

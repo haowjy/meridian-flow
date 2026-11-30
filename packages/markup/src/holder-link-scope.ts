@@ -1,6 +1,7 @@
 import {
   type AheadRef,
   aheadAddress,
+  aheadRefWithTarget,
   type CatalogDocument,
   type CatalogFolder,
   canonicalContextUri,
@@ -180,7 +181,7 @@ export function assignFreshLink(input: {
   const ref = (input.mint ?? mintAheadRef)();
   return {
     kind: "ahead",
-    ref,
+    ref: document ? aheadRefWithTarget(ref, document.documentId) : ref,
     href: storedHref({ kind: "document", uri: address }, classified.suffix),
     address,
   };

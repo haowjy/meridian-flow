@@ -8,7 +8,7 @@ import {
   users,
   works,
 } from "@meridian/database/schema";
-import { LIVE } from "@meridian/project-tree";
+import { applyDraft, LIVE, undoApply } from "@meridian/project-tree";
 import { eq } from "drizzle-orm";
 import type { Schema } from "prosemirror-model";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -287,6 +287,46 @@ if (!RUN) {
           });
         }
         expect.soft(live, "a live create at the address makes its own document").not.toBe(kael);
+      });
+
+      it("returns a Live settlement to its draft on Undo of Apply", async () => {
+        const runtime = await runtimes.compose();
+        const scenario = await draftTreeScenario(db, { runtime, runtimes });
+        const work = await scenario.work("Ascension", "draft");
+        const kael = await scenario.model(work).create("lore/kael", "Kael, the smith.");
+        const { id: draftId } = await scenario.draftOf(work);
+        const aheadId = crypto.randomUUID();
+        await runInDrizzleTransaction(
+          db,
+          { label: "test.ahead_register", writeKeys: { projects: [scenario.project.id] } },
+          () =>
+            runtime.ports.linkAheadRegistry.register([
+              { aheadId, address: KAEL, holderProjectId: scenario.project.id, draftId },
+            ]),
+        );
+        const tree = treeSeeder(db).store;
+        const lists = [await treeListOfSource(db, scenario.project.sources.manuscript)];
+        const { result: command } = await tree.submit({
+          lists,
+          make: ([{ writer }]) =>
+            applyDraft(writer, draftId, "system", crypto.randomUUID()).command,
+        });
+        const open = (view: typeof work | "live") =>
+          scenario.linkAnswer({ view, ref: `ahead:${aheadId}`, href: KAEL, baseUri: null });
+        expect((await open("live")).answer).toMatchObject({
+          state: "document",
+          document: { id: kael },
+        });
+        await tree.submit({
+          lists,
+          make: ([{ writer }]) => undoApply(writer, command, "system", crypto.randomUUID()),
+        });
+        expect.soft((await open("live")).answer).toMatchObject({ state: "missing" });
+        expect((await open(work)).answer).toMatchObject({
+          state: "document",
+          document: { id: kael },
+          inDraft: true,
+        });
       });
 
       it("registers the writer's link when the document derives, best effort and globally (L-3)", async () => {

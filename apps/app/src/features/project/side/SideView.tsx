@@ -14,6 +14,7 @@ import {
   type DraftPin,
   readDocumentView,
   setDocumentView,
+  useDocumentView,
 } from "@/client/project-shell/document-views";
 import {
   useLastShownChat,
@@ -76,10 +77,11 @@ type Descriptions = {
 type NodeState = "shown" | "gone" | "waiting";
 const SYNCED = new Set<string>(["synced", "offline", "broken"]);
 
-function useDescriptions(projectId: string): Descriptions {
+function useDescriptions(projectId: string, documentId: string | null): Descriptions {
   const describeLive = useDescribeProjectDocument(projectId);
   const accountId = useAccountId();
   const queryClient = useQueryClient();
+  const { pin } = useDocumentView(accountId, projectId, documentId);
   const describeDocument = useCallback(
     async (documentId: string, workId?: string) => {
       const pin = readDocumentView(accountId, projectId, documentId).pin;
@@ -104,8 +106,11 @@ function useDescriptions(projectId: string): Descriptions {
   const projectList = useTreeList({ kind: "project", projectId });
   const accountList = useTreeList({ kind: "account", userId: accountId });
   const stateOf = (documentId: string): NodeState => {
+    const { pin } = readDocumentView(accountId, projectId, documentId);
     for (const list of [projectList, accountList]) {
-      const node = list.session?.replay().nodes.get(documentId);
+      const node = list.session
+        ?.replay(pin ? { draft: pin.draftId } : undefined)
+        .nodes.get(documentId);
       if (node) return node.trashed || node.purged ? "gone" : "shown";
     }
     return [projectList, accountList].every(
@@ -155,7 +160,7 @@ function useDescriptions(projectId: string): Descriptions {
       for (const [key] of changed) next.delete(key);
       return next;
     });
-  }, [projectList.snapshot?.version, accountList.snapshot?.version]);
+  }, [projectList.snapshot?.version, accountList.snapshot?.version, pin]);
   const request = useCallback(
     (documents: readonly Describing[]) => {
       for (const document of documents) {
@@ -195,7 +200,15 @@ function useDescriptions(projectId: string): Descriptions {
       },
       request,
     }),
-    [shown, answers, request, store, projectList.snapshot?.version, accountList.snapshot?.version],
+    [
+      shown,
+      answers,
+      request,
+      store,
+      projectList.snapshot?.version,
+      accountList.snapshot?.version,
+      pin,
+    ],
   );
 }
 
@@ -211,7 +224,7 @@ export function SideViewProvider({
   const accountId = useAccountId();
   const lastShownChatId = useLastShownChat(accountId, projectId);
   const documentSlot = useLastShownDocument(accountId, projectId);
-  const descriptions = useDescriptions(projectId);
+  const descriptions = useDescriptions(projectId, documentSlot?.documentId ?? null);
   const resolution = resolveSide({
     main,
     chatSlot: lastShownChatId,

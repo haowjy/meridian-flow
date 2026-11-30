@@ -4,10 +4,7 @@ import type { WorkWriteOptions } from "../../projects/index.js";
 import type { Draft, DraftOwnerView, DraftStore, DraftWriteBoundary } from "./ports/draft-store.js";
 
 export interface Drafts {
-  viewForOwner(
-    owner: DraftOwner | null,
-    selected?: { draftId: DraftId; projectId: ProjectId },
-  ): Promise<TreeView>;
+  viewForDraft(projectId: ProjectId, draftId: DraftId): Promise<TreeView>;
   resolveForWrite(
     owner: DraftOwner,
     draftId: DraftId,
@@ -23,16 +20,9 @@ export interface Drafts {
 export function createDrafts(deps: { store: DraftStore; boundary: DraftWriteBoundary }): Drafts {
   const { store } = deps;
   return {
-    async viewForOwner(owner, selected) {
-      if (selected) {
-        const [draft] = await store.byIds([selected.draftId]);
-        return draft?.projectId === selected.projectId && !draft.deletedAt
-          ? { kind: "draft", draftId: draft.id }
-          : { kind: "live" };
-      }
-      if (owner === null) return { kind: "live" };
-      const draft = await store.ofOwner(owner);
-      return draft ? { kind: "draft", draftId: draft.id } : { kind: "live" };
+    async viewForDraft(projectId, draftId) {
+      const [draft] = await store.byIds([draftId]);
+      return draft?.projectId === projectId ? { kind: "draft", draftId } : { kind: "live" };
     },
     resolveForWrite(owner, draftId, options) {
       return deps.boundary.withDraftOwnerForWrite(

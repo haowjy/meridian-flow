@@ -124,6 +124,7 @@ export function draftTreeCommands(
         userId,
         request: {
           workId: input.view === "live" ? null : input.view.id,
+          draftId: input.view === "live" ? null : (await world.draftOf(input.view)).id,
           baseUri: input.baseUri,
           ...(input.holderDocumentId ? { holderDocumentId: input.holderDocumentId } : {}),
           links: [{ ref: input.ref, href: input.href }],

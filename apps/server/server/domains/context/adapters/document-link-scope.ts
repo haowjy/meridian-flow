@@ -7,6 +7,7 @@ import {
   type LinkView,
   parseContextUri,
   parseLinkRef,
+  UNREGISTERED_AHEAD,
 } from "@meridian/contracts";
 import { contextOwner, type ResolvedContextOwner } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
@@ -85,7 +86,7 @@ type Snapshot = {
   foldersAtByView: Map<string, Map<string, CatalogFolder | null>>;
   addresses: Set<string>;
   resolved: Map<string, Map<string, DocumentId | null>>;
-  meanings: Map<string, { settled: string | null; drafts: Record<string, string> }>;
+  meanings: Map<string, { settled: string | null; drafts: Record<string, string> } | null>;
   readable: Map<string, boolean>;
   views: Map<string, ViewIndex>;
 };
@@ -180,14 +181,14 @@ export function createDrizzleDocumentLinkScopes(deps: {
       ...stored.folderAddresses,
       ...(request.folderAddresses ?? []),
     ]);
-    const aheadIds = new Set<string>();
+    const aheads = new Map<string, string | undefined>();
     for (const ref of stored.refs) {
       const parsed = parseLinkRef(ref);
       if (parsed?.kind === "doc") ids.add(parsed.documentId);
       else if (parsed?.kind === "folder") folderIds.add(parsed.folderId);
-      else if (parsed?.kind === "ahead") aheadIds.add(parsed.aheadId);
+      else if (parsed?.kind === "ahead") aheads.set(parsed.aheadId, parsed.targetDocumentId);
     }
-    for (const documentId of await loadMeanings(snapshot, aheadIds, views)) ids.add(documentId);
+    for (const documentId of await loadMeanings(snapshot, aheads, views)) ids.add(documentId);
 
     const newIds = [...ids].filter((id) => !snapshot.rows.has(id));
     const loadedById = await loadRows({ ids: newIds }, views);
@@ -227,10 +228,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
       const byId = snapshot.foldersByView.get(viewKey(view)) ?? new Map();
       const atAddress = snapshot.foldersAtByView.get(viewKey(view)) ?? new Map();
       const wanted = [...snapshot.folderAddresses].filter((uri) => !atAddress.has(uri));
-      const places = await placesOf(
-        { holderProjectId: snapshot.projectId as ProjectId, holderAccountId: snapshot.viewer },
-        wanted,
-      );
+      const places = await placesOf({ holderProjectId: snapshot.projectId as ProjectId }, wanted);
       const found = await tree.folderIdsAt(
         treeViewOf(view),
         places.flatMap((place) => (place.contextSourceId ? [place as PathQuery] : [])),
@@ -277,11 +275,11 @@ export function createDrizzleDocumentLinkScopes(deps: {
 
   async function loadMeanings(
     snapshot: Snapshot,
-    requested: ReadonlySet<string>,
+    requested: ReadonlyMap<string, string | undefined>,
     views: readonly LinkView[],
   ) {
-    const unread = [...requested].filter((id) => !snapshot.meanings.has(id));
-    for (const id of unread) snapshot.meanings.set(id, { settled: null, drafts: {} });
+    const unread = [...requested.keys()].filter((id) => !snapshot.meanings.has(id));
+    for (const id of unread) snapshot.meanings.set(id, null);
     const fresh = unread.filter(isUuid);
     if (fresh.length > 0) {
       for (const row of await currentDrizzleDb(db).execute<{
@@ -296,7 +294,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
       }
     }
     const named = new Set<string>();
-    for (const id of requested) {
+    for (const [id, target] of requested) {
       const meaning = snapshot.meanings.get(id);
       if (meaning?.settled) named.add(meaning.settled);
       else if (meaning)
@@ -304,6 +302,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
           const document = view.kind === "draft" ? meaning.drafts[view.draftId] : undefined;
           if (document) named.add(document);
         }
+      else if (target) named.add(target);
     }
     return named;
   }
@@ -344,11 +343,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
 
     const drafts = views.filter((view) => view.kind === "draft");
     if (drafts.length > 0 && snapshot.projectId) {
-      const coordinates = await coordinatesOf(
-        snapshot.projectId as ProjectId,
-        snapshot.viewer,
-        uris,
-      );
+      const coordinates = await coordinatesOf(snapshot.projectId as ProjectId, uris);
       const occupants = new Set<string>();
       for (const view of drafts) {
         for (const ids of (await tree.occupantsAt(treeViewOf(view), coordinates)).values()) {
@@ -368,10 +363,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
     views: readonly LinkView[],
   ) {
     const holder = snapshot.projectId
-      ? {
-          holderProjectId: snapshot.projectId as ProjectId,
-          ...(snapshot.viewer ? { holderAccountId: snapshot.viewer } : {}),
-        }
+      ? { holderProjectId: snapshot.projectId as ProjectId }
       : snapshot.viewer
         ? { holderUserId: snapshot.viewer as UserId }
         : null;
@@ -430,18 +422,13 @@ export function createDrizzleDocumentLinkScopes(deps: {
     );
   }
 
-  async function coordinatesOf(
-    projectId: ProjectId,
-    viewer: string | null,
-    uris: readonly string[],
-  ) {
+  async function coordinatesOf(projectId: ProjectId, uris: readonly string[]) {
     const out: DocumentCoordinates[] = [];
     for (const address of uris) {
       try {
         out.push(
           await resolveCanonicalAddress(db, {
             holderProjectId: projectId,
-            ...(viewer ? { holderAccountId: viewer } : {}),
             address,
           }),
         );
@@ -587,7 +574,6 @@ export function createDrizzleDocumentLinkScopes(deps: {
         {
           uri: status?.kind === "visible" ? status.address.uri : (holderRow?.uri ?? null),
           projectId: (holderRow && projectOf(holderRow)) ?? snapshot.projectId ?? "",
-          ...(snapshot.viewer ? { accountId: snapshot.viewer } : {}),
           view,
         },
         snapshotCatalog(snapshot, view, miss),
@@ -606,7 +592,6 @@ export function createDrizzleDocumentLinkScopes(deps: {
         {
           uri,
           projectId: snapshot.projectId ?? "",
-          ...(snapshot.viewer ? { accountId: snapshot.viewer } : {}),
           view,
         },
         snapshotCatalog(snapshot, view, miss),
@@ -624,11 +609,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
       if (documentId !== undefined) {
         candidate = isUuid(documentId) ? documentId : null;
       } else if (uri !== null) {
-        const [coordinates] = await coordinatesOf(
-          snapshot.projectId as ProjectId,
-          snapshot.viewer,
-          [uri],
-        );
+        const [coordinates] = await coordinatesOf(snapshot.projectId as ProjectId, [uri]);
         const [occupants = []] = coordinates
           ? (await tree.occupantsAt(treeViewOf(view), [coordinates])).values()
           : [];
@@ -784,7 +765,8 @@ function snapshotCatalog(
     },
     settlement(aheadId) {
       const meaning = snapshot.meanings.get(aheadId);
-      if (!meaning) return undefined;
+      if (meaning === undefined) return undefined;
+      if (meaning === null) return UNREGISTERED_AHEAD;
       if (meaning.settled) return meaning.settled;
       const id = view.kind === "draft" ? meaning.drafts[view.draftId] : undefined;
       const status = id && snapshot.views.get(key)?.statuses.get(id as DocumentId);

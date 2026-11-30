@@ -1,4 +1,4 @@
-import type { ContextSourceId } from "@meridian/contracts";
+import { type ContextSourceId, parseLinkRef } from "@meridian/contracts";
 import type { ContextUriScheme } from "@meridian/contracts/context-uri";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
@@ -27,7 +27,7 @@ import {
   UnregistrableAheadRefError,
 } from "../ports/link-ahead-registry.js";
 import { type TreeList, writeKeysForLists } from "../ports/tree-list-store.js";
-import { ownerColumns, ownerFrom } from "../tree/source-owner.js";
+import { ownerColumns, ownerFrom, sameOwner } from "../tree/source-owner.js";
 import { loadDocumentAddresses, presentSourceId } from "../tree/tree-addresses.js";
 import { createTreeReader, LIVE_TREE, type TreeView } from "../tree/tree-view.js";
 import {
@@ -70,6 +70,7 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
           aheadId,
           requested: registration.address,
           draftId: registration.draftId,
+          targetDocumentId: parseRequestId(registration.targetDocumentId),
           address: await resolveCanonicalAddress(currentDrizzleDb(this.db), registration),
         });
       } catch (cause) {
@@ -118,7 +119,7 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
         (row) => [row.aheadId, row],
       ),
     );
-    for (const { aheadId, address, draftId, requested } of resolved) {
+    for (const { aheadId, address, draftId, requested, targetDocumentId } of resolved) {
       const row = stored.get(aheadId);
       if (!row) throw new Error(`Ahead ref ${aheadId} has no row after its insert`);
       const held = { ...row, owner: ownerFrom(row), scheme: row.scheme as ContextUriScheme };
@@ -133,30 +134,54 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
         continue;
       }
       if (row.settledDocumentId) continue;
-      const contextSourceId = await presentSourceId(tx, address);
-      if (!contextSourceId) continue;
       const tree = createTreeReader(this.db);
-      const at = { contextSourceId, path: address.path };
-      const live = await tree.resolveDocumentAddress(LIVE_TREE, at);
-      if (live.kind === "found" && live.node.kind === "document") {
-        await tx
-          .update(linkAheadRefs)
-          .set(settlement(live.node.document.id))
-          .where(and(eq(linkAheadRefs.aheadId, aheadId), isNull(linkAheadRefs.settledDocumentId)));
-      } else if (draftId && !row.draftBindings[draftId]) {
-        const view = { kind: "draft", draftId } as const;
-        const found = await tree.resolveDocumentAddress(view, at);
-        if (found.kind !== "found" || found.node.kind !== "document") continue;
-        const id = found.node.document.id;
-        const status = (await tree.identityStatus(view, [id])).get(id);
-        if (status?.kind !== "visible" || !status.existsOnlyInDraft) continue;
+      const target = (targetDocumentId ?? null) as DocumentId | null;
+      const owner = target ? await tree.ownerOfDocument(target) : null;
+      const hinted = owner && sameOwner(owner, address.owner) ? target : null;
+      const view = draftId ? { kind: "draft" as const, draftId } : LIVE_TREE;
+      const statusOf = async (view: TreeView, id: DocumentId) =>
+        (await tree.identityStatus(view, [id])).get(id);
+      const idAt = async (view: TreeView, contextSourceId: ContextSourceId) => {
+        const found = await tree.resolveDocumentAddress(view, {
+          contextSourceId,
+          path: address.path,
+        });
+        return found.kind === "found" && found.node.kind === "document"
+          ? found.node.document.id
+          : null;
+      };
+      let live: DocumentId | null = null;
+      let draft: DocumentId | null = null;
+      if (hinted) {
+        const status = await statusOf(LIVE_TREE, hinted);
+        if (status?.kind === "visible") live = hinted;
+        else if (draftId && !row.draftBindings[draftId]) {
+          const status = await statusOf(view, hinted);
+          if (status?.kind === "visible" && status.existsOnlyInDraft) draft = hinted;
+        }
+      }
+      if (!live && !draft) {
+        const contextSourceId = await presentSourceId(tx, address);
+        if (!contextSourceId) continue;
+        live = await idAt(LIVE_TREE, contextSourceId);
+        if (!live && draftId && !row.draftBindings[draftId]) {
+          const id = await idAt(view, contextSourceId);
+          const status = id ? await statusOf(view, id) : null;
+          if (status?.kind === "visible" && status.existsOnlyInDraft) draft = id;
+        }
+      }
+      const pending = and(
+        eq(linkAheadRefs.aheadId, aheadId),
+        isNull(linkAheadRefs.settledDocumentId),
+      );
+      if (live) await tx.update(linkAheadRefs).set(settlement(live)).where(pending);
+      else if (draft && draftId)
         await tx
           .update(linkAheadRefs)
           .set({
-            draftBindings: sql`${linkAheadRefs.draftBindings} || jsonb_build_object(${draftId}::text, ${id}::text)`,
+            draftBindings: sql`${linkAheadRefs.draftBindings} || jsonb_build_object(${draftId}::text, ${draft}::text)`,
           })
-          .where(and(eq(linkAheadRefs.aheadId, aheadId), isNull(linkAheadRefs.settledDocumentId)));
-      }
+          .where(pending);
     }
   }
 
@@ -202,7 +227,20 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
     const tx = currentDrizzleDb(this.db);
     const { projectId, userId } = ownerColumns(list);
     const applied = new Set(liveArrivals);
-    for (const { draftId, arrivals, departed } of changes) {
+    const owner = and(
+      projectId ? eq(linkAheadRefs.projectId, projectId) : isNull(linkAheadRefs.projectId),
+      userId ? eq(linkAheadRefs.userId, userId) : isNull(linkAheadRefs.userId),
+    );
+    for (const { draftId, arrivals, departed, returnedFromLive } of changes) {
+      if (returnedFromLive.length)
+        await tx
+          .update(linkAheadRefs)
+          .set({
+            settledDocumentId: null,
+            settledAt: null,
+            draftBindings: sql`${linkAheadRefs.draftBindings} || jsonb_build_object(${draftId}::text, ${linkAheadRefs.settledDocumentId})`,
+          })
+          .where(and(owner, inArray(linkAheadRefs.settledDocumentId, returnedFromLive)));
       if (departed.length) {
         const bound = sql`(${linkAheadRefs.draftBindings} ->> ${draftId}::text)::uuid`;
         const promoted = departed.filter((id) => applied.has(id));
@@ -214,14 +252,7 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
             settledAt: sql`case when ${isPromoted} then now() end`,
             draftBindings: sql`case when ${isPromoted} then '{}'::jsonb else ${linkAheadRefs.draftBindings} - ${draftId}::text end`,
           })
-          .where(
-            and(
-              projectId ? eq(linkAheadRefs.projectId, projectId) : isNull(linkAheadRefs.projectId),
-              userId ? eq(linkAheadRefs.userId, userId) : isNull(linkAheadRefs.userId),
-              isNull(linkAheadRefs.settledDocumentId),
-              inArray(bound, departed),
-            ),
-          );
+          .where(and(owner, isNull(linkAheadRefs.settledDocumentId), inArray(bound, departed)));
       }
       if (arrivals.length) await this.settleInView(arrivals, { kind: "draft", draftId });
     }
@@ -308,6 +339,7 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
     const pending = await this.db
       .selectDistinctOn([documentLinks.aheadId], {
         aheadId: documentLinks.aheadId,
+        linkKey: documentLinks.linkKey,
         address: documentLinks.address,
         holderProjectId: documents.projectId,
         holderUserId: documents.userId,
@@ -334,7 +366,15 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
         ? { holderProjectId: row.holderProjectId }
         : { holderUserId: row.holderUserId as UserId };
       try {
-        const registration = { aheadId: row.aheadId, address: row.address, ...holder };
+        const ref = parseLinkRef(row.linkKey);
+        const registration = {
+          aheadId: row.aheadId,
+          address: row.address,
+          ...holder,
+          ...(ref?.kind === "ahead" && ref.targetDocumentId
+            ? { targetDocumentId: ref.targetDocumentId }
+            : {}),
+        };
         await runInRootDrizzleTransaction(this.db, () => this.register([registration]), {
           label: "ahead.recover",
           writeKeys:

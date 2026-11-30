@@ -1,3 +1,4 @@
+import { parseLinkRef } from "@meridian/contracts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import {
   type DocKey,
@@ -59,10 +60,21 @@ export function createRoomAheadCollector(input: {
         ? { holderProjectId: projectId }
         : { holderUserId: owner.userId as string };
       const registrations = deriveDocumentLinkRows({ occurrences, holderUri: address.uri }).flatMap(
-        ({ aheadId, address: target }) =>
-          aheadId && target
-            ? [{ ...holder, aheadId, address: target, draftId: address.draftId }]
-            : [],
+        ({ linkKey, aheadId, address: target }) => {
+          if (!aheadId || !target) return [];
+          const ref = parseLinkRef(linkKey);
+          return [
+            {
+              ...holder,
+              aheadId,
+              address: target,
+              draftId: address.draftId,
+              ...(ref?.kind === "ahead" && ref.targetDocumentId
+                ? { targetDocumentId: ref.targetDocumentId }
+                : {}),
+            },
+          ];
+        },
       );
       await input.registry.register(registrations, {
         onInvalid: input.onInvalid,

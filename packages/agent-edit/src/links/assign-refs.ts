@@ -301,7 +301,6 @@ function fresh(
       ref: assigned.ref,
       address: assigned.address,
       holderProjectId: scope.holder.projectId,
-      ...(scope.holder.accountId ? { holderAccountId: scope.holder.accountId } : {}),
       view: scope.holder.view,
     });
   return { ref: assigned.ref, title, href: assigned.href };

@@ -176,8 +176,10 @@ explicit registry parameter.
 
 ## Link scope
 
-Stored links may carry a `ref` (`doc:<uuid>`, `folder:<uuid>`, `ahead:<uuid>`);
-images and figures remain document-only. Folder refs spell through their current
+Stored links may carry a `ref` (`doc:<uuid>`, `folder:<uuid>`, `ahead:<uuid>`).
+When assignment can see a draft-only target, its ahead ref appends that document ID
+so room save can find it even after a move. The ID is a hint until registration.
+Images and figures remain document-only. Folder refs spell through their current
 catalog address and directory hrefs bind only when a live folder is there. Folder
 addresses never mint ahead refs (see `@meridian/contracts` `document-ref.ts`).
 The codec never reads or writes

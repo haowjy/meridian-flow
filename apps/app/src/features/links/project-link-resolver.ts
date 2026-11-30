@@ -45,7 +45,7 @@ export function createProjectLinkResolver(
 ): InternalLinkResolver {
   const { projectId, workId, draftId, rootThreadId, chatThreadId, baseUri, holderDocumentId } =
     scope;
-  const memo = settlements.forProject(projectId);
+  const memo = settlements.forProject(projectId, index.resolutionEpoch);
   const catalog = createProjectLinkCatalog(projectId, index, memo);
   const indexedAnswer = (documentId: string) => {
     const document = catalog.indexed(documentId);
@@ -59,7 +59,11 @@ export function createProjectLinkResolver(
     local({ ref, target }) {
       if (target.kind === "external" || (target.kind === "relative" && !baseUri)) return UNASKED;
       const parsed = parseLinkRef(ref);
-      if (draftId && parsed?.kind === "ahead") return { kind: "ask", provisional: null };
+      if (draftId && parsed?.kind === "ahead") {
+        const settled = memo.get(parsed.aheadId);
+        const target = settled ? catalog.indexed(settled) : null;
+        if (!target || target.presence === "draft") return { kind: "ask", provisional: null };
+      }
       const link = { ref, href: linkTargetHref(target) };
       const address = resolveStoredLinkAddress(link, baseUri);
       const resolution = resolveStoredLink(link, address, catalog);
@@ -106,7 +110,7 @@ export function createProjectLinkResolver(
         const question = questions[at];
         const ahead = parseLinkRef(question?.ref);
         const settledOn = settlementOf(answer);
-        if (!draftId && ahead?.kind === "ahead" && settledOn !== undefined)
+        if (ahead?.kind === "ahead" && settledOn !== undefined && (!draftId || settledOn !== null))
           memo.learn(ahead.aheadId, settledOn);
         return serverAnswer(answer);
       });

@@ -137,7 +137,7 @@ async function resolveAddressCoordinates(
       input.address,
       `Holder project ${input.holderProjectId} does not exist`,
     );
-  const accountId = input.holderAccountId ?? holder.userId;
+  const accountId = holder.userId;
   const owner: TreeList =
     scheme === "user"
       ? { kind: "account", userId: accountId }

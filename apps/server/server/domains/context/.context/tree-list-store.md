@@ -123,9 +123,11 @@ What a change must keep:
 - **Arrivals settle in the list transaction.** The row writer compares the old and new
   Live paths, including descendants of a moved folder and documents restored from Trash.
   The store settles waiting links against the new rows under the list owner's key.
-  The same registry records draft-only arrivals in their draft. When a target
-  leaves that draft, the store drops the binding or promotes it if that identity
-  arrived in Live in the same transaction. A deleted row never counts as an arrival.
+  The same registry handles draft-only arrivals. Only a new, restored or moved
+  target counts, including a document under a moved folder. When a target
+  leaves its draft, the store drops the binding or promotes it if that identity
+  arrived in Live in the same transaction. When Undo returns it from Live to
+  the draft, its settlement goes back with it. A deleted row never counts as an arrival.
 
 - **The room's sockets hear only what the store committed.** A client's batch goes to `admit` as
   sent and is acked after the commit; what reaches the sockets, the sender's included, is the
