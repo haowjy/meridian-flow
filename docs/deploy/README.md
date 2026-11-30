@@ -56,8 +56,8 @@ pnpm --filter @meridian/database db:migrate
 The database baseline (`0000_baseline.sql`) creates `pg_bigm`, `btree_gin`, and `pg_trgm`
 (for planned writer project search, [#1173](https://github.com/haowjy/meridian-flow/issues/1173);
 document `grep` currently reads stored block text and Loro rooms and matches in RE2 worker
-threads, with no `pg_bigm` index in the schema yet), which stock `postgres:16` and Railway's
-default Postgres lack. Before installing any release, use an image built from
+threads, with no `pg_bigm` index in the schema yet). Stock `postgres:16` and Railway's
+default Postgres lack `pg_bigm`. Before installing any release, use an image built from
 `tools/postgres/Dockerfile` and confirm the extensions below are available.
 
 1. **Back up first.** Take a dump or a platform snapshot of the database you can restore from.
