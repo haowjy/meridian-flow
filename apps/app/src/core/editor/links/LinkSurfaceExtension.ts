@@ -58,7 +58,7 @@ export function followLinkFrom(editor: Editor, key: LinkKey, at: LinkPoint): Lin
   const pending = parseLinkRef(key.ref);
   if (pending?.kind === "doc") {
     const upload = uploads.of(pending.documentId);
-    if (upload?.kind === "failed") {
+    if (upload?.kind === "failed" && upload.retryable) {
       uploads.retry(pending.documentId);
       return "navigated";
     }
