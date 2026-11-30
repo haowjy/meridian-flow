@@ -1,8 +1,10 @@
 import { z } from "zod";
 import configJson from "./billing-config.json" with { type: "json" };
+import { assertPositiveMillicredits } from "./credit-ledger.js";
+import { usdToMillicredits } from "./money.js";
 
 const usd = z.string().regex(/^\d+\.\d{2}$/, "a USD amount with two decimals");
-const millicredits = z.string().regex(/^\d+$/, "a non-negative integer millicredit string");
+const millicredits = z.string().regex(/^\d+$/, "an integer millicredit string");
 
 const plan = z.strictObject({
   id: z.string().min(1),
@@ -41,12 +43,26 @@ const config = z
     if (new Set(ids).size !== ids.length) issue("entry ids must be unique");
     const envs = rows.map((row) => row.stripePriceEnv);
     if (new Set(envs).size !== envs.length) issue("Stripe price env names must be unique");
-    if (!(Number(value.margin) > 0)) issue("margin must be positive");
+    if (!/[1-9]/.test(value.margin)) issue("margin must be positive");
+    for (const row of rows) {
+      try {
+        assertPositiveMillicredits(row.grantMillicredits);
+      } catch (error) {
+        issue(`${row.id}: ${(error as Error).message}`);
+      }
+    }
     const { minUsd, maxUsd, defaultUsd, presetsUsd } = value.extraUsage.amountOptions;
-    const [min, max, def] = [minUsd, maxUsd, defaultUsd].map(Number);
-    if (!(min <= def && def <= max)) issue("extra usage needs min <= default <= max");
-    if (presetsUsd.some((preset) => Number(preset) < min || Number(preset) > max))
-      issue("extra usage presets must be within min and max");
+    try {
+      const [min, max, def] = [minUsd, maxUsd, defaultUsd].map(usdToMillicredits);
+      if (!(min <= def && def <= max)) issue("extra usage needs min <= default <= max");
+      for (const preset of presetsUsd) {
+        const amount = usdToMillicredits(preset);
+        if (amount < min || amount > max)
+          issue(`extra usage preset ${preset} is outside min and max`);
+      }
+    } catch (error) {
+      issue(`extra usage amounts: ${(error as Error).message}`);
+    }
   });
 
 const parsed = config.parse(configJson);
