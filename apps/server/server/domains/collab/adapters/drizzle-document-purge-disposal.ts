@@ -7,8 +7,8 @@ import {
   runAfterDrizzleCommit,
 } from "../../../shared/drizzle-transaction.js";
 import { documentWriteKeys } from "../../../shared/write-key-owners.js";
-import type { DocumentPurgeDisposal } from "../../context/ports/document-trash.js";
-import { retentionHolds } from "../../context/tree/retention-holds.js";
+import type { DocumentPurgeDisposal } from "../../tree/index.js";
+import { retentionHolds } from "../../tree/index.js";
 
 export function createDrizzleDocumentPurgeDisposal(
   db: Database,

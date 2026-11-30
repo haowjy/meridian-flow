@@ -9,9 +9,9 @@ import {
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import type { FileAccessChanges } from "../../file-policy/index.js";
-import type { LinkAheadRegistry } from "../ports/link-ahead-registry.js";
+import type { LinkAheadRegistry } from "../../tree/index.js";
+import { LIVE_TREE, visibleDocuments } from "../../tree/index.js";
 import type { ProjectHintPort } from "../ports/project-hints.js";
-import { LIVE_TREE, visibleDocuments } from "../tree/tree-view.js";
 
 export function chatUploadsDeletedAt(chatThreadId: string | SQLWrapper) {
   return sql`(SELECT chat.deleted_at FROM threads chat WHERE chat.id = ${chatThreadId})`;

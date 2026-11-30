@@ -22,8 +22,8 @@ import type {
 } from "../../shared/commands/command-record.js";
 import type { DrizzleDb } from "../../shared/drizzle-transaction.js";
 import type { Result } from "../../shared/result.js";
-import type { DocumentPurgeDisposal } from "../context/ports/document-trash.js";
 import type { WorkDraftDisposal } from "../projects/index.js";
+import type { DocumentPurgeDisposal } from "../tree/index.js";
 import type { AgentEditRouter } from "./domain/agent-edit-router.js";
 import type { DocumentCreationAggregate } from "./domain/document-creation.js";
 import type { ResolvedReviewItem } from "./domain/draft-review-identity.js";

@@ -2,8 +2,7 @@ import { splitDocumentFile } from "@meridian/agent-edit/integration";
 import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Block, OrchestratorEvent, Turn } from "@meridian/contracts/threads";
-import { compactionNotesMetadata } from "../../../threads/index.js";
-import { nextTurnPosition } from "../../../threads/order-turns.js";
+import { compactionNotesMetadata, nextTurnPosition } from "../../../threads/index.js";
 import { contentForBlockInput, localBlockFromEvent } from "../block-helpers.js";
 import { createLocalTurn } from "../local-turn.js";
 

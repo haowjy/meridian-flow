@@ -46,7 +46,6 @@ Drafts are not included. The inventory and addresses are captured before any con
 - Kind: domain
 - Paths: `apps/server/server/domains/export`
 - Docs: [CONTEXT](../../apps/server/server/domains/export/.context/CONTEXT.md), [AGENTS](../../apps/server/server/domains/export/AGENTS.md)
-- Drift: `export/AGENTS.md` says to go through Context's public index, but `export` imports `context/adapters/context-file-entry.ts`.
 
 ## file-intake
 
@@ -80,7 +79,7 @@ Holds the HTTP client, the thread socket and the Loro socket.
 
 The writer's documents.
 
-The group of `collab`, `context` and `file-policy`.
+The group of `collab`, `context`, `tree` and `file-policy`.
 
 - Kind: context
 - See: [documents](server.md#documents)

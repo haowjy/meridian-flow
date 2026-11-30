@@ -1,23 +1,54 @@
 name: Deploy Staging
 
+# Every push to main (once the repository variable STAGING_DEPLOY_ENABLED is true) builds the four services on Railway from their Dockerfiles, waits for each deploy to finish,
+# then checks that the staging origin answers as this commit. A failed service leaves the others deployed (staging
+# can run mixed releases); the next push to main repairs it. docs/deploy/runbook.md lists the `staging` GitHub
+# environment's secrets and variables.
 on:
   push:
-    branches: [staging]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
   group: deploy-staging
+  # One deploy at a time; a newer push replaces a queued one, so the latest main is what gets deployed
   cancel-in-progress: false
 
-jobs:
-  ci:
-    name: ci
-    uses: ./.github/workflows/ci.yml
-    secrets: inherit
+env:
+  RAILWAY_CLI_VERSION: 5.77.0
 
+jobs:
   deploy:
-    name: deploy
-    needs: ci
+    name: deploy ${{ matrix.service }}
+    # A repository variable, not the staging environment's: job conditions are evaluated before the environment loads.
+    if: github.event_name == 'workflow_dispatch' || vars.STAGING_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: staging
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [server, app, www, ingress]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Require the Railway token
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          if [[ -z "$RAILWAY_TOKEN" ]]; then
+            echo "::error title=RAILWAY_TOKEN missing::Add a Railway project token for the staging environment as the RAILWAY_TOKEN secret of the staging GitHub environment."
+            exit 1
+          fi
+      - run: npm install --global @railway/cli@${{ env.RAILWAY_CLI_VERSION }}
+      - name: Build and deploy ${{ matrix.service }}
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          railway variable set "MERIDIAN_RELEASE=${GITHUB_SHA::12}" --service "${{ matrix.service }}" --environment staging --skip-deploys
+          railway up --ci --service "${{ matrix.service }}" --environment staging
+
+  smoke:
+    needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -25,24 +56,9 @@ jobs:
       url: ${{ vars.STAGING_URL }}
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26.13.1
-          cache: pnpm
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .tool-versions
-      - run: pnpm install --frozen-lockfile
-      - name: Build release artifacts
-        run: pnpm nx run-many -t build -p @meridian/app,@meridian/server,@meridian/www
-      - name: Run database migrations
-        env:
-          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
-        run: bash tools/deploy/run-migrations.sh
-      - name: Deploy to staging
-        run: bash tools/deploy/deploy-staging.sh
       - name: Smoke check
         env:
-          STAGING_URL: ${{ vars.STAGING_URL }}
-        run: bash tools/deploy/smoke-check.sh
+          SMOKE_URL: ${{ vars.STAGING_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: SMOKE_RELEASE="${GITHUB_SHA::12}" bash tools/deploy/smoke-check.sh

@@ -8,7 +8,7 @@ files move while it streams. Mechanism, routes and preview:
 
 - Documents stream in tree order (project sibling order, `compareCatalogSiblings`
   from `@meridian/project-tree`, applied in
-  `../context/tree/export-inventory.ts`). `buildExportLayout` does not sort: the
+  `adapters/export-inventory.ts`). `buildExportLayout` does not sort: the
   first sibling to claim a name keeps it. It finds every entry before naming
   any, then names each folder's children the same way, folders and files
   together: every entry claims its own name first, and only the clashes left

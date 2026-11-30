@@ -17,7 +17,7 @@ import type { AiWriteMode } from "@meridian/contracts/works";
 import type { SpelledLinkFact } from "@meridian/markup/links";
 import type { Result } from "../../../shared/result.js";
 import type { DraftOwnerRef, FileDestination } from "../../file-policy/index.js";
-import type { DocumentCreationMetadata } from "../document-metadata.js";
+import type { DocumentCreationMetadata } from "../../tree/index.js";
 import type { AddressGlob } from "../grep/address-glob.js";
 import type { GrepMatcher } from "../grep/matcher.js";
 import type { TreeCommandInput, TreeReadInput } from "./context-adapter.js";
@@ -32,7 +32,7 @@ export type ContextScheme = ContextUriScheme;
  * live text, without draft changes, when `version` is `live`.
  */
 export interface ThreadContextView {
-  scratchOwner?: import("../scratch-owner.js").ScratchOwner;
+  scratchOwner?: import("../../tree/index.js").ScratchOwner;
   uploadsOwner?: UploadsOwner;
   threadId: string;
   draftOwner: DraftOwnerRef;

@@ -8,7 +8,7 @@ interface ApiRouteOwnershipRule {
   match: "exact" | "family";
 }
 
-const API_ROUTE_OWNERSHIP = [
+export const API_ROUTE_OWNERSHIP = [
   { owner: "app", path: "/api/auth/callback", match: "exact" },
   { owner: "server", path: "/api/auth", match: "family" },
   { owner: "server", path: "/api/agents", match: "family" },

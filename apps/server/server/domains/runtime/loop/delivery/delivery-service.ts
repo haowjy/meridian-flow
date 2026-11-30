@@ -2,8 +2,11 @@ import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import { type Block, isPendingPlaceholder } from "@meridian/contracts/threads";
 import type { DetachedWorkTracker } from "../../../../shared/detached-work.js";
 import type { NoticePort } from "../../../notices/index.js";
-import { hasCompletedReplyInLineage, SystemUpdateMetadataCodec } from "../../../threads/index.js";
-import { nextTurnPosition } from "../../../threads/order-turns.js";
+import {
+  hasCompletedReplyInLineage,
+  nextTurnPosition,
+  SystemUpdateMetadataCodec,
+} from "../../../threads/index.js";
 import { turnGraph } from "../../../threads/ports/turn-graph.js";
 import { finalizeExecution } from "../execution-finalizer.js";
 import { drainInbox, planMessageTurns } from "../inbox-context.js";

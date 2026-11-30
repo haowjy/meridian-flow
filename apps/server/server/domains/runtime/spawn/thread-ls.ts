@@ -2,7 +2,7 @@ import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
 import { z } from "zod";
 import type { OwnerLookup } from "../../context/index.js";
-import type { ThreadRepositories, ThreadStatusReader } from "../../threads/ports/repositories.js";
+import type { ThreadRepositories, ThreadStatusReader } from "../../threads/index.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
 import { resolveReadableThread, threadReadError } from "./resolve-readable-thread.js";
 

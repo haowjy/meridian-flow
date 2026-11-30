@@ -43,12 +43,6 @@ export default defineConfig({
   },
   // This handler must run before Nitro's built-in JSON wrapper, or HTTP bodies stop matching the WS error frames
   errorHandler: ["./server/lib/interrupt-error-handler.ts"],
-  serverAssets: [
-    {
-      baseName: "builtin",
-      dir: path.join(repoRoot, "apps/server/server/domains/packages/builtin"),
-    },
-  ],
   // These CommonJS packages break when inlined into the ESM worker chunk (`__dirname`), and loro-crdt's WASM glue needs a `String.raw` path the tracer cannot follow, so they stay external
   traceDeps: [
     "heic-decode",
