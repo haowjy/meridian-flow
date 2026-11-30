@@ -139,7 +139,10 @@ Create the repository environment `staging` (Settings → Environments), with **
 | secret | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | the Access service token |
 | variable | `STAGING_URL` | `https://<staging host>` |
 
-Then dispatch **Deploy Staging** from the Actions tab (or merge anything to `main`). A missing `RAILWAY_TOKEN` fails
+Pushes to `main` skip the deploy until the **repository** variable `STAGING_DEPLOY_ENABLED` (Settings → Secrets and
+variables → Actions → Variables, not the environment's) is `true`, so `main` stays green while staging is unprovisioned.
+Dispatch **Deploy Staging** from the Actions tab first; a manual run always deploys. Once it passes, set
+`STAGING_DEPLOY_ENABLED=true` so every push to `main` deploys. A missing `RAILWAY_TOKEN` fails
 the job at its first step; a missing `STAGING_URL` or Access credential fails the smoke check by name. The smoke job
 stays red until the origin answers as the commit: `/healthz` 200 and `/api/models` 401 from the app and server running
 that release, a real `101` upgrade at `/ws/loro`, and a request without the service token refused by Access.

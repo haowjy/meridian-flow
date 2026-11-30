@@ -1,6 +1,6 @@
 name: Deploy Staging
 
-# Every push to main builds the four services on Railway from their Dockerfiles, waits for each deploy to finish,
+# Every push to main (once the repository variable STAGING_DEPLOY_ENABLED is true) builds the four services on Railway from their Dockerfiles, waits for each deploy to finish,
 # then checks that the staging origin answers as this commit. A failed service leaves the others deployed (staging
 # can run mixed releases); the next push to main repairs it. docs/deploy/runbook.md lists the `staging` GitHub
 # environment's secrets and variables.
@@ -20,6 +20,8 @@ env:
 jobs:
   deploy:
     name: deploy ${{ matrix.service }}
+    # A repository variable, not the staging environment's: job conditions are evaluated before the environment loads.
+    if: github.event_name == 'workflow_dispatch' || vars.STAGING_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: staging

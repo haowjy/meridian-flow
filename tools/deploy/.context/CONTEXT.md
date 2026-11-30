@@ -1,6 +1,6 @@
 # tools/deploy — staging deploy
 
-Every push to `main` deploys to the Railway `staging` environment. Production has no pipeline yet. Standing it up
+Every push to `main` deploys to the Railway `staging` environment once the repository variable `STAGING_DEPLOY_ENABLED` is `true` (until then pushes skip it and only a manual dispatch deploys). Production has no pipeline yet. Standing it up
 for the first time is [the runbook](../../../docs/deploy/runbook.md); the public contract is
 [docs/deploy/README.md](../../../docs/deploy/README.md).
 
