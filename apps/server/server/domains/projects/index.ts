@@ -9,7 +9,6 @@ export { createDrizzleUserRepository } from "./adapters/user-repository/drizzle.
 export { createInMemoryUserRepository } from "./adapters/user-repository/in-memory.js";
 export {
   createWorkProjectionMutation,
-  type LockedWorkWriteSet,
   type WorkProjectionMutation,
   type WorkWriteOptions,
   type WorkWriteSet,

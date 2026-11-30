@@ -16,8 +16,6 @@ const DB_TEST_INFRASTRUCTURE_FILES = new Set([
   "pnpm-workspace.yaml",
   "tools/ci/db-test-reporter.ts",
   "tools/ci/db-test-worker-setup.ts",
-  "tools/ci/test-budget-reporter.ts",
-  "tools/ci/test-case-baseline.json",
   "tools/dev/cleanup-test-databases.ts",
   "tools/dev/lib/dev-db-target.ts",
   "tools/dev/lib/dev-db.ts",

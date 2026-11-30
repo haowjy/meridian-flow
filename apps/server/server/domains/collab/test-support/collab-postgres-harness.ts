@@ -225,7 +225,7 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
   const ordinals = createDrizzleWriteOrdinals(db);
   const workDrafts = createDrafts({
     store: createDrizzleDraftStore(db),
-    boundary: createDrizzleDraftWriteBoundary(db, createTestWorkProjectionMutation(db)),
+    boundary: createDrizzleDraftWriteBoundary(createTestWorkProjectionMutation(db)),
   });
   const { treeLists, removals } = createTestRemovalDeps(db);
   const notices = createDrizzleNoticePort(db);

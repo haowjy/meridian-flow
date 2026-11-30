@@ -7,7 +7,6 @@ import {
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import { documentWriteKeys } from "../../../shared/write-key-owners.js";
-import { writeKeysEnabled } from "../../../shared/write-keys.js";
 
 export function createDrizzleMarkdownTransaction(db: Database) {
   return async <T>(
@@ -15,10 +14,9 @@ export function createDrizzleMarkdownTransaction(db: Database) {
     documentIds: DocumentId | readonly DocumentId[],
     work: (tx: DrizzleDb) => Promise<T>,
   ): Promise<T> => {
-    const writeKeys =
-      writeKeysEnabled && !isInDrizzleTransaction()
-        ? await documentWriteKeys(db, documentIds)
-        : undefined;
+    const writeKeys = !isInDrizzleTransaction()
+      ? await documentWriteKeys(db, documentIds)
+      : undefined;
     return runInDrizzleTransaction(db, { label, writeKeys }, () => work(currentDrizzleDb(db)));
   };
 }

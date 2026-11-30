@@ -58,7 +58,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         holder: { projectId: PROJECT_ID },
         links: createTestDocumentLinkScopes(db),
         scheme: "manuscript",
-        store: new DrizzleContextDocumentStore({ db, contextSourceId: SOURCE_ID }),
+        store: new DrizzleContextDocumentStore({
+          db,
+          contextSourceId: SOURCE_ID,
+          writeKeys: { projects: [PROJECT_ID] },
+        }),
         writes: createSourceTree({
           store: treeSeeder(db).store,
           db,

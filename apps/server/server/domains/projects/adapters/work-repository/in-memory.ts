@@ -215,7 +215,7 @@ export function createInMemoryWorkRepository(options: { now?: () => Date } = {})
       return { ...row };
     },
 
-    async softDelete(id: WorkId) {
+    async softDelete(id, projectId) {
       return repo.transaction(async () => {
         const row = rows.get(id);
         if (!row || row.deletedAt) {
@@ -232,11 +232,11 @@ export function createInMemoryWorkRepository(options: { now?: () => Date } = {})
         row.lastActivityAt = row.updatedAt;
         advance(row);
         return { before, after: { ...row } };
-      });
+      }, projectId);
     },
 
     async lockRestoreNamespaces(): Promise<void> {},
-    async restore(id: WorkId): Promise<WorkRestoration> {
+    async restore(id, projectId): Promise<WorkRestoration> {
       return repo.transaction(async () => {
         const row = rows.get(id);
         if (!row) throw new Error(`Work not found: ${id}`);
@@ -251,7 +251,7 @@ export function createInMemoryWorkRepository(options: { now?: () => Date } = {})
         row.lastActivityAt = row.updatedAt;
         advance(row);
         return { before, after: { ...row }, changed: true };
-      });
+      }, projectId);
     },
 
     async setDefaultAiWriteMode(id: WorkId, mode: AiWriteMode): Promise<void> {

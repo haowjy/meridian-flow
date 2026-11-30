@@ -3,7 +3,6 @@ import type { AccountSettings } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { userPreferences, users } from "@meridian/database/schema";
 import { eq, sql } from "drizzle-orm";
-import type { DrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import type { AccountSettingsRepository } from "../../ports/account-settings-repository.js";
 export function createDrizzleAccountSettingsRepository({
   db,
@@ -12,9 +11,8 @@ export function createDrizzleAccountSettingsRepository({
 }): AccountSettingsRepository {
   async function read(
     userId: Parameters<AccountSettingsRepository["read"]>[0],
-    connection: DrizzleDb = db,
   ): Promise<AccountSettings> {
-    const [row] = await connection
+    const [row] = await db
       .select({ preferences: userPreferences.preferences })
       .from(users)
       .leftJoin(userPreferences, eq(userPreferences.userId, users.id))
@@ -25,27 +23,19 @@ export function createDrizzleAccountSettingsRepository({
   return {
     read,
     async update(userId, patch) {
-      return db.transaction(async (tx) => {
-        // Not FOR UPDATE: that conflicts with the key-share lock every insert referencing users takes.
-        await tx
-          .select({ id: users.id })
-          .from(users)
-          .where(eq(users.id, userId))
-          .for("no key update");
-        if (Object.keys(patch).length) {
-          await tx
-            .insert(userPreferences)
-            .values({ userId, preferences: patch })
-            .onConflictDoUpdate({
-              target: userPreferences.userId,
-              set: {
-                preferences: sql`${userPreferences.preferences} || ${JSON.stringify(patch)}::jsonb`,
-                updatedAt: new Date(),
-              },
-            });
-        }
-        return read(userId, tx);
-      });
+      if (!Object.keys(patch).length) return read(userId);
+      const [row] = await db
+        .insert(userPreferences)
+        .values({ userId, preferences: patch })
+        .onConflictDoUpdate({
+          target: userPreferences.userId,
+          set: {
+            preferences: sql`${userPreferences.preferences} || ${JSON.stringify(patch)}::jsonb`,
+            updatedAt: new Date(),
+          },
+        })
+        .returning({ preferences: userPreferences.preferences });
+      return { ...DEFAULT_ACCOUNT_APPEARANCE, ...row.preferences };
     },
   };
 }

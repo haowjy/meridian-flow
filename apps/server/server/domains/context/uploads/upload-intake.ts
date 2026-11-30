@@ -130,7 +130,7 @@ export interface UploadIntakeRepository {
     fileType: Filetype;
   }): Promise<ClaimUploadResult>;
   transaction<T>(operation: () => Promise<T>, projectId: string): Promise<T>;
-  lockForFinalize(projectId: string, intakeId: string): Promise<UploadReservation>;
+  readForFinalize(projectId: string, intakeId: string): Promise<UploadReservation>;
   finalize(projectId: string, intakeId: string, finalPath: string): Promise<PlacedUpload>;
   listAbandoned(
     cutoff: Date,
@@ -447,9 +447,9 @@ export function createUploadIntake<Bound>(deps: {
         });
         if (!bound.ok) throw new FinishFault("upload binding failed");
         return deps.repository.transaction(async () => {
-          const locked = await deps.repository.lockForFinalize(projectId, raw.intakeId);
-          if (locked.state === "finalized")
-            return { kind: "finalized" as const, reservation: placedOf(claimedOf(locked)) };
+          const current = await deps.repository.readForFinalize(projectId, raw.intakeId);
+          if (current.state === "finalized")
+            return { kind: "finalized" as const, reservation: placedOf(claimedOf(current)) };
           const persisted = await deps.content.persist({
             reservation: placed,
             bound: bound.bound,

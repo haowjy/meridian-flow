@@ -15,6 +15,7 @@ export default defineEventHandler(async (event) => {
     { workId: getRouterParam(event, "workId"), userId: user.userId, kind: "draft_create", rawBody },
     (work, body) =>
       app.documentSync.workDrafts.create({
+        projectId: work.projectId,
         workId: work.id,
         ...(draftId !== undefined ? { draftId } : {}),
         name: draftName(body.name),

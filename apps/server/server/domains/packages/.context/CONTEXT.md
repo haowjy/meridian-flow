@@ -81,8 +81,8 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   exactly the cut `AgentLevelFiles.read` returned, which is one repeatable-read snapshot of the
   tree and of each document's admitted text, so the files are a state the level was in. No change
   is `unchanged`; otherwise `installSource` and a Save row. A failed Save is a result, never a
-  refused write. A package's Saves and Undos are ordered by one transaction-scoped advisory lock
-  per (owner, folder). `AgentRevisionStore.settleSave` is a Save's whole decision under it: it
+  refused write. Saves and Undos take the level's project or account write key.
+  `AgentRevisionStore.settleSave` is a Save's whole decision under that key: it
   reads the latest Save row, applies the last-good rule, decides `unchanged` and adds the row in
   one transaction, so a concurrent Save is never put back by a decision made on an older read
   (only the captured file cut is read before the lock). `undoSave` runs in one transaction:
@@ -96,8 +96,8 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   offers Undo only for a latest non-Undo row with a predecessor. A first Save has no Undo.
   Save and Undo publish an agent-files hint after commit, even without document changes. Undo never creates or deletes a file. The user level's
   documents resolve from the account, not from `projectId`.
-  `prepareFiles` returns an `applyFiles` that runs inside the caller's transaction, after package
-  Save locks. It takes the level's list lock before document mutation locks in id order. A path
+  `prepareFiles` returns an `applyFiles` that joins the keyed transaction. It takes
+  the level's list lock before document mutation locks in id order. A path
   with no document, or an obstructed one (a folder, blocked ancestor, prose or binary document),
   is `skipped` and keeps its occupant. Results carry each file's outcome, resulting text,
   document identity and clash count.

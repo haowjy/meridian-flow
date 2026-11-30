@@ -36,6 +36,7 @@ import {
   type InverseDocument,
   type StoredInversePart,
   type TurnInverseQuery,
+  type TurnInverseReadQuery,
   type TurnInverseStore,
 } from "../domain/turn-inverse-service.js";
 import { agentRoomFor } from "./drizzle-agent-room.js";
@@ -69,20 +70,20 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
     treeLists: input.treeLists,
     history: () => treeHistory,
   });
-  const treePlanOf = (query: TurnInverseQuery) =>
+  const treePlanOf = (query: TurnInverseReadQuery) =>
     query.model || !query.turnId
       ? Promise.resolve(NO_TREE_STEPS)
       : treeInverse.plan(query.threadId, query.turnId, query.learned);
-  async function createdDocumentsOf(query: TurnInverseQuery) {
+  async function createdDocumentsOf(query: TurnInverseReadQuery) {
     return new Set((await treePlanOf(query)).createdDocuments);
   }
-  async function selectedDocuments(query: TurnInverseQuery): Promise<DocumentId[]> {
+  async function selectedDocuments(query: TurnInverseReadQuery): Promise<DocumentId[]> {
     if (query.model || query.documentIds) return [...new Set(query.documentIds ?? [])].sort();
     return [
       ...new Set((await readTurnEditTargets(db(), query)).map((target) => target.documentId)),
     ].sort();
   }
-  const currentRoomOf = (query: TurnInverseQuery, documentId: DocumentId) =>
+  const currentRoomOf = (query: TurnInverseReadQuery, documentId: DocumentId) =>
     query.view?.kind === "draft"
       ? agentRoomFor(db(), documentId, query.view)
       : Promise.resolve(liveRoomOf(documentId));
@@ -128,7 +129,7 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
     }));
   }
   async function capture(
-    query: TurnInverseQuery,
+    query: TurnInverseReadQuery,
     ids: DocumentId[],
     held: RoomDocs[] | null,
   ): Promise<InverseDocument[]> {
@@ -262,13 +263,14 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
         for (const documentId of wrote) deliveries.push(() => settle(documentId, kind, query));
         result = { value: selection.value, committed };
       };
+      const projects = [query.projectId];
       let outcome: Awaited<ReturnType<typeof runEditAdmission>>;
       try {
         outcome = await runEditAdmission({
           fileAccess: input.fileAccess,
           grants,
           workProjection: input.workProjection,
-          works,
+          works: { ...works, projects },
           commitScope: (operation) => runInDrizzleSavepoint(input.db, operation),
           acquireMutationScope: async () => {
             // The lists' keys come before every document key (the order in collab's CONTEXT.md).

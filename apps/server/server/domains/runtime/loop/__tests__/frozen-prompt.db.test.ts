@@ -79,7 +79,7 @@ async function fixture(
     userId,
     projectId: project.id,
   });
-  await repos.threadWorks.addMembership(thread.id, noWork.id, true);
+  await repos.threadWorks.addMembership(thread.id, noWork.id, true, project.id);
   const binding = await agentCatalog.resolvePrimary(thread.userId, original.selection);
   if (!binding.ok) throw new Error("Fixture binding unavailable");
   await agentRevisions.bindThread(thread.id, binding.revision.id, binding.configuration, null);
@@ -568,7 +568,7 @@ describe("frozen prompt provider requests", () => {
     await rig.run();
     const parent = await rig.repos.threads.findById(rig.thread.id);
     const work = await rig.works.create({ projectId: rig.thread.projectId, name: "Later Work" });
-    await rig.repos.threadWorks.rebindPrimary(rig.thread.id, work.id);
+    await rig.repos.threadWorks.rebindPrimary(rig.thread.id, work.id, work.projectId);
     rig.levels.write(
       "user",
       "agents/writer.md",

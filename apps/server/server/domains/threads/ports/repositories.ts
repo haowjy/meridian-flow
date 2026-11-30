@@ -462,10 +462,16 @@ export interface ThreadDocumentRepository {
 }
 
 export interface ThreadWorksRepository {
-  addMembership(threadId: ThreadId, workId: WorkId, isPrimary: boolean): Promise<void>;
+  addMembership(
+    threadId: ThreadId,
+    workId: WorkId,
+    isPrimary: boolean,
+    projectId: ProjectId,
+  ): Promise<void>;
   rebindPrimary(
     threadId: ThreadId,
     workId: WorkId,
+    projectId: ProjectId,
   ): Promise<{ previousWorkId: WorkId | null; changed: boolean }>;
   findPrimary(threadId: ThreadId): Promise<{ workId: WorkId } | null>;
   rebindPrimaryForRestore(threadId: ThreadId, workId: WorkId): Promise<void>;

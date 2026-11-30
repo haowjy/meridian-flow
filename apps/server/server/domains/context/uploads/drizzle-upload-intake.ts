@@ -4,7 +4,6 @@ import type { Database } from "@meridian/database";
 import { projects, threads, uploadIntakes } from "@meridian/database/schema";
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
-import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import { createChatContextDocumentStore } from "../context-source-provisioning.js";
 import type { ProjectHintPort } from "../ports/project-hints.js";
 import { createTreeReader } from "../tree/tree-view.js";
@@ -18,36 +17,6 @@ import {
 } from "./upload-intake.js";
 
 type IntakeRow = typeof uploadIntakes.$inferSelect;
-
-async function lockIntakeKey(db: Database, projectId: string, intakeId: string): Promise<void> {
-  await currentDrizzleDb(db).execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${`upload-intake:${projectId}:${intakeId}`}, 0))`,
-  );
-}
-
-/** An intake's owning chat never changes, so it is safe to read before any lock. A source upload has none. */
-async function readIntakeOwner(
-  db: Database,
-  where: ReturnType<typeof and>,
-): Promise<{ projectId: string; chatId: string | null } | null> {
-  const [row] = await currentDrizzleDb(db)
-    .select({ projectId: uploadIntakes.projectId, chatId: uploadIntakes.ownerThreadId })
-    .from(uploadIntakes)
-    .where(where)
-    .limit(1);
-  return row ? { projectId: row.projectId, chatId: row.chatId } : null;
-}
-
-/**
- * The chat's row may not exist yet (a New-chat upload), so the chat id is locked as a key, not a
- * row. It comes first, before the intake key and the source (the lock order of file-access §5).
- */
-async function lockChat(db: Database, projectId: string, chatId: string | null): Promise<void> {
-  if (chatId === null) return;
-  await currentDrizzleDb(db).execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${`upload-chat:${projectId}:${chatId}`}, 0))`,
-  );
-}
 
 function uploadUri(chatRef: string | null, path: string): string {
   return canonicalContextUri(
@@ -106,7 +75,6 @@ async function projectOwnedBy(db: Database, projectId: string, actorUserId: stri
   return Boolean(project);
 }
 
-/** Runs in `reserve`, which already holds the owning chat's lock. */
 async function resolveOwner(
   db: Database,
   owner: Extract<UploadOwner, { kind: "chat" }>,
@@ -157,12 +125,6 @@ export function createDrizzleUploadIntakeRepository(
         async () => {
           const activeDb = currentDrizzleDb(db);
           const { owner: requester } = input;
-          await lockChat(
-            db,
-            requester.projectId,
-            requester.kind === "chat" ? requester.chatId : null,
-          );
-          await lockIntakeKey(db, requester.projectId, input.intakeId);
           const existing = await readReservation(db, requester.projectId, input.intakeId);
           if (existing) {
             if (
@@ -213,7 +175,7 @@ export function createDrizzleUploadIntakeRepository(
               objectKey: `uploads/${requester.projectId}/${documentId}`,
             })
             .returning();
-          if (!created) throw new Error("Upload intake was not created under its lock");
+          if (!created) throw new Error("Upload intake was not created");
           return { kind: "reserved", reservation: mapRow(created, placement.chatRef) };
         },
       );
@@ -233,16 +195,6 @@ export function createDrizzleUploadIntakeRepository(
         { label: "upload.claim", writeKeys: { projects: [input.projectId] } },
         async () => {
           const activeDb = currentDrizzleDb(db);
-          const owner = await readIntakeOwner(
-            db,
-            and(
-              eq(uploadIntakes.projectId, input.projectId as never),
-              eq(uploadIntakes.intakeId, input.intakeId),
-            ),
-          );
-          if (!owner) return { kind: "gone" };
-          await lockChat(db, owner.projectId, owner.chatId);
-          await lockIntakeKey(db, input.projectId, input.intakeId);
           const [row] = await activeDb
             .select()
             .from(uploadIntakes)
@@ -274,7 +226,7 @@ export function createDrizzleUploadIntakeRepository(
               ),
             )
             .returning();
-          if (!claimed) throw new Error("Upload intake changed under its lock");
+          if (!claimed) throw new Error("Upload intake changed before claim");
           return {
             kind: "claimed",
             reservation: mapRow(claimed, await chatRefOf(claimed.ownerThreadId)),
@@ -282,13 +234,7 @@ export function createDrizzleUploadIntakeRepository(
         },
       );
     },
-    async lockForFinalize(projectId, intakeId) {
-      const owner = await readIntakeOwner(
-        db,
-        and(eq(uploadIntakes.projectId, projectId as never), eq(uploadIntakes.intakeId, intakeId)),
-      );
-      if (owner) await lockChat(db, owner.projectId, owner.chatId);
-      await lockIntakeKey(db, projectId, intakeId);
+    async readForFinalize(projectId, intakeId) {
       const reservation = await readReservation(db, projectId, intakeId);
       if (!reservation) throw new Error("Upload reservation unavailable during finalize");
       return reservation;
@@ -342,7 +288,7 @@ export function createDrizzleUploadIntakeRepository(
         return dropped.length > 0;
       };
       const scope = { label: "upload.drop_abandoned", writeKeys: { projects: [projectId] } };
-      return writeKeysEnabled ? runInDrizzleTransaction(db, scope, drop) : drop();
+      return runInDrizzleTransaction(db, scope, drop);
     },
   };
 }

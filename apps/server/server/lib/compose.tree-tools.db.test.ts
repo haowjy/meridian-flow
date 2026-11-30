@@ -882,6 +882,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
               deleteWorkTransition(
                 { works: app.workRepo, stopThreads: app.stopThreads },
                 NEW_WORK_ID as never,
+                PROJECT_ID,
               ),
           },
           "undo",

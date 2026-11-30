@@ -1,4 +1,5 @@
-export type CommitAuthor = { turn: string } | { press: string };
+export type TurnAuthor = { turn: string };
+export type CommitAuthor = TurnAuthor | { press: string };
 
 export function commitMessage(by: CommitAuthor | undefined, draft: boolean): string | undefined {
   if (!by) return undefined;

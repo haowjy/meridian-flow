@@ -140,8 +140,9 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     eventSink: deps.eventSink ?? createNoopEventSink(),
     schemaVersion: packCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
     onLiveSaved: (documentId) => liveAdvanced(documentId as DocumentId),
-    onForkPendingChanged: async (draftId) =>
+    onForkPendingChanged: async (projectId, draftId) =>
       deps.workProjectionMutation.recountAfterCommit(
+        projectId,
         await deps.workProjectionMutation.ownersOf({ drafts: [draftId] }),
       ),
     onForkDeleted: (room) => modelEvidence.forgetFrontiers({ room: loroRoomName(room) }),
@@ -151,9 +152,8 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     new LoroDocument(await rooms.read({ kind: "live", documentId }), schema);
   const roomsEnded = new Set<(documentIds: readonly DocumentId[]) => void>();
   const documentCreation = createDocumentCreationAggregate({
-    atomic: (operation) => {
+    assertTransaction: () => {
       if (!isInDrizzleTransaction()) throw new Error("Document creation requires a transaction");
-      return operation();
     },
     onArrivals: (ids) => deps.arrivals?.settle(ids) ?? Promise.resolve(0),
   });
@@ -161,7 +161,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const removalRecords = deps.removals;
   const workDrafts = createDrafts({
     store: createDrizzleDraftStore(deps.db),
-    boundary: createDrizzleDraftWriteBoundary(deps.db, deps.workProjectionMutation),
+    boundary: createDrizzleDraftWriteBoundary(deps.workProjectionMutation),
   });
   const documentUriResolver = createDocumentUriResolver(deps.db);
   const documentLastAddress = createDocumentLastAddress(deps.db);

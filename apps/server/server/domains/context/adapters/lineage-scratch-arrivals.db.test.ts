@@ -135,7 +135,7 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
           .set({ isNoWork: true, name: "No Work", handle: null })
           .where(eq(works.id, work));
         await threadRepo.setTrashState(root as never, "deleted");
-      } else await workRepo.softDelete(work as never);
+      } else await workRepo.softDelete(work as never, p);
       const placed = async (id = note) =>
         (
           await availability.placed({ projectId: p as never, documentIds: [id] }, { userId: u })
@@ -152,7 +152,7 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
         { aheadId: hiddenAhead, holderProjectId: p, address: "scratch://@c1/hidden/note.toml" },
       ]);
       if (door === "chat") await threadRepo.setTrashState(root as never, "visible");
-      else await workRepo.restore(work as never);
+      else await workRepo.restore(work as never, p);
       await expect(placed()).resolves.toMatchObject({ entry: { entryId: note } });
       await expect(placed(upload)).resolves.toMatchObject({
         entry: { uri: "uploads://@c1/pic.png" },

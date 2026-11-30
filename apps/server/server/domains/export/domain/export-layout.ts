@@ -8,7 +8,6 @@ import { exportFilename } from "../../context/index.js";
 import type { ExportDocument, ExportFolder, ExportSourceRoot } from "../ports/export-snapshot.js";
 export function portableName(name: string): string {
   const nfc = name.normalize("NFC");
-  // slop-lint: allow suppression the control range is the point of the pattern
   // biome-ignore lint/suspicious/noControlCharactersInRegex: ZIP names must exclude filesystem control bytes.
   const safe = nfc.replace(/[\x00-\x1f<>:"/\\|?*]/g, "_").replace(/[. ]+$/, "");
   return !safe || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(safe) ? `_${safe}` : safe;

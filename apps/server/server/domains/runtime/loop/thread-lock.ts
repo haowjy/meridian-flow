@@ -5,7 +5,10 @@ export interface ThreadLock {
   withThreadLock<T>(
     threadId: ThreadId,
     operation: () => Promise<T>,
-    options?: { label: string; projectWrite: boolean | (() => Promise<boolean>) },
+    options?: {
+      label: string;
+      projectId?: string;
+    },
   ): Promise<T>;
 }
 

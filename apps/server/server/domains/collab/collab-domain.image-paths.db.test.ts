@@ -110,7 +110,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         holder: { projectId: PROJECT_ID },
         scheme: "manuscript",
         links,
-        store: new DrizzleContextDocumentStore({ db, contextSourceId: SOURCE_ID }),
+        store: new DrizzleContextDocumentStore({
+          db,
+          contextSourceId: SOURCE_ID,
+          writeKeys: { projects: [PROJECT_ID] },
+        }),
         writes,
         userId: USER_ID,
         threadView: {

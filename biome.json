@@ -137,6 +137,38 @@
           }
         }
       }
+    },
+    {
+      "includes": ["apps/server/server/**", "!**/*.test.ts", "!**/*.test.tsx", "!**/__tests__/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "error"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/app/src/**",
+        "apps/www/src/**",
+        "packages/*/src/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!**/__tests__/**"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": {
+              "level": "error",
+              "options": {
+                "allow": ["info", "warn", "error"]
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

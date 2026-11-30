@@ -46,10 +46,15 @@ export async function updateWorkMetadataForWriter(
       },
       () =>
         orReturnedWhenClosed(deps.works, input.workId, async () => {
-          const { after } = await updateWorkTransition(deps, input.workId, {
-            name: input.name,
-            goal: input.goal,
-          });
+          const { after } = await updateWorkTransition(
+            deps,
+            input.workId,
+            {
+              name: input.name,
+              goal: input.goal,
+            },
+            work.projectId,
+          );
           return { work: after };
         }),
     );

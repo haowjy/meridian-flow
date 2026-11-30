@@ -234,7 +234,6 @@ export class ImportCoordinator {
         this.records.delete(id);
       }
       this.publish();
-      // slop-lint: allow swallowed-error a failed background read cannot erase the last durable summary
     } catch {
     } finally {
       if (this.polling === signal) this.polling = null;

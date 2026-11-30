@@ -79,7 +79,6 @@ async function main(): Promise<void> {
           managedTestDatabaseWorkerUrl(databaseUrl, index + 1),
         )
       : [];
-  const durationReferenceSeconds = process.env.TEST_DURATION_REFERENCE_SECONDS ?? "600";
 
   try {
     if (local) {
@@ -119,25 +118,21 @@ async function main(): Promise<void> {
         ...(testArgs.some((arg) => arg === "--reporter" || arg.startsWith("--reporter="))
           ? []
           : ["--reporter=default"]),
-        `--reporter=${join(repoRoot, "tools/ci/test-budget-reporter.ts")}`,
         `--reporter=${join(repoRoot, "tools/ci/db-test-reporter.ts")}`,
       ],
       databaseUrl,
-      {
-        TEST_DURATION_REFERENCE_SECONDS: durationReferenceSeconds,
-        ...(workerDatabaseUrls.length > 0
-          ? {
-              DB_TEST_DATABASE_URLS: JSON.stringify(
-                workerDatabaseUrls.map((workerUrl) => {
-                  const url = new URL(workerUrl);
-                  // Postgres.js forwards unknown URL parameters as session settings, so only these throwaway connections may set `synchronous_commit=off`
-                  url.searchParams.set("synchronous_commit", "off");
-                  return url.toString();
-                }),
-              ),
-            }
-          : {}),
-      },
+      workerDatabaseUrls.length > 0
+        ? {
+            DB_TEST_DATABASE_URLS: JSON.stringify(
+              workerDatabaseUrls.map((workerUrl) => {
+                const url = new URL(workerUrl);
+                // Postgres.js forwards unknown URL parameters as session settings, so only these throwaway connections may set `synchronous_commit=off`
+                url.searchParams.set("synchronous_commit", "off");
+                return url.toString();
+              }),
+            ),
+          }
+        : {},
     );
     process.exitCode = testExit;
   } finally {

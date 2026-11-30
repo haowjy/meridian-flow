@@ -237,7 +237,7 @@ export function AgentPickerPanel({
         style={{ "--agents-height": `${height}px` } as CSSProperties}
       >
         <div className="flex h-[calc(var(--agents-height)*2)] max-h-full min-h-0 flex-col gap-2 @[28rem]/agents:h-(--agents-height) @[28rem]/agents:flex-row">
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: routes the list's arrow keys; the rows are the controls. slop-lint: allow suppression the reason is stated in this comment */}
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: routes the list's arrow keys; the rows are the controls. */}
           <div
             ref={listRef}
             onKeyDown={(event) => {
@@ -342,7 +342,7 @@ export function AgentPickerPanel({
                 onUse={() => pick(shown)}
               />
             </div>
-            {/* biome-ignore lint/a11y/noStaticElementInteractions: routes the choices' arrow keys; its rows are the controls. slop-lint: allow suppression the reason is stated in this comment */}
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: routes the choices' arrow keys; its rows are the controls. */}
             <div
               ref={choicesRef}
               onPointerEnter={() => window.clearTimeout(pointTimer.current)}

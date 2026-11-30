@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { testFileGrant } from "../../test-support/file-grants.js";
 import { createDrizzleDocumentCommands } from "./adapters/drizzle-document-commands.js";
 import { createDrizzleReversalLocks } from "./adapters/drizzle-reversal-locks.js";
 import { createDrizzleTurnLiveLineageStore } from "./adapters/drizzle-turn-live-lineage.js";
@@ -39,11 +38,10 @@ describe("model document stack", () => {
         commands: createDrizzleDocumentCommands(db),
         threadContext: { requireThreadOwner: async () => ({ projectId: PROJECT_ID }) },
       });
-      const liveContext = { ...context, grant: testFileGrant({ kind: "live" }, ALPHA_ID) };
       const core = view.collab.agentEdit();
       await core.read(
         { file: "alpha.md", documentId: ALPHA_ID },
-        { ...liveContext, responseIdentity: undefined },
+        { ...context, responseIdentity: undefined },
       );
       expect(
         await core.write(
@@ -55,7 +53,7 @@ describe("model document stack", () => {
             content: "Gamma",
             tool_use_id: "original-live",
           },
-          liveContext,
+          context,
         ),
       ).toMatchObject({ status: "success" });
       let position = 2;
@@ -91,7 +89,7 @@ describe("model document stack", () => {
               tool_use_id: `model-${kind}`,
             },
             {
-              ...liveContext,
+              ...context,
               turnId,
               responseIdentity: { modelResponseId: responseId },
             },
@@ -122,7 +120,7 @@ describe("model document stack", () => {
           content: "Gamma",
           tool_use_id: "written-again",
         },
-        liveContext,
+        context,
       );
       expect(again).toMatchObject({ status: "success" });
       editHandle = (again as { writeId: string }).writeId;

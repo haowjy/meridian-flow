@@ -5,7 +5,7 @@ import {
 } from "@meridian/database/__test-support__/db-fixtures";
 import * as schema from "@meridian/database/schema";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { deleteDrizzleRows } from "../../../test-support/drizzle-reset.js";
 import { waitForWrite } from "../../../test-support/lock-interleave.js";
@@ -254,13 +254,7 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
           });
           await reached;
           const save = rival.savePackage(owner, "", c);
-          await waitForWrite(db, { accounts: [owner.userId] }, () =>
-            vi.waitFor(async () => {
-              const waiting =
-                await db.$client`select 1 from pg_locks where locktype = 'advisory' and not granted`;
-              expect(waiting.length).toBeGreaterThan(0);
-            }),
-          );
+          await waitForWrite(db, { accounts: [owner.userId] });
           release();
           expect((await undo)?.undone?.id).toBe(latest.id);
           await save;

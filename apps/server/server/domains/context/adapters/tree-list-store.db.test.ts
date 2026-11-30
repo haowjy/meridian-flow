@@ -627,7 +627,7 @@ describe("the tree list store (postgres)", () => {
     await expectRowsEqualReplay();
   });
 
-  it("takes a Work's lock before the list's, so a transaction holding the Work cannot deadlock a bound write", async () => {
+  it("serializes a bound write behind another transaction on the same project", async () => {
     const other = newStore();
     const store = newStore();
     let holding = () => {};
@@ -640,17 +640,7 @@ describe("the tree list store (postgres)", () => {
       async () => {
         await lockSeamWorks(currentDrizzleDb(db), [WORK]);
         holding();
-        await waitForWrite(db, { projects: [PROJECT] }, () =>
-          expect
-            .poll(async () => {
-              const [row] = await db.execute<{ n: number }>(
-                sql`SELECT count(*)::int AS n FROM pg_stat_activity
-                  WHERE datname = current_database() AND wait_event_type = 'Lock'`,
-              );
-              return row?.n;
-            })
-            .toBeGreaterThan(0),
-        );
+        await waitForWrite(db, { projects: [PROJECT] });
         return other.submit({ lists: [list], make: () => {} });
       },
     );

@@ -52,7 +52,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     });
 
     function createContextHarness() {
-      const store = new DrizzleContextDocumentStore({ db, contextSourceId: SOURCE_ID });
+      const store = new DrizzleContextDocumentStore({
+        db,
+        contextSourceId: SOURCE_ID,
+        writeKeys: { projects: [PROJECT_ID] },
+      });
       const treeLists = createDrizzleTreeListStore({ db });
       const markdownByDocument = new Map<string, string>();
       let beforeCollabWrite: (() => Promise<void>) | null = null;

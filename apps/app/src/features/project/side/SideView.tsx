@@ -84,7 +84,6 @@ function useDescriptions(projectId: string): Descriptions {
     async (documentId: string, workId?: string) => {
       const pin = readDocumentView(accountId, projectId, documentId).pin;
       if (pin) {
-        // slop-lint: allow swallowed-error a draft list that won't load leaves the live lookup to answer
         const drafts = await queryClient
           .fetchQuery(ownerDraftsQueryOptions(projectId, pin.draftId))
           .catch(() => null);

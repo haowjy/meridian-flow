@@ -78,7 +78,7 @@ export async function rebindThreadWork(
 
   let rebound: Awaited<ReturnType<ThreadWorksRepository["rebindPrimary"]>>;
   try {
-    rebound = await deps.threadWorks.rebindPrimary(thread.id, input.workId);
+    rebound = await deps.threadWorks.rebindPrimary(thread.id, input.workId, thread.projectId);
   } catch (cause) {
     if (cause instanceof ThreadMembershipUnavailableError) {
       throw new RebindThreadWorkError("thread_unavailable", input.threadId);

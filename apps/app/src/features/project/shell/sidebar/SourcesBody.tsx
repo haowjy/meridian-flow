@@ -451,7 +451,7 @@ export function SourcesBody({
   return (
     <WriteSourcesContext.Provider value={value}>
       <EntryList list={list} files={files}>
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: hears Ctrl+Z from anywhere inside; a click on its blank space or a heading focuses it (tabIndex -1), so the sidebar's Undo needs no row focused. slop-lint: allow suppression the reason is stated in this comment */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: hears Ctrl+Z from anywhere inside; a click on its blank space or a heading focuses it (tabIndex -1), so the sidebar's Undo needs no row focused. */}
         <div
           tabIndex={-1}
           className="flex min-h-0 flex-1 flex-col outline-none"

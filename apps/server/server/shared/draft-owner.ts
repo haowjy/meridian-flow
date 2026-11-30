@@ -98,10 +98,15 @@ function lineageLockKey(rootThreadId: string): string {
   return `draft-owner:lineage:${rootThreadId}`;
 }
 
+export type LineageOwner = {
+  state: "active" | "frozen";
+  projectId: ProjectId | null;
+};
+
 export async function lockLineageOwners(
   db: DrizzleDb,
   rootThreadIds: readonly string[],
-): Promise<ReadonlyMap<string, "active" | "frozen">> {
+): Promise<ReadonlyMap<string, LineageOwner>> {
   const roots = [...new Set(rootThreadIds)].sort();
   const tx = currentDrizzleDb(db);
   for (const root of roots) {
@@ -115,19 +120,26 @@ export async function lockLineageOwners(
 export async function readLineageOwners(
   db: DrizzleDb,
   rootThreadIds: readonly string[],
-): Promise<ReadonlyMap<string, "active" | "frozen">> {
+): Promise<ReadonlyMap<string, LineageOwner>> {
   const roots = [...new Set(rootThreadIds)].sort();
-  const states = new Map<string, "active" | "frozen">();
-  if (roots.length === 0) return states;
-  const live = await currentDrizzleDb(db).execute<{ root: string; live: boolean }>(
-    sql`SELECT r.id::text AS root, ${lineageHasLiveMember(sql`r.id`)} AS live
+  const owners = new Map<string, LineageOwner>();
+  if (roots.length === 0) return owners;
+  const rows = await currentDrizzleDb(db).execute<{
+    root: string;
+    project_id: ProjectId | null;
+    live: boolean;
+  }>(
+    sql`SELECT r.id::text AS root, t.project_id, ${lineageHasLiveMember(sql`r.id`)} AS live
         FROM unnest(${sql`ARRAY[${sql.join(
           roots.map((root) => sql`${root}::uuid`),
           sql`, `,
-        )}]`}) AS r(id)`,
+        )}]`}) AS r(id)
+        LEFT JOIN threads t ON t.id = r.id`,
   );
-  for (const row of live) states.set(row.root, row.live ? "active" : "frozen");
-  return states;
+  for (const row of rows) {
+    owners.set(row.root, { state: row.live ? "active" : "frozen", projectId: row.project_id });
+  }
+  return owners;
 }
 
 export async function lockLineagesOfThreads(

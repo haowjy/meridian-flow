@@ -84,8 +84,6 @@ a picture that went wrong. The map opens at the `map` URL `pnpm dev` prints.
 
 **Comments.** Few. Write one only for what the code can't show and a wrong edit
 would break silently, at the line it guards. No file headers, no decision ids.
-`pnpm check` fails on a new or changed comment until `pnpm check:comments --update-baseline`
-records it, and the reviewer questions that baseline line.
 
 ## Dev environment
 
@@ -109,8 +107,8 @@ to confirm a model exists. Model facts come from [models.dev](https://models.dev
 
 ## Build and test
 
-`pnpm check` is the full local gate; `pnpm test:db` and CI run the full DB suite. Test
-budgets:
+`pnpm check` is the full local gate; `pnpm test:db` and CI run the full DB suite. CI
+and Vitest details:
 [tools/ci/README.md](tools/ci/README.md).
 
 Keep no new test the user didn't ask for (`/testing`); propose one with the risk it guards.
@@ -144,7 +142,7 @@ follow-up PR.
 Open a draft PR as soon as a branch has its first commit, and update its body with each push,
 so anyone can see the work's state from the PR. Run `pnpm check` on the draft as you work and
 again before marking it ready: PR and push events no longer start CI. Lefthook still checks
-staged files on commit, and on push runs debug probes and the database package's tests.
+staged files on commit.
 Mark it ready when it's complete.
 
 Write a PR body for a reader who knows nothing about the area, from the

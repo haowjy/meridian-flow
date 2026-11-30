@@ -90,6 +90,7 @@ export function createTurnReversalService(input: TurnReversalServiceDeps): TurnR
   ): Promise<ReverseTurnCommandResult> {
     const targets = await input.listTurnTargets(command.threadId, command.turnId);
     const query = {
+      projectId,
       threadId: command.threadId,
       turnId: command.turnId,
       actor: { type: "user" as const, userId: command.userId },

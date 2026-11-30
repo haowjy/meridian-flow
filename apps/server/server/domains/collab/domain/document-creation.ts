@@ -11,38 +11,36 @@ export type BulkDocumentCreation<T> = {
 };
 
 export type DocumentCreationAggregate = {
-  createDocumentAtomically<T>(
+  createDocument<T>(
     input: ImmediateDocumentCreation<T>,
   ): Promise<{ created: true; value: T } | { created: false }>;
-  createDocumentsAtomically<T>(
+  createDocuments<T>(
     input: BulkDocumentCreation<T>,
   ): Promise<{ created: true; value: T } | { created: false }>;
 };
 
 export function createDocumentCreationAggregate(input: {
-  atomic<T>(operation: () => Promise<T>): Promise<T>;
+  assertTransaction?(): void;
   /**
-   * Arrival hook (contract §9.3), inside `atomic` once identity and content exist. The
+   * Arrival hook (contract §9.3), once identity and content exist. The
    * command already holds the documents' namespace key. A draft's create is no arrival:
    * it never comes through here.
    */
   onArrivals?(documentIds: readonly DocumentId[]): Promise<unknown>;
 }): DocumentCreationAggregate {
-  const createDocumentsAtomically: DocumentCreationAggregate["createDocumentsAtomically"] = (
-    creation,
-  ) =>
-    input.atomic(async () => {
-      const documentIds = await creation.persistIdentities();
-      if (documentIds === null) return { created: false } as const;
-      const value = await creation.initializeContent(documentIds);
-      if (documentIds.length > 0) await input.onArrivals?.(documentIds);
-      return { created: true, value } as const;
-    });
+  const createDocuments: DocumentCreationAggregate["createDocuments"] = async (creation) => {
+    input.assertTransaction?.();
+    const documentIds = await creation.persistIdentities();
+    if (documentIds === null) return { created: false } as const;
+    const value = await creation.initializeContent(documentIds);
+    if (documentIds.length > 0) await input.onArrivals?.(documentIds);
+    return { created: true, value } as const;
+  };
 
   return {
-    createDocumentsAtomically,
-    createDocumentAtomically: (creation) =>
-      createDocumentsAtomically({
+    createDocuments,
+    createDocument: (creation) =>
+      createDocuments({
         persistIdentities: async () => {
           const documentId = await creation.persistIdentity();
           return documentId === null ? null : [documentId];

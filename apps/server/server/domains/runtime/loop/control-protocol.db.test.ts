@@ -225,6 +225,7 @@ else
       const { reply, message } = await emptyFailure(rig, "Nothing completed yet.");
       await expect(
         rig.delivery.enqueueControl({
+          projectId: rig.ids.project,
           threadId: rig.threadId,
           provenance: { kind: "writer", actorId: rig.ids.user },
           id: crypto.randomUUID(),
@@ -337,6 +338,7 @@ else
 
       await expect(
         rig.delivery.enqueueControl({
+          projectId: rig.ids.project,
           threadId: forkAtRequest.id,
           provenance: { kind: "writer", actorId: rig.ids.user },
           id: crypto.randomUUID(),
@@ -383,6 +385,7 @@ else
 
       await expect(
         rig.delivery.enqueueControl({
+          projectId: rig.ids.project,
           threadId: secondFork.id,
           provenance: { kind: "writer", actorId: rig.ids.user },
           id: crypto.randomUUID(),
@@ -780,7 +783,11 @@ else
       const withdrawn = await compactControl(rig);
       await rig.send(rig.threadId, "B behind withdrawn compact");
       const appended = vi.spyOn(rig.eventWriter, "appendEvents");
-      const answer = await rig.delivery.withdrawControl(rig.threadId, withdrawn.id);
+      const answer = await rig.delivery.withdrawControl(
+        rig.threadId,
+        withdrawn.id,
+        rig.ids.project,
+      );
       expect(answer).toMatchObject({
         outcome: "withdrawn",
         runState: { mode: (await rig.repos.threads.findById(rig.threadId))?.aiWriteMode },
@@ -791,7 +798,9 @@ else
       expect(answer.runState.version).toBe(
         eventSeqForJournalEvent(withdrawal?.journalSeq as bigint, 0).toString(),
       );
-      expect(await rig.delivery.withdrawControl(rig.threadId, withdrawn.id)).toMatchObject({
+      expect(
+        await rig.delivery.withdrawControl(rig.threadId, withdrawn.id, rig.ids.project),
+      ).toMatchObject({
         outcome: "withdrawn",
       });
       await drainControls(rig);
@@ -801,12 +810,16 @@ else
 
       const started = await compactControl(rig);
       const run = await rig.orchestrator.prepare({ threadId: rig.threadId, drain: true });
-      expect(await rig.delivery.withdrawControl(rig.threadId, started.id)).toMatchObject({
+      expect(
+        await rig.delivery.withdrawControl(rig.threadId, started.id, rig.ids.project),
+      ).toMatchObject({
         outcome: "already_started",
       });
       await run.execute();
       await settled(rig);
-      expect(await rig.delivery.withdrawControl(rig.threadId, started.id)).toMatchObject({
+      expect(
+        await rig.delivery.withdrawControl(rig.threadId, started.id, rig.ids.project),
+      ).toMatchObject({
         outcome: "already_started",
       });
     });
@@ -874,6 +887,7 @@ else
     it("enqueueing the same command id is a no-op before and after execution", async () => {
       const rig = await manualFixture();
       const input = {
+        projectId: rig.ids.project,
         threadId: rig.threadId,
         provenance: { kind: "writer" as const, actorId: rig.ids.user },
         id: crypto.randomUUID(),
@@ -1014,6 +1028,7 @@ else
 
       function switchMode(rig: Rig, mode: "direct" | "draft", id: string = crypto.randomUUID()) {
         return rig.delivery.enqueueControl({
+          projectId: rig.ids.project,
           threadId: rig.threadId,
           provenance: { kind: "writer", actorId: rig.ids.user },
           id,
@@ -1042,7 +1057,7 @@ else
         await switchMode(rig, "direct");
         expect(await served()).toEqual(["direct", "direct", "direct"]);
         const queued = await switchMode(rig, "draft");
-        await rig.delivery.withdrawControl(rig.threadId, queued.response.id);
+        await rig.delivery.withdrawControl(rig.threadId, queued.response.id, rig.ids.project);
         expect(await served()).toEqual(["direct", "direct", "direct"]);
       });
 
@@ -1140,7 +1155,9 @@ else
             turnId: turn?.id,
           },
         });
-        expect(await rig.delivery.withdrawControl(rig.threadId, queued.response.id)).toMatchObject({
+        expect(
+          await rig.delivery.withdrawControl(rig.threadId, queued.response.id, rig.ids.project),
+        ).toMatchObject({
           outcome: "already_started",
         });
 
@@ -1589,7 +1606,9 @@ else
           turns.map((turn) => (turn.metadata as { controlMessageId: string }).controlMessageId),
         ).toEqual([newer]);
         expect(await threadMode(rig)).toBe("draft");
-        expect(await rig.delivery.withdrawControl(rig.threadId, first)).toMatchObject({
+        expect(
+          await rig.delivery.withdrawControl(rig.threadId, first, rig.ids.project),
+        ).toMatchObject({
           outcome: "withdrawn",
         });
         expect((await switchMode(rig, "draft")).response).toMatchObject({

@@ -558,7 +558,9 @@ function planSplicedGroup(
       parsed,
       splice: spliced.splice,
       windows: oldWindows && newWindows ? { old: oldWindows, new: newWindows } : null,
-      caret: last ? caretAtCutEnd(ctx, spliced.text, last.new.end, parsed.blocks, within) : null,
+      caret:
+        caretIn(newWindows) ??
+        (last ? caretAtCutEnd(ctx, spliced.text, last.new.end, parsed.blocks, within) : null),
     };
   } catch (cause) {
     if (cause instanceof CodecParseError) {
@@ -588,6 +590,7 @@ function caretAtCutEnd(
     const prefix = ctx.codec.parse(markdown.slice(0, at), { within }).blocks;
     if (prefix.length === 0) return { block: 0, offset: 0 };
     const block = Math.min(prefix.length - 1, blocks.length - 1);
+    if (prefix[block].type !== blocks[block].type) return null;
     return {
       block,
       offset: Math.min(prefix[block].textContent.length, blocks[block].textContent.length),

@@ -83,30 +83,31 @@ re-sends them before peers time them out).
 stateDiagram-v2
   [*] --> awake: a model request (orchestrator)
   awake --> awake: a model request; a committed write places, moves or clears the caret
-  awake --> idle: the run settles (onRunSettled, a Stop included)
+  awake --> idle: the run settles with a caret (onRunSettled, a Stop included)
+  awake --> [*]: the run settles with no caret; the chat or an ancestor is deleted; shutdown
   idle --> awake: a model request (cancels inactivity timer)
-  idle --> [*]: 5 minutes pass without a request (the caret is cleared)
-  awake --> [*]: the chat is deleted (cleared once the delete commits)
-  idle --> [*]: the chat is deleted
+  idle --> [*]: 5 minutes pass without a request; the chat or an ancestor is deleted; shutdown
 ```
 
 - **Lifetime is a fixed 5-minute inactivity timeout.** While the run is `awake`, the caret has
-  no expiry. When the run settles (`settled`), a 5-minute timer (`CARET_INACTIVITY_MS`) starts;
-  a subsequent request (`requested`) cancels it, and when it expires the caret is cleared and the
-  `Chat` entry is removed.
+  no expiry. When the run settles (`settled`), a chat with no caret is forgotten immediately; a chat
+  with a caret starts a 5-minute timer (`CARET_INACTIVITY_MS`), cancelled by a subsequent request
+  (`requested`), and when it expires the caret is cleared and the `Chat` entry is removed.
 - **FUTURE:** Re-evaluate coupling caret lifetime to the model's prompt-cache TTL later.
 - **A caret is placed only after its write commits** (`agent-edit-host.ts`, after the room's
   own after-commit import), so a tab has the batch before the caret that points into it; a
   rolled-back write places none. A write from a chat this process sent no request for places none.
-- **Every committed model write places or clears it** (`writeCaret` in agent-edit): after the replacement or
-  insertion the command wrote, or beside the blocks it removed, moved or restyled when it changed
-  no text. The plan's point is resolved and re-encoded on the room copy after its batch merges, so
-  concurrent text and a shared suffix cannot move it inside the write. A write that leaves no
-  block to hold it clears the caret, so it never stays at an older edit. The model's `undo` and
-  `revert` take the inverse path and leave the caret where it is.
+- **Every committed model write places or clears it** (`planCaret` / `settleCaret` in agent-edit):
+  after the replacement or insertion the command wrote, or beside the textblocks it removed, moved or
+  restyled when it changed no text. The plan's point is resolved and re-encoded on the room copy
+  after its batch merges, so concurrent text and a shared suffix cannot move it inside the write. A
+  write that leaves no textblock change or no block to hold it (for example, deleting a horizontal
+  rule between unchanged paragraphs) clears the caret, so it never stays at an older edit. The
+  model's `undo` and `revert` take the inverse path and leave the caret where it is.
 - **One room at a time.** A write in another room clears the caret where it was.
-- **Stop is a settle.** Stop ends the reply, the run settles, and the caret stays for the 5-minute
-  inactivity window, as after any turn: the chat can still be asked to go on. Deleting the chat (or
-  its Work) clears it once the delete commits (`stopThreads` in `lib/compose.ts`).
-- The state is per process and gone on a restart; a tab drops the entry 30 s after the last
-  refresh.
+- **Stop is a settle.** Stop ends the reply, the run settles, and a placed caret stays for the
+  5-minute inactivity window, as after any turn: the chat can still be asked to go on. Deleting the
+  chat (or its Work) clears the caret for the chat and its whole stopped subagent subtree once the
+  delete commits (`runner.stopThreads` and `stopThreads` in `lib/compose.ts`).
+- The state is per process, cleared by `dispose()` on server shutdown, and gone on a restart; a tab
+  drops the entry 30 s after the last refresh.

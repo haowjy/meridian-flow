@@ -8,6 +8,7 @@ import {
   ALPHA_ID,
   closeDatabase,
   createTestDatabase,
+  PROJECT_ID,
   resetDatabase,
   schema,
   THREAD_ID,
@@ -109,12 +110,16 @@ it("records writer card undo with the writer's user identity", async () => {
       ),
     ).toMatchObject({ status: "success" });
     expect(
-      await runInCommandTransaction(db, () =>
-        view.collab.reverseTurn({
-          threadId: THREAD_ID,
-          turnId: TURN_ID,
-          actor: { type: "user", userId: USER_ID },
-        }),
+      await runInCommandTransaction(
+        db,
+        { label: "test.reverse", writeKeys: { projects: [PROJECT_ID] } },
+        () =>
+          view.collab.reverseTurn({
+            projectId: PROJECT_ID,
+            threadId: THREAD_ID,
+            turnId: TURN_ID,
+            actor: { type: "user", userId: USER_ID },
+          }),
       ),
     ).toMatchObject({ status: "reversed" });
 
@@ -186,12 +191,16 @@ it("an already-connected live room sees the write and its Undo", async () => {
     ).toMatchObject({ status: "success" });
     await vi.waitFor(() => expect(prose()).toBe("Alpha Gamma.\n\nBlue."));
     expect(
-      await runInCommandTransaction(db, () =>
-        view.collab.reverseTurn({
-          threadId: THREAD_ID,
-          turnId: TURN_ID,
-          actor: { type: "user", userId: USER_ID },
-        }),
+      await runInCommandTransaction(
+        db,
+        { label: "test.reverse", writeKeys: { projects: [PROJECT_ID] } },
+        () =>
+          view.collab.reverseTurn({
+            projectId: PROJECT_ID,
+            threadId: THREAD_ID,
+            turnId: TURN_ID,
+            actor: { type: "user", userId: USER_ID },
+          }),
       ),
     ).toMatchObject({ status: "reversed" });
     await vi.waitFor(() => expect(prose()).toBe("Alpha Beta.\n\nBlue."));
