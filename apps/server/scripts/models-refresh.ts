@@ -246,6 +246,7 @@ function marginLines(registry: ModelRegistry): MarginLine[] {
 }
 
 function buildReport(input: {
+  dryRun: boolean;
   before: ModelsSnapshot;
   after: ModelsSnapshot;
   registry: ModelRegistry | undefined;
@@ -305,9 +306,10 @@ function buildReport(input: {
     ? [
         `models.dev changed since the snapshot of ${before.takenAt}.`,
         "",
-        "Flow charges writer prices from `model-catalog.json`, so nothing here changes a charge. To apply it, run",
-        "`pnpm models:refresh` on a branch, review the diff to `apps/server/server/lib/gateway/models-snapshot.json`,",
-        "and open a PR.",
+        "Flow charges writer prices from `model-catalog.json`, so nothing here changes a charge.",
+        input.dryRun
+          ? "Nothing was written (`--dry-run`); run `pnpm models:refresh` on a branch to apply it."
+          : "The snapshot was rewritten: review the diff to `apps/server/server/lib/gateway/models-snapshot.json` and open a PR.",
         ...(problems
           ? ["", "`pnpm models:refresh` refuses to write until the problems below are fixed."]
           : []),
@@ -374,6 +376,7 @@ const report = buildReport({
   buildError,
   dataGaps,
   changed,
+  dryRun,
 });
 
 if (snapshotChanged && !dryRun) {
