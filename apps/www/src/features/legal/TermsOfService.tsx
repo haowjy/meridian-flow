@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { LegalPage } from "./LegalPage";
-import { Fill, OPERATOR, OperatorName, SupportEmail } from "./operator";
+import { OperatorName, SupportEmail } from "./operator";
 
 export function TermsOfService() {
   return (
@@ -75,8 +75,8 @@ export function TermsOfService() {
 
       <h2>Law</h2>
       <p>
-        These terms are governed by{" "}
-        <Fill value={OPERATOR.governingLaw} blank="Governing law and courts" />.
+        These terms are governed by the laws of the State of New York, USA. Disputes go to the state
+        and federal courts in Monroe County, New York.
       </p>
 
       <h2>Changes</h2>

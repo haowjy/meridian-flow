@@ -53,8 +53,9 @@ export function PrivacyPolicy() {
         When you chat with the AI or an Agent works on your project, we send your request to the AI
         model provider that runs the chosen model, along with the parts of your project the request
         needs: the chat so far, the documents it reads, and your notes. Those providers are
-        Anthropic, OpenAI, Google and DeepSeek. Each processes the request to produce a reply and
-        handles it under its own API terms. Meridian Flow does not train AI models on your writing.
+        Anthropic, OpenAI, Google and DeepInfra, which runs open models such as DeepSeek’s on its
+        own servers. Each processes the request to produce a reply and handles it under its own API
+        terms. Meridian Flow does not train AI models on your writing.
       </p>
       <p>
         When the AI uses a service you connected, we send that service what the AI asks of it, which
@@ -74,7 +75,7 @@ export function PrivacyPolicy() {
       </ul>
       <p>
         Each gets only what its job needs. We also disclose information when the law requires it.
-        These companies may process data in other countries, including the United States and China.
+        These companies may process data in other countries, including the United States.
       </p>
 
       <h2>How long we keep it</h2>
