@@ -1,6 +1,6 @@
 import { readAccountRecents } from "@/client/recents";
 import type { OpenDocument } from "@/client/stores";
-import type { LiveDocumentSessionRegistry } from "@/core/editor/document-session-registry";
+import type { DocumentSessionRegistryPort } from "@/core/editor/document-session-registry";
 import { PresentedDocuments } from "./presented-documents";
 import type {
   ContextRouteRequest,
@@ -45,7 +45,7 @@ export type ContextRemovalLifetimeLease = {
 export class ContextRemovalCoordinator {
   private readonly routePorts = new Map<string, { token: symbol; port: ContextRemovalRoutePort }>();
   private readonly presented: PresentedPort;
-  private readonly copies: Pick<LiveDocumentSessionRegistry, "clearLocalCopy"> | null;
+  private readonly copies: Pick<DocumentSessionRegistryPort, "clearLocalCopy"> | null;
   private readonly tabs: ClosedTabsPort | null;
   private readonly gone = new Set<string>();
   private readonly goingBack = new Set<string>();
@@ -56,7 +56,7 @@ export class ContextRemovalCoordinator {
   constructor(
     dependencies: {
       presented?: PresentedPort;
-      copies?: Pick<LiveDocumentSessionRegistry, "clearLocalCopy">;
+      copies?: Pick<DocumentSessionRegistryPort, "clearLocalCopy">;
       tabs?: ClosedTabsPort;
     } = {},
   ) {

@@ -12,10 +12,9 @@ stateDiagram-v2
   [*] --> detached: session created, no transport
   detached --> syncing: transport attached
   syncing --> synced: connected and the server has synced
-  synced --> syncing: connecting again
   synced --> offline: disconnected, a terminal close, or a sign-in lapse
   syncing --> offline: disconnected, a terminal close, or a sign-in lapse
-  offline --> syncing: the transport reconnects
+  offline --> synced: the transport reconnects
   syncing --> detached: detachTransport
   synced --> detached: detachTransport
   offline --> detached: detachTransport
@@ -37,11 +36,10 @@ stateDiagram-v2
 1. No transport: `syncing` while one is being attached, else `detached`.
 2. Transport `unauthorized` or `reset`: `access-lost`.
 3. Local persistence not yet replayed: `syncing`.
-4. Transport `terminal` or `signed-out` (a sign-in lapse): `offline`.
-5. First server sync not complete: `syncing`.
-6. Transport `disconnected`: `offline`.
-7. Transport `connected`: `synced`.
-8. Otherwise (`connecting`): `syncing`.
+4. Otherwise the transport's state and `synced` go through `syncStatusOf`
+   (`core/transport/sync-status.ts`), the derivation the tree list uses too: `connected` after the
+   first server sync is `synced`; before it, any non-ended state is `syncing`; after it,
+   `connecting` and `disconnected` are `offline`; `terminal` and `signed-out` are always `offline`.
 
 - **The terminal checks come before the first-sync gate** (steps 2 and 4 before 5). After a
   permanent denial the first sync never completes, and with the order reversed the document would

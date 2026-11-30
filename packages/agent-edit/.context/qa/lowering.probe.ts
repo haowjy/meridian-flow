@@ -26,7 +26,6 @@ const shape = shapeSchemaOf(schema);
 const rules: TextRules = {
   rule: shape.node("paragraph") as TextRules["rule"],
   shape,
-  visibleComment: () => true,
 };
 const COMMENT = "comment_";
 const configured = (doc: LoroDoc) => configureDoc(doc, shape);
@@ -37,7 +36,7 @@ const plain = (doc: LoroDoc) => text(doc, (t) => t.toString());
 const viewNode = (view: LoroDoc) =>
   schema.nodes.paragraph.create(
     null,
-    inlineNodes(schema, readInline(view, rules.rule, shape, rules.visibleComment)),
+    inlineNodes(schema, readInline(view, rules.rule, shape)),
   );
 
 function aiWrite(view: LoroDoc, ai: string) {

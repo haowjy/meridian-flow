@@ -3,9 +3,9 @@ import { useMemo } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { LIVE_VERSION, type TreeVersion } from "@/core/project-tree/tree-version";
 import { buildTreeView, type TreeFile, type TreeView } from "@/core/project-tree/tree-view";
-import { type DocumentStanding, standingAcross } from "@/core/tree-list/standing";
+import { type DocumentStanding, listIsReadable, standingAcross } from "@/core/tree-list/standing";
 import { useAccountContextSources, useProjectContextSources } from "./useContextSources";
-import { listIsComplete, useTreeList } from "./useProjectTree";
+import { useTreeList } from "./useProjectTree";
 
 export function ownerOfSource({ owner }: ContextSource): ContextOwner {
   if (owner.kind === "work") return { workId: owner.workId };
@@ -89,7 +89,7 @@ export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]
       };
       return {
         ready: true,
-        isComplete: lists.every(({ snapshot }) => listIsComplete(snapshot.status)),
+        isComplete: lists.every(({ snapshot }) => listIsReadable(snapshot.status)),
         isError: lists.some(({ snapshot }) => snapshot.status === "denied"),
         sources: entries.map((entry) => entry.source),
         tree: (sourceId) => {

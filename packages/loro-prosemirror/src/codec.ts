@@ -182,7 +182,6 @@ export function inlineNodes(schema: Schema, items: readonly InlineItem[]): Fragm
 
 export interface ProseMirrorSince {
   doc: Node;
-  comments: ReadonlySet<string>;
   changed: ReadonlySet<DocKey>;
 }
 
@@ -194,7 +193,7 @@ export function readProseMirror(
 ): Node {
   const blocks = readDocument(
     docs,
-    since && { blocks: blocksOf(since.doc), comments: since.comments, changed: since.changed },
+    since && { blocks: blocksOf(since.doc), changed: since.changed },
     kept,
   );
   return docOf(schema, blocks);

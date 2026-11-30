@@ -718,7 +718,7 @@ function since<Says>(
   return at !== undefined && !same(node.born as unknown as Says) ? at : node.createdAt;
 }
 
-export function wouldLoop(
+function wouldLoop(
   nodes: ReadonlyMap<string, { parent: string }>,
   node: string,
   parent: string,

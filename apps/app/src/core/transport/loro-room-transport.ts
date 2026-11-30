@@ -1,6 +1,4 @@
-import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import {
-  decodeLoroJoinExtra,
   encodeLoroJoinAuth,
   LORO_JOIN_ERROR,
   LORO_ROOM_ERROR,
@@ -34,16 +32,14 @@ import {
   RoomErrorCode,
   UpdateStatusCode,
 } from "loro-protocol";
-import type { DocumentSessionAccess } from "@/core/editor/document-session";
-import type { PresenceTransport } from "@/core/editor/local-presence";
 import type { ConnectivityHintsPort } from "./connectivity-hints";
 import { buildSameOriginWsUrl } from "./dev-transport";
 import { notifyLoroMessage, notifyLoroSocketClose, notifyLoroSocketOpen } from "./wire-tap";
 
 export type RoomResetReason =
-  | typeof WS_CLOSE.CLIENT_SCHEMA_SUPERSEDED.reason
-  | typeof WS_CLOSE.DOCUMENT_SCHEMA_STALE.reason
-  | typeof WS_CLOSE.DOCUMENT_DELETED.reason;
+  | typeof LORO_JOIN_ERROR.CLIENT_SCHEMA_SUPERSEDED.appCode
+  | typeof LORO_JOIN_ERROR.DOCUMENT_SCHEMA_STALE.appCode
+  | typeof LORO_JOIN_ERROR.DOCUMENT_DELETED.appCode;
 
 export type ResetDisposition = "schema" | "removed";
 
@@ -55,6 +51,15 @@ export type RoomConnectionState =
   | { kind: "reset"; reason: RoomResetReason; disposition: ResetDisposition }
   | { kind: "unauthorized"; reason: string; code?: number }
   | { kind: "terminal"; reason: string };
+
+export type RoomAccess = "edit" | "read";
+
+export type PresenceTransport = {
+  apply(update: Uint8Array): void;
+  encodeSelf(): Uint8Array;
+  subscribeLocalUpdates(listener: (update: Uint8Array) => void): () => void;
+  resetRemote(): void;
+};
 
 export type TransportedCopy = {
   version(): RoomVersion;
@@ -89,19 +94,17 @@ export type LoroRoomTransport = {
   readonly synced: boolean;
   readonly whenSynced: Promise<void>;
   subscribeStatus(listener: (state: RoomConnectionState) => void): () => void;
-  subscribeAccess(
-    listener: (access: DocumentSessionAccess, closedWhy: ClosedOwnerWhy | null) => void,
-  ): () => void;
+  subscribeAccess(listener: (access: RoomAccess) => void): () => void;
   subscribeServerAcknowledgement(listener: (acknowledged: boolean) => void): () => void;
   subscribeSaved(listener: () => void): () => void;
   destroy(): void;
 };
 
-const RESET_REASONS: Readonly<Record<string, RoomResetReason>> = {
-  [LORO_JOIN_ERROR.DOCUMENT_DELETED.appCode]: WS_CLOSE.DOCUMENT_DELETED.reason,
-  [LORO_JOIN_ERROR.CLIENT_SCHEMA_SUPERSEDED.appCode]: WS_CLOSE.CLIENT_SCHEMA_SUPERSEDED.reason,
-  [LORO_JOIN_ERROR.DOCUMENT_SCHEMA_STALE.appCode]: WS_CLOSE.DOCUMENT_SCHEMA_STALE.reason,
-};
+const RESET_REASONS: readonly string[] = [
+  LORO_JOIN_ERROR.DOCUMENT_DELETED.appCode,
+  LORO_JOIN_ERROR.CLIENT_SCHEMA_SUPERSEDED.appCode,
+  LORO_JOIN_ERROR.DOCUMENT_SCHEMA_STALE.appCode,
+];
 
 const RETRY_MS = [250, 1_000, 2_500, 5_000, 10_000];
 /** Room payload per fragment, under the protocol's 256 KiB message limit with header room. */
@@ -111,7 +114,7 @@ function resetState(reason: RoomResetReason): RoomConnectionState {
   return {
     kind: "reset",
     reason,
-    disposition: reason === WS_CLOSE.DOCUMENT_DELETED.reason ? "removed" : "schema",
+    disposition: reason === LORO_JOIN_ERROR.DOCUMENT_DELETED.appCode ? "removed" : "schema",
   };
 }
 
@@ -135,13 +138,11 @@ export function createLoroRoomTransport({
 }: LoroRoomTransportOptions): LoroRoomTransport {
   const roomId = loroRoomName(room);
   const statusListeners = new Set<(state: RoomConnectionState) => void>();
-  const accessListeners = new Set<
-    (access: DocumentSessionAccess, closedWhy: ClosedOwnerWhy | null) => void
-  >();
+  const accessListeners = new Set<(access: RoomAccess) => void>();
   const ackListeners = new Set<(acknowledged: boolean) => void>();
   const savedListeners = new Set<() => void>();
   let state: RoomConnectionState = { kind: "connecting", attempt: 1 };
-  let access: { access: DocumentSessionAccess; why: ClosedOwnerWhy | null } | null = null;
+  let access: RoomAccess | null = null;
   let socket: WebSocket | null = null;
   let joined = false;
   let destroyed = false;
@@ -200,9 +201,9 @@ export function createLoroRoomTransport({
     lastAck = value;
     for (const listener of ackListeners) listener(value);
   };
-  const emitAccess = (next: DocumentSessionAccess, why: ClosedOwnerWhy | null) => {
-    access = { access: next, why };
-    for (const listener of accessListeners) listener(next, why);
+  const emitAccess = (next: RoomAccess) => {
+    access = next;
+    for (const listener of accessListeners) listener(next);
   };
   const ended = () =>
     state.kind === "reset" || state.kind === "terminal" || state.kind === "unauthorized";
@@ -245,7 +246,7 @@ export function createLoroRoomTransport({
     return batchId;
   };
   const sendDoc = (bytes: Uint8Array) => {
-    if (!joined || access?.access === "read") return;
+    if (!joined || access === "read") return;
     unacked.set(sendBatch(CrdtType.Loro, bytes), batchEnd(bytes));
     emitAck();
   };
@@ -298,9 +299,7 @@ export function createLoroRoomTransport({
         mergeVersion(server, joinVersion);
         // Nothing counts as saved on this connection until the server's saved frame says so.
         saved.clear();
-        const { readOnlyWhy } = decodeLoroJoinExtra(message.extra);
-        if (message.permission === "write") emitAccess("edit", null);
-        else emitAccess("read", readOnlyWhy ?? null);
+        emitAccess(message.permission === "write" ? "edit" : "read");
         if (presence) {
           presence.resetRemote();
           write({
@@ -323,8 +322,7 @@ export function createLoroRoomTransport({
       case MessageType.JoinError: {
         // The protocol carries appCode only on AppError; an AuthFailed refusal names it in message.
         const code = message.appCode ?? message.message;
-        const reset = RESET_REASONS[code];
-        if (reset) return end(resetState(reset));
+        if (RESET_REASONS.includes(code)) return end(resetState(code as RoomResetReason));
         if (code === LORO_JOIN_ERROR.PERMISSION_DENIED.appCode)
           return end({ kind: "unauthorized", reason: code, code: message.code });
         if (code === LORO_JOIN_ERROR.ACCOUNT_CHANGED.appCode) {
@@ -371,12 +369,9 @@ export function createLoroRoomTransport({
       case MessageType.RoomError: {
         const known = loroRoomErrorOf(message.message);
         if (known === LORO_ROOM_ERROR.DOCUMENT_DELETED)
-          return end(resetState(WS_CLOSE.DOCUMENT_DELETED.reason));
+          return end(resetState(LORO_JOIN_ERROR.DOCUMENT_DELETED.appCode));
         if (message.code === RoomErrorCode.RejoinSuggested) {
-          if (known === LORO_ROOM_ERROR.ACCESS_CHANGED) {
-            const why = message.message.split(":")[1] as ClosedOwnerWhy | undefined;
-            emitAccess("read", why ?? null);
-          }
+          if (known === LORO_ROOM_ERROR.ACCESS_CHANGED) emitAccess("read");
           socket?.close(1000, "rejoin");
           return;
         }
@@ -444,11 +439,6 @@ export function createLoroRoomTransport({
     unacked.clear();
     fragments.clear();
     if (destroyed || ended()) return;
-    if (code === WS_CLOSE.PERMISSION_DENIED.code) {
-      emitStatus({ kind: "unauthorized", reason, code });
-      connectivityHints?.reportDisconnected(source);
-      return;
-    }
     emitStatus(
       code === WS_CLOSE.AUTH_FAILED.code || state.kind === "signed-out"
         ? { kind: "signed-out" }
@@ -501,7 +491,7 @@ export function createLoroRoomTransport({
     },
     subscribeAccess(listener) {
       accessListeners.add(listener);
-      if (access) listener(access.access, access.why);
+      if (access) listener(access);
       return () => accessListeners.delete(listener);
     },
     subscribeServerAcknowledgement(listener) {

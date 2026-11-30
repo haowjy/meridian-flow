@@ -42,7 +42,7 @@ Our binding of ProseMirror to the document shape in `@meridian/document-model`. 
   `ShapeBlock` and back (`blocksOf`, `nodeOf`), so a node a transaction left alone is the block it
   was. A write passes the transaction's starting document as `previous` and compares only the
   blocks that are new objects; a remote batch is read with `since` (the editor's document, the
-  comments it showed bodies of, the doc keys the batch changed) and keeps every other node. Both
+  doc keys the batch changed) and keeps every other node. Both
   lean on the invariant above: a `previous` or `since.doc` that is not what the docs read as
   writes or shows the wrong thing.
 - Ctrl+Z is `UndoHistory` (`history.ts`), passed to the plugin as `history`: one Loro
@@ -61,8 +61,8 @@ Our binding of ProseMirror to the document shape in `@meridian/document-model`. 
   change it there, not here. A step whose run changes nothing (a peer already took out all it
   did) leaves the history. A step's `Edit.read` is taken once, at its write, and no run retakes it:
   every Undo and Redo counts what the step read. A join's Redo copies only the text the join read,
-  so a peer's typing in the joined block must bring that block back (two-editors seed 35), and a
-  Ctrl+Z after a Redo of a table must keep a peer's paragraph in it (seed 247). The history keeps steps (500), not manager items: a manager has no
+  so a peer's typing in the joined block must bring that block back and a
+  Ctrl+Z after a Redo of a table must keep a peer's paragraph in it. The history keeps steps (500), not manager items: a manager has no
   item limit, since one typing step split by a peer's batches is an item per key, and a limit
   would drop part of it. Typing joins the open step; any other write starts one, and a write that
   sets structure ends it. Undo and Redo commits carry no message: attribution reads them as the

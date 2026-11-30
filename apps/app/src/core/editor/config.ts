@@ -49,7 +49,7 @@ import { FileDropExtension, fileDropDoor } from "./file-drop";
 import { ImageIngressExtension } from "./images";
 import { LandingExtension } from "./landing/LandingExtension";
 import { LinkSurfaceExtension, WikilinkPasteExtension, type WikilinkPasteOptions } from "./links";
-import type { LocalPresenceFields, PeerAwareness } from "./local-presence";
+import type { LocalPresenceFields, Peers } from "./local-presence";
 import { ObjectPhysicsExtension } from "./objects";
 import { roomContent } from "./room-content";
 import { sanitizePastedHTML } from "./sanitize-paste";
@@ -79,7 +79,7 @@ export type CreateEditorExtensionsOptions = {
    * This client's presence, held by whatever decides when it is on the wire —
    * normally the `DocumentSession`'s (`local-presence.ts`).
    *
-   * The editor's only reach into awareness, deliberately. The caret's provider,
+   * The editor's only reach into presence, deliberately. The caret's provider,
    * the peer list a cursor color is picked against, and the image-upload
    * announcement all come from here, so nothing assembled below can publish a
    * local field the session cannot suspend.
@@ -140,11 +140,11 @@ const EDITOR_CHROME_EXTENSIONS: Extensions = [
   LinkSurfaceExtension,
 ];
 
-function pickCursorColor(peers: PeerAwareness): string {
+function pickCursorColor(peers: Peers): string {
   const taken = new Set<string>();
-  for (const [clientID, state] of peers.getStates()) {
+  for (const [, state] of peers.others()) {
     const color = (state.user as { color?: unknown } | undefined)?.color;
-    if (clientID !== peers.clientID && typeof color === "string") taken.add(color);
+    if (typeof color === "string") taken.add(color);
   }
   const palette = COLLABORATION_CURSOR_COLORS.map(resolveCollaborationColor);
   return palette.find((color) => !taken.has(color)) ?? palette[0];
@@ -157,8 +157,7 @@ const STARTER_KIT_COLLAB_SAFETY_OPTIONS = {
   // BELOW a trailing table (a click below it, ArrowDown out of its last cell,
   // Ctrl/Cmd+End) — without it a writer can reach the document end
   // and never type again (the trailing-table trap). The rest of this list is
-  // off for collaboration or schema-parity reasons; gapcursor never was, it had been
-  // swept up with them.
+  // off because the app supplies its own version or the session owns it (undo).
   link: false,
   listKeymap: false,
   trailingNode: false,

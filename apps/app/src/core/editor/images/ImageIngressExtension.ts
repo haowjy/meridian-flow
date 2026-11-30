@@ -48,7 +48,7 @@ function settlePendingImages(editor: Editor): void {
   if (!state.landing) return;
   const { imports, range } = state.landing;
   sendIngressMessage(editor, { landing: null });
-  const at = resolveAnchorIn(editor.state, { ...range, relative: null });
+  const at = resolveAnchorIn(editor.state, { ...range, cursors: null });
   if (at) for (const pending of imports) startImageImport(editor, pending, at);
 }
 export const ImageIngressExtension = Extension.create({

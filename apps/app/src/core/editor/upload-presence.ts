@@ -4,15 +4,15 @@
  * A picture slot in flight is a document fact (its `uploadToken`), and so is a
  * file chip (its `doc:` ref), but the browser sending the bytes is not: the
  * answer stops being true the moment a tab closes, and a fact stored in the
- * document would outlive its own truth and be undoable besides. Awareness is
+ * document would outlive its own truth and be undoable besides. Presence is
  * where a fact like that belongs — the same channel the collaborator carets
  * ride, ephemeral by construction and never in anyone's history.
  *
  * So this extension is a transport adapter and nothing more. Outward: what this
  * client is sending, as one field written through the session's presence port
- * (`core/editor/local-presence.ts`) — never onto `Awareness` by hand, because
- * whether this client is visible at all belongs to the session and a raw write
- * during suspension is a silent no-op. Inward: every other client's, into the
+ * (`core/editor/local-presence.ts`) — never onto the ephemeral store by hand,
+ * because whether this client is visible at all belongs to the session, and a
+ * raw write during suspension would publish. Inward: every other client's, into the
  * upload store (`core/uploads/upload-store.ts`), which a picture slot and a
  * file chip both read to say "uploading elsewhere".
  *
@@ -38,7 +38,7 @@ import {
   sendIngressMessage,
   uploadsOwnedHere,
 } from "./images/image-ingress-runtime";
-import type { LocalPresenceFields, PeerAwareness } from "./local-presence";
+import type { LocalPresenceFields, Peers } from "./local-presence";
 
 const UPLOAD_PRESENCE_NAME = "meridianUploadPresence";
 
@@ -50,9 +50,9 @@ type UploadPresenceOptions = {
    * (`core/editor/local-presence.ts`). Null on an editor with no shared room,
    * which mounts no presence at all.
    *
-   * The port rather than the `Awareness` itself: an announcement written while
-   * the writer is inside inline review must still be true when they come out,
-   * and a raw field write is silently dropped for exactly that span.
+   * The port rather than the ephemeral store itself: an announcement written
+   * while the writer is inside inline review must still be true when they come
+   * out, and the port keeps it for exactly that span.
    */
   presence: LocalPresenceFields | null;
 };
@@ -66,10 +66,9 @@ function readFrame(value: unknown): UploadFrame | null {
     : null;
 }
 
-function sentElsewhere(peers: PeerAwareness): Map<string, UploadFrame | null> {
+function sentElsewhere(peers: Peers): Map<string, UploadFrame | null> {
   const owners = new Map<string, UploadFrame | null>();
-  for (const [clientId, state] of peers.getStates()) {
-    if (clientId === peers.clientID) continue;
+  for (const [, state] of peers.others()) {
     const announced = (state as Record<string, unknown> | null)?.[UPLOAD_PRESENCE_FIELD];
     if (!Array.isArray(announced)) continue;
     for (const entry of announced) {
@@ -173,14 +172,14 @@ export const UploadPresenceExtension = Extension.create<UploadPresenceOptions>({
             sendIngressMessage(editor, { redraw: true });
           };
 
-          peers.on("change", receive);
+          const stopPeers = peers.subscribe(receive);
           const unsubscribe = uploads.subscribe(publish);
           receive();
 
           return {
             update: publish,
             destroy: () => {
-              peers.off("change", receive);
+              stopPeers();
               unsubscribe();
               uploads.reportPeers(editor, null);
               if (published.length > 0) presence.setField(UPLOAD_PRESENCE_FIELD, []);

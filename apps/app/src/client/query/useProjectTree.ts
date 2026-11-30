@@ -7,12 +7,9 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { useAccountId, useOptionalTreeLists } from "@/client/account/account-context";
 import { LIVE_VERSION, type TreeVersion } from "@/core/project-tree/tree-version";
 import { buildTreeView, type TreeView } from "@/core/project-tree/tree-view";
+import { listIsReadable } from "@/core/tree-list/standing";
 import type { TreeListHandle } from "@/core/tree-list/tree-list-registry";
-import type {
-  TreeListSession,
-  TreeListSnapshot,
-  TreeListStatus,
-} from "@/core/tree-list/tree-list-session";
+import type { TreeListSession, TreeListSnapshot } from "@/core/tree-list/tree-list-session";
 import { useAccountContextSources, useProjectContextSources } from "./useContextSources";
 
 export type TreeOwner = {
@@ -71,10 +68,6 @@ export function sourceFor(
   return sources.find((source) => source.scheme === scheme && owns(source)) ?? null;
 }
 
-const READY = new Set<TreeListStatus>(["synced", "offline", "broken", "unauthenticated"]);
-
-export const listIsComplete = (status: TreeListStatus): boolean => READY.has(status);
-
 export type TreeViewResult = {
   tree: TreeView | null;
   isComplete: boolean;
@@ -111,7 +104,7 @@ export function useProjectTreeViews<S extends ProjectContextTreeScheme>(
       const sources = scheme === "user" ? accountSources : projectSources;
       const source = sources ? sourceFor(sources, scheme, owner) : null;
       const snapshot = list.snapshot;
-      const ready = snapshot !== null && listIsComplete(snapshot.status) && sources !== undefined;
+      const ready = snapshot !== null && listIsReadable(snapshot.status) && sources !== undefined;
       results[scheme] = {
         tree:
           list.session && snapshot && source

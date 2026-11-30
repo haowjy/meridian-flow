@@ -1,4 +1,9 @@
-export { type ApplyOpsOptions, type ApplyOpsResult, applyOps, type ShapeOp } from "./apply-ops.js";
+export {
+  type ApplyOpsOptions,
+  type ApplyOpsResult,
+  applyOps,
+  type ShapeOp,
+} from "./apply-ops.js";
 export {
   type ApplyOptions,
   applyBlocks,
@@ -11,12 +16,24 @@ export {
   type PressOptions,
   type PressUndo,
   pendingRemovalVersion,
-  selectChanges,
   undoPress,
 } from "./changes.js";
-export { type CommitAuthor, readCommitMessage, type TurnAuthor } from "./commit-message.js";
-export { decodeEnvelope, type Envelope, EnvelopeError, encodeEnvelope } from "./envelope.js";
-export { inMap, inText, scoped } from "./handles.js";
+export {
+  type CommitAuthor,
+  readCommitMessage,
+  type TurnAuthor,
+} from "./commit-message.js";
+export {
+  decodeEnvelope,
+  type Envelope,
+  EnvelopeError,
+  encodeEnvelope,
+} from "./envelope.js";
+export {
+  inMap,
+  inText,
+  scoped,
+} from "./handles.js";
 export {
   editSince,
   holdsEdit,
@@ -24,7 +41,6 @@ export {
   undoEdits,
   versionOf,
 } from "./invert.js";
-export { keyBetween, type Random } from "./order-key.js";
 export {
   freshPeerId,
   freshServerPeerId,
@@ -32,12 +48,8 @@ export {
   type PeerId,
 } from "./peer.js";
 export {
-  commentVisibility,
-  emptyParagraphId,
   emptyParagraphOf,
   isDerivedEmpty,
-  normalizeInline,
-  normalizeMarks,
   type ReadSince,
   readDocument,
   readInline,
@@ -46,7 +58,6 @@ export {
   type TextUnit,
   textUnits,
   unitEditors,
-  visibleComments,
 } from "./read.js";
 export {
   removedOnPath,
@@ -65,16 +76,13 @@ export {
   type BlockId,
   COMMENT_MARK,
   COMMENT_STYLE_PREFIX,
-  type CommentBody,
   configureDoc,
   type DocKey,
-  INLINE_STYLE,
   type InlineItem,
   type Marks,
   markNameOf,
-  membersOf,
   type NodeRule,
-  SENTINEL,
+  pieceKey,
   type ShapeBlock,
   type ShapeSchema,
   STRUCTURE_KEY,
@@ -101,7 +109,10 @@ export {
   takeBack,
   valuesOf,
 } from "./take-back.js";
-export { replaceText, type TextRules } from "./text.js";
+export {
+  replaceText,
+  type TextRules,
+} from "./text.js";
 export {
   batchEnd,
   type DocVersion,
@@ -119,11 +130,8 @@ export {
   withVector,
 } from "./version.js";
 export {
-  commitStructure,
   type DocChange,
   encodeChanges,
-  StructureWriter,
   type WriteOptions,
   writeDocument,
-  writeText,
 } from "./write.js";

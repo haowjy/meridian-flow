@@ -14,15 +14,14 @@ What it covers:
 
 - Fixtures written as plain Markdown and as MDX, all parsed through `mdxCodec` from `@meridian/markup` (prose with every mark, hard
   breaks and Unicode, nested lists and quotes, a table with alignment, an empty cell and an image,
-  a code block, inline images, a `jsx_container` holding a `jsx_leaf`) plus overlapping comments
-  and a comment on an image. Each goes doc → shape → ProseMirror and must be `eq` to the fixture;
+  a code block, inline images, a `jsx_container` holding a `jsx_leaf`) plus overlapping `comment` marks
+  and a `comment` mark on an image. Each goes doc → shape → ProseMirror and must be `eq` to the fixture;
   a second write must be a no-op; the envelope, a snapshot load and real `loro-protocol`
   `DocUpdate` and `JoinRequest` frames must carry the bytes unchanged; a draft fork must show its
   edit, leave Live and its base maps alone, and drop every override once written back to Live's
   content.
 - Merged states: a concurrent move and retype, an emptied cell's derived empty paragraph, `code`
-  shown alone, U+FFFC without its style, a comment with no body hidden and shown once the body
-  arrives, with write-backs that write nothing.
+  shown alone, U+FFFC without its style, with write-backs that write nothing.
 - `applyOps`: a splice with an inline node, a format, an attribute set, an insert, a delete, the
   commit message, and a refused out-of-range splice.
 - The sync plugin with a stand-in view: typing on the fast path (one op, no style op inside bold),
@@ -31,6 +30,6 @@ What it covers:
 - The in-memory `DocumentRooms`: seed, write, subscribe, a commit imported only after its
   transaction, a fork room forwarded on load, and a reload from the stored rows.
 
-Not covered: a real browser and IME (phase 1c reruns gate 1's matrix on this binding), the
+Not covered: a real browser and IME , the
 Postgres adapter, and the block-change model (the press, its Undo, Discard and a turn's restore press:
 [block-changes-fuzz.md](block-changes-fuzz.md)).

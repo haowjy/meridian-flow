@@ -8,7 +8,7 @@ import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as threads from "@/client/query/useProjectThreads";
 import { ThreadStoreProvider } from "@/client/stores";
-import type { LiveDocumentSessionRegistry } from "@/core/editor/document-session-registry";
+import type { DocumentSessionRegistryPort } from "@/core/editor/document-session-registry";
 import { redoEditorHistory, undoEditorHistory } from "@/core/editor/editor-history";
 import { createEditorSessions } from "@/test-support/editor-sessions";
 import { installEditorShell } from "@/test-support/editor-shell";
@@ -20,7 +20,7 @@ let sessions: ReturnType<typeof createEditorSessions>;
 beforeEach(() => {
   i18n.loadAndActivate({ locale: "en", messages: {} });
   sessions = createEditorSessions();
-  shell = installEditorShell(sessions.registry as unknown as LiveDocumentSessionRegistry);
+  shell = installEditorShell(sessions.registry as unknown as DocumentSessionRegistryPort);
   vi.spyOn(threads, "useProjectThreads").mockImplementation(() => ({
     threads: threadList.current as ReturnType<typeof threads.useProjectThreads>["threads"],
     isError: false,

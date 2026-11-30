@@ -21,7 +21,7 @@ import { createContext, useContext, useMemo } from "react";
 import {
   useDraftCommandOwner,
   useOptionalContextRemovalCoordinator,
-  useOptionalLiveDocumentSessionRegistry,
+  useOptionalDocumentSessionRegistry,
   useOptionalPresentedDocuments,
   useOptionalTreeLists,
 } from "@/client/account/account-context";
@@ -85,7 +85,7 @@ export function usePressCommands({
   const treeLists = useOptionalTreeLists();
   const removal = useOptionalContextRemovalCoordinator();
   const presented = useOptionalPresentedDocuments();
-  const registry = useOptionalLiveDocumentSessionRegistry();
+  const registry = useOptionalDocumentSessionRegistry();
   const { openDraftFile } = useItemLauncher();
   const queryClient = useQueryClient();
   const locked = !draftsKey || !driver;

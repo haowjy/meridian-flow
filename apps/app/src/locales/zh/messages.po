@@ -1601,8 +1601,8 @@ msgid "Commands"
 msgstr ""
 
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
-msgid "Comment"
-msgstr ""
+#~ msgid "Comment"
+#~ msgstr ""
 
 #: src/features/chat/ChatView.tsx
 msgid "Compact conversation"

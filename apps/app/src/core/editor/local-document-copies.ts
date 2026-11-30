@@ -5,8 +5,8 @@ import { collabSchemaKeyTag } from "@meridian/prosemirror-schema";
 import { browserStorage, type RecordStorage } from "@/client/storage/browser-record";
 import { countSignOut, countSignOutsExcept } from "../account-sign-outs";
 import { type CrossContextLockManager, deferred, nativeLocks } from "../cross-context-locks";
-import { treeListCopyPrefix } from "../tree-list/copy-names";
-import { type LoadedCopy, openCopyDatabase, readCopy } from "./local-copy-store";
+import { treeListCopyPrefix } from "../local-copy/copy-names";
+import { type LoadedCopy, openCopyDatabase, readCopy } from "../local-copy/local-copy-store";
 import { storedWordsBeyond } from "./unsent-words";
 
 const LIVE_PREFIX = `meridian:loro:${collabSchemaKeyTag()}:live/`;

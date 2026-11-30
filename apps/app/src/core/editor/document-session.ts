@@ -1,11 +1,5 @@
-import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
-import {
-  LORO_JOIN_ERROR,
-  LORO_ROOM_ERROR,
-  loroRoomName,
-  WS_CLOSE,
-} from "@meridian/contracts/protocol";
+import { LORO_JOIN_ERROR, LORO_ROOM_ERROR, loroRoomName } from "@meridian/contracts/protocol";
 import {
   batchEnd,
   type DocChange,
@@ -34,18 +28,21 @@ import type { Node } from "@tiptap/pm/model";
 import { requireReload } from "@/client/release/release";
 import type {
   LoroRoomTransport,
+  PresenceTransport,
   ResetDisposition,
+  RoomAccess,
   RoomConnectionState,
   ServerBatch,
   TransportedCopy,
 } from "@/core/transport/loro-room-transport";
+import { syncStatusOf } from "@/core/transport/sync-status";
+import { INITIALIZED_META, SAVED_META } from "../local-copy/local-copy-store";
+import { LocalRoomCopy } from "../local-copy/local-room-copy";
 import { DocumentHistory } from "./editor-history";
-import { INITIALIZED_META, LocalCopyStore, SAVED_META } from "./local-copy-store";
 import {
   createLocalPresence,
   type LocalPresence,
   type LocalPresenceFields,
-  type PresenceTransport,
 } from "./local-presence";
 import { documentShape } from "./room-content";
 import type { SchemaFence } from "./schema-fence";
@@ -55,7 +52,6 @@ export type { SchemaFence } from "./schema-fence";
 
 const LOCAL_PERSISTENCE_TRANSPORT_TIMEOUT_MS = 1_000;
 const TAB_QUIET_MS = 4_000;
-const COMPACT_EVERY = 200;
 
 export type DocumentSessionStatus =
   | "detached"
@@ -65,15 +61,6 @@ export type DocumentSessionStatus =
   | "access-lost"
   | "destroyed";
 
-/**
- * The key a room's session goes by in this tab (registry, replacement, reading position, fence
- * quarantine): the bare document id for Live, which keeps what earlier builds stored under it,
- * and the room's name for a fork.
- */
-export function sessionRoomKey(room: DocumentRoom): string {
-  return room.kind === "live" ? room.documentId : loroRoomName(room);
-}
-
 export type DocumentSessionSnapshot = {
   documentId: string;
   roomKey: string;
@@ -81,29 +68,22 @@ export type DocumentSessionSnapshot = {
   status: DocumentSessionStatus;
   serverHasLocalChanges: boolean;
   connectionState: RoomConnectionState | null;
-  access: DocumentSessionAccess | null;
-  closedWhy: ClosedOwnerWhy | null;
-  localPersistenceSynced: boolean;
-  contentHeld: boolean;
+  access: RoomAccess | null;
   schemaFence: SchemaFence | null;
   copyDiscarded: boolean;
   holdsUndeliverableEdits: boolean;
 };
 
-export type DocumentSessionAccess = "edit" | "read";
-
 export function historyCutOff(state: RoomConnectionState | null | undefined): boolean {
   return state?.kind === "terminal" && state.reason === "history-cutoff";
 }
-
-export type DocumentSessionTransportProvider = LoroRoomTransport;
 
 export type DocumentSessionTransportFactory = (opts: {
   room: DocumentRoom;
   peer: string;
   copy: TransportedCopy;
   presence: PresenceTransport;
-}) => DocumentSessionTransportProvider;
+}) => LoroRoomTransport;
 
 export type DocumentSessionOptions = {
   room: DocumentRoom;
@@ -111,7 +91,7 @@ export type DocumentSessionOptions = {
   persistence: { kind: "indexeddb"; key: string; granted: Promise<boolean> } | { kind: "none" };
   transportFactory?: DocumentSessionTransportFactory;
   persistSchemaFence?: (fence: SchemaFence) => void;
-  access?: DocumentSessionAccess | null;
+  access?: RoomAccess | null;
   onUndeliveredTabWrites?: () => void;
   onCopyRefused?: () => Promise<void>;
 };
@@ -119,8 +99,6 @@ export type DocumentSessionOptions = {
 const noop = () => {};
 
 type Listener = (snapshot: DocumentSessionSnapshot) => void;
-
-type TabMessage = { batch: Uint8Array };
 
 type BatchSource = "stored" | "tab" | ServerBatch;
 
@@ -132,13 +110,11 @@ export class DocumentSession {
   readonly docs: RoomDocs;
   readonly history: DocumentHistory;
 
-  private store: LocalCopyStore | null = null;
+  private readonly copy: LocalRoomCopy;
   private discard: Promise<void> | null = null;
   private readonly storeName: string | null;
-  private readonly persistenceGranted: Promise<boolean> | null;
-  private appended = 0;
-  private tabs: BroadcastChannel | null = null;
-  private transportProvider: DocumentSessionTransportProvider | null = null;
+  private initializedLocally = false;
+  private transportProvider: LoroRoomTransport | null = null;
   private transportAttachmentPending = false;
   private readonly listeners = new Set<Listener>();
   private readonly contentListeners = new Set<() => void>();
@@ -146,8 +122,6 @@ export class DocumentSession {
   private destroyed = false;
   private destroyPromise: Promise<void> | null = null;
   private localPersistenceSynced = false;
-  private transportInitialSyncComplete = false;
-  private contentHeld = false;
   private transportAcknowledged = false;
   // A batch the server sent counts too: a session let go before it is saved leaves it beyond the mark.
   private readonly unsaved = new Map<DocKey, DocVersion>();
@@ -158,8 +132,7 @@ export class DocumentSession {
   private serverHasLocalChanges = false;
   private emittedKey = "";
   private transportState: RoomConnectionState | null = null;
-  private access: DocumentSessionAccess | null = null;
-  private closedWhy: ClosedOwnerWhy | null = null;
+  private access: RoomAccess | null = null;
   private readonly saved = new Map<DocKey, DocVersion>();
   private holdsUndeliverable = false;
   private inert = false;
@@ -200,7 +173,7 @@ export class DocumentSession {
   }: DocumentSessionOptions) {
     if ((room.kind === "fork") !== (live !== undefined))
       throw new Error("a fork session takes its Live session, and only a fork session does");
-    this.roomKey = sessionRoomKey(room);
+    this.roomKey = loroRoomName(room);
     this.access = access;
     this.onUndeliveredTabWrites = onUndeliveredTabWrites;
     this.onCopyRefused = onCopyRefused;
@@ -220,7 +193,12 @@ export class DocumentSession {
       window.addEventListener("pageshow", this.onPageShow);
     }
     this.storeName = persistence.kind === "indexeddb" ? persistence.key : null;
-    this.persistenceGranted = persistence.kind === "indexeddb" ? persistence.granted : null;
+    this.copy = new LocalRoomCopy({
+      docs: this.docs,
+      name: this.storeName,
+      persist: persistence.kind === "indexeddb" ? persistence.granted : false,
+      onTabBatch: (batch) => this.onTabBatch(batch),
+    });
     this.transportAttachedPromise = new Promise((resolve) => {
       this.resolveTransportAttached = resolve;
     });
@@ -259,10 +237,10 @@ export class DocumentSession {
 
   private publishBatch(batch: Uint8Array): void {
     mergeVersion(this.unsaved, batchEnd(batch));
-    this.append(batch);
+    this.copy.append(batch);
     this.contentChanged();
     if (this.inert) return;
-    this.tabs?.postMessage({ batch } satisfies TabMessage);
+    this.copy.postToTabs(batch);
     if (this.access === "read") {
       this.holdsUndeliverable = this.computeUndeliverable();
       this.recomputeStatus();
@@ -286,7 +264,7 @@ export class DocumentSession {
     }
     if (source === "catch-up" || source === "landing") {
       mergeVersion(this.unsaved, batchEnd(batch));
-      this.append(batch);
+      this.copy.append(batch);
     }
     this.contentChanged();
   }
@@ -300,59 +278,21 @@ export class DocumentSession {
     for (const listener of [...this.contentListeners]) listener();
   }
 
-  private append(batch: Uint8Array): void {
-    const store = this.store;
-    if (!store) return;
-    void store.append(batch).catch(noop);
-    if (++this.appended >= COMPACT_EVERY) this.compact();
-  }
-
-  private compact(): void {
-    const store = this.store;
-    if (!store || this.docs.isFreed) return;
-    this.appended = 0;
-    void store.compact(this.docs.snapshots()).catch(noop);
-  }
-
   private async loadLocalCopy(): Promise<void> {
-    if (
-      !this.storeName ||
-      typeof indexedDB === "undefined" ||
-      !(await this.persistenceGranted) ||
-      this.destroyed
-    ) {
-      this.localPersistenceSynced = true;
-      this.recomputeStatus();
-      return;
-    }
-    let opening: LocalCopyStore | null = null;
-    try {
-      const store = await LocalCopyStore.open(indexedDB, this.storeName);
-      opening = store;
-      store.db.onversionchange = () => {
-        if (this.store === store) this.store = null;
-        void store.close();
-      };
-      if (this.destroyed) return;
-      const loaded = await store.read();
-      if (this.destroyed || store.isClosed) return;
+    await this.copy.load((loaded) => {
       if (loaded.snapshots.size > 0) this.importRemote(encodeEnvelope(loaded.snapshots), "stored");
       for (const batch of loaded.updates) this.importRemote(batch, "stored");
       this.forwardFromLive();
       const mark = loaded.meta.get(SAVED_META);
       if (mark instanceof Uint8Array) mergeVersion(this.saved, decodeRoomVersion(mark));
+      this.initializedLocally = loaded.meta.get(INITIALIZED_META) === true;
+    });
+    if (!this.destroyed) {
       this.countStored();
-      this.store = store;
-      if (loaded.updates.length > 0) this.compact();
-      this.startTabs();
-    } catch (error) {
-      reportError(error);
-      this.countStored();
-    } finally {
-      if (opening !== this.store) await opening?.close();
-      this.localPersistenceSynced = true;
-      this.recomputeStatus();
+      if (this.copy.isStored) this.startTabs();
     }
+    this.localPersistenceSynced = true;
+    this.recomputeStatus();
   }
 
   /** The copy's stored ops beyond the server's stored mark: one pass over the document, at open. */
@@ -371,29 +311,19 @@ export class DocumentSession {
   }
 
   private startTabs(): void {
-    if (
-      this.tabs ||
-      this.inert ||
-      this.discard ||
-      this.destroyed ||
-      !this.storeName ||
-      typeof BroadcastChannel !== "function"
-    )
-      return;
-    const tabs = new BroadcastChannel(`meridian:copy:${this.storeName}`);
-    tabs.onmessage = (event: MessageEvent<TabMessage>) => {
-      const batch = event.data?.batch;
-      if (!(batch instanceof Uint8Array)) return;
-      this.importRemote(batch, "tab");
-      mergeVersion(this.unsaved, batchEnd(batch));
-      this.recomputeStatus();
-      clearTimeout(this.tabQuietTimer);
-      this.tabQuietTimer = setTimeout(
-        () => void this.tabsQuiet().catch((error: unknown) => reportError(error)),
-        TAB_QUIET_MS,
-      );
-    };
-    this.tabs = tabs;
+    if (this.inert || this.discard || this.destroyed) return;
+    this.copy.startTabs();
+  }
+
+  private onTabBatch(batch: Uint8Array): void {
+    this.importRemote(batch, "tab");
+    mergeVersion(this.unsaved, batchEnd(batch));
+    this.recomputeStatus();
+    clearTimeout(this.tabQuietTimer);
+    this.tabQuietTimer = setTimeout(
+      () => void this.tabsQuiet().catch((error: unknown) => reportError(error)),
+      TAB_QUIET_MS,
+    );
   }
 
   private async tabsQuiet(): Promise<void> {
@@ -401,7 +331,7 @@ export class DocumentSession {
       if (this.hasUnacknowledgedEdits()) this.transportProvider.sendLacking();
       return;
     }
-    const mark = await this.store?.readMeta(SAVED_META);
+    const mark = await this.copy.readMeta(SAVED_META);
     if (this.destroyed || this.transportProvider) return;
     if (mark instanceof Uint8Array) mergeVersion(this.saved, decodeRoomVersion(mark));
     this.recomputeStatus();
@@ -410,8 +340,7 @@ export class DocumentSession {
 
   private stopTabs(): void {
     clearTimeout(this.tabQuietTimer);
-    this.tabs?.close();
-    this.tabs = null;
+    this.copy.stopTabs();
   }
 
   roomVersion(): Uint8Array {
@@ -442,17 +371,10 @@ export class DocumentSession {
     const provider = transportFactory({
       room: this.room,
       peer: this.peer,
-      copy: {
-        version: () => this.docs.version(),
-        exportSince: (since) => {
-          const entries = this.docs.exportSince(since);
-          return entries.size > 0 ? encodeEnvelope(entries) : null;
-        },
-        importRemote: (batch, source) => {
-          this.importRemote(batch, source);
-          this.recomputeStatus();
-        },
-      },
+      copy: this.copy.transportPort((batch, source) => {
+        this.importRemote(batch, source);
+        this.recomputeStatus();
+      }),
       presence: this.localPresence.transport,
     });
     this.transportAttachmentPending = false;
@@ -462,7 +384,10 @@ export class DocumentSession {
       provider.subscribeStatus((state) => {
         this.transportState = state;
         if (state.kind === "unauthorized" || state.kind === "reset") this.stopTabs();
-        if (state.kind === "reset" && state.reason === WS_CLOSE.CLIENT_SCHEMA_SUPERSEDED.reason) {
+        if (
+          state.kind === "reset" &&
+          state.reason === LORO_JOIN_ERROR.CLIENT_SCHEMA_SUPERSEDED.appCode
+        ) {
           requireReload();
           this.raiseSchemaFence({ reason: "client-superseded" });
         }
@@ -481,9 +406,8 @@ export class DocumentSession {
         if (historyCutOff(state)) this.holdsUndeliverable = this.computeUndeliverable();
         this.recomputeStatus();
       }),
-      provider.subscribeAccess((access, closedWhy) => {
+      provider.subscribeAccess((access) => {
         this.access = access;
-        this.closedWhy = closedWhy;
         this.holdsUndeliverable = access === "read" && this.computeUndeliverable();
         this.recomputeStatus();
         this.emit();
@@ -508,9 +432,7 @@ export class DocumentSession {
 
   private async discardLocalCopy(remove: () => Promise<void>): Promise<void> {
     await this.localPersistenceSyncedPromise;
-    const store = this.store;
-    this.store = null;
-    await store?.close();
+    await this.copy.release();
     await remove();
   }
 
@@ -520,7 +442,7 @@ export class DocumentSession {
     const known = provider.savedVersion();
     if (versionCovers(this.saved, known)) return;
     mergeVersion(this.saved, known);
-    void this.store?.markSaved(this.saved).catch(noop);
+    this.copy.markSaved(this.saved);
   }
 
   private computeUndeliverable(): boolean {
@@ -528,14 +450,10 @@ export class DocumentSession {
     return wordsBeyond(this.docs, server);
   }
 
-  private async watchTransportSync(provider: DocumentSessionTransportProvider): Promise<void> {
+  private async watchTransportSync(provider: LoroRoomTransport): Promise<void> {
     await provider.whenSynced;
     if (this.destroyed || provider !== this.transportProvider) return;
-    this.transportInitialSyncComplete = true;
-    const first = !this.contentHeld;
-    this.contentHeld = true;
     this.recomputeStatus();
-    if (first) this.emit();
     await this.whenLocalPersistenceSynced();
     this.markContentInitialized();
   }
@@ -555,7 +473,6 @@ export class DocumentSession {
     }
     this.transportProvider = null;
     this.transportState = null;
-    this.transportInitialSyncComplete = false;
     this.transportAcknowledged = false;
     this.status = "detached";
     this.serverHasLocalChanges = false;
@@ -651,9 +568,6 @@ export class DocumentSession {
       serverHasLocalChanges: this.serverHasLocalChanges,
       connectionState: this.transportState,
       access: this.access,
-      closedWhy: this.closedWhy,
-      localPersistenceSynced: this.localPersistenceSynced,
-      contentHeld: this.contentHeld,
       schemaFence: this.schemaFence,
       copyDiscarded: this.discard !== null,
       holdsUndeliverableEdits: this.holdsUndeliverable,
@@ -692,7 +606,7 @@ export class DocumentSession {
     this.schemaFence = fence;
     this.stopTabs();
     this.persistSchemaFence?.(fence);
-    this.suspendPresence();
+    this.localPresence.suspend();
     this.emit();
   }
 
@@ -748,13 +662,13 @@ export class DocumentSession {
 
   async hasInitializedLocalContent(): Promise<boolean> {
     await this.whenLocalPersistenceSynced();
-    const store = this.store;
-    if (this.destroyed || !store) return false;
-    return (await store.read()).meta.get(INITIALIZED_META) === true;
+    return !this.destroyed && this.copy.isStored && this.initializedLocally;
   }
 
   private markContentInitialized(): void {
-    void this.store?.putMeta(INITIALIZED_META, true).catch(noop);
+    if (!this.copy.isStored) return;
+    this.initializedLocally = true;
+    this.copy.putMeta(INITIALIZED_META, true);
   }
 
   get presence(): LocalPresenceFields {
@@ -764,16 +678,6 @@ export class DocumentSession {
   private resumePresenceForTransport(): void {
     if (!this.presenceHeldForTransport) return;
     this.presenceHeldForTransport = false;
-    this.localPresence.resume();
-  }
-
-  suspendPresence(): void {
-    if (this.destroyed) return;
-    this.localPresence.suspend();
-  }
-
-  resumePresence(): void {
-    if (this.destroyed) return;
     this.localPresence.resume();
   }
 
@@ -802,12 +706,9 @@ export class DocumentSession {
     this.localPresence.release();
     this.unregisterDraft();
     this.history.destroy();
-    const store = this.store;
-    this.store = null;
+    const closed = this.copy.close();
     this.destroyPromise = (async () => {
-      if (store && !this.docs.isFreed && this.appended > 0)
-        await store.compact(this.docs.snapshots()).catch(noop);
-      await store?.close();
+      await closed;
       await this.localPersistenceSyncedPromise.catch(noop);
       await this.discard?.catch(noop);
       this.docs.free();
@@ -836,13 +737,17 @@ export class DocumentSession {
   private deriveStatus(): DocumentSessionStatus {
     if (!this.transportProvider) return this.transportAttachmentPending ? "syncing" : "detached";
     const state = this.transportState;
-    if (state?.kind === "unauthorized" || state?.kind === "reset") return "access-lost";
+    if (!state) return "syncing";
+    if (state.kind === "unauthorized" || state.kind === "reset") return "access-lost";
     if (!this.localPersistenceSynced) return "syncing";
-    if (state?.kind === "terminal" || state?.kind === "signed-out") return "offline";
-    if (!this.transportInitialSyncComplete) return "syncing";
-    if (state?.kind === "disconnected") return "offline";
-    if (state?.kind === "connected") return "synced";
-    return "syncing";
+    switch (syncStatusOf(state, this.transportProvider.synced)) {
+      case "synced":
+        return "synced";
+      case "waiting":
+        return "syncing";
+      default:
+        return "offline";
+    }
   }
 
   private emit(): void {

@@ -1,6 +1,5 @@
 import { type DocumentRoom, parseLoroRoomName } from "@meridian/contracts/protocol";
 import { encodeEnvelope, freshPeerId } from "@meridian/document-model";
-import { setCommentBody } from "@meridian/document-model/test-support";
 import { mdxCodec } from "@meridian/markup";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 import type { Node as PMNode } from "prosemirror-model";
@@ -620,31 +619,18 @@ check(
 await host.seed("ch15", [
   paragraph("n1", "First."),
   paragraph("n2", "plain"),
-  schema.nodes.paragraph.create({ id: "n3" }, schema.text("Noted text.", [schema.marks.comment.create({ id: "cm1" })])),
+  paragraph("n3", "Noted text."),
 ]);
-const setComment = async (room: DocumentRoom, body: string) => {
-  const docs = await host.rooms.read(room, { peer: freshPeerId() });
-  try {
-    const since = docs.shownVersion();
-    setCommentBody(docs, "cm1", { body, author: "writer", resolved: false });
-    await host.rooms.write(room, encodeEnvelope(docs.exportSince(since)), "socket:writer");
-  } finally {
-    docs.free();
-  }
-};
-await setComment({ kind: "live", documentId: "ch15" }, "Check this.");
 await host.writerEdit(
   "ch15",
   (blocks) => [blocks[1].attrs.id === "n2" ? paragraph("n2", "plain {++odd++} ~~} x ~> y") : blocks[1], blocks[2], blocks[0]],
   "d1",
 );
-await setComment({ kind: "fork", draftId: "d1", documentId: "ch15" }, "Check this twice.");
 const changes19 = text(await draftCore.read({ ...file("ch15"), format: "changes" } as never, chat("thread-19", "t19").context()));
 check(
   changes19.includes("|{>>moved<<}First.") &&
-    changes19.includes(String.raw`|plain{++ \{++odd++\} \~\~\} x \~\> y++}`) &&
-    /\ncomment on [0-9a-f]+: Check this\{\+\+ twice\+\+\}\./.test(changes19),
-  'format "changes" marks a move, escapes delimiters, and lists a comment-only change',
+    changes19.includes(String.raw`|plain{++ \{++odd++\} \~\~\} x \~\> y++}`),
+  'format "changes" marks a move and escapes delimiters',
   changes19,
 );
 

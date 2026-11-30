@@ -8,11 +8,8 @@ import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton"
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { PaintCapture } from "@/components/app/PaintHold";
 import { Button } from "@/components/ui/button";
-import type {
-  DocumentSession,
-  DocumentSessionAccess,
-  DocumentSessionSnapshot,
-} from "@/core/editor/document-session";
+import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
+import type { RoomAccess } from "@/core/transport/loro-room-transport";
 import { useDraftReview } from "@/features/draft-review/DraftReviewProvider";
 import { EditorView } from "@/features/editor/EditorView";
 import { MainSurface } from "@/features/editor/MainSurface";
@@ -167,7 +164,7 @@ function RoomScopeCatalogCheck({
   readOnly: boolean;
 }) {
   const queryClient = useQueryClient();
-  const [access, setAccess] = useState<DocumentSessionAccess | null>(null);
+  const [access, setAccess] = useState<RoomAccess | null>(null);
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
   useEffect(

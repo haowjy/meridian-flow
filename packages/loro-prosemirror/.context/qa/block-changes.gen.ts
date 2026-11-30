@@ -5,8 +5,6 @@
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 
 export const schema = buildDocumentSchema();
-export const COMMENT_POOL = 48;
-export const commentMark = (id) => schema.marks.comment.create({ id });
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -24,8 +22,6 @@ export class Gen {
   constructor(seed) {
     this.rng = mulberry32(seed);
     this.n = 0;
-    this.commentIds = [];
-    this.used = new Set();
   }
   r() {
     return this.rng();
@@ -45,17 +41,6 @@ export class Gen {
   words(origin, lo = 2, hi = 6) {
     return Array.from({ length: lo + this.int(hi - lo + 1) }, () => this.tok(origin)).join(" ");
   }
-  newCommentId() {
-    for (let i = 0; i < COMMENT_POOL; i++) {
-      const id = `c${i}`;
-      if (!this.used.has(id)) {
-        this.used.add(id);
-        return id;
-      }
-    }
-    return null;
-  }
-
   // --- nodes ---
   para(origin, attrs = {}, extra = {}) {
     const content = [];
@@ -208,9 +193,9 @@ const allowsMarks = (tb) => tb.node.type.spec.marks !== "";
 
 /**
  * One random edit as a transaction builder. `structure` allows block-level edits. Returns
- * { kind, build(tr, doc) => tr | null, comments?: [[id, body]] } or null.
+ * { kind, build(tr, doc) => tr | null } or null.
  */
-export function randomEdit(g, doc, origin, { structure = true, commentsHere = [], prefer = [] } = {}) {
+export function randomEdit(g, doc, origin, { structure = true, prefer = [] } = {}) {
   const tbs = textblocks(doc);
   // `prefer`: block ids to edit again most of the time (the dependent-press steps).
   const preferred = prefer.length ? tbs.filter((x) => prefer.includes(x.node.attrs.id)) : [];
@@ -222,8 +207,7 @@ export function randomEdit(g, doc, origin, { structure = true, commentsHere = []
   // weights: text edits dominate, as in writing
   if (tb) kinds.push(["insert", 18], ["replace", 10]);
   if (word) kinds.push(["delete", 8], ["midword", 3]);
-  if (word && allowsMarks(tb)) kinds.push(["mark", 6], ["unmark", 2], ["comment", 5]);
-  if (commentsHere.length) kinds.push(["body", 3], ["uncomment", 2]);
+  if (word && allowsMarks(tb)) kinds.push(["mark", 6], ["unmark", 2]);
   if (tb && allowsInline(tb)) kinds.push(["inline", 4]);
   if (structure) {
     kinds.push(["attrs", 5], ["insertBlock", 7], ["deleteBlock", 5]);
@@ -291,42 +275,6 @@ export function randomEdit(g, doc, origin, { structure = true, commentsHere = []
     case "unmark": {
       const type = g.pick(["strong", "em", "strike", "code", "link"]);
       return { kind, build: (tr) => tr.removeMark(tb.pos + 1, tb.end, schema.marks[type]) };
-    }
-    case "comment": {
-      const id = g.newCommentId();
-      if (!id) return null;
-      const mark = commentMark(id);
-      const body = {
-        body: `note ${g.n}`,
-        author: origin === "a" ? "agent" : "writer",
-        resolved: false,
-      };
-      // a comment on two blocks, sometimes
-      const other = g.chance(0.25)
-        ? g.pick(tbs.filter((x) => x !== tb && allowsMarks(x) && wordsIn(x).length))
-        : null;
-      const ow = other ? g.pick(wordsIn(other)) : null;
-      return {
-        kind: other ? "comment2" : "comment",
-        comments: [[id, body]],
-        build: (tr) => {
-          tr.addMark(word.from, word.to, mark);
-          if (ow) tr.addMark(ow.from, ow.to, mark);
-          return tr;
-        },
-      };
-    }
-    case "body": {
-      const id = g.pick(commentsHere);
-      return {
-        kind,
-        comments: [[id, { body: `edited ${g.n++}`, author: "writer", resolved: g.chance(0.3) }]],
-        build: null,
-      };
-    }
-    case "uncomment": {
-      const id = g.pick(commentsHere);
-      return { kind, build: (tr, d) => tr.removeMark(0, d.content.size, commentMark(id)) };
     }
     case "inline": {
       const b = g.pick(boundaries(tb));

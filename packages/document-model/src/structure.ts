@@ -24,7 +24,7 @@ export interface Removal {
 
 /**
  * Whether an `order` value is a key, so the block is in place. Anything else is a removal: a
- * record, or an older build's `null`. A key is base-62 and never starts with `{`, so no read
+ * record, or a malformed value a peer wrote (a peer can write any value into a map). A key is base-62 and never starts with `{`, so no read
  * parses a record to tell.
  */
 export function isOrderKey(value: unknown): value is string {

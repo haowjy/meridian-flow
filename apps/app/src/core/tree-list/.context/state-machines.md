@@ -2,7 +2,7 @@
 
 ## List connection
 
-A tab's view of one list's connection (`TreeListStatus` in `tree-list-session.ts`, mapped from the
+A tab's view of one list's connection (`RoomSyncStatus` in `core/transport/sync-status.ts`, mapped from the
 room transport's state). Every tab joins the list's room on `/ws/loro` itself. It has the shape of
 [a connection that replays](../../../../../../.context/state-machines/connection-that-replays.md)
 with the Join exchange in place of a replay: each Join sends what the server lacks and receives
@@ -14,8 +14,7 @@ stateDiagram-v2
   waiting --> synced: the Join's catch-up is handed to the copy
   synced --> offline: the socket closes
   offline --> synced: it rejoins
-  synced --> waiting: the Join names another list: a fresh copy, joined from nothing
-  waiting --> denied: a permission-denied Join error, or close 4403
+  waiting --> denied: a permission-denied Join error
   waiting --> unauthenticated: close 4401
   synced --> unauthenticated: close 4401
   offline --> unauthenticated: close 4401

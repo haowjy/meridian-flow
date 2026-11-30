@@ -11,8 +11,8 @@ stateDiagram-v2
   current --> must_reload: own protocol is below the server's minimum
   current --> must_reload: a lazy chunk fails to load (vite:preloadError)
   update_available --> must_reload: a lazy chunk fails to load
-  current --> must_reload: a room refuses this client's schema (4406)
-  update_available --> must_reload: a room refuses this client's schema (4406)
+  current --> must_reload: a room refuses this client's schema (client-schema-superseded)
+  update_available --> must_reload: a room refuses this client's schema (client-schema-superseded)
   current --> must_reload: the server answers a command's resolve with 400
   update_available --> must_reload: the server answers a command's resolve with 400
   must_reload --> [*]: reload, once the writer has paused (at once after a chunk failure)

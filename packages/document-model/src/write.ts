@@ -1,22 +1,19 @@
 import type { Frontiers, LoroDoc } from "loro-crdt";
 import type { CommitAuthor } from "./commit-message.js";
-import { commonEnds } from "./common-ends.js";
 import { encodeEnvelope } from "./envelope.js";
 import { inMap, inText } from "./handles.js";
 import { orderKeys, type Random } from "./order-key.js";
 import {
-  commentVisibility,
   emptyParagraphOf,
+  isLowSurrogate,
   normalizeInline,
   readInline,
   shownUnits,
   storedOf,
-  structureValues,
 } from "./read.js";
 import type { RoomDocs } from "./room-docs.js";
 import {
   type BlockId,
-  type CommentBody,
   type DocKey,
   type InlineItem,
   overrideMap,
@@ -127,8 +124,7 @@ export class StructureWriter {
 
   /**
    * In a draft, delete the `d.order` of a block whose override puts it in the same place among its
-   * siblings as Live's key would (dragged away and back), and every `d.comments` equal to Live's.
-   * Run before the write's removals, as the gate's model does: a sibling the write removes still
+   * siblings as Live's key would (dragged away and back). Run before the write's removals: a sibling the write removes still
    * counts, so a Discard of that removal leaves the block where the draft moved it. One drop can
    * make a sibling's override match too (two blocks dragged back past each other), so each drop is
    * judged against the order the drops before it left.
@@ -145,12 +141,6 @@ export class StructureWriter {
         orders.delete(id);
         left.delete(id);
       }
-    });
-    const after = new StructureView(this.docs, this.view.kept);
-    inMap(structure, overrideMap("comments"), (comments) => {
-      for (const key of after.overrideKeys("comments"))
-        if (sameValue(after.baseValue("comments", key), after.override("comments", key)))
-          comments.delete(key);
     });
   }
 }
@@ -180,20 +170,6 @@ function sameOrderAsBase(view: StructureView, id: BlockId): boolean {
   return true;
 }
 
-export function setCommentBody(
-  docs: RoomDocs,
-  comment: string,
-  body: CommentBody | null,
-  options: WriteOptions = {},
-) {
-  const view = new StructureView(docs);
-  const before = docs.structure.frontiers();
-  const writer = new StructureWriter(docs, view);
-  if (body === null && !docs.draft) inMap(docs.structure, "comments", (map) => map.delete(comment));
-  else writer.set("comments", comment, body);
-  return commitStructure(docs, before, options);
-}
-
 export function writeDocument(
   docs: RoomDocs,
   blocks: readonly ShapeBlock[],
@@ -213,7 +189,6 @@ export function writeDocument(
   };
   const before = docs.structure.frontiers();
   const random = options.random ?? Math.random;
-  const visibleComment = commentVisibility(known ? structureValues(docs) : read());
   const changes: DocChange[] = [];
   const written = new Set<BlockId>();
   const take = (id: BlockId) => {
@@ -254,9 +229,7 @@ export function writeDocument(
         continue;
       }
       take(block.id);
-      // Only a row stored before the placeholder rule may hold one (design §1); a new one is a
-      // caller that skipped giving the paragraph a fresh id.
-      if (emptyParagraphOf(block.id) !== undefined && read().node(block.id) === undefined)
+      if (emptyParagraphOf(block.id) !== undefined)
         throw new Error(`block id ${block.id} is a placeholder, never stored`);
       if (!inPlace || was.block.node !== block.node || !sameValue(was.block.attrs, block.attrs))
         structure().block(block.id, parent, block.node, block.attrs, moved);
@@ -264,13 +237,7 @@ export function writeDocument(
       else {
         const rule = shape.node(block.node);
         if (!rule) throw new Error(`unknown node ${block.node}`);
-        const change = writeText(
-          docs,
-          block.id,
-          block.inline,
-          { rule, shape, visibleComment },
-          options,
-        );
+        const change = writeText(docs, block.id, block.inline, { rule, shape }, options);
         if (change) changes.push(change);
       }
     }
@@ -331,7 +298,7 @@ export function writeText(
   options: WriteOptions,
 ): DocChange | null {
   const wantedItems = normalizeInline(inline);
-  const current = readInline(docs.textOf(id), rules.rule, rules.shape, rules.visibleComment);
+  const current = readInline(docs.textOf(id), rules.rule, rules.shape);
   if (sameValue(current, wantedItems)) return null;
   const { doc, before } = docs.writableText(id);
   const target = wantedUnits(wantedItems);
@@ -354,11 +321,18 @@ export function writeText(
 }
 
 function spliceOf(a: string, b: string): { index: number; remove: number; insert: number } {
-  let { start, end } = commonEnds(a, b);
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let end = 0;
+  while (
+    end < a.length - start &&
+    end < b.length - start &&
+    a[a.length - 1 - end] === b[b.length - 1 - end]
+  )
+    end++;
   if (start > 0 && isHighSurrogate(a.charCodeAt(start - 1))) start--;
-  if (end > 0 && isLowSurrogate(a.charCodeAt(a.length - end)) && a.length - end > start) end--;
+  if (end > 0 && isLowSurrogate(a[a.length - end]) && a.length - end > start) end--;
   return { index: start, remove: a.length - end - start, insert: b.length - end - start };
 }
 
 const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
-const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;

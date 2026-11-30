@@ -1,4 +1,8 @@
-export { type Admission, admit, type Connection } from "./admission.js";
+export {
+  type Admission,
+  admit,
+  type Connection,
+} from "./admission.js";
 export {
   type ApplyResult,
   applyDraft,
@@ -7,20 +11,22 @@ export {
   discardedBy,
   type LeftRecord,
   madeBy,
-  recordsAdmittedAfter,
   restoreDiscard,
   undoApply,
 } from "./apply.js";
-export { changedFolders, type LandingFault, landingFaults } from "./changes.js";
 export {
-  appliedBy,
+  changedFolders,
+  type LandingFault,
+  landingFaults,
+} from "./changes.js";
+export {
   type DraftedFate,
   draftedFates,
   newestDrafted,
   type RecordSettled,
   settledRecords,
 } from "./drafted-fate.js";
-export { type ListDoc, listOf } from "./list-doc.js";
+export { listOf } from "./list-doc.js";
 export { shownName } from "./names.js";
 export {
   type Actor,
@@ -50,7 +56,6 @@ export {
 export {
   type DroppedRecord,
   deleteCovering,
-  deletesCovering,
   placeIn,
   recordsOfItem,
   replay,
@@ -79,7 +84,6 @@ export {
 } from "./shape.js";
 export {
   compareCatalogSiblings,
-  compareDefaultSiblings,
   type DefaultSiblingOrderEntry,
   type RankedSibling,
 } from "./siblings.js";
@@ -108,6 +112,9 @@ export {
   settlementsOf,
   type View,
   viewRecords,
-  viewValues,
 } from "./view.js";
-export { type CreateInput, type MovePlace, TreeWriter } from "./writer.js";
+export {
+  type CreateInput,
+  type MovePlace,
+  TreeWriter,
+} from "./writer.js";
