@@ -1871,7 +1871,7 @@ async function executeLoop({
           try {
             await deltaJournal.flush();
           } catch (flushError) {
-            // biome-ignore lint/correctness/noUnsafeFinally: required failure precedence. slop-lint: allow suppression the reason is stated in this comment
+            // biome-ignore lint/correctness/noUnsafeFinally: required failure precedence.
             if (streamFailure === undefined) throw flushError;
             emitEvent(eventSink, {
               level: "error",

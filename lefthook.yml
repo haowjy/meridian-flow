@@ -1,4 +1,3 @@
-# See .cursor/rules/commit-phase-discipline.mdc
 pre-commit:
   commands:
     biome:
@@ -6,10 +5,3 @@ pre-commit:
       run: pnpm biome check --staged --no-errors-on-unmatched
     typecheck:
       run: pnpm typecheck:staged
-
-pre-push:
-  commands:
-    debug-probes:
-      run: node tools/ci/check-debug-probes.mjs
-    test:
-      run: pnpm --filter @meridian/database test

@@ -48,7 +48,7 @@ export function SourcePane({
           }
         />
         {bar ? <div className="mx-2 flex shrink-0 items-center justify-end pb-1">{bar}</div> : null}
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: scrolling at the edges while dragging. slop-lint: allow suppression the reason is stated in this comment */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: scrolling at the edges while dragging. */}
         <div
           ref={scroller}
           onDragOver={(event) => {

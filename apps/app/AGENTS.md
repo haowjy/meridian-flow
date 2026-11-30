@@ -33,8 +33,7 @@ client contracts, stores and server-owned runtime behavior.
 ## Writer-facing screens
 
 - Separate adjacent facts with layout, typography, sentences, or parentheses, not
-  metadata-style `·`, `•`, `—`, or `|`; `pnpm check:slop-lint` fails on a middle dot and
-  allows no exception ([copy and feedback][copy-and-feedback]).
+  metadata-style `·`, `•`, `—`, or `|` ([copy and feedback][copy-and-feedback]).
 - A row or menu shows only the actions that can succeed now; a fixed toolbar
   greys one instead, with the reason on hover. Feedback doesn't push content down
   ([copy and feedback][copy-and-feedback]).
