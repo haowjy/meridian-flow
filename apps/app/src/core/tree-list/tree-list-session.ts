@@ -52,7 +52,7 @@ export class TreeListSession {
   constructor(
     readonly accountId: string,
     readonly list: TreeListRef,
-    private readonly signedIn: () => boolean,
+    signedIn: () => boolean,
     private readonly accountChanged: () => void,
   ) {
     const doc = freshDoc();
