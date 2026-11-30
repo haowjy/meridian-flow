@@ -61,6 +61,12 @@ export function isLocalDevPostgres(databaseUrl: string): boolean {
   }
 }
 
+export function devBaselineHint(databaseUrl: string): string | undefined {
+  return isLocalDevPostgres(databaseUrl)
+    ? "Run `pnpm db:reset` from the checkout that owns this dev database."
+    : undefined;
+}
+
 function assertLocalDevPostgresEndpoint(databaseUrl: string, action: string): void {
   if (isLocalDevPostgres(databaseUrl)) return;
   const url = new URL(databaseUrl);

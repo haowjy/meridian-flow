@@ -1,24 +1,48 @@
-# tools/deploy — staging promotion pipeline
+# tools/deploy — staging deploy
 
-Scaffold for promoting integration branches to a staging environment. The flow is intentionally staging-first: prove build, migration, deploy, and smoke behavior on one tier before mirroring it to production.
+Every push to `main` deploys to the Railway `staging` environment. Production has no pipeline yet. Standing it up
+for the first time is [the runbook](../../../docs/deploy/runbook.md); the public contract is
+[docs/deploy/README.md](../../../docs/deploy/README.md).
 
 ## What runs
 
-`.github/workflows/deploy-staging.yml` fires on push to `staging` and manual `workflow_dispatch`. It gates on CI, then runs:
+`.github/workflows/deploy-staging.yml`, on push to `main` and manual dispatch:
 
-| Step | Status | Becomes real when… |
-|---|---|---|
-| Build release artifacts | real | always |
-| `run-migrations.sh` | real when database secret exists | `STAGING_DATABASE_URL` is configured |
-| `deploy-staging.sh` | stub | the publish command is wired at the swap-in block |
-| `smoke-check.sh` | stub unless URL exists | `STAGING_URL` is configured |
+1. One job per service (`server`, `app`, `www`, `ingress`) sets `MERIDIAN_RELEASE=<12-character commit>` on the
+   Railway service and runs `railway up --ci`, so Railway builds the service's Dockerfile from the uploaded checkout.
+   `--ci` returns when the build finishes, not when the deploy is live.
+2. `smoke-check.sh` polls the public origin until the app (`/healthz`, JSON `release`) and the server
+   (`x-meridian-release` header on `/api/models`) both report that commit, then checks that a websocket upgrade at
+   `/ws/loro` reaches the server (the app answers 404). It sends the Cloudflare Access service token when one is set.
 
-Stubs are loud on purpose: a green deployment run must not imply that real infrastructure was updated when the target is still unwired.
+Nothing here is a stub: a missing `RAILWAY_TOKEN`, `SMOKE_URL` or release stops the job with a message naming it.
+CI is not a gate (`pnpm check` is the local gate; dispatch CI by hand when the full net is wanted).
+
+Which Dockerfile a service builds, its pre-deploy command, draining and volume are Railway service settings, listed
+in the runbook; the repository does not apply them. Railway's config-as-code files stop being read on 2026-12-01 and
+its replacement is still beta, so settings stay in the dashboard until they change often enough to script.
+
+## The server's schema
+
+The server image carries `/app/migrate.mjs` (built from `packages/database/src/deploy-migrate.ts`) and the
+baseline SQL. As Railway's pre-deploy command it applies the baseline to an empty database, does nothing when the
+database already has this baseline, and refuses a different one without touching it. There is no backup step and no
+schema check at readiness yet; add both before a database holds data worth keeping
+([the transition](../../../docs/deploy/README.md#production-postgres-needs-the-pg_bigm-image)).
+
+## Ingress
+
+`ingress/` is a Caddy image giving app and API one origin: `/api/auth/callback` (the app owns the WorkOS callback)
+to the app, other `/api/*` and `/ws/*` to the server, everything else to the app. When `INGRESS_ORIGIN_SECRET` is
+set it answers 403 to a request lacking a matching `X-Meridian-Origin-Auth` header, which a Cloudflare Transform Rule
+adds, so the origin cannot be reached around Cloudflare. `apps/app/src/server/ingress-routes.test.ts` keeps its
+paths in step with `api-route-ownership.ts`, and the Dockerfiles' Node version in step with `.tool-versions`.
 
 ## Runtime assumptions
 
-- Apps are TypeScript deployables: `@meridian/app`, `@meridian/server`, and `@meridian/www`.
-- Migrations run through the Drizzle-backed `@meridian/database` package (provider-agnostic Postgres).
+- Apps are TypeScript deployables: `@meridian/app`, `@meridian/server`, and `@meridian/www`, each built by its own
+  `apps/*/Dockerfile` with the repository root as context.
+- Migrations run through the provider-agnostic Postgres runner in `@meridian/database/migration-runner`.
 - Provider credentials and staging URLs are configuration, not source-code constants.
 
 ## Putting the landing page live

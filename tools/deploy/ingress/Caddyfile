@@ -1,0 +1,36 @@
+{
+	auto_https off
+	admin off
+}
+
+(upstream) {
+	reverse_proxy {args[0]} {
+		header_up -X-Meridian-Origin-Auth
+	}
+}
+
+:{$PORT:8080} {
+	# Cloudflare adds this header (a Transform Rule); a request without it did not come through Cloudflare. Unset secret, no lock.
+	@bypassed {
+		expression `{env.INGRESS_ORIGIN_SECRET} != ""`
+		not header X-Meridian-Origin-Auth {env.INGRESS_ORIGIN_SECRET}
+	}
+	handle @bypassed {
+		respond "Not through Cloudflare" 403
+	}
+
+	# The app owns these API paths; apps/app/src/server/ingress-routes.test.ts keeps the list in step with the app
+	@app_api path /api/auth/callback
+	handle @app_api {
+		import upstream {env.APP_UPSTREAM}
+	}
+
+	@server path /api/* /ws/*
+	handle @server {
+		import upstream {env.SERVER_UPSTREAM}
+	}
+
+	handle {
+		import upstream {env.APP_UPSTREAM}
+	}
+}

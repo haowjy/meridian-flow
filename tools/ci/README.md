@@ -1,6 +1,6 @@
 # CI checks
 
-[CI](../../.github/workflows/ci.yml) runs on manual dispatch, or when Deploy Staging calls it,
+[CI](../../.github/workflows/ci.yml) runs on manual dispatch only,
 and its four parallel quality jobs are:
 
 - `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), i18n (`check:i18n`), and the Nx graph (`check:graph`).

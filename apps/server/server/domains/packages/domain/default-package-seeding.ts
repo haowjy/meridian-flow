@@ -10,7 +10,7 @@ const LAUNCH_AGENT_PACKAGE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../builtin/launch-agents",
 );
-const BUILTIN_LAUNCH_AGENT_ASSET_PREFIX = "builtin/launch-agents/";
+const BUILTIN_LAUNCH_AGENT_ASSET_PREFIX = "builtin:launch-agents:";
 const SOURCE_LAUNCH_AGENT_PACKAGE_RELATIVE_PATH =
   "apps/server/server/domains/packages/builtin/launch-agents";
 let materializedLaunchAgentPackageDir: Promise<string> | null = null;
@@ -78,14 +78,14 @@ function launchAgentPackageDirCandidates(): string[] {
 }
 
 async function materializeLaunchAgentPackageFromNitroAssets(): Promise<string> {
-  const serverAssets = await import(/* @vite-ignore */ "#nitro/virtual/server-assets");
+  const serverAssets = await import("#nitro/virtual/server-assets");
   const root = await mkdtemp(path.join(tmpdir(), "meridian-launch-agents-"));
   const packageDir = path.join(root, "launch-agents");
   const keys = (await serverAssets.assets.getKeys()).filter((key: string) =>
     key.startsWith(BUILTIN_LAUNCH_AGENT_ASSET_PREFIX),
   );
   for (const key of keys) {
-    const relative = key.slice(BUILTIN_LAUNCH_AGENT_ASSET_PREFIX.length);
+    const relative = key.slice(BUILTIN_LAUNCH_AGENT_ASSET_PREFIX.length).replaceAll(":", "/");
     const target = path.join(packageDir, relative);
     await mkdir(path.dirname(target), { recursive: true });
     await writeFile(target, await serverAssets.assets.getItem(key), "utf8");
