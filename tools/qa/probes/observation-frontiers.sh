@@ -12,7 +12,7 @@ def sql_literal(value: str) -> str:
 
 
 where = ""
-if filter_arg.startswith("live:") or filter_arg.startswith("draft:"):
+if filter_arg == "tree" or filter_arg.startswith(("live:", "fork:", "tree:")):
     where = f" WHERE of.room_key LIKE {sql_literal(filter_arg + '%')}"
 elif filter_arg:
     where = f" WHERE of.thread_id = {sql_literal(filter_arg)}::uuid"

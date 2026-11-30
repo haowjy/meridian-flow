@@ -12,8 +12,12 @@ const countAll = (editor: Editor) => {
 };
 
 const countSelected = (editor: Editor) => {
-  const { from, to } = editor.state.selection;
-  return countWords(editor.state.doc.textBetween(from, to, "\n"));
+  const { doc, selection } = editor.state;
+  let total = 0;
+  for (const { $from, $to } of selection.ranges) {
+    total += countWords(doc.textBetween($from.pos, $to.pos, "\n"));
+  }
+  return total;
 };
 
 export function WordCount({ editor }: { editor: Editor }) {

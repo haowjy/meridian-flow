@@ -53,10 +53,12 @@ pnpm --filter @meridian/database db:migrate
 
 ### Production Postgres needs the pg_bigm image
 
-Writer project search ([#1173](https://github.com/haowjy/meridian-flow/issues/1173)) indexes
-block text with the pg_bigm extension, which stock `postgres:16` and Railway's default Postgres
-lack. The baseline requires it. Before installing any release, use an image built
-from `tools/postgres/Dockerfile` and confirm the extensions below are available.
+The database baseline (`0000_baseline.sql`) creates `pg_bigm`, `btree_gin`, and `pg_trgm`
+(for planned writer project search, [#1173](https://github.com/haowjy/meridian-flow/issues/1173);
+document `grep` currently reads stored block text and Loro rooms and matches in RE2 worker
+threads, with no `pg_bigm` index in the schema yet), which stock `postgres:16` and Railway's
+default Postgres lack. Before installing any release, use an image built from
+`tools/postgres/Dockerfile` and confirm the extensions below are available.
 
 1. **Back up first.** Take a dump or a platform snapshot of the database you can restore from.
 2. **Build and publish the image.** Railway pulls a database image from a registry, so push
@@ -74,7 +76,8 @@ from `tools/postgres/Dockerfile` and confirm the extensions below are available.
 
 Dev and CI already run pg_bigm: dev builds the same Dockerfile (`pnpm dev:infra:upgrade` moves
 an existing dev container onto it), and CI installs it on the runner's Postgres.
-`pnpm db:check-extensions` checks that an index on it is used.
+`pnpm db:check-extensions` checks that `pg_bigm` is preloaded and that a `gin_bigm_ops` index
+serves a 1-character Han `LIKE` query.
 
 Before the first deploy with retained data, the baseline builds only an empty
 database. It refuses an older or different installed baseline; it never wipes
