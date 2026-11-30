@@ -3,7 +3,7 @@ import type { ToolPolicy } from "@meridian/contracts/agents";
 import { meridianErrorFromGateway } from "@meridian/contracts/errors";
 import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { TreeBudget } from "@meridian/contracts/spawn";
-import type { Block, OrchestratorEvent, Thread, Turn } from "@meridian/contracts/threads";
+import type { Block, Thread, Turn } from "@meridian/contracts/threads";
 import type { ThreadWorkBinding } from "@meridian/contracts/works";
 import type { GenerateRequest, GenerateResult } from "@meridian-flow/runtime/gateway";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
@@ -11,14 +11,7 @@ import { readThreadActivity, ThreadConversationContextError } from "../../thread
 import { MediaResolutionError } from "../ports/media-resolver.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import { admitRun } from "../spawn/run-admission.js";
-import { readActivatedSkillSlugs } from "./activated-skills.js";
-import { loadUserSkillBody } from "./available-skills.js";
-import { localBlockFromEvent } from "./block-helpers.js";
-import {
-  type createSkillBodyPreparation,
-  prepareReferenceReads,
-  prepareSkillBodies,
-} from "./boundary-preparation.js";
+import { prepareAdoptedWriterTurn, prepareBoundaryRequest } from "./boundary-preparation.js";
 import type { CompactionDecision, ForcedCompactionDecision } from "./compaction/decision.js";
 import { isScratchCall, type NotesContinuation } from "./compaction/notes-step.js";
 import {
@@ -52,7 +45,6 @@ import {
   type PrefixCacheState,
 } from "./prefix-cache-state.js";
 import { recordReferenceEvidence } from "./reference-context.js";
-import { prepareRequestContext } from "./request-preparation.js";
 import {
   persistModelResponse,
   persistToolOutcome,
@@ -107,7 +99,6 @@ export async function executeLoop({
   initialExecutionAdmitted,
   carriedReservedFor: initialCarriedReservedFor,
   treeBudget,
-  skillBodies,
 }: {
   deps: OrchestratorDeps;
   input: RunLoopInput;
@@ -121,7 +112,6 @@ export async function executeLoop({
   initialExecutionAdmitted: boolean;
   carriedReservedFor: readonly string[];
   treeBudget: TreeBudget;
-  skillBodies: ReturnType<typeof createSkillBodyPreparation>;
 }): Promise<Turn> {
   const { gateway, repos, eventWriter } = deps;
   const eventSink = deps.eventSink;
@@ -220,8 +210,9 @@ export async function executeLoop({
             continuation: null,
             executionReport: input.executionReport,
           });
-          executionSelector = turn.id;
+          return true;
         }
+        return false;
       },
       signal: input.signal,
       knownTurnIds: new Set(allTurns.map((turn) => turn.id)),
@@ -232,37 +223,18 @@ export async function executeLoop({
           { projectId: thread.projectId as ProjectId, threadId: input.threadId, turnId },
           evidence,
         ),
-      prepareAdoptedTurn: async (turn, blocks) => {
-        const withReferences = await prepareReferenceReads({
+      prepareAdoptedTurn: (turn, blocks) =>
+        prepareAdoptedWriterTurn({
           deps,
           thread,
           threadId: input.threadId,
-          userTurnId: turn.id,
           assistantTurnId: currentTurn.id,
+          turn,
           blocks,
-          credited,
+          existingTurns: allTurns,
+          creditedIds: () => [...credited.ids(), ...blocks.map((block) => block.id)],
           signal: input.signal,
-        });
-        const skillBody = await prepareSkillBodies({
-          deps,
-          threadId: input.threadId,
-          invokingTurnId: turn.id,
-          existingTurns: [...allTurns, turn],
-          slugs: readActivatedSkillSlugs(turn),
-          loadSkillBodies,
-        });
-        return {
-          blocks: withReferences.blocks,
-          events: withReferences.events,
-          evidence: withReferences.evidence,
-          extraTurns:
-            skillBody.kind === "created"
-              ? [{ turn: skillBody.turn, blocks: [skillBody.block] }]
-              : skillBody.kind === "existing"
-                ? [{ turn: skillBody.turn, blocks: [] }]
-                : [],
-        };
-      },
+        }),
       prepareNextContext: async (drain, _current, selection) => {
         if (
           !forcedDecision &&
@@ -273,46 +245,31 @@ export async function executeLoop({
         ) {
           return { events: [], turns: [], blocks: [], requiresSplit: false };
         }
-        const leaf = drain.turns.at(-1) ?? allTurns.at(-1);
-        const deferredSkillBody = await skillBodies.prepare({
-          deps,
-          thread,
-          threadId: thread.id,
-          invokingTurnId: leaf?.id ?? null,
-          invokingTurnPosition: leaf?.position ?? null,
-        });
         const latestUserTurn =
           [...drain.turns].reverse().find((turn) => turn.role === "user") ??
           [...allTurns].reverse().find((turn) => turn.role === "user");
-        const skillEvents: OrchestratorEvent[] = deferredSkillBody
-          ? [
-              { type: "turn.created", turn: deferredSkillBody.turn },
-              { type: "block.upserted", block: deferredSkillBody.block },
-            ]
-          : [];
-        const skillTurns = deferredSkillBody ? [deferredSkillBody.turn] : [];
-        const skillBlocks = deferredSkillBody ? [localBlockFromEvent(deferredSkillBody.block)] : [];
-        const prepared = await prepareRequestContext({
+        const prepared = await prepareBoundaryRequest({
           deps,
           thread,
           threadId: input.threadId,
           referenceTurnId: latestUserTurn?.id ?? currentTurn.id,
           currentTurnId: currentTurn.id,
-          turns: [...allTurns, ...drain.turns, ...skillTurns],
-          blocks: [...allBlocks, ...drain.blocks, ...skillBlocks],
+          turns: allTurns,
+          blocks: allBlocks,
+          drain,
           baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
           readReferences: false,
           continuation,
           remainingIterations: treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
           signal: input.signal,
           forcedDecision,
-          pinnedRequestTurnIds: new Set(selection.outstanding.map((row) => row.id)),
+          outstanding: selection.outstanding,
         });
         return {
-          events: [...skillEvents, ...prepared.events],
-          turns: [...skillTurns, ...prepared.turns],
-          blocks: [...skillBlocks, ...prepared.blocks],
-          requiresSplit: skillEvents.length + prepared.events.length > 0,
+          events: prepared.events,
+          turns: prepared.turns,
+          blocks: prepared.blocks,
+          requiresSplit: prepared.events.length > 0,
           compaction: prepared.compaction,
           context: { assembled: prepared.assembled, continuation: prepared.continuation },
         };
@@ -337,7 +294,7 @@ export async function executeLoop({
       )
     )
       retriedContextOverflow = false;
-    skillBodies.committed(result.drain.turns);
+    if (result.executionSelector) executionSelector = result.executionSelector;
     allTurns.push(...result.drain.turns);
     for (const block of [...(result.completedBlocks ?? []), ...result.drain.blocks]) {
       credited.add(block.id);
@@ -445,18 +402,6 @@ export async function executeLoop({
 
   const cancelExit = () => exitRun(false, abortTerminal());
 
-  const loadSkillBodies = (slugs: readonly string[]) =>
-    Promise.all(
-      slugs.map((slug) =>
-        loadUserSkillBody({
-          thread,
-          slug,
-          agentRevisions: deps.agentRevisions,
-          agentCatalog: deps.agentCatalog,
-        }),
-      ),
-    );
-
   for (;;) {
     try {
       if (terminalControl) return currentTurn;
@@ -528,7 +473,7 @@ export async function executeLoop({
         }
         let drain = queuedDrain;
         if (!drain) {
-          const adopted = await deps.delivery.splitAndContinue(boundaryInput(forcedCompaction));
+          const adopted = await deps.delivery.advanceBoundary(boundaryInput(forcedCompaction));
           forcedCompaction = undefined;
           if (completion && !adopted.split) return exitRun(false, completion);
           drain = await acceptBoundary(adopted);

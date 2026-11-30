@@ -29,7 +29,6 @@ import type { ControlMessage } from "./next-inbox-work.js";
 import type { OrchestratorDeps, OrchestratorRepositories } from "./orchestrator.js";
 import { createPrefixCacheStateService } from "./prefix-cache-state.js";
 import {
-  type LoadedReferenceReads,
   loadReferenceReads,
   NO_REFERENCE_EVIDENCE,
   type ReferenceEvidence,
@@ -97,42 +96,19 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
       input.thread.ref,
       input.promptBakes ?? input.deps.repos.promptBakes,
     ).then((projection) => [...projection.creditedBlockIds]));
-  const references: LoadedReferenceReads =
+  const { blocks, events, evidence } =
     input.readReferences === false
-      ? { blocks: [], evidence: NO_REFERENCE_EVIDENCE }
-      : await loadReferenceReads({
-          blocks: input.blocks,
-          userTurnId: input.referenceTurnId,
+      ? { blocks: input.blocks, events: [], evidence: NO_REFERENCE_EVIDENCE }
+      : await prepareReferenceReads({
+          deps: input.deps,
+          thread: input.thread,
           threadId: input.threadId,
+          userTurnId: input.referenceTurnId,
           assistantTurnId: input.currentTurnId,
-          reader: input.deps.referenceReader,
-          model: lazyThreadModel({
-            thread: input.thread,
-            agentRevisions: input.deps.agentRevisions,
-            agentCatalog: input.deps.agentCatalog,
-            gateway: input.deps.gateway,
-          }),
+          blocks: input.blocks,
+          creditedIds: requestCreditedIds,
           signal: input.signal,
-          recordingFrontier: frontierLookup(input.deps, requestCreditedIds, {
-            threadId: input.threadId,
-            turnId: input.currentTurnId,
-          }),
         });
-  const referenceUpdates = references.blocks;
-  const referencesById = new Map(referenceUpdates.map((block) => [block.id, block]));
-  const blocks = input.blocks.map((block) => referencesById.get(block.id) ?? block);
-  const events: OrchestratorEvent[] = referenceUpdates.map((block) => ({
-    type: "block.upserted",
-    block: contentForBlockInput({
-      id: block.id,
-      turnId: block.turnId as TurnId,
-      responseId: block.responseId,
-      blockType: block.blockType,
-      sequence: block.sequence,
-      content: block.content,
-      status: "complete",
-    }),
-  }));
   const assemblyInput: AssembleNextTurnContextInput = {
     thread: input.thread,
     turns: input.turns,
@@ -317,7 +293,56 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     continuation,
     events,
     compaction,
-    evidence: references.evidence,
+    evidence,
+  };
+}
+
+export async function prepareReferenceReads(input: {
+  deps: OrchestratorDeps;
+  thread: Thread;
+  threadId: ThreadId;
+  userTurnId: string;
+  assistantTurnId: string;
+  blocks: readonly Block[];
+  creditedIds: () => readonly string[] | Promise<readonly string[]>;
+  signal?: AbortSignal;
+}): Promise<{ blocks: Block[]; events: OrchestratorEvent[]; evidence: ReferenceEvidence }> {
+  const { blocks: loaded, evidence } = await loadReferenceReads({
+    blocks: input.blocks,
+    userTurnId: input.userTurnId,
+    threadId: input.threadId,
+    assistantTurnId: input.assistantTurnId,
+    reader: input.deps.referenceReader,
+    model: lazyThreadModel({
+      thread: input.thread,
+      agentRevisions: input.deps.agentRevisions,
+      agentCatalog: input.deps.agentCatalog,
+      gateway: input.deps.gateway,
+    }),
+    signal: input.signal,
+    recordingFrontier: frontierLookup(input.deps, input.creditedIds, {
+      threadId: input.threadId,
+      turnId: input.assistantTurnId,
+    }),
+  });
+  if (loaded.length === 0) return { blocks: [...input.blocks], events: [], evidence };
+  const events = loaded.map((block) => ({
+    type: "block.upserted" as const,
+    block: contentForBlockInput({
+      id: block.id,
+      turnId: block.turnId as TurnId,
+      responseId: block.responseId,
+      blockType: block.blockType,
+      sequence: block.sequence,
+      content: block.content,
+      status: "complete",
+    }),
+  }));
+  const updatedById = new Map(loaded.map((block) => [block.id, block]));
+  return {
+    blocks: input.blocks.map((block) => updatedById.get(block.id) ?? block),
+    events,
+    evidence,
   };
 }
 

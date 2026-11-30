@@ -20,7 +20,7 @@ import {
   type WriteModeSwitchMessage,
 } from "../next-inbox-work.js";
 import { persistAndAppendEvents, persistAndAppendTurnStartEvents } from "../persistence.js";
-import type { InboxMessage, MessageDraft, RunClaim, RunStarter } from "../ports.js";
+import type { InboxMessage, Lease, MessageDraft, RunClaim, RunStarter } from "../ports.js";
 import { preparationFailureError } from "../preparation-failure.js";
 import { hasReferenceEvidence } from "../reference-context.js";
 import {
@@ -34,13 +34,16 @@ import { workContextRefreshPublisher } from "../work-context-refresh.js";
 import { type WriteModeSwitchPort, writeModeSwitchTurn } from "../write-mode-switch.js";
 import type { HandBackStore } from "./delivery-ports.js";
 import { createExecutionSettlement, type ExecutionSettlementDeps } from "./execution-settlement.js";
-import type {
-  AdoptedBatch,
-  DeliveryBoundary,
-  DeliveryBoundarySelection,
-  DeliverySelection,
-  DeliverySelectionFields,
-  RuntimeDelivery,
+import {
+  type AdoptedBatch,
+  type DeliveryBoundary,
+  type DeliveryBoundarySelection,
+  type DeliverySelection,
+  type DeliverySelectionFields,
+  LostRunError,
+  type ReservationWrite,
+  type RunStartBoundary,
+  type RuntimeDelivery,
 } from "./runtime-delivery.js";
 import { createThreadCommands } from "./thread-commands.js";
 
@@ -159,10 +162,9 @@ export function createRuntimeDelivery(
     TPrepared,
     TResult,
   >(input: {
-    threadId: ThreadId;
+    lease: Lease;
     select: (lockHeld: boolean) => Promise<SelectedDelivery<TSelection>>;
     signal?: AbortSignal;
-    validate?: () => Promise<void>;
     prepare: (
       selection: TSelection,
       work: Awaited<ReturnType<typeof workBatch>>,
@@ -172,8 +174,11 @@ export function createRuntimeDelivery(
       selection: TSelection,
       work: Awaited<ReturnType<typeof workBatch>>,
       prepared: TPrepared,
+      receiptIds: readonly string[],
     ) => Promise<TResult>;
   }): Promise<TResult> {
+    const { lease } = input;
+    const { threadId } = lease;
     return attemptPreparation();
 
     async function attemptPreparation(): Promise<TResult> {
@@ -183,21 +188,18 @@ export function createRuntimeDelivery(
         input.signal?.throwIfAborted();
         const prepared = await input.prepare(selected.selection, selected.work);
         input.signal?.throwIfAborted();
-        const result = await threadLock.withThreadLock(input.threadId, async () => {
+        const result = await threadLock.withThreadLock(threadId, async () => {
           input.signal?.throwIfAborted();
-          if (!(await selectionStillCurrent(input.threadId, selected)))
-            return { retry: true as const };
-          await input.validate?.();
+          if (!(await selectionStillCurrent(threadId, selected))) return { retry: true as const };
           return { retry: false as const, value: await commitSelected(selected, prepared) };
         });
         if (!result.retry) return result.value;
       }
-      return threadLock.withThreadLock(input.threadId, async () => {
+      return threadLock.withThreadLock(threadId, async () => {
         const selected = await input.select(true);
         input.signal?.throwIfAborted();
         const prepared = await input.prepare(selected.selection, selected.work);
         input.signal?.throwIfAborted();
-        await input.validate?.();
         return commitSelected(selected, prepared);
       });
     }
@@ -206,7 +208,11 @@ export function createRuntimeDelivery(
       selected: SelectedDelivery<TSelection>,
       prepared: TPrepared,
     ): Promise<TResult> {
-      const result = await input.commit(selected.selection, selected.work, prepared);
+      const receipt = await leaseStore.lockReceipt(lease);
+      if (!receipt) throw new LostRunError(lease);
+      if (receipt.cancelRequested)
+        throw new DOMException("The operation was aborted", "AbortError");
+      const result = await input.commit(selected.selection, selected.work, prepared, receipt.ids);
       if (!input.hasPreparationFailure(prepared)) {
         await deps.notices.consume(selected.selection.notices.map(({ id }) => id));
       }
@@ -455,9 +461,62 @@ export function createRuntimeDelivery(
     };
   }
 
+  async function commitReservation(
+    lease: Lease,
+    expectedLeaf: TurnId | null,
+    reservation: ReservationWrite &
+      (
+        | {
+            kind: "start";
+            expectedForgetting?: import("../forget-failed-attempt.js").ForgettingDecision;
+            persistFirstBake?: () => Promise<void>;
+            admit?: () => Promise<void>;
+            workIds: string[];
+            controlIds: string[];
+          }
+        | {
+            kind: "successor";
+            recordEvidence: () => Promise<void>;
+            admit: () => Promise<boolean | undefined>;
+          }
+      ),
+  ): Promise<boolean | undefined> {
+    const bind = () =>
+      leaseStore.bindTurn(lease, reservation.turnId, reservation.messageIds, reservation.turnKind);
+    let admitted: boolean | undefined;
+    await persistAndAppendTurnStartEvents(
+      deps,
+      lease.threadId,
+      expectedLeaf,
+      async () => {
+        if (reservation.kind === "start") await reservation.persistFirstBake?.();
+        return { result: undefined, events: reservation.events };
+      },
+      reservation.kind === "start"
+        ? {
+            expectedForgetting: reservation.expectedForgetting,
+            afterEvents: reservation.admit,
+          }
+        : {
+            afterEvents: async () => {
+              await reservation.recordEvidence();
+              await bind();
+              admitted = await reservation.admit();
+            },
+          },
+    );
+    if (reservation.kind === "start") {
+      await ack(lease.threadId, reservation.workIds);
+      await ack(lease.threadId, reservation.controlIds);
+      await bind();
+    }
+    return admitted;
+  }
+
   async function commitAdoption<TCurrent>(
     input: DeliveryBoundary<TCurrent>,
     adoption: PreparedAdoption<TCurrent>,
+    receiptIds: readonly string[],
   ): Promise<AdoptedBatch<TCurrent>> {
     const { lease, currentTurn } = input;
     const threadId = lease.threadId;
@@ -485,11 +544,11 @@ export function createRuntimeDelivery(
       await input.recordEvidence(turnId, drain.evidence);
     };
 
-    const receipt = await leaseStore.lockReceipt(lease);
-    drain.ackIds = [...new Set([...(receipt?.ids ?? []), ...drain.ackIds])].filter(
+    drain.ackIds = [...new Set([...receiptIds, ...drain.ackIds])].filter(
       (id) => !work.ids.includes(id) && !committedWorkIds.includes(id),
     );
     let terminal = false;
+    let executionSelector: TurnId | undefined;
     let completedBlocks: Block[] = [];
     if (split) {
       if (input.current.kind === "placeholder") {
@@ -558,31 +617,25 @@ export function createRuntimeDelivery(
           },
           compaction,
         );
-        const completedTurn = completed;
-
-        await persistAndAppendTurnStartEvents(
-          deps,
-          threadId,
-          expectedLeaf,
-          async () => ({
-            result: undefined,
-            events: [
-              ...(input.current.kind === "assistant"
-                ? [{ type: "turn.completed" as const, turn: completedTurn }]
-                : []),
-              ...events,
-              { type: "turn.created" as const, turn: next },
-            ],
-          }),
-          {
-            afterEvents: async () => {
-              await recordEvidence(next.id);
-              await leaseStore.bindTurn(lease, next.id, drain.ackIds, currentTurnKind(next));
-              if (adoption.selection.outstanding.length > 0)
-                await input.admit?.(next, adoption.selection.outstanding);
-            },
+        const admitted = await commitReservation(lease, expectedLeaf, {
+          kind: "successor",
+          turnId: next.id,
+          turnKind: currentTurnKind(next),
+          messageIds: drain.ackIds,
+          events: [
+            ...(input.current.kind === "assistant"
+              ? [{ type: "turn.completed" as const, turn: completed }]
+              : []),
+            ...events,
+            { type: "turn.created", turn: next },
+          ],
+          recordEvidence: () => recordEvidence(next.id),
+          admit: async () => {
+            if (adoption.selection.outstanding.length > 0)
+              return input.admit?.(next, adoption.selection.outstanding);
           },
-        );
+        });
+        if (admitted) executionSelector = next.id;
       }
       if (input.current.kind === "assistant") await deps.repos.threads.updateCost(threadId, "0", 1);
     } else if (events.length > 0) {
@@ -628,6 +681,7 @@ export function createRuntimeDelivery(
       next,
       split,
       terminal,
+      executionSelector,
       completed,
       completedBlocks,
       compaction,
@@ -677,24 +731,65 @@ export function createRuntimeDelivery(
     };
   }
 
-  async function adopt<TCurrent>(
+  async function continueBoundary<TCurrent>(
     input: DeliveryBoundary<TCurrent>,
   ): Promise<AdoptedBatch<TCurrent>> {
     return prepareAndCommit({
-      threadId: input.lease.threadId,
+      lease: input.lease,
       select: () => selectForPreparation(input.lease.threadId, "boundary"),
       signal: input.signal,
-      validate: async () => {
-        if ((await leaseStore.lockReceipt(input.lease))?.cancelRequested)
-          throw new DOMException("The operation was aborted", "AbortError");
-      },
       prepare: (selection, work): Promise<PreparedAdoption<TCurrent> | PreparedYield<TCurrent>> =>
         selection.yieldReply ? prepareYield(input) : prepareAdoption(input, selection, work),
       hasPreparationFailure: (prepared) =>
         prepared.kind === "yield" || prepared.preparationFailure !== undefined,
-      commit: async (_selection, _work, prepared) =>
-        prepared.kind === "yield" ? commitYield(input, prepared) : commitAdoption(input, prepared),
+      commit: async (_selection, _work, prepared, receiptIds) =>
+        prepared.kind === "yield"
+          ? commitYield(input, prepared)
+          : commitAdoption(input, prepared, receiptIds),
     });
+  }
+
+  async function startBoundary<T>(input: RunStartBoundary<T>): Promise<T> {
+    const { lease } = input;
+    const result = await prepareAndCommit({
+      lease,
+      select: (lockHeld) => selectRunStart(lease.threadId, input.retryOf, lockHeld),
+      signal: input.signal,
+      prepare: input.prepare,
+      hasPreparationFailure: (prepared) =>
+        !prepared || "retire" in prepared || prepared.preparationFailure !== undefined,
+      commit: async (selection, work, prepared) => {
+        if (!prepared) return null;
+        if ("retire" in prepared) {
+          await ack(lease.threadId, [...prepared.retire]);
+          return null;
+        }
+        const controlIds = prepared.completedControlIds ?? [];
+        await commitReservation(lease, selection.activeLeafTurnId, {
+          ...prepared,
+          kind: "start",
+          workIds: work.ids,
+          controlIds,
+          messageIds: prepared.messageIds.filter(
+            (id) => !work.ids.includes(id) && !controlIds.includes(id),
+          ),
+        });
+        await inbox.setBlockedReason(lease.threadId, null);
+        return { value: prepared.value };
+      },
+    });
+    if (!result) throw new NoPendingWakeError(lease.threadId);
+    return result.value;
+  }
+
+  function advanceBoundary<T>(input: RunStartBoundary<T>): Promise<T>;
+  function advanceBoundary<TCurrent = undefined>(
+    input: DeliveryBoundary<TCurrent>,
+  ): Promise<AdoptedBatch<TCurrent>>;
+  function advanceBoundary<T, TCurrent>(
+    input: RunStartBoundary<T> | DeliveryBoundary<TCurrent>,
+  ): Promise<T | AdoptedBatch<TCurrent>> {
+    return input.currentTurn === null ? startBoundary(input) : continueBoundary(input);
   }
 
   const commands = createThreadCommands({
@@ -784,45 +879,9 @@ export function createRuntimeDelivery(
           },
         }),
       ),
-    adoptBatch: async (lease, prepare, options) => {
-      const result = await prepareAndCommit({
-        threadId: lease.threadId,
-        select: (lockHeld) => selectRunStart(lease.threadId, options?.retryOf, lockHeld),
-        signal: options?.signal,
-        validate: async () => {
-          if ((await leaseStore.lockReceipt(lease))?.cancelRequested)
-            throw new DOMException("The operation was aborted", "AbortError");
-        },
-        prepare: (selection) => prepare(selection),
-        hasPreparationFailure: (prepared) =>
-          !prepared || "retire" in prepared || prepared.preparationFailure !== undefined,
-        commit: async (_selection, work, prepared) => {
-          if (!prepared) return null;
-          if ("retire" in prepared) {
-            await ack(lease.threadId, [...prepared.retire]);
-            return null;
-          }
-          await prepared.persist?.();
-          await ack(lease.threadId, work.ids);
-          await ack(lease.threadId, prepared.completedControlIds ?? []);
-          await leaseStore.bindTurn(
-            lease,
-            prepared.turnId,
-            prepared.messageIds.filter(
-              (id) => !work.ids.includes(id) && !prepared.completedControlIds?.includes(id),
-            ),
-            prepared.turnKind,
-          );
-          await inbox.setBlockedReason(lease.threadId, null);
-          return { value: prepared.value };
-        },
-      });
-      if (!result) throw new NoPendingWakeError(lease.threadId);
-      return result.value;
-    },
+    advanceBoundary,
     ackWithResponse: settlement.ackWithResponse,
     storeUnderLease: settlement.storeUnderLease,
-    splitAndContinue: (input) => adopt(input),
     close: async (input) => {
       const threadId = input.lease.threadId;
       return threadLock.withThreadLock(threadId, async () => {

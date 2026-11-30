@@ -20,6 +20,7 @@ import type { Notice } from "../../../notices/index.js";
 import type { WorkContextNotices } from "../../../projects/index.js";
 import type { CompactionDecision } from "../compaction/decision.js";
 import type { FinalizedExecution, TerminalCause } from "../execution-finalizer.js";
+import type { ForgettingDecision } from "../forget-failed-attempt.js";
 import type { drainInbox, InboxDrain } from "../inbox-context.js";
 import type { InboxWorkSelection } from "../next-inbox-work.js";
 import type { InboxMessage, InboxReader, Lease, MessageDraft } from "../ports.js";
@@ -53,6 +54,31 @@ export type ThreadControls = Pick<
   RuntimeDelivery,
   "enqueueControl" | "withdrawControl" | "effectiveWriteMode"
 >;
+export type ReservationWrite = {
+  turnId: TurnId;
+  turnKind: "assistant" | "compaction";
+  messageIds: readonly string[];
+  events: OrchestratorEvent[];
+};
+
+export type RunStartBoundary<T> = {
+  lease: Lease;
+  currentTurn: null;
+  signal?: AbortSignal;
+  retryOf?: TurnId;
+  prepare(selection: DeliverySelection): Promise<
+    | (ReservationWrite & {
+        value: T;
+        completedControlIds?: string[];
+        preparationFailure?: unknown;
+        expectedForgetting?: ForgettingDecision;
+        persistFirstBake?: () => Promise<void>;
+        admit?: () => Promise<void>;
+      })
+    | { retire: readonly string[] }
+    | null
+  >;
+};
 export type DeliveryBoundary<TCurrent = undefined> = Pick<
   Parameters<typeof drainInbox>[0],
   "knownTurnIds" | "expectedLeafTurnId" | "prepareAdoptedTurn"
@@ -64,7 +90,7 @@ export type DeliveryBoundary<TCurrent = undefined> = Pick<
   signal?: AbortSignal;
   continueTask?: boolean;
   recordEvidence?: (turnId: TurnId, evidence: ReferenceEvidence) => Promise<void>;
-  admit?: (turn: Turn, adopted: readonly InboxMessage[]) => Promise<void>;
+  admit?: (turn: Turn, adopted: readonly InboxMessage[]) => Promise<boolean>;
   prepareCurrent?: () => Promise<TCurrent>;
   current:
     | { kind: "assistant" }
@@ -116,6 +142,7 @@ export type AdoptedBatch<TCurrent = undefined> = {
   preparedCurrent?: TCurrent;
   context?: PreparedContinuation;
   yielded?: boolean;
+  executionSelector?: TurnId;
 };
 export interface RuntimeDelivery
   extends WorkContextNotices,
@@ -157,26 +184,10 @@ export interface RuntimeDelivery
     threadId: ThreadId,
     operation: (producer: DeliveryTransaction) => Promise<T>,
   ): Promise<T>;
-  adoptBatch<T>(
-    lease: Lease,
-    prepare: (selection: DeliverySelection) => Promise<
-      | {
-          value: T;
-          completedControlIds?: string[];
-          turnId: TurnId;
-          turnKind: "assistant" | "compaction";
-          messageIds: readonly string[];
-          preparationFailure?: unknown;
-          persist?: () => Promise<void>;
-        }
-      | { retire: readonly string[] }
-      | null
-    >,
-    options?: {
-      signal?: AbortSignal;
-      retryOf?: TurnId;
-    },
-  ): Promise<T>;
+  advanceBoundary<T>(input: RunStartBoundary<T>): Promise<T>;
+  advanceBoundary<TCurrent = undefined>(
+    input: DeliveryBoundary<TCurrent>,
+  ): Promise<AdoptedBatch<TCurrent>>;
   ackWithResponse<T>(
     lease: Lease,
     ids: string[],
@@ -184,9 +195,6 @@ export interface RuntimeDelivery
     persist: () => Promise<T>,
   ): Promise<T>;
   storeUnderLease<T>(lease: Lease, persist: () => Promise<T>): Promise<T>;
-  splitAndContinue<TCurrent = undefined>(
-    input: DeliveryBoundary<TCurrent>,
-  ): Promise<AdoptedBatch<TCurrent>>;
   close(input: {
     lease: Lease;
     turnId: TurnId;

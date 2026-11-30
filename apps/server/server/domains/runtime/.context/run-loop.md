@@ -15,7 +15,11 @@ an orchestrator generator. `RunSession` owns the process-local abort signal,
 current-turn registry, heartbeat, cancellation, and best-effort release.
 `RunClaim` is the cross-process authority: short exclusive work and observable
 heartbeating execution share one session claim. Only delivery binds the current
-turn and receipt.
+turn and receipt. Start reloads durable history on each preparation attempt; the
+request loop carries its live history forward. They share request assembly,
+reference updates and skill-body construction. A discarded preparation changes
+neither the saved prompt bake nor the live continuation. A child run installs a
+new report selector only after its reservation commits.
 
 A new holder settles a crashed run's row (repair, then end and delete) before
 inserting its own, so the crashed receipt is retired together with its turn.

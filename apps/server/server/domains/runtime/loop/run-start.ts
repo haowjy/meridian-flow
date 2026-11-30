@@ -15,15 +15,14 @@ import { admitRun, readContinuation } from "../spawn/run-admission.js";
 import { resolveMaxSpawnDepth } from "../spawn/tree-budget.js";
 import { activatedSkillMetadata, readActivatedSkillSlugs } from "./activated-skills.js";
 import { localBlockFromEvent } from "./block-helpers.js";
-import { createSkillBodyPreparation } from "./boundary-preparation.js";
+import { prepareBoundaryRequest, prepareSkillBodyTurn } from "./boundary-preparation.js";
 import { executeLoop } from "./execute-loop.js";
 import { decideForgetting, loadForgettingFacts } from "./forget-failed-attempt.js";
 import { planMessageTurns } from "./inbox-context.js";
 import { currentTurnKind, reservationTurn } from "./local-turn.js";
 import type { OrchestratorDeps } from "./orchestrator.js";
-import { persistAndAppendTurnStartEvents } from "./persistence.js";
 import { recordReferenceEvidence } from "./reference-context.js";
-import { prepareRequestContext } from "./request-preparation.js";
+import type { PreparedRequest } from "./request-preparation.js";
 import { asPreparationFailure, RequestPreparationError } from "./run-failure.js";
 import {
   type DrainRunLoopInput,
@@ -133,10 +132,12 @@ async function runDrainTurn(
     billingUsage: deps.billingUsage,
     rateSource: deps.rateSource,
   });
-  let preparationError: Error | MeridianError | null = null;
-  const setup = await deps.delivery.adoptBatch(
-    input.lease,
-    async (selection) => {
+  const setup = await deps.delivery.advanceBoundary({
+    currentTurn: null,
+    lease: input.lease,
+    signal: input.signal,
+    retryOf: input.retryOf,
+    async prepare(selection) {
       const setupThread = await deps.repos.threads.findById(input.threadId);
       if (!setupThread) throw new Error(`Thread not found: ${input.threadId}`);
       const batch = selection.batch;
@@ -151,7 +152,7 @@ async function runDrainTurn(
           : (control as import("./next-inbox-work.js").ControlMessage | null);
       if (selection.next.kind === "none" && !input.replyTurnId) return null;
       const ctx = await loadRunStartContext(deps, setupThread);
-      preparationError = ctx.contextError;
+      let preparationError: Error | MeridianError | null = ctx.contextError;
       const forgetting = decideForgetting(
         await loadForgettingFacts(deps.repos, input.threadId, selection.activeLeafTurnId),
         {
@@ -185,8 +186,7 @@ async function runDrainTurn(
         ...inheritedTurns.map((turn) => turn.id as TurnId),
         ...priorTurns.map((turn) => turn.id as TurnId),
       ]);
-      let skillBody: Awaited<ReturnType<ReturnType<typeof createSkillBodyPreparation>["prepare"]>> =
-        null;
+      let skillBody: Awaited<ReturnType<typeof prepareSkillBodyTurn>> | null = null;
       const makePlan = (notices: typeof selection.notices) =>
         planMessageTurns({
           threadId: input.threadId,
@@ -205,15 +205,17 @@ async function runDrainTurn(
           }),
         ),
       ];
-      const skillBodies = createSkillBodyPreparation(activatedSkillSlugs);
-      if (!preparationError) {
+      if (!preparationError && activatedSkillSlugs.length) {
         try {
-          skillBody = await skillBodies.prepare({
+          if (!prevTurnId || !previousTurn)
+            throw new Error("Activated skill body has no invoking turn");
+          skillBody = await prepareSkillBodyTurn({
+            slugs: activatedSkillSlugs,
             deps,
             thread: setupThread,
             threadId: input.threadId,
             invokingTurnId: prevTurnId,
-            invokingTurnPosition: previousTurn?.position ?? null,
+            invokingTurnPosition: previousTurn.position,
           });
         } catch (error) {
           if (input.signal?.aborted) throw error;
@@ -226,7 +228,7 @@ async function runDrainTurn(
         [...localTurns, ...inheritedTurns].reverse().find((turn) => turn.role === "user")?.id ??
         prevTurnId ??
         reservedTurnId;
-      let preflight: Awaited<ReturnType<typeof prepareRequestContext>> | null = null;
+      let preflight: PreparedRequest | null = null;
       if (!preparationError) {
         try {
           const previousBlocks = staysBlocks(ctx.localBlocks);
@@ -238,22 +240,17 @@ async function runDrainTurn(
             currentTurnId: input.replyTurnId ?? reservedTurnId,
             control: requestControl,
             remainingIterations: treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
-            pinnedRequestTurnIds: new Set([
-              ...selection.outstanding.map((row) => row.id),
-              ...retryReservedFor,
-            ]),
-            turns: [
-              ...inheritedTurns,
-              ...localTurns,
-              ...(skillBody ? [skillBody.turn] : []),
-              ...plan.turns,
-            ],
-            blocks: [
-              ...inheritedBlocks,
-              ...previousBlocks,
-              ...plan.blocks.map(localBlockFromEvent),
-              ...(skillBody ? [localBlockFromEvent(skillBody.block)] : []),
-            ],
+            outstanding: selection.outstanding,
+            retryReservedFor,
+            turns: [...inheritedTurns, ...localTurns],
+            blocks: [...inheritedBlocks, ...previousBlocks],
+            drain: {
+              turns: [...(skillBody ? [skillBody.turn] : []), ...plan.turns],
+              blocks: [
+                ...plan.blocks.map(localBlockFromEvent),
+                ...(skillBody ? [localBlockFromEvent(skillBody.block)] : []),
+              ],
+            },
             baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
             signal: input.signal,
           };
@@ -263,7 +260,7 @@ async function runDrainTurn(
             setupThread,
           );
           if (eligibilityError) throw eligibilityError;
-          preflight = await prepareRequestContext(prepareInput);
+          preflight = await prepareBoundaryRequest(prepareInput);
         } catch (error) {
           if (input.signal?.aborted) throw error;
           preparationError = asPreparationFailure(error);
@@ -286,6 +283,7 @@ async function runDrainTurn(
           position: nextTurnPosition(
             preparedUpdateTurn ?? plan.turns.at(-1) ?? skillBody?.turn ?? previousTurn,
           ),
+          writeMode: setupThread.aiWriteMode,
           identity: {
             executionId: input.lease.executionId,
             reservedForUserTurnIds: [
@@ -313,7 +311,7 @@ async function runDrainTurn(
       }
       const value = {
         thread: setupThread,
-        skillBodies,
+        preparationError,
         controlTurns: preflight?.turns ?? [],
         reservedTurn,
         skillBody,
@@ -346,62 +344,45 @@ async function runDrainTurn(
         turnKind: currentTurnKind(reservedTurn),
         messageIds: [...batch.map(({ id }) => id)],
         ...(preparationError === null ? {} : { preparationFailure: preparationError }),
-        persist: async () => {
-          await persistAndAppendTurnStartEvents(
-            deps,
-            input.threadId,
-            selection.activeLeafTurnId,
-            async () => {
-              if (preflight) {
-                await persistPreparedPromptBake(
-                  preflight.assembled,
-                  deps.repos.threads.bakeInitialPrompt.bind(deps.repos.threads),
-                );
-                deps.afterCommit(() =>
-                  deps.connections?.saved(
-                    preflight.assembled.thread,
-                    preflight.assembled.bakedConnections,
-                  ),
-                );
-              }
-              reservedTurn.writeMode = setupThread.aiWriteMode;
-              return {
-                result: undefined,
-                events,
-              };
-            },
-            {
-              expectedForgetting: forgetting,
-              afterEvents: async () => {
-                if (preflight)
-                  await recordReferenceEvidence(
-                    deps,
-                    {
-                      projectId: setupThread.projectId as ProjectId,
-                      threadId: input.threadId,
-                      turnId: reservedTurn.id,
-                    },
-                    preflight.evidence,
-                  );
-                if (selection.outstanding.length > 0 || input.replyTurnId || continuation)
-                  await admitRun(deps.repos, {
-                    thread: setupThread,
-                    executionTurnId: reservedTurn.id,
-                    adopted: selection.outstanding,
-                    continuation,
-                    executionReport: input.executionReport,
-                  });
+        events,
+        expectedForgetting: forgetting,
+        persistFirstBake: preflight
+          ? async () => {
+              await persistPreparedPromptBake(
+                preflight.assembled,
+                deps.repos.threads.bakeInitialPrompt.bind(deps.repos.threads),
+              );
+              deps.afterCommit(() =>
+                deps.connections?.saved(
+                  preflight.assembled.thread,
+                  preflight.assembled.bakedConnections,
+                ),
+              );
+            }
+          : undefined,
+        admit: async () => {
+          if (preflight)
+            await recordReferenceEvidence(
+              deps,
+              {
+                projectId: setupThread.projectId as ProjectId,
+                threadId: input.threadId,
+                turnId: reservedTurn.id,
               },
-            },
-          );
+              preflight.evidence,
+            );
+          if (value.executionAdmitted)
+            await admitRun(deps.repos, {
+              thread: setupThread,
+              executionTurnId: reservedTurn.id,
+              adopted: selection.outstanding,
+              continuation,
+              executionReport: input.executionReport,
+            });
         },
       };
     },
-    {
-      signal: input.signal,
-      retryOf: input.retryOf,
-    },
-  );
+  });
 
   const {
     reservedTurn,
@@ -413,7 +394,6 @@ async function runDrainTurn(
     inheritedTurns,
     inheritedBlocks,
   } = setup;
-  setup.skillBodies.committed(skillBody ? [skillBody.turn] : []);
   return {
     userTurnId: referenceUserTurnId,
     currentTurn: {
@@ -421,7 +401,7 @@ async function runDrainTurn(
       kind: currentTurnKind(reservedTurn),
     },
     execute: async () => {
-      if (preparationError) throw new RequestPreparationError(preparationError);
+      if (setup.preparationError) throw new RequestPreparationError(setup.preparationError);
       if (!preflight && reservedTurn.role !== "system")
         throw new Error("Request context is unavailable after preparation failed");
       return executeLoop({
@@ -443,7 +423,6 @@ async function runDrainTurn(
         initialExecutionAdmitted: setup.executionAdmitted,
         carriedReservedFor: setup.carriedReservedFor,
         treeBudget,
-        skillBodies: setup.skillBodies,
       });
     },
   };

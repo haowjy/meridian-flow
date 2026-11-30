@@ -632,12 +632,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const nextLease = required(
           await runClaim.startExecution(THREAD_A, "restored", async () => {}),
         );
-        await delivery.adoptBatch(nextLease, async () => ({
-          value: undefined,
-          turnKind: "assistant" as const,
-          turnId: turn.id,
-          messageIds: [row.id],
-        }));
+        await delivery.advanceBoundary({
+          currentTurn: null,
+          lease: nextLease,
+          prepare: async () => ({
+            value: undefined,
+            events: [],
+            turnKind: "assistant" as const,
+            turnId: turn.id,
+            messageIds: [row.id],
+          }),
+        });
         expect((await readRunStateAtHead(db, THREAD_A)).blocked).toBeNull();
         expect((await runStateJournal(THREAD_A)).at(-1)?.payload).toMatchObject({
           runState: { blocked: null },
@@ -688,13 +693,16 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const row = await delivery.enqueue(message("batch"));
         const prepare = async () => ({
           value: undefined,
+          events: [],
           turnKind: "assistant" as const,
           turnId: turn.id,
           messageIds: [row.id],
         });
-        await expect(failing.adoptBatch(lease, prepare)).rejects.toThrow("projection unavailable");
+        await expect(
+          failing.advanceBoundary({ currentTurn: null, lease, prepare }),
+        ).rejects.toThrow("projection unavailable");
         expect(await runClaim.readRunningTurnId(THREAD_A)).toBeNull();
-        await delivery.adoptBatch(lease, prepare);
+        await delivery.advanceBoundary({ currentTurn: null, lease, prepare });
         const response = () =>
           currentDrizzleDb(db)
             .update(schema.turns)
@@ -731,12 +739,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           const delivery = createTestDrizzleDelivery(db, { repos, runClaim });
           try {
             const row = await delivery.enqueue(message("receipt"));
-            await delivery.adoptBatch(lease, async () => ({
-              value: undefined,
-              turnKind: "assistant" as const,
-              turnId: turn.id,
-              messageIds: [row.id],
-            }));
+            await delivery.advanceBoundary({
+              currentTurn: null,
+              lease,
+              prepare: async () => ({
+                value: undefined,
+                events: [],
+                turnKind: "assistant" as const,
+                turnId: turn.id,
+                messageIds: [row.id],
+              }),
+            });
             if (variant === "mismatch") {
               await expect(
                 delivery.ackWithResponse(
@@ -775,12 +788,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           );
           const delivery = createTestDrizzleDelivery(db, { repos, runClaim });
           try {
-            await delivery.adoptBatch(lease, async () => ({
-              value: undefined,
-              turnKind: "assistant" as const,
-              turnId: turn.id,
-              messageIds: [],
-            }));
+            await delivery.advanceBoundary({
+              currentTurn: null,
+              lease,
+              prepare: async () => ({
+                value: undefined,
+                events: [],
+                turnKind: "assistant" as const,
+                turnId: turn.id,
+                messageIds: [],
+              }),
+            });
             const pending = hasPending ? await delivery.enqueue(message("next-run")) : null;
             expect(await remote.cancelExecution(THREAD_A, turn.id)).toBe(true);
             const closed = await delivery.close({
@@ -812,12 +830,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           release = resolve;
         });
         const delivery = createTestDrizzleDelivery(db, { repos, runClaim });
-        await delivery.adoptBatch(lease, async () => ({
-          value: undefined,
-          turnKind: "assistant" as const,
-          turnId: turn.id,
-          messageIds: [],
-        }));
+        await delivery.advanceBoundary({
+          currentTurn: null,
+          lease,
+          prepare: async () => ({
+            value: undefined,
+            events: [],
+            turnKind: "assistant" as const,
+            turnId: turn.id,
+            messageIds: [],
+          }),
+        });
         const closing = createTestDrizzleDelivery(db, {
           repos,
           runClaim,

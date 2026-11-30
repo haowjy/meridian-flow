@@ -20,6 +20,7 @@ import {
 } from "./__tests__/test-drizzle-delivery.js";
 import { scriptedGateway } from "./__tests__/test-gateway.js";
 import { projectActiveHistoryWithBakes } from "./compaction/project.js";
+import type { DeliveryBoundary, RunStartBoundary } from "./delivery/runtime-delivery.js";
 import { createOrchestrator } from "./orchestrator.js";
 import { createRunStarter } from "./run-starter.js";
 import { createWakeIfRunnable } from "./wake-if-runnable.js";
@@ -781,15 +782,18 @@ else
       await settled(rig);
       const control = await compactControl(rig);
       let queuedReplyId = "";
-      const split = rig.delivery.splitAndContinue.bind(rig.delivery);
+      const split = rig.delivery.advanceBoundary.bind(rig.delivery);
       let failed = false;
-      rig.delivery.splitAndContinue = async (input) => {
+      rig.delivery.advanceBoundary = (async (
+        input: DeliveryBoundary<unknown> | RunStartBoundary<unknown>,
+      ) => {
+        if (input.currentTurn === null) return split(input);
         if (!failed && input.current.kind === "placeholder") {
           failed = true;
           throw new Error("successor unavailable once");
         }
         return split(input);
-      };
+      }) as typeof split;
       const enqueue = summarizer.summarize.bind(summarizer);
       summarizer.summarize = async (input) => {
         const result = await enqueue(input);
