@@ -25,11 +25,6 @@ export interface TurnAccountingDeps {
 
 export interface TurnAccounting {
   assertPreIterationBudget(treeBudget: TreeBudget, thread: Thread): Promise<MeridianError | null>;
-  assertContinuationEligibility(
-    remainingIterations: number,
-    treeBudget: TreeBudget,
-    thread: Thread,
-  ): Promise<MeridianError | string | null>;
   recordIterationSpend(treeBudget: TreeBudget): void;
   computeAndDebit(
     response: Pick<GenerateResult, "provider" | "model" | "usage" | "meteringStatus">,
@@ -62,11 +57,6 @@ export function createTurnAccounting(deps: TurnAccountingDeps): TurnAccounting {
       }
 
       return null;
-    },
-
-    async assertContinuationEligibility(remainingIterations, treeBudget, thread) {
-      if (remainingIterations <= 0) return "exceeded max tool iterations";
-      return this.assertPreIterationBudget(treeBudget, thread);
     },
 
     recordIterationSpend(treeBudget: TreeBudget): void {

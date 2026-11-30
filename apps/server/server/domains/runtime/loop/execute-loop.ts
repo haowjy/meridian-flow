@@ -402,12 +402,17 @@ export async function executeLoop({
       : exitRun(false, { kind: "success", finishReason: "end_turn" });
 
   const cancelExit = () => exitRun(false, abortTerminal());
+  const isCancelled = () => input.signal?.aborted ?? false;
+
+  async function cancellationRequested(): Promise<boolean> {
+    const owned = await deps.runClaim.readOwned(input.lease);
+    if (!owned) throw new LostRunError(input.lease);
+    return owned.cancelRequested || isCancelled();
+  }
 
   for (;;) {
     try {
       if (terminalControl) return currentTurn;
-      let leaseCancelled = false;
-      const isCancelled = () => (input.signal?.aborted ?? false) || leaseCancelled;
 
       async function iterate(): Promise<boolean> {
         if (
@@ -418,11 +423,7 @@ export async function executeLoop({
         )
           return yieldExit();
 
-        const status = await deps.runClaim.read(input.threadId);
-        if (status.kind === "awake" && status.cancelRequested) leaseCancelled = true;
-        if (isCancelled()) {
-          return cancelExit();
-        }
+        if (await cancellationRequested()) return cancelExit();
 
         const completion = pendingCompletion;
         pendingCompletion = undefined;
@@ -441,11 +442,7 @@ export async function executeLoop({
           }
         }
 
-        const eligibilityError = await turnAccounting.assertContinuationEligibility(
-          treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
-          treeBudget,
-          thread,
-        );
+        const eligibilityError = await turnAccounting.assertPreIterationBudget(treeBudget, thread);
         if (eligibilityError) return exitRun(false, errorTerminal(eligibilityError));
 
         const gatewayAbort = new AbortController();
@@ -483,9 +480,6 @@ export async function executeLoop({
         queuedDrain = undefined;
         if (terminalControl) return false;
         if (yieldRequested) return yieldExit();
-        const acceptedStatus = await deps.runClaim.read(input.threadId);
-        if (acceptedStatus.kind === "awake" && acceptedStatus.cancelRequested)
-          leaseCancelled = true;
         if (isCancelled()) return cancelExit();
         if (currentTurn.id !== boundaryTurnId) {
           const budgetError = await turnAccounting.assertPreIterationBudget(treeBudget, thread);
@@ -575,8 +569,6 @@ export async function executeLoop({
           string,
           { toolName: string; arguments: string; targetRecorded: boolean }
         >();
-        iteration += 1;
-        turnAccounting.recordIterationSpend(treeBudget);
         const deltaJournal = createDeltaJournal({
           threadId: input.threadId,
           appendEvents: (threadId, events) => eventWriter.appendEvents(threadId, events),
@@ -584,6 +576,9 @@ export async function executeLoop({
           scope: "model_request",
         });
         let streamFailure: { cause: unknown } | undefined;
+        if (await cancellationRequested()) return cancelExit();
+        iteration += 1;
+        turnAccounting.recordIterationSpend(treeBudget);
         try {
           for await (const event of gateway.stream(request)) {
             if (isCancelled()) {
@@ -927,8 +922,8 @@ export async function executeLoop({
             settleResponses: () => settlePendingSummary(),
           });
         } catch (failure) {
-          const latest = await deps.runClaim.read(input.threadId).catch(() => null);
-          if (input.signal?.aborted || (latest?.kind === "awake" && latest.cancelRequested)) {
+          const latest = await deps.runClaim.readOwned(input.lease).catch(() => null);
+          if (input.signal?.aborted || latest?.cancelRequested) {
             await exitRun(false, abortTerminal());
             return currentTurn;
           }

@@ -255,8 +255,7 @@ async function runDrainTurn(
             baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
             signal: input.signal,
           };
-          const eligibilityError = await accounting.assertContinuationEligibility(
-            treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
+          const eligibilityError = await accounting.assertPreIterationBudget(
             treeBudget,
             setupThread,
           );

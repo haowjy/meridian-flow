@@ -116,6 +116,9 @@ no disabled behavior is represented by an omitted dependency.
 
 Continuation eligibility is checked before preparation or compaction; iteration
 and tree-turn spend happen only when an assistant request actually dispatches.
+Just before dispatch, the loop reads the exact owned lease. A lost lease or a
+Stop on that lease blocks dispatch, even when its heartbeat has expired.
+Settlement of an already paid response still uses its own receipt check.
 Successful reply closure first asks delivery whether pending input needs another
 request. No input means success can close even if the last response spent into
 debt. Pending input goes through the same eligibility and split preparation as
@@ -138,7 +141,6 @@ the same shutdown hook sequence.
 
 ## Contracts
 
-- A turn permits at most 32 model/tool iterations.
 - Cancellation is authorized only by the run signal or durable cancel request,
   checked before calls, after stream events, and around tool execution.
 - One response's tool calls run sequentially, in the model's order; timeout and
