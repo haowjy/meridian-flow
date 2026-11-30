@@ -60,9 +60,11 @@ handlers resolve one unified `ContextPort` per call. The
 [refusal copy](../model-tools/refusal-copy.ts) owns the wording the host tools add
 to model-facing errors, including tree undo and path errors. Domain failures
 and shared agent-edit results can supply their own facts; the host keeps them.
-A deleted Work has one refusal for switch and archive commands, with the time
-left to restore it when known. When a rebind fails, the host distinguishes the
-chat's current Work from the requested target.
+Switching into a deleted Work is refused, with the time left to restore it when
+known. Update, archive and unarchive leave a deleted Work unchanged; the routes
+and the model tool share the settlement, which the tool reports as `closed: "deleted"`.
+When a rebind fails, the host distinguishes the chat's current Work from the
+requested target.
 Ordinary writes that arrive after a Work closes stay in that Work or its draft;
 they are not permission denials. The app renders localized writer copy from
 the structured result, not from the model's transcript text.
