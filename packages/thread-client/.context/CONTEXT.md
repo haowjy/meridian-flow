@@ -283,10 +283,11 @@ failure card. A matching subscribed acknowledgment clears that thread; last-hand
 Reads, `meridian.ask` frames and answer replies all go through `receiveAsks`, which never moves a status back (pending,
 open, then one resolution), so their arrival order doesn't matter. A resolved ask retires this device's attempt.
 
-- `openAsk` is the ask that takes over the composer: open, on the chat's nearest assistant turn, and not being answered
-  from this device. A failed attempt rides along so the takeover can offer Retry.
-- The asking run's `RUN_FINISHED` result sets its turn to `awaiting_answer`. Later `meridian.ask` resolution frames set it
-  to `complete` or `cancelled`; no run frame exists for that post-run transition.
+- `openAsk` selects the question card above the composer: open, on the chat's nearest assistant
+  turn, and not being answered from this device. A failed attempt rides along so the card can offer Retry.
+- If the ask opens, the asking run's `RUN_FINISHED` sets its turn to `awaiting_answer`. Later
+  `meridian.ask` resolution frames set it to `complete` or `cancelled`; that transition has no run frame.
+  If a writer message already displaced the pending question, the asking run finishes as `complete`.
 - A Retry of the same answer reuses its `submissionId`; a different answer is a new submission. `ask_not_open` takes the
   winning resolution from the reply when it has one. Without one, the attempt goes `settling` until a read says how the ask
   ended; a failed read leaves it `unsettled`, and the takeover offers only to read again (`settleAsk`).
