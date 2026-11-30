@@ -27,9 +27,10 @@ supplies changed document URIs.
 Every branch or rolling segment takes its own credit hold through the
 [model-call service](state-machines.md#model-call-hold). The service settles the
 debit before the summarizer handles a provider rejection or starts another
-segment. A call denied before dispatch has no response row. A dispatched call's
-priced row, cache prediction and message count are returned even if a later
-segment fails. `settleSummaryResponses` stores those rows, not debits, in the
-transaction that publishes the owner's outcome.
+segment. Spent credits reject the summary as `credits_exhausted` without a
+response row. A segment that returns normally keeps its priced row even when the
+gateway reports an error or a later segment fails. If the stream throws, the
+hold still settles with any usage seen, but that segment has no response row.
+`settleSummaryResponses` stores the rows, not the debits.
 
 [kb-summarizer]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/compaction.md#two-summary-paths

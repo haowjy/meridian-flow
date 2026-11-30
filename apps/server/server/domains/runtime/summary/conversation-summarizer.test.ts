@@ -91,7 +91,6 @@ function setup(
         return model ? { model, writer: { input: 0, output: 0 } } : undefined;
       },
       credits: {
-        canStartTurn: async () => true,
         reserve: async () => async () => {},
       },
       rateSource: {
@@ -324,7 +323,7 @@ describe("conversation summarizer", () => {
     expect(outcome.modelResponses).toHaveLength(0);
   });
 
-  it("a provider timeout is failed, not cancelled, and usage survives", async () => {
+  it("a thrown timeout fails rather than cancelling", async () => {
     const rig = setup({
       async *events() {
         yield { type: "usage", usage: { inputTokens: 42, outputTokens: 3 } };
@@ -333,7 +332,8 @@ describe("conversation summarizer", () => {
     });
     expect(await rig.service.summarize(rig.input)).toMatchObject({
       kind: "failed",
-      modelResponses: [{ inputTokens: 42, outputTokens: 3 }],
+      error: expect.objectContaining({ name: "TimeoutError" }),
+      modelResponses: [],
     });
   });
 });

@@ -32,6 +32,7 @@ import type { ChildRunCoordinator } from "../../spawn/child-run-coordinator.js";
 import { createToolExecutor, createToolRegistry } from "../../tools/index.js";
 import type { OrchestratorDeps } from "../orchestrator.js";
 import { createOrchestrator } from "../orchestrator.js";
+import type { TurnCreditAdmission } from "../ports.js";
 import { createRunStarter } from "../run-starter.js";
 import { createWakeIfRunnable } from "../wake-if-runnable.js";
 import { admitted } from "./media-test-support.js";
@@ -53,7 +54,7 @@ export function createRuntimeHarness(
   overrides: Omit<Partial<OrchestratorDeps>, "repos" | "delivery" | "gateway" | "billingUsage"> & {
     repos?: ThreadRepositories;
     gateway?: Gateway;
-    billingUsage?: ModelCallCredits;
+    billingUsage?: TurnCreditAdmission & ModelCallCredits;
     delivery?: ReturnType<typeof createTestDrizzleDelivery>;
     backgroundTasks?: DetachedWorkTracker;
     creditLedger?: CreditLedger;
@@ -132,7 +133,7 @@ export function createRuntimeHarness(
       runClaim,
     });
   let wakeIfRunnable!: (threadId: string) => Promise<void>;
-  const deps: OrchestratorDeps & { creditLedger: CreditLedger; billingUsage: ModelCallCredits } = {
+  const deps: OrchestratorDeps & { creditLedger: CreditLedger } = {
     creditLedger,
     summarizer: scriptedSummarizer(),
     gateway,

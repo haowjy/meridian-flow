@@ -7,7 +7,7 @@ import { modelResponseTimingFields } from "../loop/model-response-timing.js";
 import type { PrefixCacheState, PrefixCacheStateRequest } from "../loop/prefix-cache-state.js";
 import { systemUpdate } from "../loop/system-update.js";
 import { modelInfo } from "../loop/turn-context-assembly.js";
-import { creditsExhaustedError, type ModelCall, type ModelDiscovery } from "../model-call.js";
+import type { ModelCall, ModelDiscovery } from "../model-call.js";
 import type { ModelRequestDebugStore } from "../model-request-debug/index.js";
 import type {
   ConversationSummarizer,
@@ -204,31 +204,33 @@ export function createConversationSummarizer(
             responseId: gatewayCallId,
             beforeDispatch: input.beforeDispatch,
           });
-          if (call.kind === "credits_exhausted") throw creditsExhaustedError();
-          if (call.kind === "unavailable") {
-            throw new SummaryRejection("provider_error", call.error.message);
+          if (call.kind === "credits_exhausted") {
+            throw new SummaryRejection("credits_exhausted", "Your credits are used up");
           }
-          const { result, usage, error, failure } = call;
-          modelResponses.push({
-            id: call.responseId,
-            turnId: input.owner.turnId,
-            sequence,
-            provider: call.provider,
-            model: call.model,
-            inputTokens: usage.inputTokens,
-            outputTokens: usage.outputTokens,
-            reasoningTokens: usage.reasoningTokens ?? null,
-            cacheReadTokens: usage.cacheReadTokens ?? null,
-            cacheWriteTokens: usage.cacheWriteTokens ?? null,
-            rawUsage: { ...usage },
-            ...call.cost,
-            requestMessageCount: request.messages.length,
-            predictedCacheState: prediction.state,
-            predictedCacheReason: prediction.reason,
-            requestStartedAt,
-            finishReason: result?.finishReason ?? "error",
-            ...(result ? modelResponseTimingFields(result) : {}),
-          });
+          const { result, error } = call;
+          if (call.cost) {
+            const { usage } = call;
+            modelResponses.push({
+              id: call.responseId,
+              turnId: input.owner.turnId,
+              sequence,
+              provider: call.provider,
+              model: call.model,
+              inputTokens: usage.inputTokens,
+              outputTokens: usage.outputTokens,
+              reasoningTokens: usage.reasoningTokens ?? null,
+              cacheReadTokens: usage.cacheReadTokens ?? null,
+              cacheWriteTokens: usage.cacheWriteTokens ?? null,
+              rawUsage: { ...usage },
+              ...call.cost,
+              requestMessageCount: request.messages.length,
+              predictedCacheState: prediction.state,
+              predictedCacheReason: prediction.reason,
+              requestStartedAt,
+              finishReason: result?.finishReason ?? "error",
+              ...(result ? modelResponseTimingFields(result) : {}),
+            });
+          }
           input.signal.throwIfAborted();
           if (error) {
             throw new SummaryRejection(
@@ -236,7 +238,6 @@ export function createConversationSummarizer(
               error.message,
             );
           }
-          if (failure) throw failure.cause;
           if (!result)
             throw new SummaryRejection("provider_error", "Summary stream ended without a result");
           return result;

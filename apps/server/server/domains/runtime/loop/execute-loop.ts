@@ -645,19 +645,17 @@ export async function executeLoop({
           if (await cancellationRequested()) return cancelExit();
           return exitRun(false, errorTerminal(creditsExhaustedError()));
         }
-        if (call.kind === "dispatched" && call.failure) throw call.failure.cause;
-        const result = call.kind === "dispatched" ? call.result : undefined;
-        const event = call.error;
+        const { result, error: event } = call;
         if (event && !isCancelled()) {
           if (event.code === "context_overflow") {
-            if (call.kind === "dispatched" && event.result) {
+            if (result) {
               const paid = await persistModelResponse({
                 deps,
                 runInput: input,
                 currentTurn,
                 responseId: call.responseId,
                 computedCost: call.cost,
-                result: { ...event.result, content: [], toolCalls: [], finishReason: "error" },
+                result: { ...result, content: [], toolCalls: [], finishReason: "error" },
                 requestMessageCount: request.messages.length,
                 predictedCacheState,
                 blockSeq: 0,
@@ -688,32 +686,30 @@ export async function executeLoop({
             kind: "failed",
             reason: event.code,
             error: meridianErrorFromGateway(event.code, event.message, event.retryable),
-            ...("providerError" in event && event.providerError
-              ? { providerError: event.providerError }
-              : {}),
+            ...(event.providerError ? { providerError: event.providerError } : {}),
           });
         }
 
         if (isCancelled()) {
-          const settled = await settleCancelledResponse({
-            deps,
-            runInput: input,
-            currentTurn,
-            blockSeq: allBlocks.filter((b) => (b.turnId as string) === (currentTurn.id as string))
-              .length,
-            allBlocks,
-            result,
-            responseId: call.kind === "dispatched" ? call.responseId : undefined,
-            computedCost: call.kind === "dispatched" ? call.cost : undefined,
-            requestMessageCount: request.messages.length,
-            predictedCacheState,
-          });
-
-          currentTurn = settled;
+          if (result) {
+            currentTurn = await settleCancelledResponse({
+              deps,
+              runInput: input,
+              currentTurn,
+              blockSeq: allBlocks.filter((b) => (b.turnId as string) === (currentTurn.id as string))
+                .length,
+              allBlocks,
+              result,
+              responseId: call.responseId,
+              computedCost: call.cost,
+              requestMessageCount: request.messages.length,
+              predictedCacheState,
+            });
+          }
           return exitRun(false, abortTerminal());
         }
 
-        if (call.kind !== "dispatched" || !result) {
+        if (!result) {
           return exitRun(false, errorTerminal("Stream ended without result"));
         }
 

@@ -27,7 +27,8 @@ message at the cutoff is reported as open, not answered by the brief.
 
 The destination, not the source, owns the brief's credit hold and debit.
 Paid usage commits before S's ending transaction, which stores the priced
-responses. Stop or claim loss aborts a wait on credits. Stop settles
+responses even if the worker lost its claim or S is no longer pending.
+Stop or claim loss aborts a wait on credits. Stop settles
 S as cancelled under the destination lock and aborts the local worker; it sends
 no separate wake. Claim loss or shutdown leaves S pending so recovery can mark
 it interrupted; only Stop settles cancelled. A launched brief after shutdown

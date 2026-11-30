@@ -8,7 +8,6 @@ import type {
   StreamEvent,
 } from "@meridian-flow/runtime/gateway";
 import {
-  type ComputedModelCost,
   type CostMargin,
   computeModelCost,
   estimateModelMillicredits,
@@ -27,7 +26,6 @@ export interface ModelCallOwner {
 }
 
 export interface ModelCallCredits {
-  canStartTurn(userId: string): Promise<boolean>;
   reserve(
     owner: ModelCallOwner & { usageEventId: string },
     estimate: bigint,
@@ -60,15 +58,14 @@ export function createModelCall(deps: ModelCallDeps) {
     const { request } = input;
     const route = deps.resolveModel(request.model);
     if (!route) {
-      return {
-        kind: "unavailable",
-        error: {
-          type: "error",
-          code: "invalid_request",
-          message: `Unknown model: ${request.model ?? "(default)"}`,
-          retryable: false,
-        },
-      } as const;
+      const error: Extract<StreamEvent, { type: "error" }> = {
+        type: "error",
+        code: "invalid_request",
+        message: `Unknown model: ${request.model ?? "(default)"}`,
+        retryable: false,
+      };
+      await input.observe?.(error);
+      return { kind: "dispatched", error, result: undefined, cost: undefined } as const;
     }
     const { model, writer } = route;
     const inputTokens =
@@ -94,49 +91,46 @@ export function createModelCall(deps: ModelCallDeps) {
     let usage: Usage | undefined;
     let result: GenerateResult | undefined;
     let error: Extract<StreamEvent, { type: "error" }> | undefined;
-    let cost: ComputedModelCost | undefined;
-    let failure: { cause: unknown } | undefined;
+    let cost: ReturnType<typeof computeModelCost> | undefined;
     try {
       await input.beforeDispatch?.();
       request.signal?.throwIfAborted();
-      try {
-        for await (const event of deps.gateway.stream(request)) {
-          if (event.type === "start") ({ provider, model: modelId } = event);
-          if (event.type === "usage") usage = event.usage;
-          if (event.type === "end") result = event.result;
-          if (event.type === "error") {
-            result = event.result;
-            error = event;
-          }
-          await input.observe?.(event);
+      for await (const event of deps.gateway.stream(request)) {
+        if (event.type === "start") ({ provider, model: modelId } = event);
+        if (event.type === "usage") usage = event.usage;
+        if (event.type === "end") result = event.result;
+        if (event.type === "error") {
+          result = event.result;
+          error = event;
         }
-      } catch (cause) {
-        failure = { cause };
+        await input.observe?.(event);
       }
-      if (result) ({ provider, model: modelId } = result);
-      if (result && !result.meteringStatus) usage = result.usage;
-      cost = computeModelCost({
-        provider,
-        model: modelId,
-        usage: usage ?? { inputTokens: 0, outputTokens: 0 },
-        meteringStatus: usage ? undefined : "missing_usage",
-        rateSource: deps.rateSource,
-        margin: deps.margin,
-      });
-      return {
-        kind: "dispatched",
-        responseId: input.responseId,
-        result,
-        error,
-        failure,
-        provider,
-        model: modelId,
-        usage: usage ?? { inputTokens: 0, outputTokens: 0 },
-        cost,
-      } as const;
     } finally {
-      await settle(cost?.millicredits ?? "0");
+      try {
+        if (result) ({ provider, model: modelId } = result);
+        if (result && !result.meteringStatus) usage = result.usage;
+        cost = computeModelCost({
+          provider,
+          model: modelId,
+          usage: usage ?? { inputTokens: 0, outputTokens: 0 },
+          meteringStatus: usage ? undefined : "missing_usage",
+          rateSource: deps.rateSource,
+          margin: deps.margin,
+        });
+      } finally {
+        await settle(cost?.millicredits ?? "0");
+      }
     }
+    return {
+      kind: "dispatched",
+      responseId: input.responseId,
+      result,
+      error,
+      provider,
+      model: modelId,
+      usage: usage ?? { inputTokens: 0, outputTokens: 0 },
+      cost,
+    } as const;
   };
 }
 

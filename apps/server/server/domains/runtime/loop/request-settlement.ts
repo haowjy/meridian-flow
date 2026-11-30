@@ -183,32 +183,28 @@ export async function settleCancelledResponse(input: {
   deps: OrchestratorDeps;
   runInput: RunLoopInput;
   currentTurn: Turn;
-  responseId?: string;
-  computedCost?: ComputedModelCost;
+  responseId: string;
+  computedCost: ComputedModelCost;
   blockSeq: number;
   allBlocks: Block[];
-  result: GenerateResult | undefined;
+  result: GenerateResult;
   requestMessageCount: number;
   predictedCacheState: PrefixCacheState;
 }): Promise<Turn> {
-  let currentTurn = input.currentTurn;
-  if (input.result && input.responseId && input.computedCost) {
-    const persistedResponse = await persistModelResponse({
-      deps: input.deps,
-      runInput: input.runInput,
-      currentTurn,
-      result: input.result,
-      requestMessageCount: input.requestMessageCount,
-      predictedCacheState: input.predictedCacheState,
-      responseId: input.responseId,
-      computedCost: input.computedCost,
-      blockSeq: input.blockSeq,
-      inboxAckIds: [],
-    });
-    currentTurn = persistedResponse.updatedTurn;
-    input.allBlocks.push(...persistedResponse.createdBlocks);
-  }
-  return currentTurn;
+  const persistedResponse = await persistModelResponse({
+    deps: input.deps,
+    runInput: input.runInput,
+    currentTurn: input.currentTurn,
+    result: input.result,
+    requestMessageCount: input.requestMessageCount,
+    predictedCacheState: input.predictedCacheState,
+    responseId: input.responseId,
+    computedCost: input.computedCost,
+    blockSeq: input.blockSeq,
+    inboxAckIds: [],
+  });
+  input.allBlocks.push(...persistedResponse.createdBlocks);
+  return persistedResponse.updatedTurn;
 }
 
 export async function persistToolOutcome(input: {

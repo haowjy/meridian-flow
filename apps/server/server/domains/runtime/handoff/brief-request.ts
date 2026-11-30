@@ -1,4 +1,3 @@
-import { isMeridianError } from "@meridian/contracts/errors";
 import type { Thread, Turn } from "@meridian/contracts/threads";
 import type { GenerateRequest } from "@meridian-flow/runtime/gateway";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
@@ -97,10 +96,7 @@ export async function generateHandoffBrief(
   return {
     outcome,
     failure: {
-      reason:
-        isMeridianError(outcome.error) && outcome.error.code === "credits_exhausted"
-          ? outcome.error.code
-          : (outcome.rejectionReason ?? "handoff_brief_failed"),
+      reason: outcome.rejectionReason ?? "handoff_brief_failed",
       phase: "summary",
     },
   };

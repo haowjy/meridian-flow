@@ -21,10 +21,9 @@ import { historyReadableAt } from "../loop/history-tool-availability.js";
 import { createLocalTurn } from "../loop/local-turn.js";
 import type { PersistenceDeps } from "../loop/persistence.js";
 import { persistAndAppendTurnStartEvents } from "../loop/persistence.js";
-import type { RunClaim } from "../loop/ports.js";
+import type { RunClaim, TurnCreditAdmission } from "../loop/ports.js";
 import { settleSummaryResponses } from "../loop/settle-summary-responses.js";
 import type { ThreadLock } from "../loop/thread-lock.js";
-import type { ModelCallCredits } from "../model-call.js";
 import type { HandoffBriefStopper } from "../ports/handoff-briefs.js";
 import type { ToolRegistry } from "../tools/types.js";
 import type { HandoffBriefOutcome } from "./brief-request.js";
@@ -61,7 +60,7 @@ type HandoffBriefServiceDeps = {
   threadLock: ThreadLock;
   runClaim: Pick<RunClaim, "hold">;
   wakeIfRunnable(threadId: ThreadId): Promise<void>;
-  billingUsage: Pick<ModelCallCredits, "canStartTurn">;
+  billingUsage: TurnCreditAdmission;
   toolRegistry?: Pick<ToolRegistry, "getRegistration">;
   generate: BriefGeneration;
   publishStatus(threadId: ThreadId): Promise<void>;
@@ -185,28 +184,16 @@ export function createHandoffBriefs(deps: HandoffBriefServiceDeps): HandoffBrief
     abortReason?: BriefAbortReason,
   ): Promise<void> {
     const { outcome, failure } = generation;
-    let settled = false;
-    await deps.threadLock.withThreadLock(threadId, () =>
+    const settled = await deps.threadLock.withThreadLock(threadId, () =>
       deps.repos.transaction(async () => {
         const saved = await deps.repos.turns.findById(seedTurnId);
         if (!saved) throw new Error("Handoff seed disappeared");
-        if (
-          saved.status !== "pending" ||
-          (abortReason !== undefined && abortReason !== "stop") ||
-          (outcome.kind === "cancelled" && abortReason !== "stop")
-        ) {
-          if (abortReason === "shutdown") {
-            await settleSummaryResponses({
-              deps: persistence,
-              threadId,
-              rows: outcome.modelResponses,
-            });
-          }
-          return;
-        }
-        await terminalSeed(saved, outcome, failure);
+        const canPublish =
+          saved.status === "pending" &&
+          (abortReason === "stop" || (abortReason === undefined && outcome.kind !== "cancelled"));
+        if (canPublish) await terminalSeed(saved, outcome, failure);
         await settleSummaryResponses({ deps: persistence, threadId, rows: outcome.modelResponses });
-        settled = true;
+        return canPublish;
       }),
     );
     if (settled) publishStatus(threadId);

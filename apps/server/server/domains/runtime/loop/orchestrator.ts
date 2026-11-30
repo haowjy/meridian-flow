@@ -14,7 +14,7 @@ import type {
 } from "../../threads/index.js";
 import { ThreadConversationContextError } from "../../threads/index.js";
 import type { AskService } from "../asks/ask-service.js";
-import type { ModelCall, ModelCallCredits, ModelDiscovery } from "../model-call.js";
+import type { ModelCall, ModelDiscovery } from "../model-call.js";
 import type { ModelRequestDebugStore } from "../model-request-debug/index.js";
 import type { ConnectionsPort } from "../ports/connections.js";
 import type { ConversationSummarizer } from "../ports/conversation-summarizer.js";
@@ -25,7 +25,7 @@ import type { ChildRunCoordinator } from "../spawn/child-run-coordinator.js";
 import type { ToolExecutor, ToolRegistry } from "../tools/index.js";
 import { CompactionPreparationError } from "./compaction/decision.js";
 import type { RunLoopDelivery, RunSessionDelivery } from "./delivery/runtime-delivery.js";
-import type { RunClaim } from "./ports.js";
+import type { RunClaim, TurnCreditAdmission } from "./ports.js";
 import type { ReferenceReader } from "./reference-context.js";
 import { errorTerminal, RequestPreparationError } from "./run-failure.js";
 import {
@@ -87,7 +87,7 @@ export interface OrchestratorDeps {
   toolRegistry: ToolRegistry;
   workContext: WorkContextReader;
   connections?: ConnectionsPort;
-  billingUsage: Pick<ModelCallCredits, "canStartTurn">;
+  billingUsage: TurnCreditAdmission;
   childRunCoordinator: ChildRunCoordinator;
   eventSink: EventSink;
   wakeIfRunnable(threadId: ThreadId): Promise<void>;

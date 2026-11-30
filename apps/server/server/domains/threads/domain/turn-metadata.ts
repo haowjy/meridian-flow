@@ -72,7 +72,6 @@ export const HandoffFailureReasonCodec = z.enum([
   ...SummaryRejectionReasonCodec.options,
   "handoff_brief_failed",
   "interrupted",
-  "credits_exhausted",
 ]);
 export const HandoffFailureOutcomeCodec = z.object({
   reason: HandoffFailureReasonCodec,
@@ -111,7 +110,6 @@ export const CompactionFailureReasonCodec = z.enum([
   "context_too_large",
   "compaction_failed",
   "context_window_exceeded",
-  "credits_exhausted",
   ...SummaryRejectionReasonCodec.options,
   "interrupted",
 ]);

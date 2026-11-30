@@ -6,5 +6,6 @@ export const SummaryRejectionReasonCodec = z.enum([
   "request_too_large",
   "tool_use",
   "empty_text",
+  "credits_exhausted",
 ]);
 export type SummaryRejectionReason = z.infer<typeof SummaryRejectionReasonCodec>;
