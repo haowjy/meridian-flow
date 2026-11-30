@@ -523,7 +523,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
       written.command === "restore" ||
       (written.command === "create" && written.path.endsWith("/"))
     )
-      return runTreeToolCommand(deps, call, written, ctx, settle);
+      return runTreeToolCommand(deps, call, written, ctx, edit.key, settle);
     const { context, principal } = call;
     const isInverse = isInverseCommand(written.command);
     const creates = written.command === "create" || written.command === "copy";

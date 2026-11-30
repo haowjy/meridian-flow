@@ -38,10 +38,12 @@ export async function submitCommand(
 export async function settleCommand(
   driver: CommandDriver | null,
   input: SubmitInput,
+  afterSubmit?: () => void,
 ): Promise<CommandRecord | null> {
   if (!driver) throw new Error("Commands are not available yet");
   const record = await submitCommand(driver, input);
   if (!record) throw new DeviceRefusedError();
+  afterSubmit?.();
   const settled = await driver.whenSettled(record.id);
   if (settled?.state !== "never") return settled?.state === "done" ? settled : null;
   void driver.dismiss(record.id);

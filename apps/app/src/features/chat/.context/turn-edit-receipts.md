@@ -80,7 +80,9 @@ when it tells the destination apart: "Scratch for Ascension/notes/ch4"),
 name or its chat's title, never its
 handle (#914): the project shell supplies `OwnerNames` (`owner-names.tsx`,
 `ProjectOwnerNamesProvider`), and outside it a location reads "Scratch". The
-row is a record: it keeps its words after Undo, as text rows do. A deleted
+row is a record: it keeps its words after Undo, as text rows do. A write into
+another Work’s Scratch or Your files uses the same destination label in its tool
+row and edit card. A deleted
 document's row is not a door, because its old address may hold another document
 now. The single Undo action calls the turn-scoped reverse endpoint. There is no Redo: to put an
 undone reply back, the writer asks the model to write it again. The card has one slot in its

@@ -56,7 +56,7 @@ export interface TreeListStore {
   }): Promise<{ update: Uint8Array; version: Uint8Array }>;
   /**
    * Admits a client's Loro update for the connection of `accountId`, as sent: the stamp `dropped`
-   * on each create raced into a closed Work, then the stored list and the rows it changes. Throws
+   * on records naming a purged draft or source, then the stored list and the rows it changes. Throws
    * Loro's import error for bytes that are no Loro update; nothing is stored. A create whose node
    * id is another's has no row.
    */

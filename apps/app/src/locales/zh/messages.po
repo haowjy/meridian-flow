@@ -4816,6 +4816,10 @@ msgstr ""
 msgid "Restoring"
 msgstr ""
 
+#: src/features/project/chat/ChatScreen.tsx
+msgid "Restoring chat…"
+msgstr ""
+
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/DocumentChoices.tsx
 #: src/features/project/side/SidePicker.tsx

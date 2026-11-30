@@ -40,12 +40,10 @@ keep their [local order](../../domains/runtime/.context/spawn.md#lineage-cancell
 answer and the action still commit together. Withdrawing a control takes the
 project key before it reads the control: a concurrent enqueue may have just
 admitted a write-mode switch that needs to update the Work.
-A press adds the account key if it finds home-file changes. Draft purge takes
-the account key before looking for pending records: account-list admission can
-append a record without changing a draft row, and the purge must see it.
-For an account-list write, the tree-list store requires the project keys of
-the drafts the write changes, so a draft elsewhere does not block its
-project's saves. A fork save for a home file takes both keys because it can
+A press or purge adds the account key if it finds home-file changes. The
+tree-list store requires the project keys of the kept drafts an account-list
+write names, even when their rows do not change. Draft purge can therefore
+look for pending records under the project key alone. A fork save for a home file takes both keys because it can
 change account-file retention and must serialize with Live compaction.
 
 ContextFS declares the destination's owner before it provisions a source or

@@ -111,10 +111,19 @@ export function describeMove(
     : { kind: "rename", place: name };
 }
 
-export function documentLocationName(uriOrPath: string, names: OwnerNames = noOwnerNames): string {
-  const location = parseContextLocation(uriOrPath);
-  const path = `${folderOf(location.path)}${documentDisplayName(uriOrPath)}`;
-  return location.scheme ? inArea(location.scheme, location.owner, names, path) : path;
+export function writeDestinationName(
+  uri: string,
+  names: OwnerNames,
+  currentWorkHandle: string | undefined,
+): string {
+  const { scheme, owner, path } = parseContextLocation(uri);
+  const name = uri.endsWith("/") ? folderDisplayName(uri) : documentDisplayName(uri);
+  if (
+    scheme === "user" ||
+    (scheme === "scratch" && owner?.kind === "work" && owner.workHandle !== currentWorkHandle)
+  )
+    return inArea(scheme, owner, names, `${folderOf(path.replace(/\/+$/, ""))}${name}`);
+  return name;
 }
 
 export function folderDisplayName(uriOrPath: string): string {

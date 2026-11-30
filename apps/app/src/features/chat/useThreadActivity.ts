@@ -2,6 +2,7 @@ import { EventType, type ThreadLiveState } from "@meridian/contracts/protocol";
 import type { ThreadActivity, ThreadStatus } from "@meridian/contracts/threads";
 import { useEffect, useSyncExternalStore } from "react";
 import { useThreadTransport } from "@/client/providers/TransportProvider";
+import { useIsChatRestoring } from "@/client/query/chat-commands";
 import { useIsThreadPendingCreation } from "@/client/stores";
 import { EMPTY_THREAD_ACTIVITY, isThreadActivity } from "./thread-activity";
 
@@ -40,6 +41,7 @@ export function useThreadActivity(input: {
   const { threadId, seed } = input;
   const transport = useThreadTransport();
   const isPendingCreation = useIsThreadPendingCreation(threadId);
+  const restoring = useIsChatRestoring(threadId);
   const state = stateFor(threadId);
   const view = useSyncExternalStore(
     (listener) => {
@@ -58,7 +60,7 @@ export function useThreadActivity(input: {
   }, [seed, state]);
 
   useEffect(() => {
-    if (!threadId || isPendingCreation) return;
+    if (!threadId || isPendingCreation || restoring) return;
     state.refs += 1;
     if (state.refs === 1)
       state.release = transport.subscribe(threadId, {
@@ -84,7 +86,7 @@ export function useThreadActivity(input: {
         state.release = undefined;
       }
     };
-  }, [transport, threadId, isPendingCreation, state]);
+  }, [transport, threadId, isPendingCreation, restoring, state]);
 
   return view;
 }

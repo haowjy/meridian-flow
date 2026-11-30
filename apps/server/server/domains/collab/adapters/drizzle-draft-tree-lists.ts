@@ -8,11 +8,7 @@ import {
   type DrizzleDb,
   requireWriteKeys,
 } from "../../../shared/drizzle-transaction.js";
-import {
-  type TreeList,
-  type TreeListStore,
-  writeKeysForLists,
-} from "../../context/ports/tree-list-store.js";
+import type { TreeList, TreeListStore } from "../../context/ports/tree-list-store.js";
 
 export const treeCommand = (commandId: string, draft: DraftId) => `${commandId}_${draft}`;
 
@@ -34,7 +30,6 @@ export async function planDraftDisposal(
 ): Promise<Map<DraftId, TreeList[]>> {
   if (draftIds.length === 0) return new Map();
   const lists = await treeListsOfDraft(db, draftIds[0]);
-  requireWriteKeys(writeKeysForLists(lists));
   const listByDraft = await tree.read({
     lists,
     view: (copies) =>

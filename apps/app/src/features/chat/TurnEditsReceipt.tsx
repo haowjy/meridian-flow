@@ -29,8 +29,13 @@ import {
   useChatContextRoutability,
 } from "./ChatContextNavigation";
 import { DocumentName } from "./DocumentName";
-import { describeModelMove, documentDisplayName, folderDisplayName } from "./document-display-name";
-import { useOwnerNames } from "./owner-names";
+import {
+  describeModelMove,
+  documentDisplayName,
+  folderDisplayName,
+  writeDestinationName,
+} from "./document-display-name";
+import { useChatWorkHandle, useOwnerNames } from "./owner-names";
 import { TurnRestoreSlot } from "./TurnRestore";
 import { useTurnCardDrafts } from "./turn-card-drafts";
 import { UndoCell } from "./UndoCell";
@@ -312,7 +317,7 @@ function DocumentRow({
   if (document.folder && !document.tree)
     return (
       <span className="flex min-h-6 items-center truncate px-[var(--chat-card-pad-x)] pl-[var(--chat-geometry-receipt-indent)] text-foreground">
-        {folderDisplayName(document.uri)}
+        <DocumentRowLabel document={document} />
       </span>
     );
   const openable =
@@ -388,6 +393,7 @@ function stateWord(state: TurnDraftState | undefined): string | null {
 
 function DocumentRowLabel({ document }: { document: TurnEditDocument }) {
   const names = useOwnerNames();
+  const workHandle = useChatWorkHandle();
   const tree = document.tree;
   const nameOf = document.folder ? folderDisplayName : documentDisplayName;
   if (tree?.op === "move") {
@@ -426,9 +432,10 @@ function DocumentRowLabel({ document }: { document: TurnEditDocument }) {
       </span>
     );
   }
+  const destination = writeDestinationName(document.uri, names, workHandle);
   if (document.folder)
-    return <span className="min-w-0 truncate text-foreground">{nameOf(document.uri)}</span>;
-  return <DocumentName path={document.uri} insideDoor />;
+    return <span className="min-w-0 truncate text-foreground">{destination}</span>;
+  return <DocumentName path={document.uri} name={destination} insideDoor />;
 }
 
 function documentCountLabel(

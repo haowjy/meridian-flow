@@ -2,8 +2,6 @@ import { isSourceRoot, SYSTEM_ACTOR, sourceIdOf, type TreeRecord } from "./recor
 import { droppedRecords, listRecords, replayView } from "./view.js";
 import type { TreeWriter } from "./writer.js";
 
-export const PURGED_TREE_REASON = "Source or draft was purged";
-
 export type Connection = {
   drafts: ReadonlySet<string>;
   sources: ReadonlySet<string>;
@@ -60,7 +58,7 @@ export function admit(server: TreeWriter, update: Uint8Array, connection: Connec
   }
   if (dropped.length > 0)
     server.transact(() =>
-      server.settle(SYSTEM_ACTOR, dropped, "dropped", { reason: PURGED_TREE_REASON }),
+      server.settle(SYSTEM_ACTOR, dropped, "dropped", { reason: "Source or draft was purged" }),
     );
   return { records, dropped };
 }

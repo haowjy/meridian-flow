@@ -2,7 +2,6 @@ export {
   type Admission,
   admit,
   type Connection,
-  PURGED_TREE_REASON,
 } from "./admission.js";
 export {
   type ApplyResult,

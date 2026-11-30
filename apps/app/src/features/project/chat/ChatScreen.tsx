@@ -3,6 +3,7 @@ import type { Thread, Work } from "@meridian/contracts/protocol";
 import { isWorkArchived } from "@meridian/contracts/works";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import type { ContextRouteRequest } from "@/client/project-shell/project-route";
+import { useIsChatRestoring } from "@/client/query/chat-commands";
 import { useProjectThreads } from "@/client/query/useProjectThreads";
 import { useThreadSnapshotSync } from "@/client/query/useThreadSnapshotSync";
 import { topChatOf } from "@/client/query/useTopChat";
@@ -50,6 +51,7 @@ export function ChatScreen({
   const { openChat, newChatFocusRequestId, consumeNewChatFocusRequest } = useChatNavigation();
   const derivationDeps = useDerivationDeps();
   const resumingDerivation = useDerivationResume(threadId, derivationDeps);
+  const restoring = useIsChatRestoring(threadId);
 
   if (threadId === null) {
     return (
@@ -70,6 +72,7 @@ export function ChatScreen({
     );
   }
 
+  if (restoring) return <ChatFrame title={t`Restoring chat…`}>{null}</ChatFrame>;
   if (resumingDerivation) return <ChatFrame title={t`New chat`}>{null}</ChatFrame>;
 
   return (
@@ -183,7 +186,10 @@ function ChatScreenLoaded({
           chat={topChatOf(thread, projectThreads)}
           onOpenContextTarget={onOpenContextTarget}
         >
-          <ProjectOwnerNamesProvider projectId={projectId}>
+          <ProjectOwnerNamesProvider
+            projectId={projectId}
+            workHandle={activeWork?.handle ?? undefined}
+          >
             <ChatView
               threadId={threadId}
               projectId={projectId}

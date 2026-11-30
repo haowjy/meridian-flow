@@ -86,8 +86,10 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
     input: ContextCopyInput,
   ): Promise<Result<PreparedContextCopy, ContextError>> {
     const selected = { ...input, sources: outermostRoots(input.sources) };
+    // Catch up source rooms before opening a transaction, or their saves can starve the connection pool.
     const prepared = await prepare(selected);
     if (!prepared.ok) return prepared;
+    // Only the attempt that commits can keep the staged bytes.
     let kept = false;
     const dest = input.destination;
     return Ok({

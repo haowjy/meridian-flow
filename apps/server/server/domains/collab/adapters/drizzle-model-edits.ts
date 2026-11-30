@@ -20,20 +20,28 @@ export function createDrizzleModelEdits(
   seams: Pick<ModelEdits, "write">,
   evidence: Pick<ModelEvidence, "resultStored">,
 ): ModelEdits {
-  async function stored(key: ModelEditKey): Promise<ModelEditOutcome> {
+  async function lookup(key: ModelEditKey): Promise<ModelEditOutcome | null> {
     const ids = modelEditIds(key);
     const found = await lookupCommand(currentDrizzleDb(db), {
       commandId: ids.commandId,
       accountId: key.accountId,
       digest: ids.digest,
     });
+    if (found.kind === "none") return null;
     if (found.kind !== "stored" || found.commandKind !== "model_edit")
       throw new Error(`Command ${ids.commandId} is not this call's model edit`);
     return found.outcome as ModelEditOutcome;
   }
 
+  async function stored(key: ModelEditKey): Promise<ModelEditOutcome> {
+    const found = await lookup(key);
+    if (!found) throw new Error(`Command ${modelEditIds(key).commandId} has no outcome`);
+    return found;
+  }
+
   return {
     ...seams,
+    lookup,
     writeOwner: (key, owner) =>
       readOwnerFate(db, owner ? { projectId: key.projectId, owner } : key),
 

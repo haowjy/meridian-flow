@@ -340,7 +340,15 @@ function copyTenses(tool: ToolView): ToolActivityVocabulary {
 
 export function settledDocumentPath(tool: ToolView): string | undefined {
   const command = toolCommand(tool);
-  if (tool.status !== "complete" || (command !== "undo" && command !== "move")) return undefined;
+  if (
+    tool.status !== "complete" ||
+    (command !== "undo" &&
+      command !== "move" &&
+      command !== "create" &&
+      command !== "edit" &&
+      command !== "copy")
+  )
+    return undefined;
   const result = tool.result;
   if (result === null || typeof result !== "object" || Array.isArray(result)) return undefined;
   return typeof result.path === "string" && result.path.length > 0 ? result.path : undefined;

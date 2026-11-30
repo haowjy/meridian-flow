@@ -4816,6 +4816,10 @@ msgstr "Restored from Trash just now"
 msgid "Restoring"
 msgstr "Restoring"
 
+#: src/features/project/chat/ChatScreen.tsx
+msgid "Restoring chat…"
+msgstr "Restoring chat…"
+
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/DocumentChoices.tsx
 #: src/features/project/side/SidePicker.tsx

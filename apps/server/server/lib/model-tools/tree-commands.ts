@@ -2,6 +2,7 @@ import type { WriteToolInput } from "@meridian/agent-edit/integration";
 import { modelResult } from "@meridian/agent-edit/integration";
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
 import { addressScheme } from "@meridian/contracts/context-uri";
+import type { ModelEditKey } from "@meridian/contracts/drafts";
 import { contextPortForThread } from "../../domains/context/index.js";
 import type { ShownDelta } from "../../domains/context/tree/names-shown.js";
 import {
@@ -75,6 +76,7 @@ export async function runTreeToolCommand(
   call: ToolCall,
   input: TreeToolInput,
   ctx: ToolHandlerContext,
+  key: ModelEditKey,
   settle: (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown>,
 ): Promise<unknown> {
   const command = commandOf(input);
@@ -84,13 +86,22 @@ export async function runTreeToolCommand(
   const areas = [...new Set(located.map((place) => place?.area))];
   if (areas.some((area) => area === undefined))
     return writeToolError(input.command, "That path names no source.");
+  const primary = areaOfPath(command.path)?.area as string;
+  const leaving =
+    command.command === "move"
+      ? command.from.filter((from) => crossesLists(areaOfPath(from)?.area ?? primary, primary))
+      : [];
+  const across = command.command === "move" && leaving.length > 0 ? command : undefined;
+  if (across) {
+    const outcome = await deps.documentSync.modelEdits().lookup(key);
+    if (outcome) return { modelEdit: outcome };
+  }
   const roots = new Map<string, string>();
   for (const area of areas as string[]) {
     const top = await call.context.port.readTree(area, { read: (scope) => scope.root });
     if (!top.ok) return writeToolError(input.command, contextErrorMessage(top.error));
     roots.set(area, top.value);
   }
-  const primary = areaOfPath(command.path)?.area as string;
   const grants: FileGrant<"edit">[] = [];
   let draftArea: string | undefined;
   let primaryDestination: FileGrant<"edit">["destination"] | undefined;
@@ -104,11 +115,6 @@ export async function runTreeToolCommand(
     if (area === primary) primaryDestination = granted.destination;
     if (granted.destination.kind === "draft") draftArea ??= area;
   }
-  const leaving =
-    command.command === "move"
-      ? command.from.filter((from) => crossesLists(areaOfPath(from)?.area ?? primary, primary))
-      : [];
-  const across = command.command === "move" && leaving.length > 0 ? command : undefined;
   const staying = across ? across.from.filter((from) => !leaving.includes(from)) : [];
   const drafted = draftArea !== undefined;
   const destination = (grants.find((granted) => granted.destination.kind === "draft") ?? grants[0])

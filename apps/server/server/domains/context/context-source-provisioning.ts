@@ -1,7 +1,7 @@
 import type { ProjectId, ThreadId, UserId } from "@meridian/contracts";
 import { contextRootUri } from "@meridian/contracts/context-uri";
 import type { Database } from "@meridian/database";
-import { contextSources, threads, works } from "@meridian/database/schema";
+import { contextSources, works } from "@meridian/database/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
@@ -16,7 +16,10 @@ import {
   DrizzleContextDocumentStore,
   locateDocumentById,
 } from "./adapters/context-fs/drizzle-store.js";
-import { createDrizzleLineageScratchLifecycle } from "./adapters/lineage-scratch-lifecycle.js";
+import {
+  chatUploadsDeletedAt,
+  createDrizzleLineageScratchLifecycle,
+} from "./adapters/lineage-scratch-lifecycle.js";
 import type { ContextDocumentStore } from "./ports/context-document-store.js";
 import type { ProjectContextFsScheme, WorkScopedContextFsScheme } from "./ports/context-port.js";
 import type { ProjectHintPort } from "./ports/project-hints.js";
@@ -326,8 +329,7 @@ async function ensureChatContextSource(
       chatThreadId: chatId as ThreadId,
       slug: scheme,
       scope: "chat",
-      deletedAt: sql`(SELECT ${threads.deletedAt} FROM ${threads}
-        WHERE ${threads.id} = ${chatId} AND ${threads.projectId} = ${projectId})`,
+      deletedAt: chatUploadsDeletedAt(chatId),
     })
     .onConflictDoNothing({
       target: [contextSources.chatThreadId, contextSources.slug],
