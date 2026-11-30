@@ -52,8 +52,7 @@ of this ([design](https://github.com/haowjy/meridian-flow-docs/tree/main/work/sh
 connections are prompt text, not tool definitions.
 
 - **A thread's pins live in its prompt bake.** `prompt_bakes.baked_connections` holds, for each
-  connection, the name the thread knows it by, the connection id, the pin id and how it was listed
-  (new bakes use `full`; older bakes may hold `by_name`). It is in the bake's content hash, so a changed pin makes a new bake. The
+  connection, the name the thread knows it by, the connection id and the pin id. It is in the bake's content hash, so a changed pin makes a new bake. The
   catalogue is one section of the composed system prompt: `connectionCatalogue`
   (`domain/connection-bake.ts`) builds it into the bake, and
   `assembleComposedSystemPrompt` (`domains/runtime/loop/composed-system-prompt.ts`) splices it

@@ -48,7 +48,6 @@ export function createConnectionBake(deps: ConnectionBakeDeps) {
           name: row.name,
           connectionId: row.id,
           pinId: pin.id,
-          listing: "full" as const,
         },
         pin: pin.pin,
       }));
@@ -76,7 +75,6 @@ export function createConnectionBake(deps: ConnectionBakeDeps) {
                   name: connection.name,
                   connectionId: connection.connectionId,
                   pinId: connection.pinId,
-                  listing: "full" as const,
                 },
                 pin: pin.pin,
               },
