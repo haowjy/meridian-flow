@@ -1,10 +1,7 @@
 import { createInterface } from "node:readline";
 import { createDb } from "@meridian/database";
 import { NoopEventSink } from "../../../../apps/server/server/domains/observability/index.ts";
-import {
-  composeAppServices,
-  createProductionAppPorts,
-} from "../../../../apps/server/server/lib/compose.ts";
+import { createProductionApp } from "../../../../apps/server/server/lib/compose.ts";
 import { reverseTurnCard } from "../../../../apps/server/server/lib/work-receipt-reversal.ts";
 import {
   setTestHook,
@@ -26,12 +23,11 @@ const db = createDb(process.env.DATABASE_URL as string, {
   max: Number(process.env.CHILD_POOL ?? 2),
   postgres: { connection: { application_name: process.env.CHILD_NAME } },
 });
-const ports = await createProductionAppPorts({
+const { app } = await createProductionApp({
   db,
   eventSink: new StderrEventSink(),
   environment: { APP_DEBUG: "1", NODE_ENV: "test" },
 });
-const app = composeAppServices(ports);
 
 const held = new Map<string, () => void>();
 const seen = new Map<string, number>();
@@ -85,8 +81,8 @@ async function handle(message: Op): Promise<unknown> {
       held.delete(message.point);
       return null;
     case "send":
-      if (!(await ports.agentRevisions.readThreadBinding(message.threadId)))
-        await ports.agentRevisions.bindThread(
+      if (!(await app.agentRevisions.readThreadBinding(message.threadId)))
+        await app.agentRevisions.bindThread(
           message.threadId,
           null,
           {
@@ -109,7 +105,7 @@ async function handle(message: Op): Promise<unknown> {
     case "reverse":
       return reverseTurnCard(app, message as never);
     case "resolve":
-      return ports.documentSync.modelEdits().resolve({
+      return app.documentSync.modelEdits().resolve({
         threadId: message.threadId as never,
         responseId: message.responseId,
         toolCallId: message.toolCallId,
@@ -117,13 +113,13 @@ async function handle(message: Op): Promise<unknown> {
         projectId: message.projectId as never,
       });
     case "writer-batch":
-      return ports.documentSync.rooms.write(
+      return app.documentSync.rooms.write(
         { kind: "live", documentId: message.documentId },
         Buffer.from(message.batch, "base64"),
         "socket:writer",
       );
     case "writer-flush":
-      return ports.documentSync.rooms.flush({ kind: "live", documentId: message.documentId });
+      return app.documentSync.rooms.flush({ kind: "live", documentId: message.documentId });
     case "timeout": {
       const registration = app.toolRegistry.getRegistration(message.tool);
       if (!registration) throw new Error(`no tool ${message.tool}`);

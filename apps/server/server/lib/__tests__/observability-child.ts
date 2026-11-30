@@ -30,7 +30,7 @@ export async function withObservabilityChild(
         : { ...process.env, SHUTDOWN_DEADLINE_MS: String(deadlineMs) },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  const exited = once(child, "exit") as Promise<[number | null, NodeJS.Signals | null]>;
+  const exited = once(child, "close") as Promise<[number | null, NodeJS.Signals | null]>;
   let stdout = "";
   let stderr = "";
   child.stdout?.setEncoding("utf8");
@@ -81,7 +81,8 @@ export async function withObservabilityChild(
   try {
     await waitFor("ready\n");
     await check({ child, exited, tracePath, waitFor });
-    if (stderr) throw new Error(stderr);
+    if (fixture === "signal" && stderr) throw new Error(stderr);
+    return stderr;
   } finally {
     if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     await exited;

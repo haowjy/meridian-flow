@@ -16,7 +16,8 @@ public origin.
 | everything else, including `/healthz` | app |
 
 Browser clients use same-origin relative HTTP/WS paths. In dev the app's port proxies the server-owned paths, so the
-browser sees one origin there too. Standing up an environment: [the runbook](./runbook.md).
+browser sees one origin there too. The landing site is static on its own Cloudflare Pages hostname and
+does not go through ingress. Standing up an environment: [the runbook](./runbook.md).
 
 ## Build and start commands
 
@@ -29,9 +30,18 @@ pnpm --filter @meridian/www build
 Nx `build`, `test`, and `typecheck` targets wrap package scripts for orchestration.
 
 A production build needs `MERIDIAN_RELEASE` (any id; the deploy uses the 12-character commit) when there is no
-git checkout to take one from, as in the images. Each service has a Dockerfile at `apps/<name>/Dockerfile`, built
+git checkout to take one from, as in the images. The app and server have Dockerfiles at `apps/<name>/Dockerfile`, built
 with the repository root as context and `--build-arg MERIDIAN_RELEASE=<id>`; the server image also carries
 `/app/migrate.mjs`, the pre-deploy command.
+
+### Static landing site
+
+TanStack Start prerenders the HTML, including the Pages `404.html` fallback. Publish only
+`apps/www/dist/client`, not the server bundle that Vite uses to prerender. Set `MERIDIAN_APP_ORIGIN`
+when building for staging. The smoke check reads the build’s `MERIDIAN_RELEASE` from a meta tag in the landing
+HTML; Wrangler’s upload commit label does not identify the files served by the custom domain. A production
+build defaults to `https://app.meridian-flow.com` and goes to a separate Pages project on
+`www.meridian-flow.com`; there is no production deploy workflow yet.
 
 ### Native dependency: sharp
 

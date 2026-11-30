@@ -2,7 +2,7 @@
 
 import heroFont from "@fontsource/im-fell-french-canon/files/im-fell-french-canon-latin-400-normal.woff2?url";
 import { MARKETING_THEME_COLOR } from "@meridian/design-tokens/marketing-sky";
-import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Scripts, useMatch } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import type * as React from "react";
 import { DefaultCatchBoundary } from "~/components/DefaultCatchBoundary";
@@ -11,12 +11,15 @@ import { SiteFooter } from "~/components/SiteFooter";
 import appCss from "~/styles/app.css?url";
 import { OG_IMAGE, seo } from "~/utils/seo";
 
+declare const __MERIDIAN_RELEASE__: string;
+
 export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "theme-color", content: MARKETING_THEME_COLOR },
+      { name: "meridian-release", content: __MERIDIAN_RELEASE__ },
       ...seo({
         title: "Meridian Flow: AI writing app for serial storytellers",
         description:
@@ -38,6 +41,7 @@ export const Route = createRootRoute({
 });
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+  const fallback = useMatch({ from: "/404", shouldThrow: false });
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -47,7 +51,8 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         {children}
         <SiteFooter />
         {import.meta.env.DEV ? <TanStackRouterDevtools position="bottom-right" /> : null}
-        <Scripts />
+        {/* Pages serves 404.html at arbitrary URLs; there is no matching route to hydrate. */}
+        {fallback ? null : <Scripts />}
       </body>
     </html>
   );

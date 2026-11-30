@@ -104,7 +104,7 @@ export function draftTreeCommands(
 ): DraftTreeCommands {
   const { id: projectId, userId } = world.project;
   const human = () => ({ type: "human" as const, userId });
-  const ports = () => composed().runtime.ports;
+  const app = () => composed().runtime.app;
 
   async function linkAnswer(input: Parameters<DraftTreeCommands["linkAnswer"]>[0]) {
     const { app } = composed().runtime;
@@ -188,19 +188,19 @@ export function draftTreeCommands(
   async function livePort(): Promise<ContextPort> {
     const authorities = new Map<WorkHandle, ResolvedWorkAuthority>();
     for (const workId of world.works()) {
-      const authority = await ports().workAuthorityResolver.byId(projectId, workId as WorkId);
+      const authority = await app().workAuthorityResolver.byId(projectId, workId as WorkId);
       if (authority?.workHandle) authorities.set(authority.workHandle, authority);
     }
-    return ports().contextPorts.forProject(projectId, userId, authorities);
+    return app().contextPorts.forProject(projectId, userId, authorities);
   }
 
   const writer: ScenarioWriter = {
     async create(path, createOptions = {}) {
       const authority = createOptions.inScratchOf
-        ? await ports().workAuthorityResolver.byId(projectId, createOptions.inScratchOf.id)
+        ? await app().workAuthorityResolver.byId(projectId, createOptions.inScratchOf.id)
         : null;
       const port = authority
-        ? ports().contextPorts.forWork(
+        ? app().contextPorts.forWork(
             authority,
             projectId,
             userId,
@@ -248,7 +248,7 @@ export function draftTreeCommands(
     },
     async editLive(documentId, blocks) {
       const schema = buildDocumentSchema();
-      const { rooms } = ports().documentSync;
+      const { rooms } = app().documentSync;
       await writerEdit(rooms, documentId, (current) => [...current, ...blocks(schema)]);
       await rooms.flush({ kind: "live", documentId });
     },
@@ -259,15 +259,15 @@ export function draftTreeCommands(
       if (of === "live") return livePort();
       const resolution = await resolveThreadContext(
         {
-          topPrimaryChats: ports().contextPorts.topPrimaryChats,
-          threads: ports().threadRepos.threads,
-          works: ports().workRepo,
-          workAuthorityResolver: ports().workAuthorityResolver,
+          topPrimaryChats: app().contextPorts.topPrimaryChats,
+          threads: app().threadRepos.threads,
+          works: app().workRepo,
+          workAuthorityResolver: app().workAuthorityResolver,
         },
         of.threadId,
       );
       if (!resolution) throw new Error(`thread ${of.threadId} did not resolve`);
-      return contextPortForThread(ports().contextPorts, resolution);
+      return contextPortForThread(app().contextPorts, resolution);
     };
     let resolved: Promise<ContextPort> | null = null;
     const port = () => {
@@ -314,7 +314,7 @@ export function draftTreeCommands(
 
   async function purge(work: ScenarioWork) {
     const { runtime } = composed();
-    await runtime.ports.workRepo.softDelete(work.id, projectId);
+    await runtime.app.workRepo.softDelete(work.id, projectId);
     await world.db
       .update(works)
       .set({ deletedAt: new Date(Date.now() - 32 * 24 * 60 * 60 * 1_000) })
@@ -330,7 +330,7 @@ export function draftTreeCommands(
     review,
     items: async (work) => (await review(work)).items,
     async storedLinks(documentId) {
-      const read = await ports().documentSync.readEffectiveBlocks({
+      const read = await app().documentSync.readEffectiveBlocks({
         documentId,
         destination: "live",
       });

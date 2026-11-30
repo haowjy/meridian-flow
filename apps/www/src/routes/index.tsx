@@ -1,19 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
 import { LandingPage } from "~/features/landing/LandingPage";
 import { SITE } from "~/utils/seo";
 
-const PRODUCTION_APP_ORIGIN = "https://app.meridian-flow.com";
-const DEV_APP_ORIGIN = "http://localhost:20000";
-
-const getAppOrigin = createServerFn({ method: "GET" }).handler(
-  () =>
-    process.env.MERIDIAN_APP_ORIGIN ||
-    (process.env.NODE_ENV === "production" ? PRODUCTION_APP_ORIGIN : DEV_APP_ORIGIN),
-);
+const appOrigin =
+  import.meta.env.MERIDIAN_APP_ORIGIN ||
+  (import.meta.env.DEV ? "http://localhost:20000" : "https://app.meridian-flow.com");
 
 export const Route = createFileRoute("/")({
-  loader: () => getAppOrigin(),
   head: () => ({
     meta: [{ property: "og:url", content: SITE }],
     links: [{ rel: "canonical", href: SITE }],
@@ -41,5 +34,5 @@ export const Route = createFileRoute("/")({
 });
 
 function HomeComponent() {
-  return <LandingPage appOrigin={Route.useLoaderData()} />;
+  return <LandingPage appOrigin={appOrigin} />;
 }

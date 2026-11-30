@@ -4,6 +4,7 @@ import type { ArtifactRef } from "@meridian/contracts/artifacts";
 import { FileText } from "lucide-react";
 import {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogTitle,
@@ -80,22 +81,27 @@ function ImageArtifact({ image }: { image: Extract<ArtifactRef, { type: "image" 
           ) : null}
         </button>
       </DialogTrigger>
-      <DialogContent className="text-tier-chat max-w-3xl">
+      <DialogContent
+        className="text-tier-chat max-w-3xl grid-rows-[minmax(0,1fr)] pt-12"
+        aria-describedby={undefined}
+      >
         <DialogTitle className="sr-only">{label}</DialogTitle>
-        <DialogClose asChild>
-          <button
-            type="button"
-            className="focus-ring block w-full overflow-hidden rounded-md"
-            aria-label={t`Close artifact preview`}
-          >
-            <img src={image.url} alt={label} className="h-auto w-full" />
-          </button>
-        </DialogClose>
-        {image.label ? (
-          <p className="mt-[var(--chat-space-block)] text-muted-foreground text-sm">
-            {image.label}
-          </p>
-        ) : null}
+        <DialogBody>
+          <DialogClose asChild>
+            <button
+              type="button"
+              className="focus-ring block w-full overflow-hidden rounded-md"
+              aria-label={t`Close artifact preview`}
+            >
+              <img src={image.url} alt={label} className="h-auto w-full" />
+            </button>
+          </DialogClose>
+          {image.label ? (
+            <p className="mt-[var(--chat-space-block)] text-muted-foreground text-sm">
+              {image.label}
+            </p>
+          ) : null}
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

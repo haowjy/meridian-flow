@@ -9,10 +9,13 @@ import {
   encodeRoomVersion,
 } from "@meridian/document-model";
 import { decodeImportBlobMeta } from "loro-crdt";
-import { emitEvent, unknownToEventPayload } from "../domains/observability/index.js";
+import {
+  type EventSink,
+  emitEvent,
+  unknownToEventPayload,
+} from "../domains/observability/index.js";
 import type { TreeList, TreeListStore } from "../domains/tree/ports/tree-list-store.js";
 import { createDetachedWorkTracker } from "../shared/detached-work.js";
-import type { AppServices } from "./app.js";
 
 const LIST_DOC = "s";
 
@@ -25,7 +28,7 @@ type Room = {
 
 export type TreeRoomServices = {
   treeLists: TreeListStore;
-  eventSink: AppServices["eventSink"];
+  eventSink: EventSink;
 };
 
 export function createTreeRooms(services: TreeRoomServices) {
@@ -97,7 +100,7 @@ export function createTreeRooms(services: TreeRoomServices) {
       } catch (error) {
         throw new CorruptDocBytesError(LIST_DOC, `not Loro bytes (${String(error)})`);
       }
-      await store.admit({ list, accountId, update });
+      await work.track(store.admit({ list, accountId, update }));
     },
 
     subscribe(listId: string, listener: (batch: Uint8Array) => void): () => void {

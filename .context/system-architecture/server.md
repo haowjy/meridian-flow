@@ -93,13 +93,12 @@ The startup plugin boots the process and, in a built server, ends it on a boot f
 - Kind: module
 - Paths: `apps/server/server/routes`, `apps/server/server/plugins`
 - Docs: [server CONTEXT](../../apps/server/.context/CONTEXT.md), [server AGENTS](../../apps/server/AGENTS.md)
-- Drift: the startup plugin imports `routes/ws/loro`, so plugins depend on routes.
 
 ## lib
 
 The composition root: builds every domain into `AppServices` and gives it to the routes.
 
-`compose.ts` builds `AppServices` and `app.ts` holds it as the process singleton. It is the one place allowed to import every domain's adapters, and also holds auth, the route cores (`*-route.ts`) and `lib/model-tools`, which binds the model's tools to the documents. `shared/` beside it holds small helpers: the Drizzle transaction runner and scoped edit confirmation. The transaction runner takes [project and account write keys](../../apps/server/server/shared/.context/write-keys.md) first. Document writes register their waiting links in that transaction; the tree-list store settles them when files arrive.
+`createProductionApp` in `compose.ts` builds `AppServices`, including the Loro gateway. `app.ts` holds one graph per server process or Nitro dev worker and starts its listeners. Signals, Nitro close and failed startup share one stop. The gateway closes sockets and drains admitted tree work before collab saves document rooms; scripts and MCP stop alongside that chain. It is the one place allowed to import every domain's adapters, and also holds auth, the route cores (`*-route.ts`) and `lib/model-tools`, which binds the model's tools to the documents. `shared/` beside it holds small helpers: the Drizzle transaction runner and scoped edit confirmation. The transaction runner takes [project and account write keys](../../apps/server/server/shared/.context/write-keys.md) first. Document writes register their waiting links in that transaction; the tree-list store settles them when files arrive.
 
 - Kind: module
 - Paths: `apps/server/server/lib`, `apps/server/server/shared`
