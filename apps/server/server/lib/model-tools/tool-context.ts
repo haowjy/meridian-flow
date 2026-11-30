@@ -9,6 +9,7 @@ import type { AgentPermission } from "@meridian/contracts/agents";
 import {
   CONTEXT_URI_SCHEMES,
   contextRootUri,
+  modelAddress,
   parseUnifiedContextUri,
 } from "@meridian/contracts/context-uri";
 import {
@@ -188,13 +189,13 @@ const MODEL_ADDRESS_ROOTS = [
 
 export function contextErrorMessage(error: ContextError): string {
   if (error.code === "invalid_uri" && error.unknownScheme !== undefined) {
-    const known = MODEL_ADDRESS_ROOTS.join(", ");
+    const known = MODEL_ADDRESS_ROOTS.map(modelAddress).join(", ");
     return `Unknown scheme "${error.unknownScheme}". Known schemes: ${known}`;
   }
   if (error.code === "invalid_uri") return error.reason;
-  if (error.code === "not_found") return `No file or folder at ${error.uri}.`;
+  if (error.code === "not_found") return `No file or folder at ${modelAddress(error.uri)}.`;
   if ("message" in error && typeof error.message === "string") return error.message;
-  return `${error.code}: ${error.uri}`;
+  return `${error.code}: ${modelAddress(error.uri)}`;
 }
 
 export function documentRevisionMetadata(

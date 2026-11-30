@@ -310,7 +310,7 @@ function destinationParent(
         refused: refuse(
           "invalid_write",
           uriOf(to.area, folders, true),
-          `${nodeUri(cx, projection, found.node)} is a document, not a folder.`,
+          `${modelAddress(nodeUri(cx, projection, found.node))} is a document, not a folder.`,
         ),
       };
     return {
@@ -352,7 +352,7 @@ function keptTrashed(cx: Context, projection: TreeProjection, trashed: readonly 
   return trashed
     .map(
       (folder) =>
-        `${nodeUri(cx, projection, folder)}, deleted by ${labelOf(deleterOf(cx, projection, folder))} after you last listed it`,
+        `${modelAddress(nodeUri(cx, projection, folder))}, deleted by ${labelOf(deleterOf(cx, projection, folder))} after you last listed it`,
     )
     .join("; ");
 }
@@ -664,8 +664,8 @@ function keptStanding(
   const placer =
     actorOfRecord(cx, after.history.get(first)?.place.at(-1)?.id) ??
     after.nodes.get(first)?.createdBy;
-  return `${nodeUri(cx, after, holder)} with ${kept
-    .map((id) => nodeUri(cx, after, after.nodes.get(id) as TreeNode))
+  return `${modelAddress(nodeUri(cx, after, holder))} with ${kept
+    .map((id) => modelAddress(nodeUri(cx, after, after.nodes.get(id) as TreeNode)))
     .join(", ")}, added by ${labelOf(placer)} after you last listed it`;
 }
 
@@ -1025,7 +1025,11 @@ export function runTreeCommand(
         landedAt,
         ...(landedAt !== uriOfPath(cx, command.path) ? { landed: landedAt } : {}),
         ...(keptFolders.length > 0
-          ? { kept: keptFolders.map((folder) => nodeUri(cx, after, folder)).join(", ") }
+          ? {
+              kept: keptFolders
+                .map((folder) => modelAddress(nodeUri(cx, after, folder)))
+                .join(", "),
+            }
           : {}),
         notMoved: [],
         concurrent: [],
