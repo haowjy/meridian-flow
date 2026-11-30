@@ -20,7 +20,7 @@ import {
 } from "@meridian/agent-edit/integration";
 import type { DocumentId, DraftOwner, ThreadId } from "@meridian/contracts";
 import type { ClosedOwnerWhy, ReturnedWhy } from "@meridian/contracts/commands";
-import { addressScheme, parseContextUri } from "@meridian/contracts/context-uri";
+import { addressScheme, modelAddress, parseContextUri } from "@meridian/contracts/context-uri";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import { parseDocumentFilename, readSegment } from "@meridian/contracts/protocol";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
@@ -50,7 +50,6 @@ import type { OwnerFate } from "../../shared/draft-owner.js";
 import { threadContainerTarget } from "../file-targets.js";
 import { type ReadPlacement, readBinaryFile } from "./binary-read.js";
 import {
-  binaryCopySelectionMessage,
   type CopiedSource,
   copyBinary,
   fromMessage,
@@ -69,7 +68,6 @@ import {
   removedFileResult,
 } from "./file-access.js";
 import { readDocument } from "./read-document.js";
-import { goneMessage, refusalMessage, wrongKindMessage } from "./refusal-copy.js";
 import { evidenceOf, threadShownLinks } from "./shown-link-capture.js";
 import {
   areaOfPath,
@@ -79,8 +77,10 @@ import {
   reachShown,
 } from "./shown-paths.js";
 import {
+  contextErrorMessage,
   documentRevisionMetadata,
   isToolError,
+  operationFailed,
   type ResolvedDocumentAddress,
   type ResolvedModelContextPort,
   resolveToolCall,
@@ -112,8 +112,7 @@ export async function resolveDocumentAddress(
   const port = context.port;
   const { filePath: basePath, fragment } = splitDocumentFile(path);
   if (command === "create" || command === "copy") {
-    if (fragment)
-      return writeToolError(command, refusalMessage({ kind: "destination_fragment", command }));
+    if (fragment) return writeToolError(command, `${command} does not accept a #fragment in path`);
     const ensureOptions = {
       ...(options.sourceExtension !== undefined
         ? { sourceExtension: options.sourceExtension }
@@ -129,7 +128,7 @@ export async function resolveDocumentAddress(
       Object.keys(ensureOptions).length > 0 ? ensureOptions : undefined,
     );
     if (!ensured.ok) {
-      return writeToolError(command, refusalMessage({ kind: "context", error: ensured.error }));
+      return writeToolError(command, contextErrorMessage(command, ensured.error));
     }
     return {
       documentId: ensured.value.documentId,
@@ -154,21 +153,18 @@ export async function resolveDocumentAddress(
         ref.error.slip !== undefined);
     return writeToolError(
       command,
-      refusalMessage({ kind: "context", error: ref.error }),
+      contextErrorMessage(command, ref.error),
       unknownAddress ? "document_not_found" : "invalid_write",
       unknownAddress ? { path: path } : {},
     );
   }
   if (ref.value.kind !== "tracked") {
-    return writeToolError(
-      command,
-      refusalMessage({ kind: "binary_as_text", action: command === "read" ? "read" : "edit" }),
-      "binary_file",
-      { path: ref.value.uri },
-    );
+    return writeToolError(command, operationFailed(command, "binary_file"), "binary_file", {
+      path: ref.value.uri,
+    });
   }
   if (!ref.value.documentId) {
-    return writeToolError(command, refusalMessage({ kind: "document_id_missing", path }));
+    return writeToolError(command, operationFailed(command, "document_id_missing"));
   }
   return {
     documentId: ref.value.documentId,
@@ -396,12 +392,14 @@ export async function readTrackedDocument(
   });
   if (reached.gone)
     return {
-      ...writeToolError("read", goneMessage(path, reached.gone), "document_not_found", { path }),
+      ...writeToolError("read", reached.gone, "document_not_found", { path }),
       revision: null,
     };
-  const wrongKind = reached.node ? wrongKindMessage(reached.path, reached.node, "read") : null;
-  if (wrongKind)
-    return { ...writeToolError("read", wrongKind, "document_not_found", { path }), revision: null };
+  if (reached.node?.kind === "folder") {
+    const { entries } = reached.node;
+    const message = `${modelAddress(reached.path)} is a folder with ${entries} ${entries === 1 ? "entry" : "entries"}.`;
+    return { ...writeToolError("read", message, "document_not_found", { path }), revision: null };
+  }
   const address = await resolveDocumentAddress(call.context, "read", reached.path);
   if (isToolError(address)) {
     if (address.output.status === "binary_file")
@@ -418,7 +416,7 @@ export async function readTrackedDocument(
     return {
       ...writeToolError(
         "read",
-        refusalMessage({ kind: "reference_unavailable" }),
+        operationFailed("read", "reference_unavailable"),
         "document_not_found",
       ),
       revision: null,
@@ -531,12 +529,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
         folderOf: creates,
         deleted: !creates,
       });
-      if (first.gone)
-        return writeToolError(
-          written.command,
-          goneMessage(written.path, first.gone),
-          "document_not_found",
-        );
+      if (first.gone) return writeToolError(written.command, first.gone, "document_not_found");
       const removed = await removedAnswer(deps, written, ctx, first);
       if (removed) return settle(async () => removed);
       reached = first;
@@ -549,9 +542,12 @@ export function createWriteHandler(deps: ToolWiringDeps) {
       const source = await resolveCopySource(deps, call, parsed.command, parsed.from, ctx);
       if (isToolError(source)) return source;
       if (source.ref.kind === "binary") {
-        const selection = binaryCopySelectionMessage(parsed.from, source.address);
-        if (selection) {
-          return writeToolError(parsed.command, fromMessage(parsed.from, selection), "binary_file");
+        if (source.address.fragment !== undefined || parsed.from.in !== undefined) {
+          return writeToolError(
+            "copy",
+            fromMessage(parsed.from, operationFailed("copy", "binary_file_selection")),
+            "binary_file",
+          );
         }
         const binary = source.ref;
         const sourceGrant = await documentGrant(
@@ -621,12 +617,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
         }
         const first = await reachShown(deps, call, ctx, written.path, { deleted: true });
         if (tree?.kind === "then_text" && !first.node) return tree.answer;
-        if (first.gone)
-          return writeToolError(
-            written.command,
-            goneMessage(written.path, first.gone),
-            "document_not_found",
-          );
+        if (first.gone) return writeToolError(written.command, first.gone, "document_not_found");
         const removed = await removedAnswer(deps, written, ctx, first);
         if (removed) return tree?.kind === "then_text" ? tree.answer : removed;
         reached = first;

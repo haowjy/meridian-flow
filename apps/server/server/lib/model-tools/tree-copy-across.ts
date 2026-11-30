@@ -1,5 +1,5 @@
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
-import { joinContextUri } from "@meridian/contracts/context-uri";
+import { joinContextUri, modelAddress } from "@meridian/contracts/context-uri";
 import { canonicalLeaf, entryExtension, storedFilename } from "@meridian/contracts/protocol";
 import { descendantsOf, listRecords, segmentOf } from "@meridian/project-tree";
 import type { TreeScope } from "../../domains/context/ports/context-adapter.js";
@@ -9,9 +9,14 @@ import { movesInto, reachPath } from "../../domains/context/tree-commands/tree-c
 import type { FileDestination } from "../../domains/file-policy/index.js";
 import { agentDraftOwner } from "../../domains/file-policy/index.js";
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
-import { refusalMessage } from "./refusal-copy.js";
 import { areaOfPath, printedNames, shownNamesOf } from "./shown-paths.js";
-import { type ToolCall, type ToolWiringDeps, writeToolError } from "./tool-context.js";
+import {
+  contextErrorMessage,
+  operationFailed,
+  type ToolCall,
+  type ToolWiringDeps,
+  writeToolError,
+} from "./tool-context.js";
 
 const folderPart = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
 
@@ -40,19 +45,10 @@ export async function prepareCopies(
     });
     const reached = found.ok ? found.value : undefined;
     if (reached?.kind !== "node") {
-      const unavailable = refusalMessage({
-        kind: "copy_source_unavailable",
-        path: from,
-        inTrash: reached?.kind === "gone" && reached.why === "deleted",
-      });
       if (!command.many)
-        return {
-          refused: writeToolError(
-            "move",
-            refusalMessage({ kind: "nothing_copied", source: unavailable }),
-          ),
-        };
-      notCopied.push(unavailable);
+        return { refused: writeToolError("move", operationFailed("move", "no_sources_moved")) };
+      const inTrash = reached?.kind === "gone" && reached.why === "deleted";
+      notCopied.push(`${modelAddress(from)} (${inTrash ? "in Trash" : "not found"})`);
       continue;
     }
     const folder = reached.node.kind === "folder";
@@ -99,7 +95,7 @@ export async function prepareCopies(
   });
   if (!done.ok)
     return {
-      refused: writeToolError("move", refusalMessage({ kind: "context", error: done.error })),
+      refused: writeToolError("move", contextErrorMessage("move", done.error)),
     };
   const name = intoFolder ? "" : at.slice(into.length);
   return { area: to.area, sources, notCopied, name, copy: done.value };
@@ -125,7 +121,7 @@ export async function recordCopies(
   const done = await copy.write();
   if (!done.ok)
     return {
-      refused: writeToolError("move", refusalMessage({ kind: "context", error: done.error })),
+      refused: writeToolError("move", contextErrorMessage("move", done.error)),
     };
   const { entries, folders } = done.value;
   const roots = sources.flatMap((source) => {

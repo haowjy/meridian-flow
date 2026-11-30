@@ -56,13 +56,13 @@ run one command per call on the context port's `treeCommand`, resolve paths thro
 the names the chat was shown (`shown-paths.ts`), and keep a receipt in collab's tree
 history (`tree_edit_receipts`) in the call's own transaction. Tool handlers return the typed agent-edit result,
 and model renderers never replace the persisted typed result. Context-backed
-handlers resolve one unified `ContextPort` per call. The
-[refusal copy](../model-tools/refusal-copy.ts) owns the wording the host tools add
-to model-facing errors, including tree undo and path errors. Domain failures
-and shared agent-edit results can supply their own facts; the host keeps them.
-A deleted Work has one refusal for switch and archive commands, with the time
-left to restore it when known. When a rebind fails, the host distinguishes the
-chat's current Work from the requested target.
+handlers resolve one unified `ContextPort` per call. Put model-facing error
+text beside the check that detects the failure. [File access](../model-tools/file-access.ts)
+and [context errors](../model-tools/tool-context.ts) render the facts shared
+across tools. Name the next step when it helps; otherwise report
+`<operation> failed (<reason>)`. A deleted Work names the time left to restore
+it when known. Work switch races keep their result codes without guessing
+which Work the model should try next.
 Ordinary writes that arrive after a Work closes stay in that Work or its draft;
 they are not permission denials. The app renders localized writer copy from
 the structured result, not from the model's transcript text.

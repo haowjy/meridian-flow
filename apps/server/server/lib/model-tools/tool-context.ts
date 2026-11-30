@@ -6,7 +6,12 @@ import type {
 import { modelResult, splitDocumentFile } from "@meridian/agent-edit/integration";
 import type { ResponseAuthorship } from "@meridian/contracts";
 import type { AgentPermission } from "@meridian/contracts/agents";
-import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
+import {
+  CONTEXT_URI_SCHEMES,
+  contextRootUri,
+  modelAddress,
+  parseUnifiedContextUri,
+} from "@meridian/contracts/context-uri";
 import {
   type MeridianError,
   meridianErrorFromStructuredToolOutput,
@@ -42,7 +47,11 @@ import type {
   WorkContextNotices,
   WorkRepository,
 } from "../../domains/projects/index.js";
-import type { SkillFilesDeps, ThreadControls } from "../../domains/runtime/index.js";
+import {
+  SKILLS_URI_ROOT,
+  type SkillFilesDeps,
+  type ThreadControls,
+} from "../../domains/runtime/index.js";
 import type { ObjectRelease, ObjectStorePort } from "../../domains/storage/index.js";
 import type {
   ThreadRepositories,
@@ -53,7 +62,6 @@ import { threadExecutionContext } from "../../domains/threads/index.js";
 import type { DocumentRemovals } from "../../domains/tree/ports/document-removal.js";
 import type { DocumentTrash } from "../../domains/tree/ports/document-trash.js";
 import { agentPrincipal } from "./file-access.js";
-import { refusalMessage } from "./refusal-copy.js";
 
 export interface ToolWiringDeps {
   threads: ThreadRepository;
@@ -149,14 +157,13 @@ export async function resolveToolCall(
     ctx.threadId,
     ctx.workBinding,
   );
-  if (!resolution)
-    return toolError({ message: refusalMessage({ kind: "thread_missing", id: ctx.threadId }) });
+  if (!resolution) return toolError({ message: operationFailed("Tool", "thread_not_found") });
 
   const { primaryWork, primaryWorkAuthority, thread } = resolution;
   if (!primaryWork || !primaryWorkAuthority)
     return toolError({
       code: "work_unavailable",
-      message: refusalMessage({ kind: "current_work_unavailable" }),
+      message: operationFailed("Tool", "work_unavailable"),
     });
 
   const context = {
@@ -171,14 +178,47 @@ export async function resolveToolCall(
   return { execution, context, principal: await agentPrincipal(deps, context, execution) };
 }
 
-export function contextToolError(error: ContextError, missingFolderAt?: string): ToolErrorOutput {
+export function operationFailed(operation: string, reason: string): string {
+  return `${operation} failed (${reason}).`;
+}
+
+const roots = [...CONTEXT_URI_SCHEMES.map((scheme) => contextRootUri(scheme)), SKILLS_URI_ROOT]
+  .map(modelAddress)
+  .join(", ");
+
+export function contextErrorMessage(
+  operation: string,
+  error: ContextError,
+  missingFolderAt?: string,
+): string {
+  switch (error.code) {
+    case "invalid_uri":
+      if (error.unknownScheme !== undefined)
+        return `Unknown scheme "${error.unknownScheme}". Use one of these schemes: ${roots}.`;
+      return error.workHandle === undefined
+        ? error.reason
+        : `${error.reason} Use ls scratch://@ to find a Work's notes.`;
+    case "not_found":
+      return missingFolderAt === undefined
+        ? operationFailed(operation, error.code)
+        : `No folder at ${modelAddress(missingFolderAt)}. Writing a file under this path creates the folder.`;
+    case "permission_denied":
+      return `This operation isn't allowed at ${modelAddress(error.uri)}. Use ls to check the available paths.`;
+    case "invalid_name":
+      return error.message;
+    default:
+      return operationFailed(operation, error.code);
+  }
+}
+
+export function contextToolError(
+  operation: string,
+  error: ContextError,
+  missingFolderAt?: string,
+): ToolErrorOutput {
   return toolError({
     code: error.code,
-    message: refusalMessage({
-      kind: "context",
-      error,
-      ...(missingFolderAt !== undefined ? { missingFolderAt } : {}),
-    }),
+    message: contextErrorMessage(operation, error, missingFolderAt),
     details: error,
   });
 }
