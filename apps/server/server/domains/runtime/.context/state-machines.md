@@ -166,7 +166,7 @@ stateDiagram-v2
   request size. The request's text bytes come off the provider's request size.
 - **A model that can't take the file is not a decision.** A file over the model's size limit, of a
   type it can't read, or too large in pixels for the request becomes a text description (name,
-  type, size, and which of those it was) for that request and stays out of the saved decisions, because switching models
+  type, size, and "Unsupported file.") for that request and stays out of the saved decisions, because switching models
   changes the answer.
 - **Links come last.** Only included units get a signed link (or bytes, where the object store has
   no link), after every decision is made. A link is identical for every request in the thread's
