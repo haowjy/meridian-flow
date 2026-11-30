@@ -44,22 +44,29 @@ function requestScope(context: {
   throw new Error("A model edit runs in no thread and no agent's project");
 }
 
+function scopeModelCall<
+  Context extends { grant: FileGrant; threadId?: string | undefined },
+  Result,
+>(scopes: DocumentLinkScopes, context: Context, call: () => Promise<Result>): Promise<Result> {
+  return scopes.within(
+    {
+      ...requestScope(context),
+      viewer: {
+        accountId: context.grant.principal.accountId,
+        ...(context.threadId ? { threadId: context.threadId } : {}),
+      },
+    },
+    call,
+  );
+}
+
 export function scopeAgentEdit(
   router: AgentEditRouter,
   scopes: DocumentLinkScopes,
 ): AgentEditRouter {
   return {
     read: (command, context) =>
-      scopes.within(
-        {
-          ...requestScope(context),
-          viewer: {
-            accountId: context.grant.principal.accountId,
-            ...(context.threadId ? { threadId: context.threadId } : {}),
-          },
-        },
-        () => router.read(command, context),
-      ),
+      scopeModelCall(scopes, context, () => router.read(command, context)),
   };
 }
 
@@ -67,17 +74,7 @@ export function scopeModelEditWrite(
   write: ModelEdits["write"],
   scopes: DocumentLinkScopes,
 ): ModelEdits["write"] {
-  return (command, context) =>
-    scopes.within(
-      {
-        ...requestScope(context),
-        viewer: {
-          accountId: context.grant.principal.accountId,
-          ...(context.threadId ? { threadId: context.threadId } : {}),
-        },
-      },
-      () => write(command, context),
-    );
+  return (command, context) => scopeModelCall(scopes, context, () => write(command, context));
 }
 
 export function scopeEffectiveReader(

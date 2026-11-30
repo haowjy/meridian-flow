@@ -48,7 +48,7 @@ View][view]; undo and revert are in [Agent Editing and Reversal][reversal].
   still writes just the `s`, and a writer's `r` typed into `cat` meanwhile gives `carts`. A change
   that deletes words takes one bordering space with them and keeps the other: the one whose
   editor also typed the kept word beyond it, read with `LoroText.getEditorOf` on the view
-  (`DocumentModel.unitEditors`; an editor is a Loro peer, one per editing session), else the
+  (`LoroBlock.unitEditors`; an editor is a Loro peer, one per editing session), else the
   one after. The take stops short of a neighbouring insertion's point. The word diff alone keeps
   either of two equal spaces, and when it keeps the one the writer typed beside words the model
   deleted, the writer's Ctrl+Z takes that space out and glues the model's words (`before we of

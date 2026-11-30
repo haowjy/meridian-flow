@@ -385,7 +385,6 @@ export async function dispatchToolCall(
           () => ctx.allBlocks,
           correlation,
         ),
-        credited: () => ctx.credited.ids(),
         reply: ctx.replyMutations,
       },
       shownNames: shownNamesLookup(deps, () => ctx.credited.ids(), correlation),

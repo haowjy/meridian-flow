@@ -19,13 +19,12 @@ import {
   planningFrontiers,
 } from "../frontier.js";
 import { fullHashForBlockId, uniqueHashPrefixes } from "../model/block-hash.js";
-import type { DocumentModel, LoroDocument } from "../model/loro-model.js";
+import type { LoroDocument } from "../model/loro-model.js";
 import type { InternalWriteResult } from "./internal-result.js";
 import type { AgentEditConcurrentGroup } from "./model-result.js";
 
 export interface ListingSource {
   copy: LoroDocument;
-  model: DocumentModel;
   room: DocumentRoom;
   documentId: string;
   recording?: FrontierLookup;

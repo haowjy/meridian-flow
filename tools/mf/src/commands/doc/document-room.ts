@@ -1,7 +1,6 @@
 import {
   createAgentEditCodecFactory,
   LoroDocument,
-  loroModel,
   overwriteWithAssigned,
 } from "@meridian/agent-edit/integration";
 import { type DocumentRoom, liveRoomOf, loroRoomName } from "@meridian/contracts/protocol";
@@ -114,7 +113,6 @@ export async function writeMarkdown(
     const before = docs.shownVersion();
     const written = overwriteWithAssigned({
       doc: new LoroDocument(docs, schema),
-      model: loroModel(schema),
       codec: codec.forScope(UNSCOPED_DOCUMENT_LINKS),
       documentId,
       content: text,

@@ -34,6 +34,5 @@ export interface DocumentLinksPort {
   /** One batched load; awaited before every synchronous render, assign or apply block. */
   prepare(request: LinkPrepareRequest): Promise<void>;
   scopeFor(documentId: string, context: WriteContext | undefined): HolderLinkScope;
-  /** Independent durable registration (§6). Throws if called inside a DB transaction. */
   registerAhead(mints: readonly AheadMint[]): Promise<void>;
 }

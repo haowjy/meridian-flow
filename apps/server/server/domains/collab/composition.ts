@@ -62,7 +62,6 @@ import { createDrizzleModelEdits } from "./adapters/drizzle-model-edits.js";
 import { createDrizzleModelEvidence } from "./adapters/drizzle-model-evidence.js";
 import { createDrizzlePress } from "./adapters/drizzle-press.js";
 import { createDrizzleReversalLocks } from "./adapters/drizzle-reversal-locks.js";
-import { createDrizzleTreeHistory } from "./adapters/drizzle-tree-history.js";
 import { createDrizzleTurnInverseService } from "./adapters/drizzle-turn-inverse.js";
 import { createDrizzleTurnLiveLineageStore } from "./adapters/drizzle-turn-live-lineage.js";
 import { createDrizzleWorkDraftDisposal } from "./adapters/drizzle-work-disposal.js";
@@ -189,7 +188,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const derivations = createDocumentDerivationService({
     store: derivationStore,
     readCut: createCutReader({
-      schema,
       codec: () => runtime.codec,
       resolveFiletype: lookups.resolveDocumentFiletype,
     }),
@@ -264,13 +262,10 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   });
   const modelEdits = createDrizzleModelEdits(
     deps.db,
-    { write: scopeModelEditWrite(modelEditWrite, deps.links), read: agentEdit.read },
+    { write: scopeModelEditWrite(modelEditWrite, deps.links) },
     modelEvidence,
   );
 
-  const treeHistory = createDrizzleTreeHistory(deps.db, ordinals, (threadId, documentId) =>
-    turnInverse.modelStack(documentId as DocumentId, threadId),
-  );
   const turnInverse = createDrizzleTurnInverseService({
     db: deps.db,
     ordinals,
@@ -387,7 +382,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
       agentEdit: () => agentEdit,
       modelEdits: () => modelEdits,
       modelEvidence: () => modelEvidence,
-      treeHistory: () => treeHistory,
+      treeHistory: () => turnInverse.treeHistory,
     },
     reversal: turnReversal,
     documents: {

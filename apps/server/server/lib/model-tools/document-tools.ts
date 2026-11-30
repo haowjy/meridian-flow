@@ -269,7 +269,6 @@ export async function returnedEdit(
           grant,
           address,
           {
-            inCommand: true,
             ...(ctx.frontiers ? { recordingFrontier: ctx.frontiers.recording } : {}),
           },
           ctx,
@@ -357,9 +356,7 @@ async function writeUnderGrant(
         ...(uploadsChat ? { uploadsChat } : {}),
         grant,
         shownLinks: threadShownLinks(deps, ctx.threadId),
-        ...(ctx.frontiers
-          ? { frontiers: ctx.frontiers, creditedBlockIds: ctx.frontiers.credited() }
-          : {}),
+        ...(ctx.frontiers ? { frontiers: ctx.frontiers } : {}),
         ...(copied ? { copiedNodes: copied.nodes } : {}),
       });
   } catch (cause) {

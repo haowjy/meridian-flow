@@ -2,7 +2,6 @@ import {
   type AgentEditResultV1,
   createAgentEditCodecFactory,
   formatDocumentFile,
-  loroModel,
   modelResult,
   type ReadToolInput,
   readStaticMarkdown,
@@ -26,7 +25,7 @@ export const OUTLINE_FIRST_CHARS = 30_000;
 
 const schema = buildDocumentSchema();
 const staticReader = {
-  model: loroModel(schema),
+  schema,
   codec: createAgentEditCodecFactory(mdxCodec({ schema })),
   links: UNSCOPED_DOCUMENT_LINKS,
 };

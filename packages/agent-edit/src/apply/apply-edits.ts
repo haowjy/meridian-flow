@@ -1,5 +1,5 @@
 import type { ParsedContent } from "@meridian/markup";
-import type { DocumentModel, LoroBlock, LoroDocument } from "../model/loro-model.js";
+import type { LoroBlock, LoroDocument } from "../model/loro-model.js";
 import type { TextEnd } from "../model/types.js";
 import {
   type ApplyErrorCode,
@@ -39,7 +39,6 @@ type ApplyFailure = Extract<ApplyResult, { ok: false }>;
 
 export function applyEdits(
   doc: LoroDocument,
-  model: DocumentModel,
   edits: ResolvedEdit | readonly ResolvedEdit[],
 ): ApplyResult {
   const editList = Array.isArray(edits) ? [...edits] : [edits];
@@ -47,7 +46,7 @@ export function applyEdits(
     return applyError("invalid_write", "applyEdits requires at least one edit");
   }
 
-  const turnSafety = validateNoSameTurnTombstones(doc, model, editList);
+  const turnSafety = validateNoSameTurnTombstones(doc, editList);
   if (!turnSafety.ok) return turnSafety;
 
   const accumulator: ApplyAccumulator = {
@@ -60,11 +59,11 @@ export function applyEdits(
 
   let committedEdits = 0;
   for (const edit of editList) {
-    const planned = preflightEdit(doc, model, edit);
+    const planned = preflightEdit(doc, edit);
     if (!planned.ok)
       return applyError(planned.code, planned.message, planned.details, { committedEdits });
     try {
-      const failure = executePlan(doc, model, planned.plan, accumulator);
+      const failure = executePlan(doc, planned.plan, accumulator);
       if (failure) return failure;
     } catch {
       return applyError(
@@ -79,9 +78,7 @@ export function applyEdits(
 
   return {
     ok: true,
-    changedBlocks: model
-      .getDocumentBlockIds(doc)
-      .filter((hash) => accumulator.touchedHashes.has(hash)),
+    changedBlocks: doc.blockHashes().filter((hash) => accumulator.touchedHashes.has(hash)),
     deletedBlocks: [...accumulator.deletedHashes],
     insertedBlocks: accumulator.insertedBlocks,
     textEnds: accumulator.textEnds,
@@ -90,27 +87,24 @@ export function applyEdits(
 
 function preflightEdit(
   doc: LoroDocument,
-  model: DocumentModel,
   edit: ResolvedEdit,
 ):
   | { ok: true; plan: PlannedEdit }
   | { ok: false; code: ApplyErrorCode; message: string; details?: Record<string, unknown> } {
   switch (edit.kind) {
     case "ops":
-      return preflightOps(doc, model, edit);
+      return preflightOps(edit);
     case "insert":
-      return preflightInsert(doc, model, edit);
+      return preflightInsert(edit);
     case "delete":
-      return preflightDelete(doc, model, edit);
+      return preflightDelete(doc, edit);
   }
 }
 
 function preflightOps(
-  doc: LoroDocument,
-  model: DocumentModel,
   edit: Extract<ResolvedEdit, { kind: "ops" }>,
 ): ReturnType<typeof preflightEdit> {
-  const live = validateLiveBlock(doc, model, edit.block, "target");
+  const live = validateLiveBlock(edit.block, "target");
   if (!live.ok) return live;
   if (edit.ops.length === 0) {
     return { ok: false, code: "invalid_write", message: "Edits require at least one operation" };
@@ -119,12 +113,10 @@ function preflightOps(
 }
 
 function preflightInsert(
-  doc: LoroDocument,
-  model: DocumentModel,
   edit: Extract<ResolvedEdit, { kind: "insert" }>,
 ): ReturnType<typeof preflightEdit> {
   if (edit.after) {
-    const live = validateLiveBlock(doc, model, edit.after, "after");
+    const live = validateLiveBlock(edit.after, "after");
     if (!live.ok) return live;
   }
   if (edit.blocks.length === 0) {
@@ -142,58 +134,55 @@ function preflightInsert(
 
 function preflightDelete(
   doc: LoroDocument,
-  model: DocumentModel,
   edit: Extract<ResolvedEdit, { kind: "delete" }>,
 ): ReturnType<typeof preflightEdit> {
-  const live = validateLiveBlock(doc, model, edit.block, "target");
+  const live = validateLiveBlock(edit.block, "target");
   if (!live.ok) return live;
   const block = edit.block;
   return {
     ok: true,
     plan: {
       kind: "delete",
-
       edit,
-      blockId: model.getBlockId(block),
-      removesBlock: model.getBlocks(doc).length > 1,
+      blockId: block.hash,
+      removesBlock: doc.blocks().length > 1,
     },
   };
 }
 
 function executePlan(
   doc: LoroDocument,
-  model: DocumentModel,
   plan: PlannedEdit,
   accumulator: ApplyAccumulator,
 ): ApplyFailure | undefined {
   switch (plan.kind) {
     case "ops": {
-      const applied = model.applyOps(doc, plan.edit.block, plan.edit.ops);
+      const applied = doc.applyOps(plan.edit.block, plan.edit.ops);
       if (!applied.ok) return applyError(applied.code, applied.message);
       accumulator.textEnds.push(...applied.textEnds);
-      for (const other of plan.edit.tookFrom ?? []) model.recordPieces(doc, plan.edit.block, other);
+      for (const other of plan.edit.tookFrom ?? []) doc.recordPieces(plan.edit.block, other);
       // After the write: writing into an empty document's paragraph gives it a new id.
-      accumulator.touchedHashes.add(model.getBlockId(plan.edit.block));
+      accumulator.touchedHashes.add(plan.edit.block.hash);
       break;
     }
     case "insert": {
       const run = plan.edit.insertionRun;
       const anchor =
         (run ? accumulator.insertionTails.get(run) : undefined) ?? plan.edit.after ?? null;
-      const inserted = model.insertBlocks(doc, anchor, plan.parsed);
+      const inserted = doc.insertBlocks(anchor, plan.parsed);
       if (plan.edit.pieceOf)
-        for (const block of inserted) model.recordPieces(doc, plan.edit.pieceOf, block);
+        for (const block of inserted) doc.recordPieces(plan.edit.pieceOf, block);
       if (run && inserted.length)
         accumulator.insertionTails.set(run, inserted[inserted.length - 1]);
-      const blockIds = inserted.map((block) => model.getBlockId(block));
+      const blockIds = inserted.map((block) => block.hash);
       for (const blockId of blockIds) accumulator.touchedHashes.add(blockId);
       accumulator.insertedBlocks.push(...blockIds);
       break;
     }
     case "delete":
-      model.deleteBlock(doc, plan.edit.block);
+      doc.deleteBlock(plan.edit.block);
       // After the delete: a record whose blocks show no change yet is retired as it is written.
-      if (plan.edit.pieceOf) model.recordPieces(doc, plan.edit.pieceOf, plan.edit.block);
+      if (plan.edit.pieceOf) doc.recordPieces(plan.edit.pieceOf, plan.edit.block);
       if (plan.removesBlock) {
         accumulator.deletedHashes.add(plan.blockId);
       } else {
@@ -205,10 +194,9 @@ function executePlan(
 
 function validateNoSameTurnTombstones(
   doc: LoroDocument,
-  model: DocumentModel,
   edits: readonly ResolvedEdit[],
 ): { ok: true } | ApplyFailure {
-  const shadowBlocks = [...model.getBlocks(doc)];
+  const shadowBlocks = doc.blocks();
   const removed = new Set<Ref>();
 
   for (const edit of edits) {
@@ -217,7 +205,7 @@ function validateNoSameTurnTombstones(
       if (removed.has(ref)) {
         return applyError("not_found", "Target block was removed earlier in this turn");
       }
-      if (!model.isLive(ref) || !shadowBlocks.includes(ref)) {
+      if (!ref.isLive() || !shadowBlocks.includes(ref)) {
         return applyError("not_found", "Target block is no longer live in this document");
       }
     }
@@ -244,12 +232,10 @@ function referencedElements(edit: ResolvedEdit): Ref[] {
 }
 
 function validateLiveBlock(
-  doc: LoroDocument,
-  model: DocumentModel,
   block: Ref,
   label: string,
 ): { ok: true } | { ok: false; code: ApplyErrorCode; message: string } {
-  if (!model.isLive(block) || !model.getBlocks(doc).includes(block)) {
+  if (!block.isLive()) {
     return { ok: false, code: "not_found", message: `${label} block is no longer live` };
   }
   return { ok: true };

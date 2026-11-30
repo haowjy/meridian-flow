@@ -47,11 +47,6 @@ Markdown, for reads, parses and echoes alike.
 A `prepare` that is never called leaves the operation's scope without the row: an unprepared ref or
 address is a snapshot miss (`undefined`), never an invented location.
 
-## `DocumentModel`
-
-`key` names the block in this document: its block id. `hash` and `fullHash` come from the same id
-(`fullHashForBlockId`); hash lookup matches `fullHash`.
-
 ## `WriteContext`
 
 `responseIdentity` names the response a write is authored in (the host's `ResponseAuthorship`),
