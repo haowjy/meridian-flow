@@ -312,6 +312,7 @@ describe("frozen prompt provider requests", () => {
       reasoning: { efforts: ["low", "medium", "high", "max"] },
       wire: "openai",
       inputModalities: ["text", "image"],
+      mediaLimits: { maxImages: 2 },
     };
     const gateway = Object.assign(
       scriptedGateway({ usage: { inputTokens: 1000, outputTokens: 100 } }),
@@ -319,10 +320,7 @@ describe("frozen prompt provider requests", () => {
     );
     const rig = await fixture(undefined, undefined, gateway, {
       async resolve(_context, { ref: reference }) {
-        return bytesMedia({
-          data: reference.uri,
-          sizeBytes: reference.uri.includes("large") ? 10 * 1024 * 1024 : 5,
-        });
+        return bytesMedia({ data: reference.uri, sizeBytes: 5 });
       },
     });
     let imageId = 1;

@@ -52,6 +52,11 @@ function resolver(input: {
             : input.link,
       };
     },
+    async readHead() {
+      return input.missingObject
+        ? { ok: false as const, error: { code: "not_found", message: "Object not found" } }
+        : { ok: true as const, value: { head: new Uint8Array([1, 2, 3]), sizeBytes: 3 } };
+    },
     async get(key: string) {
       input.reads.push(key);
       if (input.missingObject) {

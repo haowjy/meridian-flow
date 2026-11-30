@@ -284,7 +284,7 @@ Related server contracts live in [the server context](../../server/server/domain
 ## Showing a saved file
 
 Every saved file is displayed. An image browsers can't draw has a server-made
-preview. The read answers carry the original's URL (Download) and `drawUrl`,
+preview, which is what is drawn; a large JPEG, PNG or WebP has one too, but only for the model, and is drawn as the original. The read answers carry the original's URL (Download) and `drawUrl`,
 what to draw: the preview, the original, or nothing. The server decides; the
 client keeps no list of drawable types. The context viewer and the editor's
 `image` and `figure` nodes draw `drawUrl`; with none, or when an unknown

@@ -11,6 +11,7 @@ export function bytesMedia(input: {
     mediaType: input.mediaType ?? "image/png",
     sizeBytes: input.sizeBytes,
     name: input.name ?? "image.png",
+    longSide: async () => undefined,
     source: async () => ({ data: input.data }),
   };
 }

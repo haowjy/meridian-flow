@@ -29,7 +29,6 @@
     "@sanity/diff-match-patch": "^3.2.1",
     "@t3-oss/env-core": "^0.13.11",
     "@workos/authkit-session": "^0.9.1",
-    "bmp-ts": "^1.2.0",
     "busboy": "^1.6.0",
     "drizzle-orm": "catalog:",
     "fflate": "^0.8.3",
