@@ -172,7 +172,7 @@ describe("model-facing MCP result text", () => {
           called({ kind: "unreachable", reason, message: "network down", sent: false, ms: 2 }),
         ),
       expected:
-        "art could not be reached (network down). Ask the writer to check the connection and try again in Connections.",
+        "art could not be reached (network down). The connection can be checked in Connections.",
     })),
     {
       name: "unreachable connection after a call may have run",
@@ -187,7 +187,7 @@ describe("model-facing MCP result text", () => {
           }),
         ),
       expected:
-        "art could not be reached (network down). Ask the writer to check the connection and try again in Connections. The call may have run.",
+        "art could not be reached (network down). The connection can be checked in Connections. The call may have run.",
     },
     {
       name: "connection needs sign-in",
@@ -201,7 +201,7 @@ describe("model-facing MCP result text", () => {
             ms: 2,
           }),
         ),
-      expected: "art needs sign-in. Ask the writer to sign in again in Connections.",
+      expected: "art needs the writer to sign in again in Connections.",
     },
     {
       name: "cut reply",

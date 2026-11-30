@@ -82,8 +82,9 @@ const publicAddressDispatcher = new Agent({
     }
     dial(options, callback);
   },
-  headersTimeout: 10_000,
-  bodyTimeout: 10_000,
+  // Callers own response deadlines; an MCP tool can take up to 60 seconds to send headers.
+  headersTimeout: 0,
+  bodyTimeout: 0,
 });
 
 export interface PublicFetchPolicy {
