@@ -1,5 +1,10 @@
 import type { CommandKind, CommandRecord, HttpRequest } from "@meridian/command-driver";
-import type { Settlement, StoredResult } from "@meridian/contracts/commands";
+import {
+  CLOSED_OWNER_WHYS,
+  type ClosedOwnerWhy,
+  type Settlement,
+  type StoredResult,
+} from "@meridian/contracts/commands";
 import { apiProjectWorksPath } from "@meridian/contracts/protocol";
 import type { ParsedRequestId } from "@meridian/contracts/request-id";
 import {
@@ -24,8 +29,6 @@ export type WorkCommandVariables = {
   delete: { workId: string };
   restore: { workId: string; name?: string };
 };
-
-export type ReturnedWhy = Extract<Settlement, { rule: "returned" }>["why"];
 
 export type WorkOperation = keyof WorkCommandVariables;
 
@@ -166,7 +169,7 @@ type ViewOf<Op extends WorkOperation> = {
   observed: boolean;
   since: number;
   committed?: Work;
-  returned: ReturnedWhy | null;
+  returned: ClosedOwnerWhy | null;
   code: string | null;
 };
 
@@ -203,7 +206,7 @@ export function workCommandOf(record: CommandRecord): WorkCommandRecord | null {
     observed: record.observed,
     since: record.since,
     committed: committed?.id ? committed : undefined,
-    returned: returned?.why ?? null,
+    returned: CLOSED_OWNER_WHYS.find((why) => why === returned?.why) ?? null,
     code: refused?.code ?? (refused && locked(refused.result) ? "work_locked" : null),
   } as WorkCommandRecord;
 }

@@ -8,21 +8,11 @@ import {
   type UndoAnswer,
   type UndoReport,
 } from "@meridian/project-tree";
-import { and, inArray, or, type SQL } from "drizzle-orm";
-import { type OwnerFate, ownerFateOf } from "./draft-owner.js";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { type OwnerFate, ownerOfColumns, readOwnerFates } from "./draft-owner.js";
 import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
 import { isUuid } from "./uuid.js";
-import { type DraftOwnerStates, readOwners } from "./work-lifecycle.js";
 import type { WriteKeys } from "./write-keys.js";
-
-type SourceOwner = { workId: string | null; rootThreadId: string | null };
-
-function closedWhyOf(owner: SourceOwner, owners: DraftOwnerStates): OwnerFate {
-  if (owner.workId) return ownerFateOf(owners.works.get(owner.workId)?.state ?? "missing");
-  if (owner.rootThreadId)
-    return ownerFateOf(owners.lineages.get(owner.rootThreadId)?.state ?? "missing");
-  return null;
-}
 
 export type ClosedSource = { why: ClosedOwnerWhy };
 
@@ -66,53 +56,42 @@ export async function readTreeJudge(
   return readTreePreviewJudge(db, keys, await sources());
 }
 
-export function readTreePreviewJudge(
-  db: DrizzleDb,
-  keys: WriteKeys,
-  sources: ReadonlySet<string>,
-): Promise<TreeJudge> {
-  return readSources(db, keys, inArray(contextSources.id, [...sources].filter(isUuid)));
-}
-
-async function readSources(
+export async function readTreePreviewJudge(
   db: DrizzleDb,
   { projects = [], accounts = [] }: WriteKeys,
-  named?: SQL,
+  sources: ReadonlySet<string>,
 ): Promise<TreeJudge> {
   if (!projects.length && !accounts.length) return OPEN_TREE;
-  const tx = currentDrizzleDb(db);
-  const rows = await tx
+  const projectId = sql<string | null>`coalesce(${contextSources.projectId}, ${works.projectId})`;
+  const rows = await currentDrizzleDb(db)
     .select({
       id: contextSources.id,
+      projectId,
       workId: contextSources.workId,
       rootThreadId: contextSources.rootThreadId,
     })
     .from(contextSources)
+    .leftJoin(works, eq(works.id, contextSources.workId))
     .where(
       and(
-        named,
+        inArray(contextSources.id, [...sources].filter(isUuid)),
         or(
-          projects.length ? inArray(contextSources.projectId, [...projects]) : undefined,
-          projects.length
-            ? inArray(
-                contextSources.workId,
-                tx
-                  .select({ id: works.id })
-                  .from(works)
-                  .where(inArray(works.projectId, [...projects])),
-              )
-            : undefined,
+          projects.length ? inArray(projectId, [...projects]) : undefined,
           accounts.length ? inArray(contextSources.userId, [...accounts]) : undefined,
         ),
       ),
     );
-  const owners = await readOwners(
-    db,
-    rows.flatMap((row) => (row.workId ? [row.workId] : [])),
-    rows.flatMap((row) => (!row.workId && row.rootThreadId ? [row.rootThreadId] : [])),
-  );
-  const sources = new Map(rows.map((row) => [row.id, closedWhyOf(row, owners)]));
-  const fate: TreeJudge["fate"] = (source) =>
-    sources.has(source) ? (sources.get(source) ?? null) : "purged";
+  const owned = rows.flatMap(({ id, projectId, workId, rootThreadId }) => {
+    if (!projectId) return [];
+    const owner = ownerOfColumns({ projectId, workId, rootThreadId });
+    return owner ? [{ id, projectId, owner }] : [];
+  });
+  const fates = await readOwnerFates(db, owned);
+  const bySource = new Map<string, OwnerFate>(rows.map(({ id }) => [id, null]));
+  for (const [index, { id }] of owned.entries()) bySource.set(id, fates[index]!);
+  const fate: TreeJudge["fate"] = (source) => {
+    const found = bySource.get(source);
+    return found === undefined ? "purged" : found;
+  };
   return { fate, closed: (source) => fate(source) !== null };
 }

@@ -8,9 +8,11 @@ import { displayThreadTitle } from "@/lib/thread-title";
 
 export function ProjectOwnerNamesProvider({
   projectId,
+  workHandle,
   children,
 }: {
   projectId: string;
+  workHandle: string | undefined;
   children: ReactNode;
 }) {
   const { works, deleted, nameOf } = useWorks(projectId);
@@ -43,5 +45,9 @@ export function ProjectOwnerNamesProvider({
     },
     [works, deleted, nameOf, threads],
   );
-  return <OwnerNamesProvider names={names}>{children}</OwnerNamesProvider>;
+  return (
+    <OwnerNamesProvider names={names} workHandle={workHandle}>
+      {children}
+    </OwnerNamesProvider>
+  );
 }

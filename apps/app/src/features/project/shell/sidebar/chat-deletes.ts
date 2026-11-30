@@ -117,10 +117,12 @@ export class ChatDeletes {
     this.update(held, "restoring");
     const { threadId, title } = held.notice;
     await held.moved;
-    void this.restoreWords(threadId, held.landed).then(() => {
-      if (!held.ended) this.putBack(threadId, held.taken);
+    const words = this.restoreWords(threadId, held.landed);
+    const restored = await this.restored(threadId, () => {
+      void words.then(() => {
+        if (!held.ended) this.putBack(threadId, held.taken);
+      });
     });
-    const restored = await this.restored(threadId);
     if (restored === true) {
       if (this.held === held) this.held = null;
       this.publish();
@@ -182,7 +184,10 @@ export class ChatDeletes {
     ).catch(reportError);
   }
 
-  private async restored(threadId: string): Promise<boolean | { keptWith: string }> {
+  private async restored(
+    threadId: string,
+    afterSubmit: () => void,
+  ): Promise<boolean | { keptWith: string }> {
     const { client, projectId } = this.ports;
     const read = Promise.all([
       whenRead(client, { queryKey: projectQueryKeys.threads(projectId), exact: true }),
@@ -190,7 +195,13 @@ export class ChatDeletes {
     ]);
     let settled: Awaited<ReturnType<typeof trashChat>>;
     try {
-      settled = await trashChat(this.ports.driver(), CHAT_RESTORE_KIND, projectId, threadId);
+      settled = await trashChat(
+        this.ports.driver(),
+        CHAT_RESTORE_KIND,
+        projectId,
+        threadId,
+        afterSubmit,
+      );
     } catch {
       return false;
     }

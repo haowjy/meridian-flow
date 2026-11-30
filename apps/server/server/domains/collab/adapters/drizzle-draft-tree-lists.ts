@@ -8,11 +8,7 @@ import {
   type DrizzleDb,
   requireWriteKeys,
 } from "../../../shared/drizzle-transaction.js";
-import {
-  type TreeList,
-  type TreeListStore,
-  writeKeysForLists,
-} from "../../context/ports/tree-list-store.js";
+import type { TreeList, TreeListStore } from "../../context/ports/tree-list-store.js";
 
 export const treeCommand = (commandId: string, draft: DraftId) => `${commandId}_${draft}`;
 
@@ -52,11 +48,7 @@ export async function planDraftDisposal(
       sql`, `,
     )})
       AND d.user_id IS NOT NULL`);
-  const keys = writeKeysForLists([...listByDraft.values()].flat());
-  requireWriteKeys({
-    projects: keys.projects,
-    accounts: [...keys.accounts, ...owners.map((row) => row.user_id)],
-  });
+  requireWriteKeys({ accounts: owners.map((row) => row.user_id) });
   return listByDraft;
 }
 

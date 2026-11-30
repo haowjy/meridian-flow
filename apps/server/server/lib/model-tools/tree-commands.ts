@@ -2,6 +2,7 @@ import type { WriteToolInput } from "@meridian/agent-edit/integration";
 import { modelResult } from "@meridian/agent-edit/integration";
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
 import { addressScheme } from "@meridian/contracts/context-uri";
+import type { ModelEditKey } from "@meridian/contracts/drafts";
 import { contextPortForThread } from "../../domains/context/index.js";
 import type { ShownDelta } from "../../domains/context/tree/names-shown.js";
 import {
@@ -27,7 +28,7 @@ import {
   type WriteToolErrorOutput,
   writeToolError,
 } from "./tool-context.js";
-import { type Copies, copyAcross, recordCopies } from "./tree-copy-across.js";
+import { prepareCopies, recordCopies } from "./tree-copy-across.js";
 
 type MoveInput = Extract<WriteToolInput, { command: "move" }>;
 type DeleteInput = Extract<WriteToolInput, { command: "delete" }>;
@@ -75,8 +76,8 @@ export async function runTreeToolCommand(
   call: ToolCall,
   input: TreeToolInput,
   ctx: ToolHandlerContext,
+  key: ModelEditKey,
   settle: (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown>,
-  confirmDestination: () => Promise<void>,
 ): Promise<unknown> {
   const command = commandOf(input);
   if (isToolError(command)) return command;
@@ -85,13 +86,22 @@ export async function runTreeToolCommand(
   const areas = [...new Set(located.map((place) => place?.area))];
   if (areas.some((area) => area === undefined))
     return writeToolError(input.command, "That path names no source.");
+  const primary = areaOfPath(command.path)?.area as string;
+  const leaving =
+    command.command === "move"
+      ? command.from.filter((from) => crossesLists(areaOfPath(from)?.area ?? primary, primary))
+      : [];
+  const across = command.command === "move" && leaving.length > 0 ? command : undefined;
+  if (across) {
+    const outcome = await deps.documentSync.modelEdits().lookup(key);
+    if (outcome) return { modelEdit: outcome };
+  }
   const roots = new Map<string, string>();
   for (const area of areas as string[]) {
     const top = await call.context.port.readTree(area, { read: (scope) => scope.root });
     if (!top.ok) return writeToolError(input.command, contextErrorMessage(top.error));
     roots.set(area, top.value);
   }
-  const primary = areaOfPath(command.path)?.area as string;
   const grants: FileGrant<"edit">[] = [];
   let draftArea: string | undefined;
   let primaryDestination: FileGrant<"edit">["destination"] | undefined;
@@ -105,11 +115,6 @@ export async function runTreeToolCommand(
     if (area === primary) primaryDestination = granted.destination;
     if (granted.destination.kind === "draft") draftArea ??= area;
   }
-  const leaving =
-    command.command === "move"
-      ? command.from.filter((from) => crossesLists(areaOfPath(from)?.area ?? primary, primary))
-      : [];
-  const across = command.command === "move" && leaving.length > 0 ? command : undefined;
   const staying = across ? across.from.filter((from) => !leaving.includes(from)) : [];
   const drafted = draftArea !== undefined;
   const destination = (grants.find((granted) => granted.destination.kind === "draft") ?? grants[0])
@@ -203,69 +208,60 @@ export async function runTreeToolCommand(
     return { payload, delta: result.delta };
   };
 
-  const copies = across
-    ? await copyAcross(
-        deps,
-        call,
-        ctx,
-        grants,
-        { ...across, from: leaving },
-        confirmDestination,
-        destination,
-      )
-    : undefined;
-  if (copies && "refused" in copies) return copies.refused;
-
-  const writesAccountFiles =
-    addressScheme(area) === "user" ||
-    (copies !== undefined && addressScheme(copies.area) === "user");
-  return settle(async () => {
-    const stayed = staying.length > 0 || !across ? await withinList() : undefined;
-    if (!across) {
-      const only = stayed as InList;
+  if (!across)
+    return settle(async () => {
+      const only = await withinList();
       return "refused" in only ? only.refused : answerOf(input.command, only.payload, only.delta);
-    }
-    const copied = await recordCopies(
-      deps,
-      call,
-      ctx,
-      port,
-      copies as Copies,
-      primaryDestination?.kind === "draft",
-    );
-    const notMoved = [
-      ...(stayed === undefined
-        ? []
-        : "refused" in stayed
-          ? stayed.notMoved
-          : (stayed.payload.tree?.notMoved ?? [])),
-      ...copied.notCopied,
-    ];
-    const kept = stayed && "payload" in stayed ? stayed : undefined;
-    const moved = kept?.payload.tree?.moved?.made ?? (kept ? 1 : 0);
-    if (moved + copied.copied === 0)
-      return writeToolError("move", `Nothing moved or copied: ${notMoved.join("; ")}`);
-    const handle = copied.handle ?? kept?.payload.write?.id;
-    return answerOf(
-      "move",
-      {
-        ...(kept?.payload ?? {}),
-        ...(!across.many && copied.landed[0] ? { path: copied.landed[0].to } : {}),
-        destination: primaryDestination?.kind ?? "live",
-        ...(handle ? { write: { id: handle } } : {}),
-        tree: {
-          ...(kept?.payload.tree ?? {}),
-          ...(across.many ? { moved: { made: moved, of: staying.length } } : {}),
-          copied: copied.landed,
-          ...(notMoved.length > 0 ? { notMoved } : {}),
+    }, addressScheme(area) === "user");
+
+  const copies = await prepareCopies(call, ctx, { ...across, from: leaving }, destination);
+  if ("refused" in copies) return copies.refused;
+  try {
+    return await settle(async () => {
+      const stayed = staying.length > 0 ? await withinList() : undefined;
+      const copiedRun = await runWithEditGrants(deps.fileAccess, grants, () =>
+        recordCopies(deps, call, ctx, port, copies, primaryDestination?.kind === "draft"),
+      );
+      if (!copiedRun.ok)
+        return fileAccessDeniedError(input.command, firstRefusal(copiedRun.refusal), across.path);
+      const copied = copiedRun.value;
+      if ("refused" in copied) return copied.refused;
+      const notMoved = [
+        ...(stayed === undefined
+          ? []
+          : "refused" in stayed
+            ? stayed.notMoved
+            : (stayed.payload.tree?.notMoved ?? [])),
+        ...copied.notCopied,
+      ];
+      const kept = stayed && "payload" in stayed ? stayed : undefined;
+      const moved = kept?.payload.tree?.moved?.made ?? (kept ? 1 : 0);
+      if (moved + copied.copied === 0)
+        return writeToolError("move", `Nothing moved or copied: ${notMoved.join("; ")}`);
+      const handle = copied.handle ?? kept?.payload.write?.id;
+      return answerOf(
+        "move",
+        {
+          ...(kept?.payload ?? {}),
+          ...(!across.many && copied.landed[0] ? { path: copied.landed[0].to } : {}),
+          destination: primaryDestination?.kind ?? "live",
+          ...(handle ? { write: { id: handle } } : {}),
+          tree: {
+            ...(kept?.payload.tree ?? {}),
+            ...(across.many ? { moved: { made: moved, of: staying.length } } : {}),
+            copied: copied.landed,
+            ...(notMoved.length > 0 ? { notMoved } : {}),
+          },
         },
-      },
-      {
-        whole: [...(kept?.delta?.whole ?? []), ...(copied.names?.whole ?? [])],
-        names: [...(kept?.delta?.names ?? []), ...(copied.names?.names ?? [])],
-      },
-    );
-  }, writesAccountFiles);
+        {
+          whole: [...(kept?.delta?.whole ?? []), ...(copied.names?.whole ?? [])],
+          names: [...(kept?.delta?.names ?? []), ...(copied.names?.names ?? [])],
+        },
+      );
+    }, true);
+  } finally {
+    await copies.copy?.release();
+  }
 }
 
 const crossesLists = (from: string, to: string) =>

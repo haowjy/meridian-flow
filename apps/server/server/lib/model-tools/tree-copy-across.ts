@@ -1,20 +1,14 @@
-import { createHash } from "node:crypto";
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
 import { joinContextUri } from "@meridian/contracts/context-uri";
 import { canonicalLeaf, entryExtension, storedFilename } from "@meridian/contracts/protocol";
 import { descendantsOf, listRecords, segmentOf } from "@meridian/project-tree";
 import type { TreeScope } from "../../domains/context/ports/context-adapter.js";
-import type { ContextPort } from "../../domains/context/ports/context-port.js";
+import type { ContextPort, PreparedContextCopy } from "../../domains/context/ports/context-port.js";
 import type { ShownDelta } from "../../domains/context/tree/names-shown.js";
 import { movesInto, reachPath } from "../../domains/context/tree/tree-commands.js";
 import type { FileDestination } from "../../domains/file-policy/index.js";
-import {
-  agentDraftOwner,
-  type FileGrant,
-  runWithEditGrants,
-} from "../../domains/file-policy/index.js";
+import { agentDraftOwner } from "../../domains/file-policy/index.js";
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
-import { fileAccessDeniedError, firstRefusal } from "./file-access.js";
 import { areaOfPath, printedNames, shownNamesOf } from "./shown-paths.js";
 import {
   contextErrorMessage,
@@ -25,13 +19,6 @@ import {
 
 const folderPart = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
 
-function operationIdOf(ctx: ToolHandlerContext): string {
-  const hex = createHash("sha256")
-    .update(`${ctx.threadId}:${ctx.turnId ?? ""}:${ctx.toolCallId ?? crypto.randomUUID()}`)
-    .digest("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}
-
 export type CopiedAcross = {
   copied: number;
   landed: Array<{ from: string; to: string }>;
@@ -40,15 +27,12 @@ export type CopiedAcross = {
   names: ShownDelta | undefined;
 };
 
-export async function copyAcross(
-  deps: ToolWiringDeps,
+export async function prepareCopies(
   call: ToolCall,
   ctx: ToolHandlerContext,
-  grants: FileGrant<"edit">[],
   command: { from: readonly string[]; path: string; many: boolean },
-  confirmDestination: () => Promise<void>,
   destination?: FileDestination,
-): Promise<{ refused: unknown } | Copies> {
+): Promise<{ refused: unknown } | PreparedCopies> {
   const to = areaOfPath(command.path) as NonNullable<ReturnType<typeof areaOfPath>>;
   const shown = await shownNamesOf(ctx);
   const notCopied: string[] = [];
@@ -74,7 +58,7 @@ export async function copyAcross(
       nodeId: reached.node.id,
     });
   }
-  if (sources.length === 0) return { area: to.area, roots: [], folders: [], notCopied };
+  if (sources.length === 0) return { area: to.area, sources, notCopied };
 
   const intoFolder =
     command.many ||
@@ -88,57 +72,37 @@ export async function copyAcross(
     })());
   const at = to.rest.replace(/\/+$/, "");
   const into = intoFolder ? to.rest : folderPart(at);
-  const copy = await runWithEditGrants(deps.fileAccess, grants, () =>
-    call.context.port.copy({
-      operationId: operationIdOf(ctx),
-      confirmDestination,
-      sources: sources.map((source) => ({
-        uri: source.uri,
-        expected: { kind: source.kind, nodeId: source.nodeId },
-        ...(destination?.kind === "draft"
-          ? { view: { kind: "draft" as const, draft: destination.draftId } }
-          : {}),
-      })),
-      destinationUri: joinContextUri(to.area, into),
+  const done = await call.context.port.prepareCopy({
+    sources: sources.map((source) => ({
+      uri: source.uri,
+      expected: { kind: source.kind, nodeId: source.nodeId },
       ...(destination?.kind === "draft"
-        ? {
-            destinationDraft: {
-              owner: agentDraftOwner(call.principal).owner,
-              draftId: destination.draftId,
-              threadId: ctx.threadId as ThreadId,
-              userId: call.principal.accountId,
-            },
-          }
+        ? { view: { kind: "draft" as const, draft: destination.draftId } }
         : {}),
-    }),
-  );
-  if (!copy.ok)
-    return { refused: fileAccessDeniedError("move", firstRefusal(copy.refusal), command.path) };
-  const done = copy.value;
-  if (!done.ok) return { refused: writeToolError("move", contextErrorMessage(done.error)) };
-  const roots = sources.flatMap((source) => {
-    const entry = done.value.entries.find((each) => each.copiedFrom === source.nodeId);
-    return entry ? [{ source, entry }] : [];
+    })),
+    destinationUri: joinContextUri(to.area, into),
+    ...(destination?.kind === "draft"
+      ? {
+          destinationDraft: {
+            owner: agentDraftOwner(call.principal).owner,
+            draftId: destination.draftId,
+            threadId: ctx.threadId as ThreadId,
+            userId: call.principal.accountId,
+          },
+        }
+      : {}),
   });
+  if (!done.ok) return { refused: writeToolError("move", contextErrorMessage(done.error)) };
   const name = intoFolder ? "" : at.slice(into.length);
-  return {
-    area: to.area,
-    roots,
-    folders: done.value.folders,
-    notCopied,
-    ...(name ? { name } : {}),
-  };
+  return { area: to.area, sources, notCopied, name, copy: done.value };
 }
 
-export type Copies = {
+type PreparedCopies = {
   area: string;
-  roots: Array<{
-    source: { from: string; nodeId: string };
-    entry: { kind: "file" | "folder"; id: string; path: string };
-  }>;
-  folders: string[];
+  sources: Array<{ from: string; nodeId: string }>;
   notCopied: string[];
   name?: string;
+  copy?: PreparedContextCopy;
 };
 
 export async function recordCopies(
@@ -146,9 +110,18 @@ export async function recordCopies(
   call: ToolCall,
   ctx: ToolHandlerContext,
   port: ContextPort,
-  { area, roots, folders, notCopied, name }: Copies,
+  { area, sources, notCopied, name, copy }: PreparedCopies,
   drafted: boolean,
-): Promise<CopiedAcross> {
+): Promise<CopiedAcross | { refused: unknown }> {
+  if (!copy) return { copied: 0, landed: [], notCopied, names: undefined };
+  const done = await copy.write();
+  if (!done.ok) return { refused: writeToolError("move", contextErrorMessage(done.error)) };
+  const { entries, folders } = done.value;
+  const roots = sources.flatMap((source) => {
+    const entry = entries.find((entry) => entry.copiedFrom === source.nodeId);
+    return entry ? [{ source, entry }] : [];
+  });
+  if (!roots.length) return { copied: 0, landed: [], notCopied, names: undefined };
   const made = await port.treeCommand(area, {
     drafted,
     make: (scope) => {

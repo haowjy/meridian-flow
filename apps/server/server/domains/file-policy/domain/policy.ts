@@ -101,9 +101,7 @@ export function levelAt(
   const terms: Term[] = [{ cap: person, limit: "not_found" }, ...agent];
   if (at.kind === "draft" && facts.draftOwner?.draftId !== at.draftId)
     throw new Error(`File facts lack the draft ${at.draftId}`);
-  const deleted =
-    (facts.deleted || (facts.sourceHidden && facts.contentScheme === "uploads")) &&
-    !(at.kind === "draft" && facts.survivingDraft);
+  const deleted = facts.deleted && !(at.kind === "draft" && facts.survivingDraft);
   if (facts.projectDeleted || deleted || (at.kind === "draft" && facts.draftOwner?.purged))
     terms.unshift({ cap: "none", limit: "not_found" });
   const level = terms.reduce<FileAccessLevel>((min, term) => lowerLevel(min, term.cap), "edit");

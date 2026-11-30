@@ -135,12 +135,10 @@ releases them.
 ## Work purge
 
 A Work purged for good (`drizzle-work-disposal.ts`, inside the purge's transaction) has its
-drafts' tree records discarded. Archive, delete and Trash leave a draft's records pending: the
-press takes an archived Work's or a trashed chat's draft as it takes any. What archive and Trash
-stop is new AI writes: the write's seam confirms the bound grant at its destination
-(`enterSeam` → `confirmScopedEdits` in `composition.ts`, through `file-access`'s `confirmEdit`),
-which refuses a closed owner. A closed owner's own notes (its Scratch) stay closed, by the tree
-judge below.
+drafts' tree records discarded. Archive, delete and Trash leave a draft's records pending:
+the press takes an archived Work's or a trashed chat's draft as it takes any. Arrived writes
+can still land there. Tree Undo and its preview read fate from the same owner reader as model
+writes; both leave a closed owner's Scratch in place and distinguish it from a purged owner.
 
 ## Undo and Redo
 

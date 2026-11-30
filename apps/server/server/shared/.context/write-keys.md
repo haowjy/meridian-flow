@@ -40,10 +40,10 @@ keep their [local order](../../domains/runtime/.context/spawn.md#lineage-cancell
 answer and the action still commit together. Withdrawing a control takes the
 project key before it reads the control: a concurrent enqueue may have just
 admitted a write-mode switch that needs to update the Work.
-A press or draft purge adds the account key if it finds home-file changes.
-For an account-list write, the tree-list store requires the project keys of
-the drafts the write changes, so a draft elsewhere does not block its
-project's saves. A fork save for a home file takes both keys because it can
+A press or purge adds the account key if it finds home-file changes. The
+tree-list store requires the project keys of the kept drafts an account-list
+write names, even when their rows do not change. Draft purge can therefore
+look for pending records under the project key alone. A fork save for a home file takes both keys because it can
 change account-file retention and must serialize with Live compaction.
 
 ContextFS declares the destination's owner before it provisions a source or
@@ -57,6 +57,9 @@ additional key, the command retries with it. A new waiting link to a home
 path can add the account key even when its holder is a project document.
 The registry checks all target owners before registering a batch. ContextFS
 writes, upload finalize, import reveal and room saves also opt into missing-key reruns.
+A model move across lists prepares Copy outside the transaction and takes both
+list keys in its model command. The Copy, its tree history and the model
+receipt commit together.
 
 Extract the measurements with
 `pnpm exec bun tools/qa/summarize-write-keys.ts logs/dev.log`. The table

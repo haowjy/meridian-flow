@@ -68,7 +68,9 @@ and runs on the event loop; the 5 MiB cap doesn't bound it.
 
 The owner is a primary thread's id; a subagent resolves to its top primary. It
 may be a thread id whose row does not exist yet (a New-chat attach), with no
-foreign key, as for lineage Scratch.
+foreign key, as for lineage Scratch. A deleted but retained chat can still
+receive an upload: intake reuses its hidden source, or creates it hidden if it
+has none. Restoring the chat makes those files visible again.
 
 The `(projectId, intakeId)` key binds the actor, chat, name and size, and the lifecycle
 `reserved → object_stored → finalized`; a finalized upload is deleted as the document it became. Reservation allocates the stable

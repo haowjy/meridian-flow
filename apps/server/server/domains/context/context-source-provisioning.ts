@@ -16,7 +16,10 @@ import {
   DrizzleContextDocumentStore,
   locateDocumentById,
 } from "./adapters/context-fs/drizzle-store.js";
-import { createDrizzleLineageScratchLifecycle } from "./adapters/lineage-scratch-lifecycle.js";
+import {
+  chatUploadsDeletedAt,
+  createDrizzleLineageScratchLifecycle,
+} from "./adapters/lineage-scratch-lifecycle.js";
 import type { ContextDocumentStore } from "./ports/context-document-store.js";
 import type { ProjectContextFsScheme, WorkScopedContextFsScheme } from "./ports/context-port.js";
 import type { ProjectHintPort } from "./ports/project-hints.js";
@@ -304,7 +307,6 @@ async function findChatContextSource(
         eq(contextSources.projectId, projectId),
         eq(contextSources.chatThreadId, chatId),
         eq(contextSources.slug, scheme),
-        isNull(contextSources.deletedAt),
       ),
     )
     .limit(1);
@@ -327,6 +329,7 @@ async function ensureChatContextSource(
       chatThreadId: chatId as ThreadId,
       slug: scheme,
       scope: "chat",
+      deletedAt: chatUploadsDeletedAt(chatId),
     })
     .onConflictDoNothing({
       target: [contextSources.chatThreadId, contextSources.slug],

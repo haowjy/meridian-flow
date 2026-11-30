@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import type { ReturnedWhy } from "@meridian/contracts/commands";
+import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { ReturnedWriteNotice } from "@meridian/thread-client";
 
 const ownerCopy = {
@@ -25,15 +25,8 @@ const ownerCopy = {
   block_gone: { legacy: () => t`Paragraph gone` },
 };
 
-export function workClosedSentence(why: ReturnedWhy): string {
-  switch (why) {
-    case "work_archived":
-    case "work_deleted":
-    case "chat_frozen":
-      return ownerCopy[why].readOnly();
-    default:
-      return ownerCopy.work_deleted.readOnly();
-  }
+export function workClosedSentence(why: ClosedOwnerWhy): string {
+  return ownerCopy[why].readOnly();
 }
 
 export function returnedWriteNoticeCopy(notice: ReturnedWriteNotice): string {

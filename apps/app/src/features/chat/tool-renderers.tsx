@@ -32,9 +32,13 @@ import {
   toolActivityPhrase,
 } from "./command-descriptor";
 import { DocumentName } from "./DocumentName";
-import { documentDisplayName, folderDisplayName } from "./document-display-name";
+import {
+  documentDisplayName,
+  folderDisplayName,
+  writeDestinationName,
+} from "./document-display-name";
 import { MCP_CALL_RENDERER, MCP_DESCRIBE_RENDERER, MCP_RUN_RENDERER } from "./mcp-renderers";
-import { useOwnerNames } from "./owner-names";
+import { useChatWorkHandle, useOwnerNames } from "./owner-names";
 import { PassageDoor } from "./PassageDoor";
 import {
   type OutlineHeading,
@@ -312,6 +316,7 @@ export function EndedCallTitle({ tool }: { tool: ToolView }) {
 
 function DocumentToolTitle({ tool }: { tool: ToolView }) {
   const names = useOwnerNames();
+  const workHandle = useChatWorkHandle();
   const input = inputObject(tool);
   const path =
     toolCommand(tool) === "move"
@@ -335,14 +340,21 @@ function DocumentToolTitle({ tool }: { tool: ToolView }) {
   const phrase = toolActivityPhrase(tool, names);
   if (tool.status !== "complete") return <PhraseTitle phrase={phrase} />;
   if (!path) return descriptor.pathlessTitle?.() ?? <PhraseTitle phrase={phrase} />;
-  if (command === "delete" || path.endsWith("/")) return <PhraseTitle phrase={phrase} />;
+  const parameter =
+    command === "move"
+      ? phrase.parameter
+      : command === "create" || command === "edit" || command === "copy"
+        ? writeDestinationName(path, names, workHandle)
+        : undefined;
+  if (command === "delete" || path.endsWith("/"))
+    return <PhraseTitle phrase={parameter ? { ...phrase, parameter } : phrase} />;
   return (
     <CommandTitle
       verb={phrase.verb}
       parameter={
         <DocumentName
           path={path}
-          name={command === "move" ? phrase.parameter : undefined}
+          name={parameter}
           documentId={readPayloadFile(tool.result)?.documentId}
         />
       }

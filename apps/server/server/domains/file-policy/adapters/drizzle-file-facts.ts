@@ -308,15 +308,7 @@ async function loadContainer(
   const work = owner.scope === "work" ? await readWork(db, owner.workId) : null;
   if (owner.scope === "work" && !work) return null;
   let ownerLive = true;
-  if (owner.scope === "chat") {
-    if (scheme !== "uploads") return null;
-    const [chat] = await currentDrizzleDb(db)
-      .select({ deleted: sql<boolean>`${threads.deletedAt} IS NOT NULL` })
-      .from(threads)
-      .where(and(eq(threads.id, owner.threadId), eq(threads.projectId, owner.projectId)))
-      .limit(1);
-    ownerLive = !chat?.deleted;
-  }
+  if (owner.scope === "chat" && scheme !== "uploads") return null;
   if (owner.scope === "lineage") {
     const [root] = await currentDrizzleDb(db)
       .select({ id: threads.id, live: lineageHasLiveMember(owner.rootThreadId) })
