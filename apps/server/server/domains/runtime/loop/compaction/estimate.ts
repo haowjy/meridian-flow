@@ -9,11 +9,18 @@ const TOKEN_BYTES_PER_TOKEN = 3;
 const encoder = new TextEncoder();
 export const IMAGE_PART_TOKEN_ESTIMATE = 1_600;
 export const FILE_PART_TOKEN_ESTIMATE = 10_000;
-export const CJK_CODE_POINT_TOKEN_RATES: Record<TokenizerFamily, number> = {
-  anthropic: 3.0,
-  o200k: 1.1,
-  gemini: 1.2,
-  deepseek: 1.0,
+type CjkScript = "han" | "kana" | "hangul";
+type CjkScriptRates = Record<CjkScript, number>;
+
+const uniformRate = (rate: number): CjkScriptRates => ({ han: rate, kana: rate, hangul: rate });
+
+// Tokenizers price Han, kana and Hangul very differently. A family with no per-script
+// evidence uses one rate for all three.
+export const CJK_CODE_POINT_TOKEN_RATES: Record<TokenizerFamily, CjkScriptRates> = {
+  anthropic: uniformRate(3.0),
+  o200k: uniformRate(1.1),
+  gemini: uniformRate(1.2),
+  deepseek: { han: 0.8, kana: 1.2, hangul: 1.3 },
 };
 
 function encodedBytes(value: unknown): number {
@@ -24,29 +31,31 @@ function tokensForBytes(bytes: number): number {
   return Math.ceil(bytes / TOKEN_BYTES_PER_TOKEN);
 }
 
-function isCjkCodePoint(point: number): boolean {
-  return (
+function cjkScript(point: number): CjkScript | null {
+  if ((point >= 0x3040 && point <= 0x30ff) || (point >= 0x31f0 && point <= 0x31ff)) return "kana";
+  if (point >= 0xac00 && point <= 0xd7af) return "hangul";
+  if (
     (point >= 0x2e80 && point <= 0x9fff) ||
     (point >= 0xf900 && point <= 0xfaff) ||
-    (point >= 0x20000 && point <= 0x3134f) ||
-    (point >= 0x3040 && point <= 0x30ff) ||
-    (point >= 0x31f0 && point <= 0x31ff) ||
-    (point >= 0xac00 && point <= 0xd7af)
-  );
+    (point >= 0x20000 && point <= 0x3134f)
+  )
+    return "han";
+  return null;
 }
 
 function textTokens(text: string, tokenizer: TokenizerFamily): number {
+  const rates = CJK_CODE_POINT_TOKEN_RATES[tokenizer];
   let cjkBytes = 0;
-  let cjkCodePoints = 0;
+  let cjkTokens = 0;
   for (const character of text) {
-    const point = character.codePointAt(0);
-    if (point !== undefined && isCjkCodePoint(point)) {
+    const script = cjkScript(character.codePointAt(0) ?? 0);
+    if (script) {
       cjkBytes += encoder.encode(character).byteLength;
-      cjkCodePoints++;
+      cjkTokens += rates[script];
     }
   }
   const bytes = encoder.encode(text).byteLength;
-  return tokensForBytes(bytes - cjkBytes) + cjkCodePoints * CJK_CODE_POINT_TOKEN_RATES[tokenizer];
+  return tokensForBytes(bytes - cjkBytes) + cjkTokens;
 }
 
 function blankStrings(value: unknown): unknown {
