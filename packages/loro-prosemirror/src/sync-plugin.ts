@@ -1,6 +1,5 @@
 import {
   type BlockId,
-  type CommitAuthor,
   commentVisibility,
   type DocChange,
   type DocKey,
@@ -13,6 +12,7 @@ import {
   restore,
   STRUCTURE_KEY,
   structureValues,
+  type TurnAuthor,
   visibleComments,
 } from "@meridian/document-model";
 import type { Fragment, Node, Slice } from "prosemirror-model";
@@ -178,7 +178,7 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
               ? null
               : view.state.tr.setMeta(loroSyncKey, REMOTE_META).setMeta("addToHistory", false));
           cursors = null;
-          if (tr && remote) tr.setMeta(AUTHORS_META, remote.authors);
+          if (tr && remote) tr.setMeta(AUTHORS_META, remote);
           if (tr) view.dispatch(tr.setMeta(KEPT_META, kept));
         },
       });
@@ -193,9 +193,8 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
   });
 }
 
-export function remoteAuthors(tr: Transaction): ReadonlyMap<DocKey, CommitAuthor> | null {
-  const authors = tr.getMeta(AUTHORS_META) as (() => ReadonlyMap<DocKey, CommitAuthor>) | undefined;
-  return authors ? authors() : null;
+export function remoteAuthors(tr: Transaction): ReadonlyMap<BlockId, TurnAuthor> | null {
+  return (tr.getMeta(AUTHORS_META) as ReadonlyMap<BlockId, TurnAuthor> | undefined) ?? null;
 }
 
 function holding(state: EditorState, kept: ReadonlySet<BlockId>): ReadonlySet<BlockId> {

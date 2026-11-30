@@ -138,16 +138,23 @@ export function createRunSessions(deps: {
       : null;
   }
 
-  async function cancelLineage<T>(
+  async function abortLineage<T>(
     threadId: ThreadId,
     decide: () => Promise<LineageDecision<T>>,
-  ): Promise<T> {
+  ): Promise<LineageCancelled<T>> {
     const ended = await deps.lineage.cancel(threadId, decide);
     deps.afterCommit(() => {
       confirmedSession(threadId, ended.execution)?.controller.abort();
       abortAll(ended.targets);
     });
-    return ended.result;
+    return ended;
+  }
+
+  async function cancelLineage<T>(
+    threadId: ThreadId,
+    decide: () => Promise<LineageDecision<T>>,
+  ): Promise<T> {
+    return (await abortLineage(threadId, decide)).result;
   }
 
   function abortAll(threadIds: readonly ThreadId[]) {
@@ -506,13 +513,17 @@ export function createRunSessions(deps: {
         };
       });
     },
-    async stopThreads(threadIds: readonly ThreadId[]): Promise<void> {
-      for (const threadId of await lineageOwners(threadIds))
-        await cancelLineage(threadId, async () => ({
+    async stopThreads(threadIds: readonly ThreadId[]): Promise<ThreadId[]> {
+      const stopped = new Set<ThreadId>(threadIds);
+      for (const threadId of await lineageOwners(threadIds)) {
+        const ended = await abortLineage(threadId, async () => ({
           result: undefined,
           reach: { kind: "deleted" },
           execution: running.get(threadId)?.executionId ?? null,
         }));
+        for (const id of ended.targets) stopped.add(id);
+      }
+      return [...stopped];
     },
   };
 

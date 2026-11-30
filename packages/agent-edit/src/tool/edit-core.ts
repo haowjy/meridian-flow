@@ -56,12 +56,7 @@ import type {
   WriteContext,
   WriteOutcome,
 } from "./types.js";
-import {
-  plannedBlockCaret,
-  plannedResolvedCaret,
-  plannedWriteCaret,
-  writeCaret,
-} from "./write-caret.js";
+import { planCaret, settleCaret } from "./write-caret.js";
 import {
   createAutoTurnIdNonce,
   errorResponse,
@@ -670,16 +665,19 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     const removedKeys = planned
       .filter((block) => deleted.includes(block.hash))
       .map((block) => block.key);
-    const plannedBlocks = blocksOf(planDoc);
-    const touched = new Set(touchedKeys);
-    const plannedCaret =
-      command.command !== "remove" && "find" in command && command.find !== undefined
-        ? "edits" in plan && plan.caret
-          ? plannedResolvedCaret(planDoc.docs, plan.caret, textEnds, plannedBlocks)
-          : plannedWriteCaret(planDoc.docs, textEnds, plannedBlocks)
-        : command.command !== "remove"
-          ? plannedBlockCaret(planDoc.docs, touched, plannedBlocks)
-          : plannedWriteCaret(planDoc.docs, textEnds, plannedBlocks);
+    const plannedCaret = planCaret({
+      docs: planDoc.docs,
+      blocks: blocksOf(planDoc),
+      kind:
+        command.command === "remove"
+          ? "remove"
+          : "find" in command && command.find !== undefined
+            ? "find"
+            : "blocks",
+      resolved: "edits" in plan ? plan.caret : undefined,
+      textEnds,
+      touched: new Set(touchedKeys),
+    });
     const exported = (planDoc === copy ? copy.docs : planDoc.docs).exportSince(since);
     if (exported.size === 0)
       return withEvidence(edit.links, read, copy, docId, context, formatUnchangedSuccess());
@@ -689,7 +687,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     copy.forget();
     const textAfter = blocksOf(copy);
     const written = [...decodeEnvelope(batch).keys()];
-    const caret = writeCaret(copy.docs, since, written, plannedCaret, textBefore, textAfter);
+    const caret = settleCaret(copy.docs, plannedCaret, textBefore, textAfter);
     await rooms.save(
       read.room,
       batch,

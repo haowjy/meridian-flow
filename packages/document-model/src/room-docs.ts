@@ -1,5 +1,10 @@
 import { decodeImportBlobMeta, type Frontiers, type ImportStatus, LoroDoc } from "loro-crdt";
-import { type CommitAuthor, commitMessage, readCommitMessage } from "./commit-message.js";
+import {
+  type CommitAuthor,
+  commitMessage,
+  readCommitMessage,
+  type TurnAuthor,
+} from "./commit-message.js";
 import type { Envelope } from "./envelope.js";
 import { freshPeerId, freshServerPeerId, isServerPeer, type PeerId } from "./peer.js";
 import { answerRemovals } from "./removals.js";
@@ -27,13 +32,13 @@ export interface Imported {
 }
 
 export interface ImportedBatch extends Imported {
-  authors(): ReadonlyMap<DocKey, CommitAuthor>;
+  authors(): ReadonlyMap<BlockId, TurnAuthor>;
 }
 
-type Brought = Map<DocKey, { doc: LoroDoc; spans: ImportStatus["success"] }>;
+type Brought = Map<BlockId, { doc: LoroDoc; spans: ImportStatus["success"] }>;
 
-function authorsOf(brought: Brought, intoDraft: boolean): ReadonlyMap<DocKey, CommitAuthor> {
-  const out = new Map<DocKey, CommitAuthor>();
+function authorsOf(brought: Brought, intoDraft: boolean): ReadonlyMap<BlockId, TurnAuthor> {
+  const out = new Map<BlockId, TurnAuthor>();
   for (const [key, { doc, spans }] of brought) {
     let turn: string | null = null;
     let only = true;
@@ -414,7 +419,8 @@ export class RoomDocs {
       const status = doc.import(bytes);
       if (status.pending) pending = true;
       if (!sameFrontiers(doc.oplogFrontiers(), at)) changed.push(key);
-      if (status.success.size > 0) brought.set(key, { doc, spans: status.success });
+      if (key !== STRUCTURE_KEY && status.success.size > 0)
+        brought.set(key, { doc, spans: status.success });
     }
     return {
       changed,
