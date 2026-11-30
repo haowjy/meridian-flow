@@ -21,6 +21,10 @@ on failure release and propagate the error. Unmetered calls and calls cancelled
 before dispatch release without a debit. A hold is an estimate, not a wire output
 limit or a provider-invoice bound, and only applies in this server process.
 
+[The usage policy DB test](../domain/usage-policy.db.test.ts) pins this order: a
+second call waits while the first debit is uncommitted, then is refused when
+the committed balance is spent.
+
 ## Writers see credits
 
 The ledger's unit is the millicredit (100,000 per dollar); a writer's unit is the credit, 1,000
