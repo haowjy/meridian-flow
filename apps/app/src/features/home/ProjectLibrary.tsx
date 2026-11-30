@@ -67,9 +67,11 @@ export function ProjectLibrary() {
               <h2 className={role.sectionHeading}>
                 <Trans>No projects yet</Trans>
               </h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                <Trans>Create your first project</Trans>
-              </p>
+              <Button asChild className="mt-4">
+                <Link to="/projects/new" preload="render">
+                  <Plus aria-hidden /> <Trans>Create your first project</Trans>
+                </Link>
+              </Button>
             </div>
           ) : (
             <section className="mt-4" aria-label={t`Projects`}>

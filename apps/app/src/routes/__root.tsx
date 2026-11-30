@@ -1,11 +1,19 @@
 import { I18nProvider } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import { createRootRoute, HeadContent, Outlet, Scripts, useMatches } from "@tanstack/react-router";
+import {
+  createRootRoute,
+  type ErrorComponentProps,
+  HeadContent,
+  Outlet,
+  Scripts,
+  useMatches,
+} from "@tanstack/react-router";
 import { AuthKitProvider, getAuthAction } from "@workos/authkit-tanstack-react-start/client";
 import type { ReactNode } from "react";
 import { useEffect, useSyncExternalStore } from "react";
 import { installReleaseWatch } from "@/client/release/release";
 import { AnnouncementRegion } from "@/components/app/AnnouncementRegion";
+import { LoadFailure } from "@/components/app/LoadFailure";
 import { LINK_CHIP_ICON_CSS } from "@/components/app/link-chip/family-icons";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { trackInputModality } from "@/lib/focus-follow";
@@ -43,7 +51,9 @@ export const Route = createRootRoute({
     const auth = await getAuthAction();
     return { auth };
   },
+  shellComponent: RootDocument,
   component: RootComponent,
+  errorComponent: RootError,
   notFoundComponent: () => (
     <main className="grid min-h-svh place-items-center bg-background text-foreground">
       <Trans>Not Found</Trans>
@@ -53,6 +63,18 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   const { auth } = Route.useLoaderData();
+  return (
+    <AuthKitProvider initialAuth={auth}>
+      <Outlet />
+    </AuthKitProvider>
+  );
+}
+
+function RootError({ error }: ErrorComponentProps) {
+  return <LoadFailure title={<Trans>Couldn’t open this page</Trans>} error={error} />;
+}
+
+function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   const matches = useMatches();
   const account = matches.find((match) => match.routeId === "/_authenticated")?.loaderData as
     | {
@@ -80,26 +102,7 @@ function RootComponent() {
   }, []);
 
   return (
-    <RootDocument lang={locale} themeBootScript={themeBootScript}>
-      <I18nProvider i18n={i18n}>
-        <AuthKitProvider initialAuth={auth}>
-          <TooltipProvider>
-            <AnnouncementRegion />
-            <Outlet />
-          </TooltipProvider>
-        </AuthKitProvider>
-      </I18nProvider>
-    </RootDocument>
-  );
-}
-
-function RootDocument({
-  children,
-  lang,
-  themeBootScript,
-}: Readonly<{ children: ReactNode; lang: string; themeBootScript: string }>) {
-  return (
-    <html lang={lang} suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: TEXT_SIZE_BOOT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
@@ -108,7 +111,12 @@ function RootDocument({
         <script dangerouslySetInnerHTML={{ __html: IOS_FOCUS_ZOOM_BOOT_SCRIPT }} />
       </head>
       <body>
-        {children}
+        <I18nProvider i18n={i18n}>
+          <TooltipProvider>
+            <AnnouncementRegion />
+            {children}
+          </TooltipProvider>
+        </I18nProvider>
         <Scripts />
       </body>
     </html>

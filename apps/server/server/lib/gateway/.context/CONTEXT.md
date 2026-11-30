@@ -83,10 +83,8 @@ models.dev" section listing each `model-data.json` fact with its source, checked
 days). It refuses to write when the new snapshot would not build or a family-matched row can't be served. A person
 runs it on a branch, reads the report, and opens a PR; a charge changes only when that PR merges. `--dry-run` is
 report mode: it leaves the snapshot alone, and a row Flow can't serve (or a snapshot that would not build) becomes
-a report section ("matched family X, can't serve it: add an exclude") instead of an error. The daily
-`.github/workflows/models-refresh.yml` runs it with `--dry-run` and keeps one open issue, "models.dev changes",
-whose body is the report; it closes the issue when the snapshot matches models.dev, and a failed run puts its error
-into the same issue. It uses the built-in `GITHUB_TOKEN` and commits and opens nothing.
+a report section ("matched family X, can't serve it: add an exclude") instead of an error. Nothing runs it on a
+schedule: the owner dropped the daily check.
 
 The model-request debug capture (`domains/runtime/model-request-debug/build-record.ts`) copies named
 request fields, so `GenerateRequest.auth` and any field the package adds later stay out of it.
