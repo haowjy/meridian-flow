@@ -26,11 +26,8 @@ describe("runtime credits", () => {
         async canStartTurn() {
           return allowed;
         },
-        async canContinueModelCall() {
-          return true;
-        },
-        async debit() {
-          return { transactionId: "debit" };
+        async reserve() {
+          return async () => {};
         },
       },
     });

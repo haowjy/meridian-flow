@@ -1,10 +1,4 @@
-import type { Usage } from "@meridian/contracts/runtime";
-import type {
-  Gateway,
-  GenerateRequest,
-  GenerateResult,
-  ModelInfo,
-} from "@meridian-flow/runtime/gateway";
+import type { GenerateRequest, GenerateResult } from "@meridian-flow/runtime/gateway";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import { estimateModelJsonTokens } from "../loop/compaction/estimate.js";
 import { KEEP_OPEN_INSTRUCTION_LINES } from "../loop/compaction/important-files.js";
@@ -13,6 +7,7 @@ import { modelResponseTimingFields } from "../loop/model-response-timing.js";
 import type { PrefixCacheState, PrefixCacheStateRequest } from "../loop/prefix-cache-state.js";
 import { systemUpdate } from "../loop/system-update.js";
 import { modelInfo } from "../loop/turn-context-assembly.js";
+import { creditsExhaustedError, type ModelCall, type ModelDiscovery } from "../model-call.js";
 import type { ModelRequestDebugStore } from "../model-request-debug/index.js";
 import type {
   ConversationSummarizer,
@@ -24,7 +19,8 @@ import type { ToolRegistry } from "../tools/index.js";
 import { transcriptSegments } from "./transcript.js";
 
 export interface ConversationSummarizerDeps {
-  gateway: Gateway;
+  gateway: ModelDiscovery;
+  modelCall: ModelCall;
   eventSink: EventSink;
   prefixCacheStateFor(input: PrefixCacheStateRequest): Promise<PrefixCacheState>;
   modelRequestDebug: ModelRequestDebugStore;
@@ -108,15 +104,6 @@ class SummaryRejection extends Error {
   }
 }
 
-function rejectionReason(error: unknown): SummaryRejectionReason {
-  return typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === "context_overflow"
-    ? "request_too_large"
-    : "provider_error";
-}
-
 function summaryText(result: GenerateResult): string {
   if (result.finishReason === "max_tokens")
     throw new SummaryRejection("max_tokens", "Summary exhausted its output limit");
@@ -176,106 +163,79 @@ export function createConversationSummarizer(
           ].join("\n");
         const prompt = promptFor();
 
-        async function call(
-          request: GenerateRequest,
-          model: ModelInfo,
-          prediction: PrefixCacheState,
-        ) {
+        async function call(request: GenerateRequest, prediction: PrefixCacheState) {
           input.signal.throwIfAborted();
-          let result: GenerateResult | undefined;
-          let usage: Usage = { inputTokens: 0, outputTokens: 0 };
-          let failure: unknown;
-          const row: SummaryResponse = {
-            id: crypto.randomUUID(),
-            turnId: input.owner.turnId,
-            sequence: modelResponses.length,
-            provider: model.provider,
-            model: model.id,
-            inputTokens: 0,
-            outputTokens: 0,
-            priceSource: "unknown",
-            requestMessageCount: request.messages.length,
-            predictedCacheState: prediction.state,
-            predictedCacheReason: prediction.reason,
-            requestStartedAt: new Date().toISOString(),
-            finishReason: "error",
-            usage,
+          const sequence = modelResponses.length;
+          const gatewayCallId = crypto.randomUUID();
+          const requestWithCorrelation: GenerateRequest = {
+            ...request,
+            signal: input.signal,
+            correlation: {
+              threadId: input.owner.threadId,
+              turnId: input.owner.turnId,
+              gatewayCallId,
+              iteration: sequence,
+            },
           };
-          // Record a paid summary attempt before the gateway call; even aborted streams count
-          modelResponses.push(row);
           try {
-            const gatewayCallId = crypto.randomUUID();
-            const requestWithCorrelation: GenerateRequest = {
-              ...request,
-              signal: input.signal,
-              correlation: { ...input.owner, gatewayCallId, iteration: row.sequence },
-            };
-            try {
-              deps.modelRequestDebug.capture({
-                gatewayCallId,
-                threadId: input.owner.threadId,
-                turnId: input.owner.turnId,
-                iteration: row.sequence,
-                agentSlug: null,
-                request: requestWithCorrelation,
-                toolRegistry: deps.toolRegistry,
-              });
-            } catch (cause) {
-              emitEvent(deps.eventSink, {
-                level: "warn",
-                source: "runtime.summarizer",
-                name: "model_request_debug.capture_failed",
-                correlation: { threadId: input.owner.threadId, turnId: input.owner.turnId },
-                payload: unknownToEventPayload(cause),
-              });
-            }
-            for await (const event of gateway.stream(requestWithCorrelation)) {
-              if (event.type === "start") {
-                row.model = event.model;
-                row.provider = event.provider;
-              }
-              if (event.type === "usage") usage = event.usage;
-              if (event.type === "end") {
-                result = event.result;
-                usage = result.usage;
-              }
-              if (event.type === "error") {
-                if (event.result) {
-                  result = event.result;
-                  usage = result.usage;
-                }
-                failure = new SummaryRejection(
-                  event.code === "context_overflow" ? "request_too_large" : "provider_error",
-                  event.message,
-                );
-                break;
-              }
-            }
-          } catch (error) {
-            failure = new SummaryRejection(
-              rejectionReason(error),
-              error instanceof Error ? error.message : String(error),
-            );
+            deps.modelRequestDebug.capture({
+              gatewayCallId,
+              threadId: input.owner.threadId,
+              turnId: input.owner.turnId,
+              iteration: sequence,
+              agentSlug: null,
+              request: requestWithCorrelation,
+              toolRegistry: deps.toolRegistry,
+            });
+          } catch (cause) {
+            emitEvent(deps.eventSink, {
+              level: "warn",
+              source: "runtime.summarizer",
+              name: "model_request_debug.capture_failed",
+              correlation: { threadId: input.owner.threadId, turnId: input.owner.turnId },
+              payload: unknownToEventPayload(cause),
+            });
           }
-          Object.assign(row, {
-            usage,
+
+          const requestStartedAt = new Date().toISOString();
+          const call = await deps.modelCall({
+            owner: input.owner,
+            request: requestWithCorrelation,
+            responseId: gatewayCallId,
+            beforeDispatch: input.beforeDispatch,
+          });
+          if (call.kind === "credits_exhausted") throw creditsExhaustedError();
+          if (call.kind === "unavailable") {
+            throw new SummaryRejection("provider_error", call.error.message);
+          }
+          const { result, usage, error } = call;
+          modelResponses.push({
+            id: call.responseId,
+            turnId: input.owner.turnId,
+            sequence,
+            provider: call.provider,
+            model: call.model,
             inputTokens: usage.inputTokens,
             outputTokens: usage.outputTokens,
             reasoningTokens: usage.reasoningTokens ?? null,
             cacheReadTokens: usage.cacheReadTokens ?? null,
             cacheWriteTokens: usage.cacheWriteTokens ?? null,
             rawUsage: { ...usage },
+            ...call.cost,
+            requestMessageCount: request.messages.length,
+            predictedCacheState: prediction.state,
+            predictedCacheReason: prediction.reason,
+            requestStartedAt,
+            finishReason: result?.finishReason ?? "error",
+            ...(result ? modelResponseTimingFields(result) : {}),
           });
-          if (result)
-            Object.assign(row, {
-              model: result.model,
-              provider: result.provider,
-              finishReason: result.finishReason,
-              meteringStatus: result.meteringStatus,
-              ...modelResponseTimingFields(result),
-            });
           input.signal.throwIfAborted();
-          if (failure) throw failure;
+          if (error) {
+            throw new SummaryRejection(
+              error.code === "context_overflow" ? "request_too_large" : "provider_error",
+              error.message,
+            );
+          }
           if (!result)
             throw new SummaryRejection("provider_error", "Summary stream ended without a result");
           return result;
@@ -320,7 +280,6 @@ export function createConversationSummarizer(
                 },
               ],
             },
-            threadModel,
             prediction,
           );
           return { ...outcome, kind: "complete", text: summaryText(result), model: result.model };
@@ -381,7 +340,7 @@ export function createConversationSummarizer(
           )
             throw new Error("Summary prompt exceeds the summarizer's usable window");
           summarizer.segments++;
-          const result = await call(request, model, {
+          const result = await call(request, {
             state: "cold",
             reason: "summary_transcript",
           });

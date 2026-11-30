@@ -1,7 +1,8 @@
 import type { UserMessageBlock } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import type { Gateway } from "@meridian-flow/runtime/gateway";
-import { registryTokenRateSource } from "../../../../lib/gateway/registry.js";
+import { MODEL_REGISTRY, registryTokenRateSource } from "../../../../lib/gateway/registry.js";
+import { toProviderConfig } from "../../../../lib/gateway/registry-build.js";
 import { type DetachedWorkTracker, processDetachedWork } from "../../../../shared/detached-work.js";
 import { createQuietDrizzleJournalWriter } from "../../../../test-support/journal-writer.js";
 import { seedThreadProject } from "../../../../test-support/thread-fixtures.js";
@@ -25,6 +26,7 @@ import {
 import { createDrizzleRunClaim } from "../../adapters/drizzle-run-claim.js";
 import { createWriterTurnProducer } from "../../admission/writer-turn-producer.js";
 import { createAskService } from "../../asks/ask-service.js";
+import { createModelCall, type ModelCallCredits } from "../../model-call.js";
 import { createInMemoryModelRequestDebugStore } from "../../model-request-debug/index.js";
 import type { ChildRunCoordinator } from "../../spawn/child-run-coordinator.js";
 import { createToolExecutor, createToolRegistry } from "../../tools/index.js";
@@ -48,8 +50,10 @@ function noopChildRunCoordinator(): ChildRunCoordinator {
 
 export function createRuntimeHarness(
   db: Database,
-  overrides: Omit<Partial<OrchestratorDeps>, "repos" | "delivery"> & {
+  overrides: Omit<Partial<OrchestratorDeps>, "repos" | "delivery" | "gateway" | "billingUsage"> & {
     repos?: ThreadRepositories;
+    gateway?: Gateway;
+    billingUsage?: ModelCallCredits;
     delivery?: ReturnType<typeof createTestDrizzleDelivery>;
     backgroundTasks?: DetachedWorkTracker;
     creditLedger?: CreditLedger;
@@ -68,6 +72,30 @@ export function createRuntimeHarness(
   const repos = overrides.repos ?? createDrizzleRepositoriesForTest(db);
   const creditLedger = suppliedLedger ?? createDrizzleCreditLedger(db);
   const gateway = overrides.gateway ?? createInertGateway();
+  const billingUsage = overrides.billingUsage ?? createBillingUsagePolicy(creditLedger);
+  const rateSource = registryTokenRateSource();
+  const defaultFixtureModel = MODEL_REGISTRY.providers
+    .flatMap((entry) =>
+      toProviderConfig(entry).models.map((model) => ({ ...model, wire: entry.adapter })),
+    )
+    .find((model) => model.id === "gpt-5.6-luna");
+  if (!defaultFixtureModel) throw new Error("Missing Luna test model");
+  const modelCall = createModelCall({
+    gateway,
+    credits: billingUsage,
+    rateSource,
+    margin: BILLING_MARGIN,
+    resolveModel(id) {
+      const model =
+        gateway.listModels().find((entry) => entry.id === (id ?? gateway.getDefaultModel())) ??
+        defaultFixtureModel;
+      const writer = rateSource.findRate(model.provider, model.id)?.writer ?? {
+        input: 0,
+        output: 0,
+      };
+      return { model, writer };
+    },
+  });
 
   const journal = createDrizzleEventJournalReader(db);
   const eventWriter = overrides.eventWriter ?? createQuietDrizzleJournalWriter(db);
@@ -104,7 +132,7 @@ export function createRuntimeHarness(
       runClaim,
     });
   let wakeIfRunnable!: (threadId: string) => Promise<void>;
-  const deps: OrchestratorDeps & { creditLedger: CreditLedger } = {
+  const deps: OrchestratorDeps & { creditLedger: CreditLedger; billingUsage: ModelCallCredits } = {
     creditLedger,
     summarizer: scriptedSummarizer(),
     gateway,
@@ -134,9 +162,7 @@ export function createRuntimeHarness(
       followRemovedModel: async (_userId, _projectId, _thread, bound) => bound,
     },
     toolRegistry,
-    billingUsage: overrides.billingUsage ?? createBillingUsagePolicy(creditLedger),
-    rateSource: registryTokenRateSource(),
-    margin: BILLING_MARGIN,
+    modelCall,
     childRunCoordinator: noopChildRunCoordinator(),
     eventSink: createInMemoryEventSink(),
     wakeIfRunnable: (threadId) => wakeIfRunnable(threadId),
@@ -171,6 +197,7 @@ export function createRuntimeHarness(
     },
     documentEvidence: createDrizzleModelEvidence(db),
     ...dependencies,
+    billingUsage,
     backgroundTasks,
     shutdown,
     workContext,
@@ -209,6 +236,7 @@ export function createRuntimeHarness(
   });
   return {
     deps,
+    rawGateway: gateway,
     backgroundTasks,
     repos,
     creditLedger,

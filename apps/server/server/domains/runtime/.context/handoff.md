@@ -25,7 +25,9 @@ summary path; preparation or summary failure is final and needs a new S to retry
 cutoff, typed summary telemetry, and the `handoff-brief` block. A writer
 message at the cutoff is reported as open, not answered by the brief.
 
-Returned provider rows and debits settle in S's ending transaction. Stop settles
+The destination, not the source, owns the brief's credit hold and debit.
+Paid usage commits before S's ending transaction, which stores the priced
+responses. Stop or claim loss aborts a wait on credits. Stop settles
 S as cancelled under the destination lock and aborts the local worker; it sends
 no separate wake. Claim loss or shutdown leaves S pending so recovery can mark
 it interrupted; only Stop settles cancelled. A launched brief after shutdown

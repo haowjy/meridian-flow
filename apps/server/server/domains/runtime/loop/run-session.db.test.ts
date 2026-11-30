@@ -1,4 +1,5 @@
 import type { TurnId } from "@meridian/contracts/runtime";
+import type { Gateway } from "@meridian-flow/runtime/gateway";
 import { describe, expect, it, vi } from "vitest";
 import { useCommittedThreadDatabase } from "../../../test-support/drizzle-reset.js";
 import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
@@ -6,13 +7,14 @@ import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-r
 import { createInMemoryEventSink } from "../../observability/index.js";
 import { createDrizzleEventJournalReader } from "../../threads/adapters/drizzle/event-reader.js";
 import { createRuntimeHarness } from "./__tests__/runtime-harness.js";
+import { createInertGateway } from "./__tests__/test-gateway.js";
 import type { OrchestratorDeps } from "./orchestrator.js";
 import { DEFAULT_LEASE_TTL_MS } from "./ports.js";
 import { sweepWakes } from "./sweep-wakes.js";
 
 const db = useCommittedThreadDatabase();
 
-async function fixture(configure?: (deps: OrchestratorDeps) => void) {
+async function fixture(configure?: (deps: OrchestratorDeps, gateway: Gateway) => void) {
   const repos = createDrizzleRepositoriesForTest(db);
   const { id: projectId, userId } = await seedThreadProject(db);
   const journal = createDrizzleEventJournalReader(db);
@@ -27,6 +29,7 @@ async function fixture(configure?: (deps: OrchestratorDeps) => void) {
   const boundThreadIds = new Set([thread.id]);
   const harness = createRuntimeHarness(db, {
     repos,
+    gateway: createInertGateway("gpt-5.6-luna"),
     eventSink: sink,
     headSeq: (id) => journal.headSeq(id),
     boundThreads: () => [...boundThreadIds],
@@ -39,25 +42,22 @@ async function fixture(configure?: (deps: OrchestratorDeps) => void) {
     amountMillicredits: "1000000",
     reason: "session",
   });
-  deps.gateway = {
-    ...deps.gateway,
-    async *stream(request) {
-      calls++;
-      requests.push(JSON.stringify(request.messages));
-      yield {
-        type: "end",
-        result: {
-          content: [{ type: "text", text: "done" }],
-          toolCalls: [],
-          finishReason: "end_turn",
-          usage: { inputTokens: 0, outputTokens: 0 },
-          model: "gpt-5.6-luna",
-          provider: "openai",
-        },
-      };
-    },
+  harness.rawGateway.stream = async function* (request) {
+    calls++;
+    requests.push(JSON.stringify(request.messages));
+    yield {
+      type: "end",
+      result: {
+        content: [{ type: "text", text: "done" }],
+        toolCalls: [],
+        finishReason: "end_turn",
+        usage: { inputTokens: 0, outputTokens: 0 },
+        model: "gpt-5.6-luna",
+        provider: "openai",
+      },
+    };
   };
-  configure?.(deps);
+  configure?.(deps, harness.rawGateway);
   const runtime = harness.orchestrator;
   return {
     runtime,
@@ -83,8 +83,8 @@ describe("RunSession", () => {
     });
     let providerSignal: AbortSignal | undefined;
     let streams = 0;
-    const f = await fixture((deps) => {
-      deps.gateway.stream = async function* (request) {
+    const f = await fixture((_deps, gateway) => {
+      gateway.stream = async function* (request) {
         streams++;
         providerSignal = request.signal;
         providerStarted();

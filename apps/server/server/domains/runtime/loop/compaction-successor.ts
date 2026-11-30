@@ -1,4 +1,5 @@
 import { splitDocumentFile } from "@meridian/agent-edit/integration";
+import { isMeridianError } from "@meridian/contracts/errors";
 import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, JsonObject, Thread, Turn } from "@meridian/contracts/threads";
 import type { TokenizerFamily } from "@meridian-flow/runtime/gateway";
@@ -246,7 +247,9 @@ export async function prepareCompactionSuccessor(args: {
       kind: "failed",
       failure:
         outcome.kind === "failed"
-          ? summaryCompactionFailure(outcome.rejectionReason)
+          ? isMeridianError(outcome.error) && outcome.error.code === "credits_exhausted"
+            ? { reason: "credits_exhausted", phase: "summary" }
+            : summaryCompactionFailure(outcome.rejectionReason)
           : summaryCompactionFailure(undefined),
     };
   const parsed = parseImportantFiles(outcome.text);

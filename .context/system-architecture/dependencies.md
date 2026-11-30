@@ -25,7 +25,7 @@ product can use it. Until that lands it must not grow new ties, so this rule is 
 file and counts type-only imports (the runtime can't be lifted out while it needs those types to
 compile). Files are under `apps/server/server/domains/runtime/`; a domain is named by its last segment. Test files and test support (`*.test.*`, `__tests__`, `tests`, `fixtures`, `test-support`) don't count.
 The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the subpath
-`@meridian/contracts/works`, and the server domains `context`, `tree`, `billing`, `projects`, `file-policy`,
+`@meridian/contracts/works`, and the server domains `context`, `tree`, `projects`, `file-policy`,
 `packages`, `notices` and `storage`. Delete a row when its import goes; never add one.
 
 | file | imports |
@@ -33,7 +33,6 @@ The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the 
 | `admission/user-turn-admission.ts` | `context` |
 | `admission/user-turn-admission.ts` | `@meridian/markup` |
 | `agent-definition-support.ts` | `packages` |
-| `handoff/brief-service.ts` | `billing` |
 | `index.ts` | `projects` |
 | `loop/available-skills.ts` | `file-policy` |
 | `loop/available-skills.ts` | `packages` |
@@ -47,7 +46,6 @@ The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the 
 | `loop/execute-loop.ts` | `@meridian/agent-edit` |
 | `loop/frontier-recording.ts` | `@meridian/agent-edit` |
 | `loop/inbox-context.ts` | `notices` |
-| `loop/orchestrator.ts` | `billing` |
 | `loop/orchestrator.ts` | `context` |
 | `loop/orchestrator.ts` | `packages` |
 | `loop/permissions/agent-chain.ts` | `file-policy` |
@@ -60,7 +58,6 @@ The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the 
 | `loop/skill-files.ts` | `packages` |
 | `loop/thread-controls.ts` | `@meridian/contracts/works` |
 | `loop/tool-dispatch.ts` | `@meridian/agent-edit` |
-| `loop/turn-accounting.ts` | `billing` |
 | `loop/turn-context-assembly.ts` | `packages` |
 | `loop/work-context.ts` | `projects` |
 | `loop/work-context.ts` | `@meridian/contracts/works` |

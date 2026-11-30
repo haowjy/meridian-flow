@@ -718,8 +718,8 @@ else
       expect(launchRequests).toEqual([{ threadId: handoff.id, seedTurnId: seed.id }]);
 
       const model: import("@meridian-flow/runtime/gateway").ModelInfo = {
-        id: "handoff-test-model",
-        provider: "test-provider",
+        id: "gpt-5.6-luna",
+        provider: "openai",
         tokenizer: "o200k" as const,
         displayName: "Handoff test model",
         contextWindow: 100_000,
@@ -758,6 +758,7 @@ else
       });
       const summarizer = createConversationSummarizer({
         gateway,
+        modelCall: runtime.deps.modelCall,
         eventSink: runtime.deps.eventSink,
         async prefixCacheStateFor() {
           return { state: "warm", reason: "reusable_prefix" };

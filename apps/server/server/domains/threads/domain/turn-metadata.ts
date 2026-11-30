@@ -111,6 +111,7 @@ export const CompactionFailureReasonCodec = z.enum([
   "context_too_large",
   "compaction_failed",
   "context_window_exceeded",
+  "credits_exhausted",
   ...SummaryRejectionReasonCodec.options,
   "interrupted",
 ]);

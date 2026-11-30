@@ -1,7 +1,6 @@
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import type { Gateway } from "@meridian-flow/runtime/gateway";
 import type { MockScriptQueue } from "@meridian-flow/runtime/gateway/mock";
 import { createQuickJsRunner } from "@meridian-flow/runtime/script/quickjs";
 import { createStripeCustomerProvisioner } from "../domains/billing/adapters/drizzle/stripe-customer-provisioner.js";
@@ -154,6 +153,7 @@ import {
   createInspectionToolRegistrations,
   createLineageCancellation,
   createMcpToolRegistrations,
+  createModelCall,
   createOrchestrator,
   createOrphanReportRepair,
   createPrefixCacheStateService,
@@ -167,6 +167,8 @@ import {
   createWorkContextReader,
   createWriteModeSwitchPort,
   createWriterTurnProducer,
+  findModelTokenRate,
+  type ModelDiscovery,
   type RunClaim,
   type RunStarter,
   type RunTurnPort,
@@ -267,7 +269,7 @@ export type AppServices = {
   importOrganizer: ImportOrganizer;
   organizeWake: OrganizeWakeHub;
   liveDocuments: Pick<TreeReader, "findById">;
-  gateway: Gateway;
+  gateway: ModelDiscovery;
   threadRepos: ThreadRepositories;
   journalReader: EventJournalReader;
   journalWriter: EventJournalWriter;
@@ -367,6 +369,7 @@ export async function createProductionApp(input: {
   });
   const {
     gateway: rawGateway,
+    resolveDispatchModel,
     defaultModel,
     mockScript,
   } = await createGatewayFromEnv(environment, {
@@ -664,6 +667,17 @@ export async function createProductionApp(input: {
   });
   const { service: billing, usagePolicy: billingUsage } = billingDomain;
   const rateSource = registryTokenRateSource();
+  const modelCall = createModelCall({
+    gateway,
+    credits: billingUsage,
+    rateSource,
+    margin: BILLING_MARGIN,
+    resolveModel(id) {
+      const model = resolveDispatchModel(id);
+      if (!model) return undefined;
+      return { model, writer: findModelTokenRate(model.provider, model.id, rateSource).writer };
+    },
+  });
   const modelRequestDebug = createModelRequestDebugStore({ enabled: debugPaths, eventSink });
 
   const loroGateway = createLoroGateway({
@@ -1016,6 +1030,7 @@ export async function createProductionApp(input: {
     shutdown,
     summarizer: createConversationSummarizer({
       gateway,
+      modelCall,
       eventSink,
       prefixCacheStateFor: createPrefixCacheStateService({ repos: threadRepos })
         .prefixCacheStateFor,
@@ -1066,8 +1081,7 @@ export async function createProductionApp(input: {
     connections,
     childRunCoordinator,
     billingUsage,
-    rateSource,
-    margin: BILLING_MARGIN,
+    modelCall,
     eventSink,
     wakeIfRunnable,
     modelRequestDebug,
@@ -1089,8 +1103,6 @@ export async function createProductionApp(input: {
     shutdown,
     wakeIfRunnable,
     billingUsage,
-    rateSource,
-    margin: BILLING_MARGIN,
     toolRegistry,
     generate: ({ destination, seed, signal }) =>
       generateHandoffBrief(orchestratorDeps, destination, seed, signal),

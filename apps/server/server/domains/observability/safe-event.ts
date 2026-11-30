@@ -178,7 +178,6 @@ const SAFE_MERIDIAN_ERROR_CODES = new Set([
   "runtime_error",
   "scope_mismatch",
   "server_error",
-  "spawn_depth_exceeded",
   "tool_arguments_parse",
   "tool_error",
   "tool_exception",

@@ -1,8 +1,6 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import { createDefaultTreeBudget } from "@meridian/contracts/spawn";
 import type { Thread, Turn } from "@meridian/contracts/threads";
 import type { DetachedWorkTracker } from "../../../shared/detached-work.js";
-import type { BillingUsagePolicy } from "../../billing/index.js";
 import type { EventSink } from "../../observability/index.js";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type {
@@ -18,7 +16,6 @@ import {
   type ThreadRepositories,
 } from "../../threads/index.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
-import type { CostMargin, ModelTokenRateSource } from "../costing/pricing.js";
 import { recordEnded } from "../loop/failure-detection.js";
 import { historyReadableAt } from "../loop/history-tool-availability.js";
 import { createLocalTurn } from "../loop/local-turn.js";
@@ -27,8 +24,7 @@ import { persistAndAppendTurnStartEvents } from "../loop/persistence.js";
 import type { RunClaim } from "../loop/ports.js";
 import { settleSummaryResponses } from "../loop/settle-summary-responses.js";
 import type { ThreadLock } from "../loop/thread-lock.js";
-import { createTurnAccounting } from "../loop/turn-accounting.js";
-import type { SummaryOutcome } from "../ports/conversation-summarizer.js";
+import type { ModelCallCredits } from "../model-call.js";
 import type { HandoffBriefStopper } from "../ports/handoff-briefs.js";
 import type { ToolRegistry } from "../tools/types.js";
 import type { HandoffBriefOutcome } from "./brief-request.js";
@@ -65,9 +61,7 @@ type HandoffBriefServiceDeps = {
   threadLock: ThreadLock;
   runClaim: Pick<RunClaim, "hold">;
   wakeIfRunnable(threadId: ThreadId): Promise<void>;
-  billingUsage: Pick<BillingUsagePolicy, "canStartTurn">;
-  rateSource: ModelTokenRateSource;
-  margin: CostMargin;
+  billingUsage: Pick<ModelCallCredits, "canStartTurn">;
   toolRegistry?: Pick<ToolRegistry, "getRegistration">;
   generate: BriefGeneration;
   publishStatus(threadId: ThreadId): Promise<void>;
@@ -89,12 +83,6 @@ export function createHandoffBriefs(deps: HandoffBriefServiceDeps): HandoffBrief
   const live = new Map<TurnId, LiveBrief>();
   const backgroundTasks = deps.backgroundTasks;
   const shutdown = deps.shutdown;
-  const accounting = createTurnAccounting({
-    billingUsage: deps.billingUsage as BillingUsagePolicy,
-    rateSource: deps.rateSource,
-    margin: deps.margin,
-  });
-  const treeBudget = createDefaultTreeBudget();
 
   function schedulePostCommit(task: () => Promise<void>) {
     deps.schedulePostCommit(() =>
@@ -159,13 +147,6 @@ export function createHandoffBriefs(deps: HandoffBriefServiceDeps): HandoffBrief
     return thread ? { seed, thread } : null;
   }
 
-  async function settleResponses(
-    thread: Thread,
-    rows: readonly SummaryOutcome["modelResponses"][number][],
-  ) {
-    await settleSummaryResponses({ deps: persistence, thread, rows, accounting, treeBudget });
-  }
-
   async function terminalSeed(
     seed: Turn,
     outcome: HandoffBriefOutcome,
@@ -208,18 +189,23 @@ export function createHandoffBriefs(deps: HandoffBriefServiceDeps): HandoffBrief
     await deps.threadLock.withThreadLock(threadId, () =>
       deps.repos.transaction(async () => {
         const saved = await deps.repos.turns.findById(seedTurnId);
-        const thread = await deps.repos.threads.findById(threadId);
-        if (!saved || !thread) throw new Error("Handoff seed or destination disappeared");
+        if (!saved) throw new Error("Handoff seed disappeared");
         if (
           saved.status !== "pending" ||
           (abortReason !== undefined && abortReason !== "stop") ||
           (outcome.kind === "cancelled" && abortReason !== "stop")
         ) {
-          await settleResponses(thread, outcome.modelResponses);
+          if (abortReason === "shutdown") {
+            await settleSummaryResponses({
+              deps: persistence,
+              threadId,
+              rows: outcome.modelResponses,
+            });
+          }
           return;
         }
         await terminalSeed(saved, outcome, failure);
-        await settleResponses(thread, outcome.modelResponses);
+        await settleSummaryResponses({ deps: persistence, threadId, rows: outcome.modelResponses });
         settled = true;
       }),
     );

@@ -6,8 +6,8 @@ caller-selected path.
 
 ## Owner and source
 
-The owner is the turn whose response rows and gateway correlation are produced; the
-source is the thread and optional cutoff being summarized. Compaction owns C and uses
+The owner supplies the billed account and the turn that receives the response rows;
+the source is the thread and optional cutoff being summarized. Compaction owns C and uses
 its thread; handoff owns S and uses the cutoff owner's thread. Both project through
 `projectActiveHistoryWithBakes`, so the summary reads the same frozen history as the
 runtime.
@@ -24,10 +24,12 @@ supplies changed document URIs.
 
 ## Paid rows and settlement
 
-Every attempted call returns its response row, cache prediction and message count
-even if a later segment fails or Stop aborts it. `settleSummaryResponses` writes
-predictions, request sizes and debits through `TurnAccounting.computeAndDebit` inside
-the transaction ending the owner. It is metadata-neutral: C and S write their own
-typed telemetry. Retried settlement doesn't double-charge the shared tree budget.
+Every branch or rolling segment takes its own credit hold through the
+[model-call service](state-machines.md#model-call-hold). The service settles the
+debit before the summarizer handles a provider rejection or starts another
+segment. A call denied before dispatch has no response row. A dispatched call's
+priced row, cache prediction and message count are returned even if a later
+segment fails. `settleSummaryResponses` stores those rows, not debits, in the
+transaction that publishes the owner's outcome.
 
 [kb-summarizer]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/compaction.md#two-summary-paths

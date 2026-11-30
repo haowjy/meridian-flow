@@ -1,16 +1,15 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
-import type { TreeBudget } from "@meridian/contracts/spawn";
 import type {
   Block,
   JsonObject,
   ModelResponseReceivedRow,
   OrchestratorEvent,
-  Thread,
   Turn,
 } from "@meridian/contracts/threads";
 import type { GenerateResult } from "@meridian-flow/runtime/gateway";
 import { testHook } from "../../../shared/test-hooks.js";
 import { isCacheReset } from "../../threads/index.js";
+import type { ComputedModelCost } from "../costing/pricing.js";
 import { jsonContent, textContent } from "../tools/tool-content.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
 import { modelResponseTimingFields } from "./model-response-timing.js";
@@ -20,7 +19,6 @@ import type { Lease } from "./ports.js";
 import type { PrefixCacheState } from "./prefix-cache-state.js";
 import type { RunLoopInput } from "./run-turn-port.js";
 import { collectToolCalls, contentPartToBlockInput, toJsonValue } from "./streaming.js";
-import type { TurnAccounting } from "./turn-accounting.js";
 
 function addCostUsd(a: string, b: string): string {
   return (Number(a) + Number(b)).toFixed(6);
@@ -75,13 +73,12 @@ function applyResponseToTurnSnapshot(turn: Turn, response: ModelResponseReceived
 export async function persistModelResponse(input: {
   deps: OrchestratorDeps;
   runInput: RunLoopInput;
-  thread: Thread;
   currentTurn: Turn;
   result: GenerateResult;
   requestMessageCount: number;
   predictedCacheState: PrefixCacheState;
-  treeBudget: TreeBudget;
-  turnAccounting: TurnAccounting;
+  responseId: string;
+  computedCost: ComputedModelCost;
   blockSeq: number;
   inboxAckIds: string[];
 }): Promise<{
@@ -91,7 +88,7 @@ export async function persistModelResponse(input: {
   toolCalls: ReturnType<typeof collectToolCalls>;
   nextBlockSeq: number;
 }> {
-  const { deps, runInput, thread, currentTurn, result, treeBudget, turnAccounting } = input;
+  const { deps, runInput, currentTurn, result, responseId, computedCost } = input;
   let blockSeq = input.blockSeq;
   const responseSeq = currentTurn.responseCount;
   const toolCalls = collectToolCalls(result);
@@ -102,15 +99,6 @@ export async function persistModelResponse(input: {
     currentTurn,
     () =>
       persistAndAppendEvents(deps, runInput.threadId, async () => {
-        const responseId = crypto.randomUUID();
-        const computedCost = await turnAccounting.computeAndDebit(
-          result,
-          thread,
-          runInput.threadId,
-          currentTurn.id,
-          treeBudget,
-          responseId,
-        );
         const costUsd = computedCost.costUsd;
         const cacheResetContext = await deps.repos.modelResponses.cacheResetContext(
           runInput.threadId,
@@ -194,10 +182,9 @@ export async function persistModelResponse(input: {
 export async function settleCancelledResponse(input: {
   deps: OrchestratorDeps;
   runInput: RunLoopInput;
-  thread: Thread;
   currentTurn: Turn;
-  treeBudget: TreeBudget;
-  turnAccounting: TurnAccounting;
+  responseId?: string;
+  computedCost?: ComputedModelCost;
   blockSeq: number;
   allBlocks: Block[];
   result: GenerateResult | undefined;
@@ -205,17 +192,16 @@ export async function settleCancelledResponse(input: {
   predictedCacheState: PrefixCacheState;
 }): Promise<Turn> {
   let currentTurn = input.currentTurn;
-  if (input.result) {
+  if (input.result && input.responseId && input.computedCost) {
     const persistedResponse = await persistModelResponse({
       deps: input.deps,
       runInput: input.runInput,
-      thread: input.thread,
       currentTurn,
       result: input.result,
       requestMessageCount: input.requestMessageCount,
       predictedCacheState: input.predictedCacheState,
-      treeBudget: input.treeBudget,
-      turnAccounting: input.turnAccounting,
+      responseId: input.responseId,
+      computedCost: input.computedCost,
       blockSeq: input.blockSeq,
       inboxAckIds: [],
     });

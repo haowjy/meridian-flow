@@ -165,8 +165,7 @@ Command details the model sees:
   text, or a description, for an @-mention and a `read` alike. The reader asks for the thread's
   model lazily (`lazyThreadModel`), only when the file turns out to be binary.
 
-Tool policy does not gate model-call cost. `turn-accounting.ts` uses
-`BillingUsagePolicy` (`canContinueModelCall`, `debit`) and `TreeBudget`; `costing/`
-resolves token rates and applies the
-margin billing owns (passed in as `margin`) before ledger debit. `Usage` is the shared runtime DTO,
-and pricing rejects a negative uncached remainder rather than clamping it.
+Tool policy does not gate model-call cost. The [model-call service](state-machines.md#model-call-hold)
+holds credits before dispatch and charges reported usage after each call. Spawning
+does not keep a separate tree budget. `Usage` is the shared runtime DTO; pricing
+rejects a negative uncached remainder rather than clamping it.
