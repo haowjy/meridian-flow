@@ -1,7 +1,7 @@
 import type { Frontiers } from "loro-crdt";
 import { inMap } from "./handles.js";
 import { isDraftTextPeer } from "./peer.js";
-import { restore, UNTRACKED_ORIGIN } from "./removals.js";
+import { UNTRACKED_ORIGIN } from "./removals.js";
 import type { RoomDocs } from "./room-docs.js";
 import {
   blockOfText,
@@ -12,7 +12,7 @@ import {
 } from "./shape.js";
 import { type DiscardedChange, removalOf, StructureView } from "./structure.js";
 import { docVersion } from "./version.js";
-import { commitStructure, type DocChange } from "./write.js";
+import { commitStructure, type DocChange, StructureWriter } from "./write.js";
 
 function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -69,15 +69,14 @@ export class DiscardedChanges {
       for (const [name, key, value] of record.values)
         if (view.override(name, key) === undefined)
           inMap(docs.structure, overrideMap(name), (map) => map.set(key, value as never));
+      const writer = new StructureWriter(docs, view);
+      for (const id of record.removed) {
+        const removal = removalOf(view.override("order", id));
+        if (removal) writer.set("order", id, removal.at);
+      }
       inMap(docs.structure, DISCARDED_MAP, (map) => map.delete(id));
       const commit = commitStructure(docs, before, { origin: UNTRACKED_ORIGIN });
       if (commit) changes.push(commit);
-      changes.push(
-        ...restore(
-          docs,
-          record.removed.filter((id) => removalOf(view.override("order", id))),
-        ),
-      );
       this.drop(id);
       const shown = new Set(record.shown);
       for (const key of Object.keys(record.docs) as TextDocKey[]) {
