@@ -1,5 +1,5 @@
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
-import { joinContextUri } from "@meridian/contracts/context-uri";
+import { joinContextUri, modelAddress } from "@meridian/contracts/context-uri";
 import { canonicalLeaf, entryExtension, storedFilename } from "@meridian/contracts/protocol";
 import { descendantsOf, listRecords, segmentOf } from "@meridian/project-tree";
 import type { TreeScope } from "../../domains/context/ports/context-adapter.js";
@@ -46,8 +46,10 @@ export async function prepareCopies(
     if (reached?.kind !== "node") {
       const why = reached?.kind === "gone" && reached.why === "deleted" ? "in Trash" : "not found";
       if (!command.many)
-        return { refused: writeToolError("move", `Nothing copied: ${from} (${why}).`) };
-      notCopied.push(`${from} (${why})`);
+        return {
+          refused: writeToolError("move", `Nothing copied: ${modelAddress(from)} (${why}).`),
+        };
+      notCopied.push(`${modelAddress(from)} (${why})`);
       continue;
     }
     const folder = reached.node.kind === "folder";

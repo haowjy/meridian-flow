@@ -1,4 +1,3 @@
-import { displayContextUri } from "@meridian/contracts/context-uri";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
 
 const UNINFORMATIVE_CODES = new Set([
@@ -22,11 +21,9 @@ export function isMeridianErrorValue(value: JsonValue): value is JsonObject {
 export function renderRefusal(value: JsonValue): string {
   const error =
     typeof value === "object" && value !== null && !Array.isArray(value) ? value : undefined;
-  if (typeof error?.message !== "string") return displayContextUri(JSON.stringify(value));
+  if (typeof error?.message !== "string") return JSON.stringify(value);
   const code = typeof error.code === "string" ? error.code : undefined;
-  return displayContextUri(
-    code && !UNINFORMATIVE_CODES.has(code) && !error.message.includes(code)
-      ? `${error.message} (${code})`
-      : error.message,
-  );
+  return code && !UNINFORMATIVE_CODES.has(code) && !error.message.includes(code)
+    ? `${error.message} (${code})`
+    : error.message;
 }

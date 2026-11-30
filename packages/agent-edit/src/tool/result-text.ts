@@ -1,4 +1,4 @@
-import { displayContextUri } from "@meridian/contracts/context-uri";
+import { modelAddress } from "@meridian/contracts/context-uri";
 import { splitDocumentFile } from "../document-address.js";
 import { toHashline } from "../model/hashline.js";
 import type {
@@ -19,11 +19,15 @@ export function renderAgentEditResult(result: AgentEditResultV1): string {
     ].join("\n"),
   ];
   if (result.message) sections.push(result.message);
+  const body = bodyLines(groups, outlineFile(result));
+  if (body.length > 0) sections.push(body.join("\n"));
   if (result.concurrent) sections.push(concurrentLines(result.concurrent).join("\n"));
   const notMoved = result.tree?.notMoved;
   if (notMoved?.length) sections.push(`not moved: ${notMoved.join("; ")}`);
   for (const copy of result.tree?.copied ?? [])
-    sections.push(`copied to ${copy.to}; the original is still at ${copy.from}`);
+    sections.push(
+      `copied to ${modelAddress(copy.to)}; the original is still at ${modelAddress(copy.from)}`,
+    );
   for (const group of result.tree?.concurrent ?? [])
     sections.push(
       [
@@ -31,15 +35,14 @@ export function renderAgentEditResult(result: AgentEditResultV1): string {
         ...group.lines.map((line) => `  ${line}`),
       ].join("\n"),
     );
-  const framing = displayContextUri(sections.join("\n\n"));
-  const body = bodyLines(groups, outlineFile(result));
-  return body.length > 0 ? `${framing}\n\n${body.join("\n")}` : framing;
+  return sections.join("\n\n");
 }
 
 function statusLine(result: AgentEditResultV1): string {
   const facts = [`status: ${result.status}`];
   if (result.reason) facts.push(`reason: ${result.reason}`);
-  if (result.path) facts.push(`path: ${result.path}${result.owner ? ` (${result.owner})` : ""}`);
+  if (result.path)
+    facts.push(`path: ${modelAddress(result.path)}${result.owner ? ` (${result.owner})` : ""}`);
   if (result.write?.id) facts.push(`write: ${result.write.id}`);
   const version = writeVersion(result);
   if (version) facts.push(`version: ${version}`);
@@ -47,8 +50,8 @@ function statusLine(result: AgentEditResultV1): string {
     const count = result.copied.blocks;
     facts.push(
       count === undefined
-        ? `copied from ${result.copied.from}`
-        : `copied: ${blockCount(count)} from ${result.copied.from}`,
+        ? `copied from ${modelAddress(result.copied.from)}`
+        : `copied: ${blockCount(count)} from ${modelAddress(result.copied.from)}`,
     );
   }
   if (result.tree) facts.push(...treeFacts(result.tree));
@@ -102,7 +105,7 @@ function treeFacts(tree: NonNullable<AgentEditResultV1["tree"]>): string[] {
   if (tree.already) facts.push(ALREADY_TEXT[tree.already]);
   if (tree.leftOut?.length)
     facts.push(
-      `left out: ${tree.leftOut.map((left) => `${left.path} (${LEFT_OUT_TEXT[left.why]})`).join("; ")}`,
+      `left out: ${tree.leftOut.map((left) => `${modelAddress(left.path)} (${LEFT_OUT_TEXT[left.why]})`).join("; ")}`,
     );
   return facts;
 }

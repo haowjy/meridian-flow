@@ -7,9 +7,7 @@ describe("hashPromptBakeContent", () => {
       composedSystemPrompt: "prompt",
       bakedSkillSlugs: [],
       bakedTools: [],
-      bakedConnections: [
-        { name: "notes", connectionId: "c1", pinId: "p1", listing: "full" as const },
-      ],
+      bakedConnections: [{ name: "notes", connectionId: "c1", pinId: "p1" }],
     };
     const repinned = {
       ...content,

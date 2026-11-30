@@ -1,3 +1,4 @@
+import { modelAddress } from "@meridian/contracts/context-uri";
 import {
   canonicalLeaf,
   entryExtension,
@@ -189,7 +190,7 @@ function unresolved(
       return refuse(
         "document_not_found",
         path,
-        `${uriOf(cx.area, pathNames(projection, resolution.node.id), false)} is a document, not a folder.`,
+        `${modelAddress(uriOf(cx.area, pathNames(projection, resolution.node.id), false))} is a document, not a folder.`,
       );
     case "missing":
     case "other_version":
@@ -242,7 +243,7 @@ function noteChanges(
     noteConcurrent(
       cx,
       actorOfRecord(cx, history?.label.at(-1)?.id),
-      `renamed: ${writtenUri} → ${segmentOf(node)}`,
+      `renamed: ${modelAddress(writtenUri)} → ${segmentOf(node)}`,
     );
   const writtenParent = written.segments.slice(0, -1).map(nameOf);
   const nowParent = pathNames(projection, node.id).slice(0, -1);
@@ -250,7 +251,7 @@ function noteChanges(
     noteConcurrent(
       cx,
       actorOfRecord(cx, history?.place.at(-1)?.id),
-      `moved: ${writtenUri} → ${uriOf(areaOfNode(cx, node), nowParent, true)}`,
+      `moved: ${modelAddress(writtenUri)} → ${modelAddress(uriOf(areaOfNode(cx, node), nowParent, true))}`,
     );
 }
 
@@ -374,9 +375,9 @@ function placeFor(
   const anchor = sibling?.kind === "node" ? sibling.node : undefined;
   const uri = uriOfPath(cx, position.sibling);
   if (!anchor || anchor.parent !== parent || anchor.trashed)
-    return { place: { kind: "end" }, atEnd: `${uri} is no longer in this folder` };
+    return { place: { kind: "end" }, atEnd: `${modelAddress(uri)} is no longer in this folder` };
   if (moving.includes(anchor.id))
-    return { place: { kind: "end" }, atEnd: `${uri} is itself being moved` };
+    return { place: { kind: "end" }, atEnd: `${modelAddress(uri)} is itself being moved` };
   return { place: { kind: position.kind, siblingId: anchor.id } };
 }
 
@@ -417,7 +418,7 @@ function noteLoopCause(
   noteConcurrent(
     cx,
     actorOfRecord(cx, projection.history.get(inside.id)?.place.at(-1)?.id),
-    `moved: ${named} into ${nodeUri(cx, projection, node)}`,
+    `moved: ${modelAddress(named)} into ${modelAddress(nodeUri(cx, projection, node))}`,
   );
 }
 
@@ -463,7 +464,9 @@ function decideMove(
     };
   if (found.kind !== "node") {
     const refused = unresolved(cx, projection, from, found);
-    return viaMany ? { skip: { notMoved: `${fromUri} (not found)` } } : { fail: refused };
+    return viaMany
+      ? { skip: { notMoved: `${modelAddress(fromUri)} (not found)` } }
+      : { fail: refused };
   }
   const node = found.node;
   const parent = destinationParent(cx, to, to.segments.slice(0, -1));
@@ -471,7 +474,7 @@ function decideMove(
     return { skip: { node: node.id, leftOut: { path: fromUri, why: "purged" } } };
   if (parent.kind === "refused")
     return viaMany
-      ? { skip: { notMoved: `${fromUri} (${parent.refused.status})` } }
+      ? { skip: { notMoved: `${modelAddress(fromUri)} (${parent.refused.status})` } }
       : { fail: parent.refused };
   const destination = parent.destination;
   if (loops(projection, node, destination.parent)) {
@@ -497,7 +500,7 @@ function decideMove(
       });
       if (!parsed.ok)
         return viaMany
-          ? { skip: { notMoved: `${fromUri} (${parsed.message})` } }
+          ? { skip: { notMoved: `${modelAddress(fromUri)} (${parsed.message})` } }
           : { fail: refuse("invalid_write", toUri, parsed.message) };
       name = parsed.name;
       filetype = parsed.filename.filetype;
@@ -506,7 +509,11 @@ function decideMove(
   const sameParent = destination.missing.length === 0 && node.parent === destination.parent;
   if (sameParent && name === undefined && !position && !node.trashed)
     return {
-      skip: { node: node.id, already: "at_destination", notMoved: `${fromUri} (already there)` },
+      skip: {
+        node: node.id,
+        already: "at_destination",
+        notMoved: `${modelAddress(fromUri)} (already there)`,
+      },
     };
 
   noteChanges(cx, projection, node, source, fromUri);
@@ -514,7 +521,7 @@ function decideMove(
     noteConcurrent(
       cx,
       deleterOf(cx, projection, node),
-      `deleted: ${fromUri}; this move brought it back`,
+      `deleted: ${modelAddress(fromUri)}; this move brought it back`,
     );
   const folder = makeDestination(cx, destination, filled);
   const kept = keptTrashed(cx, projection, destination.trashed);
@@ -838,7 +845,7 @@ export function runTreeCommand(
         } else if (result.go) {
           going.push(result.go);
           if (!named.has(result.go.node.id)) named.set(result.go.node.id, { from, goes: true });
-        } else notMoved.push(`${uriOfPath(cx, from)} (${result.fail?.status})`);
+        } else notMoved.push(`${modelAddress(uriOfPath(cx, from))} (${result.fail?.status})`);
       }
       // As the sidebar's `outermost`: a node named twice, or inside a folder also named, moves once,
       // with that folder; it counts as moved when the folder does.
@@ -847,7 +854,9 @@ export function runTreeCommand(
       for (const item of going) {
         const carrier = carrierOf(projection, item.node.id, named);
         if (carrier && !carrier.goes) {
-          notMoved.push(`${uriOfPath(cx, item.shownAt)} (inside ${uriOfPath(cx, carrier.from)})`);
+          notMoved.push(
+            `${modelAddress(uriOfPath(cx, item.shownAt))} (inside ${modelAddress(uriOfPath(cx, carrier.from))})`,
+          );
           continue;
         }
         made += 1;

@@ -6,7 +6,10 @@ export const ASK_UPDATED_EVENT = "meridian.ask" as const;
 const askOptionSchema = z.strictObject({
   label: z.string().min(1),
   description: z.string().min(1).optional(),
-  recommended: z.boolean().optional(),
+  recommended: z
+    .boolean()
+    .optional()
+    .describe("If multiple options are recommended, the first is used on timeout."),
 });
 
 const askOptions = <T extends z.ZodType>(option: T) => z.array(option).min(2).max(4);
@@ -15,7 +18,7 @@ const askQuestions = <T extends z.ZodType>(question: T) =>
 
 export const MAX_ASK_QUESTIONS = 4;
 
-const askQuestionSchema = z.object({
+const askQuestionSchema = z.strictObject({
   question: z.string().min(1),
   options: askOptions(askOptionSchema),
 });

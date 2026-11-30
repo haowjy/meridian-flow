@@ -1,5 +1,6 @@
 import {
   formatParsedContextUri,
+  modelAddress,
   type OwnedContextUriScheme,
   type OwnerSlip,
   parseUnifiedContextUri,
@@ -232,7 +233,7 @@ export function createOwnerLookup(deps: OwnerLookupDeps): OwnerLookup {
           ? `Work ${handle} "${(await deps.workByHandle(projectId, handle))?.name ?? ""}"`
           : `chat ${handle}'s notes`;
       return {
-        notice: `${address} is ${reached}. The Work named "${handle}" is ${named.handle} at ${workAddress(named.handle)}… .`,
+        notice: `${modelAddress(address)} is ${reached}. The Work named "${handle}" is ${named.handle} at ${modelAddress(workAddress(named.handle))}… .`,
       };
     }
 
@@ -244,14 +245,14 @@ export function createOwnerLookup(deps: OwnerLookupDeps): OwnerLookup {
       const work = await deps.workByHandle(projectId, handle);
       if (!work || work.state === "deleted") return null;
       return {
-        notice: `${handle} is a folder in this chat's notes. Work "${work.name}": ${workAddress(handle)}… .`,
+        notice: `${handle} is a folder in this chat's notes. Work "${work.name}": ${modelAddress(workAddress(handle))}… .`,
       };
     }
     if (kind === "chat") {
       const files = await chat(projectId, handle);
       if (!files) return null;
       return {
-        notice: `${handle} is a folder in this chat's notes. Chat ${handle}'s notes: ${files.scratch}… .`,
+        notice: `${handle} is a folder in this chat's notes. Chat ${handle}'s notes: ${modelAddress(files.scratch)}… .`,
       };
     }
     return null;

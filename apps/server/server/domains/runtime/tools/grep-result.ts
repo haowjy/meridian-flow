@@ -1,5 +1,5 @@
 import { toHashline } from "@meridian/agent-edit";
-import { displayContextUri } from "@meridian/contracts/context-uri";
+import { modelAddress } from "@meridian/contracts/context-uri";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
 import type { GrepPassage } from "../../context/index.js";
 
@@ -63,7 +63,8 @@ export function renderGrepFiles(
         : undefined,
       readonly,
     ].filter((note) => note !== undefined);
-    const head = displayContextUri(notes.length > 0 ? `${hit.uri} (${notes.join(", ")})` : hit.uri);
+    const address = modelAddress(hit.uri);
+    const head = notes.length > 0 ? `${address} (${notes.join(", ")})` : address;
     if (mode === "files_with_matches" || mode === "count") return head;
     if (cleared(hit)) return `${head}\n${CLEARED_GREP_PASSAGES}`;
     const passages = hit.matches.map((passage) => {
@@ -80,14 +81,14 @@ export function renderGrepFiles(
 }
 
 export function renderGrepFileList({ files }: GrepToolResult): string {
-  return displayContextUri(
-    [
-      "[grep passages omitted]",
-      ...files.map((hit) =>
-        hit.matchCount === undefined ? hit.uri : `${hit.uri} (${matches(hit.matchCount)})`,
-      ),
-    ].join("\n"),
-  );
+  return [
+    "[grep passages omitted]",
+    ...files.map((hit) =>
+      hit.matchCount === undefined
+        ? modelAddress(hit.uri)
+        : `${modelAddress(hit.uri)} (${matches(hit.matchCount)})`,
+    ),
+  ].join("\n");
 }
 
 function matches(count: number): string {
