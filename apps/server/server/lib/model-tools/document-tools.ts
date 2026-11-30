@@ -19,7 +19,7 @@ import {
   survivingDraftNotice,
 } from "@meridian/agent-edit/integration";
 import type { DocumentId, ThreadId } from "@meridian/contracts";
-import type { ReturnedWhy } from "@meridian/contracts/commands";
+import type { ClosedOwnerWhy, ReturnedWhy } from "@meridian/contracts/commands";
 import { addressScheme, parseContextUri } from "@meridian/contracts/context-uri";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import { parseDocumentFilename, readSegment } from "@meridian/contracts/protocol";
@@ -27,6 +27,7 @@ import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import {
   createCopyIdentityMap,
   ModelEditRefusal,
+  type ModelWriteOwner,
   remapCopiedBlocks,
 } from "../../domains/collab/index.js";
 import type { DocumentCreationMetadata } from "../../domains/context/document-metadata.js";
@@ -66,7 +67,6 @@ import {
   inContainer,
   keptDraft,
   removalBehind,
-  returnedWhy,
 } from "./file-access.js";
 import { readDocument } from "./read-document.js";
 import { evidenceOf, threadShownLinks } from "./shown-link-capture.js";
@@ -238,47 +238,22 @@ async function deniedWrite(
   denial: FileAccessDenied,
 ) {
   const removal = await removalBehind(deps, principal, denial);
-  const returned = returnedWhy(denial, removal);
-  const why =
-    returned === "document_removed" || (returned && isTextEdit(parsed.command)) ? returned : null;
-  if (!why) return fileAccessDeniedError(parsed.command, denial, address.filePath, removal);
-  return returnedEdit(deps, principal, parsed, address, ctx, why, {
-    ...(removal ? { removal } : {}),
-    ...(denial.archivedWork?.handle ? { work: denial.archivedWork.handle } : {}),
-  });
+  return removal
+    ? returnedEdit(parsed, address, ctx, { removal })
+    : fileAccessDeniedError(parsed.command, denial, address.filePath);
 }
 
-export async function returnedEdit(
-  deps: ToolWiringDeps,
-  principal: Principal,
+async function returnedEdit(
   parsed: Pick<EngineWriteInput, "command">,
-  address: Pick<ResolvedDocumentAddress, "documentId" | "filePath" | "uri">,
+  address: Pick<ResolvedDocumentAddress, "filePath">,
   ctx: ToolHandlerContext,
-  why: ReturnedWhy,
-  detail: { removal?: DocumentRemovalRecord; work?: string },
+  detail: { removal?: DocumentRemovalRecord },
 ): Promise<WriteOutcome & { isError: false; evidence: ResultEvidence }> {
-  const returned = returnedWriteResult(why, { ...detail, thisChat: ctx.threadId });
-  const grant =
-    why === "document_removed"
-      ? null
-      : await documentGrant(deps, principal, "read", address, "read");
-  const read =
-    grant && !isToolError(grant)
-      ? await readDocument(
-          deps,
-          grant,
-          address,
-          {
-            ...(ctx.frontiers ? { recordingFrontier: ctx.frontiers.recording } : {}),
-          },
-          ctx,
-        )
-      : null;
-  const shown = read && !read.isError ? read : null;
+  const returned = returnedWriteResult("document_removed", { ...detail, thisChat: ctx.threadId });
   return {
     status: "returned",
     isError: false,
-    revision: shown?.revision ?? null,
+    revision: null,
     command: parsed.command,
     result: modelResult({
       command: parsed.command,
@@ -286,18 +261,15 @@ export async function returnedEdit(
       payload: {
         path: address.filePath,
         ...returned.model,
-        ...(shown?.result.read ? { read: shown.result.read } : {}),
-        ...(shown?.result.blocks ? { blocks: shown.result.blocks } : {}),
       },
     }),
-    evidence: shown ? evidenceOf(address.documentId, shown) : { shown: [] },
+    evidence: { shown: [] },
   };
 }
 
 async function removedAnswer(
   deps: ToolWiringDeps,
-  principal: Principal,
-  written: Parameters<typeof returnedEdit>[2],
+  written: Parameters<typeof returnedEdit>[0],
   ctx: ToolHandlerContext,
   reached: Reached,
 ): Promise<{
@@ -308,15 +280,7 @@ async function removedAnswer(
   const id = reached.node.id as DocumentId;
   const removal = (await deps.documentRemovals.lookup([id])).get(id);
   if (!removal) return null;
-  const outcome = await returnedEdit(
-    deps,
-    principal,
-    written,
-    { documentId: id, filePath: reached.path, uri: reached.path },
-    ctx,
-    "document_removed",
-    { removal },
-  );
+  const outcome = await returnedEdit(written, { filePath: reached.path }, ctx, { removal });
   return { output: outcome.result, evidence: outcome.evidence };
 }
 
@@ -362,7 +326,7 @@ async function writeUnderGrant(
   } catch (cause) {
     if (isDocumentNotFoundError(cause)) {
       if (cause.removal && settlesOnRemoval(parsed.command))
-        return returnedEdit(deps, principal, parsed, address, ctx, "document_removed", {
+        return returnedEdit(parsed, address, ctx, {
           removal: cause.removal,
         });
       return cause.removal
@@ -376,7 +340,7 @@ async function writeUnderGrant(
     const removal = (await deps.documentRemovals.lookup([address.documentId])).get(
       address.documentId,
     );
-    return returnedEdit(deps, principal, parsed, address, ctx, "document_removed", {
+    return returnedEdit(parsed, address, ctx, {
       ...(removal ? { removal } : {}),
     });
   }
@@ -523,22 +487,28 @@ export function createReadHandler(deps: ToolWiringDeps) {
 }
 
 export function createWriteHandler(deps: ToolWiringDeps) {
-  const write = async (input: unknown, ctx: ToolHandlerContext) => {
-    const edit = ctx.modelEdit;
-    if (!edit) throw new Error("A write is a document command: the executor keys it");
-    const written = input as WriteToolInput;
-    const skillRefusal = refuseSkillWrite(written);
-    if (skillRefusal) return skillRefusal;
-    const call = await resolveToolCall(deps, ctx);
+  const write = async (
+    written: WriteToolInput,
+    ctx: ToolHandlerContext,
+    planned: ModelWriteOwner,
+    settle: ReturnType<typeof effectSettler>,
+  ) => {
+    if (planned === "purged") return settle(async () => ({}));
+    const call = await resolveToolCall(deps, ctx, undefined, { draft: planned !== null });
     if (isToolError(call)) return writeToolError(written.command, call.output.message);
-    const settle = effectSettler(deps, ctx, edit, written.command);
     if (
       written.command === "move" ||
       written.command === "delete" ||
       written.command === "restore" ||
       (written.command === "create" && written.path.endsWith("/"))
     )
-      return runTreeToolCommand(deps, call, written, ctx, settle);
+      return runTreeToolCommand(deps, call, written, ctx, settle, async () => {
+        const edit = ctx.modelEdit;
+        if (!edit) throw new Error("A write is a document command: the executor keys it");
+        const why = await deps.documentSync.modelEdits().writeOwner(edit.key);
+        if (why !== planned) throw new ModelWriteOwnerChanged(why);
+        if (!why) ctx.signal.throwIfAborted();
+      });
     const { context, principal } = call;
     const isInverse = isInverseCommand(written.command);
     const creates = written.command === "create" || written.command === "copy";
@@ -555,7 +525,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
           goneMessage(written.path, first.gone),
           "document_not_found",
         );
-      const removed = await removedAnswer(deps, principal, written, ctx, first);
+      const removed = await removedAnswer(deps, written, ctx, first);
       if (removed) return settle(async () => removed);
       reached = first;
       parsed = { ...written, path: first.path } as typeof written;
@@ -564,7 +534,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
 
     let copied: CopiedSource | undefined;
     if (parsed.command === "copy") {
-      const source = await resolveCopySource(deps, parsed.command, parsed.from, ctx);
+      const source = await resolveCopySource(deps, call, parsed.command, parsed.from, ctx);
       if (isToolError(source)) return source;
       if (source.ref.kind === "binary") {
         const selection = binaryCopySelectionMessage(parsed.from, source.address);
@@ -608,7 +578,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
         inherited: { ...(properties ? { properties } : {}), ...(aliases ? { aliases } : {}) },
       };
     } else if ((parsed.command === "insert" || parsed.command === "replace") && parsed.from) {
-      const read = await readCopySource(deps, principal, parsed.command, parsed.from, ctx);
+      const read = await readCopySource(deps, call, parsed.command, parsed.from, ctx);
       if (isToolError(read)) return read;
       copied = read;
     }
@@ -645,7 +615,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
             goneMessage(written.path, first.gone),
             "document_not_found",
           );
-        const removed = await removedAnswer(deps, principal, written, ctx, first);
+        const removed = await removedAnswer(deps, written, ctx, first);
         if (removed) return tree?.kind === "then_text" ? tree.answer : removed;
         reached = first;
         engine = { ...engine, path: first.path } as typeof written;
@@ -788,16 +758,40 @@ export function createWriteHandler(deps: ToolWiringDeps) {
       });
     return result;
   };
-  return (input: unknown, ctx: ToolHandlerContext) => write(input, ctx);
+  return async (input: unknown, ctx: ToolHandlerContext) => {
+    const edit = ctx.modelEdit;
+    if (!edit) throw new Error("A write is a document command: the executor keys it");
+    const written = input as WriteToolInput;
+    const skillRefusal = refuseSkillWrite(written);
+    if (skillRefusal) return skillRefusal;
+    let planned: ModelWriteOwner = null;
+    for (;;) {
+      const settle = effectSettler(deps, ctx, edit, written.command, planned);
+      try {
+        const answer = await write(written, ctx, planned, settle);
+        return isToolError(answer) ? await settle(async () => answer) : answer;
+      } catch (cause) {
+        if (!(cause instanceof ModelWriteOwnerChanged)) throw cause;
+        planned = cause.why;
+      }
+    }
+  };
 }
 
 class TransientEditFailure extends Error {}
+
+class ModelWriteOwnerChanged extends Error {
+  constructor(readonly why: ModelWriteOwner) {
+    super("The model write owner changed before the command began");
+  }
+}
 
 function effectSettler(
   deps: ToolWiringDeps,
   ctx: ToolHandlerContext,
   edit: NonNullable<ToolHandlerContext["modelEdit"]>,
   command: WriteToolInput["command"],
+  planned: ModelWriteOwner,
 ): (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown> {
   // What a command's effect leaves in memory outlives its rollback. The reply's own updates are
   // the one such state an effect writes; each attempt, including the command transaction's own
@@ -827,15 +821,34 @@ function effectSettler(
       owner: { threadId: ctx.threadId, turnId: ctx.turnId },
       signal: ctx.signal,
       writesAccountFiles,
-      async effect() {
+      async effect(why) {
         restore?.();
-        const raw = await effect();
+        if (why !== planned) throw new ModelWriteOwnerChanged(why);
+        const raw =
+          why === "purged"
+            ? {
+                output: modelResult({
+                  command,
+                  status: "returned",
+                  payload: returnedWriteResult(why).model,
+                }),
+              }
+            : markKeptWrite(await effect(), why);
         if (!retried && isServerFailure(raw)) throw new TransientEditFailure();
         const rendered = edit.render(raw);
         if (isErrorOutput(raw)) throw new ModelEditRefusal(rendered.toolResult, rendered.evidence);
         const returned = returnedOf(raw);
         return returned
-          ? { ...rendered, settled: [{ rule: "returned", why: returned }] }
+          ? {
+              ...rendered,
+              settled: [
+                {
+                  rule: "returned",
+                  why: returned.why,
+                  ...(returned.kept ? { kept: true as const } : {}),
+                },
+              ],
+            }
           : rendered;
       },
     });
@@ -854,14 +867,32 @@ function effectSettler(
   return async (effect, writesAccountFiles): Promise<ModelEditHandlerResult> => {
     const { outcome, evidence } = await run(effect, false, writesAccountFiles)
       .catch((cause) => {
-        if (ctx.signal.aborted) throw cause;
+        if (ctx.signal.aborted || cause instanceof ModelWriteOwnerChanged) throw cause;
         return run(effect, true, writesAccountFiles);
       })
       .catch((cause) => {
-        if (ctx.signal.aborted) throw cause;
+        if (ctx.signal.aborted || cause instanceof ModelWriteOwnerChanged) throw cause;
         return failed();
       });
     return { modelEdit: outcome, ...(evidence ? { evidence } : {}) };
+  };
+}
+
+function markKeptWrite(value: unknown, why: ClosedOwnerWhy | null): unknown {
+  if (!why || isErrorOutput(value) || returnedOf(value)) return value;
+  const answer = value as { output?: AgentEditResultV1 };
+  if (!answer.output || answer.output.unchanged === true) return value;
+  const { message, returned } =
+    returnedWriteResult(why, { scratch: addressScheme(answer.output.path ?? "") === "scratch" })
+      .model ?? {};
+  return {
+    ...answer,
+    output: {
+      ...answer.output,
+      status: "returned",
+      message: [answer.output.message, message].filter(Boolean).join("\n"),
+      returned,
+    },
   };
 }
 
@@ -871,10 +902,11 @@ function isServerFailure(value: unknown): boolean {
   return status === "internal_error" || status === "partial_failure";
 }
 
-function returnedOf(value: unknown): ReturnedWhy | null {
-  const output = (value as { output?: { status?: unknown; returned?: { why?: ReturnedWhy } } })
-    ?.output;
-  return output?.status === "returned" ? (output.returned?.why ?? null) : null;
+function returnedOf(value: unknown): { why: ReturnedWhy; kept?: true } | null {
+  const output = (
+    value as { output?: { status?: unknown; returned?: { why: ReturnedWhy; kept?: true } } }
+  )?.output;
+  return output?.status === "returned" ? (output.returned ?? null) : null;
 }
 
 function isErrorOutput(value: unknown): boolean {

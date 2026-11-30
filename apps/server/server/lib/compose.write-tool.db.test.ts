@@ -375,26 +375,32 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
     });
 
-    it("refuses a draft-mode chat's create or copy into its archived Work with the frozen-drafts copy", async () => {
+    it("keeps a draft-mode chat's create and copy in its archived Work", async () => {
       const script = await startWithChapter("Writer live content.");
       await db
         .update(schema.works)
         .set({ archivedAt: new Date() })
         .where(eq(schema.works.id, WORK_ID));
       const { call } = await script.begin();
-      const frozen = "Work w1 is archived, so its drafts are frozen and this change wasn't made.";
 
-      for (const args of [
-        { command: "create", path: "manuscript://new", content: "Never lands." },
-        { command: "copy", from: { path: CHAPTER }, path: "manuscript://copy" },
-      ]) {
-        const refused = await call("write", args);
-        expect(refused.isError).toBe(true);
-        expect(refused.result).toMatchObject({
-          status: "permission_denied",
-          reason: "work_archived",
+      for (const [args, content] of [
+        [
+          { command: "create", path: "manuscript://new", content: "Kept in the draft." },
+          "Kept in the draft.",
+        ],
+        [
+          { command: "copy", from: { path: CHAPTER }, path: "manuscript://copy" },
+          "Writer live content.",
+        ],
+      ] as const) {
+        const returned = await call("write", args);
+        expect(returned.isError).toBeFalsy();
+        expect(returned.result).toMatchObject({
+          status: "returned",
+          returned: { why: "work_archived" },
+          destination: "draft",
         });
-        expect(text(refused)).toContain(frozen);
+        expect(text(await call("read", { path: args.path }))).toContain(content);
       }
     });
 

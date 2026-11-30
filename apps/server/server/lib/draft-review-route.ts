@@ -24,10 +24,8 @@ import {
   commandDigest,
   replay,
 } from "../shared/commands/command-record.js";
-import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle.js";
 import type { AppServices } from "./app.js";
 import { throwCommandConflict } from "./command-route.js";
-import { throwWorkMutationHttpError } from "./work-http.js";
 
 type DraftRouteServices = {
   projects: Pick<AppServices["projectRepo"], "findById">;
@@ -244,15 +242,6 @@ export function toWireItem(
   };
 }
 
-async function callDraftReview<T>(promise: Promise<T>): Promise<T> {
-  try {
-    return await promise;
-  } catch (cause) {
-    if (cause instanceof WorkLifecycleUnavailableError) throwWorkMutationHttpError(cause);
-    throw cause;
-  }
-}
-
 export async function handlePressRequest(
   deps: DraftRouteServices,
   input: { projectId: ProjectId; userId: UserId; request: unknown },
@@ -268,21 +257,19 @@ export async function handlePressRequest(
   const first = await deps.documentSync.draftReview.awaitCommand(envelope);
   const recorded = storedAnswer<PressResult>(first, commandId);
   if (recorded) return recorded;
-  return callDraftReview(
-    presses.press({
-      envelope,
-      request: {
-        ...request,
-        ...(liveVersions
-          ? {
-              liveVersions: new Map(
-                liveVersions.map((entry) => [entry.documentId as DocumentId, entry.version]),
-              ),
-            }
-          : {}),
-      },
-    }),
-  );
+  return presses.press({
+    envelope,
+    request: {
+      ...request,
+      ...(liveVersions
+        ? {
+            liveVersions: new Map(
+              liveVersions.map((entry) => [entry.documentId as DocumentId, entry.version]),
+            ),
+          }
+        : {}),
+    },
+  });
 }
 
 async function draftNamed(deps: DraftRouteServices, scope: PressAction["scope"]): Promise<string> {
@@ -309,7 +296,7 @@ export async function handlePressUndoRequest(
   const first = await deps.documentSync.draftReview.awaitCommand(envelope);
   const recorded = storedAnswer<PressUndoResult>(first, request.commandId);
   if (recorded) return recorded;
-  return callDraftReview(presses.undo({ envelope, pressCommandId: request.pressCommandId }));
+  return presses.undo({ envelope, pressCommandId: request.pressCommandId });
 }
 
 function pressEnvelope(

@@ -13,6 +13,7 @@ import { documentOutcomeOf } from "../domain/document-commands.js";
 import { ModelEditRefusal, type ModelEdits } from "../domain/model-edit.js";
 import type { ModelEvidence } from "../domain/model-evidence.js";
 import { runDocumentCommand } from "./drizzle-document-commands.js";
+import { readModelWriteOwner } from "./drizzle-model-write-owner.js";
 
 export function createDrizzleModelEdits(
   db: Database,
@@ -33,6 +34,7 @@ export function createDrizzleModelEdits(
 
   return {
     ...seams,
+    writeOwner: (key) => readModelWriteOwner(db, key),
 
     async run({ key, owner, signal, effect, writesAccountFiles }) {
       const ids = modelEditIds(key);
@@ -50,10 +52,12 @@ export function createDrizzleModelEdits(
           },
           async () => {
             refusedEvidence = undefined;
-            signal.throwIfAborted();
-            const done = await effect();
-            // A call the runtime stopped waiting for must not land after it stored `never`.
-            signal.throwIfAborted();
+            const ownerFate = await readModelWriteOwner(db, key);
+            if (ownerFate === null || signal.reason?.name === "TimeoutError")
+              signal.throwIfAborted();
+            const done = await effect(ownerFate);
+            if (ownerFate === null || signal.reason?.name === "TimeoutError")
+              signal.throwIfAborted();
             if (done.evidence)
               await evidence.resultStored({
                 projectId: key.projectId,

@@ -120,7 +120,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
         }
         const principal = await refreshPrincipal(grant.principal, freshChain);
         const personGrants = await deps.grants.personGrants(principal.accountId, facts);
-        const at = levelAt(principal, facts, personGrants, grant.destination);
+        const at = levelAt(principal, facts, personGrants, grant.destination, grant.facts);
         if (!allows(at, grant.need)) refused.push(denied(facts, at));
       }
       return refused;
@@ -131,7 +131,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
       if (!facts || facts.projectDeleted) return null;
       const grants = await deps.grants.personGrants(principal.accountId, facts);
       if (!atLeast(personLevel(facts, grants), "read")) return null;
-      return facts.deleted ? "deleted" : "available";
+      return facts.deleted || facts.sourceHidden ? "deleted" : "available";
     },
 
     async listAccess(principal, documentIds, options) {

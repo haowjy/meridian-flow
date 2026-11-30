@@ -2590,6 +2590,10 @@ msgstr ""
 msgid "Draft chapters 12 to 15, the tournament arc, ending on Lin’s loss."
 msgstr ""
 
+#: src/features/chat/thinking-digest.ts
+msgid "Draft gone. Change not saved."
+msgstr ""
+
 #: src/features/chat/ChatDraftControl.tsx
 msgid "Draft this chat writes into"
 msgstr ""
@@ -4973,6 +4977,18 @@ msgstr ""
 msgid "Saved Agents, some not saved"
 msgstr ""
 
+#: src/features/chat/thinking-digest.ts
+msgid "Saved in the archived Work. Unarchive to see it."
+msgstr ""
+
+#: src/features/chat/thinking-digest.ts
+msgid "Saved in the deleted chat. Restore it to see the change."
+msgstr ""
+
+#: src/features/chat/thinking-digest.ts
+msgid "Saved in the deleted Work. Restore it to see the change."
+msgstr ""
+
 #: src/features/editor/SyncStatus.tsx
 msgid "Saved locally (offline)"
 msgstr ""
@@ -4980,6 +4996,18 @@ msgstr ""
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved on this device only"
 msgstr ""
+
+#: src/features/chat/thinking-digest.ts
+#~ msgid "Saved to draft. Restore the chat to see it."
+#~ msgstr ""
+
+#: src/features/chat/thinking-digest.ts
+#~ msgid "Saved to draft. Restore the Work to see it."
+#~ msgstr ""
+
+#: src/features/chat/thinking-digest.ts
+#~ msgid "Saved to draft. Unarchive the Work to see it."
+#~ msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved to your account"

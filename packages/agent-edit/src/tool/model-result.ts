@@ -48,7 +48,7 @@ export interface AgentEditModelPayload {
   message?: string;
   notice?: string;
   owner?: string;
-  returned?: { why: ReturnedWhy; removal?: DocumentRemovalRecord };
+  returned?: { why: ReturnedWhy; kept?: true; removal?: DocumentRemovalRecord };
   reason?: PermissionDeniedReason;
   write?: {
     id?: string;

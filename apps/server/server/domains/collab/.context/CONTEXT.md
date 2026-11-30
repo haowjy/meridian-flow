@@ -80,10 +80,11 @@ record none either. A model edit as a command
 records its own, in its transaction ([model edits](model-edits.md#what-the-model-was-shown)).
 See [runtime document text](../../runtime/.context/document-text.md#observation-frontiers).
 
-A removed document, or an archived or deleted Work's view of one, returns the write instead: a
-`done` row with `settled: returned`, and the document as that chat reads it now, its evidence
-stored in the row so the model's next write plans on it. A block the writer deleted, merged or
-moved is returned too (`block_gone`, from the write core). An insert whose anchor block the
+An arrived write into an archived or deleted Work or a frozen lineage is kept in
+its draft and answers `returned` with `kept: true`. Scratch is stored in its own
+room and is visible again when its owner is restored. A purged draft answers
+`returned` with `purged` and has nowhere to store the write. A removed document
+or a block the writer deleted, merged or moved is returned without keeping the write (`block_gone`, from the write core). An insert whose anchor block the
 writer deleted lands where the anchor was: it is new words, and the anchor's tombstone still
 places them.
 
@@ -99,10 +100,11 @@ owners and mark them for pending-count reconciliation in the same transaction.
 An account-list write also holds the project keys of the drafts whose pending
 counts it reconciles. A changed count sends a hint after commit.
 
-`requireActive` rejects a closed owner before a new AI write. A press can
-settle records from a closed owner's draft. The draft is created with its Work
-or root chat. Document write seams confirm edit grants under the write keys;
-typing still merges in memory without a transaction.
+The draft is created with its Work or root chat. The model write checks its owner's
+lifecycle under the project key before executing. If it changed while the tool
+was preparing its write, the tool prepares again in the new view. Document write
+seams still confirm permission under the write keys. New room joins are read-only
+for a closed owner; an already-arrived typing batch still merges in memory.
 
 A command's room copy is read in its transaction (`DocumentRooms.read` inside it copies the stored
 rows, merged with what the loaded room holds), so what it plans on is what it holds the lock for.

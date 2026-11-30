@@ -1,4 +1,5 @@
 import type { DraftId, DraftOwner, ThreadId, UserId } from "@meridian/contracts";
+import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { ContextScheme } from "./context-port.js";
 
 export type ContextCommandScope = { scheme: ContextScheme; workId: string | null };
@@ -12,13 +13,14 @@ export type ContextCommandDraft = {
 
 export type ContextCommandOptions = {
   draft?: ContextCommandDraft;
-  sourceIds?: readonly string[];
+  copy?: true;
 };
 
 export type ContextCommandActiveDraft = { id: DraftId };
 
 export type ContextCommandContext = {
   draft: ContextCommandActiveDraft | null;
+  closed?: ClosedOwnerWhy | "purged";
 };
 
 export type ContextCommandScopes = readonly ContextCommandScope[];

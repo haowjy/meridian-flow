@@ -47,6 +47,7 @@ export type Settlement =
   | {
       rule: "returned";
       why: ReturnedWhy;
+      kept?: true;
       items?: string[];
     }
   | { rule: "overtaken"; state: string; item?: string }
@@ -62,7 +63,7 @@ export type LeftOutWhy =
   | "closed"
   | "already";
 
-export type ReturnedWhy = ClosedOwnerWhy | "document_removed" | "block_gone";
+export type ReturnedWhy = ClosedOwnerWhy | "document_removed" | "block_gone" | "purged";
 
 export const CLOSED_OWNER_WHYS = ["work_archived", "work_deleted", "chat_frozen"] as const;
 export type ClosedOwnerWhy = (typeof CLOSED_OWNER_WHYS)[number];

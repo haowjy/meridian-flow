@@ -11,13 +11,32 @@ That does not say whether a run is live: that is the
 ```mermaid
 stateDiagram-v2
   [*] --> visible
-  visible --> deleted: transitionThreadTrash(deleted), after stopping the run
+  visible --> deleted: transitionThreadTrash(deleted), request run cancellation
   deleted --> visible: transitionThreadTrash(visible), if restorable
 ```
 
-- **Stop first, then lock.** Delete ends the thread's run and its subagent subtree
-  (`stopThreads`) before taking the thread row lock, because stopping takes thread locks
-  parents first, each after its ask rows.
+- **Request cancellation first, then lock.** Delete asks the thread's run and its
+  subagent subtree to stop (`stopThreads`), which takes chat locks parents first
+  and after the ask rows. A document command the run already dispatched checks
+  its owner under the project key before the run records the result.
 - **Restore is refused** when the thread was deleted by a Work delete (`deletedByWorkId`), or
   the Work of its root chat is deleted: those come back only with the Work. When the thread's
   own Work is unavailable, restore moves it to No Work.
+
+## Lineage draft
+
+A No Work lineage is live while at least one member is visible. Its draft and
+Scratch can survive every member going to Trash.
+
+```mermaid
+stateDiagram-v2
+  [*] --> live
+  live --> frozen: last visible chat goes to Trash
+  frozen --> frozen: arrived write kept and answered returned
+  frozen --> live: restore a member
+  frozen --> [*]: retention purges the draft
+```
+
+A new editing session cannot join the frozen draft. An arrived write from the
+bound lineage stays in its draft or hidden Scratch and answers `chat_frozen`
+with `kept: true`. Restore reveals what landed.

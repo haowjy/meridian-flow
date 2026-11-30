@@ -6,6 +6,7 @@ import {
   documentToolReturned,
   mcpCallFailed,
   mcpRunFailed,
+  returnedWriteNotice,
   sourcePath,
   stringInput,
   toolCommand,
@@ -41,6 +42,7 @@ import {
   readPayloadMarkup,
   readPayloadOutline,
 } from "./read-payload";
+import { returnedWriteNoticeCopy } from "./thinking-digest";
 import { THREAD_MESSAGE_RENDERER } from "./thread-message-renderer";
 import { THREAD_REPORT_RENDERER } from "./thread-report-renderer";
 import {
@@ -242,6 +244,8 @@ export function toolRowFailed(tool: ToolView): boolean {
 }
 
 export function documentToolFailureCopy(tool: ToolView): string {
+  const notice = returnedWriteNotice(tool);
+  if (notice) return returnedWriteNoticeCopy(notice);
   const name = documentFailureDocumentName(tool);
   const status = documentFailureStatus(tool);
   switch (status) {
@@ -330,6 +334,8 @@ function DocumentToolTitle({ tool }: { tool: ToolView }) {
   const command = toolCommand(tool);
 
   if (documentToolFailed(tool)) {
+    const notice = returnedWriteNotice(tool);
+    if (notice) return returnedWriteNoticeCopy(notice);
     const verb = failureOrReturnedVerb(tool);
     const subject = command === "move" ? (sourcePath(input) ?? path) : path;
     return subject ? (
@@ -366,7 +372,7 @@ const COMMAND_EXPANDS: Record<CommandExpand, (tool: ToolView) => ToolExpand | nu
 };
 
 function documentExpand(tool: ToolView): ToolExpand | null {
-  if (documentToolFailed(tool)) {
+  if (documentToolFailed(tool) && !returnedWriteNotice(tool)) {
     return () => <DocumentFailureText tool={tool} />;
   }
   const file = readPayloadFile(tool.result);

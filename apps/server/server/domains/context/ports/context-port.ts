@@ -32,6 +32,7 @@ export type ContextScheme = ContextUriScheme;
  * live text, without draft changes, when `version` is `live`.
  */
 export interface ThreadContextView {
+  boundWrite?: true;
   scratchOwner?: import("../scratch-owner.js").ScratchOwner;
   uploadsOwner?: UploadsOwner;
   threadId: string;
@@ -222,6 +223,7 @@ export interface ContextCopyRequest {
   destinationParent?: ContextDestinationParent;
   position?: ContextSiblingPosition;
   authorizeDestination?: (uri: string) => Promise<boolean>;
+  confirmDestination?: () => Promise<void>;
 }
 
 export type WriteProvenance =

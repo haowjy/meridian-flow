@@ -117,13 +117,6 @@ export async function readLineageOwners(
   return owners;
 }
 
-export class LineageDraftsUnavailableError extends Error {
-  constructor(readonly rootThreadId: string) {
-    super("No chat in this lineage is live, so its draft takes no new writes");
-    this.name = "LineageDraftsUnavailableError";
-  }
-}
-
 export async function rootDraftFor(
   db: DrizzleDb,
   workId: string | null | undefined,

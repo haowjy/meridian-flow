@@ -2590,6 +2590,10 @@ msgstr "Draft {n}"
 msgid "Draft chapters 12 to 15, the tournament arc, ending on Lin’s loss."
 msgstr "Draft chapters 12 to 15, the tournament arc, ending on Lin’s loss."
 
+#: src/features/chat/thinking-digest.ts
+msgid "Draft gone. Change not saved."
+msgstr "Draft gone. Change not saved."
+
 #: src/features/chat/ChatDraftControl.tsx
 msgid "Draft this chat writes into"
 msgstr "Draft this chat writes into"
@@ -4973,6 +4977,18 @@ msgstr "Saved Agents"
 msgid "Saved Agents, some not saved"
 msgstr "Saved Agents, some not saved"
 
+#: src/features/chat/thinking-digest.ts
+msgid "Saved in the archived Work. Unarchive to see it."
+msgstr "Saved in the archived Work. Unarchive to see it."
+
+#: src/features/chat/thinking-digest.ts
+msgid "Saved in the deleted chat. Restore it to see the change."
+msgstr "Saved in the deleted chat. Restore it to see the change."
+
+#: src/features/chat/thinking-digest.ts
+msgid "Saved in the deleted Work. Restore it to see the change."
+msgstr "Saved in the deleted Work. Restore it to see the change."
+
 #: src/features/editor/SyncStatus.tsx
 msgid "Saved locally (offline)"
 msgstr "Saved locally (offline)"
@@ -4980,6 +4996,18 @@ msgstr "Saved locally (offline)"
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved on this device only"
 msgstr "Saved on this device only"
+
+#: src/features/chat/thinking-digest.ts
+#~ msgid "Saved to draft. Restore the chat to see it."
+#~ msgstr "Saved to draft. Restore the chat to see it."
+
+#: src/features/chat/thinking-digest.ts
+#~ msgid "Saved to draft. Restore the Work to see it."
+#~ msgstr "Saved to draft. Restore the Work to see it."
+
+#: src/features/chat/thinking-digest.ts
+#~ msgid "Saved to draft. Unarchive the Work to see it."
+#~ msgstr "Saved to draft. Unarchive the Work to see it."
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved to your account"

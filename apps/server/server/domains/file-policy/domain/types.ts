@@ -58,6 +58,7 @@ export interface Principal {
     chain: AgentChain;
     draftOwner: DraftOwnerRef;
     writeMode: AiWriteMode;
+    boundWrite?: true;
   };
 }
 
@@ -123,6 +124,7 @@ export interface FileFacts {
   ownerRootThreadId?: ThreadId | null;
   ownerChatThreadId?: ThreadId | null;
   deleted: boolean;
+  sourceHidden?: boolean;
   survivingDraft?: boolean;
   scheme: ContextUriScheme;
   contentScheme: ContextUriScheme;

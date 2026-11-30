@@ -76,6 +76,7 @@ export async function runTreeToolCommand(
   input: TreeToolInput,
   ctx: ToolHandlerContext,
   settle: (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown>,
+  confirmDestination: () => Promise<void>,
 ): Promise<unknown> {
   const command = commandOf(input);
   if (isToolError(command)) return command;
@@ -203,7 +204,15 @@ export async function runTreeToolCommand(
   };
 
   const copies = across
-    ? await copyAcross(deps, call, ctx, grants, { ...across, from: leaving }, destination)
+    ? await copyAcross(
+        deps,
+        call,
+        ctx,
+        grants,
+        { ...across, from: leaving },
+        confirmDestination,
+        destination,
+      )
     : undefined;
   if (copies && "refused" in copies) return copies.refused;
 

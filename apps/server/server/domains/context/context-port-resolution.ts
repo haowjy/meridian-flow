@@ -42,8 +42,13 @@ export async function resolveThreadContext(
   threadId: string,
 ): Promise<ThreadContextResolution | null> {
   const thread = await deps.threads.findById(threadId);
-  if (!thread) return null;
+  return thread ? resolveThreadContextFor(deps, thread) : null;
+}
 
+export async function resolveThreadContextFor(
+  deps: Omit<ThreadContextResolutionDeps, "threads">,
+  thread: Thread,
+): Promise<ThreadContextResolution> {
   const [workAuthorities, primaryMembership, topChat] = await Promise.all([
     resolvedAuthorities(deps, thread.projectId),
     deps.threadWorks.findPrimary(thread.id),
@@ -73,6 +78,8 @@ export function contextPortForThread(
   resolution: ThreadContextResolution,
   options: {
     version?: DocumentVersion;
+    writeMode?: Thread["aiWriteMode"];
+    boundWrite?: true;
     destination?: FileDestination;
   } = {},
 ): ContextPort {
@@ -93,7 +100,8 @@ export function contextPortForThread(
         draftId: resolution.thread.draftId,
         handle: authority.workHandle,
       },
-      writeMode: resolution.thread.aiWriteMode,
+      writeMode: options.writeMode ?? resolution.thread.aiWriteMode,
+      ...(options.boundWrite ? { boundWrite: options.boundWrite } : {}),
       ...(options.destination ? { destination: options.destination } : {}),
       ...(options.version ? { version: options.version } : {}),
     },

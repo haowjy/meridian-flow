@@ -86,7 +86,7 @@ export function createDrizzleDraftWriteBoundary(
   works: Pick<WorkProjectionMutation, "prepareWrite">,
 ): DraftWriteBoundary {
   return {
-    async withDraftOwnerForWrite(owner, operation, options = { requireActive: true }) {
+    async withDraftOwnerForWrite(owner, operation, options) {
       await works.prepareWrite(
         owner.kind === "work" ? { works: [owner.workId] } : { lineages: [owner.rootThreadId] },
         options,

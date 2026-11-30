@@ -4,12 +4,7 @@ import type { WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { drafts, works } from "@meridian/database/schema";
 import { type AnyColumn, and, inArray, ne, or, sql } from "drizzle-orm";
-import {
-  draftOwnerSql,
-  LineageDraftsUnavailableError,
-  type OwnerIds,
-  workDefaultDraftSql,
-} from "../../../shared/draft-owner.js";
+import { draftOwnerSql, type OwnerIds, workDefaultDraftSql } from "../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   type DrizzleTransactionParticipant,
@@ -19,7 +14,7 @@ import {
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../../../shared/edit-confirmation.js";
-import { readOwners, WorkLifecycleUnavailableError } from "../../../shared/work-lifecycle.js";
+import { readOwners } from "../../../shared/work-lifecycle.js";
 import type { ProjectHintPort } from "../../context/ports/project-hints.js";
 import type { WorkDraftPendingCounts } from "../ports/work-draft-pending-counts.js";
 
@@ -31,7 +26,6 @@ export type WorkWriteSet = {
 
 export type WorkWriteOptions = {
   seam?: boolean;
-  requireActive?: boolean;
 };
 
 export type WorkProjectionMutation = {
@@ -218,19 +212,6 @@ export function createWorkProjectionMutation(input: {
         ...rootIds.map((id) => owners.lineages.get(id)),
       ].flatMap((owner) => (owner?.projectId ? [owner.projectId] : [])),
     });
-    if (options.requireActive) {
-      for (const workId of workIds) {
-        const work = owners.works.get(workId);
-        if (work && work.state !== "active") {
-          throw new WorkLifecycleUnavailableError(workId, work.state, work.handle);
-        }
-      }
-      for (const root of rootIds) {
-        if (owners.lineages.get(root)?.state !== "active") {
-          throw new LineageDraftsUnavailableError(root);
-        }
-      }
-    }
     const state = worksNoticeState();
     for (const workId of workIds) state.reconcileWorkIds.add(workId);
     for (const root of rootIds) state.reconcileRootIds.add(root);

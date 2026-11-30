@@ -82,11 +82,6 @@ export type AdapterFault =
   | { code: "conflict" }
   | { code: "stale_target" }
   | { code: "invalid_operation"; message?: string; reason?: InvalidOperationReason }
-  | {
-      code: "context_unavailable";
-      reason: "work_archived" | "work_deleted" | "work_missing";
-      workHandle: string | null;
-    }
   | { code: "io_error"; message: string };
 
 export type AdapterFileEntry = ContextListEntry extends infer T

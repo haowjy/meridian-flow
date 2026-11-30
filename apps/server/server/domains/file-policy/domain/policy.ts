@@ -98,10 +98,11 @@ export function levelAt(
   facts: FileFacts,
   grants: readonly NodeGrant[],
   at: FileDestination,
+  heldGrant?: FileFacts,
 ): FileDecision {
   const terms: Term[] = [
     { cap: personLevel(facts, grants), limit: "not_found" },
-    ...lifecycleTerms(facts, at),
+    ...lifecycleTerms(principal, facts, at, heldGrant),
     ...(principal.agent ? agentTerms(principal.agent.chain, facts) : []),
   ];
   const level = terms.reduce<FileAccessLevel>((min, term) => lowerLevel(min, term.cap), "edit");
@@ -126,18 +127,34 @@ export function personLevel(facts: FileFacts, grants: readonly NodeGrant[]): Fil
   );
 }
 
-function lifecycleTerms(facts: FileFacts, at: FileDestination): Term[] {
+function lifecycleTerms(
+  principal: Principal,
+  facts: FileFacts,
+  at: FileDestination,
+  heldGrant: FileFacts | undefined,
+): Term[] {
+  const binding = principal.agent?.boundWrite ? principal.agent.draftOwner : undefined;
+  const ownWork =
+    facts.ownerWork &&
+    ((binding?.owner.kind === "work" && facts.ownerWork.id === binding.owner.workId) ||
+      facts.ownerWork.id === heldGrant?.ownerWork?.id);
+  const ownLineage =
+    binding?.owner.kind === "lineage" && facts.ownerRootThreadId === binding.owner.rootThreadId;
   const terms: Term[] = [];
-  const deleted = facts.deleted && !(at.kind === "draft" && facts.survivingDraft);
+  const deleted =
+    (facts.deleted || (facts.sourceHidden && !ownLineage)) &&
+    !(at.kind === "draft" && facts.survivingDraft);
   if (facts.projectDeleted || deleted) {
     terms.push({ cap: "none", limit: "not_found" });
   }
-  if (facts.ownerWork) terms.push(...workTerms(facts.ownerWork));
+  if (facts.ownerWork && !ownWork) terms.push(...workTerms(facts.ownerWork));
   if (at.kind === "draft") {
     if (facts.draftOwner?.draftId !== at.draftId) {
       throw new Error(`File facts lack the draft ${at.draftId}`);
     }
-    terms.push(...draftOwnerTerms(facts.draftOwner));
+    const permitted =
+      binding?.draftId === at.draftId || heldGrant?.draftOwner?.draftId === at.draftId;
+    if (!permitted || facts.draftOwner.purged) terms.push(...draftOwnerTerms(facts.draftOwner));
   }
   return terms;
 }

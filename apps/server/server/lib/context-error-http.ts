@@ -62,8 +62,6 @@ export function contextErrorToHttp(error: ContextError): never {
         meridianErrorFromSystem("not_found", "Context path not found", false),
         404,
       );
-    case "context_unavailable":
-      return throwContextWorkUnavailableHttpError(error.reason);
     case "io_error":
       return throwHttpInterrupt(
         {
@@ -76,14 +74,11 @@ export function contextErrorToHttp(error: ContextError): never {
 }
 
 const WORK_UNAVAILABLE = {
-  work_archived: { message: "This Work is archived and read-only.", status: 403 },
   work_deleted: { message: "This Work was deleted.", status: 404 },
   work_missing: { message: "Work not found.", status: 404 },
 } as const;
 
-export function throwContextWorkUnavailableHttpError(
-  reason: Extract<ContextError, { code: "context_unavailable" }>["reason"],
-): never {
+export function throwContextWorkUnavailableHttpError(reason: keyof typeof WORK_UNAVAILABLE): never {
   const { message, status } = WORK_UNAVAILABLE[reason];
   return throwHttpInterrupt(meridianErrorFromSystem(reason, message, false), status);
 }

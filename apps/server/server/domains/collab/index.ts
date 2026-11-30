@@ -24,7 +24,7 @@ export {
   type PlannedMarkdownInput,
 } from "./domain/link-binding.js";
 export { DocumentSyncError } from "./domain/markdown-document.js";
-export { ModelEditRefusal } from "./domain/model-edit.js";
+export { ModelEditRefusal, type ModelWriteOwner } from "./domain/model-edit.js";
 export type { ModelEvidence } from "./domain/model-evidence.js";
 export {
   type DocumentLinkScopes,

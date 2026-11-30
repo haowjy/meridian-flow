@@ -46,6 +46,7 @@ export async function copyAcross(
   ctx: ToolHandlerContext,
   grants: FileGrant<"edit">[],
   command: { from: readonly string[]; path: string; many: boolean },
+  confirmDestination: () => Promise<void>,
   destination?: FileDestination,
 ): Promise<{ refused: unknown } | Copies> {
   const to = areaOfPath(command.path) as NonNullable<ReturnType<typeof areaOfPath>>;
@@ -90,6 +91,7 @@ export async function copyAcross(
   const copy = await runWithEditGrants(deps.fileAccess, grants, () =>
     call.context.port.copy({
       operationId: operationIdOf(ctx),
+      confirmDestination,
       sources: sources.map((source) => ({
         uri: source.uri,
         expected: { kind: source.kind, nodeId: source.nodeId },

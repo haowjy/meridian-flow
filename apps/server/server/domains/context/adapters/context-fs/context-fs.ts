@@ -10,7 +10,6 @@ import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
 import { compareCatalogSiblings, LIVE } from "@meridian/project-tree";
 import { restartsTransaction } from "../../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
-import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle.js";
 import type {
   BindMarkdownInput,
   CollabDomain,
@@ -141,15 +140,7 @@ export class ContextFS implements ContextSchemeAdapter {
       },
       serializeThroughCallbacks: true,
       mapThrownError: (error) =>
-        error instanceof LineageScratchUnavailableError
-          ? { code: "not_found" }
-          : error instanceof WorkLifecycleUnavailableError
-            ? {
-                code: "context_unavailable",
-                reason: `work_${error.state}`,
-                workHandle: error.workHandle ?? null,
-              }
-            : undefined,
+        error instanceof LineageScratchUnavailableError ? { code: "not_found" } : undefined,
     });
     this.readView = deps.threadView;
     this.scheme = deps.scheme;
@@ -575,26 +566,20 @@ export class ContextFS implements ContextSchemeAdapter {
   }
 
   private async inTreeCommand<T>(
-    input: { origin?: WriteProvenance; drafted?: boolean; fromSourceId: string },
+    input: { origin?: WriteProvenance; drafted?: boolean },
     write: (target: TreeWriteTarget) => Promise<Result<T, AdapterFault>>,
   ): Promise<Result<T, AdapterFault>> {
     const actor = actorOf(input.origin);
-    if (!input.drafted)
-      return this.commandExecutor.run(() => write({ view: LIVE, actor }), undefined, {
-        sourceIds: [input.fromSourceId],
-      });
+    if (!input.drafted) return this.commandExecutor.run(() => write({ view: LIVE, actor }));
     const owner = this.placement.draftOwner;
     if (!owner) return Err({ code: "permission_denied" });
-    return this.commandExecutor.runInDraft(
-      owner,
-      (draft) => write({ view: viewOfDraft(draft.id), actor }),
-      [input.fromSourceId],
+    return this.commandExecutor.runInDraft(owner, (draft) =>
+      write({ view: viewOfDraft(draft.id), actor }),
     );
   }
 
   private async treeCommand<T>(input: TreeCommandInput<T>): Promise<Result<T, AdapterFault>> {
-    const fromSourceId = await this.store.contextSourceId();
-    return this.inTreeCommand({ ...input, fromSourceId }, async (target) => {
+    return this.inTreeCommand(input, async (target) => {
       const result = await this.writes.run(target, input.make, input.checkClosedOwners);
       await input.afterWrite?.(result, { view: target.view });
       return Ok(result);

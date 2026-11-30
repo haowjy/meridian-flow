@@ -1,5 +1,5 @@
 import type { WriteCommand, WriteOutcome } from "@meridian/agent-edit/integration";
-import type { Settlement } from "@meridian/contracts/commands";
+import type { ClosedOwnerWhy, Settlement } from "@meridian/contracts/commands";
 import type {
   ModelEditKey,
   ModelEditOutcome,
@@ -18,13 +18,16 @@ export class ModelEditRefusal extends Error {
   }
 }
 
+export type ModelWriteOwner = ClosedOwnerWhy | "purged" | null;
+
 export type ModelEdits = {
+  writeOwner(key: ModelEditKey): Promise<ModelWriteOwner>;
   run(input: {
     key: ModelEditKey;
     owner: { threadId: string; turnId: string };
     signal: AbortSignal;
     writesAccountFiles?: boolean;
-    effect(): Promise<{
+    effect(owner: ModelWriteOwner): Promise<{
       toolResult: ModelEditToolResult;
       evidence?: ResultEvidence;
       settled?: Settlement[];

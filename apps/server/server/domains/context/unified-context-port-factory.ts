@@ -3,13 +3,15 @@ import { PROJECT_SCOPED_CONTEXT_URI_SCHEMES } from "@meridian/contracts/context-
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ResolvedWorkAuthority, WorkHandle } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
+import { closedOwnerOf, readLineageOwners } from "../../shared/draft-owner.js";
 import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
+import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
+import { readWorkLifecycles } from "../../shared/work-lifecycle.js";
 import type { DocumentCreationAggregate, Drafts } from "../collab/index.js";
 import { sourceDestination } from "../file-policy/index.js";
 import { createDrizzleTopPrimaryChatResolver } from "../threads/adapters/drizzle/top-primary-chat.js";
 import type { TopPrimaryChatResolver } from "../threads/index.js";
 import { createDrizzleChatUploadsOwners } from "./adapters/chat-uploads-owners.js";
-import { requireActiveContextWorks } from "./adapters/context-fs/active-works.js";
 import { ContextFS, type ContextFSDeps } from "./adapters/context-fs/context-fs.js";
 import type { ContextPlacement } from "./adapters/context-fs/placement.js";
 import { createSourceTree } from "./adapters/context-fs/tree-writes.js";
@@ -77,7 +79,11 @@ interface ContextStoreResolvers {
   lineages: ScratchLineages;
   chats: ChatUploadsOwners;
   chatFiles?: OwnerLookup;
-  resolveLineageStore(projectId: string, rootThreadId: string): ContextDocumentStore;
+  resolveLineageStore(
+    projectId: string,
+    rootThreadId: string,
+    boundWrite?: true,
+  ): ContextDocumentStore;
   resolveChatStore(projectId: string, chatId: string, scheme: "uploads"): ContextDocumentStore;
   resolveProjectStore(
     projectId: string,
@@ -250,7 +256,15 @@ function buildUnifiedContextPort(input: {
 
   const lineageSource = (lineage: ScratchLineage): ContextSourceBinding => ({
     adapter: contextFsAdapter(assembly, {
-      store: storeResolvers.resolveLineageStore(scope.projectId, lineage.rootThreadId),
+      store: storeResolvers.resolveLineageStore(
+        scope.projectId,
+        lineage.rootThreadId,
+        scope.kind === "work" &&
+          scope.thread?.scratchOwner?.scope === "lineage" &&
+          scope.thread.scratchOwner.rootThreadId === lineage.rootThreadId
+          ? scope.thread.boundWrite
+          : undefined,
+      ),
       scheme: "scratch",
       holder: {
         projectId: scope.projectId,
@@ -343,8 +357,8 @@ function createProductionStoreResolvers(
   return {
     lineages: createDrizzleScratchLineages(db),
     chats: createDrizzleChatUploadsOwners(db),
-    resolveLineageStore(projectId, rootThreadId) {
-      return createLineageContextDocumentStore(db, projectId, rootThreadId, hints);
+    resolveLineageStore(projectId, rootThreadId, boundWrite) {
+      return createLineageContextDocumentStore(db, projectId, rootThreadId, hints, boundWrite);
     },
     resolveChatStore(projectId, chatId, scheme) {
       return createChatContextDocumentStore(db, projectId, chatId, scheme, hints);
@@ -406,12 +420,7 @@ export function createProductionUnifiedContextPortFactory(options: {
           { label: "context.command", writeKeys, retryMissingWriteKeys: true },
           async () => {
             const command: ContextCommandContext = { draft: null };
-            await requireActiveContextWorks(options.db, scopes, {
-              workIds: draftWrite?.owner.kind === "work" ? [draftWrite.owner.workId] : [],
-              lineageRootIds:
-                draftWrite?.owner.kind === "lineage" ? [draftWrite.owner.rootThreadId] : [],
-              sourceIds: commandOptions.sourceIds ?? [],
-            });
+            await confirmScopedEdits();
             if (draftWrite) {
               command.draft = await options.drafts.resolveForWrite(
                 draftWrite.owner,
@@ -419,6 +428,25 @@ export function createProductionUnifiedContextPortFactory(options: {
               );
             }
             const draft = command.draft;
+            if (commandOptions.copy) {
+              const owner = draftWrite?.owner;
+              const workId =
+                owner?.kind === "work"
+                  ? owner.workId
+                  : scopes.find((scope) => scope.workId)?.workId;
+              const rootId = owner?.kind === "lineage" ? owner.rootThreadId : null;
+              const work = workId
+                ? (await readWorkLifecycles(options.db, [workId])).get(workId)
+                : null;
+              const lineage = rootId
+                ? (await readLineageOwners(options.db, [rootId])).get(rootId)
+                : null;
+              const why =
+                (draftWrite && !draft) || work?.state === "missing"
+                  ? "purged"
+                  : closedOwnerOf(work?.state ?? lineage?.state ?? "active");
+              if (why) command.closed = why;
+            }
             return draft
               ? options.pendingDraft.mutate({ projects: [projectId], drafts: [draft.id] }, () =>
                   operation(command),

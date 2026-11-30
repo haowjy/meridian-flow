@@ -196,9 +196,9 @@ async function harness(
       catchUp: async () => {},
       run: async (input: {
         owner: { threadId: string; turnId: string };
-        effect(): Promise<{ toolResult: unknown; evidence?: ResultEvidence }>;
+        effect(owner: null): Promise<{ toolResult: unknown; evidence?: ResultEvidence }>;
       }) => {
-        const rendered = await input.effect();
+        const rendered = await input.effect(null);
         if (rendered.evidence)
           await store.resultStored({
             projectId: PROJECT,

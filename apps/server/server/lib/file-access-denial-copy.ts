@@ -60,7 +60,5 @@ export function permissionDeniedMessage(denial: PermissionDenial): string {
 function workArchivedMessage(denial: FileAccessDenied): string {
   const handle = denial.archivedWork?.handle ?? null;
   const work = handle === null ? "This chat's Work" : `Work ${handle}`;
-  return denial.destination?.kind === "draft"
-    ? `${work} is archived, so its drafts are frozen and this change wasn't made.`
-    : `${work} is archived and read-only.`;
+  return `${work} is archived and read-only.`;
 }

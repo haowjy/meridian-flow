@@ -1,4 +1,5 @@
 import { type SaveOutcome, saveOutcomeSchema } from "@meridian/contracts/agents";
+import { CLOSED_OWNER_WHYS, type ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { McpCallResult, McpDescribeResult, McpRunResult } from "@meridian/contracts/mcp";
 import { isDoneWriteStatus, type JsonValue } from "@meridian/contracts/protocol";
 import { parseWorkReceipt, type WorkReceipt } from "@meridian/contracts/works";
@@ -304,4 +305,16 @@ export function documentToolReturned(tool: ToolView): boolean {
   return (
     !!result && typeof result === "object" && !Array.isArray(result) && result.status === "returned"
   );
+}
+
+export type ReturnedWriteNotice = ClosedOwnerWhy | "purged";
+
+export function returnedWriteNotice(tool: ToolView): ReturnedWriteNotice | undefined {
+  if (!documentToolReturned(tool)) return undefined;
+  const result = tool.result as { returned?: { why?: unknown; kept?: unknown } };
+  const returned = result.returned;
+  if (returned?.why === "purged") return "purged";
+  return returned?.kept === true
+    ? CLOSED_OWNER_WHYS.find((why) => why === returned.why)
+    : undefined;
 }

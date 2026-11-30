@@ -9,6 +9,7 @@ import {
   splitDocumentFile,
 } from "@meridian/agent-edit/integration";
 import { copyBinaryDocument } from "../../domains/context/binary-copy.js";
+import { contextPortForThread } from "../../domains/context/context-port-resolution.js";
 import type {
   CopiedFrom,
   DocumentCreationMetadata,
@@ -24,7 +25,7 @@ import {
   isToolError,
   type ResolvedDocumentAddress,
   type ResolvedModelContextPort,
-  resolveToolCall,
+  type ToolCall,
   type ToolWiringDeps,
   type WriteToolErrorOutput,
   writeToolError,
@@ -43,12 +44,12 @@ export interface CopiedSource {
 
 export async function readCopySource(
   deps: ToolWiringDeps,
-  principal: Principal,
+  call: ToolCall,
   command: "insert" | "replace" | "copy",
   source: CopySource,
   ctx: Pick<ToolHandlerContext, "threadId" | "turnId" | "responseIdentity">,
 ): Promise<CopiedSource | WriteToolErrorOutput> {
-  const resolved = await resolveCopySource(deps, command, source, ctx);
+  const resolved = await resolveCopySource(deps, call, command, source, ctx);
   if (isToolError(resolved)) return resolved;
   if (resolved.ref.kind !== "tracked") {
     return writeToolError(
@@ -57,19 +58,31 @@ export async function readCopySource(
       "binary_file",
     );
   }
-  return readTrackedCopySource(deps, principal, command, source, resolved.address, ctx);
+  return readTrackedCopySource(deps, call.principal, command, source, resolved.address, ctx);
 }
 
 export async function resolveCopySource(
   deps: ToolWiringDeps,
+  call: ToolCall,
   command: "insert" | "replace" | "copy",
   source: CopySource,
   ctx: Pick<ToolHandlerContext, "threadId" | "responseIdentity" | "shownNames">,
 ): Promise<{ ref: FileRef; address: ResolvedDocumentAddress } | WriteToolErrorOutput> {
-  const call = await resolveToolCall(deps, ctx, source.version);
-  if (isToolError(call)) return writeToolError(command, fromMessage(source, call.output.message));
-  const { context } = call;
-  const reached = await reachShown(deps, call, ctx, source.path, {
+  const { resolution } = call.context;
+  const versioned = source.version
+    ? {
+        ...call,
+        context: {
+          resolution,
+          port: contextPortForThread(deps.contextPorts, resolution, {
+            version: source.version,
+            writeMode: call.execution.aiWriteMode,
+            ...(call.principal.agent?.boundWrite ? { boundWrite: true } : {}),
+          }),
+        },
+      }
+    : call;
+  const reached = await reachShown(deps, versioned, ctx, source.path, {
     ...(source.version ? { version: source.version } : {}),
   });
   if (reached.gone)
@@ -79,7 +92,7 @@ export async function resolveCopySource(
       "document_not_found",
     );
   const { filePath: basePath, fragment } = splitDocumentFile(reached.path);
-  const ref = await context.port.stat(basePath);
+  const ref = await versioned.context.port.stat(basePath);
   if (!ref.ok) {
     if (ref.error.code === "not_found") {
       return writeToolError(

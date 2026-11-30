@@ -13,11 +13,11 @@ or `ai_access_denied` (`@meridian/contracts` `protocol/file-access.ts`; wording 
 Continuity-checker and Reader-sim agents declare `permission: read`; the other
 built-ins take the default `edit`.
 
-A deleted Work's files read until its purge, and a write to one is limited by `work_deleted`. The
-term order hides existence: a person who can't read the file meets the person term first, so they
-get `not_found`. Transports read `reason` and nothing else: HTTP answers 404 `work_deleted`, draft
-review names it, and to the model the file reads as gone (`isPermissionDenial` leaves it out, and a
-text edit is returned with `work_deleted`).
+A deleted Work's files read until purge. A new editing session is read-only, as
+for an archived Work. An arrived write from a chat already bound to that Work or
+lineage may continue into its draft or its own Scratch. The edit still needs the
+person's grant, the agent chain and the destination's AI access. An unrelated
+chat cannot write into the closed owner.
 
 ## AI access
 
@@ -66,8 +66,8 @@ The decision also carries `command`: whether the person may run a document comma
 Un-Apply, Discard, Undo of a Discard) there, or Copy into or out of a closed Work (a Copy's
 destination asks `command`; a source in Trash asks it too, since a deleted file's `read` is none). It is `edit` by grants and agent terms and ignores the
 lifecycle terms, so a closed Work, a chat in Trash or a deleted document passes: the command itself
-answers a closed owner (`returned`, under the write key) instead of the route refusing it. `level` is
-unchanged, so words stay read-only.
+settles a closed owner (`returned`, under the write key) instead of the route
+refusing it. `level` is unchanged for new editing sessions.
 
 A `restore` target reads through Trash, so an undo by an old path is authorized where the
 document actually returns, not at the path it was shown at. A document in no view has no

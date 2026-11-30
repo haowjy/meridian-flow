@@ -618,7 +618,6 @@ export function createDrizzlePress(
           });
           return answer(documents, tree);
         },
-        { requireActive: false },
       );
     });
   }

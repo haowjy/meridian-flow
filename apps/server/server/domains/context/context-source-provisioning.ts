@@ -10,7 +10,7 @@ import {
   runInDrizzleTransaction,
   setDrizzleTransactionLocal,
 } from "../../shared/drizzle-transaction.js";
-import { requireActiveOwners } from "../../shared/work-lifecycle.js";
+import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { WriteKeys } from "../../shared/write-keys.js";
 import {
   DrizzleContextDocumentStore,
@@ -121,13 +121,7 @@ class SourceResolvedContextDocumentStore implements ContextDocumentStore {
     private readonly ensureSourceId: () => Promise<string>,
     private readonly findSourceId: () => Promise<string | null>,
     private readonly writeKeys: WriteKeys,
-    private readonly workId?: string | (() => Promise<string>),
-    private readonly beforeWrite?: () => Promise<void>,
   ) {}
-
-  private async resolvedWorkId(): Promise<string | undefined> {
-    return typeof this.workId === "function" ? this.workId() : this.workId;
-  }
 
   private async sourceStore(): Promise<DrizzleContextDocumentStore> {
     if (this.sourceId) return this.storeForSource(await this.sourceId);
@@ -224,9 +218,7 @@ class SourceResolvedContextDocumentStore implements ContextDocumentStore {
       this.db,
       { label: "context.write", writeKeys: this.writeKeys },
       async () => {
-        const workId = await this.resolvedWorkId();
-        if (workId) await requireActiveOwners(this.db, [workId]);
-        await this.beforeWrite?.();
+        await confirmScopedEdits();
         await this.sourceStore();
         return operation();
       },
@@ -264,13 +256,9 @@ export function createWorkContextDocumentStore(
   scheme: WorkScopedContextFsScheme,
 ): ContextDocumentStore {
   const find = () => findWorkContextSource(db, workId, scheme);
-  return new SourceResolvedContextDocumentStore(
-    db,
-    required(find, contextRootUri(scheme)),
-    find,
-    { projects: [projectId] },
-    workId,
-  );
+  return new SourceResolvedContextDocumentStore(db, required(find, contextRootUri(scheme)), find, {
+    projects: [projectId],
+  });
 }
 
 export function createLineageContextDocumentStore(
@@ -278,6 +266,7 @@ export function createLineageContextDocumentStore(
   projectId: string,
   rootThreadId: string,
   hints: SourceHints,
+  boundWrite?: true,
 ): ContextDocumentStore {
   const lifecycle = createDrizzleLineageScratchLifecycle(db, undefined, undefined, hints);
   const find = async () => {
@@ -289,7 +278,7 @@ export function createLineageContextDocumentStore(
           eq(contextSources.projectId, projectId),
           eq(contextSources.rootThreadId, rootThreadId),
           eq(contextSources.slug, "scratch"),
-          isNull(contextSources.deletedAt),
+          boundWrite ? undefined : isNull(contextSources.deletedAt),
         ),
       )
       .limit(1);
@@ -297,11 +286,9 @@ export function createLineageContextDocumentStore(
   };
   return new SourceResolvedContextDocumentStore(
     db,
-    () => lifecycle.ensureSource(projectId, rootThreadId),
+    () => lifecycle.ensureSource(projectId, rootThreadId, boundWrite),
     find,
     { projects: [projectId] },
-    undefined,
-    () => lifecycle.requireLive(projectId, rootThreadId),
   );
 }
 

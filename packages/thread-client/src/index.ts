@@ -94,6 +94,8 @@ export {
   mcpDescribed,
   mcpRun,
   mcpRunFailed,
+  type ReturnedWriteNotice,
+  returnedWriteNotice,
   skillFile,
   sourcePath,
   stringInput,

@@ -29,6 +29,7 @@ import type {
 import {
   contextPortForThread,
   resolveThreadContext,
+  resolveThreadContextFor,
   type ThreadContextResolution,
 } from "../../domains/context/context-port-resolution.js";
 import type { ContextError, ContextPort } from "../../domains/context/ports/context-port.js";
@@ -139,36 +140,57 @@ export async function resolveToolCall(
   deps: ToolWiringDeps,
   ctx: { threadId: string; responseIdentity?: ResponseAuthorship },
   version?: DocumentVersion,
+  boundWrite?: { draft: boolean },
 ): Promise<ToolCall | ToolErrorOutput> {
-  const context = await resolveContextPort(deps, ctx.threadId, version);
+  const context = await resolveContextPort(deps, ctx.threadId, version, boundWrite);
   if (isToolError(context)) return context;
   const { primaryWorkId, primaryWork } = context.resolution;
   if (!primaryWorkId) throw new Error(`Thread primary Work is missing: ${ctx.threadId}`);
-  if (!primaryWork || workLifecycleState(primaryWork) === "deleted") {
+  if (!primaryWork || (!boundWrite && workLifecycleState(primaryWork) === "deleted")) {
     return toolError({ code: "work_unavailable", message: "The current Work is unavailable" });
   }
   const execution = threadExecutionContext(primaryWork, context.resolution.thread);
-  return { execution, context, principal: await agentPrincipal(deps, context, execution) };
+  if (boundWrite?.draft) execution.aiWriteMode = "draft";
+  const principal = await agentPrincipal(deps, context, execution);
+  return {
+    execution,
+    context,
+    principal:
+      boundWrite && principal.agent
+        ? { ...principal, agent: { ...principal.agent, boundWrite: true } }
+        : principal,
+  };
 }
 
 export async function resolveContextPort(
   deps: ToolWiringDeps,
   threadId: string,
   version?: DocumentVersion,
+  boundWrite?: { draft: boolean },
 ): Promise<ResolvedModelContextPort | ToolErrorOutput> {
-  const resolution = await resolveThreadContext(
-    {
-      ...deps,
-      scratchLineages: deps.contextPorts.lineages,
-      topPrimaryChats: deps.contextPorts.topPrimaryChats,
-      uploadChats: deps.contextPorts.chats,
-    },
-    threadId,
-  );
-  if (!resolution) return toolError({ message: `Thread not found: ${threadId}` });
+  const resolutionDeps = {
+    ...deps,
+    scratchLineages: deps.contextPorts.lineages,
+    topPrimaryChats: deps.contextPorts.topPrimaryChats,
+    uploadChats: deps.contextPorts.chats,
+  };
+  const thread = boundWrite
+    ? await deps.threads.findByIdIncludingDeleted(threadId as ThreadId)
+    : null;
+  const resolution = boundWrite
+    ? thread?.project && !thread.project.deletedAt
+      ? await resolveThreadContextFor(resolutionDeps, thread)
+      : null
+    : await resolveThreadContext(resolutionDeps, threadId);
+  if (!resolution || (boundWrite && !resolution.primaryWorkAuthority))
+    return toolError({ message: `Thread not found: ${threadId}` });
   return {
     resolution,
-    port: contextPortForThread(deps.contextPorts, resolution, version ? { version } : {}),
+    port: contextPortForThread(deps.contextPorts, resolution, {
+      ...(version ? { version } : {}),
+      ...(boundWrite ? { boundWrite: true } : {}),
+      ...(boundWrite?.draft ? { writeMode: "draft" } : {}),
+    }),
   };
 }
 
@@ -182,14 +204,6 @@ const MODEL_ADDRESS_ROOTS = [
 ];
 
 export function contextErrorMessage(error: ContextError): string {
-  if (error.code === "context_unavailable") {
-    const work = error.workHandle ? `Work ${error.workHandle}` : "The requested Work";
-    return error.reason === "work_archived"
-      ? error.workHandle
-        ? `${work} is archived; change not made.`
-        : `${work} is archived, so this change wasn't made.`
-      : `${work} is unavailable.`;
-  }
   if (error.code === "invalid_uri" && error.unknownScheme !== undefined) {
     const known = MODEL_ADDRESS_ROOTS.join(", ");
     return `Unknown scheme "${error.unknownScheme}". Known schemes: ${known}`;

@@ -1,4 +1,4 @@
-import type { ReturnedWhy } from "@meridian/contracts/commands";
+import { CLOSED_OWNER_WHYS, type ReturnedWhy } from "@meridian/contracts/commands";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import { isEmptyDocument } from "@meridian/prosemirror-schema";
 import { type BlockSnapshot, computeEcho, truncateSerializedBlock } from "../apply/echo.js";
@@ -50,17 +50,25 @@ export function renderReceipt(
 
 export function returnedWriteResult(
   why: ReturnedWhy,
-  detail: { removal?: DocumentRemovalRecord | null; work?: string; thisChat?: string } = {},
+  detail: {
+    removal?: DocumentRemovalRecord | null;
+    thisChat?: string;
+    scratch?: boolean;
+  } = {},
 ): InternalWriteResult {
-  const work = detail.work ? `Work ${detail.work}` : "The Work";
+  const place = detail.scratch ? "Scratch" : "draft";
   const message = (() => {
     switch (why) {
       case "document_removed":
         return `Not in the document: this file was ${removalPhrase(detail.removal, detail.thisChat)} and is in the trash, so this edit was not kept anywhere. It can be restored.`;
       case "work_archived":
-        return `Not in the document: ${work} is archived, so its drafts take no new text and this edit was not kept anywhere.`;
+        return `Saved in the archived Work’s ${place}. Unarchive it to see the change.`;
       case "work_deleted":
-        return `Not in the document: ${work} is deleted, so its drafts take no new text and this edit was not kept anywhere.`;
+        return `Saved in the deleted Work’s ${place}. Restore it from Trash to see the change.`;
+      case "chat_frozen":
+        return `Saved in the deleted chat’s ${place}. Restore the chat from Trash to see the change.`;
+      case "purged":
+        return "The draft is gone. The change could not be kept.";
       case "block_gone":
         return "Not in the document: the block this edit named is gone (the writer deleted, merged or moved it), so it was not kept anywhere.";
     }
@@ -69,7 +77,11 @@ export function returnedWriteResult(
     status: "returned",
     model: {
       message,
-      returned: { why, ...(detail.removal ? { removal: detail.removal } : {}) },
+      returned: {
+        why,
+        ...(CLOSED_OWNER_WHYS.some((reason) => reason === why) ? { kept: true as const } : {}),
+        ...(detail.removal ? { removal: detail.removal } : {}),
+      },
     },
   };
 }
