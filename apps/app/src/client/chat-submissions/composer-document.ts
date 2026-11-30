@@ -302,26 +302,41 @@ export const ComposerSkillNode = Node.create({
 });
 
 function chipState(upload: ComposerPendingUploadAttrs): UploadState {
-  return uploads.read(upload.intakeId) ?? { kind: "failed", message: t`The upload was stopped.` };
+  return (
+    uploads.read(upload.intakeId) ?? {
+      kind: "failed",
+      message: t`The upload was stopped.`,
+      retryable: false,
+    }
+  );
 }
 
+const retryable = (state: UploadState) => state.kind === "failed" && state.retryable;
+
 function chipAttributes(upload: ComposerPendingUploadAttrs, state: UploadState) {
-  const failed = state.kind === "failed";
+  const button = retryable(state);
   return {
-    "data-composer-upload": state.kind,
+    "data-composer-upload": state.kind === "failed" && !button ? "refused" : state.kind,
     "data-intake-id": upload.intakeId,
     "data-name": upload.name,
-    type: failed ? "button" : undefined,
-    role: failed ? undefined : "status",
+    type: button ? "button" : undefined,
+    role: button ? undefined : "status",
     contenteditable: "false",
-    "aria-label": failed ? t`Failed upload: ${upload.name}` : t`Uploading ${upload.name}`,
+    "aria-label":
+      state.kind === "uploading"
+        ? t`Uploading ${upload.name}`
+        : button
+          ? t`Failed upload: ${upload.name}`
+          : undefined,
   };
 }
 
 function chipText(upload: ComposerPendingUploadAttrs, state: UploadState): string {
   if (state.kind !== "failed") return `${upload.name}…`;
-  const { message } = state;
-  return t`${upload.name} (${message} Click to retry, or remove it to send.)`;
+  const message = state.message.replace(/[.。]$/, "");
+  return state.retryable
+    ? t`${upload.name}: ${message}. Click to retry, or remove it to send.`
+    : t`${upload.name}: ${message}. Remove it to send.`;
 }
 
 export const ComposerUploadNode = Node.create({
@@ -346,7 +361,7 @@ export const ComposerUploadNode = Node.create({
     const upload = node.attrs.upload as ComposerPendingUploadAttrs;
     const state = chipState(upload);
     return [
-      state.kind === "failed" ? "button" : "span",
+      retryable(state) ? "button" : "span",
       mergeAttributes(HTMLAttributes, chipAttributes(upload, state)),
       chipText(upload, state),
     ];
@@ -358,7 +373,7 @@ export const ComposerUploadNode = Node.create({
     let chip: HTMLElement | null = null;
     const draw = () => {
       const state = chipState(upload);
-      const tag = state.kind === "failed" ? "BUTTON" : "SPAN";
+      const tag = retryable(state) ? "BUTTON" : "SPAN";
       if (chip?.tagName !== tag) {
         const next = document.createElement(tag.toLowerCase());
         if (chip) chip.replaceWith(next);

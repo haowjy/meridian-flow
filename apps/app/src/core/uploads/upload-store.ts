@@ -1,8 +1,10 @@
 import { t } from "@lingui/core/macro";
 
+import { UploadRefusedError } from "@/client/api/direct-upload";
+
 export type UploadState =
   | { kind: "uploading"; percent: number | null }
-  | { kind: "failed"; message: string };
+  | { kind: "failed"; message: string; retryable: boolean };
 
 export type UploadRun = (
   signal: AbortSignal,
@@ -91,6 +93,10 @@ function arm(id: string): void {
   );
 }
 
+function fail(id: string, entry: Entry, message: string): void {
+  setState(id, entry, { kind: "failed", message, retryable: entry.run !== null });
+}
+
 function setState(id: string, entry: Entry, state: UploadState): void {
   entry.state = state;
   publish(id);
@@ -101,7 +107,7 @@ function stop(id: string): void {
   const entry = entries.get(id);
   if (!entry || entry.state.kind === "failed") return;
   entry.controller.abort();
-  setState(id, entry, { kind: "failed", message: t`The upload was stopped.` });
+  fail(id, entry, t`The upload was stopped.`);
 }
 
 async function send(id: string, entry: Entry, run: UploadRun): Promise<void> {
@@ -120,8 +126,12 @@ async function send(id: string, entry: Entry, run: UploadRun): Promise<void> {
     publish(id);
   } catch (error) {
     if (controller.signal.aborted || !current()) return;
-    const message = error instanceof Error && error.message ? error.message : t`The upload failed.`;
-    setState(id, entry, { kind: "failed", message });
+    if (error instanceof UploadRefusedError) entry.run = null;
+    fail(
+      id,
+      entry,
+      error instanceof Error && error.message ? error.message : t`The upload failed.`,
+    );
   }
 }
 
@@ -187,7 +197,7 @@ export const uploads = {
     entries.set(id, {
       holder,
       run: null,
-      state: { kind: "failed", message },
+      state: { kind: "failed", message, retryable: false },
       controller: new AbortController(),
       held: true,
       waiting: null,
