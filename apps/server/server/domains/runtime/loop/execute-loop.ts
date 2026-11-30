@@ -645,6 +645,7 @@ export async function executeLoop({
           if (await cancellationRequested()) return cancelExit();
           return exitRun(false, errorTerminal(creditsExhaustedError()));
         }
+        if (call.kind === "dispatched" && call.failure) throw call.failure.cause;
         const result = call.kind === "dispatched" ? call.result : undefined;
         const event = call.error;
         if (event && !isCancelled()) {

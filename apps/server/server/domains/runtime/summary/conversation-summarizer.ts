@@ -208,7 +208,7 @@ export function createConversationSummarizer(
           if (call.kind === "unavailable") {
             throw new SummaryRejection("provider_error", call.error.message);
           }
-          const { result, usage, error } = call;
+          const { result, usage, error, failure } = call;
           modelResponses.push({
             id: call.responseId,
             turnId: input.owner.turnId,
@@ -236,6 +236,7 @@ export function createConversationSummarizer(
               error.message,
             );
           }
+          if (failure) throw failure.cause;
           if (!result)
             throw new SummaryRejection("provider_error", "Summary stream ended without a result");
           return result;

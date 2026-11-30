@@ -95,6 +95,7 @@ export function createModelCall(deps: ModelCallDeps) {
     let result: GenerateResult | undefined;
     let error: Extract<StreamEvent, { type: "error" }> | undefined;
     let cost: ComputedModelCost | undefined;
+    let failure: { cause: unknown } | undefined;
     try {
       await input.beforeDispatch?.();
       request.signal?.throwIfAborted();
@@ -109,24 +110,25 @@ export function createModelCall(deps: ModelCallDeps) {
           }
           await input.observe?.(event);
         }
-      } finally {
-        // Keep metering already received even if the observer or stream throws.
-        if (result) ({ provider, model: modelId } = result);
-        if (result && !result.meteringStatus) usage = result.usage;
-        cost = computeModelCost({
-          provider,
-          model: modelId,
-          usage: usage ?? { inputTokens: 0, outputTokens: 0 },
-          meteringStatus: usage ? undefined : "missing_usage",
-          rateSource: deps.rateSource,
-          margin: deps.margin,
-        });
+      } catch (cause) {
+        failure = { cause };
       }
+      if (result) ({ provider, model: modelId } = result);
+      if (result && !result.meteringStatus) usage = result.usage;
+      cost = computeModelCost({
+        provider,
+        model: modelId,
+        usage: usage ?? { inputTokens: 0, outputTokens: 0 },
+        meteringStatus: usage ? undefined : "missing_usage",
+        rateSource: deps.rateSource,
+        margin: deps.margin,
+      });
       return {
         kind: "dispatched",
         responseId: input.responseId,
         result,
         error,
+        failure,
         provider,
         model: modelId,
         usage: usage ?? { inputTokens: 0, outputTokens: 0 },
