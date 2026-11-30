@@ -6,7 +6,6 @@ import {
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
 import type { ThreadExecutionContext } from "@meridian/contracts/works";
-import { scratchOwnerFor } from "../../domains/context/index.js";
 import {
   type FileAccessDenied,
   type FileDestination,
@@ -19,6 +18,7 @@ import {
   type Principal,
   runWithEditGrants,
 } from "../../domains/file-policy/index.js";
+import { scratchOwnerFor } from "../../domains/tree/index.js";
 import { chatOwner } from "../../shared/draft-owner.js";
 import {
   isPermissionDenial,

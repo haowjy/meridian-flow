@@ -37,7 +37,7 @@ when the thread is deleted (`forgetThreads`).
 
 Room `tree` of the same table is not text: it holds the names the model was shown per chat
 (`TREE_NAMES_ROOM`, `shownNames` on the tool context), which tree commands resolve paths
-through (`domains/context/tree/names-shown.ts`). Its key is the block and the room, so a
+through (`domains/context/tree-commands/names-shown.ts`). Its key is the block and the room, so a
 result holds a row for the document it showed and one for the names.
 
 [The Model's View][kb-model-view] is the current implementation. A handler returns

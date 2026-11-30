@@ -3,10 +3,9 @@ import type { Database } from "@meridian/database";
 import { type CreateInput, LIVE, SYSTEM_ACTOR, sourceRoot } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
+import type { AheadRegistration, LinkAheadRegistry, TreeListStore } from "../../tree/index.js";
 import { createProjectContextDocumentStore } from "../context-source-provisioning.js";
 import type { ContextImportReveal, ImportRevealNode } from "../ports/context-import-reveal.js";
-import type { AheadRegistration, LinkAheadRegistry } from "../ports/link-ahead-registry.js";
-import type { TreeListStore } from "../ports/tree-list-store.js";
 
 const BATCH = 500;
 

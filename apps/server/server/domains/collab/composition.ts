@@ -18,14 +18,6 @@ import {
   runOutsideDrizzleTransaction,
 } from "../../shared/drizzle-transaction.js";
 import { confirmScopedEdits, requireAgentWriteGrant } from "../../shared/edit-confirmation.js";
-import {
-  createDocumentLastAddress,
-  createDocumentUriResolver,
-} from "../context/document-uri-resolver.js";
-import type { DocumentRemovals } from "../context/ports/document-removal.js";
-import type { TreeListStore } from "../context/ports/tree-list-store.js";
-import { writeKeysForLists } from "../context/ports/tree-list-store.js";
-import { createTreeReader } from "../context/tree/tree-view.js";
 import type { FileAccess } from "../file-policy/index.js";
 import type { NoticePort } from "../notices/index.js";
 import {
@@ -35,6 +27,13 @@ import {
   unknownToEventPayload,
 } from "../observability/index.js";
 import type { WorkProjectionMutation } from "../projects/index.js";
+import type { DocumentRemovals, TreeListStore } from "../tree/index.js";
+import {
+  createDocumentLastAddress,
+  createDocumentUriResolver,
+  createTreeReader,
+  writeKeysForLists,
+} from "../tree/index.js";
 import { type AgentCarets, createAgentEditHost } from "./adapters/agent-edit-host.js";
 import {
   createAgentEditObservabilityOptions,

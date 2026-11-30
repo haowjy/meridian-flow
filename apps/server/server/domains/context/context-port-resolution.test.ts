@@ -65,6 +65,7 @@ describe("thread context-port resolution", () => {
   it("binds manuscript URIs to the thread project rather than a fallback project", async () => {
     const resolution = await resolveThreadContext(
       {
+        topPrimaryChats: { resolveTopPrimaryChat: async () => null },
         threads: { findById: async () => thread() },
         works: {
           findById: async () => ({ id: WORK_ID, isNoWork: false, draftId: "portwork0001" }) as Work,

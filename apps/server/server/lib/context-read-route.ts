@@ -2,7 +2,6 @@ import type { DocumentId, ProjectId } from "@meridian/contracts";
 import type { ContextReadResponse } from "@meridian/contracts/protocol";
 import { createError } from "nitro/h3";
 import { fileRefOfVisible, type ProjectContextAvailabilityPort } from "../domains/context/index.js";
-import { LIVE_TREE, type TreeReader } from "../domains/context/tree/tree-view.js";
 import type { FileAccess } from "../domains/file-policy/index.js";
 import { type EventSink, emitEvent } from "../domains/observability/index.js";
 import { type ProjectRepository, requireProjectOwner } from "../domains/projects/index.js";
@@ -11,6 +10,7 @@ import {
   type ObjectStorePort,
   objectStoreKeyFromStorageUrl,
 } from "../domains/storage/index.js";
+import { LIVE_TREE, type TreeReader } from "../domains/tree/tree-view.js";
 import type { AppServices } from "./app.js";
 import { documentTarget, requireFileGrant } from "./file-access-http.js";
 

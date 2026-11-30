@@ -7,8 +7,8 @@ import {
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { ReturnResultCapture, ReturnResultOutcome } from "@meridian/contracts/spawn";
 import type { Block, OrchestratorEvent } from "@meridian/contracts/threads";
+import type { ExecutionReportRepository } from "../../threads/index.js";
 import { ExecutionReportConflictError } from "../../threads/index.js";
-import type { ExecutionReportRepository } from "../../threads/ports/repositories.js";
 import { contentForBlockInput, localBlockFromEvent } from "../loop/block-helpers.js";
 import { type PersistenceDeps, persistAndAppendEvents } from "../loop/persistence.js";
 import { jsonContent } from "../tools/tool-content.js";

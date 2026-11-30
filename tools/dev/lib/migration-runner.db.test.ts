@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { MIGRATION_ADVISORY_LOCK_ID, runMigrations } from "@meridian/database/migration-runner";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { MIGRATION_ADVISORY_LOCK_ID, runMigrations } from "./migration-runner";
 import { disposableTestDatabaseTarget } from "./test-db-lifecycle";
 
 const databaseUrl = process.env.DATABASE_URL;

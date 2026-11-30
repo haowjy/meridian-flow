@@ -1,7 +1,6 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { JsonValue, Turn } from "@meridian/contracts/threads";
-import { toIsoString } from "../../threads/domain/contract-serialization.js";
-import { compactionTurnMetadata } from "../../threads/index.js";
+import { compactionTurnMetadata, toIsoString } from "../../threads/index.js";
 import type { CompactionDecision } from "./compaction/decision.js";
 import type { CurrentTurn } from "./ports.js";
 

@@ -16,7 +16,6 @@ import type {
   ContextDocument,
   ContextDocumentStore,
 } from "../../domains/context/ports/context-document-store.js";
-import type { PathResolution } from "../../domains/context/tree/tree-view.js";
 import { createDrizzleProjectWorkAuthorityResolver } from "../../domains/projects/index.js";
 import { createProjectWorkRepositoriesForTest } from "../../domains/projects/test-support/project-repository.js";
 import {
@@ -33,6 +32,7 @@ import type { ReferenceReader } from "../../domains/runtime/loop/reference-conte
 import { dispatchToolCall } from "../../domains/runtime/loop/tool-dispatch.js";
 import { createWorkContextReader } from "../../domains/runtime/loop/work-context.js";
 import { createDrizzleTopPrimaryChatResolver } from "../../domains/threads/index.js";
+import type { PathResolution } from "../../domains/tree/tree-view.js";
 import type { ResultEvidence } from "../../shared/model-evidence.js";
 import { useCommittedThreadDatabase } from "../../test-support/drizzle-reset.js";
 import { seedThreadProject } from "../../test-support/thread-fixtures.js";
@@ -250,7 +250,11 @@ async function harness(
     readAgentChain: async () => [],
     documentSync,
     shownLinks: store,
-    contextPorts: { chatFiles: emptyOwnerLookup, forWork: () => port },
+    contextPorts: {
+      chatFiles: emptyOwnerLookup,
+      topPrimaryChats: { resolveTopPrimaryChat: async () => null },
+      forWork: () => port,
+    },
     fileAccess: {
       authorize: async () => ({ level: "edit", destination: { kind: "live" }, facts: {} }),
       listAccess: async (_principal: unknown, ids: readonly string[]) =>

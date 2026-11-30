@@ -28,7 +28,6 @@ import type { BillingUsagePolicy } from "../../billing/index.js";
 import type { DocumentRevisions } from "../../context/index.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../packages/index.js";
-import { isCacheReset } from "../../threads/domain/cache-reset.js";
 import type {
   BlockRepository,
   LiveEventWriter,
@@ -39,12 +38,13 @@ import type {
 } from "../../threads/index.js";
 import {
   agentRequestMetadata,
+  isCacheReset,
   loadThreadConversationContext,
+  nextTurnPosition,
   readThreadActivity,
   ThreadConversationContextError,
   writerSendMetadata,
 } from "../../threads/index.js";
-import { nextTurnPosition } from "../../threads/order-turns.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
 import type { AskService } from "../asks/ask-service.js";
 import type { ModelTokenRateSource } from "../costing/pricing.js";

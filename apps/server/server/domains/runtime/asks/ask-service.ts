@@ -6,13 +6,13 @@ import type {
   ThreadAsk,
 } from "@meridian/contracts/threads";
 import { testHook } from "../../../shared/test-hooks.js";
-import { threadAsk } from "../../threads/domain/ask.js";
 import type {
   ClaimedAsk,
   LiveEventWriter,
   StoredAsk,
   ThreadRepositories,
 } from "../../threads/index.js";
+import { threadAsk } from "../../threads/index.js";
 import type { DeliveryProducer, DeliveryTransaction } from "../loop/delivery/runtime-delivery.js";
 import { persistAndAppendEvents } from "../loop/persistence.js";
 import { askSettlement, resolveAskReply } from "./ask-settlement.js";

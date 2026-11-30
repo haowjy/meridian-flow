@@ -11,9 +11,9 @@ import { chatOwner } from "../../shared/draft-owner.js";
 import type { FileDestination } from "../file-policy/index.js";
 import type { ProjectWorkAuthorityResolver, WorkRepository } from "../projects/index.js";
 import type { ThreadRepository, TopPrimaryChatResolver } from "../threads/index.js";
+import { scratchOwnerFor } from "../tree/index.js";
 import type { ChatUploadsOwners } from "./chat-uploads-owners.js";
 import type { ContextPort, UploadsOwner } from "./ports/context-port.js";
-import { scratchOwnerFor } from "./scratch-owner.js";
 import type { UnifiedContextPortFactory } from "./unified-context-port-factory.js";
 
 export interface ThreadContextResolution {
@@ -22,15 +22,15 @@ export interface ThreadContextResolution {
   primaryWork: Work | null;
   workAuthorities: ReadonlyMap<WorkHandle, ResolvedWorkAuthority>;
   primaryWorkAuthority: ResolvedWorkAuthority | null;
-  scratchLineages?: import("./scratch-owner.js").ScratchLineages;
-  scratchOwner?: import("./scratch-owner.js").ScratchOwner;
+  scratchLineages?: import("../tree/index.js").ScratchLineages;
+  scratchOwner?: import("../tree/index.js").ScratchOwner;
   uploadsOwner: UploadsOwner | null;
   uploadChats?: ChatUploadsOwners;
 }
 
 export interface ThreadContextResolutionDeps {
-  scratchLineages?: import("./scratch-owner.js").ScratchLineages;
-  topPrimaryChats?: TopPrimaryChatResolver;
+  scratchLineages?: import("../tree/index.js").ScratchLineages;
+  topPrimaryChats: TopPrimaryChatResolver;
   uploadChats?: ChatUploadsOwners;
   threads: Pick<ThreadRepository, "findById">;
   works: Pick<WorkRepository, "findById">;
@@ -65,7 +65,7 @@ async function resolveThreadContextFor(
   const primaryWorkId = thread.workId;
   const [workAuthorities, topChat, primaryWorkAuthority, primaryWork] = await Promise.all([
     resolvedAuthorities(deps, thread.projectId),
-    deps.topPrimaryChats?.resolveTopPrimaryChat(thread.id),
+    deps.topPrimaryChats.resolveTopPrimaryChat(thread.id),
     primaryWorkId ? deps.workAuthorityResolver.byId(thread.projectId, primaryWorkId) : null,
     primaryWorkId ? deps.works.findById(primaryWorkId) : null,
   ]);

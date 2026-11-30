@@ -259,6 +259,7 @@ export function draftTreeCommands(
       if (of === "live") return livePort();
       const resolution = await resolveThreadContext(
         {
+          topPrimaryChats: ports().contextPorts.topPrimaryChats,
           threads: ports().threadRepos.threads,
           works: ports().workRepo,
           workAuthorityResolver: ports().workAuthorityResolver,

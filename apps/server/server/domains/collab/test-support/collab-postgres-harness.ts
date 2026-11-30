@@ -17,7 +17,7 @@ import { closeTestDatabase } from "../../../test-support/drizzle-reset.js";
 import { testFileGrant } from "../../../test-support/file-grants.js";
 import { createTestWorkProjectionMutation } from "../../../test-support/work-projection.js";
 import { insertWorks } from "../../../test-support/work-rows.js";
-import { createDocumentLastAddress } from "../../context/document-uri-resolver.js";
+import { createDocumentLastAddress } from "../../tree/document-uri-resolver.js";
 import { createAgentEditHost } from "../adapters/agent-edit-host.js";
 import { createDrizzleCollabLookups } from "../adapters/drizzle-collab-lookups.js";
 import { createDrizzleDocumentCommands } from "../adapters/drizzle-document-commands.js";
@@ -71,7 +71,7 @@ const { createDrizzleWorkDraftPendingStore } = await import(
   "../adapters/drizzle-work-draft-pending.js"
 );
 const { createDraftReviewItems } = await import("../domain/draft-review-items.js");
-const { createTreeReader } = await import("../../context/tree/tree-view.js");
+const { createTreeReader } = await import("../../tree/tree-view.js");
 const { draftFolderIds, createDrizzleDraftTreeState } = await import(
   "../adapters/drizzle-draft-tree-state.js"
 );

@@ -15,10 +15,10 @@ import {
 import { createDrizzleWorkDrafts } from "../server/domains/collab/adapters/drizzle-work-drafts.ts";
 import { createPostgresDocumentRooms } from "../server/domains/collab/rooms/postgres-document-rooms.ts";
 import { createDrizzleLinkAheadRegistry } from "../server/domains/context/adapters/drizzle-link-ahead-registry.ts";
-import { createDrizzleTreeListStore } from "../server/domains/context/adapters/drizzle-tree-list-store.ts";
 import { createNoopEventSink } from "../server/domains/observability/index.ts";
 import { createDrizzleWorkContextRefreshPublisher } from "../server/domains/runtime/adapters/drizzle-inbox.ts";
 import { createDrizzleThreadWorksRepository } from "../server/domains/threads/adapters/drizzle/thread-works-repository.ts";
+import { createDrizzleTreeListStore } from "../server/domains/tree/adapters/drizzle-tree-list-store.ts";
 import { createTestWorkProjectionMutation } from "../server/test-support/work-projection.ts";
 
 const failures: string[] = [];

@@ -1,6 +1,6 @@
 import type { Turn } from "@meridian/contracts/threads";
-import { askToolResults, threadAsk } from "../../threads/domain/ask.js";
 import type { AskRepository, BlockRepository, StoredAsk } from "../../threads/index.js";
+import { askToolResults, threadAsk } from "../../threads/index.js";
 import { contentForBlockInput } from "../loop/block-helpers.js";
 import { jsonContent } from "../tools/tool-content.js";
 

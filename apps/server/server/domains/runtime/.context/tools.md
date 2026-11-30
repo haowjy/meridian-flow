@@ -108,7 +108,7 @@ Document inverse commands use `write undo` and `write revert`; there is no `redo
 command — to redo an edit, the model writes it again. Model-only
 handles select edits, and the command is all-or-nothing. The tree commands
 (`write move`, `delete`, `restore`, and `create` of a folder) are host commands
-(`lib/model-tools/tree-commands.ts`, the core in `domains/context/tree/tree-commands.ts`).
+(`lib/model-tools/tree-commands.ts`, the core in `domains/context/tree-commands/tree-commands.ts`).
 Each call is one document command (`commands`, `collab/.context/model-edits.md`) with
 its records admitted at the call; nothing waits for the reply's save, and a failed reply leaves
 what its calls did. A path resolves through the

@@ -2,8 +2,8 @@ import type { DocumentId } from "@meridian/contracts";
 import { parseDocumentFilename } from "@meridian/contracts/protocol";
 import { createError, type H3Event, sendRedirect, setHeader } from "nitro/h3";
 import { exportFilename } from "../domains/context/index.js";
-import { LIVE_TREE } from "../domains/context/tree/tree-view.js";
 import { objectStoreKeyFromStorageUrl } from "../domains/storage/index.js";
+import { LIVE_TREE } from "../domains/tree/tree-view.js";
 import type { AppServices } from "./app.js";
 import { attachmentDisposition } from "./attachment-disposition.js";
 

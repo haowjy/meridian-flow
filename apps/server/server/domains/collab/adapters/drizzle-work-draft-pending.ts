@@ -4,7 +4,7 @@ import { drafts, threads, works } from "@meridian/database/schema";
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { pendingDocuments, pendingFolders } from "../../context/tree/pending-documents.js";
+import { pendingDocuments, pendingFolders } from "../../tree/index.js";
 import type { WorkDraftPendingStore } from "../domain/ports/work-draft-pending-store.js";
 
 export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendingStore {

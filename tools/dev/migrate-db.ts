@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 import path from "node:path";
+import { formatMigrationFailure, runMigrations } from "@meridian/database/migration-runner";
+import { devBaselineHint } from "./lib/dev-db";
 import { resolveDatabaseAdminTarget } from "./lib/dev-db-target";
 import { resolveCurrentRepoRoot } from "./lib/dev-env";
-import { formatMigrationFailure, runMigrations } from "./lib/migration-runner";
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
@@ -11,7 +12,11 @@ async function main(): Promise<void> {
 
   const migrationsDirectory = path.join(repoRoot, "packages/database/src/migrations");
   try {
-    await runMigrations({ databaseUrl: target.databaseUrl, migrationsDirectory });
+    await runMigrations({
+      databaseUrl: target.databaseUrl,
+      migrationsDirectory,
+      differentBaselineHint: devBaselineHint(target.databaseUrl),
+    });
     console.log(`db:migrate: applied migrations to "${target.databaseName}"`);
   } catch (error) {
     console.error(formatMigrationFailure(error, { repoRoot }));

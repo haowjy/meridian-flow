@@ -9,7 +9,7 @@ import {
   userActor,
 } from "@meridian/project-tree";
 import type { LoroDoc } from "loro-crdt";
-import type { TreeList, TreeListStore } from "../../context/ports/tree-list-store.js";
+import type { TreeList, TreeListStore } from "../../tree/index.js";
 
 export type DiscardSelection = {
   documents?: readonly string[];

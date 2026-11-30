@@ -1845,6 +1845,10 @@ msgstr ""
 msgid "Couldn't load image"
 msgstr ""
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Couldn't load models."
+msgstr ""
+
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "Couldn't load more chats."
 msgstr ""
@@ -1930,6 +1934,18 @@ msgstr ""
 #: src/features/project/context/FolderMenu.tsx
 #: src/features/project/side/SideExplorer.tsx
 msgid "Couldn't open this folder."
+msgstr ""
+
+#: src/components/app/LoadFailure.tsx
+msgid "Couldn’t open this page"
+msgstr ""
+
+#: src/routes/_authenticated/p/$projectId.tsx
+msgid "Couldn’t open this project"
+msgstr ""
+
+#: src/features/project/routing/ProjectRouteBoundary.tsx
+msgid "Couldn’t open this."
 msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -2636,6 +2652,10 @@ msgstr ""
 msgid "epigraph"
 msgstr ""
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Experimental models"
+msgstr ""
+
 #: src/features/import/import-presentation.ts
 msgid "Expired"
 msgstr ""
@@ -3172,6 +3192,10 @@ msgstr ""
 
 #: src/features/agents/PackageSave.tsx
 msgid "Left out:"
+msgstr ""
+
+#: src/features/agents/AgentPicker.tsx
+msgid "Less tested in Meridian Flow, so replies may be less reliable."
 msgstr ""
 
 #: src/features/chat/composer/placeholders.ts
@@ -4513,6 +4537,10 @@ msgstr ""
 msgid "Reload"
 msgstr ""
 
+#: src/components/app/LoadFailure.tsx
+msgid "Reload page"
+msgstr ""
+
 #: src/features/chat/ChatCards.tsx
 msgid "Reload to see the latest replies."
 msgstr ""
@@ -4711,6 +4739,7 @@ msgid "Results"
 msgstr ""
 
 #: src/components/app/InlineErrorRow.tsx
+#: src/components/app/LoadFailure.tsx
 #: src/core/editor/FigureNodeView.tsx
 #: src/core/editor/images/ImageNodeView.tsx
 #: src/features/account/AccountMenu.tsx
@@ -4729,7 +4758,6 @@ msgstr ""
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/work/WorkCollection.tsx
 #: src/features/project/work/WorkCreationDestination.tsx
-#: src/routes/_authenticated/p/$projectId.tsx
 #: src/routes/logout.tsx
 msgid "Retry"
 msgstr "重试"
@@ -5658,8 +5686,8 @@ msgid "This compaction already started."
 msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
-msgid "This destination couldn’t load."
-msgstr ""
+#~ msgid "This destination couldn’t load."
+#~ msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "This destination is unavailable."
@@ -5739,8 +5767,8 @@ msgid "This project"
 msgstr ""
 
 #: src/routes/_authenticated/p/$projectId.tsx
-msgid "This project couldn’t load"
-msgstr ""
+#~ msgid "This project couldn’t load"
+#~ msgstr ""
 
 #: src/client/api/meridian-error.ts
 msgid "This project was deleted."

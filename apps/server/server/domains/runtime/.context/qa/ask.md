@@ -57,8 +57,9 @@ once, with one continuation. Restart the stack with an ask open and answer it af
 Script one reply whose batch holds two `ask_user` calls (two questions in the first, one in
 the second). The view shows one open ask with three questions. Answer all three: the asking turn
 carries two tool results, the first with two entries and the second with one, each echoing its
-own questions, and one continuation starts. Stop with the merged ask open: both calls end
-`{cancelled: true}` and no continuation starts.
+own questions, and one continuation starts. Open a new merged ask and stop it with
+`./mf thread stop "$chat"` (or `POST /api/threads/:id/stop`); the browser hides Stop while
+a question is open. Both calls end `{cancelled: true}` and no continuation starts.
 
 ## A writer message settles the ask
 
