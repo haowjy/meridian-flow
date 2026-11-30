@@ -36,6 +36,12 @@ export function resolveModelName(name: string, available: readonly { id: string 
   return found?.model.id ?? name;
 }
 
+export function toolHintsOn(modelId: string | undefined): boolean {
+  return MODEL_REGISTRY.providers.some((provider) =>
+    provider.offerings.some(({ model }) => model.id === modelId && model.toolHints === true),
+  );
+}
+
 export function modelFor(gateway: {
   getDefaultModel(): string | undefined;
   listModels(): readonly { id: string }[];

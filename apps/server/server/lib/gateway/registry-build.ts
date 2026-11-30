@@ -36,6 +36,7 @@ export interface RegisteredModel {
   maxLinkBytes?: number;
   projectToolSchema?: true;
   functionCallIds?: true;
+  toolHints?: true;
   reasoning: ReasoningSupport;
 }
 
@@ -337,6 +338,7 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
         ...(facts.maxLinkBytes ? { maxLinkBytes: facts.maxLinkBytes.value } : {}),
         ...(facts.projectToolSchema ? { projectToolSchema: true as const } : {}),
         ...(facts.functionCallIds ? { functionCallIds: true as const } : {}),
+        ...(facts.toolHints ? { toolHints: true as const } : {}),
         reasoning: toReasoning(row, facts.thinksByDefault !== undefined),
       },
       writerPrice: entry.price,

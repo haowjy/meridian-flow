@@ -247,6 +247,7 @@ export interface UpdateSpawnLifecycleInput {
 export interface PromptBakeContent {
   workBinding?: ThreadWorkBinding | null;
   composedSystemPrompt: string;
+  composedSystemHints: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
   bakedConnections: McpBakedConnection[];

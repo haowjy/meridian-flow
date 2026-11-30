@@ -37,6 +37,7 @@ const modelFacts = z.strictObject({
   maxLinkBytes: fact(z.number().int().positive()).optional(),
   maxOutputTokens: fact(z.number().int().positive()).optional(),
   functionCallIds: fact(z.literal(true)).optional(),
+  toolHints: fact(z.literal(true)).optional(),
   projectToolSchema: fact(z.literal(true)).optional(),
   price: fact(price).optional(),
 });

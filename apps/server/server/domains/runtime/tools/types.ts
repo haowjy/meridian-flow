@@ -81,7 +81,7 @@ export type { ResultEvidence };
 
 export interface ToolExecutor {
   executeTool(call: ToolCallInput, ctx: ToolExecutionContext): Promise<ToolExecutionResult>;
-  getDefinitions?(): Tool[];
+  getDefinitions?(): HintedTool[];
 }
 
 export interface ToolHandlerContext {
@@ -134,12 +134,15 @@ export type ToolHandler<TContext extends ToolHandlerContext = ToolHandlerContext
   context: TContext,
 ) => Promise<unknown>;
 
+export type HintedTool = Tool & { hints?: string };
+
 export interface ToolRegistration {
   documentText?: DocumentTextPolicy;
   historySummary?: (input: JsonObject, result: JsonValue) => string | undefined;
   historyKind?: "routine" | ((input: JsonObject) => "routine" | "receipt");
   source: "core" | "spawn" | "skill" | "mcp";
   definition: Tool;
+  hints?: string;
   input: z.ZodType;
   advertise?: boolean;
   execution:
@@ -175,6 +178,6 @@ export interface ToolExecutionError {
 
 export interface ToolRegistry {
   register(registration: ToolRegistration): void;
-  getDefinitions(): Tool[];
+  getDefinitions(): HintedTool[];
   getRegistration(name: string): ToolRegistration | undefined;
 }
