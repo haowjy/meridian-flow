@@ -5,15 +5,12 @@ import { type SQL, sql } from "drizzle-orm";
 
 export function continuationOwedSql(table: SQL = sql`${asks}`): SQL {
   return sql`(${table}.continuation = 'pending'
-    OR (${table}.continuation IS NULL AND ${table}.status IN ('answered', 'expired')))`;
+    OR (${table}.continuation IS NULL AND ${table}.status = 'answered'))`;
 }
 
 export function isContinuationOwed(ask: {
   continuation: AskContinuationState | null;
   status: AskStatus;
 }): boolean {
-  return (
-    ask.continuation === "pending" ||
-    (ask.continuation === null && (ask.status === "answered" || ask.status === "expired"))
-  );
+  return ask.continuation === "pending" || (ask.continuation === null && ask.status === "answered");
 }

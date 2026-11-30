@@ -44,7 +44,6 @@ import type {
   WorkContextNotices,
   WorkRepository,
 } from "../../domains/projects/index.js";
-import type { PermissionGrantStore } from "../../domains/runtime/index.js";
 import { SKILLS_URI_ROOT, type SkillFilesDeps } from "../../domains/runtime/index.js";
 import type { ThreadControls } from "../../domains/runtime/loop/delivery/runtime-delivery.js";
 import type { ObjectRelease, ObjectStorePort } from "../../domains/storage/index.js";
@@ -62,7 +61,6 @@ export interface ToolWiringDeps {
   documentSync: AgentEditAccess & DocumentProjectionRefresher;
   threadWorks: Pick<ThreadWorksRepository, "findPrimary" | "rebindPrimary">;
   works: WorkRepository;
-  permissionGrants: PermissionGrantStore;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
   workContextNotices: Pick<WorkContextNotices, "workChanged" | "threadChanged">;
   notices: Pick<NoticePort, "record">;

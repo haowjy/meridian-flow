@@ -22,7 +22,6 @@ import {
   type ThreadRepositories,
   turnFailedCopy,
 } from "../../threads/index.js";
-import { askDeadline } from "../asks/ask-deadline.js";
 import type { ToolRegistry } from "../tools/types.js";
 import { compactionFailureMeridianError } from "./compaction/decision.js";
 import { persistAndAppendEvents } from "./persistence.js";
@@ -243,14 +242,7 @@ export async function finalizeExecution(
         if (!askedCause) throw new Error("Ask publication lost its terminal cause");
         if (!liveAsk || liveAsk.id !== askedCause.askId)
           throw new Error(`Pending ask disappeared before settlement: ${askedCause.askId}`);
-        const openedAt = new Date();
-        const opened = await deps.repos.asks.openPending(askedCause.askId, input.turnId, {
-          openedAt,
-          deadline:
-            liveAsk.kind === "question"
-              ? askDeadline(openedAt, openedAt, liveAsk.hardLimitSeconds)
-              : null,
-        });
+        const opened = await deps.repos.asks.openPending(askedCause.askId, input.turnId);
         if (!opened)
           throw new Error(`Pending ask disappeared before settlement: ${askedCause.askId}`);
         askEvent = { type: "ask.updated", ask: threadAsk(opened) };

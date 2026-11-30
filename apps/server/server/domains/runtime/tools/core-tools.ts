@@ -10,8 +10,8 @@ import {
   WriteToolInputSchema,
 } from "@meridian/agent-edit/integration";
 import {
+  askUserInputSchema,
   type QuestionAskPayload,
-  questionAskPayloadSchema,
   type ToolContentPart,
 } from "@meridian/contracts/threads";
 import {
@@ -204,9 +204,8 @@ export type CoreToolHandlers = {
   [Name in Exclude<CoreToolName, "ask_user">]: ServerToolHandler;
 };
 
-async function askUser(input: unknown, ctx: RequestToolHandlerContext) {
-  const outcome = await ctx.request({ kind: "question", payload: input as QuestionAskPayload });
-  return outcome.kind === "refused" ? { isError: true, output: outcome.refusal } : outcome;
+function askUser(input: unknown, ctx: RequestToolHandlerContext) {
+  return ctx.request(input as QuestionAskPayload);
 }
 
 function renderDocumentResult(tool: "read" | "write") {
@@ -299,7 +298,6 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
       },
       input: WorkCommandSchema,
       execution: { type: "server", handler: handlers.work },
-      capability: "request",
       historySummary: workHistorySummary,
       historyKind: (input) =>
         input.command === "list" || input.command === "show" ? "routine" : "receipt",
@@ -342,10 +340,10 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         type: "function",
         name: "ask_user",
         description:
-          "Ask the writer up to four questions in one call. Ask only when an answer changes what you would write and you can't make a reasonable choice; otherwise choose, say what you chose, and continue. Don't ask permission to write: the writer can undo, and your writes aren't gated. Batch related questions into one call, because the writer answers them together. Give each question 2–4 options; the writer can also answer in their own words or skip a question. Mark one option per question recommended if you have a preference: it's used for any question the writer leaves unanswered when they walk away. Asking ends your turn, and the answers arrive as this tool's result, one entry per question.",
-        inputSchema: modelToolSchema(questionAskPayloadSchema),
+          "Ask the writer up to four questions in one call. Ask only when an answer changes what you would write and you can't make a reasonable choice; otherwise choose, say what you chose, and continue. Don't ask permission to write: the writer can undo, and your writes aren't gated. Batch related questions into one call, because the writer answers them together. Give each question 2–4 options; the writer can also answer in their own words or skip a question. Mark one option per question recommended if you have a preference. Asking ends your turn, and the answers arrive as this tool's result, one entry per question.",
+        inputSchema: modelToolSchema(askUserInputSchema),
       },
-      input: questionAskPayloadSchema,
+      input: askUserInputSchema,
       execution: { type: "server", handler: askUser },
       capability: "request",
     },

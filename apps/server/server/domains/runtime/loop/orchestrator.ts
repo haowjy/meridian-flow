@@ -139,12 +139,7 @@ import {
   mapStreamEvent,
   toJsonValue,
 } from "./streaming.js";
-import {
-  dispatchToolCall,
-  type RequestBatch,
-  reduceToolBatch,
-  type ToolDispatchOutcome,
-} from "./tool-dispatch.js";
+import { dispatchToolCall, reduceToolBatch, type ToolDispatchOutcome } from "./tool-dispatch.js";
 import { createTurnAccounting, type TurnAccounting } from "./turn-accounting.js";
 import {
   type AssembledNextTurnContext,
@@ -1944,7 +1939,6 @@ async function executeLoop({
             }
 
             const batchOutcomes: ToolDispatchOutcome[] = [];
-            const batch: RequestBatch = { deferred: null };
             for (const call of toolCallsFromResult) {
               if (isCancelled()) {
                 return cancelExit();
@@ -2023,7 +2017,6 @@ async function executeLoop({
                   blockSeqRef,
                   allTurns,
                   planningBlockIds,
-                  batch,
                   credited,
                   replyMutations: reply,
                   ...(built.resolvedModel ? { model: built.resolvedModel } : {}),

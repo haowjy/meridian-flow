@@ -12,11 +12,16 @@ import type {
   ReturnResultOutcome,
   SpawnResult,
 } from "@meridian/contracts/spawn";
-import type { JsonObject, JsonValue, ToolContentPart } from "@meridian/contracts/threads";
+import type {
+  JsonObject,
+  JsonValue,
+  QuestionAskPayload,
+  ToolContentPart,
+} from "@meridian/contracts/threads";
 import type { ModelInfo, Tool } from "@meridian-flow/runtime/gateway";
 import type { z } from "zod";
 import type { ResultEvidence } from "../../../shared/model-evidence.js";
-import type { AskRequest, AskRequestOutcome } from "../asks/ask-service.js";
+import type { AskRequestOutcome } from "../asks/ask-service.js";
 import type { FrontierLookups } from "../ports/document-evidence.js";
 import type { DocumentTextPolicy } from "./document-text.js";
 import type { InvalidArgumentsResult } from "./invalid-arguments.js";
@@ -118,7 +123,7 @@ export interface ReturnResultToolHandlerContext extends ToolHandlerContext {
 }
 
 export interface RequestToolHandlerContext extends ToolHandlerContext {
-  request(request: AskRequest): Promise<AskRequestOutcome>;
+  request(payload: QuestionAskPayload): Promise<AskRequestOutcome>;
 }
 
 export type ToolHandler<TContext extends ToolHandlerContext = ToolHandlerContext> = (

@@ -73,10 +73,8 @@ normal close, and failed compaction successors.
 Recovery tests use the Postgres lease and session lock. Paid response rows held
 only in memory at process death are lost and cannot be debited.
 
-Questions use a separate 15-second recovery lane. It conditionally claims open
-asks whose deadline passed (see `tools.md`), writes the timeout tool result, completes
-the asking turn, and enqueues the same internal continuation as a writer answer.
-The ask row's conditional update makes answer, expiry, and cancellation one
+Open questions have no recovery lane: an ask stays open across a restart until the writer
+answers it. The ask row's conditional update makes answer and cancellation one
 multi-process-safe race. Stale execution repair cancels pending asks instead of
 publishing them.
 

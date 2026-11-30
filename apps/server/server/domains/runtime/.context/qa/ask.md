@@ -48,25 +48,17 @@ lists all three while open and the result has three ordered entries with
 `free_text` and `skipped` markers where applicable. A fourth question is
 accepted; an over-limit request is rejected with `invalid_arguments`.
 
-## Timeout
+## No expiry, and two calls in one batch
 
-An ask expires after four minutes idle and no later than 55 minutes after it
-opened. To run quickly, shorten those constants locally, restart the mock
-stack, and revert the local change before finishing.
+An open ask never expires: leave one open past the old four minutes (`./mf thread view "$chat"
+--json --full` keeps showing it `open` with no `deadlineAt`) and answer it later; it completes
+once, with one continuation. Restart the stack with an ask open and answer it afterwards.
 
-1. Let a one-question ask expire with and without a recommendation. The result
-   uses the recommendation with `timed_out: true`, or `answer: null` when
-   none exists, and one continuation starts.
-2. In a three-question ask, send presence with one chosen answer, one empty
-   answer and one empty answer, then wait. The chosen answer stays without a
-   timeout marker; the recommended answer and unanswered question carry
-   `timed_out: true`. Unsent typed words are `unsent_text`, not an answer.
-3. Send presence halfway through the idle period. `continues at` moves forward;
-   presence after the 55-minute limit does not move it. A refused presence for
-   a foreign, resolved or invalid ask leaves `deadline_at` and `draft_answers`
-   unchanged and logs `ask.presence.refused`.
-4. Restart with a held answer. The ask keeps its stored deadline and answer,
-   then expires normally.
+Script one reply whose batch holds two `ask_user` calls (two questions in the first, one in
+the second). The view shows one open ask with three questions. Answer all three: the asking turn
+carries two tool results, the first with two entries and the second with one, each echoing its
+own questions, and one continuation starts. Stop with the merged ask open: both calls end
+`{cancelled: true}` and no continuation starts.
 
 ## Queue barrier
 
@@ -110,12 +102,12 @@ not action-required. For the committed-answer window, arm
 one `ask_resolved` row is consumed, and one continuation exists.
 
 Restart with an ask open, answer it, and expect one continuation. A restart
-while open preserves the stored deadline and the answer still completes once.
+while open leaves the ask open and the answer still completes once.
 
 ## Two claimants and lineage
 
 Submit different answers from two tabs. One wins; the other receives
-`ask_not_open` with the winning resolution. Repeat with expiry and turn-cancel
+`ask_not_open` with the winning resolution. Repeat with turn-cancel
 races; only one terminal ask and at most one continuation remain.
 
 Forking or handing off an `awaiting_answer` turn returns “Answer or skip the
@@ -132,12 +124,12 @@ ask pending; release the pause and answer once.
 
 At desktop and 390px phone widths, confirm these five checks:
 
-1. Three questions show “1 of 3” and a countdown, move through option, free
+1. Three questions show “1 of 3”, move through option, free
    text and Skip, preserve earlier answers with Back, and enable Send answers
    only when every question is answered.
-2. Activity moves the countdown and preserves held answers; unsent words after
-   timeout return to the composer as “Not sent: …”. A new question has no stale
-   focus ring.
+2. Reloading the page restores held answers from the tab's session storage; typed
+   words of an ask that ended elsewhere return to the composer. A new question has no
+   stale focus ring.
 3. Drop `ask.answer` frames with a page wrapper:
 
    ```js
@@ -152,7 +144,7 @@ At desktop and 390px phone widths, confirm these five checks:
    The device shows its answers immediately, then “Couldn't send your answer.”
    with Retry. Restore `send0`; Retry uses the same `submissionId` and continues
    once.
-4. The receipt reports answered, skipped and unsent entries and expands to each
+4. The receipt reports answered and skipped entries and expands to each
    question. Reloading is silent; resolution from another tab converges.
 5. A one-question ask has no “1 of 1”, Back or Next. Option, Skip or Enter
    answers immediately, and prior composer words return afterward.

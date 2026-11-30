@@ -135,8 +135,8 @@ msgstr ""
 
 #. placeholder {0}: Math.floor(seconds / 60)
 #: src/features/chat/ask/AskTakeover.tsx
-msgid "{0, plural, one {Continues in # min} other {Continues in # min}}"
-msgstr "{0, plural, other {# 分钟后继续}}"
+#~ msgid "{0, plural, one {Continues in # min} other {Continues in # min}}"
+#~ msgstr "{0, plural, other {# 分钟后继续}}"
 
 #. placeholder {0}: card.count
 #: src/features/chat/chat-card-copy.ts
@@ -221,36 +221,36 @@ msgid "{0} tok/s"
 msgstr "{0} 词元/秒"
 
 #: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to archive {work}?"
-msgstr "{agent} 想要归档 {work}，是否允许？"
+#~ msgid "{agent} wants to archive {work}?"
+#~ msgstr "{agent} 想要归档 {work}，是否允许？"
 
 #: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to create the Work “{name}”?"
-msgstr "{agent} 想要创建 Work「{name}」，是否允许？"
+#~ msgid "{agent} wants to create the Work “{name}”?"
+#~ msgstr "{agent} 想要创建 Work「{name}」，是否允许？"
 
 #: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to move this chat to {work}?"
-msgstr "{agent} 想要将此对话移到 {work}，是否允许？"
+#~ msgid "{agent} wants to move this chat to {work}?"
+#~ msgstr "{agent} 想要将此对话移到 {work}，是否允许？"
 
 #: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to rename {work} to “{name}”?"
-msgstr "{agent} 想要将 {work} 重命名为「{name}」，是否允许？"
+#~ msgid "{agent} wants to rename {work} to “{name}”?"
+#~ msgstr "{agent} 想要将 {work} 重命名为「{name}」，是否允许？"
 
 #: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to switch this chat to auto-apply?"
-msgstr "{agent} 想要将此对话切换为自动应用，是否允许？"
+#~ msgid "{agent} wants to switch this chat to auto-apply?"
+#~ msgstr "{agent} 想要将此对话切换为自动应用，是否允许？"
 
 #: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to switch this chat to draft mode?"
-msgstr "{agent} 想要将此对话切换为草稿模式，是否允许？"
+#~ msgid "{agent} wants to switch this chat to draft mode?"
+#~ msgstr "{agent} 想要将此对话切换为草稿模式，是否允许？"
 
 #: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to unarchive {work}?"
-msgstr "{agent} 想要取消归档 {work}，是否允许？"
+#~ msgid "{agent} wants to unarchive {work}?"
+#~ msgstr "{agent} 想要取消归档 {work}，是否允许？"
 
 #: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to update {work}?"
-msgstr "{agent} 想要更新 {work}，是否允许？"
+#~ msgid "{agent} wants to update {work}?"
+#~ msgstr "{agent} 想要更新 {work}，是否允许？"
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "{answered, plural, one {# answered} other {# answered}}"
@@ -460,8 +460,8 @@ msgid "{name} ({skill})"
 msgstr ""
 
 #: src/features/chat/ask/permission-request.ts
-msgid "{name} (@{handle})"
-msgstr "{name}（@{handle}）"
+#~ msgid "{name} (@{handle})"
+#~ msgstr "{name}（@{handle}）"
 
 #: src/features/chat/derivation/SourceChatLink.tsx
 msgid "{name} (in the trash)"
@@ -578,8 +578,8 @@ msgid "{remainingPercent}% remaining"
 msgstr ""
 
 #: src/features/chat/ask/AskTakeover.tsx
-msgid "{seconds, plural, one {Continues in # second} other {Continues in # seconds}}"
-msgstr "{seconds, plural, other {# 秒后继续}}"
+#~ msgid "{seconds, plural, one {Continues in # second} other {Continues in # seconds}}"
+#~ msgstr "{seconds, plural, other {# 秒后继续}}"
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of {total}"
@@ -614,8 +614,8 @@ msgid "{toReview} to review"
 msgstr ""
 
 #: src/features/chat/ask/AskReceipt.tsx
-msgid "{unanswered, plural, one {# unanswered} other {# unanswered}}"
-msgstr "{unanswered, plural, other {# 个未回答}}"
+#~ msgid "{unanswered, plural, one {# unanswered} other {# unanswered}}"
+#~ msgstr "{unanswered, plural, other {# 个未回答}}"
 
 #: src/features/agents/findings.ts
 msgid "{unavailable, plural, one {# unavailable} other {# unavailable}}"
@@ -709,8 +709,8 @@ msgid "A newer version is saved"
 msgstr ""
 
 #: src/features/chat/tool-failure.tsx
-msgid "A question is already waiting"
-msgstr ""
+#~ msgid "A question is already waiting"
+#~ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "A skill named {name} is already here."
@@ -912,20 +912,20 @@ msgid "All your devices"
 msgstr "所有设备"
 
 #: src/features/chat/ask/AskTakeover.tsx
-msgid "Allow"
-msgstr "允许"
+#~ msgid "Allow"
+#~ msgstr "允许"
 
 #: src/features/chat/ask/AskTakeover.tsx
-msgid "Allow always"
-msgstr "始终允许"
+#~ msgid "Allow always"
+#~ msgstr "始终允许"
 
 #: src/features/chat/ask/AskReceipt.tsx
-msgid "Allowed"
-msgstr "已允许"
+#~ msgid "Allowed"
+#~ msgstr "已允许"
 
 #: src/features/chat/ask/AskReceipt.tsx
-msgid "Allowed always"
-msgstr "已始终允许"
+#~ msgid "Allowed always"
+#~ msgstr "已始终允许"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Already finished"
@@ -1502,12 +1502,12 @@ msgid "Clear search"
 msgstr ""
 
 #: src/features/chat/ask/permission-request.ts
-msgid "Clear the goal"
-msgstr "清除目标"
+#~ msgid "Clear the goal"
+#~ msgstr "清除目标"
 
 #: src/features/chat/ask/permission-request.ts
-msgid "Clear the status"
-msgstr "清除状态"
+#~ msgid "Clear the status"
+#~ msgstr "清除状态"
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 #: src/features/editor/surfaces/link/LinkMenu.tsx
@@ -1686,8 +1686,8 @@ msgid "Continues from <0/>"
 msgstr ""
 
 #: src/features/chat/ask/AskTakeover.tsx
-msgid "Continuing…"
-msgstr "正在继续…"
+#~ msgid "Continuing…"
+#~ msgstr "正在继续…"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
@@ -2447,12 +2447,12 @@ msgid "Deleting a Work…"
 msgstr ""
 
 #: src/features/chat/ask/AskReceipt.tsx
-msgid "Denied"
-msgstr "已拒绝"
+#~ msgid "Denied"
+#~ msgstr "已拒绝"
 
 #: src/features/chat/ask/AskTakeover.tsx
-msgid "Deny"
-msgstr "拒绝"
+#~ msgid "Deny"
+#~ msgstr "拒绝"
 
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
 msgid "Describe the picture for a reader who cannot see it"
@@ -3857,13 +3857,13 @@ msgid "No Agents or skills in this project yet."
 msgstr ""
 
 #: src/features/chat/ask/AskReceipt.tsx
-msgid "No answer"
-msgstr "未回答"
+#~ msgid "No answer"
+#~ msgstr "未回答"
 
 #. placeholder {0}: answer.label
 #: src/features/chat/ask/AskReceipt.tsx
-msgid "No answer, went with {0}"
-msgstr "未回答，已采用 {0}"
+#~ msgid "No answer, went with {0}"
+#~ msgstr "未回答，已采用 {0}"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "No archived Work."
@@ -3979,7 +3979,6 @@ msgstr ""
 msgid "No Works match “{query}”."
 msgstr ""
 
-#: src/features/chat/ask/permission-request.ts
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
@@ -4093,8 +4092,8 @@ msgstr ""
 
 #. placeholder {0}: answer.text
 #: src/features/chat/ask/AskReceipt.tsx
-msgid "Not sent: {0}"
-msgstr ""
+#~ msgid "Not sent: {0}"
+#~ msgstr ""
 
 #: src/components/app/AppStatus.tsx
 msgid "Not sent. Log in"
@@ -4688,8 +4687,8 @@ msgid "Rename project: {title}"
 msgstr ""
 
 #: src/features/chat/ask/permission-request.ts
-msgid "Rename to “{name}”"
-msgstr "重命名为「{name}」"
+#~ msgid "Rename to “{name}”"
+#~ msgstr "重命名为「{name}」"
 
 #: src/features/project/work/WorkTitles.tsx
 msgid "Rename Work"
@@ -5188,12 +5187,12 @@ msgid "Set"
 msgstr ""
 
 #: src/features/chat/ask/permission-request.ts
-msgid "Set the goal to “{goal}”"
-msgstr "将目标设为「{goal}」"
+#~ msgid "Set the goal to “{goal}”"
+#~ msgstr "将目标设为「{goal}」"
 
 #: src/features/chat/ask/permission-request.ts
-msgid "Set the status to “{status}”"
-msgstr "将状态设为「{status}」"
+#~ msgid "Set the status to “{status}”"
+#~ msgstr "将状态设为「{status}」"
 
 #: src/features/account/AccountMenu.tsx
 #: src/features/account/PhoneSettings.tsx

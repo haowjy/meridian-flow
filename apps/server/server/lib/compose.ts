@@ -172,7 +172,6 @@ import {
   createConversationSummarizer,
   createDrizzleAdmissionRecords,
   createDrizzleHandoffStatusReader,
-  createDrizzlePermissionGrantStore,
   createDrizzleRunClaim,
   createDrizzleRuntimeDelivery,
   createDrizzleThreadLock,
@@ -261,7 +260,6 @@ import {
 } from "./mcp-client.js";
 import { resolveMcpTokenKey } from "./mcp-token-key.js";
 import { createModelToolRegistrations, createReferenceReader } from "./model-tools/index.js";
-import { createAllowedWorkExecutor } from "./model-tools/work-tool.js";
 import { createObjectStoreFromEnv } from "./object-store-factory.js";
 import { createChatMedia } from "./runtime-host/chat-media.js";
 import { createConnections } from "./runtime-host/connections.js";
@@ -328,7 +326,6 @@ export type AppServices = {
     purgeWorks(): Promise<number>;
     purgeDocuments(): Promise<number>;
     purgeDiscards(): Promise<number>;
-    expireAsks(): Promise<number>;
   };
   userTurnAdmission: UserTurnAdmission;
   runClaim: Pick<RunClaim, "withExclusiveThread">;
@@ -925,7 +922,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
   });
   const wakeIfRunnable = createWakeIfRunnable({ delivery, runStarter, shutdown });
   const workContextNotices = delivery;
-  const permissionGrants = createDrizzlePermissionGrantStore(ports.db);
   const chatMedia = createChatMedia({
     identities: ports.uploadIdentity,
     objects: ports.objectStore,
@@ -936,7 +932,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     documentSync: ports.documentSync,
     threadWorks: ports.threadRepos.threadWorks,
     works: ports.workRepo,
-    permissionGrants,
     workAuthorityResolver: ports.workAuthorityResolver,
     drafts: ports.documentSync,
     workContextNotices,
@@ -960,10 +955,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     repos: ports.threadRepos,
     eventWriter: threadEventHub,
     delivery,
-    permission: createAllowedWorkExecutor(
-      { ...coreToolDeps, savepoint: (operation) => runInDrizzleSavepoint(ports.db, operation) },
-      toolRegistry,
-    ),
   });
   for (const registration of createModelToolRegistrations(coreToolDeps)) {
     toolRegistry.register(registration);
@@ -1065,7 +1056,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     purgeWorks: () => workPurger.sweep(),
     purgeDocuments: () => ports.documentTrash.purge(),
     purgeDiscards: () => ports.documentSync.draftReview.purgeDiscards(),
-    expireAsks: () => asks.expireDue(),
   };
   const admissionRecords = createDrizzleAdmissionRecords(ports.db);
   const mediaResolver = createContextMediaResolver({

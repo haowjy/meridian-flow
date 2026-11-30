@@ -23,7 +23,7 @@ import {
 } from "../../../threads/index.js";
 import { createDrizzleRunClaim } from "../../adapters/drizzle-run-claim.js";
 import { createWriterTurnProducer } from "../../admission/writer-turn-producer.js";
-import { createAskService, refusingPermissionExecutor } from "../../asks/ask-service.js";
+import { createAskService } from "../../asks/ask-service.js";
 import { createInMemoryModelRequestDebugStore } from "../../model-request-debug/index.js";
 import type { ChildRunCoordinator } from "../../spawn/child-run-coordinator.js";
 import { createToolExecutor, createToolRegistry } from "../../tools/index.js";
@@ -138,12 +138,7 @@ export function createRuntimeHarness(
     afterCommit: (task) => task(),
     askRequests: {
       request: (input) =>
-        createAskService({
-          repos,
-          eventWriter,
-          delivery: deps.delivery,
-          permission: refusingPermissionExecutor,
-        }).request(input),
+        createAskService({ repos, eventWriter, delivery: deps.delivery }).request(input),
     },
     reports: {
       async publish() {},
