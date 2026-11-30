@@ -1,4 +1,4 @@
-# Local dev Postgres for Meridian Flow — postgres:19 with pg_bigm on host port 54423.
+# Local dev Postgres for Meridian Flow — postgres:19.0 with pg_bigm on host port 54423.
 # `pnpm dev` starts it and installs the Drizzle-owned schema; `pnpm dev:infra` starts it alone.
 # Explicit project name so the `tools/dev` directory doesn't collide with a
 # sibling repo's compose project (e.g. voluma also has tools/dev/docker-compose).
@@ -7,11 +7,11 @@ services:
   postgres19:
     # A major version gets its own service, volume and port: a new major cannot start on
     # the old data volume, and checkouts that have not merged yet keep using the old container.
-    # Built from tools/postgres/Dockerfile: postgres:19 + pg_bigm (btree_gin and pg_trgm are contrib).
-    # The tag names the pg_bigm version; bump it with the pin in install-pg-bigm.sh. `pnpm dev` and `pnpm dev:infra` start the
+    # Built from tools/postgres/Dockerfile: postgres:19.0 + pg_bigm (btree_gin and pg_trgm are contrib).
+    # The tag names the Postgres minor and the pg_bigm version; bump it with the FROM line and the pin in install-pg-bigm.sh. `pnpm dev` and `pnpm dev:infra` start the
     # container as it is and never recreate it; `pnpm dev:infra:upgrade` recreates it onto this tag, and the named volume keeps the data.
     build: ../postgres
-    image: meridian-postgres:19-pg_bigm-1.2-20261118
+    image: meridian-postgres:19.0-pg_bigm-1.2-20261118
     # Come back after a reboot: every dev stack and DB test run needs this server.
     restart: unless-stopped
     # Every worktree's dev stack and managed DB test run share this server. One full

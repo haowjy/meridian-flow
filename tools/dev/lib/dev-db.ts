@@ -53,7 +53,7 @@ function parsePostgresPort(databaseUrl: string): number {
 }
 
 export function isLocalHostname(hostname: string): boolean {
-  return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1";
+  return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "[::1]";
 }
 
 export function isLocalDevPostgres(databaseUrl: string): boolean {
@@ -184,8 +184,7 @@ export async function ensureDatabaseForUrl(
 export function isCiRunnerPostgres(databaseUrl: string): boolean {
   if (process.env.CI !== "true") return false;
   try {
-    const { hostname } = new URL(databaseUrl);
-    return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1";
+    return isLocalHostname(new URL(databaseUrl).hostname);
   } catch {
     return false;
   }

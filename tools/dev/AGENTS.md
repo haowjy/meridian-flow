@@ -28,12 +28,21 @@ this directory never imports application packages. The `./mf` CLI lives in
 - `meridian-dev-postgres19-1` serves every worktree on the machine: test compose
   changes under another project name and port, never recreate it from a branch you
   are still checking. A new Postgres major gets a new
-  service, volume and port instead (old checkouts keep the old container), with
-  `RETIRED_DEV_POSTGRES_PORT` in `lib/dev-db.ts` pointing old `.env` files at it. Only
+  service, volume and port instead (old checkouts keep the old container). Only
   `pnpm dev:infra:upgrade`, run from a checkout that has merged `main`, moves it to a
   new image within a major
   ([DEVELOPMENT.md](../../DEVELOPMENT.md)); `pnpm dev`, `pnpm dev:infra` and bootstrap
   start a missing or stopped server as it is and never recreate one.
+- **Temporary, for the 16 → 19 move only; not the standing method.**
+  `RETIRED_DEV_POSTGRES_PORT` (`lib/dev-db.ts`, used by `rewriteDatabaseName` in
+  `lib/dev-env.ts`) points old `.env` files on `:54422` at `:54423`. Remove it in
+  this order:
+  1. Check nothing connects to the old container:
+     `docker exec meridian-dev-postgres-1 psql -U postgres -tAc "select datname, count(*) from pg_stat_activity where datname is not null group by 1"`
+     shows no app database with live connections.
+  2. Edit the main checkout's `.env` from `:54422` to `:54423`.
+  3. Delete `RETIRED_DEV_POSTGRES_PORT` and the rewrite in `rewriteDatabaseName`.
+  4. `docker rm -f meridian-dev-postgres-1 && docker volume rm meridian-dev_meridian-postgres-data`.
 - Change schemas with `pnpm db:generate` plus `pnpm db:reset`, never `push`.
   The pre-deploy baseline rule is in [database guidance](../../packages/database/AGENTS.md).
 - No secret value appears in a command line, stdout or `.meridian/dev-stack.json`.

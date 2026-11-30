@@ -43,7 +43,7 @@ failed save.
 ## Database
 
 Production uses Postgres. Dev uses a Docker container built from `tools/postgres/Dockerfile`
-(`postgres:19` plus pg_bigm) for
+(`postgres:19.0` plus pg_bigm) for
 Postgres only; the app schema remains Drizzle-owned in `@meridian/database`.
 Auth is WorkOS AuthKit with `public.users` as the identity table.
 
@@ -56,7 +56,7 @@ pnpm --filter @meridian/database db:migrate
 The database baseline (`0000_baseline.sql`) creates `pg_bigm`, `btree_gin`, and `pg_trgm`
 (for planned writer project search, [#1173](https://github.com/haowjy/meridian-flow/issues/1173);
 document `grep` currently reads stored block text and Loro rooms and matches in RE2 worker
-threads, with no `pg_bigm` index in the schema yet). Stock `postgres:19` and Railway's
+threads, with no `pg_bigm` index in the schema yet). Stock `postgres:19.0` and Railway's
 default Postgres lack `pg_bigm`. Before installing any release, use an image built from
 `tools/postgres/Dockerfile` and confirm the extensions below are available.
 

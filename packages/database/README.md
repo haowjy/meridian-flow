@@ -1,6 +1,6 @@
 # @meridian/database
 
-Drizzle schema and migrations for the v3 Meridian Postgres database (Docker container in dev: `postgres:19` plus pg_bigm, `tools/postgres/Dockerfile`).
+Drizzle schema and migrations for the v3 Meridian Postgres database (Docker container in dev: `postgres:19.0` plus pg_bigm, `tools/postgres/Dockerfile`).
 
 Schema definitions live in [src/schema](src/schema); behavior crossing the schema
 and adapters is documented in [the database contract](.context/CONTEXT.md).

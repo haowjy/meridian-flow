@@ -95,7 +95,7 @@ not an app bug.
 
 ## Local database
 
-Postgres comes from a Docker container built from `tools/postgres/Dockerfile`: `postgres:19` plus `pg_bigm` (btree_gin and pg_trgm are contrib), with `pg_bigm` preloaded. Writer search needs all three. Compose is `tools/dev/docker-compose.yml`. App schema is Drizzle in `packages/database`. Auth is WorkOS AuthKit with app-owned `public.users`. Local dev can skip it: `DEV_AUTH_BYPASS=1` makes every request the dev user (`DEV_AUTH_USER_ID`, default `test`, email `<id>@example.com`), refused outside `NODE_ENV=development`. Set it to `0` to test real login.
+Postgres comes from a Docker container built from `tools/postgres/Dockerfile`: `postgres:19.0` plus `pg_bigm` (btree_gin and pg_trgm are contrib), with `pg_bigm` preloaded. Writer search needs all three. Compose is `tools/dev/docker-compose.yml`. App schema is Drizzle in `packages/database`. Auth is WorkOS AuthKit with app-owned `public.users`. Local dev can skip it: `DEV_AUTH_BYPASS=1` makes every request the dev user (`DEV_AUTH_USER_ID`, default `test`, email `<id>@example.com`), refused outside `NODE_ENV=development`. Set it to `0` to test real login.
 
 | Command | Purpose |
 |---------|---------|
@@ -109,7 +109,7 @@ Postgres comes from a Docker container built from `tools/postgres/Dockerfile`: `
 | `pnpm bootstrap` | What `pnpm dev` does before it starts the stack, on its own: start Postgres if it is down, create the checkout's database, install the baseline |
 | `pnpm dev:gc-dbs -- --yes` | Drop stale worktree and stopped managed-test databases; preserve live worktrees, any database with a connection, active tests, reserved manual-test names, and reserved databases |
 
-**Postgres 19 is a new container (`meridian-dev-postgres19-1`, volume `meridian-postgres19-data`, `:54423`).** Dev data is disposable: after merging `main`, `pnpm dev` starts it and creates your database from the baseline, and a `.env` that still says `:54422` is pointed at it for you. The old `meridian-dev-postgres-1` on `:54422` keeps running for checkouts that haven't merged; once none use it, `docker rm -f meridian-dev-postgres-1 && docker volume rm meridian-dev_meridian-postgres-data`.
+**One-time move to Postgres 19 (a new container, `meridian-dev-postgres19-1`, on `:54423`; this note and the `:54422` rewrite go once every checkout has merged).** After merging `main`, a running stack still points at the old database: run `pnpm dev --stop && pnpm dev`. That starts the new container and creates your database from the baseline; a `.env` that still says `:54422` is pointed at `:54423` for you. Dev data is disposable, but to carry yours over, with both containers up: `pg_dump "postgresql://postgres:postgres@127.0.0.1:54422/<db>" | psql "postgresql://postgres:postgres@127.0.0.1:54423/<db>"` (after `pnpm dev` has created `<db>` on 54423, drop and recreate it empty first). The old `meridian-dev-postgres-1` keeps running for checkouts that haven't merged; the removal steps are in [tools/dev/AGENTS.md](tools/dev/AGENTS.md).
 
 ### Resetting a dev database
 
