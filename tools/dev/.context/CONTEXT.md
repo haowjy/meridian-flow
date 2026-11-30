@@ -211,9 +211,11 @@ label claims.
 
 The baseline runner holds a session advisory lock and commits its SQL with the
 ledger row in one transaction. An installed hash mismatch requires an explicit
-local reset; no deployed database is reset automatically. Dev preflight uses the
-same check. `generate-baseline.ts` rebuilds from schema, function and custom SQL
-inputs; CI checks regeneration produces no diff and applies it from empty.
+local reset. Dev preflight uses the same check and never resets automatically;
+the [staging exception](../../../docs/deploy/runbook.md#3-service-variables)
+applies only to the deploy command. `generate-baseline.ts` rebuilds from schema,
+function and custom SQL inputs; CI checks regeneration produces no diff and
+applies it from empty.
 See [database rules](../../../packages/database/AGENTS.md).
 
 Plain HTTP requests to `/api/threads/ws` and `/ws/loro` produce expected 426

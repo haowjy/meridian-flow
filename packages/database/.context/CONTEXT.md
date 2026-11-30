@@ -14,9 +14,15 @@ separate function-sync path: the SQL hash covers all of them.
 
 The runner snapshots the baseline before waiting on its session advisory lock,
 then applies all SQL and its ledger row in one transaction. Repeating the same
-baseline is a no-op. Any other installed hash or multiple ledger rows refuses
-and directs local developers to reset their own database. It never upgrades or
-resets a deployed database. Dev startup checks the same identity.
+baseline is a no-op. A different installed hash or multiple ledger rows stop
+the runner. Dev startup checks the same identity and tells developers to reset
+their own database.
+
+The deploy command can replace a single mismatched baseline only with
+`APP_ENV=staging` and `DB_RESET_ON_BASELINE_CHANGE=1`. It drops and recreates
+the whole database, then runs the baseline installer again. It does not touch
+files on `/data`; files for wiped rows become orphans. Remove this path when
+add-only migrations start. Production never resets automatically.
 
 Generated metadata uses a fixed timestamp and snapshot UUID so schema-equivalent
 branches regenerate byte-identical output. Resolve schema conflicts first and

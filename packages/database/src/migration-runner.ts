@@ -36,9 +36,7 @@ async function baselineStatus(
   if (rows.length === 0) return "pending";
   if (rows.length === 1 && rows[0].hash === baseline.hash) return "current";
   const databaseName = decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
-  throw new MigrationHistoryError(
-    `db:migrate: database "${databaseName}" has a different baseline.\n${differentBaselineHint}`,
-  );
+  throw new MigrationHistoryError(databaseName, differentBaselineHint, rows.length);
 }
 
 export const DEPLOYED_BASELINE_HINT =
@@ -63,9 +61,13 @@ class MigrationStatementError extends Error {
   }
 }
 
-class MigrationHistoryError extends Error {
-  constructor(message: string) {
-    super(message);
+export class MigrationHistoryError extends Error {
+  constructor(
+    readonly databaseName: string,
+    hint: string,
+    readonly installedBaselineCount: number,
+  ) {
+    super(`db:migrate: database "${databaseName}" has a different baseline.\n${hint}`);
     this.name = "MigrationHistoryError";
   }
 }

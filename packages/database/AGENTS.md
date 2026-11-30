@@ -18,11 +18,13 @@ change never carries a backfill or a repair of old rows.
   again. Do not combine migration SQL. A second generation must leave no diff.
 - Run `pnpm db:reset` to wipe and rebuild this checkout's dev database.
   Clear this app origin's browser storage too: old IndexedDB state can restore
-  documents from before the reset. Never reset another checkout or a deployment.
-- At the first deploy with data worth keeping, freeze the baseline and restore
-  append-only migration generation, history checks and populated-table migration
-  lint before the next schema change. The deployment owner follows
-  [the deployment transition](../../docs/deploy/README.md).
+  documents from before the reset. Never use this command on another checkout or
+  a deployment. Only the [opted-in staging deploy](../../docs/deploy/runbook.md#3-service-variables)
+  can reset its own database on a baseline change.
+- At the first deploy with data worth keeping, remove the staging reset and
+  freeze the baseline. Restore append-only migration generation, history checks
+  and populated-table migration lint before the next schema change. The
+  deployment owner follows [the deployment transition](../../docs/deploy/README.md).
 
 Identity is app-owned `public.users`, keyed by WorkOS `external_id`.
 Provider-specific auth stays at the adapter and composition boundary.
