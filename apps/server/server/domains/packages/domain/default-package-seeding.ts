@@ -1,5 +1,4 @@
-import { access, mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AgentSourceSnapshot } from "./compile-package.js";
@@ -10,10 +9,8 @@ const LAUNCH_AGENT_PACKAGE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../builtin/launch-agents",
 );
-const BUILTIN_LAUNCH_AGENT_ASSET_PREFIX = "builtin:launch-agents:";
 const SOURCE_LAUNCH_AGENT_PACKAGE_RELATIVE_PATH =
   "apps/server/server/domains/packages/builtin/launch-agents";
-let materializedLaunchAgentPackageDir: Promise<string> | null = null;
 
 export async function readBuiltinPackages(defaultModel: string): Promise<AgentSourceSnapshot[]> {
   return [
@@ -41,15 +38,12 @@ async function readPackageDir(dir: string): Promise<AgentSourceSnapshot> {
 }
 
 async function resolveLaunchAgentPackageDir(): Promise<string> {
-  try {
-    await access(path.join(LAUNCH_AGENT_PACKAGE_DIR, "mars.toml"));
-    return LAUNCH_AGENT_PACKAGE_DIR;
-  } catch {
-    const sourceFallback = await firstExistingPackageDir(launchAgentPackageDirCandidates());
-    if (sourceFallback) return sourceFallback;
-    materializedLaunchAgentPackageDir ??= materializeLaunchAgentPackageFromNitroAssets();
-    return materializedLaunchAgentPackageDir;
-  }
+  const dir = await firstExistingPackageDir([
+    LAUNCH_AGENT_PACKAGE_DIR,
+    ...launchAgentPackageDirCandidates(),
+  ]);
+  if (!dir) throw new Error("The built-in launch-agents package directory was not found");
+  return dir;
 }
 
 async function firstExistingPackageDir(candidates: string[]): Promise<string | null> {
@@ -67,6 +61,8 @@ async function firstExistingPackageDir(candidates: string[]): Promise<string | n
 function launchAgentPackageDirCandidates(): string[] {
   const moduleDir = path.dirname(fileURLToPath(import.meta.url));
   return [
+    // The server image copies the package here (apps/server/Dockerfile): the bundle is /app/server/_chunks/*.mjs
+    path.resolve(moduleDir, "../../builtin/launch-agents"),
     path.resolve(moduleDir, "../../../server/domains/packages/builtin/launch-agents"),
     path.resolve(moduleDir, "../../../../", SOURCE_LAUNCH_AGENT_PACKAGE_RELATIVE_PATH),
     ...(process.env.MERIDIAN_TASK_DIR
@@ -75,22 +71,6 @@ function launchAgentPackageDirCandidates(): string[] {
     path.resolve(process.cwd(), "server/domains/packages/builtin/launch-agents"),
     path.resolve(process.cwd(), SOURCE_LAUNCH_AGENT_PACKAGE_RELATIVE_PATH),
   ];
-}
-
-async function materializeLaunchAgentPackageFromNitroAssets(): Promise<string> {
-  const serverAssets = await import("#nitro/virtual/server-assets");
-  const root = await mkdtemp(path.join(tmpdir(), "meridian-launch-agents-"));
-  const packageDir = path.join(root, "launch-agents");
-  const keys = (await serverAssets.assets.getKeys()).filter((key: string) =>
-    key.startsWith(BUILTIN_LAUNCH_AGENT_ASSET_PREFIX),
-  );
-  for (const key of keys) {
-    const relative = key.slice(BUILTIN_LAUNCH_AGENT_ASSET_PREFIX.length).replaceAll(":", "/");
-    const target = path.join(packageDir, relative);
-    await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, await serverAssets.assets.getItem(key), "utf8");
-  }
-  return packageDir;
 }
 
 export function generalAgentSource(model: string): AgentSourceSnapshot {
