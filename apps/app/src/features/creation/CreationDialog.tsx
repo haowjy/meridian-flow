@@ -51,53 +51,55 @@ export function CreationDialog({
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-xl gap-5">
+      <DialogContent className="max-h-[calc(100svh-1rem)] max-w-xl grid-rows-[auto_minmax(0,1fr)] gap-5">
         <DialogHeader className="text-left sm:text-left">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="sr-only">{nameLabel}</DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-4"
+          className="grid grid-rows-[minmax(0,1fr)_auto] gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             create();
           }}
           noValidate
         >
-          <div className="grid gap-2">
-            <label htmlFor={nameId} className={labelClass}>
-              {nameLabel}
-            </label>
-            <Input
-              id={nameId}
-              autoFocus
-              autoComplete="off"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder={namePlaceholder}
-              className={fieldClass}
-            />
-          </div>
-          {details ? (
+          <div className="-mx-2 space-y-4 overflow-y-auto px-2">
             <div className="grid gap-2">
-              <label htmlFor={detailsId} className={labelClass}>
-                {details.label}
+              <label htmlFor={nameId} className={labelClass}>
+                {nameLabel}
               </label>
-              <Textarea
-                id={detailsId}
-                value={detailsText}
-                onChange={(event) => setDetailsText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                    event.preventDefault();
-                    create();
-                  }
-                }}
-                placeholder={details.placeholder}
-                className={`min-h-24 resize-y ${fieldClass}`}
+              <Input
+                id={nameId}
+                autoFocus
+                autoComplete="off"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder={namePlaceholder}
+                className={fieldClass}
               />
             </div>
-          ) : null}
+            {details ? (
+              <div className="grid gap-2">
+                <label htmlFor={detailsId} className={labelClass}>
+                  {details.label}
+                </label>
+                <Textarea
+                  id={detailsId}
+                  value={detailsText}
+                  onChange={(event) => setDetailsText(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                      event.preventDefault();
+                      create();
+                    }
+                  }}
+                  placeholder={details.placeholder}
+                  className={`min-h-24 resize-y ${fieldClass}`}
+                />
+              </div>
+            ) : null}
+          </div>
           <DialogFooter className="gap-2 sm:gap-2">
             <DialogClose asChild>
               <Button type="button" variant="outline">
