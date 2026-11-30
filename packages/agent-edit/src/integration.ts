@@ -21,12 +21,7 @@ export { cutRevision } from "./links/cut-revision.js";
 export type { OccurrenceAttrs } from "./links/occurrences.js";
 export { rebuildOccurrences, sameAttrs } from "./links/occurrences.js";
 export type { LinkShowing } from "./links/shown.js";
-export {
-  type DocumentModel,
-  type LoroBlock,
-  LoroDocument,
-  loroModel,
-} from "./model/loro-model.js";
+export { type LoroBlock, LoroDocument } from "./model/loro-model.js";
 export type {
   DocumentEditRequest,
   DocumentEditResult,

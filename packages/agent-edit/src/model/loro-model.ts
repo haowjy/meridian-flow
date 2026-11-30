@@ -18,7 +18,7 @@ import { fullHashForBlockId, uniqueHashPrefixes } from "./block-hash.js";
 import type { EditOp, EditOpsResult, EditorOf, ProjectedBlock } from "./types.js";
 
 export class LoroDocument {
-  private blocks: ShapeBlock[] | null = null;
+  private shapes: ShapeBlock[] | null = null;
   private hashes: Map<BlockId, string> | null = null;
   private readonly refs = new Map<BlockId, LoroBlock>();
 
@@ -29,8 +29,8 @@ export class LoroDocument {
   ) {}
 
   top(): readonly ShapeBlock[] {
-    this.blocks ??= readDocument(this.docs);
-    return this.blocks;
+    this.shapes ??= readDocument(this.docs);
+    return this.shapes;
   }
 
   hashOf(id: BlockId): string {
@@ -47,7 +47,7 @@ export class LoroDocument {
   ref(id: BlockId): LoroBlock {
     let ref = this.refs.get(id);
     if (!ref) {
-      ref = { id, document: this };
+      ref = new LoroBlock(id, this);
       this.refs.set(id, ref);
     }
     return ref;
@@ -71,135 +71,133 @@ export class LoroDocument {
     return result;
   }
 
+  blocks(): LoroBlock[] {
+    return this.top().map((block) => this.ref(block.id));
+  }
+
+  blockHashes(): string[] {
+    return this.top().map((block) => this.hashOf(block.id));
+  }
+
+  project(): ProjectedBlock[] {
+    return this.top().map(
+      (block): ProjectedBlock => ({
+        ref: this.ref(block.id),
+        key: block.id,
+        hash: this.hashOf(block.id),
+        fullHash: fullHashForBlockId(block.id),
+        node: withoutBlockIds(nodeOf(this.schema, block)),
+      }),
+    );
+  }
+
+  insertBlocks(after: LoroBlock | null, parsed: ParsedContent): LoroBlock[] {
+    const blocks = blocksOf(
+      this.schema.topNodeType.create(
+        null,
+        parsed.blocks.map((block) => withBlockIds(block)),
+      ),
+    );
+    if (blocks.length === 0) return [];
+    const result = this.apply([
+      { kind: "insert", parent: null, after: after ? after.id : null, blocks },
+    ]);
+    if (!result.ok) throw new Error(result.message);
+    return blocks.map((block) => this.ref(block.id));
+  }
+
+  deleteBlock(block: LoroBlock): void {
+    const result = this.apply([{ kind: "delete", block: block.id }]);
+    if (!result.ok) throw new Error(result.message);
+  }
+
+  recordPieces(a: LoroBlock, b: LoroBlock): void {
+    const result = this.apply([{ kind: "pieces", blocks: [a.id, b.id] }]);
+    if (!result.ok) throw new Error(result.message);
+  }
+
+  applyOps(block: LoroBlock, ops: readonly EditOp[]): EditOpsResult {
+    const shape = this.shape(block.id);
+    if (!shape) return invalid(`block ${block.id} is not in the document`);
+    const lowered: ShapeOp[] = [];
+    for (const op of ops) {
+      const shaped = shapeOp(this.schema, shape, op);
+      if (typeof shaped === "string")
+        return invalid(`Cannot apply a ${op.kind} operation: ${shaped}`);
+      lowered.push(shaped);
+    }
+    const result = this.apply(lowered);
+    if (!result.ok) return result;
+    const textEnds = lowered.flatMap((op) => {
+      if (op.kind === "text") {
+        let shift = 0;
+        let offset: number | undefined;
+        for (const splice of op.splices) {
+          const size = splice.content.reduce(
+            (units, item) => units + (item.kind === "text" ? item.text.length : 1),
+            0,
+          );
+          offset = splice.from + shift + size;
+          shift += size - (splice.to - splice.from);
+        }
+        if (offset === undefined)
+          for (const format of op.formats) offset = Math.max(offset ?? 0, format.to);
+        return offset === undefined
+          ? []
+          : [{ block: result.renamed.get(op.block) ?? op.block, offset }];
+      }
+      if (op.kind === "attrs" && op.unit !== undefined)
+        return [{ block: result.renamed.get(op.block) ?? op.block, offset: op.unit + 1 }];
+      return [];
+    });
+    return { ok: true, textEnds };
+  }
+
   forget(): void {
-    this.blocks = null;
+    this.shapes = null;
     this.hashes = null;
   }
 }
 
-export interface LoroBlock {
-  id: BlockId;
-  readonly document: LoroDocument;
-}
+export class LoroBlock {
+  constructor(
+    public id: BlockId,
+    readonly document: LoroDocument,
+  ) {}
 
-export type DocumentModel = ReturnType<typeof loroModel>;
+  get hash(): string {
+    return this.document.hashOf(this.id);
+  }
 
-export function loroModel(schema: Schema) {
-  const nodeFor = (block: LoroBlock): PMNode => {
-    const shape = block.document.shape(block.id);
-    if (!shape) throw new Error(`Block ${block.id} is not in the document`);
-    return nodeOf(schema, shape);
-  };
-  return {
-    schema,
+  isLive(): boolean {
+    return this.document.shape(this.id) !== undefined;
+  }
 
-    getBlocks: (document: LoroDocument): LoroBlock[] =>
-      document.top().map((block) => document.ref(block.id)),
+  headingLevel(): number | undefined {
+    const shape = this.document.shape(this.id);
+    const level = shape?.node === "paragraph" ? shape.attrs.level : undefined;
+    return level == null ? undefined : Number(level);
+  }
 
-    getBlockId: (block: LoroBlock): string => block.document.hashOf(block.id),
+  text(): string {
+    return this.node().textContent;
+  }
 
-    getDocumentBlockIds: (document: LoroDocument): string[] =>
-      document.top().map((block) => document.hashOf(block.id)),
+  unitEditors(path: readonly number[]): EditorOf {
+    const { document, id } = this;
+    const shape = document.shape(id);
+    const node = shape && shapeAt(shape, path);
+    const rule = node?.kind === "text" ? document.docs.shape.node(node.node) : undefined;
+    if (!node || !rule) return () => undefined;
+    const editors = unitEditors(document.docs.textOf(node.id), rule, document.docs.shape);
+    return (unit) => editors[unit];
+  }
 
-    isLive: (block: LoroBlock): boolean => block.document.shape(block.id) !== undefined,
-
-    getBlockType: (block: LoroBlock): string => block.document.shape(block.id)?.node ?? "",
-
-    getHeadingLevel: (block: LoroBlock): number | undefined => {
-      const shape = block.document.shape(block.id);
-      const level = shape?.node === "paragraph" ? shape.attrs.level : undefined;
-      return level == null ? undefined : Number(level);
-    },
-
-    getText: (block: LoroBlock): string => nodeFor(block).textContent,
-
-    insertBlocks(
-      document: LoroDocument,
-      after: LoroBlock | null,
-      parsed: ParsedContent,
-    ): LoroBlock[] {
-      const blocks = blocksOf(
-        schema.topNodeType.create(
-          null,
-          parsed.blocks.map((block) => withBlockIds(block)),
-        ),
-      );
-      if (blocks.length === 0) return [];
-      const anchor = after ? after.id : null;
-      const result = document.apply([{ kind: "insert", parent: null, after: anchor, blocks }]);
-      if (!result.ok) throw new Error(result.message);
-      return blocks.map((block) => document.ref(block.id));
-    },
-
-    deleteBlock(document: LoroDocument, block: LoroBlock): void {
-      const result = document.apply([{ kind: "delete", block: block.id }]);
-      if (!result.ok) throw new Error(result.message);
-    },
-
-    recordPieces(document: LoroDocument, a: LoroBlock, b: LoroBlock): void {
-      const result = document.apply([{ kind: "pieces", blocks: [a.id, b.id] }]);
-      if (!result.ok) throw new Error(result.message);
-    },
-
-    applyOps(document: LoroDocument, block: LoroBlock, ops: readonly EditOp[]): EditOpsResult {
-      const shape = document.shape(block.id);
-      if (!shape) return invalid(`block ${block.id} is not in the document`);
-      const lowered: ShapeOp[] = [];
-      for (const op of ops) {
-        const shaped = shapeOp(schema, shape, op);
-        if (typeof shaped === "string")
-          return invalid(`Cannot apply a ${op.kind} operation: ${shaped}`);
-        lowered.push(shaped);
-      }
-      const result = document.apply(lowered);
-      if (!result.ok) return result;
-      const textEnds = lowered.flatMap((op) => {
-        if (op.kind === "text") {
-          let shift = 0;
-          let offset: number | undefined;
-          for (const splice of op.splices) {
-            const size = splice.content.reduce(
-              (units, item) => units + (item.kind === "text" ? item.text.length : 1),
-              0,
-            );
-            offset = splice.from + shift + size;
-            shift += size - (splice.to - splice.from);
-          }
-          if (offset === undefined)
-            for (const format of op.formats) offset = Math.max(offset ?? 0, format.to);
-          return offset === undefined
-            ? []
-            : [{ block: result.renamed.get(op.block) ?? op.block, offset }];
-        }
-        if (op.kind === "attrs" && op.unit !== undefined)
-          return [{ block: result.renamed.get(op.block) ?? op.block, offset: op.unit + 1 }];
-        return [];
-      });
-      return { ok: true, textEnds };
-    },
-
-    unitEditors(block: LoroBlock, path: readonly number[]): EditorOf {
-      const { document, id } = block;
-      const shape = document.shape(id);
-      const node = shape && shapeAt(shape, path);
-      const rule = node?.kind === "text" ? document.docs.shape.node(node.node) : undefined;
-      if (!node || !rule) return () => undefined;
-      const editors = unitEditors(document.docs.textOf(node.id), rule, document.docs.shape);
-      return (unit) => editors[unit];
-    },
-
-    projectBlocks(document: LoroDocument): ProjectedBlock[] {
-      return document.top().map(
-        (block): ProjectedBlock => ({
-          ref: document.ref(block.id),
-          key: block.id,
-          hash: document.hashOf(block.id),
-          fullHash: fullHashForBlockId(block.id),
-          node: withoutBlockIds(nodeOf(schema, block)),
-        }),
-      );
-    },
-  };
+  private node(): PMNode {
+    const shape = this.document.shape(this.id);
+    if (!shape) throw new Error(`Block ${this.id} is not in the document`);
+    return nodeOf(this.document.schema, shape);
+  }
 }
 
 function invalid(message: string) {

@@ -1,105 +1,118 @@
-import {
-  type DocKey,
-  type DocVersion,
-  inText,
-  type RoomDocs,
-  type RoomVersion,
-  withVector,
-} from "@meridian/document-model";
-import type { DocCursor } from "@meridian/loro-prosemirror";
-import { cursorAt, cursorInText, resolveCursor } from "@meridian/loro-prosemirror";
+import type { RoomDocs } from "@meridian/document-model";
+import { cursorAt, type DocCursor, resolveCursor } from "@meridian/loro-prosemirror";
 import type { PMNode } from "@meridian/markup";
-import type { Frontiers, LoroDoc } from "loro-crdt";
 import type { TextEnd } from "../model/types.js";
 
-export function writeCaret(
+export interface CaretPlanInput {
+  docs: RoomDocs;
+  blocks: readonly PMNode[];
+  kind: "remove" | "find" | "blocks";
+  resolved?: { block: number; offset: number };
+  textEnds: readonly TextEnd[];
+  touched: ReadonlySet<string>;
+}
+
+export function planCaret(input: CaretPlanInput): DocCursor | null {
+  const { docs, blocks, kind, resolved, textEnds, touched } = input;
+  if (kind === "remove" || blocks.length === 0) return null;
+  const doc = documentOf(blocks);
+  if (kind === "find") {
+    return (
+      (resolved ? resolvedCaret(docs, resolved, textEnds, blocks, doc) : null) ??
+      textEndCaret(docs, textEnds, doc)
+    );
+  }
+  return blockEndCaret(docs, touched, doc);
+}
+
+export function settleCaret(
   docs: RoomDocs,
-  since: RoomVersion,
-  written: readonly DocKey[],
   planned: DocCursor | null,
   before: readonly PMNode[],
   after: readonly PMNode[],
 ): DocCursor | null {
+  if (after.length === 0) return null;
+  const afterDoc = documentOf(after);
   if (planned) {
-    const doc = documentOf(after);
-    const position = resolveCursor(docs, doc, planned);
-    if (position !== null) return cursorAt(docs, doc.resolve(position));
+    const position = resolveCursor(docs, afterDoc, planned);
+    if (position !== null) return cursorAt(docs, afterDoc.resolve(position));
   }
-  const blocks = textblocks(after);
-  const keys = new Set(written);
-  for (let i = blocks.length - 1; i >= 0; i--) {
-    const block = blocks[i].attrs.id as string;
-    const doc = keys.has(block) ? docs.textOf(block) : undefined;
-    const end = doc && lastChange(doc, since.get(block));
-    if (doc && end !== undefined && end !== null) return cursorInText(doc, block, end);
-  }
-  return besideStructure(docs, textblocks(before), blocks);
+  return besideStructure(docs, before, afterDoc);
 }
 
-export function plannedWriteCaret(
-  docs: RoomDocs,
-  ends: readonly TextEnd[],
-  blocks: readonly PMNode[],
-): DocCursor | null {
+type LocatedTextblock = { id: string; node: PMNode; start: number };
+
+function locatedIn(root: PMNode, rootPos: number): LocatedTextblock[] {
+  if (root.isTextblock) {
+    return typeof root.attrs.id === "string"
+      ? [{ id: root.attrs.id, node: root, start: rootPos + 1 }]
+      : [];
+  }
+  const out: LocatedTextblock[] = [];
+  root.descendants((node, pos) => {
+    if (node.isTextblock) {
+      if (typeof node.attrs.id === "string")
+        out.push({ id: node.attrs.id, node, start: rootPos + pos + 2 });
+      return false;
+    }
+    return true;
+  });
+  return out;
+}
+
+function locatedTextblocks(doc: PMNode): LocatedTextblock[] {
+  const out: LocatedTextblock[] = [];
+  doc.forEach((top, offset) => {
+    out.push(...locatedIn(top, offset));
+  });
+  return out;
+}
+
+function textEndCaret(docs: RoomDocs, ends: readonly TextEnd[], doc: PMNode): DocCursor | null {
   if (ends.length === 0) return null;
   const offsets = new Map<string, number>();
   for (const { block, offset } of ends)
     offsets.set(block, Math.max(offsets.get(block) ?? 0, offset));
-  const doc = documentOf(blocks);
-  let targetStart: number | undefined;
-  let targetOffset = 0;
-  doc.descendants((node, pos) => {
-    const offset = typeof node.attrs.id === "string" ? offsets.get(node.attrs.id) : undefined;
-    if (node.isTextblock && offset !== undefined) {
-      targetStart = pos + 1;
-      targetOffset = Math.min(offset, node.content.size);
-    }
-    return !node.isTextblock;
-  });
-  return targetStart === undefined ? null : cursorAt(docs, doc.resolve(targetStart + targetOffset));
+  let target: { start: number; offset: number } | undefined;
+  for (const block of locatedTextblocks(doc)) {
+    const offset = offsets.get(block.id);
+    if (offset !== undefined)
+      target = { start: block.start, offset: Math.min(offset, block.node.content.size) };
+  }
+  return target ? cursorAt(docs, doc.resolve(target.start + target.offset)) : null;
 }
 
-export function plannedBlockCaret(
+function blockEndCaret(
   docs: RoomDocs,
   written: ReadonlySet<string>,
-  blocks: readonly PMNode[],
+  doc: PMNode,
 ): DocCursor | null {
   if (written.size === 0) return null;
-  const doc = documentOf(blocks);
   let target: number | undefined;
   doc.forEach((top, topOffset) => {
     if (!written.has(top.attrs.id as string)) return;
-    if (top.isTextblock) target = topOffset + 1 + top.content.size;
-    top.descendants((node, pos) => {
-      if (node.isTextblock) target = topOffset + pos + 2 + node.content.size;
-      return !node.isTextblock;
-    });
+    const last = locatedIn(top, topOffset).at(-1);
+    if (last) target = last.start + last.node.content.size;
   });
   return target === undefined ? null : cursorAt(docs, doc.resolve(target));
 }
 
-export function plannedResolvedCaret(
+function resolvedCaret(
   docs: RoomDocs,
   caret: { block: number; offset: number },
   ends: readonly TextEnd[],
   blocks: readonly PMNode[],
+  doc: PMNode,
 ): DocCursor | null {
   const top = blocks[caret.block];
   if (!top) return null;
-  const doc = documentOf(blocks);
   let topOffset = 0;
   for (let index = 0; index < caret.block; index++) topOffset += blocks[index].nodeSize;
-  const starts: { id: string; node: PMNode; start: number; consumed: number }[] = [];
   let consumed = 0;
-  const remember = (node: PMNode, start: number) => {
-    if (!node.isTextblock || typeof node.attrs.id !== "string") return;
-    starts.push({ id: node.attrs.id, node, start, consumed });
-    consumed += node.textContent.length;
-  };
-  remember(top, topOffset + 1);
-  top.descendants((node, pos) => {
-    remember(node, topOffset + pos + 2);
-    return !node.isTextblock;
+  const starts = locatedIn(top, topOffset).map((block) => {
+    const entry = { ...block, consumed };
+    consumed += block.node.textContent.length;
+    return entry;
   });
   const candidates = starts
     .map((target) => ({ target, local: caret.offset - target.consumed }))
@@ -147,63 +160,34 @@ function documentOf(blocks: readonly PMNode[]): PMNode {
   return schema.topNodeType.create(null, [...blocks]);
 }
 
-function textblocks(blocks: readonly PMNode[]): PMNode[] {
-  const out: PMNode[] = [];
-  const visit = (node: PMNode) => {
-    if (node.isTextblock && typeof node.attrs.id === "string") out.push(node);
-  };
-  for (const node of blocks) {
-    visit(node);
-    node.descendants((child) => {
-      visit(child);
-      return !child.isTextblock;
-    });
-  }
-  return out;
-}
-
-function lastChange(doc: LoroDoc, before: DocVersion | undefined): number | null {
-  const from: Frontiers = before ? withVector(before, (vector) => doc.vvToFrontiers(vector)) : [];
-  let end: number | null = null;
-  for (const [, diff] of doc.diff(from, doc.frontiers())) {
-    if (diff.type !== "text") continue;
-    // A text diff counts UTF-16 units in JS, as a text's positions do.
-    let at = 0;
-    for (const op of diff.diff) {
-      if (op.insert !== undefined) {
-        at += op.insert.length;
-        end = at;
-      } else if (op.retain !== undefined) {
-        at += op.retain;
-        if (op.attributes) end = at;
-      } else end = at;
-    }
-  }
-  return end;
-}
-
 function besideStructure(
   docs: RoomDocs,
   before: readonly PMNode[],
-  after: readonly PMNode[],
+  afterDoc: PMNode,
 ): DocCursor | null {
-  const same = (a: PMNode, b: PMNode) => a.attrs.id === b.attrs.id && a.eq(b);
+  const beforeBlocks = before.length === 0 ? [] : locatedTextblocks(documentOf(before));
+  const afterBlocks = locatedTextblocks(afterDoc);
+  const same = (a: LocatedTextblock, b: LocatedTextblock) => a.id === b.id && a.node.eq(b.node);
   let head = 0;
-  while (head < before.length && head < after.length && same(before[head], after[head])) head++;
+  while (
+    head < beforeBlocks.length &&
+    head < afterBlocks.length &&
+    same(beforeBlocks[head], afterBlocks[head])
+  )
+    head++;
   let tail = 0;
   while (
-    tail < before.length - head &&
-    tail < after.length - head &&
-    same(before[before.length - 1 - tail], after[after.length - 1 - tail])
+    tail < beforeBlocks.length - head &&
+    tail < afterBlocks.length - head &&
+    same(beforeBlocks[beforeBlocks.length - 1 - tail], afterBlocks[afterBlocks.length - 1 - tail])
   )
     tail++;
-  if (head + tail === before.length && head + tail === after.length) return null;
-  const last = after.length - tail - 1;
-  const at =
-    last >= 0 ? { node: after[last], end: true } : after[0] && { node: after[0], end: false };
-  if (!at) return null;
-  const block = at.node.attrs.id as string;
-  const doc = docs.textOf(block);
-  if (!doc) return null;
-  return cursorInText(doc, block, at.end ? inText(doc, (text) => text.length) : 0);
+  if (head + tail === beforeBlocks.length && head + tail === afterBlocks.length) return null;
+  const last = afterBlocks.length - tail - 1;
+  const target =
+    last >= 0
+      ? { block: afterBlocks[last], offset: afterBlocks[last].node.content.size }
+      : afterBlocks[0] && { block: afterBlocks[0], offset: 0 };
+  if (!target) return null;
+  return cursorAt(docs, afterDoc.resolve(target.block.start + target.offset));
 }

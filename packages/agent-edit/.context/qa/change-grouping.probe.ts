@@ -15,7 +15,6 @@ import {
   createAgentEditCodecFactory,
   createStaticDocumentLinks,
   LoroDocument,
-  loroModel,
   overwriteWithAssigned,
 } from "../../src/integration.js";
 
@@ -26,12 +25,10 @@ const markup = mdxCodec({ schema });
 const codec = createAgentEditCodecFactory(markup).forScope(
   createStaticDocumentLinks(),
 );
-const model = loroModel(schema);
 
 function write(docs: RoomDocs, content: string, message?: string) {
   const written = overwriteWithAssigned({
     doc: new LoroDocument(docs, schema, { message }),
-    model,
     codec,
     documentId: "d",
     content,

@@ -2,7 +2,6 @@ import {
   createAgentEditCodecFactory,
   cutRevision,
   LoroDocument,
-  loroModel,
   overwriteWithAssigned,
 } from "@meridian/agent-edit/integration";
 import type { LinkView } from "@meridian/contracts";
@@ -121,7 +120,6 @@ export function createMarkdownDocumentEngine<Tx>(
   deps: MarkdownDocumentEngineDeps<Tx>,
 ): MarkdownDocumentEngine {
   const agentEditCodecs = createAgentEditCodecFactory(deps.codec);
-  const model = loroModel(deps.schema);
   const shape = shapeSchemaOf(deps.schema);
   const liveRoom = (documentId: string): DocumentRoom => ({
     kind: "live",
@@ -143,8 +141,7 @@ export function createMarkdownDocumentEngine<Tx>(
     });
   }
 
-  const blocksOf = (doc: LoroDocument): PMNode[] =>
-    model.projectBlocks(doc).map((block) => block.node);
+  const blocksOf = (doc: LoroDocument): PMNode[] => doc.project().map((block) => block.node);
 
   function serializeForSchema(
     blocks: readonly PMNode[],
@@ -224,8 +221,7 @@ export function createMarkdownDocumentEngine<Tx>(
     }
     const links = await spelling(documentId, current, LIVE_VIEW, content.blocks);
     const written = overwriteWithAssigned({
-      doc: doc,
-      model,
+      doc,
       codec: agentEditCodecs.forScope(links),
       documentId,
       content: content.markdown,
@@ -287,7 +283,7 @@ export function createMarkdownDocumentEngine<Tx>(
     const docs = RoomDocs.create(shape, freshServerPeerId());
     try {
       const doc = new LoroDocument(docs, deps.schema, writeOptionsOf(origin));
-      if (content.blocks.length > 0) model.insertBlocks(doc, null, { blocks: [...content.blocks] });
+      if (content.blocks.length > 0) doc.insertBlocks(null, { blocks: [...content.blocks] });
       return encodeEnvelope(docs.snapshots());
     } finally {
       docs.free();

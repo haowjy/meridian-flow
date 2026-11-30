@@ -2,7 +2,6 @@ import { bodyRange } from "@meridian/agent-edit";
 import {
   type AgentEditCodecFactory,
   cutRevision,
-  type DocumentModel,
   type LoroDocument,
 } from "@meridian/agent-edit/integration";
 import { spelledLinks } from "@meridian/markup/links";
@@ -22,11 +21,10 @@ export function readHashlines(
   doc: LoroDocument,
   version: Uint8Array,
   scope: HolderLinkScope,
-  model: DocumentModel,
   codecs: AgentEditCodecFactory,
   verbatim: boolean,
 ): HashlineRead {
-  const grepBlocks = grepBlocksOf(doc, model, codecs.markup, verbatim);
+  const grepBlocks = grepBlocksOf(doc, codecs.markup, verbatim);
   const bodies = codecs.forScope(scope).serializeBlocks(
     grepBlocks.map(({ block }) => block.node),
     grepBlocks.map(({ block }) => block.hash),

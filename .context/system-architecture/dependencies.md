@@ -5,8 +5,7 @@ about who may import whom, and where the code breaks them today.
 
 ## The rules
 
-The rules the map's checker enforces are entries in `map.config.mjs`; the domain cycle and the
-`lib/` rule are also written down in [root CONTEXT](../CONTEXT.md). Everything else, including
+The domain cycle and the `lib/` rule are also written down in [root CONTEXT](../CONTEXT.md). Everything else, including
 ordinary imports between apps, packages and features, is not listed anywhere.
 
 - **Apps import packages; no package imports an app.** Nothing breaks it today.
@@ -22,8 +21,8 @@ that already exists, and prefer deleting one over adding a row.
 
 One row per break. `from` and `to` are two domains, a domain and `lib`, or a package and an app.
 In this table only value imports count: a type-only import (`import type`) or a test-only import is not a break.
-The example is one importing file, not the only one. `pnpm check:architecture` fails on a break
-with no row and on a row with no break.
+The example is one importing file, not the only one. Keep one row per break and remove rows once
+the break is gone.
 
 | from | to | rule | example file |
 |---|---|---|---|
@@ -53,8 +52,7 @@ file and counts type-only imports (the runtime can't be lifted out while it need
 compile). Files are under `apps/server/server/domains/runtime/`; a domain is named by its last segment. Test files and test support (`*.test.*`, `__tests__`, `tests`, `fixtures`, `test-support`) don't count.
 The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the subpath
 `@meridian/contracts/works`, and the server domains `context`, `billing`, `projects`, `file-policy`,
-`packages`, `notices` and `storage`. Delete a row when its import goes; never add one. A new file that
-imports one of them fails the check.
+`packages`, `notices` and `storage`. Delete a row when its import goes; never add one.
 
 | file | imports |
 |---|---|

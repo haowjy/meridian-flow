@@ -1,4 +1,4 @@
-import type { DocumentModel, LoroBlock } from "../model/loro-model.js";
+import type { LoroBlock } from "../model/loro-model.js";
 import { type HashLocateContext, locateBlockByHash } from "./hash-locator.js";
 import {
   headingSlugs,
@@ -95,14 +95,6 @@ function resolveFragment(
   return byHash.ok || byHash.code !== "not_found" ? byHash : bySlug;
 }
 
-export function isHeading(model: DocumentModel, block: LoroBlock): boolean {
-  return model.getHeadingLevel(block) !== undefined;
-}
-
-export function headingLevel(model: DocumentModel, block: LoroBlock): number {
-  return model.getHeadingLevel(block) ?? 1;
-}
-
 function resolveAround(ctx: ScopeContext, around: string): ScopeResult {
   const hash = around.startsWith("#") ? around.slice(1) : around;
   const located = locateBlockByHash(ctx, hash);
@@ -130,7 +122,7 @@ function resolveSingleHash(ctx: ScopeContext, hash: string): ScopeResult {
 function resolveHashAsBlockOrSection(ctx: ScopeContext, hash: string): ScopeResult {
   const located = locateBlockByHash(ctx, hash);
   if (!located.ok) return located;
-  if (!isHeading(ctx.model, located.block)) {
+  if (located.block.headingLevel() === undefined) {
     return {
       ok: true,
       scope: scopeFromIndexes("block", located.blocks, located.index, located.index),
@@ -214,9 +206,9 @@ function headingSlugEntries(
 ): Array<{ slug: string; index: number; block: LoroBlock }> {
   const headings: Array<{ index: number; block: LoroBlock }> = [];
   ctx.blocks.forEach((block, index) => {
-    if (isHeading(ctx.model, block)) headings.push({ index, block });
+    if (block.headingLevel() !== undefined) headings.push({ index, block });
   });
-  const slugs = headingSlugs(headings.map(({ block }) => ctx.model.getText(block)));
+  const slugs = headingSlugs(headings.map(({ block }) => block.text()));
   return headings.map((heading, position) => ({ ...heading, slug: slugs[position] as string }));
 }
 
@@ -233,14 +225,14 @@ function sectionFromHeading(ctx: ScopeContext, headingIndex: number): ScopeResul
   const { blocks } = ctx;
   const heading = blocks[headingIndex];
   const endIndex = sectionEndIndex(blocks.length, headingIndex, (index) =>
-    ctx.model.getHeadingLevel(blocks[index]),
+    blocks[index].headingLevel(),
   );
   return {
     ok: true,
     scope: {
       ...scopeFromIndexes("section", blocks, headingIndex, endIndex),
       heading,
-      headingLevel: headingLevel(ctx.model, heading),
+      headingLevel: heading.headingLevel() ?? 1,
     },
   };
 }

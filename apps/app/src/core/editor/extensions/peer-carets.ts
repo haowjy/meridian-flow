@@ -69,6 +69,23 @@ function pannedAway(view: EditorView, pos: number, x: number): boolean {
   return false;
 }
 
+function selectionKey(heads: readonly PeerCaret[]): string {
+  return heads
+    .filter((caret) => caret.from < caret.to)
+    .map((caret) => `${caret.from}:${caret.to}:${colorOf(caret.user)}`)
+    .sort()
+    .join("|");
+}
+
+function currentSelectionKey(set: DecorationSet | undefined): string {
+  if (!set) return "";
+  return set
+    .find()
+    .map((deco) => `${deco.from}:${deco.to}:${deco.spec.color ?? ""}`)
+    .sort()
+    .join("|");
+}
+
 export type PeerCaretsOptions = {
   docs: RoomDocs | null;
   presence: LocalPresenceFields | null;
@@ -85,30 +102,49 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
     const self = user.accountId;
     presence.setField("user", user);
 
-    const decorate = (doc: Node) =>
+    const decorate = (doc: Node, heads: readonly PeerCaret[] = peerCarets(docs, presence, doc)) =>
       DecorationSet.create(
         doc,
-        peerCarets(docs, presence, doc)
+        heads
           .filter((caret) => caret.from < caret.to)
-          .map((caret) =>
-            Decoration.inline(caret.from, caret.to, {
-              nodeName: "span",
-              class: "meridian-collab-selection",
-              style: `--caret-color: ${colorOf(caret.user)}`,
-            }),
-          ),
+          .map((caret) => {
+            const color = colorOf(caret.user);
+            return Decoration.inline(
+              caret.from,
+              caret.to,
+              {
+                nodeName: "span",
+                class: "meridian-collab-selection",
+                style: `--caret-color: ${color}`,
+              },
+              { color },
+            );
+          }),
       );
+
+    let currentView: EditorView | null = null;
+    let pendingRedraw = false;
 
     return [
       new Plugin<DecorationSet>({
         key,
         state: {
           init: (_config, state) => decorate(state.doc),
-          apply: (tr, value, _old, state) =>
-            tr.docChanged || tr.getMeta(REDRAW) ? decorate(state.doc) : value,
+          apply: (tr, value, _old, state) => {
+            if (tr.docChanged) {
+              if (currentView?.composing) {
+                pendingRedraw = true;
+                return value.map(tr.mapping, tr.doc);
+              }
+              return decorate(state.doc);
+            }
+            const redraw = tr.getMeta(REDRAW) as PeerCaret[] | undefined;
+            return redraw ? decorate(state.doc, redraw) : value;
+          },
         },
         props: { decorations: (state) => key.getState(state) ?? null },
         view(view) {
+          currentView = view;
           // An inline caret widget can split the browser's selection anchor.
           const layer = document.createElement("div");
           layer.className = "meridian-peer-carets";
@@ -126,9 +162,8 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
             presence.setField("cursor", cursor);
           };
 
-          const draw = () => {
+          const draw = (heads = peerCarets(docs, presence, view.state.doc)) => {
             if (editor.isDestroyed) return;
-            const heads = peerCarets(docs, presence, view.state.doc);
             for (const [client, caret] of carets) {
               if (heads.some((head) => head.client === client)) continue;
               caret.element.remove();
@@ -170,22 +205,61 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
 
           // Coalesced and out of the current dispatch: our own field write notifies too.
           let scheduled = false;
+          let reconcileTimer: ReturnType<typeof setTimeout> | null = null;
+          const clearReconcile = () => {
+            if (reconcileTimer !== null) {
+              clearTimeout(reconcileTimer);
+              reconcileTimer = null;
+            }
+          };
+          const scheduleAfterComposition = () => {
+            if (reconcileTimer !== null) return;
+            reconcileTimer = setTimeout(() => {
+              reconcileTimer = null;
+              if (editor.isDestroyed || !pendingRedraw) return;
+              if (view.composing) {
+                scheduleAfterComposition();
+                return;
+              }
+              onPeers();
+            }, 60);
+          };
           const onPeers = () => {
             if (scheduled) return;
             scheduled = true;
             queueMicrotask(() => {
               scheduled = false;
               if (editor.isDestroyed) return;
-              view.dispatch(view.state.tr.setMeta(REDRAW, true).setMeta("addToHistory", false));
-              draw();
+              const heads = peerCarets(docs, presence, view.state.doc);
+              if (selectionKey(heads) !== currentSelectionKey(key.getState(view.state))) {
+                if (view.composing) {
+                  pendingRedraw = true;
+                  scheduleAfterComposition();
+                  draw(heads);
+                } else {
+                  pendingRedraw = false;
+                  clearReconcile();
+                  view.dispatch(
+                    view.state.tr.setMeta(REDRAW, heads).setMeta("addToHistory", false),
+                  );
+                }
+              } else {
+                pendingRedraw = false;
+                clearReconcile();
+                draw(heads);
+              }
             });
           };
           presence.peers.on("change", onPeers);
           const onBlur = () => publish();
+          const onCompositionEnd = () => {
+            if (pendingRedraw) scheduleAfterComposition();
+          };
           view.dom.addEventListener("blur", onBlur);
           view.dom.addEventListener("focus", onBlur);
+          view.dom.addEventListener("compositionend", onCompositionEnd);
 
-          const stopWatching = watchManuscriptLayout(editor, [], draw);
+          const stopWatching = watchManuscriptLayout(editor, [], () => draw());
           const release = getEditorChrome(editor)?.registerHoverAnchor<HTMLElement>({
             id: "peer-caret",
             probe: ({ x, y }) => {
@@ -211,11 +285,21 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
             update: () => {
               publish();
               draw();
+              if (pendingRedraw) {
+                if (view.composing) scheduleAfterComposition();
+                else {
+                  clearReconcile();
+                  onPeers();
+                }
+              }
             },
             destroy: () => {
+              currentView = null;
+              clearReconcile();
               presence.peers.off("change", onPeers);
               view.dom.removeEventListener("blur", onBlur);
               view.dom.removeEventListener("focus", onBlur);
+              view.dom.removeEventListener("compositionend", onCompositionEnd);
               if (published !== "" && published !== "null") presence.setField("cursor", null);
               release?.();
               stopWatching();

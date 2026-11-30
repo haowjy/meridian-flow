@@ -60,11 +60,19 @@ export function createAgentPresence(relay: Pick<PresenceRelay, "publish">) {
     settled(threadId: string) {
       const chat = chats.get(threadId);
       if (!chat) return;
+      if (!chat.caret) return forget(threadId);
       if (chat.expiry) clearTimeout(chat.expiry);
       chat.expiry = setTimeout(() => forget(threadId), CARET_INACTIVITY_MS);
       chat.expiry.unref?.();
     },
 
     deleted: forget,
+
+    dispose() {
+      for (const chat of chats.values()) {
+        if (chat.expiry) clearTimeout(chat.expiry);
+      }
+      chats.clear();
+    },
   };
 }

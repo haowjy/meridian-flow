@@ -29,7 +29,6 @@
       "!.opencode",
       "!.cursor",
       "!**/.context",
-      "!tools/architecture-map/vendor",
       "!packages/database/src/migrations/meta/*_snapshot.json"
     ]
   },
@@ -132,6 +131,38 @@
                     "message": "Hosts use createThreadSync from @meridian/thread-client/sync, not the reducer or its store port (including source-path imports and re-exports)."
                   }
                 ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/server/**", "!**/*.test.ts", "!**/*.test.tsx", "!**/__tests__/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "error"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/app/src/**",
+        "apps/www/src/**",
+        "packages/*/src/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!**/__tests__/**"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": {
+              "level": "error",
+              "options": {
+                "allow": ["info", "warn", "error"]
               }
             }
           }

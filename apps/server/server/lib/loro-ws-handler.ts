@@ -360,38 +360,43 @@ export function createLoroGateway(services: LoroGatewayServices) {
     // Subscribe before the sync, so no batch falls between the copy's catch-up and the stream.
     const sendSaved = (saved: Uint8Array) => sendBatch(connection, name, saved, LORO_SAVED_CRDT);
     const heldSaved: Uint8Array[] = [];
-    const unsubscribeBatches = source.subscribe((batch) => {
-      if (joined.held) joined.held.push({ batch });
-      else sendBatch(connection, name, batch);
-    });
-    const unsubscribeSaved =
-      source.saved?.subscribe((saved) => {
-        if (joined.held) heldSaved.push(saved);
-        else sendSaved(saved);
-      }) ?? (() => {});
+    const unsubscribers: Array<() => void> = [];
     const joined: Joined = {
       documentId: source.documentId,
       permission: source.permission,
       write: source.write,
       held: [],
       unsubscribe: () => {
-        unsubscribeBatches();
-        unsubscribeSaved();
+        for (const unsubscribe of unsubscribers) unsubscribe();
       },
       registration: {
         revoke: (why) =>
           endRoom(connection, name, LORO_ROOM_ERROR.ACCESS_CHANGED, loroAccessChangedReason(why)),
       },
     };
+    unsubscribers.push(
+      source.subscribe((batch) => {
+        if (joined.held) joined.held.push({ batch });
+        else sendBatch(connection, name, batch);
+      }),
+    );
+    if (source.saved)
+      unsubscribers.push(
+        source.saved.subscribe((saved) => {
+          if (joined.held) heldSaved.push(saved);
+          else sendSaved(saved);
+        }),
+      );
     connection.joined.set(name, joined);
     access.register(joined.registration, source.accessKeys);
     // A change between admission and registration reached no room. Registered now, the room
     // hears every later change: ask once more, and end the room when the answer moved.
-    if (!(await source.stillAdmitted())) {
+    const admitted = await source.stillAdmitted();
+    if (connection.closed || connection.joined.get(name) !== joined) return;
+    if (!admitted) {
       drop(connection, name);
       return refuse(source.moved);
     }
-    if (connection.closed || connection.joined.get(name) !== joined) return;
     const sync = await source.sync(message.version);
     if (connection.closed || connection.joined.get(name) !== joined) return;
     send(connection, {

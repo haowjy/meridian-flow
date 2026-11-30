@@ -26,7 +26,7 @@ import { cutRevision } from "../links/cut-revision.js";
 import type { SpliceFallback } from "../links/find-splice.js";
 import { renderedItems, shownEvidence } from "../links/shown.js";
 import { fullHashForBlockId } from "../model/block-hash.js";
-import { type DocumentModel, LoroDocument, loroModel } from "../model/loro-model.js";
+import { LoroDocument } from "../model/loro-model.js";
 import type { TextEnd } from "../model/types.js";
 import type { DocumentEdits } from "../ports/document-edits.js";
 import type { DocumentLinksPort } from "../ports/document-links.js";
@@ -39,7 +39,12 @@ import { type CommandLinks, openCommandLinks } from "./command-links.js";
 import { ReadCommandSchema, WriteCommandSchema } from "./command-schema.js";
 import { copySummary } from "./copy-receipt.js";
 import { captureDelta } from "./delta.js";
-import { createDocumentRenderer, type ParseForCommandResult } from "./document-renderer.js";
+import {
+  type ParseForCommandResult,
+  parseForCommand,
+  renderRead,
+  selectReadBlocks,
+} from "./document-renderer.js";
 import { draftChangeLines } from "./draft-changes.js";
 import type { InternalWriteResult } from "./internal-result.js";
 import type { AgentEditResultCommand } from "./model-result.js";
@@ -56,12 +61,7 @@ import type {
   WriteContext,
   WriteOutcome,
 } from "./types.js";
-import {
-  plannedBlockCaret,
-  plannedResolvedCaret,
-  plannedWriteCaret,
-  writeCaret,
-} from "./write-caret.js";
+import { planCaret, settleCaret } from "./write-caret.js";
 import {
   createAutoTurnIdNonce,
   errorResponse,
@@ -90,7 +90,6 @@ export interface EditCoreOptions<C extends WriteContext = WriteContext> {
 export interface EditCore<C extends WriteContext = WriteContext> {
   read(command: ReadCommand, context: C): Promise<WriteOutcome>;
   write(command: WriteCommand, context: C): Promise<WriteOutcome>;
-  model: DocumentModel;
 }
 
 type Address = Extract<ReturnType<typeof parseFileAddress>, { ok: true }>;
@@ -99,41 +98,39 @@ export function createEditCore<C extends WriteContext = WriteContext>(
   options: EditCoreOptions<C>,
 ): EditCore<C> {
   const { schema, rooms } = options;
-  const model = loroModel(schema);
-  const renderer = createDocumentRenderer({ model });
   const autoTurnIdNonce = createAutoTurnIdNonce();
   let autoTurnCounter = 0;
 
   const read: EditCore<C>["read"] = async (command, context) => {
     const parsed = ReadCommandSchema.safeParse(command);
     if (!parsed.success) return invalidCommand("read", parsed.error);
-    return execute("read", parsed.data, context, (valid, threadId) =>
+    return execute("read", parsed.data, context, (valid, address, threadId) =>
       valid.format === "edits"
-        ? readEdits(valid, threadId, context)
-        : readDocumentCommand(valid, context),
+        ? readEdits(valid, address, threadId, context)
+        : readDocumentCommand(valid, address, context),
     );
   };
 
   const write: EditCore<C>["write"] = async (command, context) => {
     const parsed = WriteCommandSchema.safeParse(command);
     if (!parsed.success) return invalidCommand(fallbackCommandName(command), parsed.error);
-    return execute(parsed.data.command, parsed.data, context, (valid, threadId) => {
+    return execute(parsed.data.command, parsed.data, context, (valid, address, threadId) => {
       switch (valid.command) {
         case "create":
         case "copy":
-          return create(valid, threadId, context);
+          return create(valid, address, threadId, context);
         case "insert":
         case "replace":
         case "remove":
-          return mutate(valid, threadId, context);
+          return mutate(valid, address, threadId, context);
         case "undo":
         case "revert":
-          return inverse(valid, threadId, context);
+          return inverse(valid, address, threadId, context);
       }
     });
   };
 
-  return { read, write, model };
+  return { read, write };
 
   function invalidCommand(commandName: AgentEditResultCommand, error: z.ZodError): WriteOutcome {
     return toOutcome(commandName, status("invalid_write", writeSchemaError(error)));
@@ -145,13 +142,15 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     commandName: DocumentCommandName,
     command: Command,
     context: WriteContext,
-    run: (command: Command, threadId: string) => Promise<InternalWriteResult>,
+    run: (command: Command, address: Address, threadId: string) => Promise<InternalWriteResult>,
   ): Promise<WriteOutcome> {
     const threadId = threadOf(context);
     let result: InternalWriteResult;
     try {
       const address = parseFileAddress(command);
-      result = address.ok ? await run(command, threadId) : status("invalid_write", address.message);
+      result = address.ok
+        ? await run(command, address, threadId)
+        : status("invalid_write", address.message);
     } catch (cause) {
       if (options.rethrowError?.(cause)) throw cause;
       if (!isDocumentNotFoundError(cause))
@@ -221,14 +220,14 @@ export function createEditCore<C extends WriteContext = WriteContext>(
 
   async function readDocumentCommand(
     command: ReadCommand,
+    address: Address,
     context: WriteContext,
   ): Promise<InternalWriteResult> {
-    const address = parseFileAddress(command) as Address;
     return withRoom(address.documentId, context, async (room, copy) => {
       const commandLinks = await links(address.documentId, copy, context);
       if (command.format === "changes") {
         const lines = room.docs.draft
-          ? draftChangeLines(room.docs, schema, model, commandLinks.codec)
+          ? draftChangeLines(room.docs, schema, commandLinks.codec)
           : null;
         return withEvidence(commandLinks, room, copy, address.documentId, context, {
           status: "success",
@@ -242,7 +241,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           },
         });
       }
-      const selection = renderer.selectReadBlocks(copy, command, address);
+      const selection = selectReadBlocks(copy, command, address);
       if (!selection.ok)
         return errorResponse(
           selection.code,
@@ -250,7 +249,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           address.filePath,
           selection.documentBlocks,
         );
-      const rendered = renderer.renderRead(
+      const rendered = renderRead(
         selection,
         commandLinks.codec,
         command.format === "outline" ? "outline" : "full",
@@ -263,8 +262,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     });
   }
 
-  async function readEdits(command: ReadCommand, threadId: string, context: C) {
-    const address = parseFileAddress(command) as Address;
+  async function readEdits(command: ReadCommand, address: Address, threadId: string, context: C) {
     const result = await options.documentEdits.read({
       documentId: address.documentId,
       threadId,
@@ -280,10 +278,10 @@ export function createEditCore<C extends WriteContext = WriteContext>(
 
   async function inverse(
     command: Extract<WriteCommand, { command: "undo" | "revert" }>,
+    address: Address,
     threadId: string,
     context: C,
   ): Promise<InternalWriteResult> {
-    const address = parseFileAddress(command) as Address;
     const result = await options.documentEdits.execute({
       documentId: address.documentId,
       threadId,
@@ -325,10 +323,10 @@ export function createEditCore<C extends WriteContext = WriteContext>(
 
   async function create(
     command: Extract<WriteCommand, { command: "create" | "copy" }>,
+    address: Address,
     threadId: string,
     context: WriteContext,
   ): Promise<InternalWriteResult> {
-    const address = parseFileAddress(command) as Address;
     if (address.fragment)
       return status("invalid_write", `${command.command} does not accept a #fragment in file.`);
     if (command.command === "copy" && !context.copiedNodes)
@@ -342,10 +340,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     const given = copiedNodes;
     const parsed: ParseForCommandResult = given
       ? { ok: true, parsed: { blocks: [...given] } }
-      : renderer.parseForCommand(
-          (await options.codecFor?.(address.documentId)) ?? options.codec,
-          content,
-        );
+      : parseForCommand((await options.codecFor?.(address.documentId)) ?? options.codec, content);
     if (!parsed.ok) return status("invalid_write", parsed.message);
     const occupied: InternalWriteResult = {
       ...status("invalid_write", `${address.filePath} holds text; nothing was written.`),
@@ -369,7 +364,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           const resolved = resolveOverwrite(
             {
               doc: planned.doc,
-              model,
               codec: commandLinks.codec,
               links: assigner,
             },
@@ -421,10 +415,10 @@ export function createEditCore<C extends WriteContext = WriteContext>(
 
   async function mutate(
     command: Extract<WriteCommand, { command: "insert" | "replace" | "remove" }>,
+    address: Address,
     threadId: string,
     context: WriteContext,
   ): Promise<InternalWriteResult> {
-    const address = parseFileAddress(command) as Address;
     const from = command.command === "remove" ? undefined : command.from;
     const copiedNodes = from ? context.copiedNodes : undefined;
     if (from && !copiedNodes) return status("invalid_write", MISSING_COPIED_NODES_MESSAGE);
@@ -469,7 +463,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
             };
         }
         const resolveOn = async (doc: LoroDocument) => {
-          const plan = planWrite({ doc: doc, model, codec: commandLinks.codec }, params);
+          const plan = planWrite({ doc, codec: commandLinks.codec }, params);
           if (plan.ok && plan.written.length > 0)
             await options.links.prepare({
               documentId: address.documentId,
@@ -587,9 +581,9 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     try {
       writeDocument(scratch, shapeBlocksOf(schema.topNodeType.create(null, base)));
       const read = new LoroDocument(scratch, schema);
-      const plan = planWrite({ doc: read, model, codec: commandLinks.codec }, params);
+      const plan = planWrite({ doc: read, codec: commandLinks.codec }, params);
       const resolved = plan.ok ? plan.assign(assigner) : plan;
-      if (!resolved.ok || !applyEdits(read, model, resolved.edits).ok) return null;
+      if (!resolved.ok || !applyEdits(read, resolved.edits).ok) return null;
       const merged = contentMerge(schema, base, theirs, blocksOf(read));
       return commandLinks.codec.serialize(
         merged.blocks.map((block) => withoutBlockIds(block) as PMNode),
@@ -639,7 +633,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
       });
     }
     const identity = await nextWriteIdentity(docId, threadId, context, command.tool_use_id);
-    const planned = snapshotProjected(model.projectBlocks(planDoc), edit.links.codec);
+    const planned = snapshotProjected(planDoc.project(), edit.links.codec);
     const textBefore = blocksOf(copy);
     const since = read.docs.shownVersion();
     planDoc.write = actor.kind === "agent" ? { by: { turn: actor.turnId } } : {};
@@ -648,7 +642,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     let inserted: string[] = [];
     let textEnds: TextEnd[] = [];
     if ("edits" in plan) {
-      const applied = applyEdits(planDoc, model, plan.edits);
+      const applied = applyEdits(planDoc, plan.edits);
       if (!applied.ok)
         return errorResponse(applied.error.code, applied.error.message, address.filePath);
       ({
@@ -658,9 +652,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         textEnds,
       } = applied);
     } else {
-      inserted = model
-        .insertBlocks(planDoc, null, { blocks: [...plan.blocks] })
-        .map((ref) => model.getBlockId(ref));
+      inserted = planDoc.insertBlocks(null, { blocks: [...plan.blocks] }).map((ref) => ref.hash);
       changed = inserted;
     }
     const touchedKeys = planDoc
@@ -670,16 +662,19 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     const removedKeys = planned
       .filter((block) => deleted.includes(block.hash))
       .map((block) => block.key);
-    const plannedBlocks = blocksOf(planDoc);
-    const touched = new Set(touchedKeys);
-    const plannedCaret =
-      command.command !== "remove" && "find" in command && command.find !== undefined
-        ? "edits" in plan && plan.caret
-          ? plannedResolvedCaret(planDoc.docs, plan.caret, textEnds, plannedBlocks)
-          : plannedWriteCaret(planDoc.docs, textEnds, plannedBlocks)
-        : command.command !== "remove"
-          ? plannedBlockCaret(planDoc.docs, touched, plannedBlocks)
-          : plannedWriteCaret(planDoc.docs, textEnds, plannedBlocks);
+    const plannedCaret = planCaret({
+      docs: planDoc.docs,
+      blocks: blocksOf(planDoc),
+      kind:
+        command.command === "remove"
+          ? "remove"
+          : "find" in command && command.find !== undefined
+            ? "find"
+            : "blocks",
+      resolved: "edits" in plan ? plan.caret : undefined,
+      textEnds,
+      touched: new Set(touchedKeys),
+    });
     const exported = (planDoc === copy ? copy.docs : planDoc.docs).exportSince(since);
     if (exported.size === 0)
       return withEvidence(edit.links, read, copy, docId, context, formatUnchangedSuccess());
@@ -689,7 +684,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     copy.forget();
     const textAfter = blocksOf(copy);
     const written = [...decodeEnvelope(batch).keys()];
-    const caret = writeCaret(copy.docs, since, written, plannedCaret, textBefore, textAfter);
+    const caret = settleCaret(copy.docs, plannedCaret, textBefore, textAfter);
     await rooms.save(
       read.room,
       batch,
@@ -711,7 +706,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
       caret,
     );
     context.frontiers?.reply?.append(docId, [batch]);
-    const echoProjected = model.projectBlocks(copy);
+    const echoProjected = copy.project();
     const shown = new Set(echoProjected.map((block) => block.key));
     const deletedKeys = removedKeys.filter((key) => !shown.has(key));
     const result = renderReceipt(
@@ -746,7 +741,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
   ): Promise<InternalWriteResult> {
     return recordObservation(result, {
       copy,
-      model,
       room: read.room,
       documentId,
       recording: context.frontiers?.recording,
@@ -768,11 +762,9 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     address: Address,
     context: WriteContext,
   ): Promise<InternalWriteResult> {
-    const selection = renderer.selectReadBlocks(copy, { file: address.filePath }, address);
+    const selection = selectReadBlocks(copy, { file: address.filePath }, address);
     if (!selection.ok) return Promise.resolve(result);
-    const { model: payload } = readSuccess(
-      renderer.renderRead(selection, commandLinks.codec, "full"),
-    );
+    const { model: payload } = readSuccess(renderRead(selection, commandLinks.codec, "full"));
     return withEvidence(commandLinks, read, copy, address.documentId, context, {
       ...result,
       model: { ...result.model, ...payload },

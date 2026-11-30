@@ -4,7 +4,7 @@ import type { AgentEditCodec } from "../codec-adapter.js";
 import type { Block } from "../codec-types.js";
 import type { DocumentAddress } from "../document-address.js";
 import type { WriteLinkAssigner } from "../links/assign-refs.js";
-import type { DocumentModel, LoroBlock, LoroDocument } from "../model/loro-model.js";
+import type { LoroBlock, LoroDocument } from "../model/loro-model.js";
 import { alignBlocks } from "./block-alignment.js";
 import {
   cutTextWindows,
@@ -48,7 +48,6 @@ export interface ResolveWriteParams {
 
 export interface ResolveWriteContext {
   doc: LoroDocument | null | undefined;
-  model: DocumentModel;
   codec: AgentEditCodec;
   links: WriteLinks;
 }
@@ -91,9 +90,9 @@ export function planWrite(
   if (!ctx.doc)
     return error("document_not_found", `File not found: ${params.documentAddress.filePath}`);
   const doc = ctx.doc;
-  const projected = ctx.model.projectBlocks(doc);
+  const projected = doc.project();
   const concreteCtx: ConcreteResolveContext = {
-    ...hashLocateContext(ctx.model, projected),
+    ...hashLocateContext(projected),
     ...ctx,
     doc,
   };
@@ -349,9 +348,7 @@ function writeScope(
     : resolveScope(ctx, target, { allowSlugFallback: false });
 }
 
-interface ConcreteResolveContext
-  extends Omit<ResolveWriteContext, "links">,
-    Omit<HashLocateContext, "model"> {
+interface ConcreteResolveContext extends Omit<ResolveWriteContext, "links">, HashLocateContext {
   doc: LoroDocument;
 }
 
@@ -561,7 +558,9 @@ function planSplicedGroup(
       parsed,
       splice: spliced.splice,
       windows: oldWindows && newWindows ? { old: oldWindows, new: newWindows } : null,
-      caret: last ? caretAtCutEnd(ctx, spliced.text, last.new.end, parsed.blocks, within) : null,
+      caret:
+        caretIn(newWindows) ??
+        (last ? caretAtCutEnd(ctx, spliced.text, last.new.end, parsed.blocks, within) : null),
     };
   } catch (cause) {
     if (cause instanceof CodecParseError) {
@@ -591,6 +590,7 @@ function caretAtCutEnd(
     const prefix = ctx.codec.parse(markdown.slice(0, at), { within }).blocks;
     if (prefix.length === 0) return { block: 0, offset: 0 };
     const block = Math.min(prefix.length - 1, blocks.length - 1);
+    if (prefix[block].type !== blocks[block].type) return null;
     return {
       block,
       offset: Math.min(prefix[block].textContent.length, blocks[block].textContent.length),
@@ -702,7 +702,7 @@ function replaceScope(
         const after = newBlocks[step.next];
         const lowered = lowerBlock(before, after, {
           placed: windows && [windows.old[step.old], windows.new[step.next]],
-          editors: (path) => ctx.model.unitEditors(oldBlocks[step.old], path),
+          editors: (path) => oldBlocks[step.old].unitEditors(path),
           shownBy: {
             codec: ctx.codec,
             place: () => {

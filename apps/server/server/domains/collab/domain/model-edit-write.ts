@@ -13,9 +13,9 @@ import type { DocumentId } from "@meridian/contracts/runtime";
 import { testHook } from "../../../shared/test-hooks.js";
 import { runWithEditGrants } from "../../file-policy/edit-confirmation.js";
 import type { FileAccess } from "../../file-policy/index.js";
-import type { AgentEditCore } from "./agent-edit-cores.js";
+import type { AgentEditCore, RoutedWriteContext } from "./agent-edit-cores.js";
 import { linkViewOf } from "./agent-edit-router.js";
-import type { ModelEdits, ModelEditWriteContext } from "./model-edit.js";
+import type { ModelEdits } from "./model-edit.js";
 
 export type ModelEditWriteDeps = {
   core: AgentEditCore;
@@ -27,7 +27,7 @@ export type ModelEditWriteDeps = {
 export function createModelEditWriter(deps: ModelEditWriteDeps): ModelEdits["write"] {
   async function write(
     command: WriteCommand,
-    given: ModelEditWriteContext,
+    given: RoutedWriteContext,
     documentId: DocumentId | null,
   ): Promise<WriteOutcome> {
     if (documentId) {
@@ -37,7 +37,7 @@ export function createModelEditWriter(deps: ModelEditWriteDeps): ModelEdits["wri
     return deps.core.write(command, given);
   }
 
-  return async (command, routed: ModelEditWriteContext): Promise<WriteOutcome> => {
+  return async (command, routed: RoutedWriteContext): Promise<WriteOutcome> => {
     const given = { ...routed, linkView: linkViewOf(routed.grant.destination) };
     if (command.command === "undo" || command.command === "revert")
       return deps.core.write(command, given);

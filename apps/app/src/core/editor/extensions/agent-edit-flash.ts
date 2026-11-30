@@ -1,3 +1,4 @@
+import { STRUCTURE_KEY } from "@meridian/document-model";
 import { remoteAuthors } from "@meridian/loro-prosemirror";
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
@@ -6,9 +7,7 @@ import { findBlock } from "../loro-points";
 
 const FLASH_MS = 1800;
 
-type Flashes = { set: DecorationSet; latest: number };
-
-const key = new PluginKey<Flashes>("agentEditFlash");
+const key = new PluginKey<DecorationSet>("agentEditFlash");
 const EXPIRE = "expire";
 
 function agentRanges(tr: Transaction): { from: number; to: number }[] {
@@ -16,6 +15,7 @@ function agentRanges(tr: Transaction): { from: number; to: number }[] {
   if (!authors) return [];
   const ranges: { from: number; to: number }[] = [];
   for (const id of authors.keys()) {
+    if (id === STRUCTURE_KEY) continue;
     const after = findBlock(tr.doc, id);
     if (!after?.node.isTextblock) continue;
     const start = after.pos + 1;
@@ -41,7 +41,7 @@ function flash(from: number, to: number, at: number, now: number): Decoration {
 function resumed(set: DecorationSet, doc: Transaction["doc"]): DecorationSet {
   const shown = set.find();
   if (shown.length === 0) return set;
-  const now = Date.now();
+  const now = performance.now();
   return DecorationSet.create(
     doc,
     shown.map((each) => flash(each.from, each.to, each.spec.at, now)),
@@ -52,47 +52,57 @@ export const AgentEditFlash = Extension.create({
   name: "agentEditFlash",
   addProseMirrorPlugins() {
     return [
-      new Plugin<Flashes>({
+      new Plugin<DecorationSet>({
         key,
         state: {
-          init: () => ({ set: DecorationSet.empty, latest: 0 }),
+          init: () => DecorationSet.empty,
           apply(tr, value) {
-            let set = tr.docChanged
-              ? resumed(value.set.map(tr.mapping, tr.doc), tr.doc)
-              : value.set;
+            let set = tr.docChanged ? resumed(value.map(tr.mapping, tr.doc), tr.doc) : value;
             if (tr.getMeta(key) === EXPIRE) {
-              const cutoff = Date.now() - FLASH_MS;
+              const cutoff = performance.now() - FLASH_MS;
               set = set.remove(set.find(undefined, undefined, (spec) => spec.at <= cutoff));
             }
             const ranges = agentRanges(tr);
-            if (ranges.length === 0)
-              return set === value.set ? value : { set, latest: value.latest };
-            const at = Date.now();
-            const flashes = ranges.map(({ from, to }) => flash(from, to, at, at));
-            return { set: set.add(tr.doc, flashes), latest: at };
+            if (ranges.length === 0) return set;
+            const at = performance.now();
+            return set.add(
+              tr.doc,
+              ranges.map(({ from, to }) => flash(from, to, at, at)),
+            );
           },
         },
-        props: { decorations: (state) => key.getState(state)?.set },
+        props: { decorations: (state) => key.getState(state) },
         view(view) {
-          const timers = new Set<ReturnType<typeof setTimeout>>();
-          const expire = (delay: number) => {
-            const timer = setTimeout(() => {
-              timers.delete(timer);
+          let timer: ReturnType<typeof setTimeout> | null = null;
+          const clear = () => {
+            if (timer === null) return;
+            clearTimeout(timer);
+            timer = null;
+          };
+          const arm = (delay: number) => {
+            clear();
+            timer = setTimeout(() => {
+              timer = null;
               if (view.isDestroyed) return;
               // Redrawing the paragraph an IME is composing in breaks the composition.
-              if (view.composing) return expire(300);
+              if (view.composing) return arm(300);
               view.dispatch(view.state.tr.setMeta(key, EXPIRE).setMeta("addToHistory", false));
             }, delay);
-            timers.add(timer);
           };
+          const reconcile = () => {
+            const shown = key.getState(view.state)?.find() ?? [];
+            if (shown.length === 0) return clear();
+            if (timer !== null) return;
+            const earliest = shown.reduce(
+              (min, each) => Math.min(min, each.spec.at as number),
+              Number.POSITIVE_INFINITY,
+            );
+            arm(Math.max(0, Math.ceil(earliest + FLASH_MS - performance.now())));
+          };
+          reconcile();
           return {
-            update(_view, previous) {
-              const latest = key.getState(view.state)?.latest;
-              if (latest !== key.getState(previous)?.latest) expire(FLASH_MS);
-            },
-            destroy() {
-              for (const timer of timers) clearTimeout(timer);
-            },
+            update: reconcile,
+            destroy: clear,
           };
         },
       }),

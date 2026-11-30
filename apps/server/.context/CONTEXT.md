@@ -251,12 +251,11 @@ to `server/lib/*-route.ts` and unit-test that route-core directly.
 - **`pnpm test` is deterministic** — unit tests and scripted port tests; DB tests remain opt-in.
   Thread repositories and runtime delivery are exercised against Postgres.
 - **Database checks** run through root `pnpm test:db`, whose owned local
-  database lifecycle is in `tools/dev/run-db-tests.ts`. The closed manifest in
-  `apps/server/vitest.db.config.ts` must exactly match every discovered
-  `*.db.test.ts` suite under `apps/server`, `packages/database`, and `tools/dev`.
-  A real-Postgres suite with another suffix remains outside the gate until it
-  is renamed and registered. The combined `pnpm test:all` run includes this
-  same DB project; do not duplicate its manifest or lifecycle.
+  database lifecycle is in `tools/dev/run-db-tests.ts`.
+  `apps/server/vitest.db.config.ts` discovers all `**/*.db.test.ts` suites via
+  glob. A real-Postgres suite with another suffix remains outside the gate until
+  it is renamed. The combined `pnpm test:all` run includes this same DB project;
+  do not duplicate its lifecycle.
 - **Browser/runtime checks** should go through the app URL from `pnpm dev:urls`,
   not the server's own port, so tests exercise the app's same-origin proxy.
 

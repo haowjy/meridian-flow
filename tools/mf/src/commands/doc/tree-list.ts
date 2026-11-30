@@ -23,6 +23,7 @@ import {
   TreeWriter,
   type View,
 } from "@meridian/project-tree";
+import { COLLAB_SCHEMA_VERSION, formatCollabSchemaVersion } from "@meridian/prosemirror-schema";
 import { LoroDoc } from "loro-crdt";
 import { CliError } from "../../core/cli-error";
 import { LoroSocket } from "../../core/loro-socket";
@@ -42,6 +43,7 @@ async function connect(session: Session, list: TreeListRef): Promise<Connection>
   const room = loroRoomName({ kind: "tree", list });
   try {
     const answer = await socket.join(room, {
+      schema: formatCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
       peer,
       version: new Uint8Array(),
       onBatch: (envelope) => {

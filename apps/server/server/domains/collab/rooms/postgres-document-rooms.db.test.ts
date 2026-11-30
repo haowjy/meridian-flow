@@ -1,4 +1,4 @@
-import { LoroDocument, loroModel } from "@meridian/agent-edit/integration";
+import { LoroDocument } from "@meridian/agent-edit/integration";
 import type { DraftId } from "@meridian/contracts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
@@ -40,7 +40,6 @@ it("reports only stored versions during a save and when a draft inherits Live st
   const db = createDb(DATABASE_URL);
   const { reset } = createWorkDraftFixture(db);
   const schema = buildDocumentSchema();
-  const model = loroModel(schema);
   const writing = latch();
   const finish = latch();
   const rooms = createPostgresDocumentRooms({
@@ -62,7 +61,7 @@ it("reports only stored versions during a save and when a draft inherits Live st
     try {
       const before = docs.version();
       const doc = new LoroDocument(docs, schema);
-      model.insertBlocks(doc, model.getBlocks(doc).at(-1) ?? null, {
+      doc.insertBlocks(doc.blocks().at(-1) ?? null, {
         blocks: [schema.nodes.paragraph.create(null, schema.text(text))],
       });
       await rooms.write(room, encodeEnvelope(docs.exportSince(before)), "server:test");

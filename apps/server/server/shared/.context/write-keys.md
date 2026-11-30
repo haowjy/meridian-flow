@@ -43,8 +43,9 @@ creates a document. A draft write to the account's files also takes the
 draft's project key. Room commits and seeds join their caller's transaction;
 the Markdown adapter can still open a keyed transaction for a standalone
 write. Work write sets check the held keys against the Work, draft, and lineage
-root rows. Thread mutations check the thread row in the same way. Turn inverses carry the chat's project; standalone
-inverses also resolve the rooms' owners before opening a transaction.
+root rows. Thread mutations check the thread row in the same way. Turn inverses
+run in a command transaction with the chat's project key. If a room needs an
+additional key, the command retries with it.
 
 Extract the measurements with
 `pnpm exec bun tools/qa/summarize-write-keys.ts logs/dev.log`. The table

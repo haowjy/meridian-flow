@@ -3,7 +3,6 @@ import {
   cutRevision,
   isDocumentNotFoundError,
   type LoroDocument,
-  loroModel,
 } from "@meridian/agent-edit/integration";
 import type { DraftId, LinkView } from "@meridian/contracts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
@@ -38,8 +37,6 @@ export function createEffectiveDocumentReader(input: {
   links: DocumentLinkScopes;
   resolveFiletype(documentId: DocumentId): Promise<string | null>;
 }): Omit<EffectiveDocumentReader, "writeWorkCreatedContent"> {
-  const model = loroModel(input.schema);
-
   function viewOf(command: EffectiveReadInput): LinkView {
     return command.destination === "draft"
       ? { kind: "draft", draftId: command.draft }
@@ -48,7 +45,7 @@ export function createEffectiveDocumentReader(input: {
 
   async function spelling(command: EffectiveReadInput, doc: LoroDocument) {
     const holder = { documentId: command.documentId, view: viewOf(command) };
-    const blocks = model.projectBlocks(doc).map((block) => block.node);
+    const blocks = doc.project().map((block) => block.node);
     await input.links.prepare({ holders: [holder], stored: blocks });
     return input.links.holder(holder);
   }
@@ -71,7 +68,7 @@ export function createEffectiveDocumentReader(input: {
       try {
         const result = await readEffective(command, async (doc, view) => {
           const scope = await spelling(command, doc);
-          const blocks = model.projectBlocks(doc).map((block) => block.node);
+          const blocks = doc.project().map((block) => block.node);
           return viewRevision(cutRevision({ version: versionOf(doc), blocks }, scope), view);
         });
         return result.ok ? result.value : null;
@@ -112,7 +109,7 @@ export function createEffectiveDocumentReader(input: {
         { documentId: command.documentId, destination: "live" },
         async (doc, view): Promise<EffectiveBlocksRead> => {
           const scope = await spelling(command, doc);
-          const blocks = model.projectBlocks(doc).map((block) => block.node);
+          const blocks = doc.project().map((block) => block.node);
           const version = versionOf(doc);
           return {
             content: blocks,
@@ -132,10 +129,7 @@ export function createEffectiveDocumentReader(input: {
           spelling(command, doc),
           isCodeDocument(input.resolveFiletype, command.documentId),
         ]);
-        return inView(
-          readHashlines(doc, versionOf(doc), scope, model, input.codec, verbatim),
-          view,
-        );
+        return inView(readHashlines(doc, versionOf(doc), scope, input.codec, verbatim), view);
       });
     },
   };
