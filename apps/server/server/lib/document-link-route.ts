@@ -22,7 +22,7 @@ import type { ProjectWorkAuthorityResolver } from "../domains/projects/domain/wo
 import { requireProjectOwner } from "../domains/projects/index.js";
 import type { ProjectRepository } from "../domains/projects/ports/project-repository.js";
 import type { DocumentTrash } from "../domains/tree/ports/document-trash.js";
-import { throwContextWorkUnavailableHttpError } from "./context-error-http.js";
+import { throwContextWorkMissingHttpError } from "./context-error-http.js";
 
 export interface DocumentLinkRouteDeps {
   projectRepo: ProjectRepository;
@@ -48,7 +48,7 @@ export async function handleDocumentLinkResolveRequest(
     workId &&
     !(await deps.workAuthorityResolver.byId(projectId as ProjectId, workId as WorkId))
   ) {
-    throwContextWorkUnavailableHttpError("work_missing");
+    throwContextWorkMissingHttpError();
   }
   const view: LinkView = request.draftId
     ? await deps.drafts.viewForDraft(projectId, request.draftId)

@@ -16,9 +16,9 @@ import type { ToolHandlerContext } from "../../domains/runtime/index.js";
 import type { CopiedFrom, DocumentCreationMetadata } from "../../domains/tree/document-metadata.js";
 import { documentGrant } from "./file-access.js";
 import { type ReadSelection, readDocument } from "./read-document.js";
+import { refusalMessage } from "./refusal-copy.js";
 import { goneMessage, reachShown } from "./shown-paths.js";
 import {
-  contextErrorMessage,
   isToolError,
   type ResolvedDocumentAddress,
   type ResolvedModelContextPort,
@@ -97,7 +97,10 @@ export async function resolveCopySource(
         "document_not_found",
       );
     }
-    return writeToolError(command, fromMessage(source, contextErrorMessage(ref.error)));
+    return writeToolError(
+      command,
+      fromMessage(source, refusalMessage({ kind: "context", error: ref.error })),
+    );
   }
   if (ref.value.kind === "tracked" && !ref.value.documentId) {
     return writeToolError(command, fromMessage(source, "Document id missing."));
@@ -192,7 +195,7 @@ export async function copyBinary(
     copiedFrom: { uri: source.uri, version: "live", revision: null },
   });
   if (!copied.ok) {
-    return writeToolError(input.command, contextErrorMessage(copied.error));
+    return writeToolError(input.command, refusalMessage({ kind: "context", error: copied.error }));
   }
   const destination = copied.value.placement;
   return {

@@ -9,16 +9,11 @@ import {
 } from "../../domains/context/tree-commands/tree-commands.js";
 import { runWithEditGrants } from "../../domains/file-policy/index.js";
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
-import type { ClosedSource } from "../../domains/tree/tree-owners.js";
 import { threadContainerTarget } from "../file-targets.js";
 import { fileAccessDeniedError, firstRefusal } from "./file-access.js";
+import { refusalMessage } from "./refusal-copy.js";
 import { areaOfPath, namesEvidence, shownNamesOf } from "./shown-paths.js";
-import {
-  contextErrorMessage,
-  type ToolCall,
-  type ToolWiringDeps,
-  writeToolError,
-} from "./tool-context.js";
+import { type ToolCall, type ToolWiringDeps, writeToolError } from "./tool-context.js";
 
 type InverseInput = {
   command: "undo" | "revert";
@@ -143,18 +138,6 @@ export async function runTreeInverse(
   };
 }
 
-function closedMessage(closed: ClosedSource | undefined): string {
-  const who = "its owner";
-  switch (closed?.why) {
-    case "chat_frozen":
-      return `Not undone: ${who} is in Trash, so the change stayed.`;
-    case "work_deleted":
-      return `Not undone: ${who} is deleted, so the change stayed.`;
-    default:
-      return `Not undone: ${who} is archived, so the change stayed.`;
-  }
-}
-
 async function reverseReceipt(
   deps: ToolWiringDeps,
   call: ToolCall,
@@ -219,7 +202,11 @@ async function reverseReceipt(
     }),
   );
   if (!run.ok) return fileAccessDeniedError(input.command, firstRefusal(run.refusal), input.path);
-  if (!run.value.ok) return writeToolError(input.command, contextErrorMessage(run.value.error));
+  if (!run.value.ok)
+    return writeToolError(
+      input.command,
+      refusalMessage({ kind: "context", error: run.value.error }),
+    );
   const done = run.value.value;
   const undone = done.fate === "acts" || done.fate === "taken";
   const status = !undone
@@ -239,7 +226,7 @@ async function reverseReceipt(
       ? {
           message:
             done.fate === "closed"
-              ? closedMessage(done.closed)
+              ? refusalMessage({ kind: "undo_closed", why: done.closed?.why })
               : done.fate === "purged"
                 ? `Can't ${input.command}: what that change touched is gone.`
                 : `Can't ${input.command}: something changed it after that change, or it is gone.`,

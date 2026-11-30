@@ -19,9 +19,9 @@ import {
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
 import { threadContainerTarget } from "../file-targets.js";
 import { fileAccessDeniedError, firstRefusal } from "./file-access.js";
+import { refusalMessage } from "./refusal-copy.js";
 import { areaOfPath, namesEvidence, shownNamesOf } from "./shown-paths.js";
 import {
-  contextErrorMessage,
   isToolError,
   type ToolCall,
   type ToolWiringDeps,
@@ -99,7 +99,8 @@ export async function runTreeToolCommand(
   const roots = new Map<string, string>();
   for (const area of areas as string[]) {
     const top = await call.context.port.readTree(area, { read: (scope) => scope.root });
-    if (!top.ok) return writeToolError(input.command, contextErrorMessage(top.error));
+    if (!top.ok)
+      return writeToolError(input.command, refusalMessage({ kind: "context", error: top.error }));
     roots.set(area, top.value);
   }
   const grants: FileGrant<"edit">[] = [];
@@ -181,7 +182,10 @@ export async function runTreeToolCommand(
         fileAccessDeniedError(input.command, firstRefusal(run.refusal), paths[0] as string),
       );
     const done = run.value;
-    if (!done.ok) return refused(writeToolError(input.command, contextErrorMessage(done.error)));
+    if (!done.ok)
+      return refused(
+        writeToolError(input.command, refusalMessage({ kind: "context", error: done.error })),
+      );
     const result = done.value;
     if (!result.ok)
       return { refused: refusalOf(input, result), notMoved: result.notMoved ?? [result.message] };

@@ -47,7 +47,6 @@ import {
 } from "../../domains/runtime/index.js";
 import type { DocumentCreationMetadata } from "../../domains/tree/document-metadata.js";
 import type { OwnerFate } from "../../shared/draft-owner.js";
-import { removedFileResult } from "../file-access-denial-copy.js";
 import { threadContainerTarget } from "../file-targets.js";
 import { type ReadPlacement, readBinaryFile } from "./binary-read.js";
 import {
@@ -67,8 +66,10 @@ import {
   inContainer,
   keptDraft,
   removalBehind,
+  removedFileResult,
 } from "./file-access.js";
 import { readDocument } from "./read-document.js";
+import { refusalMessage } from "./refusal-copy.js";
 import { evidenceOf, threadShownLinks } from "./shown-link-capture.js";
 import {
   areaOfPath,
@@ -80,7 +81,6 @@ import {
   wrongKindMessage,
 } from "./shown-paths.js";
 import {
-  contextErrorMessage,
   documentRevisionMetadata,
   isToolError,
   type ResolvedDocumentAddress,
@@ -130,7 +130,7 @@ export async function resolveDocumentAddress(
       Object.keys(ensureOptions).length > 0 ? ensureOptions : undefined,
     );
     if (!ensured.ok) {
-      return writeToolError(command, contextErrorMessage(ensured.error));
+      return writeToolError(command, refusalMessage({ kind: "context", error: ensured.error }));
     }
     return {
       documentId: ensured.value.documentId,
@@ -155,7 +155,7 @@ export async function resolveDocumentAddress(
         ref.error.slip !== undefined);
     return writeToolError(
       command,
-      contextErrorMessage(ref.error),
+      refusalMessage({ kind: "context", error: ref.error }),
       unknownAddress ? "document_not_found" : "invalid_write",
       unknownAddress ? { path: path } : {},
     );

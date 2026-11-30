@@ -58,12 +58,6 @@ export function contextErrorToHttp(error: ContextError): never {
   }
 }
 
-const WORK_UNAVAILABLE = {
-  work_deleted: { message: "This Work was deleted.", status: 404 },
-  work_missing: { message: "Work not found.", status: 404 },
-} as const;
-
-export function throwContextWorkUnavailableHttpError(reason: keyof typeof WORK_UNAVAILABLE): never {
-  const { message, status } = WORK_UNAVAILABLE[reason];
-  return throwHttpInterrupt(meridianErrorFromSystem(reason, message, false), status);
+export function throwContextWorkMissingHttpError(): never {
+  return throwHttpInterrupt(meridianErrorFromSystem("work_missing", "Work not found.", false), 404);
 }

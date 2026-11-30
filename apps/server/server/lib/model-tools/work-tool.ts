@@ -20,6 +20,7 @@ import {
 } from "../../domains/runtime/index.js";
 import { RebindThreadWorkError, switchThreadWork } from "../../domains/threads/index.js";
 import { WorkLifecycleUnavailableError } from "../../shared/work-lifecycle.js";
+import { refusalMessage } from "./refusal-copy.js";
 import {
   isToolError,
   type ToolErrorOutput,
@@ -90,6 +91,14 @@ function updateReceipt({
   };
 }
 
+function workLookupError(ref: string, message: string): ToolErrorOutput {
+  return toolError({
+    code: "work_not_found",
+    message: refusalMessage({ kind: "work_lookup", message }),
+    workHandle: ref,
+  });
+}
+
 async function workByHandle(
   deps: ToolWiringDeps,
   projectId: string,
@@ -100,13 +109,12 @@ async function workByHandle(
     ? await deps.works.findByHandle(projectId, reference.work.handle)
     : null;
   if (work) return work;
-  return toolError({
-    code: "work_not_found",
-    message: reference.ok
-      ? await deps.contextPorts.chatFiles.unknownWork(projectId, ref)
+  return workLookupError(
+    ref,
+    reference.ok
+      ? await deps.contextPorts.chatFiles.unknownWork(projectId, reference.work.handle)
       : reference.message,
-    workHandle: ref,
-  });
+  );
 }
 
 async function resolveSwitch(
@@ -121,11 +129,10 @@ async function resolveSwitch(
     if (workLifecycleState(found) === "deleted") {
       return {
         ok: false,
-        result: toolError({
-          code: "work_not_found",
-          message: await deps.contextPorts.chatFiles.unknownWork(thread.projectId, handle),
-          workHandle: handle,
-        }),
+        result: workLookupError(
+          handle,
+          await deps.contextPorts.chatFiles.unknownWork(thread.projectId, found.handle ?? handle),
+        ),
       };
     }
     work = found;
@@ -141,7 +148,7 @@ async function resolveSwitch(
       ok: false,
       result: toolError({
         code: "work_archived",
-        message: `Work ${named} is archived.`,
+        message: refusalMessage({ kind: "work_archived", handle: named }),
       }),
     };
   }
@@ -169,25 +176,6 @@ async function resolveWorkCommand(
   }
 }
 
-function workLifecycleMessage(
-  reason: "work_archived" | "work_deleted" | "work_missing",
-  workHandle: string | null,
-): string {
-  if (reason !== "work_archived") {
-    return workHandle ? `Work ${workHandle} is unavailable.` : "The requested Work is unavailable.";
-  }
-  if (!workHandle) return "The requested Work is archived and read-only.";
-  return `Work ${workHandle} is archived and read-only.`;
-}
-
-function policyRefusal(message: string): ToolErrorOutput {
-  return toolError({
-    code: "permission_denied",
-    reason: "action_denied" satisfies PermissionDeniedReason,
-    message,
-  });
-}
-
 type ResolvedWorkCommand =
   | Extract<WorkCommand, { command: "list" | "create" | "write_mode" }>
   | (Omit<Extract<WorkCommand, { command: "show" }>, "work"> & { work: Work })
@@ -207,18 +195,24 @@ function expectedWorkError(error: unknown, workHandle: string | undefined): Tool
     return toolError({ code: "invalid_work_name", message: error.message });
   if (error instanceof WorkLockedError)
     return toolError({ code: error.code, message: error.message });
-  if (error instanceof WorkLifecycleUnavailableError)
+  if (error instanceof WorkLifecycleUnavailableError) {
+    const handle = error.workHandle ?? workHandle;
     return toolError({
-      code: error.state === "archived" ? "work_archived" : "work_not_found",
-      message: workLifecycleMessage(`work_${error.state}`, workHandle ?? error.workHandle),
+      code: "work_not_found",
+      message: refusalMessage({
+        kind: error.state === "deleted" ? "work_deleted" : "work_unavailable",
+        ...(handle ? { handle } : {}),
+      }),
     });
+  }
   if (error instanceof RebindThreadWorkError)
     return toolError({
       code: error.code === "target_work_unavailable" ? "work_archived" : "work_not_found",
-      message:
+      message: refusalMessage(
         error.code === "target_work_unavailable"
-          ? "That Work is no longer available."
-          : "This chat or Work is no longer available.",
+          ? { kind: "work_unavailable", ...(workHandle ? { handle: workHandle } : {}) }
+          : { kind: "chat_unavailable" },
+      ),
     });
   return null;
 }
@@ -298,7 +292,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         ),
       );
     } catch (cause) {
-      if (cause instanceof WorkLifecycleUnavailableError && cause.state !== "missing") {
+      if (cause instanceof WorkLifecycleUnavailableError && cause.state === "deleted") {
         const work = await deps.works.findById(command.work.id);
         if (work) return { ...modelWork(work), closed: cause.state };
       }
@@ -371,7 +365,12 @@ export function createWorkHandler(deps: ToolWiringDeps) {
 
     const permission = await deps.readChainPermission(thread.id as ThreadId);
     const decision = actionPolicy(permission, `work.${resolved.command}`);
-    if (decision === "deny") return policyRefusal("This agent can read but can't change Works.");
+    if (decision === "deny")
+      return toolError({
+        code: "permission_denied",
+        reason: "action_denied" satisfies PermissionDeniedReason,
+        message: refusalMessage({ kind: "work_read_only" }),
+      });
     try {
       return await executeWorkCommand(deps, thread, resolved);
     } catch (error) {

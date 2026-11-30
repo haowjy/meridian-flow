@@ -1,4 +1,4 @@
-import { modelAddress, parseUnifiedContextUri } from "@meridian/contracts/context-uri";
+import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { segmentOf } from "@meridian/project-tree";
 import type { ContextFileEntry } from "../../domains/context/index.js";
@@ -64,14 +64,15 @@ export function createLsHandler(deps: ToolWiringDeps) {
     if (wrongKind) return toolError({ message: wrongKind });
     const result = await context.port.list(reached?.path ?? path, { wordCounts: verbose });
     if (!result.ok) {
-      if (result.error.code === "not_found") {
-        return toolError({
-          code: "not_found",
-          message: `No folder at ${modelAddress(path?.trim().startsWith("~/") ? path.trim() : result.error.uri)}. Writing a file under this path creates the folder.`,
-          details: result.error,
-        });
-      }
-      return contextToolError(result.error);
+      const requestedPath = path?.trim();
+      return contextToolError(
+        result.error,
+        result.error.code === "not_found"
+          ? requestedPath?.startsWith("~/")
+            ? requestedPath
+            : result.error.uri
+          : undefined,
+      );
     }
     const listed = result.value.entries;
     const at = liveListing(version);

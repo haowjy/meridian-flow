@@ -101,7 +101,7 @@ export const WorkCommandSchema = z.discriminatedUnion("command", [
   WorkSelectorSchema.extend({ command: z.literal("archive") })
     .strict()
     .describe(
-      "Archive a Work. Its scratch://, drafts and goal become read-only; its chats continue.",
+      "Archive a Work. Its chats continue, but you can't switch a chat into it until it is unarchived.",
     ),
   WorkSelectorSchema.extend({ command: z.literal("unarchive") })
     .strict()

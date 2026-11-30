@@ -2,6 +2,7 @@ import {
   DOCUMENT_NOT_FOUND_MESSAGE,
   type DocumentCommandName,
   modelResult,
+  removedFile,
 } from "@meridian/agent-edit/integration";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
@@ -20,12 +21,8 @@ import {
 } from "../../domains/file-policy/index.js";
 import { scratchOwnerFor } from "../../domains/tree/index.js";
 import { chatOwner } from "../../shared/draft-owner.js";
-import {
-  isPermissionDenial,
-  permissionDeniedMessage,
-  removedFileResult,
-} from "../file-access-denial-copy.js";
 import { threadContainerTarget } from "../file-targets.js";
+import { refusalMessage } from "./refusal-copy.js";
 import type {
   ResolvedDocumentAddress,
   ResolvedModelContextPort,
@@ -101,10 +98,22 @@ export async function removalBehind(
   principal: Principal,
   denial: FileAccessDenied,
 ): Promise<DocumentRemovalRecord | undefined> {
-  if (isPermissionDenial(denial) || denial.target.kind !== "document") return undefined;
+  if (denial.reason !== "not_found" || denial.target.kind !== "document") return undefined;
   const { documentId } = denial.target;
   if ((await deps.fileAccess.historyAccess(principal, documentId)) !== "deleted") return undefined;
   return (await deps.documentRemovals.lookup([documentId])).get(documentId);
+}
+
+export function removedFileResult(
+  command: DocumentCommandName,
+  removal: DocumentRemovalRecord,
+  path?: string,
+): WriteToolErrorOutput {
+  const { status, message } = removedFile(removal);
+  return {
+    isError: true,
+    output: modelResult({ command, status, payload: { ...(path ? { path } : {}), message } }),
+  };
 }
 
 export function documentNotFoundError(
@@ -128,7 +137,7 @@ export function fileAccessDeniedError(
   path?: string,
   removal?: DocumentRemovalRecord,
 ): WriteToolErrorOutput {
-  if (!isPermissionDenial(denial))
+  if (denial.reason === "not_found")
     return removal
       ? removedFileResult(command, removal, path)
       : documentNotFoundError(command, path);
@@ -138,7 +147,15 @@ export function fileAccessDeniedError(
     output: modelResult({
       command,
       status: "permission_denied",
-      payload: { ...at, reason: denial.reason, message: permissionDeniedMessage(denial) },
+      payload: {
+        ...at,
+        reason: denial.reason,
+        message: refusalMessage({
+          kind: "file_access",
+          reason: denial.reason,
+          facts: denial.facts,
+        }),
+      },
     }),
   };
 }

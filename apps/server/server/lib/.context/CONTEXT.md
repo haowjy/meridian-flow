@@ -56,7 +56,13 @@ run one command per call on the context port's `treeCommand`, resolve paths thro
 the names the chat was shown (`shown-paths.ts`), and keep a receipt in collab's tree
 history (`tree_edit_receipts`) in the call's own transaction. Tool handlers return the typed agent-edit result,
 and model renderers never replace the persisted typed result. Context-backed
-handlers resolve one unified `ContextPort` per call.
+handlers resolve one unified `ContextPort` per call. The
+[refusal copy](../model-tools/refusal-copy.ts) turns context, file-policy and Work
+failures into model-facing text without changing their result codes. It also
+explains why a tree Undo could not write back into a closed Work or chat.
+Ordinary writes that arrive after a Work closes stay in that Work or its draft;
+they are not permission denials. The app renders localized writer copy from
+the structured result, not from the model's transcript text.
 
 `read` on a binary file (`model-tools/binary-read.ts`) decides once, at the call, what the
 model is given, and the typed result's `file.given` says which: an image, or a PDF the thread's
