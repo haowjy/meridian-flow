@@ -49,7 +49,8 @@ export default defineWebSocketHandler({
         send: (data) => wsPeer.send(data),
         close: (code, reason) => wsPeer.close(code, reason),
       });
-      wsPeer._ping = setInterval(() => wsPeer.send(LORO_PING), SOCKET_PING_INTERVAL_MS);
+      if (wsPeer._loro)
+        wsPeer._ping = setInterval(() => wsPeer.send(LORO_PING), SOCKET_PING_INTERVAL_MS);
     });
   },
   message(peer, message) {

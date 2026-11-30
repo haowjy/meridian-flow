@@ -1,0 +1,24 @@
+diff --git a/dist/_dev2.mjs b/dist/_dev2.mjs
+index 5519d147ee922c064c6317d27aa06d21861247dd..01bd255fed38d7256d90c23fc829a1e7d3a09d63 100644
+--- a/dist/_dev2.mjs
++++ b/dist/_dev2.mjs
+@@ -232,7 +232,8 @@ function _resolve(id, dir) {
+ 	});
+ 	return path ? pathToFileURL(path) : void 0;
+ }
+-const SHUTDOWN_TIMEOUT = 5e3;
++// Give Meridian's 12-second runtime close hook time to finish before terminating the worker.
++const SHUTDOWN_TIMEOUT = 13e3;
+ async function shutdownRunner(manager, opts = {}) {
+ 	await new Promise((resolve) => {
+ 		const done = () => {
+@@ -249,7 +250,8 @@ async function shutdownRunner(manager, opts = {}) {
+ 		};
+ 		manager.onMessage(listener);
+ 		try {
+-			manager.sendMessage({ event: "shutdown" });
++			// Start closing HTTP, but don't wait on sockets that the close hook itself closes.
++			manager.sendMessage({ event: "shutdown", timeout: 0 });
+ 		} catch (error) {
+ 			opts.warn?.(`Could not send shutdown message to the dev worker: ${error instanceof Error ? error.message : String(error)}`);
+ 			done();

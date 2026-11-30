@@ -2,11 +2,11 @@ import { appendFileSync } from "node:fs";
 import { createDb } from "@meridian/database";
 import type { Gateway, StreamEvent } from "@meridian-flow/runtime/gateway";
 import { runtimeScenario } from "../../domains/runtime/loop/__tests__/runtime-harness.js";
+import { getOrBindProcessObservability } from "../observability.js";
 import {
-  getOrBindProcessObservability,
-  installObservabilityShutdownHooks,
+  installProcessSignalHandlers,
   registerProcessShutdownCallback,
-} from "../observability.js";
+} from "../process-shutdown.js";
 
 const tracePath = process.argv.at(-1);
 if (!tracePath) throw new Error("Missing shutdown trace path");
@@ -85,5 +85,5 @@ registerProcessShutdownCallback(async () => {
   await db.close();
   clearInterval(keepAlive);
 });
-installObservabilityShutdownHooks();
+installProcessSignalHandlers();
 process.stdout.write("ready\n");

@@ -4,6 +4,8 @@ import {
   unknownToEventPayload,
 } from "../domains/observability/index.js";
 
+import { stopProcess } from "./process-shutdown.js";
+
 const PROCESS_CRASH_POLICY_KEY = Symbol.for("meridian.api.process-crash-policy.v1");
 
 type ProcessCrashPolicyGlobal = typeof globalThis & {
@@ -44,11 +46,9 @@ export function installApiProcessCrashPolicy(options: { eventSink: EventSink }):
   process.on("uncaughtException", (error, origin) => {
     logProcessFault(eventSink, "uncaughtException", error, {
       origin,
-      action: "flush_then_exit",
+      action: "drain_then_exit",
     });
 
-    setImmediate(() => {
-      process.exit(1);
-    });
+    void stopProcess().then(() => process.exit(1));
   });
 }

@@ -100,7 +100,7 @@ export function createTreeRooms(services: TreeRoomServices) {
       } catch (error) {
         throw new CorruptDocBytesError(LIST_DOC, `not Loro bytes (${String(error)})`);
       }
-      await store.admit({ list, accountId, update });
+      await work.track(store.admit({ list, accountId, update }));
     },
 
     subscribe(listId: string, listener: (batch: Uint8Array) => void): () => void {

@@ -6,19 +6,28 @@ provides no domain implementation. Concrete adapters are chosen in `compose.ts`;
 
 ## Composition
 
-`app.ts` owns the process singleton and binds the event sink and database.
+`app.ts` owns the server or Nitro worker singleton and binds the event sink and database.
 `createProductionApp` in `compose.ts` builds the adapters and services together.
 Routes get `AppServices`; only process startup needs the listener starters, and
 only DB fixtures need the raw claim, link-ahead registry and subagent seed.
 A unit test builds just the in-memory adapters it reads. Adapter choice,
 provider configuration and disabled behavior stay at this boundary.
 
-The live thread hub is process-local even though journal rows are durable.
-The same app graph survives hot reload, including the Loro gateway. The
-Loro route uses the gateway from its authenticated app. On shutdown, the app
-closes the gateway's connections and drains its tree rooms before calling
-collab disposal to save and close document rooms. The app disposes the presence
-relay and agent carets after its background work drains.
+The live thread hub is in memory even though journal rows are durable. A Nitro
+dev reload stops the old worker and builds a new graph. The Loro route uses the
+gateway from its authenticated app.
+
+At shutdown the gateway closes sockets and waits for tree admissions and
+catch-up already in flight. Then collab saves and closes the document rooms.
+MCP, scripts, derivations and runtime work stop alongside that chain. The app
+disposes presence and agent carets after runtime work drains; PostgreSQL stays
+available until the app, listeners and scheduler finish. The process reports
+failure if cleanup fails or misses its deadline.
+
+The Nitro package patch lets dev worker shutdown call the runtime `close` hook
+without waiting for open WebSockets: the hook itself closes them. The host gives
+the hook time to reach Meridian's 12-second deadline before forcing the worker out.
+Remove the patch when Nitro closes workers in that order and allows the full drain.
 
 The service graph includes runtime Gateway/orchestrator/runner/claim/tools,
 thread repositories/journal/hub/runtime, collab document sync, context ports,

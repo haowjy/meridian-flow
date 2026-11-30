@@ -253,6 +253,7 @@ import {
 import { resolveMcpTokenKey } from "./mcp-token-key.js";
 import { createModelToolRegistrations, createReferenceReader } from "./model-tools/index.js";
 import { createObjectStoreFromEnv } from "./object-store-factory.js";
+import { settleCleanups } from "./process-shutdown.js";
 import { createChatMedia } from "./runtime-host/chat-media.js";
 import { createConnections } from "./runtime-host/connections.js";
 import { createContextMediaResolver } from "./runtime-host/media-resolver.js";
@@ -390,6 +391,7 @@ export async function createProductionApp(input: {
       });
     },
   });
+  const builtins = await readBuiltinPackages(defaultModel);
   const gateway = createInstrumentedGateway(rawGateway, {
     sink: eventSink,
     verbose: resolveObsVerbose({
@@ -533,6 +535,7 @@ export async function createProductionApp(input: {
   });
   const presence = createPresenceRelay();
   const agentPresence = createAgentPresence(presence);
+  const documentRemovals = createTrashRemovals(db);
   const documentSync = createCollabDomain({
     db,
     agentCarets: agentPresence,
@@ -545,7 +548,7 @@ export async function createProductionApp(input: {
     workProjectionMutation,
     threadWorkContextChanged,
     treeLists,
-    removals: createTrashRemovals(db),
+    removals: documentRemovals,
     liveTextHints: createAgentFilesHints({ db, backgroundTasks, wake: projectWakeHub, eventSink }),
     threadContext: {
       async requireThreadOwner(input) {
@@ -604,7 +607,7 @@ export async function createProductionApp(input: {
           }));
         }
       }),
-    builtins: await readBuiltinPackages(defaultModel),
+    builtins,
     modelFor: modelFor(gateway),
     unavailableReasons: (definition, model) =>
       agentExecutionUnavailableReasons(definition, gateway, model),
@@ -650,7 +653,6 @@ export async function createProductionApp(input: {
     },
     tree: treeLists,
   });
-  const documentRemovals = createTrashRemovals(db);
   const tree = createTreeReader(db);
   const documentLinks = createDocumentLinkResolver({
     sources: contextSources,
@@ -1192,26 +1194,34 @@ export async function createProductionApp(input: {
     async shutdown() {
       runner.beginShutdown();
       handoffBriefs.beginShutdown();
-      await loroGateway.drain();
-      await scriptRunner.close();
-      await mcpClient.close();
-      await documentSync.dispose();
-      await documentSync.documentDerivations.stop();
-      const timeoutMs = APP_DRAIN_DEADLINE_MS;
-      const drained = await backgroundTasks.drain(timeoutMs);
-      agentPresence.dispose();
-      presence.dispose();
-      if (!drained)
-        emitEvent(eventSink, {
-          level: "warn",
-          source: "runtime.background-work",
-          name: "shutdown.drain_timed_out",
-          payload: {
-            pendingCount: backgroundTasks.pendingCount,
-            pendingTasks: backgroundTasks.pendingTasks,
-            timeoutMs,
-          },
-        });
+      const gatewayDrained = loroGateway.drain();
+      await settleCleanups([
+        () => gatewayDrained.finally(() => documentSync.dispose()),
+        () => scriptRunner.close(),
+        () => mcpClient.close(),
+        () => documentSync.documentDerivations.stop(),
+        async () => {
+          const timeoutMs = APP_DRAIN_DEADLINE_MS;
+          try {
+            if (!(await backgroundTasks.drain(timeoutMs))) {
+              emitEvent(eventSink, {
+                level: "warn",
+                source: "runtime.background-work",
+                name: "shutdown.drain_timed_out",
+                payload: {
+                  pendingCount: backgroundTasks.pendingCount,
+                  pendingTasks: backgroundTasks.pendingTasks,
+                  timeoutMs,
+                },
+              });
+              throw new Error("Runtime background work did not drain before its deadline");
+            }
+          } finally {
+            agentPresence.dispose();
+            presence.dispose();
+          }
+        },
+      ]);
     },
   };
   return {

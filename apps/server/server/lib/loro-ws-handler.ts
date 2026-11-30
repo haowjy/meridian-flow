@@ -442,7 +442,10 @@ export function createLoroGateway(services: LoroGatewayServices) {
     const joined = connection.joined.get(name);
     if (joined?.permission !== "write") return ack(UpdateStatusCode.PermissionDenied);
     try {
-      for (const batch of updates) await joined.write(batch);
+      for (const batch of updates) {
+        if (connection.closed) return;
+        await joined.write(batch);
+      }
     } catch (cause) {
       if (cause instanceof EnvelopeError || cause instanceof CorruptDocBytesError)
         return endRoom(connection, name, LORO_ROOM_ERROR.CORRUPT_UPDATE);
@@ -480,6 +483,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
   }
 
   async function handle(connection: LoroGatewayConnection, message: ProtocolMessage) {
+    if (connection.closed) return;
     if (message.crdt === CrdtType.LoroEphemeralStore) return relayPresence(connection, message);
     switch (message.type) {
       case MessageType.JoinRequest:
@@ -549,11 +553,17 @@ export function createLoroGateway(services: LoroGatewayServices) {
       accepting = false;
       unsubscribeAccess();
       unsubscribeEnds();
-      for (const connection of [...connections]) {
-        connection.peer.close(WS_CLOSE.SERVER_SHUTDOWN.code, WS_CLOSE.SERVER_SHUTDOWN.reason);
-        this.close(connection);
+      const failures: unknown[] = [];
+      for (const connection of connections) {
+        try {
+          this.close(connection);
+          connection.peer.close(WS_CLOSE.SERVER_SHUTDOWN.code, WS_CLOSE.SERVER_SHUTDOWN.reason);
+        } catch (error) {
+          failures.push(error);
+        }
       }
       await services.trees.dispose();
+      if (failures.length) throw new AggregateError(failures, "Loro socket close failed");
     },
   };
 }
