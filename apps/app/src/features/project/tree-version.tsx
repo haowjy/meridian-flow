@@ -138,11 +138,11 @@ export function TreeVersionProvider({
     chatThreadId,
   );
   const queryClient = useQueryClient();
-  const ownerKey = known ? draftId || (newChat ? NO_OWNER : "") : "";
+  const ownerKey = known ? draftId || (chatThreadId === null || newChat ? NO_OWNER : "") : "";
   const pickedId = picked?.id ?? null;
   const owner = useRef({ key: ownerKey, work: pickedId, writesLive });
   useLayoutEffect(() => {
-    if (!ownerKey) return;
+    if (!ownerKey || writesLive === null) return;
     const before = owner.current;
     const enters = writesLive ? "live" : "draft";
     if (before.key && before.key !== ownerKey)
@@ -153,7 +153,7 @@ export function TreeVersionProvider({
         ownerKey === NO_OWNER ? null : ownerKey,
         pickedId !== null && before.work === pickedId ? null : enters,
       );
-    else if (before.key && before.writesLive !== writesLive)
+    else if (before.key && before.writesLive !== null && before.writesLive !== writesLive)
       writeTreeVersionChoice(accountId, projectId, enters);
     owner.current = { key: ownerKey, work: pickedId, writesLive };
   }, [queryClient, accountId, projectId, ownerKey, pickedId, writesLive]);

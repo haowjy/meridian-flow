@@ -478,43 +478,7 @@ function wordHunks(a: string, b: string): Hunk[] {
       open.end = model;
     }
   }
-  return absorbIslands(hunks, a.length, b.length);
-}
-
-/**
- * A rewrite leaves a few kept words standing between its changes ("She", "and" inside a new
- * sentence). They are an accident of the diff, not an unchanged passage, and an Enter inside the
- * rewrite followed by an Undo would restore the old pieces without them and glue the pieces
- * together. So a run of three or more changes, each within `NEAR` characters of the next, that
- * rewrite `REWRITE` characters or more becomes one replacement; one that reaches within `NEAR`
- * of either end of the text takes the kept stub there too (a closing sentence).
- */
-const NEAR = 26;
-const REWRITE = 40;
-
-function absorbIslands(hunks: Hunk[], aLength: number, bLength: number): Hunk[] {
-  const out: Hunk[] = [];
-  for (let start = 0; start < hunks.length; ) {
-    let end = start + 1;
-    while (end < hunks.length && hunks[end].from - hunks[end - 1].to <= NEAR) end += 1;
-    const run = hunks.slice(start, end);
-    start = end;
-    const first = run[0];
-    const last = run[run.length - 1];
-    const rewritten = Math.max(
-      run.reduce((sum, hunk) => sum + hunk.to - hunk.from, 0),
-      run.reduce((sum, hunk) => sum + hunk.end - hunk.at, 0),
-    );
-    if (run.length < 3 || rewritten < REWRITE) {
-      out.push(...run);
-      continue;
-    }
-    const rewrite = { from: first.from, to: last.to, at: first.at, end: last.end };
-    if (rewrite.from <= NEAR) [rewrite.from, rewrite.at] = [0, 0];
-    if (aLength - rewrite.to <= NEAR) [rewrite.to, rewrite.end] = [aLength, bLength];
-    out.push(rewrite);
-  }
-  return out;
+  return hunks;
 }
 
 function retainShared(

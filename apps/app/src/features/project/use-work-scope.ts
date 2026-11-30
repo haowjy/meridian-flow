@@ -68,7 +68,7 @@ export function useScopeDraftOwner(
   draftId: string;
   known: boolean;
   workDrafts: WorkDraftsState;
-  writesLive: boolean;
+  writesLive: boolean | null;
 } {
   const accountId = useAccountId();
   const { workId } = useWorkScope(projectId);
@@ -95,7 +95,9 @@ export function useScopeDraftOwner(
   const known = workId !== null;
   const scopeWork = picked ?? (creating ? null : chatKey ? chatWork : null);
   const writesLive =
-    (thread?.effectiveAiWriteMode ?? scopeWork?.defaultAiWriteMode ?? "direct") === "direct";
+    chatThreadId !== null && !thread
+      ? null
+      : (thread?.effectiveAiWriteMode ?? scopeWork?.defaultAiWriteMode ?? "direct") === "direct";
   return useMemo(
     () => ({
       picked,

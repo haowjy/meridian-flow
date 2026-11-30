@@ -88,9 +88,7 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   inverse reads a delete beside an equal insert as no change only when the insert's characters
   are the undoing side's (`unchanged`, `putBackBy`): the edit's own peers, the Undo's copy, or a
   copy whose commits name an author (an earlier Undo's or press's); a writer's retype is a real
-  change. The tail an Enter copied into a new block inside the edit's text stays, since nothing
-  links it to the edit; agent-edit keeps a paragraph rewrite one splice (`absorbIslands`) so the
-  Undo has no kept islands to glue together. Don't add a test that leaves an Undo out; the one case an Undo
+  change. Don't add a test that leaves an Undo out; the one case an Undo
   can't run is history cut away (`holdsEdit`). Every commit message is `commit-message.ts`'s:
   who wrote it (`by`: a turn or a press; none is the writer).
 - Each writer takes a fresh peer id (`freshPeerId`, `freshServerPeerId`); a copy uses its one
