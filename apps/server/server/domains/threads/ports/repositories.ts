@@ -266,7 +266,6 @@ export interface ThreadRepository {
   findProjectIdByIdIncludingDeleted(id: ThreadId): Promise<ProjectId | null>;
   lockByIdIncludingDeleted(
     id: ThreadId,
-    additionalWorkIds?: readonly WorkId[],
   ): Promise<(Thread & { deletedByWorkId: WorkId | null }) | null>;
   listByUser(userId: UserId): Promise<Thread[]>;
   listByProject(projectId: ProjectId): Promise<ThreadListItem[]>;

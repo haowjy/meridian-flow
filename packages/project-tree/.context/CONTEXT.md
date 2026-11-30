@@ -208,10 +208,8 @@ the replay uses them (package `AGENTS.md`).
   superseded), Undo answers `unknown`. Undo of an Apply and `restoreEntry` use the same match.
   `restores`, `restoredBy`, `appliedBy` and `fromDraft` say who and from where, not which record.
 - **`projection.inForce` is the one reading of which records are in force**, worked out by
-  the replay. `undoChange` answers `already` for a record that is not. `madeBy` is the one reader
-  of the copies an Apply made, standing or not: the server's
-  Un-Apply estimate reads `Change.sources` of each. `appliedBy` keeps
-  copies not in force, so `undoApply` reports them `already`. One Undo takes out every copy of a
+  the replay. `undoChange` answers `already` for a record that is not. `undoApply` reads all copies an Apply made via
+  `appliedBy`, including those no longer in force, which it reports as `already`. One Undo takes out every copy of a
   record: when a record applied, Un-Applied and applied again has its first copy back in force (an
   Undo of the Un-Apply's Undo), Un-Apply of the second Apply takes out both. After a copy of
   an Undo, Apply reads what live has from a replay, not the copy's fields.

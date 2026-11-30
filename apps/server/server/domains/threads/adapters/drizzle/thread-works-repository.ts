@@ -8,8 +8,11 @@ import {
   requireWriteKeys,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
-import { lockThreadAndWorks } from "../../../../shared/thread-work-lock.js";
-import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle-lock.js";
+import { lockThreadForMutation } from "../../../../shared/thread-work-lock.js";
+import {
+  readWorkLifecycles,
+  WorkLifecycleUnavailableError,
+} from "../../../../shared/work-lifecycle.js";
 import type { WorkProjectionMutation } from "../../../projects/adapters/work-projection-mutation.js";
 import {
   ThreadMembershipUnavailableError,
@@ -19,12 +22,12 @@ import {
 
 export function createDrizzleThreadWorksRepository(
   db: DrizzleDatabase,
-  workCounts: Pick<WorkProjectionMutation, "recountAfterCommit">,
+  workCounts: Pick<WorkProjectionMutation, "recountAtCommit">,
 ): ThreadWorksRepository {
   async function carry(projectId: ProjectId, threadId: ThreadId, workId: WorkId) {
     const moved = await carryRootDraft(db, threadId, workId);
     if (moved.length > 0)
-      workCounts.recountAfterCommit(projectId, { workIds: moved, lineageRootIds: [] });
+      workCounts.recountAtCommit(projectId, { workIds: moved, lineageRootIds: [] });
   }
 
   async function mutateMembership<T>(
@@ -40,25 +43,31 @@ export function createDrizzleThreadWorksRepository(
     const writeKeys = { projects: [projectId] };
     return runInDrizzleTransaction(db, { label: "thread.bind_work", writeKeys }, async () => {
       const activeDb = currentDrizzleDb(db);
-      const thread = await lockThreadAndWorks(db, threadId, [targetWorkId]);
+      const thread = await lockThreadForMutation(db, threadId);
       if (!thread || thread.deletedAt) throw new ThreadMembershipUnavailableError(threadId);
       requireWriteKeys({ projects: [thread.projectId] });
-      for (const [workId, state] of thread.workStates) {
+      const [primary] = await activeDb
+        .select({ workId: schema.threadWorks.workId })
+        .from(schema.threadWorks)
+        .where(
+          and(eq(schema.threadWorks.threadId, threadId), eq(schema.threadWorks.isPrimary, true)),
+        );
+      const lifecycles = await readWorkLifecycles(
+        db,
+        primary ? [primary.workId, targetWorkId] : [targetWorkId],
+      );
+      for (const [workId, { state }] of lifecycles) {
         if (state !== "active" && (workId === targetWorkId || state !== "archived")) {
           throw new WorkLifecycleUnavailableError(workId, state);
         }
       }
-      const [target] = await activeDb
-        .select({ projectId: schema.works.projectId })
-        .from(schema.works)
-        .where(eq(schema.works.id, targetWorkId));
-      if (!target || target.projectId !== thread.projectId) {
+      if (lifecycles.get(targetWorkId)?.projectId !== thread.projectId) {
         throw new ThreadWorkProjectMismatchError(targetWorkId);
       }
       return operation({
         activeDb,
         projectId: thread.projectId,
-        currentWorkId: thread.primaryWorkId,
+        currentWorkId: primary?.workId ?? null,
       });
     });
   }

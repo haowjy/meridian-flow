@@ -25,7 +25,7 @@ function resolver(handles: Record<string, string>): ProjectWorkAuthorityResolver
   return {
     byId,
     noWork: async () => null,
-    lockById: byId,
+    activeById: byId,
     byHandle: async () => null,
     listForProject,
   };

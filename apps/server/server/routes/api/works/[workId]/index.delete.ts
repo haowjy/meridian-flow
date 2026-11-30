@@ -1,9 +1,5 @@
 import { defineEventHandler, getRouterParam, readBody, setResponseStatus } from "nitro/h3";
-import {
-  requireWorkOwner,
-  runWorkLifecycleCommand,
-  softDeleteWork,
-} from "../../../../domains/projects/index.js";
+import { requireWorkOwner, softDeleteWork } from "../../../../domains/projects/index.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
 import { splitCommandBody } from "../../../../lib/command-route.js";
 import { requireRequestId } from "../../../../lib/request-id.js";
@@ -21,28 +17,24 @@ export default defineEventHandler(async (event) => {
     { includeSoftDeleted: true },
   );
   try {
-    await runWorkLifecycleCommand(
-      (attempt) => attempt(),
-      () =>
-        runWorkCommand(
-          app.commands,
-          {
-            commandId,
-            userId: user.userId,
-            projectId: work.projectId,
-            kind: "work_delete",
-            workId,
-            body,
-          },
-          async () => {
-            const { changed } = await softDeleteWork(
-              { works: app.workRepo, stopThreads: app.stopThreads },
-              work.id,
-              work.projectId,
-            );
-            return changed ? {} : already("deleted");
-          },
-        ),
+    await runWorkCommand(
+      app.commands,
+      {
+        commandId,
+        userId: user.userId,
+        projectId: work.projectId,
+        kind: "work_delete",
+        workId,
+        body,
+      },
+      async () => {
+        const { changed } = await softDeleteWork(
+          { works: app.workRepo, stopThreads: app.stopThreads },
+          work.id,
+          work.projectId,
+        );
+        return changed ? {} : already("deleted");
+      },
     );
   } catch (error) {
     throwWorkMutationHttpError(error);

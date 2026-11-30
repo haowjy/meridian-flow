@@ -13,7 +13,7 @@ import {
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { allocateHandleNumber } from "../../../../shared/handle-counter.js";
-import { lockThreadAndWorks, lockThreadForMutation } from "../../../../shared/thread-work-lock.js";
+import { lockThreadForMutation } from "../../../../shared/thread-work-lock.js";
 import type { LineageScratchLifecycle } from "../../../context/index.js";
 import { normalizeThreadCreate } from "../../domain/thread-create.js";
 import { buildDerivedPrimaryThreadRow } from "../../domain/thread-create-derived-primary.js";
@@ -350,11 +350,9 @@ export function createDrizzleThreadRepository(
         .limit(1);
       return row?.projectId ?? null;
     },
-    async lockByIdIncludingDeleted(id: ThreadId, additionalWorkIds) {
+    async lockByIdIncludingDeleted(id: ThreadId) {
       const activeDb = currentDrizzleDb(db);
-      const locked = additionalWorkIds
-        ? await lockThreadAndWorks(db, id, additionalWorkIds)
-        : await lockThreadForMutation(db, id);
+      const locked = await lockThreadForMutation(db, id);
       if (!locked) return null;
       const [row] = await activeDb
         .select(threadColumns)

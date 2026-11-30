@@ -83,10 +83,7 @@ export function drizzleFileAccess(db: Database): FileAccess {
 }
 
 export function asGrantedWriter<T>(operation: () => Promise<T>): Promise<T> {
-  return runWithEditConfirmation(
-    { workIds: [], lineageRootIds: [], async confirm() {}, covers: async () => true },
-    operation,
-  );
+  return runWithEditConfirmation({ async confirm() {}, covers: async () => true }, operation);
 }
 
 export function grantInProject<G extends FileGrant>(

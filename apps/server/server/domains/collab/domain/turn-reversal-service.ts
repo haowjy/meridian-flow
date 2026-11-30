@@ -8,8 +8,6 @@ import {
   commandDigest,
   replay,
 } from "../../../shared/commands/command-record.js";
-import { mergeOwnerLocks, type OwnerLocks } from "../../../shared/draft-owner.js";
-import { type Learned, TreeOwnersMoved, untilOwnersHold } from "../../../shared/tree-owners.js";
 import { FileEditRefusedError, targetDocumentId } from "../../file-policy/index.js";
 import type { ReverseThreadContextInput, TurnReversalAccess } from "../contracts.js";
 import type { DocumentCommands } from "./document-commands.js";
@@ -23,21 +21,8 @@ export type ThreadContextReversalResolver = {
 };
 
 export type TurnReversalServiceDeps = {
-  turnInverse: Pick<
-    import("./turn-inverse-service.js").TurnInverseService,
-    "reverseTurn" | "reversalOwners"
-  >;
-  /**
-   * Takes the owners' locks, then the chat's thread with them, in the order every Work mutation
-   * keeps (threads, Works, lineages). Only `receiptWorkIds` have their threads locked, as
-   * the runtime locks them: their step ends those chats. `changed` is a thread that joined such
-   * a Work's tree meanwhile: the locks are not the tree's.
-   */
-  lockOwners(input: {
-    owners: OwnerLocks;
-    receiptWorkIds: readonly WorkId[];
-    threadId: ThreadId;
-  }): Promise<{ changed: boolean }>;
+  turnInverse: Pick<import("./turn-inverse-service.js").TurnInverseService, "reverseTurn">;
+  lockChats(input: { receiptWorkIds: readonly WorkId[]; threadId: ThreadId }): Promise<void>;
   resolveDocumentUri(documentId: string): Promise<string | null>;
   listTurnTargets(threadId: string, turnId: string): Promise<TurnEditedDocumentId[]>;
   threadContext: ThreadContextReversalResolver;
@@ -75,16 +60,9 @@ export function createTurnReversalService(input: TurnReversalServiceDeps): TurnR
     }
   }
 
-  /**
-   * The click, in one transaction under its claim: the owners it locks, declared and locked
-   * first, then the turn's documents and Work receipts, so that both halves hold or
-   * neither does. `learned` is what an earlier attempt's commit found it needed
-   * (`untilOwnersHold`).
-   */
   async function reverse(
     command: ReverseThreadContextInput,
     projectId: ProjectId,
-    learned: Learned,
   ): Promise<ReverseTurnCommandResult> {
     const targets = await input.listTurnTargets(command.threadId, command.turnId);
     const query = {
@@ -96,26 +74,16 @@ export function createTurnReversalService(input: TurnReversalServiceDeps): TurnR
         ? { documentIds: [...new Set(targets.map((target) => target.documentId))] }
         : {}),
     };
-    const { alongside } = command;
-    const owners = mergeOwnerLocks(
-      await input.turnInverse.reversalOwners({ ...query, learned }),
-      learned.owners,
-      { workIds: [...(alongside?.workIds ?? [])], lineageRootIds: [] },
-    );
-    const { changed } = await input.lockOwners({
-      owners,
-      receiptWorkIds: alongside?.workIds ?? [],
-      threadId: command.threadId,
-    });
-    if (changed) throw new TreeOwnersMoved();
-    const documents = await reverseDocuments({ ...query, declared: owners, learned }, targets);
+    const alongside = await command.alongside?.();
+    await input.lockChats({ receiptWorkIds: alongside?.workIds ?? [], threadId: command.threadId });
+    const documents = await reverseDocuments(query, targets);
     const outcome = alongside ? await alongside.run(documents) : documents;
     return { status: "reversed", outcome };
   }
 
   async function settle(
     envelope: CommandEnvelope,
-    effect: (learned: Learned) => Promise<ReverseTurnCommandResult>,
+    effect: () => Promise<ReverseTurnCommandResult>,
   ): Promise<ReversalOutcome> {
     const stored = async (): Promise<ReversalOutcome | null> => {
       const found = replay<ReverseTurnCommandResult>(
@@ -129,9 +97,7 @@ export function createTurnReversalService(input: TurnReversalServiceDeps): TurnR
     const first = await stored();
     if (first) return first;
     try {
-      return (
-        await untilOwnersHold((learned) => input.commands.run(envelope, () => effect(learned)))
-      ).outcome;
+      return (await input.commands.run(envelope, effect)).outcome;
     } catch (cause) {
       if (cause instanceof CommandExistsError) {
         const winner = await stored();
@@ -159,7 +125,7 @@ export function createTurnReversalService(input: TurnReversalServiceDeps): TurnR
             body: {},
           }),
         },
-        (learned) => reverse(command, projectId, learned),
+        () => reverse(command, projectId),
       );
     },
   };

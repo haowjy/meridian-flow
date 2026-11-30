@@ -33,7 +33,7 @@ const joinWith = (db: ReturnType<typeof fakeDb>["db"], projects: string[]) =>
   runInDrizzleTransaction(db, { label: "inner", writeKeys: { projects } }, async () => "joined");
 
 describe("transaction runner", () => {
-  it("reruns a command once with the union of keys and discards the first attempt", async () => {
+  it("reruns a command with the union of keys and discards the first attempt", async () => {
     const { db, committed } = fakeDb();
     const ran: string[] = [];
     let attempt = 0;
@@ -52,16 +52,30 @@ describe("transaction runner", () => {
     expect(ran).toEqual(["commit 2"]);
   });
 
-  it("surfaces a second missing key to the command's caller", async () => {
+  it("reruns again when the second miss adds a new key", async () => {
     const { db, committed } = fakeDb();
     let attempt = 0;
     const run = runInCommandTransaction(
       db,
       { label: "command.x", writeKeys: { projects: [P] } },
-      async () => joinWith(db, [attempt++ === 0 ? Q : R]),
+      async () => joinWith(db, attempt++ === 0 ? [P, Q] : [P, Q, R]),
     );
-    await expect(run).rejects.toBeInstanceOf(WriteKeysMissing);
-    expect(attempt).toBe(2);
+    await expect(run).resolves.toBe("joined");
+    expect(committed).toEqual([3]);
+  });
+
+  it("surfaces a miss that adds no new key to the command's caller", async () => {
+    const { db, committed } = fakeDb();
+    const miss = new WriteKeysMissing([`project:${Q}`]);
+    const run = runInCommandTransaction(
+      db,
+      { label: "command.x", writeKeys: { projects: [P] } },
+      async () => {
+        await joinWith(db, [Q]);
+        throw miss;
+      },
+    );
+    await expect(run).rejects.toBe(miss);
     expect(committed).toEqual([]);
   });
 

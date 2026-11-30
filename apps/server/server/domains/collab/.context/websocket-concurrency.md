@@ -25,7 +25,7 @@ first), so a process's `saved` is a lower bound of what Postgres holds, whicheve
 
 Client-minted ahead refs from the saved content register on the save's
 connection. The save and the first file to occupy a linked path share that
-path owner's write key; a home link can add the account key on one rerun.
+path owner's write key; a home link can add the account key on a rerun.
 A rollback returns the exported keys to the dirty set before the rerun.
 The browser's copy decides whether it may delete words from that, not from the ack
 (`apps/app/src/core/transport/.context/CONTEXT.md`).
@@ -44,7 +44,7 @@ transaction, so a save can take its key without joining that transaction or
 inheriting its open-root record.
 
 Access is decided at the Join and ends when the gateway ends the room: a batch takes no edit
-grant and locks no Work. Document rooms register under their Work and lineage owners, their
+grant and takes no write key. Document rooms register under their Work and lineage owners, their
 project and their document (`accessKeys` in `lib/loro-ws-handler.ts`), so an archive, a project's
 deletion, a document's move to another source, or its coming into Live from a Work's draft (an
 applied create, whose room was admitted as the Work's) ends them (`RoomError` `access-changed`),

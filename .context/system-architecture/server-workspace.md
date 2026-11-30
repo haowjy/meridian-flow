@@ -25,7 +25,7 @@ flowchart LR
 
 Projects and Works: ownership gates, bootstrap and the Work lifecycle.
 
-`requireProjectOwner` is the ownership gate. Every write that depends on a Work locks its row first, so it cannot land during an archive or delete.
+`requireProjectOwner` is the ownership gate. Writes read Work lifecycle under the project key, which also covers archive and delete.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/projects`

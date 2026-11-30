@@ -18,7 +18,7 @@ import { LIVE, SYSTEM_ACTOR, type TrashEntry, type TreeWriter } from "@meridian/
 import { and, asc, eq, gt, inArray, isNotNull, lte, notInArray, or, sql } from "drizzle-orm";
 import { workDefaultDraftSql } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
-import { lockWorkThreadTree } from "../../../shared/thread-work-lock.js";
+import { lockWorkChats } from "../../../shared/thread-work-lock.js";
 import type { WriteKeys } from "../../../shared/write-keys.js";
 import { type DocumentContentEnd, releaseDocumentContent } from "../../context/index.js";
 import type { TreeListStore } from "../../context/ports/tree-list-store.js";
@@ -129,10 +129,6 @@ export function createDrizzleWorkPurger(deps: {
   ): Promise<{ purged: boolean; objectKeys: string[]; threadIds: readonly string[] }> {
     const options = { label: "work.purge", writeKeys, retryMissingWriteKeys: true };
     return runInDrizzleTransaction(deps.db, options, async () => {
-      const lockedTree = await lockWorkThreadTree(deps.db, workId, { includeMarked: true });
-      if (lockedTree.lifecycle !== "deleted" || lockedTree.changed) {
-        return { purged: false, objectKeys: [], threadIds: [] };
-      }
       const activeDb = currentDrizzleDb(deps.db);
       const [work] = await activeDb
         .select({
@@ -147,6 +143,7 @@ export function createDrizzleWorkPurger(deps: {
         return { purged: false, objectKeys: [], threadIds: [] };
       }
 
+      const lockedTree = await lockWorkChats(deps.db, [workId], { includeMarked: true });
       if (lockedTree.threadIds.length > 0) {
         const [dependent] = await activeDb
           .select({ id: threads.id })

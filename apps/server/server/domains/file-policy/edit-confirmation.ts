@@ -1,18 +1,10 @@
-/**
- * Binds edit grants to a write call (file-access §5): every write seam the
- * call reaches locks the grants' Works with its own, in id order, and
- * confirms them inside its transaction before any advisory lock.
- */
-import { mergeOwnerLocks } from "../../shared/draft-owner.js";
 import { type EditConfirmation, runWithEditConfirmation } from "../../shared/edit-confirmation.js";
-import { TreeOwnersMoved, untilOwnersHold } from "../../shared/tree-owners.js";
 
 import {
   type FileAccessDenied,
   type FileFacts,
   type FileGrant,
   type FileTarget,
-  grantOwnerLocks,
   isFileAccessDenied,
 } from "./domain/types.js";
 import type { FileAccess } from "./file-access.js";
@@ -24,46 +16,28 @@ export class FileEditRefusedError extends Error {
   }
 }
 
-export function runWithEditGrants<T>(
+export async function runWithEditGrants<T>(
   access: Pick<FileAccess, "authorize" | "confirmEdit">,
   grants: readonly FileGrant<"edit" | "command">[],
   operation: () => Promise<T>,
-  alsoLock?: { works: readonly string[]; lineages: readonly string[] },
 ): Promise<{ ok: true; value: T } | { ok: false; refusal: FileEditRefusedError }> {
-  return untilOwnersHold(async (learned) => {
-    let refusal: FileEditRefusedError | undefined;
-    let moved: TreeOwnersMoved | undefined;
-    const locks = mergeOwnerLocks(
-      ...grants.map((grant) => grantOwnerLocks(grant.facts)),
-      { workIds: [...(alsoLock?.works ?? [])], lineageRootIds: [...(alsoLock?.lineages ?? [])] },
-      learned.owners,
-    );
-    const confirmation: EditConfirmation = {
-      workIds: locks.workIds,
-      lineageRootIds: locks.lineageRootIds,
-      async confirm(locked) {
-        try {
-          const refused = await access.confirmEdit(grants, locked);
-          if (refused.length === 0) return;
-          refusal = new FileEditRefusedError(refused);
-          throw refusal;
-        } catch (cause) {
-          if (cause instanceof TreeOwnersMoved) moved = cause;
-          throw cause;
-        }
-      },
-      covers: (documentIds) => grantsCover(access, grants, documentIds),
-    };
-    try {
-      const value = await runWithEditConfirmation(confirmation, operation);
-      if (moved) throw moved;
-      return refusal ? { ok: false, refusal } : { ok: true, value };
-    } catch (cause) {
-      if (moved) throw moved;
-      if (refusal) return { ok: false, refusal };
-      throw cause;
-    }
-  });
+  let refusal: FileEditRefusedError | undefined;
+  const confirmation: EditConfirmation = {
+    async confirm() {
+      const refused = await access.confirmEdit(grants);
+      if (refused.length === 0) return;
+      refusal = new FileEditRefusedError(refused);
+      throw refusal;
+    },
+    covers: (documentIds) => grantsCover(access, grants, documentIds),
+  };
+  try {
+    const value = await runWithEditConfirmation(confirmation, operation);
+    return refusal ? { ok: false, refusal } : { ok: true, value };
+  } catch (cause) {
+    if (refusal) return { ok: false, refusal };
+    throw cause;
+  }
 }
 
 async function grantsCover(

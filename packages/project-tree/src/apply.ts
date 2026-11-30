@@ -461,7 +461,7 @@ function appliedBy(doc: LoroDoc, applied: string) {
   return { settled, copies };
 }
 
-export function madeBy(doc: LoroDoc, applied: string): TreeRecord[] {
+function madeBy(doc: LoroDoc, applied: string): TreeRecord[] {
   return appliedBy(doc, applied).copies;
 }
 

@@ -12,7 +12,7 @@ import type {
   WorkId,
 } from "@meridian/contracts/runtime";
 import type { AiWriteMode } from "@meridian/contracts/works";
-import type { OwnerLocks } from "../../../shared/draft-owner.js";
+import type { OwnerIds } from "../../../shared/draft-owner.js";
 import type { TreeList } from "../../context/ports/tree-list-store.js";
 
 export type FileAccessLevel = "none" | "read" | "edit";
@@ -182,7 +182,7 @@ export function targetDocumentId(target: FileTarget): DocumentId {
   return target.documentId;
 }
 
-export function grantOwnerLocks(facts: FileFacts): OwnerLocks {
+export function grantOwnerIds(facts: FileFacts): OwnerIds {
   const workIds: string[] = [];
   const lineageRootIds: string[] = [];
   if (facts.ownerWork && !facts.ownerWork.isNoWork) workIds.push(facts.ownerWork.id);
@@ -193,8 +193,6 @@ export function grantOwnerLocks(facts: FileFacts): OwnerLocks {
   }
   return { workIds, lineageRootIds };
 }
-
-export type { OwnerLocks };
 
 export function agentDraftOwner(principal: Principal): DraftOwnerRef {
   const ref = principal.agent?.draftOwner;

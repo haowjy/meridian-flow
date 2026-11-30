@@ -43,9 +43,7 @@ export async function transitionThreadTrash(
     if (!noWork) throw new Error("No Work is missing for this project");
     return deps.repos.transaction(
       async () => {
-        const before = await deps.repos.threads.lockByIdIncludingDeleted(input.threadId, [
-          noWork.id,
-        ]);
+        const before = await deps.repos.threads.lockByIdIncludingDeleted(input.threadId);
         if (!before || before.userId !== input.userId) {
           throw new ThreadTrashUnavailableError(input.threadId);
         }
@@ -69,10 +67,9 @@ export async function transitionThreadTrash(
         }
         const threadPrimary = await deps.repos.threadWorks.findPrimary(input.threadId);
         const availableAuthority = threadPrimary
-          ? await deps.workAuthorityResolver.lockById(before.projectId, threadPrimary.workId)
+          ? await deps.workAuthorityResolver.activeById(before.projectId, threadPrimary.workId)
           : null;
         if (!availableAuthority) {
-          await deps.workAuthorityResolver.lockById(before.projectId, noWork.id);
           await deps.repos.threadWorks.rebindPrimaryForRestore(input.threadId, noWork.id);
         }
         const thread = await deps.repos.threads.setTrashState(input.threadId, "visible");

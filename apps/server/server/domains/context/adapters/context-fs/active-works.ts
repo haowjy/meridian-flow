@@ -2,7 +2,7 @@ import type { Database } from "@meridian/database";
 import { contextSources } from "@meridian/database/schema";
 import { inArray } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
-import { requireLockedActiveWorks } from "../../../../shared/work-lifecycle-lock.js";
+import { requireActiveOwners } from "../../../../shared/work-lifecycle.js";
 import type { ContextCommandScope } from "../../ports/context-command-transaction.js";
 
 export async function requireActiveContextWorks(
@@ -27,5 +27,5 @@ export async function requireActiveContextWorks(
       ...sources.flatMap((source) => (source.workId ? [source.workId] : [])),
     ]),
   ];
-  await requireLockedActiveWorks(db, workIds, options.lineageRootIds);
+  await requireActiveOwners(db, workIds, options.lineageRootIds);
 }

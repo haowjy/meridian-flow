@@ -1,7 +1,7 @@
 import type { ContextSchemeCapabilities } from "@meridian/contracts/context-uri";
 import type { InvalidOperationReason, ParsedDocumentFilename } from "@meridian/contracts/protocol";
 import type { Result } from "../../../shared/result.js";
-import type { TreeJudge, TreeOwners } from "../../../shared/tree-owners.js";
+import type { TreeJudge } from "../../../shared/tree-owners.js";
 import type { ContextCopyAdapter } from "./context-copy.js";
 import type {
   ContextBinaryWriteResult,
@@ -129,7 +129,7 @@ export type TreeScope = {
 export type TreeCommandInput<T> = {
   origin?: WriteProvenance;
   drafted?: boolean;
-  owners?: TreeOwners;
+  checkClosedOwners?: boolean;
   /** A refused result stores nothing of what `make` wrote. */
   make: (scope: TreeScope, judge: TreeJudge) => { result: T; refused?: boolean };
   afterWrite?: (result: T, scope: Pick<TreeScope, "view">) => Promise<void>;
@@ -144,7 +144,7 @@ export interface ContextTreeAdapter {
   sourceId(): Promise<string>;
   /**
    * One command on this source's tree, in the command transaction: live, or (`drafted`) in the
-   * Work's draft, which the transaction ensures and locks. `make` decides under the list owner's write key
+   * Work's draft. `make` decides under the list owner's write key
    * and returns what it made; `afterWrite` runs inside the transaction once the records exist,
    * so the model's receipt commits with them.
    */

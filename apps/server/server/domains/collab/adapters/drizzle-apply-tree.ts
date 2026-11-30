@@ -93,7 +93,6 @@ export function createApplyTreeOperations(input: {
               landed.add(it.node);
           if (applied) rows.push({ scope: list.kind });
         }
-        click.judge.assertLocked();
         return rows;
       },
     });

@@ -25,7 +25,7 @@ deleted (`shared/test-hook-controller.ts`; points in `shared/test-hooks.ts`).
    write; an open live tab holds no AI text; the receipt says the file was
    deleted before the edit ran. Repeat in a No Work chat.
 4. **The receipt names who removed it.** Start the stack with
-   `HOOK_PAUSE_AT=command.beforeClaim` (the edit must not hold the Work lock the
+   `HOOK_PAUSE_AT=command.beforeClaim` (the edit must not hold the project key the
    delete needs). A draft-mode chat replaces a line; pause, `./mf doc rm` the document,
    resume. PASS: the write's result reads "Not in the document: this file was deleted by <name> and is in the trash, so this edit was not kept anywhere. It can be restored." (a name appears only when the user row
    has one: the dev auth bypass user has none, so set `users.name` after the delete and before

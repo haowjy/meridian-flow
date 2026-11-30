@@ -4,12 +4,9 @@ import {
   isInDrizzleTransaction,
   setDrizzleTransactionLocal,
 } from "./drizzle-transaction.js";
-import type { LockedOwners } from "./work-lifecycle-lock.js";
 
 export interface EditConfirmation {
-  readonly workIds: readonly string[];
-  readonly lineageRootIds: readonly string[];
-  confirm(locked: LockedOwners): Promise<void>;
+  confirm(): Promise<void>;
   covers(documentIds: readonly string[]): Promise<boolean>;
 }
 
@@ -26,22 +23,14 @@ export function runOutsideEditConfirmation<T>(operation: () => T): T {
   return scope.exit(operation);
 }
 
-export function scopedEditWorkIds(): readonly string[] {
-  return scope.getStore()?.workIds ?? [];
-}
-
-export function scopedEditLineageRoots(): readonly string[] {
-  return scope.getStore()?.lineageRootIds ?? [];
-}
-
-export async function confirmScopedEdits(locked: LockedOwners): Promise<void> {
+export async function confirmScopedEdits(): Promise<void> {
   const confirmation = scope.getStore();
   if (!confirmation) return;
   if (!isInDrizzleTransaction()) {
     throw new Error("Edit grants are confirmed inside the write's own transaction");
   }
   if (getDrizzleTransactionLocal<boolean>(confirmation)) return;
-  await confirmation.confirm(locked);
+  await confirmation.confirm();
   setDrizzleTransactionLocal(confirmation, true);
 }
 

@@ -17,8 +17,7 @@ import {
   requireWriteKeys,
   runOutsideDrizzleTransaction,
 } from "../../shared/drizzle-transaction.js";
-import { requireAgentWriteGrant } from "../../shared/edit-confirmation.js";
-import { lockSeamWorks } from "../../shared/work-lifecycle-lock.js";
+import { confirmScopedEdits, requireAgentWriteGrant } from "../../shared/edit-confirmation.js";
 import {
   createDocumentLastAddress,
   createDocumentUriResolver,
@@ -160,7 +159,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
         }),
     }),
     onForkPendingChanged: async (projectId, draftId) =>
-      deps.workProjectionMutation.recountAfterCommit(
+      deps.workProjectionMutation.recountAtCommit(
         projectId,
         await deps.workProjectionMutation.ownersOf({ drafts: [draftId] }),
       ),
@@ -270,7 +269,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     enterSeam: async (documentId, owner) => {
       requireWriteKeys(writeKeysForLists([owner]));
       await requireAgentWriteGrant([documentId]);
-      await lockSeamWorks(deps.db, []);
+      await confirmScopedEdits();
     },
   });
   const modelEdits = createDrizzleModelEdits(
@@ -350,7 +349,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   });
   const turnReversal = createTurnReversalService({
     turnInverse,
-    lockOwners: createDrizzleReversalLocks(deps.db),
+    lockChats: createDrizzleReversalLocks(deps.db),
     resolveDocumentUri: documentUriResolver,
     listTurnTargets: lineageStore.listEditedDocumentIdsForTurn,
     commands,

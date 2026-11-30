@@ -10,7 +10,7 @@ import { discardTreeRecords } from "./drizzle-work-tree-discard.js";
 export function createDrizzleWorkDraftDisposal(
   db: Database,
   deps: {
-    drafts: Pick<Drafts, "namedBy" | "lock">;
+    drafts: Pick<Drafts, "namedBy" | "readForWrite">;
     treeLists: Pick<TreeListStore, "read" | "submit">;
   },
 ): WorkDraftDisposal {
@@ -20,7 +20,8 @@ export function createDrizzleWorkDraftDisposal(
   ): Promise<{ releasedObjects: readonly string[]; draftIds: readonly DraftId[] }> {
     const named = (await deps.drafts.namedBy({ workId, lineageRootIds })).sort();
     const draftIds: DraftId[] = [];
-    for (const draftId of named) if (await deps.drafts.lock(draftId)) draftIds.push(draftId);
+    for (const draftId of named)
+      if (await deps.drafts.readForWrite(draftId)) draftIds.push(draftId);
     const plan = await planDraftDisposal(db, deps.treeLists, draftIds);
     for (const [draftId, lists] of plan)
       await discardTreeRecords(deps, { draftId, lists, commandId: newId() });

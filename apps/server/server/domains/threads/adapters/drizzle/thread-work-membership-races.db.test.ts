@@ -30,7 +30,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const { assertThrowawayDatabaseForRunDbTests } = await import(
       "@meridian/database/__test-support__/db-fixtures"
     );
-    const { createDrizzleProjectWorkRepository, deleteWorkTransition } = await import(
+    const { createDrizzleProjectWorkRepository, softDeleteWork } = await import(
       "../../../projects/index.js"
     );
     const { createDrizzleRepositoriesForTest } = await import(
@@ -93,7 +93,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const attach = threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
         await waitForLock("advisory");
 
-        const deletion = deleteWorkTransition(
+        const deletion = softDeleteWork(
           {
             works,
             stopThreads: async () => {},
@@ -192,7 +192,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       try {
         const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, TARGET_WORK_ID, PROJECT_ID);
         await waitForLock("advisory");
-        const deletion = deleteWorkTransition(
+        const deletion = softDeleteWork(
           {
             works,
             stopThreads: async () => {},

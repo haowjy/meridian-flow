@@ -24,7 +24,7 @@ import {
   commandDigest,
   replay,
 } from "../shared/commands/command-record.js";
-import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle-lock.js";
+import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle.js";
 import type { AppServices } from "./app.js";
 import { throwCommandConflict } from "./command-route.js";
 import { throwWorkMutationHttpError } from "./work-http.js";

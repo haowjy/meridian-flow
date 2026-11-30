@@ -22,8 +22,6 @@ import type {
   TurnReceiptChip,
 } from "@meridian/contracts/protocol";
 import type { RoomDocs, StoredEdit } from "@meridian/document-model";
-import type { OwnerLocks } from "../../../shared/draft-owner.js";
-import type { Learned } from "../../../shared/tree-owners.js";
 import type { Principal } from "../../file-policy/index.js";
 import type { InverseStep } from "./inverse-stream.js";
 import { createModelInversePolicy } from "./model-inverse-policy.js";
@@ -61,11 +59,9 @@ export type TurnInverseReadQuery = {
   path?: string;
   principal?: Principal;
   view?: LinkView;
-  learned?: Learned;
 };
 export type TurnInverseQuery = TurnInverseReadQuery & {
   projectId: string;
-  declared?: OwnerLocks;
 };
 export type CapturedRoom = {
   room: DocumentRoom;
@@ -105,8 +101,7 @@ export interface TurnInverseStore {
   run<T>(
     input: { query: TurnInverseQuery; kind: "undo" | "revert"; userId?: UserId },
     select: (documents: InverseDocument[]) => Promise<InverseSelection<T>>,
-  ): Promise<{ value: T; committed: InverseCommitted | null }>;
-  ownersOf(query: TurnInverseQuery, userId: UserId | undefined): Promise<OwnerLocks>;
+  ): Promise<{ value: T; committed: InverseCommitted | null; treeSteps: number }>;
   treeSteps(query: TurnInverseReadQuery): Promise<{ acting: number; taken: number }>;
   restoreStates(
     query: TurnInverseReadQuery,
@@ -221,21 +216,11 @@ export function createTurnInverseService(store: TurnInverseStore) {
         };
       });
     },
-    reversalOwners(
-      query: TurnInverseQuery & { actor: { type: "user"; userId: string } | { type: "agent" } },
-    ): Promise<OwnerLocks> {
-      return store.ownersOf(
-        query,
-        query.actor.type === "user" ? (query.actor.userId as UserId) : undefined,
-      );
-    },
     async reverseTurn(
       query: TurnInverseQuery & { actor: { type: "user"; userId: string } | { type: "agent" } },
     ): Promise<ReversalOutcome> {
-      const tree = await store.treeSteps(query);
-      const treeSteps = tree.acting + tree.taken;
       const actionId = randomUUID();
-      const { value, committed } = await store.run(
+      const { value, committed, treeSteps } = await store.run(
         {
           query,
           kind: "undo",

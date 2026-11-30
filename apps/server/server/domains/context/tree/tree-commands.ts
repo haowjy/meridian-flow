@@ -1084,7 +1084,6 @@ export function runTreeUndo(
       remember(cx, back.id, entry.node);
     }
   }
-  judge.assertLocked();
   const after =
     scope.view.draft !== null && inLive ? scope.writer.view(LIVE) : scope.writer.view(scope.view);
   const touched = touchedNodes(cx, before, after);

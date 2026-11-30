@@ -3,8 +3,7 @@ import { decodeWorkHandle, type ResolvedWorkAuthority } from "@meridian/contract
 import type { Database } from "@meridian/database";
 import { works } from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
-import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { lockWorkLifecycle } from "../../../shared/work-lifecycle-lock.js";
+import { currentDrizzleDb, requireWriteKeys } from "../../../shared/drizzle-transaction.js";
 import {
   type ProjectWorkAuthorityResolver,
   resolvedWorkAuthority,
@@ -53,8 +52,8 @@ export function createDrizzleProjectWorkAuthorityResolver(
     async listForProject(projectId) {
       return (await selectWhere(projectId, eq(works.isNoWork, false))).map(authorityOf);
     },
-    async lockById(projectId, workId) {
-      await lockWorkLifecycle(db, workId);
+    async activeById(projectId, workId) {
+      requireWriteKeys({ projects: [projectId] });
       return selectBy(projectId, eq(works.id, workId), false);
     },
   };

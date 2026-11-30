@@ -3,7 +3,6 @@ import { PROJECT_SCOPED_CONTEXT_URI_SCHEMES } from "@meridian/contracts/context-
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ResolvedWorkAuthority, WorkHandle } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
-import { approveDraftWriteJoin } from "../../shared/draft-write-join.js";
 import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import type { DocumentCreationAggregate, Drafts } from "../collab/index.js";
 import { sourceDestination } from "../file-policy/index.js";
@@ -374,7 +373,7 @@ export function createProductionUnifiedContextPortFactory(options: {
   drafts: Drafts;
   copy?: ContextCopyCommandDeps;
   /**
-   * The Work mutation boundary: a draft command locks its draft's Work first
+   * Resolves and checks the draft under the project key
    * and touches the Work's projection after it (§13.2, S3).
    */
   pendingDraft: {
@@ -414,8 +413,7 @@ export function createProductionUnifiedContextPortFactory(options: {
               sourceIds: commandOptions.sourceIds ?? [],
             });
             if (draftWrite) {
-              approveDraftWriteJoin();
-              command.draft = await options.drafts.lockForWrite(
+              command.draft = await options.drafts.resolveForWrite(
                 draftWrite.owner,
                 draftWrite.draftId,
               );

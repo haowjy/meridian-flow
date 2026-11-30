@@ -164,7 +164,7 @@ async function runNewTransaction<T>(
       const failure = await afterRollbackFailure(context.afterRollback, cause);
       const missing = writeAttempt.missing;
       if (missing.size) {
-        if (!(retryCommand || options?.retryMissingWriteKeys) || missingKeyRerun) throw failure;
+        if (!(retryCommand || options?.retryMissingWriteKeys)) throw failure;
         missingKeyRerun = true;
         keys = new Set([...keys, ...missing].sort());
         continue;
@@ -451,4 +451,11 @@ async function afterRollbackFailure(
         "Drizzle transaction and after-rollback callbacks failed",
       )
     : transactionCause;
+}
+
+export function restartsTransaction(cause: unknown): boolean {
+  return (
+    (cause instanceof WriteKeysMissing && isInDrizzleTransaction()) ||
+    (isInCommandTransaction() && isRetryableTransactionError(cause))
+  );
 }

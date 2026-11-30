@@ -313,7 +313,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
     });
 
-    it("returns 5xx when the real lifecycle lock query is cancelled", async () => {
+    it("returns 5xx when the membership write times out", async () => {
       await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
       const failingDb = createDb(DATABASE_URL, {
         max: 1,

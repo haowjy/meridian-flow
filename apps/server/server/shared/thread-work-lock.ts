@@ -2,13 +2,7 @@ import type { ThreadId, WorkId } from "@meridian/contracts/runtime";
 import { asks, threads, threadWorks } from "@meridian/database/schema";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { continuationOwedSql } from "./ask-continuation-owed.js";
-import { lockLineagesOfThreads } from "./draft-owner.js";
 import { currentDrizzleDb, type DrizzleDb } from "./drizzle-transaction.js";
-import {
-  type LockedWork,
-  type LockedWorkLifecycle,
-  lockWorksInIdOrder,
-} from "./work-lifecycle-lock.js";
 
 export async function lockThreadAsks(
   db: DrizzleDb,
@@ -125,76 +119,27 @@ async function findWorkThreadTrees(
   };
 }
 
-export type LockedWorkThreadTrees = {
-  lifecycles: ReadonlyMap<string, LockedWork>;
-  threadIds: ThreadId[];
-  liveThreadIds: ThreadId[];
-  changed: boolean;
-};
-
-export async function lockWorkThreadTrees(
+export async function lockWorkChats(
   db: DrizzleDb,
   workIds: readonly WorkId[],
   options: {
     includeMarked?: boolean;
-    threadWorkIds?: readonly WorkId[];
     runtimeThreadLock?: boolean;
     extraThreadIds?: readonly ThreadId[];
-    lineageRootIds?: readonly string[];
     beforeLock?: (threadIds: readonly ThreadId[]) => Promise<void>;
   } = {},
-): Promise<LockedWorkThreadTrees> {
-  const includeMarked = options.includeMarked ?? false;
-  const extraThreadIds = options.extraThreadIds ?? [];
-  const threadWorkIds = options.threadWorkIds ?? workIds;
-  const initial = await findWorkThreadTrees(db, threadWorkIds, includeMarked, extraThreadIds);
-  await options.beforeLock?.(initial.threadIds);
-  for (const [index, threadId] of initial.threadIds.entries()) {
+): Promise<{ threadIds: ThreadId[]; liveThreadIds: ThreadId[] }> {
+  const tree = await findWorkThreadTrees(
+    db,
+    workIds,
+    options.includeMarked ?? false,
+    options.extraThreadIds ?? [],
+  );
+  await options.beforeLock?.(tree.threadIds);
+  for (const [index, threadId] of tree.threadIds.entries()) {
     if (options.runtimeThreadLock)
       await lockThreadAsRuntime(db, threadId, { skipLockedAsks: index > 0 });
     else await lockThreadForMutation(db, threadId);
   }
-  const lifecycles = await lockWorksInIdOrder(db, workIds);
-  const current = await findWorkThreadTrees(db, threadWorkIds, includeMarked, extraThreadIds);
-  await lockLineagesOfThreads(db, current.threadIds, options.lineageRootIds);
-  const initialIds = new Set(initial.threadIds);
-  return {
-    lifecycles,
-    ...current,
-    changed: current.threadIds.some((threadId) => !initialIds.has(threadId)),
-  };
-}
-
-export async function lockWorkThreadTree(
-  db: DrizzleDb,
-  workId: WorkId,
-  options: Parameters<typeof lockWorkThreadTrees>[2] = {},
-): Promise<{
-  lifecycle: LockedWorkLifecycle;
-  threadIds: ThreadId[];
-  liveThreadIds: ThreadId[];
-  changed: boolean;
-}> {
-  const { lifecycles, ...tree } = await lockWorkThreadTrees(db, [workId], options);
-  return { lifecycle: lifecycles.get(workId)?.state ?? "missing", ...tree };
-}
-
-export async function lockThreadAndWorks(
-  db: DrizzleDb,
-  threadId: ThreadId,
-  additionalWorkIds: readonly WorkId[] = [],
-) {
-  const thread = await lockThreadForMutation(db, threadId);
-  const activeDb = currentDrizzleDb(db);
-  if (!thread) return null;
-  const [primary] = await activeDb
-    .select({ workId: threadWorks.workId })
-    .from(threadWorks)
-    .where(and(eq(threadWorks.threadId, threadId), eq(threadWorks.isPrimary, true)));
-  const workIds = [...new Set([...additionalWorkIds, ...(primary ? [primary.workId] : [])])].sort();
-  const locked = await lockWorksInIdOrder(db, workIds);
-  const workStates = new Map<WorkId, LockedWorkLifecycle>(
-    workIds.map((workId) => [workId, locked.get(workId)?.state ?? "missing"]),
-  );
-  return { ...thread, primaryWorkId: primary?.workId ?? null, workStates };
+  return tree;
 }

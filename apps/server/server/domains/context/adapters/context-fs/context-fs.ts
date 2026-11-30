@@ -8,9 +8,9 @@ import {
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
 import { compareCatalogSiblings, LIVE } from "@meridian/project-tree";
+import { restartsTransaction } from "../../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
-import { NO_OWNERS, restartsTransaction } from "../../../../shared/tree-owners.js";
-import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle-lock.js";
+import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle.js";
 import type {
   BindMarkdownInput,
   CollabDomain,
@@ -595,9 +595,7 @@ export class ContextFS implements ContextSchemeAdapter {
   private async treeCommand<T>(input: TreeCommandInput<T>): Promise<Result<T, AdapterFault>> {
     const fromSourceId = await this.store.contextSourceId();
     return this.inTreeCommand({ ...input, fromSourceId }, async (target) => {
-      // Under the transaction's locks, so the owners' lifecycles read now are the ones that commit.
-      const judge = await (input.owners ?? NO_OWNERS).judge();
-      const result = await this.writes.run(target, (scope) => input.make(scope, judge));
+      const result = await this.writes.run(target, input.make, input.checkClosedOwners);
       await input.afterWrite?.(result, { view: target.view });
       return Ok(result);
     });

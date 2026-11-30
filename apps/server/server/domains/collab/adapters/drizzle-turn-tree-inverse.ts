@@ -23,12 +23,17 @@ import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import {
   answerOf,
   closedAnswer,
-  type Learned,
-  NO_OWNERS,
-  type TreeOwners,
-  treeOwners,
+  OPEN_TREE,
+  readTreeJudge,
+  readTreePreviewJudge,
+  sourcesNamedBy,
+  type TreeJudge,
 } from "../../../shared/tree-owners.js";
-import type { TreeList, TreeListStore } from "../../context/ports/tree-list-store.js";
+import {
+  type TreeList,
+  type TreeListStore,
+  writeKeysForLists,
+} from "../../context/ports/tree-list-store.js";
 import type { AgentTreeHistory, TreeReceipt, TreeReceiptInput } from "../contracts.js";
 import { treeCommand, treeListOfNode, treeListsOfNodes } from "./drizzle-draft-tree-lists.js";
 
@@ -36,7 +41,7 @@ export type TreePlan = {
   steps: TreeReceipt[];
   taken: TreeReceipt[];
   undoneByCard: number;
-  owners: TreeOwners;
+  judge: TreeJudge;
   lists: TreeList[];
   documents: { documentId: string; restore: boolean }[];
   createdDocuments: string[];
@@ -46,7 +51,7 @@ export const NO_TREE_STEPS: TreePlan = {
   steps: [],
   taken: [],
   undoneByCard: 0,
-  owners: NO_OWNERS,
+  judge: OPEN_TREE,
   lists: [],
   documents: [],
   createdDocuments: [],
@@ -125,11 +130,7 @@ export function createTurnTreeInverse(deps: {
     return states;
   }
 
-  async function plan(
-    threadId: ThreadId,
-    turnId: TurnId,
-    learned?: Pick<Learned, "sources" | "owners">,
-  ): Promise<TreePlan> {
+  async function createdDocuments(threadId: ThreadId, turnId: TurnId): Promise<string[]> {
     const creates = await db()
       .select({ id: treeEditReceipts.nodeId })
       .from(treeEditReceipts)
@@ -141,12 +142,21 @@ export function createTurnTreeInverse(deps: {
           eq(treeEditReceipts.op, "create"),
         ),
       );
-    const createdDocuments = creates.map((row) => row.id as string);
+    return creates.map((row) => row.id as string);
+  }
+
+  async function plan(
+    threadId: ThreadId,
+    turnId: TurnId,
+    beforeRead?: (lists: readonly TreeList[]) => void,
+  ): Promise<TreePlan> {
+    const created = await createdDocuments(threadId, turnId);
     const { open: steps, undoneByCard } = await deps.history().turnSteps(threadId, turnId);
     const open = steps.filter((step) => !step.draftId);
-    if (open.length === 0) return { ...NO_TREE_STEPS, undoneByCard, createdDocuments };
+    if (open.length === 0) return { ...NO_TREE_STEPS, undoneByCard, createdDocuments: created };
     const ids = open.map((step) => step.subject);
     const listOf = await treeListsOfNodes(deps.db, [...new Set(ids)]);
+    beforeRead?.([...listOf.values()]);
     const subjects = new Set(
       (
         await db().select({ id: documents.id }).from(documents).where(inArray(documents.id, ids))
@@ -169,33 +179,24 @@ export function createTurnTreeInverse(deps: {
       entry.receipts.push(step);
       byList.set(key, entry);
     }
-    const reportsUnder = async (closed?: (source: string) => boolean) => {
+    const plannedLists = [...byList.values()].map(({ list }) => list);
+    const keys = writeKeysForLists(plannedLists);
+    const sources = () => deps.treeLists.read({ lists: plannedLists, view: sourcesNamedBy });
+    const judge = beforeRead
+      ? await readTreeJudge(deps.db, keys, sources)
+      : await readTreePreviewJudge(deps.db, keys, await sources());
+    const reports = await (async () => {
       const reports = new Map<string, UndoReport>();
       for (const { list, receipts } of byList.values()) {
         const read = await deps.treeLists.read({
           lists: [list],
           view: ([end]) =>
-            end ? reportsOf(end.writer, receipts, closed) : new Map<string, UndoReport>(),
+            end ? reportsOf(end.writer, receipts, judge.closed) : new Map<string, UndoReport>(),
         });
         for (const [record, report] of read) reports.set(record, report);
       }
       return reports;
-    };
-    const sourcesOf = (reports: ReadonlyMap<string, UndoReport>) =>
-      [...reports.values()].flatMap((report) => report.sources);
-    let reports = await reportsUnder();
-    const sources = new Set([...(learned?.sources ?? []), ...sourcesOf(reports)]);
-    let owners = await treeOwners(deps.db, sources, learned?.owners);
-    let judge = await owners.judge();
-    if (sourcesOf(reports).some(judge.closed))
-      for (;;) {
-        reports = await reportsUnder(judge.closed);
-        const grown = sourcesOf(reports).filter((source) => !sources.has(source));
-        if (grown.length === 0) break;
-        for (const source of grown) sources.add(source);
-        owners = await treeOwners(deps.db, sources, learned?.owners);
-        judge = await owners.judge();
-      }
+    })();
     const answers = new Map<string, UndoAnswer>(
       [...reports].map(([record, report]) => [record, answerOf(report, judge)]),
     );
@@ -222,7 +223,7 @@ export function createTurnTreeInverse(deps: {
       steps: acting,
       taken: open.filter((step) => fates.get(step) === "taken"),
       undoneByCard,
-      owners,
+      judge,
       lists: [...lists.values()],
       documents: acting.flatMap((step) => {
         const restore = restores(step);
@@ -231,19 +232,19 @@ export function createTurnTreeInverse(deps: {
           ? [{ documentId: step.subject, restore }]
           : [];
       }),
-      createdDocuments,
+      createdDocuments: created,
     };
   }
 
   async function run(
-    plan: Pick<TreePlan, "steps" | "taken" | "undoneByCard" | "owners">,
+    plan: Pick<TreePlan, "steps" | "taken" | "undoneByCard" | "judge">,
     input: {
       threadId: ThreadId;
       userId: UserId | undefined;
     },
   ): Promise<{ reversed: number }> {
     const actor = input.userId ? userActor(input.userId) : SYSTEM_ACTOR;
-    const judge = await plan.owners.judge();
+    const { judge } = plan;
     let reversed = plan.undoneByCard;
     const record = (receipt: TreeReceipt, fields: Pick<TreeReceiptInput, "nodes" | "records">) =>
       deps.history().recordAgentTreeChange({
@@ -292,7 +293,6 @@ export function createTurnTreeInverse(deps: {
               stayed: fate !== "taken",
             };
           });
-          judge.assertLocked();
           return taken;
         },
       });
@@ -317,7 +317,7 @@ export function createTurnTreeInverse(deps: {
     return { reversed };
   }
 
-  return { plan, run, draftStates };
+  return { plan, run, draftStates, createdDocuments };
 }
 
 const stepsOf = (receipts: readonly TreeReceipt[]): UndoStep[] =>

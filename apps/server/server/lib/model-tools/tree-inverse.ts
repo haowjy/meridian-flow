@@ -1,13 +1,11 @@
 import { modelResult, parseEditHandle } from "@meridian/agent-edit/integration";
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
-import { undoReports } from "@meridian/project-tree";
 import type { TreeReceipt } from "../../domains/collab/contracts.js";
 import { contextPortForThread } from "../../domains/context/index.js";
 import { folderHolds, reachPath, runTreeUndo } from "../../domains/context/tree/tree-commands.js";
 import { runWithEditGrants } from "../../domains/file-policy/index.js";
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
-import { type ClosedSource, withTreeOwners } from "../../shared/tree-owners.js";
-import { getDb } from "../db.js";
+import type { ClosedSource } from "../../shared/tree-owners.js";
 import { threadContainerTarget } from "../file-targets.js";
 import { fileAccessDeniedError, firstRefusal } from "./file-access.js";
 import { areaOfPath, namesEvidence, shownNamesOf } from "./shown-paths.js";
@@ -177,63 +175,44 @@ async function reverseReceipt(
   const kind = "undo";
   const places = { area: parts.area, roots: new Map<string, string>(), locate: () => null };
 
-  const sources = async () => {
-    const read = await port.readTree(parts.area, {
-      version: drafted ? "draft" : "live",
-      read: ({ writer, view }) =>
-        undoReports(
-          writer,
-          receipt.records.toReversed().map((entry) => ({ id: entry.record, view })),
-        ),
-    });
-    return new Set(read.ok ? [...read.value.values()].flatMap((report) => report.sources) : []);
-  };
-  const run = await withTreeOwners(getDb(), sources, (owners) =>
-    runWithEditGrants(
-      deps.fileAccess,
-      grant ? [grant] : [],
-      () =>
-        port.treeCommand(parts.area, {
-          origin: {
-            type: "agent",
-            agentSlug: ctx.agentSlug,
-            threadId: ctx.threadId,
-            turnId: ctx.turnId,
-          },
-          drafted,
-          owners,
-          make: (scope, judge) => {
-            places.roots.set(parts.area, scope.root);
-            return {
-              result: runTreeUndo(scope, places, receipt.records, nodeId, input.path, judge),
-            };
-          },
-          afterWrite: async (result, scope) => {
-            if (result.made.length === 0 && result.fate !== "taken") return;
-            const recorded = await history.recordAgentTreeChange({
-              subject: receipt.subject,
-              nodes: result.touched.map((touched) => ({
-                nodeId: touched.node,
-                beforeAt: touched.before,
-                afterAt: touched.after,
-              })),
-              records: result.made,
-              op: receipt.op,
-              threadId,
-              ...(ctx.turnId ? { turnId: ctx.turnId as TurnId } : {}),
-              ...(ctx.responseIdentity ? { responseIdentity: ctx.responseIdentity } : {}),
-              ...(ctx.toolCallId ? { toolCallId: ctx.toolCallId } : {}),
-              ...(scope.view.draft && !result.inLive
-                ? { draftId: scope.view.draft as DraftId }
-                : {}),
-              shownAt: `${parts.area}${parts.rest}`,
-              reverses: { kind, receipt: receipt.id },
-            });
-            handle = recorded.handle;
-          },
-        }),
-      { works: owners.works, lineages: owners.lineages },
-    ),
+  const run = await runWithEditGrants(deps.fileAccess, grant ? [grant] : [], () =>
+    port.treeCommand(parts.area, {
+      origin: {
+        type: "agent",
+        agentSlug: ctx.agentSlug,
+        threadId: ctx.threadId,
+        turnId: ctx.turnId,
+      },
+      drafted,
+      checkClosedOwners: true,
+      make: (scope, judge) => {
+        places.roots.set(parts.area, scope.root);
+        return {
+          result: runTreeUndo(scope, places, receipt.records, nodeId, input.path, judge),
+        };
+      },
+      afterWrite: async (result, scope) => {
+        if (result.made.length === 0 && result.fate !== "taken") return;
+        const recorded = await history.recordAgentTreeChange({
+          subject: receipt.subject,
+          nodes: result.touched.map((touched) => ({
+            nodeId: touched.node,
+            beforeAt: touched.before,
+            afterAt: touched.after,
+          })),
+          records: result.made,
+          op: receipt.op,
+          threadId,
+          ...(ctx.turnId ? { turnId: ctx.turnId as TurnId } : {}),
+          ...(ctx.responseIdentity ? { responseIdentity: ctx.responseIdentity } : {}),
+          ...(ctx.toolCallId ? { toolCallId: ctx.toolCallId } : {}),
+          ...(scope.view.draft && !result.inLive ? { draftId: scope.view.draft as DraftId } : {}),
+          shownAt: `${parts.area}${parts.rest}`,
+          reverses: { kind, receipt: receipt.id },
+        });
+        handle = recorded.handle;
+      },
+    }),
   );
   if (!run.ok) return fileAccessDeniedError(input.command, firstRefusal(run.refusal), input.path);
   if (!run.value.ok) return writeToolError(input.command, contextErrorMessage(run.value.error));

@@ -10,8 +10,8 @@ import type { Work, WorkReceipt, WorkReceiptState } from "@meridian/contracts/wo
 import { workLifecycleState } from "@meridian/contracts/works";
 import {
   createWork,
-  deleteWorkTransition,
   setWorkArchived,
+  softDeleteWork,
   updateWorkTransition,
   WorkLockedError,
   WorkNameRequiredError,
@@ -29,7 +29,7 @@ import {
   type WorkShowResult,
 } from "../../domains/runtime/index.js";
 import { RebindThreadWorkError, switchThreadWork } from "../../domains/threads/index.js";
-import { WorkLifecycleUnavailableError } from "../../shared/work-lifecycle-lock.js";
+import { WorkLifecycleUnavailableError } from "../../shared/work-lifecycle.js";
 import {
   isToolError,
   type ToolErrorOutput,
@@ -390,7 +390,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
   archive: (deps, thread, { work }) => archiving(deps, thread, work, true),
   unarchive: (deps, thread, { work }) => archiving(deps, thread, work, false),
   async delete(deps, _thread, { work }) {
-    const transition = await deleteWorkTransition(
+    const transition = await softDeleteWork(
       { works: deps.works, stopThreads: deps.stopThreads },
       work.id,
       work.projectId,

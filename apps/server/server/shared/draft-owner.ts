@@ -9,17 +9,10 @@ import {
 } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import { drafts, threads, works } from "@meridian/database/schema";
-import { and, eq, inArray, type SQL, type SQLWrapper, sql } from "drizzle-orm";
+import { and, eq, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "./drizzle-transaction.js";
 
-export type OwnerLocks = { workIds: string[]; lineageRootIds: string[] };
-
-export function mergeOwnerLocks(...sets: readonly OwnerLocks[]): OwnerLocks {
-  return {
-    workIds: [...new Set(sets.flatMap((set) => set.workIds))].sort(),
-    lineageRootIds: [...new Set(sets.flatMap((set) => set.lineageRootIds))].sort(),
-  };
-}
+export type OwnerIds = { workIds: string[]; lineageRootIds: string[] };
 
 export type DraftOwnerLifecycle = "active" | "archived" | "frozen" | "deleted" | "missing";
 
@@ -94,28 +87,10 @@ export function draftOfOwnerSql(owner: DraftOwner): SQL<string | null> {
       >`(SELECT t.draft_id FROM threads t WHERE t.id = ${owner.rootThreadId} AND t.project_id = ${owner.projectId})`;
 }
 
-function lineageLockKey(rootThreadId: string): string {
-  return `draft-owner:lineage:${rootThreadId}`;
-}
-
 export type LineageOwner = {
   state: "active" | "frozen";
   projectId: ProjectId | null;
 };
-
-export async function lockLineageOwners(
-  db: DrizzleDb,
-  rootThreadIds: readonly string[],
-): Promise<ReadonlyMap<string, LineageOwner>> {
-  const roots = [...new Set(rootThreadIds)].sort();
-  const tx = currentDrizzleDb(db);
-  for (const root of roots) {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${lineageLockKey(root)}, 0))`,
-    );
-  }
-  return readLineageOwners(db, roots);
-}
 
 export async function readLineageOwners(
   db: DrizzleDb,
@@ -140,20 +115,6 @@ export async function readLineageOwners(
     owners.set(row.root, { state: row.live ? "active" : "frozen", projectId: row.project_id });
   }
   return owners;
-}
-
-export async function lockLineagesOfThreads(
-  db: DrizzleDb,
-  threadIds: readonly string[],
-  rootThreadIds: readonly string[] = [],
-) {
-  const roots = threadIds.length
-    ? await currentDrizzleDb(db)
-        .selectDistinct({ root: threads.rootThreadId })
-        .from(threads)
-        .where(inArray(threads.id, [...threadIds]))
-    : [];
-  await lockLineageOwners(db, [...roots.map((row) => row.root), ...rootThreadIds]);
 }
 
 export class LineageDraftsUnavailableError extends Error {
@@ -204,7 +165,7 @@ export async function carryRootDraft(
       EXISTS (SELECT 1 FROM threads o WHERE o.draft_id = t.draft_id AND o.id <> t.id) AS shared
     FROM threads t JOIN drafts d ON d.id = t.draft_id, works w
     WHERE t.id = ${threadId}::uuid AND t.root_thread_id = t.id AND w.id = ${workId}::uuid
-    FOR NO KEY UPDATE OF d`);
+  `);
   if (!row || row.draft_work === row.dest) return [];
   if (!row.shared) {
     await tx.execute(sql`

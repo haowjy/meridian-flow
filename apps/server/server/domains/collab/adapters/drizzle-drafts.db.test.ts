@@ -2,10 +2,6 @@ import { createDb, type Database } from "@meridian/database";
 import { assertThrowawayDatabaseForRunDbTests } from "@meridian/database/__test-support__/db-fixtures";
 import { users } from "@meridian/database/schema";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import {
-  approveDraftWriteJoin,
-  DraftWriteJoinRefusedError,
-} from "../../../shared/draft-write-join.js";
 import { runInRootDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { draftTreeScenario } from "../../../test-support/draft-tree-scenario.js";
 import { deleteDrizzleRows } from "../../../test-support/drizzle-reset.js";
@@ -37,15 +33,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await Promise.all([root.close(), first.close(), second.close()]);
     });
 
-    it("locks a Work's draft for a write behind its owner, and resolves it both ways (T-2)", async () => {
+    it("reads a Work's draft for a write under the project key, and resolves it both ways (T-2)", async () => {
       const scenario = await draftTreeScenario(root);
       const work = await scenario.work("Ascension", "draft");
       const owner = { kind: "work", workId: work.id } as const;
       const named = await defaultDraftOf(root, work.id);
 
       await expect(
-        runInRootDrizzleTransaction(first, () => resolverOn(first).lockForWrite(owner, named)),
-      ).rejects.toBeInstanceOf(DraftWriteJoinRefusedError);
+        runInRootDrizzleTransaction(first, () => resolverOn(first).resolveForWrite(owner, named)),
+      ).rejects.toMatchObject({ keys: [`project:${scenario.project.id}`] });
 
       let locked!: () => void;
       const lockedSignal = new Promise<void>((resolve) => {
@@ -59,8 +55,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const firstWrite = runInRootDrizzleTransaction(
         first,
         async () => {
-          approveDraftWriteJoin();
-          const draft = await resolverOn(first).lockForWrite(owner, named);
+          const draft = await resolverOn(first).resolveForWrite(owner, named);
           locked();
           await held;
           return draft;
@@ -71,8 +66,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const secondWrite = runInRootDrizzleTransaction(
         second,
         async () => {
-          approveDraftWriteJoin();
-          return resolverOn(second).lockForWrite(owner, named);
+          return resolverOn(second).resolveForWrite(owner, named);
         },
         { label: "test.draft_write", writeKeys },
       );
@@ -91,9 +85,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(await resolver.ownerOf(made.id)).toMatchObject({ owner, draft: { id: made.id } });
       expect(await resolver.viewForOwner(owner)).toEqual({ kind: "draft", draftId: made.id });
       expect(await resolver.byIds([made.id])).toMatchObject([{ id: made.id }]);
-      await runInRootDrizzleTransaction(root, async () => {
-        expect(await resolver.lock(made.id)).toMatchObject({ id: made.id });
-      });
+      await runInRootDrizzleTransaction(
+        root,
+        async () => {
+          expect(await resolver.readForWrite(made.id)).toMatchObject({ id: made.id });
+        },
+        { writeKeys },
+      );
     });
   });
 }

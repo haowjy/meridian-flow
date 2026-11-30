@@ -85,9 +85,8 @@ first wins, unless the command deleted the chat: then the answer's claim cancels
 ask as the command would have. A command's transaction reruns on `40P01`;
 a runtime transaction outside a command does not (`collab/.context/CONTEXT.md`, What reruns).
 
-Work delete and a Work receipt reversal's delete run the command on the Work's tree
-before `lockWorkThreadTree` takes the tree's rows. Work lockers take the tree parents
-first, by `(spawn_depth, id)` (`parentsFirst`); lineage cancellation orders its
+Work delete ends the affected chats under the project key.
+`lockWorkChats` takes the tree's rows parents first, by `(spawn_depth, id)` (`parentsFirst`); lineage cancellation orders its
 owners, then locks each owner's subtree the same way. Plain id order deadlocks a Stop
 against a restore or purge of the same tree when a child's id sorts before its
 parent's. `stopThreads` keeps the parents-first order it is given. A Work's roots need

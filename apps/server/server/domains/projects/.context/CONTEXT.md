@@ -1,7 +1,6 @@
 # domains/projects — project and Work contracts
 
-Work lifecycle is in the [archive and delete][archive], [Work lock
-order][fence] and [pending count][count] rules.
+Work lifecycle is in the [archive and delete][archive], [write-key][fence] and [pending count][count] rules.
 
 ## New-account bootstrap
 
@@ -31,10 +30,9 @@ neither.
 
 ## Lifecycle contracts
 
-Lifecycle writes lock the Work row and publish `{ workId }` through
+Lifecycle writes take the project key and publish `{ workId }` through
 `FileAccessChanges` in the same transaction so Scratch, Uploads, and the documents only the Work
-has reconnect at their new access level. Work context mutations use that same
-lifecycle lock.
+has reconnect at their new access level.
 
 Work deletion marks primary chats, result rows and the Work's context sources with
 `deletedByWorkId`; restore clears exactly the rows marked by that deletion. A source's end is
@@ -49,19 +47,13 @@ Delete, restore, archive and unarchive take the project and account keys. An
 admission into either list checks whether the destination Work is open, even if
 its draft has not yet staged a change in that list.
 
-Work delete, and a receipt reversal that deletes a Work, ends each deleted
-thread's run and subagent subtree, its open questions included, in the delete's
-own transaction (`stopThreads`), before `lockWorkThreadTree` locks the tree's
-rows parents first.
-
-A lineage lock (`pg_advisory_xact_lock` on `draft-owner:lineage:<root>`) follows the
-Work locks and precedes draft rows; the thread tree lock,
-trash and restore take it too, because they change whether a lineage is live. Purge
-also disposes the active drafts of the lineages it deletes.
-Delete and purge lock the thread tree before the Work, then recheck the full
-membership set; a concurrent join retries. Restore locks the threads carrying
-that Work's deletion marker and clears exactly that set.
+Work delete ends the affected chats in its transaction (`stopThreads`).
+Delete, restore and purge read the chat tree under the project key and lock
+its chat rows parents first. Spawn and Work rebind take that key too, so
+membership cannot change between discovering the tree and writing it. Purge
+also disposes the active drafts of the lineages it deletes. Restore clears
+only the deletion markers the Work placed.
 
 [archive]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/work/lifecycle.md#archive-stops-the-works-new-writes
-[fence]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/room-concurrency.md#writes-to-a-draft-take-the-work-first
+[fence]: ../../../shared/.context/write-keys.md
 [count]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/room-concurrency.md#pending-counts-announce-only-when-they-move
