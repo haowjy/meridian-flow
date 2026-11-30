@@ -398,15 +398,16 @@ export function applyBlocks(
 }
 
 /**
- * Discard returns the chosen blocks to Live. Draft-created blocks leave a removal so late
- * typing can bring them back. Prior text docs stay in the room for Undo and late writes.
+ * Discard returns the chosen blocks to Live. Blocks not visible in Live leave a removal so
+ * late typing can bring them back. Prior text docs stay in the room for Undo and late writes.
  */
 export function discardBlocks(
   draft: RoomDocs,
   selection: ChangeSelection,
   options: PressOptions = {},
 ): PressChanges {
-  if (!draft.live) throw new Error("discardBlocks needs a draft copy");
+  const live = draft.live;
+  if (!live) throw new Error("discardBlocks needs a draft copy");
   const result: PressChanges = { chosen: [], pressed: [], live: [], fork: [] };
   forwarded(draft, result.fork);
   result.chosen = selectChanges(changedBlocks(draft), selection);
@@ -424,10 +425,11 @@ export function discardBlocks(
     }
     return versions;
   });
+  const liveView = new StructureView(live);
   const removed = new Set(
     result.chosen
       .flatMap(({ blocks }) => blocks)
-      .filter((id) => view.shown.has(id) && view.baseValue("order", id) === undefined),
+      .filter((id) => view.shown.has(id) && !liveView.shown.has(id)),
   );
   for (const id of removed) {
     const parent = view.parent(id);

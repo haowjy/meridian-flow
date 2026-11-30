@@ -777,7 +777,12 @@ export function createEditCore<C extends WriteContext = WriteContext>(
   function missingTarget(edits: readonly ResolvedEdit[], current: LoroDocument): boolean {
     return edits.some((edit) => {
       if (edit.kind === "insert" || !edit.block) return false;
-      return current.shape(edit.block.id) === undefined;
+      if (current.shape(edit.block.id) !== undefined) return false;
+      return !(
+        edit.kind === "ops" &&
+        edit.ops.some(({ kind }) => kind === "text") &&
+        current.docs.isRestorableDraftBlock(edit.block.id)
+      );
     });
   }
 

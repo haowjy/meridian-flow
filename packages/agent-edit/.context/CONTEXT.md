@@ -63,9 +63,9 @@ write carries no ids (it writes text), so its pairing is by content only; the co
   Closing delimiters in the text are escaped. On a Live chat it succeeds and says nothing waits for
   review. It records the read's frontier like any read.
 - **A press since the read changes nothing in how a write plans.** Apply imports the draft's own
-  ops into Live, so the fork reads as it did; Discard takes the draft's change back by content, so
-  a write planned on the read merges like an offline peer's and the Discard stands. Planning on the
-  fork as it is instead would bring back what the writer discarded. The report names a press
+  ops into Live, so the fork reads as it did. The historical text write reaches the room like
+  an offline peer's edit, including when a Discard hid the block. The room decides whether late
+  typing brings back the discarded text or restores a removed block. The report names a press
   (a commit by a press) as `the user's Apply or Discard`.
 - **A write the view already holds** answers `unchanged` and lands nothing: on the model's view it
   is a no-op, as an offline peer's would be. When the room no longer holds it (someone changed
@@ -73,8 +73,8 @@ write carries no ids (it writes text), so its pairing is by content only; the co
   text was edited since and shows it, with no instruction to write again, and the next write plans
   on it. Planning such a write on the room instead would undo edits the model never saw.
 - **A `find` names text, not blocks.** It matches the view first; when the view doesn't hold it
-  (the writer typed or restored it since, a turn Undo included) or what it matched is gone from the
-  room, it matches the room as it is now. Text the room plainly holds is never `not_found`.
+  (the writer typed or restored it since, a turn Undo included) or the room no longer holds the
+  target or its restorable history, it matches the room as it is now. Text the room plainly holds is never `not_found`.
 - **A frontier below the history cutoff** falls back to the transcript (`transcriptMerge`): each
   block a stored result showed in full (`{hash, body}`, latest showing wins) is the base, the
   model's command applied to it is ours, the room now is theirs, and the three-way content merge

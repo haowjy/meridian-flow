@@ -9,7 +9,7 @@ doc directly.
 stateDiagram-v2
   state "Reads Live's text doc" as Live
   state "Reads the fork's current text doc" as Fork
-  state "Draft-created paragraph removed" as Removed
+  state "Paragraph not in Live removed" as Removed
   [*] --> Live
   Live --> Fork: First draft write forks Live
   Fork --> Live: Discard points to a fresh key
@@ -32,13 +32,15 @@ before the Live socket. It does not count as draft typing.
 
 A text doc that becomes current again takes Live's latest updates before a
 reader uses it. Old docs do not receive Live updates and are kept until the
-fork is retired. Compaction keeps histories that can still merge; dropping
-one doc could strand a delta sent by an offline tab. Text that was discarded
+fork is retired. Compaction keeps the existing cutoff in Live and its forks while any fork
+owns a text doc for that paragraph. Cutting one independently could strand
+a delta sent by an offline tab. Text that was discarded
 before the record existed still has the old character copies until its next
 Discard.
 
-Discard leaves draft-created blocks under an ordinary removal record, with
-their structure and text keys intact. No Live text needs to take over. The
+Discard leaves blocks not visible in Live under an ordinary removal record,
+with their structure and text keys intact. This includes blocks that once
+showed in Live before Undo of Apply. No Live text needs to take over. The
 server also runs the removal rule on incoming draft typing in a text doc
 without a Live counterpart. A resend has no new ops. An unread draft write
 restores any removed block on its path; Undo also restores the placement and

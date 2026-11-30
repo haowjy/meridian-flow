@@ -712,35 +712,22 @@ export function createPostgresDocumentRooms(input: {
             .select({ draftId: documentForks.draftId })
             .from(documentForks)
             .where(eq(documentForks.documentId, live.documentId));
-          // Live's text docs a fork holds ops of that Live lacks: Apply imports those ops into
-          // Live, which throws once Live's history is cut past what they depend on (design §4).
-          // The structure is never held: Apply writes Live's structure with ops of its own.
+          // A fork can still Apply, Undo, or accept offline ops even when Live covers every
+          // saved op. Keep the whole paragraph's text history at its existing cutoff while
+          // any fork owns part of that history. Structure never merges back into Live.
           const held = new Set<DocKey>();
           for (const { draftId } of forks) {
             const fork = { kind: "fork", draftId, documentId: live.documentId } as const;
             const forkName = loroRoomName(fork);
             const stored = await readFrontiers(tx, forkName);
-            if (stored.length === 0) continue;
+            for (const { docKey } of stored)
+              if (docKey !== STRUCTURE_KEY) held.add(liveDocs.textKey(blockOfText(docKey)));
+            const mark = marks.get(STRUCTURE_KEY);
+            if (!mark || !stored.some(({ docKey }) => docKey === STRUCTURE_KEY)) continue;
             const docs = await build(tx, fork, liveDocs, freshServerPeerId());
             try {
-              for (const [key, doc] of docs.ownedTexts()) {
-                const id = blockOfText(key);
-                const base = liveDocs.textOf(id);
-                if (!base || !docCovers(docVersion(base), docVersion(doc)))
-                  held.add(liveDocs.textKey(id));
-              }
-              for (const { docKey } of stored) {
-                // A late write can still merge either history into the other after Undo.
-                if (docKey !== STRUCTURE_KEY && docs.hasRetiredText(blockOfText(docKey))) continue;
-                const saved = await cutRow(
-                  tx,
-                  forkName,
-                  docKey,
-                  docs.doc(docKey),
-                  marks.get(docKey),
-                );
-                if (saved > 0) forksCut++;
-              }
+              const saved = await cutRow(tx, forkName, STRUCTURE_KEY, docs.structure, mark);
+              if (saved > 0) forksCut++;
             } finally {
               docs.free();
             }

@@ -609,10 +609,10 @@ const discard18 = c18.record(
 const draft18 = await host.draft("ch14", "d1");
 check(
   !discard18.isError &&
-    draft18[0].textContent === "The tower stood alone." &&
+    draft18[0].textContent === "The old tower stood alone." &&
     !draft18[0].attrs.level &&
     (discard18.result.concurrent?.groups ?? []).some((group) => group.author === "the user's Apply or Discard"),
-  "a write after a Discard plans on the read: the discard stands, and the report names the press",
+  "a write after a Discard plans on the read: late text restores the old words but not the discarded heading, and the receipt names the press",
   { draft: texts(draft18), level: draft18[0].attrs.level, text: text(discard18) },
 );
 

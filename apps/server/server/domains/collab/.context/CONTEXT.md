@@ -161,8 +161,10 @@ commit or the next connection to the room catches it up.
 ## History and derivation
 
 A room's history is its docs' Loro oplogs. History is compacted by age on unload (design §4,
-"History cutoff"): a room past about 5 MB has each doc cut to its frontier as of 7 days ago
-(`history_mark`), and a client update that depends on history below the cut is refused
+"History cutoff"): a room past about 5 MB can cut docs to their frontiers as of 7 days ago
+(`history_mark`). A paragraph whose text a fork still owns keeps the existing cutoff across Live
+and every fork, even if Live already has every saved op: a late edit can depend on that history.
+A client update that depends on history below a cut is refused
 (`HistoryCutoffError`, `RoomError` `history-cutoff`). A write whose recorded frontier is below the
 cut plans on the transcript instead ([agent-edit](../../../../../../packages/agent-edit/.context/CONTEXT.md#the-edit-core)).
 

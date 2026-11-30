@@ -1,6 +1,7 @@
 import { parseLinkRef } from "@meridian/contracts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import {
+  blockOfText,
   type DocKey,
   type RoomDocs,
   readDocument,
@@ -24,20 +25,7 @@ export function createRoomAheadCollector(input: {
   return (docs: RoomDocs, changed: ReadonlySet<DocKey>) => {
     const blocks = changed.has(STRUCTURE_KEY)
       ? readDocument(docs)
-      : [...changed].flatMap((id) => {
-          const node = structureValues(docs).value("node", id);
-          const rule = typeof node === "string" ? docs.shape.node(node) : undefined;
-          if (!rule?.textblock || typeof node !== "string") return [];
-          return [
-            {
-              kind: "text" as const,
-              id,
-              node,
-              attrs: {},
-              inline: readInline(docs.textOf(id), rule, docs.shape),
-            },
-          ];
-        });
+      : changedTextBlocks(docs, changed);
     const occurrences = walkLinkOccurrences(
       blocks.map((block) => nodeOf(input.schema, block)),
     ).flatMap(({ kind, attrs: { href, ref } }) =>
@@ -82,4 +70,30 @@ export function createRoomAheadCollector(input: {
       });
     };
   };
+}
+
+function changedTextBlocks(docs: RoomDocs, changed: ReadonlySet<DocKey>) {
+  if (changed.size === 0) return [];
+  const ids = new Set(
+    [...changed].flatMap((key) => {
+      if (key === STRUCTURE_KEY) return [];
+      const id = blockOfText(key);
+      return docs.shownTextKey(id) === key ? [id] : [];
+    }),
+  );
+  const values = structureValues(docs);
+  return [...ids].flatMap((id) => {
+    const node = values.value("node", id);
+    const rule = typeof node === "string" ? docs.shape.node(node) : undefined;
+    if (!rule?.textblock || typeof node !== "string") return [];
+    return [
+      {
+        kind: "text" as const,
+        id,
+        node,
+        attrs: {},
+        inline: readInline(docs.textOf(id), rule, docs.shape),
+      },
+    ];
+  });
 }

@@ -7,7 +7,7 @@ import {
 } from "./commit-message.js";
 import type { Envelope } from "./envelope.js";
 import { draftTextPeer, isDraftTextPeer, isServerPeer, type PeerId, peerBeside } from "./peer.js";
-import { answerRemovals } from "./removals.js";
+import { answerRemovals, removedOnPath } from "./removals.js";
 import {
   type BlockId,
   baseTextKey,
@@ -19,7 +19,7 @@ import {
   STRUCTURE_KEY,
   type TextDocKey,
 } from "./shape.js";
-import { draftTextKeyOf, draftTextOf } from "./structure.js";
+import { draftTextKeyOf, draftTextOf, removalOf, StructureView } from "./structure.js";
 import {
   type DocVersion,
   docCovers,
@@ -328,9 +328,16 @@ export class RoomDocs {
     }
   }
 
-  hasRetiredText(id: BlockId): boolean {
-    const keys = this.textKeysByBlock.get(id);
-    return !!keys && (keys.size > 1 || !keys.has(this.textKey(id)));
+  /** A fork removal with no visible counterpart in Live, even if Live retains its history. */
+  isRestorableDraftBlock(id: BlockId): boolean {
+    if (!this.live) return false;
+    const path = removedOnPath(this, id);
+    if (path.length === 0) return false;
+    const fork = new StructureView(this);
+    return (
+      path.some((at) => removalOf(fork.override("order", at))) &&
+      !new StructureView(this.live).shown.has(id)
+    );
   }
 
   private *shownTexts(): Iterable<[TextDocKey, LoroDoc]> {
@@ -482,16 +489,17 @@ export class RoomDocs {
     const restore = this.mergeRetiredText(textRecords, changed);
     for (const { key } of restore) if (!changed.includes(key)) changed.push(key);
     const typed: TextDocKey[] = [];
-    if (this.live && isServerPeer(this.peer))
+    if (this.live && isServerPeer(this.peer)) {
       for (const [key, { spans }] of brought) {
         const id = blockOfText(key);
         if (
           key === this.textKey(id) &&
-          !this.live.textOf(id) &&
-          [...spans.keys()].some(isDraftTextPeer)
+          [...spans.keys()].some(isDraftTextPeer) &&
+          this.isRestorableDraftBlock(id)
         )
           typed.push(key);
       }
+    }
     restore.push(...this.answer(before, changed, typed));
     return {
       changed,
@@ -615,7 +623,11 @@ export class RoomDocs {
       const after = doc.frontiers();
       if (!sameFrontiers(before, after)) merged.set(current, { key: current, doc, before, after });
     }
-    return [...merged.values()];
+    const typed = [...merged.keys()].filter((key) => this.isRestorableDraftBlock(blockOfText(key)));
+    const restored = typed.length
+      ? answerRemovals(this, this.structure.frontiers(), { typed })
+      : [];
+    return [...merged.values(), ...restored];
   }
 
   private alive() {

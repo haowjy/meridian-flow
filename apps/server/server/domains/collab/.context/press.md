@@ -30,9 +30,9 @@ never makes one.
   then the fork's by the press (`commitMessage`'s `by: { press: <id> }`), and stores each change's `PressedChange` in
   `press_changes` (command, draft, document) for its Undo. It then sets the fork's `pending`
   flag from the copy: an Apply can write only Live, so no fork save would.
-  Discard drops the chosen overrides, except structure needed to restore draft-created blocks,
-  which it hides with an ordinary removal record. An unread draft write into a hidden paragraph
-  brings it back. A paragraph in Live gets a fresh text key instead, so it reads Live. The old text
+  Discard drops the chosen overrides, except structure needed to restore blocks not visible in
+  Live, which it hides with an ordinary removal record. This includes blocks that used to show
+  in Live before Undo of Apply. An unread draft write into a hidden paragraph brings it back. A paragraph in Live gets a fresh text key instead, so it reads Live. The old text
   stays in the fork for Undo and late writes; only the server merges a draft write that the press
   and Live did not see. See
   [text generations](../../../../../../packages/document-model/.context/state-machines.md).

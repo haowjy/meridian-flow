@@ -106,10 +106,9 @@ stored as JSON and read back.
 
 ## Accepted, and counted rather than failed
 
-Text or marks that a Discard, an Undo or a restore puts back are new operations by the fork, since
-Loro has no undelete. A later Live delete or unmark inside that span leaves the fork's copy, which
-then shows as a pending change the writer can Discard again (design §1). The summary
-counts these as `resetCopyObserved`. Text both drafts deleted comes back into the second draft: the
+Text or marks that an Undo or a restore puts back are new operations, since Loro has no
+undelete. A later Live delete or unmark can leave a fork's copy behind. Discard writes no text
+and does not make that copy. Text both drafts deleted comes back into the second draft: the
 first press's Undo puts it back into Live as new characters that draft never deleted
 (`twoDraftsGained`, design §2, open). The check fails if a draft gains any other text. Such a
 character can come back without a mark it had (`twoDraftsMarks`); Live's text must be back.
