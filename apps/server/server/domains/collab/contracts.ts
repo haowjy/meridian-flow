@@ -48,21 +48,12 @@ export type UpdateOrigin =
 export type DocumentSeedOrigin = Extract<UpdateOrigin, { type: "import" | "system" }>;
 
 export type SyncError =
-  | { code: "stale_document"; documentId: string }
   | { code: "not_found"; documentId: string }
   | { code: "corrupt_state"; documentId: string; message: string };
 
 export type DocumentWriteOrigin =
   | { type: "agent"; actorTurnId: TurnId }
   | { type: "user"; actorUserId: UserId };
-
-export type DocumentWriteResult = {
-  documentId: DocumentId;
-  markdown: string;
-  originType: DocumentWriteOrigin["type"];
-  actorTurnId: TurnId | null;
-  actorUserId: UserId | null;
-};
 
 export type DocumentWriteHook = (event: {
   documentId: DocumentId;
@@ -239,8 +230,7 @@ export type HashlineRead = {
 };
 
 /**
- * Whole-document reads and writes. Bind new Markdown and apply the bound write in the same
- * keyed transaction.
+ * Whole-document reads and writes. An overwrite binds Markdown against the room cut it edits.
  */
 export type MarkdownDocumentStore = LinkBinder & {
   readForExport: import("./domain/markdown-document.js").MarkdownDocumentEngine["readForExport"];
@@ -265,12 +255,7 @@ export type MarkdownDocumentStore = LinkBinder & {
   installSeeds(
     seeds: readonly { documentId: DocumentId; state: Uint8Array | null }[],
   ): Promise<void>;
-  writeDocument(input: {
-    documentId: DocumentId;
-    content: BoundWrite;
-    origin: DocumentWriteOrigin;
-    threadId?: ThreadId;
-  }): Promise<DocumentWriteResult>;
+  writeDocument: import("./domain/markdown-document.js").MarkdownDocumentEngine["writeDocument"];
   /**
    * Brings the change from `base` to `target` into a code document's text, merged under the
    * document owner's write key; where `base` and the live text both changed the

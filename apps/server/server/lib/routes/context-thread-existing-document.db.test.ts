@@ -209,6 +209,48 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       ).resolves.toMatchObject({ documentId: existingId });
     });
 
+    it("writes the authorized document when its old path gains a new occupant", async () => {
+      const fixture = await createFixture();
+      const original = await seedExisting(fixture, "target.md");
+      const { routeDeps } = fixture;
+      let replacement = "";
+      const result = await writeThreadContextDocument(
+        {
+          ...routeDeps,
+          fileAccess: {
+            ...routeDeps.fileAccess,
+            async authorize(...args) {
+              const grant = await routeDeps.fileAccess.authorize(...args);
+              expect(
+                await fixture.callWrite({
+                  command: "move",
+                  from: { path: "manuscript://target.md" },
+                  path: "manuscript://renamed.md",
+                }),
+              ).toMatchObject(succeeded);
+              replacement = await seedExisting(fixture, "target.md");
+              return grant;
+            },
+          },
+        },
+        {
+          threadId: THREAD_ID as ThreadId,
+          userId: USER_ID as UserId,
+          uri: "manuscript://target.md",
+          markdown: "Write for the original.\n",
+        },
+      );
+      expect(result.documentId).toBe(original);
+      await expect(fixture.collab.readAsMarkdown(original)).resolves.toEqual({
+        ok: true,
+        value: "Write for the original.\n",
+      });
+      await expect(fixture.collab.readAsMarkdown(replacement)).resolves.toEqual({
+        ok: true,
+        value: "Existing target.md.\n",
+      });
+    });
+
     it("refuses an unknown Work or scheme in a read as not found", async () => {
       const fixture = await createFixture();
       for (const path of ["scratch://@w99/backstory.md", "skill://story-review/x.md"]) {

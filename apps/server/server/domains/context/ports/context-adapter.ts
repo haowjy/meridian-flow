@@ -80,7 +80,6 @@ export type AdapterFault =
   | { code: "destination_missing" }
   | { code: "permission_denied" }
   | { code: "conflict" }
-  | { code: "stale_target" }
   | { code: "invalid_operation"; message?: string; reason?: InvalidOperationReason }
   | { code: "io_error"; message: string };
 

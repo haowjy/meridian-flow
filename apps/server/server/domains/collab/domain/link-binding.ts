@@ -28,7 +28,6 @@ export type BoundHolder =
 
 export interface BoundWrite {
   readonly holder: BoundHolder;
-  readonly fresh: boolean;
   readonly blocks: readonly PMNode[];
   readonly markdown: string;
   readonly schemaType: TrackedSchemaType;
@@ -46,7 +45,6 @@ export type BindHolder =
 export interface BindMarkdownInput {
   holder: BindHolder;
   markdown: string;
-  against?: "current";
   view?: LinkView;
 }
 
@@ -68,7 +66,6 @@ export interface LinkBinder {
 export interface LinkBinderDeps {
   codec: MarkupCodec;
   schema: Schema;
-  currentBlocks(documentId: DocumentId): Promise<PMNode[] | null>;
   links: DocumentLinkScopes;
   registrar: AheadRefRegistrar;
   resolveFiletype(documentId: DocumentId): Promise<string | null>;
@@ -92,14 +89,16 @@ function schemaTypeOf(filetype: string | null): TrackedSchemaType {
   throw new Error(`Cannot bind ${classification.kind} content as a tracked document`);
 }
 
-export function createLinkBinder(deps: LinkBinderDeps): LinkBinder {
+export function createLinkBinder(deps: LinkBinderDeps): Omit<LinkBinder, "bindMarkdown"> & {
+  bindMarkdown(input: BindMarkdownInput, previous?: readonly PMNode[]): Promise<BoundWrite>;
+} {
   const parseUnbound = createUnboundParser(deps);
 
   function boundWrite(input: Omit<BoundWrite, typeof boundBrand>): BoundWrite {
     return input as BoundWrite;
   }
 
-  async function bind(input: BindMarkdownInput): Promise<BoundWrite> {
+  async function bind(input: BindMarkdownInput, previous: readonly PMNode[]): Promise<BoundWrite> {
     const { holder } = input;
     const view = input.view ?? LIVE_VIEW;
     const documentId = "documentId" in holder ? holder.documentId : null;
@@ -110,10 +109,8 @@ export function createLinkBinder(deps: LinkBinderDeps): LinkBinder {
     const boundHolder: BoundHolder = documentId
       ? { kind: "document", documentId }
       : { kind: "new", uri: holderUri ?? "" };
-    const previous =
-      input.against === "current" && documentId ? await deps.currentBlocks(documentId) : null;
     const finish = (blocks: readonly PMNode[], markdown: string) =>
-      boundWrite({ holder: boundHolder, fresh: previous === null, blocks, markdown, schemaType });
+      boundWrite({ holder: boundHolder, blocks, markdown, schemaType });
 
     const { markdown } = input;
     const parsed = parseUnbound(markdown, filetype);
@@ -123,7 +120,7 @@ export function createLinkBinder(deps: LinkBinderDeps): LinkBinder {
     const addresses = documentId ? [] : writtenAddresses(written, holderUri);
     await deps.links.prepare({
       holders: documentId ? [{ documentId, view }] : [],
-      stored: previous ?? [],
+      stored: previous,
       written,
       ...(documentId
         ? {}
@@ -141,7 +138,7 @@ export function createLinkBinder(deps: LinkBinderDeps): LinkBinder {
       ? deps.links.holder({ documentId, view })
       : deps.links.reader({ uri: holderUri, view });
     const assigned = assignLinkRefs({
-      old: walkLinkOccurrences(previous ?? []),
+      old: walkLinkOccurrences(previous),
       written,
       scope,
       shown: [],
@@ -153,14 +150,14 @@ export function createLinkBinder(deps: LinkBinderDeps): LinkBinder {
   }
 
   return {
-    async bindMarkdown(input) {
+    async bindMarkdown(input, previous = []) {
       if ("targets" in input || "hrefs" in input || "plannedHolderId" in input)
         throw new Error("Planned targets require the import binder");
       const key =
         "documentId" in input.holder
           ? { documentId: input.holder.documentId }
           : { projectId: input.holder.projectId };
-      return deps.links.within(key, () => bind(input));
+      return deps.links.within(key, () => bind(input, previous));
     },
 
     bindCopiedBlocks(input) {
@@ -176,7 +173,6 @@ export function createLinkBinder(deps: LinkBinderDeps): LinkBinder {
       });
       return boundWrite({
         holder: { kind: "new", uri: input.uri },
-        fresh: true,
         blocks,
         markdown,
         schemaType: schemaTypeOf(input.filetype),
@@ -188,7 +184,7 @@ export function createLinkBinder(deps: LinkBinderDeps): LinkBinder {
       if (schemaType !== "code" && walkLinkOccurrences(blocks).length > 0) {
         throw new Error("Static content names a link or source; bind it with bindMarkdown");
       }
-      return boundWrite({ holder: { kind: "static" }, fresh: true, blocks, markdown, schemaType });
+      return boundWrite({ holder: { kind: "static" }, blocks, markdown, schemaType });
     },
   };
 }
@@ -220,7 +216,6 @@ export function createImportLinkBinder(deps: ImportLinkBinderDeps): ImportLinkBi
       throw new Error("Planned code binding requires a code filetype");
     return makeBound({
       holder: { kind: "document", documentId },
-      fresh: true,
       blocks: [codeFileBlock(deps.schema, filetype, text)],
       markdown: text,
       schemaType: "code",
@@ -292,7 +287,6 @@ export function createImportLinkBinder(deps: ImportLinkBinderDeps): ImportLinkBi
       return {
         content: makeBound({
           holder: { kind: "document", documentId },
-          fresh: true,
           blocks: nodes,
           markdown: input.markdown,
           schemaType,

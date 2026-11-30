@@ -8,10 +8,8 @@ import {
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
 import { compareCatalogSiblings, LIVE } from "@meridian/project-tree";
-import { restartsTransaction } from "../../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import type {
-  BindMarkdownInput,
   CollabDomain,
   DocumentCreationAggregate,
   DocumentLinkScopes,
@@ -20,9 +18,9 @@ import type {
   MarkdownDocumentStore,
   SyncError,
 } from "../../../collab/index.js";
-import { createDocumentCreationAggregate } from "../../../collab/index.js";
+import { createDocumentCreationAggregate, DocumentSyncError } from "../../../collab/index.js";
 import { type FileDestination, sourceDestination } from "../../../file-policy/index.js";
-import { writeCollabMarkdown } from "../../context/collab-document-sync.js";
+import { syncFault, writeOriginOf } from "../../context/collab-document-sync.js";
 import { joinPath, splitPath } from "../../context/paths.js";
 import {
   createResultAwareCommandExecutor,
@@ -58,10 +56,9 @@ import type {
 import { LIVE_TREE, type TreeView } from "../../tree/tree-view.js";
 import { LineageScratchUnavailableError } from "../lineage-scratch-lifecycle.js";
 import { createContextFsCopyAdapter } from "./copy-adapter.js";
-import { binaryTrackedWriteFault, resolveCreateTarget } from "./create-target.js";
+import { binaryTrackedWriteFault } from "./create-target.js";
 import { fileRefOf } from "./file-ref.js";
 import { type GrepRead, scanDocuments } from "./grep-scan.js";
-import { LiveCreate } from "./live-create.js";
 import { type ContextPlacement, type CreatePlacement, createPlacement } from "./placement.js";
 import { actorOf, type SourceTree, type TreeWriteTarget, viewOfDraft } from "./tree-writes.js";
 
@@ -115,7 +112,6 @@ export class ContextFS implements ContextSchemeAdapter {
   private readonly documentSync: ContextFSDeps["documentSync"];
   private readonly commandExecutor: ResultAwareCommandExecutor<AdapterFault>;
   private readonly placement: CreatePlacement;
-  private readonly liveCreate: LiveCreate;
   private readonly readView?: ThreadContextView;
   private readonly scheme: ContextScheme;
   private readonly holder: ContextFSDeps["holder"];
@@ -146,18 +142,11 @@ export class ContextFS implements ContextSchemeAdapter {
     this.scheme = deps.scheme;
     this.holder = deps.holder;
     this.name = deps.scheme;
-    this.liveCreate = new LiveCreate({
-      tree: deps.writes,
-      documentSync: deps.documentSync,
-      documentCreation,
-      syncFault: (error) => this.syncFault(error),
-    });
     this.placement = createPlacement(deps.placement, {
       scheme: deps.scheme,
-      store: deps.store,
       tree: deps.writes,
       executor: this.commandExecutor,
-      liveCreate: this.liveCreate,
+      documentSync: deps.documentSync,
     });
     this.copy = createContextFsCopyAdapter({
       store: deps.store,
@@ -170,55 +159,31 @@ export class ContextFS implements ContextSchemeAdapter {
     });
   }
 
-  private syncFault(error: SyncError): AdapterFault {
-    switch (error.code) {
-      case "not_found":
-        return {
-          code: "io_error",
-          message: `Document not found: ${error.documentId}`,
-        };
-      case "stale_document":
-        return {
-          code: "io_error",
-          message: `Document changed under the write: ${error.documentId}`,
-        };
-      case "corrupt_state":
-        return { code: "io_error", message: error.message };
-    }
-  }
-
-  private readTreeView(): Promise<TreeView> {
+  private readTreeView(): TreeView {
     return this.placement.readView(this.readView?.version);
   }
 
-  private async findDocumentAt(
-    view: TreeView,
-    path: string,
-  ): Promise<Result<ContextDocument | null, AdapterFault>> {
-    const parsed = parseDocumentPath(this.scheme, path);
-    if (!parsed.ok || !parsed.value) return Ok(null);
+  private async findDocumentAt(view: TreeView, path: string): Promise<ContextDocument | null> {
     const found = await this.store.resolveDocumentAt(view, path);
-    return Ok(found.kind === "found" ? found.node : null);
+    return found.kind === "found" ? found.node : null;
   }
 
   private async findAddressedDocument(
     view: TreeView,
     path: string,
-  ): Promise<Result<ContextDocument | null, AdapterFault>> {
+  ): Promise<ContextDocument | null> {
     const visible = await this.findDocumentAt(view, path);
-    if (!visible.ok || visible.value || view.kind === "live") return visible;
+    if (visible || view.kind === "live") return visible;
     const physical = await this.findDocumentAt(LIVE_TREE, path);
-    if (!physical.ok || !physical.value) return physical;
-    return (await this.store.findDocumentById(view, physical.value.id)) ? physical : Ok(null);
+    if (!physical) return null;
+    return (await this.store.findDocumentById(view, physical.id)) ? physical : null;
   }
 
   async stat(path: string): Promise<Result<AdapterFileRef | null, AdapterFault>> {
     const parsed = parseDocumentPath(this.scheme, path);
     if (!parsed.ok) return parsed;
-    const view = await this.readTreeView();
-    const found = await this.findAddressedDocument(view, path);
-    if (!found.ok) return found;
-    const doc = found.value;
+    const view = this.readTreeView();
+    const doc = parsed.value ? await this.findAddressedDocument(view, path) : null;
     if (!doc || !parsed.value) return Ok(null);
 
     return fileRefOf(doc, joinPath(parsed.value.dir.join("/"), doc.segment));
@@ -229,10 +194,8 @@ export class ContextFS implements ContextSchemeAdapter {
   ): Promise<Result<{ content: string; documentId?: string } | null, AdapterFault>> {
     const parsed = parseDocumentPath(this.scheme, path);
     if (!parsed.ok) return parsed;
-    const view = await this.readTreeView();
-    const found = await this.findAddressedDocument(view, path);
-    if (!found.ok) return found;
-    const doc = found.value;
+    const view = this.readTreeView();
+    const doc = parsed.value ? await this.findAddressedDocument(view, path) : null;
     if (!doc) return Ok(null);
     if (doc.fileType !== null) {
       return {
@@ -242,7 +205,7 @@ export class ContextFS implements ContextSchemeAdapter {
     }
 
     const read = await this.readVisibleMarkdown(doc.id);
-    if (!read.ok) return { ok: false, error: this.syncFault(read.error) };
+    if (!read.ok) return { ok: false, error: syncFault(read.error) };
     return Ok({ content: read.value, documentId: doc.id });
   }
 
@@ -250,30 +213,32 @@ export class ContextFS implements ContextSchemeAdapter {
     path: string,
     content: string,
     options?: ContextWriteOptions,
-  ): Promise<Result<{ documentId?: string }, AdapterFault>> {
-    const refused = this.placement.refuse("take a whole-file write");
-    if (refused) return Err(refused);
-    return this.commandExecutor.run(async () => {
-      const found = await this.findDocumentAt(LIVE_TREE, path);
-      if (!found.ok) return found;
-      const existing = found.value;
+  ): Promise<Result<{ documentId: string; markdown: string }, AdapterFault>> {
+    const parsed = parseDocumentPath(this.scheme, path);
+    if (!parsed.ok) return parsed;
+    if (!parsed.value) return Err({ code: "not_found" });
+    return this.placement.run(options?.origin, async (_target, view) => {
+      const existing = options?.documentId
+        ? (await this.store.findDocumentById(view, options.documentId))?.document
+        : await this.findAddressedDocument(view, path);
       if (!existing) return Err({ code: "not_found" });
       if (existing.fileType !== null || classifyFiletype(existing.filetype).kind !== "tracked")
         return Err(binaryTrackedWriteFault(path));
-      const actor = options?.origin?.type === "agent" || options?.origin?.type === "human";
-      const bound = await this.bind({
-        holder: { documentId: existing.id as DocumentId },
-        markdown: content,
-        ...(actor ? { against: "current" } : {}),
-      });
-      if (!bound.ok) return bound;
-      const write = await writeCollabMarkdown({
-        documentSync: this.documentSync,
-        documentId: existing.id,
-        content: bound.value,
-        provenance: options?.origin,
-      });
-      return write.ok ? Ok({ documentId: existing.id, markdown: write.markdown }) : write;
+      try {
+        const { markdown } = await this.documentSync.writeDocument({
+          documentId: existing.id as DocumentId,
+          markdown: content,
+          origin: writeOriginOf(options?.origin),
+          ...(options?.origin && "threadId" in options.origin
+            ? { threadId: options.origin.threadId as ThreadId }
+            : {}),
+          view,
+        });
+        return Ok({ documentId: existing.id, markdown });
+      } catch (error) {
+        if (error instanceof DocumentSyncError) return Err(syncFault(error.syncError));
+        throw error;
+      }
     });
   }
 
@@ -286,47 +251,18 @@ export class ContextFS implements ContextSchemeAdapter {
     );
   }
 
-  private async bind(input: BindMarkdownInput) {
-    try {
-      return Ok(await this.documentSync.bindMarkdown(input));
-    } catch (error) {
-      if (restartsTransaction(error)) throw error;
-      return Err<AdapterFault>({
-        code: "io_error",
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-
-  async createTrackedDocument(
+  createTrackedDocument(
     path: string,
     markdown: string,
     options?: ContextWriteOptions,
   ): Promise<Result<{ documentId: string; path: string }, AdapterFault>> {
-    const refused = this.placement.refuse("create a file with text");
-    if (refused) return Err(refused);
-    const target = resolveCreateTarget(this.scheme, path);
-    if (!target.ok) return target;
-    const { filetype } = target.value;
-    return this.commandExecutor.run(async () => {
-      const bound = markdown.length
-        ? await this.bind({
-            holder: { uri: this.holderUri(path), projectId: this.holder.projectId, filetype },
-            markdown,
-          })
-        : Ok(null);
-      if (!bound.ok) return bound;
-      const created = await this.liveCreate.atomically(target.value, bound.value, { options });
-      return created.ok
-        ? Ok({ documentId: created.value.documentId, path: created.value.path })
-        : created;
-    });
+    return this.placement.createTrackedDocument(path, markdown, options);
   }
 
   async locateDocument(documentId: string) {
     const sourceId = await this.store.existingContextSourceId();
     if (!sourceId) return Ok(null);
-    const located = await this.store.findDocumentById(await this.readTreeView(), documentId);
+    const located = await this.store.findDocumentById(this.readTreeView(), documentId);
     if (!located || located.contextSourceId !== sourceId) return Ok(null);
     return Ok({
       documentId: located.document.id,
@@ -355,7 +291,7 @@ export class ContextFS implements ContextSchemeAdapter {
     path: string,
     options?: ContextListOptions,
   ): Promise<Result<AdapterFileEntry[], AdapterFault>> {
-    const view = await this.readTreeView();
+    const view = this.readTreeView();
     const folder = await this.store.resolveFolderAt(view, path);
     if (folder.kind === "not_found") return Err({ code: "not_found" });
     const folderId = folder.node?.id ?? null;
@@ -431,7 +367,7 @@ export class ContextFS implements ContextSchemeAdapter {
 
   async grep(query: GrepQuery): Promise<Result<AdapterGrepResult, AdapterFault>> {
     const prefix = query.path?.replace(/\/+$/, "") ?? "";
-    const { folders, documents } = await this.store.listTree(await this.readTreeView());
+    const { folders, documents } = await this.store.listTree(this.readTreeView());
     const folderPaths = new Map<string | null, string | null>([[null, ""]]);
     const byId = new Map(folders.map((folder) => [folder.id, folder]));
     const folderPath = (id: string | null): string | null => {
@@ -494,7 +430,7 @@ export class ContextFS implements ContextSchemeAdapter {
           signal: query.signal,
           read: async (documentId) => {
             const read = await this.readGrepBlocks(documentId, viewOf(documentId));
-            return read.ok ? read : { ok: false, error: this.syncFault(read.error) };
+            return read.ok ? read : { ok: false, error: syncFault(read.error) };
           },
         });
         if (!scanned.ok) return scanned;
@@ -587,7 +523,7 @@ export class ContextFS implements ContextSchemeAdapter {
   }
 
   private async treeRead<T>(input: TreeReadInput<T>): Promise<Result<T, AdapterFault>> {
-    const shown = await this.placement.readView(input.version ?? this.readView?.version);
+    const shown = this.placement.readView(input.version ?? this.readView?.version);
     return Ok(
       await this.writes.read(shown.kind === "live" ? LIVE : viewOfDraft(shown.draftId), input.read),
     );

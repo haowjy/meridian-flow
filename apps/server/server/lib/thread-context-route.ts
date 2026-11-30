@@ -5,12 +5,12 @@ import {
   resolveRetainedThreadContext,
 } from "../domains/context/context-port-resolution.js";
 import type { UnifiedContextPortFactory } from "../domains/context/unified-context-port-factory.js";
-import type { FileAccess, FileDestination, FileTarget } from "../domains/file-policy/index.js";
+import type { FileAccess, FileDestination } from "../domains/file-policy/index.js";
 import type { ProjectWorkAuthorityResolver, WorkRepository } from "../domains/projects/index.js";
 import type { ThreadRepository, ThreadWorksRepository } from "../domains/threads/index.js";
 import { contextErrorToHttp } from "./context-error-http.js";
 import { requireFileGrant, withEditGrants } from "./file-access-http.js";
-import { documentTarget, threadContainerTarget } from "./file-targets.js";
+import { documentTarget } from "./file-targets.js";
 import { requireRequestId } from "./request-id.js";
 
 export interface ThreadContextRouteDeps {
@@ -41,20 +41,6 @@ async function resolveThreadContextPort(
     throw createError({ statusCode: 404, message: "Thread not found" });
   }
   return { resolution, port: contextPortForThread(deps.contextPorts, resolution, options) };
-}
-
-async function uriTarget(
-  context: Awaited<ReturnType<typeof resolveThreadContextPort>>,
-  uri: string,
-): Promise<FileTarget> {
-  const ref = await context.port.stat(uri);
-  if (ref.ok && ref.value.documentId) return documentTarget(ref.value.documentId);
-  if (ref.ok || ref.error.code === "not_found") {
-    const container = await threadContainerTarget(context.resolution, uri);
-    if (container) return container;
-  }
-  if (!ref.ok) contextErrorToHttp(ref.error);
-  throw createError({ statusCode: 404, message: "Document not found" });
 }
 
 export async function readThreadContextDocument(
@@ -90,14 +76,19 @@ export async function writeThreadContextDocument(
   const context = await resolveThreadContextPort(deps, threadId, input.userId, {
     destination: { kind: "live" },
   });
+  const ref = await context.port.stat(input.uri);
+  if (!ref.ok) contextErrorToHttp(ref.error);
+  const { documentId } = ref.value;
+  if (!documentId) throw createError({ statusCode: 404, message: "Document not found" });
   const grant = await requireFileGrant(
     deps.fileAccess,
     input.userId,
-    await uriTarget(context, input.uri),
+    documentTarget(documentId),
     "edit",
   );
   const result = await withEditGrants(deps.fileAccess, [grant], () =>
     context.port.write(input.uri, input.markdown, {
+      documentId,
       origin: { type: "human", userId: input.userId, threadId },
     }),
   );

@@ -27,12 +27,11 @@ import { Err, Ok, type Result } from "../../../shared/result.js";
 import type {
   DocumentSeedOrigin,
   DocumentWriteOrigin,
-  DocumentWriteResult,
   SyncError,
   UpdateOrigin,
 } from "../contracts.js";
 import { mergeCodeText } from "./code-merge.js";
-import type { BoundWrite } from "./link-binding.js";
+import type { BindMarkdownInput, BoundWrite } from "./link-binding.js";
 import {
   type DocumentLinkScopes,
   type HolderLinkScope,
@@ -49,6 +48,8 @@ type MarkdownDocumentEngineDeps<Tx> = {
   exportCodec: MarkupCodec;
   links: DocumentLinkScopes;
   rooms: DocumentRooms<Tx>;
+  roomFor(documentId: DocumentId, view: LinkView): Promise<DocumentRoom>;
+  bindMarkdown(input: BindMarkdownInput, previous: readonly PMNode[]): Promise<BoundWrite>;
   transaction<T>(
     label: string,
     documentIds: DocumentId | readonly DocumentId[],
@@ -68,7 +69,6 @@ export type MarkdownDocumentEngine = {
    * `read` settles, so nothing may keep it.
    */
   readRoom<T>(room: DocumentRoom, read: (doc: LoroDocument) => Promise<T>): Promise<T>;
-  currentBlocks(documentId: DocumentId): Promise<PMNode[] | null>;
   serializeVersionedDocument(
     documentId: DocumentId,
     doc: LoroDocument,
@@ -98,10 +98,11 @@ export type MarkdownDocumentEngine = {
   ): Promise<void>;
   writeDocument(input: {
     documentId: DocumentId;
-    content: BoundWrite;
-    origin: DocumentWriteOrigin;
+    markdown: string;
+    origin: DocumentWriteOrigin | DocumentSeedOrigin;
     threadId?: ThreadId;
-  }): Promise<DocumentWriteResult>;
+    view?: LinkView;
+  }): Promise<{ markdown: string }>;
   writeCreatedContent(input: {
     documentId: DocumentId;
     content: BoundWrite;
@@ -196,9 +197,8 @@ export function createMarkdownDocumentEngine<Tx>(
     documentId: DocumentId,
     content: BoundWrite,
     format: { schemaType: TrackedSchemaType },
-    use: HolderUse,
   ): Result<BoundWrite, SyncError> {
-    assertHolder(documentId, content, use);
+    assertHolder(documentId, content);
     if (content.schemaType !== format.schemaType) {
       return Err({
         code: "corrupt_state",
@@ -212,13 +212,11 @@ export function createMarkdownDocumentEngine<Tx>(
   async function overwrite(
     documentId: DocumentId,
     doc: LoroDocument,
-    content: Pick<BoundWrite, "fresh" | "blocks" | "markdown">,
+    content: Pick<BoundWrite, "blocks" | "markdown">,
+    view: LinkView = LIVE_VIEW,
   ): Promise<Result<void, SyncError>> {
     const current = blocksOf(doc);
-    if (content.fresh && !isEmptyDocument(current)) {
-      return Err({ code: "stale_document", documentId });
-    }
-    const links = await spelling(documentId, current, LIVE_VIEW, content.blocks);
+    const links = await spelling(documentId, current, view, content.blocks);
     const written = overwriteWithAssigned({
       doc,
       codec: agentEditCodecs.forScope(links),
@@ -237,12 +235,16 @@ export function createMarkdownDocumentEngine<Tx>(
   }
 
   async function changeDocument(
-    input: { documentId: DocumentId; origin: RuntimeOrigin; threadId?: ThreadId },
+    input: { documentId: DocumentId; origin: RuntimeOrigin; threadId?: ThreadId; view?: LinkView },
     change: DocumentChange,
     format: { schemaType: TrackedSchemaType },
   ): Promise<Result<{ markdown: string }, SyncError>> {
+    const view = input.view ?? LIVE_VIEW;
     const result = await deps.transaction("markdown.write", input.documentId, async (tx) => {
-      const room = liveRoom(input.documentId);
+      const room =
+        view.kind === "draft"
+          ? await deps.roomFor(input.documentId, view)
+          : liveRoom(input.documentId);
       const docs = await deps.rooms.read(room);
       try {
         const before = docs.version();
@@ -253,15 +255,15 @@ export function createMarkdownDocumentEngine<Tx>(
         if (update.size > 0)
           await deps.rooms.commit(tx, room, encodeEnvelope(update), roomOriginOf(input.origin));
         const blocks = blocksOf(doc);
-        const links = await spelling(input.documentId, blocks);
-        return Ok({ markdown: serializeForSchema(blocks, format.schemaType, links) });
+        const links = await spelling(input.documentId, blocks, view);
+        return Ok({ room, markdown: serializeForSchema(blocks, format.schemaType, links) });
       } finally {
         docs.free();
       }
     });
-    if (result.ok)
+    if (result.ok && result.value.room.kind === "live")
       await deps.afterWrite?.({ documentId: input.documentId, threadId: input.threadId });
-    return result;
+    return result.ok ? Ok({ markdown: result.value.markdown }) : result;
   }
 
   async function readVersionedMarkdown(
@@ -290,9 +292,6 @@ export function createMarkdownDocumentEngine<Tx>(
 
   return {
     readRoom,
-
-    currentBlocks: (documentId) =>
-      readRoom(liveRoom(documentId), async (doc) => (hasState(doc.docs) ? blocksOf(doc) : null)),
 
     async serializeVersionedDocument(documentId, doc, view) {
       const format = await documentFormat(documentId);
@@ -329,11 +328,8 @@ export function createMarkdownDocumentEngine<Tx>(
       const id = documentId as DocumentId;
       const format = await documentFormat(id);
       if (!format.ok) return format;
-      const bound = checkBound(id, content, format.value, "seed");
+      const bound = checkBound(id, content, format.value);
       if (!bound.ok) return bound;
-      if (!bound.value.fresh) {
-        throw new Error("A seed takes a fresh write; this one was bound against a document");
-      }
       const seeded = await deps.transaction("markdown.seed", id, async (tx) => {
         const room = liveRoom(id);
         const docs = await deps.rooms.read(room);
@@ -367,22 +363,20 @@ export function createMarkdownDocumentEngine<Tx>(
     async writeDocument(input) {
       const format = await documentFormat(input.documentId);
       if (!format.ok) throwSyncError(format.error);
-      const content = checkBound(input.documentId, input.content, format.value, "write");
-      if (!content.ok) throwSyncError(content.error);
+      const view = input.view ?? LIVE_VIEW;
       const written = await changeDocument(
         input,
-        (doc) => overwrite(input.documentId, doc, content.value),
+        async (doc) => {
+          const content = await deps.bindMarkdown(
+            { holder: { documentId: input.documentId }, markdown: input.markdown, view },
+            blocksOf(doc),
+          );
+          return overwrite(input.documentId, doc, content, view);
+        },
         format.value,
       );
       if (!written.ok) throwSyncError(written.error);
-      const { origin } = input;
-      return {
-        documentId: input.documentId,
-        markdown: written.value.markdown,
-        originType: origin.type,
-        actorTurnId: origin.type === "agent" ? origin.actorTurnId : null,
-        actorUserId: origin.type === "user" ? origin.actorUserId : null,
-      };
+      return written.value;
     },
 
     async writeCreatedContent(input) {
@@ -392,7 +386,6 @@ export function createMarkdownDocumentEngine<Tx>(
         input,
         (doc) =>
           overwrite(input.documentId, doc, {
-            fresh: false,
             blocks: input.content.blocks,
             markdown: input.content.markdown,
           }),
@@ -421,7 +414,6 @@ export function createMarkdownDocumentEngine<Tx>(
               ? block.type.create(block.attrs, merged ? block.type.schema.text(merged) : undefined)
               : undefined;
             return overwrite(documentId, doc, {
-              fresh: false,
               blocks: next ? [next] : [],
               markdown: merged,
             });
@@ -449,14 +441,10 @@ function roomOriginOf(origin: RuntimeOrigin): RoomOrigin {
   return origin.type === "agent" ? `server:turn:${origin.actorTurnId}` : `server:${origin.type}`;
 }
 
-type HolderUse = "seed" | "write";
-
-function assertHolder(documentId: DocumentId, content: BoundWrite, use: HolderUse): void {
+function assertHolder(documentId: DocumentId, content: BoundWrite): void {
   const { holder } = content;
-  if (holder.kind === "document" ? holder.documentId !== documentId : use === "write") {
-    throw new Error(
-      `Content bound for ${holder.kind === "document" ? holder.documentId : holder.kind} cannot be applied to ${documentId}`,
-    );
+  if (holder.kind === "document" && holder.documentId !== documentId) {
+    throw new Error(`Content bound for ${holder.documentId} cannot be applied to ${documentId}`);
   }
 }
 
@@ -464,20 +452,15 @@ function syncErrorMessage(error: SyncError): string {
   switch (error.code) {
     case "not_found":
       return `Document not found: ${error.documentId}`;
-    case "stale_document":
-      return `Document changed under the write: ${error.documentId}`;
     case "corrupt_state":
       return error.message;
   }
 }
 
 export class DocumentSyncError extends Error {
-  readonly code: SyncError["code"];
-
   constructor(readonly syncError: SyncError) {
     super(syncErrorMessage(syncError));
     this.name = "DocumentSyncError";
-    this.code = syncError.code;
   }
 }
 
