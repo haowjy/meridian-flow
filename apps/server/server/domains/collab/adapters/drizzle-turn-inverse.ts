@@ -16,8 +16,6 @@ import {
 } from "../../../shared/drizzle-transaction.js";
 import { testHook } from "../../../shared/test-hooks.js";
 import { documentWriteKeys } from "../../../shared/write-key-owners.js";
-import type { DocumentRemovals } from "../../context/ports/document-removal.js";
-import { type TreeListStore, writeKeysForLists } from "../../context/ports/tree-list-store.js";
 import {
   type FileAccess,
   FileEditRefusedError,
@@ -26,6 +24,8 @@ import {
   runEditAdmission,
 } from "../../file-policy/index.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
+import type { DocumentRemovals } from "../../tree/index.js";
+import { type TreeListStore, writeKeysForLists } from "../../tree/index.js";
 import type { InverseStep } from "../domain/inverse-stream.js";
 import type { UndoablePart } from "../domain/model-reversal-planner.js";
 import {

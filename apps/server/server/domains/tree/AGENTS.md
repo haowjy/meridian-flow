@@ -1,7 +1,10 @@
-# domains/context/tree
+# domains/tree
 
-Contract: [local contract](.context/CONTEXT.md). The writer of the tree's rows:
-[the list store](../.context/tree-list-store.md).
+The project tree's server side: its list store, readers and retention. Contract:
+[local contract](.context/CONTEXT.md). The writer of the tree's rows:
+[the list store](.context/tree-list-store.md). A domain below `file-policy`, `collab` and
+`context`: it imports none of them by value, and they reach it only through `index.ts`.
+What the model's tree commands, import and export read stays in `context/tree/`.
 
 - Nothing here writes `tree_nodes`, `draft_tree_nodes` or a document's name or place: the
   store's replay does, in the transaction that admits the records. A change to the tree is a

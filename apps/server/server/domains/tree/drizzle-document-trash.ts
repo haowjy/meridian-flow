@@ -22,17 +22,17 @@ import {
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { LoroDoc } from "loro-crdt";
-import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
-import { type EventSink, emitEvent } from "../../observability/index.js";
-import { createObjectRelease, type ObjectStorePort } from "../../storage/index.js";
-import { trashActorsOf } from "../adapters/trash-removals.js";
-import type { DocumentPurgeDisposal, DocumentTrash } from "../ports/document-trash.js";
+import { currentDrizzleDb, runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
+import { type EventSink, emitEvent } from "../observability/index.js";
+import { createObjectRelease, type ObjectStorePort } from "../storage/index.js";
+import { trashActorsOf } from "./adapters/trash-removals.js";
+import type { DocumentPurgeDisposal, DocumentTrash } from "./ports/document-trash.js";
 import {
   type TreeList,
   type TreeListStore,
   TreeRefusal,
   writeKeysForLists,
-} from "../ports/tree-list-store.js";
+} from "./ports/tree-list-store.js";
 import {
   type DocumentContentEnd,
   type Released,

@@ -1,8 +1,5 @@
 import type { Turn } from "@meridian/contracts/threads";
-import {
-  CompactionMetadataCodec,
-  HandoffSeedMetadataCodec,
-} from "../../threads/domain/turn-metadata.js";
+import { CompactionMetadataCodec, HandoffSeedMetadataCodec } from "../../threads/index.js";
 
 export function previousAttemptRejectedAsTooLarge(
   turns: readonly Turn[],

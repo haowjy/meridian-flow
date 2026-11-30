@@ -14,7 +14,7 @@ import type { DocumentRooms } from "@meridian/document-model/rooms";
 import { newestDrafted, pendingRecords } from "@meridian/project-tree";
 import { and, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import type { TreeListStore } from "../../context/ports/tree-list-store.js";
+import type { TreeListStore } from "../../tree/index.js";
 import { treeListsOfDraft } from "./drizzle-draft-tree-lists.js";
 
 export type RestorePart = RoomPart & {

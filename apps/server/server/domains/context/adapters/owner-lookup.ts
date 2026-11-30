@@ -5,7 +5,9 @@ import type { Database } from "@meridian/database";
 import { contextSources, threads, threadWorks, works } from "@meridian/database/schema";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import type { TopPrimaryChatResolver } from "../../threads/ports/top-primary-chat.js";
+import type { TopPrimaryChatResolver } from "../../threads/index.js";
+import type { ScratchLineages } from "../../tree/index.js";
+import { LIVE_TREE, visibleDocuments } from "../../tree/index.js";
 import type { ChatUploadsOwners } from "../chat-uploads-owners.js";
 import {
   createOwnerLookup,
@@ -13,8 +15,6 @@ import {
   type OwnerLookup,
   type WorkOwner,
 } from "../owner-lookup.js";
-import type { ScratchLineages } from "../scratch-owner.js";
-import { LIVE_TREE, visibleDocuments } from "../tree/tree-relations.js";
 
 const workOwnerColumns = {
   handle: works.handle,

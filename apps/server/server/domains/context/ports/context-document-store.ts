@@ -1,5 +1,5 @@
 import type { DocumentFileType, Filetype } from "@meridian/contracts/protocol";
-import type { PathResolution, TreeView } from "../tree/tree-view.js";
+import type { PathResolution, TreeView } from "../../tree/index.js";
 
 export interface ContextFolder {
   id: string;

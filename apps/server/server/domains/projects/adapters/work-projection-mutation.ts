@@ -14,7 +14,7 @@ import {
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../../../shared/edit-confirmation.js";
-import type { ProjectHintPort } from "../../context/ports/project-hints.js";
+import type { ProjectHintPort } from "../../context/index.js";
 import type { WorkDraftPendingCounts } from "../ports/work-draft-pending-counts.js";
 
 export type WorkWriteSet = {

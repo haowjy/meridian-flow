@@ -1,8 +1,8 @@
 import { type MeridianError, meridianErrorFromSystem } from "@meridian/contracts/errors";
 import { parseThreadRef, type Thread } from "@meridian/contracts/threads";
 import type { OwnerLookup } from "../../context/index.js";
-import { sameLineage } from "../../threads/domain/lineage.js";
 import type { ThreadRepository, TurnRepository } from "../../threads/index.js";
+import { sameLineage } from "../../threads/index.js";
 import { type TURN_GRAPH, turnGraph } from "../../threads/ports/turn-graph.js";
 
 export type ReadableThreadOutcome =

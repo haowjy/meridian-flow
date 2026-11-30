@@ -6,9 +6,9 @@ import {
   currentDrizzleDb,
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
-import { sourceAuthority } from "../../context/adapters/context-file-entry.js";
-import { loadLiveProjectExportEntries } from "../../context/tree/export-inventory.js";
+import { sourceAuthority } from "../../tree/index.js";
 import type { ExportSnapshotStore, ExportSourceRoot } from "../ports/export-snapshot.js";
+import { loadLiveProjectExportEntries } from "./export-inventory.js";
 
 export function createDrizzleExportSnapshotStore(db: Database): ExportSnapshotStore {
   return {

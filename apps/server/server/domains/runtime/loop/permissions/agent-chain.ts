@@ -1,10 +1,10 @@
 import type { AgentPermission } from "@meridian/contracts/agents";
 import type { ThreadId } from "@meridian/contracts/runtime";
-import { scratchOwnerFor } from "../../../context/index.js";
 import type { AgentChain, AgentLink } from "../../../file-policy/index.js";
 import type { AgentRevisionStore } from "../../../packages/index.js";
 import type { WorkRepository } from "../../../projects/index.js";
 import type { ThreadRepository, ThreadWorksRepository } from "../../../threads/index.js";
+import { scratchOwnerFor } from "../../../tree/index.js";
 
 export type { AgentChain, AgentLink };
 

@@ -15,8 +15,8 @@ import {
   isNotesStepHeldResult,
   toolContentText,
 } from "@meridian/contracts/threads";
+import type { BlockRepository } from "../../threads/index.js";
 import { classifyHistoryItem } from "../../threads/index.js";
-import type { BlockRepository } from "../../threads/ports/repositories.js";
 import { componentHistoryText } from "../loop/component-model-text.js";
 import { elideReferenceRead } from "../loop/reference-context.js";
 import type { ToolRegistry } from "../tools/types.js";

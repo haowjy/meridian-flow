@@ -7,7 +7,7 @@ import {
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
 import type { DocumentLinkScopes } from "../../collab/index.js";
-import type { AgentLevelFiles, LevelFiles } from "../../packages/ports/agent-level-files.js";
+import type { AgentLevelFiles, LevelFiles } from "../../packages/index.js";
 import type { ContextDocument } from "../ports/context-document-store.js";
 import { type ApplyLevelFilesDeps, prepareLevelFiles } from "./apply-level-files.js";
 import { type Candidate, candidatesOf } from "./level-file-candidates.js";

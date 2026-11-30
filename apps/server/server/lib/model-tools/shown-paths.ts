@@ -11,8 +11,8 @@ import {
   type NamesShown,
   printedDelta,
   type ShownDelta,
-} from "../../domains/context/tree/names-shown.js";
-import { reachPath } from "../../domains/context/tree/tree-commands.js";
+} from "../../domains/context/tree-commands/names-shown.js";
+import { reachPath } from "../../domains/context/tree-commands/tree-commands.js";
 import { type ToolHandlerContext, TREE_NAMES_ROOM } from "../../domains/runtime/index.js";
 import type { ToolCall, ToolWiringDeps } from "./tool-context.js";
 

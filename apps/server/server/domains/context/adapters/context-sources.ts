@@ -5,8 +5,8 @@ import type { Database } from "@meridian/database";
 import { contextSources, threads, works } from "@meridian/database/schema";
 import { and, asc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
+import { sourceAuthority } from "../../tree/index.js";
 import type { ContextSources } from "../ports/context-sources.js";
-import { sourceAuthority } from "./context-file-entry.js";
 
 const PROJECT_SLUGS = ["manuscript", "kb", "unfiled", "agents"];
 
