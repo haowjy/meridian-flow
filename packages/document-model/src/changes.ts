@@ -216,15 +216,18 @@ function deletePressed(
   draft: RoomDocs,
   view: StructureView,
   chosen: readonly BlockChange[],
+  keep: ReadonlySet<BlockId> = new Set(),
 ): Map<string, BlockId> {
   const pieces = piecesOf(
     draft,
     chosen.flatMap((change) => change.blocks),
   );
   const read: [StructureMap, string][] = [
-    ...chosen.flatMap((change) => [
-      ...[...change.blocks, ...change.hidden].flatMap((id) => overridesOf(view, id)),
-    ]),
+    ...chosen.flatMap((change) =>
+      [...change.blocks, ...change.hidden].flatMap((id) =>
+        keep.has(id) ? [] : overridesOf(view, id),
+      ),
+    ),
     ...[...pieces.keys()].map((key): [StructureMap, string] => ["pieces", key]),
   ];
   for (const [name, key] of read)
@@ -395,8 +398,8 @@ export function applyBlocks(
 }
 
 /**
- * Discard deletes the chosen overrides and makes the paragraphs read Live again. Their previous
- * text docs stay in the room for Undo and writes from a copy that has not seen the Discard.
+ * Discard returns the chosen blocks to Live. Draft-created blocks leave a removal so late
+ * typing can bring them back. Prior text docs stay in the room for Undo and late writes.
  */
 export function discardBlocks(
   draft: RoomDocs,
@@ -421,9 +424,18 @@ export function discardBlocks(
     }
     return versions;
   });
+  const removed = new Set(
+    result.chosen
+      .flatMap(({ blocks }) => blocks)
+      .filter((id) => view.shown.has(id) && view.baseValue("order", id) === undefined),
+  );
+  for (const id of removed) {
+    const parent = view.parent(id);
+    if (typeof parent !== "string" || !removed.has(parent)) writer.remove(id);
+  }
   for (const { blocks, hidden } of result.chosen)
     for (const id of [...blocks, ...hidden]) writer.discardText(id);
-  const retired = deletePressed(draft, view, result.chosen);
+  const retired = deletePressed(draft, view, result.chosen, removed);
   const commit = commitStructure(draft, structure, { by: options.by });
   if (commit) result.fork.push(commit);
   result.pressed = pressedOf(

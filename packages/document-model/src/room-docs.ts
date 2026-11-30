@@ -604,7 +604,11 @@ export class RoomDocs {
       const after = doc.frontiers();
       if (!sameFrontiers(before, after)) merged.set(current, { key: current, doc, before, after });
     }
-    return [...merged.values()];
+    if (merged.size === 0) return [];
+    return [
+      ...merged.values(),
+      ...answerRemovals(this, this.structure.frontiers(), { typed: merged.keys() }),
+    ];
   }
 
   private alive() {
