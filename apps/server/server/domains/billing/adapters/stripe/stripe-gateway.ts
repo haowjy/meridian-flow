@@ -1,39 +1,33 @@
 import Stripe from "stripe";
+import { EXTRA_USAGE } from "../../domain/catalog.js";
+import type { StripeRefund } from "../../domain/credit-ledger.js";
 import { millicreditsToStripeCents } from "../../domain/money.js";
-
-export type StripeWebhookEvent = Stripe.Event;
-
-export interface StripeBillingGateway {
-  createCustomer(input: { userId: string }): Promise<{ id: string }>;
-  createCheckoutSession(input: StripeCheckoutInput): Promise<{ id: string; url: string }>;
-  createPortalSession(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
-  getLiveSubscription(customerId: string): Promise<{ id: string; status: string } | null>;
-  constructWebhookEvent(input: { rawBody: string; signature: string }): StripeWebhookEvent;
-}
-
-export interface StripeCheckoutInput {
-  customerId: string;
-  userId: string;
-  entry: {
-    kind: "plan" | "extra-usage";
-    grantMillicredits: string;
-    catalogId?: string;
-    interval?: string;
-  };
-  stripePriceId: string | null;
-  successUrl: string;
-  cancelUrl: string;
-}
+import type { StripeBillingGateway, StripeSubscriptionStatus } from "../../domain/stripe.js";
+import type { StripePaymentOrigin } from "../../domain/stripe-webhook-grants.js";
 
 type StripeGatewayConfig = {
   secretKey: string;
   webhookSecret: string;
 };
 
-const LIVE_SUBSCRIPTION_STATUSES = new Set(["active", "past_due", "trialing"]);
+// A writer with any of these already has a subscription: a new checkout would bill them twice
+const OPEN_SUBSCRIPTION_STATUSES = new Set<string>([
+  "active",
+  "trialing",
+  "past_due",
+  "unpaid",
+  "incomplete",
+  "paused",
+] satisfies StripeSubscriptionStatus[]);
 
-function entryId(input: StripeCheckoutInput): string {
-  return input.entry.catalogId ?? input.entry.kind;
+function isOpen(
+  subscription: Stripe.Subscription,
+): subscription is Stripe.Subscription & { status: StripeSubscriptionStatus } {
+  return OPEN_SUBSCRIPTION_STATUSES.has(subscription.status);
+}
+
+function isoFromStripeSeconds(seconds: number): string {
+  return new Date(seconds * 1000).toISOString();
 }
 
 function requirePlanPriceId(stripePriceId: string | null): string {
@@ -41,12 +35,41 @@ function requirePlanPriceId(stripePriceId: string | null): string {
   return stripePriceId;
 }
 
-function checkoutMetadata(input: StripeCheckoutInput): Stripe.MetadataParam {
-  return {
-    userId: input.userId,
-    grantMillicredits: input.entry.grantMillicredits,
-    entryId: entryId(input),
-  };
+async function paymentOrigin(
+  stripe: Stripe,
+  paymentIntentId: string,
+): Promise<StripePaymentOrigin | null> {
+  const [session] = (
+    await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 })
+  ).data;
+  if (session) return { kind: "checkout-session", object: session };
+  const [payment] = (
+    await stripe.invoicePayments.list({
+      payment: { type: "payment_intent", payment_intent: paymentIntentId },
+      limit: 1,
+    })
+  ).data;
+  const invoiceId =
+    typeof payment?.invoice === "string" ? payment.invoice : (payment?.invoice?.id ?? null);
+  if (!invoiceId) return null;
+  const invoice = await stripe.invoices.retrieve(invoiceId);
+  return invoice.status === "paid" ? { kind: "invoice", object: invoice } : null;
+}
+
+function refundObservation(refund: Stripe.Refund): StripeRefund {
+  const { id, amount, status } = refund;
+  switch (status) {
+    case "pending":
+    case "requires_action":
+      return { id, amountMinor: amount, status: "pending" };
+    case "succeeded":
+      return { id, amountMinor: amount, status };
+    case "failed":
+    case "canceled":
+      return { id, amountMinor: amount, status: "terminal" };
+    default:
+      throw new Error(`Unknown Stripe refund status: ${status}`);
+  }
 }
 
 export function createStripeBillingGateway(config: StripeGatewayConfig): StripeBillingGateway {
@@ -68,12 +91,20 @@ export function createStripeBillingGateway(config: StripeGatewayConfig): StripeB
           : {
               price_data: {
                 currency: "usd",
-                product_data: { name: "Extra usage" },
+                product_data: { name: EXTRA_USAGE.stripeProductName },
                 unit_amount: millicreditsToStripeCents(input.entry.grantMillicredits),
               },
               quantity: 1,
             };
-      const metadata = checkoutMetadata(input);
+      const owner = { userId: input.userId };
+      const metadata =
+        input.entry.kind === "plan"
+          ? owner
+          : {
+              ...owner,
+              grantMillicredits: input.entry.grantMillicredits,
+              entryId: input.entry.catalogId,
+            };
       const session = await stripe.checkout.sessions.create({
         mode: input.entry.kind === "plan" ? "subscription" : "payment",
         customer: input.customerId,
@@ -82,7 +113,7 @@ export function createStripeBillingGateway(config: StripeGatewayConfig): StripeB
         cancel_url: input.cancelUrl,
         client_reference_id: input.userId,
         metadata,
-        subscription_data: input.entry.kind === "plan" ? { metadata } : undefined,
+        subscription_data: input.entry.kind === "plan" ? { metadata: owner } : undefined,
       });
       if (!session.url) throw new Error("Stripe checkout session did not include a URL");
       return { id: session.id, url: session.url };
@@ -96,16 +127,54 @@ export function createStripeBillingGateway(config: StripeGatewayConfig): StripeB
       return { url: session.url };
     },
 
-    async getLiveSubscription(customerId) {
+    async getSubscription(customerId) {
       const subscriptions = await stripe.subscriptions.list({
         customer: customerId,
         status: "all",
         limit: 100,
       });
-      const subscription = subscriptions.data.find((candidate) =>
-        LIVE_SUBSCRIPTION_STATUSES.has(candidate.status),
-      );
-      return subscription ? { id: subscription.id, status: subscription.status } : null;
+      const subscription = subscriptions.data.find(isOpen);
+      if (!subscription) return null;
+      const item = subscription.items.data[0];
+      if (!item) throw new Error(`Stripe subscription ${subscription.id} has no item`);
+      return {
+        id: subscription.id,
+        status: subscription.status,
+        priceId: item.price.id,
+        periodEnd: isoFromStripeSeconds(item.current_period_end),
+        cancelAt: subscription.cancel_at ? isoFromStripeSeconds(subscription.cancel_at) : null,
+      };
+    },
+
+    async getChargeRefundContext(value) {
+      if (!value || typeof value !== "object") return null;
+      const object = value as Stripe.Charge | Stripe.Refund;
+      if (object.object !== "charge" && object.object !== "refund") return null;
+      const isRefund = object.object === "refund";
+      const chargeRef = isRefund ? object.charge : object.id;
+      const chargeId = typeof chargeRef === "string" ? chargeRef : chargeRef?.id;
+      if (!chargeId) return null;
+
+      const charge = await stripe.charges.retrieve(chargeId);
+      const paymentIntentId =
+        typeof charge.payment_intent === "string"
+          ? charge.payment_intent
+          : charge.payment_intent?.id;
+      if (!paymentIntentId || charge.amount <= 0) return null;
+
+      const refunds: StripeRefund[] = [];
+      if (isRefund) {
+        refunds.push(refundObservation(object));
+      } else {
+        for await (const refund of stripe.refunds.list({ charge: chargeId, limit: 100 })) {
+          refunds.push(refundObservation(refund));
+        }
+      }
+      return {
+        chargedMinor: charge.amount,
+        refunds,
+        origin: await paymentOrigin(stripe, paymentIntentId),
+      };
     },
 
     constructWebhookEvent(input) {

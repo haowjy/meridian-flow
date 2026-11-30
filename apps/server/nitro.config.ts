@@ -47,7 +47,6 @@ export default defineConfig({
   traceDeps: [
     "heic-decode",
     "libheif-js",
-    "bmp-ts",
     "@meridian-flow/mars-schema",
     "@meridian-flow/runtime",
     "loro-crdt*",

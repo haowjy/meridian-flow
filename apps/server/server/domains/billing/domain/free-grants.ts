@@ -41,7 +41,6 @@ export async function ensureFreeTier(
     reason: idempotencyKey,
     displayReason: "Monthly usage",
     expiresAt: periodEnd(now),
-    stripeIdempotencyId: idempotencyKey,
     metadata: {
       grantKind: "free-tier",
       periodStart: start.toISOString(),

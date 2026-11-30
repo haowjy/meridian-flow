@@ -33,7 +33,7 @@ checked date), a choice changes when Flow decides.
   provider id) and `models`: facts under `"*"` (the provider-wide default) and under exact model ids, an exact id
   winning fact by fact. A fact is `{ value, source, checked, note? }`: `tokenizer`, `promptCache` (`kind` and both
   lifetimes in seconds, null for a provider that documents none), `longCacheWrite` (the long-TTL cache-write multiple
-  of the input price: Claude 2x, OpenAI 2.5x), `thinksByDefault`, `maxLinkBytes`, `functionCallIds`,
+  of the input price: Claude 2x, OpenAI 2.5x), `thinksByDefault`, `maxLinkBytes`, `mediaLimits` (what the provider accepts as media; see the runtime's `placeMedia` and `fitMedia`), `functionCallIds`,
   `toolHints` (Flow's own choice, off unless set: send the model the tools' and system prompt's `Hints:` coaching; `toolHintsOn` reads it when a request is built, and it stays off the runtime's `ModelInfo`; `source` points at the probe that showed the model needs it), `projectToolSchema` and `price`, what the host charges when models.dev is wrong (DeepSeek's peak rates). An override
   replaces every rate models.dev lists for its model and is absolute (no multiplier, which would double-charge once
   models.dev catches up). A provider row is needed for every host a route names, and for a maker only when one of its
