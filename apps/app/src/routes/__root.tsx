@@ -11,6 +11,7 @@ import {
 import { AuthKitProvider, getAuthAction } from "@workos/authkit-tanstack-react-start/client";
 import type { ReactNode } from "react";
 import { useEffect, useSyncExternalStore } from "react";
+import { useSignedOutCopyCleanup } from "@/client/account/session-watch";
 import { installReleaseWatch } from "@/client/release/release";
 import { AnnouncementRegion } from "@/components/app/AnnouncementRegion";
 import { LoadFailure } from "@/components/app/LoadFailure";
@@ -63,8 +64,9 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   const { auth } = Route.useLoaderData();
+  useSignedOutCopyCleanup(!auth.user);
   return (
-    <AuthKitProvider initialAuth={auth}>
+    <AuthKitProvider initialAuth={auth} onSessionExpired={false}>
       <Outlet />
     </AuthKitProvider>
   );
