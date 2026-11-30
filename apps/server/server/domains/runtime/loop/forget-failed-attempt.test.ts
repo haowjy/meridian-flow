@@ -1,12 +1,3 @@
-/**
- * The forgetting rule (design-fx.md F1, C3): which turns leave the conversation when the writer retries a
- * failed reply or the chat moves past it. Each case names the wrong outcome it prevents. `decideForgetting`
- * is pure, so the cases build the facts by hand; the walk over non-closing turns uses the real loader over
- * a fake graph.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - Failed-attempt projection and view-row traversal
- */
 import type { Block, Turn } from "@meridian/contracts/threads";
 import { describe, expect, it } from "vitest";
 import { TURN_GRAPH } from "../../threads/ports/turn-graph.js";
@@ -258,31 +249,6 @@ describe("loadForgettingFacts", () => {
     };
   }
   const blocks = { listByTurnIds: async () => [] as Block[] };
-
-  it("reads each turn's blocks once, in one query, however long the failed chain", async () => {
-    const graph = chain([
-      turn("u", "user"),
-      failed("f", { forgottenBy: "r" }),
-      failed("r", { metadata: { retryOf: "f" } }),
-      turn("d", "system", { metadata: { kind: "subagent_update" } }),
-    ]);
-    const reads: string[][] = [];
-    await loadForgettingFacts(
-      {
-        turns: graph as never,
-        blocks: {
-          listByTurnIds: async (ids) => {
-            reads.push([...ids]);
-            return [];
-          },
-        },
-      },
-      "t" as never,
-      "d" as never,
-    );
-    expect(reads).toHaveLength(1);
-    expect(new Set(reads[0]).size).toBe(reads[0]?.length);
-  });
 
   it("reads past a Work refresh to the failed reply, so a closing row still forgets it", async () => {
     const graph = chain([

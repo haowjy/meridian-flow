@@ -1,6 +1,5 @@
 # TODO: must-do follow-ups (runtime)
 
 - Measure `anthropic` and `gemini` live with `apps/server/scripts/probe-compaction-estimates.ts` when working API keys are available, then tighten their provisional CJK rates.
-- Bring the in-memory run claim (`adapters/in-memory/loop-ports.ts`) to recovery parity with Drizzle: its lease rows double as ownership and nothing rolls back. In-memory tests can't prove orphan-recovery behaviour until then; the DB suite is the authority.
 - Move Work-notice production and its background sweep out of `adapters/runtime-delivery.ts` as one owner (`workCursor`, `threadChanged`, `workChanged`, `sweepWorkNotices`, idle materialization), leaving a narrow callback for locked prefix materialization; batch selection stays with delivery.
 - When primary chats gain regenerate, edit-an-earlier-message, or branch operations, cancel an open ask without a tool result when its asking turn leaves the active lineage.

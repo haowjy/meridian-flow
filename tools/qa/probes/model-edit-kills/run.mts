@@ -1,16 +1,3 @@
-/**
- * The crash test of the model's edits to a live document, through the real chat loop: a composed
- * server in a child process runs a chat turn on the mock model, the parent kills it (SIGKILL) at
- * a named step or holds it there, and a second process takes the chat over and recovers. Asserts
- * on stored rows only: the document, the edit receipts, the result blocks, the command rows.
- *
- *   pnpm exec tsx tools/qa/probes/model-edit-kills/run.mts
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - a dead run's turn ends in `error`, and recovery answers each open `write` call from its key:
- *   a committed edit's own result, or "did not run"
- * - a tool timeout settles the call through its key, so a late claim finds `never`
- */
 import assert from "node:assert/strict";
 import {
   type Child,
@@ -29,10 +16,8 @@ const SEED = ["Live seed."];
 const ADDED = ["Live seed.", "Added."];
 const reply = { text: "done" };
 
-/** One write call that inserts "Added.", then the closing reply. */
 const oneCall = (path: string) => [{ toolCalls: [insertCall("call-1", path, "Added.")] }, reply];
 
-/** What a takeover process does to a dead one's chat: the orphan sweep, then waiting for it to settle. */
 async function recover(
   start: () => Promise<Child>,
   h: Parameters<typeof state>[0],
@@ -43,7 +28,6 @@ async function recover(
   await waitForAssistantTurn(h, thread);
 }
 
-/** A write killed at `point`; the document and the result block agree afterwards, whichever side of the commit. */
 function killedAt(
   name: string,
   point: string,
@@ -74,7 +58,6 @@ const committed = {
   commands: ["done"],
 };
 
-/** Two responses of one turn each call `call-1` (some adapters number calls per response); the second is killed at `point`. */
 function reusedCallId(
   name: string,
   spec: {
@@ -220,8 +203,6 @@ const cases: ModelEditCase[] = [
       await first.script(oneCall(path));
       await send(first, h, thread);
       await first.at("command.afterClaim");
-      // The session claim drops (a lost connection): the chat can be taken over while this
-      // process is alive and its transaction holds the key.
       await dropRunClaim(h, first);
       const second = await start();
       const swept = second.post({ op: "sweep" });
@@ -230,8 +211,6 @@ const cases: ModelEditCase[] = [
       await second.waitFor((m) => m.id === swept);
       await waitForAssistantTurn(h, thread);
       const after = await state(h, thread, documentId);
-      // The old process may notice its lost claim and abort the edit before its commit, or commit
-      // it; either way the three records say the same thing, once.
       assert.deepEqual(after.turns, ["error"]);
       assert.equal(after.results.length, 1);
       console.log(`  (the held edit ended as ${after.results[0]})`);
@@ -345,9 +324,6 @@ const cases: ModelEditCase[] = [
       await child.script(oneCall(path));
       await send(child, h, thread);
       await child.at("command.afterClaim");
-      // Past the timeout the runtime resolves the key and waits on the held claim. With the
-      // pool at 2 (the claim's transaction and the session lock hold both connections) it waits
-      // for a connection, so no database lock waiter shows; wait out the timeout instead.
       await new Promise((done) => setTimeout(done, 2000));
       await child.release("command.afterClaim");
       await waitForAssistantTurn(h, thread);

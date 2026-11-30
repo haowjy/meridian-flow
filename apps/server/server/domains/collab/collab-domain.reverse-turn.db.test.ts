@@ -1,10 +1,3 @@
-/**
- * Public collab-domain reverseTurn coverage over Drizzle draft infrastructure.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - the certified projection as the sole publisher of stored Markdown
- */
-
 import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { asGrantedWriter, testFileGrant } from "../../test-support/file-grants.js";
@@ -71,14 +64,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           db,
           sourceId: async () => SOURCE_ID,
         }),
-        actor: `user:${USER_ID}`,
+        userId: USER_ID,
         documentCreation: collab,
         documentSync: {
           ...collab,
           async writeDocument(input) {
             const result = await collab.writeDocument(input);
-            // Reproduce the old publisher boundary without claiming a socket race:
-            // the returned serialization must never overwrite a certified cut.
             return { ...result, markdown: "stale return value" };
           },
         },
@@ -195,25 +186,4 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(rows.map((row) => row.responseId).sort()).toEqual([responseA, responseB]);
     });
   });
-}
-
-async function _expectMarkdown(
-  collab: {
-    readAsMarkdown(documentId: string): Promise<{ ok: true; value: string } | { ok: false }>;
-  },
-  documentId: string,
-  expected: string,
-) {
-  const read = await collab.readAsMarkdown(documentId);
-  expect(read.ok ? read.value : "").toContain(expected);
-}
-
-async function _readMarkdown(
-  collab: {
-    readAsMarkdown(documentId: string): Promise<{ ok: true; value: string } | { ok: false }>;
-  },
-  documentId: string,
-): Promise<string> {
-  const read = await collab.readAsMarkdown(documentId);
-  return read.ok ? read.value : "";
 }

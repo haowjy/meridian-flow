@@ -1,13 +1,8 @@
-/**
- * The drop target lifecycle: a folder row and the rows inside it are one target,
- * a target always gives back what it lit (whatever the verdict is by then), a
- * drag ending anywhere cancels a pending spring-open, and an inner target that
- * ignores a drag never lets its group take it.
- */
 import { act, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MERIDIAN_ENTRIES_MIME } from "@/core/editor/landing/drag-payload";
 import { withReactRoot } from "@/test-support/react-dom-harness";
+import type { EntryDrag } from "../entry-drag/entry";
 import {
   type EntriesVerdict,
   TreeDropScope,
@@ -16,6 +11,9 @@ import {
 } from "./tree-drop";
 
 afterEach(() => vi.useRealTimers());
+
+const drag: EntryDrag = { entries: [], source: "list-row" };
+vi.mock("../entry-drag/drag-session", () => ({ entryDragOf: () => drag }));
 
 const folder: TreeDropTarget = {
   scheme: "manuscript",
@@ -32,7 +30,11 @@ function Row({ id, target, reveal }: { id: string; target: TreeDropTarget; revea
 
 function scope(verdict: (target: TreeDropTarget) => EntriesVerdict | null, children: ReactNode) {
   return (
-    <TreeDropScope routes={{ entries: { verdict, drop: () => {} } }}>{children}</TreeDropScope>
+    <TreeDropScope
+      routes={{ entries: { verdict: (_drag, target) => verdict(target), drop: () => {} } }}
+    >
+      {children}
+    </TreeDropScope>
   );
 }
 
@@ -114,7 +116,6 @@ it("never lets a group take a drag its row ignored", async () => {
     );
   }
   await withReactRoot(
-    // The area would take it; the row it sits in says nothing.
     scope((target) => (target.folder ? null : accept), <Nested />),
     async () => {
       const event = await fire("row", "dragenter");

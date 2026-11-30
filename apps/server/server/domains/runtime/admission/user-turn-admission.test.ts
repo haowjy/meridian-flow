@@ -1,15 +1,8 @@
-/** Behavioral contract for the single writer-turn admission owner.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - Current message and skill admission grammar
- */
-
 import { spellDocumentHref } from "@meridian/contracts";
 import type { UserTurnAdmissionInput } from "@meridian/contracts/protocol";
 import { formatMarkdownLink } from "@meridian/markup/links";
 import { describe, expect, it, vi } from "vitest";
 import type { ProjectContextAvailabilityPort } from "../../context/index.js";
-import { createInMemoryRunClaim } from "../adapters/in-memory/loop-ports.js";
 import type { AdmissionRecord, AdmissionWriterProducer } from "./user-turn-admission.js";
 import {
   AdmissionConflictError,
@@ -126,10 +119,9 @@ function harness(
     serializeCreate: (_entryId, create) => create(),
   };
   const threadProject = vi.fn(async () => projectId);
-  const runClaim = createInMemoryRunClaim();
   const service = createUserTurnAdmission({
     chatMedia: { admit: async () => IMAGE_FACTS },
-    runClaim,
+    runClaim: { withExclusiveThread: (_id, operation) => operation() },
     records: {
       lookup,
       recoverExpiredPending: vi.fn(async () => existing),
@@ -163,7 +155,6 @@ function harness(
     availability,
     placedNodes,
     threadProject,
-    runClaim,
     captured: () => capturedStart,
   };
 }

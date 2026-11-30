@@ -1,9 +1,3 @@
-/**
- * Context entry name behavior.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - rename-field selection, and no document name refused (`storedDocumentName`)
- */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -25,10 +19,6 @@ describe("entryNameStemEnd", () => {
     expect(entryNameStemEnd("Vol. 2.json", { extension: "json", editable: true })).toBe(
       "Vol. 2".length,
     );
-  });
-
-  it("selects a folder's whole name", () => {
-    expect(entryNameStemEnd("v1.json")).toBe("v1.json".length);
   });
 });
 

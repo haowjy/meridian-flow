@@ -72,7 +72,6 @@
       "includes": [
         "apps/server/server/domains/threads/ports/**",
         "apps/server/server/domains/threads/adapters/drizzle/turn-repository.ts",
-        "apps/server/server/domains/threads/adapters/in-memory/repositories.ts",
         "apps/server/server/domains/threads/domain/thread-conversation-context.ts",
         "apps/server/server/domains/threads/domain/transcript-page.ts",
         "apps/server/server/domains/threads/thread-snapshot.ts",
@@ -83,7 +82,7 @@
         "apps/server/server/domains/runtime/loop/run-session.ts",
         "apps/server/server/domains/runtime/loop/inbox-context.ts",
         "apps/server/server/domains/runtime/handoff/brief-service.ts",
-        "apps/server/server/domains/runtime/adapters/runtime-delivery.ts",
+        "apps/server/server/domains/runtime/loop/delivery/delivery-service.ts",
         "apps/server/server/domains/runtime/spawn/thread-ls.ts",
         "apps/server/server/domains/runtime/spawn/resolve-readable-thread.ts",
         "**/*.test.ts",

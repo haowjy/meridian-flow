@@ -24,6 +24,7 @@ import {
   waitingWriterMessages,
 } from "@meridian/thread-client";
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useReducer, useRef } from "react";
+import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import { useMeridianAgent } from "@/client/copilot/MeridianCopilotProvider";
 import { useThreadAvailableSkills } from "@/client/query/useAvailableSkills";
 import { useLineage } from "@/client/query/useLineageTitle";
@@ -37,21 +38,17 @@ import {
   useThreadAsks,
   useThreadStore,
 } from "@/client/stores";
-import {
-  type ComposerChatCommand,
-  type ComposerHandle,
-  useFileDrop,
-} from "@/components/app/composer";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import type { AgentChoice } from "@/features/agents/AgentPicker";
 import type { ComposerAgentControlProps } from "@/features/agents/ComposerAgentControl";
 import { DEFAULT_AGENT_NAME } from "@/features/agents/constants";
+import {
+  type ComposerChatCommand,
+  type ComposerHandle,
+  useFileDrop,
+} from "@/features/chat/composer";
 import { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";
 import { LinkFollowDialog } from "@/features/links";
-import {
-  useAccountEpochSignal,
-  useAccountId,
-} from "@/features/project/context/account-feature-context";
 import { FolderMenuContext } from "@/features/project/context/FolderMenu";
 import { useChatNavigation } from "@/features/project/routing/chat-navigation";
 import { displayThreadTitle } from "@/lib/thread-title";
@@ -606,7 +603,7 @@ export function ChatView({
   const agentRevisionId = activeThread?.agentDefinitionRevisionId ?? null;
   const composerAgent = useMemo<ComposerAgentControlProps>(
     () =>
-      handoffCutoff || pendingCreation
+      handoffCutoff
         ? {
             mode: "started",
             projectId,
@@ -614,7 +611,7 @@ export function ChatView({
             bound: { name: agentName, definitionRevisionId: agentRevisionId },
             overrides,
             onOverridesChange: setOverrides,
-            onHandoff: handoffCutoff ? handoffFromLatest : null,
+            onHandoff: handoffFromLatest,
           }
         : { mode: "readonly", name: agentName ?? DEFAULT_AGENT_NAME, overrides },
     [
@@ -623,7 +620,6 @@ export function ChatView({
       handoffCutoff,
       handoffFromLatest,
       overrides,
-      pendingCreation,
       setOverrides,
       projectId,
       threadId,

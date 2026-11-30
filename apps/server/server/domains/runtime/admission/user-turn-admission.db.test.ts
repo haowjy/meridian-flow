@@ -1,10 +1,3 @@
-/**
- * PostgreSQL proof that admission and explicit retirement choose one serialized winner.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - claim-authoritative orphan recovery and archived-Work send admission (kb/wiki/chat/runtime.md#one-delivery-boundary-and-one-run-claim)
- */
-
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -20,7 +13,7 @@ if (!RUN) {
     );
     const { deleteDrizzleRows } = await import("../../../test-support/drizzle-reset.js");
     const { createDrizzleRepositoriesForTest } = await import(
-      "../../threads/adapters/drizzle/repositories.js"
+      "../../../test-support/thread-repositories.js"
     );
     const { createDrizzleEventJournalReader } = await import(
       "../../threads/adapters/drizzle/event-reader.js"
@@ -33,7 +26,7 @@ if (!RUN) {
     const { createDrizzleAdmissionRecords } = await import("./drizzle-admission-records.js");
     const { createWriterTurnProducer } = await import("./writer-turn-producer.js");
     const { createUserTurnAdmission } = await import("./user-turn-admission.js");
-    const { createInMemoryRunClaim } = await import("../adapters/in-memory/loop-ports.js");
+    const { createDrizzleRunClaim } = await import("../adapters/drizzle-run-claim.js");
     const { createTestDrizzleDelivery } = await import(
       "../loop/__tests__/test-drizzle-delivery.js"
     );
@@ -134,7 +127,7 @@ if (!RUN) {
         chatMedia: {
           admit: async () => ({ mediaType: "image/png", sizeBytes: 5, name: "image.png" }),
         },
-        runClaim: createInMemoryRunClaim(),
+        runClaim: createDrizzleRunClaim(firstDb),
         records,
         availability: {
           async placed() {
@@ -473,7 +466,6 @@ if (!RUN) {
     it.each(["lookup"] as const)(
       "recovers expired orphan admissions through %s",
       async (operation) => {
-        const { createDrizzleRunClaim } = await import("../adapters/drizzle-run-claim.js");
         const { canonicalAdmissionFingerprint } = await import("./user-turn-admission.js");
         const input = {
           actorUserId: USER as never,

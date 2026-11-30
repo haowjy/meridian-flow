@@ -1,4 +1,3 @@
-import { commitMessage } from "./commit-message.js";
 import { inText } from "./handles.js";
 import { keyBetween, orderKeys } from "./order-key.js";
 import { commentVisibility, derivedEmptyParent, shownUnits } from "./read.js";
@@ -152,11 +151,8 @@ export function applyOps(
     ops.filter((op): op is Extract<ShapeOp, { kind: K }> => op.kind === kind);
 
   const random = options.random ?? Math.random;
-  /** Order keys this call gave, so a later op places after a block an earlier one stored. */
   const placed = new Map<BlockId, string>();
-  /** The fresh id each empty paragraph this call wrote into is stored under. */
   const stored = new Map<BlockId, BlockId>();
-  /** The block an op on `id` writes: `id`, or the paragraph stored in place of its empty one. */
   const store = (id: BlockId): BlockId => {
     const parent = derived(id);
     if (parent === undefined) return id;
@@ -187,7 +183,7 @@ export function applyOps(
     // Right to left, so earlier offsets stay where they were planned.
     for (const { from, to, content } of [...op.splices].reverse())
       replaceText(doc, rules, from, to, content);
-    doc.commit({ message: commitMessage(options.by), origin: options.origin });
+    docs.commit(doc, options);
     record({ key: block, doc, before: start, after: doc.frontiers() });
   }
 
@@ -209,11 +205,10 @@ export function applyOps(
         attrs,
       } as never),
     );
-    doc.commit({ message: commitMessage(options.by), origin: options.origin });
+    docs.commit(doc, options);
     record({ key: op.block, doc, before: start, after: doc.frontiers() });
   }
 
-  /** The last block inserted after each anchor (`parent`, `after`), for chaining. */
   const chained = new Map<string, BlockId>();
   for (const op of of("insert")) {
     const anchor =

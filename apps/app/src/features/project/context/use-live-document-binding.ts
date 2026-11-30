@@ -1,8 +1,11 @@
-/** One concrete desktop/mobile host's ordinary live-document binding, with retry. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAccountEpochSignal } from "@/client/account/account-context";
 import type { DocumentSession } from "@/core/editor/document-session";
-import type { LiveDocumentBinding, ProjectDocumentLiveOpenResult } from "./open-project-document";
-import { useProjectDocumentLiveOpener } from "./project-document-live-opener-context";
+import type {
+  LiveDocumentBinding,
+  ProjectDocumentLiveOpenResult,
+} from "@/core/editor/project-document-live-opener";
+import { useProjectDocumentLiveOpener } from "@/core/editor/project-document-live-opener-context";
 
 export type LiveDocumentBindingState =
   | { kind: "absent" }
@@ -32,14 +35,12 @@ export function useLiveDocumentBinding({
   projectId: string;
   documentId: string | null;
   owner: "desktop-document-host" | "mobile-project-document-host" | "trash-view";
-  /** The document is in Trash and is shown read-only. */
   trashed?: true;
-  /** The document exists only in the Work under review (`ProjectDocumentLiveOpener`). */
   workOnly?: true;
-  /** The draft whose fork room the host shows; absent for Live. */
   draftId?: string;
 }): LiveDocumentHostBinding {
   const opener = useProjectDocumentLiveOpener();
+  const accountSignal = useAccountEpochSignal();
   const hostId = useRef(`${owner}:${++hostSequence}`);
   const attemptRef = useRef(0);
   const [retryGeneration, setRetryGeneration] = useState(0);
@@ -47,7 +48,6 @@ export function useLiveDocumentBinding({
     documentId ? { kind: "opening", documentId } : { kind: "absent" },
   );
 
-  // retryGeneration is in the deps so retry() re-runs the open after a failure.
   useEffect(() => {
     if (!documentId) {
       setState({ kind: "absent" });
@@ -68,7 +68,6 @@ export function useLiveDocumentBinding({
           ...(draftId ? { draftId } : {}),
           signal: abort.signal,
         });
-        // Account shutdown cancels the open without aborting this effect; that is teardown, not a failure.
         if (opened.kind === "cancelled") return;
         if (opened.kind !== "opened") {
           if (opened.kind === "unavailable") {
@@ -90,12 +89,11 @@ export function useLiveDocumentBinding({
           documentId,
           session: candidate.session,
         });
-        // A read-only room replaces its session; the editor remounts on the new one.
         stopSession = candidate.subscribeSession((session) =>
           setState({ kind: "opened", documentId, session }),
         );
       } catch (error) {
-        if (abort.signal.aborted) return;
+        if (abort.signal.aborted || accountSignal.aborted) return;
         reportError(error);
         setState({ kind: "failed", documentId, reason: "failed" });
       }
@@ -105,7 +103,7 @@ export function useLiveDocumentBinding({
       stopSession();
       binding?.release();
     };
-  }, [documentId, draftId, opener, projectId, retryGeneration, trashed, workOnly]);
+  }, [accountSignal, documentId, draftId, opener, projectId, retryGeneration, trashed, workOnly]);
 
   const retry = useCallback(() => setRetryGeneration((value) => value + 1), []);
   return useMemo(() => ({ state, retry }), [retry, state]);

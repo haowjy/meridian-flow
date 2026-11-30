@@ -1,16 +1,9 @@
-/**
- * Menu tree behavior.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - project menu drill-in algorithm
- */
 import { describe, expect, it } from "vitest";
 import type { TreeView } from "@/core/project-tree/tree-view";
 import { buildMenuTree, crumbTrailFor, type MenuArea, menuEntryFor } from "./menu-tree";
 
 type Entry = { entryId: string; kind: "dir" | "file"; name: string; path: string; parent: string };
 
-/** A tree with just what the menu reads: children, ids, files and path lookup. */
 function tree(root: string, entries: Entry[]): TreeView {
   const shown = entries.map((entry) => ({ ...entry, documentId: `doc-${entry.entryId}` }));
   return {

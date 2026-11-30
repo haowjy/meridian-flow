@@ -10,7 +10,7 @@ import { draftOwnerSql, mergeOwnerLocks, type OwnerLocks } from "../../../shared
 import {
   currentDrizzleDb,
   type DrizzleDb,
-  deferUntilDrizzleCommit,
+  runAfterDrizzleCommit,
   runInDrizzleSavepoint,
 } from "../../../shared/drizzle-transaction.js";
 import { testHook } from "../../../shared/test-hooks.js";
@@ -46,20 +46,14 @@ import { createTurnTreeInverse, NO_TREE_STEPS } from "./drizzle-turn-tree-invers
 
 type Dependencies = {
   db: Database;
-  /** The write ordinals the model's inverses take; the tree history reads it too. */
   ordinals: WriteOrdinals;
-  /** The text an inverse reads and commits into: Live's, or a Draft chat's fork. */
   rooms: DocumentRooms<DrizzleDb>;
   resolveDocumentUri(documentId: string): Promise<string | null>;
-  /** Where a document in Trash last stood, which names it while a Redo brings it back. */
   resolveLastDocumentUri(documentId: string, draftId?: DraftId): Promise<string | null>;
   refreshDocument(documentId: DocumentId): Promise<void>;
   notices: import("../domain/reversal-notices.js").TurnInverseNoticePort;
-  /** A revert changes pending membership, so it reconciles the Works' counts through it. */
   workProjection: Pick<WorkProjectionMutation, "mutate" | "ownersOf">;
-  /** A removed document's text is not reversed; its record words the refusal. */
   removals: DocumentRemovals;
-  /** The tree half of a card's reversal: the reply's tree receipts, in the lists that hold them. */
   treeLists: Pick<TreeListStore, "lock" | "read" | "submit">;
   fileAccess: Pick<
     FileAccess,
@@ -72,17 +66,12 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
   const treeInverse = createTurnTreeInverse({
     db: input.db,
     treeLists: input.treeLists,
-    // The receipts' own adapter; its text stack is this service's, read once it exists.
     history: () => treeHistory,
   });
-  /** A card's reversal takes the reply's tree receipts too; the model's own tools take their own. */
   const treePlanOf = (query: TurnInverseQuery) =>
     query.model || !query.turnId
       ? Promise.resolve(NO_TREE_STEPS)
       : treeInverse.plan(query.threadId, query.turnId, query.learned);
-  /**
-   * An Undo that deletes a created document leaves its text with the document.
-   */
   async function createdDocumentsOf(query: TurnInverseQuery) {
     return new Set((await treePlanOf(query)).createdDocuments);
   }
@@ -92,19 +81,10 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
       ...new Set((await readTurnEditTargets(db(), query)).map((target) => target.documentId)),
     ].sort();
   }
-  /**
-   * The room the chat writes `documentId` in now (`agentRoomFor`): the model's answer names it, and
-   * its batches there join the reply's frontier. A card's query has no chat destination: Live.
-   */
   const currentRoomOf = (query: TurnInverseQuery, documentId: DocumentId) =>
     query.view?.kind === "draft"
       ? agentRoomFor(db(), documentId, query.view)
       : Promise.resolve(liveRoomOf(documentId));
-  /**
-   * The documents' parts an inverse of `threadId` reads, in order, each in the room it was written
-   * in: the chat's own, and every Undo and revert (which name the parts they took). A fork part
-   * whose draft is gone has nothing to come back to.
-   */
   async function history(documentIds: DocumentId[], threadId: string) {
     if (!documentIds.length) return [];
     const rows = await db()
@@ -146,11 +126,6 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
       wId: edit.wId,
     }));
   }
-  /**
-   * Every affected document: its history, and each room the chat's writes landed in (and the one it
-   * writes in now). With `held`, each room's copy is read too and pushed there for the caller to
-   * free; without, the documents are the ledger's alone (`InverseDocument.copies`).
-   */
   async function capture(
     query: TurnInverseQuery,
     ids: DocumentId[],
@@ -183,14 +158,12 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
             ? { kind: "draft", draftId: one.draftId, ownerHandle: null }
             : { kind: "live" },
         );
-        // A delete keeps the document's rooms: its inverse plans over the retained text.
         const docs = held ? await input.rooms.read(one) : undefined;
         if (docs) held?.push(docs);
         rooms.set(name, { room: one, docs, closed: availability.closed });
       }
       documents.push({
         documentId,
-        // A deleted document has no address: the model's path, or where it last stood.
         uri:
           (await input.resolveDocumentUri(documentId)) ??
           query.path ??
@@ -206,12 +179,11 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
     }
     return documents;
   }
-  /** Runs once the transaction commits, or now outside one. */
   async function afterCommit(deliveries: (() => Promise<void>)[]) {
     const deliver = async () => {
       for (const delivery of deliveries) await delivery();
     };
-    if (!deferUntilDrizzleCommit(deliver)) await deliver();
+    await runAfterDrizzleCommit(deliver);
   }
 
   const store: TurnInverseStore = {
@@ -225,8 +197,6 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
     },
     async run({ query, kind, userId }, select) {
       const ids = await selectedDocuments(query);
-      // Off every lock: what the command may write, from the ledger, and the tree receipts the
-      // reply left, which lists and Works they write. Its admission chooses the locks.
       const admitting = await select(await capture(query, ids, null));
       await testHook("inverse.afterCaptureRead");
       const tree = kind === "revert" ? NO_TREE_STEPS : await treePlanOf(query);
@@ -256,7 +226,6 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
         // Under the document keys: the selection runs again on the committed text, and its steps
         // commit what they took on these copies.
         const selection = await select(await capture(query, ids, held));
-        // A write since the ledger read put an edit in a room the admission didn't grant.
         for (const { step } of selection.steps)
           for (const part of step.parts)
             if (admitted && !admitted.has(contentKey(part.documentId, part.room)))
@@ -275,7 +244,6 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
           committed.inManuscript ||= done.inManuscript;
           wrote.add(document.documentId);
         }
-        // A node a reply made is taken back once the text written into it is.
         if (tree.steps.length || tree.taken.length || tree.undoneByCard) {
           const now = await treePlanOf(query);
           const locked = new Set(tree.lists.map((list) => JSON.stringify(list)));
@@ -319,12 +287,10 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
     async ownersOf(query, userId) {
       const ids = await selectedDocuments(query);
       const tree = await treePlanOf(query);
-      // The Works and chats whose notes the tree steps change.
       let owners: OwnerLocks = {
         workIds: tree.owners.works,
         lineageRootIds: tree.owners.lineages,
       };
-      // Each document's own Work, which its write grant locks with the draft's.
       const principal = query.principal ?? (userId ? { accountId: userId } : undefined);
       if (principal)
         for (const documentId of new Set([...ids, ...tree.documents.map((d) => d.documentId)])) {
@@ -364,8 +330,6 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
     treeDocuments: readonly { documentId: string; restore: boolean }[],
   ): Promise<{ grants: FileGrant<"edit">[] | null; admitted: Set<string> | null }> {
     const principal = query.principal ?? (userId ? { accountId: userId } : undefined);
-    // Every inverse supplies its principal explicitly; an absent one here means a composition
-    // bug, not live routing.
     if (!principal) return { grants: null, admitted: null };
     const requirements = new Map<
       string,
@@ -380,8 +344,6 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
           restore: false,
         });
       }
-    // A tree change is taken back by the one who may edit that document; a document in Trash
-    // may only be restored.
     for (const { documentId, restore } of treeDocuments)
       requirements.set(`${documentId}:live:${restore ? "restore" : "content"}`, {
         documentId: documentId as DocumentId,
@@ -403,7 +365,6 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
     const grants: FileGrant<"edit">[] = [];
     for (const requirement of admittedRequirements) {
       const holder = requirement.draftId ? byDraft.get(requirement.draftId) : undefined;
-      // A tree change's draft purged since restarts the command.
       if (requirement.draftId && !holder) throw new TreeOwnersMoved();
       const grant = await input.fileAccess.authorizeAt(
         principal,
@@ -430,11 +391,6 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
     };
   }
 
-  /**
-   * One step inside the commit scope: each room's batch (what the step took back there) committed
-   * into it, and one receipt of kind `undo` or `revert` with a part per room, naming the parts it
-   * took there, with the model's chat and write ordinal or the writer.
-   */
   async function commitStep(
     document: InverseDocument,
     step: InverseStep,
@@ -447,8 +403,6 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
     let inManuscript = false;
     for (const taken of step.rooms) {
       await input.rooms.commit(db(), taken.room, taken.batch, "server:inverse");
-      // The reply's later writes plan on the batches the room it writes in holds: its own, and
-      // Live's in a fork, whose texts read Live's.
       if (
         loroRoomName(taken.room) === loroRoomName(document.room) ||
         (taken.room.kind === "live" && document.room.kind === "fork")
@@ -456,14 +410,11 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
         updates.push(taken.batch);
       inManuscript ||= taken.inManuscript;
       receipts.push({
-        // The parts' own origin: the room, and the draft a Live room's text was written for.
         origin: (taken.parts[0] as UndoablePart).origin,
         targets: taken.parts.map((part) => ({ editId: part.editId, ordinal: part.ordinal })),
-        // The model's inverse is an edit on its stack: a later Undo or revert reads it back.
         ...(taken.model ? { delta: taken.model.delta, write: { edit: taken.model.edit } } : {}),
       });
     }
-    // It takes the next write ordinal, as a write does.
     const wId = query.model
       ? await input.ordinals.reserveWriteOrdinal(documentId, query.threadId)
       : undefined;
@@ -487,7 +438,6 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
     return { handle: wId === undefined ? "" : editHandle(wId), updates, inManuscript };
   }
 
-  /** After the commit: the document's projections, and the turn's notice. */
   async function settle(documentId: DocumentId, kind: "undo" | "revert", query: TurnInverseQuery) {
     await input.refreshDocument(documentId);
     if (kind !== "revert" && !query.model && query.turnId)
@@ -509,6 +459,5 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
 
 const liveRoomOf = (documentId: DocumentId): DocumentRoom => ({ kind: "live", documentId });
 
-/** What an admission grants a step to write: the document in Live, or in a draft. */
 const contentKey = (documentId: DocumentId, room: DocumentRoom) =>
   `${documentId}:${room.kind === "fork" ? room.draftId : "live"}`;

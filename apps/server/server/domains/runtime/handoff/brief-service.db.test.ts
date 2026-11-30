@@ -1,10 +1,4 @@
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
-/**
- * PostgreSQL contract for an independent brief settling outside the source run.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - destination-claim-gated seed settlement, Retry, and orphan repair (kb/wiki/agents/conversations.md)
- */
 
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -142,7 +136,7 @@ else
 
     async function destinationRunner(
       fixture: Awaited<ReturnType<typeof handoffSeed>>,
-      agentRevisions?: NonNullable<Parameters<typeof createRuntimeHarness>[0]>["agentRevisions"],
+      agentRevisions?: NonNullable<Parameters<typeof createRuntimeHarness>[1]>["agentRevisions"],
     ) {
       const backgroundTasks = createDetachedWorkTracker();
       const runClaim = createDrizzleRunClaim(db, { holderId: "brief-wake-runner" });
@@ -166,13 +160,12 @@ else
         runClaim,
         runStarter,
       });
-      runtime = createRuntimeHarness({
+      runtime = createRuntimeHarness(db, {
         backgroundTasks,
         repos: fixture.repos,
         eventWriter,
         runClaim,
         delivery,
-        runStarter,
         creditLedger,
         agentRevisions:
           agentRevisions ??

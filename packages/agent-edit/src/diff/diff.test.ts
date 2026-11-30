@@ -1,10 +1,3 @@
-/**
- * The diff core's named risks: one text split into words differently by the browser and the server,
- * and a diff cut short by a deadline and cached.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - Where the tokenizer splits words (`segmentText`)
- */
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 import type { Node as PMNode } from "prosemirror-model";
 import { expect, it, vi } from "vitest";
@@ -17,8 +10,6 @@ const para = (text: string) =>
   schema.nodes.paragraph.create(null, text ? schema.text(text) : undefined);
 const plain = (...texts: string[]) => texts.map(para);
 
-// Review changes' word diff in the browser and the server's edit excerpts split with this: an
-// engine-dependent split (ICU's `Intl.Segmenter`) once made the two disagree about one edit.
 it("splits words the same on every engine", () => {
   const show = (text: string) =>
     segmentText(text).map(({ segment, space, word }) =>

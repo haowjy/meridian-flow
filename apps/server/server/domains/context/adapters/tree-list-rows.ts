@@ -1,11 +1,5 @@
-/**
- * The tree's rows, written from the list in the transaction that admitted its records
- * (`tree_nodes` for live, `draft_tree_nodes` for each open Work's view). Only this module
- * writes them: it replays live and each view the records can change, compares with what the
- * last replay wrote, and writes the rows that differ with the history text derivations need.
- */
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts";
-import { entrySegment, filetypeForMimeType } from "@meridian/contracts/protocol";
+import { entrySegment, filetypeForStoredFile } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import {
   contextSources,
@@ -42,7 +36,6 @@ import { pendingText } from "../tree/pending-documents.js";
 import { ownerColumns, sourceOwnerProjectId } from "../tree/source-owner.js";
 import { keptDrafts } from "./tree-list-facts.js";
 
-/** Rows per statement: bounds the parameter count, not the atomic operation. */
 const BATCH = 500;
 
 type LiveRow = ProjectedRow & {
@@ -57,22 +50,17 @@ function chunks<T>(items: readonly T[]): T[][] {
   return out;
 }
 
-/**
- * The rows a replay shows. A purged node is gone for good: it has no row. A file's row is a
- * document's, typed by its blob's mime (the package leaves a file's type null).
- */
 function shownRows(projection: TreeProjection): Map<string, ProjectedRow> {
   const rows = projectedRows(projection);
   for (const node of projection.nodes.values()) {
     const row = rows.get(node.id);
     if (node.purged) rows.delete(node.id);
     else if (row && node.kind === "file")
-      row.filetype = filetypeForMimeType(node.blob?.mime ?? "application/octet-stream");
+      row.filetype = filetypeForStoredFile(node.blob?.mime ?? "application/octet-stream");
   }
   return rows;
 }
 
-/** The delete covering each trashed node (`deleteCovering`), and who made it. */
 function trashRecords(
   projection: TreeProjection,
   actors: ReadonlyMap<string, string>,
@@ -85,7 +73,6 @@ function trashRecords(
   return out;
 }
 
-/** Each node's source (its top folder's) and its path from that source's top, so a move or a twin's suffix flip of any ancestor shows. */
 function addresses(
   rows: ReadonlyMap<string, ProjectedRow>,
 ): Map<string, { source: string; path: string }> {
@@ -168,14 +155,9 @@ async function loadDrafts(
   return out;
 }
 
-/** An admitted `create`'s node id is refused: another node, a document or a list has it. */
 export class NodeIdRefusedError extends Error {
-  /** The node id at fault, when the claim could tell which. */
-  constructor(
-    message: string,
-    readonly nodeId?: string,
-  ) {
-    super(message);
+  constructor(readonly nodeId: string) {
+    super("a node id that is taken or not a uuid");
   }
 }
 
@@ -189,55 +171,11 @@ export async function claimNodeIds(
   tx: DrizzleDb,
   listId: string,
   records: readonly TreeRecord[],
-): Promise<void> {
-  const ids = records.flatMap((record) => (record.type === "create" ? [record.node] : []));
-  if (ids.length === 0) return;
-  if (!ids.every(isUuid)) throw new NodeIdRefusedError("a node id that is not a uuid");
-  const claimed = [];
-  for (const batch of chunks(ids))
-    claimed.push(
-      ...(await tx
-        .insert(treeNodeIds)
-        .values(batch.map((id) => ({ id: id as DocumentId, listId: listId as DocumentId })))
-        .onConflictDoNothing({ target: treeNodeIds.id })
-        .returning({ id: treeNodeIds.id })),
-    );
-  if (claimed.length !== ids.length) {
-    const won = new Set(claimed.map((row) => row.id as string));
-    throw new NodeIdRefusedError(
-      "a node id already in use",
-      ids.find((id) => !won.has(id)),
-    );
-  }
-  for (const batch of chunks(ids)) {
-    const list = sql.join(
-      batch.map((id) => sql`${id}::uuid`),
-      sql`, `,
-    );
-    const used = await tx.execute(sql`
-      SELECT id::text AS id FROM documents WHERE id IN (${list})
-      UNION ALL SELECT tree_list_id::text FROM projects WHERE tree_list_id IN (${list})
-      UNION ALL SELECT tree_list_id::text FROM users WHERE tree_list_id IN (${list}) LIMIT 1`);
-    if (used.length > 0)
-      throw new NodeIdRefusedError("a node id already in use", (used[0] as { id: string }).id);
-  }
-}
-
-/**
- * Claims the node ids a client's creates name, each on its own: an id that is not a uuid, or that
- * a document, a list or another list's node already has, is a failed claim. No row is made for
- * it and the rest of the update stands: the node shows in its writer's own tree and opens
- * nothing, and nobody else's document is touched. Returns the node ids that failed.
- */
-export async function claimNodeIdsEach(
-  tx: DrizzleDb,
-  listId: string,
-  records: readonly TreeRecord[],
 ): Promise<Set<string>> {
   const ids = [
     ...new Set(records.flatMap((record) => (record.type === "create" ? [record.node] : []))),
   ];
-  const failed = new Set(ids.filter((id) => !isUuid(id)));
+  const refused = new Set(ids.filter((id) => !isUuid(id)));
   for (const batch of chunks(ids.filter(isUuid))) {
     const list = sql.join(
       batch.map((id) => sql`${id}::uuid`),
@@ -247,8 +185,8 @@ export async function claimNodeIdsEach(
       SELECT id::text AS id FROM documents WHERE id IN (${list})
       UNION ALL SELECT tree_list_id::text FROM projects WHERE tree_list_id IN (${list})
       UNION ALL SELECT tree_list_id::text FROM users WHERE tree_list_id IN (${list})`);
-    for (const row of used) failed.add(row.id);
-    const open = batch.filter((id) => !failed.has(id));
+    for (const row of used) refused.add(row.id);
+    const open = batch.filter((id) => !refused.has(id));
     if (open.length === 0) continue;
     const won = await tx
       .insert(treeNodeIds)
@@ -256,16 +194,11 @@ export async function claimNodeIdsEach(
       .onConflictDoNothing({ target: treeNodeIds.id })
       .returning({ id: treeNodeIds.id });
     const held = new Set(won.map((row) => row.id as string));
-    for (const id of open) if (!held.has(id)) failed.add(id);
+    for (const id of open) if (!held.has(id)) refused.add(id);
   }
-  return failed;
+  return refused;
 }
 
-/**
- * Takes out of `next` the rows this list has no claim on: a node whose id another list or a
- * document holds (a failed claim) never gets a row, so it can't overwrite one. Only rows the
- * list had no row for are asked, so a sync costs what it adds.
- */
 async function dropUnowned(
   tx: DrizzleDb,
   listId: string,
@@ -283,11 +216,6 @@ async function dropUnowned(
   for (const id of fresh) if (!owned.has(id)) next.delete(id);
 }
 
-/**
- * A document or file made by an admitted `create` has its `documents` row from the same
- * transaction, drafted or live: its drafts, receipts and links point at it by foreign key. A
- * file's bytes are the record's blob. A node that no view shows has no row.
- */
 async function insertDocumentRows(
   tx: DrizzleDb,
   owner: TreeList,
@@ -324,7 +252,6 @@ async function writeLive(
 ): Promise<{ changed: string[]; reassigned: string[] }> {
   const prev = await loadLive(tx, listId);
   await dropUnowned(tx, listId, prev, next);
-  // The delete in force of each node the replay shows in Trash.
   const trashed = (id: string) => (next.get(id)?.deleted ? (trash.get(id) ?? null) : null);
   const trashOf = (id: string) => trashed(id)?.record ?? null;
   const { upserts, gone } = changedRows(prev, next);
@@ -340,9 +267,6 @@ async function writeLive(
     was.get(id)?.path !== now.get(id)?.path ||
     was.get(id)?.source !== now.get(id)?.source ||
     prev.get(id)?.deleted !== next.get(id)?.deleted;
-  // A node whose address (its source included) or Trash state changed has a new version, and so
-  // has everything under a folder that moved or was renamed: it is the address text derivations
-  // compare.
   const bumped = [...next.keys()].filter((id) => prev.has(id) && moved(id));
   const bumpedIds = new Set(bumped);
   const changed = new Map(upserts.map((row) => [row.id, row]));
@@ -360,7 +284,6 @@ async function writeLive(
       locationVersion: (before?.version ?? 0n) + (bumpedIds.has(row.id) ? 1n : 0n),
       trashRecord,
       trashedBy: trashed(row.id)?.by ?? null,
-      // When the server admitted that delete: kept while the same delete is in force.
       trashedAt:
         trashRecord === null
           ? null
@@ -395,8 +318,6 @@ async function writeLive(
       .delete(treeNodes)
       .where(and(eq(treeNodes.listId, listId), inArray(treeNodes.id, batch)));
 
-  // A document shown at one address and now at another leaves its old path as an alias; every
-  // address a document now shows at claims it (a swap, a renumber).
   const vacated: { contextSourceId: string; path: string; documentId: string }[] = [];
   const claimed: { contextSourceId: string; path: string }[] = [];
   for (const [id, row] of next) {
@@ -415,9 +336,6 @@ async function writeLive(
   }
   if (vacated.length > 0 || claimed.length > 0)
     await recordLocationHistory(tx as unknown as Database, { vacated, claimed });
-  // A document that changed source may have changed Work, and so who may write it; so has one
-  // that comes into Live from a Work's draft (its create applied), whose sockets were admitted as
-  // that Work's.
   const reassigned = [...next].flatMap(([id, row]) =>
     row.kind === "document" &&
     (prev.has(id) ? was.get(id)?.source !== now.get(id)?.source : !made.has(id))
@@ -478,11 +396,6 @@ async function writeDraft(
   return [...upserts.map((row) => row.id), ...gone];
 }
 
-/**
- * Nodes under a source that is not this list's (a client named another project's source, or one
- * that is gone) or whose row is gone (a purged Work's) have no row: a source's end is its row's,
- * and an ended source's nodes are not shown. Drops them from the views' rows.
- */
 async function dropForeignSources(
   tx: DrizzleDb,
   list: TreeList,
@@ -507,12 +420,6 @@ async function dropForeignSources(
     for (const [id, row] of rows) if (!kept.has(row.sourceId)) rows.delete(id);
 }
 
-/**
- * Keeps `documents.in_no_view_since` true to the rows: null while a view shows the document (a
- * node row in live or in a Work's tree), the time it left the last view otherwise. Retention
- * purges a document that has been in no view for the window (a Discard offers Undo, so its text
- * waits).
- */
 async function markUnviewed(tx: DrizzleDb, ids: readonly string[]): Promise<void> {
   for (const batch of chunks([...new Set(ids)])) {
     const list = sql.join(
@@ -573,8 +480,6 @@ export async function syncRows(
   const next = new Map(
     [...works].map(([draftId, { rows, faulted, pending }]) => {
       const differing = draftRows(liveRows, rows, pending);
-      // A folder whose move cannot land shows as live does and is still a change: its row stands
-      // for it, so the stored count is the one the Changes list shows.
       for (const id of faulted) {
         const row = rows.get(id);
         if (row && !differing.get(id)?.changed)
@@ -617,8 +522,6 @@ export async function syncRows(
         ),
     ),
   );
-  // A live change to a document a draft has pending text in changes the Work's list (a move's place),
-  // and a trash or restore its count, though the Work has no row there.
   const holding = await draftsWithText(tx, kept, [...liveIds].filter(isUuid));
   const changedDrafts: string[] = [...holding];
   liveChangedUnder.push(...holding.filter((draftId) => !liveChangedUnder.includes(draftId)));
@@ -637,7 +540,6 @@ export async function syncRows(
   return { created, changedDrafts: [...new Set(changedDrafts)], liveChangedUnder, reassigned };
 }
 
-/** The list's drafts (`kept`) with pending text in one of `documentIds`. */
 async function draftsWithText(
   tx: DrizzleDb,
   kept: readonly string[],

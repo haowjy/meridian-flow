@@ -14,16 +14,12 @@ export async function downloadApiFile(
 ): Promise<void> {
   const origin = new URL(path, session.serverUrl);
   const temporary = `${output}.${randomUUID()}.part`;
-  // keep: a stored file answers with one redirect to a signed store URL, and the cookie goes only to the server's own origin
   const fetchInto = (url: URL, redirected: boolean) =>
     new Promise<void>((resolve, reject) => {
       const sameOrigin = url.origin === origin.origin;
       const request = (url.protocol === "https:" ? https : http).get(
         url,
-        {
-          headers: sameOrigin ? { cookie: session.cookie } : {},
-          ...(url.protocol === "https:" && sameOrigin && session.ca ? { ca: session.ca } : {}),
-        },
+        { headers: sameOrigin ? { cookie: session.cookie } : {} },
         (response) => {
           const status = response.statusCode ?? 0;
           const location = response.headers.location;

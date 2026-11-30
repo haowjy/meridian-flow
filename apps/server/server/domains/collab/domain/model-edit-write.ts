@@ -17,7 +17,6 @@ import type { AgentEditCore } from "./agent-edit-cores.js";
 import { linkViewOf } from "./agent-edit-router.js";
 import type { ModelEdits, ModelEditWriteContext } from "./model-edit.js";
 
-/** What a model edit's write needs from the rest of collab; the seams here are the adapters'. */
 export type ModelEditWriteDeps = {
   core: AgentEditCore;
   fileAccess: Pick<FileAccess, "authorize" | "confirmEdit">;
@@ -25,10 +24,6 @@ export type ModelEditWriteDeps = {
   enterSeam(documentId: DocumentId): Promise<void>;
 };
 
-/**
- * A write lands at its grant's destination: Live, or the chat's draft, whose fork room the host
- * picks (`agentRoomFor`). Links spell in that destination's tree.
- */
 export function createModelEditWriter(deps: ModelEditWriteDeps): ModelEdits["write"] {
   async function write(
     command: WriteCommand,
@@ -44,7 +39,6 @@ export function createModelEditWriter(deps: ModelEditWriteDeps): ModelEdits["wri
 
   return async (command, routed: ModelEditWriteContext): Promise<WriteOutcome> => {
     const given = { ...routed, linkView: linkViewOf(routed.grant.destination) };
-    // An inverse takes its own locks in the turn-inverse service.
     if (command.command === "undo" || command.command === "revert")
       return deps.core.write(command, given);
     const confirmed = await runWithEditGrants(deps.fileAccess, [routed.grant], () =>

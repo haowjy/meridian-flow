@@ -1,17 +1,9 @@
-// Resolves agent-visible block hashes to document positions with structured ambiguity.
-
 import type { DocumentModel, LoroBlock } from "../model/loro-model.js";
 import type { ProjectedBlock } from "../model/types.js";
 
-/**
- * The one projection the resolver indexes into. Projecting repairs the document (an element
- * the schema can't build is deleted), so resolver code holds only this list, never the raw
- * document: no block index can come from before the repair.
- */
 export interface HashLocateContext {
   model: DocumentModel;
   projected: readonly ProjectedBlock[];
-  /** `projected`'s refs, in order. */
   blocks: readonly LoroBlock[];
 }
 
@@ -35,7 +27,6 @@ export function locateBlockByHash(
   hash: string,
   options: { notFoundMessage?: string } = {},
 ): HashLocationResult {
-  // Display hashes are flexible prefixes; resolve held old widths against immutable full hashes.
   const normalized = hash.trim().toLowerCase();
   const matches =
     normalized.length === 0
@@ -70,10 +61,6 @@ function ambiguousHashMessage(
   return `Block hash "${hash}" is ambiguous (matches: ${candidateHashes}).`;
 }
 
-/**
- * An explicit `version: "live"` read can name a block absent from the diverged
- * draft the write changes. Seeded drafts retain their live block addresses.
- */
 function hashNotFoundMessage(hash: string): string {
   return `Block hash "${hash}" was not found in the version your writes change. Hashes from \`version: "live"\` can't target it.`;
 }

@@ -1,20 +1,7 @@
-/**
- * MeridianCopilotProvider — exposes Meridian's shared thread run controller.
- *
- * Constructs one `ThreadRunController` per `ThreadTransport` so chat surfaces
- * can submit and recover admissions without AG-UI client plumbing.
- * The historical provider/context names stay as the app seam while the value is
- * now the direct transport controller.
- */
-
 import { createContext, type ReactNode, useContext, useLayoutEffect, useMemo } from "react";
-
+import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import { useThreadTransport } from "@/client/providers/TransportProvider";
 import { useThreadActions } from "@/client/stores";
-import {
-  useAccountEpochSignal,
-  useAccountId,
-} from "@/features/project/context/account-feature-context";
 
 import { ThreadRunController } from "./ThreadRunController";
 

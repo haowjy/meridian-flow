@@ -1,10 +1,3 @@
-/**
- * project-route-data — server-side loader helper that fetches a project's
- * threads + works (forwarding cookies) and seeds them into the
- * React Query cache before the workspace renders. Owns the project route's
- * SSR data priming so project data is ready on a cold refresh.
- */
-
 import type { ProjectDto as Project } from "@meridian/contracts/projects";
 import type { ListWorksResponse, ThreadListItem } from "@meridian/contracts/protocol";
 import type { QueryClient } from "@tanstack/react-query";
@@ -29,7 +22,6 @@ function errorMessage(error: unknown): string {
 }
 
 function logUnexpectedSsrLoadError(error: unknown): void {
-  // Expected during optimistic create: the client navigates before POST /api/projects.
   if (errorMessage(error) === "Project not found") return;
 
   console.error("Failed to load project data during SSR:", error);
@@ -45,8 +37,6 @@ function settledValue<T>(result: PromiseSettledResult<T>): T | null {
 export async function loadProjectEntry(
   projectId: string,
 ): Promise<{ project: Project; data: ProjectRouteData }> {
-  // Owner-gated identity and shell reads overlap; the identity read still
-  // decides route authority, since a rejection fails the whole entry.
   const init = ssrApiRequestInit();
   const [project, data] = await Promise.all([
     getProject(projectId, init),
@@ -70,7 +60,6 @@ export async function loadProjectRouteData(projectId: string): Promise<ProjectRo
   };
 }
 
-/** When the route's read of each project's threads began, by the clock. */
 const threadsReadAt = new WeakMap<QueryClient, Map<string, number>>();
 
 export function seedProjectRouteData(
@@ -88,11 +77,6 @@ export function seedProjectRouteData(
   }
 }
 
-/**
- * After a change that committed at `since`, before this tab opened: every read the tab started
- * includes it, so only threads the route read before it are read again. A read already out began
- * after the tab opened, so it is joined, not restarted.
- */
 export function refreshRouteThreadsSince(client: QueryClient, projectId: string, since: number) {
   const readAt = threadsReadAt.get(client)?.get(projectId);
   if (readAt === undefined || readAt >= since) return;

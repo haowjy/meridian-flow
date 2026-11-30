@@ -38,6 +38,7 @@ have it:
 | Document content | Whether a document is shown, in Trash, in no view, or its content released | [context](../../apps/server/server/domains/context/.context/state-machines.md) |
 | Thread subscription, server half | One subscription on one WebSocket peer | [lib](../../apps/server/server/lib/.context/state-machines.md) |
 | A joined `/ws/loro` room | One room a socket joined (a document's Live or fork, or a tree list): join, batches, how it ends | [lib](../../apps/server/server/lib/.context/state-machines.md) |
+| An agent's caret | One chat's agent shown as a peer where it last wrote: awake, warm, gone | [lib](../../apps/server/server/lib/.context/state-machines.md) |
 
 ## Packages
 
@@ -53,14 +54,15 @@ have it:
 | Machine | State of | Page |
 |---|---|---|
 | Document session status | One open document's connection to the server | [core/editor](../../apps/app/src/core/editor/.context/state-machines.md) |
+| Session registry room | What the registry holds for one room of a document: no session, open, in its grace, held until saved, or kept for Undo | [core/editor](../../apps/app/src/core/editor/.context/state-machines.md) |
 | Room connection | One room's socket to `/ws/loro` (a document's Live or fork, or a tree list): connecting, connected, disconnected, or ended | [core/transport](../../apps/app/src/core/transport/.context/state-machines.md) |
 | Release | Whether this tab's code is current, deployed under, or must reload | [client/release](../../apps/app/src/client/release/.context/state-machines.md) |
-| Account session runtime | Whether the account's document sessions take new work: open, closing, closed | [core/editor](../../apps/app/src/core/editor/.context/state-machines.md) |
+| Account lifetime | Whether the signed-in account's features, its document sessions among them, take new work: open, closing, closed | [client/account](../../apps/app/src/client/account/.context/state-machines.md) |
 | Tree list connection | One tab's view of its list's connection: waiting, synced, offline, denied, unauthenticated or broken | [core/tree-list](../../apps/app/src/core/tree-list/.context/state-machines.md) |
 | Sync pill outage phase | Whether the pill is awaiting or confirming an outage | [features/editor](../../apps/app/src/features/editor/.context/state-machines.md) |
 | Upload store | One file being sent from the editor or composer | [core/uploads](../../apps/app/src/core/uploads/.context/state-machines.md) |
 | Chat submission | One sent message, from the journal to the server's answer | [client/chat-submissions](../../apps/app/src/client/chat-submissions/.context/state-machines.md) |
-| Composer toolbar | Which toolbar surface is open, and whether it is locked | [composer-toolbar](../../apps/app/src/components/app/composer-toolbar/.context/state-machines.md) |
+| Composer toolbar | Which toolbar surface is open, and whether it is locked | [composer-toolbar](../../apps/app/src/features/chat/composer/toolbar/.context/state-machines.md) |
 | Composer Work binding | The Work picker while a chat changes Work | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |
 | Queued control | One compaction or write-mode switch waiting behind a running reply | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |
 | Fork and handoff creation | A chat created from another, before the server has it | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |

@@ -1,5 +1,3 @@
-/** Destination and display-text editing over the anchored link commands. */
-
 import { t } from "@lingui/core/macro";
 import {
   type DocumentRef,
@@ -9,7 +7,6 @@ import {
   storedHref,
 } from "@meridian/contracts";
 import type { Editor } from "@tiptap/core";
-import type { Transaction } from "@tiptap/pm/state";
 import { Unlink } from "lucide-react";
 import {
   type FormEvent,
@@ -42,7 +39,7 @@ import {
   resolveLinkDraft,
 } from "@/core/editor/links";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
-import { EditorPopover } from "@/features/editor/chrome";
+import { EditorPopover, useHeldAnchor } from "@/features/editor/chrome";
 import { useEditorScope } from "@/features/editor/editor-scope";
 import { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";
 import { ReferenceSuggestionMenu } from "./AtReferenceMenu";
@@ -57,28 +54,10 @@ export function LinkForm({
   surface: LinkSurface;
   form: LinkFormRequest;
 }) {
-  // Resolved once, at open: focus moves into the form, and the commit must
-  // rewrite the range the writer was looking at, not wherever focus went.
   const [draft] = useState(() => resolveLinkDraft(editor));
   // The commit reads the range from here, never from render state: an open
   // form outlives the positions it was opened with.
-  const draftRef = useRef(draft);
-  const close = surface.closeForm;
-
-  useEffect(() => {
-    const followDocument = ({ transaction }: { transaction: Transaction }) => {
-      if (!transaction.docChanged) return;
-      const moved = mapLinkDraft(editor.state, draftRef.current, transaction.mapping);
-      draftRef.current = moved ?? draftRef.current;
-      // The words this form was opened for are gone. Committing would write
-      // the writer's link into whatever a peer put in their place.
-      if (!moved) close();
-    };
-    editor.on("transaction", followDocument);
-    return () => {
-      editor.off("transaction", followDocument);
-    };
-  }, [editor, close]);
+  const draftRef = useHeldAnchor(editor, draft, mapLinkDraft, surface.closeForm);
 
   return (
     <EditorPopover
@@ -112,13 +91,11 @@ function LinkFields({
 }: {
   editor: Editor;
   draft: LinkDraft;
-  readDraft: () => LinkDraft;
+  readDraft: () => LinkDraft | null;
   onClose: () => void;
 }) {
   const [text, setText] = useState(draft.text);
   const [href, setHref] = useState(draft.href);
-  // The document picked from search, assigned by its id at commit, and how the
-  // form names it.
   const [selected, setSelected] = useState<{
     ref: DocumentRef | FolderRef;
     label: string;
@@ -129,8 +106,6 @@ function LinkFields({
   const [choosing, setChoosing] = useState(!draft.href);
   const [invalid, setInvalid] = useState(false);
   const [refused, setRefused] = useState(false);
-  // The existing link's own answer while its destination is unchanged; a
-  // destination the writer typed has no ref until it is committed.
   const resolution = useLinkResolution(
     editor,
     href ? { ref: selected?.ref ?? (href === draft.href ? draftLinkRef : null), href } : null,
@@ -169,8 +144,6 @@ function LinkFields({
             label: () => referenceCatalog.label,
             onCompleteSegment: ({ prefix }) => setQuery(prefix),
             onSelect: ({ row }) => {
-              // Assigned the way the Editor's `@` assigns it: by the document's or
-              // folder's id, spelled with its full address.
               const { reference } = row.action;
               setHref(storedHref({ kind: reference.kind, uri: reference.uri }, ""));
               setSelected({
@@ -205,8 +178,6 @@ function LinkFields({
         if (linkInputStepsAsideFromReferences(value)) return null;
         return { query: value, text: value, triggerRange: { from: 0, to: value.length } };
       },
-      // Below the whole form, not at the caret: the field sits above Save, and
-      // a menu hanging from the caret covered it and swallowed its click.
       anchorRect: () => formRef.current?.getBoundingClientRect() ?? null,
     });
     transport.sync();
@@ -225,7 +196,6 @@ function LinkFields({
   }, [query]);
 
   useEffect(() => {
-    // The first empty field is where the writer has something to say.
     const textInput = textInputRef.current;
     const input = hrefInputRef.current ?? textInput;
     input?.focus();
@@ -235,8 +205,6 @@ function LinkFields({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const address = choosing ? query.trim() : href;
-    // Search words are not destinations. A web URL, a Context URI, or a
-    // relative path the writer typed goes through the core normalizer.
     if (choosing && !(linkInputStepsAsideFromReferences(address) || /[./]/.test(address))) {
       setInvalid(true);
       return;
@@ -246,11 +214,14 @@ function LinkFields({
       setInvalid(true);
       return;
     }
-    const result = commitLinkDraft(editor, readDraft(), {
-      text,
-      href: normalized,
-      ...(selected && !choosing ? { ref: selected.ref } : {}),
-    });
+    const current = readDraft();
+    const result = current
+      ? commitLinkDraft(editor, current, {
+          text,
+          href: normalized,
+          ...(selected && !choosing ? { ref: selected.ref } : {}),
+        })
+      : "refused";
     if (result === "invalid") {
       setInvalid(true);
       return;
@@ -328,7 +299,10 @@ function LinkFields({
             size="sm"
             className="mr-auto"
             onClick={() => {
-              const result = commitLinkDraft(editor, readDraft(), { text, href: "" });
+              const current = readDraft();
+              const result = current
+                ? commitLinkDraft(editor, current, { text, href: "" })
+                : "refused";
               if (result === "refused") setRefused(true);
               else onClose();
             }}

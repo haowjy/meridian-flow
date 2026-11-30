@@ -1,15 +1,3 @@
-/**
- * The crash test of the model's tree commands (`create`, `copy`, `move`, `delete`) and its
- * `undo`, through the real chat loop: a process is killed after the command commits and before
- * its result block, a second process recovers, and the tree must show the command once with
- * its result the model's. Stored rows only.
- *
- *   pnpm exec tsx tools/qa/probes/model-edit-tree/run.mts
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - a tree command is one model-edit command under its call's key, like a text edit
- * - a create with content is undone as one edit (the node and its text), by the command it came from
- */
 import assert from "node:assert/strict";
 import {
   documentsNamed,
@@ -27,7 +15,6 @@ type Harness = Parameters<typeof state>[0];
 
 const write = (id: string, args: Record<string, unknown>) => ({ id, name: "write", args });
 
-/** A tree command killed at `point` and recovered; `check` reads the tree afterwards. */
 function killed(
   name: string,
   expected: string,
@@ -117,7 +104,6 @@ const cases: ModelEditCase[] = [
       const tag = `t${Math.random().toString(36).slice(2, 8)}`;
       const { thread, documentId } = await seedCase(h, tag, "direct");
       const child = await start();
-      // Nothing stands at the source path, so the move is refused; a taken name never refuses.
       await child.script([
         {
           toolCalls: [
@@ -173,7 +159,6 @@ const cases: ModelEditCase[] = [
       const tag = `t${Math.random().toString(36).slice(2, 8)}`;
       const { thread, documentId, path } = await seedCase(h, tag, "direct");
       const first = await start();
-      // The first model edit is the 1st command commit; the undo is the 2nd.
       await first.arm("command.afterCommit", "kill", 2);
       await first.script([
         { toolCalls: [insertCall("call-1", path, "Added.")] },

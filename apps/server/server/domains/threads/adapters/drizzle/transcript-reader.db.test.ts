@@ -1,10 +1,3 @@
-/**
- * Query-plan contract at scale: one 5,000-turn fixture with a per-case mutable tail.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - bounded keyset and partial-index reads plus ambient-transaction orphan repair (kb/wiki/chat/turns.md)
- */
-
 import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -25,7 +18,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       "@meridian/database/__test-support__/db-fixtures"
     );
     const { deleteDrizzleRows } = await import("../../../../test-support/drizzle-reset.js");
-    const { createDrizzleRepositoriesForTest } = await import("./repositories.js");
+    const { createDrizzleRepositoriesForTest } = await import(
+      "../../../../test-support/thread-repositories.js"
+    );
     const { transcriptBoundariesSql, transcriptItemKeysSql, transcriptUnsettledTurnsSql } =
       await import("./transcript-reader.js");
     const { readTranscriptPage } = await import("../../domain/transcript-page.js");

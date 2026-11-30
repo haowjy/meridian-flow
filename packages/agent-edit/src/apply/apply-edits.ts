@@ -1,7 +1,6 @@
-// Preflight and mutation of resolved block-operation and structural edits.
-
 import type { ParsedContent } from "@meridian/markup";
 import type { DocumentModel, LoroBlock, LoroDocument } from "../model/loro-model.js";
+import type { TextEnd } from "../model/types.js";
 import {
   type ApplyErrorCode,
   type ApplyResult,
@@ -33,11 +32,11 @@ interface ApplyAccumulator {
   insertedBlocks: string[];
   touchedHashes: Set<string>;
   deletedHashes: Set<string>;
+  textEnds: TextEnd[];
 }
 
 type ApplyFailure = Extract<ApplyResult, { ok: false }>;
 
-/** Mutate an agent-local document without rendering; the write owner snapshots and reports. */
 export function applyEdits(
   doc: LoroDocument,
   model: DocumentModel,
@@ -56,6 +55,7 @@ export function applyEdits(
     insertedBlocks: [],
     touchedHashes: new Set(),
     deletedHashes: new Set(),
+    textEnds: [],
   };
 
   let committedEdits = 0;
@@ -84,6 +84,7 @@ export function applyEdits(
       .filter((hash) => accumulator.touchedHashes.has(hash)),
     deletedBlocks: [...accumulator.deletedHashes],
     insertedBlocks: accumulator.insertedBlocks,
+    textEnds: accumulator.textEnds,
   };
 }
 
@@ -169,6 +170,7 @@ function executePlan(
     case "ops": {
       const applied = model.applyOps(doc, plan.edit.block, plan.edit.ops);
       if (!applied.ok) return applyError(applied.code, applied.message);
+      accumulator.textEnds.push(...applied.textEnds);
       for (const other of plan.edit.tookFrom ?? []) model.recordPieces(doc, plan.edit.block, other);
       // After the write: writing into an empty document's paragraph gives it a new id.
       accumulator.touchedHashes.add(model.getBlockId(plan.edit.block));

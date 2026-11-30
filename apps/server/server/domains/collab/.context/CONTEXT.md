@@ -40,10 +40,12 @@ persistence, and coordination.
 
 ## Revision and removal
 
-`domain/document-revision.ts` (`cutRevision`) produces a revision from the room version, holder
-URI, and sorted stored-link/image identities: the version covers every text and structure change,
-the link spelling covers tree-only moves. Reads and applies compute the token synchronously in
-their prepared link scope; an unverified recovery returns `null`, never a later read's token.
+Agent-edit's `cutRevision` (`@meridian/agent-edit/integration`) is the one revision derivation, for
+the model's reads and writes and for collab's readers alike. It produces a revision from the room
+version, holder URI, and sorted stored-link/image identities: the version covers every text and
+structure change, the link spelling covers tree-only moves. Reads and applies compute the token
+synchronously in their prepared link scope; an unverified recovery returns `null`, never a later
+read's token.
 
 A removed document's rooms end (`RoomError` `document-deleted`) only while the removal still
 stands: `closeRemovedRooms` reads the removal records once, outside DB locks, and tells the room
@@ -167,11 +169,33 @@ whose first write is the claim, then the list above from the Work rows on. A com
 live room reads its copy in the transaction under the document key. A
 read a command plans on is taken, or taken again, under the locks of what it read: the inverse
 captures off-lock to choose its steps, then reads the text each step writes under its Works,
-document keys. A miss the server retries (a deadlock, a serialization failure,
-a moved owner) rolls back past the claim and is never stored
-as an outcome. In dev and test, a second connection taken while a command
+document keys. A miss the server retries rolls back past the claim and is never stored as an
+outcome.
+
+**What reruns.** This is the one place that says it. `untilOwnersHold` reruns a command on a moved
+owner. `runInCommandTransaction` reruns a command's transaction, up to three attempts, on a
+deadlock (`40P01`) or serialization failure (`40001`; none reaches a command today: commands run
+at read committed, and a read snapshot opened inside one joins it). Nothing else reruns on a
+deadlock: room saves, the run loop, background sweeps, imports, and context-port writes outside a
+command (REST writes and creates, upload finish) fail, and the context port answers them
+`io_error` (502, retryable). A rerun attempt starts clean only because:
+
+- its after-commit callbacks, locals and `beforeCommit` participants die with the rolled-back
+  attempt, and its after-rollback callbacks run before the next one;
+- what an effect keeps outside the transaction is reset per attempt: the reply's own updates
+  (`effectSettler`), the closures a body fills (`refusedEvidence` in model edits, the tree tool's
+  history `handle`), and object-store copies made inside the attempt, which a rollback releases
+  (`copyBinaryDocument`);
+- Copy puts its objects once, before the command, and keeps them only if the committed attempt
+  wrote them (an after-commit flag), releasing them otherwise;
+- a catch that turns errors into an answer (`callAdapter`, a bound write, a collab markdown write,
+  a Work receipt reversal) rethrows when `restartsTransaction` says someone above reruns it.
+
+In dev and test, a second connection taken while a command
 transaction is open throws (`assertOutsideCommandTransaction`): a wait on it is invisible to
-Postgres and can hang both sides for good. The tree list store takes no mutex (its in-memory
+Postgres and can hang both sides for good. A step that must run before any transaction opens
+(the press saving its loaded forks, a Copy's read) calls `assertOutsideTransaction`, which
+throws on the same switch inside any transaction. The tree list store takes no mutex (its in-memory
 copy is marked `pending` by the root transaction that changed it, and any other transaction
 reloads; a rollback at any depth drops the copies the transaction held), so it joins the command's
 transaction. A card Undo's Work receipts run in the same command as its documents
@@ -196,6 +220,16 @@ Every committed save of a Live room bumps `content_seq` in its transaction and, 
 schedules a derive (`onLiveSaved`); a compaction rewrites rows without bumping it. Typing a tab
 sent but the room has not saved yet can be in a cut, and that save makes the cut stale. Recovery
 sweeps stale rooms and retries failures without advancing certification.
+
+Only a document with text is derived. A stored file (an uploaded, imported or copied binary)
+has no Live text; the store's `stale` leaves it out with `storage_url IS NULL`, so it never gets
+a room row. Both `storage_url` and the file's tree `file_type` come from its blob, and the
+projection never gives a stored file a tracked type ([context](../../context/.context/CONTEXT.md#document-content-and-filetype-rules)),
+so the filter and "tracked `file_type`" select the same documents; the filter stays on
+`documents` because a draft-only document has no `tree_nodes` row. Dropping the filter, or
+letting a stored file be derived as "no text", breaks silently: "no room" selects the file,
+it derives to zero blocks, and certify writes a room row and sets the file's `size_bytes` to 0,
+which chips, the viewer and chat attachments then read.
 
 Storage is `document_block_rooms` (one row per document: `block_order`, word count,
 `document_hash`, and the `cut_*` and `extractor_version` watermark) and

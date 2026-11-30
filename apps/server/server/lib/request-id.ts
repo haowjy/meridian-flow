@@ -1,5 +1,3 @@
-/** HTTP request-ID parsing helpers over the server's canonical UUID wire grammar. */
-
 import { type AgentSelection, agentSelectionSchema } from "@meridian/contracts/agents";
 import { createError } from "nitro/h3";
 import { type ParsedRequestId, parseRequestId } from "../shared/uuid.js";
@@ -14,7 +12,6 @@ export function parseOptionalRequestId(value: unknown, field: string): ParsedReq
   return value === undefined ? undefined : requireRequestId(value, field);
 }
 
-/** The selection is transport input; both opaque identities use the normal UUID grammar. */
 export function requireAgentSelection(value: unknown): AgentSelection {
   const parsed = agentSelectionSchema.safeParse(value);
   if (parsed.success) return parsed.data;

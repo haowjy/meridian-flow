@@ -1,5 +1,3 @@
-/** Editor composition for the host-neutral suggestion interaction lease. */
-
 import type { Editor } from "@tiptap/core";
 
 import type { SuggestionHost } from "@/core/completion";
@@ -18,8 +16,6 @@ export function editorSuggestionHost(
       const releaseKeymap = chrome.registerKeymap({
         id,
         scope: "layer",
-        // Registration precedes the React layer by one frame so the first key
-        // cannot outrun its menu. Chrome retains that host policy.
         layer: null,
         ...(route === "chrome" ? { route: "chrome" as const } : {}),
         bindings,

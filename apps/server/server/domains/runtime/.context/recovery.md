@@ -47,7 +47,7 @@ no-input run with the failed turn in history.
 
 ## Lease settlement
 
-`adapters/execution-settlement.ts` owns acknowledgement, ending an execution,
+`loop/delivery/execution-settlement.ts` owns acknowledgement, ending an execution,
 abandoning a claim and orphan retirement. The unsettled-turn, placeholder and
 report sweep lanes pass their own repair to delivery's
 `settleStaleExecution(threadId, repair)` inside one thread-lock transaction; the
@@ -60,7 +60,7 @@ under a newly taken claim, which adds it and any unsettled compaction. Status
 publishes only after commit. A rollback keeps both
 unfinished work and lease. Every path that finalizes orphans under the claim
 (run start, idle materialization, applying due write-mode switches) goes through
-the delivery adapter's one `repairOrphans` helper.
+the delivery service's one `repairOrphans` helper.
 
 Release is guarded: delivery re-reads the receipt and ends the execution
 (lease deletion and the closed run-state record in one transaction) only if the same execution
@@ -70,9 +70,8 @@ lose that receipt and replay its adopted message. Terminal paths release their
 lease in their own terminal transaction, including terminal placeholders,
 normal close, and failed compaction successors.
 
-Recovery decisions must be proven against the production database adapter; an
-in-memory claim is not parity authority. Paid response rows held only in memory
-at process death are lost and cannot be debited.
+Recovery tests use the Postgres lease and session lock. Paid response rows held
+only in memory at process death are lost and cannot be debited.
 
 Questions use a separate 15-second recovery lane. It conditionally claims open
 asks whose deadline passed (see `tools.md`), writes the timeout tool result, completes

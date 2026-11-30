@@ -1,5 +1,5 @@
-/** The account's open tree lists: one session per list however many views hold it. */
 import { loroRoomName, type TreeListRef } from "@meridian/contracts/protocol";
+import { userActor } from "@meridian/project-tree";
 import { watchBounces } from "../project-tree/tree-bounces";
 import { TreeListSession } from "./tree-list-session";
 
@@ -12,16 +12,19 @@ export class TreeListRegistry {
   >();
   private closed = false;
 
-  constructor(private readonly accountId: string) {}
+  constructor(
+    private readonly accountId: string,
+    private readonly signedIn: () => boolean,
+    private readonly accountChanged: () => void,
+  ) {}
 
-  /** The list's session, opened if no view holds it. Release the handle when the view goes. */
   acquire(list: TreeListRef): TreeListHandle {
     if (this.closed) throw new Error("The account's tree lists are closed");
     const key = loroRoomName({ kind: "tree", list });
     let entry = this.sessions.get(key);
     if (!entry) {
-      const session = new TreeListSession(this.accountId, list);
-      const unwatch = watchBounces(session, `user:${this.accountId}`);
+      const session = new TreeListSession(this.accountId, list, this.signedIn, this.accountChanged);
+      const unwatch = watchBounces(session, userActor(this.accountId));
       entry = { session, unwatch, holds: 0 };
       this.sessions.set(key, entry);
     }
@@ -43,12 +46,10 @@ export class TreeListRegistry {
     };
   }
 
-  /** The signed-in account's own list. */
   get account(): TreeListRef {
     return { kind: "account", userId: this.accountId };
   }
 
-  /** The account is signing out or closing: every session ends. */
   close() {
     this.closed = true;
     for (const { session, unwatch } of this.sessions.values()) {

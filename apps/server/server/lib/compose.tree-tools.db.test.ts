@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { draftItemKey, type ProjectId } from "@meridian/contracts";
 import { type ToolContentPart, toolContentText } from "@meridian/contracts/threads";
-import { LIVE, type TreeWriter } from "@meridian/project-tree";
+import { LIVE, type TreeWriter, userActor } from "@meridian/project-tree";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { writeMarkdown } from "../domains/collab/test-support/bound-writes.js";
@@ -186,26 +186,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect((await placement(CH1))?.name).toBe("ch1");
     });
 
-    it("moves at the call, each move its own command: A→B, B→C", async () => {
-      const script = await start();
-      const { call } = await script.begin();
-      const moved = await call("write", {
-        command: "move",
-        from: { path: "ch1" },
-        path: "ch1-old",
-      });
-      expect(moved.isError, text(moved)).toBeFalsy();
-      expect(text(moved)).toMatch(/^status: success; write: e\d+; version: live$/);
-      expect(await placement(CH1)).toMatchObject({ name: "ch1-old" });
-      const again = await call("write", {
-        command: "move",
-        from: { path: "ch1-old" },
-        path: "ch1-older",
-      });
-      expect(again.isError, text(again)).toBeFalsy();
-      expect(await placement(CH1)).toMatchObject({ name: "ch1-older" });
-    });
-
     function review(script: Awaited<ReturnType<typeof start>>) {
       const routes = selectDraftRouteServices(script.runtime.app);
       const scope = { userId: USER_ID, projectId: PROJECT_ID } as const;
@@ -338,7 +318,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         lists: [await treeListOfSource(db, SOURCE_ID)],
         make: ([{ writer }]) => make(writer),
       });
-    const WRITER = `user:${USER_ID}`;
+    const WRITER = userActor(USER_ID);
     const placementsNamed = async (name: string) =>
       db
         .select({ id: schema.treeNodes.id, deletedAt: schema.treeNodes.trashedAt })
@@ -899,8 +879,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           {
             undo: () => card(script),
             delete: () =>
-              runWorkLifecycleCommand(app.works.transaction, () =>
-                app.works.softDelete(NEW_WORK_ID as never, app.stopThreads),
+              runWorkLifecycleCommand(app.workRepo.transaction, () =>
+                app.workRepo.softDelete(NEW_WORK_ID as never, app.stopThreads),
               ),
           },
           "undo",

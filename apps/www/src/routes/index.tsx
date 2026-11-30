@@ -4,7 +4,7 @@ import { LandingPage } from "~/features/landing/LandingPage";
 
 const SITE = "https://www.meridian-flow.com/";
 const PRODUCTION_APP_ORIGIN = "https://app.meridian-flow.com";
-const DEV_APP_ORIGIN = "https://app.meridian.localhost";
+const DEV_APP_ORIGIN = "http://localhost:20000";
 
 const getAppOrigin = createServerFn({ method: "GET" }).handler(
   () =>
@@ -14,7 +14,6 @@ const getAppOrigin = createServerFn({ method: "GET" }).handler(
 
 export const Route = createFileRoute("/")({
   loader: () => getAppOrigin(),
-  // keep: this runs before first paint, so the hero never flashes the stacked layout no-script and reduced-motion visitors get
   head: () => ({
     meta: [{ property: "og:url", content: SITE }],
     links: [{ rel: "canonical", href: SITE }],

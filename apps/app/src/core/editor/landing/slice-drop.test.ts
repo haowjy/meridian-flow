@@ -1,4 +1,3 @@
-/** Multi-line slice drops preserve valid container structure and source order. */
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 import { type Node as PMNode, Slice } from "@tiptap/pm/model";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
@@ -62,7 +61,8 @@ function dropRange(
   };
   const plan = droppedSlicePlan(
     view as never,
-    { ctrlKey: copy, altKey: false } as DragEvent,
+    // The copy key is Alt on macOS and Ctrl elsewhere; hold both so the result doesn't depend on the machine running the test
+    { ctrlKey: copy, altKey: copy } as DragEvent,
     slice,
     { kind: "inline", pos },
   );

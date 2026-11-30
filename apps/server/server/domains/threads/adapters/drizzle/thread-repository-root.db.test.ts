@@ -1,10 +1,4 @@
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
-/**
- * PostgreSQL coverage: every thread-create path persists an authoritative rootThreadId.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - denormalized root identity and distinct fork versus handoff lineage provenance (kb/wiki/agents/conversations.md)
- */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   resetThreadWorkRaceFixture,
@@ -19,7 +13,9 @@ else
     const { createDb } = await import("@meridian/database");
     const schema = await import("@meridian/database/schema");
     const { eq } = await import("drizzle-orm");
-    const { createDrizzleRepositoriesForTest } = await import("./repositories.js");
+    const { createDrizzleRepositoriesForTest } = await import(
+      "../../../../test-support/thread-repositories.js"
+    );
     const { createDrizzleTopPrimaryChatResolver } = await import("./top-primary-chat.js");
     const db = createDb(DATABASE_URL, { max: 4 });
     const repos = createDrizzleRepositoriesForTest(db);

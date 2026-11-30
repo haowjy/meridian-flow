@@ -1,19 +1,10 @@
 // @vitest-environment jsdom
-/** Attested deletion disposition, distinct from the never-created destination lifecycle.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - deleted-chat bind sweep protocol
- * - accepted two-tab deletion transfer limit
- */
 import { expect, it, vi } from "vitest";
 import { MeridianApiError } from "@/client/api/meridian-error";
-import { ComposerSessionDraft } from "@/client/composer-drafts";
-import {
-  plainComposerDoc,
-  serializeComposerDraft,
-} from "@/components/app/composer/composer-document";
 import { browserSubmissionLock } from "./adapters/browser-lock";
 import { MemorySubmissionLock } from "./adapters/memory-lock";
+import { plainComposerDoc, serializeComposerDraft } from "./composer-document";
+import { ComposerSessionDraft } from "./composer-drafts";
 import {
   cleanDeletedChat,
   cleanDeletedChatsOnBind,
@@ -24,15 +15,10 @@ import {
 import type { ChatSubmission } from "./store";
 import { threadAvailability } from "./thread-availability";
 
-const deleteApi = vi.hoisted(() => vi.fn());
 const probe = vi.hoisted(() => vi.fn());
 vi.mock("./thread-availability", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   probeChatDestination: probe,
-}));
-vi.mock("@/client/api/threads-api", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  deleteThread: deleteApi,
 }));
 
 function proof(code = "thread_deleted", accountId = "owner", projectDeleted = false) {
@@ -382,7 +368,6 @@ it("a tab with no surface claims only after it is attended and the chat is still
   expect(f.waiting).toHaveLength(1);
   expect(f.records()).toHaveLength(1);
   expect(f.source.initialDraft).not.toBeNull();
-  // Undone before the tab was looked at: nothing moves.
   f.verdict("present");
   f.waiting[0]?.();
   await new Promise((resolve) => setTimeout(resolve));
@@ -410,7 +395,7 @@ it("Undo of an own delete moves the words back, unless New chat was typed in sin
   );
   expect(f.target.notices).toEqual([{ threadId: "chat", title: "Arc 2", count: 2, own: true }]);
   const before = f.target.initialDraft;
-  restoreOwnDeletedChatWords("owner", "chat", f.ports.draft);
+  restoreOwnDeletedChatWords("owner", "chat", async () => true, f.ports.draft);
   expect(serializeComposerDraft(f.target.initialDraft?.doc ?? plainComposerDoc("")).text).toBe(
     "Existing writing",
   );
@@ -433,10 +418,9 @@ it("Undo of an own delete moves the words back, unless New chat was typed in sin
   const moved = g.target.initialDraft;
   if (!moved) throw new Error("Missing move");
   g.target.updateDraft({ text: "More", snapshot: { ...moved, revision: moved.revision + 1 } });
-  restoreOwnDeletedChatWords("owner", "chat", g.ports.draft);
+  restoreOwnDeletedChatWords("owner", "chat", async () => true, g.ports.draft);
   expect(g.target.notices).toHaveLength(1);
   expect(g.source.initialDraft).toBeNull();
-  // A failed Undo moves again: nothing is left to move, so New chat is not doubled.
   const kept = g.target.initialDraft;
   await cleanDeletedChat("owner", "chat", "project", "own-delete", g.ports);
   expect(g.target.initialDraft).toEqual(kept);

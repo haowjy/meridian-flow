@@ -1,13 +1,9 @@
-/**
- * useOwnerDrafts — one draft's review items (one per document).
- *
- * Projects one tree-labelled file per document the draft changes, in stable order.
- */
+import { type DraftId, draftItemKey } from "@meridian/contracts";
 import type { DraftItem, DraftItemsResponse } from "@meridian/contracts/drafts";
 import type { WorksSnapshot } from "@meridian/contracts/works";
 import { type QueryClient, useQueries } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef } from "react";
-
+import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
+import { useOptionalDraftCommandOwner } from "@/client/account/account-context";
 import { listOwnerDrafts } from "@/client/api/drafts-api";
 import { useCreatedDrafts } from "./created-drafts";
 import { bumpLinkResolutionEpoch } from "./link-resolution-epoch";
@@ -21,14 +17,16 @@ import { useWorks } from "./useWorks";
 import { projectWorkDraftFiles, type ReviewFileTarget } from "./work-draft-files";
 import { refreshWorksSnapshotSince } from "./works-projection-acquisition";
 
+const noSubscription = () => () => undefined;
+const zeroSnapshot = () => 0;
+
 export type OwnerDraftListStatus = ListQueryStatus<DraftItem> & {
   files: ReviewFileTarget[] | null;
   fileForDocument: (documentId: string | null | undefined) => ReviewFileTarget | null;
-  /** The owner's active draft: the `draft` of its tree records. */
   draftId: string | null;
+  folderIds: readonly string[] | null;
 };
 
-/** The tree owner whose Scratch names this draft's documents: the Work or root chat naming it. */
 function useDraftTreeOwner(
   projectId: string,
   draft: string | null,
@@ -46,7 +44,6 @@ function useDraftTreeOwner(
   }, [draft, works, deleted, threads]);
 }
 
-/** The one owner draft-list query, shared by every reader so the list is fetched once. */
 export function ownerDraftsQueryOptions(projectId: string, owner: string) {
   return {
     queryKey: projectQueryKeys.drafts(projectId, owner),
@@ -55,12 +52,6 @@ export function ownerDraftsQueryOptions(projectId: string, owner: string) {
   };
 }
 
-/**
- * Reads again what shows drafts' state after a change that committed at `since`: their lists
- * (every draft's when `drafts` holds `undefined`), a Work's row in the Works list (its count and
- * lifecycle), the documents' draft hints and link resolution. A list's read already out is
- * restarted: it may predate the change.
- */
 export function refreshDraftReads(
   queryClient: QueryClient,
   projectId: string,
@@ -82,14 +73,12 @@ export function refreshDraftReads(
     reads.push(refreshWorksSnapshotSince(queryClient, projectId, since));
   reads.push(
     queryClient.invalidateQueries({ queryKey: projectQueryKeys.documentDraftHintsOf(projectId) }),
-    // A Work's drafts carry their counts.
     queryClient.invalidateQueries({ queryKey: projectQueryKeys.workDraftsOf(projectId) }),
   );
   bumpLinkResolutionEpoch(projectId);
   return Promise.allSettled(reads);
 }
 
-/** The owner's cached draft rows, without fetching. */
 export function cachedOwnerDrafts(
   queryClient: QueryClient,
   projectId: string,
@@ -99,20 +88,6 @@ export function cachedOwnerDrafts(
     ?.items;
 }
 
-/** Rewrites the owner's cached draft rows until the next read replaces them. */
-export function patchOwnerDrafts(
-  queryClient: QueryClient,
-  projectId: string,
-  owner: string,
-  update: (items: DraftItem[]) => DraftItem[],
-): void {
-  queryClient.setQueryData<DraftItemsResponse>(
-    projectQueryKeys.drafts(projectId, owner),
-    (response) => (response ? { ...response, items: update(response.items) } : response),
-  );
-}
-
-/** One draft's list as `useOwnerDraftLists` reads it: the list query with its rows completed. */
 export type OwnerDraftListQuery = {
   data: DraftItemsResponse | undefined;
   isPending: boolean;
@@ -121,23 +96,23 @@ export type OwnerDraftListQuery = {
   refetch: () => unknown;
 };
 
-/**
- * Drafts' lists as this browser knows them, read together, by draft: the server's rows, then the
- * drafts its pending creates make that the server has not listed yet (`useCreatedDrafts`). A
- * document's row follows the server's `pending`, which a fork room's save sets after the typing.
- */
 export function useOwnerDraftLists(
   projectId: string,
   owners: readonly string[],
   enabled: boolean,
 ): ReadonlyMap<string, OwnerDraftListQuery> {
+  const commands = useOptionalDraftCommandOwner();
+  const commandRevision = useSyncExternalStore(
+    commands?.subscribe ?? noSubscription,
+    commands?.snapshot ?? zeroSnapshot,
+    commands?.snapshot ?? zeroSnapshot,
+  );
   const queries = useQueries({
     queries: owners.map((owner) => ({
       ...ownerDraftsQueryOptions(projectId, owner),
       enabled: projectReadEnabled(enabled),
     })),
   });
-  // What the lists' reads say now: the memos below rebuild only when it changes.
   const read = queries
     .map((query) => `${query.dataUpdatedAt}:${query.isPending}${query.isFetching}${query.isError}`)
     .join();
@@ -157,10 +132,23 @@ export function useOwnerDraftLists(
     owners.forEach((owner, index) => {
       const query = latest.current[index];
       if (!query) return;
-      const data = query.data;
-      const made = created.get(owner);
+      const read = query.data;
+      const data = read
+        ? {
+            ...read,
+            folders: (read.folders ?? []).filter(
+              (folder) => !commands?.holds(draftItemKey(owner as DraftId, folder.id)),
+            ),
+          }
+        : undefined;
+      const made = created.get(owner) ?? [];
       lists.set(owner, {
-        data: data && made ? { ...data, items: [...data.items, ...made] } : data,
+        data: data
+          ? {
+              ...data,
+              items: [...data.items, ...made].filter((item) => !commands?.holds(item.itemKey)),
+            }
+          : data,
         isPending: query.isPending,
         isFetching: query.isFetching,
         isError: query.isError,
@@ -168,10 +156,9 @@ export function useOwnerDraftLists(
       });
     });
     return lists;
-  }, [owners, read, created]);
+  }, [owners, read, created, commands, commandRevision]);
 }
 
-/** One draft's list (`useOwnerDraftLists`). */
 export function useOwnerDraftList(
   projectId: string,
   owner: string,
@@ -190,12 +177,9 @@ const DISABLED = {
   files: null,
   fileForDocument: () => null,
   draftId: null,
+  folderIds: null,
 } as const satisfies OwnerDraftListStatus;
 
-/**
- * Drafts' review items, one file per document each, by draft. The drafts are one owner's (a
- * Work's, or a chat's one): its Scratch names their documents.
- */
 export function useDraftLists(
   projectId: string | null,
   owners: readonly string[],
@@ -250,6 +234,7 @@ export function useDraftLists(
         files,
         fileForDocument: (documentId) => (documentId ? (byDocument.get(documentId) ?? null) : null),
         draftId: query.data ? owner : null,
+        folderIds: query.data?.folders.map((folder) => folder.id) ?? null,
       });
     }
     return statuses;
@@ -265,11 +250,6 @@ export function useOwnerDrafts(
   return useDraftLists(projectId, owners, options).get(owner ?? "") ?? DISABLED;
 }
 
-/**
- * Whether a page only this draft holds: its row is new and no live tree has the document, so Live
- * has no version of it to show (design §6). A list another tab's Apply has not refetched yet
- * still calls the row new; the live tree already has it.
- */
 export function useDraftOnly(
   projectId: string,
   owner: string | null,

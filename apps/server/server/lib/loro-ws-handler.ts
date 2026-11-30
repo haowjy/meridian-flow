@@ -1,5 +1,3 @@
-/** The `/ws/loro` room server (design §4): `loro-protocol` frames over one socket, many rooms. */
-
 import type { DocumentId, DraftId } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import {
@@ -11,6 +9,7 @@ import {
   freshBatchId,
   LORO_JOIN_ERROR,
   LORO_ROOM_ERROR,
+  LORO_SAVED_CRDT,
   type LoroJoinExtra,
   loroAccessChangedReason,
   loroRoomName,
@@ -56,24 +55,25 @@ import {
   unknownToEventPayload,
 } from "../domains/observability/index.js";
 import type { AppServices } from "./app.js";
-import { createPresenceRelay } from "./loro-presence.js";
+import type { PresenceRelay } from "./loro-presence.js";
 import type { TreeRooms } from "./loro-tree-rooms.js";
 import { createRoomAccessIndex, type RoomRegistration } from "./room-access.js";
 
 export type LoroGatewayServices = {
   fileAccess: Pick<AppServices["fileAccess"], "authorize" | "historyAccess">;
   fileAccessChanges: Pick<FileAccessChanges, "subscribe">;
-  rooms: Pick<DocumentRooms<unknown>, "sync" | "write" | "subscribe"> & { close(): Promise<void> };
+  rooms: Pick<DocumentRooms<unknown>, "sync" | "write" | "subscribe" | "subscribeSaved"> & {
+    close(): Promise<void>;
+  };
   trees: Pick<TreeRooms, "open" | "sync" | "write" | "subscribe" | "dispose">;
   documents: {
     draftsHolding(documentId: DocumentId): Promise<DraftId[]>;
     roomRemoval(documentId: DocumentId): Promise<{ documentId: DocumentId } | null>;
-    /** The newest schema that wrote the document's text; null when it has no row. */
     schemaVersion(documentId: DocumentId): Promise<CollabSchemaVersion | null>;
-    /** Documents whose rooms end for good (a purge): their sockets are told and dropped. */
     onRoomsEnded(listener: (documentIds: readonly DocumentId[]) => void): () => void;
   };
   eventSink: AppServices["eventSink"];
+  presence: PresenceRelay;
 };
 
 export type LoroGatewayPeer = {
@@ -84,12 +84,9 @@ export type LoroGatewayPeer = {
 };
 
 type Joined = {
-  /** The document a document room holds; null for a tree list's room. */
   documentId: DocumentId | null;
   permission: Permission;
-  /** Imports one batch a client sent into the room. */
   write(batch: Uint8Array): Promise<void>;
-  /** Batches heard before the Join's answer went out, sent right after it. */
   held: { batch: Uint8Array }[] | null;
   unsubscribe(): void;
   registration: RoomRegistration;
@@ -100,7 +97,6 @@ export type LoroGatewayConnection = {
   readonly peer: LoroGatewayPeer;
   readonly joined: Map<string, Joined>;
   read: (data: Uint8Array) => ProtocolMessage | null;
-  /** A socket's frames are handled one after another, in arrival order. */
   queue: Promise<void>;
   closed: boolean;
 };
@@ -118,7 +114,6 @@ type Admission = {
   readOnlyWhy?: ClosedOwnerWhy;
   target: FileTarget;
   accessKeys: string[];
-  /** The project the document is in; null for an account's document. */
   projectId: string | null;
 };
 
@@ -126,7 +121,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
   let accepting = true;
   const connections = new Set<LoroGatewayConnection>();
   const access = createRoomAccessIndex();
-  const presence = createPresenceRelay();
+  const { presence } = services;
   const unsubscribeAccess = services.fileAccessChanges.subscribe((change) =>
     access.revokeOwner(fileAccessChangeKey(change), "closed" in change ? change.closed : undefined),
   );
@@ -136,16 +131,21 @@ export function createLoroGateway(services: LoroGatewayServices) {
       for (const [name, joined] of [...connection.joined])
         if (joined.documentId !== null && ended.has(joined.documentId))
           endRoom(connection, name, LORO_ROOM_ERROR.DOCUMENT_DELETED);
-    // The access-changed path is how every other change of access reaches a socket.
   });
 
   function send(connection: LoroGatewayConnection, message: ProtocolMessage) {
     if (!connection.closed) connection.peer.send(encode(message));
   }
 
-  function sendBatch(connection: LoroGatewayConnection, roomId: string, batch: Uint8Array) {
+  function sendBatch(
+    connection: LoroGatewayConnection,
+    roomId: string,
+    batch: Uint8Array,
+    crdt?: typeof LORO_SAVED_CRDT,
+  ) {
     if (connection.closed) return;
-    for (const frame of docUpdateFrames(roomId, batch, freshBatchId())) connection.peer.send(frame);
+    for (const frame of docUpdateFrames(roomId, batch, freshBatchId(), crdt))
+      connection.peer.send(frame);
   }
 
   function drop(connection: LoroGatewayConnection, name: string) {
@@ -185,7 +185,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
     };
   }
 
-  /** What the person may do in the room, decided once at Join (file-access §7). */
   async function admit(
     userId: UserId,
     room: DocumentRoom,
@@ -195,10 +194,8 @@ export function createLoroGateway(services: LoroGatewayServices) {
     let target: FileTarget =
       room.kind === "fork"
         ? { kind: "draft", documentId, draftId: room.draftId }
-        : // A document in Trash takes text until its node is purged, so the room reads through Trash.
-          { kind: "restore", documentId };
+        : { kind: "restore", documentId };
     let found = await findAccess(userId, target);
-    // A document only a draft holds is Live text that draft's view reads.
     if (!found && room.kind === "live")
       for (const draftId of await services.documents.draftsHolding(documentId)) {
         const draft: FileTarget = { kind: "draft", documentId, draftId };
@@ -210,7 +207,18 @@ export function createLoroGateway(services: LoroGatewayServices) {
       }
     if (!found) {
       const removed = await services.documents.roomRemoval(documentId);
-      if (!removed) throw new JoinRefused(LORO_JOIN_ERROR.DOCUMENT_UNKNOWN);
+      if (!removed) {
+        // A create not landed yet is unknown, and the client keeps asking. A document that lives
+        // where this account can't reach it never becomes known: a refusal ends the room.
+        const lives = (await services.documents.schemaVersion(documentId)) !== null;
+        const reachable =
+          room.kind === "fork" && (await findAccess(userId, { kind: "restore", documentId }));
+        throw new JoinRefused(
+          lives && !reachable
+            ? LORO_JOIN_ERROR.PERMISSION_DENIED
+            : LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,
+        );
+      }
       const history = await services.fileAccess.historyAccess({ accountId: userId }, documentId);
       throw new JoinRefused(
         history === "deleted"
@@ -248,10 +256,11 @@ export function createLoroGateway(services: LoroGatewayServices) {
     const auth = decodeLoroJoinAuth(message.auth);
     const parsedSchema = auth ? parseCollabSchemaVersion(auth.schema) : null;
     if (!auth || !parsedSchema) return refuse(LORO_JOIN_ERROR.BAD_AUTH);
+    const { userId } = connection.peer;
+    if (auth.account !== userId) return refuse(LORO_JOIN_ERROR.ACCOUNT_CHANGED);
     const room = parseLoroRoomName(name);
     if (!room || loroRoomName(room) !== name) return refuse(LORO_JOIN_ERROR.PERMISSION_DENIED);
     drop(connection, name);
-    const { userId } = connection.peer;
     if (room.kind === "tree") return joinTree(connection, message, room.list, refuse);
     let admission: Admission;
     try {
@@ -281,6 +290,9 @@ export function createLoroGateway(services: LoroGatewayServices) {
         );
       },
       moved: LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,
+      ...(auth.saved
+        ? { saved: { subscribe: (hear) => services.rooms.subscribeSaved(room, hear) } }
+        : {}),
       sync: (version) => services.rooms.sync(room, version),
       extra: { readOnlyWhy: admission.readOnlyWhy },
       event: {
@@ -293,11 +305,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
     });
   }
 
-  /**
-   * A tree list's room: open to the list's owner, always for writing. `extra` names the list, so
-   * a client holding a copy of another list (a reset database, a recreated account list) drops it
-   * and joins again from nothing.
-   */
   async function joinTree(
     connection: LoroGatewayConnection,
     message: JoinRequest,
@@ -305,16 +312,22 @@ export function createLoroGateway(services: LoroGatewayServices) {
     refuse: (refusal: JoinRefusal) => void,
   ) {
     const { userId } = connection.peer;
-    const listId = await services.trees.open(list, userId);
-    if (listId === null) return refuse(LORO_JOIN_ERROR.PERMISSION_DENIED);
+    const opening = await services.trees.open(list, userId);
+    // A project made in the browser has its list joined before its create lands: that retries.
+    if (opening === "unknown") return refuse(LORO_JOIN_ERROR.DOCUMENT_UNKNOWN);
+    if (opening === "denied") return refuse(LORO_JOIN_ERROR.PERMISSION_DENIED);
+    const { listId } = opening;
     return openRoom(connection, message, refuse, {
       documentId: null,
       permission: "write",
       accessKeys: [message.roomId],
       write: (batch) => services.trees.write(list, userId, batch),
       subscribe: (hear) => services.trees.subscribe(listId, hear),
-      // A deletion between the open and the registration reached no room.
-      stillAdmitted: async () => (await services.trees.open(list, userId)) === listId,
+      // A deletion between the open and the registration reached no room: ask once more.
+      stillAdmitted: async () => {
+        const settled = await services.trees.open(list, userId);
+        return typeof settled === "object" && settled.listId === listId;
+      },
       moved: LORO_JOIN_ERROR.PERMISSION_DENIED,
       sync: (version) => services.trees.sync(listId, version),
       extra: { list: listId },
@@ -322,7 +335,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
     });
   }
 
-  /** An admitted room's Join: subscribe, register, ask again, sync, answer, then stream. */
   async function openRoom(
     connection: LoroGatewayConnection,
     message: JoinRequest,
@@ -332,27 +344,39 @@ export function createLoroGateway(services: LoroGatewayServices) {
       permission: Permission;
       accessKeys: string[];
       write(batch: Uint8Array): Promise<void>;
-      /** Hears every batch another peer commits into the room. */
       subscribe(hear: (batch: Uint8Array) => void): () => void;
       stillAdmitted(): Promise<boolean>;
-      /** What the Join answers when `stillAdmitted` says no. */
       moved: JoinRefusal;
-      sync(version: Uint8Array): Promise<{ version: Uint8Array; update: Uint8Array | null }>;
+      saved?: { subscribe(hear: (saved: Uint8Array) => void): () => void };
+      sync(
+        version: Uint8Array,
+      ): Promise<{ version: Uint8Array; update: Uint8Array | null; saved?: Uint8Array }>;
       extra: LoroJoinExtra;
       event: { room: string; correlation?: { documentId: DocumentId; projectId?: string } };
     },
   ) {
     const name = message.roomId;
     // Subscribe before the sync, so no batch falls between the copy's catch-up and the stream.
+    const sendSaved = (saved: Uint8Array) => sendBatch(connection, name, saved, LORO_SAVED_CRDT);
+    const heldSaved: Uint8Array[] = [];
+    const unsubscribeBatches = source.subscribe((batch) => {
+      if (joined.held) joined.held.push({ batch });
+      else sendBatch(connection, name, batch);
+    });
+    const unsubscribeSaved =
+      source.saved?.subscribe((saved) => {
+        if (joined.held) heldSaved.push(saved);
+        else sendSaved(saved);
+      }) ?? (() => {});
     const joined: Joined = {
       documentId: source.documentId,
       permission: source.permission,
       write: source.write,
       held: [],
-      unsubscribe: source.subscribe((batch) => {
-        if (joined.held) joined.held.push({ batch });
-        else sendBatch(connection, name, batch);
-      }),
+      unsubscribe: () => {
+        unsubscribeBatches();
+        unsubscribeSaved();
+      },
       registration: {
         revoke: (why) =>
           endRoom(connection, name, LORO_ROOM_ERROR.ACCESS_CHANGED, loroAccessChangedReason(why)),
@@ -376,10 +400,12 @@ export function createLoroGateway(services: LoroGatewayServices) {
       version: sync.version,
       extra: encodeLoroJoinExtra(source.extra),
     });
+    if (source.saved && sync.saved) sendSaved(sync.saved);
     if (sync.update) sendBatch(connection, name, sync.update);
     const held = joined.held ?? [];
     joined.held = null;
     for (const { batch } of held) sendBatch(connection, name, batch);
+    for (const saved of heldSaved) sendSaved(saved);
     emitEvent(services.eventSink, {
       level: "info",
       source: "collab.rooms",
@@ -436,10 +462,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
     ack(UpdateStatusCode.Ok);
   }
 
-  /**
-   * A room's presence, open to a socket that has joined the room: its Join is answered with who
-   * is there, its updates go to the room's other sockets.
-   */
   function relayPresence(connection: LoroGatewayConnection, message: ProtocolMessage) {
     if (!("roomId" in message)) return;
     const name = message.roomId;
@@ -452,7 +474,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
   }
 
   async function handle(connection: LoroGatewayConnection, message: ProtocolMessage) {
-    // Presence shares the document room's id, on its own channel.
     if (message.crdt === CrdtType.LoroEphemeralStore) return relayPresence(connection, message);
     switch (message.type) {
       case MessageType.JoinRequest:
@@ -462,7 +483,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
       case MessageType.Leave:
         return drop(connection, message.roomId);
       default:
-        // Acks of the server's own batches, and server-to-client frames a client never sends.
         return;
     }
   }
@@ -491,7 +511,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
       try {
         message = connection.read(data);
       } catch {
-        // Not a protocol frame: nothing a client of ours sends. The socket's other rooms stay.
         return;
       }
       if (!message) return;
@@ -520,7 +539,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
       connections.delete(connection);
     },
 
-    /** Stops taking sockets, closes the open ones for a reconnect, and saves every room. */
     async drain(): Promise<void> {
       accepting = false;
       unsubscribeAccess();
@@ -538,7 +556,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
 
 export type LoroGateway = ReturnType<typeof createLoroGateway>;
 
-/** Why the file's owner is closed, if it is: what a read-only Join tells the writer. */
 function closedOwnerWhy(facts: FileFacts | null | undefined): ClosedOwnerWhy | undefined {
   const owner = facts?.draftOwner ?? facts?.ownerWork;
   if (!owner) return undefined;
@@ -549,11 +566,6 @@ function closedOwnerWhy(facts: FileFacts | null | undefined): ClosedOwnerWhy | u
   return owner.archived ? "work_archived" : undefined;
 }
 
-/**
- * Room access follows the file's owners (each under its `ownerAccessKey`), its project and the
- * document itself: access is decided once, at Join, so every change that can end it must reach
- * a key the room is under.
- */
 function accessKeys(facts: FileFacts, documentId: DocumentId): string[] {
   const { workIds, lineageRootIds } = grantOwnerLocks(facts);
   return [

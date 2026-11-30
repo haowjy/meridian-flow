@@ -1,15 +1,8 @@
-/**
- * Where each internal link's answer comes from: the scope's local index at
- * once, or the server, and which of the two wins when both speak.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - draft-only link review destination policy
- */
-
 import { type DocumentLinkAnswer, parseLinkRef } from "@meridian/contracts";
 import { expect, it, vi } from "vitest";
 
 import { resolveDocumentLinks } from "@/client/api/document-links-api";
+import { createLinkSettlements } from "@/client/link-settlements";
 import {
   classifyLinkTarget,
   createLinkAnswerCache,
@@ -20,7 +13,6 @@ import {
 } from "@/core/editor/links";
 import { linkIndexOf } from "@/test-support/link-trees";
 import { followProjectLink } from "./follow-link";
-import { createLinkSettlements } from "./link-settlements";
 import { createProjectLinkResolver, type LinkResolutionScope } from "./project-link-resolver";
 import type { LinkableDocument } from "./useLinkableDocuments";
 

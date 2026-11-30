@@ -1,5 +1,3 @@
-// Turns document blocks into agent-facing text and parses agent input.
-
 import type { ParsedContent } from "@meridian/markup";
 import type { AgentEditCodec, AgentEditCodecFactory } from "../codec-adapter.js";
 import type { DocumentModel, LoroDocument } from "../model/loro-model.js";
@@ -23,9 +21,7 @@ export interface DocumentRenderAddress {
 export type ReadBlockSelection =
   | {
       ok: true;
-      /** The selected blocks, in document order. */
       selected: readonly ProjectedBlock[];
-      /** The one projection of the document, whole: its size and headings; never re-project. */
       projected: readonly ProjectedBlock[];
     }
   | { ok: false; code: "not_found" | "invalid_write"; message: string; documentBlocks?: number };
@@ -45,11 +41,8 @@ interface DocumentRenderer {
 }
 
 export interface RenderedRead {
-  /** The format actually rendered: an outline of a document with no headings is full. */
   format: "full" | "outline";
-  /** An outline heading's `section` is the slug fragment that reads it, when one is safe. */
   blocks: AgentEditBlockItem[];
-  /** How many blocks the whole document has, so a narrowed read can say it is partial. */
   documentBlocks: number;
 }
 
@@ -71,7 +64,6 @@ export function createDocumentRenderer(deps: { model: DocumentModel }): Document
     command: ReadCommand,
     address: DocumentRenderAddress,
   ): ReadBlockSelection {
-    // Projecting repairs the document, so it runs before any scope takes an index.
     const projected = model.projectBlocks(doc);
     const scopeContext = hashLocateContext(model, projected);
     const scopeSelection = (result: ScopeResult): ReadBlockSelection => {
@@ -119,8 +111,6 @@ export function createDocumentRenderer(deps: { model: DocumentModel }): Document
     );
     const items: RenderedRead["blocks"] = shown.map((block, index) => {
       const { body, gap } = entries[index];
-      // Blank lines and bare `>`s between blocks that sit together in the document are part of
-      // its Markdown: without them the read is not the document.
       const beside = !outline && index > 0 && picked[index] === picked[index - 1] + 1;
       return {
         hash: block.hash,

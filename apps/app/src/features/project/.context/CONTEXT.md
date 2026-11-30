@@ -91,7 +91,7 @@ sidebar's Chats list is. Beside a chat:
 `DocumentChoices`, one list also drawn inline in the side's empty pane: the documents open in
 main's tabs, Recently opened, then the file explorer (`SideExplorer`: the project's areas through
 `useProjectMenuSource`, stepping into folders with `DrillInMenu`'s drill model). Only documents
-that open in the editor are offered (`canSitBeside`); the explorer shows others disabled. Recents
+that open in the editor are offered (each source's `editable`); the explorer shows others disabled. Recents
 and the tabs are choices on offer, never a source of the side. A document fits beside only
 once it is described (`describe` in `context/open-project-document.ts`) and opens in the editor:
 one that doesn't (removed, an upload) leaves the side empty. While a describe is out, the side
@@ -113,7 +113,7 @@ how.
 Documents come through `useLinkPlacement` (`review-launch.tsx`: editor links, transcript links,
 chat doors, the draft dock's rows and a reply's "Drafted N documents" rows). Chats come through
 `usePlaceChat`, behind `ChatThreadNavigation` (spawn doors, the subagent button) and the
-conversation reveal (`useRequestConversationReveal` carries the pane, so a reveal in none goes to main: a peer mark's or change's chat
+conversation reveal (`useRequestConversationReveal` carries the pane, so a reveal in none goes to main: a change's chat
 in a document, a subagent link in a chat). So a subagent link inside the side's chat replaces the
 side. The click's modifier (cmd, ctrl, middle) places nothing and the link follower treats every
 follow alike (a newer follow aborts the last): main's opener has no new-tab mode.
@@ -132,7 +132,7 @@ beside a document. A Send that fails after the chat was made returns its words t
 chat, where the dissolved chat reopens. The composer reports what the draft is about (`NewChatAbout`), and the side's
 name says that, not main's document.
 
-Which documents are mounted is one list, `PresentedDocuments` (`context/presented-documents.ts`):
+Which documents are mounted is one list, `PresentedDocuments` (`client/project-shell/presented-documents.ts`):
 each document host registers its current descriptor there, and `shown` orders them newest on
 screen first. Besides main's and the side's document, the newest open tab shown that is off screen
 stays mounted as the kept host, hidden for a warm return, so at most three documents
@@ -252,22 +252,39 @@ urgent first; then "Other chats", folded by default (its open state is kept per 
 the trees' folders), holding every other Work's chats, their pinned ones first, then newest first,
 with a mark while folded when one of them waits on the writer or is working. Each chat is listed
 once, in its own Work's list, and opening it does not move it; all come from the project's thread
-list (`chat-groups.ts`). Each row renames in place, pins or unpins from
-its ⋯ menu, and deletes with an Undo line in the list. The API and the client state still call a
-pin `favorite` (`isFavorite`).
+list (`chat-groups.ts`). Each created row renames in place, pins or unpins from
+its ⋯ menu, and deletes with an Undo line in the list; a never-created chat acts as a ghost shell
+(delete only — no rename, pin or overrides until the server creates it). The Undo line stays on screen until it
+settles or is dismissed. Its place is the chat's home, its Work and whether it was pinned, not the
+list it was clicked in: while a search is shown it sits in the results; otherwise in the scoped list
+when its Work is the scope, else in "Other chats" (below the heading when that is folded). A group
+holding the line is shown even when it has no other chat left (the last chat deleted, or another
+tab deleting its Work). The API and the client state still call a pin `favorite` (`isFavorite`).
 
 A chat delete belongs to the project, not the list (`shell/sidebar/chat-deletes.ts`, mounted by
 `ChatDeleteProvider` in `ProjectView`): its notice survives switching the sidebar's source, closing
 the phone's drawer and remounting the sidebar, and ends on the next delete, Dismiss, leaving the
 project, signing out or a reload. The delete takes main to `/chats` and forgets it as the current
-chat at once; the chat's unsent words move into New chat at once (`cleanDeletedChat` with `own-delete`), and Undo
-moves them back into the chat's box (`restoreOwnDeletedChatWords`) and out of New chat, but only if the
-writer has not typed in New chat since: then the one copy stays in New chat with its note. Undo returns main to
+chat at once; the chat's unsent words move into New chat at once (`cleanDeletedChat` with `own-delete`),
+and Undo moves them back into the chat's box (`restoreOwnDeletedChatWords`) and out of New chat at
+the click. A chat whose creation was still in the chat-submission journal (its first message never
+reached the server) comes back as it was: Undo writes its journal records back once the delete has
+landed (written earlier, the create would land before the queued delete, which would then delete
+it), so the chat is created and its message sent. One rule for both kinds: when the writer has typed
+in New chat since the delete, New chat keeps the words, since taking them would take the writer's
+typing, and its note stays and says where they are; a never-created chat gets all of them back
+(its unsent messages re-recorded, its box text back in its box), so the note says the chat is back
+with these words and a copy stays below. Undo's restore doesn't wait for the chat's creation the way
+delete does: its delete is ahead of it on the lane, and a re-recorded create that failed would
+hold the Undo line until the writer pressed Retry. Undo returns main to
 the chat only if main is still on `/chats`, and the chat slot only if nothing has replaced it since. A
 chat with a reply running asks first: the server stops the run in the delete and Undo can't
-restart it. Every restore goes through `ChatDeletes` (Undo, and `restore` for a trashed chat's
-Restore line), so a restore of the chat a notice names ends the notice without dropping anything.
-`restoreProjectChat` resets the chat's snapshot query rather than invalidating it: a cached
+restart it. The delete and Undo's restore are command-driver kinds on the chat's lane
+(`chat_delete`, `chat_restore` in `client/query/chat-commands.ts`), so an Undo made before the
+delete reached the server is sent after it, and both survive a reload; the notice itself does not.
+An Undo of a chat whose Work was deleted meanwhile is kept with that Work: the row stays struck
+through and says the chat comes back when the Work is restored.
+A settled restore resets the chat's snapshot query rather than invalidating it: a cached
 "deleted" error would read as proof the chat is gone when it next mounts. Nothing lists
 trashed chats; after a reload a deleted chat is reachable only by its address.
 
@@ -287,10 +304,10 @@ draft end and the toggle goes to Draft (`enterScope`): each page shows the new s
 where it has one, else Live, and never the chat before's draft. A page only a draft holds stays on
 it.
 
-Every document host (main, the side, the phone) has its own review (`DocumentReview.tsx`);
-`useReviewAdmission` makes it enter, keep or leave the draft its paint names. Only a host on screen
-reviews: a host that is not showing (the kept document, a closed side) paints no draft, admits
-nothing and writes no pin. That keeps one review per document, and Discard
+Every document host (main, the side, the phone) has its own review (`DocumentReview.tsx`); its
+Review changes is `useHostReviewMode`, read from main's address or the side's stored slot. Only a
+host on screen reviews: a host that is not showing (the kept document, a closed side) paints no
+draft and writes no pin. That keeps one review per document, and Discard
 writes into the issuing host's own editor, whose Undo takes it back.
 
 Main's address and main's view stay in step (`use-draft-address-sync.ts`): an address arriving by
@@ -306,7 +323,8 @@ doesn't prove absence.
 
 The opening record is taken from main's host, not an intent or create path. It updates
 the device's recents first, and the POST waits until the project's list has synced
-(`whenListSynced`); a list that will not sync means no POST. The side and the kept host
+(`whenListSynced`, `use-record-opened-document.ts`); a list that will not sync means no
+POST. The side and the kept host
 record no open.
 
 `ProjectAddressDocument` only canonicalizes the address and publishes its admission issue; it

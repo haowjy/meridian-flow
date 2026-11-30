@@ -1,13 +1,6 @@
-import { NO_OVERRIDES } from "@meridian/contracts/threads";
-/**
- * Compaction's two commits exercise real inbox, lease, epoch, and journal transactions.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - two-commit compaction, bounded reconstruction retries, and rolling overflow recovery (kb/wiki/chat/runtime.md#one-delivery-boundary-and-one-run-claim)
- */
-
 import { createDefaultTreeBudget } from "@meridian/contracts/spawn";
 import type { JsonObject } from "@meridian/contracts/threads";
+import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import type { ContentPart, GenerateRequest } from "@meridian-flow/runtime/gateway";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -706,8 +699,6 @@ else
       const realSummarizer = createConversationSummarizer({
         gateway: rig.deps.gateway,
         eventSink: rig.deps.eventSink,
-        agentRevisions: rig.deps.agentRevisions,
-        threads: rig.deps.repos.threads,
         prefixCacheStateFor: async () => ({ state: "warm", reason: "reusable_prefix" }),
         modelRequestDebug: rig.deps.modelRequestDebug,
         toolRegistry: rig.deps.toolRegistry,
@@ -803,8 +794,6 @@ else
       const real = createConversationSummarizer({
         gateway: rig.deps.gateway,
         eventSink: rig.deps.eventSink,
-        agentRevisions: rig.deps.agentRevisions,
-        threads: rig.deps.repos.threads,
         prefixCacheStateFor: async () => ({ state: "warm", reason: "reusable_prefix" }),
         modelRequestDebug: rig.deps.modelRequestDebug,
         toolRegistry: rig.deps.toolRegistry,
@@ -893,8 +882,6 @@ else
         rig.deps.summarizer = createConversationSummarizer({
           gateway: rig.deps.gateway,
           eventSink: rig.deps.eventSink,
-          agentRevisions: rig.deps.agentRevisions,
-          threads: rig.deps.repos.threads,
           prefixCacheStateFor: createPrefixCacheStateService({ repos: rig.repos })
             .prefixCacheStateFor,
           modelRequestDebug: rig.deps.modelRequestDebug,
@@ -1987,8 +1974,6 @@ else
       rig.deps.summarizer = createConversationSummarizer({
         gateway: rig.deps.gateway,
         eventSink: rig.deps.eventSink,
-        agentRevisions: rig.deps.agentRevisions,
-        threads: rig.deps.repos.threads,
         prefixCacheStateFor: async () => ({ state: "cold", reason: "ttl_expired" }),
         modelRequestDebug: rig.deps.modelRequestDebug,
         toolRegistry: rig.deps.toolRegistry,

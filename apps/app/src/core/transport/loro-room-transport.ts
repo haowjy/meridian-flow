@@ -1,41 +1,28 @@
-/**
- * The room transport on `loro-protocol`, for a document's room and a tree list's (design §4 and §6): one socket per room, a Join that
- * exchanges versions, local batches sent as `DocUpdate`s and acknowledged one `Ack` each, peers'
- * batches handed to the session (which imports them through the composition guard), and presence
- * on the room's ephemeral store.
- *
- * The Join exchange, which the server's handler speaks too (design §4, "The Join exchange"):
- * the client sends `JoinRequest` with its room version; the server answers `JoinResponseOk` with
- * the permission and its own room version, then sends what the copy lacks as one `DocUpdate`
- * (fragmented when large); the client sends what the server lacks as one `DocUpdate`, which is
- * acknowledged like any other. Server `DocUpdate`s are not acknowledged.
- */
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import {
   decodeLoroJoinExtra,
   encodeLoroJoinAuth,
   LORO_JOIN_ERROR,
   LORO_ROOM_ERROR,
+  LORO_SAVED_CRDT,
   LORO_WS_PATH,
   type LoroRoom,
   loroRoomErrorOf,
   loroRoomName,
+  SOCKET_PING_TIMEOUT_MS,
   WS_CLOSE,
 } from "@meridian/contracts/protocol";
 import {
+  batchEnd,
   type DocKey,
   type DocVersion,
-  decodeEnvelope,
   decodeRoomVersion,
-  type Envelope,
   encodeRoomVersion,
   mergeVersion,
   type RoomVersion,
-  updateEnd,
   versionCovers,
 } from "@meridian/document-model";
 import { COLLAB_SCHEMA_VERSION, formatCollabSchemaVersion } from "@meridian/prosemirror-schema";
-import type { EphemeralStore } from "loro-crdt";
 import {
   bytesToHex,
   CrdtType,
@@ -45,8 +32,10 @@ import {
   MessageType,
   type ProtocolMessage,
   RoomErrorCode,
+  UpdateStatusCode,
 } from "loro-protocol";
 import type { DocumentSessionAccess } from "@/core/editor/document-session";
+import type { PresenceTransport } from "@/core/editor/local-presence";
 import type { ConnectivityHintsPort } from "./connectivity-hints";
 import { buildSameOriginWsUrl } from "./dev-transport";
 import { notifyLoroMessage, notifyLoroSocketClose, notifyLoroSocketOpen } from "./wire-tap";
@@ -54,78 +43,57 @@ import { notifyLoroMessage, notifyLoroSocketClose, notifyLoroSocketOpen } from "
 export type RoomResetReason =
   | typeof WS_CLOSE.CLIENT_SCHEMA_SUPERSEDED.reason
   | typeof WS_CLOSE.DOCUMENT_SCHEMA_STALE.reason
-  /** The document was deleted or discarded; its rooms never reopen. */
   | typeof WS_CLOSE.DOCUMENT_DELETED.reason;
 
-/**
- * How a terminal room reset treats its unacknowledged edits. `removed`: the document was purged,
- * so nothing reconnects on its own; the session stays read-only until its owner closes it, or an
- * exact open proves the document present and restarts it.
- */
 export type ResetDisposition = "schema" | "removed";
 
-/** The room's connection, drawn in `.context/state-machines.md`. */
 export type RoomConnectionState =
   | { kind: "connecting"; attempt: number }
   | { kind: "connected" }
   | { kind: "disconnected" }
-  /** A close with 4401: the sign-in lapsed. The room retries like a disconnected one. */
   | { kind: "signed-out" }
   | { kind: "reset"; reason: RoomResetReason; disposition: ResetDisposition }
-  /** Access ended: a Join refused with `permission-denied`, or a close with 4403. */
   | { kind: "unauthorized"; reason: string; code?: number }
   | { kind: "terminal"; reason: string };
 
-/** What the transport needs from the copy it carries. */
 export type TransportedCopy = {
-  /** The copy's room version now. */
   version(): RoomVersion;
-  /** What the copy holds beyond `since`, as an envelope; null when nothing. */
   exportSince(since: RoomVersion): Uint8Array | null;
-  /** A peer's batch from the server: the session imports it through the composition guard. */
-  importRemote(batch: Uint8Array): void;
+  importRemote(batch: Uint8Array, source: ServerBatch): void;
 };
+
+export type ServerBatch = "catch-up" | "landing";
 
 export type LoroRoomTransportOptions = {
   room: LoroRoom;
   peer: string;
+  account: string;
+  onAccountChanged: () => void;
   copy: TransportedCopy;
-  /** The room's presence; a room without one (a tree list) joins no presence channel. */
-  presence?: EphemeralStore;
-  /**
-   * Called with each `JoinResponseOk`'s `extra` before anything is sent. `"rejoin"` closes the
-   * socket and joins again: the copy changed under the Join (a tree copy of another list).
-   */
+  presence?: PresenceTransport;
   onJoined?: (extra: Uint8Array | undefined) => "rejoin" | undefined;
   connectivityHints?: ConnectivityHintsPort;
 };
 
 export type LoroRoomTransport = {
-  /** Send a local batch; it is acknowledged once the room imported it. */
   send(batch: Uint8Array): void;
-  /**
-   * Resolves once the server holds everything this copy holds now (its acked batches and the
-   * batches it sent cover the version taken at the call). Rejects when the room ends first.
-   */
-  whenCurrentChangesAcknowledged(): Promise<void>;
+  sendLacking(): void;
   /**
    * Resolves once every batch sent so far is acknowledged. A room that is not joined (offline or
    * signed out) is waited for until it joins and its Join's batch (what the server lacks, the
-   * typing done while away included) is acknowledged; it resolves when the room ends. A fork room never covers the Live ops its copy
-   * forwards, so a press waits on this, not on `whenCurrentChangesAcknowledged`.
+   * typing done while away included) is acknowledged; it resolves when the room ends.
    */
   whenSentAcknowledged(): Promise<void>;
-  /** What the server is known to hold: its Join version, the batches it acked and sent. */
   serverVersion(): RoomVersion;
-  /** The copy holds what the server held at its first Join: the content is in, not only the Join. */
+  savedVersion(): RoomVersion;
   readonly synced: boolean;
   readonly whenSynced: Promise<void>;
   subscribeStatus(listener: (state: RoomConnectionState) => void): () => void;
   subscribeAccess(
     listener: (access: DocumentSessionAccess, closedWhy: ClosedOwnerWhy | null) => void,
   ): () => void;
-  /** True while connected, joined, and every batch sent on this connection is acknowledged. */
   subscribeServerAcknowledgement(listener: (acknowledged: boolean) => void): () => void;
+  subscribeSaved(listener: () => void): () => void;
   destroy(): void;
 };
 
@@ -153,17 +121,13 @@ function randomBatchId() {
   return bytesToHex(bytes);
 }
 
-/** A message as one frame. `encode` allocates the frame's own buffer, so it is never shared. */
 const frame = (message: ProtocolMessage) => encode(message) as Uint8Array<ArrayBuffer>;
-
-/** Each doc's version once an envelope's updates are imported, from their metadata. */
-function batchEnd(batch: Envelope): RoomVersion {
-  return new Map([...batch].map(([key, bytes]) => [key, updateEnd(bytes)]));
-}
 
 export function createLoroRoomTransport({
   room,
   peer,
+  account,
+  onAccountChanged,
   copy,
   presence,
   onJoined,
@@ -175,11 +139,7 @@ export function createLoroRoomTransport({
     (access: DocumentSessionAccess, closedWhy: ClosedOwnerWhy | null) => void
   >();
   const ackListeners = new Set<(acknowledged: boolean) => void>();
-  const barriers = new Set<{
-    want: RoomVersion;
-    resolve: () => void;
-    reject: (error: Error) => void;
-  }>();
+  const savedListeners = new Set<() => void>();
   let state: RoomConnectionState = { kind: "connecting", attempt: 1 };
   let access: { access: DocumentSessionAccess; why: ClosedOwnerWhy | null } | null = null;
   let socket: WebSocket | null = null;
@@ -187,13 +147,8 @@ export function createLoroRoomTransport({
   let destroyed = false;
   let attempt = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Batches sent on this connection and not yet acked, with each doc's version once imported. */
+  let silence: ReturnType<typeof setTimeout> | undefined;
   const unacked = new Map<string, RoomVersion>();
-  /**
-   * `whenSentAcknowledged` callers, each with the batches it waits on: those unacked when it last
-   * saw the room connected, or null until it is again (a dropped socket's batches go in the next
-   * Join's batch, which is sent before the room reads as connected).
-   */
   const sentWaiters = new Set<{ ids: Set<string> | null; resolve: () => void }>();
   const settleSentWaiters = () => {
     for (const waiter of sentWaiters) {
@@ -210,23 +165,23 @@ export function createLoroRoomTransport({
     }
   };
   const server = new Map<DocKey, DocVersion>();
-  /** Fragments of a server batch being reassembled, by batch id. */
+  const saved = new Map<DocKey, DocVersion>();
+  const emitSaved = () => {
+    for (const listener of savedListeners) listener();
+  };
   const fragments = new Map<string, { count: number; parts: Uint8Array[] }>();
   let resolveSynced!: () => void;
   const whenSynced = new Promise<void>((resolve) => {
     resolveSynced = resolve;
   });
   let synced = false;
-  /**
-   * Until synced: the Join's version, and what the transport handed the copy (its version at the
-   * Join and each batch received since). Decided from what was handed, not `copy.version()`: the
-   * composition guard can hold a batch and import it later without the transport seeing it.
-   */
+  // Count batches handed to the copy: IME can delay the actual import past this callback.
   let catchUp: { want: RoomVersion; handed: Map<DocKey, DocVersion> } | null = null;
-  const settleSynced = () => {
-    if (synced || !catchUp || !versionCovers(catchUp.handed, catchUp.want)) return;
-    synced = true;
+  const settleCatchUp = () => {
+    if (!catchUp || !versionCovers(catchUp.handed, catchUp.want)) return;
     catchUp = null;
+    if (synced) return;
+    synced = true;
     resolveSynced();
   };
 
@@ -249,19 +204,8 @@ export function createLoroRoomTransport({
     access = { access: next, why };
     for (const listener of accessListeners) listener(next, why);
   };
-  const settleBarriers = () => {
-    for (const barrier of [...barriers])
-      if (versionCovers(server, barrier.want)) {
-        barriers.delete(barrier);
-        barrier.resolve();
-      }
-  };
   const ended = () =>
     state.kind === "reset" || state.kind === "terminal" || state.kind === "unauthorized";
-  const failBarriers = () => {
-    for (const barrier of barriers) barrier.reject(new Error(`room ${roomId} ended`));
-    barriers.clear();
-  };
 
   const transmit = (ws: WebSocket, message: ProtocolMessage) => {
     const bytes = frame(message);
@@ -302,17 +246,36 @@ export function createLoroRoomTransport({
   };
   const sendDoc = (bytes: Uint8Array) => {
     if (!joined || access?.access === "read") return;
-    unacked.set(sendBatch(CrdtType.Loro, bytes), batchEnd(decodeEnvelope(bytes)));
+    unacked.set(sendBatch(CrdtType.Loro, bytes), batchEnd(bytes));
     emitAck();
+  };
+  const sendLacking = () => {
+    if (!joined) return;
+    const carried = new Map(server);
+    for (const version of unacked.values()) mergeVersion(carried, version);
+    const lacking = copy.exportSince(carried);
+    if (lacking) sendDoc(lacking);
+  };
+
+  const receiveSaved = (bytes: Uint8Array) => {
+    const version = decodeRoomVersion(bytes);
+    mergeVersion(saved, version);
+    mergeVersion(server, version);
+    emitSaved();
+  };
+
+  const receive = (crdt: CrdtType, bytes: Uint8Array) => {
+    if (crdt === LORO_SAVED_CRDT) receiveSaved(bytes);
+    else receiveBatch(bytes);
   };
 
   const receiveBatch = (bytes: Uint8Array) => {
-    copy.importRemote(bytes);
-    const received = batchEnd(decodeEnvelope(bytes));
+    const received = batchEnd(bytes);
+    // Before the import: the session reads the server's version to learn another tab's ops landed.
     mergeVersion(server, received);
+    copy.importRemote(bytes, catchUp === null ? "landing" : "catch-up");
     if (catchUp) mergeVersion(catchUp.handed, received);
-    settleSynced();
-    settleBarriers();
+    settleCatchUp();
   };
 
   const onMessage = (message: ProtocolMessage) => {
@@ -333,10 +296,13 @@ export function createLoroRoomTransport({
         server.clear();
         const joinVersion = decodeRoomVersion(message.version);
         mergeVersion(server, joinVersion);
+        // Nothing counts as saved on this connection until the server's saved frame says so.
+        saved.clear();
         const { readOnlyWhy } = decodeLoroJoinExtra(message.extra);
         if (message.permission === "write") emitAccess("edit", null);
         else emitAccess("read", readOnlyWhy ?? null);
         if (presence) {
+          presence.resetRemote();
           write({
             type: MessageType.JoinRequest,
             crdt: CrdtType.LoroEphemeralStore,
@@ -344,31 +310,34 @@ export function createLoroRoomTransport({
             auth: new Uint8Array(),
             version: new Uint8Array(),
           });
-          const local = presence.encodeAll();
+          const local = presence.encodeSelf();
           if (local.length > 0) sendBatch(CrdtType.LoroEphemeralStore, local);
         }
-        const lacking = copy.exportSince(server);
-        if (lacking) sendDoc(lacking);
-        if (!synced) catchUp = { want: joinVersion, handed: new Map(copy.version()) };
-        settleSynced();
-        settleBarriers();
+        sendLacking();
+        catchUp = { want: joinVersion, handed: new Map(copy.version()) };
+        settleCatchUp();
         emitStatus({ kind: "connected" });
+        emitSaved();
         return;
       }
       case MessageType.JoinError: {
-        const reset = message.appCode ? RESET_REASONS[message.appCode] : undefined;
+        // The protocol carries appCode only on AppError; an AuthFailed refusal names it in message.
+        const code = message.appCode ?? message.message;
+        const reset = RESET_REASONS[code];
         if (reset) return end(resetState(reset));
-        if (message.appCode === LORO_JOIN_ERROR.PERMISSION_DENIED.appCode)
-          return end({ kind: "unauthorized", reason: message.appCode, code: message.code });
-        // A Join this build could not form: retrying sends the same one.
-        if (message.appCode === LORO_JOIN_ERROR.BAD_AUTH.appCode)
-          return end({ kind: "terminal", reason: message.appCode });
-        // `document-unknown`: the server has not seen this browser's `create` yet.
-        socket?.close(1000, "rejoin");
+        if (code === LORO_JOIN_ERROR.PERMISSION_DENIED.appCode)
+          return end({ kind: "unauthorized", reason: code, code: message.code });
+        if (code === LORO_JOIN_ERROR.ACCOUNT_CHANGED.appCode) {
+          end({ kind: "terminal", reason: code });
+          return onAccountChanged();
+        }
+        if (code === LORO_JOIN_ERROR.BAD_AUTH.appCode)
+          return end({ kind: "terminal", reason: code });
+        socket?.close(1000, "join-refused");
         return;
       }
       case MessageType.DocUpdate:
-        for (const update of message.updates) receiveBatch(update);
+        for (const update of message.updates) receive(message.crdt, update);
         return;
       case MessageType.DocUpdateFragmentHeader:
         fragments.set(message.batchId, { count: message.fragmentCount, parts: [] });
@@ -387,15 +356,15 @@ export function createLoroRoomTransport({
           whole.set(part, at);
           at += part.length;
         }
-        receiveBatch(whole);
+        receive(message.crdt, whole);
         return;
       }
       case MessageType.Ack: {
         const version = unacked.get(message.refId);
-        if (!version) return;
+        // A refused batch stays outstanding: the next Join sends what the server lacks.
+        if (!version || message.status !== UpdateStatusCode.Ok) return;
         unacked.delete(message.refId);
         mergeVersion(server, version);
-        settleBarriers();
         emitAck();
         return;
       }
@@ -404,8 +373,6 @@ export function createLoroRoomTransport({
         if (known === LORO_ROOM_ERROR.DOCUMENT_DELETED)
           return end(resetState(WS_CLOSE.DOCUMENT_DELETED.reason));
         if (message.code === RoomErrorCode.RejoinSuggested) {
-          // An access change shows read-only at once; the rejoin's admission decides. Any other
-          // rejoin (a server error) resends what was not acked.
           if (known === LORO_ROOM_ERROR.ACCESS_CHANGED) {
             const why = message.message.split(":")[1] as ClosedOwnerWhy | undefined;
             emitAccess("read", why ?? null);
@@ -423,7 +390,6 @@ export function createLoroRoomTransport({
     clearTimeout(retryTimer);
     retryTimer = undefined;
     attempt += 1;
-    // Signed out lasts until a Join is answered, so a retry doesn't flash the sign-in prompt away.
     if (state.kind !== "signed-out") emitStatus({ kind: "connecting", attempt });
     const ws = new WebSocket(buildSameOriginWsUrl(LORO_WS_PATH));
     ws.binaryType = "arraybuffer";
@@ -431,6 +397,7 @@ export function createLoroRoomTransport({
     ws.onopen = () => {
       notifyLoroSocketOpen(roomId, attempt);
       if (socket !== ws) return;
+      heard(ws);
       transmit(ws, {
         type: MessageType.JoinRequest,
         crdt: CrdtType.Loro,
@@ -438,47 +405,63 @@ export function createLoroRoomTransport({
         auth: encodeLoroJoinAuth({
           schema: formatCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
           peer,
+          account,
+          saved: true,
         }),
         version: encodeRoomVersion(copy.version()),
       });
     };
     ws.onmessage = (event) => {
-      if (socket !== ws || !(event.data instanceof ArrayBuffer)) return;
+      if (socket !== ws) return;
+      heard(ws);
+      if (!(event.data instanceof ArrayBuffer)) return;
       const message = decode(new Uint8Array(event.data));
       notifyLoroMessage("server_to_client", roomId, message, event.data.byteLength);
       onMessage(message);
     };
     ws.onclose = (event) => {
       notifyLoroSocketClose(roomId, attempt, event.code, event.wasClean);
-      if (socket !== ws) return;
-      socket = null;
-      joined = false;
-      unacked.clear();
-      fragments.clear();
-      if (destroyed || ended()) return;
-      if (event.code === WS_CLOSE.PERMISSION_DENIED.code) {
-        emitStatus({ kind: "unauthorized", reason: event.reason, code: event.code });
-        failBarriers();
-        connectivityHints?.reportDisconnected(source);
-        return;
-      }
-      // Signed out lasts until a Join is answered: a retry that never reached the server (the
-      // network dropped too) says nothing about the sign-in.
-      emitStatus(
-        event.code === WS_CLOSE.AUTH_FAILED.code || state.kind === "signed-out"
-          ? { kind: "signed-out" }
-          : { kind: "disconnected" },
-      );
-      connectivityHints?.reportDisconnected(source);
-      const delay =
-        event.reason === "rejoin" ? 0 : RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)];
-      retryTimer = setTimeout(connect, delay);
+      closed(ws, event.code, event.reason);
     };
+  };
+
+  const heard = (ws: WebSocket) => {
+    clearTimeout(silence);
+    silence = setTimeout(() => drop(ws, "ping_timeout"), SOCKET_PING_TIMEOUT_MS);
+  };
+
+  // A half-open socket may not report its close for minutes: treat it as closed at once.
+  const drop = (ws: WebSocket, reason: string) => {
+    ws.close(1000, reason);
+    closed(ws, 1000, reason);
+  };
+
+  const closed = (ws: WebSocket, code: number, reason: string) => {
+    if (socket !== ws) return;
+    clearTimeout(silence);
+    socket = null;
+    joined = false;
+    unacked.clear();
+    fragments.clear();
+    if (destroyed || ended()) return;
+    if (code === WS_CLOSE.PERMISSION_DENIED.code) {
+      emitStatus({ kind: "unauthorized", reason, code });
+      connectivityHints?.reportDisconnected(source);
+      return;
+    }
+    emitStatus(
+      code === WS_CLOSE.AUTH_FAILED.code || state.kind === "signed-out"
+        ? { kind: "signed-out" }
+        : { kind: "disconnected" },
+    );
+    connectivityHints?.reportDisconnected(source);
+    const delay = reason === "rejoin" ? 0 : RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)];
+    retryTimer = setTimeout(connect, delay);
   };
 
   const end = (next: RoomConnectionState) => {
     emitStatus(next);
-    failBarriers();
+    clearTimeout(silence);
     const ws = socket;
     socket = null;
     joined = false;
@@ -488,7 +471,7 @@ export function createLoroRoomTransport({
   const source = {};
   const unsubscribeHints = connectivityHints?.subscribe(source, (hint) => {
     if (hint === "retry-now" && !socket && !destroyed) connect();
-    if (hint === "suspect-offline" && socket) socket.close(1000, "browser_offline");
+    if (hint === "suspect-offline" && socket) drop(socket, "browser_offline");
   });
   const unsubscribePresence = presence?.subscribeLocalUpdates((bytes) => {
     if (joined) sendBatch(CrdtType.LoroEphemeralStore, bytes);
@@ -498,12 +481,7 @@ export function createLoroRoomTransport({
 
   return {
     send: sendDoc,
-    whenCurrentChangesAcknowledged() {
-      const want = copy.version();
-      if (versionCovers(server, want)) return Promise.resolve();
-      if (ended()) return Promise.reject(new Error(`room ${roomId} ended`));
-      return new Promise((resolve, reject) => barriers.add({ want, resolve, reject }));
-    },
+    sendLacking,
     whenSentAcknowledged() {
       if (destroyed || ended() || acknowledged()) return Promise.resolve();
       return new Promise<void>((resolve) => {
@@ -511,6 +489,7 @@ export function createLoroRoomTransport({
       });
     },
     serverVersion: () => server,
+    savedVersion: () => saved,
     get synced() {
       return synced;
     },
@@ -530,11 +509,16 @@ export function createLoroRoomTransport({
       listener(acknowledged());
       return () => ackListeners.delete(listener);
     },
+    subscribeSaved(listener) {
+      savedListeners.add(listener);
+      return () => savedListeners.delete(listener);
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
       settleSentWaiters();
       clearTimeout(retryTimer);
+      clearTimeout(silence);
       unsubscribeHints?.();
       unsubscribePresence?.();
       const ws = socket;
@@ -542,7 +526,6 @@ export function createLoroRoomTransport({
       if (ws?.readyState === WebSocket.OPEN)
         transmit(ws, { type: MessageType.Leave, crdt: CrdtType.Loro, roomId });
       ws?.close(1000, "destroyed");
-      failBarriers();
     },
   };
 }

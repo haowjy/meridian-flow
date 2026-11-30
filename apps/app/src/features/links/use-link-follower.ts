@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-
+import { createLinkSettlements, useOptionalLinkSettlements } from "@/client/link-settlements";
 import {
   createLinkAnswerCache,
   isInternalLinkTarget,
   type LinkAnswerCache,
   type LinkTarget,
 } from "@/core/editor/links";
-
 import {
   type FollowPolicy,
   type FollowReporter,
   followProjectLink,
   type LinkDestination,
 } from "./follow-link";
-import { createLinkSettlements, useOptionalLinkSettlements } from "./link-settlements";
 import { createProjectLinkResolver, type LinkResolutionScope } from "./project-link-resolver";
 import type { LinkableDocumentIndex } from "./useLinkableDocuments";
 
@@ -95,7 +93,7 @@ export function useLinkFollower({
     );
     for (const release of scopeWaiters.current) release();
     scopeWaiters.current.clear();
-    // keep: Defer unregister to a microtask; React runs cleanup and the next registration in one commit, so a synchronous unregister strands a pending click.
+    // Defer unregister to a microtask; React runs cleanup and the next registration in one commit, so a synchronous unregister strands a pending click.
     return () => queueMicrotask(unregister);
   }, [
     baseUri,
@@ -213,7 +211,7 @@ export function useLinkFollower({
   );
 
   const dismiss = useCallback(() => {
-    // keep: Abort the in-flight follow before clearing the outcome; clearing first leaves a window where the answer lands and opens, making Cancel ineffective.
+    // Abort the in-flight follow before clearing the outcome; clearing first leaves a window where the answer lands and opens, making Cancel ineffective.
     const owner = shown.current?.owner;
     if (owner && inFlight.current.has(owner)) abortFollow(owner);
     else clearShown();

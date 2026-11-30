@@ -24,38 +24,22 @@
  */
 
 import type { Editor } from "@tiptap/core";
-import type { CSSProperties } from "react";
+import { type CSSProperties, useEffect, useReducer } from "react";
 
 import { manuscriptOverlay } from "./manuscript-overlay";
 import { useAnchorRect } from "./useAnchorRect";
 import "./object-overlay.css";
 
-/** Which corner an overlay is asking for. */
-export type ObjectOverlayCorner =
-  /** The object's own node-view element; the overlay is rendered in it. */
-  | { inside: HTMLElement }
-  /** An element ProseMirror owns; the overlay is measured onto the page. */
-  | { over: HTMLElement };
+export type ObjectOverlayCorner = { inside: HTMLElement } | { over: HTMLElement };
 
 export type ObjectOverlayPlacement = {
-  /** Where the overlay is portalled. */
   container: Element;
-  /** How the overlay is placed, and which half of `object-overlay.css` styles it. */
   placement: "inside" | "over";
-  /** Only a measured overlay carries geometry; CSS holds the attached corner. */
   style: CSSProperties | undefined;
 };
 
-/** Matches mockup 03b: the overlay sits inside the bounds, not on the edge. */
 const OVERLAY_INSET_PX = 10;
 
-/**
- * Resolve a corner, or null when there is nothing to draw against.
- *
- * Null once the anchor has left the document: a node view that remounts leaves
- * the old element detached, and chrome rendered into a detached element is
- * chrome nobody can see or reach.
- */
 export function useObjectOverlayCorner(
   editor: Editor | null,
   corner: ObjectOverlayCorner | null,
@@ -63,21 +47,54 @@ export function useObjectOverlayCorner(
   const measured = corner && "over" in corner ? corner.over : null;
   const rect = useAnchorRect(editor, measured);
   const overlay = manuscriptOverlay(editor);
+  const inside = useRenderedNodeView(corner && "inside" in corner ? corner.inside : null);
 
   if (!corner || typeof document === "undefined") return null;
 
   if ("inside" in corner) {
-    if (!corner.inside.isConnected) return null;
-    return { container: corner.inside, placement: "inside", style: undefined };
+    if (!inside) return null;
+    return { container: inside, placement: "inside", style: undefined };
   }
 
   if (!rect || !overlay) return null;
   return {
     container: overlay,
     placement: "over",
-    // Anchored to the right edge so an overlay that gains a verb keeps its
-    // outermost control where the pointer already learned to find it. The
-    // class supplies the `translateX(-100%)` that pulls it back over its width.
     style: { top: rect.top + OVERLAY_INSET_PX, left: rect.right - OVERLAY_INSET_PX },
   };
+}
+
+/**
+ * The node view's element once TipTap has rendered its `NodeViewWrapper` into it. TipTap's node
+ * view throws from every DOM check ProseMirror makes (a mutation, a destroy) while the element's
+ * first child is not the wrapper, and a throw there leaves the view without the node on screen. A
+ * node view made by a move, a paste or a peer's write renders its wrapper later than our chrome
+ * would, so the chrome waits for it and is appended after it.
+ */
+function useRenderedNodeView(element: HTMLElement | null): HTMLElement | null {
+  const [, rerender] = useReducer((count: number) => count + 1, 0);
+  const rendered = element?.isConnected === true && hasWrapper(element);
+
+  useEffect(() => {
+    if (!element || rendered) return;
+    const observer = new MutationObserver(() => {
+      if (hasWrapper(element)) rerender();
+    });
+    observer.observe(element, { childList: true });
+    // The wrapper may have arrived in the same commit as this render, before the observer.
+    if (hasWrapper(element)) rerender();
+    return () => observer.disconnect();
+  }, [element, rendered]);
+
+  return rendered ? element : null;
+}
+
+function hasWrapper(element: HTMLElement): boolean {
+  const first = element.firstElementChild;
+  // A node view with content first holds TipTap's content element, marked as a wrapper too, until
+  // React renders the real wrapper and TipTap moves the content into it.
+  return (
+    first?.hasAttribute("data-node-view-wrapper") === true &&
+    !first.hasAttribute("data-node-view-content-react")
+  );
 }

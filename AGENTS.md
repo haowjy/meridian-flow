@@ -84,11 +84,13 @@ a picture that went wrong. The map opens at the `map` URL `pnpm dev` prints.
 
 **Comments.** Few. Write one only for what the code can't show and a wrong edit
 would break silently, at the line it guards. No file headers, no decision ids.
+`pnpm check` fails on a new or changed comment until `pnpm check:comments --update-baseline`
+records it, and the reviewer questions that baseline line.
 
 ## Dev environment
 
-Start with `pnpm dev` and find URLs with `pnpm portless:list`. Dev uses Portless
-HTTPS routes: never assume ports. Setup is in [DEVELOPMENT.md](DEVELOPMENT.md), tool
+Start with `pnpm dev` and find URLs with `pnpm dev:urls`. Each checkout's stack runs on
+its own `localhost` ports, and a worktree's are set in its `.env.local`: never assume a port. Setup is in [DEVELOPMENT.md](DEVELOPMENT.md), tool
 rules in [tools/dev/AGENTS.md](tools/dev/AGENTS.md). After installing, upgrading or
 patching a package, run `pnpm dev:restart`: the dev server doesn't watch `node_modules`. A dev stack belongs to the
 session that started it.
@@ -113,9 +115,9 @@ budgets:
 
 Keep no new test the user didn't ask for (`/testing`); propose one with the risk it guards.
 A test you keep asserts what the code produces, not mocks or call counts. Prefer probes
-in `.context/qa/` beside their code, indexed in [docs/qa](docs/qa/README.md). A test pinned to a redesignable
-decision lists it under `Pins implementation decisions` in its header; change the
-decision, change the test.
+in `.context/qa/` beside their code, indexed in [docs/qa](docs/qa/README.md). A `.context/` page that
+records a redesignable decision may name the tests that pin it; change the decision, change
+those tests.
 
 ## Git
 

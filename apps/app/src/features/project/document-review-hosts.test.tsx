@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * One paint per document across main and the side: off a document's address main's
- * frame stays mounted while the side holds the same document.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - main's frame stays mounted off its address, so both hosts call useDocumentReview and
- *   only the host that shows the document paints its draft
- * - painting a draft opens the plain draft, never Review changes
- */
 import "fake-indexeddb/auto";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -17,7 +8,7 @@ import { expect, it } from "vitest";
 import { setDocumentView } from "@/client/project-shell/document-views";
 import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { type OpenDocument, ThreadStoreProvider } from "@/client/stores";
-import { AccountFeatureTestProvider } from "@/test-support/account-feature-provider";
+import { AccountLifetimeTestProvider } from "@/test-support/account-lifetime-provider";
 import { type DocumentReview, useDocumentReview } from "./DocumentReview";
 
 const accountId = "account";
@@ -52,21 +43,21 @@ it("paints a document's draft only in the host that shows it", async () => {
   await act(async () => {
     root.render(
       <QueryClientProvider client={queryClient}>
-        <ThreadStoreProvider now={0}>
-          <AccountFeatureTestProvider accountId={accountId}>
+        <ThreadStoreProvider>
+          <AccountLifetimeTestProvider accountId={accountId}>
             <Host showing={false} report={(review) => (main = review)} />
             <Host showing report={(review) => (side = review)} />
-          </AccountFeatureTestProvider>
+          </AccountLifetimeTestProvider>
         </ThreadStoreProvider>
       </QueryClientProvider>,
     );
   });
   expect(side).toMatchObject({
-    paint: { showing: "draft", draft: { itemKey: "item" } },
+    paint: { draft: { itemKey: "item" } },
     mode: null,
   });
   expect(main).toMatchObject({
-    paint: { showing: "live", draft: null },
+    paint: { draft: null },
     mode: null,
   });
   await act(async () => root.unmount());

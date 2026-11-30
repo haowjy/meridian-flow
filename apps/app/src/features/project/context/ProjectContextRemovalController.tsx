@@ -1,19 +1,17 @@
-/** Live project removal host; mounted only after Work/bootstrap readiness. */
-
 import { t } from "@lingui/core/macro";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useContextRemovalCoordinator,
+  useLiveDocumentSessionRegistry,
+  useProjectStandings,
+} from "@/client/account/account-context";
+import type { ContextRemovalRoutePort } from "@/client/project-shell/context-removal-coordinator";
 import { useEndedSources } from "@/client/query/useContextSources";
 import { useRecentDocuments } from "@/client/query/useRecentDocuments";
 import type { AccountRecentItem } from "@/client/recents";
 import { logInAgain } from "@/components/app/AppStatus";
 import { dismissFailure, notifyFailure } from "@/components/app/failure-toast";
 import { useOpenContextRoute } from "../routing/ProjectNavigationContext";
-import {
-  useContextRemovalCoordinator,
-  useLiveDocumentSessionRegistry,
-  useProjectStandings,
-} from "./account-feature-context";
-import type { ContextRemovalRoutePort } from "./context-removal-coordinator";
 import { type ListRemovalObserver, observeListRemovals } from "./list-removal-observer";
 import { useOpenProjectDocument } from "./open-project-document";
 import { openRecent } from "./RecentDocumentsLanding";
@@ -22,7 +20,6 @@ const SIGN_IN_EXPIRED = "sign-in-expired";
 
 export type ProjectContextRemovalControllerProps = {
   projectId: string;
-  /** The Work scope: the project's active Work. */
   editorWorkId: string;
   route: Omit<ContextRemovalRoutePort, "goBack">;
 };
@@ -103,11 +100,6 @@ export function ProjectContextRemovalController({
   return null;
 }
 
-/**
- * Recently opened is main's opening history, newest first: the document main showed before
- * `documentId` is the next entry after it that stays. One main never recorded (a draft-only
- * page) was shown after them all, so the first entry that stays is the one before it.
- */
 function shownBefore(
   recent: readonly AccountRecentItem[],
   documentId: string,

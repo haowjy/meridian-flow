@@ -1,4 +1,3 @@
-/** A non-chat action owns one failure, including its copy and retirement. */
 import {
   classifyCommandFailure,
   type FailureEnd,
@@ -42,7 +41,6 @@ export function useFailure() {
         failure: classifyCommandFailure(commandFailureInput(error)),
         message,
       };
-      // Copy remains in UI state only; never send it to the diagnostics endpoint.
       const record = { occurrenceId: value.occurrenceId, failure: value.failure };
       log.record({ ...record, phase: "recorded" });
       if (!mounted.current || !actionable) {

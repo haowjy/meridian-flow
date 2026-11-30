@@ -15,16 +15,6 @@ export {
 } from "./adapters/drizzle-run-claim.js";
 export { readRunStateAtHead } from "./adapters/drizzle-run-state.js";
 export { createDrizzleThreadLock } from "./adapters/drizzle-thread-lock.js";
-export { createInMemoryDocumentEvidence } from "./adapters/in-memory/document-evidence.js";
-export {
-  createInMemoryInbox,
-  createInMemoryRunClaim,
-  createInMemoryRunStarter,
-  createInMemoryRuntimeDelivery,
-  createInMemoryThreadLock,
-  type InMemoryRunClaimOptions,
-  type InMemoryRunStarter,
-} from "./adapters/in-memory/loop-ports.js";
 export {
   type AdmissionPersistencePort,
   createDrizzleAdmissionRecords,
@@ -32,6 +22,7 @@ export {
 export { requireWritableThread } from "./admission/require-writable-thread.js";
 export {
   AdmissionConflictError,
+  activatedSkillAuthorizer,
   createUserTurnAdmission,
   InvalidAdmissionError,
   MAX_USER_MESSAGE_TEXT,
@@ -73,6 +64,11 @@ export {
   planCompaction,
   resolveCompactionTrigger,
 } from "./loop/compaction/index.js";
+export {
+  type DeliveryProducer,
+  HandBackConflictError,
+  type RuntimeDelivery,
+} from "./loop/delivery/runtime-delivery.js";
 export { linkExpirySeconds } from "./loop/media-link-window.js";
 export { createOrchestrator } from "./loop/orchestrator.js";
 export { finalizeOrphanedTurns } from "./loop/orphaned-placeholder.js";
@@ -122,11 +118,6 @@ export {
   type WriterRunTurnInput,
 } from "./loop/run-turn-port.js";
 export {
-  type DeliveryProducer,
-  HandBackConflictError,
-  type RuntimeDelivery,
-} from "./loop/runtime-delivery.js";
-export {
   isSkillsUri,
   listSkillDir,
   SKILLS_URI_ROOT,
@@ -141,11 +132,7 @@ export {
   renderWorkContext,
   type WorkContextReader,
 } from "./loop/work-context.js";
-export {
-  createWriteModeSwitchPort,
-  type WriteModeSwitchPort,
-  writeModeSwitchNotice,
-} from "./loop/write-mode-switch.js";
+export { createWriteModeSwitchPort, type WriteModeSwitchPort } from "./loop/write-mode-switch.js";
 export type { ChatMediaPort } from "./ports/chat-media.js";
 export type { CommandResolver } from "./ports/command-resolver.js";
 export type {

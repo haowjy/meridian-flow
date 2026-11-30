@@ -23,6 +23,7 @@ import {
   turnFailedCopy,
 } from "../../threads/index.js";
 import { askDeadline } from "../asks/ask-deadline.js";
+import type { ToolRegistry } from "../tools/types.js";
 import { compactionFailureMeridianError } from "./compaction/decision.js";
 import { persistAndAppendEvents } from "./persistence.js";
 
@@ -146,7 +147,7 @@ export async function finalizeExecution(
       | "runTurnStartTransition"
     >;
     eventWriter: LiveEventWriter;
-    toolRegistry?: Pick<import("../tools/types.js").ToolRegistry, "getRegistration">;
+    toolRegistry?: Pick<ToolRegistry, "getRegistration">;
     recoverCommands(threadId: ThreadId, turn: Turn): Promise<void>;
   },
   input: {
@@ -176,7 +177,7 @@ export async function finalizeExecution(
       );
       const existingReport =
         turn.role === "compaction" && ancestorReport?.outcome !== null ? null : ancestorReport;
-      // keep: Lock asks before threads everywhere; deletion and archive settlement use the same order
+      // Lock asks before threads everywhere; deletion and archive settlement use the same order
       const liveAsk = await deps.repos.asks.findLiveByTurnForUpdate(input.turnId);
       const thread = await deps.repos.threads.lockByIdIncludingDeleted(input.threadId);
       if (thread?.kind === "subagent" && !existingReport && turn.role === "assistant") {

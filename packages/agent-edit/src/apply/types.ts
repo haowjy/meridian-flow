@@ -1,6 +1,6 @@
 import type { Block } from "../codec-types.js";
 import type { LoroBlock } from "../model/loro-model.js";
-import type { EditOp } from "../model/types.js";
+import type { EditOp, TextEnd } from "../model/types.js";
 
 /**
  * Resolver → apply seam. Block references are live objects from one local document;
@@ -9,36 +9,20 @@ import type { EditOp } from "../model/types.js";
 export type ResolvedEdit = {
   documentId: string;
   file: string;
-  /** Shared only by edits crossing a recognized adjacent paragraph boundary. */
   structuralBoundary?: object;
-  /**
-   * On an insert or a delete: the block these blocks were split from, or joined into. The write
-   * records each with it as pieces of one text, so a draft reviews them as one change.
-   */
   pieceOf?: LoroBlock;
 } & (
   | {
-      /** The smallest changes to one block: its text, formatting, attributes and nodes. */
       kind: "ops";
       block: LoroBlock;
       ops: readonly EditOp[];
-      /**
-       * Neighbours whose text at the shared boundary this block took, word for word. The write
-       * records each with it as pieces of one text, like a split or a join.
-       */
       tookFrom?: readonly LoroBlock[];
     }
   | {
       kind: "insert";
       after?: LoroBlock;
-      /** Ordered insertions sharing an old anchor chain through their newly inserted tail. */
       insertionRun?: object;
-      /** The inserted source text; it names the empty-content refusal and never drives the insert. */
       newText: string;
-      /**
-       * The nodes inserted, exactly as resolved (parsed, reconstructed or copied).
-       * No markup round trip happens between resolution and application.
-       */
       blocks: readonly Block[];
     }
   | {
@@ -69,6 +53,7 @@ export type ApplyResult =
       changedBlocks: string[];
       deletedBlocks: string[];
       insertedBlocks: string[];
+      textEnds: TextEnd[];
     }
   | {
       ok: false;

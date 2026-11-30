@@ -1,6 +1,3 @@
-// The model's `read` and `write` on Loro (design §5): read the room fresh, plan on a view at the
-// frontiers the model read, lower with `applyOps`, save the view's update as one batch with its
-// record, and record what the result showed.
 import {
   decodeEnvelope,
   editSince,
@@ -25,10 +22,12 @@ import { contentMerge } from "../content-merge/merge.js";
 import type { ShownBlock } from "../frontier.js";
 import { latestRead, planningFrontiers } from "../frontier.js";
 import { createWriteLinkAssigner, type WriteLinkAssigner } from "../links/assign-refs.js";
+import { cutRevision } from "../links/cut-revision.js";
 import type { SpliceFallback } from "../links/find-splice.js";
 import { renderedItems, shownEvidence } from "../links/shown.js";
 import { fullHashForBlockId } from "../model/block-hash.js";
 import { type DocumentModel, LoroDocument, loroModel } from "../model/loro-model.js";
+import type { TextEnd } from "../model/types.js";
 import type { DocumentEdits } from "../ports/document-edits.js";
 import type { DocumentLinksPort } from "../ports/document-links.js";
 import type { AgentEditRooms, AgentRoomRead } from "../ports/document-rooms.js";
@@ -58,6 +57,12 @@ import type {
   WriteOutcome,
 } from "./types.js";
 import {
+  plannedBlockCaret,
+  plannedResolvedCaret,
+  plannedWriteCaret,
+  writeCaret,
+} from "./write-caret.js";
+import {
   createAutoTurnIdNonce,
   errorResponse,
   fallbackCommandName,
@@ -69,29 +74,18 @@ import {
 
 export interface EditCoreOptions<C extends WriteContext = WriteContext> {
   rooms: AgentEditRooms;
-  /** Mints the `e<N>` handle of each write. */
   ordinals: WriteOrdinals;
   schema: Schema;
-  /** Parses purely; each command takes its codec for its prepared holder scope. */
   codec: AgentEditCodecFactory;
-  /** A document's own codec where it is not `codec`: a code document's text is not Markdown. */
   codecFor?(documentId: string): Promise<AgentEditCodecFactory>;
   links: DocumentLinksPort;
   documentEdits: DocumentEdits<C>;
-  /**
-   * The chat a commit by a turn (`CommitAuthor`) names, as the model reads it (`agent (c15)`); null for a
-   * turn the host can't trace.
-   */
   authorOfTurn(turnId: string): Promise<string | null>;
   onLinkSpliceFallback?: (event: { documentId: string; reason: SpliceFallback }) => void;
   onObservationFailed?: (event: ObservationFailedDetail) => void;
   onUnexpectedWriteError?: (event: UnexpectedWriteErrorDetail) => void;
 }
 
-/**
- * The model's `read` and `write`. `C` is the host's call context: the core reads `WriteContext`'s
- * fields and hands the whole context to the host's ports, which read their own.
- */
 export interface EditCore<C extends WriteContext = WriteContext> {
   read(command: ReadCommand, context: C): Promise<WriteOutcome>;
   write(command: WriteCommand, context: C): Promise<WriteOutcome>;
@@ -180,7 +174,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     );
   }
 
-  /** The call's room copy, freed when `use` settles. */
   async function withRoom(
     documentId: string,
     context: WriteContext,
@@ -218,7 +211,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
   }
 
   function revision(copy: LoroDocument, scope: CommandLinks["scope"]): string {
-    return options.links.revision(
+    return cutRevision(
       { version: encodeRoomVersion(copy.docs.version()), blocks: blocksOf(copy) },
       scope,
     );
@@ -305,15 +298,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     };
   }
 
-  /**
-   * The document a write plans on: a view of the room at the frontiers the model last read the
-   * document at (in any of its rooms: `latestRead`) plus the reply's own writes since
-   * (`RoomDocs.at`), or the room copy itself when no read was recorded (a utility write, or a write
-   * to a document the model never read), or an empty view for a document this reply created.
-   * `uncomparable` when the model read the document but this room can't check that read out (below
-   * the history cutoff, or a draft's read of text Live doesn't hold): a replace then plans on the
-   * transcript. The caller frees `view`.
-   */
   async function planningDoc(
     read: AgentRoomRead,
     copy: LoroDocument,
@@ -424,7 +408,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
               }
             : {}),
         });
-        // The document began empty for the model: its later writes in this reply plan from that.
         if (!existing && result.status === "success")
           context.frontiers?.reply?.noteCreated(address.documentId);
         return result;
@@ -496,9 +479,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         };
         let planDoc = planned.doc;
         let { assigner, resolved } = await resolveOn(planDoc);
-        // A find names text, not blocks: when the view doesn't hold it (the writer typed or
-        // restored it since), or what it matched there is gone from the room, it matches the room
-        // as it is now.
         if (
           planDoc !== copy &&
           "find" in command &&
@@ -519,19 +499,12 @@ export function createEditCore<C extends WriteContext = WriteContext>(
               ? resolved.error.details.documentBlocks
               : undefined,
           );
-          // A hash or number the view does not hold: the answer shows the document, and the next
-          // write plans on it.
           return resolved.error.code === "not_found"
             ? withCurrentText(failed, read, copy, commandLinks, address, context)
             : failed;
         }
         if (resolved.edits.length === 0) {
           const unchanged = formatUnchangedSuccess();
-          // The view already holds this content, but the room doesn't: someone changed these
-          // blocks since the read (a turn Undo that took the chat's own words out, say). On the
-          // model's view the write is a no-op, as an offline peer's would be, and writing on the
-          // room would undo edits the model never saw, so nothing lands; the answer shows the
-          // text as it stands, and the next write plans on it.
           if (planDoc !== copy) {
             const now = await resolveOn(copy);
             if (now.resolved.ok && now.resolved.edits.length > 0)
@@ -564,7 +537,10 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           links: commandLinks,
           actor,
           address,
-          plan: { edits: resolved.edits },
+          plan: {
+            edits: resolved.edits,
+            ...(resolved.caret ? { caret: resolved.caret } : {}),
+          },
           ...(from && copiedNodes ? { copied: { from: from.path, edges: true } } : {}),
         });
       } finally {
@@ -573,16 +549,10 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     });
   }
 
-  type Plan = { edits: readonly ResolvedEdit[] } | { blocks: readonly Block[] };
+  type Plan =
+    | { edits: readonly ResolvedEdit[]; caret?: { block: number; offset: number } }
+    | { blocks: readonly Block[] };
 
-  /**
-   * A whole-document replace's content that writes the model's command as a merge with what it
-   * read, when its frontiers are below the history cutoff (design §5): base is each block as a
-   * result last showed it in full (else the room's), ours is the command applied to base, theirs
-   * is the room. Without it an old chat's write would bring back text the writer deleted since.
-   * Null when no shown block matches the room, a body doesn't parse as one block, or the command
-   * doesn't resolve on the read.
-   */
   function transcriptMerge(
     copy: LoroDocument,
     shown: readonly ShownBlock[],
@@ -632,15 +602,12 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     return schema.nodeFromJSON({ ...json, attrs: { ...json.attrs, id } });
   }
 
-  /** One write landing: applied on its plan doc, exported as one batch, saved with its record. */
   async function finish(edit: {
     command: WriteCommand;
     threadId: string;
     context: WriteContext;
     read: AgentRoomRead;
-    /** The call's room copy: the echo, the delta and the recorded frontier read it. */
     copy: LoroDocument;
-    /** What the write plans and applies on: the model's view, or the room copy itself. */
     planDoc: LoroDocument;
     assigner: WriteLinkAssigner;
     links: CommandLinks;
@@ -651,7 +618,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
   }): Promise<InternalWriteResult> {
     const { command, threadId, context, read, copy, planDoc, actor, address, plan } = edit;
     const docId = address.documentId;
-    // The writer removed what the model named since its read: its words would bring it back.
     if (planDoc !== copy && "edits" in plan && missingTarget(plan.edits, copy))
       return withCurrentText(
         returnedWriteResult("block_gone"),
@@ -674,16 +640,21 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     const planned = snapshotProjected(model.projectBlocks(planDoc), edit.links.codec);
     const textBefore = blocksOf(copy);
     const since = read.docs.shownVersion();
-    // Who the concurrent-change report names (design §5): none is the writer.
     planDoc.write = actor.kind === "agent" ? { by: { turn: actor.turnId } } : {};
     let changed: string[] = [];
     let deleted: string[] = [];
     let inserted: string[] = [];
+    let textEnds: TextEnd[] = [];
     if ("edits" in plan) {
       const applied = applyEdits(planDoc, model, plan.edits);
       if (!applied.ok)
         return errorResponse(applied.error.code, applied.error.message, address.filePath);
-      ({ changedBlocks: changed, deletedBlocks: deleted, insertedBlocks: inserted } = applied);
+      ({
+        changedBlocks: changed,
+        deletedBlocks: deleted,
+        insertedBlocks: inserted,
+        textEnds,
+      } = applied);
     } else {
       inserted = model
         .insertBlocks(planDoc, null, { blocks: [...plan.blocks] })
@@ -697,19 +668,26 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     const removedKeys = planned
       .filter((block) => deleted.includes(block.hash))
       .map((block) => block.key);
+    const plannedBlocks = blocksOf(planDoc);
+    const touched = new Set(touchedKeys);
+    const plannedCaret =
+      command.command !== "remove" && "find" in command && command.find !== undefined
+        ? "edits" in plan && plan.caret
+          ? plannedResolvedCaret(planDoc.docs, plan.caret, textEnds, plannedBlocks)
+          : plannedWriteCaret(planDoc.docs, textEnds, plannedBlocks)
+        : command.command !== "remove"
+          ? plannedBlockCaret(planDoc.docs, touched, plannedBlocks)
+          : plannedWriteCaret(planDoc.docs, textEnds, plannedBlocks);
     const exported = (planDoc === copy ? copy.docs : planDoc.docs).exportSince(since);
     if (exported.size === 0)
       return withEvidence(edit.links, read, copy, docId, context, formatUnchangedSuccess());
     let batch = encodeEnvelope(exported);
-    // The echo, the delta and the frontier show the write merged into the room as this call read
-    // it, the writer's surviving words included. A removal of text the model never read comes
-    // back in the room's copy (design §1, "Removed blocks", rule 1): the saved batch carries that
-    // restore, and the receipt does not call the block deleted.
     if (planDoc !== copy && copy.docs.importBatch(decodeEnvelope(batch)).restore.length)
       batch = encodeEnvelope(copy.docs.exportSince(since));
     copy.forget();
     const textAfter = blocksOf(copy);
     const written = [...decodeEnvelope(batch).keys()];
+    const caret = writeCaret(copy.docs, since, written, plannedCaret, textBefore, textAfter);
     await rooms.save(
       read.room,
       batch,
@@ -728,6 +706,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         delta: captureDelta(textBefore, textAfter),
       },
       context,
+      caret,
     );
     context.frontiers?.reply?.append(docId, [batch]);
     const echoProjected = model.projectBlocks(copy);
@@ -779,10 +758,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     }));
   }
 
-  /**
-   * `result` with the document as the room holds it now, recorded as the model's latest view: an
-   * answer about a view that lost what it named carries the text the next write plans on.
-   */
   function withCurrentText(
     result: InternalWriteResult,
     read: AgentRoomRead,
@@ -803,7 +778,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     });
   }
 
-  /** An edit naming a block the room no longer shows; an insert after a removed block is new words. */
   function missingTarget(edits: readonly ResolvedEdit[], current: LoroDocument): boolean {
     return edits.some((edit) => {
       if (edit.kind === "insert" || !edit.block) return false;

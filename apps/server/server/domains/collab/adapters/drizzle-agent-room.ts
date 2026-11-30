@@ -5,11 +5,6 @@ import { documents, draftTreeNodes } from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import type { DrizzleDb } from "../../../shared/drizzle-transaction.js";
 
-/**
- * The room a model call at `view` reads and writes `documentId` in (design §5): Live at Live; at a
- * draft, the draft's fork room whether or not the draft has written there, except for a document
- * only the draft holds (its pending create), whose text is in its own Live room.
- */
 export async function agentRoomFor(
   db: DrizzleDb,
   documentId: string,

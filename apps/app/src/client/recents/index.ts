@@ -1,7 +1,3 @@
-/**
- * Browser owner for account recents. Reads are synchronous; account mismatch
- * discards the record before any consumer can paint it.
- */
 import {
   type AccountRecentItem,
   DeviceAccountRecentsStore,
@@ -101,13 +97,4 @@ export function patchAccountRecentsFromDocuments(
   tabs: readonly { documentId: string; name: string; address: RecentAddress }[],
 ): void {
   if (browserStore()?.patchFromTabs(accountId, projectId, tabs)) publish();
-}
-
-export function followAccountRecentIdentity(
-  accountId: string,
-  projectId: string,
-  from: string,
-  to: string,
-): void {
-  if (browserStore()?.followIdentity(accountId, projectId, from, to)) publish();
 }

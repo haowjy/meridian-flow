@@ -1,9 +1,9 @@
-/** The model and reasoning a chat runs its Agent at, and setting or clearing them as a command that survives reloads. */
 import type { ThreadOverrides } from "@meridian/contracts/threads";
 import { useCallback, useMemo } from "react";
 
 import { useCommandDriver, useCommands } from "@/client/commands/driver-context";
 import { submitCommand } from "@/client/commands/submit";
+import { useCheckThreadCreated } from "@/client/stores";
 import {
   projectThreadOverrides,
   THREAD_SET_OVERRIDES_KIND,
@@ -11,7 +11,6 @@ import {
   threadOverridesLane,
 } from "./thread-overrides-command";
 
-/** The chat's overrides as the writer last set them, before the server has them, else the server's. */
 export function useThreadOverrides(threadId: string, server: ThreadOverrides): ThreadOverrides {
   const records = useCommands();
   return useMemo(
@@ -20,12 +19,12 @@ export function useThreadOverrides(threadId: string, server: ThreadOverrides): T
   );
 }
 
-/** A `null` part clears it. The change shows at once through `useThreadOverrides`. */
 export function useSetThreadOverrides(threadId: string): (overrides: ThreadOverrides) => void {
   const driver = useCommandDriver();
+  const isCreated = useCheckThreadCreated();
   return useCallback(
     (overrides) => {
-      if (!driver) return;
+      if (!driver || !isCreated(threadId)) return;
       const body: ThreadSetOverridesBody = { threadId, overrides };
       void submitCommand(driver, {
         kind: THREAD_SET_OVERRIDES_KIND,
@@ -33,6 +32,6 @@ export function useSetThreadOverrides(threadId: string): (overrides: ThreadOverr
         body,
       });
     },
-    [driver, threadId],
+    [driver, isCreated, threadId],
   );
 }

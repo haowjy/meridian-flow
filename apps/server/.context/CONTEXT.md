@@ -5,7 +5,7 @@ and the conventions for extending the server without bypassing domain seams.
 
 ## Composition root
 
-`server/lib/app.ts` owns the production singleton and binds process resources. `server/lib/compose.ts` defines the `AppServices` aggregate, constructs production adapter ports, keeps test/in-memory service stubs, and owns pure runtime service wiring.
+`server/lib/app.ts` owns the production singleton and binds process resources. `server/lib/compose.ts` defines the `AppServices` aggregate, constructs production adapter ports, and owns pure runtime service wiring.
 
 The production graph is intentionally assembled at the edge:
 
@@ -126,8 +126,7 @@ through it; WebSocket subscribers read from it.
   but O(history); there is no checkpoint or bounded-bootstrap contract.
 - **Eviction:** per-thread hub state is removed after idle timeout.
 
-Hot cache is process-local. Journal rows persist through Drizzle/in-memory
-journal adapters selected by composition.
+Hot cache is process-local. Journal rows persist in Postgres.
 
 ## Event projection pipeline
 
@@ -232,7 +231,9 @@ model-request debug projection testable with Vitest without booting Nitro.
 1. Add a file under `server/routes/api/` (Nitro file-based routing).
 2. Authenticate with `requireAppUser(event)` from `server/lib/auth-gate.ts`. It answers 409
    `wrong_account` before anything runs when the request's `x-meridian-account` header names
-   another account than the signed-in one (a request without the header is not checked).
+   another account than the signed-in one (a request without the header is not checked). The
+   app names it on every request it sends from a mounted account lifetime, so this is the one
+   place a route is checked: a route that resolves the session some other way skips it.
 3. Destructure needed services from the composed app aggregate.
 4. Run the domain gate for the resource: project/thread/document access.
 5. Call the domain API and return `@meridian/contracts/*` wire shapes only.
@@ -242,8 +243,8 @@ to `server/lib/*-route.ts` and unit-test that route-core directly.
 
 ## Testing strategy
 
-- **`pnpm test` is deterministic** — pure unit + in-memory adapter conformance;
-  DB tests remain opt-in.
+- **`pnpm test` is deterministic** — unit tests and scripted port tests; DB tests remain opt-in.
+  Thread repositories and runtime delivery are exercised against Postgres.
 - **Database checks** run through root `pnpm test:db`, whose owned local
   database lifecycle is in `tools/dev/run-db-tests.ts`. The closed manifest in
   `apps/server/vitest.db.config.ts` must exactly match every discovered
@@ -251,8 +252,8 @@ to `server/lib/*-route.ts` and unit-test that route-core directly.
   A real-Postgres suite with another suffix remains outside the gate until it
   is renamed and registered. The combined `pnpm test:all` run includes this
   same DB project; do not duplicate its manifest or lifecycle.
-- **Browser/runtime checks** should use portless HTTPS routes, never raw ports,
-  so tests exercise the real proxy/TLS path.
+- **Browser/runtime checks** should go through the app URL from `pnpm dev:urls`,
+  not the server's own port, so tests exercise the app's same-origin proxy.
 
 ## Cross-module links
 

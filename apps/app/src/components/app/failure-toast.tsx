@@ -8,7 +8,7 @@ import { role } from "@/components/ui/roles";
 
 const BRIEF_MS = 5000;
 
-// keep: Each toast needs its own Sonner id; reusing one races its exit
+// Each toast needs its own Sonner id; reusing one races its exit
 const shown = new Map<string, string | number>();
 
 export function notifyFailure({
@@ -59,10 +59,6 @@ export function dismissFailure(key: string) {
   if (id === undefined) return;
   shown.delete(key);
   toast.dismiss(id);
-}
-
-export function dismissFailures(prefix: string) {
-  for (const key of [...shown.keys()]) if (key.startsWith(prefix)) dismissFailure(key);
 }
 
 const DESKTOP_OFFSET = { top: "3rem" };

@@ -1,0 +1,30 @@
+import type { CommandDriver, CommandRecord, SubmitInput } from "@meridian/command-driver";
+import { settleCommand } from "@/client/commands/submit";
+
+export async function renameCommand(
+  driver: CommandDriver | null,
+  input: SubmitInput & { body: { title: string } & Record<string, unknown> },
+  onRenamed?: (title: string) => void,
+): Promise<void> {
+  if (!input.body.title) return;
+  if (await settleCommand(driver, input)) onRenamed?.(input.body.title);
+}
+
+export function projectRenames<Item extends { id: string; title: string | null }>(
+  records: readonly CommandRecord[],
+  kind: string,
+  targetOf: (body: unknown) => string,
+  items: Item[],
+): Item[] {
+  const titles = new Map<string, string>();
+  for (const record of records) {
+    if (record.kind !== kind) continue;
+    if (record.state === "never" || (record.state === "done" && record.observed)) continue;
+    titles.set(targetOf(record.body), (record.body as { title: string }).title);
+  }
+  if (titles.size === 0) return items;
+  return items.map((item) => {
+    const title = titles.get(item.id);
+    return title === undefined || title === item.title ? item : { ...item, title };
+  });
+}

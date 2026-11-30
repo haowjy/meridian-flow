@@ -142,6 +142,7 @@ function fixture() {
       async read() {
         return {
           documents: docs.map((doc) => ({ ...doc })),
+          folders: [],
           sources: [],
           settlements: new Map([[uuid("lore-ahead"), uuid("lore")]]),
         };
@@ -419,6 +420,38 @@ describe("project exports", () => {
     expect(files["Serial/Knowledge/Lore/Sects.md"]).toBeDefined();
     checkRelativeLinks(files);
   });
+  it("preserves real numbered ZIP and folder names beside case-only twins", () => {
+    const zip = (id: string, name: string) =>
+      document(id, `kb://${name}.zip`, {
+        name,
+        extension: "zip",
+        fileType: "binary",
+        storageUrl: `object://meridian/${id}.zip`,
+      });
+    const { paths } = buildExportLayout(
+      [
+        zip("first", "Drop"),
+        zip("twin", "drop"),
+        zip("numbered", "drop (2)"),
+        document("first-folder", "kb://X/note"),
+        document("twin-folder", "kb://x/note"),
+        document("numbered-folder", "kb://x (2)/note"),
+      ],
+      { scratch: false, uploads: false },
+    );
+
+    expect(paths).toEqual(
+      new Map([
+        [uuid("first"), "Knowledge/Drop.zip"],
+        [uuid("twin"), "Knowledge/drop (3).zip"],
+        [uuid("numbered"), "Knowledge/drop (2).zip"],
+        [uuid("first-folder"), "Knowledge/X/note.md"],
+        [uuid("twin-folder"), "Knowledge/x (3)/note.md"],
+        [uuid("numbered-folder"), "Knowledge/x (2)/note.md"],
+      ]),
+    );
+  });
+
   it("counts case-only folders and reserves portable filenames", () => {
     const { paths, roots } = buildExportLayout(
       [

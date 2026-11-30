@@ -16,9 +16,10 @@ pnpm db:generate         # regenerate the baseline from schema and SQL inputs
 pnpm db:studio
 ```
 
-In the main checkout, append `-- --allow-main-database` only when intentionally
-targeting its registered database (for example,
-`pnpm db:migrate -- --allow-main-database`).
+`db:migrate` never changes an installed database: it installs the baseline into one
+that has none, in one transaction, does nothing when the baseline is current, and stops
+with the next step when it differs. So it runs the same in the main checkout as in a
+worktree.
 
 From this package:
 
@@ -27,7 +28,7 @@ pnpm typecheck
 pnpm test   # non-DB tests; use pnpm test:db from the repo root for DB coverage
 ```
 
-**Fresh clone:** `pnpm dev:infra` → `pnpm bootstrap` (ensure database, then install baseline).
+**Fresh clone:** `pnpm dev` starts Postgres, creates the database and installs the baseline before it starts the stack. `pnpm bootstrap` does the same without starting a stack.
 
 ## Auth boundary
 
@@ -45,7 +46,7 @@ pnpm test   # non-DB tests; use pnpm test:db from the repo root for DB coverage
 | `price_source` | `computed` or `unknown` (usage missing); default `computed` |
 | `pricing_snapshot` | JSONB copy of the pricing data used at billing time |
 
-`output_tokens` is total billable output (includes reasoning when known). See `@meridian/contracts` (`UsageBreakdown`, `parseUsageBreakdown`).
+`output_tokens` is total billable output (includes reasoning when known). See `@meridian/contracts` (`UsageBreakdown`).
 
 ## Billing
 

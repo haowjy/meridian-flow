@@ -1,9 +1,3 @@
-/**
- * PostgreSQL persistence and latest-response ordering for cache predictions.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - response-order cache selection within an explicit ancestor cutoff (kb/wiki/chat/turns.md)
- */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   resetThreadWorkRaceFixture,
@@ -16,7 +10,9 @@ if (!RUN || !DATABASE_URL) describe.skip("model response cache prediction (postg
 else
   describe("model response cache prediction (postgres)", async () => {
     const { createDb } = await import("@meridian/database");
-    const { createDrizzleRepositoriesForTest } = await import("./repositories.js");
+    const { createDrizzleRepositoriesForTest } = await import(
+      "../../../../test-support/thread-repositories.js"
+    );
     const db = createDb(DATABASE_URL, { max: 4 });
     const repos = createDrizzleRepositoriesForTest(db);
     const ids = THREAD_WORK_RACE;

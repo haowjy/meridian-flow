@@ -3,16 +3,14 @@ import { Trans } from "@lingui/react/macro";
 import type { McpConnectionView, McpToolView } from "@meridian/contracts/mcp";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import { editMcpConnection, listMcpConnectionTools, pinMcpConnection } from "@/client/api/mcp-api";
 import { mcpConnectionsRoot, useMcpConnectionCache } from "@/client/query/useMcpConnections";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { role } from "@/components/ui/roles";
-import {
-  useAccountEpochSignal,
-  useAccountId,
-} from "@/features/project/context/account-feature-context";
+import { useClock } from "@/hooks/use-clock";
 import {
   actionLabel,
   addressRefusal,
@@ -72,7 +70,7 @@ function StandingSentence({
   shadowName: string | null;
   onAction: (action: ConnectionAction) => void;
 }) {
-  const now = useNow(30_000);
+  const now = useClock(30_000);
   const checked = connection.checkedAt ? timeAgo(connection.checkedAt, now) : null;
   const action = standingAction(standing);
   let sentence: string;
@@ -366,13 +364,4 @@ function ToolsPart({
       )}
     </div>
   );
-}
-
-function useNow(stepMs: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), stepMs);
-    return () => window.clearInterval(timer);
-  }, [stepMs]);
-  return now;
 }

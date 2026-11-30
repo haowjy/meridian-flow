@@ -1,4 +1,3 @@
-/** Common document-session editor binding and surface chrome. Review composition is external. */
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { parseContextUri } from "@meridian/contracts";
@@ -16,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { useRefreshTurnCardsOnEdit } from "@/client/query/useTurnLiveLineage";
 import { useWorks } from "@/client/query/useWorks";
@@ -30,22 +30,18 @@ import { type EditorMountIdentity, useMountedEditor } from "@/core/editor/mounte
 import { holdPictureCapThroughKeyboard } from "@/core/editor/objects";
 import { useReadingPosition } from "@/core/editor/use-reading-position";
 import { useLinkableDocuments } from "@/features/links";
-import {
-  useAccountEpochSignal,
-  useAccountId,
-} from "@/features/project/context/account-feature-context";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
-import { useRemovalAnswer } from "@/features/project/context/use-removal-answer";
+import { removalAnswer } from "@/features/project/context/removal-answer";
+import { useDocumentStanding } from "@/features/project/context/use-document-standing";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
-import { EditorChromeHost } from "./chrome/EditorChromeHost";
 import {
   DocumentStateSlotHost,
   DocumentToolbarSlotHost,
   useToolbarTaken,
 } from "./document-state-slot";
+import { EditorChromeHost } from "./EditorChromeHost";
 import { EditorSurfaceFrame } from "./EditorSurfaceFrame";
-import { type EditorBindHorizonResult, waitForEditorBindHorizon } from "./editor-bind-horizon";
 import { editorColumnFill, editorProseClass } from "./editor-column";
 import { type EditorScope, EditorScopeProvider } from "./editor-scope";
 import { claimEditorFocus, joinMain } from "./focus-on-open";
@@ -67,7 +63,6 @@ export type EditorSurfaceOptions = {
   active?: boolean;
   ariaLabel?: string;
   localContentReady?: boolean;
-  /** Warm live editors keep their history but stand down their chrome and navigation. */
   held?: boolean;
 };
 
@@ -75,23 +70,20 @@ type SessionEditorProps = {
   identity: EditorMountIdentity;
   session: DocumentSession;
   surfaceOptions: EditorSurfaceOptions;
-  /** Review's addressed document record; live surfaces derive this from their catalog. */
   holderUri?: string | null;
-  /** The document this editor serves; it claims that document's focus-on-open intent. */
   focusKey?: string;
-  /** Main's document: the caret main gives (`joinMain`) goes here, never to a side or a sheet. */
   inMain?: boolean;
 };
 
+const FIRST_PAINT_WAIT_MS = 5_000;
+
 export function SessionEditor(props: SessionEditorProps) {
   const [snapshot, setSnapshot] = useState(() => viewOf(props.session.getSnapshot()));
-  const [bindHorizon, setBindHorizon] = useState<EditorBindHorizonResult | null>(null);
+  const [bindable, setBindable] = useState(false);
   const requiresFirstServerSync = !(
     props.identity.detached || props.surfaceOptions.localContentReady
   );
 
-  // Not on every save-status change: the first edit after a pause flips it, and a render of the
-  // whole editor view then lands inside that keystroke.
   useEffect(
     () =>
       props.session.subscribe((next) =>
@@ -101,15 +93,17 @@ export function SessionEditor(props: SessionEditorProps) {
   );
   useEffect(() => {
     let active = true;
-    const firstServerSync = requiresFirstServerSync ? props.session.whenSynced() : undefined;
-    void waitForEditorBindHorizon({
-      localPersistence: props.session.whenLocalPersistenceSynced(),
-      firstServerSync,
-    }).then((result) => {
-      if (active) setBindHorizon(result);
-    });
+    const bind = () => {
+      if (active) setBindable(true);
+    };
+    const timeout = setTimeout(bind, FIRST_PAINT_WAIT_MS);
+    void Promise.allSettled([
+      props.session.whenLocalPersistenceSynced(),
+      ...(requiresFirstServerSync ? [props.session.whenSynced()] : []),
+    ]).then(bind);
     return () => {
       active = false;
+      clearTimeout(timeout);
     };
   }, [props.session, requiresFirstServerSync]);
 
@@ -124,39 +118,35 @@ export function SessionEditor(props: SessionEditorProps) {
     );
   }
 
-  if (!bindHorizon) return <PendingEditorShell {...props.surfaceOptions} />;
+  if (!bindable) return <PendingEditorShell {...props.surfaceOptions} />;
 
-  return (
-    <ActiveSessionEditorView
-      {...props}
-      snapshot={snapshot}
-      evidenceDegraded={bindHorizon.evidenceDegraded}
-    />
-  );
+  return <ActiveSessionEditorView {...props} snapshot={snapshot} />;
 }
 
-/** What the editor view reads of its session: the rest (the save status) is `SyncStatus`'s. */
-type SessionView = Pick<DocumentSessionSnapshot, "connectionState" | "schemaFence" | "access">;
+type SessionView = Pick<
+  DocumentSessionSnapshot,
+  "connectionState" | "schemaFence" | "access" | "copyDiscarded"
+>;
 
 const viewOf = ({
   connectionState,
   schemaFence,
   access,
+  copyDiscarded,
 }: DocumentSessionSnapshot): SessionView => ({
   connectionState,
   schemaFence,
   access,
+  copyDiscarded,
 });
 
 const sameView = (shown: SessionView, next: DocumentSessionSnapshot) =>
   shown.connectionState === next.connectionState &&
   shown.schemaFence === next.schemaFence &&
-  shown.access === next.access;
+  shown.access === next.access &&
+  shown.copyDiscarded === next.copyDiscarded;
 
-type ActiveSessionEditorViewProps = SessionEditorProps & {
-  snapshot: SessionView;
-  evidenceDegraded: boolean;
-};
+type ActiveSessionEditorViewProps = SessionEditorProps & { snapshot: SessionView };
 
 function ActiveSessionEditorView({
   identity,
@@ -166,7 +156,6 @@ function ActiveSessionEditorView({
   inMain = false,
   holderUri: reviewHolderUri,
   snapshot,
-  evidenceDegraded,
 }: ActiveSessionEditorViewProps) {
   const {
     editable = true,
@@ -179,21 +168,20 @@ function ActiveSessionEditorView({
   const accountId = useAccountId();
   const accountEpoch = useAccountEpochSignal();
   const { documentId, projectId } = identity;
-  // A room the server closed as removed (4208) says why while its tab stays open.
   const removed =
     snapshot.connectionState?.kind === "reset" &&
     snapshot.connectionState.disposition === "removed";
-  const removal = useRemovalAnswer(projectId ?? "", removed ? documentId : null);
-  // A document removed elsewhere and still in Trash stays on screen read-only; the pill says so
-  // and restores it.
+  const removal = removalAnswer(
+    useDocumentStanding(projectId ?? "", removed && projectId ? documentId : null),
+  );
   const documentInTrash = removal?.kind === "removed" && removal.inTrash;
   const editorRef = useRef<Editor | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const effectiveEditableRef = useRef(true);
-  const effectiveEditable = editable && !snapshot.schemaFence && snapshot.access !== "read";
+  const effectiveEditable =
+    editable && !snapshot.schemaFence && snapshot.access !== "read" && !snapshot.copyDiscarded;
   effectiveEditableRef.current = effectiveEditable;
 
-  // Links belong to their holder, never to the route's or a chat's Work.
   const { noWork } = useWorks(projectId ?? "", { enabled: Boolean(projectId) });
   const holder = useProjectTrees(projectId ?? "").find(documentId);
   const holderOwner = holder?.source.owner;
@@ -217,27 +205,18 @@ function ActiveSessionEditorView({
   // editor, so a menu already open when the fence lands would still insert.
   const slashCommandCatalog = useCallback(() => {
     if (identity.schemaType !== "document" || !effectiveEditable) return null;
-    // The place the pick was made, not the caret when the file comes back: the
-    // chooser outlives both the writer's own caret and every peer's writes.
     return documentSlashCatalog((at) => openImagePicker(editorRef.current, { kind: "insert", at }));
   }, [effectiveEditable, identity.schemaType]);
 
-  // The scope's document index: what this document's relative links resolve
-  // against, and which addresses already hold a document.
   const linkableDocuments = useLinkableDocuments(
     active ? scope : { projectId: null, workId: null },
   );
-  // This document's own address: what its relative links resolve against and
-  // what a link inserted into it is spelled relative to. Null until the tree
-  // carrying it arrives, or while it has no address yet, which spells full URIs.
   const indexedHolderUri = useMemo(
     () =>
       linkableDocuments.documents.find((document) => document.documentId === documentId)?.uri ??
       null,
     [linkableDocuments, documentId],
   );
-  // A draft-only holder takes its address from the review row. An ordinary review can outlive
-  // that row, so its live catalog address remains the fallback and continues to follow renames.
   const holderUri = reviewHolderUri ?? indexedHolderUri;
   const sharedReferenceCatalog = useReferenceBrowserCatalog(
     active ? projectId : null,
@@ -245,10 +224,6 @@ function ActiveSessionEditorView({
     t`Reference a file`,
     active ? scope.rootThreadId : null,
   );
-  // Where a link to a document nobody has written goes, unless a document is
-  // already there: the `@` menu's link-ahead row, and a pasted `[[Name]]` that
-  // names nothing (with folders, for a path link). Dashed until a follow's
-  // Create makes the document.
   const occupied = useMemo(
     () => new Set(linkableDocuments.documents.map((document) => document.uri)),
     [linkableDocuments],
@@ -260,7 +235,6 @@ function ActiveSessionEditorView({
     },
     [holderUri, occupied],
   );
-  // Read when the `@` menu opens.
   const atReferenceCatalog = useCallback(() => {
     if (identity.schemaType !== "document" || !effectiveEditable || !sharedReferenceCatalog)
       return null;
@@ -286,10 +260,6 @@ function ActiveSessionEditorView({
       }),
     [sharedReferenceCatalog],
   );
-  // What a pasted `[[Name]]` may name: the Editor's link index (the same one
-  // its links resolve against and link-ahead checks), in Manuscript, KB, User,
-  // and this Work's Scratch, the areas a link names a document in (Uploads
-  // hold files, Unfiled holds untitled documents).
   const pasteTargets = useMemo(
     () =>
       linkableDocuments.documents.flatMap((document) => {
@@ -300,8 +270,6 @@ function ActiveSessionEditorView({
       }),
     [linkableDocuments],
   );
-  // Read at paste time. An index still loading converts nothing, rather than
-  // turning every link dashed.
   const wikilinkPasteCatalog = useCallback(
     () =>
       identity.schemaType === "document" && linkableDocuments.complete
@@ -310,9 +278,6 @@ function ActiveSessionEditorView({
     [holderUri, identity.schemaType, linkAhead, linkableDocuments.complete, pasteTargets],
   );
 
-  // Surface config: applied to the running editor, never a reason to rebuild it.
-  // Only the prose node's own attributes live here; a lane that answers a press
-  // does it in its own extension, where the state it reads already is.
   const leaveHintId = useId();
   const editorProps = useMemo<NonNullable<EditorOptions["editorProps"]>>(
     () => ({
@@ -345,10 +310,6 @@ function ActiveSessionEditorView({
   }, [editor]);
 
   const afterPaintRelease = useAfterPaintRelease();
-  // The paint cover that stands in while this document's surface changes parks focus on its
-  // status line. The caret was the writer's, so it goes back to the editor when the cover lifts.
-  // The cover can lift after the editor is gone (the work outlives the effect), so the deferred
-  // work checks `isDestroyed`.
   useEffect(() => {
     if (!editor) return;
     const dom = editor.view.dom;
@@ -369,9 +330,6 @@ function ActiveSessionEditorView({
     return () => dom.removeEventListener("focusout", onFocusOut);
   }, [afterPaintRelease, editor]);
 
-  // A document the writer just made takes the caret at its start, and main's editor, editable
-  // or not, joins what main shows (the page load's caret, an open from a sidebar over main),
-  // unless something else (a dialog that stays open, a field) already holds focus.
   useEffect(() => {
     if (!editor || !active) return;
     const made = effectiveEditable && claimEditorFocus(focusKey);
@@ -422,15 +380,13 @@ function ActiveSessionEditorView({
       rootThreadId={scope.rootThreadId}
     >
       <section className="meridian-editor-shell relative flex h-full min-h-0 flex-col">
-        {/* One status pill: the word count, and sync only when there is something
-          to act on (offline / closed), see SyncStatus. Hidden while both are empty. */}
         <div className="pointer-events-none absolute right-3 bottom-3 z-10 flex items-center gap-3 rounded-full border border-border-subtle bg-card px-2.5 py-1 text-xs text-muted-foreground shadow-float empty:hidden">
           {projectId && documentInTrash ? (
             <InTrashStatus documentId={documentId} />
           ) : (
             <SyncStatus session={session} />
           )}
-          {!evidenceDegraded && editor ? <WordCount editor={editor} /> : null}
+          {editor ? <WordCount editor={editor} /> : null}
         </div>
         <EditorCanvas
           editor={editor}
@@ -449,15 +405,10 @@ function ActiveSessionEditorView({
           }
           scrollRef={scrollContainerRef}
         />
-        {/* The one chrome mount host. Every surface registers in
-          `chrome/chrome-surfaces.tsx`; nothing new is added to this file. */}
         <EditorChromeHost editor={editor} active={active} />
         <span id={leaveHintId} hidden>
           <Trans>Tab types a tab. To leave the document, press Escape, then Tab.</Trans>
         </span>
-        {/* Where an internal link goes, and where a picture's bytes go. Ports, not
-          surfaces: each renders nothing, and what a writer sees from either lane
-          mounts through the host above. */}
         <ProjectLinkRuntime
           editor={editor}
           documentId={documentId}
@@ -480,8 +431,6 @@ export function PendingEditorShell({
   usePaintPending();
   return (
     <section className="meridian-editor-shell relative flex h-full min-h-0 flex-col">
-      {/* The toolbar is persistent chrome: it holds its place while the
-          document opens, greyed and saying so, rather than popping in. */}
       <EditorCanvas
         editor={null}
         active={active && !held}
@@ -507,8 +456,6 @@ function EditorCanvas({
   onScroll?: UIEventHandler<HTMLDivElement>;
 }) {
   const touch = useCoarsePointer();
-  // The page's chrome may hold the toolbar's place (Review changes' bar), even where the
-  // document has no formatting toolbar of its own.
   const taken = useToolbarTaken() && active;
   useEffect(
     () =>
@@ -529,7 +476,6 @@ function EditorCanvas({
       scrollClassName="meridian-editor main-pane"
       onScroll={onScroll}
     >
-      {/* A slow room (a large chapter opening cold) shows the page's skeleton, never a blank. */}
       {editor ? (
         <EditorContent editor={editor} className={editorColumnFill} />
       ) : (

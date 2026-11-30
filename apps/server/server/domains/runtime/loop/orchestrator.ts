@@ -82,6 +82,12 @@ import {
   recordCompactionSummary,
 } from "./compaction-phase.js";
 import { failCompactionSuccessor } from "./compaction-successor.js";
+import {
+  type AdoptedBatch,
+  type DeliveryBoundary,
+  LostRunError,
+  type RuntimeDelivery,
+} from "./delivery/runtime-delivery.js";
 import { createDeltaJournal } from "./delta-journal.js";
 import type { TerminalCause } from "./execution-finalizer.js";
 import { decideForgetting, loadForgettingFacts } from "./forget-failed-attempt.js";
@@ -104,6 +110,7 @@ import { missingToolRefusal } from "./permissions/index.js";
 import { persistAndAppendEvents, persistAndAppendTurnStartEvents } from "./persistence.js";
 import type { Lease, RunClaim, ThreadPhase } from "./ports.js";
 import {
+  cacheColdAt,
   createPrefixCacheStateService,
   linkWindowSeconds,
   type PrefixCacheState,
@@ -126,12 +133,6 @@ import {
   type PreparedLoop,
   type RunLoopInput,
 } from "./run-turn-port.js";
-import {
-  type AdoptedBatch,
-  type DeliveryBoundary,
-  LostRunError,
-  type RuntimeDelivery,
-} from "./runtime-delivery.js";
 import { settleSummaryResponses } from "./settle-summary-responses.js";
 import {
   collectToolCalls,
@@ -211,6 +212,12 @@ export interface OrchestratorDeps {
   headSeq(threadId: ThreadId): Promise<bigint>;
   onRunStarted?: (threadId: ThreadId) => void;
   onRunSettled?: (threadId: ThreadId) => void;
+  agentPresence?: {
+    requested(
+      threadId: ThreadId,
+      request: { agentName: string | null; warmUntil: number | null },
+    ): void;
+  };
   lineage: LineageCancellation;
   askRequests: Pick<AskService, "request">;
   afterCommit(task: () => void): void;
@@ -895,27 +902,6 @@ async function persistModelResponse(input: {
           }
         }
 
-        for (const call of toolCalls) {
-          if (result.content.some((p) => p.type === "tool_use" && p.toolCallId === call.id)) {
-            continue;
-          }
-          const block = contentForBlockInput({
-            turnId: updatedTurn.id,
-            blockType: "tool_use",
-            sequence: blockSeq++,
-            responseId: response.id,
-            content: {
-              toolCallId: call.id,
-              toolName: call.name,
-              input: toJsonValue(call.arguments),
-            },
-            provider: result.provider,
-            status: "complete",
-          });
-          createdBlocks.push(localBlockFromEvent(block));
-          events.push({ type: "block.upserted", block });
-        }
-
         events.push({
           type: "usage",
           responseId: response.id,
@@ -1069,10 +1055,7 @@ async function prepareReferenceReads(input: {
       thread: input.thread,
       agentRevisions: input.deps.agentRevisions,
       agentCatalog: input.deps.agentCatalog,
-      threads: input.deps.repos.threads,
-      toolRegistry: input.deps.toolRegistry,
       gateway: input.deps.gateway,
-      baseTools: input.deps.toolExecutor.getDefinitions?.(),
     }),
     signal: input.signal,
     recordingFrontier: frontierLookup(
@@ -1729,6 +1712,10 @@ async function executeLoop({
             payload: unknownToEventPayload(cause),
           });
         }
+        deps.agentPresence?.requested(input.threadId, {
+          agentName: thread.agentName,
+          warmUntil: cacheColdAt(built.resolvedModel, thread.kind, Date.now()),
+        });
 
         try {
           deps.modelRequestDebug.capture({
@@ -2149,10 +2136,6 @@ async function executeLoop({
           errorTerminal(err instanceof Error ? err.message : String(err), "execution_error"),
         );
       }
-    } finally {
-      // Helper result delivery is flushed by callers after their live-turn registry
-      // is cleared. Draining here would race queued helper system turns into a
-      // still-running parent thread.
     }
     break;
   }

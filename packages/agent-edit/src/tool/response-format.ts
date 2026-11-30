@@ -1,4 +1,3 @@
-// Formats document-write responses for the model tool surface.
 import type { ApplyEchoHunk } from "../apply/types.js";
 import type { CopySummary } from "./copy-receipt.js";
 import type { InternalWriteResult } from "./internal-result.js";
@@ -15,16 +14,10 @@ export interface ApplySuccessResponseInput {
   writeId?: string;
   echo: ApplyEchoHunk[];
   deletedBlocks?: readonly string[];
-  /** The write left the document with no text, only the one blank block every document keeps. */
   documentEmpty?: boolean;
-  /** A copy reports this instead of echoing what it wrote; its edges are `hash|prefix` lines. */
   copied?: { summary: CopySummary; edges: readonly string[] };
 }
 
-/**
- * A write that changes nothing: the document as the model last read it already held its content.
- * Nothing is reserved, applied or saved; the result still reports what changed since.
- */
 export function formatUnchangedSuccess(): InternalWriteResult {
   return {
     status: "success",
@@ -69,7 +62,6 @@ export function status(
   };
 }
 
-/** The typed outcome; `path` is the document the command read or changed. */
 export function toOutcome(
   command: AgentEditResultCommand,
   result: InternalWriteResult,

@@ -1,4 +1,8 @@
 import { readSegment } from "@meridian/contracts/protocol";
+import {
+  type ContextRouteRequest,
+  contextRouteRequest,
+} from "@/client/project-shell/project-route";
 import type { OpenDocument } from "@/client/stores";
 import { armEditorFocus } from "@/features/editor/focus-on-open";
 import { resolveLaunchLocator } from "./launch-locator";
@@ -15,7 +19,6 @@ import {
   scratchOwnerKey,
 } from "./project-address";
 import type { createProjectNavigation } from "./project-navigation";
-import { type ContextRouteRequest, contextRouteRequest } from "./project-route";
 
 type Navigation = ReturnType<typeof createProjectNavigation>;
 export type EditorCommandSnapshot = {
@@ -25,16 +28,11 @@ export type EditorCommandSnapshot = {
   addressDocumentId?: string;
   documentTree: Parameters<typeof resolveLaunchLocator>[0]["tree"];
 };
-/**
- * Opening a document in main is one navigation: the address names the document, and main's host
- * follows it. Nothing is installed or selected.
- */
 export function createEditorDocumentCommand({
   read,
   presented,
 }: {
   read: () => EditorCommandSnapshot;
-  /** What the views present now (`PresentedDocuments`): a renamed document's current locator. */
   presented: () => readonly OpenDocument[];
 }): OpenContextRoute {
   return async (request, options) => {
@@ -45,15 +43,11 @@ export function createEditorDocumentCommand({
     try {
       const scope = current.editorWorkId;
       const requested = routeTargetOwner(request, scope);
-      // Identity decides sameness once the address has resolved; the path is
-      // only the fallback before that.
       const sameDocument = projectAddressMatchesContextTarget(
         current.address,
         requested,
         current.addressDocumentId,
       );
-      // A review launch carries the locator its draft row captured, which a rename or a
-      // reused path can have outdated. Identity decides where that document is now.
       let target: ContextRouteRequest = requested;
       if (options?.replaceIfSameDocument === true) {
         target = resolveLaunchLocator({
@@ -68,11 +62,7 @@ export function createEditorDocumentCommand({
         if (options.isCurrent?.() === false) return { kind: "superseded" };
       }
       const preparedTab = options?.document ? tabAtLocator(options.document, target) : undefined;
-      // Re-opening the document the address names (a rename or move following
-      // its own placement, a review re-launch) keeps the review the address
-      // carries; any other document starts without one.
       const itemKey = options?.itemKey ?? (sameDocument ? current.address.itemKey : undefined);
-      // The same document on the same draft keeps its review unless the open names one.
       const keepsReview =
         options?.review === undefined &&
         sameDocument &&
@@ -92,7 +82,6 @@ export function createEditorDocumentCommand({
         const focused = target.documentId ?? preparedTab?.documentId;
         if (options?.focus && focused) armEditorFocus(focused);
       };
-      // Review changes is a destination: turning it on pushes, even on the page already shown.
       const opensReview = !!next.review && !current.address.review;
       if (
         options?.replace === undefined &&
@@ -123,7 +112,6 @@ export function createEditorDocumentCommand({
         }
       }
       const replace = options?.replace ?? false;
-      // The push records the page it was opened from, so closing goes Back there (`main-review`).
       const state =
         opensReview && !replace && current.addressDocumentId
           ? reviewOpenedFromMark(current.addressDocumentId)
@@ -145,7 +133,6 @@ export function createEditorDocumentCommand({
   };
 }
 
-/** A bare Scratch request takes the scope's Work as its owner. */
 function routeTargetOwner(request: ContextRouteRequest, scope: string | null): ContextRouteRequest {
   if (request.scheme !== "scratch" || request.workId || request.rootThreadId || !scope)
     return request;
@@ -162,7 +149,6 @@ export function prepareEditorDestination(
   const destination: ProjectDestination = target.path
     ? { kind: "document", scheme: target.scheme, path: canonicalDocumentPath(target.path) }
     : { kind: "editor" };
-  // Only a Scratch document puts an owner in the address; the scope never is one.
   const scratchOwner =
     target.scheme === "scratch" && (target.workId || target.rootThreadId)
       ? scratchOwnerKey({ workId: target.workId ?? "", rootThreadId: target.rootThreadId })
@@ -180,7 +166,6 @@ export function prepareEditorDestination(
     changeId: reviewing ? changeId : undefined,
   } as ProjectAddress;
 }
-/** A prepared tab states the locator the route will use, not the one it was built from. */
 function tabAtLocator(tab: OpenDocument, locator: ContextRouteRequest): OpenDocument {
   if (tab.kind === "new" || (tab.scheme === locator.scheme && tab.path === locator.path))
     return tab;

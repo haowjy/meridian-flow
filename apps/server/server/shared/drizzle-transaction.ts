@@ -32,7 +32,6 @@ type ParticipantFrame<State> = {
 
 const transactionStorage = new AsyncLocalStorage<DrizzleTransactionContext>();
 
-// keep: async work inherits the ambient transaction, so a branch still running after its scope ends reaches a finished transaction; it throws instead of using the released connection
 function activeTransaction(): DrizzleTransactionContext | undefined {
   const active = transactionStorage.getStore();
   if (active?.closed) {
@@ -104,23 +103,39 @@ const commandStorage = new AsyncLocalStorage<DrizzleTransactionContext>();
 
 const COMMAND_CHECKS = process.env.NODE_ENV !== "production";
 
+const COMMAND_ATTEMPTS = 3;
+
 export async function runInCommandTransaction<T>(
   db: DrizzleDatabase,
   operation: () => Promise<T>,
 ): Promise<T> {
   if (activeTransaction())
     throw new Error("A command opens its own transaction; it cannot join one");
-  return runInDrizzleTransaction(db, () => {
-    const context = activeTransaction() as DrizzleTransactionContext;
-    context.locals.set(joinsRoots, true);
-    return commandStorage.run(context, operation);
-  });
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await runInDrizzleTransaction(db, () => {
+        const context = activeTransaction() as DrizzleTransactionContext;
+        context.locals.set(joinsRoots, true);
+        return commandStorage.run(context, operation);
+      });
+    } catch (cause) {
+      if (attempt === COMMAND_ATTEMPTS || !isRetryableTransactionError(cause)) throw cause;
+    }
+  }
+}
+
+export function isInCommandTransaction(): boolean {
+  const command = commandStorage.getStore();
+  return command !== undefined && !command.closed;
 }
 
 export function assertOutsideCommandTransaction(what: string): void {
-  if (!COMMAND_CHECKS) return;
-  const command = commandStorage.getStore();
-  if (command && !command.closed) throw new Error(`${what} inside a command transaction`);
+  if (COMMAND_CHECKS && isInCommandTransaction())
+    throw new Error(`${what} inside a command transaction`);
+}
+
+export function assertOutsideTransaction(what: string): void {
+  if (COMMAND_CHECKS && isInDrizzleTransaction()) throw new Error(`${what} inside a transaction`);
 }
 
 export async function runInRootDrizzleTransaction<T>(
@@ -253,23 +268,19 @@ export function setDrizzleTransactionLocal<T>(key: object, value: T): boolean {
   return true;
 }
 
-export function runAfterDrizzleCommit(callback: () => void | Promise<void>): boolean {
+// Inside a transaction this resolves at once; the callback runs after commit.
+export function runAfterDrizzleCommit(callback: () => void | Promise<void>): Promise<void> {
   const active = activeTransaction();
-  if (!active) {
-    void processDetachedWork
-      .track(Promise.resolve(runOutsideWrite(callback)), "after-commit callback")
-      .catch((cause) => process.emitWarning(`after-commit callback failed: ${String(cause)}`));
-    return false;
+  if (active) {
+    active.afterCommit.push(callback);
+    return Promise.resolve();
   }
-  active.afterCommit.push(callback);
-  return true;
-}
-
-export function deferUntilDrizzleCommit(callback: () => void | Promise<void>): boolean {
-  const active = activeTransaction();
-  if (!active) return false;
-  active.afterCommit.push(callback);
-  return true;
+  const run = processDetachedWork.track(
+    Promise.resolve(runOutsideWrite(callback)),
+    "after-commit callback",
+  );
+  run.catch(warnAfterCommitFailed);
+  return run;
 }
 
 export function deferUntilDrizzleRollback(callback: () => void | Promise<void>): boolean {
@@ -280,11 +291,12 @@ export function deferUntilDrizzleRollback(callback: () => void | Promise<void>):
 }
 
 export function isRetryableTransactionError(error: unknown): boolean {
-  for (let cause = error; cause instanceof Error; cause = cause.cause) {
-    const code = (cause as { code?: unknown }).code;
-    if (code === "40P01" || code === "40001") return true;
-  }
-  return false;
+  if (!(error instanceof Error)) return false;
+  const code = (error as { code?: unknown }).code;
+  if (code === "40P01" || code === "40001") return true;
+  if (error instanceof AggregateError && error.errors.some(isRetryableTransactionError))
+    return true;
+  return isRetryableTransactionError(error.cause);
 }
 
 export function sqlState(cause: unknown): string | null {
@@ -310,9 +322,15 @@ export function runOutsideWrite<T>(operation: () => T): T {
 }
 
 async function dispatchAfterCommit(callbacks: Array<() => void | Promise<void>>): Promise<void> {
-  await Promise.allSettled(
+  const settled = await Promise.allSettled(
     callbacks.map((callback) => Promise.resolve().then(() => runOutsideWrite(callback))),
   );
+  for (const result of settled)
+    if (result.status === "rejected") warnAfterCommitFailed(result.reason);
+}
+
+function warnAfterCommitFailed(cause: unknown): void {
+  process.emitWarning(`after-commit callback failed: ${String(cause)}`);
 }
 
 async function dispatchAfterRollback(

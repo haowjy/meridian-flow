@@ -6,14 +6,11 @@ import {
   type HandoffFailureOutcome,
   HandoffFailureOutcomeCodec,
   HandoffSeedMetadataCodec,
-  handoffSeedMetadata,
 } from "../../threads/index.js";
 import { contentForBlockInput } from "../loop/block-helpers.js";
 import type { PersistenceDeps } from "../loop/persistence.js";
 import { persistAndAppendEvents } from "../loop/persistence.js";
-
-export const handoffBriefUnavailableCopy =
-  "This conversation was handed off. No brief is available.";
+import type { SummaryOutcome } from "../ports/conversation-summarizer.js";
 
 export function handoffSeedBlock(
   seed: Turn,
@@ -49,7 +46,7 @@ export function handoffSeedBlock(
 }
 
 type HandoffSeedOutcome = {
-  summarizer?: import("../ports/conversation-summarizer.js").SummaryOutcome["summarizer"];
+  summarizer?: SummaryOutcome["summarizer"];
   failure?: HandoffFailureOutcome;
   cause?: string;
 };
@@ -102,14 +99,4 @@ export async function recordHandoffSeedOutcome(
   };
   await deps.repos.turns.updateStatus(turn.id, { status: turn.status, metadata });
   return { ...turn, metadata };
-}
-
-export function handoffSeedMetadataFrom(seed: Turn): ReturnType<typeof handoffSeedMetadata> {
-  const metadata = HandoffSeedMetadataCodec.parse(seed.metadata);
-  return handoffSeedMetadata({
-    sourceThreadId: metadata.sourceThreadId,
-    sourceRef: metadata.sourceRef,
-    sourceTitle: metadata.sourceTitle,
-    cutoffTurnId: metadata.cutoffTurnId,
-  });
 }

@@ -1,21 +1,10 @@
-/**
- * The editor owns Mod-z / Mod-y / Mod-Shift-z.
- *
- * The keys drive the document session's history (`editor-history.ts`): the writer's own
- * steps, kept by Loro's `UndoManager`. Meridian binds the keys itself, at a priority above
- * every other extension, because undo is the writer's recovery over LLM writes: the keys are
- * a named part of the editor rather than a default inherited from a dependency that another
- * extension's keymap could shadow. Mount it only where a document session exists — a
- * standalone editor has no undo command to bind to.
- */
 import { Extension } from "@tiptap/core";
 import { type DocumentHistory, redoEditorHistory, undoEditorHistory } from "../editor-history";
+import { EXTENSION_PRIORITY } from "../extension-priority";
 
 export const UndoRedoKeymapExtension = Extension.create({
   name: "meridianUndoRedoKeymap",
-  // Above every other extension's priority, so these keys resolve here first and no
-  // extension added later can quietly take them.
-  priority: 1100,
+  priority: EXTENSION_PRIORITY.undoRedo,
 
   addOptions() {
     return { history: null as DocumentHistory | null };
@@ -25,7 +14,6 @@ export const UndoRedoKeymapExtension = Extension.create({
     return { detach: null as (() => void) | null };
   },
 
-  // The history belongs to the document's session; this editor follows it while mounted.
   onCreate() {
     this.storage.detach = this.options.history?.attach(this.editor) ?? null;
   },
@@ -35,10 +23,6 @@ export const UndoRedoKeymapExtension = Extension.create({
     this.storage.detach = null;
   },
 
-  // Every binding consumes its key whether or not the stack had anything left.
-  // Ownership that lapses on an empty stack is not ownership: the key would
-  // fall through to the browser, and a writer at the bottom of their history
-  // would find Mod-z doing whatever the page does.
   addKeyboardShortcuts() {
     return {
       "Mod-z": () => {

@@ -1,7 +1,8 @@
 # WebSocket handler state machines
 
-Two per-connection machines held in process memory. Both exist so that a client never receives
-or sends frames for a room it has not been admitted to.
+Three machines held in process memory: two per WebSocket connection, which exist so that a client
+never receives or sends frames for a room it has not been admitted to, and one per chat, the agent
+caret the server publishes into rooms.
 
 ## Thread subscription, server half
 
@@ -64,5 +65,49 @@ stateDiagram-v2
 - **A tree room's answer names its list** (`JoinResponseOk.extra.list`): a client whose stored
   copy is of another list (a reset database, a recreated account list) drops it and joins again
   with no version.
+- **A document socket that asked hears saves.** A Join whose auth says `saved: true` gets, straight
+  after `JoinResponseOk`, a saved frame (`LORO_SAVED_CRDT`) stating every doc's saved version, and
+  one after each save that moved one; saves heard while joining are sent after the held batches. The `Ack` means imported, not saved
+  ([websocket concurrency](../../domains/collab/.context/websocket-concurrency.md)).
 - **Frames over the protocol's cap come in fragments** (`docUpdateFrames`, `createFrameReader` in
   `@meridian/contracts/protocol`), joined back into one batch before it is handled.
+
+## An agent's caret
+
+One chat's agent as a peer in the room it last wrote in (`agent-presence.ts`, a `Chat` entry in
+process memory), shown on every screen in that room through the presence relay
+(`loro-presence.ts`, which holds the server's own entries while no socket is on the room and
+re-sends them before peers time them out).
+
+```mermaid
+stateDiagram-v2
+  [*] --> awake: a model request (orchestrator)
+  awake --> awake: a request moves warmUntil; a committed write places, moves or clears the caret
+  awake --> warm: the run settles (onRunSettled, a Stop included), warmUntil ahead
+  awake --> [*]: the run settles and warmUntil has passed, or the model names no cache lifetime
+  warm --> awake: a model request
+  warm --> [*]: warmUntil passes (the caret is cleared)
+  awake --> [*]: the chat is deleted (cleared once the delete commits)
+  warm --> [*]: the chat is deleted
+```
+
+- **Lifetime is the cache prediction's rule.** `warmUntil` is the request's start plus the cache
+  lifetime the thread asks for (`cacheColdAt` in `runtime/loop/prefix-cache-state.ts`, built on
+  `cacheTtlSeconds`, the one lifetime rule `derivePrefixCacheState` applies too). While the run is awake the caret has no expiry, whatever
+  `warmUntil` says. The prediction's other cold reasons (a compaction, a model change) are known
+  only at the next request, which wakes the chat anyway.
+- **A caret is placed only after its write commits** (`agent-edit-host.ts`, after the room's
+  own after-commit import), so a tab has the batch before the caret that points into it; a
+  rolled-back write places none. A write from a chat this process sent no request for places none.
+- **Every committed model write places or clears it** (`writeCaret` in agent-edit): after the replacement or
+  insertion the command wrote, or beside the blocks it removed, moved or restyled when it changed
+  no text. The plan's point is resolved and re-encoded on the room copy after its batch merges, so
+  concurrent text and a shared suffix cannot move it inside the write. A write that leaves no
+  block to hold it clears the caret, so it never stays at an older edit. The model's `undo` and
+  `revert` take the inverse path and leave the caret where it is.
+- **One room at a time.** A write in another room clears the caret where it was.
+- **Stop is a settle.** Stop ends the reply, the run settles, and the caret stays while the cache
+  is warm, as after any turn: the chat can still be asked to go on. Deleting the chat (or its Work)
+  clears it once the delete commits (`stopThreads` in `lib/compose.ts`).
+- The state is per process and gone on a restart; a tab drops the entry 30 s after the last
+  refresh.

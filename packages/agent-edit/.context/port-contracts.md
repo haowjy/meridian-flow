@@ -5,13 +5,18 @@ must do that the types can't say.
 
 ## `AgentEditRooms`
 
-`save(room, batch, record, context)` runs inside the host's command: `commit` the batch, then
+`save(room, batch, record, context, caret)` runs inside the host's command: `commit` the batch, then
 `recordWrite` the record with the call context in the same transaction, so a write and its Undo record
-land or fail together. The record's `delta` is the write's before and after text by block, which
+land or fail together, then `wrote(record, caret)`, which the server's host turns into the chat's caret
+once the command commits. The write plan names the end of the replacement or insertion before the
+block diff collapses a shared suffix. The core encodes that point on the planning copy, resolves
+it after the batch merges into the room copy, and re-encodes it there. A cursor made from the
+CRDT diff alone can stop before unchanged text at the end of a replacement. The caret is not part
+of the record: nothing stores it. The record's `delta` is the write's before and after text by block, which
 the card and the edits list show; its `edit` is what turn Undo and the model's `undo` and `revert`
 take back, whole or not at all, by design §2's Undo rule (`undoInRooms`) in the record's `room`, so
 the writer's later edits stay; a Draft turn's restore press takes the turn's edits back the same
-way, newest first. The record is self-describing; the batch is for storage, not to be decoded again.
+way, newest first. The record is self-describing.
 `readRoom` returns a copy the core frees; it holds none between calls.
 
 `roomFor` is the one place that picks a chat's room: a Draft chat's fork room from its first read,
@@ -43,9 +48,6 @@ A `prepare` that is never called leaves the operation's scope without the row: a
 address is a snapshot miss (`undefined`), never an invented location.
 
 ## `DocumentModel`
-
-The resolver projects once, first (`projectBlocks`); its scopes, hashes and anchors index that
-list, and a whole-document write takes its scope from it, never from a count taken earlier.
 
 `key` names the block in this document: its block id. `hash` and `fullHash` come from the same id
 (`fullHashForBlockId`); hash lookup matches `fullHash`.

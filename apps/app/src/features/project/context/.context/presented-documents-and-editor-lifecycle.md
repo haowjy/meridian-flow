@@ -114,7 +114,7 @@ Two owners:
 - **The list's standing.** `ProjectStandings.standing(projectId, documentId)` reads the replay of
   the project's list (and the account's, for `user://`): `in-tree`, `in-trash`, `purged`,
   `not-in-list`, or `waiting` until the list has been read. Nothing is polled and nothing is
-  stamped. `useRemovalAnswer` is the React reader: `SessionEditor` and the reopened review address.
+  stamped. `useDocumentStanding` is the React reader; `removalAnswer` folds its standing into removed or available for `SessionEditor` and the reopened review address.
 - **The observer.** `observeListRemovals` (`list-removal-observer.ts`, mounted per project by
   `ProjectContextRemovalController`) watches the documents the app holds (views, account recents,
   retained sessions) and applies what the list says as one batch through
@@ -166,7 +166,7 @@ path address does: once nothing lives at the path it names no document, and find
 tombstone at a path belongs to a later track.
 
 Unsent text is kept: a delete closes the view, but the session and its local copy stay until the
-unsent edits are acknowledged; only a purge, an ended source, a lost project or sign-out deletes the
+server has saved its edits; only a purge, an ended source, a lost project or sign-out deletes the
 copy (`local-document-copies.ts`).
 
 ### Multi-Work review representations

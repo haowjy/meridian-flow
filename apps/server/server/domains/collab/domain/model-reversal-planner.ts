@@ -1,5 +1,3 @@
-/** One document's reversal selection, shared by the model's undo and revert, its edit list and the card. */
-
 import type { StoredDelta } from "@meridian/agent-edit/integration";
 import { captureDelta, undoInRooms } from "@meridian/agent-edit/integration";
 import { type DocumentRoom, loroRoomName } from "@meridian/contracts/protocol";
@@ -24,29 +22,17 @@ import type {
 
 export type ModelInverseQuery = TurnInverseQuery & { model: true };
 
-/** A part an Undo can take: an AI write, which carries its Undo-rule edit. */
 export type UndoablePart = StoredInversePart & { edit: NonNullable<StoredInversePart["edit"]> };
 export const undoable = (part: StoredInversePart): part is UndoablePart => part.edit !== null;
 
-/** What one step took back in one room: the batch the room commits, and what its receipt says. */
 export type TakenRoom = {
   room: DocumentRoom;
   batch: Uint8Array;
-  /** The parts the step took in this room. */
   parts: UndoablePart[];
-  /** The model's inverse is an edit on its stack: its delta and its edit, which a later Undo reads. */
   model?: { delta: StoredDelta | null; edit: StoredEdit };
-  /** It took text out of a draft that Live still holds (an Apply put it there). */
   inManuscript: boolean;
 };
 
-/**
- * The reversal policy over one document's history. With room copies (`document.rooms`' `docs`)
- * each `takeOut` takes its parts back on them, so a later step of one command is judged on what
- * the earlier ones leave and commits what they took; the caller owns and frees the copies.
- * Without copies it reads the ledger alone: every part not taken stands, and `takeOut` takes it,
- * which is what an inverse may write, for its admission before it locks.
- */
 export function createReversalPlanner(document: InverseDocument, query: TurnInverseQuery) {
   const own = entries(document.history, query.threadId);
   const actions = inspectionActions(document.history, own);
@@ -56,7 +42,6 @@ export function createReversalPlanner(document: InverseDocument, query: TurnInve
     ordinal: number;
     cause: "already_removed" | "compacted" | "draft_archived";
   };
-  /** A part an Undo took (the writer's card, the writer's revert, or the model's own undo). */
   const takenBy = (part: StoredInversePart) => actions.actions.byPart.get(key(part));
   const taken = (part: StoredInversePart) => takenBy(part) !== undefined;
   const capturedRoom = (room: DocumentRoom) => {
@@ -64,24 +49,13 @@ export function createReversalPlanner(document: InverseDocument, query: TurnInve
     if (!captured) throw new Error("A part's room is not among the capture's rooms");
     return captured;
   };
-  /** Whether the part's room is held by a closed owner (an archived draft or Work). */
   const closed = (part: StoredInversePart) => capturedRoom(part.room).closed !== null;
-  /**
-   * Why a part can't go back now, or null when it goes back (design §2, "An Undo always runs"): an
-   * Undo took it already, or its room cut the history it needs.
-   */
   const unavailable = (part: StoredInversePart) => {
     if (taken(part)) return "already_removed" as const;
     const docs = capturedRoom(part.room).docs;
     return !part.edit || (docs && !holdsEdit(docs, part.edit)) ? ("compacted" as const) : null;
   };
-  // The model's inverse names its turn, as its writes do; the writer's card Undo is the user's.
   const by = query.model && query.turnId ? { turn: query.turnId } : undefined;
-  /**
-   * Takes `parts` back, newest first as given, each in its room, by design §2's Undo rule
-   * (`undoInRooms`): returns the parts that went, how many stay because their room cut their
-   * history, and each room's batch and receipt.
-   */
   const takeOut = (parts: readonly StoredInversePart[]) => {
     const held = parts.filter(undoable);
     if (!document.copies) return { taken: held, compacted: 0, rooms: [] as TakenRoom[] };
@@ -123,13 +97,11 @@ export function createReversalPlanner(document: InverseDocument, query: TurnInve
               },
             }
           : {}),
-        // A draft that now differs from Live where it didn't: Live still holds what came out.
         inManuscript: Boolean(
           was?.pending && [...pendingBlocks(docs)].some((id) => !was.pending?.has(id)),
         ),
       };
     });
-    // A step whose parts changed nothing records nothing and took nothing.
     return { taken: rooms.length ? went : [], compacted: undone.compacted.size, rooms };
   };
 
@@ -156,7 +128,6 @@ export function createReversalPlanner(document: InverseDocument, query: TurnInve
     };
   }
   function turnTextPlan(entry: Entry, turn: TurnInverseQuery) {
-    // A deleted document, or a part a closed owner holds, has nothing the card's Undo can take.
     if (document.removal) return null;
     const actionKind = poppableForTurn(turn).has(entry.id)
       ? ("undo" as const)
@@ -194,6 +165,5 @@ export function createReversalPlanner(document: InverseDocument, query: TurnInve
 const blocksIn = (docs: RoomDocs) =>
   readDocument(docs).map((block) => nodeOf(inverseSchema, block));
 
-/** The blocks a draft's copy holds a change in (`changedBlocks`). */
 const pendingBlocks = (docs: RoomDocs) =>
   new Set(changedBlocks(docs).flatMap((change) => change.blocks));

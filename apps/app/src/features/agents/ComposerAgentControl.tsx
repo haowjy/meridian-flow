@@ -8,7 +8,7 @@ import {
   ComposerCurrentValueStatus,
   ComposerCurrentValueTrigger,
   type ComposerToolbarControl,
-} from "@/components/app/composer-toolbar";
+} from "@/features/chat/composer/toolbar";
 import { cn } from "@/lib/utils";
 import {
   type AgentChoice,
@@ -40,7 +40,7 @@ export type ComposerAgentControlProps =
       bound: BoundAgent;
       overrides: ThreadOverrides;
       onOverridesChange: (overrides: ThreadOverrides) => void;
-      onHandoff: ((choice: AgentChoice) => void) | null;
+      onHandoff: (choice: AgentChoice) => void;
     }
   | { mode: "readonly"; name: string; overrides: ThreadOverrides };
 
@@ -143,7 +143,7 @@ export function useComposerAgentToolbarControl(
     kind: "panel",
     id: "agent",
     priority: 300,
-    interaction: props.mode === "started" && !props.onHandoff ? "busy" : "enabled",
+    interaction: "enabled",
     item: { ...item, ariaLabel: t`Choose agent, currently ${value}` },
     inline: ({ trigger }) => (
       <ComposerCurrentValueTrigger
@@ -180,7 +180,7 @@ export function useComposerAgentToolbarControl(
                   kind: "chat",
                   threadId: props.threadId,
                   onChoose: (next) => props.onOverridesChange(next.overrides),
-                  onHandoff: (next) => props.onHandoff?.(next),
+                  onHandoff: (next) => props.onHandoff(next),
                 }
           }
           options={options}

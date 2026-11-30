@@ -63,18 +63,12 @@ record (no column holds it). The projector itself never logs.
 Records go to the `recordFailure` a `LiveEventWriter` carries (required by
 `PersistenceDeps`; `noFailureRecorder` is the explicit opt-out; the raw journal stays
 append-only), which queues them on the
-`FailureRecord` transaction participant (`shared/failure-records.ts`): own
+`FailureRecord` transaction participant (`threads/failure-records.ts`): own
 state, forked and merged across savepoints, emitted through `recordFailure` over
 `emitEvent` after the outermost commit. Within one Drizzle transaction a repeated
 `(occurrenceId, phase)` emits once; across transactions uniqueness comes from the
 transition decision, not from the participant. A rolled-back transition emits
-nothing on Drizzle. The in-memory repositories do the same per `InMemoryTransactionOwner`: the
-journal writer takes the owner of the repositories it serves (required; a fixture with no
-transactions passes `noTransactionOwner`, and `createRuntimeHarness` reads the owner off the
-repositories it is given), and `owner.afterCommit` runs a
-record when that owner commits and drops it when that owner rolls back. A nested `run` on the
-same owner joins the outer transaction (it is not a savepoint); another owner's transaction
-neither emits nor discards it. Outside any transaction a record emits at once. The journal row is the durable
+nothing. Outside any transaction a record emits at once. The journal row is the durable
 record; the log entry is its classified, best-effort view.
 
 `POST /api/threads/:threadId/turns/:turnId/retry` is available only for the

@@ -1,9 +1,12 @@
-import { JoinErrorCode, RoomErrorCode } from "loro-protocol";
+import { CrdtType, JoinErrorCode, RoomErrorCode } from "loro-protocol";
 import { z } from "zod";
 import { CLOSED_OWNER_WHYS, type ClosedOwnerWhy } from "../commands/index.js";
 import type { DocumentId, DraftId } from "../ids.js";
 
 export const LORO_WS_PATH = "/ws/loro";
+
+/** A room socket's ping, outside the Loro protocol: a text frame the client never decodes. */
+export const LORO_PING = "ping";
 
 export type TreeListRef =
   | { kind: "project"; projectId: string }
@@ -51,10 +54,16 @@ export function liveRoomOf(room: DocumentRoom): DocumentRoom {
 export const SERVER_PEER_LIMIT = 1n << 48n;
 export const PEER_ID_LIMIT = 1n << 64n;
 
-// keep: Loro peer ids are decimal u64 strings in the client range so client ops never read as server ops
+export const ROOM_SAVE_MAX_WAIT_MS = 10_000;
+
+/** loro-protocol has no message for "saved": a saved frame borrows the tag of a CRDT Flow never uses. */
+export const LORO_SAVED_CRDT = CrdtType.Flock;
+
 export interface LoroJoinAuth {
   schema: string;
   peer: string;
+  account: string;
+  saved?: true;
 }
 
 const joinAuthSchema = z.object({
@@ -64,6 +73,8 @@ const joinAuthSchema = z.object({
     .string()
     .regex(/^\d{1,20}$/)
     .refine((peer) => BigInt(peer) >= SERVER_PEER_LIMIT && BigInt(peer) < PEER_ID_LIMIT),
+  account: z.string().min(1),
+  saved: z.literal(true).optional(),
 });
 
 export function encodeLoroJoinAuth(auth: LoroJoinAuth): Uint8Array {
@@ -78,7 +89,9 @@ export function decodeLoroJoinAuth(bytes: Uint8Array): LoroJoinAuth | null {
     return null;
   }
   const parsed = joinAuthSchema.safeParse(value);
-  return parsed.success ? { schema: parsed.data.schema, peer: parsed.data.peer } : null;
+  if (!parsed.success) return null;
+  const { schema, peer, account, saved } = parsed.data;
+  return { schema, peer, account, ...(saved ? { saved } : {}) };
 }
 
 export const LORO_JOIN_ERROR = {
@@ -88,6 +101,7 @@ export const LORO_JOIN_ERROR = {
     appCode: "permission-denied",
     terminal: true,
   },
+  ACCOUNT_CHANGED: { code: JoinErrorCode.AuthFailed, appCode: "account-changed", terminal: true },
   DOCUMENT_UNKNOWN: { code: JoinErrorCode.AppError, appCode: "document-unknown", terminal: false },
   DOCUMENT_DELETED: { code: JoinErrorCode.AppError, appCode: "document-deleted", terminal: true },
   CLIENT_SCHEMA_SUPERSEDED: {
@@ -145,8 +159,6 @@ export function decodeLoroJoinExtra(bytes: Uint8Array | undefined): LoroJoinExtr
     return {};
   }
 }
-
-export type LoroRoomErrorReason = (typeof LORO_ROOM_ERROR)[keyof typeof LORO_ROOM_ERROR]["reason"];
 
 export function loroRoomErrorOf(message: string) {
   return Object.values(LORO_ROOM_ERROR).find(

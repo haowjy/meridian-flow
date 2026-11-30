@@ -1,8 +1,3 @@
-/**
- * agent-edit's Loro core on the server's `DocumentRooms`: the room a call reads (`agentRoomFor`, at
- * the call's destination), its writes committed in the model edit's command transaction with
- * their receipts, each naming the room it merged into, and the chat a turn's commit message names.
- */
 import {
   type AgentEditRooms,
   type AgentWriteRecord,
@@ -21,14 +16,26 @@ import type {
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { type Database, threads, turns } from "@meridian/database";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
+import type { DocCursor } from "@meridian/loro-prosemirror";
 import { eq } from "drizzle-orm";
-import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
+import {
+  currentDrizzleDb,
+  type DrizzleDb,
+  runAfterDrizzleCommit,
+} from "../../../shared/drizzle-transaction.js";
 import { agentRoomFor } from "./drizzle-agent-room.js";
 import { recordDocumentEdit } from "./drizzle-document-edits.js";
 
-export function createAgentEditHost(input: { db: Database; rooms: DocumentRooms<DrizzleDb> }): {
+export type AgentCarets = {
+  place(threadId: string, room: DocumentRoom, caret: DocCursor | null): void;
+};
+
+export function createAgentEditHost(input: {
+  db: Database;
+  rooms: DocumentRooms<DrizzleDb>;
+  carets: AgentCarets;
+}): {
   rooms: AgentEditRooms;
-  /** `agent (<chat ref>)` for the chat a turn belongs to; null for a turn the database lacks. */
   authorOfTurn(turnId: string): Promise<string | null>;
 } {
   const db = () => currentDrizzleDb(input.db);
@@ -38,6 +45,11 @@ export function createAgentEditHost(input: { db: Database; rooms: DocumentRooms<
       transaction: db,
       origin: "server:agent",
       recordWrite,
+      wrote({ threadId, room, actor }, caret) {
+        // After the room's own after-commit import, so the batch reaches a tab before the caret.
+        if (actor.kind === "agent")
+          runAfterDrizzleCommit(() => input.carets.place(threadId, room, caret));
+      },
     }),
     async authorOfTurn(turnId) {
       const [row] = await db()
@@ -50,13 +62,8 @@ export function createAgentEditHost(input: { db: Database; rooms: DocumentRooms<
   };
 }
 
-/** The call's destination; a call that names none (the writer's, the server's own) is Live's. */
 const viewOf = (context: WriteContext): LinkView => context.linkView ?? { kind: "live" };
 
-/**
- * The origin of a write into `room` at `view`: a Draft chat's write into the Live room of a
- * document only its draft holds names the draft.
- */
 const originOf = (room: DocumentRoom, view: LinkView): EditOrigin => {
   if (room.kind === "fork") return { kind: "fork", draftId: room.draftId };
   return view.kind === "draft"
@@ -64,7 +71,6 @@ const originOf = (room: DocumentRoom, view: LinkView): EditOrigin => {
     : { kind: "live" };
 };
 
-/** One write's receipt: an edit of kind `write` and its one part, in the room it landed in. */
 async function recordWrite(
   tx: DrizzleDb,
   record: AgentWriteRecord,

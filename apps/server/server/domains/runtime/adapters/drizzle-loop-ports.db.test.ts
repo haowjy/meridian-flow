@@ -1,10 +1,3 @@
-/**
- * PostgreSQL coverage for the drizzle DeliveryStore and lease-backed RunClaim adapters.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - durable delivery sweeps, token-fenced leases, physical claims, and usage-block lifecycle (kb/wiki/chat/runtime.md#one-delivery-boundary-and-one-run-claim)
- */
-
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -45,7 +38,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     );
     const { createDrizzleRunClaim } = await import("./drizzle-run-claim.js");
     const { createDrizzleRepositoriesForTest } = await import(
-      "../../threads/adapters/drizzle/repositories.js"
+      "../../../test-support/thread-repositories.js"
     );
     const { runInDrizzleTransaction } = await import("../../../shared/drizzle-transaction.js");
 
@@ -219,7 +212,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       const fail = (boundaryDelivery: typeof delivery) =>
         failCompactionSuccessor({
-          deps: createRuntimeHarness({
+          deps: createRuntimeHarness(db, {
             repos,
             runClaim: authority,
             delivery: boundaryDelivery,
@@ -519,7 +512,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       };
       async function assistant() {
         const { createDrizzleRepositoriesForTest } = await import(
-          "../../threads/adapters/drizzle/repositories.js"
+          "../../../test-support/thread-repositories.js"
         );
         const repos = createDrizzleRepositoriesForTest(db);
         return {

@@ -1,5 +1,3 @@
-/** Tab submission model: durable handoff, row projection, and writer commands. */
-
 import { type FailureEnd, type FailureLog, noFailureLog } from "@meridian/contracts/failures";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import {
@@ -18,7 +16,6 @@ import {
   enqueueThreadControl,
   getThreadSnapshot,
 } from "@/client/api/threads-api";
-import { type ComposerDraftScope, composerSessionDraft } from "@/client/composer-drafts";
 import type { ThreadRunController } from "@/client/copilot/ThreadRunController";
 import { removeChatRow } from "@/client/query/chat-projections";
 import {
@@ -28,10 +25,10 @@ import {
 } from "@/client/query/project-invalidation";
 import { cachedChatTitle } from "@/client/query/project-thread-cache";
 import type { ThreadStoreActions } from "@/client/stores";
-import type { ComposerSubmitEnvelope } from "@/components/app/composer";
 import { whenDerived } from "@/features/chat/derivation/derive-conversation";
-import { makeOptimisticThread } from "@/lib/optimistic-thread";
 import { browserSubmissionLock } from "./adapters/browser-lock";
+import type { ComposerSubmitEnvelope } from "./composer-document";
+import { type ComposerDraftScope, composerSessionDraft } from "./composer-drafts";
 import { cleanDeletedChat } from "./deleted-chat";
 import { ChatSubmissionDriver } from "./driver";
 import {
@@ -42,6 +39,7 @@ import {
   retireChatSubmission,
 } from "./index";
 import { abortable } from "./lock";
+import { makeOptimisticThread } from "./optimistic-thread";
 import type { UserTurnRecovery } from "./presentation";
 import { type ChatSubmission, compareSubmissions, type NewChatSubmission } from "./store";
 import { threadAvailability } from "./thread-availability";
@@ -70,7 +68,6 @@ type ThreadModel = {
   rows: Map<string, Row>;
   presentation: Map<string, RecoveryState>;
   bindings: Set<ChatSubmissionOwner>;
-  /** Records of switches whose last attempt in this tab did not reach the server. */
   failedSwitches: Map<string, CommandFailure>;
   switches: readonly JournalSwitch[];
   unsavedSwitches: Map<string, { mode: AiWriteMode; seq: number; occurrence: Occurrence }>;
@@ -110,7 +107,6 @@ function projectRow(accountId: string, entry: NewChatSubmission, actions: Thread
   return row;
 }
 
-/** The durable write is the commit point. Projection faults cannot return the words to Send. */
 export function recordAndProjectSubmission(
   accountId: string,
   entry: NewChatSubmission,
@@ -133,7 +129,6 @@ export function recordAndProjectSubmission(
           overrides: entry.creation.overrides,
           agent: {
             name: entry.creation.agentName,
-            slug: entry.creation.agentSlug,
             selection: entry.creation.agentSelection,
           },
         }),
@@ -143,6 +138,21 @@ export function recordAndProjectSubmission(
     reportError(error);
   }
   return true;
+}
+
+export function rerecordSubmissions(
+  accountId: string,
+  entries: ChatSubmission[],
+  actions: ThreadStoreActions,
+): boolean {
+  return [...entries].sort(compareSubmissions).every((entry) =>
+    entry.control
+      ? recordChatSubmission(accountId, entry)
+      : recordAndProjectSubmission(accountId, entry, actions, {
+          kind: "chat",
+          id: entry.threadId,
+        }),
+  );
 }
 
 type OwnerOptions = {
@@ -163,7 +173,6 @@ type OwnerOptions = {
 export class ChatSubmissionOwner {
   readonly driver: ChatSubmissionDriver;
   private readonly model: ThreadModel;
-  /** Shared eligibility/status, with commands bound only at the invoking pane. */
   private recovery = new Map<string, UserTurnRecovery>();
   get presentation(): ReadonlyMap<string, UserTurnRecovery> {
     return this.recovery;
@@ -281,8 +290,6 @@ export class ChatSubmissionOwner {
           },
           { signal: requestSignal },
         ).then((response) => {
-          // The list rows carry the pending mode (`effectiveAiWriteMode`); a queued or cancelled
-          // switch changes it, and the toolbar reads it before the snapshot lands.
           void invalidateWriteModeReads(queryClient, projectId);
           return response;
         });
@@ -302,7 +309,6 @@ export class ChatSubmissionOwner {
               )
             : undefined;
         if (entry.control) {
-          // A switch has no writer row: only its queued row (`switches`) shows the state.
           const previous = this.model.failedSwitches.get(entry.recordId);
           if (previous && (!failure || occurrenceKey(previous) !== occurrenceKey(failure)))
             this.log(previous, "retried");
@@ -323,7 +329,6 @@ export class ChatSubmissionOwner {
             ? { session: this.session, submissionId: entry.submissionId, signal }
             : undefined;
         if (status === "error") {
-          // A message moving to the message box is no failure; otherwise the failed row is a card.
           row.failed = !this.transferDestination(entry).hasReceived(entry.recordId);
           row.localFailure = !!localFailure;
         } else {
@@ -340,7 +345,6 @@ export class ChatSubmissionOwner {
       },
       transferReceived: (entry) => this.transferDestination(entry).hasReceived(entry.recordId),
       transferForEdit: (entry, cohort) => {
-        // Only messages carry words; a switch in the cohort leaves with them and has no draft.
         const messages = cohort.filter((record) => !record.control);
         const snapshots = messages.flatMap((record) => (record.draft ? [record.draft] : []));
         if (snapshots.length !== messages.length) return false;
@@ -393,11 +397,6 @@ export class ChatSubmissionOwner {
     return this.model.switches;
   }
 
-  /**
-   * Record a switch in the journal after everything the writer did before it, and drive.
-   * It carries the chat's creation inputs like a message does, so a switch made
-   * while navigate-first creation is in flight waits behind it in the same order.
-   */
   submitSwitch = (id: string, mode: AiWriteMode): boolean => {
     const { accountId, threadId, projectId, current } = this.options;
     if (!current()) return false;
@@ -526,13 +525,11 @@ export class ChatSubmissionOwner {
       if (binding.options.current()) binding.publishPresentation();
   };
 
-  /** The switches still in the journal, oldest first. A new array only when one changed. */
   private rebuildSwitches(records: readonly ChatSubmission[]) {
     const found = records.filter((entry) => entry.control).sort(compareSubmissions);
     const failed = this.model.failedSwitches;
     for (const id of failed.keys()) {
       if (found.some((entry) => entry.recordId === id && !entry.answer)) continue;
-      // Withdrawn, answered by another tab, or retired: its "Couldn't switch" card ends.
       this.log(failed.get(id), "resolved");
       failed.delete(id);
     }
@@ -598,7 +595,6 @@ export class ChatSubmissionOwner {
     if (!same) this.model.switches = next;
   }
 
-  /** Absence is not dissolution. Resolve remote Edit versus acceptance from the server. */
   private async reconcileDestination() {
     if (this.reconciling) return;
     this.reconciling = true;
@@ -647,7 +643,6 @@ export class ChatSubmissionOwner {
       if (!records || records.some((entry) => entry.threadId === threadId)) return;
       const source = composerSessionDraft(accountId, { kind: "chat", id: threadId });
       const target = composerSessionDraft(accountId, { kind: "new-chat", id: projectId });
-      // The server never had this chat, so the draft's uploads still belong to its id.
       if (source.initialDraft && !target.recoverCreation(threadId, [source.initialDraft])) return;
       source.handoff();
       this.destination = "editing";
@@ -711,7 +706,6 @@ function commandFailure(entry: ChatSubmission, kind: CommandFailure["kind"]): Co
   };
 }
 
-/** A newer attempt is not evidence of failure; only its durable refusal can replace local facts. */
 function latestFailure(entry: ChatSubmission, local?: CommandFailure): CommandFailure {
   return local && (entry.state !== "rejected" || local.attempt >= (entry.occurrence?.attempt ?? 0))
     ? local

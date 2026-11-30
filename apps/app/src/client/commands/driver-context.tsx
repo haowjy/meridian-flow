@@ -1,8 +1,3 @@
-/**
- * The account's one command driver: made when the authenticated shell mounts for an account,
- * stopped when it unmounts, so a command outlives the screen that made it but not the account.
- * Screens read records through `useCommands`; what they show of a record stays with each domain.
- */
 import {
   CommandDriver,
   type CommandKind,
@@ -20,9 +15,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useRequestAccount } from "@/client/account/account-context";
 import { requireReload, sendsHeld, watchDelivery } from "@/client/release/release";
-import { appendTraceEvent } from "@/features/debug/trace/trace-store";
-import { useAccountId } from "@/features/project/context/account-feature-context";
+import { appendTraceEvent } from "@/client/trace-store";
 import { createBroadcastChannel, createFetchTransport, createWebLock } from "./browser-ports";
 import { createIndexedDbJournal } from "./indexeddb-journal";
 
@@ -31,16 +26,11 @@ export const CommandDriverContext = createContext<CommandDriver | null>(null);
 const NOTHING: DriverSnapshot = { records: [], notSent: false, paused: false };
 const noSubscription = () => () => undefined;
 
-/**
- * What a domain brings to the driver: its kinds, and a binding that runs while the driver is open
- * (tells the driver which outcomes the domain's own reads included).
- */
 export type CommandDomain = {
   kinds: Record<string, CommandKind>;
   bind(driver: CommandDriver, accountId: string, opened?: Promise<void>): () => void;
 };
 
-/** One domain out of several: their kinds side by side, and every binding. */
 export function combineDomains(...domains: CommandDomain[]): CommandDomain {
   return {
     kinds: Object.assign({}, ...domains.map((domain) => domain.kinds)),
@@ -57,11 +47,11 @@ export function CommandDriverProvider({
   domains,
   children,
 }: {
-  /** Made once per account, with the account's query client. */
   domains: (client: QueryClient) => CommandDomain;
   children: ReactNode;
 }) {
-  const accountId = useAccountId();
+  const account = useRequestAccount();
+  const accountId = account.id;
   const client = useQueryClient();
   const router = useRouter();
   const [{ driver, domain }] = useState(() => {
@@ -72,7 +62,7 @@ export function CommandDriverProvider({
       driver: new CommandDriver({
         journal: createIndexedDbJournal(accountId),
         lock: createWebLock(accountId),
-        transport: createFetchTransport(accountId),
+        transport: createFetchTransport(account),
         changes: createBroadcastChannel(accountId),
         online: () => navigator.onLine,
         held: sendsHeld,
@@ -97,8 +87,6 @@ export function CommandDriverProvider({
     if (!driver || !domain) return;
     watchDelivery(() => driver.delivering);
     const opened = driver.open();
-    // A project route loaded before the journal could be read took an unsent project for a missing
-    // one: load it again once a read succeeds.
     let stopWaiting = () => {};
     opened.catch(() => {
       stopWaiting = driver.subscribe(() => {
@@ -113,7 +101,6 @@ export function CommandDriverProvider({
     const nudge = () => driver.nudge();
     const visible = () => {
       if (document.visibilityState !== "visible") return;
-      // A sign-in elsewhere may have made the account right again: try once.
       if (driver.getSnapshot().paused) driver.resume();
       driver.nudge();
     };
@@ -144,7 +131,6 @@ export function CommandDriverProvider({
   return <CommandDriverContext.Provider value={driver}>{children}</CommandDriverContext.Provider>;
 }
 
-/** Null outside the authenticated shell and on the server. */
 export function useCommandDriver(): CommandDriver | null {
   return useContext(CommandDriverContext);
 }
@@ -160,7 +146,6 @@ export function useDriverSnapshot(): DriverSnapshot {
 
 export type CommandFilter = { kind?: string; lane?: string };
 
-/** The account's stored records that match, oldest first. */
 export function useCommands(filter: CommandFilter = {}): readonly CommandRecord[] {
   const { records } = useDriverSnapshot();
   const { kind, lane } = filter;
@@ -173,9 +158,4 @@ export function useCommands(filter: CommandFilter = {}): readonly CommandRecord[
       ),
     [records, kind, lane],
   );
-}
-
-export function useCommand(id: string | null): CommandRecord | undefined {
-  const { records } = useDriverSnapshot();
-  return useMemo(() => records.find((record) => record.id === id), [records, id]);
 }

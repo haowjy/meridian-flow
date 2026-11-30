@@ -1,10 +1,3 @@
-/**
- * The one drop dispatcher on the project tree. Rows dragged inside the app
- * (`entries`) have a route; the route decides, this file only dispatches,
- * lights the target and says what the drop will do. Desktop files (`files`)
- * have their own route: they always import into the row's folder, never at an
- * edge position.
- */
 import type {
   ContextSiblingPosition,
   ProjectContextTreeScheme,
@@ -22,33 +15,25 @@ import {
   useState,
 } from "react";
 import { clearDragHint, showDragHint } from "@/core/editor/landing/drag-hint-store";
-import { type DragPayloadKind, dragPayloadKind } from "@/core/editor/landing/drag-payload";
+import { dragPayloadKind } from "@/core/editor/landing/drag-payload";
 import { captureDrop, type DroppedItems } from "@/lib/dropped-items";
+import { entryDragOf } from "../entry-drag/drag-session";
+import type { EntryDrag } from "../entry-drag/entry";
 
 export type TreeDropTarget = {
   scheme: ProjectContextTreeScheme;
-  /** The tree the target belongs to; one list can show several (a chat's Scratch and its earlier notes). */
   treeRootId: string;
-  /** The folder row, or null for the tree's top level (the area header). */
   folder: { entryId: string; path: string; uri: string; name: string } | null;
-  /** A sibling edge; absent while the folder/container region owns the target. */
   position?: ContextSiblingPosition;
 };
 
-/**
- * What dropping an internal payload on a target would do. `accept` lights the
- * target and allows the drop; `refuse` leaves it unlit with the no-drop cursor and says why. A
- * null verdict leaves the target quiet (the drop would change nothing).
- */
 export type EntriesVerdict = { kind: "accept" | "refuse"; label: string };
 
 export type EntriesRoute = {
-  verdict(target: TreeDropTarget): EntriesVerdict | null;
-  /** `point` is where the pointer let go, in client coordinates, for a route that asks at the drop. */
-  drop(target: TreeDropTarget, point: { x: number; y: number }): void;
+  verdict(drag: EntryDrag, target: TreeDropTarget): EntriesVerdict | null;
+  drop(drag: EntryDrag, target: TreeDropTarget, point: { x: number; y: number }): void;
 };
 
-/** Desktop files: the verdict is `EntriesVerdict`'s shape too, so the hint says what the drop will do. */
 export type FilesRoute = {
   verdict(target: TreeDropTarget): EntriesVerdict | null;
   drop(target: TreeDropTarget, items: DroppedItems): void;
@@ -68,24 +53,19 @@ type Over = { key: string; refused: boolean; target: TreeDropTarget } | null;
 type ScopeValue = {
   routes: TreeDropRoutes;
   over: Over;
-  /** An element of `key` came under the drag; arms the spring for an accepted target. */
   enter(
     key: string,
     target: TreeDropTarget,
     refused: boolean,
     reveal: (() => void) | undefined,
   ): void;
-  /** Re-lights `key` on every `dragover` (its verdict can change while hovering). */
   relight(key: string, target: TreeDropTarget, refused: boolean): void;
-  /** An element of `key` left; the target goes dark once none remain. */
   leave(key: string): void;
-  /** Bumps when a drag ends anywhere; holds from an earlier drag are void. */
   generation(): number;
 };
 
 const ScopeContext = createContext<ScopeValue | null>(null);
 
-/** One key per distinct target: tree, folder and, for an edge, its side and anchor. */
 export function treeDropTargetKey(target: TreeDropTarget): string {
   return `${target.scheme}:${target.folder?.entryId ?? target.treeRootId}:${JSON.stringify(target.position)}`;
 }
@@ -182,19 +162,10 @@ type DropProps = Pick<
 
 const NO_PROPS: DropProps = {};
 
-/**
- * Targets nest (a row inside its group): the innermost one with a route for the
- * payload claims each event, even when its answer is "nothing", so an outer
- * target never takes over (or counts down) a drag its rows chose to ignore.
- */
 const claimed = new WeakSet<Event>();
 
-/**
- * A row's top and bottom bands are sibling edges: before or after `siblingId`
- * in the row's actual parent (`folder`). `band` is each edge's share of the
- * row's height; `after` is false for an open folder, whose bottom borders its
- * own first child rather than its next sibling.
- */
+type Payload = { kind: "entries"; drag: EntryDrag } | { kind: "files" };
+
 export type RowEdges = {
   folder: TreeDropTarget["folder"];
   siblingId: string;
@@ -204,7 +175,6 @@ export type RowEdges = {
 
 export type DropEdge = "before" | "after";
 
-/** The target under the pointer: an edge when it is in an edge band, otherwise the row's own target. */
 function targetAt(target: TreeDropTarget, edges: RowEdges | undefined, event: DragEvent) {
   if (!edges) return target;
   const rect = event.currentTarget.getBoundingClientRect();
@@ -221,19 +191,6 @@ function targetAt(target: TreeDropTarget, edges: RowEdges | undefined, event: Dr
   };
 }
 
-/**
- * Drop handlers for one row or region. A file row passes its folder as the
- * target, so hovering anywhere in an open folder lights that folder; with
- * `edges`, the row's top and bottom bands are sibling positions instead, and
- * each event resolves to exactly one target. An edge claims its event even
- * when its answer is "nothing", so the folder region under it never takes
- * over. An element holds at most one target at a time and always gives that
- * one back (moving from one edge to the other releases the first and its
- * spring at once, without waiting for `dragleave`), whatever its verdict is
- * by then. `reveal` shows what the row's own target holds (a collapsed folder
- * opens) after hovering it accepted for 600 ms; what the drop places, its route
- * shows (`revealPlaced`). Edges don't spring.
- */
 export function useTreeDropTarget(
   target: TreeDropTarget,
   options: { reveal?: () => void; edges?: RowEdges } = {},
@@ -244,26 +201,32 @@ export function useTreeDropTarget(
   const latest = useRef({ target, scope, ...options });
   latest.current = { target, scope, ...options };
 
-  /** Claims the event for this element when the scope owns the payload's route. */
-  const claim = useCallback((event: DragEvent): DragPayloadKind | null => {
+  const claim = useCallback((event: DragEvent): Payload | null => {
     if (!latest.current.scope || claimed.has(event.nativeEvent)) return null;
     const kind = dragPayloadKind(Array.from(event.dataTransfer?.types ?? []));
     if (kind === "none" || !latest.current.scope.routes[kind]) return null;
+    let payload: Payload = { kind: "files" };
+    if (kind === "entries") {
+      const drag = entryDragOf(event);
+      if (!drag) return null;
+      payload = { kind, drag };
+    }
     claimed.add(event.nativeEvent);
-    return kind;
+    return payload;
   }, []);
 
-  /** Files ignore edges: an edge band is the row's own folder, so an import never takes a sibling position. */
-  const resolve = useCallback((event: DragEvent, kind: DragPayloadKind) => {
+  const resolve = useCallback((event: DragEvent, payload: Payload) => {
     const { target: own, edges } = latest.current;
-    const current = kind === "entries" ? targetAt(own, edges, event) : own;
+    const current = payload.kind === "entries" ? targetAt(own, edges, event) : own;
     return { target: current, key: treeDropTargetKey(current) };
   }, []);
 
   const verdictFor = useCallback(
-    (kind: DragPayloadKind, current: TreeDropTarget): EntriesVerdict | null => {
+    (payload: Payload, current: TreeDropTarget): EntriesVerdict | null => {
       const routes = latest.current.scope?.routes;
-      return (kind === "entries" ? routes?.entries : routes?.files)?.verdict(current) ?? null;
+      return payload.kind === "files"
+        ? (routes?.files?.verdict(current) ?? null)
+        : (routes?.entries?.verdict(payload.drag, current) ?? null);
     },
     [],
   );
@@ -284,7 +247,7 @@ export function useTreeDropTarget(
   const show = useCallback(
     (
       event: DragEvent,
-      kind: DragPayloadKind,
+      payload: Payload,
       current: { target: TreeDropTarget; key: string },
       verdict: EntriesVerdict,
     ) => {
@@ -302,21 +265,19 @@ export function useTreeDropTarget(
         event.dataTransfer.dropEffect = "none";
         return;
       }
-      // Only an accepted target cancels the default; a refused one keeps the no-drop cursor.
       event.preventDefault();
-      event.dataTransfer.dropEffect = kind === "files" ? "copy" : "move";
+      event.dataTransfer.dropEffect = payload.kind === "files" ? "copy" : "move";
     },
     [holding, release],
   );
 
   const hover = useCallback(
     (event: DragEvent) => {
-      const kind = claim(event);
-      if (!kind) return;
-      const current = resolve(event, kind);
-      const verdict = verdictFor(kind, current.target);
-      if (verdict) show(event, kind, current, verdict);
-      // The verdict went quiet while hovering (or the pointer reached a quiet edge): give the target back.
+      const payload = claim(event);
+      if (!payload) return;
+      const current = resolve(event, payload);
+      const verdict = verdictFor(payload, current.target);
+      if (verdict) show(event, payload, current, verdict);
       else release();
     },
     [claim, resolve, verdictFor, show, release],
@@ -333,19 +294,17 @@ export function useTreeDropTarget(
         if (claim(event)) release();
       },
       onDrop(event) {
-        const kind = claim(event);
-        if (!kind) return;
-        const { target: dropped } = resolve(event, kind);
-        const verdict = verdictFor(kind, dropped);
+        const payload = claim(event);
+        if (!payload) return;
+        const { target: dropped } = resolve(event, payload);
+        const verdict = verdictFor(payload, dropped);
         release();
         if (!verdict || verdict.kind === "refuse") return;
         event.preventDefault();
         event.stopPropagation();
         const routes = latest.current.scope?.routes;
-        // What a drop places is shown by the route that places it (`revealPlaced`).
-        if (kind === "entries")
-          routes?.entries?.drop(dropped, { x: event.clientX, y: event.clientY });
-        else routes?.files?.drop(dropped, captureDrop(event.dataTransfer));
+        if (payload.kind === "files") routes?.files?.drop(dropped, captureDrop(event.dataTransfer));
+        else routes?.entries?.drop(payload.drag, dropped, { x: event.clientX, y: event.clientY });
       },
     }),
     [hover, claim, resolve, verdictFor, release],

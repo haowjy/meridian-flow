@@ -12,29 +12,16 @@ import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { BlockText } from "../domain/ports/block-text.js";
 import { DOCUMENT_EXTRACTOR_VERSION } from "../domain/ports/document-derivations.js";
 
-/**
- * The version text derivations compare: the live row's, and 0 for a document no live row places.
- * Needs `treeNodes` left-joined on the document.
- */
 export const liveLocationVersion = sql<bigint>`coalesce(${treeNodes.locationVersion}, 0)`.mapWith(
   BigInt,
 );
 
-/**
- * Both predicates need `documentBlockRooms` left-joined to `documents` and `treeNodes`.
- * `cutBehind`: the derivation's cut differs from the document's saved content or location.
- */
 const cutBehind = [
   ne(documentBlockRooms.cutContentSeq, documents.contentSeq),
   sql`${documentBlockRooms.cutLocationVersion} <> coalesce(${treeNodes.locationVersion}, 0)`,
 ];
 const otherExtractor = ne(documentBlockRooms.extractorVersion, DOCUMENT_EXTRACTOR_VERSION);
 
-/**
- * What a reader may not trust: no room, behind the document, or written by any other extractor
- * version. A newer build's room is no older build's truth, so an older build's readers fall
- * back to the room copy for it.
- */
 export const staleForReaders = or(
   isNull(documentBlockRooms.roomId),
   ...cutBehind,
@@ -77,8 +64,6 @@ export function createDrizzleBlockText(db: Database): BlockText {
         .where(
           and(
             current(ids),
-            // The stored blocks are Live's: a reader whose draft has a fork of the document reads
-            // the fork instead.
             draft
               ? sql`not exists (select 1 from ${documentForks} where ${documentForks.documentId} = ${documents.id}
                   and ${documentForks.draftId} = ${draft})`

@@ -1,47 +1,24 @@
-/**
- * document-session — owns the lifecycle of one document room's copy in this tab: the document's
- * Live room, or a draft's fork room of it (design §6, "The session lifecycle").
- *
- * A fork session is built over the Live session of its document, which its holder keeps alive
- * longer: its docs are a draft copy of the Live copy (`RoomDocs.draftOf`), and it registers them
- * with the binding so every batch the Live session imports or writes forwards them, editor or
- * not. It has its own socket, store, presence and Undo.
- *
- * A copy is a `RoomDocs` (the structure doc and a text doc per block, design §1), its IndexedDB
- * store (`local-copy-store.ts`), the room transport (`loro-room-transport.ts`), presence on
- * the room's ephemeral store, and the writer's Undo. Every local write reaches the copy through
- * one path, `publish`: stored, sent to the other tabs of this browser, then to the server.
- * Every peer's batch reaches it through `importRemote`, which goes through the binding's
- * composition guard.
- *
- * Status, derived from local persistence and the transport together:
- *   - `detached`  — no server transport attached yet.
- *   - `syncing`   — the local load or the first Join is not done, or the socket is reconnecting.
- *   - `synced`    — loaded, connected, and the copy was handed what the server held at the first
- *                   Join. Not that the server holds the latest edits: `serverHasLocalChanges`
- *                   says that.
- *   - `offline`   — loaded, socket down; edits wait in IndexedDB and go with the next Join.
- *   - `access-lost` — the server ended this room for good; local edits will not upload.
- *   - `destroyed` — torn down.
- *
- * `access` is the server's scope for the room. A `read` room still receives peers' changes and
- * sends nothing.
- */
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
-import { loroRoomName, WS_CLOSE } from "@meridian/contracts/protocol";
 import {
+  LORO_JOIN_ERROR,
+  LORO_ROOM_ERROR,
+  loroRoomName,
+  WS_CLOSE,
+} from "@meridian/contracts/protocol";
+import {
+  batchEnd,
   type DocChange,
   type DocKey,
   type DocVersion,
   decodeRoomVersion,
+  docCovers,
   encodeChanges,
   encodeEnvelope,
   encodeRoomVersion,
   freshPeerId,
   mergeVersion,
   RoomDocs,
-  type RoomVersion,
   versionCovers,
 } from "@meridian/document-model";
 import {
@@ -59,13 +36,16 @@ import type {
   LoroRoomTransport,
   ResetDisposition,
   RoomConnectionState,
+  ServerBatch,
+  TransportedCopy,
 } from "@/core/transport/loro-room-transport";
 import { DocumentHistory } from "./editor-history";
-import { INITIALIZED_META, LocalCopyStore, SERVER_META } from "./local-copy-store";
+import { INITIALIZED_META, LocalCopyStore, SAVED_META } from "./local-copy-store";
 import {
   createLocalPresence,
   type LocalPresence,
   type LocalPresenceFields,
+  type PresenceTransport,
 } from "./local-presence";
 import { documentShape } from "./room-content";
 import type { SchemaFence } from "./schema-fence";
@@ -73,11 +53,8 @@ import { wordsBeyond } from "./unsent-words";
 
 export type { SchemaFence } from "./schema-fence";
 
-/** Give normal IndexedDB replay priority without letting blocked storage hold collaboration offline. */
 const LOCAL_PERSISTENCE_TRANSPORT_TIMEOUT_MS = 1_000;
-/** How long the server's mark waits for typing to pause before it is stored. */
-const NOTE_SERVER_MS = 1_000;
-/** The log is folded into snapshots after this many appended batches. */
+const TAB_QUIET_MS = 4_000;
 const COMPACT_EVERY = 200;
 
 export type DocumentSessionStatus =
@@ -99,34 +76,22 @@ export function sessionRoomKey(room: DocumentRoom): string {
 
 export type DocumentSessionSnapshot = {
   documentId: string;
-  /** `sessionRoomKey` of the room. */
   roomKey: string;
   room: DocumentRoom;
   status: DocumentSessionStatus;
-  /** Server acknowledged every local change on this connection (see file header). */
   serverHasLocalChanges: boolean;
   connectionState: RoomConnectionState | null;
-  /**
-   * The scope the server last named for this room, kept across reconnects and transport
-   * restarts; `null` until it names one. An unnamed room is writable (local-first).
-   */
   access: DocumentSessionAccess | null;
-  /** Why a read-only room is read-only, when its owner is closed. */
   closedWhy: ClosedOwnerWhy | null;
   localPersistenceSynced: boolean;
-  /** The document has reached this session from the server once; stays true offline. */
   contentHeld: boolean;
   schemaFence: SchemaFence | null;
-  /**
-   * The room holds edits the server lacks and can never take: it was admitted read-only with
-   * them, or the server ended it for history below its cutoff.
-   */
+  copyDiscarded: boolean;
   holdsUndeliverableEdits: boolean;
 };
 
 export type DocumentSessionAccess = "edit" | "read";
 
-/** The server ended the room: its update depends on history below the room's cutoff. */
 export function historyCutOff(state: RoomConnectionState | null | undefined): boolean {
   return state?.kind === "terminal" && state.reason === "history-cutoff";
 }
@@ -136,51 +101,45 @@ export type DocumentSessionTransportProvider = LoroRoomTransport;
 export type DocumentSessionTransportFactory = (opts: {
   room: DocumentRoom;
   peer: string;
-  copy: {
-    version(): RoomVersion;
-    exportSince(since: RoomVersion): Uint8Array | null;
-    importRemote(batch: Uint8Array): void;
-  };
-  presence: LocalPresence["store"];
+  copy: TransportedCopy;
+  presence: PresenceTransport;
 }) => DocumentSessionTransportProvider;
 
 export type DocumentSessionOptions = {
   room: DocumentRoom;
-  /** A fork room's Live session, which outlives this one. */
   live?: DocumentSession;
-  /** The copy's IndexedDB database, by its exact name. */
-  persistence: { kind: "indexeddb"; key: string } | { kind: "none" };
+  persistence: { kind: "indexeddb"; key: string; granted: Promise<boolean> } | { kind: "none" };
   transportFactory?: DocumentSessionTransportFactory;
-  /** Registry-owned persistence hook for the first fence transition. */
   persistSchemaFence?: (fence: SchemaFence) => void;
-  /** The scope of a room this session replaces: the editor is read-only from its first frame. */
   access?: DocumentSessionAccess | null;
+  onUndeliveredTabWrites?: () => void;
+  onCopyRefused?: () => Promise<void>;
 };
 
 const noop = () => {};
 
 type Listener = (snapshot: DocumentSessionSnapshot) => void;
 
-/** A batch between this browser's tabs: the copy's name and the envelope. */
 type TabMessage = { batch: Uint8Array };
+
+type BatchSource = "stored" | "tab" | ServerBatch;
 
 export class DocumentSession {
   readonly roomKey: string;
   readonly room: DocumentRoom;
   readonly documentId: string;
-  /** This copy's peer id, across all its docs. */
   readonly peer = freshPeerId();
   readonly docs: RoomDocs;
-  /** The writer's undo, kept with the copy: editors attach to it while mounted. */
   readonly history: DocumentHistory;
 
   private store: LocalCopyStore | null = null;
+  private discard: Promise<void> | null = null;
   private readonly storeName: string | null;
+  private readonly persistenceGranted: Promise<boolean> | null;
   private appended = 0;
   private tabs: BroadcastChannel | null = null;
   private transportProvider: DocumentSessionTransportProvider | null = null;
   private transportAttachmentPending = false;
-  private detaching: Promise<void> | null = null;
   private readonly listeners = new Set<Listener>();
   private readonly contentListeners = new Set<() => void>();
   private readonly unsubscribers: (() => void)[] = [];
@@ -190,24 +149,20 @@ export class DocumentSession {
   private transportInitialSyncComplete = false;
   private contentHeld = false;
   private transportAcknowledged = false;
-  /**
-   * Whether the copy holds ops the server lacks; null until read. Kept as an edge, not recomputed
-   * per keystroke: comparing the room's versions costs a pass over every block's doc.
-   */
-  private unsent: boolean | null = null;
-  private noteServerTimer: ReturnType<typeof setTimeout> | undefined;
+  // A batch the server sent counts too: a session let go before it is saved leaves it beyond the mark.
+  private readonly unsaved = new Map<DocKey, DocVersion>();
+  private tabQuietTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly onUndeliveredTabWrites: () => void;
+  private readonly onCopyRefused: (() => Promise<void>) | undefined;
   private status: DocumentSessionStatus = "detached";
   private serverHasLocalChanges = false;
   private emittedKey = "";
   private transportState: RoomConnectionState | null = null;
   private access: DocumentSessionAccess | null = null;
   private closedWhy: ClosedOwnerWhy | null = null;
-  /** What the server is known to hold, across connections: the copy's `server` meta. */
-  private readonly server = new Map<DocKey, DocVersion>();
+  private readonly saved = new Map<DocKey, DocVersion>();
   private holdsUndeliverable = false;
-  /** Replaced by another session: nothing more goes to the server or to other tabs. */
   private inert = false;
-  /** Inside a peer's batch: its writes are the import's, which forwards drafts itself. */
   private importing = false;
   private readonly unregisterDraft: () => void;
   private boundEditors = 0;
@@ -240,11 +195,15 @@ export class DocumentSession {
     transportFactory,
     persistSchemaFence,
     access = null,
+    onUndeliveredTabWrites = noop,
+    onCopyRefused,
   }: DocumentSessionOptions) {
     if ((room.kind === "fork") !== (live !== undefined))
       throw new Error("a fork session takes its Live session, and only a fork session does");
     this.roomKey = sessionRoomKey(room);
     this.access = access;
+    this.onUndeliveredTabWrites = onUndeliveredTabWrites;
+    this.onCopyRefused = onCopyRefused;
     this.room = room;
     this.documentId = room.documentId;
     this.docs = live
@@ -261,6 +220,7 @@ export class DocumentSession {
       window.addEventListener("pageshow", this.onPageShow);
     }
     this.storeName = persistence.kind === "indexeddb" ? persistence.key : null;
+    this.persistenceGranted = persistence.kind === "indexeddb" ? persistence.granted : null;
     this.transportAttachedPromise = new Promise((resolve) => {
       this.resolveTransportAttached = resolve;
     });
@@ -271,8 +231,6 @@ export class DocumentSession {
     if (transportFactory) this.attachTransport(transportFactory);
     this.emit();
   }
-
-  // --- the copy -------------------------------------------------------------------------------
 
   /**
    * Every local write, from any writer in this tab (the editor, Undo, a command run here): store
@@ -289,11 +247,6 @@ export class DocumentSession {
       );
   }
 
-  /**
-   * Write a whole document into the copy as a writer outside any editor would (a just-made file's
-   * first text): only what differs is written, published like typing, and shown in every editor
-   * of the copy. No Ctrl+Z takes it back.
-   */
   writeDocument(doc: Node): void {
     if (this.destroyed || this.docs.isFreed) return;
     const changes = writeProseMirror(this.docs, doc, { origin: UNTRACKED_ORIGIN });
@@ -305,7 +258,7 @@ export class DocumentSession {
   }
 
   private publishBatch(batch: Uint8Array): void {
-    this.unsent = true;
+    mergeVersion(this.unsaved, batchEnd(batch));
     this.append(batch);
     this.contentChanged();
     if (this.inert) return;
@@ -319,26 +272,25 @@ export class DocumentSession {
     this.recomputeStatus();
   }
 
-  /** A peer's batch: imported through the composition guard, then stored. */
-  private importRemote(batch: Uint8Array, store = true): void {
+  private importRemote(batch: Uint8Array, source: BatchSource): void {
     if (this.destroyed || this.docs.isFreed) return;
     this.importing = true;
     try {
-      importRemoteUpdate(this.docs, batch, (changes) => this.publish(changes));
+      const landing = source === "landing";
+      importRemoteUpdate(this.docs, batch, (changes) => this.publish(changes), landing);
     } catch (error) {
       reportError(error);
       return;
     } finally {
       this.importing = false;
     }
-    if (store) this.append(batch);
+    if (source === "catch-up" || source === "landing") {
+      mergeVersion(this.unsaved, batchEnd(batch));
+      this.append(batch);
+    }
     this.contentChanged();
   }
 
-  /**
-   * Called after the copy's content changes, by anyone: for a reader of the text that is not an
-   * editor (a trashed document's preview, a name suggested from its first line).
-   */
   subscribeContent(listener: () => void): () => void {
     this.contentListeners.add(listener);
     return () => this.contentListeners.delete(listener);
@@ -363,50 +315,54 @@ export class DocumentSession {
   }
 
   private async loadLocalCopy(): Promise<void> {
-    if (!this.storeName || typeof indexedDB === "undefined") {
+    if (
+      !this.storeName ||
+      typeof indexedDB === "undefined" ||
+      !(await this.persistenceGranted) ||
+      this.destroyed
+    ) {
       this.localPersistenceSynced = true;
       this.recomputeStatus();
       return;
     }
+    let opening: LocalCopyStore | null = null;
     try {
       const store = await LocalCopyStore.open(indexedDB, this.storeName);
-      if (this.destroyed) {
-        void store.close();
-        return;
-      }
-      const loaded = await store.read();
-      if (this.destroyed) {
-        void store.close();
-        return;
-      }
-      // Through the binding like a peer's batch: past the bind horizon an editor may show the
-      // copy already.
-      if (loaded.snapshots.size > 0) this.importRemote(encodeEnvelope(loaded.snapshots), false);
-      for (const batch of loaded.updates) this.importRemote(batch, false);
-      this.forwardFromLive();
-      const server = loaded.meta.get(SERVER_META);
-      if (server instanceof Uint8Array) mergeVersion(this.server, decodeRoomVersion(server));
-      this.store = store;
+      opening = store;
       store.db.onversionchange = () => {
-        // Another tab is deleting this copy (a purge): stop writing to it.
-        this.store = null;
+        if (this.store === store) this.store = null;
         void store.close();
       };
+      if (this.destroyed) return;
+      const loaded = await store.read();
+      if (this.destroyed || store.isClosed) return;
+      if (loaded.snapshots.size > 0) this.importRemote(encodeEnvelope(loaded.snapshots), "stored");
+      for (const batch of loaded.updates) this.importRemote(batch, "stored");
+      this.forwardFromLive();
+      const mark = loaded.meta.get(SAVED_META);
+      if (mark instanceof Uint8Array) mergeVersion(this.saved, decodeRoomVersion(mark));
+      this.countStored();
+      this.store = store;
       if (loaded.updates.length > 0) this.compact();
-      this.localPersistenceSynced = true;
       this.startTabs();
-      this.recomputeStatus();
     } catch (error) {
       reportError(error);
+      this.countStored();
+    } finally {
+      if (opening !== this.store) await opening?.close();
       this.localPersistenceSynced = true;
       this.recomputeStatus();
     }
   }
 
-  /**
-   * A fork's copy is brought up to the Live copy it reads through: after its own load, whose
-   * stored copy can trail the Live copy this tab holds. Every later Live batch forwards it.
-   */
+  /** The copy's stored ops beyond the server's stored mark: one pass over the document, at open. */
+  private countStored(): void {
+    const stored = [...this.docs.version()].filter(
+      ([key, version]) => !docCovers(this.saved.get(key), version),
+    );
+    mergeVersion(this.unsaved, new Map(stored));
+  }
+
   private forwardFromLive(): void {
     if (!this.docs.live || this.docs.isFreed) return;
     const forwarded = this.docs.forward();
@@ -418,6 +374,7 @@ export class DocumentSession {
     if (
       this.tabs ||
       this.inert ||
+      this.discard ||
       this.destroyed ||
       !this.storeName ||
       typeof BroadcastChannel !== "function"
@@ -425,27 +382,42 @@ export class DocumentSession {
       return;
     const tabs = new BroadcastChannel(`meridian:copy:${this.storeName}`);
     tabs.onmessage = (event: MessageEvent<TabMessage>) => {
-      if (!(event.data?.batch instanceof Uint8Array)) return;
-      // Another tab's batch: that tab sends it, and this copy can't tell when the server has it.
-      this.unsent = null;
-      this.importRemote(event.data.batch, false);
+      const batch = event.data?.batch;
+      if (!(batch instanceof Uint8Array)) return;
+      this.importRemote(batch, "tab");
+      mergeVersion(this.unsaved, batchEnd(batch));
+      this.recomputeStatus();
+      clearTimeout(this.tabQuietTimer);
+      this.tabQuietTimer = setTimeout(
+        () => void this.tabsQuiet().catch((error: unknown) => reportError(error)),
+        TAB_QUIET_MS,
+      );
     };
     this.tabs = tabs;
   }
 
+  private async tabsQuiet(): Promise<void> {
+    if (this.transportProvider) {
+      if (this.hasUnacknowledgedEdits()) this.transportProvider.sendLacking();
+      return;
+    }
+    const mark = await this.store?.readMeta(SAVED_META);
+    if (this.destroyed || this.transportProvider) return;
+    if (mark instanceof Uint8Array) mergeVersion(this.saved, decodeRoomVersion(mark));
+    this.recomputeStatus();
+    if (this.hasUnacknowledgedEdits()) this.onUndeliveredTabWrites();
+  }
+
   private stopTabs(): void {
+    clearTimeout(this.tabQuietTimer);
     this.tabs?.close();
     this.tabs = null;
   }
 
-  /** The room version of this copy, for a command that waits on the server holding it. */
   roomVersion(): Uint8Array {
     return encodeRoomVersion(this.docs.version());
   }
 
-  // --- the transport --------------------------------------------------------------------------
-
-  /** Attach the session's only server transport after the local load. */
   attachTransport(transportFactory: DocumentSessionTransportFactory): void {
     if (this.destroyed)
       throw new Error(`Cannot attach transport to destroyed room: ${this.roomKey}`);
@@ -454,7 +426,7 @@ export class DocumentSession {
       throw new Error(`Transport already attached to room: ${this.roomKey}`);
     this.transportAttachmentPending = true;
     this.recomputeStatus();
-    void Promise.all([this.detaching, this.waitForLocalPersistenceTransportGate()]).then(() => {
+    void this.waitForLocalPersistenceTransportGate().then(() => {
       if (
         !this.destroyed &&
         !this.inert &&
@@ -476,9 +448,12 @@ export class DocumentSession {
           const entries = this.docs.exportSince(since);
           return entries.size > 0 ? encodeEnvelope(entries) : null;
         },
-        importRemote: (batch) => this.importRemote(batch),
+        importRemote: (batch, source) => {
+          this.importRemote(batch, source);
+          this.recomputeStatus();
+        },
       },
-      presence: this.localPresence.store,
+      presence: this.localPresence.transport,
     });
     this.transportAttachmentPending = false;
     this.transportProvider = provider;
@@ -490,6 +465,18 @@ export class DocumentSession {
         if (state.kind === "reset" && state.reason === WS_CLOSE.CLIENT_SCHEMA_SUPERSEDED.reason) {
           requireReload();
           this.raiseSchemaFence({ reason: "client-superseded" });
+        }
+        if (
+          !this.discard &&
+          this.onCopyRefused &&
+          ((state.kind === "reset" && state.disposition === "removed") ||
+            (state.kind === "terminal" && state.reason === LORO_ROOM_ERROR.CORRUPT_UPDATE.reason) ||
+            (state.kind === "unauthorized" &&
+              state.reason === LORO_JOIN_ERROR.PERMISSION_DENIED.appCode &&
+              state.code === LORO_JOIN_ERROR.PERMISSION_DENIED.code))
+        ) {
+          this.discard = this.discardLocalCopy(this.onCopyRefused);
+          void this.discard.catch(reportError);
         }
         if (historyCutOff(state)) this.holdsUndeliverable = this.computeUndeliverable();
         this.recomputeStatus();
@@ -503,11 +490,10 @@ export class DocumentSession {
       }),
       provider.subscribeServerAcknowledgement((acknowledged) => {
         this.transportAcknowledged = acknowledged;
-        // Joined, with everything this connection sent acknowledged: the Join sent all the copy held.
-        if (acknowledged) {
-          this.unsent = false;
-          this.noteServerSoon();
-        }
+        this.recomputeStatus();
+      }),
+      provider.subscribeSaved(() => {
+        this.noteSaved();
         this.recomputeStatus();
       }),
     );
@@ -516,29 +502,29 @@ export class DocumentSession {
     this.emit();
   }
 
-  /**
-   * Record what the server holds in the copy, for a later tab or reload, once typing pauses: a
-   * mark that trails the server only offers words it has, never loses one.
-   */
-  private noteServerSoon(): void {
-    if (this.noteServerTimer !== undefined) return;
-    this.noteServerTimer = setTimeout(() => this.noteServer(), NOTE_SERVER_MS);
+  get refusedCopyDeletion(): Promise<void> | null {
+    return this.discard;
   }
 
-  private noteServer(): void {
-    clearTimeout(this.noteServerTimer);
-    this.noteServerTimer = undefined;
+  private async discardLocalCopy(remove: () => Promise<void>): Promise<void> {
+    await this.localPersistenceSyncedPromise;
+    const store = this.store;
+    this.store = null;
+    await store?.close();
+    await remove();
+  }
+
+  private noteSaved(): void {
     const provider = this.transportProvider;
     if (!provider || this.docs.isFreed) return;
-    const known = provider.serverVersion();
-    if (versionCovers(this.server, known)) return;
-    mergeVersion(this.server, known);
-    void this.store?.putMeta(SERVER_META, encodeRoomVersion(this.server)).catch(noop);
+    const known = provider.savedVersion();
+    if (versionCovers(this.saved, known)) return;
+    mergeVersion(this.saved, known);
+    void this.store?.markSaved(this.saved).catch(noop);
   }
 
-  /** Whether the copy holds words the server lacks (see `unsent-words.ts`). */
   private computeUndeliverable(): boolean {
-    const server = this.transportProvider?.serverVersion() ?? this.server;
+    const server = this.transportProvider?.serverVersion() ?? this.saved;
     return wordsBeyond(this.docs, server);
   }
 
@@ -554,18 +540,14 @@ export class DocumentSession {
     this.markContentInitialized();
   }
 
-  /**
-   * Close the server transport and keep the copy, its store and its history. Edits made after
-   * this wait in the copy until `attachTransport`'s Join sends them.
-   */
-  detachTransport(): Promise<void> {
+  detachTransport(): void {
     this.transportAttachmentPending = false;
     const previous = this.transportProvider;
     if (this.destroyed || !previous) {
       this.recomputeStatus();
-      return this.detaching ?? Promise.resolve();
+      return;
     }
-    this.noteServer();
+    this.noteSaved();
     for (const stop of this.unsubscribers.splice(0)) stop();
     if (!this.presenceHeldForTransport) {
       this.presenceHeldForTransport = true;
@@ -579,14 +561,12 @@ export class DocumentSession {
     this.serverHasLocalChanges = false;
     previous.destroy();
     this.emit();
-    return Promise.resolve();
   }
 
-  /** Replace a terminal transport while keeping the copy. */
-  async restartTransport(transportFactory: DocumentSessionTransportFactory): Promise<void> {
+  restartTransport(transportFactory: DocumentSessionTransportFactory): void {
     if (this.destroyed)
       throw new Error(`Cannot restart transport for destroyed room: ${this.roomKey}`);
-    await this.detachTransport();
+    this.detachTransport();
     this.attachTransport(transportFactory);
     this.startTabs();
   }
@@ -595,12 +575,6 @@ export class DocumentSession {
     return this.transportState?.kind === "reset" ? this.transportState.disposition : null;
   }
 
-  /**
-   * Settles once the server acknowledged every batch this session sent so far. A session still
-   * loading its copy is waited for until its transport attaches, and a room that is reconnecting
-   * until its Join's batch is acknowledged. A fork's copy holds the Live ops it forwards, which
-   * its room never acknowledges, so a press waits on this (design §4).
-   */
   async whenSentAcknowledged(): Promise<void> {
     if (this.transportAttachmentPending)
       await new Promise<void>((resolve) => {
@@ -613,15 +587,6 @@ export class DocumentSession {
     await this.transportProvider?.whenSentAcknowledged();
   }
 
-  /** Captured now; later typing does not move this barrier. */
-  whenCurrentChangesAcknowledged(): Promise<void> {
-    const provider = this.transportProvider;
-    if (!provider) return Promise.reject(new Error("Document session has no transport"));
-    if (this.access === "read") return Promise.resolve();
-    return provider.whenCurrentChangesAcknowledged();
-  }
-
-  /** Whether this copy holds words a read-admitting server will never take. */
   undeliverableWords(): boolean {
     return this.holdsUndeliverable && this.computeUndeliverable();
   }
@@ -630,33 +595,37 @@ export class DocumentSession {
     return this.inert;
   }
 
-  /** Another session replaces this room: nothing more goes to the server or to other tabs. */
-  makeInert(): Promise<void> {
+  makeInert(): void {
     this.inert = true;
     this.transportAttachmentPending = false;
     this.stopTabs();
     this.recomputeStatus();
-    return this.detachTransport();
+    this.detachTransport();
   }
 
-  /** Whether the copy holds ops the server is not known to have. */
-  hasUnacknowledgedEdits(): boolean {
-    if (this.unsent === null) {
-      const server = this.transportProvider?.serverVersion() ?? this.server;
-      this.unsent = !versionCovers(server, this.docs.version());
+  private hasUnacknowledgedEdits(): boolean {
+    // Until the copy loads, what it stores is uncounted, not absent.
+    if (!this.localPersistenceSynced) return true;
+    const received = this.transportProvider?.serverVersion() ?? this.saved;
+    for (const [key, version] of this.unsaved)
+      if (!docCovers(received.get(key), version)) return true;
+    return false;
+  }
+
+  hasUnsavedEdits(): boolean {
+    if (!this.localPersistenceSynced) return true;
+    const saved = this.transportProvider?.savedVersion() ?? this.saved;
+    for (const [key, version] of this.unsaved) {
+      if (!docCovers(saved.get(key), version)) return true;
+      this.unsaved.delete(key);
     }
-    return this.unsent;
+    return false;
   }
 
-  /**
-   * Whether this room can still take the unsent edits: false once it is reset, unauthorized,
-   * terminal, destroyed or admitted read-only.
-   */
   canDeliverUnsentEdits(): boolean {
     return !this.isRoomEnded() && this.access !== "read";
   }
 
-  /** The room itself is over, whatever its access: reset, unauthorized, terminal or destroyed. */
   isRoomEnded(): boolean {
     return (
       this.destroyed || this.status === "access-lost" || this.transportState?.kind === "terminal"
@@ -686,11 +655,10 @@ export class DocumentSession {
       localPersistenceSynced: this.localPersistenceSynced,
       contentHeld: this.contentHeld,
       schemaFence: this.schemaFence,
+      copyDiscarded: this.discard !== null,
       holdsUndeliverableEdits: this.holdsUndeliverable,
     };
   }
-
-  // --- editors --------------------------------------------------------------------------------
 
   bindEditor(construct: () => Editor): { editor: Editor; release: () => void } {
     if (this.destroyed) throw new Error("Cannot bind an editor to a destroyed session");
@@ -778,7 +746,6 @@ export class DocumentSession {
     return this.storeName;
   }
 
-  /** Whether the copy has held the server's content: a reopen paints it without waiting for the room. */
   async hasInitializedLocalContent(): Promise<boolean> {
     await this.whenLocalPersistenceSynced();
     const store = this.store;
@@ -828,7 +795,7 @@ export class DocumentSession {
       window.removeEventListener("pagehide", this.onPageHide);
       window.removeEventListener("pageshow", this.onPageShow);
     }
-    this.noteServer();
+    this.noteSaved();
     for (const stop of this.unsubscribers.splice(0)) stop();
     this.transportProvider?.destroy();
     this.transportProvider = null;
@@ -842,6 +809,7 @@ export class DocumentSession {
         await store.compact(this.docs.snapshots()).catch(noop);
       await store?.close();
       await this.localPersistenceSyncedPromise.catch(noop);
+      await this.discard?.catch(noop);
       this.docs.free();
       this.listeners.clear();
     })();
@@ -854,7 +822,7 @@ export class DocumentSession {
     const acknowledged =
       next === "synced" &&
       (this.access === "read" ? !this.holdsUndeliverable : this.transportAcknowledged);
-    const key = `${next}|${acknowledged}|${this.holdsUndeliverable}|${this.hasUnacknowledgedEdits()}`;
+    const key = `${next}|${acknowledged}|${this.holdsUndeliverable}|${this.hasUnsavedEdits()}`;
     if (key === this.emittedKey && this.transportState === this.lastEmittedState) return;
     this.emittedKey = key;
     this.lastEmittedState = this.transportState;
@@ -870,8 +838,6 @@ export class DocumentSession {
     const state = this.transportState;
     if (state?.kind === "unauthorized" || state?.kind === "reset") return "access-lost";
     if (!this.localPersistenceSynced) return "syncing";
-    // A lapsed sign-in keeps the text and takes edits like offline; the account's list asks the
-    // writer to sign in again.
     if (state?.kind === "terminal" || state?.kind === "signed-out") return "offline";
     if (!this.transportInitialSyncComplete) return "syncing";
     if (state?.kind === "disconnected") return "offline";

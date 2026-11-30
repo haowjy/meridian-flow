@@ -3,6 +3,26 @@
   "categories": {
     "swallowed-error": [
       {
+        "path": "apps/app/src/client/account/useAccountSettings.ts",
+        "line": "void getAccountSettings({ signal: capturedEpoch })",
+        "count": 1
+      },
+      {
+        "path": "apps/app/src/client/account/useAccountSettings.ts",
+        "line": "void getAccountSettings({ signal: write.epoch })",
+        "count": 1
+      },
+      {
+        "path": "apps/app/src/client/account/useAccountSettings.ts",
+        "line": "void router.invalidate().catch(() => undefined);",
+        "count": 1
+      },
+      {
+        "path": "apps/app/src/client/chat-submissions/composer-drafts.ts",
+        "line": "} catch {",
+        "count": 1
+      },
+      {
         "path": "apps/app/src/client/chat-submissions/deleted-chat.ts",
         "line": "} catch {",
         "count": 1
@@ -11,11 +31,6 @@
         "path": "apps/app/src/client/chat-submissions/store.ts",
         "line": "} catch {",
         "count": 3
-      },
-      {
-        "path": "apps/app/src/client/composer-drafts.ts",
-        "line": "} catch {",
-        "count": 1
       },
       {
         "path": "apps/app/src/client/query/works-projection-acquisition.ts",
@@ -33,28 +48,13 @@
         "count": 1
       },
       {
-        "path": "apps/app/src/components/app/composer/Composer.tsx",
-        "line": "const recorded = await Promise.resolve(onSubmit(envelope)).catch(() => false);",
-        "count": 1
-      },
-      {
-        "path": "apps/app/src/components/app/composer/placeholders.ts",
-        "line": "} catch {",
-        "count": 2
-      },
-      {
-        "path": "apps/app/src/core/editor/document-session-registry-implementation.ts",
+        "path": "apps/app/src/client/trace-store.ts",
         "line": "} catch {",
         "count": 1
       },
       {
         "path": "apps/app/src/core/editor/document-session-registry-implementation.ts",
-        "line": "void attempt",
-        "count": 1
-      },
-      {
-        "path": "apps/app/src/core/editor/document-session-registry-implementation.ts",
-        "line": "void this.teardownOwner",
+        "line": "} catch {",
         "count": 1
       },
       {
@@ -78,24 +78,19 @@
         "count": 1
       },
       {
-        "path": "apps/app/src/features/account/useAccountSettings.ts",
-        "line": "void getAccountSettings({ signal: capturedEpoch })",
-        "count": 1
-      },
-      {
-        "path": "apps/app/src/features/account/useAccountSettings.ts",
-        "line": "void getAccountSettings({ signal: write.epoch })",
-        "count": 1
-      },
-      {
-        "path": "apps/app/src/features/account/useAccountSettings.ts",
-        "line": "void router.invalidate().catch(() => undefined);",
-        "count": 1
-      },
-      {
         "path": "apps/app/src/features/billing/useCheckoutReturn.ts",
         "line": "} catch {",
         "count": 1
+      },
+      {
+        "path": "apps/app/src/features/chat/composer/Composer.tsx",
+        "line": "const recorded = await Promise.resolve(onSubmit(envelope)).catch(() => false);",
+        "count": 1
+      },
+      {
+        "path": "apps/app/src/features/chat/composer/placeholders.ts",
+        "line": "} catch {",
+        "count": 2
       },
       {
         "path": "apps/app/src/features/chat/derivation/derive-conversation.ts",
@@ -128,11 +123,6 @@
         "count": 1
       },
       {
-        "path": "apps/app/src/features/debug/trace/trace-store.ts",
-        "line": "} catch {",
-        "count": 1
-      },
-      {
         "path": "apps/app/src/features/debug/use-debug-enabled.ts",
         "line": "} catch {",
         "count": 2
@@ -145,11 +135,6 @@
       {
         "path": "apps/app/src/features/project/chat/usePassageDoors.ts",
         "line": "void landing.catch(() => {});",
-        "count": 1
-      },
-      {
-        "path": "apps/app/src/features/project/context/account-feature-lifetime.ts",
-        "line": "void attempt",
         "count": 1
       },
       {
@@ -273,21 +258,6 @@
         "count": 3
       },
       {
-        "path": "playwright.config.ts",
-        "line": "} catch {",
-        "count": 1
-      },
-      {
-        "path": "tools/dev/lib/worktree-cleanup-readiness.ts",
-        "line": "} catch {",
-        "count": 3
-      },
-      {
-        "path": "tools/dev/prune-worktrees.ts",
-        "line": "} catch {",
-        "count": 1
-      },
-      {
         "path": "tools/mf/src/commands/api/api.ts",
         "line": "} catch {}",
         "count": 1
@@ -310,7 +280,7 @@
     ],
     "suppression": [
       {
-        "path": "apps/app/src/components/app/composer/ComposerReferenceMenu.tsx",
+        "path": "apps/app/src/features/chat/composer/ComposerReferenceMenu.tsx",
         "line": "// biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.",
         "count": 1
       },
@@ -411,11 +381,6 @@
       },
       {
         "path": "tools/dev/lib/migration-runner.db.test.ts",
-        "line": "await new Promise((resolve) => setTimeout(resolve, 25));",
-        "count": 1
-      },
-      {
-        "path": "tools/dev/lib/worktree-cleanup-readiness.test.ts",
         "line": "await new Promise((resolve) => setTimeout(resolve, 25));",
         "count": 1
       },

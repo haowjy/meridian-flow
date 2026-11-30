@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/** Journal row ownership and Edit's safe transfer boundary.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - submission presentation and switch-card ownership
- */
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HttpResponseError } from "@/client/api/http-client";
@@ -18,16 +13,13 @@ import {
   subscribeChatSubmissions,
 } from "@/client/chat-submissions";
 import { MemorySubmissionLock } from "@/client/chat-submissions/adapters/memory-lock";
-import { ComposerSessionDraft, composerSessionDraft } from "@/client/composer-drafts";
 import {
   defaultSendResponse,
   scenarioGate,
   ThreadRunScenario,
 } from "@/client/copilot/test-support/ThreadRunScenario";
-import {
-  plainComposerDoc,
-  serializeComposerDraft,
-} from "@/components/app/composer/composer-document";
+import { plainComposerDoc, serializeComposerDraft } from "./composer-document";
+import { ComposerSessionDraft, composerSessionDraft } from "./composer-drafts";
 import { ChatSubmissionOwner } from "./owner";
 
 vi.mock("@/client/api/threads-api", async (actual) => ({
@@ -169,7 +161,6 @@ it("Edit dissolves every never-created message in order before newer New chat wr
   };
   recordChatSubmission(account, { ...entry(), creation });
   recordChatSubmission(account, { ...entry("two", "Second rejected"), creation });
-  // A switch queued behind the refused creation has no words; Edit takes it with the cohort.
   recordChatSubmission(account, {
     ...entry("mode", ""),
     state: undefined,

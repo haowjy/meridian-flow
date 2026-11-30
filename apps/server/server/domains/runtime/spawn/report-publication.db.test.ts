@@ -1,10 +1,3 @@
-/**
- * PostgreSQL publication B and orphan recovery after durable terminal A.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - parent-first locking, bounded report sweeps, placeholder repair, and deleted-caller parking (kb/wiki/agents/conversations.md)
- */
-
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executionScenario } from "../../../test-support/execution-scenario.js";
@@ -40,7 +33,7 @@ else
     );
     const { deleteDrizzleRows } = await import("../../../test-support/drizzle-reset.js");
     const { createDrizzleRepositoriesForTest } = await import(
-      "../../threads/adapters/drizzle/repositories.js"
+      "../../../test-support/thread-repositories.js"
     );
     const { CompactionMetadataCodec } = await import("../../threads/index.js");
     const { createInMemoryEventSink } = await import("../../observability/index.js");

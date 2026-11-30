@@ -3,8 +3,6 @@ import {
   canonicalContextUri,
 } from "@meridian/contracts/context-uri";
 
-/** Maps a source path to canonical Scratch results under its factual owner. */
-
 export function resultsUriForSourcePath(
   authority: Exclude<CanonicalContextAuthority, { kind: "contextual" }>,
   rootThreadId: string,

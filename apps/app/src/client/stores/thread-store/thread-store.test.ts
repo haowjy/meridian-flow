@@ -1,10 +1,3 @@
-/**
- * Thread store behavior.
- *
- * Pins implementation decisions (rewrite or delete these cases when one changes):
- * - list reads own existing thread write mode
- * - a cached snapshot joins the stream without a read and does not project its thread row
- */
 import { expect, it } from "vitest";
 import { createThreadStore } from "./thread-store";
 
@@ -14,7 +7,7 @@ it("keeps a failed optimistic writer row local instead of invalidating server tr
   const client = new QueryClient();
   const key = ["threads", "thread-1", "snapshot"];
   client.setQueryData(key, { turns: [] });
-  const store = createThreadStore({ now: 0, threadCache: createThreadCache(client) });
+  const store = createThreadStore({ threadCache: createThreadCache(client) });
   const row = store.getState().appendUserTurn("thread-1", [{ type: "text", text: "Keep it" }]);
   store.getState().patchTurnStatus("thread-1", row.id, "error");
   await Promise.resolve();
@@ -38,7 +31,6 @@ it("a thread upsert inserts a new list row with its mode but never rewrites an e
   const row = () => client.getQueryData<Row[]>(key)?.[0];
   cache.upsertThread(thread);
   expect([row()?.aiWriteMode, row()?.effectiveAiWriteMode]).toEqual(["direct", "direct"]);
-  // The list's own refetch owns both fields: an older snapshot's modes must not replace them.
   cache.upsertThread({
     ...(thread as object),
     aiWriteMode: "draft",
@@ -52,7 +44,7 @@ it("a warm switch joins from the cached snapshot without rewinding the list row"
   const { createThreadCache } = await import("./thread-cache");
   const { createThreadSync } = await import("@meridian/thread-client/sync");
   const client = new QueryClient();
-  const store = createThreadStore({ now: 0, threadCache: createThreadCache(client) });
+  const store = createThreadStore({ threadCache: createThreadCache(client) });
   const listKey = ["projects", "project-1", "threads"];
   const idle = {
     version: "0",
@@ -91,7 +83,6 @@ it("a warm switch joins from the cached snapshot without rewinding the list row"
   first.start();
   first.receive(read("Old"));
   first.stop();
-  // A rename patches the list rows but not the cached snapshot.
   client.setQueryData(listKey, (rows: { title: string }[]) =>
     rows.map((r) => ({ ...r, title: "New" })),
   );

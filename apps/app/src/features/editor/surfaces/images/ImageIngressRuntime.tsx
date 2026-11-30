@@ -1,20 +1,9 @@
-/**
- * The app's half of image ingress: where a picture's bytes actually go.
- *
- * The editor owns the slot and the upload store owns the progress, the failure and
- * the abort; neither knows projects, endpoints, or CORS. This
- * component is that seam, the same shape as `ProjectLinkRuntime`: it registers
- * the two ports the ingress asks for.
- *
- * It renders nothing. What the writer sees while a drag is in the air, or when
- * a file is refused, is `ImageIngressOverlay`.
- */
-
 import { parseContextUri } from "@meridian/contracts/context-uri";
 import type { Editor } from "@tiptap/core";
 import { useEffect, useMemo } from "react";
 
 import { uploadContextFile } from "@/client/api/context-upload-api";
+import { apiFetch } from "@/client/api/http-client";
 import {
   type ImageBytesPort,
   type ImageUploadPort,
@@ -45,10 +34,6 @@ export function ImageIngressRuntime({
   return null;
 }
 
-/**
- * One project's picture upload, as the port the ingress calls. A picture goes into
- * the home folder for a home document, otherwise the manuscript.
- */
 function pictureUploadPort(projectId: string, scheme: "user" | "manuscript"): ImageUploadPort {
   return async ({ id, file, alt, signal, onProgress }) => {
     const stored = await uploadContextFile({
@@ -64,15 +49,9 @@ function pictureUploadPort(projectId: string, scheme: "user" | "manuscript"): Im
   };
 }
 
-/**
- * The bytes behind an address the clipboard carried.
- *
- * Only a `data:` image reaches this: a web picture pastes as a remote picture and is never
- * fetched. A failure leaves the link the paste landed, which is why nothing here throws.
- */
 const fetchImageBytes: ImageBytesPort = async ({ url, filename, signal }) => {
   try {
-    const response = await fetch(url, { signal });
+    const response = await apiFetch(url, { signal });
     if (!response.ok) return null;
     const blob = await response.blob();
     if (!blob.type.startsWith("image/")) return null;

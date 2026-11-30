@@ -92,7 +92,7 @@ async function createAppServices(): Promise<AppServices> {
   );
   app.organizeWake.bind(() => scheduler.wake("import-organize"));
   registerProcessShutdownCallback(async () => {
-    // keep: postgres.js drops the listener before unlisten's first await, so the drain cannot be joined by a notification and must not wait on one
+    // Postgres.js drops the listener before unlisten's first await, so the drain cannot be joined by a notification and must not wait on one
     await Promise.all([
       ...listeners.map((listener) => listener.unlisten()),
       scheduler.stop(),
@@ -102,13 +102,7 @@ async function createAppServices(): Promise<AppServices> {
   return app;
 }
 
-export type { Gateway, GenerateRequest, StreamEvent } from "@meridian-flow/runtime/gateway";
-export type { AppServices, ThreadRepositories } from "./compose.js";
-export {
-  composeAppServices,
-  createInMemoryAppServices,
-  createProductionAppPorts,
-} from "./compose.js";
+export type { AppServices } from "./compose.js";
 
 export async function getApp(): Promise<AppServices> {
   const globalStore = globalThis as AppGlobal;
