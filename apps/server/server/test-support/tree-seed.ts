@@ -10,6 +10,7 @@ import {
   type TreeWriter,
   type View,
 } from "@meridian/project-tree";
+import { createDrizzleLinkAheadRegistry } from "../domains/context/adapters/drizzle-link-ahead-registry.js";
 import { createDrizzleTreeListStore } from "../domains/context/adapters/drizzle-tree-list-store.js";
 import { treeListOfSource } from "../domains/context/adapters/tree-list-facts.js";
 import type { TreeListStore } from "../domains/context/ports/tree-list-store.js";
@@ -65,7 +66,10 @@ function ensureDir(
 }
 
 export function treeSeeder(db: Database, deps: { documentSync?: DocumentSeeds } = {}) {
-  const defaultStore = createDrizzleTreeListStore({ db });
+  const defaultStore = createDrizzleTreeListStore({
+    db,
+    arrivals: createDrizzleLinkAheadRegistry(db, {}),
+  });
 
   async function submitIn<T>(
     sourceId: string,

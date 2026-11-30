@@ -13,7 +13,7 @@ deletes the snapshot row with its project or account.
 
 ## One function
 
-`createDrizzleTreeListStore({ db })` (`adapters/drizzle-tree-list-store.ts`) has these entries.
+`createDrizzleTreeListStore({ db, arrivals })` (`adapters/drizzle-tree-list-store.ts`) has these entries.
 `admit` (a client's Loro update for a connection) and `submit` (records the server made, joining the
 caller's transaction) change lists over one transaction skeleton (`withLists`):
 

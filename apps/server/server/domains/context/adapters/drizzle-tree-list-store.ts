@@ -90,7 +90,7 @@ export type PgTreeListStore = TreeListStore & {
 
 export function createDrizzleTreeListStore(deps: {
   db: Database;
-  arrivals?: Pick<LinkAheadRegistry, "settleArrivals">;
+  arrivals: Pick<LinkAheadRegistry, "settleArrivals">;
   recountAfterCommit?: (projectId: string, owners: OwnerLocks) => void;
   liveChangedUnder?: (draftIds: readonly string[]) => void;
   fileAccessChanges?: Pick<FileAccessChanges, "publish">;
@@ -231,7 +231,7 @@ export function createDrizzleTreeListStore(deps: {
       copy.doc,
       created,
     );
-    if (arrivals.length) await deps.arrivals?.settleArrivals(arrivals);
+    if (arrivals.length) await deps.arrivals.settleArrivals(arrivals);
     if (liveChangedUnder.length > 0) deps.liveChangedUnder?.(liveChangedUnder);
     for (const documentId of reassigned) await deps.fileAccessChanges?.publish({ documentId });
     if (changedDrafts.length > 0 && deps.recountAfterCommit) {

@@ -5,6 +5,7 @@ import { LIVE, type TreeWriter, userActor } from "@meridian/project-tree";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { writeMarkdown } from "../domains/collab/test-support/bound-writes.js";
+import { createDrizzleLinkAheadRegistry } from "../domains/context/adapters/drizzle-link-ahead-registry.js";
 import { createDrizzleTreeListStore } from "../domains/context/adapters/drizzle-tree-list-store.js";
 import { deleteWorkTransition } from "../domains/projects/index.js";
 import { createDrizzleThreadLock } from "../domains/runtime/adapters/drizzle-thread-lock.js";
@@ -312,7 +313,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(await placement(CH1)).toMatchObject({ name: "ch1-c", deletedAt: null });
     });
 
-    const store = () => createDrizzleTreeListStore({ db });
+    const store = () =>
+      createDrizzleTreeListStore({ db, arrivals: createDrizzleLinkAheadRegistry(db, {}) });
     const asWriter = async (make: (writer: TreeWriter) => void) =>
       store().submit({
         lists: [await treeListOfSource(db, SOURCE_ID)],

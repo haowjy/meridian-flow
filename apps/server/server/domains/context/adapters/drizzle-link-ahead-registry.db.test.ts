@@ -186,7 +186,6 @@ if (!RUN) {
         { ...registration, aheadId: DOCUMENT_2, address: "scratch://@c2/note.toml" },
       ]);
       await treeSeeder(database).document(SOURCES[0], "note.toml", { id: DOCUMENT });
-      expect(await registry.settleArrivals([DOCUMENT as never])).toBe(1);
       expect(
         await database.select().from(linkAheadRefs).orderBy(linkAheadRefs.aheadId),
       ).toMatchObject([

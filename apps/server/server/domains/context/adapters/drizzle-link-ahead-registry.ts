@@ -159,15 +159,15 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
 
   async register(
     registrations: readonly AheadRegistration[],
-    onInvalid?: (error: UnregistrableAheadRefError) => void,
+    options?: { onInvalid?: (error: UnregistrableAheadRefError) => void; skipRegistered?: boolean },
   ): Promise<void> {
     if (registrations.length === 0) return;
     const invalid =
-      onInvalid ??
+      options?.onInvalid ??
       ((error: UnregistrableAheadRefError) => {
         throw error;
       });
-    if (onInvalid) {
+    if (options?.skipRegistered) {
       const known = await currentDrizzleDb(this.db)
         .select({ id: linkAheadRefs.aheadId })
         .from(linkAheadRefs)

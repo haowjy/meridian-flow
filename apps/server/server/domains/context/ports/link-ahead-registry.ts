@@ -40,7 +40,7 @@ export interface LinkAheadRegistry {
   /** Registers under the writing transaction's target-owner keys, settling any occupied paths. */
   register(
     registrations: readonly AheadRegistration[],
-    onInvalid?: (error: Error) => void,
+    options?: { onInvalid?: (error: Error) => void; skipRegistered?: boolean },
   ): Promise<void>;
   /** Settles refs for documents now visible in Live, under their owners' write keys. */
   settleArrivals(documentIds: readonly DocumentId[]): Promise<number>;

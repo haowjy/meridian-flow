@@ -63,6 +63,6 @@ export type AheadRegistration = ({ holderProjectId: string } | { holderUserId: s
 export interface AheadRefRegistrar {
   register(
     registrations: readonly AheadRegistration[],
-    onInvalid?: (error: Error) => void,
+    options?: { onInvalid?: (error: Error) => void; skipRegistered?: boolean },
   ): Promise<void>;
 }

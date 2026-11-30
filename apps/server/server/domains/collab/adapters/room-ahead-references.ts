@@ -61,7 +61,10 @@ export function createRoomAheadCollector(input: {
       const registrations = deriveDocumentLinkRows({ occurrences, holderUri: address.uri }).flatMap(
         ({ aheadId, address }) => (aheadId && address ? [{ ...holder, aheadId, address }] : []),
       );
-      await input.registry.register(registrations, input.onInvalid);
+      await input.registry.register(registrations, {
+        onInvalid: input.onInvalid,
+        skipRegistered: true,
+      });
     };
   };
 }
