@@ -4,10 +4,7 @@ import type {
   ProjectContextAvailabilityPort,
   UploadIdentityPort,
 } from "../../domains/context/index.js";
-import {
-  PREVIEW_MAX_DIMENSION,
-  PREVIEW_MIME_TYPE,
-} from "../../domains/file-intake/image-preview.js";
+import { PREVIEW_MIME_TYPE } from "../../domains/file-intake/image-preview.js";
 import { type FileAccess, isFileAccessDenied } from "../../domains/file-policy/index.js";
 import { type EventSink, emitEvent } from "../../domains/observability/index.js";
 import {
@@ -24,6 +21,24 @@ import { objectStoreKeyFromStorageUrl, previewObjectKey } from "../../domains/st
 const PREVIEW_FREE_TYPES = new Set(["image/gif"]);
 
 const DIMENSION_PROBE_BYTES = 64 * 1024;
+
+// What is read from a stored file is kept for the process, under the file's key and size so a
+// replaced file is read again.
+const MEMO_LIMIT = 10_000;
+
+function memo<T>() {
+  const known = new Map<string, Promise<T>>();
+  return (key: string, compute: () => Promise<T>): Promise<T> => {
+    let value = known.get(key);
+    if (value === undefined) {
+      value = compute();
+      known.set(key, value);
+      if (known.size > MEMO_LIMIT) known.delete(known.keys().next().value as string);
+      value.catch(() => known.delete(key));
+    }
+    return value;
+  };
+}
 
 export function createContextMediaResolver(deps: {
   fileAccess: Pick<FileAccess, "authorize">;
@@ -58,15 +73,28 @@ export function createContextMediaResolver(deps: {
     return link.value === null ? bytesSource(key, mediaType, sizeBytes) : { url: link.value };
   }
 
+  const longSides = memo<number | undefined>();
+  const previewSizes = memo<number | null>();
+
   /** An image's longer side from the start of its file, or undefined when the head doesn't show it. */
-  async function longSideOf(key: string): Promise<number | undefined> {
-    const head = await deps.objects.readHead(key, DIMENSION_PROBE_BYTES);
-    if (!head.ok) return missingOrFault(head.error) ?? undefined;
-    const { width, height } = await sharp(head.value.head)
-      .metadata()
-      .catch(() => ({ width: undefined, height: undefined }));
-    return width && height ? Math.max(width, height) : undefined;
-  }
+  const longSideOf = (key: string, sizeBytes: number) =>
+    longSides(`${key}\0${sizeBytes}`, async () => {
+      const head = await deps.objects.readHead(key, DIMENSION_PROBE_BYTES);
+      if (!head.ok) return missingOrFault(head.error) ?? undefined;
+      const { width, height } = await sharp(head.value.head)
+        .metadata()
+        .catch(() => ({ width: undefined, height: undefined }));
+      return width && height ? Math.max(width, height) : undefined;
+    });
+
+  /** A file's preview size, or null when it has none. */
+  const previewSizeOf = (originalKey: string, originalSize: number) =>
+    previewSizes(`${originalKey}\0${originalSize}`, async () => {
+      const head = await deps.objects.readHead(previewObjectKey(originalKey), 0);
+      if (head.ok) return head.value.sizeBytes;
+      missingOrFault(head.error);
+      return null;
+    });
 
   async function resolvedMedia(file: {
     key: string;
@@ -77,27 +105,18 @@ export function createContextMediaResolver(deps: {
     window: LinkWindow;
   }): Promise<ResolvedMedia> {
     const previewKey = previewObjectKey(file.key);
-    let preview: ResolvedMedia["preview"];
-    if (file.mayHavePreview) {
-      const head = await deps.objects.readHead(previewKey, 0);
-      if (head.ok)
-        preview = {
-          mediaType: PREVIEW_MIME_TYPE,
-          sizeBytes: head.value.sizeBytes,
-          longSide: PREVIEW_MAX_DIMENSION,
-        };
-      else missingOrFault(head.error);
-    }
-    // A file with no preview is one the model takes as it is; the model's limits on a request with
-    // many images need its size, and an older large file has none to fall back to.
-    const longSide =
-      preview || !file.mediaType.startsWith("image/") ? undefined : await longSideOf(file.key);
+    const previewSize = file.mayHavePreview ? await previewSizeOf(file.key, file.sizeBytes) : null;
+    const preview: ResolvedMedia["preview"] =
+      previewSize === null ? undefined : { mediaType: PREVIEW_MIME_TYPE, sizeBytes: previewSize };
     return {
       mediaType: file.mediaType,
       sizeBytes: file.sizeBytes,
       name: file.name,
-      ...(longSide === undefined ? {} : { longSide }),
       ...(preview ? { preview } : {}),
+      longSide: async (variant) =>
+        variant === "original"
+          ? longSideOf(file.key, file.sizeBytes)
+          : preview && longSideOf(previewKey, preview.sizeBytes),
       source: (variant, transport) => {
         const [key, type, size] =
           variant === "preview" && preview

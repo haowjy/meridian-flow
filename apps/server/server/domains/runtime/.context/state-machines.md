@@ -156,14 +156,15 @@ stateDiagram-v2
   moving the cached prefix again. Each eviction writes a removal notice turn, and the notice turn owns the decisions it
   reports.
 - **The model's media limits are model facts** (`mediaLimits` in `lib/gateway/model-data.json`,
-  from each provider's docs); the runtime's `placeMedia` applies the per-file ones, and
-  `media-context.ts` applies the per-request ones (image count, request size). A request with more
-  images than the model's many-image threshold (Anthropic: 20, then each image at most 3,000 px a
-  side) sends every image as its preview (at most 2,048 px, made at upload for any larger image) or
-  as the original when its measured size fits; an older large image with no preview is left out.
+  from each provider's docs). The runtime owns whether a set of media fits a model (`fitMedia`:
+  per image size and pixel side, the many-image rule, image count, total image bytes, inline request
+  size) and picks the original or the preview for each file; this module owns only which units to
+  drop when the set doesn't fit. Inline media (a bytes-only wire) go as the preview where one
+  exists, and are bounded by Flow's own `INLINE_MEDIA_BYTES` where the provider documents no
+  request size. The request's text bytes come off the provider's request size.
 - **A model that can't take the file is not a decision.** A file over the model's size limit, of a
-  type it can't read, or too large for a many-image request becomes a text description (name,
-  type, size) for that request and stays out of the saved decisions, because switching models
+  type it can't read, or too large in pixels for the request becomes a text description (name,
+  type, size, and which of those it was) for that request and stays out of the saved decisions, because switching models
   changes the answer.
 - **Links come last.** Only included units get a signed link (or bytes, where the object store has
   no link), after every decision is made. A link is identical for every request in the thread's

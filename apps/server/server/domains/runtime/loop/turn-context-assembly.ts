@@ -312,6 +312,10 @@ export async function prepareNextTurnContext(
       ]),
     ),
     model: resolvedModel ?? null,
+    textBytes: () =>
+      Buffer.byteLength(
+        `${systemPrompt}${JSON.stringify(tools)}${JSON.stringify(activeHistory.blocks)}`,
+      ),
     media: input.mediaResolver ?? unavailableMediaResolver,
     window: linkWindowAt(
       Date.now(),

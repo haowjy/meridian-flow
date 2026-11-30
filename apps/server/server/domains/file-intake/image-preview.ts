@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import {
   type ObjectStorePort,
   objectStoreKeyFromStorageUrl,
@@ -27,9 +28,17 @@ const RESIZABLE = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export const PREVIEW_SOURCE_MAX_BYTES = 50 * 1024 * 1024;
 
+/** Whether the file needs a preview, judged from its head so a small image is not read back whole. */
 export async function needsPreviewConversion(head: Uint8Array): Promise<boolean> {
   const mime = await sniffMime(head);
-  return mime !== null && (CONVERTIBLE.has(mime) || RESIZABLE.has(mime));
+  if (mime === null) return false;
+  if (CONVERTIBLE.has(mime)) return true;
+  if (!RESIZABLE.has(mime)) return false;
+  const { width, height } = await sharp(head)
+    .metadata()
+    .catch(() => ({ width: undefined, height: undefined }));
+  // A head that doesn't show the size leaves the decision to the worker, which sees the whole file.
+  return !width || !height || Math.max(width, height) > PREVIEW_MAX_DIMENSION;
 }
 
 export type ImagePreviewFailureReason =

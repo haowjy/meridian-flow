@@ -9,9 +9,9 @@ export interface ResolvedMedia {
   mediaType: string;
   sizeBytes: number;
   name: string;
-  /** The image's longer side in pixels, when known and it has no preview. */
-  longSide?: number;
-  preview?: { mediaType: string; sizeBytes: number; longSide: number };
+  preview?: { mediaType: string; sizeBytes: number };
+  /** An image's longer side in pixels, or undefined when its file doesn't show it. Read once per file. */
+  longSide(variant: "original" | "preview"): Promise<number | undefined>;
   source(
     variant: "original" | "preview",
     transport: "link" | "bytes",

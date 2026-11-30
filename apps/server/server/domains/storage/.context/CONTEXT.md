@@ -65,9 +65,12 @@ gets a browser-drawable WebP preview (longest side 2048 px) beside it at
 so `ObjectRelease` deletes a preview with its original, the copy command copies
 it, and the import sweep protects it, all without a stored reference. Whether
 one exists is the document's `has_preview` (and the import receipt). A JPEG, PNG or WebP
-longer than 2048 px gets one too, so a model request with many images can send it
-below the provider's size limit for such a request (`mediaLimits.manyImages`); a smaller one,
-and a GIF, has none.
+longer than 2048 px gets one too, for the model only: it can send the preview in place of
+the original, which keeps a request under a provider's per-image size and many-image
+limits (`mediaLimits`) and is smaller when media goes inline. The viewer and the editor still
+draw the original (`drawObjectKey` prefers it for a type browsers draw); a smaller one,
+and a GIF, has no preview. An image's size in pixels is not stored: the resolver reads it from
+the file's first 64 KiB, once per file per process, and only for a model whose limits depend on it.
 
 `saveImagePreview` (`file-intake/image-preview.ts`) is the one function that
 makes and stores it; every save path calls it right after putting the original:

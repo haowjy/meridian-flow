@@ -38,7 +38,9 @@ import {
 import { projectBrowseContextUri } from "../browse-layer-scheme.js";
 import type { ContextPort } from "../ports/context-port.js";
 
-const HEAD_BYTES = 8 * 1024;
+// Enough of an image's start to show its size past a phone's EXIF block; file type is judged from the first CLASSIFY_BYTES.
+const HEAD_BYTES = 64 * 1024;
+const CLASSIFY_BYTES = 8 * 1024;
 
 export interface UploadSourceDestination {
   scheme: ProjectContextTreeScheme;
@@ -202,7 +204,11 @@ async function classifyStored(
   head: Uint8Array,
 ) {
   const { objectKey, filename, mimeType, sizeBytes } = upload;
-  let fileType = await classifyUpload({ filename, mimeType, bytes: head });
+  let fileType = await classifyUpload({
+    filename,
+    mimeType,
+    bytes: head.subarray(0, CLASSIFY_BYTES),
+  });
   const headWasText = classifyFiletype(fileType).kind === "tracked";
   let whole: Buffer | null = null;
   let text: string | null = null;
