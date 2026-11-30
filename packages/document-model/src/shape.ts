@@ -6,7 +6,7 @@ export const STRUCTURE_KEY = "s";
 
 export type DocKey = string;
 
-export const STRUCTURE_MAPS = ["parent", "order", "node", "attrs", "comments", "pieces"] as const;
+export const STRUCTURE_MAPS = ["parent", "order", "node", "attrs", "pieces"] as const;
 export type StructureMap = (typeof STRUCTURE_MAPS)[number];
 export const overrideMap = (name: StructureMap) => `d.${name}` as const;
 
@@ -41,12 +41,6 @@ export const COMMENT_STYLE_PREFIX = "comment_";
 export type Attrs = Readonly<Record<string, unknown>>;
 
 export type Marks = Readonly<Record<string, unknown>>;
-
-export interface CommentBody {
-  body: string;
-  author: string;
-  resolved: boolean;
-}
 
 export type InlineItem =
   | { kind: "text"; text: string; marks: Marks }

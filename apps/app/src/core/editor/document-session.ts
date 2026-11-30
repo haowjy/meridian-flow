@@ -1,10 +1,5 @@
 import type { DocumentRoom } from "@meridian/contracts/protocol";
-import {
-  LORO_JOIN_ERROR,
-  LORO_ROOM_ERROR,
-  loroRoomName,
-  WS_CLOSE,
-} from "@meridian/contracts/protocol";
+import { LORO_JOIN_ERROR, LORO_ROOM_ERROR, loroRoomName } from "@meridian/contracts/protocol";
 import {
   batchEnd,
   type DocChange,
@@ -389,7 +384,10 @@ export class DocumentSession {
       provider.subscribeStatus((state) => {
         this.transportState = state;
         if (state.kind === "unauthorized" || state.kind === "reset") this.stopTabs();
-        if (state.kind === "reset" && state.reason === WS_CLOSE.CLIENT_SCHEMA_SUPERSEDED.reason) {
+        if (
+          state.kind === "reset" &&
+          state.reason === LORO_JOIN_ERROR.CLIENT_SCHEMA_SUPERSEDED.appCode
+        ) {
           requireReload();
           this.raiseSchemaFence({ reason: "client-superseded" });
         }

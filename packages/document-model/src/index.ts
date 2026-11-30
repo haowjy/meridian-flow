@@ -32,7 +32,6 @@ export {
   type PeerId,
 } from "./peer.js";
 export {
-  commentVisibility,
   emptyParagraphId,
   emptyParagraphOf,
   isDerivedEmpty,
@@ -46,7 +45,6 @@ export {
   type TextUnit,
   textUnits,
   unitEditors,
-  visibleComments,
 } from "./read.js";
 export {
   removedOnPath,
@@ -65,7 +63,6 @@ export {
   type BlockId,
   COMMENT_MARK,
   COMMENT_STYLE_PREFIX,
-  type CommentBody,
   configureDoc,
   type DocKey,
   INLINE_STYLE,

@@ -96,7 +96,6 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
         take: t`Take`,
         moved: t`Moved`,
         restyled: t`Style`,
-        comment: t`Comment`,
         image: t`Image`,
       },
       press,

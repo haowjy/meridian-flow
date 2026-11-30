@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { parseContextUri } from "@meridian/contracts";
-import { WS_CLOSE } from "@meridian/contracts/protocol";
+import { LORO_JOIN_ERROR } from "@meridian/contracts/protocol";
 import type { Editor, EditorOptions } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
 import {
@@ -109,7 +109,7 @@ export function SessionEditor(props: SessionEditorProps) {
 
   if (
     snapshot.connectionState?.kind === "reset" &&
-    snapshot.connectionState.reason === WS_CLOSE.DOCUMENT_SCHEMA_STALE.reason
+    snapshot.connectionState.reason === LORO_JOIN_ERROR.DOCUMENT_SCHEMA_STALE.appCode
   ) {
     return (
       <p data-document-schema-stale>

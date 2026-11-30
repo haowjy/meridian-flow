@@ -1,17 +1,14 @@
 import { type WordPart, wordDiff } from "@meridian/agent-edit/diff";
 import {
   type BlockId,
-  COMMENT_STYLE_PREFIX,
-  type CommentBody,
   changedBlocks,
   type RoomDocs,
   type ShapeBlock,
-  structureValues,
 } from "@meridian/document-model";
 
 export type ReviewParagraph = {
   id: BlockId;
-  kind: "edited" | "added" | "removed" | "moved" | "restyled" | "comment";
+  kind: "edited" | "added" | "removed" | "moved" | "restyled";
   reference: ShapeBlock | null;
   words: readonly WordPart[];
   before: BlockId | null;
@@ -96,7 +93,6 @@ function changedBlock(
   reference: ShapeBlock | undefined,
   draft: ShapeBlock | undefined,
   before: BlockId | null,
-  body: (block: TextBlock) => readonly WordPart[] | null,
 ): ReviewParagraph | null {
   if (reference && draft) {
     if (reference.kind === "text" && draft.kind === "text") {
@@ -106,8 +102,6 @@ function changedBlock(
     }
     if (!sameStyle(reference, draft))
       return { id, kind: "restyled", reference, words: [], before: id };
-    const words = draft.kind === "text" ? body(draft) : null;
-    if (words) return { id, kind: "comment", reference, words, before: id };
     return { id, kind: "moved", reference, words: [], before: id };
   }
   if (draft) return { id, kind: "added", reference: null, words: [], before: id };
@@ -235,37 +229,17 @@ export function fileDifferenceRows(
   return rows;
 }
 
-function carrierOf(text: ReadonlyMap<BlockId, TextBlock>, id: string): TextBlock | null {
-  const style = `${COMMENT_STYLE_PREFIX}${id}`;
-  for (const block of text.values())
-    if (block.inline.some((item) => style in item.marks)) return block;
-  return null;
-}
-
-const bodyOf = (docs: RoomDocs, comment: string) =>
-  (structureValues(docs).value("comments", comment) as CommentBody | null | undefined)?.body ?? "";
-
 export function reviewRows(
   draft: RoomDocs,
   live: readonly ShapeBlock[],
   fork: readonly ShapeBlock[],
 ): ReviewRow[] {
-  const liveText = textBlocks(live);
-  const forkText = textBlocks(fork);
   const liveBlocks = allBlocks(live);
   const forkBlocks = allBlocks(fork);
   const { order, anchorFrom } = readingOrder(liveBlocks, forkBlocks);
 
   const rows: (ReviewRow & { at: number })[] = [];
-  const bodyWords = (comment: string) =>
-    wordDiff(bodyOf(draft.live ?? draft, comment), bodyOf(draft, comment));
   for (const change of changedBlocks(draft)) {
-    const body = (block: TextBlock) => {
-      const comment = change.comments.find((each) =>
-        block.inline.some((item) => `${COMMENT_STYLE_PREFIX}${each}` in item.marks),
-      );
-      return comment === undefined ? null : bodyWords(comment);
-    };
     const shown = new Map<BlockId, ReviewParagraph>();
     for (const id of change.blocks) {
       const block = changedBlock(
@@ -273,7 +247,6 @@ export function reviewRows(
         liveBlocks.get(id),
         forkBlocks.get(id),
         anchorFrom(order.get(id) ?? 0),
-        body,
       );
       if (block) shown.set(id, block);
     }
@@ -282,33 +255,16 @@ export function reviewRows(
       if (block.kind !== "edited" && own && descendants(own).some((inner) => shown.has(inner)))
         shown.delete(id);
     }
-    if (shown.size === 0) {
-      const comment = change.comments[0] as string;
-      const carrier = carrierOf(forkText, comment) ?? carrierOf(liveText, comment);
-      const id = carrier?.id ?? comment;
-      shown.set(id, {
-        id,
-        kind: "comment",
-        reference: carrier ? (liveText.get(carrier.id) ?? null) : null,
-        words: bodyWords(comment),
-        before: !carrier
-          ? null
-          : forkText.has(carrier.id)
-            ? carrier.id
-            : anchorFrom(order.get(carrier.id) ?? 0),
-      });
-    }
     const sorted = [...shown.values()].sort(
       (a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity),
     );
     const first = sorted[0];
     const at = order.get(first.id) ?? Infinity;
-    const members = [...change.blocks, ...change.comments];
     rows.push({
-      id: members.includes(first.id) ? first.id : members[0],
-      members,
+      id: first.id,
+      members: change.blocks,
       paragraphs: sorted,
-      anchor: first.kind === "comment" ? first.before : anchorFrom(at),
+      anchor: anchorFrom(at),
       removed: sorted.every((block) => block.kind === "removed"),
       at,
     });

@@ -37,9 +37,9 @@ import { buildSameOriginWsUrl } from "./dev-transport";
 import { notifyLoroMessage, notifyLoroSocketClose, notifyLoroSocketOpen } from "./wire-tap";
 
 export type RoomResetReason =
-  | typeof WS_CLOSE.CLIENT_SCHEMA_SUPERSEDED.reason
-  | typeof WS_CLOSE.DOCUMENT_SCHEMA_STALE.reason
-  | typeof WS_CLOSE.DOCUMENT_DELETED.reason;
+  | typeof LORO_JOIN_ERROR.CLIENT_SCHEMA_SUPERSEDED.appCode
+  | typeof LORO_JOIN_ERROR.DOCUMENT_SCHEMA_STALE.appCode
+  | typeof LORO_JOIN_ERROR.DOCUMENT_DELETED.appCode;
 
 export type ResetDisposition = "schema" | "removed";
 
@@ -100,11 +100,11 @@ export type LoroRoomTransport = {
   destroy(): void;
 };
 
-const RESET_REASONS: Readonly<Record<string, RoomResetReason>> = {
-  [LORO_JOIN_ERROR.DOCUMENT_DELETED.appCode]: WS_CLOSE.DOCUMENT_DELETED.reason,
-  [LORO_JOIN_ERROR.CLIENT_SCHEMA_SUPERSEDED.appCode]: WS_CLOSE.CLIENT_SCHEMA_SUPERSEDED.reason,
-  [LORO_JOIN_ERROR.DOCUMENT_SCHEMA_STALE.appCode]: WS_CLOSE.DOCUMENT_SCHEMA_STALE.reason,
-};
+const RESET_REASONS: readonly string[] = [
+  LORO_JOIN_ERROR.DOCUMENT_DELETED.appCode,
+  LORO_JOIN_ERROR.CLIENT_SCHEMA_SUPERSEDED.appCode,
+  LORO_JOIN_ERROR.DOCUMENT_SCHEMA_STALE.appCode,
+];
 
 const RETRY_MS = [250, 1_000, 2_500, 5_000, 10_000];
 /** Room payload per fragment, under the protocol's 256 KiB message limit with header room. */
@@ -114,7 +114,7 @@ function resetState(reason: RoomResetReason): RoomConnectionState {
   return {
     kind: "reset",
     reason,
-    disposition: reason === WS_CLOSE.DOCUMENT_DELETED.reason ? "removed" : "schema",
+    disposition: reason === LORO_JOIN_ERROR.DOCUMENT_DELETED.appCode ? "removed" : "schema",
   };
 }
 
@@ -322,8 +322,7 @@ export function createLoroRoomTransport({
       case MessageType.JoinError: {
         // The protocol carries appCode only on AppError; an AuthFailed refusal names it in message.
         const code = message.appCode ?? message.message;
-        const reset = RESET_REASONS[code];
-        if (reset) return end(resetState(reset));
+        if (RESET_REASONS.includes(code)) return end(resetState(code as RoomResetReason));
         if (code === LORO_JOIN_ERROR.PERMISSION_DENIED.appCode)
           return end({ kind: "unauthorized", reason: code, code: message.code });
         if (code === LORO_JOIN_ERROR.ACCOUNT_CHANGED.appCode) {
@@ -370,7 +369,7 @@ export function createLoroRoomTransport({
       case MessageType.RoomError: {
         const known = loroRoomErrorOf(message.message);
         if (known === LORO_ROOM_ERROR.DOCUMENT_DELETED)
-          return end(resetState(WS_CLOSE.DOCUMENT_DELETED.reason));
+          return end(resetState(LORO_JOIN_ERROR.DOCUMENT_DELETED.appCode));
         if (message.code === RoomErrorCode.RejoinSuggested) {
           if (known === LORO_ROOM_ERROR.ACCESS_CHANGED) emitAccess("read");
           socket?.close(1000, "rejoin");
@@ -440,11 +439,6 @@ export function createLoroRoomTransport({
     unacked.clear();
     fragments.clear();
     if (destroyed || ended()) return;
-    if (code === WS_CLOSE.PERMISSION_DENIED.code) {
-      emitStatus({ kind: "unauthorized", reason, code });
-      connectivityHints?.reportDisconnected(source);
-      return;
-    }
     emitStatus(
       code === WS_CLOSE.AUTH_FAILED.code || state.kind === "signed-out"
         ? { kind: "signed-out" }

@@ -22,12 +22,10 @@ import { commitStructure, type DocChange, StructureWriter } from "./write.js";
 
 /**
  * One pending change of a draft (design §2, "The review unit is the block"): the blocks that go
- * together and the comment bodies that go with them. A press names a change by any of its members
- * and acts on all of them. A change with no blocks is a comment body some Live text carries.
+ * together. A press names a change by any of its members and acts on all of them.
  */
 export interface BlockChange {
   blocks: BlockId[];
-  comments: string[];
   /**
    * Blocks hidden in Live and in the fork that hang off this change (under a container it inserts
    * or removes, or tied to it by a `d.pieces` record), which the fork holds overrides for: no
@@ -37,7 +35,7 @@ export interface BlockChange {
   hidden: BlockId[];
 }
 
-/** Which changes a press acts on: those naming any of these block or comment ids, or all. */
+/** Which changes a press acts on: those naming any of these block ids, or all. */
 export type ChangeSelection = readonly string[] | "all";
 
 const BLOCK_MAPS = ["parent", "order", "node", "attrs"] as const satisfies readonly StructureMap[];
@@ -47,8 +45,7 @@ const BLOCK_MAPS = ["parent", "order", "node", "attrs"] as const satisfies reado
  * shows on one side only, or on both with a different `parent`, `order`, `node`, attributes or
  * normalized text. Changes group: a block under an inserted or removed ancestor goes with the
  * ancestor; blocks an edit moved text between (a split or a join, recorded by the write in
- * `d.pieces`) are one change; a comment body only the fork's text carries goes with every shown block
- * carrying it, and a body some Live text carries is a change of its own.
+ * `d.pieces`) are one change.
  *
  * Read-only: call it on a copy already forwarded (a server room's copy is; a tab forwards in its
  * session), so another writer's Live edit is not listed as the draft's.
@@ -60,21 +57,6 @@ export function changedBlocks(draft: RoomDocs): BlockChange[] {
   const L = sides.live.view;
   const F = sides.fork.view;
   const overridden = overriddenBlocks(F);
-  const bodies = F.overrideKeys("comments").filter(
-    (comment) => !sameValue(L.baseValue("comments", comment), F.override("comments", comment)),
-  );
-  const liveCarriers = new Map(bodies.map((comment) => [comment, [] as BlockId[]]));
-  if (bodies.length > 0)
-    for (const id of L.shown)
-      for (const comment of sides.live.carried(id)) liveCarriers.get(comment)?.push(id);
-  const relit = new Set(
-    bodies
-      .filter(
-        (comment) =>
-          (L.baseValue("comments", comment) != null) !== (F.value("comments", comment) != null),
-      )
-      .flatMap((comment) => liveCarriers.get(comment) ?? []),
-  );
 
   const changed: BlockId[] = [];
   const under: BlockId[] = [];
@@ -84,7 +66,7 @@ export function changedBlocks(draft: RoomDocs): BlockChange[] {
     else if (!inLive) {
       if (overridden.has(id)) under.push(id);
     } else if (
-      (draft.texts.has(id) || overridden.has(id) || relit.has(id)) &&
+      (draft.texts.has(id) || overridden.has(id)) &&
       blockDiffers(sides.live, sides.fork, id)
     )
       changed.push(id);
@@ -125,43 +107,18 @@ export function changedBlocks(draft: RoomDocs): BlockChange[] {
       if (member !== undefined) hangsOff.set(id, member);
     }
 
-  const forkReads = [
-    ...new Set([...draft.texts.keys(), ...overridden, ...insertedOrRemoved]),
-  ].filter((id) => F.shown.has(id));
-  const ownBodies: string[] = [];
-  const carried = new Map<string, BlockId[]>();
-  for (const comment of bodies) {
-    const inLive = liveCarriers.get(comment) ?? [];
-    if (inLive.length > 0 && L.baseValue("comments", comment) != null) {
-      ownBodies.push(comment);
-      continue;
-    }
-    const carriers = [
-      ...new Set([...forkReads.filter((id) => sides.fork.carried(id).has(comment)), ...inLive]),
-    ];
-    if (carriers.length === 0) continue;
-    for (const id of carriers) groups.add(id);
-    for (const id of carriers.slice(1)) groups.join(carriers[0], id);
-    carried.set(comment, carriers);
-  }
-
   const out = new Map<BlockId, BlockChange>();
   for (const id of groups.members()) {
     const root = groups.find(id);
     let change = out.get(root);
     if (!change) {
-      change = { blocks: [], comments: [], hidden: [] };
+      change = { blocks: [], hidden: [] };
       out.set(root, change);
     }
     change.blocks.push(id);
   }
-  for (const [comment, carriers] of carried)
-    out.get(groups.find(carriers[0]))?.comments.push(comment);
   for (const [id, member] of hangsOff) out.get(groups.find(member))?.hidden.push(id);
-  return [
-    ...out.values(),
-    ...ownBodies.map((comment) => ({ blocks: [], comments: [comment], hidden: [] })),
-  ];
+  return [...out.values()];
 }
 
 function overriddenBlocks(view: StructureView): Set<BlockId> {
@@ -175,9 +132,7 @@ function overriddenBlocks(view: StructureView): Set<BlockId> {
 export function selectChanges(changes: readonly BlockChange[], selection: ChangeSelection) {
   if (selection === "all") return [...changes];
   const named = new Set(selection);
-  return changes.filter((change) =>
-    [...change.blocks, ...change.comments].some((id) => named.has(id)),
-  );
+  return changes.filter((change) => change.blocks.some((id) => named.has(id)));
 }
 
 /**
@@ -207,12 +162,12 @@ export function pendingRemovalVersion(
 
 /**
  * One change a press acted on, as its Undo needs it (design §2, "For the press"): the change's
- * members (block ids, and comment ids for a comment body) and, per room, the edit the press made
+ * members (block ids) and, per room, the edit the press made
  * there, noted as the press left it. A change's Live side and fork side are one edit: its Undo
  * takes both back or neither. JSON, as `press_changes` stores it.
  */
 export interface PressedChange {
-  /** Never empty: every change has a block or a comment body. */
+  /** Never empty: every change has a block. */
   members: [string, ...string[]];
   live: StoredEdit | null;
   fork: StoredEdit | null;
@@ -267,9 +222,6 @@ function deletePressed(
   const read: [StructureMap, string][] = [
     ...chosen.flatMap((change) => [
       ...[...change.blocks, ...change.hidden].flatMap((id) => overridesOf(view, id)),
-      ...change.comments
-        .filter((comment) => view.override("comments", comment) !== undefined)
-        .map((comment): [StructureMap, string] => ["comments", comment]),
     ]),
     ...[...pieces.keys()].map((key): [StructureMap, string] => ["pieces", key]),
   ];
@@ -298,7 +250,7 @@ function pressedOf(
 ): PressedChange[] {
   const index = new Map<string, number>();
   chosen.forEach((change, i) => {
-    for (const id of [...change.blocks, ...change.comments, ...change.hidden]) index.set(id, i);
+    for (const id of [...change.blocks, ...change.hidden]) index.set(id, i);
   });
   const sides = rooms.map((wrote) => {
     if (!wrote) return null;
@@ -323,7 +275,7 @@ function pressedOf(
     );
   });
   return chosen.map((change, i) => ({
-    members: [...change.blocks, ...change.comments] as PressedChange["members"],
+    members: change.blocks as PressedChange["members"],
     live: sides[0]?.[i] ?? null,
     fork: sides[1]?.[i] ?? null,
   }));
@@ -333,7 +285,7 @@ function pressedOf(
  * Apply (design §2, "Apply is an import"): forward, then for each chosen change set in Live the
  * value of each override the fork holds and delete the override in the fork, have Live import the
  * fork's text ops for the blocks the fork wrote (`importBatch`; a block the draft created becomes
- * Live's own doc), and copy the comment bodies the change carries. A block the draft removed is
+ * Live's own doc). A block the draft removed is
  * removed in Live by a new record (`ApplyOptions.liveVersion`), never the fork's. A selection whose
  * changes are already empty changes nothing. Both copies are committed by `by`; the fork
  * is forwarded again, so it reads as before. Run it on a command's own copy, so the press's
@@ -350,8 +302,7 @@ export function applyBlocks(
   forwarded(draft, result.fork);
   result.chosen = selectChanges(changedBlocks(draft), selection);
   const blocks = result.chosen.flatMap((change) => change.blocks);
-  const comments = result.chosen.flatMap((change) => change.comments);
-  if (blocks.length + comments.length === 0) return result;
+  if (blocks.length === 0) return result;
 
   const forkView = new StructureView(draft);
   const liveView = new StructureView(live);
@@ -418,8 +369,6 @@ export function applyBlocks(
         : removal.at;
       writer.set("order", id, encodeRemoval({ at, seen }));
     }
-  for (const comment of comments)
-    writer.set("comments", comment, forkView.override("comments", comment) ?? null);
   const liveCommit = commitStructure(live, liveStructure, { by: options.by });
   if (liveCommit) result.live.push(liveCommit);
 
@@ -442,8 +391,8 @@ export function applyBlocks(
 /**
  * Discard (design §2, "Discard is an edit in the one fork"): forward, then for each chosen change
  * delete the fork's overrides of its blocks (a block Live lacks then reads Live's value, none),
- * have each text doc the fork wrote take Live's content as its own edit, and delete the comment
- * bodies it carries. Live is not touched; nothing is unlinked.
+ * and have each text doc the fork wrote take Live's content as its own edit. Live is not touched;
+ * nothing is unlinked.
  */
 export function discardBlocks(
   draft: RoomDocs,
@@ -456,8 +405,7 @@ export function discardBlocks(
   forwarded(draft, result.fork);
   result.chosen = selectChanges(changedBlocks(draft), selection);
   const blocks = result.chosen.flatMap((change) => change.blocks);
-  const comments = result.chosen.flatMap((change) => change.comments);
-  if (blocks.length + comments.length === 0) return result;
+  if (blocks.length === 0) return result;
 
   const view = new StructureView(draft);
   const texts = new Map<DocKey, TextSpan>();
