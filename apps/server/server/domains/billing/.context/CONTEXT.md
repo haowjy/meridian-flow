@@ -22,7 +22,9 @@ positive decimal. A bad file stops the server booting. `domain/catalog.ts` shape
   name points at never changes: replacing a plan is a new row with a new env name, never re-pointing an
   old one. The Price bindings are built once when the service starts: two rows whose env values name the
   same Stripe Price stop it, and where Stripe is configured so does a retired row whose env value is unset.
-- Changing a grant changes new lots only; lots already granted keep their amount.
+- To change a grant, add a new Price with its own row and env name; never edit an existing row's grant.
+  Lots already granted keep their amount, but an invoice paid before the edit and delivered after it
+  would be granted the edited amount.
 
 ## Contracts
 
