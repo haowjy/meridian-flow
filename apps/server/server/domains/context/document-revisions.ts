@@ -3,11 +3,7 @@ import { chatOwner } from "../../shared/draft-owner.js";
 import type { DocumentLinkScopes, EffectiveDocumentReader } from "../collab/index.js";
 import type { AgentChain, FileAccess, Principal } from "../file-policy/index.js";
 import type { WorkRepository } from "../projects/index.js";
-import {
-  type ThreadRepository,
-  type ThreadWorksRepository,
-  threadExecutionContext,
-} from "../threads/index.js";
+import type { ThreadRepository, ThreadWorksRepository } from "../threads/index.js";
 import type { DocumentRevisions } from "./ports/document-revisions.js";
 
 export function createDocumentRevisions(deps: {
@@ -42,7 +38,7 @@ export function createDocumentRevisions(deps: {
               chain: await deps.readAgentChain(threadId),
               draftOwner: {
                 owner: chatOwner(thread, work),
-                draftId: threadExecutionContext(work, thread).draftId,
+                draftId: thread.draftId,
                 handle: work.handle,
               },
               writeMode: thread.aiWriteMode,

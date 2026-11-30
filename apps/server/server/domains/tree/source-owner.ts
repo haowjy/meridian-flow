@@ -1,6 +1,6 @@
 import { contextSources, works } from "@meridian/database/schema";
 import { type SQL, sql } from "drizzle-orm";
-import type { TreeList } from "../ports/tree-list-store.js";
+import type { TreeList } from "./ports/tree-list-store.js";
 
 export function ownerProjectIdSql(source: string, work: string): SQL {
   return sql`COALESCE(${sql.identifier(source)}.project_id, ${sql.identifier(work)}.project_id)`;

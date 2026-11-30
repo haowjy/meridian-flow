@@ -12,8 +12,8 @@ import type {
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import { testHook } from "../../../shared/test-hooks.js";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
+import type { ThreadRepositories } from "../../threads/index.js";
 import { readThreadActivity } from "../../threads/index.js";
-import type { ThreadRepositories } from "../../threads/ports/repositories.js";
 import type { AskRequest, AskRequestOutcome, AskService } from "../asks/ask-service.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import type { ChildRunCoordinator, ChildRunRequest } from "../spawn/child-run-coordinator.js";

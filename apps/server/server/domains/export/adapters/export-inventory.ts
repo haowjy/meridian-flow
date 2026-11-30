@@ -5,9 +5,14 @@ import { contextSources, documents, threads, works } from "@meridian/database/sc
 import { compareCatalogSiblings } from "@meridian/project-tree";
 import { eq } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { sourceOwnerProjectId } from "./source-owner.js";
-import { loadDocumentAddresses, loadFolderAddresses } from "./tree-addresses.js";
-import { LIVE_TREE, visibleDocuments, visibleFolders } from "./tree-relations.js";
+import {
+  LIVE_TREE,
+  loadDocumentAddresses,
+  loadFolderAddresses,
+  sourceOwnerProjectId,
+  visibleDocuments,
+  visibleFolders,
+} from "../../tree/index.js";
 
 type Sibling<Document> = {
   kind: "folder" | "file";

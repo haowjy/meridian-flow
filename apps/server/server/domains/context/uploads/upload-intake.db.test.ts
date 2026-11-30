@@ -29,8 +29,9 @@ import {
   incomingObjectKey,
   type ObjectStorePort,
 } from "../../storage/index.js";
+import { createDrizzleTopPrimaryChatResolver } from "../../threads/index.js";
+import { createDrizzleTreeListStore } from "../../tree/adapters/drizzle-tree-list-store.js";
 import { createDrizzleLinkAheadRegistry } from "../adapters/drizzle-link-ahead-registry.js";
-import { createDrizzleTreeListStore } from "../adapters/drizzle-tree-list-store.js";
 import { createProductionUnifiedContextPortFactory } from "../unified-context-port-factory.js";
 import { createContextUploadContentPort } from "./context-upload-content.js";
 import { createDrizzleUploadIntakeRepository } from "./drizzle-upload-intake.js";
@@ -89,6 +90,7 @@ if (!RUN) {
       collab = createInMemoryCollabDomain(),
     ) {
       const contextPorts = createProductionUnifiedContextPortFactory({
+        topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
         sourceHints: NO_PROJECT_HINTS,
         treeLists: createDrizzleTreeListStore({
           db,
@@ -251,6 +253,7 @@ if (!RUN) {
           agentCarets: NO_AGENT_CARETS,
         });
         const contextPorts = createProductionUnifiedContextPortFactory({
+          topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
           sourceHints: NO_PROJECT_HINTS,
           treeLists: createDrizzleTreeListStore({
             db,
@@ -337,6 +340,7 @@ if (!RUN) {
       await seed();
       const collab = createInMemoryCollabDomain();
       const contextPorts = createProductionUnifiedContextPortFactory({
+        topPrimaryChats: createDrizzleTopPrimaryChatResolver(database.current),
         sourceHints: NO_PROJECT_HINTS,
         treeLists: createDrizzleTreeListStore({
           db: database.current,

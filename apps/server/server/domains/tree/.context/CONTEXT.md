@@ -1,7 +1,9 @@
-# context/tree
+# domains/tree
 
-What the project tree's readers and its retention job read and decide. The writer of the rows
-is the list store; this directory reads them.
+The project tree on the server: the list store that writes its rows, the readers that compose
+them, and the retention job. Its readers and ports sit below `file-policy`, `collab` and
+`context`, which import it through `index.ts`; it imports none of them (a type-only import of
+`file-policy` is allowed). The store: [tree-list-store.md](tree-list-store.md).
 
 ## Where the tree lives
 
@@ -60,4 +62,4 @@ One window (`deletionPurgeCutoff`) for both kinds.
 An import writes each document's first state as `document_snapshots` rows under the id its create
 will have (rows with no `documents` row yet) and keeps what else a batch worked out on its entry
 (`import_entries.ahead`). Its last step makes every node a `create` record in one submission
-(`../adapters/drizzle-import-reveal.ts`). See `domains/import`.
+(`context/adapters/drizzle-import-reveal.ts`). See `domains/import`.

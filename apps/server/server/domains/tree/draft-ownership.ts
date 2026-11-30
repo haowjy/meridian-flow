@@ -5,7 +5,7 @@
  * admission, file facts) asks here.
  */
 import type { ProjectId, UserId } from "@meridian/contracts";
-import type { TreeList } from "../ports/tree-list-store.js";
+import type { TreeList } from "./ports/tree-list-store.js";
 import { ownedByRequest } from "./source-owner.js";
 
 export type DraftHolder = { projectId: ProjectId; accountId: UserId };

@@ -6,7 +6,7 @@ import type {
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 
-import type { TreeView } from "../tree/tree-view.js";
+import type { TreeView } from "../../tree/index.js";
 
 /** Where this project holds a node, read by id and never through a Work authority. */
 export type HeldContextNodeAddress = {

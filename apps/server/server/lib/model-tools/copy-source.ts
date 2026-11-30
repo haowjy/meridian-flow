@@ -10,13 +10,10 @@ import {
 } from "@meridian/agent-edit/integration";
 import { copyBinaryDocument } from "../../domains/context/binary-copy.js";
 import { contextPortForThread } from "../../domains/context/context-port-resolution.js";
-import type {
-  CopiedFrom,
-  DocumentCreationMetadata,
-} from "../../domains/context/document-metadata.js";
 import type { BinaryFileRef, FileRef } from "../../domains/context/ports/context-port.js";
 import type { FileGrant, Principal } from "../../domains/file-policy/index.js";
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
+import type { CopiedFrom, DocumentCreationMetadata } from "../../domains/tree/document-metadata.js";
 import { documentGrant } from "./file-access.js";
 import { type ReadSelection, readDocument } from "./read-document.js";
 import { goneMessage, reachShown } from "./shown-paths.js";

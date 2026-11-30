@@ -1,9 +1,9 @@
 import { classifyFiletype, type TrackedSchemaType } from "@meridian/contracts/protocol";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
-import { documentMetadataFacts } from "../../document-metadata.js";
+import type { VisibleDocument } from "../../../tree/index.js";
+import { documentMetadataFacts } from "../../../tree/index.js";
 import type { AdapterFault, AdapterFileRef } from "../../ports/context-adapter.js";
 import type { ContextDocument } from "../../ports/context-document-store.js";
-import type { VisibleDocument } from "../../tree/tree-view.js";
 import { DEFAULT_EDITABLE_FILETYPE } from "./create-target.js";
 import { mapDocument } from "./drizzle-store.js";
 

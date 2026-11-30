@@ -1,7 +1,7 @@
 import type { ContextSchemeCapabilities } from "@meridian/contracts/context-uri";
 import type { InvalidOperationReason, ParsedDocumentFilename } from "@meridian/contracts/protocol";
 import type { Result } from "../../../shared/result.js";
-import type { TreeJudge } from "../../../shared/tree-owners.js";
+import type { TreeJudge } from "../../tree/index.js";
 import type { ContextCopyAdapter } from "./context-copy.js";
 import type {
   ContextBinaryWriteResult,

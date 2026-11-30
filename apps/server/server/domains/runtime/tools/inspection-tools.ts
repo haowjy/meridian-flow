@@ -4,7 +4,7 @@ import type { JsonValue, Thread } from "@meridian/contracts/threads";
 import type { TokenizerFamily } from "@meridian-flow/runtime/gateway";
 import type { z } from "zod";
 import type { OwnerLookup } from "../../context/index.js";
-import type { ThreadRepositories, ThreadStatusReader } from "../../threads/ports/repositories.js";
+import type { ThreadRepositories, ThreadStatusReader } from "../../threads/index.js";
 import { renderThreadHistoryOutput } from "../spawn/history-result.js";
 import { readThreadHistory, ThreadHistoryInputSchema } from "../spawn/thread-history.js";
 import {
