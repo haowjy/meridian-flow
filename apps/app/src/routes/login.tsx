@@ -40,7 +40,7 @@ function LoginPage() {
             <a href={href}>Continue to sign in</a>
           </Button>
           {landingUrl ? (
-            <p className="mt-3 text-center text-xs text-muted-foreground">
+            <p className="mt-3 text-balance text-center text-xs text-muted-foreground">
               By continuing you agree to the{" "}
               <a
                 href={new URL("/terms", landingUrl).href}
