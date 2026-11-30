@@ -5008,6 +5008,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "draft_bindings": {
+          "name": "draft_bindings",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
         "registered_at": {
           "name": "registered_at",
           "type": "timestamp with time zone",

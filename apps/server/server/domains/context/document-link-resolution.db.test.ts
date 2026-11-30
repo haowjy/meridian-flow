@@ -1,4 +1,4 @@
-import type { DraftOwner } from "@meridian/contracts";
+import type { DraftId } from "@meridian/contracts";
 import type { Filetype } from "@meridian/contracts/protocol";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
@@ -108,7 +108,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const fileAccess: DocumentLinkRouteDeps["fileAccess"] = {
         listAccess: async (_principal, ids) => new Map(ids.map((id) => [id, {} as never])),
       };
-      const viewed: (DraftOwner | null)[] = [];
       const deps: DocumentLinkRouteDeps = {
         projectRepo: { findById: async () => ({ userId: u, deletedAt: null }) } as never,
         documentLinks: resolver(),
@@ -120,10 +119,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           observer: createLinkScopeObserver(createNoopEventSink()),
         }),
         drafts: {
-          viewForOwner: async (owner) => {
-            viewed.push(owner);
-            return { kind: "live" };
-          },
+          viewForDraft: async () => ({ kind: "live" }),
         },
         files: { lookupDocuments: async () => [] },
         documentTrash: {
@@ -131,7 +127,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         },
       };
       for (const baseUri of [null, "scratch://@c1/holder"]) {
-        viewed.length = 0;
         const response = await handleDocumentLinkResolveRequest(deps, {
           projectId: p,
           userId: u as never,
@@ -150,7 +145,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           { state: "folder", folder: { id: act, name: "Act 1", uri: "manuscript://Act 1" } },
           { state: "folder", folder: { id: act, name: "Act 1", uri: "manuscript://Act 1" } },
         ]);
-        expect(viewed).toEqual([{ kind: "lineage", projectId: p, rootThreadId: root }]);
       }
       await change(source, (writer) => writer.delete(LIVE, "system", act));
       const gone = await handleDocumentLinkResolveRequest(deps, {
@@ -341,7 +335,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           fileAccess,
           observer: createLinkScopeObserver(createNoopEventSink()),
         }),
-        drafts: { viewForOwner: async () => ({ kind: "live" }) },
+        drafts: { viewForDraft: async () => ({ kind: "live" }) },
         documentTrash: { retained: async () => new Set() },
         files: { lookupDocuments: async () => [] },
       };
@@ -411,7 +405,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           fileAccess,
           observer: createLinkScopeObserver(createNoopEventSink()),
         }),
-        drafts: { viewForOwner: async () => ({ kind: "live" }) },
+        drafts: { viewForDraft: async () => ({ kind: "live" }) },
         documentTrash: { retained: async () => new Set() },
         files: { lookupDocuments: async () => [] },
       };
@@ -460,22 +454,18 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           observer: createLinkScopeObserver(createNoopEventSink()),
         }),
         drafts: {
-          viewForOwner: async (owner) =>
-            owner?.kind === "work" && owner.workId === a
-              ? { kind: "draft", draftId: draftA }
-              : owner?.kind === "work" && owner.workId === b
-                ? { kind: "draft", draftId: draftB }
-                : { kind: "live" },
+          viewForDraft: async (_projectId, draftId) => ({ kind: "draft", draftId }),
         },
         documentTrash: { retained: async () => new Set() },
         files: { lookupDocuments: async () => [] },
       };
-      const resolveIn = (workId: string) =>
+      const resolveIn = (workId: string, draftId: DraftId) =>
         handleDocumentLinkResolveRequest(deps, {
           projectId: p,
           userId: u as never,
           request: {
             workId,
+            draftId,
             baseUri: null,
             links: ["created", "live", "elsewhere"].map((name) => ({
               ref: null,
@@ -483,7 +473,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             })),
           },
         });
-      expect((await resolveIn(a)).answers).toMatchObject([
+      expect((await resolveIn(a, draftA)).answers).toMatchObject([
         {
           state: "document",
           inDraft: true,
@@ -493,7 +483,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         { state: "document", inDraft: false, document: { id: live } },
         { state: "missing" },
       ]);
-      expect((await resolveIn(b)).answers).toMatchObject([
+      expect((await resolveIn(b, draftB)).answers).toMatchObject([
         { state: "missing" },
         { state: "document", inDraft: false, document: { id: live } },
         { state: "document", inDraft: true, draft: { draftId: draftB } },
@@ -545,7 +535,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         },
         { aheadId: unsettled, projectId: p, scheme: "manuscript", path: "later" },
       ]);
-      const provisioned: (DraftOwner | null)[] = [];
       const deps: DocumentLinkRouteDeps = {
         projectRepo: { findById: async () => ({ userId: u, deletedAt: null }) } as never,
         documentLinks: resolver(),
@@ -559,10 +548,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           observer: createLinkScopeObserver(createNoopEventSink()),
         }),
         drafts: {
-          viewForOwner: async (owner) => {
-            provisioned.push(owner);
-            return { kind: "live" };
-          },
+          viewForDraft: async () => ({ kind: "live" }),
         },
         workAuthorityResolver: createDrizzleProjectWorkAuthorityResolver(db),
         fileAccess: {
@@ -634,7 +620,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await db
         .insert(threads)
         .values({ id: root, projectId: p, rootThreadId: root, createdByUserId: u, ref: "c1" });
-      provisioned.length = 0;
       const noWorkDraft = await handleDocumentLinkResolveRequest(deps, {
         projectId: p,
         userId: u as never,
@@ -645,7 +630,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         },
       });
       expect(noWorkDraft.answers).toMatchObject([{ state: "gone" }]);
-      expect(provisioned).toEqual([{ kind: "lineage", projectId: p, rootThreadId: root }]);
       const foreignWork = crypto.randomUUID();
       await db.insert(works).values({
         id: foreignWork,
@@ -654,7 +638,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         name: "Foreign",
         handle: "w4",
       });
-      provisioned.length = 0;
       await expect
         .soft(
           handleDocumentLinkResolveRequest(deps, {
@@ -668,7 +651,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           }),
         )
         .rejects.toMatchObject({ statusCode: 404 });
-      expect.soft(provisioned).toEqual([]);
     });
   });
 }

@@ -1,4 +1,4 @@
-import type { DocumentId, ProjectId, UserId } from "@meridian/contracts";
+import type { DocumentId, DraftId, ProjectId, UserId } from "@meridian/contracts";
 import { entrySegment, filetypeForStoredFile } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import {
@@ -30,6 +30,7 @@ import type { LoroDoc } from "loro-crdt";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { testHook } from "../../../shared/test-hooks.js";
 import { isUuid } from "../../../shared/uuid.js";
+import type { DraftLinkChange } from "../ports/link-ahead-registry.js";
 import type { TreeList } from "../ports/tree-list-store.js";
 import { recordLocationHistory } from "../tree/node-locations.js";
 import { pendingText } from "../tree/pending-documents.js";
@@ -73,14 +74,16 @@ function trashRecords(
   return out;
 }
 
-function addresses(
+function addressReader(
   rows: ReadonlyMap<string, ProjectedRow>,
-): Map<string, { source: string; path: string }> {
+  base?: ReadonlyMap<string, ProjectedRow>,
+) {
   const memo = new Map<string, { source: string; path: string }>();
   const addressOf = (row: ProjectedRow): { source: string; path: string } => {
     const known = memo.get(row.id);
     if (known) return known;
-    const parent = row.parentId === null ? undefined : rows.get(row.parentId);
+    const parent =
+      row.parentId === null ? undefined : (rows.get(row.parentId) ?? base?.get(row.parentId));
     const segment = entrySegment(row.name, row.suffix);
     const address = parent
       ? { source: addressOf(parent).source, path: `${addressOf(parent).path}/${segment}` }
@@ -88,8 +91,7 @@ function addresses(
     memo.set(row.id, address);
     return address;
   };
-  for (const row of rows.values()) addressOf(row);
-  return memo;
+  return addressOf;
 }
 
 const columnsOf = (row: ProjectedRow) => ({
@@ -246,11 +248,11 @@ async function insertDocumentRows(
 async function writeLive(
   tx: DrizzleDb,
   listId: string,
+  prev: ReadonlyMap<string, LiveRow>,
   next: Map<string, ProjectedRow>,
   trash: ReadonlyMap<string, { record: string; by: string | null }>,
   made: ReadonlySet<string>,
 ): Promise<{ changed: string[]; reassigned: string[]; arrivals: DocumentId[] }> {
-  const prev = await loadLive(tx, listId);
   await dropUnowned(tx, listId, prev, next);
   const trashed = (id: string) => (next.get(id)?.deleted ? (trash.get(id) ?? null) : null);
   const trashOf = (id: string) => trashed(id)?.record ?? null;
@@ -261,11 +263,19 @@ async function writeLive(
   if (upserts.length === 0 && gone.length === 0 && retrashed.length === 0)
     return { changed: [], reassigned: [], arrivals: [] };
 
-  const was = addresses(prev);
-  const now = addresses(next);
+  const was = addressReader(prev);
+  const now = addressReader(next);
+  const oldPath = (id: string) => {
+    const row = prev.get(id);
+    return row ? was(row) : undefined;
+  };
+  const newPath = (id: string) => {
+    const row = next.get(id);
+    return row ? now(row) : undefined;
+  };
   const moved = (id: string) =>
-    was.get(id)?.path !== now.get(id)?.path ||
-    was.get(id)?.source !== now.get(id)?.source ||
+    oldPath(id)?.path !== newPath(id)?.path ||
+    oldPath(id)?.source !== newPath(id)?.source ||
     prev.get(id)?.deleted !== next.get(id)?.deleted;
   const bumped = [...next.keys()].filter((id) => prev.has(id) && moved(id));
   const bumpedIds = new Set(bumped);
@@ -324,15 +334,15 @@ async function writeLive(
   for (const [id, row] of next) {
     if (row.kind !== "document" || row.deleted) continue;
     const before = prev.get(id);
-    const path = (now.get(id) as { path: string }).path;
-    if (before && !before.deleted && was.get(id)?.path === path && before.sourceId === row.sourceId)
+    const path = now(row).path;
+    if (before && !before.deleted && oldPath(id)?.path === path && before.sourceId === row.sourceId)
       continue;
     arrivals.push(id as DocumentId);
     claimed.push({ contextSourceId: row.sourceId, path });
     if (before && !before.deleted)
       vacated.push({
         contextSourceId: before.sourceId,
-        path: (was.get(id) as { path: string }).path,
+        path: (oldPath(id) as { path: string }).path,
         documentId: id,
       });
   }
@@ -340,7 +350,7 @@ async function writeLive(
     await recordLocationHistory(tx as unknown as Database, { vacated, claimed });
   const reassigned = [...next].flatMap(([id, row]) =>
     row.kind === "document" &&
-    (prev.has(id) ? was.get(id)?.source !== now.get(id)?.source : !made.has(id))
+    (prev.has(id) ? oldPath(id)?.source !== newPath(id)?.source : !made.has(id))
       ? [id]
       : [],
   );
@@ -456,6 +466,7 @@ export async function syncRows(
 ): Promise<{
   created: CreateRecord[];
   changedDrafts: string[];
+  draftLinkChanges: DraftLinkChange[];
   liveChangedUnder: string[];
   reassigned: string[];
   arrivals: DocumentId[];
@@ -502,9 +513,11 @@ export async function syncRows(
         )
       : [];
   const actors = new Map(listRecords(doc).map((record) => [record.id, record.actor]));
+  const previousLive = await loadLive(tx, listId);
   const { changed, reassigned, arrivals } = await writeLive(
     tx,
     listId,
+    previousLive,
     liveRows,
     trashRecords(live, actors),
     new Set(created.map((record) => record.node)),
@@ -528,21 +541,46 @@ export async function syncRows(
   const holding = await draftsWithText(tx, kept, [...liveIds].filter(isUuid));
   const changedDrafts: string[] = [...holding];
   liveChangedUnder.push(...holding.filter((draftId) => !liveChangedUnder.includes(draftId)));
+  const draftLinkChanges: DraftLinkChange[] = [];
   for (const draftId of new Set([...prev.keys(), ...next.keys()])) {
-    const written = await writeDraft(
-      tx,
-      listId,
-      draftId,
-      prev.get(draftId) ?? new Map(),
-      next.get(draftId) ?? new Map(),
-    );
+    const before = prev.get(draftId) ?? new Map<string, DraftRow>();
+    const after = next.get(draftId) ?? new Map<string, DraftRow>();
+    const written = await writeDraft(tx, listId, draftId, before, after);
     if (written.length > 0) changedDrafts.push(draftId);
     changed.push(...written);
+    if (!written.length && !liveChangedUnder.includes(draftId)) continue;
+    const visibleDraftDocument = (row: DraftRow | undefined) =>
+      row?.kind === "document" && row.existsOnlyInDraft && !row.deleted;
+    const was = addressReader(before, previousLive);
+    const now = addressReader(after, liveRows);
+    const arrivals: DocumentId[] = [];
+    const returnedFromLive: DocumentId[] = [];
+    for (const row of after.values()) {
+      if (!visibleDraftDocument(row)) continue;
+      const prior = before.get(row.id);
+      if (prior && visibleDraftDocument(prior)) {
+        const a = was(prior);
+        const b = now(row);
+        if (a.path === b.path && a.source === b.source) continue;
+      }
+      const id = row.id as DocumentId;
+      arrivals.push(id);
+      if (previousLive.get(id)?.deleted === false && liveRows.get(id)?.deleted !== false)
+        returnedFromLive.push(id);
+    }
+    const departed = [...before.values()].flatMap((row) =>
+      visibleDraftDocument(row) && !visibleDraftDocument(after.get(row.id))
+        ? [row.id as DocumentId]
+        : [],
+    );
+    if (arrivals.length || departed.length)
+      draftLinkChanges.push({ draftId: draftId as DraftId, arrivals, departed, returnedFromLive });
   }
   await markUnviewed(tx, changed);
   return {
     created,
     changedDrafts: [...new Set(changedDrafts)],
+    draftLinkChanges,
     liveChangedUnder,
     reassigned,
     arrivals,

@@ -22,6 +22,7 @@ import type { LinkableDocument, LinkableDocumentIndex } from "./useLinkableDocum
 export type LinkResolutionScope = {
   projectId: string;
   workId: string;
+  draftId?: string | null;
   rootThreadId?: string | null;
   chatThreadId?: string | null;
   baseUri: string | null;
@@ -42,17 +43,27 @@ export function createProjectLinkResolver(
   index: LinkableDocumentIndex,
   settlements: LinkSettlements,
 ): InternalLinkResolver {
-  const { projectId, workId, rootThreadId, chatThreadId, baseUri, holderDocumentId } = scope;
-  const memo = settlements.forProject(projectId);
+  const { projectId, workId, draftId, rootThreadId, chatThreadId, baseUri, holderDocumentId } =
+    scope;
+  const memo = settlements.forProject(projectId, index.resolutionEpoch);
   const catalog = createProjectLinkCatalog(projectId, index, memo);
   const indexedAnswer = (documentId: string) => {
     const document = catalog.indexed(documentId);
-    return document ? documentAnswer(document) : null;
+    const answer = document ? documentAnswer(document) : null;
+    return answer && draftId && document?.presence === "draft"
+      ? { ...answer, draft: { draftId } }
+      : answer;
   };
   return {
     index,
     local({ ref, target }) {
       if (target.kind === "external" || (target.kind === "relative" && !baseUri)) return UNASKED;
+      const parsed = parseLinkRef(ref);
+      if (draftId && parsed?.kind === "ahead") {
+        const settled = memo.get(parsed.aheadId);
+        const target = settled ? catalog.indexed(settled) : null;
+        if (!target || target.presence === "draft") return { kind: "ask", provisional: null };
+      }
       const link = { ref, href: linkTargetHref(target) };
       const address = resolveStoredLinkAddress(link, baseUri);
       const resolution = resolveStoredLink(link, address, catalog);
@@ -75,7 +86,7 @@ export function createProjectLinkResolver(
       }
       if (resolution.kind === "document") {
         const answer = indexedAnswer(resolution.document.documentId);
-        const confirmed = resolution.settled || parseLinkRef(ref)?.kind === "doc";
+        const confirmed = resolution.settled || parsed?.kind === "doc";
         const sizeUnknown = answer?.document.file && answer.document.file.fileType !== "image";
         if (answer && confirmed && !sizeUnknown) return answered(answer);
         provisional = answer;
@@ -86,6 +97,7 @@ export function createProjectLinkResolver(
     async remote(questions) {
       const response = await resolveDocumentLinks(projectId, {
         ...(rootThreadId ? { rootThreadId } : { workId }),
+        ...(draftId === undefined ? {} : { draftId }),
         ...(chatThreadId ? { chatId: chatThreadId } : {}),
         baseUri,
         ...(holderDocumentId ? { holderDocumentId } : {}),
@@ -98,7 +110,7 @@ export function createProjectLinkResolver(
         const question = questions[at];
         const ahead = parseLinkRef(question?.ref);
         const settledOn = settlementOf(answer);
-        if (ahead?.kind === "ahead" && settledOn !== undefined)
+        if (ahead?.kind === "ahead" && settledOn !== undefined && (!draftId || settledOn !== null))
           memo.learn(ahead.aheadId, settledOn);
         return serverAnswer(answer);
       });

@@ -396,11 +396,20 @@ or chat can also reveal paths without editing the tree; those restores settle
 the paths they reveal in the same transaction. A ref
 binds once, to the first live document its address reaches through the tree's walk (a `Kael/Note` link reaches a Note in a folder `Kael~f1` beside a document `Kael`), for every holder:
 a later occupant never captures it, nothing rebinds it, and a paste copies it
-as is. A draft's hidden create and a deleted row are no arrival. Lineage
-registrations compare the root id as well as the path, so two chats cannot
-capture each other's waiting refs; a soft-deleted Work keeps its identity and
-its files until the purge. Refs register globally, including refs in draft
-content; only Live arrivals settle them. A room saves the text even if a
+as is. While the ref waits for Live, its registry row also holds the first
+draft-only document that reaches the address in each draft. A reader checks
+that binding against its selected draft's tree; it cannot see another draft's
+binding. Moves keep the binding by ID. Delete, Discard and purge remove it;
+Apply promotes it if that document arrives in Live, even at a different path.
+Undo of Apply returns the settlement to the draft that holds the document again.
+A freshly assigned ahead ref can carry a target ID the writer already saw.
+Before the ref is registered, the selected view can answer from that ID. At
+registration, prefer the ID over the old path if the target still belongs to
+the address's list and is visible in Live or the writing draft. After that,
+the registry owns the answer. Home addresses use the project owner's account
+list, or the holder's account list for a home document without a project. Lineage registrations compare
+the root id as well as the path, so two chats cannot capture each other's
+waiting refs. A room saves the text even if a
 client-minted ref has no valid target address. The context link-scope adapter
 must receive the same scope instance as
 collab, whose [document authority notes](../../collab/.context/document-authority-and-schema.md)

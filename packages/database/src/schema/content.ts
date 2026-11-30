@@ -340,6 +340,7 @@ export const linkAheadRefs = pgTable(
     settledDocumentId: uuid("settled_document_id")
       .$type<DocumentId>()
       .references(() => documents.id, { onDelete: "set null" }),
+    draftBindings: jsonbDefault("draft_bindings").$type<Record<string, DocumentId>>(),
     registeredAt: timestamp("registered_at", { withTimezone: true }).notNull().defaultNow(),
     settledAt: timestamp("settled_at", { withTimezone: true }),
   },

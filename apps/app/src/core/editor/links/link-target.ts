@@ -1,4 +1,4 @@
-import { CONTEXT_URI_SCHEMES, splitDocumentHrefSuffix } from "@meridian/contracts";
+import { CONTEXT_URI_SCHEMES, splitDocumentHrefSuffix, writtenForm } from "@meridian/contracts";
 import { documentTitleFromUri } from "@meridian/contracts/context-uri";
 
 export type InternalLinkTarget =
@@ -34,15 +34,6 @@ function hasAsciiControl(value: string): boolean {
 
 const EXPLICIT_SCHEME = /^([a-z][a-z\d+.-]*):/i;
 
-/**
- * An internal link is a Context URI: a known scheme followed by `://`, in any
- * case, exactly as `resolveDocumentHref` reads it. `kb:x` is neither internal
- * nor a web link.
- */
-function internalScheme(value: string, scheme: string): boolean {
-  return INTERNAL_SCHEMES.has(scheme) && value.slice(scheme.length + 1).startsWith("//");
-}
-
 export function linkInputStepsAsideFromReferences(input: string): boolean {
   const value = input.trim();
   if (!value || value.startsWith("//") || /^www\./i.test(value)) return true;
@@ -63,8 +54,8 @@ export function classifyLinkTarget(href: string): LinkTarget | null {
 
   const scheme = EXPLICIT_SCHEME.exec(value)?.[1]?.toLowerCase();
   const addressKind = splitDocumentHrefSuffix(value).path.endsWith("/") ? "folder" : "document";
+  if (writtenForm(value) === "address") return { kind: "scheme", addressKind, uri: value };
   if (!scheme) return { kind: "relative", addressKind, path: value };
-  if (internalScheme(value, scheme)) return { kind: "scheme", addressKind, uri: value };
   if (INTERNAL_SCHEMES.has(scheme)) return null;
   return externalTarget(value);
 }
@@ -77,10 +68,8 @@ export function normalizeLinkHref(input: string): string | null {
   if (value.startsWith("/")) return null;
 
   const scheme = EXPLICIT_SCHEME.exec(value)?.[1]?.toLowerCase();
-  if (scheme) {
-    if (INTERNAL_SCHEMES.has(scheme)) return internalScheme(value, scheme) ? value : null;
-    return validExternalHref(value);
-  }
+  if (writtenForm(value) === "address") return value;
+  if (scheme) return INTERNAL_SCHEMES.has(scheme) ? null : validExternalHref(value);
 
   if (value.startsWith("./") || value.startsWith("../")) return value;
   if (readsAsDocumentPath(value)) return value;

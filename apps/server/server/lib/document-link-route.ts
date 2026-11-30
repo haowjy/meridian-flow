@@ -1,4 +1,3 @@
-import type { DraftOwner } from "@meridian/contracts";
 import {
   type CatalogDocument,
   type DocumentLinkAnswer,
@@ -31,7 +30,7 @@ export interface DocumentLinkRouteDeps {
   linkScopes: DocumentLinkScopes;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
   fileAccess: Pick<FileAccess, "listAccess">;
-  drafts: Pick<Drafts, "viewForOwner">;
+  drafts: Pick<Drafts, "viewForDraft">;
   documentTrash: Pick<DocumentTrash, "retained">;
   files: Pick<UploadIdentityPort, "lookupDocuments">;
 }
@@ -51,12 +50,9 @@ export async function handleDocumentLinkResolveRequest(
   ) {
     throwContextWorkUnavailableHttpError("work_missing");
   }
-  const owner: DraftOwner | null = request.rootThreadId
-    ? { kind: "lineage", projectId: projectId as ProjectId, rootThreadId: request.rootThreadId }
-    : workId
-      ? { kind: "work", workId: workId as WorkId }
-      : null;
-  const view: LinkView = await deps.drafts.viewForOwner(owner);
+  const view: LinkView = request.draftId
+    ? await deps.drafts.viewForDraft(projectId, request.draftId)
+    : { kind: "live" };
   const answers: DocumentLinkAnswer[] = new Array(request.links.length);
   let holderUri: string | undefined;
   const refResolutions: Array<{
@@ -244,7 +240,10 @@ async function answerFromDraftView(
 }
 
 function answerOf(resolution: LinkResolution, trashedDocumentId?: string): DocumentLinkAnswer {
-  const marks: AheadMarks = "settled" in resolution ? { settled: true as const } : {};
+  const marks: AheadMarks =
+    "settled" in resolution && !(resolution.kind === "document" && resolution.inDraft)
+      ? { settled: true }
+      : {};
   if (resolution.kind === "document") {
     const { document, inDraft } = resolution;
     const described = describeDocument(document);

@@ -25,7 +25,8 @@ write `doc:<id>` or a minted ahead ref; Ctrl+K and menu edits assign a picked
 document's ref, else assign fresh against the local index (an unchanged destination
 keeps its attrs); any paste lacking a ref is assigned once in `transformPasted`,
 links and picture sources alike. A missing or incomplete index is safe because an
-ahead ref minted for an occupied address settles on its occupant server-side.
+ahead ref minted for an occupied address binds to its occupant server-side. A typed link to a
+draft-only file remains an ahead ref until its target arrives in Live.
 
 A link surface that outlives a keystroke holds a `LinkAnchor` and re-reads the mark
 by attributes, so a link replaced or retargeted by a peer closes the surface rather

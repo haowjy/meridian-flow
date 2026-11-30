@@ -84,7 +84,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const resolver = resolverOn(root);
       expect(await resolver.ofOwner(owner)).toMatchObject({ id: made.id });
       expect(await resolver.ownerOf(made.id)).toMatchObject({ owner, draft: { id: made.id } });
-      expect(await resolver.viewForOwner(owner)).toEqual({ kind: "draft", draftId: made.id });
+      expect(await resolver.viewForDraft(made.projectId, made.id)).toEqual({
+        kind: "draft",
+        draftId: made.id,
+      });
       expect(await resolver.byIds([made.id])).toMatchObject([{ id: made.id }]);
       await runInRootDrizzleTransaction(
         root,

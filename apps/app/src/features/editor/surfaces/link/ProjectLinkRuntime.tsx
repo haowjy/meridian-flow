@@ -21,7 +21,7 @@ import { useLinkPlacement } from "@/features/project/review-launch";
 import { useEditorScope } from "../../editor-scope";
 
 export function useEditorLinkDestination(): LinkDestination {
-  const { projectId, workId } = useEditorScope();
+  const { projectId, workId, draftId } = useEditorScope();
   const openDocument = useOpenProjectDocument(projectId ?? undefined);
   const openLive = useCallback(
     (document: LinkDocumentRef, placeBeside?: () => boolean) =>
@@ -34,7 +34,7 @@ export function useEditorLinkDestination(): LinkDestination {
       }),
     [openDocument, workId],
   );
-  const place = useLinkPlacement(projectId, null);
+  const place = useLinkPlacement(projectId, draftId ?? null);
   return useCallback<LinkDestination>(
     (document) => place(document, openLive, workId),
     [place, openLive, workId],
@@ -54,7 +54,7 @@ export function ProjectLinkRuntime({
   index: LinkableDocumentIndex;
   active: boolean;
 }) {
-  const { projectId, workId, rootThreadId } = useEditorScope();
+  const { projectId, workId, rootThreadId, draftId } = useEditorScope();
   const resolution = useMemo(() => getLinkAnswerCache(editor), [editor]);
   const surface = useMemo(() => getLinkSurface(editor), [editor]);
   const open = useEditorLinkDestination();
@@ -68,12 +68,13 @@ export function ProjectLinkRuntime({
           ? {
               projectId,
               workId,
+              draftId: draftId ?? null,
               rootThreadId,
               baseUri,
               holderDocumentId: documentId,
             }
           : "pending",
-    [active, baseUri, documentId, projectId, rootThreadId, workId],
+    [active, baseUri, documentId, draftId, projectId, rootThreadId, workId],
   );
   const reporter = useMemo<FollowReporter>(
     () => ({

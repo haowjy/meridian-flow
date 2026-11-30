@@ -15,7 +15,7 @@ rest of the contracts: [context contracts](.context/CONTEXT.md).
 - Text creation and writes resolve filetype and use the collab document engine;
   never seed a document with an assumed Markdown schema.
 - A move writes no document content. Stable links re-spell on read. The tree-list
-  store settles waiting links against the live paths replay produces.
+  store binds waiting links against the paths replay produces in each view.
 - A Copy (`copy/`) reads, plans names and binds refs before taking any lock, then
   writes into the destination's list. A standalone Copy has its own command; a
   model move across lists writes the prepared Copy inside the move's command.

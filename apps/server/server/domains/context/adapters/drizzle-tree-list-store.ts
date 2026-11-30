@@ -101,7 +101,7 @@ export type PgTreeListStore = TreeListStore & {
 
 export function createDrizzleTreeListStore(deps: {
   db: Database;
-  arrivals: Pick<LinkAheadRegistry, "settleArrivals">;
+  arrivals: Pick<LinkAheadRegistry, "settleArrivals" | "settleDraftChanges">;
   recountAtCommit?: (projectId: string, owners: OwnerIds) => void;
   liveChangedUnder?: (draftIds: readonly string[]) => void;
   fileAccessChanges?: Pick<FileAccessChanges, "publish">;
@@ -239,26 +239,33 @@ export function createDrizzleTreeListStore(deps: {
     // Delivered at the commit, to every instance: a room on another process catches up from it.
     await tx.execute(sql`select pg_notify(${CHANNEL}, ${listId})`);
     await testHook("treeList.afterAppend");
-    const { changedDrafts, liveChangedUnder, reassigned, arrivals } = await syncRows(
-      tx,
-      list,
-      listId,
-      copy.doc,
-      created,
-    );
-    if (changedDrafts.length > 0 && deps.recountAtCommit) {
+    const { changedDrafts, draftLinkChanges, liveChangedUnder, reassigned, arrivals } =
+      await syncRows(tx, list, listId, copy.doc, created);
+    const recount = new Set(changedDrafts);
+    const affectedDrafts = new Set(recount);
+    if (list.kind === "account")
+      for (const { draftId } of draftLinkChanges) affectedDrafts.add(draftId);
+    if (affectedDrafts.size > 0) {
       const named = draftOwnerSql();
       const owners = await tx
-        .select({ project: drafts.projectId, work: named.workId, root: named.rootThreadId })
+        .select({
+          id: drafts.id,
+          project: drafts.projectId,
+          work: named.workId,
+          root: named.rootThreadId,
+        })
         .from(drafts)
-        .where(inArray(drafts.id, changedDrafts));
+        .where(inArray(drafts.id, [...affectedDrafts]));
       requireWriteKeys({ projects: owners.map(({ project }) => project) });
-      for (const { project, work, root } of owners)
-        deps.recountAtCommit(project, {
-          workIds: work ? [work] : [],
-          lineageRootIds: root ? [root] : [],
-        });
+      for (const { id, project, work, root } of owners)
+        if (recount.has(id))
+          deps.recountAtCommit?.(project, {
+            workIds: work ? [work] : [],
+            lineageRootIds: root ? [root] : [],
+          });
     }
+    if (draftLinkChanges.length)
+      await deps.arrivals.settleDraftChanges(list, draftLinkChanges, arrivals);
     if (arrivals.length) await deps.arrivals.settleArrivals(arrivals);
     if (liveChangedUnder.length > 0) deps.liveChangedUnder?.(liveChangedUnder);
     for (const documentId of reassigned) await deps.fileAccessChanges?.publish({ documentId });

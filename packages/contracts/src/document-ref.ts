@@ -15,9 +15,9 @@ export type LinkRef = DocumentRef | FolderRef | AheadRef;
 export type ParsedLinkRef =
   | { kind: "doc"; documentId: string }
   | { kind: "folder"; folderId: FolderId }
-  | { kind: "ahead"; aheadId: string };
+  | { kind: "ahead"; aheadId: string; targetDocumentId?: string };
 
-const REF = /^(doc|folder|ahead):(.*)$/s;
+const REF = /^(doc|folder|ahead):([^:]*)(?::([^:]*))?$/;
 
 // ParseLinkRef is the untrusted-ref boundary; ids must be canonical UUIDs normalized to lowercase
 export function parseLinkRef(value: unknown): ParsedLinkRef | null {
@@ -25,6 +25,12 @@ export function parseLinkRef(value: unknown): ParsedLinkRef | null {
   const match = REF.exec(value);
   const id = match ? parseRequestId(match[2]) : null;
   if (!match || !id) return null;
+  if (match[3] !== undefined) {
+    const targetDocumentId = parseRequestId(match[3]);
+    return match[1] === "ahead" && targetDocumentId
+      ? { kind: "ahead", aheadId: id, targetDocumentId }
+      : null;
+  }
   if (match[1] === "doc") return { kind: "doc", documentId: id };
   if (match[1] === "folder") return { kind: "folder", folderId: id };
   return { kind: "ahead", aheadId: id };
@@ -48,6 +54,10 @@ export function folderRef(folderId: FolderId): FolderRef {
 
 export function mintAheadRef(): AheadRef {
   return `ahead:${crypto.randomUUID()}`;
+}
+
+export function aheadRefWithTarget(ref: AheadRef, documentId: string): AheadRef {
+  return `${ref}:${documentRef(documentId).slice("doc:".length)}`;
 }
 
 export function isAheadFilename(filename: string): boolean {

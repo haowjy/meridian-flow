@@ -1,14 +1,14 @@
 import { useMemo, useRef } from "react";
 import { useLinkResolutionEpoch } from "@/client/query/link-resolution-epoch";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
+import type { LinkAssignmentDocument } from "@/core/editor/links";
+import { draftTreeVersion } from "@/core/project-tree/tree-version";
 import type { TreeView } from "@/core/project-tree/tree-view";
 
 import { LINKABLE_SCHEMES, linkableScopes } from "./linkable-scopes";
 
-export type LinkableDocument = {
-  documentId: string;
+export type LinkableDocument = LinkAssignmentDocument & {
   title: string;
-  uri: string;
   workId: string | null;
   rootThreadId?: string;
   file?: { fileType: string; mimeType: string | null };
@@ -21,6 +21,7 @@ export type LinkableDocumentIndex = {
   readonly folders: readonly LinkableFolder[];
   readonly trees: readonly TreeView[];
   readonly revision: string;
+  readonly resolutionEpoch: number;
   readonly complete: boolean;
 };
 
@@ -29,11 +30,13 @@ export function useLinkableDocuments({
   workId,
   rootThreadId,
   chatThreadId,
+  draftId,
 }: {
   projectId: string | null;
   workId: string | null;
   rootThreadId?: string | null;
   chatThreadId?: string | null;
+  draftId?: string | null;
 }): LinkableDocumentIndex {
   const resolutionEpoch = useLinkResolutionEpoch(projectId);
   const prior = useRef<LinkableDocumentIndex | null>(null);
@@ -42,6 +45,7 @@ export function useLinkableDocuments({
   const scopedRootThreadId = scopes?.rootThreadId ?? null;
   const views = useProjectTreeViews(scopes?.projectId ?? "", LINKABLE_SCHEMES, {
     enabled: scopes !== null,
+    version: draftId ? draftTreeVersion(draftId) : undefined,
     workId: scopedRootThreadId ? null : scopedWorkId,
     rootThreadId: scopedRootThreadId,
     chatThreadId: scopes?.chatThreadId ?? null,
@@ -68,10 +72,15 @@ export function useLinkableDocuments({
       documents,
       folders,
       trees,
-      revision: `${resolutionEpoch}\n${treeRevision(documents, folders)}`,
+      revision: treeRevision(documents, folders),
+      resolutionEpoch,
       complete,
     };
-    if (prior.current?.revision === next.revision && prior.current.complete === next.complete)
+    if (
+      prior.current?.revision === next.revision &&
+      prior.current.complete === next.complete &&
+      prior.current.resolutionEpoch === resolutionEpoch
+    )
       return prior.current;
     prior.current = next;
     return next;
@@ -83,7 +92,7 @@ function treeRevision(
   folders: readonly LinkableFolder[],
 ): string {
   return [
-    ...documents.map((entry) => `${entry.documentId} ${entry.uri}`),
+    ...documents.map((entry) => `${entry.documentId} ${entry.presence ?? "live"} ${entry.uri}`),
     ...folders.map((entry) => `${entry.folderId} ${entry.uri}/`),
   ].join("\n");
 }
@@ -108,6 +117,7 @@ function linkableDocuments(
 ): LinkableDocument[] {
   return tree.files().map((node) => ({
     documentId: node.documentId,
+    ...(node.presence ? { presence: node.presence } : {}),
     title: node.name,
     uri: node.uri,
     workId,

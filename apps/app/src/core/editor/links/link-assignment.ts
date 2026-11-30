@@ -8,7 +8,7 @@ import { assignFreshLink } from "@meridian/markup/links";
 import { Fragment, type Mark, type Node as PMNode, Slice } from "@tiptap/pm/model";
 import type { TreeView } from "@/core/project-tree/tree-view";
 
-export type LinkAssignmentDocument = { documentId: string; uri: string };
+export type LinkAssignmentDocument = { documentId: string; uri: string; presence?: "draft" };
 
 type LinkAssignmentFolder = { folderId: string; uri: string };
 

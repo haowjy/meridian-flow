@@ -51,8 +51,9 @@ Under the write keys, after confirming any bound edit grants:
    ended: open, archived, or deleted and restorable) with pending tree records or pending text, then the `documents` rows of created documents from the
    replay's rows, compare with the rows last written, write the rows that differ, the
    previous locations and `location_version`. Draft pending counts commit with the rows.
-   A Live account-list change that rewrites a draft's rows also needs that draft's
-   project key. A standalone draft delete and a tab's last update settle the same
+   A Live account-list change that rewrites a draft's rows or changes its link
+   bindings also needs that draft's project key. A draft file can inherit a new
+   path from a moved Live folder without changing its own row. A standalone draft delete and a tab's last update settle the same
    way in either order;
 6. after the outermost commit, `onCommitted` listeners get the update (the list's room is one).
 
@@ -129,7 +130,11 @@ What a change must keep:
 - **Arrivals settle in the list transaction.** The row writer compares the old and new
   Live paths, including descendants of a moved folder and documents restored from Trash.
   The store settles waiting links against the new rows under the list owner's key.
-  A draft-only or deleted row does not settle a link.
+  The same registry handles draft-only arrivals under the draft's project key. Only a new, restored or moved
+  target counts, including a document under a moved folder. When a target
+  leaves its draft, the store drops the binding or promotes it if that identity
+  arrived in Live in the same transaction. When Undo returns it from Live to
+  the draft, its settlement goes back with it. A deleted row never counts as an arrival.
 
 - **The room's sockets hear only what the store committed.** A client's batch goes to `admit` as
   sent and is acked after the commit; what reaches the sockets, the sender's included, is the

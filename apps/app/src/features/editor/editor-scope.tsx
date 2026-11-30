@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useContext, useMemo } from "react";
 export type EditorScope = {
   projectId: string | null;
   workId: string | null;
+  draftId?: string | null;
   rootThreadId?: string | null;
 };
 
@@ -13,11 +14,13 @@ const EditorScopeContext = createContext<EditorScope>(NO_SCOPE);
 export function EditorScopeProvider({
   projectId,
   workId,
+  draftId,
   rootThreadId,
   children,
 }: {
   projectId?: string | null;
   workId?: string | null;
+  draftId?: string | null;
   rootThreadId?: string | null;
   children: ReactNode;
 }) {
@@ -25,9 +28,10 @@ export function EditorScopeProvider({
     () => ({
       projectId: projectId ?? null,
       workId: workId ?? null,
+      draftId: draftId ?? null,
       rootThreadId: rootThreadId ?? null,
     }),
-    [projectId, workId, rootThreadId],
+    [projectId, workId, draftId, rootThreadId],
   );
   return <EditorScopeContext.Provider value={scope}>{children}</EditorScopeContext.Provider>;
 }

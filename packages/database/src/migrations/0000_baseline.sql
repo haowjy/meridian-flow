@@ -516,6 +516,7 @@ CREATE TABLE "link_ahead_refs" (
 	"chat_thread_id" uuid,
 	"path" text NOT NULL,
 	"settled_document_id" uuid,
+	"draft_bindings" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"registered_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"settled_at" timestamp with time zone,
 	CONSTRAINT "link_ahead_refs_one_holder" CHECK (num_nonnulls("link_ahead_refs"."project_id", "link_ahead_refs"."user_id") = 1)

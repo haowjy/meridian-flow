@@ -118,8 +118,8 @@ in a document, a subagent link in a chat). So a subagent link inside the side's 
 side. The click's modifier (cmd, ctrl, middle) places nothing and the link follower treats every
 follow alike (a newer follow aborts the last): main's opener has no new-tab mode.
 A page only a draft holds (created by it, or deleted live) is described from the draft its
-view pins (`useDescriptions` in `side/SideView.tsx`), the way main's address describes it, since
-the live tree has no entry for it. The sidebar tree marks main's document only, never the side's. Each header renders inside its host
+view pins (`useDescriptions` in `side/SideView.tsx`), the way main's address describes it. The side
+checks that the pinned draft's tree still shows the document, not whether Live has it. The sidebar tree marks main's document only, never the side's. Each header renders inside its host
 (`shell/MainHeader.tsx`, `side/SideHeader.tsx`); while the side is closed, the panel toggle is
 the only way back to it.
 

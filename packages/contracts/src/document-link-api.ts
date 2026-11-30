@@ -1,9 +1,10 @@
 import { z } from "zod";
-import type { DraftId } from "./ids.js";
+import { type DraftId, isDraftId } from "./ids.js";
 
 export const ResolveDocumentLinksRequestSchema = z
   .object({
     rootThreadId: z.string().uuid().nullable().optional(),
+    draftId: z.custom<DraftId>(isDraftId).nullable().optional(),
     workId: z.string().uuid().nullable().optional(),
     chatId: z.string().uuid().nullable().optional(),
     baseUri: z.string().max(2048).nullable(),
@@ -11,7 +12,7 @@ export const ResolveDocumentLinksRequestSchema = z
     links: z
       .array(
         z.object({
-          ref: z.string().max(64).nullable(),
+          ref: z.string().max(80).nullable(),
           href: z.string().max(2048),
         }),
       )

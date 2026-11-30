@@ -55,6 +55,7 @@ export function useLinkFollower({
   const pending = scope === "pending";
   const projectId = ready?.projectId ?? null;
   const workId = ready?.workId ?? null;
+  const draftId = ready?.draftId;
   const rootThreadId = ready?.rootThreadId ?? null;
   const chatThreadId = ready?.chatThreadId ?? null;
   const baseUri = ready?.baseUri ?? null;
@@ -71,7 +72,7 @@ export function useLinkFollower({
   useLayoutEffect(() => {
     catalog.current = index;
   });
-  const revision = index.revision;
+  const { revision, resolutionEpoch } = index;
   useEffect(() => {
     if (!resolution || !projectId || !workId) return;
     const registered: LinkableDocumentIndex = {
@@ -79,13 +80,14 @@ export function useLinkFollower({
       folders: catalog.current.folders,
       trees: catalog.current.trees,
       revision,
+      resolutionEpoch,
       get complete() {
         return catalog.current.complete;
       },
     };
     const unregister = resolution.registerResolver(
       createProjectLinkResolver(
-        { projectId, workId, rootThreadId, chatThreadId, baseUri, holderDocumentId },
+        { projectId, workId, draftId, rootThreadId, chatThreadId, baseUri, holderDocumentId },
         registered,
         settlements,
       ),
@@ -97,9 +99,11 @@ export function useLinkFollower({
     return () => queueMicrotask(unregister);
   }, [
     baseUri,
+    draftId,
     holderDocumentId,
     projectId,
     resolution,
+    resolutionEpoch,
     revision,
     rootThreadId,
     chatThreadId,
@@ -140,7 +144,7 @@ export function useLinkFollower({
 
   const answeredScope = useRef<string | null>(null);
   const scopeKey = ready
-    ? `${ready.projectId}\u0000${ready.workId}\u0000${ready.rootThreadId ?? ""}\u0000${ready.chatThreadId ?? ""}`
+    ? `${ready.projectId}\u0000${ready.workId}\u0000${ready.rootThreadId ?? ""}\u0000${ready.chatThreadId ?? ""}\u0000${ready.draftId ?? ""}`
     : pending
       ? null
       : "";

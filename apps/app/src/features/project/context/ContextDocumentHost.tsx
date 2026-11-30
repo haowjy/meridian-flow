@@ -116,6 +116,7 @@ export function ContextDocumentHost({
               ) : null}
               <EditorView
                 projectId={projectId}
+                draftId={shownDraftId}
                 documentId={document.documentId}
                 focusKey={document.documentId}
                 inMain={inMain}
