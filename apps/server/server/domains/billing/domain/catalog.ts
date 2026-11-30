@@ -9,6 +9,7 @@ export interface BillingPlanCatalogEntry extends Omit<BillingPlanEntry, "checkou
   grantMillicredits: string;
   interval: "month" | "year";
   stripePriceEnv: string;
+  offered: boolean;
 }
 
 export interface ExtraUsageConfig extends Omit<BillingExtraUsageEntry, "checkoutAvailable"> {
@@ -25,10 +26,10 @@ export interface BillingPlanPriceBinding {
 
 export const FREE_TIER = { ...FREE_GRANT, kind: "plan" as const } satisfies BillingPlanCatalogEntry;
 
-export const BILLING_PLANS: BillingPlanCatalogEntry[] = PLANS.map((plan) => ({
-  ...plan,
-  kind: "plan",
-}));
+const allPlans: BillingPlanCatalogEntry[] = PLANS.map((plan) => ({ ...plan, kind: "plan" }));
+
+/** The plans writers can list and buy: rows with `offered: false` are retired. */
+export const BILLING_PLANS = allPlans.filter((plan) => plan.offered);
 
 export const EXTRA_USAGE = {
   ...EXTRA_USAGE_CONFIG,
@@ -44,7 +45,7 @@ export function catalogEntry(id: string): BillingCatalogServerEntry | null {
 }
 
 export function billingPlanPriceBindings(env: NodeJS.ProcessEnv): BillingPlanPriceBinding[] {
-  return BILLING_PLANS.flatMap((entry) => {
+  return allPlans.flatMap((entry) => {
     const stripePriceId = env[entry.stripePriceEnv];
     return stripePriceId
       ? [{ entryId: entry.id, stripePriceId, grantMillicredits: entry.grantMillicredits }]

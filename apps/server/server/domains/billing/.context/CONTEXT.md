@@ -12,8 +12,11 @@ zod at module load, relationships included: unique entry ids and Stripe price en
 non-negative integer millicredit strings, `min <= default <= max`, presets within bounds, margin a
 positive decimal. A bad file stops the server booting. `domain/catalog.ts` shapes it for callers.
 
-- Retire a plan by keeping its row until its Stripe subscriptions end: invoice settlement throws on
-  an unknown price id (`domain/stripe-webhook-grants.ts`).
+- Retire a plan by setting `offered: false` on its row (absent means true) and keeping the row until
+  its Stripe subscriptions end. The catalog and checkout skip retired rows, but
+  `billingPlanPriceBindings` still binds their Price to the entry and grant, so an invoice paid on a
+  retired Price still grants; settlement throws on an unknown price id
+  (`domain/stripe-webhook-grants.ts`). A retired row keeps its unique id and Price env name.
 - Changing a grant changes new lots only; lots already granted keep their amount.
 
 ## Contracts

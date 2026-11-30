@@ -14,6 +14,7 @@ const plan = z.strictObject({
   grantMillicredits: millicredits,
   interval: z.enum(["month", "year"]),
   stripePriceEnv: z.string().min(1),
+  offered: z.boolean().default(true),
 });
 
 const extraUsage = z.strictObject({
