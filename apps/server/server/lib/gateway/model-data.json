@@ -143,6 +143,36 @@
             "checked": "2026-11-30",
             "note": "DeepInfra's default cap, or the remaining context if smaller. The gateway's OpenAI-compatible mapper sends no max_tokens, so this is the limit the host applies."
           }
+        },
+        "tencent/Hy4-flash": {
+          "tokenizer": {
+            "value": "deepseek",
+            "source": "https://huggingface.co/tencent/Hy4-flash/blob/main/tokenizer.json",
+            "checked": "2026-11-30",
+            "note": "Hy4 publishes its own byte-level BPE (120,832 entries), which Flow has no counter for. A sample measured it equal to DeepSeek V4's on Chinese (0.94 tokens per CJK character) and English, while o200k counts more (1.04); the estimator only needs a family whose CJK rate is at or above the model's, so deepseek stands in. Returned usage is authoritative."
+          },
+          "thinksByDefault": {
+            "value": true,
+            "source": "https://huggingface.co/tencent/Hy4-flash",
+            "checked": "2026-11-30",
+            "note": "The model card makes `reasoning_effort: \"high\"` the default; `none` gives direct replies."
+          },
+          "promptCache": {
+            "value": {
+              "kind": "automatic",
+              "shortTtlSeconds": null,
+              "longTtlSeconds": null
+            },
+            "source": "https://docs.deepinfra.com/chat/prompt-caching",
+            "checked": "2026-11-30",
+            "note": "Automatic prefix caching, cached input billed at $0.003. DeepInfra documents no lifetime for Hy4 (its 5m/1h retention applies to selected models, and Hy4's metadata lists no explicit-write rate), so prediction reads it as cold."
+          },
+          "maxOutputTokens": {
+            "value": 65536,
+            "source": "https://docs.deepinfra.com/api-reference/chat-completions/openai-chat-completions",
+            "checked": "2026-11-30",
+            "note": "With no `max_tokens`, DeepInfra uses min(context - input, 65,536). The gateway's OpenAI-compatible mapper sends none."
+          }
         }
       }
     },
