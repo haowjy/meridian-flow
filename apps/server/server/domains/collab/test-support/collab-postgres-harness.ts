@@ -1,5 +1,5 @@
 import type { WriteCommand } from "@meridian/agent-edit/integration";
-import { createAgentEditCodecFactory, loroModel } from "@meridian/agent-edit/integration";
+import { createAgentEditCodecFactory } from "@meridian/agent-edit/integration";
 import type { DraftId } from "@meridian/contracts";
 import type { DocumentId, ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
@@ -106,7 +106,6 @@ const markupCodec = mdxCodec({
   schema: documentSchema,
 });
 const agentEditCodec = createAgentEditCodecFactory(markupCodec).forScope(UNSCOPED_DOCUMENT_LINKS);
-const model = loroModel(documentSchema);
 
 export const USER_ID = "00000000-0000-4000-8000-000000000801";
 export const OTHER_USER_ID = "00000000-0000-4000-8000-000000000809";
@@ -310,7 +309,6 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
         }),
         links,
       ),
-      read: agentEdit.read,
     },
     modelEvidence,
   );
@@ -409,7 +407,6 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
       schema,
       collab,
       rooms,
-      model,
       markupCodec,
       agentEditCodec,
     }),

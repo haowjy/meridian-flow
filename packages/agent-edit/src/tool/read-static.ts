@@ -1,40 +1,39 @@
 import { freshPeerId, RoomDocs } from "@meridian/document-model";
 import { shapeSchemaOf } from "@meridian/loro-prosemirror";
 import type { DocumentLinkScope } from "@meridian/markup";
-import { Fragment, type Node as PMNode } from "prosemirror-model";
+import { Fragment, type Node as PMNode, type Schema } from "prosemirror-model";
 import type { AgentEditCodecFactory } from "../codec-adapter.js";
 import { parseDocumentAddress } from "../document-address.js";
-import { type DocumentModel, LoroDocument } from "../model/loro-model.js";
+import { LoroDocument } from "../model/loro-model.js";
 import type { ReadCommand } from "./command-schema.js";
-import { createDocumentRenderer } from "./document-renderer.js";
+import { renderRead, selectReadBlocks } from "./document-renderer.js";
 import { toOutcome } from "./response-format.js";
 import type { WriteOutcome } from "./types.js";
 import { errorResponse, readSuccess } from "./write-helpers.js";
 
 export function readStaticMarkdown(
-  deps: { model: DocumentModel; codec: AgentEditCodecFactory; links: DocumentLinkScope },
+  deps: { schema: Schema; codec: AgentEditCodecFactory; links: DocumentLinkScope },
   markdown: string,
   command: ReadCommand,
 ): WriteOutcome {
   const address = parseDocumentAddress(command.file, command.documentId);
   if (!address.ok)
     return toOutcome("read", errorResponse("invalid_write", address.message, command.file));
-  const docs = RoomDocs.create(shapeSchemaOf(deps.model.schema), freshPeerId());
+  const docs = RoomDocs.create(shapeSchemaOf(deps.schema), freshPeerId());
   try {
-    const handle = new LoroDocument(docs, deps.model.schema);
+    const handle = new LoroDocument(docs, deps.schema);
     // A block's hash comes from its id, and every read builds a fresh copy: ids by position keep
     // one text's hashes the same from one read to the next.
     let next = 0;
     const parsed = deps.codec.parse(markdown);
-    deps.model.insertBlocks(handle, null, {
+    handle.insertBlocks(null, {
       ...parsed,
       blocks: parsed.blocks.map((block) => numbered(block as PMNode, () => `s${next++}`)),
     });
-    const renderer = createDocumentRenderer(deps);
-    const selection = renderer.selectReadBlocks(handle, command, address);
+    const selection = selectReadBlocks(handle, command, address);
     const result = selection.ok
       ? readSuccess(
-          renderer.renderRead(
+          renderRead(
             selection,
             deps.codec.forScope(deps.links),
             command.format === "outline" ? "outline" : "full",

@@ -1,17 +1,13 @@
-import type { DocumentModel, LoroBlock } from "../model/loro-model.js";
+import type { LoroBlock } from "../model/loro-model.js";
 import type { ProjectedBlock } from "../model/types.js";
 
 export interface HashLocateContext {
-  model: DocumentModel;
   projected: readonly ProjectedBlock[];
   blocks: readonly LoroBlock[];
 }
 
-export function hashLocateContext(
-  model: DocumentModel,
-  projected: readonly ProjectedBlock[],
-): HashLocateContext {
-  return { model, projected, blocks: projected.map((block) => block.ref) };
+export function hashLocateContext(projected: readonly ProjectedBlock[]): HashLocateContext {
+  return { projected, blocks: projected.map((block) => block.ref) };
 }
 
 export type HashLocationFailure =
@@ -33,12 +29,11 @@ export function locateBlockByHash(
       ? []
       : ctx.projected.filter((block) => block.fullHash.startsWith(normalized));
   if (matches.length > 1) {
-    const refs = matches.map((match) => match.ref);
     return {
       ok: false,
       code: "ambiguous",
-      message: ambiguousHashMessage(ctx.model, hash, refs),
-      matches: refs,
+      message: ambiguousHashMessage(hash, matches),
+      matches: matches.map((match) => match.ref),
     };
   }
   const [match] = matches;
@@ -52,12 +47,8 @@ export function locateBlockByHash(
   return { ok: true, block: match.ref, index: ctx.projected.indexOf(match), blocks: ctx.blocks };
 }
 
-function ambiguousHashMessage(
-  model: Pick<DocumentModel, "getBlockId">,
-  hash: string,
-  matches: readonly LoroBlock[],
-): string {
-  const candidateHashes = matches.map((match) => model.getBlockId(match)).join(", ");
+function ambiguousHashMessage(hash: string, matches: readonly ProjectedBlock[]): string {
+  const candidateHashes = matches.map((match) => match.hash).join(", ");
   return `Block hash "${hash}" is ambiguous (matches: ${candidateHashes}).`;
 }
 

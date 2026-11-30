@@ -1,9 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import {
-  createAgentEditCodecFactory,
-  LoroDocument,
-  loroModel,
-} from "@meridian/agent-edit/integration";
+import { createAgentEditCodecFactory, LoroDocument } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
@@ -80,7 +76,6 @@ describe("durable document derivations", () => {
   const sourceId = randomUUID();
   const documentId = randomUUID() as DocumentId;
   const schema = buildDocumentSchema();
-  const model = loroModel(schema);
   const rooms = createPostgresDocumentRooms({
     db,
     shape: shapeSchemaOf(schema),
@@ -161,7 +156,7 @@ describe("durable document derivations", () => {
     try {
       const before = docs.version();
       const doc = new LoroDocument(docs, schema);
-      model.insertBlocks(doc, model.getBlocks(doc).at(-1) ?? null, { blocks });
+      doc.insertBlocks(doc.blocks().at(-1) ?? null, { blocks });
       const batch = encodeEnvelope(docs.exportSince(before));
       await runInDrizzleTransaction(
         db,

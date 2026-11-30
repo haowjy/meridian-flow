@@ -1,11 +1,7 @@
 import { destinationFreeBlocks, grepBlockText } from "@meridian/agent-edit";
-import type {
-  AgentEditCodecFactory,
-  DocumentModel,
-  LoroDocument,
-} from "@meridian/agent-edit/integration";
+import type { AgentEditCodecFactory, LoroDocument } from "@meridian/agent-edit/integration";
 
-type ProjectedBlock = ReturnType<DocumentModel["projectBlocks"]>[number];
+type ProjectedBlock = ReturnType<LoroDocument["project"]>[number];
 
 export type GrepBlock = {
   block: ProjectedBlock;
@@ -15,11 +11,10 @@ export type GrepBlock = {
 
 export function grepBlocksOf(
   doc: LoroDocument,
-  model: DocumentModel,
   markup: AgentEditCodecFactory["markup"],
   verbatim: boolean,
 ): GrepBlock[] {
-  const blocks = model.projectBlocks(doc);
+  const blocks = doc.project();
   const free = destinationFreeBlocks(
     markup,
     blocks.map((block) => block.node),

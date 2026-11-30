@@ -22,6 +22,5 @@ export interface FrontierLookups {
   recording: FrontierLookup;
   planning: FrontierLookup;
   planningShown(documentId: string): Promise<readonly ShownBlock[]>;
-  credited(): readonly string[];
   reply: ReplyMutations;
 }

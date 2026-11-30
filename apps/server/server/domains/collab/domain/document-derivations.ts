@@ -1,10 +1,6 @@
 import { createHash } from "node:crypto";
 import { countWords } from "@meridian/agent-edit/diff";
-import {
-  type AgentEditCodecFactory,
-  type LoroDocument,
-  loroModel,
-} from "@meridian/agent-edit/integration";
+import type { AgentEditCodecFactory, LoroDocument } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { encodeRoomVersion } from "@meridian/document-model";
 import { walkLinkOccurrences } from "@meridian/markup/links";
@@ -130,10 +126,9 @@ export function createCutReader(deps: {
   codec(): AgentEditCodecFactory;
   resolveFiletype(documentId: DocumentId): Promise<string | null>;
 }): ReadCut {
-  const model = loroModel(deps.schema);
   return async (documentId, doc) => {
     const verbatim = await isCodeDocument(deps.resolveFiletype, documentId);
-    const read = grepBlocksOf(doc, model, deps.codec().markup, verbatim);
+    const read = grepBlocksOf(doc, deps.codec().markup, verbatim);
     return {
       blocks: read.map(({ block, destinationFree, text }) => ({
         id: block.key,

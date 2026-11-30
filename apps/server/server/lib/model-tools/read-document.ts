@@ -21,14 +21,10 @@ export async function readDocument(
     version?: DocumentVersion;
     includeNodes?: boolean;
     recordingFrontier?: FrontierLookup;
-    inCommand?: boolean;
   },
   ctx: Pick<ToolHandlerContext, "threadId" | "turnId" | "responseIdentity" | "toolCallId">,
 ): Promise<WriteOutcome> {
-  const read = options.inCommand
-    ? deps.documentSync.modelEdits().read
-    : deps.documentSync.agentEdit().read;
-  return read(
+  return deps.documentSync.agentEdit().read(
     {
       ...options.selection,
       ...(options.format ? { format: options.format } : {}),

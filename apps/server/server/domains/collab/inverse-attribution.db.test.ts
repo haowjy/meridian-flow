@@ -2,6 +2,7 @@ import { decodeEnvelope, freshPeerId, readDocument } from "@meridian/document-mo
 import { nodeOf } from "@meridian/loro-prosemirror";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
+import { runInCommandTransaction } from "../../shared/drizzle-transaction.js";
 import { inverseSchema } from "./domain/edit-excerpt.js";
 import {
   ALPHA_ID,
@@ -108,11 +109,13 @@ it("records writer card undo with the writer's user identity", async () => {
       ),
     ).toMatchObject({ status: "success" });
     expect(
-      await view.collab.reverseTurn({
-        threadId: THREAD_ID,
-        turnId: TURN_ID,
-        actor: { type: "user", userId: USER_ID },
-      }),
+      await runInCommandTransaction(db, () =>
+        view.collab.reverseTurn({
+          threadId: THREAD_ID,
+          turnId: TURN_ID,
+          actor: { type: "user", userId: USER_ID },
+        }),
+      ),
     ).toMatchObject({ status: "reversed" });
 
     const rows = await db
@@ -183,11 +186,13 @@ it("an already-connected live room sees the write and its Undo", async () => {
     ).toMatchObject({ status: "success" });
     await vi.waitFor(() => expect(prose()).toBe("Alpha Gamma.\n\nBlue."));
     expect(
-      await view.collab.reverseTurn({
-        threadId: THREAD_ID,
-        turnId: TURN_ID,
-        actor: { type: "user", userId: USER_ID },
-      }),
+      await runInCommandTransaction(db, () =>
+        view.collab.reverseTurn({
+          threadId: THREAD_ID,
+          turnId: TURN_ID,
+          actor: { type: "user", userId: USER_ID },
+        }),
+      ),
     ).toMatchObject({ status: "reversed" });
     await vi.waitFor(() => expect(prose()).toBe("Alpha Beta.\n\nBlue."));
   } finally {

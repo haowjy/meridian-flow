@@ -16,7 +16,7 @@ import { runDocumentCommand } from "./drizzle-document-commands.js";
 
 export function createDrizzleModelEdits(
   db: Database,
-  seams: Pick<ModelEdits, "write" | "read">,
+  seams: Pick<ModelEdits, "write">,
   evidence: Pick<ModelEvidence, "resultStored">,
 ): ModelEdits {
   async function stored(key: ModelEditKey): Promise<ModelEditOutcome> {

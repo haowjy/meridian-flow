@@ -10,21 +10,16 @@ import type { Node as PMNode, Schema } from "prosemirror-model";
 import type { AgentEditCodec } from "../codec-adapter.js";
 import { wordDiff } from "../diff/tokens.js";
 import { toHashline } from "../model/hashline.js";
-import { type DocumentModel, LoroDocument } from "../model/loro-model.js";
+import { LoroDocument } from "../model/loro-model.js";
 import type { ProjectedBlock } from "../model/types.js";
 
-export function draftChangeLines(
-  docs: RoomDocs,
-  schema: Schema,
-  model: DocumentModel,
-  codec: AgentEditCodec,
-): string[] {
+export function draftChangeLines(docs: RoomDocs, schema: Schema, codec: AgentEditCodec): string[] {
   const live = docs.live;
   if (!live) throw new Error("draftChangeLines needs a draft copy");
   const changes = changedBlocks(docs);
   if (changes.length === 0) return [];
-  const fork = side(new LoroDocument(docs, schema), model, codec);
-  const base = side(new LoroDocument(live, schema), model, codec);
+  const fork = side(new LoroDocument(docs, schema), codec);
+  const base = side(new LoroDocument(live, schema), codec);
   const tops = new Set(
     changes
       .flatMap((change) => change.blocks)
@@ -86,14 +81,14 @@ function commentChange(was: CommentBody | null, now: CommentBody | null): string
   return `${state}${critic(was.body, now.body)}`;
 }
 
-function side(doc: LoroDocument, model: DocumentModel, codec: AgentEditCodec) {
+function side(doc: LoroDocument, codec: AgentEditCodec) {
   const topOf = new Map<BlockId, BlockId>();
   const walk = (block: ShapeBlock, root: BlockId) => {
     topOf.set(block.id, root);
     if (block.kind === "container") for (const child of block.children) walk(child, root);
   };
   for (const block of doc.top()) walk(block, block.id);
-  const projected: readonly ProjectedBlock[] = model.projectBlocks(doc);
+  const projected: readonly ProjectedBlock[] = doc.project();
   const entries = codec.serializeSelection(
     projected.map((block) => block.node),
     projected.map((block) => block.hash),

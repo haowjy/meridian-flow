@@ -4,7 +4,7 @@ import type { AgentEditCodec } from "../codec-adapter.js";
 import type { Block } from "../codec-types.js";
 import type { DocumentAddress } from "../document-address.js";
 import type { WriteLinkAssigner } from "../links/assign-refs.js";
-import type { DocumentModel, LoroBlock, LoroDocument } from "../model/loro-model.js";
+import type { LoroBlock, LoroDocument } from "../model/loro-model.js";
 import { alignBlocks } from "./block-alignment.js";
 import {
   cutTextWindows,
@@ -48,7 +48,6 @@ export interface ResolveWriteParams {
 
 export interface ResolveWriteContext {
   doc: LoroDocument | null | undefined;
-  model: DocumentModel;
   codec: AgentEditCodec;
   links: WriteLinks;
 }
@@ -91,9 +90,9 @@ export function planWrite(
   if (!ctx.doc)
     return error("document_not_found", `File not found: ${params.documentAddress.filePath}`);
   const doc = ctx.doc;
-  const projected = ctx.model.projectBlocks(doc);
+  const projected = doc.project();
   const concreteCtx: ConcreteResolveContext = {
-    ...hashLocateContext(ctx.model, projected),
+    ...hashLocateContext(projected),
     ...ctx,
     doc,
   };
@@ -349,9 +348,7 @@ function writeScope(
     : resolveScope(ctx, target, { allowSlugFallback: false });
 }
 
-interface ConcreteResolveContext
-  extends Omit<ResolveWriteContext, "links">,
-    Omit<HashLocateContext, "model"> {
+interface ConcreteResolveContext extends Omit<ResolveWriteContext, "links">, HashLocateContext {
   doc: LoroDocument;
 }
 
@@ -702,7 +699,7 @@ function replaceScope(
         const after = newBlocks[step.next];
         const lowered = lowerBlock(before, after, {
           placed: windows && [windows.old[step.old], windows.new[step.next]],
-          editors: (path) => ctx.model.unitEditors(oldBlocks[step.old], path),
+          editors: (path) => oldBlocks[step.old].unitEditors(path),
           shownBy: {
             codec: ctx.codec,
             place: () => {
