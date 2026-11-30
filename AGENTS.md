@@ -160,6 +160,10 @@ merges, even if a human's shell is still in it: [the
 steps](tools/dev/AGENTS.md#cleaning-up). Before handing back, check that nothing you
 started is still running.
 
+Work that real writers must not meet before it's done goes in an issue on the **Before launch** milestone. Something
+to measure or keep an eye on while we build, such as how fast the database grows or which tool calls fail on
+staging, gets an issue labelled `watch`; add what you observe to it as a comment.
+
 Use full GitHub URLs for the [docs repository][meridian-flow-docs], relative links
 in this repository.
 
