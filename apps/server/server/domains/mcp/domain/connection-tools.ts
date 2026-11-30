@@ -425,24 +425,9 @@ function unreachableMessage(
   connection: string,
   outcome: Extract<CallOutcome, { kind: "unreachable" }>,
 ): string {
-  const may = outcome.sent ? " The call may have run." : "";
-  const check = " Ask the writer to check the connection and try again in Connections.";
-  switch (outcome.reason) {
-    case "start_failed":
-    case "connect_timeout":
-    case "disconnected":
-      return `${connection} could not be reached (${outcome.message}).${check}${may}`;
-    case "call_timeout":
-      return `${connection} did not answer in time.${check}${may}`;
-    case "unauthorized":
-      return `${connection} needs sign-in. Ask the writer to sign in again in Connections.`;
-    case "forbidden":
-      return `${connection} refused the request (HTTP 403).${may}`;
-    case "rate_limited":
-      return `${connection} is limiting requests (HTTP 429).${may}`;
-    case "server_error":
-      return `${connection} returned an error${outcome.httpStatus ? ` (HTTP ${outcome.httpStatus})` : ""}.${may}`;
-    case "bad_reply":
-      return `${connection} answered with something that is not MCP.${may}`;
+  if (outcome.reason === "unauthorized") {
+    return `${connection} needs the writer to sign in again in Connections.`;
   }
+  const may = outcome.sent ? " The call may have run." : "";
+  return `${connection} failed (${outcome.message}).${may}`;
 }

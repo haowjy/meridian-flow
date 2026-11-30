@@ -35,7 +35,8 @@ of this ([design](https://github.com/haowjy/meridian-flow-docs/tree/main/work/sh
   stops using the old session at once; the process that handled the edit also closes it. The
   one process-wide client lives in `lib/`, over Flow's `fetch` on the public-address dispatcher
   (https, port 443, no redirects, HTTP/1.1 only through `lib/outbound-http1.ts`, which every outbound request shares; `addressRefusal` in `lib/mcp-client.ts` is the one rule for the address, applied by the shared `publicFetch` (`lib/public-address-dispatcher.ts`, the only way the server fetches an address a writer supplied; it follows a redirect only for a GET or HEAD with no body and no header beyond `accept`, `accept-language` and `user-agent`, so a token never reaches the origin a redirect names) to each request and by the service at add and edit, so an address Flow will never contact is refused on the screen at once, not saved; its scheme and port part is `mcpAddressProblem` in `@meridian/contracts/mcp`, which the app also applies before it sends an add or edit; a redirect is refused with a reason of its own: undici's HTTP/2 path leaves an orphan stream after an aborted request, whose idle close throws an uncaught `UND_ERR_INFO`, nodejs/undici#6143). Domains never import `lib/`, so the service takes the client
-  and the key function as dependencies.
+  and the key function as dependencies. Flow chooses the 60-second call deadline; the
+  runtime enforces it and aborts the request. The dispatcher limits socket setup only.
 - **Selection and pin have different owners.** The writer chooses tool names, and a chooser save
   keeps that choice even if the settings changed while it was saving. Any listed tool can be
   pinned and called. An address edit clears the pin, not the selection: the old pin describes
@@ -66,7 +67,7 @@ connections are prompt text, not tool definitions.
   network call is made while a bake is composed or saved; saving a prompt starts the checks its
   connections are due (`saved`), in the background, after the transaction that saved it commits
   (`afterCommit`), so a rolled-back bake starts none.
-- **Switched-on connections.** Every connection with a pin is included, regardless of its last status. Held pins keep the catalogue stable across status changes; deleted connections and missing pins are dropped. Call failures tell the model what happened and direct the writer to Connections.
+- **Switched-on connections.** Every connection with a pin is included, regardless of its last status. Held pins keep the catalogue stable across status changes; deleted connections and missing pins are dropped. Call failures give the reason and say if the call may have run; a 401 instead says the connection needs the writer to sign in again in Connections.
 - **`callConnectionTool`** (`domain/connection-tools.ts`) is the one function that calls a
   connection's tool, and each call of an `mcp_run` script goes through it too. It reads the pin through the bake, writes
   the `mcp_calls` row on the plain `db` (never the ambient transaction) before the client is

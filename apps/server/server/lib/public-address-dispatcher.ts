@@ -82,8 +82,9 @@ const publicAddressDispatcher = new Agent({
     }
     dial(options, callback);
   },
-  headersTimeout: 10_000,
-  bodyTimeout: 10_000,
+  // Callers own response deadlines.
+  headersTimeout: 0,
+  bodyTimeout: 0,
 });
 
 export interface PublicFetchPolicy {
