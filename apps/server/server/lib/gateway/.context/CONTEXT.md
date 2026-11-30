@@ -23,7 +23,8 @@ checked date), a choice changes when Flow decides.
   `compactionSummarizerModel` (the build fails when either has no `models` entry); `families`, keyed by the alias in
   meridian-base's `mars.toml` (`opus`, `sonnet`, `fable`, `sol`, `terra`, `luna`, `deepseek`, `hydrogen`; kept equal by
   hand, nothing in CI reads `mars.toml`), each with its `maker` (a models.dev provider key), `match` and `exclude`
-  globs (Mars's alias rule) and `tier` (`primary` or `experimental`, presentation only for now); and `models`,
+  globs (Mars's alias rule) and `tier` (`primary` or `experimental`: presentation only, `GET /api/models` sends it with
+  `newest` so the picker lists newest models and tucks experimental ones under "Experimental models"); and `models`,
   the one place a model is admitted: its id is the id its maker gives it, with its `family`, its writer `price` and an
   optional `route`. The globs only name candidates (the refresh report lists matches with no `models` entry) and
   `exclude` drops dated, deprecated or older-generation ids. `newestInFamily` runs over admitted models only.

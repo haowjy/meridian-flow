@@ -9,8 +9,6 @@ import {
 } from "../../../../test-support/drizzle-reset.js";
 import { moveInScope } from "../../../../test-support/entry-ref.js";
 import { treeSeeder } from "../../../../test-support/tree-seed.js";
-import type { BindMarkdownInput } from "../../../collab/index.js";
-import { fakeBoundWrite } from "../../../collab/test-support/bound-writes.js";
 import { createTestDocumentLinkScopes } from "../../../collab/test-support/document-link-scopes.js";
 import { createDrizzleTreeListStore } from "../../../tree/adapters/drizzle-tree-list-store.js";
 import { createDrizzleLinkAheadRegistry } from "../drizzle-link-ahead-registry.js";
@@ -75,15 +73,20 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         documentSync: {
           readAsMarkdown: async (documentId: string) =>
             Ok(markdownByDocument.get(documentId) ?? ""),
-          bindMarkdown: async (input: BindMarkdownInput) => fakeBoundWrite(input),
-          seedFromMarkdown: async (documentId: string, { markdown }: { markdown: string }) => {
+          writeDocument: async ({
+            documentId,
+            markdown,
+          }: {
+            documentId: string;
+            markdown: string;
+          }) => {
             await beforeCollabWrite?.();
             markdownByDocument.set(documentId, markdown);
             await db
               .update(documents)
               .set({ sizeBytes: Buffer.byteLength(markdown, "utf8"), updatedAt: new Date() })
               .where(eq(documents.id, documentId));
-            return Ok({ updateSeq: 1 });
+            return { markdown };
           },
         } as never,
       });

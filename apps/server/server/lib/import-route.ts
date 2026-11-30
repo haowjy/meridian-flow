@@ -4,9 +4,10 @@ import { ImportError } from "../domains/import/index.js";
 import { requireProjectOwner } from "../domains/projects/index.js";
 import { requireAppUser } from "./auth-gate.js";
 import { containerTarget, requireFileGrant, withEditGrants } from "./file-access-http.js";
+import type { UserLimit } from "./rate-limit.js";
 import { requireRequestId } from "./request-id.js";
-export async function resolveImportRoute(event: H3Event) {
-  const { app, user } = await requireAppUser(event);
+export async function resolveImportRoute(event: H3Event, limit?: UserLimit) {
+  const { app, user } = await requireAppUser(event, limit);
   const projectId = requireRequestId(getRouterParam(event, "projectId"), "projectId");
   await requireProjectOwner({ projects: app.projectRepo }, projectId, user.userId);
   const service = app.imports(projectId, user.userId);
