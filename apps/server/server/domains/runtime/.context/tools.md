@@ -14,7 +14,7 @@ Composition supplies every core handler; schema-only stubs are not advertised.
 Dispatch returns both `content` (what the model saw: text parts, and media parts
 once a tool produces them) and typed `result` (including errors). A registration's
 `renderResult` returns the parts; a tool with no renderer gets its JSON as one text
-part (`tools/tool-content.ts`). `content` is frozen when the block is stored and
+part (`tools/tool-content.ts`). URI display formatting is applied to address fields while rendering, never to the complete text, so document passages and external tool results stay unchanged. `content` is frozen when the block is stored and
 nothing rewrites it (compaction's elisions replace it in the projected request only); history and compaction read it as
 text (`toolContentText`: a media part reads as its name, type and size), while the
 app reads `result` and never `content`. Refusals bypass custom

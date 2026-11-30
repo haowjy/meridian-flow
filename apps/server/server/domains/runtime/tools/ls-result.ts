@@ -1,3 +1,4 @@
+import { displayContextUri } from "@meridian/contracts/context-uri";
 import type { DocumentFileType } from "@meridian/contracts/protocol";
 import type { JsonValue } from "@meridian/contracts/threads";
 
@@ -41,18 +42,20 @@ export function renderLsResult(value: JsonValue): string {
       : value.entries.map((entry) => entryLine(entry)).join("\n");
   }
   if (value.uri.endsWith("@")) {
-    const rows = value.entries.map((entry) => `  ${entry.uri}  ${entry.title ?? ""}`.trimEnd());
-    return [value.uri, ...(rows.length > 0 ? rows : ["  (empty)"])].join("\n");
+    const rows = value.entries.map((entry) =>
+      `  ${displayContextUri(entry.uri)}  ${entry.title ?? ""}`.trimEnd(),
+    );
+    return [displayContextUri(value.uri), ...(rows.length > 0 ? rows : ["  (empty)"])].join("\n");
   }
   const folder = asFolder(value.uri);
   const lines = value.entries.map((entry) => `  ${entryLine(entry, folder)}`);
-  return [folder, ...(lines.length > 0 ? lines : ["  (empty)"])].join("\n");
+  return [displayContextUri(folder), ...(lines.length > 0 ? lines : ["  (empty)"])].join("\n");
 }
 
 function entryLine(entry: LsEntry, folder?: string): string {
   const relative =
     folder && entry.uri.startsWith(folder) ? entry.uri.slice(folder.length) : entry.uri;
-  const name = entry.kind === "directory" ? asFolder(relative) : relative;
+  const name = displayContextUri(entry.kind === "directory" ? asFolder(relative) : relative);
   const notes = [
     entry.fileType,
     entry.wordCount === undefined ? undefined : words(entry.wordCount),

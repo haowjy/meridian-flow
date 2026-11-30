@@ -1,8 +1,7 @@
-import { displayContextUri } from "@meridian/contracts/context-uri";
 import type { JsonValue, ToolContentPart } from "@meridian/contracts/threads";
 
 export function textContent(text: string): ToolContentPart[] {
-  return [{ type: "text", text: text.length > 0 ? displayContextUri(text) : '""' }];
+  return [{ type: "text", text: text.length > 0 ? text : '""' }];
 }
 
 export function jsonContent(value: JsonValue): ToolContentPart[] {
