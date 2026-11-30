@@ -159,10 +159,10 @@ import {
   createConversationSummarizer,
   createDrizzleAdmissionRecords,
   createDrizzleHandoffStatusReader,
-  createDrizzlePermissionGrantStore,
   createDrizzleRunClaim,
   createDrizzleRuntimeDelivery,
   createDrizzleThreadLock,
+  createDrizzleWorkContextRefreshPublisher,
   createInspectionToolRegistrations,
   createLineageCancellation,
   createMcpToolRegistrations,
@@ -265,7 +265,6 @@ import {
 } from "./mcp-client.js";
 import { resolveMcpTokenKey } from "./mcp-token-key.js";
 import { createModelToolRegistrations, createReferenceReader } from "./model-tools/index.js";
-import { createAllowedWorkExecutor } from "./model-tools/work-tool.js";
 import { createObjectStoreFromEnv } from "./object-store-factory.js";
 import { createChatMedia } from "./runtime-host/chat-media.js";
 import { createConnections } from "./runtime-host/connections.js";
@@ -332,7 +331,6 @@ export type AppServices = {
     purgeWorks(): Promise<number>;
     purgeDocuments(): Promise<number>;
     purgeDiscards(): Promise<number>;
-    expireAsks(): Promise<number>;
   };
   userTurnAdmission: UserTurnAdmission;
   runClaim: Pick<RunClaim, "withExclusiveThread">;
@@ -472,6 +470,7 @@ export async function createProductionAppPorts(input: {
   });
   const db = input.db;
   const backgroundTasks = processDetachedWork;
+  const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(db);
   const projectWakeHub = createProjectWakeHub();
   const projectContextAvailability = createDrizzleProjectContextAvailability(db, eventSink);
   const contextSources = createDrizzleContextSources(db);
@@ -496,6 +495,7 @@ export async function createProductionAppPorts(input: {
     db,
     workProjectionMutation,
     lineageScratch,
+    threadWorkContextChanged,
     statusReader,
   );
   const journalReader = createDrizzleEventJournalReader(db);
@@ -613,6 +613,7 @@ export async function createProductionAppPorts(input: {
     eventSink,
     notices,
     workProjectionMutation,
+    threadWorkContextChanged,
     treeLists,
     removals: createTrashRemovals(db),
     liveTextHints: createAgentFilesHints({ db, backgroundTasks, wake: projectWakeHub, eventSink }),
@@ -866,7 +867,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
   const workContext = createWorkContextReader({
     threads: ports.threadRepos.threads,
     works: ports.workRepo,
-    threadWorks: ports.threadRepos.threadWorks,
     topPrimaryChats: ports.contextPorts.topPrimaryChats,
     readChainPermission: ports.readChainPermission,
   });
@@ -930,7 +930,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
   });
   const wakeIfRunnable = createWakeIfRunnable({ delivery, runStarter, shutdown });
   const workContextNotices = delivery;
-  const permissionGrants = createDrizzlePermissionGrantStore(ports.db);
   const chatMedia = createChatMedia({
     identities: ports.uploadIdentity,
     objects: ports.objectStore,
@@ -941,7 +940,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     documentSync: ports.documentSync,
     threadWorks: ports.threadRepos.threadWorks,
     works: ports.workRepo,
-    permissionGrants,
     workAuthorityResolver: ports.workAuthorityResolver,
     drafts: ports.documentSync,
     workContextNotices,
@@ -965,10 +963,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     repos: ports.threadRepos,
     eventWriter: threadEventHub,
     delivery,
-    permission: createAllowedWorkExecutor(
-      { ...coreToolDeps, savepoint: (operation) => runInDrizzleSavepoint(ports.db, operation) },
-      toolRegistry,
-    ),
   });
   for (const registration of createModelToolRegistrations(coreToolDeps)) {
     toolRegistry.register(registration);
@@ -1070,7 +1064,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     purgeWorks: () => workPurger.sweep(),
     purgeDocuments: () => ports.documentTrash.purge(),
     purgeDiscards: () => ports.documentSync.draftReview.purgeDiscards(),
-    expireAsks: () => asks.expireDue(),
   };
   const admissionRecords = createDrizzleAdmissionRecords(ports.db);
   const mediaResolver = createContextMediaResolver({
@@ -1091,6 +1084,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     runner: { getRunningTurn: (id) => runner.getRunningTurn(id) },
     turns: ports.threadRepos.turns,
     delivery,
+    asks,
     records: admissionRecords,
     requireWritableThread: (threadId) => requireWritableThread(ports.db, threadId),
     attachDocument: (threadId, documentId, relationship) =>

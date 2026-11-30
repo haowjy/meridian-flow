@@ -151,8 +151,7 @@ This section is the values `model-data.json` holds for cache and prices.
 A provider lists offerings `{ model, writerPrice, providerCost, promptCache }`: what an endpoint caches and charges belongs to the
 host serving the model (DeepSeek uses the Anthropic adapter and caches differently). A model's `promptCache`
 fact is its full descriptor, from its own entry or the provider's `"*"` entry; there are no defaults to merge over.
-Lifetimes are the provider's real values and no code names one; code that must beat one computes its buffer from the
-model's, as `asks/ask-deadline.ts` does (a model with no lifetime gets a policy clock there).
+Lifetimes are the provider's real values and no code names one.
 
 `validateModelRegistry` runs in `compileModelRegistry` and throws on: lifetimes not both set or both null; a long
 lifetime shorter than the short one; two lifetimes with `cache_write` but no `cache_write_long`; and writer price tiers

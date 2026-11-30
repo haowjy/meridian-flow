@@ -1,6 +1,7 @@
 import type { JsonValue, ProviderErrorResponse } from "@meridian-flow/runtime/gateway/shapes";
 import type { McpBakedConnection } from "../mcp/index.js";
 import type { PromptBakeId, ThreadId } from "../runtime/ids.js";
+import type { ThreadWorkBinding } from "../works/index.js";
 
 import type { ControlBody } from "./control-body.js";
 import type { RunState } from "./run-state.js";
@@ -187,8 +188,6 @@ export type JournalEventType =
   | "background.started"
   | "background.rearmed"
   | "background.killed"
-  | "permission.requested"
-  | "permission.granted"
   | "credits.consumed"
   | "credits.exhausted"
   | "thread.created"
@@ -204,6 +203,7 @@ export { blockSchema, modelResponseSchema, turnSchema, turnUsageSchema } from ".
 export interface PromptBake {
   id: PromptBakeId;
   ownerThreadId: ThreadId;
+  workBinding?: ThreadWorkBinding | null;
   composedSystemPrompt: string;
   composedSystemHints: string;
   bakedSkillSlugs: string[];

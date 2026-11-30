@@ -1,11 +1,6 @@
 import { type PermissionDeniedReason, TOOL_EXCEPTION_CODE } from "@meridian/contracts/protocol";
-import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
-import {
-  type PermissionAskPayload,
-  type PermissionWorkCommand,
-  permissionActionSchema,
-  type Thread,
-} from "@meridian/contracts/threads";
+import type { ThreadId } from "@meridian/contracts/runtime";
+import type { Thread } from "@meridian/contracts/threads";
 import type { Work, WorkReceipt, WorkReceiptState } from "@meridian/contracts/works";
 import { workLifecycleState } from "@meridian/contracts/works";
 import {
@@ -15,16 +10,11 @@ import {
   updateWorkTransition,
   WorkLockedError,
   WorkNameRequiredError,
-  WorkStatusInvalidError,
 } from "../../domains/projects/index.js";
-import type { PermissionExecutor } from "../../domains/runtime/asks/ask-service.js";
 import {
-  type AskableAction,
   actionPolicy,
-  handlerToolResult,
   type ModelWork,
-  type RequestToolHandlerContext,
-  type ToolRegistry,
+  type ToolHandlerContext,
   type WorkCommand,
   type WorkShowResult,
 } from "../../domains/runtime/index.js";
@@ -155,10 +145,6 @@ async function resolveSwitch(
       }),
     };
   }
-  const current = await deps.threadWorks.findPrimary(thread.id as ThreadId);
-  const currentId = current?.workId ?? (work.isNoWork ? work.id : null);
-  if (currentId === work.id)
-    return { ok: false, result: { message: `This chat is already in ${named}.` } };
   return { ok: true, command: { command: "switch", work } };
 }
 
@@ -216,75 +202,7 @@ type Resolution =
   | { ok: true; command: ResolvedWorkCommand }
   | { ok: false; result: ToolErrorOutput | { message: string } };
 
-type AskableCommand = AskableAction extends `work.${infer C}` ? C : never;
-type AskedWorkCommand = Extract<ResolvedWorkCommand, { command: AskableCommand }>;
-
-const ASKABLE: ReadonlySet<string> = new Set(permissionActionSchema.options);
-
-function isAskable(command: ResolvedWorkCommand): command is AskedWorkCommand {
-  return ASKABLE.has(`work.${command.command}`);
-}
-
-function permissionPayload(thread: Thread, command: AskedWorkCommand): PermissionAskPayload {
-  const agent = thread.agentName?.trim() || null;
-  switch (command.command) {
-    case "create": {
-      const { name, goal } = command;
-      return { agent, action: "work.create", work: null, changes: { name, goal } };
-    }
-    case "write_mode":
-      return { agent, action: "work.write_mode", work: null, changes: { mode: command.mode } };
-    case "update": {
-      const { name, goal, status } = command;
-      return {
-        agent,
-        action: "work.update",
-        work: permissionWork(command.work),
-        changes: { name, goal, status },
-      };
-    }
-    default:
-      return {
-        agent,
-        action: `work.${command.command}`,
-        work: permissionWork(command.work),
-        changes: {},
-      };
-  }
-}
-
-function permissionWork({ handle, name }: Work): { handle: string | null; name: string } {
-  return { handle, name };
-}
-
-function permissionCommand(command: AskedWorkCommand): PermissionWorkCommand {
-  if (!("work" in command)) return command;
-  const { work, ...fields } = command;
-  return { ...fields, workId: work.id };
-}
-
-async function resolveStored(
-  deps: ToolWiringDeps,
-  thread: Thread,
-  stored: PermissionWorkCommand,
-): Promise<Resolution> {
-  if (!("workId" in stored)) return { ok: true, command: stored };
-  const { workId, ...fields } = stored;
-  const work = await deps.works.findById(workId);
-  if (!work || work.projectId !== thread.projectId)
-    return {
-      ok: false,
-      result: toolError({
-        code: "work_not_found",
-        message: "The approved Work is no longer available.",
-      }),
-    };
-  return { ok: true, command: { ...fields, work } };
-}
-
 function expectedWorkError(error: unknown, workHandle: string | undefined): ToolErrorOutput | null {
-  if (error instanceof WorkStatusInvalidError)
-    return toolError({ code: "invalid_work_status", message: error.message });
   if (error instanceof WorkNameRequiredError)
     return toolError({ code: "invalid_work_name", message: error.message });
   if (error instanceof WorkLockedError)
@@ -416,7 +334,9 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       () => switchThreadWork(deps, { threadId: thread.id as ThreadId, workId: work.id }, "model"),
       { projectId: thread.projectId, label: "thread.rebind_work" },
     );
-    return { handle: rebound.after.handle, name: rebound.after.name };
+    return rebound.changed
+      ? { handle: rebound.after.handle, name: rebound.after.name }
+      : { message: `This chat is already in ${rebound.after.handle ?? "No Work"}.` };
   },
   async write_mode(deps, thread, { mode }) {
     await deps.controls.enqueueControl({
@@ -439,44 +359,8 @@ function executeWorkCommand(
   return run(deps, thread, command as CommandOf<CommandName>);
 }
 
-export function createAllowedWorkExecutor(
-  deps: ToolWiringDeps & { savepoint<T>(operation: () => Promise<T>): Promise<T> },
-  registry: Pick<ToolRegistry, "getRegistration">,
-): PermissionExecutor {
-  async function run(thread: Thread, command: PermissionWorkCommand): Promise<unknown> {
-    const resolution = await resolveStored(deps, thread, command);
-    if (!resolution.ok) return resolution.result;
-    try {
-      return await deps.savepoint(() => executeWorkCommand(deps, thread, resolution.command));
-    } catch (error) {
-      const expected = expectedWorkError(error, undefined);
-      if (!expected) throw error;
-      return expected;
-    }
-  }
-
-  return {
-    async execute({ threadId, command, always }) {
-      const registration = registry.getRegistration("work");
-      if (!registration) throw new Error("The work tool is not registered");
-      const thread = await deps.threads.findById(threadId);
-      if (!thread) throw new Error(`Thread not found: ${threadId}`);
-      const output = await run(thread, command);
-      if (always)
-        await deps.permissionGrants.grant(thread.projectId as ProjectId, `work.${command.command}`);
-      const shaped = handlerToolResult(output, registration, { command: command.command });
-      return {
-        content: shaped.content,
-        result: shaped.result,
-        isError: shaped.isError === true,
-        ...(shaped.metadata ? { metadata: shaped.metadata } : {}),
-      };
-    },
-  };
-}
-
 export function createWorkHandler(deps: ToolWiringDeps) {
-  return async (input: unknown, ctx: RequestToolHandlerContext) => {
+  return async (input: unknown, ctx: ToolHandlerContext) => {
     const command = input as WorkCommand;
     const thread = await deps.threads.findById(ctx.threadId);
     if (!thread) return toolError({ message: `Thread not found: ${ctx.threadId}` });
@@ -488,21 +372,6 @@ export function createWorkHandler(deps: ToolWiringDeps) {
     const permission = await deps.readChainPermission(thread.id as ThreadId);
     const decision = actionPolicy(permission, `work.${resolved.command}`);
     if (decision === "deny") return policyRefusal("This agent can read but can't change Works.");
-    if (decision === "ask") {
-      if (!isAskable(resolved))
-        throw new Error(`The action policy asks about work.${resolved.command}, which can't ask`);
-      const action = `work.${resolved.command}` as const;
-      if (!(await deps.permissionGrants.has(thread.projectId as ProjectId, action))) {
-        if (thread.kind === "subagent")
-          return policyRefusal("Only the main chat can ask the writer to allow this change.");
-        const outcome = await ctx.request({
-          kind: "permission",
-          payload: permissionPayload(thread, resolved),
-          command: permissionCommand(resolved),
-        });
-        return outcome.kind === "refused" ? { isError: true, output: outcome.refusal } : outcome;
-      }
-    }
     try {
       return await executeWorkCommand(deps, thread, resolved);
     } catch (error) {

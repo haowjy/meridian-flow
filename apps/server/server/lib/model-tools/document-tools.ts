@@ -377,7 +377,7 @@ export async function readTrackedDocument(
   deps: ToolWiringDeps,
   input: ReadToolInput,
   ctx: Pick<ToolHandlerContext, "threadId" | "turnId" | "responseIdentity" | "toolCallId"> &
-    Partial<Pick<ToolHandlerContext, "frontiers" | "shownNames">>,
+    Partial<Pick<ToolHandlerContext, "frontiers" | "shownNames" | "workBinding">>,
   options: {
     expectedDocumentId?: string;
     recordingFrontier?: FrontierLookup;

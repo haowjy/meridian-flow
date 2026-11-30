@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { aiWriteModeSchema } from "../works/ai-write-mode.js";
 
 export const ASK_UPDATED_EVENT = "meridian.ask" as const;
 
@@ -27,81 +26,17 @@ const askQuestionSchema = z
     }
   });
 
+// One ask_user call takes at most this many questions; an ask merged from several calls in
+// one batch holds all of them.
 export const MAX_ASK_QUESTIONS = 4;
 
-export const questionAskPayloadSchema = z.strictObject({
+export const askUserInputSchema = z.strictObject({
   questions: z.array(askQuestionSchema).min(1).max(MAX_ASK_QUESTIONS),
 });
 
-export const permissionActionSchema = z.enum([
-  "work.create",
-  "work.update",
-  "work.archive",
-  "work.unarchive",
-  "work.switch",
-  "work.write_mode",
-]);
-
-const agentSchema = z.string().min(1).nullable();
-const permissionWorkSchema = z.strictObject({ handle: z.string().nullable(), name: z.string() });
-
-export const permissionAskPayloadSchema = z.discriminatedUnion("action", [
-  z.strictObject({
-    agent: agentSchema,
-    action: z.literal("work.create"),
-    work: z.null(),
-    changes: z.strictObject({ name: z.string(), goal: z.string().nullable().optional() }),
-  }),
-  z.strictObject({
-    agent: agentSchema,
-    action: z.literal("work.write_mode"),
-    work: z.null(),
-    changes: z.strictObject({ mode: aiWriteModeSchema }),
-  }),
-  z.strictObject({
-    agent: agentSchema,
-    action: z.literal("work.update"),
-    work: permissionWorkSchema,
-    changes: z.strictObject({
-      name: z.string().optional(),
-      goal: z.string().nullable().optional(),
-      status: z.string().nullable().optional(),
-    }),
-  }),
-  z.strictObject({
-    agent: agentSchema,
-    action: permissionActionSchema.extract(["work.archive", "work.unarchive", "work.switch"]),
-    work: permissionWorkSchema,
-    changes: z.strictObject({}),
-  }),
-]);
-
-const workIdSchema = z.string().uuid();
-
-// PermissionWorkCommand is server-only and must never be serialized through threadAsk()
-export const permissionWorkCommandSchema = z.discriminatedUnion("command", [
-  z.strictObject({
-    command: z.literal("create"),
-    name: z.string(),
-    goal: z.string().nullable().optional(),
-  }),
-  z.strictObject({
-    command: z.literal("update"),
-    workId: workIdSchema,
-    name: z.string().optional(),
-    goal: z.string().nullable().optional(),
-    status: z.string().nullable().optional(),
-  }),
-  z.strictObject({ command: z.literal("archive"), workId: workIdSchema }),
-  z.strictObject({ command: z.literal("unarchive"), workId: workIdSchema }),
-  z.strictObject({ command: z.literal("switch"), workId: workIdSchema }),
-  z.strictObject({ command: z.literal("write_mode"), mode: aiWriteModeSchema }),
-]);
-
-export const askContentSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("question"), payload: questionAskPayloadSchema }),
-  z.object({ kind: z.literal("permission"), payload: permissionAskPayloadSchema }),
-]);
+export const questionAskPayloadSchema = z.strictObject({
+  questions: z.array(askQuestionSchema).min(1),
+});
 
 const optionAnswerSchema = z.strictObject({ kind: z.literal("option"), label: z.string().min(1) });
 const textAnswerSchema = z.strictObject({ kind: z.literal("text"), text: z.string().min(1) });
@@ -113,51 +48,29 @@ export const questionAnswerSchema = z.discriminatedUnion("kind", [
   skippedAnswerSchema,
 ]);
 
-export const resolvedQuestionAnswerSchema = z.discriminatedUnion("kind", [
-  ...questionAnswerSchema.options,
-  z.strictObject({ kind: z.literal("timeout"), label: z.string().nullable() }),
-  z.strictObject({ kind: z.literal("unsent"), text: z.string() }),
-]);
-
-export const draftAnswersSchema = z.array(questionAnswerSchema.nullable()).max(MAX_ASK_QUESTIONS);
-
-const timeoutResolutionSchema = z.strictObject({
-  kind: z.literal("timeout"),
-  answers: z.array(resolvedQuestionAnswerSchema).min(1).max(MAX_ASK_QUESTIONS),
+export const askAnswerSchema = z.strictObject({
+  kind: z.literal("answers"),
+  answers: z.array(questionAnswerSchema).min(1),
 });
 
-export const askAnswerSchema = z.discriminatedUnion("kind", [
-  z.strictObject({
-    kind: z.literal("answers"),
-    answers: z.array(questionAnswerSchema).min(1).max(MAX_ASK_QUESTIONS),
-  }),
-  z.strictObject({ kind: z.literal("allow") }),
-  z.strictObject({ kind: z.literal("allow_always") }),
-  z.strictObject({ kind: z.literal("deny") }),
-]);
+const cancelledResolutionSchema = z.strictObject({ kind: z.literal("cancelled") });
+// The writer sent a chat message instead of answering; the ask is settled and resumes like an answered one
+const repliedResolutionSchema = z.strictObject({ kind: z.literal("replied") });
+const answeredResolutionSchema = z.union([askAnswerSchema, repliedResolutionSchema]);
 
-export const askResolutionSchema = z.union([
-  askAnswerSchema,
-  timeoutResolutionSchema,
-  z.strictObject({ kind: z.literal("cancelled") }),
-]);
+export const askResolutionSchema = z.union([answeredResolutionSchema, cancelledResolutionSchema]);
 
 export const askLifecycleSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("pending"), resolution: z.null(), resolvedAt: z.null() }),
   z.object({ status: z.literal("open"), resolution: z.null(), resolvedAt: z.null() }),
   z.object({
     status: z.literal("answered"),
-    resolution: askAnswerSchema,
-    resolvedAt: z.string().datetime(),
-  }),
-  z.object({
-    status: z.literal("expired"),
-    resolution: timeoutResolutionSchema,
+    resolution: answeredResolutionSchema,
     resolvedAt: z.string().datetime(),
   }),
   z.object({
     status: z.literal("cancelled"),
-    resolution: z.strictObject({ kind: z.literal("cancelled") }),
+    resolution: cancelledResolutionSchema,
     resolvedAt: z.string().datetime(),
   }),
 ]);
@@ -166,30 +79,21 @@ const threadAskIdentitySchema = z.object({
   id: z.string().min(1),
   threadId: z.string().min(1),
   turnId: z.string().min(1),
-  toolCallId: z.string().min(1),
-  deadlineAt: z.string().datetime().nullable(),
-  draftAnswers: draftAnswersSchema.nullable().optional(),
+  payload: questionAskPayloadSchema,
   createdAt: z.string().datetime(),
 });
 
-export const threadAskSchema = z.intersection(
-  z.intersection(threadAskIdentitySchema, askContentSchema),
-  askLifecycleSchema,
-);
+export const threadAskSchema = z.intersection(threadAskIdentitySchema, askLifecycleSchema);
 
 export type QuestionAskPayload = z.infer<typeof questionAskPayloadSchema>;
-export type PermissionAction = z.infer<typeof permissionActionSchema>;
-export type PermissionAskPayload = z.infer<typeof permissionAskPayloadSchema>;
-export type PermissionWorkCommand = z.infer<typeof permissionWorkCommandSchema>;
-export type AskPayload = QuestionAskPayload | PermissionAskPayload;
-export type AskKind = z.infer<typeof askContentSchema>["kind"];
 export type AskResolution = z.infer<typeof askResolutionSchema>;
 export type AskStatus = z.infer<typeof askLifecycleSchema>["status"];
+
+// Server-only: the ask_user calls merged into one ask, in order, with how many questions each added
+export type AskToolCall = { toolCallId: string; questions: number };
 
 export type AskContinuationState = "pending" | "done" | "cancelled";
 export type ThreadAsk = z.infer<typeof threadAskSchema>;
 
 export type AskAnswer = z.infer<typeof askAnswerSchema>;
 export type QuestionAnswer = z.infer<typeof questionAnswerSchema>;
-export type ResolvedQuestionAnswer = z.infer<typeof resolvedQuestionAnswerSchema>;
-export type DraftAnswers = z.infer<typeof draftAnswersSchema>;

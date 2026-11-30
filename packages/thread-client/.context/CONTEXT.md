@@ -173,14 +173,14 @@ are the app's chat sends (`chat-submissions/`), queued `/compact` and write-mode
 
 ## Thread wire protocol and recovery
 
-The thread socket's client wire vocabulary is `subscribe`, `unsubscribe`, `pong`, `ask.answer`, `ask.presence`, `catalog.subscribe`
+The thread socket's client wire vocabulary is `subscribe`, `unsubscribe`, `pong`, `ask.answer`, `catalog.subscribe`
 and `catalog.unsubscribe`; its server vocabulary is `connected`, `subscribed`, `event`, `gap`, `error`, `ping`,
 `ask.answer.ok`, `ask.answer.error`, and the project channel's `context-sources-hint` (a source began, ended or changed access: ask the sources query again),
 `draft-hint`, `agent-files-hint`, `mcp-connections-hint` and `project-chats-hint` (a chat's run, question or status changed, so its project's chat
 list is stale; a delete adds `removedChatIds`, a Work delete or the client's own post-reconnect replay adds `recheckTabs`, which also makes the client read the Works list, draft lists and sources again, since hints sent while the socket was down are lost). Turn cancellation is an HTTP operation through the
 injected `cancelTurn` port. Keep these names aligned with `@meridian/contracts/protocol`.
 
-**Every client message except `pong` and `ask.presence` carries a `requestId`** (`r1`, `r2`, ..., a counter per `ThreadSocketClient`).
+**Every client message except `pong` carries a `requestId`** (`r1`, `r2`, ..., a counter per `ThreadSocketClient`).
 There is no `resume`: a reconnect sends one `subscribe` per thread, which the server handles concurrently.
 
 The delivery contract is in the [socket delivery][socket-decision]. A subscription
@@ -283,10 +283,11 @@ failure card. A matching subscribed acknowledgment clears that thread; last-hand
 Reads, `meridian.ask` frames and answer replies all go through `receiveAsks`, which never moves a status back (pending,
 open, then one resolution), so their arrival order doesn't matter. A resolved ask retires this device's attempt.
 
-- `openAsk` is the ask that takes over the composer: open, on the chat's nearest assistant turn, and not being answered
-  from this device. A failed attempt rides along so the takeover can offer Retry.
-- The asking run's `RUN_FINISHED` result sets its turn to `awaiting_answer`. Later `meridian.ask` resolution frames set it
-  to `complete` or `cancelled`; no run frame exists for that post-run transition.
+- `openAsk` selects the question card above the composer: open, on the chat's nearest assistant
+  turn, and not being answered from this device. A failed attempt rides along so the card can offer Retry.
+- If the ask opens, the asking run's `RUN_FINISHED` sets its turn to `awaiting_answer`. Later
+  `meridian.ask` resolution frames set it to `complete` or `cancelled`; that transition has no run frame.
+  If a writer message already displaced the pending question, the asking run finishes as `complete`.
 - A Retry of the same answer reuses its `submissionId`; a different answer is a new submission. `ask_not_open` takes the
   winning resolution from the reply when it has one. Without one, the attempt goes `settling` until a read says how the ask
   ended; a failed read leaves it `unsettled`, and the takeover offers only to read again (`settleAsk`).

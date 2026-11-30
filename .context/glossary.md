@@ -59,7 +59,7 @@ is in the [knowledge base](https://github.com/haowjy/meridian-flow-docs/blob/mai
   one run works a thread at a time. Some pages call it an execution.
 - **Agent.** The profile a chat runs with: a model, its tools, its instructions and whether it
   may edit.
-- **Ask.** A question or a permission request from the model to the writer. The run ends while
+- **Ask.** A set of questions from the model to the writer. The run ends while
   it waits, and the answer starts a new one.
 - **Queue.** Messages sent while a reply is running wait in a queue. To **hand back** a queued
   message is to return its words to the composer.
