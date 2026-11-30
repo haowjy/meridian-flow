@@ -13,7 +13,8 @@ Work's draft. "The toggle" below means this state, whichever chip sets it.
 
 - **choice** (`live` | `draft`): kept per (account, project) in this browser tab and seeded from
   the device (`client/project-shell/store.ts`, `tree-version`). The writer sets it in a chip; a
-  change of the scope's draft owner sets it to `draft`, so a Live pick holds within one scope.
+  change of the scope's draft owner, or of whether the chat on screen writes Live, sets it
+  (rules below), so a pick holds until either changes.
 - **offered**: the picked Work (or, under None, the chat on screen's: its Work's drafts, or its
   own when it has no Work) has an active draft with something pending: a drafted document in its list, or a pending tree record in the browser's
   copy (a folder change alone lists no document).
@@ -28,6 +29,8 @@ stateDiagram-v2
     Live --> Draft: scope's draft owner changes (Work pick, chat switch, new chat), it has pending changes, the chat is not Auto-apply
     Live --> ShownLive: scope's draft owner changes, nothing pending in the new scope
     Draft --> Live: Live picked in a chip
+    Draft --> Live: the chat on screen starts writing to Live (an Auto-apply chat opens, or its write mode changes to Auto-apply)
+    Live --> Draft: the chat on screen stops writing to Live (a Draft chat opens, or its write mode changes to Draft)
     Draft --> ShownLive: nothing pending (choice kept)
     ShownLive --> Draft: something pending again, or the owner changes to a scope with pending changes
 ```
@@ -61,18 +64,23 @@ stateDiagram-v2
   count Changes shows; the pick itself stays None.
 - **A change of the scope's draft owner** (a Work pick, or under None another chat on screen
   whose drafts are another owner's, or a new chat's composer, which has none) puts the toggle on
-  Draft, or on Live when the chat on screen is Auto-apply (its writes land in Live), so every page shows the new scope's own draft where it has one and Live where it has none
+  Draft, or on Live when the scope writes Live (below), so every page shows the new scope's own
+  draft where it has one and Live where it has none
   (`enterScope`). A page pinned to one of the new owner's drafts keeps its pin, and a page only a
   draft holds stays on its draft; every other pin ends, so a pin, and the focused change it
-  carries, ends when the owner changes. A Work pick writes it with the scope in `useWorkScope`, so
-  the first render under the Work is already right. Every owner change, a Work pick's included,
-  runs it again from `TreeVersionProvider`; after a pick that run finds nothing to change. A
-  reload is no owner change: the owner is unknown until the Works list loads (`known` in
-  `useScopeDraftOwner`), and the first known owner is where the tab starts, so the toggle stays
-  as the writer left it. No chat on screen (the side
+  carries, ends when the owner changes. A Work pick writes the scope in `useWorkScope` without
+  the toggle, so the first render under the Work already has the right pins; the toggle is
+  `TreeVersionProvider`'s alone. A reload is no owner change: the owner is unknown until the
+  Works list loads (`known` in `useScopeDraftOwner`), and the first known owner is where the tab
+  starts, so the toggle stays as the writer left it. No chat on screen (the side
   closed or holding a document, the phone's document), or a chat whose row is still loading, is no
   owner known and changes nothing: a pin written then is checked at the next known owner. A No
   Work pick enters no owner (`null`), then the chat on screen's owner, whose drafts it shows.
+- **The scope writes Live** (`writesLive`) when the chat on screen's write mode is Auto-apply, or,
+  with no chat on screen, when the Work's default is. When it flips under the same owner (another
+  chat in the Work with the other mode, or the mode changed in the chat), the toggle follows it:
+  Live when it starts writing there, Draft when it stops, with no pin ending. Another chat with
+  the same mode changes nothing, so a chip pick holds.
 - **An archived or deleted Work stays picked** (`use-work-scope.ts`): only the writer's pick
   changes the scope, here or on another device. The chip says Archived or Deleted with Unarchive
   or Restore in its menu. An archived or deleted Work's Draft view reads but offers no tree

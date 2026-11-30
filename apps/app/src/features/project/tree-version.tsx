@@ -140,11 +140,11 @@ export function TreeVersionProvider({
   const queryClient = useQueryClient();
   const ownerKey = known ? draftId || (newChat ? NO_OWNER : "") : "";
   const pickedId = picked?.id ?? null;
-  const owner = useRef({ key: ownerKey, work: pickedId });
-  const enters = writesLive ? "live" : "draft";
+  const owner = useRef({ key: ownerKey, work: pickedId, writesLive });
   useLayoutEffect(() => {
     if (!ownerKey) return;
     const before = owner.current;
+    const enters = writesLive ? "live" : "draft";
     if (before.key && before.key !== ownerKey)
       enterScope(
         queryClient,
@@ -153,8 +153,10 @@ export function TreeVersionProvider({
         ownerKey === NO_OWNER ? null : ownerKey,
         pickedId !== null && before.work === pickedId ? null : enters,
       );
-    owner.current = { key: ownerKey, work: pickedId };
-  }, [queryClient, accountId, projectId, ownerKey, pickedId, enters]);
+    else if (before.key && before.writesLive !== writesLive)
+      writeTreeVersionChoice(accountId, projectId, enters);
+    owner.current = { key: ownerKey, work: pickedId, writesLive };
+  }, [queryClient, accountId, projectId, ownerKey, pickedId, writesLive]);
   const drafts = useOwnerDrafts(projectId, draftId);
   const { draftId: listedDraft, fileForDocument } = drafts;
   const { data: rows } = drafts;

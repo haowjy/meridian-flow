@@ -51,7 +51,7 @@ export function useWorkScope(projectId: string): {
     (id: string) => {
       if (id === workId) return;
       const draft = id === noWorkId ? null : workDraftId(works, id);
-      enterScope(queryClient, accountId, projectId, draft);
+      enterScope(queryClient, accountId, projectId, draft, null);
       writeProjectScope(accountId, projectId, id === noWorkId ? NO_SCOPE : id);
     },
     [queryClient, accountId, projectId, noWorkId, workId, works],
@@ -93,22 +93,19 @@ export function useScopeDraftOwner(
   const chatWork = thread?.workId ? workFromSnapshot(snapshot, thread.workId) : null;
   const chatKey = picked || creating || !chatWork || !thread ? "" : thread.draftId;
   const known = workId !== null;
-  const writesLive = thread?.effectiveAiWriteMode === "direct";
+  const scopeWork = picked ?? (creating ? null : chatKey ? chatWork : null);
+  const writesLive =
+    (thread?.effectiveAiWriteMode ?? scopeWork?.defaultAiWriteMode ?? "direct") === "direct";
   return useMemo(
-    () =>
-      picked
-        ? { picked, work: picked, draftId: pickedDraft, known, workDrafts, writesLive }
-        : creating
-          ? { picked: null, work: null, draftId: creating, known, workDrafts, writesLive }
-          : {
-              picked: null,
-              work: chatKey ? chatWork : null,
-              draftId: chatKey,
-              known,
-              workDrafts,
-              writesLive,
-            },
-    [picked, pickedDraft, creating, chatWork, chatKey, known, workDrafts, writesLive],
+    () => ({
+      picked,
+      work: scopeWork,
+      draftId: picked ? pickedDraft : (creating ?? chatKey),
+      known,
+      workDrafts,
+      writesLive,
+    }),
+    [picked, scopeWork, pickedDraft, creating, chatKey, known, workDrafts, writesLive],
   );
 }
 
