@@ -20,42 +20,41 @@ import { useCheckoutReturn } from "./useCheckoutReturn";
 const refetches = vi.hoisted(() => ({
   balance: vi.fn(),
   transactions: vi.fn(),
+  subscription: vi.fn(),
 }));
 
 vi.mock("@/client/query/useBilling", () => ({
   useBillingBalance: () => ({ refetch: refetches.balance }),
   useBillingTransactions: () => ({ refetch: refetches.transactions }),
+  useBillingSubscription: () => ({ refetch: refetches.subscription }),
 }));
 
 const baseline: CheckoutBaseline = {
   entryId: "extra",
-  amountUsd: "10.00",
   handoffKind: "checkout",
-  includedUsageMode: "none",
-  transactionFingerprints: [],
+  sessionId: "cs_paid",
 };
 
 const balance: BillingBalanceResponse = {
-  purchasedBalanceUsd: "0.00",
+  extraCredits: 0,
   canStartTurn: true,
-  includedUsage: { mode: "none" },
+  monthlyCredits: { mode: "none" },
 };
 
 const noTransactions: BillingTransactionsResponse = {
   transactions: [],
-  usage: { totalConsumedUsd: "0.00", transactionCount: 0 },
 };
 
 const withPurchase: BillingTransactionsResponse = {
   transactions: [
     {
       kind: "purchase",
-      label: "Extra usage",
-      amountUsd: "10",
+      label: "Extra credits",
+      checkoutSessionId: "cs_paid",
+      credits: 1000,
       createdAt: "2026-09-02T00:00:00.000Z",
     },
   ],
-  usage: { totalConsumedUsd: "0.00", transactionCount: 1 },
 };
 
 function clearReturnParam() {

@@ -5,8 +5,13 @@ import {
   type CreditLedger,
   type CreditLotView,
   type CreditTransactionRow,
+  capExpiry,
+  REFUND_STATUSES,
+  refundAdjustment,
+  type StripeGrantReference,
+  type StripeRefund,
 } from "../../domain/credit-ledger.js";
-import { displayReasonFor, grantIdentity, lotSourceForGrant } from "../../domain/grant-identity.js";
+import { grantIdentity, lotSourceForGrant } from "../../domain/grant-identity.js";
 
 type LotSource = CreditLotView["source"];
 
@@ -17,10 +22,10 @@ type Lot = {
   originalMillicredits: bigint;
   balanceMillicredits: bigint;
   expiresAt: Date | null;
-  stripeSessionId: string | null;
-  idempotencyKey: string | null;
+  stripeGrantId: string | null;
+  stripeSubscriptionId: string | null;
+  refundRevokedMillicredits: bigint;
   reason: string | null;
-  metadata: Record<string, unknown>;
   createdAt: Date;
 };
 
@@ -31,6 +36,7 @@ type Tx = {
   amountMillicredits: bigint;
   sourceType: string | null;
   reason: string | null;
+  stripeGrantId: string | null;
   usageEventId: string | null;
   createdAt: Date;
   metadata: Record<string, unknown>;
@@ -47,17 +53,20 @@ function unexpired(lot: Lot, now: Date): boolean {
   return lot.expiresAt === null || lot.expiresAt > now || lot.source === "debt";
 }
 
+function bySpendOrder(a: Lot, b: Lot): number {
+  const aExpiry = a.expiresAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  const bExpiry = b.expiresAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  return aExpiry - bExpiry || a.createdAt.getTime() - b.createdAt.getTime();
+}
+
 function row(tx: Tx): CreditTransactionRow {
   return {
     id: tx.id,
     transactionType: tx.transactionType,
     amountMillicredits: tx.amountMillicredits.toString(),
     sourceType: tx.sourceType,
-    displayReason: displayReasonFor({
-      displayReason: typeof tx.metadata.reason === "string" ? tx.metadata.reason : null,
-      sourceType: tx.sourceType,
-      grantReason: tx.reason,
-    }),
+    grantReason: tx.reason,
+    stripeGrantId: tx.stripeGrantId,
     usageEventId: tx.usageEventId,
     createdAt: tx.createdAt.toISOString(),
     metadata: tx.metadata,
@@ -72,64 +81,142 @@ export function createInMemoryCreditLedger(
   const transactions = [...(options.initialTransactions ?? [])];
   const debitIds = new Map<string, string>();
 
-  return {
-    async grant(input: CreditGrantInput) {
-      const amount = assertPositiveMillicredits(input.amountMillicredits);
-      const identity = grantIdentity(input);
-      const source = identity.sourceType;
-      const existing = lots.find((lot) => {
-        if (lot.userId !== input.userId || lot.source !== source) return false;
-        if (source === "purchase" && identity.stripeSessionId !== null) {
-          return lot.stripeSessionId === identity.stripeSessionId;
-        }
-        return identity.grantReason !== null && lot.reason === identity.grantReason;
-      });
-      if (existing) {
-        const existingTx = transactions.find(
-          (tx) => tx.userId === input.userId && tx.metadata.lotId === existing.id,
-        );
-        return { transactionId: existingTx?.id ?? existing.id, created: false };
-      }
+  const endedSubscriptions = new Map<string, Date>();
+  const refundsByGrant = new Map<string, Map<string, StripeRefund & { chargedMinor: number }>>();
+  const refundKey = ({ userId, stripeGrantId }: StripeGrantReference) =>
+    `${userId}:${stripeGrantId}`;
+  const stripeLot = ({ userId, stripeGrantId }: StripeGrantReference) =>
+    lots.find((lot) => lot.userId === userId && lot.stripeGrantId === stripeGrantId);
 
-      const lotId = crypto.randomUUID();
-      const transactionId = crypto.randomUUID();
-      const createdAt = clock.now();
-      lots.push({
-        id: lotId,
-        userId: input.userId,
-        source,
-        originalMillicredits: amount,
-        balanceMillicredits: amount,
-        expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
-        stripeSessionId: identity.stripeSessionId,
-        idempotencyKey: input.stripeIdempotencyId ?? null,
-        reason: identity.grantReason,
-        metadata: {
-          ...(input.metadata ?? {}),
-          stripeIdempotencyId: input.stripeIdempotencyId ?? null,
-        },
-        createdAt,
-      });
-      transactions.push({
-        id: transactionId,
-        userId: input.userId,
-        transactionType: source === "purchase" ? "purchase" : "grant",
-        amountMillicredits: amount,
+  function grantLot(input: CreditGrantInput) {
+    const amount = assertPositiveMillicredits(input.amountMillicredits);
+    const identity = grantIdentity(input);
+    const source = identity.sourceType;
+    const existing = lots.find((lot) => {
+      if (lot.userId !== input.userId || lot.source !== source) return false;
+      if (identity.stripeGrantId !== null) {
+        return lot.stripeGrantId === identity.stripeGrantId;
+      }
+      return identity.grantReason !== null && lot.reason === identity.grantReason;
+    });
+    if (existing) {
+      const existingTx = transactions.find(
+        (tx) =>
+          tx.metadata.lotId === existing.id &&
+          tx.transactionType === (source === "purchase" ? "purchase" : "grant"),
+      );
+      if (!existingTx) throw new Error("Credit grant transaction disappeared");
+      return { lot: existing, transactionId: existingTx.id, created: false };
+    }
+
+    const lotId = crypto.randomUUID();
+    const transactionId = crypto.randomUUID();
+    const createdAt = clock.now();
+    const lot: Lot = {
+      id: lotId,
+      userId: input.userId,
+      source,
+      originalMillicredits: amount,
+      balanceMillicredits: amount,
+      expiresAt: capExpiry(
+        input.expiresAt ? new Date(input.expiresAt) : null,
+        input.stripeSubscriptionId ? endedSubscriptions.get(input.stripeSubscriptionId) : undefined,
+      ),
+      stripeGrantId: identity.stripeGrantId,
+      stripeSubscriptionId: input.stripeSubscriptionId ?? null,
+      refundRevokedMillicredits: 0n,
+      reason: identity.grantReason,
+      createdAt,
+    };
+    lots.push(lot);
+    transactions.push({
+      id: transactionId,
+      userId: input.userId,
+      transactionType: source === "purchase" ? "purchase" : "grant",
+      amountMillicredits: amount,
+      sourceType: source,
+      reason: identity.grantReason,
+      stripeGrantId: identity.stripeGrantId,
+      usageEventId: null,
+      createdAt,
+      metadata: {
+        ...(input.metadata ?? {}),
+        lotId,
+        source: input.source,
         sourceType: source,
-        reason: identity.grantReason,
-        usageEventId: null,
-        createdAt,
-        metadata: {
-          ...(input.metadata ?? {}),
-          lotId,
-          source: input.source,
-          sourceType: source,
-          reason: input.displayReason ?? null,
-          stripeSessionId: input.stripeSessionId ?? null,
-          stripeIdempotencyId: input.stripeIdempotencyId ?? null,
-        },
-      });
-      return { transactionId, created: true };
+        stripeGrantId: input.stripeGrantId ?? null,
+      },
+    });
+    return { lot, transactionId, created: true };
+  }
+
+  function reconcileRefunds(lot: Lot, input: StripeGrantReference): void {
+    const refunds = refundsByGrant.get(refundKey(input));
+    if (!refunds) return;
+    let refundedMinor = 0n;
+    let chargedMinor = 0;
+    for (const refund of refunds.values()) {
+      if (refund.status === "succeeded") refundedMinor += BigInt(refund.amountMinor);
+      chargedMinor = Math.max(chargedMinor, refund.chargedMinor);
+    }
+    const change = refundAdjustment(
+      {
+        original: lot.originalMillicredits,
+        remaining: lot.balanceMillicredits,
+        revokedSoFar: lot.refundRevokedMillicredits,
+      },
+      refundedMinor,
+      BigInt(chargedMinor),
+    );
+    if (change === 0n) return;
+    lot.balanceMillicredits += change;
+    lot.refundRevokedMillicredits -= change;
+    transactions.push({
+      id: crypto.randomUUID(),
+      userId: lot.userId,
+      transactionType: "refund",
+      amountMillicredits: change,
+      sourceType: lot.source,
+      reason: lot.reason,
+      stripeGrantId: lot.stripeGrantId,
+      usageEventId: null,
+      createdAt: clock.now(),
+      metadata: { lotId: lot.id },
+    });
+  }
+
+  return {
+    async grant(input) {
+      const { lot, ...result } = grantLot(input);
+      if (result.created && input.stripeGrantId) {
+        reconcileRefunds(lot, { userId: input.userId, stripeGrantId: input.stripeGrantId });
+      }
+      return result;
+    },
+
+    async recordStripeRefunds(input) {
+      if (!input.refunds.length) return;
+      const key = refundKey(input);
+      const refunds = refundsByGrant.get(key) ?? new Map();
+      refundsByGrant.set(key, refunds);
+      let advanced = false;
+      for (const refund of input.refunds) {
+        const previous = refunds.get(refund.id);
+        if (
+          !previous ||
+          REFUND_STATUSES.indexOf(previous.status) < REFUND_STATUSES.indexOf(refund.status)
+        ) {
+          refunds.set(
+            refund.id,
+            previous
+              ? { ...previous, status: refund.status }
+              : { ...refund, chargedMinor: input.chargedMinor },
+          );
+          advanced = true;
+        }
+      }
+      const lot = advanced && stripeLot(input);
+      if (lot) reconcileRefunds(lot, input);
     },
 
     async debit(input: CreditDebitInput) {
@@ -146,11 +233,7 @@ export function createInMemoryCreditLedger(
           (lot) =>
             lot.userId === input.userId && unexpired(lot, now) && lot.balanceMillicredits > 0n,
         )
-        .sort((a, b) => {
-          const aExpiry = a.expiresAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
-          const bExpiry = b.expiresAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
-          return aExpiry - bExpiry || a.createdAt.getTime() - b.createdAt.getTime();
-        });
+        .sort(bySpendOrder);
 
       for (const lot of spendable) {
         if (remaining === 0n) break;
@@ -169,10 +252,10 @@ export function createInMemoryCreditLedger(
             originalMillicredits: remaining,
             balanceMillicredits: 0n,
             expiresAt: null,
-            stripeSessionId: null,
-            idempotencyKey: null,
+            stripeGrantId: null,
+            stripeSubscriptionId: null,
+            refundRevokedMillicredits: 0n,
             reason: null,
-            metadata: {},
             createdAt: now,
           };
           lots.push(debt);
@@ -188,6 +271,7 @@ export function createInMemoryCreditLedger(
         amountMillicredits: -amount,
         sourceType: null,
         reason: null,
+        stripeGrantId: null,
         usageEventId: input.usageEventId,
         createdAt: now,
         metadata: {
@@ -214,6 +298,7 @@ export function createInMemoryCreditLedger(
       return {
         lots: lots
           .filter((lot) => lot.userId === input.userId && unexpired(lot, now))
+          .sort(bySpendOrder)
           .map((lot) => ({
             source: lot.source,
             balanceMillicredits: lot.balanceMillicredits.toString(),
@@ -226,7 +311,11 @@ export function createInMemoryCreditLedger(
 
     async listTransactions(input) {
       return transactions
-        .filter((tx) => tx.userId === input.userId)
+        .filter(
+          (tx) =>
+            tx.userId === input.userId &&
+            !(input.arrivalsOnly && tx.transactionType === "consumption"),
+        )
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
         .slice(0, input.limit ?? 50)
         .map(row);
@@ -242,6 +331,17 @@ export function createInMemoryCreditLedger(
         )
         .reduce((sum, tx) => sum - tx.amountMillicredits, 0n)
         .toString();
+    },
+
+    async endSubscription(input) {
+      const endedAt = capExpiry(input.endedAt, endedSubscriptions.get(input.subscriptionId));
+      if (!endedAt) throw new Error("Missing Stripe subscription end time");
+      endedSubscriptions.set(input.subscriptionId, endedAt);
+      for (const lot of lots) {
+        if (lot.userId === input.userId && lot.stripeSubscriptionId === input.subscriptionId) {
+          lot.expiresAt = capExpiry(lot.expiresAt, endedAt);
+        }
+      }
     },
 
     async hasUnexpiredLot(input) {

@@ -181,7 +181,6 @@ const response = await fetch(new URL(`/api/threads/${threadId}/messages`, server
   headers: { "content-type": "application/json" },
   body: JSON.stringify({
     submissionId: randomUUID(),
-    text: "hello phase three",
     blocks: [{ type: "text", text: "hello phase three" }],
     references: [],
   } satisfies SendMessageRequest),

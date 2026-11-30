@@ -27,6 +27,17 @@ const promptCache = z.strictObject({
   longTtlSeconds: lifetime,
 });
 
+const mediaLimits = z.strictObject({
+  maxImageBytes: z.number().int().positive().optional(),
+  maxSide: z.number().int().positive().optional(),
+  maxImages: z.number().int().positive().optional(),
+  maxTotalImageBytes: z.number().int().positive().optional(),
+  maxRequestBytes: z.number().int().positive().optional(),
+  manyImages: z
+    .strictObject({ above: z.number().int().positive(), maxSide: z.number().int().positive() })
+    .optional(),
+});
+
 const modelFacts = z.strictObject({
   tokenizer: fact(
     z.enum(["anthropic", "o200k", "gemini", "deepseek"] satisfies TokenizerFamily[]),
@@ -35,8 +46,10 @@ const modelFacts = z.strictObject({
   longCacheWrite: fact(z.strictObject({ multiplier: z.number().positive() })).optional(),
   thinksByDefault: fact(z.literal(true)).optional(),
   maxLinkBytes: fact(z.number().int().positive()).optional(),
+  mediaLimits: fact(mediaLimits).optional(),
   maxOutputTokens: fact(z.number().int().positive()).optional(),
   functionCallIds: fact(z.literal(true)).optional(),
+  toolHints: fact(z.literal(true)).optional(),
   projectToolSchema: fact(z.literal(true)).optional(),
   price: fact(price).optional(),
 });

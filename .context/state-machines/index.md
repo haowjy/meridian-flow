@@ -26,13 +26,14 @@ have it:
 |---|---|---|
 | Turn status | One turn: `pending` to `complete`, `cancelled`, `error` or `awaiting_answer` | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | Run lease and phase | Whether a thread has a live run, and what it is doing | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
-| Ask | One question or permission request from the model to the writer | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
+| Ask | One set of questions from the model to the writer | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | User-turn admission | One writer submission, admitted exactly once | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | Media inclusion | Whether one picture or tool-result media part is in the model request | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | Spawn status | What became of one subagent, as its parent sees it | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | Connection status | Whether a writer's MCP connection works: no result, connected, unreachable, needs sign-in | [mcp](../../apps/server/server/domains/mcp/.context/state-machines.md) |
 | Thread trash | Whether a chat is in the Trash | [threads](../../apps/server/server/domains/threads/.context/state-machines.md) |
 | Work archive, Work delete | Whether a Work is available | [projects](../../apps/server/server/domains/projects/.context/state-machines.md) |
+| Stripe refund | The furthest status the ledger has seen for one refund | [billing](../../apps/server/server/domains/billing/.context/state-machines.md) |
 | Import, import entry | An import job and each file in it | [import](../../apps/server/server/domains/import/.context/state-machines.md) |
 | Upload intake | One uploaded file, from a reserved address to a file in the project | [context/uploads](../../apps/server/server/domains/context/uploads/.context/state-machines.md) |
 | Document content | Whether a document is shown, in Trash, in no view, or its content released | [context](../../apps/server/server/domains/context/.context/state-machines.md) |

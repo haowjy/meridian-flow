@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { StripeBillingGateway, StripeWebhookEvent } from "./adapters/stripe/stripe-gateway.js";
-import { createInMemoryCreditLedger } from "./index.js";
+import type { ChargeRefunds } from "./domain/credit-ledger.js";
+import type { StripeBillingGateway } from "./domain/stripe.js";
+import { BillingRequestError, createInMemoryCreditLedger, ensureFreeTier } from "./index.js";
 import { type BillingDomainDeps, createBillingDomain } from "./service.js";
 
 function createMockStripeBillingGateway(): StripeBillingGateway {
@@ -11,8 +12,9 @@ function createMockStripeBillingGateway(): StripeBillingGateway {
       url: "https://stripe.test/checkout",
     })),
     createPortalSession: vi.fn(async () => ({ url: "https://stripe.test/portal" })),
-    getLiveSubscription: vi.fn(async () => null),
-    constructWebhookEvent: vi.fn((input) => JSON.parse(input.rawBody) as StripeWebhookEvent),
+    getSubscription: vi.fn(async () => null),
+    getChargeRefundContext: vi.fn(async () => null),
+    constructWebhookEvent: vi.fn((input) => JSON.parse(input.rawBody)),
   };
 }
 
@@ -23,8 +25,12 @@ function deps(input: Partial<BillingDomainDeps> = {}): BillingDomainDeps {
     stripeGateway: Object.hasOwn(input, "stripeGateway")
       ? (input.stripeGateway ?? null)
       : createMockStripeBillingGateway(),
-    getOrCreateStripeCustomer: input.getOrCreateStripeCustomer ?? vi.fn(async () => "cus_123"),
+    stripeCustomers: input.stripeCustomers ?? {
+      find: vi.fn(async () => "cus_123"),
+      getOrCreate: vi.fn(async () => "cus_123"),
+    },
     env: input.env ?? {
+      MERIDIAN_APP_ORIGIN: "https://app.test",
       STRIPE_PRICE_PLAN_STANDARD: "price_standard",
       STRIPE_PRICE_PLAN_PREMIUM: "price_premium",
     },
@@ -58,9 +64,9 @@ describe("billing service", () => {
     await expect(
       createBillingDomain(deps({ ledger })).service.balance({ userId: "user-1" }),
     ).resolves.toEqual({
-      purchasedBalanceUsd: "7.35",
+      extraCredits: 735,
       canStartTurn: true,
-      includedUsage: { mode: "subscription", remainingPercent: 75, overBudget: false },
+      monthlyCredits: { mode: "subscription", remaining: 750, allowance: 1000, overBudget: false },
     });
   });
 
@@ -71,9 +77,9 @@ describe("billing service", () => {
     await expect(
       createBillingDomain(deps({ ledger })).service.balance({ userId: "user-1" }),
     ).resolves.toEqual({
-      purchasedBalanceUsd: "5",
+      extraCredits: 500,
       canStartTurn: true,
-      includedUsage: { mode: "free", remainingPercent: 100, overBudget: false },
+      monthlyCredits: { mode: "free", remaining: 200, allowance: 200, overBudget: false },
     });
   });
 
@@ -110,7 +116,7 @@ describe("billing service", () => {
       createBillingDomain(deps({ ledger })).service.balance({ userId: "user-1" }),
     ).resolves.toMatchObject({
       canStartTurn: false,
-      includedUsage: { mode: "free", remainingPercent: 0, overBudget: true },
+      monthlyCredits: { mode: "free", remaining: 0, allowance: 200, overBudget: true },
     });
   });
 
@@ -128,11 +134,11 @@ describe("billing service", () => {
       createBillingDomain(deps({ ledger })).service.balance({ userId: "user-1" }),
     ).resolves.toMatchObject({
       canStartTurn: true,
-      includedUsage: { mode: "free", remainingPercent: 100, overBudget: false },
+      monthlyCredits: { mode: "free", remaining: 200, allowance: 200, overBudget: false },
     });
   });
 
-  it("ensures free tier on balance and transaction reads and maps transactions to USD", async () => {
+  it("ensures free tier on balance and transaction reads and lists only what arrived, in credits", async () => {
     const ledger = createInMemoryCreditLedger();
     await ledger.grant({ userId: "user-1", source: "stripe", amountMillicredits: "500000" });
     await debit(ledger, "12345");
@@ -140,12 +146,11 @@ describe("billing service", () => {
     const billingDeps = deps({ ledger });
     const txs = await createBillingDomain(billingDeps).service.transactions({ userId: "user-1" });
 
-    expect(txs.usage.totalConsumedUsd).toBe("0.12345");
-    expect(txs.transactions.map((tx) => tx.amountUsd)).toContain("-0.12345");
+    expect(txs.transactions.map((tx) => tx.credits).sort()).toEqual([200, 500]);
     await expect(
       createBillingDomain(billingDeps).service.balance({ userId: "user-1" }),
     ).resolves.toMatchObject({
-      includedUsage: { mode: "free", remainingPercent: 100, overBudget: false },
+      monthlyCredits: { mode: "free", remaining: 200, allowance: 200, overBudget: false },
     });
   });
 
@@ -171,7 +176,13 @@ describe("billing service", () => {
       expect.objectContaining({ stripePriceId: "price_standard" }),
     );
 
-    vi.mocked(gateway.getLiveSubscription).mockResolvedValueOnce({ id: "sub_1", status: "active" });
+    vi.mocked(gateway.getSubscription).mockResolvedValueOnce({
+      id: "sub_1",
+      status: "active",
+      priceId: "price_standard",
+      periodEnd: "2026-12-30T00:00:00.000Z",
+      cancelAt: null,
+    });
     await expect(
       createBillingDomain(billingDeps).service.createCheckoutSession({
         userId: "user-1",
@@ -225,42 +236,60 @@ describe("billing service", () => {
     await expect(
       createBillingDomain(deps({ stripeGateway: null })).service.createCheckoutSession({
         userId: "user-1",
-        body: { entryId: "plan_standard", successUrl: "https://ok", cancelUrl: "https://ok" },
+        body: {
+          entryId: "plan_standard",
+          successUrl: "https://app.test/ok",
+          cancelUrl: "https://app.test/ok",
+        },
       }),
     ).rejects.toThrow();
     await expect(
       createBillingDomain(deps()).service.createCheckoutSession({
         userId: "user-1",
-        body: { entryId: "plan_free", successUrl: "https://ok", cancelUrl: "https://ok" },
+        body: {
+          entryId: "plan_free",
+          successUrl: "https://app.test/ok",
+          cancelUrl: "https://app.test/ok",
+        },
       }),
     ).rejects.toThrow();
   });
 
   it("rejects checkout for unavailable catalog entries before Stripe customer provisioning", async () => {
-    const getOrCreateStripeCustomer = vi.fn(async () => "cus_123");
+    const stripeCustomers = {
+      find: vi.fn(async () => null),
+      getOrCreate: vi.fn(async () => "cus_123"),
+    };
     await expect(
       createBillingDomain(
         deps({
-          env: { STRIPE_PRICE_PLAN_STANDARD: "price_standard" },
-          getOrCreateStripeCustomer,
+          env: {
+            MERIDIAN_APP_ORIGIN: "https://app.test",
+            STRIPE_PRICE_PLAN_STANDARD: "price_standard",
+          },
+          stripeCustomers,
         }),
       ).service.createCheckoutSession({
         userId: "user-1",
         body: {
           entryId: "plan_premium",
-          successUrl: "https://ok",
-          cancelUrl: "https://ok",
+          successUrl: "https://app.test/ok",
+          cancelUrl: "https://app.test/ok",
         },
       }),
     ).rejects.toThrow("Billing entry is not available for checkout");
-    expect(getOrCreateStripeCustomer).not.toHaveBeenCalled();
+    expect(stripeCustomers.getOrCreate).not.toHaveBeenCalled();
   });
 
   it("rejects invalid extra-usage amountUsd at the route core", async () => {
     await expect(
       createBillingDomain(deps()).service.createCheckoutSession({
         userId: "user-1",
-        body: { entryId: "extra_usage", successUrl: "https://ok", cancelUrl: "https://ok" },
+        body: {
+          entryId: "extra_usage",
+          successUrl: "https://app.test/ok",
+          cancelUrl: "https://app.test/ok",
+        },
       }),
     ).rejects.toThrow("amountUsd is required");
 
@@ -278,8 +307,8 @@ describe("billing service", () => {
           body: {
             entryId: "extra_usage",
             amountUsd,
-            successUrl: "https://ok",
-            cancelUrl: "https://ok",
+            successUrl: "https://app.test/ok",
+            cancelUrl: "https://app.test/ok",
           },
         }),
       ).rejects.toThrow(message);
@@ -308,5 +337,182 @@ describe("billing service", () => {
     });
     await createBillingDomain(billingDeps).service.handleWebhook({ payload, signature: "sig" });
     expect(await ledger.getBalance({ userId: "user-1" })).toBe("500000");
+  });
+  it("rejects checkout return URLs outside the app origin before calling Stripe", async () => {
+    const stripeCustomers = {
+      find: vi.fn(async () => "cus_123"),
+      getOrCreate: vi.fn(async () => "cus_123"),
+    };
+    const service = createBillingDomain(deps({ stripeCustomers })).service;
+    for (const url of [
+      "https://evil.test/ok",
+      "//evil.test",
+      "javascript:alert(1)",
+      "blob:https://app.test/x",
+      "not a url",
+    ]) {
+      await expect(
+        service.createCheckoutSession({
+          userId: "user-1",
+          body: { entryId: "plan_standard", successUrl: url, cancelUrl: "https://app.test/ok" },
+        }),
+      ).rejects.toBeInstanceOf(BillingRequestError);
+    }
+    expect(stripeCustomers.getOrCreate).not.toHaveBeenCalled();
+  });
+
+  describe("refunds and cancelled subscriptions", () => {
+    const session = {
+      id: "cs_1",
+      mode: "payment",
+      payment_status: "paid",
+      metadata: { userId: "user-1", grantMillicredits: "1000000", entryId: "extra_usage" },
+    };
+    const charge = { object: "charge", id: "ch_1" };
+    const refundEvent = { object: "refund", id: "re_1", charge: charge.id };
+
+    const refund = (amountMinor: number, id = "re_1") =>
+      ({ id, amountMinor, status: "succeeded" }) as const;
+
+    function setup() {
+      const ledger = createInMemoryCreditLedger();
+      const stripeGateway = createMockStripeBillingGateway();
+      const stripe: ChargeRefunds = { chargedMinor: 1000, refunds: [] };
+      vi.mocked(stripeGateway.getChargeRefundContext).mockImplementation(async () => ({
+        ...stripe,
+        origin: { kind: "checkout-session", object: session },
+      }));
+      const service = createBillingDomain(deps({ ledger, stripeGateway })).service;
+      const send = (type: string, object: unknown) =>
+        service.handleWebhook({
+          payload: JSON.stringify({ type, data: { object } }),
+          signature: "sig",
+        });
+      const balance = () => ledger.getBalance({ userId: "user-1" });
+      return { ledger, send, stripe, service, balance };
+    }
+
+    it("takes back the refunded share once, however often Stripe redelivers", async () => {
+      const { send, stripe, balance } = setup();
+      await send("checkout.session.completed", session);
+      stripe.refunds = [refund(250)];
+      await send("charge.refunded", charge);
+      await send("charge.refund.updated", refundEvent);
+      await expect(balance()).resolves.toBe("750000");
+    });
+
+    it("takes back exactly the grant for a full refund, whatever the split", async () => {
+      const { send, stripe, balance } = setup();
+      await send("checkout.session.completed", session);
+      stripe.chargedMinor = 3;
+      stripe.refunds = [refund(1)];
+      await send("charge.refunded", charge);
+      stripe.refunds = [refund(2, "re_2")];
+      await send("charge.refund.updated", refundEvent);
+      await expect(balance()).resolves.toBe("0");
+    });
+
+    it("caps the revoke at what is unspent and never goes negative", async () => {
+      const { ledger, send, stripe, balance } = setup();
+      await send("checkout.session.completed", session);
+      await debit(ledger, "900000");
+      stripe.refunds = [refund(1000)];
+      await send("charge.refunded", charge);
+      await expect(balance()).resolves.toBe("0");
+    });
+
+    it("restores credit when a refund that was counted later fails", async () => {
+      const { send, stripe, balance } = setup();
+      await send("checkout.session.completed", session);
+      stripe.refunds = [refund(400)];
+      await send("charge.refunded", charge);
+      await expect(balance()).resolves.toBe("600000");
+      stripe.refunds = [{ ...refund(400), status: "terminal" }];
+      await send("refund.failed", refundEvent);
+      stripe.refunds = [refund(400)];
+      await send("refund.created", refundEvent);
+      await expect(balance()).resolves.toBe("1000000");
+    });
+
+    it("applies a refund recorded before payment to the net grant", async () => {
+      const { send, stripe, balance } = setup();
+      stripe.refunds = [refund(250)];
+      await send("charge.refunded", charge);
+      await expect(balance()).resolves.toBe("0");
+      await send("checkout.session.completed", session);
+      await expect(balance()).resolves.toBe("750000");
+    });
+
+    it("lists a refund as a negative adjustment", async () => {
+      const { send, stripe, service } = setup();
+      await send("checkout.session.completed", session);
+      stripe.refunds = [refund(250)];
+      await send("charge.refunded", charge);
+      const { transactions } = await service.transactions({ userId: "user-1" });
+      expect(transactions.find((tx) => tx.kind === "adjustment")?.credits).toBe(-250);
+    });
+
+    describe("a cancelled subscription", () => {
+      const invoice = {
+        id: "in_1",
+        parent: {
+          subscription_details: { subscription: "sub_1", metadata: { userId: "user-1" } },
+        },
+        lines: {
+          data: [
+            {
+              id: "il_1",
+              period: { start: 1_700_000_000, end: Math.floor(Date.now() / 1000) + 86_400 },
+              subscription: "sub_1",
+              pricing: { price_details: { price: "price_standard" } },
+            },
+          ],
+        },
+      };
+      const deleted = {
+        id: "sub_1",
+        ended_at: 1_700_000_999,
+        metadata: { userId: "user-1" },
+      };
+
+      it("ends the entitlement when the invoice arrives first", async () => {
+        const { ledger, send } = setup();
+        await send("invoice.paid", invoice);
+        await expect(
+          ledger.hasUnexpiredLot({ userId: "user-1", source: "subscription" }),
+        ).resolves.toBe(true);
+        await send("customer.subscription.deleted", deleted);
+        await expect(
+          ledger.hasUnexpiredLot({ userId: "user-1", source: "subscription" }),
+        ).resolves.toBe(false);
+        await ensureFreeTier(ledger, "user-1");
+        await expect(ledger.hasUnexpiredLot({ userId: "user-1", source: "free" })).resolves.toBe(
+          true,
+        );
+      });
+
+      it("ends the entitlement when the invoice arrives after the cancellation", async () => {
+        const { ledger, send } = setup();
+        await send("customer.subscription.deleted", deleted);
+        await send("invoice.paid", invoice);
+        await expect(
+          ledger.hasUnexpiredLot({ userId: "user-1", source: "subscription" }),
+        ).resolves.toBe(false);
+      });
+    });
+  });
+
+  it("answers a bad signature with a BillingRequestError", async () => {
+    const stripeGateway = createMockStripeBillingGateway();
+    vi.mocked(stripeGateway.constructWebhookEvent).mockImplementation(() => {
+      throw new Error("No signatures found matching");
+    });
+    const service = createBillingDomain(deps({ stripeGateway })).service;
+    await expect(service.handleWebhook({ payload: "{}", signature: "bad" })).rejects.toBeInstanceOf(
+      BillingRequestError,
+    );
+    await expect(service.handleWebhook({ payload: "{}", signature: null })).rejects.toBeInstanceOf(
+      BillingRequestError,
+    );
   });
 });

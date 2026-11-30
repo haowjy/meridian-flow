@@ -37,7 +37,7 @@ describe("StripeBillingGateway", () => {
     );
   });
 
-  it("creates checkout with grantMillicredits metadata and subscription echo metadata", async () => {
+  it("copies the writer identity to a subscription created through Checkout", async () => {
     stripeMock.checkoutSessionsCreate.mockResolvedValue({
       id: "cs_plan",
       url: "https://stripe.test",
@@ -48,12 +48,7 @@ describe("StripeBillingGateway", () => {
       gateway.createCheckoutSession({
         customerId: "cus_123",
         userId: "user_1",
-        entry: {
-          kind: "plan",
-          grantMillicredits: "1000000",
-          catalogId: "plan_standard",
-          interval: "month",
-        },
+        entry: { kind: "plan" },
         stripePriceId: "price_123",
         successUrl: "https://app.test/success",
         cancelUrl: "https://app.test/cancel",
@@ -65,18 +60,8 @@ describe("StripeBillingGateway", () => {
         mode: "subscription",
         customer: "cus_123",
         line_items: [{ price: "price_123", quantity: 1 }],
-        metadata: {
-          userId: "user_1",
-          grantMillicredits: "1000000",
-          entryId: "plan_standard",
-        },
-        subscription_data: {
-          metadata: {
-            userId: "user_1",
-            grantMillicredits: "1000000",
-            entryId: "plan_standard",
-          },
-        },
+        metadata: { userId: "user_1" },
+        subscription_data: { metadata: { userId: "user_1" } },
       }),
     );
   });
@@ -109,7 +94,7 @@ describe("StripeBillingGateway", () => {
           {
             price_data: {
               currency: "usd",
-              product_data: { name: "Extra usage" },
+              product_data: { name: "Extra credits" },
               unit_amount: 1000,
             },
             quantity: 1,

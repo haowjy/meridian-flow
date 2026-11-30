@@ -20,7 +20,10 @@ export function callsThatDidNotRun(items: readonly ViewItem[]): ToolView[] {
 }
 
 function callLabel(tool: ToolView): string {
-  return liveToolActivityLabel(tool.toolName, tool.input).replace(/…$/, "");
+  return liveToolActivityLabel(tool.toolName, tool.input, tool.status === "complete").replace(
+    /…$/,
+    "",
+  );
 }
 
 export function TurnStoppedLine({

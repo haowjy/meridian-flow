@@ -20,6 +20,7 @@ import {
   type CancelTurnResponse,
   cancelTurnResponseSchema,
   deserializeTransport,
+  enqueueThreadControlResponseSchema,
   type ForkThreadRequest,
   type HandoffBriefRetryRequest,
   type HandoffThreadRequest,
@@ -60,7 +61,6 @@ import {
 export type AppendUserMessageInput = {
   threadId: string;
   submissionId: string;
-  text: string;
   blocks: readonly import("@meridian/contracts/protocol").UserMessageBlock[];
   references: readonly import("@meridian/contracts/protocol").SubmittedReference[];
   activatedSkillSlugs?: readonly string[];
@@ -188,7 +188,10 @@ export function enqueueThreadControl(
   request: EnqueueThreadControlRequest,
   options?: { signal?: AbortSignal },
 ): Promise<EnqueueThreadControlResponse> {
-  return postJson(apiThreadControlsPath(threadId), request, options);
+  return postJson(apiThreadControlsPath(threadId), request, {
+    ...options,
+    schema: enqueueThreadControlResponseSchema.refine((answer) => answer.id === request.id),
+  });
 }
 
 export function withdrawThreadControl(

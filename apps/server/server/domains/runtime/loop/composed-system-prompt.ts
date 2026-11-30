@@ -16,25 +16,45 @@ export interface AssembleComposedSystemPromptInput {
   permissionGuidance?: string | null;
 }
 
-export function assembleComposedSystemPrompt(input: AssembleComposedSystemPromptInput): string {
-  return [
-    input.basePrompt,
-    input.appendPrompt,
-    input.workContext,
-    input.permissionGuidance,
-    inventorySection(
-      "Available skills\nLoad a skill with skill before doing work it covers.",
-      input.availableSkills,
-    ),
-    input.preloadedSkills?.length ? formatInvokedSkills(input.preloadedSkills) : undefined,
-    inventorySection("Named subagents", input.namedSubagents),
-    input.connectionCatalogue,
-    DOCUMENT_DIALECT_CORE_INSTRUCTION,
-    RUNTIME_URI_SYSTEM_INSTRUCTION,
-    input.subagentGuidance,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+const WORK_HINTS =
+  "In draft mode, tell the writer when a change is waiting for their review. If this Work is archived, ask the writer to unarchive it when you need to change its files.";
+const SKILL_HINTS = "Load a skill before doing work it covers.";
+const CONNECTION_HINTS =
+  "Call mcp_describe on a connection tool before its first call. Use a connection listed as not working only when asked.";
+const URI_HINTS =
+  "When you tell the writer where something is, use the sidebar's names, not the URI schemes.";
+const SUBAGENT_HINTS =
+  "Make reasonable calls where the task leaves choices open, and say in your report what you assumed. If you can't do the task, stop and report what is missing.";
+
+export interface ComposedSystemPrompt {
+  facts: string;
+  hints: string;
+}
+
+export function assembleComposedSystemPrompt(
+  input: AssembleComposedSystemPromptInput,
+): ComposedSystemPrompt {
+  const sections: [facts: string | null | undefined, hints?: string][] = [
+    [input.basePrompt],
+    [input.appendPrompt],
+    [input.workContext, WORK_HINTS],
+    [input.permissionGuidance],
+    [
+      inventorySection("Available skills\nLoad a skill with skill.", input.availableSkills),
+      SKILL_HINTS,
+    ],
+    [input.preloadedSkills?.length ? formatInvokedSkills(input.preloadedSkills) : undefined],
+    [inventorySection("Named subagents", input.namedSubagents)],
+    [input.connectionCatalogue, CONNECTION_HINTS],
+    [DOCUMENT_DIALECT_CORE_INSTRUCTION],
+    [RUNTIME_URI_SYSTEM_INSTRUCTION, URI_HINTS],
+    [input.subagentGuidance, SUBAGENT_HINTS],
+  ];
+  const present = sections.filter(([facts]) => facts);
+  return {
+    facts: present.map(([facts]) => facts).join("\n\n"),
+    hints: present.flatMap(([, hints]) => (hints ? [hints] : [])).join("\n"),
+  };
 }
 
 function inventorySection(

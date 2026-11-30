@@ -1,4 +1,3 @@
-export const FLOW_ABSOLUTE_CEILING = 400_000;
 export const TRIGGER_SHARE = 0.9;
 
 export interface ResolveCompactionTriggerInput {
@@ -14,6 +13,7 @@ export function outputReserveTokens(model: { maxOutputTokens: number }): number 
 }
 
 const OUTPUT_RESERVE_CEILING_TOKENS = 65_536;
+export const NOTES_STEP_ROOM_TOKENS = 8_192;
 
 export interface CompactionTrigger {
   thresholdTokens: number;
@@ -33,8 +33,9 @@ export function resolveCompactionTrigger(input: ResolveCompactionTriggerInput): 
   const share = Math.floor(
     TRIGGER_SHARE * Math.min(input.inputTierTokens ?? usableWindowTokens, usableWindowTokens),
   );
+  const notesCeiling = usableWindowTokens - outputReserveTokens(input) - NOTES_STEP_ROOM_TOKENS;
   return {
-    thresholdTokens: Math.min(share, FLOW_ABSOLUTE_CEILING),
+    thresholdTokens: notesCeiling > 0 ? Math.min(share, notesCeiling) : share,
     usableWindowTokens,
   };
 }

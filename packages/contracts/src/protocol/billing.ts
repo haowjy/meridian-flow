@@ -4,6 +4,7 @@ export interface BillingPlanEntry {
   name: string;
   description: string;
   priceUsd: string;
+  monthlyCredits: number;
   interval: "month" | "year";
   checkoutAvailable: boolean;
 }
@@ -19,6 +20,7 @@ export interface BillingExtraUsageEntry {
     maxUsd: string;
     defaultUsd: string;
     presetsUsd: string[];
+    creditsPerUsd: number;
   };
 }
 
@@ -40,26 +42,54 @@ export type CreateCheckoutSessionResponse =
   | { kind: "checkout"; sessionId: string; url: string }
   | { kind: "portal"; url: string };
 
-export type BillingIncludedUsage =
-  | { mode: "none" }
-  | { mode: "subscription" | "free"; remainingPercent: number; overBudget: boolean };
+/** Stripe's status for a subscription it still holds open. */
+export type BillingSubscriptionStatus =
+  | "active"
+  | "trialing"
+  | "past_due"
+  | "unpaid"
+  | "incomplete"
+  | "paused";
 
-export interface BillingBalanceResponse {
-  purchasedBalanceUsd: string;
-  canStartTurn: boolean;
-  includedUsage: BillingIncludedUsage;
+export interface BillingSubscription {
+  /** Null when Stripe bills a price this catalog doesn't name. */
+  entryId: string | null;
+  status: BillingSubscriptionStatus;
+  ending: boolean;
+  periodEnd: string;
 }
 
+export interface BillingSubscriptionResponse {
+  subscription: BillingSubscription | null;
+}
+
+export interface CreatePortalSessionResponse {
+  url: string;
+}
+
+/** Whole credits; the server rounds what's left down. `overBudget` means debt is left after the monthly and extra credits are used up. */
+export type BillingMonthlyCredits =
+  | { mode: "none" }
+  | { mode: "subscription" | "free"; remaining: number; allowance: number; overBudget: boolean };
+
+export interface BillingBalanceResponse {
+  extraCredits: number;
+  canStartTurn: boolean;
+  monthlyCredits: BillingMonthlyCredits;
+}
+
+/** What arrives in a writer's balance. Replies' consumption isn't listed. Arrivals are whole credits; an adjustment (a refund) is exact, to the millicredit. */
 export interface BillingTransaction {
-  kind: "purchase" | "grant" | "consumption" | "adjustment";
+  kind: "purchase" | "grant" | "adjustment";
   label: string;
-  amountUsd: string;
+  /** The Checkout session that paid for a purchase. */
+  checkoutSessionId: string | null;
+  credits: number;
   createdAt: string;
 }
 
 export interface BillingTransactionsResponse {
   transactions: BillingTransaction[];
-  usage: { totalConsumedUsd: string; transactionCount: number };
 }
 
 export interface BillingWebhookResponse {

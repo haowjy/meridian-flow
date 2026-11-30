@@ -38,7 +38,7 @@ No instance follows every rule. Before copying one, check what it does:
 
 | Instance | Survives a reload | Retries by itself | Retry after a refusal |
 |---|---|---|---|
-| Command driver (Work, draft, press, project create and rename, chat overrides, rename, pin, delete and restore) | Yes, in the account's IndexedDB journal | Yes, backoff, from the one tab holding the lock | Same record, new send id |
+| Command driver (Work, draft, press, Copy, project create and rename, chat overrides, rename, pin, delete and restore) | Yes, in the account's IndexedDB journal | Yes, backoff, from the one tab holding the lock | Same record, new send id |
 | Chat submission | Yes, in the account's journal | Yes, the driver replays | New submission id |
 | Creation record | No, memory only | No; one lookup, then `failed` | Same id |
 | Import creation | No, memory only | No | Same import id |
@@ -66,5 +66,5 @@ id.
 | [Queued control](../../apps/app/src/features/chat/.context/state-machines.md) | App | `failed`, retried under the same id |
 | [Hand-back and Stop](../../packages/thread-client/.context/state-machines.md) | thread-client | `ambiguous` |
 | [Package Save word](../../apps/app/src/features/agents/.context/state-machines.md) | App | `unreached`; a resent Save or Undo is matched by content or `saveId`, not an id |
-| [User-turn admission](../../apps/server/server/domains/runtime/.context/state-machines.md) | Server | the server half: `pending` until the turn commits |
+| [User-turn admission](../../apps/server/server/domains/runtime/.context/state-machines.md) | Server | no record until the server commits a decision |
 | Command (every kind) | Server | no machine: one `commands` row, written first in the effect transaction with its final outcome; `POST /api/commands/:id/resolve` settles an id the sender cannot account for |

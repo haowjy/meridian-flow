@@ -16,12 +16,12 @@ import {
   type ForcedCompactionDecision,
 } from "./compaction/decision.js";
 import { estimateRequestTokens } from "./compaction/estimate.js";
-import { outputReserveTokens, projectActiveHistoryWithBakes } from "./compaction/index.js";
 import {
-  MAX_SCRATCH_CALLS,
-  type NotesContinuation,
-  prepareCompactionNotes,
-} from "./compaction/notes-step.js";
+  NOTES_STEP_ROOM_TOKENS,
+  outputReserveTokens,
+  projectActiveHistoryWithBakes,
+} from "./compaction/index.js";
+import { type NotesContinuation, prepareCompactionNotes } from "./compaction/notes-step.js";
 import { frontierLookup } from "./frontier-recording.js";
 import { createLocalTurn } from "./local-turn.js";
 import type { CompactionMediaProjectionMode, MediaInclusionDecision } from "./media-context.js";
@@ -29,7 +29,6 @@ import type { ControlMessage } from "./next-inbox-work.js";
 import type { OrchestratorDeps, OrchestratorRepositories } from "./orchestrator.js";
 import { createPrefixCacheStateService } from "./prefix-cache-state.js";
 import {
-  type LoadedReferenceReads,
   loadReferenceReads,
   NO_REFERENCE_EVIDENCE,
   type ReferenceEvidence,
@@ -97,42 +96,19 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
       input.thread.ref,
       input.promptBakes ?? input.deps.repos.promptBakes,
     ).then((projection) => [...projection.creditedBlockIds]));
-  const references: LoadedReferenceReads =
+  const { blocks, events, evidence } =
     input.readReferences === false
-      ? { blocks: [], evidence: NO_REFERENCE_EVIDENCE }
-      : await loadReferenceReads({
-          blocks: input.blocks,
-          userTurnId: input.referenceTurnId,
+      ? { blocks: input.blocks, events: [], evidence: NO_REFERENCE_EVIDENCE }
+      : await prepareReferenceReads({
+          deps: input.deps,
+          thread: input.thread,
           threadId: input.threadId,
+          userTurnId: input.referenceTurnId,
           assistantTurnId: input.currentTurnId,
-          reader: input.deps.referenceReader,
-          model: lazyThreadModel({
-            thread: input.thread,
-            agentRevisions: input.deps.agentRevisions,
-            agentCatalog: input.deps.agentCatalog,
-            gateway: input.deps.gateway,
-          }),
+          blocks: input.blocks,
+          creditedIds: requestCreditedIds,
           signal: input.signal,
-          recordingFrontier: frontierLookup(input.deps, requestCreditedIds, {
-            threadId: input.threadId,
-            turnId: input.currentTurnId,
-          }),
         });
-  const referenceUpdates = references.blocks;
-  const referencesById = new Map(referenceUpdates.map((block) => [block.id, block]));
-  const blocks = input.blocks.map((block) => referencesById.get(block.id) ?? block);
-  const events: OrchestratorEvent[] = referenceUpdates.map((block) => ({
-    type: "block.upserted",
-    block: contentForBlockInput({
-      id: block.id,
-      turnId: block.turnId as TurnId,
-      responseId: block.responseId,
-      blockType: block.blockType,
-      sequence: block.sequence,
-      content: block.content,
-      status: "complete",
-    }),
-  }));
   const assemblyInput: AssembleNextTurnContextInput = {
     thread: input.thread,
     turns: input.turns,
@@ -142,6 +118,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     threads: input.deps.repos.threads,
     toolRegistry: input.deps.toolRegistry,
     gateway: input.deps.gateway,
+    toolHintsOn: input.deps.toolHintsOn,
     mediaResolver: input.deps.mediaResolver,
     mediaLinkWindowSeconds: input.deps.mediaLinkWindowSeconds,
     mediaInclusions: input.deps.repos.mediaInclusions,
@@ -188,12 +165,15 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     usable === null
       ? null
       : usable - (assembled.resolvedModel ? outputReserveTokens(assembled.resolvedModel) : 0);
+  const notesLimit =
+    updateLimit !== null && assembled.compactionTriggerTokens !== null
+      ? Math.min(updateLimit, assembled.compactionTriggerTokens + NOTES_STEP_ROOM_TOKENS)
+      : updateLimit;
   const continuing =
     current.kind === "notes" &&
-    current.remaining > 0 &&
     (input.remainingIterations ?? 0) >= 2 &&
-    updateLimit !== null &&
-    measure(assembled) <= updateLimit;
+    notesLimit !== null &&
+    measure(assembled) <= notesLimit;
   const pendingSummary = current.kind !== "ordinary" && !continuing;
   const forcedDecision =
     input.forcedDecision ??
@@ -274,7 +254,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     !input.controlMessageId &&
     !input.skipCompaction &&
     (input.remainingIterations ?? 0) >= 2 &&
-    updateLimit !== null
+    notesLimit !== null
   ) {
     const latest = activeCompaction(input.turns);
     const since = input.turns.filter((turn) => !latest || turn.position > latest.position);
@@ -298,10 +278,10 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
           blocks: [...assembled.preparationUpdates.blocks, ...marker.blocks],
         },
       });
-      if (measure(candidate) <= updateLimit) {
+      if (measure(candidate) <= notesLimit) {
         assembled = candidate;
         events.push(...marker.events);
-        continuation = { kind: "notes", remaining: MAX_SCRATCH_CALLS };
+        continuation = { kind: "notes" };
         compaction = { kind: "generate" };
       }
     }
@@ -313,7 +293,56 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     continuation,
     events,
     compaction,
-    evidence: references.evidence,
+    evidence,
+  };
+}
+
+export async function prepareReferenceReads(input: {
+  deps: OrchestratorDeps;
+  thread: Thread;
+  threadId: ThreadId;
+  userTurnId: string;
+  assistantTurnId: string;
+  blocks: readonly Block[];
+  creditedIds: () => readonly string[] | Promise<readonly string[]>;
+  signal?: AbortSignal;
+}): Promise<{ blocks: Block[]; events: OrchestratorEvent[]; evidence: ReferenceEvidence }> {
+  const { blocks: loaded, evidence } = await loadReferenceReads({
+    blocks: input.blocks,
+    userTurnId: input.userTurnId,
+    threadId: input.threadId,
+    assistantTurnId: input.assistantTurnId,
+    reader: input.deps.referenceReader,
+    model: lazyThreadModel({
+      thread: input.thread,
+      agentRevisions: input.deps.agentRevisions,
+      agentCatalog: input.deps.agentCatalog,
+      gateway: input.deps.gateway,
+    }),
+    signal: input.signal,
+    recordingFrontier: frontierLookup(input.deps, input.creditedIds, {
+      threadId: input.threadId,
+      turnId: input.assistantTurnId,
+    }),
+  });
+  if (loaded.length === 0) return { blocks: [...input.blocks], events: [], evidence };
+  const events = loaded.map((block) => ({
+    type: "block.upserted" as const,
+    block: contentForBlockInput({
+      id: block.id,
+      turnId: block.turnId as TurnId,
+      responseId: block.responseId,
+      blockType: block.blockType,
+      sequence: block.sequence,
+      content: block.content,
+      status: "complete",
+    }),
+  }));
+  const updatedById = new Map(loaded.map((block) => [block.id, block]));
+  return {
+    blocks: input.blocks.map((block) => updatedById.get(block.id) ?? block),
+    events,
+    evidence,
   };
 }
 
@@ -379,11 +408,11 @@ function mediaContextBreakText(breaks: readonly MediaContextBreak[]): string {
     "Media context changed.",
     ...breaks.map((entry) =>
       entry.reason === "budget_eviction"
-        ? `Removed the ${mediaKind(entry.mediaType) ?? "file"} ${entry.uri} to fit the media budget.`
+        ? `Removed the ${mediaKind(entry.mediaType) ?? "file"} ${entry.uri} to stay within the model's media limits.`
         : entry.reason === "asset_unavailable"
           ? `The model request no longer includes the ${mediaKind(entry.mediaType) ?? "file"} ${entry.uri} because it is unavailable.`
           : `The model could not include the ${mediaKind(entry.mediaType) ?? "file"} ${entry.uri} because it is unavailable.`,
     ),
   ];
-  return `<system_update>\n${lines.join("\n")}\n</system_update>`;
+  return lines.join("\n");
 }

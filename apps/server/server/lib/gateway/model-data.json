@@ -34,6 +34,21 @@
             "source": "https://platform.claude.com/docs/en/about-claude/pricing",
             "checked": "2026-11-05",
             "note": "Models.dev lists only the short-TTL write price; the long-TTL write is this multiple of the input price."
+          },
+          "mediaLimits": {
+            "value": {
+              "maxImageBytes": 7500000,
+              "maxSide": 8000,
+              "maxImages": 600,
+              "maxRequestBytes": 128000000,
+              "manyImages": {
+                "above": 20,
+                "maxSide": 3000
+              }
+            },
+            "source": "https://platform.claude.com/docs/en/build-with-claude/vision",
+            "checked": "2026-11-30",
+            "note": "\"10 MB (base64-encoded)\" per image, so 7.5 MB of file; \"600 for each request on the API\" (100 on 200k-window models, none offered); the request body is capped at 128 MB (https://platform.claude.com/docs/en/api/overview#request-size-limits). \"The maximum dimensions for each image are 8000x8000 px.\" \"If a single API request contains more than 20 images\" (earlier turns' images included) each must be at most 3,000 px on a side, or the request fails with `invalid_request_error`."
           }
         }
       }
@@ -66,6 +81,15 @@
             "source": "https://developers.openai.com/api/docs/pricing",
             "checked": "2026-11-05",
             "note": "Models.dev lists only the short-TTL write price; the long-TTL write is this multiple of the input price."
+          },
+          "mediaLimits": {
+            "value": {
+              "maxImages": 1500,
+              "maxRequestBytes": 512000000
+            },
+            "source": "https://developers.openai.com/api/docs/guides/images-vision",
+            "checked": "2026-11-30",
+            "note": "\"Up to 1,500 images per request\" and \"512 MB total payload per request\". The page states no per-image file size limit."
           }
         }
       }
@@ -97,6 +121,22 @@
             "source": "https://api-docs.deepseek.com/guides/kv_cache",
             "checked": "2026-11-05",
             "note": "DeepSeek documents the cache as cleared \"usually within a few hours to a few days\". One hour is the lower bound of that and an estimate; Flow sends no cache_control and has no lifetime choice, so both chat kinds get it."
+          },
+          "mediaLimits": {
+            "value": {
+              "maxImageBytes": 25165824,
+              "maxSide": 8192,
+              "maxImages": 600,
+              "maxTotalImageBytes": 67108864,
+              "maxRequestBytes": 50331648,
+              "manyImages": {
+                "above": 14,
+                "maxSide": 4096
+              }
+            },
+            "source": "https://api-docs.deepseek.com/guides/vision",
+            "checked": "2026-11-30",
+            "note": "Limits table: request body 48 MiB (inline images count toward it); a single image 32 MiB \"(base64 / external URL)\", which the page doesn't separate, so the file limit here is 32 MiB x 3/4, true for either reading; 600 images; 64 MiB of images in total; 8192 px per side, \"drops to 4096 px per side when a request contains 15 or more images\"."
           }
         },
         "deepseek-flash": {
@@ -134,6 +174,14 @@
             "source": "https://docs.deepinfra.com/chat/prompt-caching",
             "checked": "2026-11-30",
             "note": "Measured through Flow's gateway on 2026-11-30: a 61,462-token prefix sent twice 6 seconds apart read 61,440 tokens from cache on the second call. A hit says the cache works, not how long it lives: the 1h lifetime is DeepSeek's lower bound, carried over, and an estimate. Flow sends no cache_control and has no lifetime choice here; the lifetime is used for prediction only."
+          },
+          "mediaLimits": {
+            "value": {
+              "maxImageBytes": 20000000
+            },
+            "source": "https://docs.deepinfra.com/chat/vision",
+            "checked": "2026-11-30",
+            "note": "\"Maximum image size: 20MB\"; no count, request size or dimension limit is stated (\"images of any resolution\"). The page lists jpg, png and webp only. The gateway sends this host's images as bytes, so Flow bounds the inline total itself (`INLINE_MEDIA_BYTES` in `media-context.ts`)."
           }
         },
         "deepseek-ai/DeepSeek-V4.1-Flash-1017": {
@@ -142,6 +190,36 @@
             "source": "https://deepinfra.com/blog/deepseek-v4-1-flash-model-overview-integration#output-limits",
             "checked": "2026-11-30",
             "note": "DeepInfra's default cap, or the remaining context if smaller. The gateway's OpenAI-compatible mapper sends no max_tokens, so this is the limit the host applies."
+          }
+        },
+        "tencent/Hy4-flash": {
+          "tokenizer": {
+            "value": "o200k",
+            "source": "https://huggingface.co/tencent/Hy4-flash/blob/main/tokenizer.json",
+            "checked": "2026-11-30",
+            "note": "Hy4 publishes its own byte-level BPE (120,832 entries), which Flow has no counter for. Its published tokenizer counted 440,000 tokens for 480,000 Han characters (0.92 per CJK character), so the estimator family must rate CJK at or above that: o200k's 1.1 does, deepseek's 0.8 does not. Returned usage is authoritative."
+          },
+          "thinksByDefault": {
+            "value": true,
+            "source": "https://huggingface.co/tencent/Hy4-flash",
+            "checked": "2026-11-30",
+            "note": "The model card makes `reasoning_effort: \"high\"` the default; `none` gives direct replies."
+          },
+          "promptCache": {
+            "value": {
+              "kind": "automatic",
+              "shortTtlSeconds": null,
+              "longTtlSeconds": null
+            },
+            "source": "https://docs.deepinfra.com/chat/prompt-caching",
+            "checked": "2026-11-30",
+            "note": "Automatic prefix caching, cached input billed at $0.003. DeepInfra documents no lifetime for Hy4 (its 5m/1h retention applies to selected models, and Hy4's metadata lists no explicit-write rate), so prediction reads it as cold."
+          },
+          "maxOutputTokens": {
+            "value": 65536,
+            "source": "https://docs.deepinfra.com/api-reference/chat-completions/openai-chat-completions",
+            "checked": "2026-11-30",
+            "note": "With no `max_tokens`, DeepInfra uses min(context - input, 65,536). The gateway's OpenAI-compatible mapper sends none."
           }
         }
       }
@@ -173,13 +251,22 @@
             },
             "source": "https://ai.google.dev/gemini-api/docs/caching",
             "checked": "2026-11-05",
-            "note": "The Gemini API documents no lifetime for implicit caching, so prediction reads it as cold. Implicit cache only: no write fee."
+            "note": "The Gemini API documents no lifetime for implicit caching, so prediction reads it as cold. Flow uses implicit caching only (it never creates an explicit cache, so no write or storage fee applies), whatever explicit caching a model also offers."
           },
           "functionCallIds": {
             "value": true,
             "source": "https://ai.google.dev/gemini-api/docs/function-calling",
             "checked": "2026-11-16",
             "note": "The API pairs function responses with calls \"by `id`\", and \"for Gemini 3 series models, you can include multimodal content in the function response parts\". A replayed call without a signature may send `skip_thought_signature_validator` (https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/thinking/thought-signatures)."
+          },
+          "mediaLimits": {
+            "value": {
+              "maxImages": 3600,
+              "maxRequestBytes": 20000000
+            },
+            "source": "https://ai.google.dev/gemini-api/docs/image-understanding",
+            "checked": "2026-11-30",
+            "note": "\"A maximum of 3,600 image files per request\". \"Inline image data limits your total request size (text prompts, system instructions, and inline bytes) to 20MB.\" The page says nothing about images sent by link; the gateway sends them that way, and counting them for nothing is an inference."
           }
         }
       }

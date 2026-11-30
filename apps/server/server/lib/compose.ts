@@ -10,6 +10,7 @@ import { createQuickJsRunner } from "@meridian-flow/runtime/script/quickjs";
 import { createStripeCustomerProvisioner } from "../domains/billing/adapters/drizzle/stripe-customer-provisioner.js";
 import { createStripeBillingGateway } from "../domains/billing/adapters/stripe/stripe-gateway.js";
 import {
+  BILLING_MARGIN,
   type BillingService,
   type BillingSpendReader,
   type BillingUsagePolicy,
@@ -143,7 +144,7 @@ import {
   agentModelUnavailableReasons,
 } from "../domains/runtime/agent-definition-support.js";
 import { type AskService, createAskService } from "../domains/runtime/asks/ask-service.js";
-import type { ModelTokenRateSource } from "../domains/runtime/costing/pricing.js";
+import type { CostMargin, ModelTokenRateSource } from "../domains/runtime/costing/pricing.js";
 import { generateHandoffBrief } from "../domains/runtime/handoff/brief-request.js";
 import {
   createHandoffBriefs,
@@ -159,10 +160,10 @@ import {
   createConversationSummarizer,
   createDrizzleAdmissionRecords,
   createDrizzleHandoffStatusReader,
-  createDrizzlePermissionGrantStore,
   createDrizzleRunClaim,
   createDrizzleRuntimeDelivery,
   createDrizzleThreadLock,
+  createDrizzleWorkContextRefreshPublisher,
   createInspectionToolRegistrations,
   createLineageCancellation,
   createMcpToolRegistrations,
@@ -179,18 +180,18 @@ import {
   createWorkContextReader,
   createWriteModeSwitchPort,
   createWriterTurnProducer,
-  type DeliveryProducer,
   type RunClaim,
   type RunStarter,
   type RunTurnPort,
   readAgentChain,
   readChainPermission,
   readRunStateAtHead,
-  requireWritableThread,
   sweepWakes,
+  type ThreadControls,
   type ToolExecutor,
   type ToolRegistry,
   type TurnRunner,
+  threadHasLiveWork,
   type UserTurnAdmission,
   type WorkContextNotices,
   type WorkContextReader,
@@ -254,6 +255,7 @@ import {
   compactionSummarizerModel,
   modelFor,
   registryTokenRateSource,
+  toolHintsOn,
 } from "./gateway/registry.js";
 import { createPresenceRelay, type PresenceRelay } from "./loro-presence.js";
 import {
@@ -264,7 +266,6 @@ import {
 } from "./mcp-client.js";
 import { resolveMcpTokenKey } from "./mcp-token-key.js";
 import { createModelToolRegistrations, createReferenceReader } from "./model-tools/index.js";
-import { createAllowedWorkExecutor } from "./model-tools/work-tool.js";
 import { createObjectStoreFromEnv } from "./object-store-factory.js";
 import { createChatMedia } from "./runtime-host/chat-media.js";
 import { createConnections } from "./runtime-host/connections.js";
@@ -319,8 +320,7 @@ export type AppServices = {
   /** Ends deleted threads' runs and subagent subtrees; `threadIds` must be parents first (`parentsFirst`). */
   stopThreads(threadIds: readonly ThreadId[]): Promise<void>;
   runStarter: RunStarter;
-  delivery: DeliveryProducer &
-    import("../domains/runtime/loop/delivery/runtime-delivery.js").ThreadControls;
+  delivery: ThreadControls;
   asks: AskService;
   handoffBriefs: HandoffBriefs;
   shutdown(): Promise<void>;
@@ -331,7 +331,6 @@ export type AppServices = {
     purgeWorks(): Promise<number>;
     purgeDocuments(): Promise<number>;
     purgeDiscards(): Promise<number>;
-    expireAsks(): Promise<number>;
   };
   userTurnAdmission: UserTurnAdmission;
   runClaim: Pick<RunClaim, "withExclusiveThread">;
@@ -393,6 +392,7 @@ export type ProductionAppPorts = {
   billing: BillingService;
   billingUsage: BillingUsagePolicy;
   rateSource: ModelTokenRateSource;
+  margin: CostMargin;
   billingSpendReader: BillingSpendReader;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
@@ -471,6 +471,7 @@ export async function createProductionAppPorts(input: {
   });
   const db = input.db;
   const backgroundTasks = processDetachedWork;
+  const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(db);
   const projectWakeHub = createProjectWakeHub();
   const projectContextAvailability = createDrizzleProjectContextAvailability(db, eventSink);
   const contextSources = createDrizzleContextSources(db);
@@ -495,6 +496,7 @@ export async function createProductionAppPorts(input: {
     db,
     workProjectionMutation,
     lineageScratch,
+    threadWorkContextChanged,
     statusReader,
   );
   const journalReader = createDrizzleEventJournalReader(db);
@@ -612,6 +614,7 @@ export async function createProductionAppPorts(input: {
     eventSink,
     notices,
     workProjectionMutation,
+    threadWorkContextChanged,
     treeLists,
     removals: createTrashRemovals(db),
     liveTextHints: createAgentFilesHints({ db, backgroundTasks, wake: projectWakeHub, eventSink }),
@@ -709,11 +712,10 @@ export async function createProductionAppPorts(input: {
       })
     : null;
   const summarizerModel = compactionSummarizerModel(environment.COMPACTION_SUMMARIZER_MODEL);
-  const getOrCreateStripeCustomer = createStripeCustomerProvisioner({ db, stripeGateway });
   const billingDomain = createBillingDomain({
     ledger: creditLedger,
     stripeGateway,
-    getOrCreateStripeCustomer,
+    stripeCustomers: createStripeCustomerProvisioner({ db, stripeGateway }),
     env: environment,
   });
 
@@ -775,6 +777,7 @@ export async function createProductionAppPorts(input: {
     billing: billingDomain.service,
     billingUsage: billingDomain.usagePolicy,
     rateSource: registryTokenRateSource(),
+    margin: BILLING_MARGIN,
     billingSpendReader: billingDomain.spendReader,
     agentRevisions,
     agentCatalog,
@@ -865,7 +868,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
   const workContext = createWorkContextReader({
     threads: ports.threadRepos.threads,
     works: ports.workRepo,
-    threadWorks: ports.threadRepos.threadWorks,
     topPrimaryChats: ports.contextPorts.topPrimaryChats,
     readChainPermission: ports.readChainPermission,
   });
@@ -929,7 +931,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
   });
   const wakeIfRunnable = createWakeIfRunnable({ delivery, runStarter, shutdown });
   const workContextNotices = delivery;
-  const permissionGrants = createDrizzlePermissionGrantStore(ports.db);
   const chatMedia = createChatMedia({
     identities: ports.uploadIdentity,
     objects: ports.objectStore,
@@ -940,7 +941,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     documentSync: ports.documentSync,
     threadWorks: ports.threadRepos.threadWorks,
     works: ports.workRepo,
-    permissionGrants,
     workAuthorityResolver: ports.workAuthorityResolver,
     drafts: ports.documentSync,
     workContextNotices,
@@ -964,10 +964,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     repos: ports.threadRepos,
     eventWriter: threadEventHub,
     delivery,
-    permission: createAllowedWorkExecutor(
-      { ...coreToolDeps, savepoint: (operation) => runInDrizzleSavepoint(ports.db, operation) },
-      toolRegistry,
-    ),
   });
   for (const registration of createModelToolRegistrations(coreToolDeps)) {
     toolRegistry.register(registration);
@@ -1017,7 +1013,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     eventSink: ports.eventSink,
   });
   const threadLock = createDrizzleThreadLock(ports.db, threadEventHub);
-  const inbox = delivery;
   const reportPublisher = createReportPublisher({
     repos: ports.threadRepos,
     eventWriter: threadEventHub,
@@ -1069,7 +1064,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     purgeWorks: () => workPurger.sweep(),
     purgeDocuments: () => ports.documentTrash.purge(),
     purgeDiscards: () => ports.documentSync.draftReview.purgeDiscards(),
-    expireAsks: () => asks.expireDue(),
   };
   const admissionRecords = createDrizzleAdmissionRecords(ports.db);
   const mediaResolver = createContextMediaResolver({
@@ -1080,7 +1074,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     eventSink: ports.eventSink,
   });
   const admissionProducer = createWriterTurnProducer({
-    inbox,
+    inbox: delivery,
     persistence: {
       repos: ports.threadRepos,
       eventWriter: threadEventHub,
@@ -1090,14 +1084,14 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     runner: { getRunningTurn: (id) => runner.getRunningTurn(id) },
     turns: ports.threadRepos.turns,
     delivery,
+    asks,
     records: admissionRecords,
-    requireWritableThread: (threadId) => requireWritableThread(ports.db, threadId),
+    threadHasLiveWork: (threadId) => threadHasLiveWork(ports.db, threadId),
     attachDocument: (threadId, documentId, relationship) =>
       ports.threadRepos.threadDocuments.attach(threadId as never, documentId, relationship),
   });
   const userTurnAdmission = createUserTurnAdmission({
     chatMedia,
-    runClaim: runClaim,
     records: admissionRecords,
     availability: ports.projectContextAvailability,
     async threadProject(threadId) {
@@ -1153,7 +1147,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
   const handoffBriefStopper: HandoffBriefStopper = {
     stop: (threadId, seedTurnId) => handoffBriefs.stop(threadId, seedTurnId),
   };
-  const orchestratorDeps = {
+  const orchestratorDeps: Parameters<typeof createOrchestrator>[0] = {
     backgroundTasks,
     shutdown,
     summarizer: createConversationSummarizer({
@@ -1209,6 +1203,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     childRunCoordinator,
     billingUsage: ports.billingUsage,
     rateSource: ports.rateSource,
+    margin: ports.margin,
     eventSink: ports.eventSink,
     wakeIfRunnable,
     modelRequestDebug: ports.modelRequestDebug,
@@ -1216,6 +1211,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     runClaim: runClaim,
     handoffBriefs: handoffBriefStopper,
     mediaResolver,
+    toolHintsOn,
   };
   const orchestrator = createOrchestrator(orchestratorDeps);
   runner = orchestrator;
@@ -1230,6 +1226,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     wakeIfRunnable,
     billingUsage: ports.billingUsage,
     rateSource: ports.rateSource,
+    margin: ports.margin,
     toolRegistry,
     generate: ({ destination, seed, signal }) =>
       generateHandoffBrief(orchestratorDeps, destination, seed, signal),

@@ -1,58 +1,34 @@
-import type {
-  AcceptedAdmission,
-  AdmissionFingerprint,
-  AdmittedMessageBlock,
-  UserTurnAdmissionInput,
-  UserTurnAdmissionResult,
-} from "@meridian/contracts/protocol";
+import type { AcceptedAdmission, UserTurnAdmissionResult } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type { JsonValue } from "@meridian/contracts/threads";
 import {
   type TurnRepository,
   TurnStartConflictError,
   writerSendMetadata,
 } from "../../threads/index.js";
+import type { AskService } from "../asks/ask-service.js";
 import { activatedSkillMetadata } from "../loop/activated-skills.js";
 import type { DeliveryProducer } from "../loop/delivery/runtime-delivery.js";
 import { queuedWriteModeSwitch } from "../loop/next-inbox-work.js";
 import type { PersistenceDeps } from "../loop/persistence.js";
 import type { InboxReader } from "../loop/ports.js";
 import type { RunningTurnView } from "../loop/run-session.js";
-import { persistWriterEnqueue, WriterEnqueueRollback } from "../loop/writer-enqueue.js";
-import type { AdmissionPersistencePort } from "./drizzle-admission-records.js";
+import { persistWriterTurn } from "../loop/writer-enqueue.js";
 import {
-  AdmissionConflictError,
-  type AdmissionRecord,
+  type AdmissionPersistencePort,
   type AdmissionWriterProducer,
-  type AuthorizedReference,
+  replayAdmission,
 } from "./user-turn-admission.js";
-
-function winnerProjection(
-  winner: AdmissionRecord,
-  fingerprint: string,
-  submissionId: string,
-): UserTurnAdmissionResult {
-  if (winner.fingerprint !== null && winner.fingerprint !== fingerprint) {
-    throw new AdmissionConflictError();
-  }
-  if (winner.state === "accepted") return { ...winner.response, kind: "already-accepted" };
-  if (winner.state === "pending") return { kind: "pending", submissionId };
-  return {
-    kind: winner.state,
-    submissionId,
-    code: winner.code,
-  };
-}
 
 export function createWriterTurnProducer(deps: {
   persistence: PersistenceDeps;
   hub: { headSeq(threadId: ThreadId): Promise<bigint> };
   runner: { getRunningTurn(threadId: ThreadId): RunningTurnView | null };
   turns: Pick<TurnRepository, "findRunningAssistantId">;
-  delivery: DeliveryProducer;
+  delivery: Pick<DeliveryProducer, "withThreadLock">;
+  asks: Pick<AskService, "repliedInChat">;
   inbox: Pick<InboxReader, "selectPending">;
   records: AdmissionPersistencePort;
-  requireWritableThread(threadId: ThreadId): Promise<void>;
+  threadHasLiveWork(threadId: ThreadId): Promise<boolean>;
   attachDocument(
     threadId: string,
     documentId: string,
@@ -60,90 +36,80 @@ export function createWriterTurnProducer(deps: {
   ): Promise<unknown>;
 }): AdmissionWriterProducer {
   return {
-    async enqueue(input: {
-      admission: UserTurnAdmissionInput;
-      fingerprint: AdmissionFingerprint;
-      blocks: readonly AdmittedMessageBlock[];
-      references: readonly AuthorizedReference[];
-      userTurnMetadata?: JsonValue | null;
-    }) {
-      const threadId = input.admission.threadId;
+    async enqueue(input): Promise<UserTurnAdmissionResult> {
+      const { admission, fingerprint } = input;
+      const { threadId, submissionId } = admission;
       const userTurnId = crypto.randomUUID() as TurnId;
-      const liveReplyId = async () => {
-        const live = deps.runner.getRunningTurn(threadId);
-        if (!live || live.kind === "compaction") return null;
-        return (
-          live.turnId ??
-          (await deps.turns.findRunningAssistantId(threadId, { createdAfter: live.startedAt }))
-        );
-      };
       const turnMetadata =
-        activatedSkillMetadata(input.admission.activatedSkillSlugs ?? []) ??
+        activatedSkillMetadata(admission.activatedSkillSlugs ?? []) ??
         input.userTurnMetadata ??
         null;
+      const resumeAfterSeq = (await deps.hub.headSeq(threadId)).toString();
 
-      try {
-        return await persistWriterEnqueue<UserTurnAdmissionResult>({
-          persistence: deps.persistence,
-          hub: deps.hub,
-          threadId,
-          userTurnId,
-          userBlocks: input.blocks,
-          joinedReply: async () => {
-            const replyId = await liveReplyId();
-            if (!replyId) return null;
-            return queuedWriteModeSwitch(await deps.inbox.selectPending(threadId)) ? null : replyId;
-          },
-          userTurnMetadata: (joinedReplyId) =>
-            writerSendMetadata(turnMetadata, joinedReplyId ? "steer" : "send"),
-          delivery: deps.delivery,
-          beforePersist: () => deps.requireWritableThread(threadId),
-          draft: {
-            id: userTurnId,
-            threadId,
-            intent: "message",
-            provenance: { kind: "writer", actorId: input.admission.actorUserId },
-            body: { kind: "text", text: input.admission.text },
-            idempotencyKey: input.admission.submissionId,
-          },
-          settle: async ({
-            userTurnId: settledUserTurnId,
-            runStateVersion,
-            resumeAfterSeq,
-            snapshotFloorNextSeq,
-          }) => {
-            const response: AcceptedAdmission = {
-              kind: "accepted",
-              threadId,
-              submissionId: input.admission.submissionId,
-              userTurnId: settledUserTurnId,
-              runStateVersion,
-              resumeAfterSeq,
-              snapshotFloorNextSeq,
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          return await deps.delivery.withThreadLock(threadId, async (producer) => {
+            const existing = await deps.records.lookup(threadId, submissionId);
+            if (existing) return replayAdmission(existing, submissionId, fingerprint);
+
+            if (!(await deps.threadHasLiveWork(threadId))) {
+              const code = "work_unavailable";
+              await deps.records.insert(admission, { state: "rejected", fingerprint, code });
+              return { kind: "rejected", submissionId, code };
+            }
+
+            const persist = async () => {
+              await deps.asks.repliedInChat(threadId);
+              const live = deps.runner.getRunningTurn(threadId);
+              const replyId =
+                live && live.kind !== "compaction"
+                  ? (live.turnId ??
+                    (await deps.turns.findRunningAssistantId(threadId, {
+                      createdAfter: live.startedAt,
+                    })))
+                  : null;
+              const joined =
+                replyId && !queuedWriteModeSwitch(await deps.inbox.selectPending(threadId));
+
+              await persistWriterTurn({
+                persistence: deps.persistence,
+                threadId,
+                userTurnId,
+                userBlocks: input.blocks,
+                userTurnMetadata: writerSendMetadata(turnMetadata, joined ? "steer" : "send"),
+                origin: "writer",
+                producer,
+                draft: {
+                  id: userTurnId,
+                  threadId,
+                  intent: "message",
+                  provenance: { kind: "writer", actorId: admission.actorUserId },
+                  body: { kind: "text", text: input.text },
+                  idempotencyKey: submissionId,
+                },
+              });
+              const response: AcceptedAdmission = {
+                kind: "accepted",
+                threadId,
+                submissionId,
+                userTurnId,
+                runStateVersion: await producer.publishRunState(),
+                resumeAfterSeq,
+                snapshotFloorNextSeq: ((await deps.hub.headSeq(threadId)) + 1n).toString(),
+              };
+              await deps.records.insert(admission, { state: "accepted", fingerprint, response });
+              for (const reference of input.references) {
+                if (reference.kind === "document") {
+                  await deps.attachDocument(threadId, reference.documentId, reference.relationship);
+                }
+              }
+              return response;
             };
-            const accepted = await deps.records.accept({
-              response,
-              fingerprint: input.fingerprint,
-            });
-            if (accepted.kind === "winner") {
-              throw new WriterEnqueueRollback(
-                winnerProjection(accepted.record, input.fingerprint, input.admission.submissionId),
-              );
-            }
-            const documentReferences = input.references.filter(
-              (reference) => reference.kind === "document",
-            );
-            for (const reference of documentReferences) {
-              await deps.attachDocument(threadId, reference.documentId, reference.relationship);
-            }
-            return accepted.response;
-          },
-        });
-      } catch (error) {
-        if (error instanceof TurnStartConflictError) {
-          return { kind: "pending", submissionId: input.admission.submissionId };
+            return deps.persistence.savepoint ? deps.persistence.savepoint(persist) : persist();
+          });
+        } catch (error) {
+          if (!(error instanceof TurnStartConflictError) || attempt >= 2) throw error;
         }
-        throw error;
       }
     },
   };

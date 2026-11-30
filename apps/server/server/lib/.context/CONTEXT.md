@@ -54,8 +54,8 @@ EPUB, as its extracted Markdown (`given: "text"`); any other file as a descripti
 is read through agent-edit's `readStaticMarkdown`: the same renderer as a document, in a throwaway
 in-memory document with block ids by position so block hashes stay the same between reads. So outline,
 `#heading` sections, `in` ranges and `around` searches all work on it; nothing is recorded as seen
-and nothing can be written. A whole read of more than `OUTLINE_FIRST_CHARS` (30,000) characters
-returns the outline first; naming a section, `in`, `around` or `format` reads what was asked. A
+and nothing can be written. A
+read returns what was asked, however long the text is. A
 hostile file is an error result; reference snapshots of binary files still get the binary refusal.
 
 ## HTTP and WebSocket seams
@@ -146,7 +146,7 @@ owner on a scheme that has none is a 400 (`parseWorkId`, `parseDestinationParent
 that reaches the domain or the database fails as an untyped 500.
 
 Domain failures go through `contextErrorToHttp`, which types every code;
-`stale_target` and `io_error` are the retryable ones. The boundary stays per route rather
+`io_error` is retryable. The boundary stays per route rather
 than in the global error handler: typing every error there would make a 401
 final, and app code on other routes branches on the untyped `HttpResponseError`. A move or delete is requested by entry id; a conflict goes straight through
 `contextErrorToHttp`. An upload is deleted through the tree like a document. If immutable destination

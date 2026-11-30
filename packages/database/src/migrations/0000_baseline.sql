@@ -2,6 +2,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE EXTENSION IF NOT EXISTS btree_gin;
 CREATE EXTENSION IF NOT EXISTS pg_bigm;
 --> statement-breakpoint
+CREATE TYPE "public"."stripe_refund_status" AS ENUM('pending', 'succeeded', 'terminal');--> statement-breakpoint
 CREATE TABLE "agent_definition_revisions" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"package_revision_id" uuid NOT NULL,
@@ -100,7 +101,9 @@ CREATE TABLE "project_handle_counters" (
 CREATE TABLE "prompt_bakes" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"owner_thread_id" uuid NOT NULL,
+	"work_binding" jsonb,
 	"composed_system_prompt" text NOT NULL,
+	"composed_system_hints" text NOT NULL,
 	"baked_skill_slugs" jsonb NOT NULL,
 	"baked_tools" jsonb NOT NULL,
 	"baked_connections" jsonb DEFAULT '[]'::jsonb NOT NULL,
@@ -347,11 +350,10 @@ CREATE TABLE "user_turn_admissions" (
 	"run_state_version" text,
 	"resume_after_seq" text,
 	"snapshot_floor_next_seq" text,
-	"claim_expires_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "user_turn_admissions_thread_id_submission_id_pk" PRIMARY KEY("thread_id","submission_id"),
-	CONSTRAINT "user_turn_admissions_state_valid" CHECK ("user_turn_admissions"."state" IN ('pending', 'accepted', 'rejected', 'retired'))
+	CONSTRAINT "user_turn_admissions_state_valid" CHECK ("user_turn_admissions"."state" IN ('accepted', 'rejected', 'retired'))
 );
 --> statement-breakpoint
 CREATE TABLE "credit_lots" (
@@ -361,14 +363,25 @@ CREATE TABLE "credit_lots" (
 	"original_amount_millicredits" bigint NOT NULL,
 	"remaining_millicredits" bigint NOT NULL,
 	"expires_at" timestamp with time zone,
-	"stripe_session_id" text,
+	"stripe_grant_id" text,
+	"stripe_subscription_id" text,
+	"refund_revoked_millicredits" bigint DEFAULT 0 NOT NULL,
 	"grant_reason" text,
 	"metadata" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "credit_lots_original_positive" CHECK ("credit_lots"."original_amount_millicredits" > 0),
 	CONSTRAINT "credit_lots_source_type" CHECK ("credit_lots"."source_type" IN ('purchase', 'grant', 'subscription', 'debt')),
-	CONSTRAINT "credit_lots_purchase_stripe" CHECK ("credit_lots"."source_type" = 'purchase' OR "credit_lots"."stripe_session_id" IS NULL),
+	CONSTRAINT "credit_lots_source_stripe" CHECK ("credit_lots"."source_type" IN ('purchase', 'subscription') OR "credit_lots"."stripe_grant_id" IS NULL),
 	CONSTRAINT "credit_lots_grant_reason" CHECK ("credit_lots"."source_type" IN ('grant', 'subscription') OR "credit_lots"."grant_reason" IS NULL)
+);
+--> statement-breakpoint
+CREATE TABLE "credit_refunds" (
+	"stripe_refund_id" text PRIMARY KEY NOT NULL,
+	"user_id" uuid NOT NULL,
+	"stripe_grant_id" text NOT NULL,
+	"charged_minor" bigint NOT NULL,
+	"amount_minor" bigint NOT NULL,
+	"status" "stripe_refund_status" NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "credit_transactions" (
@@ -385,6 +398,12 @@ CREATE TABLE "credit_transactions" (
 	CONSTRAINT "credit_transactions_transaction_type_valid" CHECK ("credit_transactions"."transaction_type" IN ('purchase', 'grant', 'consumption', 'expiration', 'refund')),
 	CONSTRAINT "credit_transactions_consumption_group" CHECK ("credit_transactions"."transaction_type" != 'consumption' OR "credit_transactions"."consumption_group_id" IS NOT NULL),
 	CONSTRAINT "credit_transactions_consumption_usage_event" CHECK ("credit_transactions"."transaction_type" != 'consumption' OR "credit_transactions"."usage_event_id" IS NOT NULL)
+);
+--> statement-breakpoint
+CREATE TABLE "ended_stripe_subscriptions" (
+	"stripe_subscription_id" text PRIMARY KEY NOT NULL,
+	"user_id" uuid NOT NULL,
+	"ended_at" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "agent_edit_wid_counters" (
@@ -580,7 +599,6 @@ CREATE TABLE "works" (
 	CONSTRAINT "works_no_work_handle" CHECK (("works"."is_no_work" AND "works"."handle" IS NULL) OR (NOT "works"."is_no_work" AND "works"."handle" IS NOT NULL)),
 	CONSTRAINT "works_no_work_not_archived" CHECK (NOT "works"."is_no_work" OR "works"."archived_at" IS NULL),
 	CONSTRAINT "works_handle_valid" CHECK ("works"."handle" IS NULL OR "works"."handle" ~ '^w[1-9][0-9]*$'),
-	CONSTRAINT "works_status_length" CHECK ("works"."status" IS NULL OR char_length("works"."status") <= 32),
 	CONSTRAINT "works_default_ai_write_mode_valid" CHECK ("works"."default_ai_write_mode" IN ('direct', 'draft'))
 );
 --> statement-breakpoint
@@ -842,14 +860,8 @@ CREATE TABLE "asks" (
 	"thread_id" uuid NOT NULL,
 	"asking_turn_id" uuid NOT NULL,
 	"execution_id" uuid NOT NULL,
-	"tool_call_id" text NOT NULL,
-	"kind" text NOT NULL,
+	"tool_calls" jsonb NOT NULL,
 	"payload" jsonb NOT NULL,
-	"permission_command" jsonb,
-	"opened_at" timestamp with time zone,
-	"deadline_at" timestamp with time zone,
-	"hard_limit_seconds" integer NOT NULL,
-	"draft_answers" jsonb,
 	"status" text DEFAULT 'pending' NOT NULL,
 	"resolution" jsonb,
 	"submission_id" text,
@@ -857,18 +869,8 @@ CREATE TABLE "asks" (
 	"continuation_turn_id" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"resolved_at" timestamp with time zone,
-	CONSTRAINT "asks_turn_tool_call_unique" UNIQUE("asking_turn_id","tool_call_id"),
-	CONSTRAINT "asks_kind_valid" CHECK ("asks"."kind" IN ('question', 'permission')),
-	CONSTRAINT "asks_permission_command_coherent" CHECK (("asks"."kind" = 'permission' AND "asks"."permission_command" IS NOT NULL) OR ("asks"."kind" = 'question' AND "asks"."permission_command" IS NULL)),
-	CONSTRAINT "asks_status_valid" CHECK ("asks"."status" IN ('pending', 'open', 'answered', 'expired', 'cancelled')),
-	CONSTRAINT "asks_resolution_coherent" CHECK (("asks"."status" IN ('pending', 'open') AND "asks"."resolution" IS NULL AND "asks"."resolved_at" IS NULL) OR ("asks"."status" IN ('answered', 'expired', 'cancelled') AND "asks"."resolution" IS NOT NULL AND "asks"."resolved_at" IS NOT NULL))
-);
---> statement-breakpoint
-CREATE TABLE "project_action_grants" (
-	"project_id" uuid NOT NULL,
-	"action" text NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "project_action_grants_project_action_unique" UNIQUE("project_id","action")
+	CONSTRAINT "asks_status_valid" CHECK ("asks"."status" IN ('pending', 'open', 'answered', 'cancelled')),
+	CONSTRAINT "asks_resolution_coherent" CHECK (("asks"."status" IN ('pending', 'open') AND "asks"."resolution" IS NULL AND "asks"."resolved_at" IS NULL) OR ("asks"."status" IN ('answered', 'cancelled') AND "asks"."resolution" IS NOT NULL AND "asks"."resolved_at" IS NOT NULL))
 );
 --> statement-breakpoint
 CREATE TABLE "draft_tree_nodes" (
@@ -991,8 +993,10 @@ ALTER TABLE "turns" ADD CONSTRAINT "turns_prompt_bake_id_prompt_bakes_id_fk" FOR
 ALTER TABLE "turns" ADD CONSTRAINT "turns_forgotten_by_fk" FOREIGN KEY ("thread_id","forgotten_by_turn_id") REFERENCES "public"."turns"("thread_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_turn_admissions" ADD CONSTRAINT "user_turn_admissions_thread_id_threads_id_fk" FOREIGN KEY ("thread_id") REFERENCES "public"."threads"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "credit_lots" ADD CONSTRAINT "credit_lots_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "credit_refunds" ADD CONSTRAINT "credit_refunds_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "credit_transactions" ADD CONSTRAINT "credit_transactions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "credit_transactions" ADD CONSTRAINT "credit_transactions_lot_id_credit_lots_id_fk" FOREIGN KEY ("lot_id") REFERENCES "public"."credit_lots"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "ended_stripe_subscriptions" ADD CONSTRAINT "ended_stripe_subscriptions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "apply_command_trees" ADD CONSTRAINT "apply_command_trees_command_id_commands_id_fk" FOREIGN KEY ("command_id") REFERENCES "public"."commands"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "apply_command_trees" ADD CONSTRAINT "apply_command_trees_draft_id_drafts_id_fk" FOREIGN KEY ("draft_id") REFERENCES "public"."drafts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "commands" ADD CONSTRAINT "commands_account_id_users_id_fk" FOREIGN KEY ("account_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -1057,7 +1061,6 @@ ALTER TABLE "project_results" ADD CONSTRAINT "project_results_turn_id_turns_id_f
 ALTER TABLE "project_results" ADD CONSTRAINT "project_results_deleted_by_work_id_works_id_fk" FOREIGN KEY ("deleted_by_work_id") REFERENCES "public"."works"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "asks" ADD CONSTRAINT "asks_thread_id_threads_id_fk" FOREIGN KEY ("thread_id") REFERENCES "public"."threads"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "asks" ADD CONSTRAINT "asks_asking_turn_fk" FOREIGN KEY ("thread_id","asking_turn_id") REFERENCES "public"."turns"("thread_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "project_action_grants" ADD CONSTRAINT "project_action_grants_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "draft_tree_nodes" ADD CONSTRAINT "draft_tree_nodes_draft_id_drafts_id_fk" FOREIGN KEY ("draft_id") REFERENCES "public"."drafts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "draft_tree_nodes" ADD CONSTRAINT "draft_tree_nodes_context_source_id_context_sources_id_fk" FOREIGN KEY ("context_source_id") REFERENCES "public"."context_sources"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "draft_tree_nodes" ADD CONSTRAINT "draft_tree_nodes_claimed_by_list" FOREIGN KEY ("id","list_id") REFERENCES "public"."tree_node_ids"("id","list_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -1102,11 +1105,13 @@ CREATE INDEX "turns_execution" ON "turns" USING btree ("thread_id","execution_id
 CREATE INDEX "turns_parent_position" ON "turns" USING btree ("parent_turn_id","position" DESC NULLS LAST) WHERE "turns"."parent_turn_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "turns_pending_placeholders" ON "turns" USING btree ("id") WHERE "turns"."status" = 'pending' AND "turns"."role" IN ('compaction', 'system');--> statement-breakpoint
 CREATE UNIQUE INDEX "turns_thread_single_root" ON "turns" USING btree ("thread_id") WHERE "turns"."parent_turn_id" IS NULL;--> statement-breakpoint
-CREATE UNIQUE INDEX "credit_lots_stripe_session" ON "credit_lots" USING btree ("stripe_session_id") WHERE "credit_lots"."stripe_session_id" IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "credit_lots_stripe_grant" ON "credit_lots" USING btree ("stripe_grant_id") WHERE "credit_lots"."stripe_grant_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "credit_lots_free_tier_grant" ON "credit_lots" USING btree ("user_id","grant_reason") WHERE "credit_lots"."source_type" = 'grant' AND "credit_lots"."grant_reason" LIKE 'free_tier_%';--> statement-breakpoint
 CREATE UNIQUE INDEX "credit_lots_subscription_reason" ON "credit_lots" USING btree ("user_id","grant_reason") WHERE "credit_lots"."source_type" = 'subscription' AND "credit_lots"."grant_reason" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "credit_lots_stripe_subscription" ON "credit_lots" USING btree ("user_id","stripe_subscription_id");--> statement-breakpoint
 CREATE INDEX "credit_lots_fifo_spend" ON "credit_lots" USING btree ("user_id","expires_at","created_at","id") WHERE "credit_lots"."remaining_millicredits" > 0;--> statement-breakpoint
 CREATE UNIQUE INDEX "credit_lots_debt_user" ON "credit_lots" USING btree ("user_id") WHERE "credit_lots"."source_type" = 'debt';--> statement-breakpoint
+CREATE INDEX "credit_refunds_stripe_grant" ON "credit_refunds" USING btree ("user_id","stripe_grant_id");--> statement-breakpoint
 CREATE INDEX "credit_transactions_user_created" ON "credit_transactions" USING btree ("user_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "credit_transactions_consumption_group" ON "credit_transactions" USING btree ("consumption_group_id") WHERE "credit_transactions"."consumption_group_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "commands_thread" ON "commands" USING btree ("thread_id");--> statement-breakpoint
@@ -1169,7 +1174,6 @@ CREATE INDEX "user_recent_documents_user_opened_idx" ON "user_recent_documents" 
 CREATE INDEX "project_results_project_created_idx" ON "project_results" USING btree ("project_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "project_results_root_thread_idx" ON "project_results" USING btree ("root_thread_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "project_results_deleted_by_work_idx" ON "project_results" USING btree ("deleted_by_work_id") WHERE "project_results"."deleted_by_work_id" IS NOT NULL;--> statement-breakpoint
-CREATE INDEX "asks_open_deadline" ON "asks" USING btree ("deadline_at","id") WHERE "asks"."status" = 'open' AND "asks"."deadline_at" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "asks_thread_created" ON "asks" USING btree ("thread_id","created_at","id");--> statement-breakpoint
 CREATE INDEX "asks_held_by_thread" ON "asks" USING btree ("thread_id") WHERE "asks"."status" IN ('pending', 'open') OR "asks"."continuation" = 'pending';--> statement-breakpoint
 CREATE UNIQUE INDEX "asks_one_live_per_thread" ON "asks" USING btree ("thread_id") WHERE "asks"."status" IN ('pending', 'open');--> statement-breakpoint

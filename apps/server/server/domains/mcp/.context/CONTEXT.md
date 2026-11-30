@@ -66,9 +66,7 @@ connections are prompt text, not tool definitions.
   network call is made while a bake is composed or saved; saving a prompt starts the checks its
   connections are due (`saved`), in the background, after the transaction that saved it commits
   (`afterCommit`), so a rolled-back bake starts none.
-- **Unavailable connections.** A connection with a current `needs_sign_in` or `unreachable`
-  status is omitted from new bakes. The settings row shows the problem and the action to resolve it.
-  A connection with no current status remains eligible while checks run.
+- **Switched-on connections.** Every connection with a pin is included, regardless of its last status. Held pins keep the catalogue stable across status changes; deleted connections and missing pins are dropped. Call failures tell the model what happened and direct the writer to Connections.
 - **`callConnectionTool`** (`domain/connection-tools.ts`) is the one function that calls a
   connection's tool, and each call of an `mcp_run` script goes through it too. It reads the pin through the bake, writes
   the `mcp_calls` row on the plain `db` (never the ambient transaction) before the client is

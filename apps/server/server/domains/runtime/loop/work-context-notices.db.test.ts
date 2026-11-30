@@ -23,7 +23,6 @@ import {
 import { createDrizzleRunClaim } from "../adapters/drizzle-run-claim.js";
 import { createTestDrizzleDelivery } from "./__tests__/test-drizzle-delivery.js";
 import { createLocalTurn } from "./local-turn.js";
-import { persistAndAppendTurnStartEvents } from "./persistence.js";
 import { createWorkContextReader } from "./work-context.js";
 
 const url = process.env.RUN_DB_TESTS === "1" ? process.env.DATABASE_URL : undefined;
@@ -42,7 +41,6 @@ else
     });
     const workContext = createWorkContextReader({
       threads: repos.threads,
-      threadWorks: repos.threadWorks,
       works,
       topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
       readChainPermission: async () => "edit" as const,
@@ -84,6 +82,7 @@ else
       await repos.threadWorks.addMembership(ids.threadId, ids.workId, true, ids.projectId);
       const content = {
         composedSystemPrompt: "frozen prompt",
+        composedSystemHints: "",
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],
@@ -167,7 +166,6 @@ else
       const blocks = await repos.blocks.listByTurn(update.id);
       expect(blocks[0]?.textContent).toContain('current: w3 "Rebound target"');
       expect(blocks[0]?.textContent).not.toContain("latest");
-      expect(blocks[0]?.textContent).toContain("<system_update>");
       expect(await notices.selectPending(ids.threadId)).toEqual([]);
       expect((await currentBake())?.composedSystemPrompt).toBe("frozen prompt");
       await notices.sweepWorkNotices();
@@ -275,20 +273,17 @@ else
         status: "streaming",
       });
       try {
-        await notices.adoptBatch(lease, async () => ({
-          value: null,
-          turnKind: "assistant" as const,
-          turnId: assistant.id,
-          messageIds: [],
-          persist: async () => {
-            await persistAndAppendTurnStartEvents(
-              { repos, eventWriter },
-              ids.threadId,
-              null,
-              async () => ({ result: null, events: [{ type: "turn.created", turn: assistant }] }),
-            );
-          },
-        }));
+        await notices.advanceBoundary({
+          currentTurn: null,
+          lease,
+          prepare: async () => ({
+            value: null,
+            turnKind: "assistant" as const,
+            turnId: assistant.id,
+            messageIds: [],
+            events: [{ type: "turn.created", turn: assistant }],
+          }),
+        });
         await rebind(ids.targetWorkId, notices);
         await expect(notices.materializeIdle(ids.threadId)).resolves.toBe("pending");
         const message = await notices.enqueue({
@@ -298,7 +293,7 @@ else
           body: { kind: "text", text: "Continue" },
           idempotencyKey: "directed",
         });
-        const boundary = await notices.splitAndContinue({
+        const boundary = await notices.advanceBoundary({
           lease,
           currentTurn: assistant,
           current: { kind: "assistant" },
@@ -325,7 +320,7 @@ else
         ]);
         expect((await currentBake())?.composedSystemPrompt).toBe("frozen prompt");
         await notices.threadChanged(ids.threadId);
-        const noticeOnly = await notices.splitAndContinue({
+        const noticeOnly = await notices.advanceBoundary({
           lease,
           currentTurn: boundary.next,
           current: { kind: "assistant" },

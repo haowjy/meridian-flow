@@ -24,7 +24,7 @@ stateDiagram-v2
   streaming --> awaiting_answer: finalizer, asked
   streaming --> cancelled: finalizer, cancelled or thread unavailable
   streaming --> error: finalizer, failed
-  awaiting_answer --> complete: ask answered or expired
+  awaiting_answer --> complete: ask answered
   awaiting_answer --> cancelled: ask cancelled
   complete --> [*]
   cancelled --> [*]
@@ -73,39 +73,41 @@ held until the run settles and releases it.
 - **An expired lease reads as asleep.** A dead process never writes "stopped"; its lease runs
   out and [recovery](recovery.md) settles the execution before a new claim. Reading an expired
   lease as live starts no new run; ignoring a live one starts two.
-- **Phase is for display.** `publishPhase` in `loop/orchestrator.ts` swallows its own failures,
+- **Phase is for display.** `publishPhase` in `loop/execute-loop.ts` swallows its own failures,
   so nothing may depend on a phase write having landed.
 
 ## Ask
 
-One question or permission request from the model to the writer (`thread_asks`). The lifecycle shape is `askLifecycleSchema`
+One set of questions from the model to the writer (`asks`). The lifecycle shape is `askLifecycleSchema`
 in `packages/contracts/src/threads/asks.ts`.
 
 ```mermaid
 stateDiagram-v2
   [*] --> pending: the model asks (ask-service)
   pending --> open: the asking turn settles awaiting_answer
+  pending --> answered: unadopted writer message at publication (replied)
   pending --> cancelled: the turn ends another way, or the thread is unavailable
-  open --> answered: the writer answers, allows or denies
-  open --> expired: a question passes its deadline
+  open --> answered: the writer answers, or sends a chat message (resolution `replied`)
   open --> cancelled: Stop or delete
   answered --> [*]
-  expired --> [*]
   cancelled --> [*]
 ```
 
 - **`pending` is invisible to the writer.** The ask opens in the same transaction that settles
   its turn (`openPending` in the finalizer), so no one can answer an ask whose turn is still
   streaming.
-- **Only `open` resolves.** The repository's resolve and expiry updates are guarded on
-  `status = 'open'`, and a replayed answer with the same submission id returns the stored result.
+- **A `pending` ask takes more questions.** Later `ask_user` calls in the same batch append to it
+  (`extendPending`); once `open`, its questions are fixed.
+- **Structured answers require `open`.** A replay with the same submission id returns
+  the stored answer. An unadopted writer message resolves either live state and owns
+  the ordinary inbox wake.
 - **Resolving writes the tool result and the turn status together**; apart, the card and the
   turn disagree.
 - **Lock order: ask rows, then the thread.** Delete takes the same order when it
   races a settlement.
-- A resolved ask also carries `continuation`: `pending` while the run that continues from the
-  answer is owed, `done` once that turn exists, `cancelled` when it never will. An expired
-  question resolves from the stored draft answers.
+- A structured answer also carries `continuation`: `pending` while the run that continues from the
+  answer is owed, `done` once that turn exists, `cancelled` when it never will. An open ask has no
+  deadline: nothing resolves it but the writer's answer, a writer message in the chat, or a cancel.
 
 ## User-turn admission
 
@@ -114,19 +116,18 @@ One writer submission being admitted exactly once (`user_turn_admissions.state`;
 
 ```mermaid
 stateDiagram-v2
-  [*] --> pending: reserve
-  [*] --> retired: retire an id that was never reserved
-  pending --> accepted: the turn is committed
-  pending --> rejected: refused, or the claim expired with no turn
+  [*] --> accepted: commit the writer turn and inbox entry
+  [*] --> rejected: Work deleted or missing
+  [*] --> retired: retire an unseen submission id
   accepted --> [*]
   rejected --> [*]
   retired --> [*]
 ```
 
-A repeat of the same submission id returns the stored record; the same id with another
-fingerprint is a conflict. `accepted` is written in the transaction that writes the turn, so a
-retry can never produce a second turn. An expired `pending` is rejected only under the thread
-claim the runner would hold, because without it the turn may still be committing.
+Admission and retirement check for an existing answer under the same thread row lock.
+A repeated submission returns the stored answer; the same id with another
+fingerprint is a conflict. A lookup sees `not-seen` until a decision commits.
+After a rollback there is no record, so the same id can still be sent.
 
 This is the server half of [a command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).
 
@@ -142,22 +143,30 @@ updated.
 ```mermaid
 stateDiagram-v2
   [*] --> undecided: block stored
-  undecided --> included: fits the budget
-  undecided --> excluded: over the file cap or total budget, or the file is gone
+  undecided --> included: fits the model's media limits
+  undecided --> excluded: over the model's image count or request size, or the file is gone
   included --> excluded: evicted for a new arrival, or the file is gone
-  excluded --> included: a compaction re-admits it into free budget
+  excluded --> included: a compaction re-admits it where the model's limits have room
 ```
 
 - **Only a decision moves a unit.** A unit with a saved decision keeps it on every later
   request. Included media own the cached prefix: a new arrival may evict them, a re-admission
   candidate never does.
 - **Eviction is a chunk.** When a new arrival does not fit, the oldest included media go until
-  half the budget is free, so the next several arrivals fit without moving the cached prefix
-  again. Each eviction writes a removal notice turn, and the notice turn owns the decisions it
+  half the model's image count and request size is free, so the next several arrivals fit without
+  moving the cached prefix again. Each eviction writes a removal notice turn, and the notice turn owns the decisions it
   reports.
-- **A model that can't take the file is not a decision.** The unit becomes a text description
-  (name, type, size) for that request and stays out of the saved decisions, because switching
-  models changes the answer.
+- **The model's media limits are model facts** (`mediaLimits` in `lib/gateway/model-data.json`,
+  from each provider's docs). The runtime owns whether a set of media fits a model (`fitMedia`:
+  per image size and pixel side, the many-image rule, image count, total image bytes, inline request
+  size) and picks the original or the preview for each file; this module owns only which units to
+  drop when the set doesn't fit. Inline media (a bytes-only wire) go as the preview where one
+  exists, and are bounded by Flow's own `INLINE_MEDIA_BYTES` where the provider documents no
+  request size. The request's text bytes come off the provider's request size.
+- **A model that can't take the file is not a decision.** A file over the model's size limit, of a
+  type it can't read, or too large in pixels for the request becomes a text description (name,
+  type, size, and "Unsupported file.") for that request and stays out of the saved decisions, because switching models
+  changes the answer.
 - **Links come last.** Only included units get a signed link (or bytes, where the object store has
   no link), after every decision is made. A link is identical for every request in the thread's
   cache window; when the window rolls over the prefix changes once, and

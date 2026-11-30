@@ -46,8 +46,8 @@ export function drawObjectKey(file: {
   mimeType: string | null;
   hasPreview: boolean;
 }): string | null {
-  if (file.hasPreview) return previewObjectKey(file.key);
-  return file.mimeType && BROWSER_DRAWABLE.has(file.mimeType) ? file.key : null;
+  if (file.mimeType && BROWSER_DRAWABLE.has(file.mimeType)) return file.key;
+  return file.hasPreview ? previewObjectKey(file.key) : null;
 }
 
 export function chatMediaPrefix(threadId: string): string {

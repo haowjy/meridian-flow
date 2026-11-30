@@ -297,6 +297,7 @@ export async function prepareCompactionSuccessor(args: {
       promptBakes: deps.repos.promptBakes,
       workContext: deps.workContext,
       connections: deps.connections,
+      toolHintsOn: deps.toolHintsOn,
     };
     const agentContext = await resolveAgentThreadTurnContext(contextInput);
     const composition = await composeLivePromptBake(contextInput, agentContext);
@@ -555,9 +556,9 @@ export async function failCompactionSuccessor(input: {
 }) {
   const failure = compactionFailureFrom(input.failure, "delivery");
   try {
-    return await input.deps.delivery.splitAndContinue<PreparedCompaction>({
+    return await input.deps.delivery.advanceBoundary({
       ...input.boundary,
-      prepareCurrent: async () => ({ kind: "failed", failure }),
+      prepareCurrent: async (): Promise<PreparedCompaction> => ({ kind: "failed", failure }),
       prepareNextContext: input.optional
         ? (drain, _prepared, selection) =>
             input.boundary.prepareNextContext(drain, undefined, selection)

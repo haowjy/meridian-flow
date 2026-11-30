@@ -27,7 +27,7 @@ Sees: the chapter in a tab in the main area, and beside it the side pane with th
 
 Does: types the request in the message box and sends it. A chip beside the box reads "Draft" or "Auto-apply" (what the model's writes do); the Agent picker sits beside it.
 
-Sees: the chat opens at once with the message. The send does not wait for the server, and a failure shows on the chat.
+Sees: the chat opens at once with the message. The send stays pending and retries if the server doesn't answer. A rejection shows on the chat.
 
 - Map: [browser](../system.md#browser), [chat](../app-conversation.md#chat), [client](../app.md#client), [runtime](../server-conversation.md#runtime), [A message becomes an edit](../flows/message-becomes-edit.md)
 - Machines: [Chat submissions](../../../apps/app/src/client/chat-submissions/.context/state-machines.md), [User-turn admission](../../../apps/server/server/domains/runtime/.context/state-machines.md)

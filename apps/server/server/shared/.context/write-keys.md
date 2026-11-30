@@ -34,6 +34,8 @@ and do follow-up writes after commit. Room timers run independently of the
 transactions that scheduled them.
 
 A plain chat send, Stop, or ordinary ask answer does not take a project key.
+Admission and retirement serialize on the thread row; the accepted admission
+and the writer's turn and inbox entry commit under that lock.
 A chat action that also writes a Work, including an allow answer that runs a
 stored Work mutation, takes the project key before it locks the chat. Project writes have no other lock order; chat locks
 keep their [local order](../../domains/runtime/.context/spawn.md#lineage-cancellation). The

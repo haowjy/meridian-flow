@@ -20,10 +20,11 @@ checked date), a choice changes when Flow decides.
   names, under models.dev's provider key, and the date it was taken: each admitted model's maker row and each route's
   host row. Never edit it by hand; `pnpm models:refresh` rewrites it.
 - `model-catalog.json` (zod in `model-catalog.ts`): what Flow offers and charges. `defaultModel` and
-  `compactionSummarizerModel` (the build fails when either has no `models` entry); `families`, keyed by the alias in
-  meridian-base's `mars.toml` (`opus`, `sonnet`, `fable`, `sol`, `terra`, `luna`, `deepseek`, `hydrogen`; kept equal by
-  hand, nothing in CI reads `mars.toml`), each with its `maker` (a models.dev provider key), `match` and `exclude`
-  globs (Mars's alias rule) and `tier` (`primary` or `experimental`, presentation only for now); and `models`,
+  `compactionSummarizerModel` (the build fails when either has no `models` entry); `families`, keyed by its Mars alias (as `meridian mars models aliases` lists them: `opus`, `sonnet`, `fable`, `sol`, `terra`, `luna`,
+  `deepseek`, `hydrogen`, `neon`, `haiku`, `hy4-flash`; kept equal by hand, nothing in CI reads Mars, and `flash-lite` is
+  the one family Mars has no alias for), each with its `maker` (a models.dev provider key), `match` and `exclude`
+  globs (Mars's alias rule) and `tier` (`primary` or `experimental`: presentation only, `GET /api/models` sends it with
+  `newest` so the picker lists newest models and tucks experimental ones under "Experimental models"); and `models`,
   the one place a model is admitted: its id is the id its maker gives it, with its `family`, its writer `price` and an
   optional `route`. The globs only name candidates (the refresh report lists matches with no `models` entry) and
   `exclude` drops dated, deprecated or older-generation ids. `newestInFamily` runs over admitted models only.
@@ -32,11 +33,15 @@ checked date), a choice changes when Flow decides.
   provider id) and `models`: facts under `"*"` (the provider-wide default) and under exact model ids, an exact id
   winning fact by fact. A fact is `{ value, source, checked, note? }`: `tokenizer`, `promptCache` (`kind` and both
   lifetimes in seconds, null for a provider that documents none), `longCacheWrite` (the long-TTL cache-write multiple
-  of the input price: Claude 2x, OpenAI 2.5x), `thinksByDefault`, `maxLinkBytes`, `functionCallIds`,
-  `projectToolSchema` and `price`, what the host charges when models.dev is wrong (DeepSeek's peak rates). An override
+  of the input price: Claude 2x, OpenAI 2.5x), `thinksByDefault`, `maxLinkBytes`, `mediaLimits` (what the provider accepts as media; see the runtime's `placeMedia` and `fitMedia`), `functionCallIds`,
+  `toolHints` (Flow's own choice, off unless set: send the model the tools' and system prompt's `Hints:` coaching; `toolHintsOn` reads it when a request is built, and it stays off the runtime's `ModelInfo`; `source` points at the probe that showed the model needs it), `projectToolSchema` and `price`, what the host charges when models.dev is wrong (DeepSeek's peak rates). An override
   replaces every rate models.dev lists for its model and is absolute (no multiplier, which would double-charge once
   models.dev catches up). A provider row is needed for every host a route names, and for a maker only when one of its
-  models is served without a route; the build fails otherwise. The build also fails when an exact model id under `models`
+  models is served without a route; the build fails otherwise. A routed model's maker may be a provider Flow has no account with: `hy4-flash`'s maker is
+  `tencent-tokenhub`, the models.dev provider that lists Tencent's own `hy4-flash` id (models.dev has no `tencent`
+  provider). It has no row in `model-data.json`, so its host's exact-id entry (`deepinfra`, `tencent/Hy4-flash`) carries the
+  tokenizer: `o200k`, because the estimator needs a family whose CJK rate is at or above the model's, and Hy4's own
+  published BPE counts about 0.92 tokens per Han character (o200k's rate is 1.1, deepseek's 0.8). The build also fails when an exact model id under `models`
   names no snapshot row, since a misspelled or retired id would silently fall back to the `"*"` facts.
 
 `registry-build.ts` joins them and validates the result (`compileModelRegistry`: the build, `validateModelRegistry`, and the
@@ -119,9 +124,8 @@ cache-write prices, and a "Not from models.dev" section listing each `model-data
 note (marked **re-check** after 90 days). It refuses to write when the new snapshot would not compile, with the same errors as boot. A person runs it on a
 branch, reads the report, and opens a PR; no charge changes from a refresh, because a writer price changes only in
 `model-catalog.json`. `--dry-run` is report mode: it leaves the snapshot alone, and a snapshot that would not build becomes
-a report section instead of an error. The daily `.github/workflows/models-refresh.yml` runs it with `--dry-run` and keeps
-one open issue, "models.dev changes", whose body is the report; it closes the issue when the snapshot matches models.dev,
-and a failed run puts its error into the same issue. It uses the built-in `GITHUB_TOKEN` and commits and opens nothing.
+a report section instead of an error. Nothing runs it on a
+schedule: the owner dropped the daily check.
 
 The model-request debug capture (`domains/runtime/model-request-debug/build-record.ts`) copies named
 request fields, so `GenerateRequest.auth` and any field the package adds later stay out of it.
@@ -147,8 +151,7 @@ This section is the values `model-data.json` holds for cache and prices.
 A provider lists offerings `{ model, writerPrice, providerCost, promptCache }`: what an endpoint caches and charges belongs to the
 host serving the model (DeepSeek uses the Anthropic adapter and caches differently). A model's `promptCache`
 fact is its full descriptor, from its own entry or the provider's `"*"` entry; there are no defaults to merge over.
-Lifetimes are the provider's real values and no code names one; code that must beat one computes its buffer from the
-model's, as `asks/ask-deadline.ts` does (a model with no lifetime gets a policy clock there).
+Lifetimes are the provider's real values and no code names one.
 
 `validateModelRegistry` runs in `compileModelRegistry` and throws on: lifetimes not both set or both null; a long
 lifetime shorter than the short one; two lifetimes with `cache_write` but no `cache_write_long`; and writer price tiers

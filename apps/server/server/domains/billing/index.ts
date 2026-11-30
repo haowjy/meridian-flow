@@ -1,6 +1,7 @@
 export { createDrizzleCreditLedger } from "./adapters/drizzle/credit-ledger.js";
 export { createStripeCustomerProvisioner } from "./adapters/drizzle/stripe-customer-provisioner.js";
 export { createInMemoryCreditLedger } from "./adapters/in-memory/credit-ledger.js";
+export { BILLING_MARGIN } from "./domain/billing-config.js";
 export type {
   BillingCatalogServerEntry,
   BillingPlanCatalogEntry,
@@ -29,8 +30,8 @@ export type { FreeTierClock, FreeTierConfig } from "./domain/free-grants.js";
 export { ensureFreeTier } from "./domain/free-grants.js";
 export {
   MILLICREDITS_PER_USD,
+  millicreditsToCredits,
   millicreditsToStripeCents,
-  millicreditsToUsd,
   usdToMillicredits,
 } from "./domain/money.js";
 export type { BillingUsagePolicy } from "./domain/usage-policy.js";

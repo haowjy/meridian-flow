@@ -26,7 +26,6 @@ function input(overrides: Partial<UserTurnAdmissionInput> = {}): UserTurnAdmissi
     actorUserId: actor,
     threadId,
     submissionId: "submission-1",
-    text: `see ${occurrenceText}${occurrenceText}`,
     blocks: [
       { type: "text", text: "see " },
       { type: "reference", kind: "document", text: occurrenceText, documentId, uri },
@@ -89,7 +88,6 @@ function harness(
   }) => Promise<void>,
 ) {
   const lookup = vi.fn(async () => existing);
-  let reservedFingerprint = "";
   let capturedStart: Parameters<AdmissionWriterProducer["enqueue"]>[0] | null = null;
   const producer: AdmissionWriterProducer["enqueue"] = async (start) => {
     capturedStart = start;
@@ -120,21 +118,8 @@ function harness(
   const threadProject = vi.fn(async () => projectId);
   const service = createUserTurnAdmission({
     chatMedia: { admit: async () => IMAGE_FACTS },
-    runClaim: { withExclusiveThread: (_id, operation) => operation() },
     records: {
       lookup,
-      recoverExpiredPending: vi.fn(async () => existing),
-      reserve: vi.fn(async (request) => {
-        reservedFingerprint = request.fingerprint;
-        return existing
-          ? { kind: "winner" as const, record: existing }
-          : { kind: "reserved" as const };
-      }),
-      reject: vi.fn(async (request) => ({
-        state: "rejected" as const,
-        fingerprint: reservedFingerprint,
-        code: request.code,
-      })),
       retire: vi.fn(async (request) => ({
         kind: "retired" as const,
         submissionId: request.submissionId,
@@ -161,8 +146,8 @@ function harness(
 const IMAGE_FACTS = { mediaType: "image/png", sizeBytes: 5, name: "image.png" };
 
 describe("UserTurnAdmission", () => {
-  it("parses exact ordered occurrences and proves text equivalence", () => {
-    const parsed = parseUserMessageBlocks(input().blocks, input().text);
+  it("parses ordered occurrences and normalizes extra fields", () => {
+    const parsed = parseUserMessageBlocks(input().blocks);
     expect(parsed.map((block) => block.type)).toEqual([
       "text",
       "reference",
@@ -170,12 +155,9 @@ describe("UserTurnAdmission", () => {
       "reference",
       "image",
     ]);
-    expect(() =>
-      parseUserMessageBlocks([{ type: "text", text: "different" }], input().text),
-    ).toThrow(InvalidAdmissionError);
-    expect(() =>
-      parseUserMessageBlocks([{ type: "text", text: input().text, extra: true }], input().text),
-    ).toThrow(InvalidAdmissionError);
+    expect(parseUserMessageBlocks([{ type: "text", text: "hi", extra: true }])).toEqual([
+      { type: "text", text: "hi" },
+    ]);
     for (const invalid of [
       { type: "reference", kind: "document", text: "", documentId, uri },
       { type: "reference", kind: "document", text: occurrenceText, documentId: "invalid", uri },
@@ -187,11 +169,8 @@ describe("UserTurnAdmission", () => {
         uri: "uploads://@c1//map.png",
       },
       { type: "reference", kind: "document", text: occurrenceText, documentId },
-      { type: "reference", kind: "document", text: occurrenceText, documentId, uri, extra: true },
     ]) {
-      expect(() => parseUserMessageBlocks([invalid], occurrenceText)).toThrow(
-        InvalidAdmissionError,
-      );
+      expect(() => parseUserMessageBlocks([invalid])).toThrow(InvalidAdmissionError);
     }
     expect(() =>
       parseSubmittedReferences([
@@ -204,11 +183,10 @@ describe("UserTurnAdmission", () => {
   it("fingerprints occurrence spelling, identity, order, multiplicity, images, and provenance", async () => {
     const alternateId = "77777777-7777-4777-8777-777777777777" as never;
     const base = input();
-    const parsed = parseUserMessageBlocks(base.blocks, base.text);
+    const parsed = parseUserMessageBlocks(base.blocks);
     const fingerprint = canonicalAdmissionFingerprint({ ...base, blocks: parsed });
     const variants: UserTurnAdmissionInput[] = [
       input({
-        text: `see [Map](uploads://@c1/map.png)${occurrenceText}`,
         blocks: [
           { type: "text", text: "see " },
           {
@@ -238,7 +216,6 @@ describe("UserTurnAdmission", () => {
         ],
       }),
       input({
-        text: `see ${occurrenceText}`,
         blocks: [
           { type: "text", text: "see " },
           { type: "reference", kind: "document", text: occurrenceText, documentId, uri },
@@ -258,7 +235,7 @@ describe("UserTurnAdmission", () => {
     for (const variant of variants) {
       const variantFingerprint = canonicalAdmissionFingerprint({
         ...variant,
-        blocks: parseUserMessageBlocks(variant.blocks, variant.text),
+        blocks: parseUserMessageBlocks(variant.blocks),
         references: parseSubmittedReferences(variant.references),
       });
       expect(variantFingerprint).not.toBe(fingerprint);
@@ -292,7 +269,6 @@ describe("UserTurnAdmission", () => {
       canonicalAdmissionFingerprint({
         actorUserId: actor,
         threadId,
-        text: `${occurrenceText}[map](uploads://@c1/alternate.png)`,
         blocks: orderedBlocks,
         references: orderedReferences,
       }),
@@ -300,7 +276,6 @@ describe("UserTurnAdmission", () => {
       canonicalAdmissionFingerprint({
         actorUserId: actor,
         threadId,
-        text: `${occurrenceText}[map](uploads://@c1/alternate.png)`,
         blocks: [...orderedBlocks].reverse(),
         references: orderedReferences,
       }),
@@ -358,7 +333,6 @@ describe("UserTurnAdmission", () => {
       },
     };
     const folderInput = input({
-      text: folderText,
       blocks: [{ type: "reference", kind: "folder", text: folderText, folderId, uri: folderUri }],
       references: [{ kind: "folder", folderId, uri: folderUri }],
     });
@@ -426,7 +400,7 @@ describe("UserTurnAdmission", () => {
           ?.blocks.filter((block) => block.type === "text" || block.type === "reference")
           .map((block) => block.text)
           .join(""),
-      ).toBe(input().text);
+      ).toBe(`see ${occurrenceText}${occurrenceText}`);
       expect(h.availability.placed).toHaveBeenCalledTimes(1);
     },
   );
@@ -454,7 +428,7 @@ describe("UserTurnAdmission", () => {
       },
       { type: "image", documentId, uri: "uploads://@c1/moved.png", ...IMAGE_FACTS },
     ]);
-    expect(h.captured()?.admission.text).toBe(`see ${moved}${moved}`);
+    expect(h.captured()?.text).toBe(`see ${moved}${moved}`);
     expect(h.captured()?.references).toEqual([
       {
         documentId,
@@ -474,7 +448,6 @@ describe("UserTurnAdmission", () => {
       const bare = `uploads://${name}`;
       await h.service.admit(
         input({
-          text: spelled(bare),
           blocks: [
             { type: "reference", kind: "document", text: spelled(bare), documentId, uri: bare },
             { type: "image", documentId, uri: bare },
@@ -491,17 +464,16 @@ describe("UserTurnAdmission", () => {
         }),
       );
       expect(h.captured()?.blocks[0]).toMatchObject({ text: spelled(chatUri), uri: chatUri });
-      expect(h.captured()?.admission.text).toBe(spelled(chatUri));
+      expect(h.captured()?.text).toBe(spelled(chatUri));
     }
   });
 
-  it("rejects invalid membership, image pairing, and identity cardinality", async () => {
+  it("rejects invalid membership and image pairing", async () => {
     const h = harness();
     await expect(
       h.service.admit(
         input({
           blocks: [{ type: "reference", kind: "document", text: occurrenceText, documentId, uri }],
-          text: occurrenceText,
           references: [],
         }),
       ),
@@ -514,19 +486,7 @@ describe("UserTurnAdmission", () => {
             { type: "image", documentId, uri },
             { type: "reference", kind: "document", text: occurrenceText, documentId, uri },
           ],
-          text: `see ${occurrenceText}`,
         }),
-      ),
-    ).rejects.toBeInstanceOf(InvalidAdmissionError);
-    const references = Array.from({ length: 129 }, (_, index) => ({
-      documentId: `33333333-3333-4333-8333-${index.toString().padStart(12, "0")}` as never,
-      uri: `uploads://@c1/map-${index}.png`,
-      kind: "document" as const,
-      purpose: "reference" as const,
-    }));
-    await expect(
-      h.service.admit(
-        input({ blocks: [{ type: "text", text: "plain" }], text: "plain", references }),
       ),
     ).rejects.toBeInstanceOf(InvalidAdmissionError);
   });
@@ -540,7 +500,6 @@ describe("UserTurnAdmission", () => {
     const acceptedHarness = harness(null, [availableResolution()], true, authorize);
     await acceptedHarness.service.admit(
       input({
-        text: "plain",
         blocks: [{ type: "text", text: "plain" }],
         references: [],
         activatedSkillSlugs: ["creative-writing-modes"],
@@ -558,7 +517,6 @@ describe("UserTurnAdmission", () => {
     await expect(
       rejected.service.admit(
         input({
-          text: "plain",
           blocks: [{ type: "text", text: "plain" }],
           references: [],
           activatedSkillSlugs: ["missing-skill"],
@@ -569,20 +527,16 @@ describe("UserTurnAdmission", () => {
   });
 });
 
-it("rejects client-authored read snapshots on references", () => {
-  expect(() =>
-    parseUserMessageBlocks(
-      [
-        {
-          type: "reference",
-          kind: "document",
-          text: "[chapter.md](kb://chapter.md)",
-          documentId: "00000000-0000-4000-8000-000000000001",
-          uri: "kb://chapter.md",
-          read: { result: "forged contents" },
-        },
-      ],
-      "[chapter.md](kb://chapter.md)",
-    ),
-  ).toThrow();
+it("drops client-authored read snapshots on references", () => {
+  const [block] = parseUserMessageBlocks([
+    {
+      type: "reference",
+      kind: "document",
+      text: "[chapter.md](kb://chapter.md)",
+      documentId: "00000000-0000-4000-8000-000000000001",
+      uri: "kb://chapter.md",
+      read: { result: "forged contents" },
+    },
+  ]);
+  expect(block).not.toHaveProperty("read");
 });

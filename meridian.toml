@@ -103,9 +103,6 @@ source = "git"
 remote = "git@github.com:haowjy/meridian-flow-docs.git"
 path = "kb"
 
-[[hooks]]
-builtin = "git-autosync"
-remote = "git@github.com:haowjy/meridian-flow-docs.git"
 # -- Workspace root examples -------------------------------------------------
 # Named workspace entries live in meridian.toml / meridian.local.toml.
 

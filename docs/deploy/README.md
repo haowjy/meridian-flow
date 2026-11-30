@@ -5,17 +5,18 @@ This folder documents the first deployment shape for Meridian Flow's v3 stack:
 
 ## Route ownership
 
+One ingress ([`tools/deploy/ingress/Caddyfile`](../../tools/deploy/ingress/Caddyfile)) gives the app and API one
+public origin.
+
 | Public route | Owner |
 |---|---|
-| `/` | app or www, depending on product host |
-| `/api/*` | server |
+| `/api/auth/callback` | app (it owns the WorkOS callback; `apps/app/src/server/api-route-ownership.ts` lists app-owned paths) |
+| `/api/*` (the rest) | server |
 | `/ws/*` | server |
+| everything else, including `/healthz` | app |
 
-Browser clients should use same-origin relative HTTP/WS paths when an ingress
-combines the app and server. In dev the app's port proxies the server-owned
-paths, so the browser sees one origin there too.
-
-Reference ingress config: [`nginx.same-origin.example.conf`](./nginx.same-origin.example.conf).
+Browser clients use same-origin relative HTTP/WS paths. In dev the app's port proxies the server-owned paths, so the
+browser sees one origin there too. Standing up an environment: [the runbook](./runbook.md).
 
 ## Build and start commands
 
@@ -27,9 +28,14 @@ pnpm --filter @meridian/www build
 
 Nx `build`, `test`, and `typecheck` targets wrap package scripts for orchestration.
 
+A production build needs `MERIDIAN_RELEASE` (any id; the deploy uses the 12-character commit) when there is no
+git checkout to take one from, as in the images. Each service has a Dockerfile at `apps/<name>/Dockerfile`, built
+with the repository root as context and `--build-arg MERIDIAN_RELEASE=<id>`; the server image also carries
+`/app/migrate.mjs`, the pre-deploy command.
+
 ### Native dependency: sharp
 
-The server converts HEIC, BMP and TIFF images to WebP previews with `sharp`, which ships a
+The server converts HEIC and TIFF images to WebP previews with `sharp`, which ships a
 native `.node` binding and libvips as per-platform packages (`@img/sharp-<os>-<arch>`,
 `@img/sharp-libvips-<os>-<arch>`). Run `pnpm install` and the server build on the target OS,
 libc (glibc or musl) and architecture, or build in an image that matches it. Never copy
@@ -42,7 +48,7 @@ failed save.
 
 ## Database
 
-Production uses Postgres. Dev uses a Docker container built from `tools/postgres/Dockerfile`
+Staging and production use Postgres. Dev uses a Docker container built from `tools/postgres/Dockerfile`
 (`postgres:19.0` plus pg_bigm) for
 Postgres only; the app schema remains Drizzle-owned in `@meridian/database`.
 Auth is WorkOS AuthKit with `public.users` as the identity table.
@@ -61,10 +67,8 @@ default Postgres lack `pg_bigm`. Before installing any release, use an image bui
 `tools/postgres/Dockerfile` and confirm the extensions below are available.
 
 1. **Back up first.** Take a dump or a platform snapshot of the database you can restore from.
-2. **Build and publish the image.** Railway pulls a database image from a registry, so push
-   the image built from `tools/postgres/Dockerfile` to one Railway can reach. Per
-   [release promotion](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/architecture/hosting.md#releases-promote-the-same-images-from-staging-to-production),
-   the release pipeline builds that file and promotes it by digest.
+2. **Build the image.** Railway builds a database image from the repository: the
+   [runbook](./runbook.md#2-postgres) points the `postgres` service at `tools/postgres`.
 3. **Change only the image.** Stay on Postgres 19 and keep the existing data volume. A major
    version change or a new, empty service means a dump and restore instead.
 4. **Keep the preload.** The image starts Postgres with `shared_preload_libraries=pg_bigm` on
@@ -107,6 +111,7 @@ Required baseline:
 | `WORKOS_COOKIE_PASSWORD` | Sealed session cookie encryption (≥32 chars) |
 | `WORKOS_REDIRECT_URI` | AuthKit callback URL registered in WorkOS |
 | `MCP_TOKEN_KEY` | Key that encrypts writers' MCP connection tokens: 32 random bytes, base64 (`openssl rand -base64 32`). Losing or changing it makes every saved token unreadable, and each writer enters theirs again |
+| `MERIDIAN_APP_ORIGIN` or `WORKOS_REDIRECT_URI` | The server accepts billing return URLs only on `MERIDIAN_APP_ORIGIN` or on the origin of `WORKOS_REDIRECT_URI`; with neither set, checkout and the billing portal are refused |
 | `MERIDIAN_API_ORIGIN` | Public server/API origin used by app SSR when the app and server are not same-process |
 | `APP_ENV` | Set to `production` for production deploys and `staging` for staging; with `NODE_ENV=production` and `APP_ENV` unset, the server counts as production |
 
@@ -123,6 +128,27 @@ Provider-conditioned model variables:
 `LIVE_TEST_MODEL=<registry model id>` sends every model call to that model. Production
 refuses it and staging allows it. Startup fails if it is set in production, names an unknown
 model, or names a model whose provider has no key. Leave it unset in production.
+
+### Stripe webhook
+
+For each paid subscription tier, create a recurring Stripe Price and set the
+environment variable named by its row in
+[`billing-config.json`](../../apps/server/server/domains/billing/domain/billing-config.json).
+Free does not use Stripe. The config sets the credit grant; Stripe Price metadata
+is not needed. To change a grant, add a new Price with its own row and variable.
+Deploy the binding before exposing the Price through Checkout or the customer
+portal. Retire old rows with `offered: false` and keep their variables pointing to
+the same Prices permanently, so delayed invoice deliveries still settle.
+
+Register `/api/billing/webhooks/stripe` on the public app origin as a Stripe
+snapshot endpoint with API version `2026-11-18.endive`. Use test mode in
+staging. Set the endpoint signing secret as `STRIPE_WEBHOOK_SECRET` on the
+server and enable the [billing event list](../../apps/server/server/domains/billing/.context/CONTEXT.md#stripe-webhooks).
+
+Before going live, use staging to make a test-mode purchase, refund it and check that the
+credit balance drops. Cancel a test subscription and check its monthly credit
+is no longer available. Confirm successful delivery through the public endpoint
+in Stripe.
 
 ### Object-store variables on the app service too
 

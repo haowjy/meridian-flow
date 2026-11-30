@@ -1,8 +1,6 @@
-import { WRONG_ACCOUNT_CODE } from "@meridian/contracts/commands";
 import type { SubmittedReference, UserMessageBlock } from "@meridian/contracts/protocol";
 import { isBusy, type ThreadTransport } from "@meridian/thread-client";
-import { HttpResponseError } from "@/client/api/http-client";
-import { isMeridianApiError } from "@/client/api/meridian-error";
+import { retryAfterMs } from "@/client/api/http-client";
 import {
   appendUserMessage,
   lookupUserMessageAdmission,
@@ -35,22 +33,27 @@ export type SubmissionOutcome = {
     | "rejected"
     | "ambiguous"
     | "not-seen"
+    | "not-found"
     | "abandoned"
     | "deleted"
     | "project-deleted";
   submissionId: string;
+  retryAfterMs?: number;
 };
 
 type SessionFence = () => boolean;
 
-export function classifyWriteFailure(error: unknown): "rejected" | "ambiguous" {
-  if (error instanceof HttpResponseError || isMeridianApiError(error)) {
-    if (error.status === 409 && error.message.includes("admission_pending")) return "ambiguous";
-    if (isMeridianApiError(error) && error.code === WRONG_ACCOUNT_CODE) return "ambiguous";
-    if (error.status === undefined || (error.status >= 400 && error.status < 500))
-      return "rejected";
-  }
-  return "ambiguous";
+function unansweredSubmission(
+  error: unknown,
+  accountId: string,
+  submissionId: string,
+): SubmissionOutcome {
+  const retryAfter = retryAfterMs(error);
+  return {
+    kind: threadAvailability(error, accountId) ?? "ambiguous",
+    submissionId,
+    ...(retryAfter !== null ? { retryAfterMs: retryAfter } : {}),
+  };
 }
 
 export type ThreadRunControllerOptions = {
@@ -139,7 +142,6 @@ export class ThreadRunController {
           data: {
             threadId,
             submissionId: envelope.submissionId,
-            text: envelope.text,
             blocks: envelope.blocks,
             references: envelope.references,
             activatedSkillSlugs: envelope.activatedSkillSlugs,
@@ -150,13 +152,9 @@ export class ThreadRunController {
       );
     } catch (error) {
       if (!current()) return outcome("abandoned");
-      const availability = threadAvailability(error, this.accountId);
-      if (availability === "deleted" || availability === "project-deleted")
-        return outcome(availability);
-      if (classifyWriteFailure(error) === "rejected") {
-        return outcome("rejected");
-      }
-      return outcome("ambiguous");
+      // The POST could have failed before checking this id. Only admission lookup
+      // or retirement can attest that the message was rejected.
+      return unansweredSubmission(error, this.accountId, envelope.submissionId);
     }
     if (!current()) return outcome("abandoned");
     this.actions.acknowledgeUserTurn(
@@ -213,27 +211,27 @@ export class ThreadRunController {
       );
     } catch (error) {
       if (!current()) return outcome("abandoned");
-      const availability = threadAvailability(error, this.accountId);
-      if (availability === "deleted" || availability === "project-deleted")
-        return outcome(availability);
-      return outcome("ambiguous");
+      return unansweredSubmission(error, this.accountId, submissionId);
     }
     if (!current()) return outcome("abandoned");
-    if (result.kind === "accepted" || result.kind === "already-accepted") {
-      this.actions.acknowledgeUserTurn(
-        threadId,
-        options.optimisticUserTurnId,
-        result.userTurnId,
-        result.snapshotFloorNextSeq,
-      );
-      this.attachAcceptedRun(threadId, result);
-      return outcome("accepted");
+    if (result.submissionId !== submissionId) return outcome("ambiguous");
+    switch (result.kind) {
+      case "accepted":
+      case "already-accepted":
+        this.actions.acknowledgeUserTurn(
+          threadId,
+          options.optimisticUserTurnId,
+          result.userTurnId,
+          result.snapshotFloorNextSeq,
+        );
+        this.attachAcceptedRun(threadId, result);
+        return outcome("accepted");
+      case "rejected":
+      case "retired":
+        return outcome("rejected");
+      case "not-seen":
+        return outcome("not-seen");
     }
-    if (result.kind === "rejected" || result.kind === "retired") {
-      return outcome("rejected");
-    }
-    if (result.kind === "not-seen") return outcome("not-seen");
-    return outcome("ambiguous");
   }
 
   private attachAcceptedRun(

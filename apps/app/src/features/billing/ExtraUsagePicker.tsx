@@ -5,13 +5,15 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { equalsUsd, formatPreset, toInputValue, validateAmount } from "./amount";
+import { creditsForUsd, equalsUsd, formatUsd, toInputValue, validateAmount } from "./amount";
+import { formatCredits } from "./format";
 
 export interface ExtraUsageAmountOptions {
   minUsd: string;
   maxUsd: string;
   defaultUsd: string;
   presetsUsd: string[];
+  creditsPerUsd: number;
 }
 
 interface ExtraUsagePickerProps {
@@ -36,6 +38,10 @@ export function ExtraUsagePicker({
   const hintId = useId();
 
   const validation = validateAmount(amount, amountOptions);
+  const usd = validation.ok ? formatUsd(validation.amountUsd) : "";
+  const credits = validation.ok
+    ? formatCredits(creditsForUsd(validation.amountUsd, amountOptions.creditsPerUsd))
+    : "";
   const canPurchase = validation.ok && !disabled && !pending;
 
   return (
@@ -56,7 +62,7 @@ export function ExtraUsagePicker({
                 selected ? "text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {formatPreset(preset)}
+              {formatUsd(preset)}
             </button>
           );
         })}
@@ -97,8 +103,16 @@ export function ExtraUsagePicker({
           if (validation.ok) onPurchase(validation.amountUsd);
         }}
       >
-        {pending ? <Trans>Opening checkout…</Trans> : <Trans>Buy extra usage</Trans>}
+        {pending ? <Trans>Opening checkout…</Trans> : <Trans>Buy extra credits</Trans>}
       </Button>
+
+      {validation.ok ? (
+        <p className="text-sm text-foreground tabular-nums">
+          <Trans>
+            {usd} → {credits} extra credits
+          </Trans>
+        </p>
+      ) : null}
 
       <p
         id={hintId}
@@ -106,12 +120,12 @@ export function ExtraUsagePicker({
       >
         {validation.ok ? (
           <Trans>
-            Between {formatPreset(amountOptions.minUsd)} and {formatPreset(amountOptions.maxUsd)}.
+            Between {formatUsd(amountOptions.minUsd)} and {formatUsd(amountOptions.maxUsd)}.
           </Trans>
         ) : validation.reason === "below-min" ? (
-          <Trans>Minimum is {formatPreset(amountOptions.minUsd)}.</Trans>
+          <Trans>Minimum is {formatUsd(amountOptions.minUsd)}.</Trans>
         ) : validation.reason === "above-max" ? (
-          <Trans>Maximum is {formatPreset(amountOptions.maxUsd)}.</Trans>
+          <Trans>Maximum is {formatUsd(amountOptions.maxUsd)}.</Trans>
         ) : (
           <Trans>Enter an amount in USD.</Trans>
         )}

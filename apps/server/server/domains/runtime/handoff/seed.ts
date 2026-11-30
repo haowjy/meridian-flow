@@ -24,8 +24,8 @@ export function handoffSeedBlock(
     : "";
   const continues = continuesFromLine(sourceRef);
   const modelText = brief
-    ? `<system_update>\n<prior-session-context source="${sourceRef}">\n${brief.text}\n</prior-session-context>\n${continues}${history}\n</system_update>`
-    : `<system_update>\nThis conversation was handed off from ${sourceRef} with no brief. ${continues}${history}\n</system_update>`;
+    ? `<prior-session-context source="${sourceRef}">\n${brief.text}\n</prior-session-context>\n${continues}${history}`
+    : `This conversation was handed off from ${sourceRef} with no brief. ${continues}${history}`;
   const props: HandoffBriefProps = {
     state: brief ? "available" : "unavailable",
     brief: brief?.text ?? null,

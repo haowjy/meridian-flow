@@ -1,21 +1,16 @@
 import type { AgentPermission } from "@meridian/contracts/agents";
-import type { PermissionAction } from "@meridian/contracts/threads";
 import type { WorkCommand } from "../../tools/core-tools.js";
 
-export type ActionDecision = "allow" | "ask" | "deny";
+export type ActionDecision = "allow" | "deny";
 
 export type AgentAction = `work.${WorkCommand["command"]}`;
 
-export type AskableAction = PermissionAction & AgentAction;
-
-type PolicyRow<A extends AgentAction> = Readonly<
-  Record<AgentPermission, A extends AskableAction ? ActionDecision : Exclude<ActionDecision, "ask">>
->;
+type PolicyRow = Readonly<Record<AgentPermission, ActionDecision>>;
 
 const WORK_CHANGE = { edit: "allow", read: "deny" } as const;
 const ALWAYS = { edit: "allow", read: "allow" } as const;
 
-const ACTIONS: { readonly [A in AgentAction]: PolicyRow<A> } = {
+const ACTIONS: Readonly<Record<AgentAction, PolicyRow>> = {
   "work.create": WORK_CHANGE,
   "work.update": WORK_CHANGE,
   "work.archive": WORK_CHANGE,
@@ -27,10 +22,7 @@ const ACTIONS: { readonly [A in AgentAction]: PolicyRow<A> } = {
   "work.show": ALWAYS,
 };
 
-export function actionPolicy<A extends AgentAction>(
-  permission: AgentPermission,
-  action: A,
-): PolicyRow<A>[AgentPermission] {
+export function actionPolicy(permission: AgentPermission, action: AgentAction): ActionDecision {
   return ACTIONS[action][permission];
 }
 

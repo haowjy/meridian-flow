@@ -170,7 +170,7 @@ describe.skipIf(!runDbTests || !databaseUrl)("consume_credit_lots_fifo", () => {
         VALUES (${grantId}::uuid, ${userId}::uuid, 'grant', 5000, 5000, 'free_tier_user_2026_05', ${soon})
       `;
       await sql`
-        INSERT INTO credit_lots (id, user_id, source_type, original_amount_millicredits, remaining_millicredits, stripe_session_id)
+        INSERT INTO credit_lots (id, user_id, source_type, original_amount_millicredits, remaining_millicredits, stripe_grant_id)
         VALUES (${purchaseId}::uuid, ${userId}::uuid, 'purchase', 3000, 3000, ${`cs_${randomUUID()}`})
       `;
 

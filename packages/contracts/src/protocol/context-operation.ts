@@ -16,7 +16,6 @@ export type ContextError =
   | { code: "destination_missing"; uri: string }
   | { code: "permission_denied"; uri: string }
   | { code: "conflict"; uri: string }
-  | { code: "stale_target"; uri: string }
   | { code: "invalid_operation"; uri: string; message?: string; reason?: InvalidOperationReason }
   | {
       code: "invalid_uri";
@@ -30,7 +29,6 @@ export type ContextError =
       code: "io_error";
       uri: string;
       message: string;
-      reason?: "source_behind";
     };
 
 export type ContextOperationCommand = {

@@ -7,7 +7,7 @@ import { CreationDialog } from "@/features/creation/CreationDialog";
 import { preloadProjectWorkspace } from "@/features/project/preload-project-workspace";
 import { ProjectLibrary } from "./ProjectLibrary";
 
-export function NewProjectView() {
+export function NewProjectView({ initialName }: { initialName?: string }) {
   const { create } = useCreateProject();
   const router = useRouter();
   useEffect(() => {
@@ -19,6 +19,7 @@ export function NewProjectView() {
       <CreationDialog
         title={t`Create a project`}
         nameLabel={t`What are you writing?`}
+        initialName={initialName}
         namePlaceholder={t`Name your project`}
         submitLabel={t`Create project`}
         onClose={() => void router.navigate({ to: "/", replace: true })}

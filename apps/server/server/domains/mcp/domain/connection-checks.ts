@@ -153,13 +153,9 @@ export function createConnectionChecks(deps: ConnectionChecksDeps) {
         learned = { status: "needs_sign_in", reason: signInReason(call.loaded) };
       else if (
         outcome.kind === "unreachable" &&
-        (outcome.reason === "start_failed" ||
-          outcome.reason === "connect_timeout" ||
-          outcome.reason === "disconnected")
-      ) {
-        startDue([row]);
-        return;
-      }
+        ["start_failed", "connect_timeout", "disconnected", "call_timeout"].includes(outcome.reason)
+      )
+        learned = { status: "unreachable", reason: reasonText(outcome) };
       if (learned === "unchanged") return;
       const written = await deps.store.writeStatus({
         connectionId: row.id,
@@ -169,7 +165,12 @@ export function createConnectionChecks(deps: ConnectionChecksDeps) {
         reason: learned.reason,
         finishedAt: now(),
       });
-      if (written && (row.status !== learned.status || row.statusVersion !== row.settingsVersion))
+      if (
+        written &&
+        (row.status !== learned.status ||
+          row.statusVersion !== row.settingsVersion ||
+          row.statusReason !== learned.reason)
+      )
         deps.statusChanged(row);
     },
   };

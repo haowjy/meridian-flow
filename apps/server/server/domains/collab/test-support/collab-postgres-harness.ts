@@ -283,6 +283,7 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
     links,
     aheadRefs: UNSUPPORTED_AHEAD_REFS,
     rooms,
+    roomFor: loroHost.roomFor,
     transaction: createDrizzleMarkdownTransaction(db),
     runDocumentWriteHook,
     resolveDocumentFiletype: async () => null,

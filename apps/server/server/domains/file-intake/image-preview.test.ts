@@ -1,4 +1,3 @@
-import { encode } from "bmp-ts";
 import sharp from "sharp";
 import { expect, it } from "vitest";
 import { makeImagePreview } from "./image-preview.js";
@@ -15,12 +14,6 @@ it("converts a TIFF to WebP", async () => {
     .tiff()
     .toBuffer();
   expect(await webp(await makeImagePreview(tiff))).toBe("webp");
-});
-
-it("converts a BMP to WebP", async () => {
-  const data = Buffer.alloc(8 * 6 * 4, 255);
-  const bmp = encode({ data, width: 8, height: 6 }).data;
-  expect(await webp(await makeImagePreview(bmp))).toBe("webp");
 });
 
 it("rejects a truncated file with a safe reason code", async () => {

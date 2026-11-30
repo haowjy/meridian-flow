@@ -7,6 +7,7 @@ import type { ProjectDto } from "../projects/index.js";
 import type {
   Block,
   BlockType,
+  EnqueueThreadControlResponse,
   ModelRequestDebugRecord,
   ModelRequestDebugRetention,
   ModelResponse,
@@ -134,7 +135,6 @@ export type CopyContextEntrySource = {
   chatRef?: string | null;
   view?: CopyContextEntryView;
   copyId?: string;
-  roomVersion?: string;
 };
 
 export type CopyContextEntriesRequest = {
@@ -248,6 +248,8 @@ export const forkThreadRequestSchema = z
   })
   .strict();
 
+export const modelTierSchema = z.enum(["primary", "experimental"]);
+
 export const modelListSchema = z.object({
   reasoningLevels: z.array(z.string()),
   models: z.array(
@@ -257,6 +259,8 @@ export const modelListSchema = z.object({
       available: z.boolean(),
       maker: z.string().nullable(),
       efforts: z.array(z.string()),
+      tier: modelTierSchema,
+      newest: z.boolean(),
     }),
   ),
 });
@@ -334,6 +338,12 @@ const handBackResultShape = {
   gone: z.array(z.string()),
 };
 
+export const enqueueThreadControlResponseSchema = z.object({
+  id: z.string().min(1),
+  turnId: z.string().min(1).nullable(),
+  runState: runStateSchema,
+}) satisfies z.ZodType<EnqueueThreadControlResponse>;
+
 export const stopResponseSchema = z.object({
   threadId: z.string(),
   ...handBackResultShape,
@@ -364,7 +374,6 @@ export type ForkThreadRequest = z.infer<typeof forkThreadRequestSchema>;
 
 export type SendMessageRequest = {
   submissionId: string;
-  text: string;
   blocks: unknown;
   references: SubmittedReference[];
   activatedSkillSlugs?: string[];

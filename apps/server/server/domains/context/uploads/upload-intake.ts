@@ -24,7 +24,7 @@ import {
   normalizeMime,
   PREVIEW_SOURCE_MAX_BYTES,
   saveImagePreview,
-  TRACKED_TEXT_MAX_BYTES,
+  TRACKED_TEXT_PERFORMANCE_FENCE_BYTES,
 } from "../../file-intake/index.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
@@ -36,7 +36,9 @@ import {
 import { projectBrowseContextUri } from "../browse-layer-scheme.js";
 import type { ContextPort } from "../ports/context-port.js";
 
-const HEAD_BYTES = 8 * 1024;
+// Enough of an image's start to show its size past a phone's EXIF block; file type is judged from the first CLASSIFY_BYTES.
+const HEAD_BYTES = 64 * 1024;
+const CLASSIFY_BYTES = 8 * 1024;
 
 export interface UploadSourceDestination {
   scheme: ProjectContextTreeScheme;
@@ -200,7 +202,11 @@ async function classifyStored(
   head: Uint8Array,
 ) {
   const { objectKey, filename, mimeType, sizeBytes } = upload;
-  let fileType = await classifyUpload({ filename, mimeType, bytes: head });
+  let fileType = await classifyUpload({
+    filename,
+    mimeType,
+    bytes: head.subarray(0, CLASSIFY_BYTES),
+  });
   const headWasText = classifyFiletype(fileType).kind === "tracked";
   let whole: Buffer | null = null;
   let text: string | null = null;
@@ -210,7 +216,7 @@ async function classifyStored(
       throw new Error("stored object could not be read whole");
     return Buffer.from(got.value.bytes);
   };
-  if (headWasText && sizeBytes <= TRACKED_TEXT_MAX_BYTES) {
+  if (headWasText && sizeBytes <= TRACKED_TEXT_PERFORMANCE_FENCE_BYTES) {
     whole = await readWhole();
     text = decodeText(whole);
     fileType =

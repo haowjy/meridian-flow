@@ -177,15 +177,17 @@ function PendingImage({
       </span>
       {failed ? (
         <span className="meridian-image-pending__verbs">
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => retryPendingImage(editor, getPos() ?? 0)}
-          >
-            <RefreshCw className="size-3" aria-hidden />
-            <Trans>Retry</Trans>
-          </Button>
+          {status.kind === "failed" && status.retryable ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => retryPendingImage(editor, getPos() ?? 0)}
+            >
+              <RefreshCw className="size-3" aria-hidden />
+              <Trans>Retry</Trans>
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="ghost"

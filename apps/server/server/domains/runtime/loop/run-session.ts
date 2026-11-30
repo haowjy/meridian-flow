@@ -17,7 +17,7 @@ import {
 } from "../../threads/index.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
 import type { HandoffBriefStopper } from "../ports/handoff-briefs.js";
-import type { RuntimeDelivery } from "./delivery/runtime-delivery.js";
+import type { RunSessionDelivery } from "./delivery/runtime-delivery.js";
 import { latestRowAt } from "./latest-row.js";
 import { createLocalTurn } from "./local-turn.js";
 import { type CurrentTurn, DEFAULT_LEASE_TTL_MS, type Lease, type RunClaim } from "./ports.js";
@@ -86,16 +86,7 @@ export function createRunSessions(deps: {
     lease: Lease;
   }): Promise<Turn>;
   runClaim: RunClaim;
-  delivery: Pick<
-    RuntimeDelivery,
-    | "settleStaleExecution"
-    | "releaseExecution"
-    | "selectPending"
-    | "answerRunState"
-    | "stop"
-    | "handBack"
-    | "sendNow"
-  >;
+  delivery: RunSessionDelivery;
   handoffBriefs: HandoffBriefStopper;
   repos: {
     turns: TurnRepository;
@@ -466,7 +457,8 @@ export function createRunSessions(deps: {
     },
     stop: (threadId: ThreadId, request: StopRequest): Promise<StopResponse> =>
       cancelLineage(threadId, async () => {
-        const response = await deps.delivery.stop(threadId, request);
+        const { applied, response } = await deps.delivery.stop(threadId, request);
+        if (!applied) return { result: response, reach: null, execution: null };
         const thread = await deps.repos.threads.findById(threadId);
         return {
           result: response,

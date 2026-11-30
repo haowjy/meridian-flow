@@ -39,7 +39,7 @@ describe("ThreadRunController write outcomes", () => {
     scenario.controller.beginRecoverySession(session);
     const row = scenario.store
       .getState()
-      .appendUserTurn("thread_1", [{ type: "text", text: "hello" }]);
+      .ensureOptimisticUserTurn("thread_1", "hello", [{ type: "text", text: "hello" }]);
     const recovered = scenario.controller.lookupSubmission(
       "thread_1",
       "sub-1",
@@ -72,7 +72,7 @@ describe("ThreadRunController write outcomes", () => {
     scenario.controller.beginRecoverySession(session);
     const row = scenario.store
       .getState()
-      .appendUserTurn("thread_1", [{ type: "text", text: "Hello" }]);
+      .ensureOptimisticUserTurn("thread_1", "hello", [{ type: "text", text: "Hello" }]);
     const pending = scenario.controller.retireSubmission(
       "thread_1",
       "sub-1",
@@ -116,7 +116,7 @@ describe("ThreadRunController write outcomes", () => {
 
     const endedRow = scenario.store
       .getState()
-      .appendUserTurn("thread_1", [{ type: "text", text: "Ended" }]);
+      .ensureOptimisticUserTurn("thread_1", "ended", [{ type: "text", text: "Ended" }]);
     await expect(
       scenario.controller.lookupSubmission(
         "thread_1",
@@ -128,7 +128,7 @@ describe("ThreadRunController write outcomes", () => {
 
     const siblingRow = scenario.store
       .getState()
-      .appendUserTurn("thread_1", [{ type: "text", text: "Sibling" }]);
+      .ensureOptimisticUserTurn("thread_1", "sibling", [{ type: "text", text: "Sibling" }]);
     await expect(
       scenario.controller.lookupSubmission(
         "thread_1",

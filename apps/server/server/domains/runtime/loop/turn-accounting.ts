@@ -6,6 +6,7 @@ import type { GenerateResult } from "@meridian-flow/runtime/gateway";
 import type { BillingUsagePolicy } from "../../billing/index.js";
 import {
   type ComputedModelCost,
+  type CostMargin,
   computeModelCost,
   type ModelTokenRateSource,
 } from "../costing/pricing.js";
@@ -19,15 +20,11 @@ import {
 export interface TurnAccountingDeps {
   billingUsage: BillingUsagePolicy;
   rateSource: ModelTokenRateSource;
+  margin: CostMargin;
 }
 
 export interface TurnAccounting {
   assertPreIterationBudget(treeBudget: TreeBudget, thread: Thread): Promise<MeridianError | null>;
-  assertContinuationEligibility(
-    remainingIterations: number,
-    treeBudget: TreeBudget,
-    thread: Thread,
-  ): Promise<MeridianError | string | null>;
   recordIterationSpend(treeBudget: TreeBudget): void;
   computeAndDebit(
     response: Pick<GenerateResult, "provider" | "model" | "usage" | "meteringStatus">,
@@ -55,16 +52,11 @@ export function createTurnAccounting(deps: TurnAccountingDeps): TurnAccounting {
       if (!(await deps.billingUsage.canContinueModelCall(thread.userId))) {
         return meridianErrorFromSystem(
           "credits_exhausted",
-          "Your usage balance is exhausted; add balance before starting another model call",
+          "Your credits are used up; add credits before starting another model call",
         );
       }
 
       return null;
-    },
-
-    async assertContinuationEligibility(remainingIterations, treeBudget, thread) {
-      if (remainingIterations <= 0) return "exceeded max tool iterations";
-      return this.assertPreIterationBudget(treeBudget, thread);
     },
 
     recordIterationSpend(treeBudget: TreeBudget): void {
@@ -85,6 +77,7 @@ export function createTurnAccounting(deps: TurnAccountingDeps): TurnAccounting {
         usage: response.usage,
         meteringStatus: response.meteringStatus,
         rateSource: deps.rateSource,
+        margin: deps.margin,
       });
 
       if (BigInt(computedCost.millicredits) > 0n) {

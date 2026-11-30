@@ -385,7 +385,11 @@ export function ChatView({
         briefStops: brief.stopFailures,
         controls: controls.queued,
         movingTurnIds,
-        sends: new Map([...(submissions.presentation ?? [])].map(([id, row]) => [id, row.failure])),
+        sends: new Map(
+          [...(submissions.presentation ?? [])].flatMap(([id, row]) =>
+            row.failure ? [[id, row.failure] as const] : [],
+          ),
+        ),
       }),
     [
       unavailable,

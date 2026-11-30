@@ -1,7 +1,7 @@
 import type { ProjectId, UserId } from "@meridian/contracts";
 import type { McpBakedConnection } from "@meridian/contracts/mcp";
 import { type Pin, toCatalogue } from "@meridian-flow/runtime/mcp";
-import type { ConnectionRow, ConnectionStore } from "../ports/connection-store.js";
+import type { ConnectionStore } from "../ports/connection-store.js";
 import type { McpConnections } from "./connection-service.js";
 import { winners } from "./resolve-connections.js";
 
@@ -11,15 +11,9 @@ export interface ConnectionBake {
 }
 
 const HEADER =
-  "Connections (not loaded). Before the first call to one of these tools, call mcp_describe with its name to read its arguments. Then call it with mcp_call.";
+  "Connections (not loaded). mcp_describe with a tool's name reads its arguments; mcp_call calls it.";
 
 export const toolId = (connection: string, tool: string) => `${connection}/${tool}`;
-
-function available(row: ConnectionRow): boolean {
-  return (
-    row.statusVersion !== row.settingsVersion || row.status === null || row.status === "connected"
-  );
-}
 
 function catalogueOf(entries: readonly { baked: McpBakedConnection; pin: Pin }[]): string | null {
   if (entries.length === 0) return null;
@@ -41,7 +35,7 @@ export function createConnectionBake(deps: ConnectionBakeDeps) {
   return {
     async forWriter(accountId: UserId, projectId: ProjectId | null): Promise<ConnectionBake> {
       const held = winners(await deps.service.resolve(accountId, projectId)).flatMap(({ item }) =>
-        item.pin && available(item.row) ? [{ row: item.row, pin: item.pin }] : [],
+        item.pin ? [{ row: item.row, pin: item.pin }] : [],
       );
       const entries = held.map(({ row, pin }) => ({
         baked: {
@@ -68,7 +62,7 @@ export function createConnectionBake(deps: ConnectionBakeDeps) {
               deps.store.findPin(connection.pinId),
               deps.store.find(accountId, connection.connectionId),
             ]);
-            if (!pin || !stored || stored.row.deletedAt || !available(stored.row)) return [];
+            if (!pin || !stored || stored.row.deletedAt) return [];
             return [
               {
                 baked: {

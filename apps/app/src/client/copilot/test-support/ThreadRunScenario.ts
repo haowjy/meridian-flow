@@ -23,7 +23,6 @@ type AppendRequest = {
   data: {
     threadId: string;
     submissionId: string;
-    text: string;
     blocks: readonly import("@meridian/contracts/protocol").UserMessageBlock[];
     references: readonly import("@meridian/contracts/protocol").SubmittedReference[];
   };
@@ -78,9 +77,6 @@ class ScenarioThreadTransport implements ThreadTransport {
 
   async answerAsk(): Promise<AskAnswerOutcome> {
     return { type: "unconfirmed" };
-  }
-  sendAskPresence(): boolean {
-    return false;
   }
   async cancel(threadId: string, turnId: string): Promise<CancelTurnResponse> {
     this.cancelRequests.push({ threadId, turnId });
@@ -156,7 +152,9 @@ export class ThreadRunScenario {
     const envelope = serializeComposerDraft(plainComposerDoc(text));
     const optimisticUserTurnId =
       options.optimisticUserTurnId ??
-      this.store.getState().appendUserTurn(threadId, envelope.blocks).id;
+      this.store
+        .getState()
+        .ensureOptimisticUserTurn(threadId, envelope.submissionId, envelope.blocks).id;
     return this.controller.recoverSubmission(
       threadId,
       envelope,

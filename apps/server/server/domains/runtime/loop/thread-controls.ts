@@ -1,12 +1,12 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type {
   ControlBody,
+  MessageProvenance,
   RunState,
   Turn,
   WithdrawThreadControlResponse,
 } from "@meridian/contracts/threads";
 import { type AiWriteMode, effectiveAiWriteMode } from "@meridian/contracts/works";
-import type { ThreadControls } from "./delivery/runtime-delivery.js";
 import { queuedWriteModeSwitch } from "./next-inbox-work.js";
 import type { InboxMessage, MessageDraft } from "./ports.js";
 import type { ThreadLock } from "./thread-lock.js";
@@ -33,7 +33,7 @@ export function createThreadControls(deps: {
   answerRunState(threadId: ThreadId): Promise<RunState>;
   acknowledge(threadId: ThreadId, ids: readonly string[]): Promise<void>;
   hasCompletedReply(threadId: ThreadId): Promise<boolean>;
-}): ThreadControls {
+}) {
   async function enqueueRow(
     input: { threadId: ThreadId; id: string; control: ControlBody },
     draft: MessageDraft,
@@ -66,7 +66,13 @@ export function createThreadControls(deps: {
     return true;
   }
   return {
-    async enqueueControl(input) {
+    async enqueueControl(input: {
+      projectId: string;
+      threadId: ThreadId;
+      provenance: MessageProvenance;
+      id: string;
+      control: ControlBody;
+    }) {
       const draft: MessageDraft = {
         id: input.id,
         threadId: input.threadId,
@@ -94,11 +100,11 @@ export function createThreadControls(deps: {
         },
       );
     },
-    async effectiveWriteMode(threadId) {
+    async effectiveWriteMode(threadId: ThreadId) {
       const queued = queuedWriteModeSwitch(await deps.selectPending(threadId));
       return effectiveAiWriteMode(await deps.threadWriteMode(threadId), queued?.body.mode ?? null);
     },
-    withdrawControl: (threadId, controlId, projectId) =>
+    withdrawControl: (threadId: ThreadId, controlId: string, projectId: string) =>
       deps.withThreadLock(
         threadId,
         async () => {
@@ -127,3 +133,5 @@ function sameControl(left: ControlBody, right: ControlBody): boolean {
     return right.kind === "compact" && left.instructions === right.instructions;
   return right.kind === "write_mode" && left.mode === right.mode;
 }
+
+export type ThreadControls = ReturnType<typeof createThreadControls>;

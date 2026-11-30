@@ -3,7 +3,6 @@ import type {
   ContextSiblingPosition,
   ProjectContextTreeScheme,
 } from "@meridian/contracts/protocol";
-import type { DocumentId } from "@meridian/contracts/runtime";
 import {
   ArrowDownToLine,
   ArrowDownUp,
@@ -14,7 +13,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { type ReactNode, type RefObject, useMemo, useRef, useState } from "react";
-import { useOptionalDocumentSessionRegistry } from "@/client/account/account-context";
 import type { OpenDocumentOwner } from "@/client/stores";
 import { DrillInMenu, type DrillNode } from "@/components/app/DrillInMenu";
 import { Button } from "@/components/ui/button";
@@ -22,7 +20,8 @@ import { useShellTreeVersion } from "../tree-version";
 import { schemeLabel } from "./context-schemes";
 import { type DragEntry, type EntryRef, LIVE_VIEW } from "./entry-drag/entry";
 import { useEntryActions } from "./entry-drag/entry-actions";
-import { runCopy, runMove } from "./entry-drag/entry-failure";
+import { runMove } from "./entry-drag/entry-failure";
+import { useCopyEntries } from "./entry-drag/execute-copy";
 import type { ReadyCopy, ReadyMove } from "./entry-drag/move-plan";
 import { useOptionalEntrySelection } from "./entry-drag/selection";
 import { useProjectMenuSource } from "./use-project-menu-source";
@@ -69,7 +68,7 @@ function OpenPicker({
   const shell = useShellTreeVersion();
   const actions = useEntryActions(projectId);
   const selection = useOptionalEntrySelection();
-  const registry = useOptionalDocumentSessionRegistry();
+  const copyEntries = useCopyEntries(projectId);
   const [error, setError] = useState<string | null>(null);
   const placedRows = useRef(false);
   const scheme = from?.scheme;
@@ -207,15 +206,7 @@ function OpenPicker({
     if (!folder || !destination?.writable || refusalAt(destination)) return;
     const plan = copyPlan(destination, folder.name);
     if (!plan) return setError(unavailable);
-    void runCopy(
-      {
-        actions,
-        projectId,
-        roomVersionOf: (documentId) => registry?.openRoomVersion(documentId as DocumentId) ?? null,
-      },
-      plan,
-      selection,
-    );
+    copyEntries(plan, selection);
     placedRows.current = true;
     onOpenChange(false);
   }
@@ -231,7 +222,7 @@ function OpenPicker({
               entry: row.ref,
               name: row.name,
               view: row.view,
-              place: { scheme: at.scheme, owner: at.owner, path: at.entry.path },
+              place: { scheme: at.scheme, owner: at.owner, tree: at.tree, path: at.entry.path },
             },
           ]
         : [],

@@ -86,9 +86,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           asGrantedWriter(() =>
             context.write("fresh.md", "Current café.", {
               origin: {
-                type: "agent",
-                agentSlug: "writer",
-                turnId: TURN_ID as never,
+                type: "human",
+                userId: USER_ID,
                 threadId: THREAD_ID as never,
               },
             }),

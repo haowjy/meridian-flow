@@ -133,11 +133,6 @@ msgstr ""
 msgid "{0, plural, one {# note} other {# notes}}"
 msgstr ""
 
-#. placeholder {0}: Math.floor(seconds / 60)
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "{0, plural, one {Continues in # min} other {Continues in # min}}"
-msgstr "{0, plural, other {# 分钟后继续}}"
-
 #. placeholder {0}: card.count
 #: src/features/chat/chat-card-copy.ts
 msgid "{0, plural, one {Couldn't move your queued message.} other {Couldn't move your queued messages.}}"
@@ -165,13 +160,18 @@ msgstr "{0}"
 
 #. placeholder {0}: upload.name
 #: src/client/chat-submissions/composer-document.ts
-msgid "{0} ({message} Click to retry, or remove it to send.)"
-msgstr ""
+#~ msgid "{0} ({message} Click to retry, or remove it to send.)"
+#~ msgstr ""
+
+#. placeholder {0}: formatUsd(validation.amountUsd)
+#: src/features/billing/ExtraUsagePicker.tsx
+#~ msgid "{0} → {credits} extra credits"
+#~ msgstr ""
 
 #. placeholder {0}: formatUsd(data.purchasedBalanceUsd)
 #: src/features/billing/UsageCard.tsx
-msgid "{0} additional balance"
-msgstr ""
+#~ msgid "{0} additional balance"
+#~ msgstr ""
 
 #. placeholder {0}: list(names)
 #: src/features/chat/subagent/DeliveryEventRows.tsx
@@ -220,37 +220,15 @@ msgstr "{0} 个子代理已完成（{1} 个已停止）"
 msgid "{0} tok/s"
 msgstr "{0} 词元/秒"
 
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to archive {work}?"
-msgstr "{agent} 想要归档 {work}，是否允许？"
+#. placeholder {0}: upload.name
+#: src/client/chat-submissions/composer-document.ts
+msgid "{0}: {message}. Click to retry, or remove it to send."
+msgstr ""
 
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to create the Work “{name}”?"
-msgstr "{agent} 想要创建 Work「{name}」，是否允许？"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to move this chat to {work}?"
-msgstr "{agent} 想要将此对话移到 {work}，是否允许？"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to rename {work} to “{name}”?"
-msgstr "{agent} 想要将 {work} 重命名为「{name}」，是否允许？"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to switch this chat to auto-apply?"
-msgstr "{agent} 想要将此对话切换为自动应用，是否允许？"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to switch this chat to draft mode?"
-msgstr "{agent} 想要将此对话切换为草稿模式，是否允许？"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to unarchive {work}?"
-msgstr "{agent} 想要取消归档 {work}，是否允许？"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to update {work}?"
-msgstr "{agent} 想要更新 {work}，是否允许？"
+#. placeholder {0}: upload.name
+#: src/client/chat-submissions/composer-document.ts
+msgid "{0}: {message}. Remove it to send."
+msgstr ""
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "{answered, plural, one {# answered} other {# answered}}"
@@ -316,6 +294,10 @@ msgstr ""
 
 #: src/features/import/import-presentation.ts
 msgid "{count} uploaded. Pick {name} again to continue."
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "{credits} monthly credits"
 msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
@@ -399,6 +381,10 @@ msgstr ""
 msgid "{label}…"
 msgstr ""
 
+#: src/features/billing/UsageCard.tsx
+msgid "{left} of {total} monthly credits left"
+msgstr ""
+
 #: src/features/chat/tool-result-preview.ts
 msgid "{matches} results in {inDocuments}"
 msgstr ""
@@ -458,10 +444,6 @@ msgstr ""
 #: src/features/chat/document-display-name.ts
 msgid "{name} ({skill})"
 msgstr ""
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{name} (@{handle})"
-msgstr "{name}（@{handle}）"
 
 #: src/features/chat/derivation/SourceChatLink.tsx
 msgid "{name} (in the trash)"
@@ -574,12 +556,8 @@ msgid "{position} of {count}"
 msgstr "{position} / {count}"
 
 #: src/features/billing/UsageCard.tsx
-msgid "{remainingPercent}% remaining"
-msgstr ""
-
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "{seconds, plural, one {Continues in # second} other {Continues in # seconds}}"
-msgstr "{seconds, plural, other {# 秒后继续}}"
+#~ msgid "{remainingPercent}% remaining"
+#~ msgstr ""
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of {total}"
@@ -613,12 +591,12 @@ msgstr ""
 msgid "{toReview} to review"
 msgstr ""
 
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "{unanswered, plural, one {# unanswered} other {# unanswered}}"
-msgstr "{unanswered, plural, other {# 个未回答}}"
-
 #: src/features/agents/findings.ts
 msgid "{unavailable, plural, one {# unavailable} other {# unavailable}}"
+msgstr ""
+
+#: src/features/billing/ExtraUsagePicker.tsx
+msgid "{usd} → {credits} extra credits"
 msgstr ""
 
 #: src/features/editor/WordCount.tsx
@@ -641,9 +619,9 @@ msgstr ""
 msgid "{work} is reordering this."
 msgstr ""
 
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "{work} was closed."
-#~ msgstr ""
+#: src/features/billing/UsageCard.tsx
+msgid "+ {extra} extra credits"
+msgstr ""
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "<0.1 s"
@@ -706,10 +684,6 @@ msgstr ""
 
 #: src/features/agents/ThreadAgentDefinition.tsx
 msgid "A newer version is saved"
-msgstr ""
-
-#: src/features/chat/tool-failure.tsx
-msgid "A question is already waiting"
 msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -796,6 +770,10 @@ msgstr ""
 msgid "Add connection"
 msgstr ""
 
+#: src/features/chat/ChatCards.tsx
+msgid "Add credits"
+msgstr ""
+
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Add link"
 msgstr ""
@@ -805,8 +783,8 @@ msgid "Add row"
 msgstr ""
 
 #: src/features/chat/ChatCards.tsx
-msgid "Add usage"
-msgstr ""
+#~ msgid "Add usage"
+#~ msgstr ""
 
 #: src/features/agents/PackageChanges.tsx
 msgid "added"
@@ -910,22 +888,6 @@ msgstr ""
 #: src/features/account/SettingsDialog.tsx
 msgid "All your devices"
 msgstr "所有设备"
-
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Allow"
-msgstr "允许"
-
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Allow always"
-msgstr "始终允许"
-
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "Allowed"
-msgstr "已允许"
-
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "Allowed always"
-msgstr "已始终允许"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Already finished"
@@ -1080,8 +1042,8 @@ msgstr ""
 msgid "Beside your current screen"
 msgstr ""
 
-#. placeholder {0}: formatPreset(amountOptions.minUsd)
-#. placeholder {1}: formatPreset(amountOptions.maxUsd)
+#. placeholder {0}: formatUsd(amountOptions.minUsd)
+#. placeholder {1}: formatUsd(amountOptions.maxUsd)
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Between {0} and {1}."
 msgstr ""
@@ -1134,8 +1096,12 @@ msgid "Bulleted list"
 msgstr ""
 
 #: src/features/billing/ExtraUsagePicker.tsx
-msgid "Buy extra usage"
+msgid "Buy extra credits"
 msgstr ""
+
+#: src/features/billing/ExtraUsagePicker.tsx
+#~ msgid "Buy extra usage"
+#~ msgstr ""
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Cache hit"
@@ -1392,6 +1358,10 @@ msgid "Chat stopped"
 msgstr ""
 
 #: src/features/chat/chat-card-copy.ts
+msgid "Chat unavailable"
+msgstr ""
+
+#: src/features/chat/chat-card-copy.ts
 msgid "Chat updates disconnected"
 msgstr ""
 
@@ -1501,14 +1471,6 @@ msgstr ""
 msgid "Clear search"
 msgstr ""
 
-#: src/features/chat/ask/permission-request.ts
-msgid "Clear the goal"
-msgstr "清除目标"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "Clear the status"
-msgstr "清除状态"
-
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 msgid "Clipboard unavailable"
@@ -1601,10 +1563,6 @@ msgstr ""
 msgid "Commands"
 msgstr ""
 
-#: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
-#~ msgid "Comment"
-#~ msgstr ""
-
 #: src/features/chat/ChatView.tsx
 msgid "Compact conversation"
 msgstr ""
@@ -1685,10 +1643,6 @@ msgstr ""
 msgid "Continues from <0/>"
 msgstr ""
 
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Continuing…"
-msgstr "正在继续…"
-
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
 msgid "Conversation compacted"
@@ -1760,6 +1714,10 @@ msgstr ""
 msgid "Copy link address"
 msgstr ""
 
+#: src/features/chat/ChatCards.tsx
+msgid "Copy message"
+msgstr ""
+
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 msgid "Copy reference"
 msgstr ""
@@ -1787,6 +1745,10 @@ msgstr ""
 #: src/features/chat/command-descriptor.ts
 msgid "Copying from {source} into"
 msgstr ""
+
+#: src/features/project/context/CopyRows.tsx
+msgid "Copying…"
+msgstr "正在复制…"
 
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't add the connection."
@@ -1831,7 +1793,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Couldn't copy"
 msgstr ""
 
@@ -1912,6 +1874,10 @@ msgstr ""
 msgid "Couldn't load"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Couldn’t load activity."
+msgstr ""
+
 #: src/features/chat/CreationComposer.tsx
 msgid "Couldn't load agents."
 msgstr ""
@@ -1926,6 +1892,10 @@ msgstr ""
 msgid "Couldn't load chats."
 msgstr ""
 
+#: src/features/billing/UsageCard.tsx
+msgid "Couldn’t load credits."
+msgstr ""
+
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Couldn't load documents."
 msgstr ""
@@ -1934,8 +1904,16 @@ msgstr ""
 msgid "Couldn't load image"
 msgstr ""
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Couldn't load models."
+msgstr ""
+
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "Couldn't load more chats."
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Couldn’t load plans."
 msgstr ""
 
 #: src/features/project/context/DocumentProperties.tsx
@@ -1974,6 +1952,10 @@ msgstr ""
 msgid "Couldn't load Trash."
 msgstr ""
 
+#: src/features/billing/UsageCard.tsx
+#~ msgid "Couldn’t load usage."
+#~ msgstr ""
+
 #: src/features/agents/AgentPicker.tsx
 msgid "Couldn't load what this chat runs."
 msgstr ""
@@ -2011,6 +1993,10 @@ msgstr ""
 msgid "Couldn't open"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Couldn’t open"
+msgstr ""
+
 #: src/features/project/context/ContextDocumentHost.tsx
 #: src/features/project/context/DocumentHost.tsx
 msgid "Couldn't open this document."
@@ -2019,6 +2005,18 @@ msgstr ""
 #: src/features/project/context/FolderMenu.tsx
 #: src/features/project/side/SideExplorer.tsx
 msgid "Couldn't open this folder."
+msgstr ""
+
+#: src/components/app/LoadFailure.tsx
+msgid "Couldn’t open this page"
+msgstr ""
+
+#: src/routes/_authenticated/p/$projectId.tsx
+msgid "Couldn’t open this project"
+msgstr ""
+
+#: src/features/project/routing/ProjectRouteBoundary.tsx
+msgid "Couldn’t open this."
 msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -2282,8 +2280,17 @@ msgstr ""
 msgid "Creating project…"
 msgstr ""
 
+#: src/features/account/SettingsDialog.tsx
+#: src/features/billing/UsageCard.tsx
+msgid "Credits"
+msgstr ""
+
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "CRLF line ending"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Current plan"
 msgstr ""
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
@@ -2450,14 +2457,6 @@ msgstr ""
 msgid "Deleting a Work…"
 msgstr ""
 
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "Denied"
-msgstr "已拒绝"
-
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Deny"
-msgstr "拒绝"
-
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
 msgid "Describe the picture for a reader who cannot see it"
 msgstr ""
@@ -2527,6 +2526,7 @@ msgstr ""
 #: src/components/app/failure-toast.tsx
 #: src/components/app/FailureCard.tsx
 #: src/components/app/InlineErrorRow.tsx
+#: src/features/project/context/CopyRows.tsx
 #: src/features/project/work/GoneWord.tsx
 msgid "Dismiss"
 msgstr ""
@@ -2729,12 +2729,20 @@ msgstr ""
 msgid "Enclosing folder"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Ends on {date}"
+msgstr ""
+
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Enter an amount in USD."
 msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "epigraph"
+msgstr ""
+
+#: src/features/agents/AgentPicker.tsx
+msgid "Experimental models"
 msgstr ""
 
 #: src/features/import/import-presentation.ts
@@ -2778,13 +2786,21 @@ msgstr ""
 msgid "Exporting {project}."
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Extra credits"
+msgstr ""
+
+#: src/features/billing/UsageCard.tsx
+msgid "extra credits left"
+msgstr ""
+
 #: src/features/agents/AgentPicker.tsx
 msgid "Extra high"
 msgstr "超高"
 
 #: src/features/billing/BillingPage.tsx
-msgid "Extra usage"
-msgstr ""
+#~ msgid "Extra usage"
+#~ msgstr ""
 
 #: src/features/chat/SpawnReportCard.tsx
 #: src/features/chat/subagent/SubagentMark.tsx
@@ -2833,8 +2849,8 @@ msgid "File this document"
 msgstr ""
 
 #: src/lib/upload-limit.ts
-msgid "File too large"
-msgstr ""
+msgid "File too large (limit: {limit})"
+msgstr "文件过大（上限：{limit}）"
 
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "Files"
@@ -2889,6 +2905,10 @@ msgstr "已完成"
 msgid "First name"
 msgstr "名"
 
+#: src/features/billing/BillingPage.tsx
+msgid "First payment not completed."
+msgstr ""
+
 #: src/features/editor/surfaces/objects/ViewerCanvas.tsx
 msgid "Fit"
 msgstr ""
@@ -2897,7 +2917,7 @@ msgstr ""
 msgid "flowchart"
 msgstr ""
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Folder into itself"
 msgstr ""
 
@@ -3275,6 +3295,10 @@ msgstr ""
 msgid "Left out:"
 msgstr ""
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Less tested in Meridian Flow, so replies may be less reliable."
+msgstr ""
+
 #: src/features/chat/composer/placeholders.ts
 msgid "Let's work on it"
 msgstr "我们开始吧"
@@ -3473,6 +3497,10 @@ msgstr ""
 msgid "Manage billing"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Manage or cancel plan"
+msgstr ""
+
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Manage Works"
 msgstr ""
@@ -3511,7 +3539,7 @@ msgstr ""
 msgid "Max"
 msgstr ""
 
-#. placeholder {0}: formatPreset(amountOptions.maxUsd)
+#. placeholder {0}: formatUsd(amountOptions.maxUsd)
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Maximum is {0}."
 msgstr ""
@@ -3551,7 +3579,7 @@ msgstr ""
 msgid "Minimal"
 msgstr "极低"
 
-#. placeholder {0}: formatPreset(amountOptions.minUsd)
+#. placeholder {0}: formatUsd(amountOptions.minUsd)
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Minimum is {0}."
 msgstr ""
@@ -3579,8 +3607,8 @@ msgid "model must be a model's name, like model: sonnet."
 msgstr ""
 
 #: src/features/billing/UsageCard.tsx
-msgid "Monthly usage"
-msgstr ""
+#~ msgid "Monthly usage"
+#~ msgstr ""
 
 #: src/features/editor/chrome/OverlayIconRow.tsx
 #: src/features/editor/surfaces/objects/CodeBlockChips.tsx
@@ -3839,7 +3867,7 @@ msgstr ""
 msgid "No"
 msgstr ""
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "No access"
 msgstr ""
 
@@ -3859,15 +3887,6 @@ msgstr ""
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "No Agents or skills in this project yet."
 msgstr ""
-
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "No answer"
-msgstr "未回答"
-
-#. placeholder {0}: answer.label
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "No answer, went with {0}"
-msgstr "未回答，已采用 {0}"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "No archived Work."
@@ -3983,7 +4002,6 @@ msgstr ""
 msgid "No Works match “{query}”."
 msgstr ""
 
-#: src/features/chat/ask/permission-request.ts
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
@@ -4063,10 +4081,6 @@ msgid "Not renamed"
 msgstr ""
 
 #: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "Not renamed: {closed} Copy takes the name you typed."
-#~ msgstr ""
-
-#: src/features/project/context/use-tree-notice-words.tsx
 msgid "Not renamed: {explanation} Copy takes the name you typed."
 msgstr ""
 
@@ -4093,11 +4107,6 @@ msgstr ""
 
 #: src/components/app/AppStatus.tsx
 msgid "Not sent"
-msgstr ""
-
-#. placeholder {0}: answer.text
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "Not sent: {0}"
 msgstr ""
 
 #: src/components/app/AppStatus.tsx
@@ -4303,6 +4312,10 @@ msgstr ""
 msgid "Opening document…"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Opening Stripe…"
+msgstr ""
+
 #: src/features/links/FollowOutcomeContent.tsx
 msgid "Opening the link"
 msgstr ""
@@ -4329,8 +4342,12 @@ msgid "Other drafts"
 msgstr ""
 
 #: src/features/chat/chat-card-copy.ts
-msgid "Out of usage"
+msgid "Out of credits"
 msgstr ""
+
+#: src/features/chat/chat-card-copy.ts
+#~ msgid "Out of usage"
+#~ msgstr ""
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Output speed"
@@ -4341,8 +4358,12 @@ msgid "Output tokens"
 msgstr "输出词元"
 
 #: src/features/billing/UsageCard.tsx
-msgid "Over your monthly usage"
+msgid "Over your monthly credits"
 msgstr ""
+
+#: src/features/billing/UsageCard.tsx
+#~ msgid "Over your monthly usage"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Paragraph"
@@ -4370,6 +4391,14 @@ msgstr ""
 
 #: src/features/import/reason-copy.ts
 msgid "Path too long"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Paused. Add a card to resume this plan."
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Payment failed. Update your card to keep this plan."
 msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
@@ -4633,6 +4662,10 @@ msgstr ""
 msgid "Reload"
 msgstr ""
 
+#: src/components/app/LoadFailure.tsx
+msgid "Reload page"
+msgstr ""
+
 #: src/features/chat/ChatCards.tsx
 msgid "Reload to see the latest replies."
 msgstr ""
@@ -4642,8 +4675,8 @@ msgid "Reload to update"
 msgstr ""
 
 #: src/features/billing/UsageCard.tsx
-msgid "remaining"
-msgstr ""
+#~ msgid "remaining"
+#~ msgstr ""
 
 #: src/core/editor/images/ImageNodeView.tsx
 msgid "Remove"
@@ -4691,10 +4724,6 @@ msgstr ""
 msgid "Rename project: {title}"
 msgstr ""
 
-#: src/features/chat/ask/permission-request.ts
-msgid "Rename to “{name}”"
-msgstr "重命名为「{name}」"
-
 #: src/features/project/work/WorkTitles.tsx
 msgid "Rename Work"
 msgstr ""
@@ -4712,6 +4741,18 @@ msgstr ""
 msgid "Rendering diagram…"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Renews monthly until you cancel."
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Renews on {date}"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Renews yearly until you cancel."
+msgstr ""
+
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Replace"
 msgstr ""
@@ -4724,6 +4765,10 @@ msgstr ""
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Replaced by this project's own {0}"
 msgstr ""
+
+#: src/features/chat/ask/AskReceipt.tsx
+msgid "Replied in chat"
+msgstr "已在聊天中回复"
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Reply"
@@ -4741,9 +4786,9 @@ msgstr ""
 msgid "Reply failed"
 msgstr ""
 
-#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "Reply in progress"
-msgstr ""
+#: src/features/chat/composer/Composer.tsx
+msgid "Reply in chat"
+msgstr "在聊天中回复"
 
 #: src/features/chat/tool-failure.tsx
 msgid "Reply too large"
@@ -4831,6 +4876,7 @@ msgid "Results"
 msgstr ""
 
 #: src/components/app/InlineErrorRow.tsx
+#: src/components/app/LoadFailure.tsx
 #: src/core/editor/FigureNodeView.tsx
 #: src/core/editor/images/ImageNodeView.tsx
 #: src/features/account/AccountMenu.tsx
@@ -4841,7 +4887,7 @@ msgstr ""
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/context/ContextDocumentHost.tsx
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 #: src/features/project/context/open-project-document.ts
 #: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/ProjectCreationNotice.tsx
@@ -4849,7 +4895,6 @@ msgstr ""
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/work/WorkCollection.tsx
 #: src/features/project/work/WorkCreationDestination.tsx
-#: src/routes/_authenticated/p/$projectId.tsx
 #: src/routes/logout.tsx
 msgid "Retry"
 msgstr "重试"
@@ -5009,18 +5054,6 @@ msgstr ""
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved on this device only"
 msgstr ""
-
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Restore the chat to see it."
-#~ msgstr ""
-
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Restore the Work to see it."
-#~ msgstr ""
-
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Unarchive the Work to see it."
-#~ msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved to your account"
@@ -5190,14 +5223,6 @@ msgstr ""
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Set"
 msgstr ""
-
-#: src/features/chat/ask/permission-request.ts
-msgid "Set the goal to “{goal}”"
-msgstr "将目标设为「{goal}」"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "Set the status to “{status}”"
-msgstr "将状态设为「{status}」"
 
 #: src/features/account/AccountMenu.tsx
 #: src/features/account/PhoneSettings.tsx
@@ -5713,10 +5738,6 @@ msgstr ""
 msgid "The upload was stopped."
 msgstr ""
 
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "The Work was closed."
-#~ msgstr ""
-
 #: src/features/account/SettingsDialog.tsx
 msgid "Theme"
 msgstr ""
@@ -5802,10 +5823,6 @@ msgid "This compaction already started."
 msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
-msgid "This destination couldn’t load."
-msgstr ""
-
-#: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "This destination is unavailable."
 msgstr ""
 
@@ -5880,10 +5897,6 @@ msgstr ""
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "This project"
-msgstr ""
-
-#: src/routes/_authenticated/p/$projectId.tsx
-msgid "This project couldn’t load"
 msgstr ""
 
 #: src/client/api/meridian-error.ts
@@ -6338,9 +6351,8 @@ msgid "Uploads for {name}"
 msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
-#: src/features/billing/UsageCard.tsx
-msgid "Usage"
-msgstr ""
+#~ msgid "Usage"
+#~ msgstr ""
 
 #. placeholder {0}: shown.name
 #: src/features/agents/AgentPicker.tsx
@@ -6401,6 +6413,10 @@ msgstr ""
 
 #: src/features/import/import-presentation.ts
 msgid "Waiting to organize {name}"
+msgstr ""
+
+#: src/features/chat/UserTurn.tsx
+msgid "Waiting to send"
 msgstr ""
 
 #. placeholder {0}: line.name
@@ -6474,7 +6490,7 @@ msgstr ""
 msgid "Work archived"
 msgstr ""
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Work closed"
 msgstr ""
 
@@ -6550,6 +6566,10 @@ msgstr ""
 msgid "Writing"
 msgstr "写作中"
 
+#: src/features/chat/script-copy.ts
+msgid "Writing a script…"
+msgstr ""
+
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "Writing the handoff brief"
@@ -6623,6 +6643,10 @@ msgstr ""
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Your own answer"
 msgstr "你自己的回答"
+
+#: src/features/billing/BillingPage.tsx
+msgid "Your plan"
+msgstr ""
 
 #: src/features/home/ProjectLibrary.tsx
 msgid "Your projects"

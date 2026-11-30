@@ -91,6 +91,7 @@ export async function executeCompaction({
                     block.turnId === turn.id &&
                     blocks.some((retained) => retained.sequence === block.sequence),
                 ),
+                false,
               ),
             ),
             projection: projectCompactedHistory(projection, decision.plan),
@@ -175,7 +176,7 @@ export async function executeCompaction({
       };
     },
   };
-  const successor = await deps.delivery.splitAndContinue(successorBoundary);
+  const successor = await deps.delivery.advanceBoundary(successorBoundary);
   return { successor };
 }
 

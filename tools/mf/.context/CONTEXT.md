@@ -168,7 +168,8 @@ contains. It carries no run identity: `turn.started` has only the turn id.
   selectors (`isBusy`, `isOwed`, `usageBlockedMessages`, `writerMessages`), the same
   the app uses; `commands/thread/run-state.ts` only holds the view.
 - **`send`** admits (a lost HTTP admission answer is recovered with one app-route lookup,
-  `submissionId`; a failed lookup or pending admission is 6 `admission_unknown`), raises the
+  by `submissionId`, replaying the same id once if unseen; a failed lookup or unanswered
+  replay is 6 `admission_unknown`), raises the
   cell's floor to the admission's `snapshotFloorNextSeq` (`acknowledgeAdmission`), then starts the
   sync, which asks for the first read and joins on it. The stream only decides when to look: the
   subscribed state, a `meridian.run_state` or `meridian.messages.handed_back` frame, or a gap
@@ -224,7 +225,7 @@ contains. It carries no run identity: `turn.started` has only the turn id.
   `meridian.write_mode.switched` divider installs after its anchor turn. When the anchor is a user
   turn the stream never carried, the sync holds the divider out and asks for a read; it never
   inserts the divider at the tail. `./mf` has no recovery code of its own.
-- `thread answer` uses the shared durable-ask command over the socket and prints the resolved ask. Its answers are one `--answer option:<label>|text:<words>|skip` per question, in order, or `--answers` JSON. `thread presence` sends the takeover's `ask.presence`: clock-only by default, or with `--answer`/`--answers` as the held answers (`none` for unanswered) over the same socket and waits 300 ms for it to flush, since the server sends no reply.
+- `thread answer` uses the shared durable-ask command over the socket and prints the resolved ask. Its answers are one `--answer option:<label>|text:<words>|skip` per question, in order, or `--answers` JSON.
   `events` on a replay gap is 6 `replay_truncated` after printing. A call's first result is
   `tool.completed`, any later one for the same call `tool.settled`.
 - Message admission builds one paragraph with `buildMessageDoc` and

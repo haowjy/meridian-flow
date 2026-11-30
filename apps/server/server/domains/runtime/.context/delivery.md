@@ -7,8 +7,8 @@ conversation. Policy is in [the delivery boundary and run claim][kb-delivery] an
 ## Run identity
 
 The membership, delivery and end facts are in [run identity][kb-run-identity].
-Reservation sites write `turns.execution_id` and `turns.reserved_for_user_turn_ids`
-through `reservationTurn`. A Retry's reserved-for list is execution state carried
+`reservationTurn` sets `turns.execution_id` and `turns.reserved_for_user_turn_ids`.
+Delivery projects the reserved turn and binds its receipt in one transaction. A Retry's reserved-for list is execution state carried
 through a start-time compaction to the first assistant. Every acknowledgement goes
 through `ack` in `loop/delivery/execution-settlement.ts`; a yield, a cancelled compaction
 and compaction orphan repair don't acknowledge, so a later execution takes the
@@ -76,27 +76,35 @@ and hands the result to the append primitive as `expectedForgetting`, which thro
 `ForgettingMismatchError` if the transaction decides differently, because the
 request would then have been built on the wrong history.
 
+Forgetting stamps only failed replies and compactions, never a writer's message:
+a message whose reply failed empty (a restart cut it off, say) stays in the
+transcript and the model's request, and the next send is answered together with
+it. One rule for every failure reason, so no reader needs a special case.
+
 ## Selection and admission
 
 `wakeIfRunnable` rereads after release and setup cancellation; the periodic sweep
 is the durable backstop, and an empty reread has to stop rather than spin.
 
-An open ask blocks ordinary selection and prefix materialization. A writer send
-still commits whole through the mid-run admission path, while run state keeps the
-bubble queued and no request adopts it. Resolution replaces that barrier with one
-internal `ask_resolved` inbox row, which reserves the next run start and adopts
-eligible queued messages only up to the first write-mode switch. The row is only
-the wake hint: what the continuation owes is `asks.continuation`, which admission
-claims in the reservation commit (`continuationOwedSql` is the rule), acknowledging
-the row there. A hint whose ask owes nothing any more is retired without a run.
-Delivery rechecks this under the thread lock; SQL wake discovery only avoids wasted
-starts.
+An open ask blocks ordinary selection and prefix materialization. A writer message
+closes the ask and writes its tool results in the same enqueue transaction. Terminal
+settlement checks under the same thread lock: if there is already unadopted writer
+input, it closes the pending ask without publishing it as open. The writer inbox
+row wakes the run and obeys ordinary ordering, including a queued write-mode switch.
+An adopted message and a subagent report never count as a reply.
 
-`UserTurnAdmission` is the writer fence under the thread lock, in the order
-validate, record, enqueue: replay identity settles first, then the writer turn,
-inbox message, activated-skill metadata, provenance, admission ledger, upload
-consumption and document attachments commit together. Archiving the bound Work does
-not freeze its chats: sends, retries and ask answers remain admissible.
+A structured answer has no writer message. It writes an internal `ask_resolved` row
+that reserves the next run start and adopts eligible messages up to the first
+write-mode switch. The row is only a wake hint. The reservation claims
+`asks.continuation` in its commit (`continuationOwedSql` is the rule) and acknowledges
+the row. A hint whose ask owes nothing is retired without a run.
+
+`UserTurnAdmission` validates the payload and prepares references before taking
+the thread lock. Under that lock, the writer producer checks the submission id
+again against concurrent sends and retirement. The writer turn, inbox message,
+activated-skill metadata, provenance, admission receipt and document attachments
+commit together. Archiving the bound Work does not freeze its chats: sends,
+retries and ask answers remain admissible.
 
 A writer turn that joins a live assistant binding with no queued write-mode switch
 is stamped `metadata.delivery: "steer"`; otherwise (idle, or behind a queued switch)
@@ -110,8 +118,18 @@ poll for restored balance.
 
 ## Prepare and commit
 
-One `prepareAndCommit` serves drain start and mid-run adoption
-([protocol][kb-run-prep]). Inbox receipt membership lives in
+Composition holds the inferred delivery service. The run loop can advance and
+settle boundaries; the session can release, recover and apply Stop, hand-back
+or Send now. Admission uses the thread-lock producer; routes see thread
+controls, and wake and repair use inbox or recovery methods. The test harness
+keeps the wider fixture handle separately from the runner's dependencies.
+
+`advanceBoundary` takes no current turn at run start, or a current assistant or
+compaction placeholder at continuation. Both use `prepareAndCommit` to recheck
+the selected leaf, inbox rows, ask eligibility and owned receipt under the thread
+lock before consuming notices ([protocol][kb-run-prep]). No-split adoption and
+yield do not reserve another assistant. A placeholder completes in the same
+transaction that binds its successor. Inbox receipt membership lives in
 `thread_run_leases.adopted_message_ids`, not turn metadata. Binding, response
 persistence, acknowledgement, receipt clearing and terminal lease release are
 transactionally paired. Orphan recovery never retires a receipt whose selector names
@@ -124,8 +142,11 @@ Existing writer turns are adopted without a second append. Activated skill bodie
 become hidden sibling system turns, never blocks on the writer turn.
 
 Which mutations enqueue a Work refresh: every change to a chat's Work facts (model
-and Work-screen edits, receipt reversal, thread restore, the explicit rebind)
-enqueues one marker per affected thread, hidden and unfrozen threads included. The
+and Work-screen edits, receipt reversal, thread restore), and every change to a
+chat's Work or draft binding, enqueues one marker per affected thread, hidden
+and unfrozen threads included. A draft selection can change the draft for a
+whole lineage; deleting a draft can also change the Work's default. Publish
+only to threads whose effective binding changed, in the mutation transaction. The
 model's own `work` update, archive or unarchive skips the calling thread, whose tool
 result already carries the new value (a notice there split the reply into two
 assistant turns); `switch` still notifies its own thread. Creating or deleting a
@@ -133,7 +154,11 @@ Work targets nothing. Only a real deleted-to-visible restore enqueues, and an
 inherited fork or handoff enqueues one so its first request carries current Work. A
 writer Work switch also records a one-shot switched notice. An idle thread
 materializes the update without a model call, and the recovery lane materializes the
-rest.
+rest. The binding on a prompt bake or a materialized Work refresh is the binding
+for tools from that request. Writer and model switches change chat membership
+immediately, as do draft selections and replacements; the model's implicit
+addresses change with the next request that shows the refresh. No tool after a switch in the same response uses the new Work
+implicitly.
 
 ## References and images
 

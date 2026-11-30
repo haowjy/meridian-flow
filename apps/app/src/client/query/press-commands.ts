@@ -2,11 +2,16 @@ import type { CommandDriver, CommandKind, CommandRecord } from "@meridian/comman
 import { type DraftId, parseDraftItemKey } from "@meridian/contracts";
 import type { PressAction, PressRequest, PressScope } from "@meridian/contracts/drafts";
 import { apiProjectPath } from "@meridian/contracts/protocol";
+import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { CommandDomain } from "@/client/commands/driver-context";
 import { submitCommand } from "@/client/commands/submit";
-import type { PressRooms } from "@/core/editor/document-session-registry";
+import type {
+  DocumentSessionRegistryPort,
+  RoomAcknowledgement,
+  RoomAcknowledgementScope,
+} from "@/core/editor/document-session-registry";
 import { projectQueryKeys } from "./project-query-keys";
 import { refreshDraftReads } from "./useOwnerDrafts";
 import { whenRead } from "./when-read";
@@ -15,14 +20,17 @@ import { refreshWorksSnapshotSince } from "./works-projection-acquisition";
 export const PRESS_KIND = "press";
 export const PRESS_UNDO_KIND = "unpress";
 
-export type PressBody = { projectId: string } & (PressRequest extends infer R
-  ? R extends PressRequest
-    ? Omit<R, "commandId">
-    : never
-  : never);
-export type PressUndoBody = { projectId: string; pressCommandId: string };
+type LocalPress = { projectId: string; acknowledgements?: readonly RoomAcknowledgement[] };
 
-export type PressGate = (projectId: string, rooms: PressRooms) => Promise<void>;
+export type PressBody = LocalPress &
+  (PressRequest extends infer R ? (R extends PressRequest ? Omit<R, "commandId"> : never) : never);
+export type PressUndoBody = LocalPress & { pressCommandId: string };
+
+export type PressGate = (
+  projectId: string,
+  scope: RoomAcknowledgementScope,
+  signal: AbortSignal,
+) => Promise<boolean>;
 
 /**
  * A press or Undo holds the lane of each draft it presses, so it goes after every earlier press
@@ -37,17 +45,53 @@ export function pressDrafts(scope: PressScope | PressAction["scope"]): DraftId[]
   return parsed ? [parsed.draftId] : [];
 }
 
-export function pressRooms(record: CommandRecord): PressRooms {
+export function pressRooms(record: CommandRecord): {
+  drafts: DraftId[];
+  documents: DocumentId[] | null;
+} {
   const scope = (record.body as Partial<PressBody>).scope;
-  const parsed =
-    scope && (scope.kind === "change" || scope.kind === "document")
-      ? parseDraftItemKey(scope.item)
-      : null;
   return {
     drafts: record.lanes.flatMap((lane) =>
       lane.startsWith(PRESS_LANE) ? [lane.slice(PRESS_LANE.length) as DraftId] : [],
     ),
-    documents: parsed ? [parsed.documentId] : null,
+    documents: pressDocuments(scope),
+  };
+}
+
+function pressDocuments(scope?: PressBody["scope"]): DocumentId[] | null {
+  const parsed =
+    scope && (scope.kind === "change" || scope.kind === "document")
+      ? parseDraftItemKey(scope.item)
+      : null;
+  return parsed ? [parsed.documentId] : null;
+}
+
+function pressIncludes(
+  drafts: readonly string[],
+  documents: readonly DocumentId[] | null,
+): RoomAcknowledgementScope["includesRoom"] {
+  return (room) =>
+    (!documents || documents.includes(room.documentId)) &&
+    (room.kind === "fork" ? drafts.includes(room.draftId) : documents !== null);
+}
+
+export function capturePressEdits(
+  registry: Pick<DocumentSessionRegistryPort, "unacknowledgedRooms"> | null,
+  projectId: string,
+  drafts: readonly string[],
+  scope?: PressBody["scope"],
+): readonly RoomAcknowledgement[] | undefined {
+  return registry?.unacknowledgedRooms(
+    projectId as ProjectId,
+    pressIncludes(drafts, pressDocuments(scope)),
+  );
+}
+
+function pressAcknowledgementScope(record: CommandRecord): RoomAcknowledgementScope {
+  const { drafts, documents } = pressRooms(record);
+  return {
+    includesRoom: pressIncludes(drafts, documents),
+    required: (record.body as LocalPress).acknowledgements,
   };
 }
 
@@ -80,10 +124,11 @@ export function pressDomain(client: QueryClient, gate: PressGate): CommandDomain
         throw new Error("A press from an older build");
       },
       request: ({ body }) => {
-        const { projectId, ...request } = body as PressBody;
+        const { projectId, acknowledgements: _acknowledgements, ...request } = body as PressBody;
         return { method: "POST", path: `${apiProjectPath(projectId)}/press`, body: request };
       },
-      ready: (record) => gate((record.body as PressBody).projectId, pressRooms(record)),
+      ready: (record, signal) =>
+        gate((record.body as PressBody).projectId, pressAcknowledgementScope(record), signal),
       onSettled: settled,
     },
     [PRESS_UNDO_KIND]: {
@@ -97,7 +142,8 @@ export function pressDomain(client: QueryClient, gate: PressGate): CommandDomain
           body: { pressCommandId },
         };
       },
-      ready: (record) => gate((record.body as PressUndoBody).projectId, pressRooms(record)),
+      ready: (record, signal) =>
+        gate((record.body as PressUndoBody).projectId, pressAcknowledgementScope(record), signal),
       onSettled: settled,
     },
   };

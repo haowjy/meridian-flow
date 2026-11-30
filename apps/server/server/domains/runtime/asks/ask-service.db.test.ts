@@ -2,19 +2,14 @@ import { describe, expect, it } from "vitest";
 import { useCommittedThreadDatabase } from "../../../test-support/drizzle-reset.js";
 import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
 import { createRuntimeHarness } from "../loop/__tests__/runtime-harness.js";
-import { createAskService, refusingPermissionExecutor } from "./ask-service.js";
+import { createAskService } from "./ask-service.js";
 
 const db = useCommittedThreadDatabase();
 
 async function openQuestion() {
   const { id: projectId, userId } = await seedThreadProject(db);
   const { repos, eventWriter, delivery } = createRuntimeHarness(db);
-  const asks = createAskService({
-    repos,
-    eventWriter,
-    delivery,
-    permission: refusingPermissionExecutor,
-  });
+  const asks = createAskService({ repos, eventWriter, delivery });
   const thread = await repos.threads.create({
     aiWriteMode: "direct",
     projectId,
@@ -32,8 +27,7 @@ async function openQuestion() {
     threadId: thread.id,
     askingTurnId: turn.id,
     executionId,
-    toolCallId: "ask-call",
-    kind: "question",
+    toolCalls: [{ toolCallId: "ask-call", questions: 1 }],
     payload: {
       questions: [
         {
@@ -42,9 +36,6 @@ async function openQuestion() {
         },
       ],
     },
-    permissionCommand: null,
-    deadlineAt: new Date(0),
-    hardLimitSeconds: 3300,
     status: "open",
     resolution: null,
     submissionId: null,

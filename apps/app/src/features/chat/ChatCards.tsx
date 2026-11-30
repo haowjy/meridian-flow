@@ -222,7 +222,7 @@ function CardAction({
     case "reload":
       return button(t`Reload`, () => window.location.reload());
     case "add_usage":
-      return button(t`Add usage`, handlers.addUsage);
+      return button(t`Add credits`, handlers.addUsage);
     case "retry":
       if (typeof anchor !== "string" && "turn" in anchor) {
         const turnId = anchor.turn;
@@ -235,6 +235,12 @@ function CardAction({
       return null;
     case "try_again":
       return tryAgain(card, handlers, button);
+    case "copy": {
+      const text = recovery?.copyText;
+      return text
+        ? button(t`Copy message`, () => void navigator.clipboard.writeText(text).catch(reportError))
+        : null;
+    }
     case "edit_or_send":
       return (
         <>

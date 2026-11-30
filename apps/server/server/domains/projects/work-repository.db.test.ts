@@ -131,7 +131,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(await works.findById(work.id)).toMatchObject({ archivedAt: null, deletedAt: null });
     });
 
-    it("answers a PATCH on an archived or deleted Work with the Work unchanged", async () => {
+    it("keeps a PATCH on an archived Work and returns one on a deleted Work", async () => {
       const work = await works.create({ projectId: PROJECT_ID, name: "PATCH lifecycle" });
       const commands = createCommandStore(db);
       const deps = {
@@ -140,13 +140,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         projects,
         workContextNotices: { async workChanged() {} },
       };
-      const patch = async (commandId: string) => {
+      const patch = async (commandId: string, name: string) => {
         const answered = await updateWorkMetadataForWriter(deps, {
           commandId: commandId as CommandId,
           workId: work.id,
           userId: USER_ID,
-          name: "Typed while closed",
-          goal: "Blocked",
+          name,
         });
         const stored = await commands.lookup({
           commandId: commandId as CommandId,
@@ -162,15 +161,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       };
 
       await works.archive(work.id, PROJECT_ID);
-      await expect(patch(randomUUID())).resolves.toEqual({
-        name: "PATCH lifecycle",
-        settled: [{ rule: "returned", why: "work_archived" }],
+      await expect(patch(randomUUID(), "Typed while archived")).resolves.toEqual({
+        name: "Typed while archived",
+        settled: undefined,
       });
 
       await works.unarchive(work.id, PROJECT_ID);
       await works.softDelete(work.id, PROJECT_ID);
-      await expect(patch(randomUUID())).resolves.toEqual({
-        name: "PATCH lifecycle",
+      await expect(patch(randomUUID(), "Typed after deletion")).resolves.toEqual({
+        name: "Typed while archived",
         settled: [{ rule: "returned", why: "work_deleted" }],
       });
     });
@@ -1116,6 +1115,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: bakeId,
         ownerThreadId: THREAD_ID,
         composedSystemPrompt: "Frozen purge probe",
+        composedSystemHints: "",
         bakedSkillSlugs: [],
         bakedTools: [],
         contentHash: "purge-probe",

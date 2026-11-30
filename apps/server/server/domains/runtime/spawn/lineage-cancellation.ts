@@ -5,9 +5,9 @@ import type {
   ThreadRepository,
 } from "../../threads/index.js";
 import type { AskService } from "../asks/ask-service.js";
-import type { RuntimeDelivery } from "../loop/delivery/runtime-delivery.js";
+import type { DeliveryProducer } from "../loop/delivery/runtime-delivery.js";
 import { isAskResolved } from "../loop/next-inbox-work.js";
-import type { InboxMessage, RunClaim } from "../loop/ports.js";
+import type { InboxMessage, InboxReader, RunClaim } from "../loop/ports.js";
 import type {
   LineageCancellation,
   LineageCancelled,
@@ -19,7 +19,7 @@ export function createLineageCancellation(deps: {
   transaction<T>(operation: () => Promise<T>): Promise<T>;
   threads: Pick<ThreadRepository, "listSubtreeIds" | "cancelRunningSpawns">;
   runClaim: Pick<RunClaim, "requestCancel" | "fenceWakes">;
-  delivery: Pick<RuntimeDelivery, "withThreadLock" | "selectPending">;
+  delivery: Pick<DeliveryProducer, "withThreadLock"> & Pick<InboxReader, "selectPending">;
   asks: Pick<AskService, "recordCancelled">;
   askRows: Pick<AskRepository, "claimLineage">;
   reports: Pick<ExecutionReportRepository, "withdrawNotices">;

@@ -3,6 +3,7 @@ import {
   type AgentEditResultV1,
   agentEditResultCommand,
   DOCUMENT_NAMES_DESCRIPTION,
+  DOCUMENT_NAMES_HINTS,
   DocumentVersionSchema,
   modelResult,
   ReadToolInputSchema,
@@ -17,11 +18,9 @@ import {
 import {
   aiWriteModeSchema,
   INVALID_WORK_NAME,
-  INVALID_WORK_STATUS,
   normalizeWorkGoal,
   normalizeWorkName,
   normalizeWorkStatus,
-  WORK_STATUS_MAX_LENGTH,
 } from "@meridian/contracts/works";
 import { z } from "zod";
 import { grepDocumentText, readDocumentText, writeDocumentText } from "./document-text.js";
@@ -61,25 +60,9 @@ const WorkNameSchema = z
 
 const WorkGoalSchema = z.string().nullable().transform(normalizeWorkGoal);
 
-const WorkStatusSchema = z
-  .string()
-  .nullable()
-  .transform((raw, context) => {
-    const status = normalizeWorkStatus(raw);
-    if (status === INVALID_WORK_STATUS) {
-      context.addIssue({
-        code: "custom",
-        message: `must be one to three words and ${WORK_STATUS_MAX_LENGTH} characters or fewer`,
-      });
-      return z.NEVER;
-    }
-    return status;
-  });
+const WorkStatusSchema = z.string().nullable().transform(normalizeWorkStatus);
 
-const WorkVerboseSchema = z
-  .boolean()
-  .describe("Add dates. Leave it off unless you need them.")
-  .optional();
+const WorkVerboseSchema = z.boolean().describe("Add dates.").optional();
 
 const WorkSelectorSchema = z.object({
   work: WorkRefSchema.describe('Work handle, e.g. "w3".'),
@@ -110,7 +93,7 @@ export const WorkCommandSchema = z.discriminatedUnion("command", [
     name: WorkNameSchema.optional(),
     goal: WorkGoalSchema.describe("Omit to keep; null or blank clears it.").optional(),
     status: WorkStatusSchema.describe(
-      "Where the Work stands in one to three words, e.g. Drafting, Blocked, Done. Set it when you start in a Work without one and keep it current. Omit to keep; null or blank clears it.",
+      "Where the Work stands, e.g. Drafting, Blocked, Done. Omit to keep; null or blank clears it.",
     ).optional(),
   })
     .strict()
@@ -155,12 +138,7 @@ const LsToolInputSchema = z
       .min(1)
       .describe("Folder path or context URI; omit to list the roots.")
       .optional(),
-    verbose: z
-      .boolean()
-      .describe(
-        "Add each file's size and when it was last edited. Leave it off unless you need them.",
-      )
-      .optional(),
+    verbose: z.boolean().describe("Add each file's size and when it was last edited.").optional(),
     version: DocumentVersionSchema.optional(),
   })
   .strict();
@@ -201,10 +179,7 @@ const GrepToolInputSchema = z
       .max(500)
       .describe("Most files returned; default 50. The result says how many matched in all.")
       .optional(),
-    verbose: z
-      .boolean()
-      .describe("Show each matching block in full. Leave it off unless you need it.")
-      .optional(),
+    verbose: z.boolean().describe("Show each matching block in full.").optional(),
     version: DocumentVersionSchema.optional(),
   })
   .strict();
@@ -219,11 +194,8 @@ export type CoreToolHandlers = {
   [Name in Exclude<CoreToolName, "ask_user">]: ServerToolHandler;
 };
 
-async function askUser(input: unknown, ctx: RequestToolHandlerContext) {
-  const { questions } = input as z.infer<typeof askUserInputSchema>;
-  const payload: QuestionAskPayload = { questions };
-  const outcome = await ctx.request({ kind: "question", payload });
-  return outcome.kind === "refused" ? { isError: true, output: outcome.refusal } : outcome;
+function askUser(input: unknown, ctx: RequestToolHandlerContext) {
+  return ctx.request(input as QuestionAskPayload);
 }
 
 function renderDocumentResult(tool: "read" | "write") {
@@ -270,9 +242,10 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         description:
           DOCUMENT_NAMES_DESCRIPTION +
           "\n" +
-          "Read a document, or part of it. Results show a block hash before each block; use hashes to target `read` and `write`. `format: edits` lists your edits newest first with undo or revert availability. `before` pages older edits. Never show hashes or handles to the user.",
+          "Read a document, or part of it. Results show a block hash before each block; use hashes to target `read` and `write`. `format: edits` lists your edits newest first with undo or revert availability. `before` pages older edits.",
         inputSchema: modelToolSchema(ReadToolInputSchema),
       },
+      hints: `${DOCUMENT_NAMES_HINTS} Read a long document's \`outline\` first. Don't show hashes, \`~id\`s or handles to the writer.`,
       input: ReadToolInputSchema,
       execution: { type: "server", handler: handlers.read },
       documentText: readDocumentText,
@@ -294,6 +267,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
           "Change documents. In draft mode your changes to a document go to its draft, except `scratch://`, which is always edited directly. A list item is a block, and its indentation in the content places it.",
         inputSchema: modelToolSchema(WriteToolInputSchema),
       },
+      hints: `${DOCUMENT_NAMES_HINTS} After a move, leave the links to the moved document alone: they follow it.`,
       input: WriteToolInputSchema,
       execution: { type: "server", handler: handlers.write },
       documentText: writeDocumentText,
@@ -311,12 +285,14 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
       definition: {
         type: "function",
         name: "work",
-        description: "Manage the project's Works and which Work this conversation is in.",
+        description:
+          "Manage the project's Works and which Work this conversation is in. A Work's handle (`w1`) addresses it for tools; the writer sees its name.",
         inputSchema: modelToolSchema(WorkCommandSchema),
       },
+      hints:
+        "Leave `verbose` off unless you need the dates. Set a Work's status when you start in one without it, and keep it current.",
       input: WorkCommandSchema,
       execution: { type: "server", handler: handlers.work },
-      capability: "request",
       historySummary: workHistorySummary,
       historyKind: (input) =>
         input.command === "list" || input.command === "show" ? "routine" : "receipt",
@@ -332,6 +308,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         description: `${DOCUMENT_NAMES_DESCRIPTION}\nList files and folders.`,
         inputSchema: modelToolSchema(LsToolInputSchema),
       },
+      hints: `${DOCUMENT_NAMES_HINTS} Leave \`verbose\` off unless you need sizes and edit times.`,
       input: LsToolInputSchema,
       execution: { type: "server", handler: handlers.ls },
       historyKind: "routine",
@@ -346,6 +323,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         description: `${DOCUMENT_NAMES_DESCRIPTION}\nSearch document text across all context files with a regular expression.`,
         inputSchema: modelToolSchema(GrepToolInputSchema),
       },
+      hints: `${DOCUMENT_NAMES_HINTS} Leave \`verbose\` off unless you need each matching block in full.`,
       input: GrepToolInputSchema,
       execution: { type: "server", handler: handlers.grep },
       documentText: grepDocumentText,
@@ -359,9 +337,11 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         type: "function",
         name: "ask_user",
         description:
-          "Ask the writer up to four questions in one call. Ask only when an answer changes what you would write and you can't make a reasonable choice; otherwise choose, say what you chose, and continue. Don't ask permission to write: the writer can undo, and your writes aren't gated. Batch related questions into one call, because the writer answers them together. Give each question 2–4 options; the writer can also answer in their own words or skip a question. Mark one option per question recommended if you have a preference: it's used for any question the writer leaves unanswered when they walk away. Asking ends your turn, and the answers arrive as this tool's result, one entry per question.",
+          "Ask the writer one or more questions in one call. Each question has two or more options; the writer can also answer in their own words or skip a question. An option marked `recommended` is shown to the writer as the one you would pick. Asking ends your turn, and the answers arrive as this tool's result, one entry per question.",
         inputSchema: modelToolSchema(askUserInputSchema),
       },
+      hints:
+        "Ask only when an answer changes what you would write and you can't make a reasonable choice; otherwise choose, say what you chose, and continue. Don't ask permission to write: the writer can undo, and your writes aren't gated. Batch related questions into one call, because the writer answers them together. Mark a recommended option only if you have a preference.",
       input: askUserInputSchema,
       execution: { type: "server", handler: askUser },
       capability: "request",

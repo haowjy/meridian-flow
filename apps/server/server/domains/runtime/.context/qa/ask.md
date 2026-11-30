@@ -48,51 +48,36 @@ lists all three while open and the result has three ordered entries with
 `free_text` and `skipped` markers where applicable. A fourth question is
 accepted; an over-limit request is rejected with `invalid_arguments`.
 
-## Timeout
+## No expiry, and two calls in one batch
 
-An ask expires after four minutes idle and no later than 55 minutes after it
-opened. To run quickly, shorten those constants locally, restart the mock
-stack, and revert the local change before finishing.
+An open ask never expires: leave one open past the old four minutes (`./mf thread view "$chat"
+--json --full` keeps showing it `open` with no `deadlineAt`) and answer it later; it completes
+once, with one continuation. Restart the stack with an ask open and answer it afterwards.
 
-1. Let a one-question ask expire with and without a recommendation. The result
-   uses the recommendation with `timed_out: true`, or `answer: null` when
-   none exists, and one continuation starts.
-2. In a three-question ask, send presence with one chosen answer, one empty
-   answer and one empty answer, then wait. The chosen answer stays without a
-   timeout marker; the recommended answer and unanswered question carry
-   `timed_out: true`. Unsent typed words are `unsent_text`, not an answer.
-3. Send presence halfway through the idle period. `continues at` moves forward;
-   presence after the 55-minute limit does not move it. A refused presence for
-   a foreign, resolved or invalid ask leaves `deadline_at` and `draft_answers`
-   unchanged and logs `ask.presence.refused`.
-4. Restart with a held answer. The ask keeps its stored deadline and answer,
-   then expires normally.
+Script one reply whose batch holds two `ask_user` calls (two questions in the first, one in
+the second). The view shows one open ask with three questions. Answer all three: the asking turn
+carries two tool results, the first with two entries and the second with one, each echoing its
+own questions, and one continuation starts. Open a new merged ask and stop it with
+`./mf thread stop "$chat"` (or `POST /api/threads/:id/stop`); the browser hides Stop while
+a question is open. Both calls end `{cancelled: true}` and no continuation starts.
+
+## A writer message settles the ask
+
+While an ask is open, send a writer message. The ask turns `answered` with resolution
+`{kind:"replied"}`, the asking turn completes with one tool result per call
+(`{answered:false, note:...}`), and one continuation's model request carries those results and
+the message. Submit a message and an answer together, in both orders: one wins (the ask is
+`replied` or `answers`), the other is queued behind the continuation or gets `ask_not_open`,
+and one reply starts. Queue a write-mode change before sending: the message
+and tool results reach the same model request in the new mode, with no
+`ask_resolved` row. Pause at `ask.pending`, send a message, then release: the
+ask settles as `replied` without opening. An already-adopted message or a
+subagent report does not settle it.
 
 ## Queue barrier
 
-While an ask is open, send a writer message with `--no-wait`. Its durable turn
-and pending run-state item exist, the browser shows a queued bubble, and no
-model request adopts it. Answer the ask: one continuation adopts the ask result
-and queued message, then produces one reply.
-
-Repeat with `--ref 'manuscript://Chapter 1'`. Text and reference blocks remain
-separate before and after adoption, including document identity. Hand back a
-queued referenced message with `./mf thread queue hand-back "$chat" --all
---full --json`; it disappears from the queue and is not adopted by the answer.
-
-In a draft-mode ask, queue a direct-mode control, then send a message. Answer
-the ask: the continuation starts before the later message, and the next run
-applies the mode switch before adopting it. The assistant turn records direct
-mode.
-
-Queue the control through the existing route so its ordering is reproducible:
-
-```bash
-switch_id=$(node -p 'crypto.randomUUID()')
-./mf api POST "/api/threads/$chat/controls" \
-  --data "{\"id\":\"$switch_id\",\"control\":{\"kind\":\"write_mode\",\"mode\":\"direct\"}}"
-./mf thread send "$chat" 'Use this chapter' --ref 'manuscript://Chapter 1' --no-wait --json
-```
+A subagent's report delivered while an ask is open stays queued and is not adopted. Answer the
+ask: one continuation adopts the ask result and the report, then produces one reply.
 
 ## Restart and crash windows
 
@@ -110,19 +95,19 @@ not action-required. For the committed-answer window, arm
 one `ask_resolved` row is consumed, and one continuation exists.
 
 Restart with an ask open, answer it, and expect one continuation. A restart
-while open preserves the stored deadline and the answer still completes once.
+while open leaves the ask open and the answer still completes once.
 
 ## Two claimants and lineage
 
 Submit different answers from two tabs. One wins; the other receives
-`ask_not_open` with the winning resolution. Repeat with expiry and turn-cancel
+`ask_not_open` with the winning resolution. Repeat with turn-cancel
 races; only one terminal ask and at most one continuation remain.
 
 Forking or handing off an `awaiting_answer` turn returns “Answer or skip the
 question first.” Regenerating the asking turn, editing an earlier message or
-branching before it cancels the abandoned ask without a tool result. Stop,
-archive and delete cancel the ask and its asking turn, record a withdrawn
-receipt and start no continuation.
+branching before it cancels the abandoned ask without a tool result. Stop and
+thread deletion cancel the ask and its asking turn, record a withdrawn receipt
+and start no continuation. Archiving the Work leaves the ask open.
 
 Stop a running execution that has adopted a later message but is paused at a
 pending ask. The Stop request must leave `cancelledExecutionId: null` and the
@@ -130,15 +115,17 @@ ask pending; release the pause and answer once.
 
 ## Browser confirmation
 
-At desktop and 390px phone widths, confirm these five checks:
+At desktop and 390px phone widths, confirm these checks:
 
-1. Three questions show “1 of 3” and a countdown, move through option, free
+1. Three questions show “1 of 3”, move through option, free
    text and Skip, preserve earlier answers with Back, and enable Send answers
    only when every question is answered.
-2. Activity moves the countdown and preserves held answers; unsent words after
-   timeout return to the composer as “Not sent: …”. A new question has no stale
-   focus ring.
-3. Drop `ask.answer` frames with a page wrapper:
+2. The ordinary composer remains usable, with no Stop button. Send there and
+   expect the question card to close and the receipt to read “Replied in chat”.
+3. Reloading the page restores held answers from the tab's session storage; typed
+   words of an ask that ended elsewhere return to the composer. A new question has no
+   stale focus ring.
+4. Drop `ask.answer` frames with a page wrapper:
 
    ```js
    const send0 = WebSocket.prototype.send;
@@ -152,9 +139,9 @@ At desktop and 390px phone widths, confirm these five checks:
    The device shows its answers immediately, then “Couldn't send your answer.”
    with Retry. Restore `send0`; Retry uses the same `submissionId` and continues
    once.
-4. The receipt reports answered, skipped and unsent entries and expands to each
+5. The receipt reports answered and skipped entries and expands to each
    question. Reloading is silent; resolution from another tab converges.
-5. A one-question ask has no “1 of 1”, Back or Next. Option, Skip or Enter
+6. A one-question ask has no “1 of 1”, Back or Next. Option, Skip or Enter
    answers immediately, and prior composer words return afterward.
 
 ## Subagents and Stop

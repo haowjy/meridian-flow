@@ -78,7 +78,8 @@ export function linkChipDetail(
   entry: LinkResolutionEntry | null,
   upload: UploadState | null,
 ): string | null {
-  if (upload?.kind === "failed") return t`Upload failed. Click to retry`;
+  if (upload?.kind === "failed")
+    return upload.retryable ? t`Upload failed. Click to retry` : upload.message;
   if (upload?.kind === "uploading")
     return upload.percent === null ? t`Uploading` : t`Uploading ${upload.percent}%`;
   if (entry?.state !== "document") return null;

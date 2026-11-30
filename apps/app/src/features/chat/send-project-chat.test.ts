@@ -23,9 +23,9 @@ function actions(): ThreadStoreActions & { calls: string[] } {
     calls,
     turns: vi.fn(() => []),
     ensureThread: vi.fn(() => calls.push("ensureThread")),
-    appendUserTurn: vi.fn(() => {
-      calls.push("appendUserTurn");
-      return { id: "turn_local_1" };
+    ensureOptimisticUserTurn: vi.fn(() => {
+      calls.push("ensureOptimisticUserTurn");
+      return { id: "turn_local_sub-1" };
     }),
   } as unknown as ThreadStoreActions & { calls: string[] };
 }
