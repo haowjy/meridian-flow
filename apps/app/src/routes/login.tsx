@@ -1,8 +1,10 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { getAuth, getSignInUrl } from "@workos/authkit-tanstack-react-start";
 
+import { useEffect } from "react";
 import { MeridianMark } from "@/components/app/MeridianMark";
 import { Button } from "@/components/ui/button";
+import { endAccountsExcept } from "@/core/editor/local-document-copies";
 
 export const Route = createFileRoute("/login")({
   loader: async ({ location }) => {
@@ -22,6 +24,9 @@ export const Route = createFileRoute("/login")({
 
 function LoginPage() {
   const { href } = Route.useLoaderData();
+  useEffect(() => {
+    void endAccountsExcept(null).catch((error: unknown) => reportError(error));
+  }, []);
 
   return (
     <main className="flex min-h-svh bg-background">

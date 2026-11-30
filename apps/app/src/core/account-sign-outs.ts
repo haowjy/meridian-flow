@@ -32,7 +32,7 @@ function recordedAccounts(): string[] {
   return accounts;
 }
 
-export function countSignOutsExcept(current: string): void {
+export function countSignOutsExcept(current: string | null): void {
   for (const account of recordedAccounts()) if (account !== current) countSignOut(account);
 }
 

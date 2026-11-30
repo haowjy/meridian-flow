@@ -2,6 +2,7 @@ import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { getAuth, getSignInUrl } from "@workos/authkit-tanstack-react-start";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { AccountComposition } from "@/client/account/account-composition";
+import { useSessionCheckOnReconnect } from "@/client/account/session-watch";
 import { getAccountSettings, nextAccountSettingsGeneration } from "@/client/api/account-api";
 import { getAuthMe } from "@/client/api/auth-api";
 import { listProjects } from "@/client/api/projects-api";
@@ -14,6 +15,7 @@ import { useMcpConnectionsAtOpen } from "@/client/query/useMcpConnections";
 import { bindAccountRecents } from "@/client/recents";
 import { FailureToaster } from "@/components/app/failure-toast";
 import { DEBUG_FEATURE_ALLOWED } from "@/core/debug-gate";
+import { endAccountsExcept } from "@/core/editor/local-document-copies";
 import { deleteStaleYjsCopies } from "@/core/stale-yjs-copies";
 import { SettingsDialog } from "@/features/account/SettingsDialog";
 import { isSettingsSection, type SettingsSection } from "@/features/account/settings-sections";
@@ -51,6 +53,8 @@ export const Route = createFileRoute("/_authenticated")({
   loader: async ({ location }) => {
     const { user: workosUser } = await getAuth();
     if (!workosUser) {
+      if (typeof window !== "undefined")
+        await endAccountsExcept(null).catch((error: unknown) => reportError(error));
       const landingUrl = location.pathname === "/" ? await getLandingUrl() : null;
       if (landingUrl) throw redirect({ href: landingUrl });
       const path = `${location.pathname}${originalBrowserSearch(location.search)}`;
@@ -88,6 +92,7 @@ export const Route = createFileRoute("/_authenticated")({
 
 function AuthenticatedLayout() {
   const { projects, user } = Route.useLoaderData();
+  useSessionCheckOnReconnect();
   bindAccountRecents(user.userId);
   bindChatSubmissions(user.userId, (id) => {
     const route = parseProjectAddress(window.location.pathname, window.location.search);

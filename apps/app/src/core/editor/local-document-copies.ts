@@ -350,11 +350,15 @@ export function clearAccountCopies(accountId: AccountId): Promise<boolean> {
   return new LocalDocumentCopies(accountId).clearAll();
 }
 
-export async function endOtherAccounts(current: AccountId): Promise<void> {
+/** Ends and deletes every copy except `current`'s; with no current account, every copy in the browser. */
+export async function endAccountsExcept(current: AccountId | null): Promise<boolean> {
   countSignOutsExcept(current);
-  if (typeof indexedDB === "undefined") return;
+  if (typeof indexedDB === "undefined") return true;
   const others = (await accountsWithCopies(indexedDB)).filter((account) => account !== current);
-  await Promise.all(others.map((account) => new LocalDocumentCopies(account).clearAll()));
+  const cleared = await Promise.all(
+    others.map((account) => new LocalDocumentCopies(account).clearAll()),
+  );
+  return cleared.every(Boolean);
 }
 
 function memoryStorage(): RecordStorage {

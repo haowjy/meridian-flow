@@ -91,7 +91,7 @@ stateDiagram-v2
   cookie is the browser's, so a tab learns it only from the server refusing what it named, or
   from the count. Three things count a sign-out: the sign-out (`clearAccountCopies`, before it deletes, from
   the menu or `/logout`); a lifetime's start, for every other account, before it deletes their
-  copies (`endOtherAccounts`, which also runs when `/logout` builds its lifetime); and the server
+  copies (`endAccountsExcept`, which also runs when `/logout` builds its lifetime); and the server
   refusing something this lifetime sent for its account (next bullet). A lifetime records its account
   here when it starts (`signedInSince`), which is what lets another account's start count it. It
   hears the count move through the `storage` event, which never fires in the tab that wrote it, so
@@ -146,7 +146,7 @@ stateDiagram-v2
   `SignOutIncomplete("copies")` (the account is already closed, so it deletes again);
   the copies a lifetime ended elsewhere had open, since it closes whatever its own wait answers and
   the owner's deletion then takes them; an account switch, which deletes another
-  account's copies unread (below). A lapsed sign-in never reaches `clearAll`: its copies stay.
+  account's copies unread (below). A lapsed sign-in reaches it through `endAccountsExcept(null)` (below).
 - **A room that cannot deliver does not block sign-out.** A session whose transport ended for
   good (a permanent refusal, `bad-auth`, a schema refusal) can never send in
   this lifetime, so the wait skips it (`canDeliverUnsentEdits`). A permanent refusal (document
@@ -154,8 +154,19 @@ stateDiagram-v2
   deletion at teardown; the other ended rooms keep their copy. See
   [Editor sessions](../../../core/editor/.context/state-machines.md). The account menu shows "Couldn't save" when a copy loses words; the
   standalone `/logout` page has no pills.
-- **Another account's copies are deleted unread.** `endOtherAccounts`, at each account
+- **Another account's copies are deleted unread.** `endAccountsExcept`, at each account
   lifetime's start, deletes every copy of every other account in this browser. Their undelivered
   ops are lost, since only that account's session may send them; keeping them for that account's
   next sign-in is the owner's call (privacy on a shared browser against the typing). A session closing, or access
   the account lost for now, never deletes one.
+- **A signed-out browser holds no copies.** `endAccountsExcept(null)` counts and deletes every
+  account's copies, unread, wherever a client learns it has no session: `/logout` with a 401
+  (a session that expired, or a second visit; a copy that cannot be deleted is `SignOutIncomplete("copies")`),
+  the `/login` page, and the `_authenticated` loader's signed-out branch when it runs in the
+  browser. A server-side redirect to the sign-in provider runs no client code, so such a visit
+  leaves copies until one of those runs or the next account's lifetime starts.
+- **Reconnect checks the session; it never reloads.** `useSessionCheckOnReconnect` asks the server
+  for the session on `online` and on refocus while online, one check at a time, and goes to
+  `/logout` only when the answer is "no session". A failed check (offline, timeout, 5xx) is
+  ignored and retried on the next event. `AuthKitProvider` runs with `onSessionExpired={false}`:
+  its own focus check reloads the page on a network error, which destroys the loaded editor offline.

@@ -9,6 +9,7 @@ import {
 import { getAuthMe } from "@/client/api/auth-api";
 import { httpErrorStatus } from "@/client/api/http-client";
 import { Button } from "@/components/ui/button";
+import { endAccountsExcept } from "@/core/editor/local-document-copies";
 
 export const Route = createFileRoute("/logout")({
   ssr: false,
@@ -44,7 +45,10 @@ function signOutOfThisBrowser(setFailed: (failed: boolean) => void): () => Promi
     setFailed(false);
     try {
       const me = await signedInAccount();
-      if (!me) return window.location.replace("/end-session");
+      if (!me) {
+        if (!(await endAccountsExcept(null))) throw new SignOutIncomplete("copies");
+        return window.location.replace("/end-session");
+      }
       lifetime ??= new AccountLifetime(me.userId, me.externalId);
       window.location.replace(await lifetime.clearForSignOut());
     } catch (error) {

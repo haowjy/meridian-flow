@@ -82,7 +82,7 @@ function RootComponent() {
   return (
     <RootDocument lang={locale} themeBootScript={themeBootScript}>
       <I18nProvider i18n={i18n}>
-        <AuthKitProvider initialAuth={auth}>
+        <AuthKitProvider initialAuth={auth} onSessionExpired={false}>
           <TooltipProvider>
             <AnnouncementRegion />
             <Outlet />
