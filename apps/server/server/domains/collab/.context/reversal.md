@@ -229,8 +229,8 @@ An inverse selects twice with one function (`TurnInverseStore.run`). First off e
 the ledger alone (`InverseDocument.copies` false: no room is read, and every part not taken
 counts as standing): that selection names the rooms the command may write, which it admits
 (the grants) and from which it chooses the locks. Its commit scope is one savepoint whose first
-locks are the lists', then the Work rows (the bound grants' Works in id order, the grants
-confirmed: a seam boundary), then its documents' mutation locks in id order; the inverse takes no
+locks are the Work rows (the bound grants' Works in id order, the grants confirmed: a seam
+boundary), then the lists', then its documents' mutation locks in id order; the inverse takes no
 lock of its own, since those locks order two inverses of one edit. Under them it reads the
 history and the rooms again and runs the same selection on those copies; its steps' batches are
 what it commits. A write that landed after the ledger read changes what a step takes, never

@@ -356,6 +356,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
     },
   ) {
     const name = message.roomId;
+    if (connection.closed) return;
     // Subscribe before the sync, so no batch falls between the copy's catch-up and the stream.
     const sendSaved = (saved: Uint8Array) => sendBatch(connection, name, saved, LORO_SAVED_CRDT);
     const heldSaved: Uint8Array[] = [];
@@ -390,8 +391,9 @@ export function createLoroGateway(services: LoroGatewayServices) {
       drop(connection, name);
       return refuse(source.moved);
     }
+    if (connection.closed || connection.joined.get(name) !== joined) return;
     const sync = await source.sync(message.version);
-    if (connection.joined.get(name) !== joined) return;
+    if (connection.closed || connection.joined.get(name) !== joined) return;
     send(connection, {
       type: MessageType.JoinResponseOk,
       crdt: CrdtType.Loro,

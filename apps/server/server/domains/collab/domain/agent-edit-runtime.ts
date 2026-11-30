@@ -11,6 +11,7 @@ import type { DocumentId } from "@meridian/contracts/runtime";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
 import { mdxCodec, verbatimCodec } from "@meridian/markup";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
+import { restartsTransaction } from "../../../shared/tree-owners.js";
 import type { AgentCallContext, AgentEditCore } from "./agent-edit-cores.js";
 import { scopeMarkdownEngine } from "./document-link-scope-doors.js";
 import { createScopedDocumentLinks } from "./document-links-port.js";
@@ -60,6 +61,7 @@ export function createAgentEditRuntime<Tx>(input: {
     links: createScopedDocumentLinks({ scopes: input.links, registrar: input.aheadRefs }),
     documentEdits: input.loro.documentEdits,
     authorOfTurn: input.loro.authorOfTurn,
+    rethrowError: restartsTransaction,
     ...input.observability,
   });
   const markdownDocuments = scopeMarkdownEngine(

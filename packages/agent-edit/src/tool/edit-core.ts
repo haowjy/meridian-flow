@@ -84,6 +84,7 @@ export interface EditCoreOptions<C extends WriteContext = WriteContext> {
   onLinkSpliceFallback?: (event: { documentId: string; reason: SpliceFallback }) => void;
   onObservationFailed?: (event: ObservationFailedDetail) => void;
   onUnexpectedWriteError?: (event: UnexpectedWriteErrorDetail) => void;
+  rethrowError?: (cause: unknown) => boolean;
 }
 
 export interface EditCore<C extends WriteContext = WriteContext> {
@@ -152,6 +153,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
       const address = parseFileAddress(command);
       result = address.ok ? await run(command, threadId) : status("invalid_write", address.message);
     } catch (cause) {
+      if (options.rethrowError?.(cause)) throw cause;
       if (!isDocumentNotFoundError(cause))
         options.onUnexpectedWriteError?.({
           cause,
