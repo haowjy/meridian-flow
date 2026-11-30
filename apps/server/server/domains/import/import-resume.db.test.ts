@@ -111,7 +111,6 @@ describe.runIf(enabled)("import resume", () => {
       db,
       tree: treeSeeder(db).store,
       ahead: ports.linkAheadRegistry,
-      arrivals: ports.documentArrivals,
     });
     const expireLease = () =>
       db

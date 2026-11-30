@@ -27,13 +27,13 @@ export type DocumentCoordinates = {
   userId: string;
   scheme: ContextUriScheme;
   workId: string | null;
-  lockWorkId: string | null;
   rootThreadId?: string | null;
   chatThreadId?: string | null;
   path: string;
 };
 
 export type DocumentAddress = DocumentCoordinates & {
+  sourceWorkId: string | null;
   documentId: DocumentId;
   contextSourceId: ContextSourceId;
   uri: string;
@@ -144,7 +144,7 @@ export async function loadDocumentAddresses(
         userId: row.user_id,
         scheme,
         workId: row.work_id && !row.is_no_work ? row.work_id : null,
-        lockWorkId: row.work_id,
+        sourceWorkId: row.work_id,
         rootThreadId: row.root_thread_id,
         chatThreadId: row.chat_thread_id,
         path: row.path,

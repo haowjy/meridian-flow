@@ -4,7 +4,7 @@ import type { AheadRefRegistrar, DocumentLinkScopes } from "./ports/document-lin
 
 export function createScopedDocumentLinks(input: {
   scopes: DocumentLinkScopes;
-  registrar: Pick<AheadRefRegistrar, "registerInCommand">;
+  registrar: AheadRefRegistrar;
 }): DocumentLinksPort {
   const { scopes } = input;
   const holder = (documentId: string, context?: WriteContext) => ({
@@ -24,8 +24,7 @@ export function createScopedDocumentLinks(input: {
     scopeFor: (documentId, context) => scopes.holder(holder(documentId, context)),
     async registerAhead(mints) {
       if (mints.length === 0) return;
-      // The core mints only in a model edit's write, under its lock, on its command's connection.
-      await input.registrar.registerInCommand(aheadRegistrations(mints));
+      await input.registrar.register(aheadRegistrations(mints));
     },
   };
 }

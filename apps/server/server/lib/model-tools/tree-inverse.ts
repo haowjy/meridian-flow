@@ -206,7 +206,6 @@ async function reverseReceipt(
             places.roots.set(parts.area, scope.root);
             return {
               result: runTreeUndo(scope, places, receipt.records, nodeId, input.path, judge),
-              arrived: [],
             };
           },
           afterWrite: async (result, scope) => {

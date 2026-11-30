@@ -96,7 +96,11 @@ export function createDrizzleImportRepository(db: Database): ImportRepository {
     async organizeTransaction(fence, run) {
       return runInDrizzleTransaction(
         db,
-        { label: "import.organize", writeKeys: { projects: [fence.projectId] } },
+        {
+          label: "import.organize",
+          writeKeys: { projects: [fence.projectId] },
+          retryMissingWriteKeys: true,
+        },
         async () => {
           const database = currentDrizzleDb(db);
           const [record] = await database

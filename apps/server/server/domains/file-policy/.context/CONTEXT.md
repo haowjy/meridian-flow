@@ -90,7 +90,7 @@ document live has in Trash that the Work's tree still shows.
 
 The transaction runner takes the project or account write keys first. The write
 seam then locks the bound grants' Work rows and lineages and confirms the
-grants before namespace locks. A new agent write enters through
+grants. A new agent write enters through
 `modelEdits().write` or a container grant.
 
 A path that can run concurrently must not hold one pooled connection while

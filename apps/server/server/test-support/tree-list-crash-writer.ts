@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { createDb } from "@meridian/database";
+import { createDrizzleLinkAheadRegistry } from "../domains/context/adapters/drizzle-link-ahead-registry.js";
 import { createDrizzleTreeListStore } from "../domains/context/adapters/drizzle-tree-list-store.js";
 import { setTestHook, type TestHookPoint } from "../shared/test-hooks.js";
 
@@ -16,7 +17,7 @@ setTestHook(env("STEP") as TestHookPoint, async () => {
     /* hang until SIGKILL */
   });
 });
-const store = createDrizzleTreeListStore({ db });
+const store = createDrizzleTreeListStore({ db, arrivals: createDrizzleLinkAheadRegistry(db, {}) });
 await store.admit({
   list: { kind: "project", projectId: env("PROJECT_ID") },
   accountId: env("ACCOUNT_ID"),

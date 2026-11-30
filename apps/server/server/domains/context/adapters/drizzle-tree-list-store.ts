@@ -29,6 +29,7 @@ import { testHook } from "../../../shared/test-hooks.js";
 import { lockSeamWorks } from "../../../shared/work-lifecycle-lock.js";
 import { namesOfWriteKeys } from "../../../shared/write-keys.js";
 import type { FileAccessChanges } from "../../file-policy/index.js";
+import type { LinkAheadRegistry } from "../ports/link-ahead-registry.js";
 import type {
   CommittedTreeUpdate,
   ListWriter,
@@ -89,6 +90,7 @@ export type PgTreeListStore = TreeListStore & {
 
 export function createDrizzleTreeListStore(deps: {
   db: Database;
+  arrivals: Pick<LinkAheadRegistry, "settleArrivals">;
   recountAfterCommit?: (projectId: string, owners: OwnerLocks) => void;
   liveChangedUnder?: (draftIds: readonly string[]) => void;
   fileAccessChanges?: Pick<FileAccessChanges, "publish">;
@@ -222,13 +224,14 @@ export function createDrizzleTreeListStore(deps: {
     // Delivered at the commit, to every instance: a room on another process catches up from it.
     await tx.execute(sql`select pg_notify(${CHANNEL}, ${listId})`);
     await testHook("treeList.afterAppend");
-    const { changedDrafts, liveChangedUnder, reassigned } = await syncRows(
+    const { changedDrafts, liveChangedUnder, reassigned, arrivals } = await syncRows(
       tx,
       list,
       listId,
       copy.doc,
       created,
     );
+    if (arrivals.length) await deps.arrivals.settleArrivals(arrivals);
     if (liveChangedUnder.length > 0) deps.liveChangedUnder?.(liveChangedUnder);
     for (const documentId of reassigned) await deps.fileAccessChanges?.publish({ documentId });
     if (changedDrafts.length > 0 && deps.recountAfterCommit) {

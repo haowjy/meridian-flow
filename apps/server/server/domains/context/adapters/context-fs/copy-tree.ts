@@ -19,7 +19,6 @@ import type {
   PlannedCopyFile,
   PlannedCopyNode,
 } from "../../ports/context-copy.js";
-import type { DocumentArrivals } from "../../ports/document-arrivals.js";
 import { NodeIdRefusedError } from "../tree-list-rows.js";
 import { type NewNode, type SourceTree, viewOfDraft } from "./tree-writes.js";
 
@@ -27,7 +26,6 @@ export interface CopyTreeDeps {
   writes: SourceTree;
   documentCreation: Pick<DocumentCreationAggregate, "createDocuments">;
   documentSync: Pick<CollabDomain, "installSeeds" | "refreshDocumentProjection">;
-  arrivals?: Pick<DocumentArrivals, "lockNamespaces" | "settle">;
   userId: string;
   holderUri(path: string): string;
   folderUri(path: string): string;
@@ -129,16 +127,12 @@ export async function insertPlannedTrees(
     roots: readonly NewNode[];
   }[] = [];
   const states = new Map<string, Uint8Array | null>();
-  const ids: string[] = [];
-  const binaryIds: string[] = [];
   const documents = inputs.flatMap(({ plan }) => [...plan.documents]);
   for (const { plan, contents, parent } of inputs) {
     const tree = toNewTree(plan.roots, contents);
     if (!tree.ok) return tree;
     trees.push({ dir: plan.dir, ...(parent ? { parent } : {}), roots: tree.value.roots });
     for (const [id, content] of tree.value.contents) states.set(id, content.state);
-    ids.push(...tree.value.ids);
-    binaryIds.push(...tree.value.binaryIds);
   }
   let refusal: AdapterFault | null = null;
   let landed: ReadonlyMap<string, string> = new Map();
@@ -160,10 +154,6 @@ export async function insertPlannedTrees(
         }
         landed = inserted.value.landed;
         folders = inserted.value.folders;
-        // Arrivals settle ahead refs under the source's namespace key, taken after the list's.
-        await deps.arrivals?.lockNamespaces(ids as DocumentId[], [
-          (await deps.writes.sourceId()) as never,
-        ]);
         return documents.map((document) => document.id as DocumentId);
       },
       initializeContent: (documentIds) =>
@@ -180,7 +170,6 @@ export async function insertPlannedTrees(
   }
   if (refusal) return Err(refusal);
   if (!created.created) return Ok({ kind: "replan" });
-  await deps.arrivals?.settle(binaryIds as DocumentId[]);
   runAfterDrizzleCommit(() => {
     const queue = documents.map((document) => document.id as DocumentId);
     const worker = async () => {
@@ -203,16 +192,11 @@ function toNewTree(
   {
     roots: NewNode[];
     contents: Map<string, CopiedContent>;
-    ids: string[];
-    binaryIds: string[];
   },
   AdapterFault
 > {
   const contentsById = new Map<string, CopiedContent>();
-  const ids: string[] = [];
-  const binaryIds: string[] = [];
   const convert = (node: PlannedCopyNode): Result<NewNode, AdapterFault> => {
-    ids.push(node.id);
     if (node.kind === "folder") {
       const children: NewNode[] = [];
       for (const child of node.children) {
@@ -231,7 +215,6 @@ function toNewTree(
           message: `Copied binary ${source.path} has no stored object or MIME type`,
         });
       }
-      binaryIds.push(node.id);
       return Ok({
         kind: "file",
         id: node.id,
@@ -262,7 +245,7 @@ function toNewTree(
     if (!node.ok) return node;
     converted.push(node.value);
   }
-  return Ok({ roots: converted, contents: contentsById, ids, binaryIds });
+  return Ok({ roots: converted, contents: contentsById });
 }
 
 function entriesOf(

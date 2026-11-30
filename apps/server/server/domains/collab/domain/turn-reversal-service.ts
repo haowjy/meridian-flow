@@ -108,7 +108,6 @@ export function createTurnReversalService(input: TurnReversalServiceDeps): TurnR
       threadId: command.threadId,
     });
     if (changed) throw new TreeOwnersMoved();
-    await alongside?.lockNamespaces();
     const documents = await reverseDocuments({ ...query, declared: owners, learned }, targets);
     const outcome = alongside ? await alongside.run(documents) : documents;
     return { status: "reversed", outcome };

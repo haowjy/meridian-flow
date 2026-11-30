@@ -1,20 +1,14 @@
 import type { ContextSourceId } from "@meridian/contracts";
-import { type ContextUriScheme, parseContextUri } from "@meridian/contracts/context-uri";
+import type { ContextUriScheme } from "@meridian/contracts/context-uri";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import {
-  documentLinks,
-  documents,
-  linkAheadRefs,
-  projects as projectsTable,
-} from "@meridian/database/schema";
+import { documentLinks, documents, linkAheadRefs } from "@meridian/database/schema";
 import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
-  isInDrizzleTransaction,
+  requireWriteKeys,
   runInRootDrizzleTransaction,
-  runOutsideWrite,
 } from "../../../shared/drizzle-transaction.js";
 import {
   createNoopEventSink,
@@ -29,9 +23,9 @@ import {
   type AheadRecoveryScope,
   type AheadRegistration,
   type LinkAheadRegistry,
-  RegistrationInsideTransactionError,
   UnregistrableAheadRefError,
 } from "../ports/link-ahead-registry.js";
+import { writeKeysForLists } from "../ports/tree-list-store.js";
 import { ownerColumns, ownerFrom } from "../tree/source-owner.js";
 import {
   type DocumentCoordinates,
@@ -39,7 +33,6 @@ import {
   presentSourceId,
 } from "../tree/tree-addresses.js";
 import { createTreeReader, LIVE_TREE } from "../tree/tree-view.js";
-import { assertNamespaceKeysHeld, lockNamespaceKeys } from "./context-fs/document-locations.js";
 import {
   resolveCanonicalAddress,
   sameCoordinates,
@@ -80,42 +73,53 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
     this.eventSink = deps.eventSink ?? createNoopEventSink();
   }
 
-  private async resolveRegistrations(registrations: readonly AheadRegistration[]) {
+  private async resolveRegistrations(
+    registrations: readonly AheadRegistration[],
+    onInvalid: (error: UnregistrableAheadRefError) => void,
+  ) {
     const resolved = [];
     for (const registration of registrations) {
       const aheadId = parseRequestId(registration.aheadId);
-      if (!aheadId) {
-        throw new UnregistrableAheadRefError(
-          registration.aheadId,
-          registration.address,
-          `Invalid ahead id: ${registration.aheadId}`,
-        );
+      try {
+        if (!aheadId)
+          throw new UnregistrableAheadRefError(
+            registration.aheadId,
+            registration.address,
+            `Invalid ahead id: ${registration.aheadId}`,
+          );
+        resolved.push({
+          aheadId,
+          requested: registration.address,
+          address: await resolveCanonicalAddress(currentDrizzleDb(this.db), registration),
+        });
+      } catch (cause) {
+        if (cause instanceof UnregistrableAheadRefError) onInvalid(cause);
+        else if (cause instanceof UnresolvableAddressError)
+          onInvalid(
+            new UnregistrableAheadRefError(
+              registration.aheadId,
+              registration.address,
+              cause.message,
+              { cause },
+            ),
+          );
+        else throw cause;
       }
-      resolved.push({
-        aheadId,
-        requested: registration.address,
-        address: await resolveCanonicalAddress(currentDrizzleDb(this.db), registration).catch(
-          (cause: unknown) => {
-            if (!(cause instanceof UnresolvableAddressError)) throw cause;
-            throw new UnregistrableAheadRefError(aheadId, registration.address, cause.message, {
-              cause,
-            });
-          },
-        ),
-      });
     }
     return resolved;
   }
 
   private async registerResolved(
     resolved: Awaited<ReturnType<DrizzleLinkAheadRegistry["resolveRegistrations"]>>,
+    onInvalid: (error: UnregistrableAheadRefError) => void,
   ): Promise<void> {
     const tx = currentDrizzleDb(this.db);
-    const ids = resolved.map(({ aheadId }) => aheadId);
+    const ordered = [...resolved].sort((a, b) => a.aheadId.localeCompare(b.aheadId));
+    const ids = ordered.map(({ aheadId }) => aheadId);
     await tx
       .insert(linkAheadRefs)
       .values(
-        resolved.map(({ aheadId, address }) => ({
+        ordered.map(({ aheadId, address }) => ({
           aheadId,
           ...(ownerColumns(address.owner) as {
             projectId: ProjectId | null;
@@ -139,73 +143,47 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
       if (!row) throw new Error(`Ahead ref ${aheadId} has no row after its insert`);
       const held = { ...row, owner: ownerFrom(row), scheme: row.scheme as ContextUriScheme };
       if (!sameCoordinates(address, held)) {
-        throw new UnregistrableAheadRefError(
-          aheadId,
-          requested,
-          `Ahead ref ${aheadId} was registered for another address`,
+        onInvalid(
+          new UnregistrableAheadRefError(
+            aheadId,
+            requested,
+            `Ahead ref ${aheadId} was registered for another address`,
+          ),
         );
+        continue;
       }
-    }
-    for (const { aheadId, address } of resolved) {
       const documentId = await this.liveDocumentAt(address);
       if (documentId) await this.settle(address, documentId, aheadId);
     }
   }
 
-  async register(registrations: readonly AheadRegistration[]): Promise<void> {
-    if (isInDrizzleTransaction()) throw new RegistrationInsideTransactionError();
+  async register(
+    registrations: readonly AheadRegistration[],
+    options?: { onInvalid?: (error: UnregistrableAheadRefError) => void; skipRegistered?: boolean },
+  ): Promise<void> {
     if (registrations.length === 0) return;
-    await runOutsideWrite(async () => {
-      const projects = new Set<string>();
-      const accounts = new Set<string>();
-      for (const registration of registrations) {
-        if ("holderUserId" in registration) accounts.add(registration.holderUserId);
-        else projects.add(registration.holderProjectId);
-      }
-      const accountOwners = registrations.flatMap((registration) => {
-        const parsed = parseContextUri(registration.address);
-        return "holderProjectId" in registration && parsed.ok && parsed.value.scheme === "user"
-          ? [registration.holderProjectId]
-          : [];
+    const invalid =
+      options?.onInvalid ??
+      ((error: UnregistrableAheadRefError) => {
+        throw error;
       });
-      if (accountOwners.length) {
-        const rows = await this.db
-          .select({ userId: projectsTable.userId })
-          .from(projectsTable)
-          .where(inArray(projectsTable.id, [...new Set(accountOwners)]));
-        for (const { userId } of rows) accounts.add(userId);
-      }
-      const writeKeys = { projects: [...projects], accounts: [...accounts] };
-      await runInRootDrizzleTransaction(this.db, () => this.lockAndRegister(registrations), {
-        label: "ahead.register",
-        writeKeys,
-      });
-    });
-  }
-
-  async registerInCommand(registrations: readonly AheadRegistration[]): Promise<void> {
-    if (!isInDrizzleTransaction())
-      throw new Error("registerInCommand requires a command transaction");
-    if (registrations.length === 0) return;
-    await this.lockAndRegister(registrations);
-  }
-
-  private async lockAndRegister(registrations: readonly AheadRegistration[]): Promise<void> {
-    const resolved = await this.resolveRegistrations(registrations);
-    await lockNamespaceKeys(
-      this.db,
-      resolved.map(({ address }) => ({ ...address, workId: address.lockWorkId })),
-    );
-    await this.registerResolved(resolved);
-  }
-
-  async registerWithinTransaction(registrations: readonly AheadRegistration[]): Promise<void> {
-    if (registrations.length === 0) return;
-    const resolved = await this.resolveRegistrations(registrations);
-    assertNamespaceKeysHeld(
-      resolved.map(({ address }) => ({ ...address, workId: address.lockWorkId })),
-    );
-    await this.registerResolved(resolved);
+    if (options?.skipRegistered) {
+      const known = await currentDrizzleDb(this.db)
+        .select({ id: linkAheadRefs.aheadId })
+        .from(linkAheadRefs)
+        .where(
+          inArray(
+            linkAheadRefs.aheadId,
+            registrations.map((row) => row.aheadId),
+          ),
+        );
+      const existing = new Set(known.map(({ id }) => id as string));
+      registrations = registrations.filter((row) => !existing.has(row.aheadId));
+    }
+    const resolved = await this.resolveRegistrations(registrations, invalid);
+    if (resolved.length === 0) return;
+    requireWriteKeys(writeKeysForLists(resolved.map(({ address }) => address.owner)));
+    await this.registerResolved(resolved, invalid);
   }
 
   async settleArrivals(documentIds: readonly DocumentId[]): Promise<number> {
@@ -215,8 +193,11 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
       })
     ).filter((address) => !address.deleted);
     if (addresses.length === 0) return 0;
-    const arrivals = addresses.map((address) => ({
-      document_id: address.documentId,
+    requireWriteKeys(writeKeysForLists(addresses.map(({ owner }) => owner)));
+    const arrived = new Set(addresses.map(({ documentId }) => documentId));
+    const sources = [
+      ...new Map(addresses.map((address) => [address.contextSourceId, address])).values(),
+    ].map((address) => ({
       source_id: address.contextSourceId,
       project_id: ownerColumns(address.owner).projectId,
       user_id: ownerColumns(address.owner).userId,
@@ -228,16 +209,15 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
     const pending = await currentDrizzleDb(this.db).execute<{
       ahead_id: string;
       path: string;
-      document_id: string;
       source_id: string;
     }>(sql`
       with arrivals as (
-        select * from jsonb_to_recordset(${JSON.stringify(arrivals)}::jsonb) as a(
-          document_id uuid, source_id uuid, project_id uuid, user_id uuid, scheme text,
+        select * from jsonb_to_recordset(${JSON.stringify(sources)}::jsonb) as a(
+          source_id uuid, project_id uuid, user_id uuid, scheme text,
           work_id uuid, root_thread_id uuid, chat_thread_id uuid
         )
       )
-      select r.ahead_id::text, r.path, a.document_id::text, a.source_id::text
+      select r.ahead_id::text, r.path, a.source_id::text
       from link_ahead_refs r join arrivals a
         on r.project_id is not distinct from a.project_id
         and r.user_id is not distinct from a.user_id and r.scheme = a.scheme
@@ -254,7 +234,8 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
     pending.forEach((ref, index) => {
       const answer = reached[index];
       if (answer?.kind === "found" && answer.node.kind === "document") {
-        if (answer.node.document.id === ref.document_id) settled.set(ref.ahead_id, ref.document_id);
+        if (arrived.has(answer.node.document.id as DocumentId))
+          settled.set(ref.ahead_id, answer.node.document.id);
       }
     });
     if (settled.size === 0) return 0;
@@ -274,7 +255,6 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
     scope: AheadRecoveryScope | undefined,
     page: AheadRecoveryPage,
   ): Promise<AheadRecoveryProgress> {
-    if (isInDrizzleTransaction()) throw new RegistrationInsideTransactionError();
     const pending = await this.db
       .selectDistinctOn([documentLinks.aheadId], {
         aheadId: documentLinks.aheadId,
@@ -304,7 +284,15 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
         ? { holderProjectId: row.holderProjectId }
         : { holderUserId: row.holderUserId as UserId };
       try {
-        await this.register([{ aheadId: row.aheadId, address: row.address, ...holder }]);
+        const registration = { aheadId: row.aheadId, address: row.address, ...holder };
+        await runInRootDrizzleTransaction(this.db, () => this.register([registration]), {
+          label: "ahead.recover",
+          writeKeys:
+            "holderProjectId" in holder
+              ? { projects: [holder.holderProjectId] }
+              : { accounts: [holder.holderUserId] },
+          retryMissingWriteKeys: true,
+        });
         registered++;
       } catch (cause) {
         emitEvent(this.eventSink, {

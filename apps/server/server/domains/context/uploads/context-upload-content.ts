@@ -1,6 +1,5 @@
 import { canonicalContextUri } from "@meridian/contracts/context-uri";
 import { classifyFiletype, splitExtension } from "@meridian/contracts/protocol";
-import type { BoundWrite } from "../../collab/index.js";
 import { projectBrowseContextUri } from "../browse-layer-scheme.js";
 import type { ContextPort } from "../ports/context-port.js";
 import type { UnifiedContextPortFactory } from "../unified-context-port-factory.js";
@@ -11,11 +10,9 @@ import type {
   UploadSourceDestination,
 } from "./upload-intake.js";
 
-type BoundUpload = BoundWrite | null;
-
 export function createContextUploadContentPort(
   contextPorts: UnifiedContextPortFactory,
-): UploadContentPort<BoundUpload> {
+): UploadContentPort {
   function portFor(
     reservation: Pick<UploadReservation, "projectId" | "owner">,
     actorUserId: string,
@@ -34,17 +31,7 @@ export function createContextUploadContentPort(
       ? projectBrowseContextUri(source.scheme, reservation.finalPath, source.authority)
       : canonicalContextUri("uploads", reservation.finalPath, { kind: "contextual" });
 
-  const isTracked = (reservation: PlacedUpload) =>
-    classifyFiletype(reservation.fileType).kind === "tracked";
-
   return {
-    async bind({ reservation, actorUserId, text, source }) {
-      if (!isTracked(reservation) || text.length === 0) return { ok: true, bound: null };
-      const port = portFor(reservation, actorUserId, source);
-      const bound = await port.bindTrackedDocument(writeUri(reservation, source), text);
-      return bound.ok ? { ok: true, bound: bound.value } : { ok: false };
-    },
-
     async persist(input) {
       const { source } = input;
       const uri = writeUri(input.reservation, source);
@@ -59,7 +46,7 @@ export function createContextUploadContentPort(
       const classification = classifyFiletype(input.reservation.fileType);
       const result =
         classification.kind === "tracked"
-          ? await port.createBoundDocument(uri, input.bound, {
+          ? await port.createTrackedDocument(uri, input.text, {
               documentId: input.reservation.documentId,
               origin,
             })

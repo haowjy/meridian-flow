@@ -403,7 +403,8 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps): ContextC
         folders = inserted.value.folders;
         break;
       }
-      if (replans > 0) throw new Error("A copy planned under the namespace lock did not hold");
+      if (replans > 0)
+        throw new Error("A copy planned under the destination write key did not hold");
       planned = await planAndBind(dest, prepared.ready, prepared.documents);
     }
     return Ok({ status: "copied", entries: entries.map(toEntry), folders, ...settled });

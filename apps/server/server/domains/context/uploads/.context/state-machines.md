@@ -9,7 +9,7 @@ only that the value is one of the three; the order is enforced by the guards bel
 stateDiagram-v2
   [*] --> reserved: start reserves the address and idempotency key
   reserved --> object_stored: finish validates the uploaded object, then claims under the project key
-  object_stored --> finalized: placed in Context, then the row is updated
+  object_stored --> finalized: bind links, place in Context, finalize atomically
   reserved --> [*]: abandoned for 24 hours, row dropped by the sweep
   object_stored --> [*]: abandoned for 24 hours, row dropped by the sweep
 ```

@@ -11,7 +11,6 @@ import {
 } from "@meridian/contracts/protocol";
 import type { ResolvedWorkAuthority, WorkHandle } from "@meridian/contracts/works";
 import { Err, Ok, type Result } from "../../../shared/result.js";
-import type { BoundWrite } from "../../collab/index.js";
 import type { ContextCopyCommandDeps } from "../copy/copy-command.js";
 import { createContextCopyPort } from "../copy/copy-port.js";
 import { type ContextualOwner, type ProjectOwners, unknownWorkMessage } from "../owner-lookup.js";
@@ -505,27 +504,9 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       return ensured.ok ? Ok(landedAt(r.value, ensured.value)) : ensured;
     },
 
-    async bindTrackedDocument(
-      uri: string,
-      content: string,
-    ): Promise<Result<BoundWrite, ContextError>> {
-      const resolved = await resolveMutation(uri);
-      if (!resolved.ok) return resolved;
-      const r = fileDispatch(resolved.value);
-      if (!r.ok) return r;
-      const { adapter, path, canonical } = r.value;
-      if (!adapter.capabilities.writable) return Err({ code: "permission_denied", uri: canonical });
-      return callAdapter(canonical, () => adapter.bindTrackedDocument(path, content));
-    },
-
     createTrackedDocument: (uri, markdown, options) =>
       createDocument(uri, options, (adapter, path) =>
         adapter.createTrackedDocument(path, markdown, options),
-      ),
-
-    createBoundDocument: (uri, bound, options) =>
-      createDocument(uri, options, (adapter, path) =>
-        adapter.createBoundDocument(path, bound, options),
       ),
 
     async locate(documentId) {

@@ -89,13 +89,6 @@ export async function resolveCanonicalPath(
   return resolveAddressCoordinates(db, input, "folder");
 }
 
-export function resolveCanonicalAddresses(
-  db: Database,
-  inputs: readonly (AheadHolder & { address: string })[],
-): Promise<DocumentCoordinates[]> {
-  return Promise.all(inputs.map((input) => resolveCanonicalAddress(db, input)));
-}
-
 async function resolveAddressCoordinates(
   db: DrizzleDb,
   input: AheadHolder & { address: string },
@@ -130,7 +123,6 @@ async function resolveAddressCoordinates(
       userId: input.holderUserId,
       scheme,
       workId: null,
-      lockWorkId: null,
       rootThreadId: null,
       chatThreadId: null,
       path,
@@ -140,14 +132,17 @@ async function resolveAddressCoordinates(
     .select({ userId: projects.userId })
     .from(projects)
     .where(and(eq(projects.id, input.holderProjectId), isNull(projects.deletedAt)));
-  if (!holder) throw new Error(`Holder project ${input.holderProjectId} does not exist`);
+  if (!holder)
+    throw new UnresolvableAddressError(
+      input.address,
+      `Holder project ${input.holderProjectId} does not exist`,
+    );
   const owner: TreeList =
     scheme === "user"
       ? { kind: "account", userId: holder.userId }
       : { kind: "project", projectId: input.holderProjectId };
 
   let workId: string | null = null;
-  let lockWorkId: string | null = null;
   let rootThreadId: string | null = null;
   let chatThreadId: string | null = null;
   if (
@@ -170,7 +165,11 @@ async function resolveAddressCoordinates(
           eq(threads.rootThreadId, threads.id),
         ),
       );
-    if (!root) throw new Error(`Chat ${authority.rootThreadRef} does not exist`);
+    if (!root)
+      throw new UnresolvableAddressError(
+        input.address,
+        `Chat ${authority.rootThreadRef} does not exist`,
+      );
     rootThreadId = root.id;
   } else if (authority.kind === "chat") {
     const [chat] = await tx
@@ -200,14 +199,13 @@ async function resolveAddressCoordinates(
         `Work ${authority.workHandle} does not exist`,
       );
     }
-    workId = lockWorkId = work.id;
+    workId = work.id;
   }
   return {
     owner,
     userId: holder.userId,
     scheme,
     workId,
-    lockWorkId,
     rootThreadId,
     chatThreadId,
     path,

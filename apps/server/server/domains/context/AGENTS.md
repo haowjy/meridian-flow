@@ -8,15 +8,15 @@ rest of the contracts: [context contracts](.context/CONTEXT.md).
 - `scratchOwnerFor(thread, work)` is the one owner rule for bare Scratch, in
   resolution and in file policy. `skills://` is model-only, not a context scheme.
 - Routes and tools ask file policy before calling this domain. Storage
-  transactions declare the destination's write keys; `lockSeamWorks` confirms edit grants
-  before namespace keys. Lifecycle loss is reported as `context_unavailable`.
+  transactions declare the destination's write keys; `lockSeamWorks` confirms edit grants.
+  Lifecycle loss is reported as `context_unavailable`.
 - Capabilities are declared in `ports/context-adapter.ts`. Uploads authority stays
   separate from `UploadIntake`; uploads are flat while Scratch accepts nested
   intake paths.
 - Text creation and writes resolve filetype and use the collab document engine;
   never seed a document with an assumed Markdown schema.
-- A move writes no document content. Stable links re-spell on read, and every
-  arrival settles ahead refs once against its final tree.
+- A move writes no document content. Stable links re-spell on read. The tree-list
+  store settles waiting links against the live paths replay produces.
 - A Copy (`copy/`) reads, plans names and binds refs before taking any lock, then
   submits one command into the destination's list. Sources and the destination folder are
   followed by node id, in Trash too; a source that is gone is left out (`settled`), a closed

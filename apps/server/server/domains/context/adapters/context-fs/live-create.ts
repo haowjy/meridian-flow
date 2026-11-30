@@ -15,12 +15,9 @@ import type {
   MarkdownDocumentStore,
   SyncError,
 } from "../../../collab/index.js";
-import type { ResultAwareCommandExecutor } from "../../context/result-aware-command-executor.js";
 import type { AdapterFault } from "../../ports/context-adapter.js";
-import type { ContextScheme, ContextWriteOptions } from "../../ports/context-port.js";
-import type { DocumentArrivals } from "../../ports/document-arrivals.js";
-import type { BoundWrites } from "./bound-writes.js";
-import { type CreateTarget, resolveCreateTarget } from "./create-target.js";
+import type { ContextWriteOptions } from "../../ports/context-port.js";
+import type { CreateTarget } from "./create-target.js";
 import { actorOf, type MadeFolder, type SourceTree } from "./tree-writes.js";
 
 class DocumentCreationFault extends Error {
@@ -31,36 +28,13 @@ class DocumentCreationFault extends Error {
 
 export interface LiveCreateDeps {
   tree: SourceTree;
-  executor: ResultAwareCommandExecutor<AdapterFault>;
   documentSync: Pick<MarkdownDocumentStore, "seedFromMarkdown">;
   documentCreation: DocumentCreationAggregate;
-  boundWrites: BoundWrites;
-  arrivals?: Pick<DocumentArrivals, "lockNamespaces" | "settle">;
-  scheme: ContextScheme;
-  holderUri(path: string): string;
   syncFault(error: SyncError): AdapterFault;
 }
 
 export class LiveCreate {
   constructor(private readonly deps: LiveCreateDeps) {}
-
-  async create(
-    path: string,
-    content: BoundWrite | null,
-    options?: ContextWriteOptions,
-  ): Promise<Result<{ documentId: string; path: string }, AdapterFault>> {
-    const target = resolveCreateTarget(this.deps.scheme, path);
-    if (!target.ok) return target;
-    const withContent = content !== null && content.markdown.length > 0 ? content : null;
-    return this.deps.executor.run(async () => {
-      if (withContent && !this.deps.boundWrites.boundFor(path, withContent, null))
-        return Err({ code: "stale_target" } as AdapterFault);
-      const created = await this.atomically(target.value, withContent, { options });
-      return created.ok
-        ? Ok({ documentId: created.value.documentId, path: created.value.path })
-        : created;
-    });
-  }
 
   async atomically(
     target: CreateTarget,
@@ -103,11 +77,6 @@ export class LiveCreate {
             refusal = made.error;
             return null;
           }
-          // The arrival settles ahead refs under the source's namespace key, taken after the list's.
-          await this.deps.arrivals?.lockNamespaces(
-            [made.value.id as DocumentId],
-            [(await this.deps.tree.sourceId()) as never],
-          );
           createdId = made.value.id;
           createdRecord = made.value.record;
           createdFolders = made.value.folders;
@@ -150,13 +119,5 @@ export class LiveCreate {
       if (error instanceof DocumentCreationFault) return Err(error.fault);
       throw error;
     }
-  }
-
-  async arrive(documentIds: readonly DocumentId[]): Promise<void> {
-    if (!this.deps.arrivals) return;
-    await this.deps.arrivals.lockNamespaces(documentIds, [
-      (await this.deps.tree.sourceId()) as never,
-    ]);
-    await this.deps.arrivals.settle(documentIds);
   }
 }

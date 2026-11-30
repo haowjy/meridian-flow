@@ -44,7 +44,6 @@ export function createAgentEditRuntime<Tx>(input: {
     documentIds: DocumentId | readonly DocumentId[],
     work: (tx: Tx) => Promise<T>,
   ): Promise<T>;
-  inTransaction(): boolean;
 }) {
   const schema = buildDocumentSchema();
   const markupCodec = mdxCodec({ schema });
@@ -87,16 +86,8 @@ export function createAgentEditRuntime<Tx>(input: {
     links: input.links,
     registrar: input.aheadRefs,
     resolveFiletype: input.resolveDocumentFiletype,
-    inTransaction: input.inTransaction,
   });
-  const importBinder = createImportLinkBinder({
-    codec: markupCodec,
-    schema,
-    links: input.links,
-    registrar: input.aheadRefs,
-    resolveFiletype: input.resolveDocumentFiletype,
-    inTransaction: input.inTransaction,
-  });
+  const importBinder = createImportLinkBinder({ codec: markupCodec, schema, links: input.links });
   return {
     schema,
     codec,

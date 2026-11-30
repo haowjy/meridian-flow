@@ -16,7 +16,6 @@ import type {
 import type { AiWriteMode } from "@meridian/contracts/works";
 import type { SpelledLinkFact } from "@meridian/markup/links";
 import type { Result } from "../../../shared/result.js";
-import type { BoundWrite } from "../../collab/index.js";
 import type { DraftOwnerRef, FileDestination } from "../../file-policy/index.js";
 import type { DocumentCreationMetadata } from "../document-metadata.js";
 import type { AddressGlob } from "../grep/address-glob.js";
@@ -268,27 +267,9 @@ export interface ContextPort {
     options?: ContextWriteOptions,
   ): Promise<Result<ContextWriteResult, ContextError>>;
 
-  /**
-   * Bind content for a tracked document about to be created at `uri`.
-   * Runs outside any transaction (it may register ahead refs); a caller that
-   * creates inside its own transaction binds first (contract §6.2).
-   */
-  bindTrackedDocument(uri: string, content: string): Promise<Result<BoundWrite, ContextError>>;
-
-  /**
-   * Claim and seed a new tracked URI without ever replacing an existing path.
-   * Its Markdown is bound here, outside any transaction; a caller inside
-   * its own transaction binds first and uses `createBoundDocument`.
-   */
   createTrackedDocument(
     uri: string,
     markdown: string,
-    options?: ContextWriteOptions,
-  ): Promise<Result<ContextCreateTrackedDocumentResult, ContextError>>;
-
-  createBoundDocument(
-    uri: string,
-    bound: BoundWrite | null,
     options?: ContextWriteOptions,
   ): Promise<Result<ContextCreateTrackedDocumentResult, ContextError>>;
 

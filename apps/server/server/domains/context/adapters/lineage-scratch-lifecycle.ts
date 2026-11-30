@@ -9,10 +9,9 @@ import {
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import type { FileAccessChanges } from "../../file-policy/index.js";
-import type { DocumentArrivals } from "../ports/document-arrivals.js";
+import type { LinkAheadRegistry } from "../ports/link-ahead-registry.js";
 import type { ProjectHintPort } from "../ports/project-hints.js";
 import { LIVE_TREE, visibleDocuments } from "../tree/tree-view.js";
-import { lockContextNamespaces } from "./context-fs/document-locations.js";
 
 export class LineageScratchUnavailableError extends Error {
   constructor() {
@@ -29,20 +28,15 @@ export interface LineageScratchLifecycle {
 
 export function createDrizzleLineageScratchLifecycle(
   db: Database,
-  arrivals?: Pick<DocumentArrivals, "settle">,
+  arrivals?: Pick<LinkAheadRegistry, "settleArrivals">,
   liveness?: {
     fileAccessChanges: Pick<FileAccessChanges, "publish">;
     hints: ProjectHintPort;
   },
   sourceHints: Pick<ProjectHintPort, "publishSourcesHint"> | undefined = liveness?.hints,
 ): LineageScratchLifecycle {
-  // Use the Scratch namespace boundary already held by context commands. Taking
-  // a second lineage lock after that boundary would invert catalog lock order.
-  async function lock() {
-    await lockContextNamespaces(db, [{ scheme: "scratch", workId: null }]);
-  }
   async function requireLive(projectId: string, rootThreadId: string) {
-    await lock();
+    requireWriteKeys({ projects: [projectId] });
     const [root] = await currentDrizzleDb(db)
       .select({ live: lineageHasLiveMember(rootThreadId) })
       .from(threads)
@@ -58,35 +52,39 @@ export function createDrizzleLineageScratchLifecycle(
   return {
     requireLive,
     ensureSource: (projectId, rootThreadId) =>
-      runInDrizzleTransaction(db, async () => {
-        await requireLive(projectId, rootThreadId);
-        const [source] = await currentDrizzleDb(db)
-          .insert(contextSources)
-          .values({
-            projectId,
-            rootThreadId,
-            scope: "lineage",
-            slug: "scratch",
-          })
-          .onConflictDoNothing()
-          .returning({ id: contextSources.id });
-        if (source) {
-          sourceHints?.publishSourcesHint(projectId);
-          return source.id;
-        }
-        const [existing] = await currentDrizzleDb(db)
-          .select({ id: contextSources.id })
-          .from(contextSources)
-          .where(
-            and(
-              eq(contextSources.projectId, projectId),
-              eq(contextSources.rootThreadId, rootThreadId),
-              eq(contextSources.slug, "scratch"),
-            ),
-          );
-        if (!existing) throw new LineageScratchUnavailableError();
-        return existing.id;
-      }),
+      runInDrizzleTransaction(
+        db,
+        { label: "scratch.ensure_source", writeKeys: { projects: [projectId] } },
+        async () => {
+          await requireLive(projectId, rootThreadId);
+          const [source] = await currentDrizzleDb(db)
+            .insert(contextSources)
+            .values({
+              projectId,
+              rootThreadId,
+              scope: "lineage",
+              slug: "scratch",
+            })
+            .onConflictDoNothing()
+            .returning({ id: contextSources.id });
+          if (source) {
+            sourceHints?.publishSourcesHint(projectId);
+            return source.id;
+          }
+          const [existing] = await currentDrizzleDb(db)
+            .select({ id: contextSources.id })
+            .from(contextSources)
+            .where(
+              and(
+                eq(contextSources.projectId, projectId),
+                eq(contextSources.rootThreadId, rootThreadId),
+                eq(contextSources.slug, "scratch"),
+              ),
+            );
+          if (!existing) throw new LineageScratchUnavailableError();
+          return existing.id;
+        },
+      ),
     reconcile: (threadIds) =>
       runInDrizzleTransaction(db, async () => {
         if (!threadIds.length) return;
@@ -94,16 +92,10 @@ export function createDrizzleLineageScratchLifecycle(
           .select({ id: threads.rootThreadId, projectId: threads.projectId })
           .from(threads)
           .where(inArray(threads.id, [...threadIds]));
-        // Draft writes decide liveness under the lineage lock, ahead of the namespaces, so a
-        // trash or restore waits for a write in flight and the next write sees the new state.
         const rootIds = [...new Set(roots.map((root) => root.id))].sort();
-        await lockLineageOwners(db, rootIds);
         const projectIds = [...new Set(roots.map((root) => root.projectId))];
         requireWriteKeys({ projects: projectIds });
-        await lockContextNamespaces(db, [
-          { scheme: "scratch", workId: null },
-          { scheme: "uploads", workId: null },
-        ]);
+        await lockLineageOwners(db, rootIds);
         for (const rootThreadId of rootIds) {
           await reconcileSources(
             and(eq(contextSources.scope, "lineage"), eq(contextSources.rootThreadId, rootThreadId)),
@@ -164,7 +156,7 @@ export function createDrizzleLineageScratchLifecycle(
             restored.map((source) => source.id),
           ),
         );
-      await arrivals.settle(content.map((document) => document.id as DocumentId));
+      await arrivals.settleArrivals(content.map((document) => document.id as DocumentId));
     }
   }
 }

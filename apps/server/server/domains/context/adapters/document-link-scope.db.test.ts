@@ -339,8 +339,10 @@ if (!RUN) {
       const port = createScopedDocumentLinks({
         scopes,
         registrar: {
-          async registerInCommand(rows) {
-            registered.push(...rows.map((row) => row.holderProjectId));
+          async register(rows) {
+            registered.push(
+              ...rows.flatMap((row) => ("holderProjectId" in row ? [row.holderProjectId] : [])),
+            );
           },
         },
       });

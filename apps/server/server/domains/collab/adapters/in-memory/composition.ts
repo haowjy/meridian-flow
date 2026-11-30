@@ -63,7 +63,6 @@ export function createInMemoryCollabDomain(
     },
     links,
     aheadRefs: UNSUPPORTED_AHEAD_REFS,
-    inTransaction: () => false,
     rooms: memory,
     transaction: (_label, _documentIds, work) => memory.transaction(work),
     runDocumentWriteHook,

@@ -14,6 +14,7 @@ import {
 } from "../../../tools/qa/probes/model-edit-harness/scratch.mts";
 import { createDrizzleWorkDrafts } from "../server/domains/collab/adapters/drizzle-work-drafts.ts";
 import { createPostgresDocumentRooms } from "../server/domains/collab/rooms/postgres-document-rooms.ts";
+import { createDrizzleLinkAheadRegistry } from "../server/domains/context/adapters/drizzle-link-ahead-registry.ts";
 import { createDrizzleTreeListStore } from "../server/domains/context/adapters/drizzle-tree-list-store.ts";
 import { createNoopEventSink } from "../server/domains/observability/index.ts";
 import { createDrizzleThreadWorksRepository } from "../server/domains/threads/adapters/drizzle/thread-works-repository.ts";
@@ -39,7 +40,10 @@ const rooms = createPostgresDocumentRooms({
   schemaVersion: packCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
 });
 const workProjection = createTestWorkProjectionMutation(db);
-const treeLists = createDrizzleTreeListStore({ db });
+const treeLists = createDrizzleTreeListStore({
+  db,
+  arrivals: createDrizzleLinkAheadRegistry(db, {}),
+});
 const drafts = createDrizzleWorkDrafts(db, {
   workProjection,
   treeLists,

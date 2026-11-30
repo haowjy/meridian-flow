@@ -1,6 +1,6 @@
 import type { ContextEntryRef, ContextSiblingPosition } from "@meridian/contracts/protocol";
 import { storedFilename } from "@meridian/contracts/protocol";
-import { childrenOf, descendantsOf } from "@meridian/project-tree";
+import { childrenOf } from "@meridian/project-tree";
 import { type ContextPort, contextAreaOf, type WriteProvenance } from "../domains/context/index.js";
 import type { TreeScope } from "../domains/context/ports/context-adapter.js";
 
@@ -28,7 +28,7 @@ export function moveInScope(
   dir: readonly string[],
   leaf: string | undefined,
   position?: ContextSiblingPosition,
-): { arrived: string[] } {
+): void {
   const { writer, view, actor } = scope;
   let parent = scope.root;
   for (const name of dir) {
@@ -61,12 +61,6 @@ export function moveInScope(
           : undefined,
       );
   }
-  const after = writer.view(view);
-  return {
-    arrived: [nodeId, ...descendantsOf(after, nodeId)].filter(
-      (id) => after.nodes.get(id)?.kind !== "folder",
-    ),
-  };
 }
 
 type MoveToOptions = {
@@ -86,16 +80,16 @@ export function moveTo(
   const leaf = names.pop();
   return port.treeCommand(area, {
     ...(options.origin ? { origin: options.origin } : {}),
-    make: (scope) => ({
-      result: undefined,
-      arrived: moveInScope(
+    make: (scope) => {
+      moveInScope(
         scope,
         options.expected.nodeId,
         names.filter(Boolean),
         leaf || undefined,
         options.position,
-      ).arrived,
-    }),
+      );
+      return { result: undefined };
+    },
   });
 }
 

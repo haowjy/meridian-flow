@@ -45,6 +45,7 @@ import {
   DOCUMENT_RUNTIME_RESET_TABLES,
   deleteDrizzleRows,
 } from "../../collab/test-support/collab-postgres-harness.js";
+import { createDrizzleLinkAheadRegistry } from "./drizzle-link-ahead-registry.js";
 import { createDrizzleTreeListStore } from "./drizzle-tree-list-store.js";
 
 const ACCOUNT = "00000000-0000-4000-8000-000000000a01";
@@ -59,7 +60,8 @@ const list = { kind: "project", projectId: PROJECT } as const;
 
 describe("the tree list store (postgres)", () => {
   const db = createTestDatabase();
-  const newStore = () => createDrizzleTreeListStore({ db });
+  const newStore = () =>
+    createDrizzleTreeListStore({ db, arrivals: createDrizzleLinkAheadRegistry(db, {}) });
   let LIST = "";
   let ACCOUNT_LIST = "";
 

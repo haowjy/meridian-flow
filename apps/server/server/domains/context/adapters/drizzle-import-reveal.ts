@@ -1,23 +1,19 @@
-import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
+import type { ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { type CreateInput, LIVE, SYSTEM_ACTOR, sourceRoot } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { createProjectContextDocumentStore } from "../context-source-provisioning.js";
 import type { ContextImportReveal, ImportRevealNode } from "../ports/context-import-reveal.js";
-import type { DocumentArrivals } from "../ports/document-arrivals.js";
 import type { AheadRegistration, LinkAheadRegistry } from "../ports/link-ahead-registry.js";
 import type { TreeListStore } from "../ports/tree-list-store.js";
-import { lockNamespaceKeys } from "./context-fs/document-locations.js";
-import { resolveCanonicalAddresses } from "./document-address.js";
 
 const BATCH = 500;
 
 export function createDrizzleContextImportReveal(deps: {
   db: Database;
   tree: Pick<TreeListStore, "submit">;
-  ahead: Pick<LinkAheadRegistry, "registerWithinTransaction">;
-  arrivals: Pick<DocumentArrivals, "settle">;
+  ahead: Pick<LinkAheadRegistry, "register">;
 }): ContextImportReveal {
   return {
     async reveal({ projectId, nodes }) {
@@ -41,7 +37,7 @@ export function createDrizzleContextImportReveal(deps: {
         else tops.set(JSON.stringify([node.area, node.parentId]), [node]);
       }
 
-      const { result: created } = await deps.tree.submit({
+      await deps.tree.submit({
         lists: [{ kind: "project", projectId }],
         make: ([{ writer }]) => {
           const inputs: CreateInput[] = [];
@@ -70,7 +66,7 @@ export function createDrizzleContextImportReveal(deps: {
             const source = sourceOf.get(area) as string;
             place(kids, parentId ?? sourceRoot(source), source);
           }
-          return writer.createAll(LIVE, SYSTEM_ACTOR, inputs).map((record) => record.node);
+          writer.createAll(LIVE, SYSTEM_ACTOR, inputs);
         },
       });
 
@@ -114,17 +110,7 @@ export function createDrizzleContextImportReveal(deps: {
             }))
           : [],
       );
-      if (registrations.length > 0) {
-        const targets = await resolveCanonicalAddresses(deps.db, registrations);
-        await lockNamespaceKeys(
-          deps.db,
-          targets.map((target) => ({ ...target, workId: target.lockWorkId })),
-        );
-        await deps.ahead.registerWithinTransaction(registrations);
-      }
-      await deps.arrivals.settle(
-        created.filter((id) => planned.get(id)?.kind !== "folder") as DocumentId[],
-      );
+      await deps.ahead.register(registrations);
     },
   };
 }

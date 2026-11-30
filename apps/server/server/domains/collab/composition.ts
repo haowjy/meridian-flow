@@ -23,14 +23,18 @@ import {
   createDocumentLastAddress,
   createDocumentUriResolver,
 } from "../context/document-uri-resolver.js";
-import type { DocumentArrivals } from "../context/ports/document-arrivals.js";
 import type { DocumentRemovals } from "../context/ports/document-removal.js";
 import type { TreeListStore } from "../context/ports/tree-list-store.js";
 import { writeKeysForLists } from "../context/ports/tree-list-store.js";
 import { createTreeReader } from "../context/tree/tree-view.js";
 import type { FileAccess } from "../file-policy/index.js";
 import type { NoticePort } from "../notices/index.js";
-import { createNoopEventSink, type EventSink, emitEvent } from "../observability/index.js";
+import {
+  createNoopEventSink,
+  type EventSink,
+  emitEvent,
+  unknownToEventPayload,
+} from "../observability/index.js";
 import type { WorkProjectionMutation } from "../projects/index.js";
 import { type AgentCarets, createAgentEditHost } from "./adapters/agent-edit-host.js";
 import {
@@ -69,6 +73,7 @@ import { createDrizzleWorkDraftDisposal } from "./adapters/drizzle-work-disposal
 import { createDrizzleWorkDraftPendingStore } from "./adapters/drizzle-work-draft-pending.js";
 import { createDrizzleWorkDrafts } from "./adapters/drizzle-work-drafts.js";
 import { createDrizzleWriteOrdinals } from "./adapters/drizzle-write-ordinals.js";
+import { createRoomAheadCollector } from "./adapters/room-ahead-references.js";
 import { createUsageEvents } from "./adapters/usage-events.js";
 import { createCollabFacade } from "./collab-facade.js";
 import type { CollabDomain } from "./contracts.js";
@@ -117,7 +122,6 @@ type CollabDomainDeps = {
     FileAccess,
     "authorize" | "authorizeAt" | "confirmEdit" | "destinationAvailability"
   >;
-  arrivals?: DocumentArrivals;
   aheadRegistrations?: AheadRegistrationRecovery;
   treeLists: TreeListStore;
   removals: DocumentRemovals;
@@ -135,12 +139,26 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   };
   const modelEvidence = createDrizzleModelEvidence(deps.db);
   const schema = buildDocumentSchema();
+  const documentLastAddress = createDocumentLastAddress(deps.db);
+  const eventSink = deps.eventSink ?? createNoopEventSink();
   const rooms = createPostgresDocumentRooms({
     db: deps.db,
     shape: shapeSchemaOf(schema),
-    eventSink: deps.eventSink ?? createNoopEventSink(),
+    eventSink,
     schemaVersion: packCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
-    onLiveSaved: (documentId) => liveAdvanced(documentId as DocumentId),
+    onLiveSaved: liveAdvanced,
+    collectAheadRefs: createRoomAheadCollector({
+      schema,
+      lastAddress: documentLastAddress,
+      registry: deps.aheadRefs,
+      onInvalid: (error) =>
+        emitEvent(eventSink, {
+          level: "warn",
+          source: "collab.room",
+          name: "AheadRegistrationFailed",
+          payload: unknownToEventPayload(error),
+        }),
+    }),
     onForkPendingChanged: async (projectId, draftId) =>
       deps.workProjectionMutation.recountAfterCommit(
         projectId,
@@ -156,7 +174,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     assertTransaction: () => {
       if (!isInDrizzleTransaction()) throw new Error("Document creation requires a transaction");
     },
-    onArrivals: (ids) => deps.arrivals?.settle(ids) ?? Promise.resolve(0),
   });
   const ordinals = createDrizzleWriteOrdinals(deps.db);
   const removalRecords = deps.removals;
@@ -165,7 +182,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     boundary: createDrizzleDraftWriteBoundary(deps.workProjectionMutation),
   });
   const documentUriResolver = createDocumentUriResolver(deps.db);
-  const documentLastAddress = createDocumentLastAddress(deps.db);
   const resolveLastDocumentUri = async (documentId: string, draftId?: DraftId) =>
     (await documentLastAddress(documentId as DocumentId, draftId))?.uri ?? null;
   const lookups = createDrizzleCollabLookups(deps.db);
@@ -241,7 +257,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     observability,
     links: deps.links,
     aheadRefs: deps.aheadRefs,
-    inTransaction: isInDrizzleTransaction,
   });
   const projectionRefresher = { refresh: runDocumentWriteHook };
 
@@ -410,7 +425,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
         workProjection: deps.workProjectionMutation,
         drafts: workDrafts,
         rooms,
-        arrivals: deps.arrivals,
         treeLists: deps.treeLists,
         onCommitted: async (documentId) => {
           await runDocumentWriteHook({ documentId }, "collab.press");

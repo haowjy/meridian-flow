@@ -29,6 +29,7 @@ import {
   incomingObjectKey,
   type ObjectStorePort,
 } from "../../storage/index.js";
+import { createDrizzleLinkAheadRegistry } from "../adapters/drizzle-link-ahead-registry.js";
 import { createDrizzleTreeListStore } from "../adapters/drizzle-tree-list-store.js";
 import { createProductionUnifiedContextPortFactory } from "../unified-context-port-factory.js";
 import { createContextUploadContentPort } from "./context-upload-content.js";
@@ -89,7 +90,10 @@ if (!RUN) {
     ) {
       const contextPorts = createProductionUnifiedContextPortFactory({
         sourceHints: NO_PROJECT_HINTS,
-        treeLists: createDrizzleTreeListStore({ db }),
+        treeLists: createDrizzleTreeListStore({
+          db,
+          arrivals: createDrizzleLinkAheadRegistry(db, {}),
+        }),
         pendingDraft: createTestWorkProjectionMutation(db),
         links: createTestDocumentLinkScopes(db),
         db,
@@ -248,7 +252,10 @@ if (!RUN) {
         });
         const contextPorts = createProductionUnifiedContextPortFactory({
           sourceHints: NO_PROJECT_HINTS,
-          treeLists: createDrizzleTreeListStore({ db }),
+          treeLists: createDrizzleTreeListStore({
+            db,
+            arrivals: createDrizzleLinkAheadRegistry(db, {}),
+          }),
           pendingDraft: createTestWorkProjectionMutation(db),
           links: createTestDocumentLinkScopes(db),
           db: db,
@@ -331,7 +338,10 @@ if (!RUN) {
       const collab = createInMemoryCollabDomain();
       const contextPorts = createProductionUnifiedContextPortFactory({
         sourceHints: NO_PROJECT_HINTS,
-        treeLists: createDrizzleTreeListStore({ db: database.current }),
+        treeLists: createDrizzleTreeListStore({
+          db: database.current,
+          arrivals: createDrizzleLinkAheadRegistry(database.current, {}),
+        }),
         pendingDraft: createTestWorkProjectionMutation(database.current),
         links: createTestDocumentLinkScopes(database.current),
         db: database.current,
@@ -370,18 +380,17 @@ if (!RUN) {
     });
 
     describe("start, PUT, finish", () => {
-      type Content = UploadContentPort<null>;
+      type Content = UploadContentPort;
 
       async function flow(overrides: { content?: Partial<Content> } = {}) {
         const repo = await seed();
         const store = createInMemoryObjectStore();
         const bound: string[] = [];
         const content: Content = {
-          bind: async ({ text }) => {
+          persist: async ({ reservation, text }) => {
             bound.push(text);
-            return { ok: true, bound: null };
+            return { ok: true, finalPath: reservation.finalPath };
           },
-          persist: async ({ reservation }) => ({ ok: true, finalPath: reservation.finalPath }),
           ...overrides.content,
         };
         const intake: UploadIntake = createUploadIntake({

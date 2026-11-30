@@ -11,7 +11,6 @@ import {
 } from "@meridian/project-tree";
 import { currentDrizzleDb, runAfterDrizzleCommit } from "../../../shared/drizzle-transaction.js";
 import type { TreeJudge } from "../../../shared/tree-owners.js";
-import type { DocumentArrivals } from "../../context/ports/document-arrivals.js";
 import type { ListWriter, TreeList, TreeListStore } from "../../context/ports/tree-list-store.js";
 import type { TreeCut } from "../domain/press.js";
 
@@ -30,7 +29,6 @@ function sameTreeList(a: TreeList, b: TreeList): boolean {
 export function createApplyTreeOperations(input: {
   db: Database;
   treeLists: Pick<TreeListStore, "submit">;
-  arrivals?: Pick<DocumentArrivals, "settle">;
   onCommitted(documentId: DocumentId): Promise<void>;
 }) {
   async function apply(click: {
@@ -110,7 +108,6 @@ export function createApplyTreeOperations(input: {
         })),
       );
     if (perList.length > 0) {
-      await input.arrivals?.settle([...documents]);
       for (const documentId of documents)
         runAfterDrizzleCommit(() => input.onCommitted(documentId));
     }

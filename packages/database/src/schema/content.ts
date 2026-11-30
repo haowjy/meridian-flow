@@ -293,7 +293,7 @@ export const documentPreviousLocations = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
-    // Hash-index unbounded paths and recheck exact equality; namespace locks own replacement uniqueness
+    // Hash-index unbounded paths and recheck exact equality; owner write keys serialize replacements
     index("document_previous_locations_path").using("hash", table.path),
     index("document_previous_locations_source").on(table.contextSourceId),
     index("document_previous_locations_document").on(table.documentId),

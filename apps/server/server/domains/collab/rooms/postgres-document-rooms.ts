@@ -55,6 +55,7 @@ import {
 import {
   currentDrizzleDb,
   type DrizzleDb,
+  deferUntilDrizzleRollback,
   isInDrizzleTransaction,
   requireWriteKeys,
   runAfterDrizzleCommit,
@@ -195,6 +196,16 @@ export function createPostgresDocumentRooms(input: {
   eventSink: EventSink;
   schemaVersion: number;
   onLiveSaved?(documentId: DocumentId): void;
+  collectAheadRefs?(
+    docs: RoomDocs,
+    changed: ReadonlySet<DocKey>,
+  ):
+    | ((
+        room: DocumentRoom,
+        owner: { projectId: string | null; userId: string | null },
+        draftProjectId: string | undefined,
+      ) => Promise<void>)
+    | undefined;
   onForkPendingChanged?(projectId: string, draftId: DraftId): Promise<void>;
   onForkDeleted?(room: ForkRoom): Promise<void>;
   bounds?: Partial<RoomBounds>;
@@ -488,6 +499,7 @@ export function createPostgresDocumentRooms(input: {
     room: DocumentRoom,
     docs: RoomDocs,
     keys: Iterable<DocKey>,
+    browserChanges?: ReadonlySet<DocKey>,
   ) {
     const [row] = await tx
       .select({
@@ -514,7 +526,9 @@ export function createPostgresDocumentRooms(input: {
       return doc ? [{ roomKey: loroRoomName(room), docKey, doc }] : [];
     });
     if (rows.length === 0) return NOTHING_WRITTEN;
+    const register = row && browserChanges?.size && input.collectAheadRefs?.(docs, browserChanges);
     const { bytes, stored } = await writeSnapshots(tx, rows);
+    if (register) await register(room, row, draftProjectId);
     if (room.kind === "fork" && draftProjectId && (await markFork(tx, room, docs)))
       await input.onForkPendingChanged?.(draftProjectId, room.draftId);
     await tx
@@ -574,28 +588,35 @@ export function createPostgresDocumentRooms(input: {
     let written: Written = NOTHING_WRITTEN;
     try {
       await runOutsideDrizzleTransaction(() =>
-        runInDrizzleTransaction(db, { label: "room.save", writeKeys }, async () => {
-          const tx = currentDrizzleDb(db);
-          if (loaded.docs.isFreed) return;
-          const merge = await mergeStored(tx, loaded.name, loaded.docs);
-          if (merge) {
-            merged = true;
-            held = merge.held;
-            // What the merge brings reaches the room's sockets and forks like any batch: a tab
-            // rejoining resends only what the room lacks, so nobody else would ever get it.
-            const result = { changed: merge.changed, pending: false, restore: [] };
-            imported(loaded, result, merge.delta, "server:merge", merge.held);
-          }
-          // Taken here, after the merge and right before the export, so a batch landing during
-          // the awaits above is in this save and one landing after it stays dirty for the next.
-          keys = loaded.dirty;
-          loaded.dirty = new Set();
-          cancelSave(loaded);
-          written = await writeRows(tx, loaded.room, loaded.docs, keys);
-        }),
+        runInDrizzleTransaction(
+          db,
+          { label: "room.save", writeKeys, retryMissingWriteKeys: true },
+          async () => {
+            const tx = currentDrizzleDb(db);
+            if (loaded.docs.isFreed) return;
+            const merge = await mergeStored(tx, loaded.name, loaded.docs);
+            if (merge) {
+              merged = true;
+              held = merge.held;
+              // What the merge brings reaches the room's sockets and forks like any batch: a tab
+              // rejoining resends only what the room lacks, so nobody else would ever get it.
+              const result = { changed: merge.changed, pending: false, restore: [] };
+              imported(loaded, result, merge.delta, "server:merge", merge.held);
+            }
+            // Taken here, after the merge and right before the export, so a batch landing during
+            // the awaits above is in this save and one landing after it stays dirty for the next.
+            keys = loaded.dirty;
+            loaded.dirty = new Set();
+            cancelSave(loaded);
+            const saving = keys;
+            deferUntilDrizzleRollback(() => {
+              for (const key of saving) loaded.dirty.add(key);
+            });
+            written = await writeRows(tx, loaded.room, loaded.docs, keys, keys);
+          },
+        ),
       );
     } catch (cause) {
-      for (const key of keys) loaded.dirty.add(key);
       if (loaded.dirty.size > 0) schedule(loaded);
       throw cause;
     }
@@ -875,7 +896,11 @@ export function createPostgresDocumentRooms(input: {
       try {
         const result = copy.importBatch(entries);
         if (result.restore.length) restore = encodeChanges(result.restore);
-        written = await writeRows(tx, room, copy, result.changed);
+        const dirty = rooms.get(loroRoomName(room))?.dirty;
+        const savedBrowserChanges = dirty?.size
+          ? new Set(result.changed.filter((key) => dirty.has(key)))
+          : undefined;
+        written = await writeRows(tx, room, copy, result.changed, savedBrowserChanges);
       } finally {
         copy.free();
       }

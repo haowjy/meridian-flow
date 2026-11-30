@@ -6,7 +6,6 @@ import type { ResultAwareCommandExecutor } from "../../context/result-aware-comm
 import type { AdapterFault, ContextEnsureTrackedOptions } from "../../ports/context-adapter.js";
 import type { ContextDocumentStore } from "../../ports/context-document-store.js";
 import type { ContextScheme, ContextWriteBinaryOptions } from "../../ports/context-port.js";
-import type { DocumentArrivals } from "../../ports/document-arrivals.js";
 import { LIVE_TREE, type TreeView } from "../../tree/tree-view.js";
 import { type CreateTarget, resolveBinaryTarget, resolveCreateTarget } from "./create-target.js";
 import type { LiveCreate } from "./live-create.js";
@@ -53,7 +52,6 @@ export interface CreatePlacementDeps {
   store: ContextDocumentStore;
   tree: SourceTree;
   executor: ResultAwareCommandExecutor<AdapterFault>;
-  arrivals?: Pick<DocumentArrivals, "lockNamespaces">;
   liveCreate: LiveCreate;
   scheme: ContextScheme;
 }
@@ -149,10 +147,6 @@ function livePlacement(
           options,
         );
         if (!created.ok) return created;
-        // The upload is an arrival (contract §9.3): its identity and the settlement of an ahead
-        // ref waiting at its address publish together, under the namespace key the arrival takes
-        // after the list's.
-        await deps.liveCreate.arrive([created.value.documentId as DocumentId]);
         return Ok({ ...created.value, placement: "live" as const });
       });
     },

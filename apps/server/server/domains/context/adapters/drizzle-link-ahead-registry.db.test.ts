@@ -25,8 +25,6 @@ import {
   createTestDocumentLinkScopes,
   createTestLinkAheadRegistry,
 } from "../../collab/test-support/document-link-scopes.js";
-import { RegistrationInsideTransactionError } from "../ports/link-ahead-registry.js";
-import { lockDocumentNamespaces } from "./context-fs/document-locations.js";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const RUN =
@@ -92,7 +90,21 @@ if (!RUN) {
       (await database.select({ id: linkAheadRefs.settledDocumentId }).from(linkAheadRefs)).map(
         (row) => row.id,
       );
-    const newRegistry = (db: Database) => createTestLinkAheadRegistry(db);
+    const keyed = <T>(operation: () => Promise<T>) =>
+      runInDrizzleTransaction(
+        database,
+        { label: "test.ahead_register", writeKeys: { projects: [PROJECT], accounts: [USER] } },
+        operation,
+      );
+    const newRegistry = (db: Database) => {
+      const registry = createTestLinkAheadRegistry(db);
+      return {
+        register: (rows: Parameters<typeof registry.register>[0]) =>
+          keyed(() => registry.register(rows)),
+        settleArrivals: (ids: Parameters<typeof registry.settleArrivals>[0]) =>
+          keyed(() => registry.settleArrivals(ids)),
+      };
+    };
 
     beforeEach(seed);
     afterAll(async () => {
@@ -127,7 +139,8 @@ if (!RUN) {
       const orphan = { ...registration, aheadId: "00000000-0000-4000-8000-000000000b06" };
       await registry.register([orphan]);
       await expect(
-        runInDrizzleTransaction(database, async () => {
+        keyed(async () => {
+          await registry.register([{ ...registration, aheadId: DOCUMENT_2 }]);
           throw new Error("caller rolls back");
         }),
       ).rejects.toThrow("caller rolls back");
@@ -135,8 +148,10 @@ if (!RUN) {
 
       const inside = { ...registration, aheadId: "00000000-0000-4000-8000-000000000b07" };
       await expect(
-        runInDrizzleTransaction(database, () => registry.register([inside])),
-      ).rejects.toBeInstanceOf(RegistrationInsideTransactionError);
+        runInDrizzleTransaction(database, () =>
+          createTestLinkAheadRegistry(database).register([inside]),
+        ),
+      ).rejects.toThrow(/Missing write keys/i);
       expect(await database.select().from(linkAheadRefs)).toHaveLength(2);
     });
 
@@ -171,10 +186,6 @@ if (!RUN) {
         { ...registration, aheadId: DOCUMENT_2, address: "scratch://@c2/note.toml" },
       ]);
       await treeSeeder(database).document(SOURCES[0], "note.toml", { id: DOCUMENT });
-      await runInDrizzleTransaction(database, async () => {
-        await lockDocumentNamespaces(database, [], [SOURCES[0]]);
-        expect(await registry.settleArrivals([DOCUMENT as never])).toBe(1);
-      });
       expect(
         await database.select().from(linkAheadRefs).orderBy(linkAheadRefs.aheadId),
       ).toMatchObject([
@@ -248,8 +259,14 @@ if (!RUN) {
         const registry = createTestLinkAheadRegistry(db);
         const at = { holderProjectId: scenario.project.id, address: KAEL };
         const typed = crypto.randomUUID();
-        await registry.register([{ ...at, aheadId: typed }]);
-        await registry.register([{ ...at, aheadId: typed }]);
+        const projectKeys = {
+          label: "test.ahead_register",
+          writeKeys: { projects: [scenario.project.id] },
+        };
+        await runInDrizzleTransaction(db, projectKeys, async () => {
+          await registry.register([{ ...at, aheadId: typed }]);
+          await registry.register([{ ...at, aheadId: typed }]);
+        });
         expect
           .soft(await registryRow(typed), "registered once, not bound to the draft's document")
           .toEqual({ registered: true, live: null });
@@ -258,7 +275,7 @@ if (!RUN) {
           registrar: registry,
         });
         const minted = crypto.randomUUID();
-        await runInCommandTransaction(db, () =>
+        await runInCommandTransaction(db, projectKeys, () =>
           links.registerAhead([{ ref: `ahead:${minted}`, ...at, view: { kind: "live" } }]),
         );
         expect.soft(await registryRow(minted)).toEqual({ registered: true, live: null });

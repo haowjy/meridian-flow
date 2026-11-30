@@ -203,8 +203,6 @@ export type ReverseThreadContextInput = {
    */
   alongside?: {
     workIds: readonly WorkId[];
-    /** Takes the namespace keys the Work step needs, after the Work rows. */
-    lockNamespaces(): Promise<void>;
     run(outcome: ReversalOutcome): Promise<ReversalOutcome>;
   };
 };
@@ -242,9 +240,8 @@ export type HashlineRead = {
 };
 
 /**
- * Whole-document reads and writes. Writes take `BoundWrite`: bind it with
- * `bindMarkdown` before opening any transaction, then apply it inside one
- * (contract §6.2).
+ * Whole-document reads and writes. Bind new Markdown and apply the bound write in the same
+ * keyed transaction.
  */
 export type MarkdownDocumentStore = LinkBinder & {
   readForExport: import("./domain/markdown-document.js").MarkdownDocumentEngine["readForExport"];

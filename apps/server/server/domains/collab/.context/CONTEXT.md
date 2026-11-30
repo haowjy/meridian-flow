@@ -113,15 +113,14 @@ rows, merged with what the loaded room holds), so what it plans on is what it ho
 
 The [write keys](../../../shared/.context/write-keys.md) come first. The
 runner takes every project and account key together, before a command's claim,
-chat rows, Work rows, lineage keys, draft rows or namespace keys. Room saves and
+chat rows, Work rows, lineage keys or draft rows. Room saves and
 tree-list writes share their owner's key. An Apply or Undo reads its room copies
 under those same keys; a typing batch still merges in memory without waiting.
 
 A card Undo locks its own chat and the receipt Works' chats parents first, using
 the [runtime's chat lock order](../../runtime/.context/spawn.md#lineage-cancellation).
-The documents' Works lock as rows alone. The receipt's restore can then take the
-namespace keys it needs. Model edits take namespace keys for references they mint
-while planning, on the command's connection.
+The documents' Works lock as rows alone. Model edits register the ahead refs
+they mint on the command's connection.
 
 A fork save and the purge of its draft share the draft project's key. A fork of
 a home file also holds its account's key: the save can make retention keep the
@@ -246,10 +245,12 @@ therefore write no document bytes. Link extraction and revision hashing use
 the same occurrence rules, and failed ahead-ref registration is repaired by
 the derivation sweep.
 
-Planned import binding uses stable `doc:<id>` targets before those documents are visible; its
-ahead mints stay unregistered until reveal. Ordinary binding runs before the command transaction,
-uses the current `LinkView` and folder addresses, and registers through the ahead-ref registry
-(`AheadRefRegistrar`).
+Planned import binding uses stable `doc:<id>` targets before those documents are
+visible. It carries its ahead refs to reveal, which registers them when the
+imported tree becomes visible. Whole-document writes bind and register inside
+the writing transaction, using the current `LinkView` and folder addresses.
+Room saves register refs from the blocks they also save; the derivation sweep
+recovers missing registry rows on already stored documents.
 
 A copy reads one document's frozen cut (`readEffectiveBlocks`): a Draft view reads the draft's
 fork room (Live where the draft wrote nothing), with links spelled in the Draft tree. The cut holds

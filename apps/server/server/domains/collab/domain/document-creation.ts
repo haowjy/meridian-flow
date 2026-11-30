@@ -21,19 +21,12 @@ export type DocumentCreationAggregate = {
 
 export function createDocumentCreationAggregate(input: {
   assertTransaction?(): void;
-  /**
-   * Arrival hook (contract §9.3), once identity and content exist. The
-   * command already holds the documents' namespace key. A draft's create is no arrival:
-   * it never comes through here.
-   */
-  onArrivals?(documentIds: readonly DocumentId[]): Promise<unknown>;
 }): DocumentCreationAggregate {
   const createDocuments: DocumentCreationAggregate["createDocuments"] = async (creation) => {
     input.assertTransaction?.();
     const documentIds = await creation.persistIdentities();
     if (documentIds === null) return { created: false } as const;
     const value = await creation.initializeContent(documentIds);
-    if (documentIds.length > 0) await input.onArrivals?.(documentIds);
     return { created: true, value } as const;
   };
 

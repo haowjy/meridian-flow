@@ -235,7 +235,6 @@ export function createInMemoryWorkRepository(options: { now?: () => Date } = {})
       }, projectId);
     },
 
-    async lockRestoreNamespaces(): Promise<void> {},
     async restore(id, projectId): Promise<WorkRestoration> {
       return repo.transaction(async () => {
         const row = rows.get(id);

@@ -12,6 +12,7 @@ import { treeSeeder } from "../../../../test-support/tree-seed.js";
 import type { BindMarkdownInput } from "../../../collab/index.js";
 import { fakeBoundWrite } from "../../../collab/test-support/bound-writes.js";
 import { createTestDocumentLinkScopes } from "../../../collab/test-support/document-link-scopes.js";
+import { createDrizzleLinkAheadRegistry } from "../drizzle-link-ahead-registry.js";
 import { createDrizzleTreeListStore } from "../drizzle-tree-list-store.js";
 import { ContextFS } from "./context-fs.js";
 import { DrizzleContextDocumentStore } from "./drizzle-store.js";
@@ -57,7 +58,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         contextSourceId: SOURCE_ID,
         writeKeys: { projects: [PROJECT_ID] },
       });
-      const treeLists = createDrizzleTreeListStore({ db });
+      const treeLists = createDrizzleTreeListStore({
+        db,
+        arrivals: createDrizzleLinkAheadRegistry(db, {}),
+      });
       const markdownByDocument = new Map<string, string>();
       let beforeCollabWrite: (() => Promise<void>) | null = null;
       const context = new ContextFS({
@@ -96,10 +100,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         move: (nodeId: string, destination: string) => {
           const parts = destination.split("/");
           return context.tree.command({
-            make: (scope) => ({
-              result: undefined,
-              arrived: moveInScope(scope, nodeId, parts.slice(0, -1), parts.at(-1)).arrived,
-            }),
+            make: (scope) => {
+              moveInScope(scope, nodeId, parts.slice(0, -1), parts.at(-1));
+              return { result: undefined };
+            },
           });
         },
       };

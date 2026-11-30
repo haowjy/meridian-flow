@@ -101,7 +101,6 @@ export async function reverseTurnCard(
     ...input,
     alongside: {
       workIds: receiptWorkIds,
-      lockNamespaces: () => app.workRepo.lockRestoreNamespaces(receiptWorkIds),
       run: alongsideRun,
     },
   });

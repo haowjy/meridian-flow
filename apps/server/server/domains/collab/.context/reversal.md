@@ -72,9 +72,7 @@ and lineages the commit will lock (the reply's tree receipts, and each
 document's own Work) and the service adds the receipts' Works; `lockWorkThreadTrees` takes the
 threads of the receipt Works (marked ones included) and the chat's own, parents first, each as the
 runtime's thread lock does, so the Work step's `stopThreads` re-enters locks it already holds; then
-all the Works by id, the lineages and, when receipts exist, the
-namespace keys a restore takes (`works.lockRestoreNamespaces`). The documents' Works are locked as
-rows only. The set includes the owners of the sources the tree steps would change (`plan`'s
+all the Works by id and the lineages. The documents' Works are locked as rows only. The set includes the owners of the sources the tree steps would change (`plan`'s
 `owners`: the estimate, read from the steps' `undoReports`). The commit scope compares the Works it
 would lock with that set before taking any lock; a Work outside it throws `TreeOwnersMoved`
 (`shared/tree-owners.ts`), which rolls back past the claim and reruns the command with the larger

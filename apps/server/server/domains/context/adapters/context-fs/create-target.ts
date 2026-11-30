@@ -10,7 +10,6 @@ import {
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import { splitPath } from "../../context/paths.js";
 import type { AdapterFault } from "../../ports/context-adapter.js";
-import { binaryTrackedWriteFault } from "./bound-writes.js";
 
 export type CreateTarget = {
   dir: string[];
@@ -66,4 +65,13 @@ export function resolveBinaryTarget(
     storage.mimeType,
   );
   return Ok({ dir: target.value.dir, name, extension });
+}
+
+export const DEFAULT_EDITABLE_FILETYPE = "markdown";
+
+export function binaryTrackedWriteFault(path: string): AdapterFault {
+  return {
+    code: "invalid_operation",
+    message: `Cannot create or write ${path} as a tracked text document; binary content must use the upload flow`,
+  };
 }

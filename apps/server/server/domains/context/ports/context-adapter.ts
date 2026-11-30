@@ -2,7 +2,6 @@ import type { ContextSchemeCapabilities } from "@meridian/contracts/context-uri"
 import type { InvalidOperationReason, ParsedDocumentFilename } from "@meridian/contracts/protocol";
 import type { Result } from "../../../shared/result.js";
 import type { TreeJudge, TreeOwners } from "../../../shared/tree-owners.js";
-import type { BoundWrite } from "../../collab/index.js";
 import type { ContextCopyAdapter } from "./context-copy.js";
 import type {
   ContextBinaryWriteResult,
@@ -132,10 +131,7 @@ export type TreeCommandInput<T> = {
   drafted?: boolean;
   owners?: TreeOwners;
   /** A refused result stores nothing of what `make` wrote. */
-  make: (
-    scope: TreeScope,
-    judge: TreeJudge,
-  ) => { result: T; arrived?: readonly string[]; refused?: boolean };
+  make: (scope: TreeScope, judge: TreeJudge) => { result: T; refused?: boolean };
   afterWrite?: (result: T, scope: Pick<TreeScope, "view">) => Promise<void>;
 };
 
@@ -150,8 +146,7 @@ export interface ContextTreeAdapter {
    * One command on this source's tree, in the command transaction: live, or (`drafted`) in the
    * Work's draft, which the transaction ensures and locks. `make` decides under the list owner's write key
    * and returns what it made; `afterWrite` runs inside the transaction once the records exist,
-   * so the model's receipt commits with them. `arrived` names the documents the command put
-   * at a live address, which settle ahead links.
+   * so the model's receipt commits with them.
    */
   command<T>(input: TreeCommandInput<T>): Promise<Result<T, AdapterFault>>;
   read<T>(input: TreeReadInput<T>): Promise<Result<T, AdapterFault>>;
@@ -170,16 +165,9 @@ export interface ContextSchemeAdapter {
     content: string,
     options?: ContextWriteOptions,
   ): Promise<Result<AdapterContextWriteResult, AdapterFault>>;
-  /** Bind content for a document about to be created at `path`, outside any transaction. */
-  bindTrackedDocument(path: string, content: string): Promise<Result<BoundWrite, AdapterFault>>;
   createTrackedDocument(
     path: string,
     markdown: string,
-    options?: ContextWriteOptions,
-  ): Promise<Result<Landed<ContextCreateTrackedDocumentResult>, AdapterFault>>;
-  createBoundDocument(
-    path: string,
-    bound: BoundWrite | null,
     options?: ContextWriteOptions,
   ): Promise<Result<Landed<ContextCreateTrackedDocumentResult>, AdapterFault>>;
   locateDocument(documentId: string): Promise<Result<AdapterLocatedDocument | null, AdapterFault>>;
