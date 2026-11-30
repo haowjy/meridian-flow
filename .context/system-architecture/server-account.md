@@ -1,6 +1,6 @@
 # Server: account
 
-The domains about the writer's account and the operator. Paying for credits: the browser starts a checkout (1), `billing` creates a Stripe session (2), Stripe calls the webhook when it is paid (3), and `billing` grants credit lots in Postgres (4). A run consumes those lots first in, first out. Back to the [server](server.md).
+The domains about the writer's account and the operator. Paying for credits: the browser starts a checkout (1), `billing` creates a Stripe session (2), Stripe reports payment, refund and subscription-end events (3), and `billing` records refund facts and reconciles credit lots in Postgres (4). A run consumes those lots first in, first out. Back to the [server](server.md).
 
 ```mermaid
 flowchart LR
@@ -14,8 +14,8 @@ flowchart LR
   conversation["conversation<br/><small>chat turns</small>"]:::context
   browser -->|"1. starts a checkout"| billing
   billing -->|"2. creates a checkout session"| stripe
-  stripe -->|"3. calls the webhook when paid"| billing
-  billing -->|"4. grants credit lots"| postgres
+  stripe -->|"3. reports payment, refunds and subscription ends"| billing
+  billing -->|"4. records refunds and reconciles credit lots"| postgres
   conversation -->|"consumes credit lots"| billing
   browser -->|"reads and saves settings"| preferences
   preferences -->|"keeps settings per account"| postgres
@@ -34,6 +34,7 @@ Stripe gateway and the credit ledger.
 Credit lots are consumed first in, first out; `consume_credit_lots_fifo` is the idempotency authority. Entitlement comes from unexpired lots: do not add a subscription store.
 
 - Kind: domain
+- Machines: [Stripe refund status](../../apps/server/server/domains/billing/.context/state-machines.md)
 - Paths: `apps/server/server/domains/billing`
 - Docs: [CONTEXT](../../apps/server/server/domains/billing/.context/CONTEXT.md), [AGENTS](../../apps/server/server/domains/billing/AGENTS.md)
 

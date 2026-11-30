@@ -6,7 +6,6 @@ import type {
 import { EXTRA_USAGE_CONFIG, FREE_GRANT, PLANS } from "./billing-config.js";
 
 export interface BillingPlanCatalogEntry extends Omit<BillingPlanEntry, "checkoutAvailable"> {
-  grantMillicredits: string;
   interval: "month" | "year";
   stripePriceEnv: string;
   offered: boolean;
@@ -20,7 +19,6 @@ export type BillingCatalogServerEntry = BillingPlanCatalogEntry | ExtraUsageConf
 
 export interface BillingPlanPriceBinding {
   entryId: string;
-  stripePriceId: string;
   grantMillicredits: string;
 }
 
@@ -47,8 +45,9 @@ export function catalogEntry(id: string): BillingCatalogServerEntry | null {
 export function billingPlanPriceBindings(
   env: NodeJS.ProcessEnv,
   options: { requireRetired: boolean },
-): BillingPlanPriceBinding[] {
-  const bindings = allPlans.flatMap((entry) => {
+): ReadonlyMap<string, BillingPlanPriceBinding> {
+  const byPrice = new Map<string, BillingPlanPriceBinding>();
+  for (const entry of PLANS) {
     const stripePriceId = env[entry.stripePriceEnv];
     if (!stripePriceId) {
       if (options.requireRetired && !entry.offered) {
@@ -56,21 +55,20 @@ export function billingPlanPriceBindings(
           `${entry.stripePriceEnv} is unset, but retired plan ${entry.id} can still be invoiced; set it`,
         );
       }
-      return [];
+      continue;
     }
-    return [{ entryId: entry.id, stripePriceId, grantMillicredits: entry.grantMillicredits }];
-  });
-  const byPrice = new Map<string, string>();
-  for (const binding of bindings) {
-    const other = byPrice.get(binding.stripePriceId);
+    const other = byPrice.get(stripePriceId);
     if (other) {
       throw new Error(
-        `Plans ${other} and ${binding.entryId} are bound to the same Stripe Price ${binding.stripePriceId}`,
+        `Plans ${other.entryId} and ${entry.id} are bound to the same Stripe Price ${stripePriceId}`,
       );
     }
-    byPrice.set(binding.stripePriceId, binding.entryId);
+    byPrice.set(stripePriceId, {
+      entryId: entry.id,
+      grantMillicredits: entry.grantMillicredits,
+    });
   }
-  return bindings;
+  return byPrice;
 }
 
 export function publicCatalogEntry(

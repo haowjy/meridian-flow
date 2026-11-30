@@ -1,5 +1,6 @@
 import type { BillingSubscriptionStatus } from "@meridian/contracts/protocol";
-import type { StripeWebhookEventLike } from "./stripe-webhook-grants.js";
+import type { ChargeRefunds } from "./credit-ledger.js";
+import type { StripePaymentOrigin, StripeWebhookEventLike } from "./stripe-webhook-grants.js";
 
 export type StripeSubscriptionStatus = BillingSubscriptionStatus;
 
@@ -14,12 +15,7 @@ export interface StripeSubscription {
 export interface StripeCheckoutInput {
   customerId: string;
   userId: string;
-  entry: {
-    kind: "plan" | "extra-usage";
-    grantMillicredits: string;
-    catalogId?: string;
-    interval?: string;
-  };
+  entry: { kind: "plan" } | { kind: "extra-usage"; grantMillicredits: string; catalogId: string };
   stripePriceId: string | null;
   successUrl: string;
   cancelUrl: string;
@@ -31,6 +27,9 @@ export interface StripeBillingGateway {
   createPortalSession(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
   /** The customer's subscription Stripe still holds open (anything not cancelled or expired), or null. */
   getSubscription(customerId: string): Promise<StripeSubscription | null>;
+  getChargeRefundContext(
+    object: unknown,
+  ): Promise<(ChargeRefunds & { origin: StripePaymentOrigin | null }) | null>;
   constructWebhookEvent(input: { rawBody: string; signature: string }): StripeWebhookEventLike;
 }
 
