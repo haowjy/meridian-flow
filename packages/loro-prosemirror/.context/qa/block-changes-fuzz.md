@@ -63,7 +63,9 @@ stored as JSON and read back.
   all.
 - At the end of every script, after the seeded steps so earlier seeds read as before: one way of
   moving text between clean paragraphs, then an Apply or a Discard that names one of the blocks,
-  and half the time its Undo (`halves`). The ways: Enter inside a paragraph (`split`), a join
+  and half the time its Undo (`halves`). After a discarded split or join, a stale
+  tab can type in a shown half, either sending before it receives the Discard
+  or receiving the Discard first. The ways: Enter inside a paragraph (`split`), a join
   (`join`), a delete from inside one paragraph to inside the next (`crossDelete`), typing over
   such a selection (`typeOver`), an insert and then that delete in one transaction (`multi`), a
   paste of two paragraphs into the middle of one (`paste`), and a join followed by Enter at the

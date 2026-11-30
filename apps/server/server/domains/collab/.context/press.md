@@ -34,7 +34,9 @@ never makes one.
   Live, which it hides with an ordinary removal record. This includes blocks that used to show
   in Live before Undo of Apply. An unread draft write into a hidden paragraph brings it back. A paragraph in Live gets a fresh text key instead, so it reads Live. The old text
   stays in the fork for Undo and late writes; only the server merges a draft write that the press
-  and Live did not see. See
+  and Live did not see. The server also checks the fork-owned text docs the Discard
+  recorded. An unread draft op in any of them returns the whole change to review;
+  it does not create another press. See
   [text generations](../../../../../../packages/document-model/.context/state-machines.md).
 - **`liveVersions`** stamps the record of a removal the press applies, nothing else: the server
   never waits for or refuses a press over the tab's typing. A document it names no version for

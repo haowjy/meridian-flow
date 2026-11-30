@@ -1088,6 +1088,11 @@ export function runScript(seed, { verbose = false } = {}) {
     const twiceIn = (shown) => shown.filter((t) => shown.indexOf(t) !== shown.lastIndexOf(t));
     const already = new Set([...twiceIn(tokens(tab)), ...twiceIn(tokens(live))]);
     const moved = [...tokensOf(node.textContent), ...(next ? tokensOf(next.textContent) : [])];
+    const allText = (d) => {
+      const doc = read(d);
+      return doc.textBetween(0, doc.content.size, " ", " ");
+    };
+    const beforeMove = [allText(tab), allText(live)];
     const inFirst = pos + 1 + node.textContent.indexOf(" ", 1);
     const inSecond = next && nextPos + 1 + next.textContent.indexOf(" ", 1);
     const paragraph = () => schema.nodes.paragraph.create(null, schema.text(g.tok("f")));
@@ -1128,10 +1133,30 @@ export function runScript(seed, { verbose = false } = {}) {
         if (a >= 0 || b >= 0) check(a === b, "pieces", () => `after the Undo ${id} and ${other} are not one change: ${JSON.stringify(pending())}`);
       }
     } else {
+      const stale = kind === "split" || kind === "join" ? track(tab.fork(nextTab())) : null;
       const r = discard(false, named);
       if (!r) return;
       settled("Discard", r.r.chosen.flatMap((c) => c.blocks));
       if (g.chance(0.5)) undoDiscard(r, "discard");
+      else if (stale) {
+        const at = kind === "split" && g.chance(0.5) ? other : id;
+        const token = g.tok("f");
+        if (!typeIn(stale, at, token)) return;
+        const crossed = g.chance(0.5);
+        if (crossed) send(fork, stale);
+        send(stale, fork);
+        toTab();
+        stats[crossed ? "reopenedMoveCrossed" : "reopenedMove"] =
+          (stats[crossed ? "reopenedMoveCrossed" : "reopenedMove"] ?? 0) + 1;
+        check(changeOf(id) >= 0 && changeOf(id) === changeOf(other), "pieces", () => `${kind} did not reopen as one change: ${JSON.stringify(pending())}`);
+        for (const member of [id, other]) touched.add(member);
+        if (!press([named], true)) return;
+        const shown = allText(live);
+        check(shown.split(token).length === 2, "late-discard-lost", () => `Apply did not keep ${token} exactly once`);
+        for (const word of moved) {
+          if (beforeMove.every((text) => text.split(word).length <= 2)) check(shown.split(word).length === 2, "pieces", () => `Apply of reopened ${kind} did not keep ${word} exactly once`);
+        }
+      }
     }
   }
 
@@ -1251,10 +1276,15 @@ export function runScript(seed, { verbose = false } = {}) {
           fwdLive();
           toTab();
           const now = new Set(tokens(fork));
-          const back = [...discarded].filter(([t, id]) => now.has(t) && !undone && !lateBlocks.has(id));
+          const reopened = new Set(
+            r.r.chosen.flatMap(({ blocks, hidden }) =>
+              [...blocks, ...hidden].some((id) => lateBlocks.has(id)) ? [...blocks, ...hidden] : [],
+            ),
+          );
+          const back = [...discarded].filter(([t, id]) => now.has(t) && !undone && !reopened.has(id));
           for (const token of typed)
             check(textOfDoc(fork.textOf([...lateBlocks][0])).includes(token), "late-discard-lost", `missing ${token}`);
-          for (const id of lateBlocks) touched.add(id);
+          for (const id of reopened) touched.add(id);
           outcomes.push({ route: "stale", back: back.length, typed: typed.length, kept: typed.filter((t) => now.has(t)).length });
           stats.stale++;
           check(!back.length, "stale-discarded-back", `discarded ${back.join(" ")}`);

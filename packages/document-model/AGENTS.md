@@ -113,8 +113,13 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   `discardBlocks` returns the fork's paragraphs to reading Live without writing text.
   Both settle the overrides they read. Discard keeps the structure of blocks not visible in Live
   under an ordinary removal record without changing their text keys. The server answers it when an unread
-  draft write arrives. For paragraphs that read Live after Discard, only the server merges a
-  retired text doc back when a draft write in it is absent from both the Discard's record and Live. Run each on a
+  draft write arrives, not when a removal came from Live. For paragraphs that read Live after
+  Discard, only the server merges a retired text doc back when a draft write in it is absent
+  from both the Discard's record and Live. An unread draft write in any fork-owned doc a
+  discarded change recorded brings the whole change back, including the other half of a split
+  or join. Reopen imports the old text of shown members into the current docs, never sets
+  their old text keys. See [discarded changes](.context/state-machines.md#discarded-changes).
+  Run each on a
   command's own copy, so the press's writes have peers no later write shares. Each returns, per
   change, the edit it made in each room (`PressedChange`, JSON for `press_changes`). `undoPress`
   takes both sides of every change back (`takeBack`), Live's first; then the fork is returned to

@@ -41,7 +41,35 @@ Discard.
 Discard leaves blocks not visible in Live under an ordinary removal record,
 with their structure and text keys intact. This includes blocks that once
 showed in Live before Undo of Apply. No Live text needs to take over. The
-server also runs the removal rule on incoming draft typing in a text doc
-without a Live counterpart. A resend has no new ops. An unread draft write
-restores any removed block on its path; Undo also restores the placement and
-keeps later typing.
+server runs the removal rule on incoming draft typing against removals written
+by the fork, including removals of paragraphs still shown in Live. It leaves
+removals inherited from Live alone. Undo also restores placement and keeps
+later typing.
+
+## Discarded changes
+
+```mermaid
+stateDiagram-v2
+  state "Pending change" as Pending
+  state "Discarded change" as Discarded
+  Pending --> Discarded: Discard records the change
+  Discarded --> Pending: Undo takes back the Discard
+  Discarded --> Pending: Server sees a draft op beyond the recorded version
+  Discarded --> [*]: Fork retired
+```
+
+A Discard that spans blocks or deletes an override records the fork-owned
+text docs it read, any overrides it deleted (including the links between
+halves of a split or join), the blocks the change showed, and the removals it
+wrote. Text-only Discard of one paragraph still uses the text-generation rule
+above.
+
+The server judges the recorded docs after import. A resend alone brings
+nothing back; a marked draft op beyond a recorded version brings back the
+whole change even if the tab already restored one half locally. The server
+restores missing overrides and imports the old text docs of shown members
+into their current docs, then runs the removal rule. It does not import the
+old text of removed members: moving that text to a new key would bypass the
+removal's read version. Reopen is not an Undo step, and tabs can show one half
+until they receive the server's write. The record leaves on reopen, the
+Discard's Undo, or fork retirement.
