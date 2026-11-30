@@ -1,3 +1,6 @@
+export const SITE = "https://www.meridian-flow.com/";
+export const OG_IMAGE = `${SITE}og.jpg`;
+
 export const seo = ({
   title,
   description,
@@ -18,3 +21,19 @@ export const seo = ({
   { property: "og:description", content: description },
   { property: "og:image", content: image },
 ];
+
+export const pageHead = ({
+  path,
+  title,
+  description,
+}: {
+  path: string;
+  title: string;
+  description: string;
+}) => {
+  const url = new URL(path, SITE).href;
+  return {
+    meta: [...seo({ title, description, image: OG_IMAGE }), { property: "og:url", content: url }],
+    links: [{ rel: "canonical", href: url }],
+  };
+};

@@ -13,6 +13,7 @@ stack runs www.
 | Signed out, app `/logout` | The landing page, with no redirect loop |
 | Landing page, Sign in | App `/login` |
 | Landing page, either Start writing | WorkOS sign-up, then the project library |
+| Landing page, text typed in "What will you write?", Start writing → | WorkOS sign-up, then the new-project dialog named with that text |
 | Signed in, app `/signup` or `/login` | The project library |
 | Signed in, account menu, Log out | The landing page. If WorkOS's default page appears instead, the landing URL isn't registered under Redirects → Sign-out redirects |
 

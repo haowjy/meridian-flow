@@ -48,6 +48,9 @@ client contracts, stores and server-owned runtime behavior.
   on screen, and "Passage changed". A pill never carries words or a Copy:
   what could not be saved is lost, and the pill says so. A drag hint at the pointer is not a pill: it says why that spot refuses
   ("Can't put that inside code"), so the writer can pick another.
+- A route that fails to load shows `LoadFailure` ("Couldn’t open this page", Retry, Reload page),
+  the router's `defaultErrorComponent`; a route sets its own `errorComponent` only to name what
+  failed in the title. A pane inside the project says "Couldn’t open this." with Retry.
 - A list row is one line until it has something to say
   ([copy and feedback][copy-and-feedback]).
 
