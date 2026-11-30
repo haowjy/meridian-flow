@@ -2733,6 +2733,14 @@ msgstr "Enter an amount in USD."
 msgid "epigraph"
 msgstr "epigraph"
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Experimental"
+msgstr "Experimental"
+
+#: src/features/agents/AgentPicker.tsx
+msgid "Experimental: a newer or less-tested model that may behave less reliably."
+msgstr "Experimental: a newer or less-tested model that may behave less reliably."
+
 #: src/features/import/import-presentation.ts
 msgid "Expired"
 msgstr "Expired"
@@ -3591,6 +3599,10 @@ msgstr "More chats couldn't load."
 #: src/features/chat/composer/toolbar/ComposerToolbar.tsx
 msgid "More composer controls"
 msgstr "More composer controls"
+
+#: src/features/agents/AgentPicker.tsx
+msgid "More models"
+msgstr "More models"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 #: src/features/project/context/EntryDestinationPicker.tsx

@@ -6,7 +6,15 @@ import type { ModelList, ModelOption } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import { resolveReasoning } from "@meridian-flow/runtime/gateway";
 import { Settings2 } from "lucide-react";
-import { type CSSProperties, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { AgentCatalogStatus } from "@/client/query/useAgentCatalog";
 import { useThreadAgent } from "@/client/query/useAgentFiles";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
@@ -18,8 +26,9 @@ import {
 } from "@/components/ui/dropdown-presentation";
 import { handleListKeys } from "@/components/ui/list-keys";
 import { ListLine, ListRow } from "@/components/ui/list-row";
-import { LabelNote } from "@/components/ui/marks";
+import { DisclosureMark, LabelNote } from "@/components/ui/marks";
 import { Picker, PickerSearch, PickerSection } from "@/components/ui/picker";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useSidebarTabs } from "@/features/project/shell/sidebar/sidebar-tabs-store";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
@@ -511,6 +520,32 @@ function ModelChoices({
         </ListLine>
       </div>
     );
+  const pinned = (option: ModelOption) => option.id === agent.model || option.id === runsOn;
+  const listed = [
+    ...models.filter((option) => option.id === agent.model),
+    ...models.filter((option) => option.id !== agent.model && (option.newest || pinned(option))),
+  ];
+  const primary = listed.filter((option) => option.tier === "primary");
+  const experimental = listed.filter((option) => option.tier === "experimental");
+  const row = (option: ModelOption) => (
+    <li key={option.id}>
+      <ListRow
+        density="menu"
+        disabled={!option.available}
+        current={option.id === runsOn}
+        leading={<ModelMark maker={option.maker} />}
+        title={option.name}
+        meta={option.id === agent.model ? t`Default` : undefined}
+        trailing={option.tier === "experimental" ? <LabelNote>{t`Experimental`}</LabelNote> : null}
+        wrapControl={
+          option.tier === "experimental"
+            ? (control) => <ExperimentalMark control={control} />
+            : undefined
+        }
+        onOpen={() => onChoose(option.id)}
+      />
+    </li>
+  );
   return (
     <section
       ref={listRef}
@@ -522,25 +557,46 @@ function ModelChoices({
           {t`${modelName(models, runsOn)} isn't available now, so replies use ${agent.model ? modelName(models, agent.model) : t`the default model`}.`}
         </p>
       ) : null}
-      <ul className="flex flex-col">
-        {[
-          ...models.filter((option) => option.id === agent.model),
-          ...models.filter((option) => option.id !== agent.model),
-        ].map((option) => (
-          <li key={option.id}>
-            <ListRow
-              density="menu"
-              disabled={!option.available}
-              current={option.id === runsOn}
-              leading={<ModelMark maker={option.maker} />}
-              title={option.name}
-              meta={option.id === agent.model ? t`Default` : undefined}
-              onOpen={() => onChoose(option.id)}
-            />
-          </li>
-        ))}
-      </ul>
+      <ul className="flex flex-col">{primary.map(row)}</ul>
+      {experimental.length > 0 ? (
+        <MoreModels key={agent.slug} holdsCurrent={experimental.some(pinned)}>
+          {experimental.map(row)}
+        </MoreModels>
+      ) : null}
     </section>
+  );
+}
+
+function MoreModels({ holdsCurrent, children }: { holdsCurrent: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(holdsCurrent);
+  const toggleRef = useRef<HTMLButtonElement | null>(null);
+  return (
+    <>
+      <ListRow
+        ref={toggleRef}
+        density="menu"
+        leading={<DisclosureMark open={open} />}
+        title={<span className="text-muted-foreground">{t`More models`}</span>}
+        controlProps={{ "aria-expanded": open }}
+        onOpen={() => {
+          setOpen(!open);
+          if (!open)
+            requestAnimationFrame(() => toggleRef.current?.scrollIntoView({ block: "start" }));
+        }}
+      />
+      {open ? <ul className="flex flex-col">{children}</ul> : null}
+    </>
+  );
+}
+
+function ExperimentalMark({ control }: { control: ReactElement }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{control}</TooltipTrigger>
+      <TooltipContent side="right" className="max-w-56">
+        {t`Experimental: a newer or less-tested model that may behave less reliably.`}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
