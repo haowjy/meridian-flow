@@ -27,7 +27,16 @@ export function isTextLikeMime(mime: string): boolean {
   );
 }
 
+// These signatures identify formats whose detector may seek past the upload head.
+const MIME_SIGNATURES = [
+  { mime: "image/tiff", prefixes: [Buffer.from("II*\0"), Buffer.from("MM\0*")] },
+];
+
 export async function sniffMime(bytes: Uint8Array): Promise<string | null> {
   const detected = await fileTypeFromBuffer(bytes);
-  return detected && !isTextLikeMime(detected.mime) ? detected.mime : null;
+  if (detected) return isTextLikeMime(detected.mime) ? null : detected.mime;
+  for (const { mime, prefixes } of MIME_SIGNATURES) {
+    if (prefixes.some((prefix) => prefix.equals(bytes.subarray(0, prefix.length)))) return mime;
+  }
+  return null;
 }

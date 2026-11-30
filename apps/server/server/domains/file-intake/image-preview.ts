@@ -13,24 +13,13 @@ export const PREVIEW_MIME_TYPE = "image/webp";
 /** A preview's longer side in pixels. */
 export const PREVIEW_MAX_DIMENSION = 2048;
 
-const CONVERTIBLE = new Map<string, readonly Buffer[]>([
-  ["image/heic", []],
-  ["image/heif", []],
-  ["image/heic-sequence", []],
-  ["image/heif-sequence", []],
-  ["image/tiff", ["II*\0", "MM\0*", "II+\0", "MM\0+"].map((prefix) => Buffer.from(prefix))],
+const CONVERTIBLE = new Set([
+  "image/heic",
+  "image/heif",
+  "image/heic-sequence",
+  "image/heif-sequence",
+  "image/tiff",
 ]);
-
-async function sniffPreviewMime(bytes: Uint8Array): Promise<string | null> {
-  const detected = await sniffMime(bytes);
-  if (detected) return detected;
-  // Some detectors read beyond the upload head. A signature can select a decoder;
-  // the decoder validates the whole image before any preview is stored.
-  for (const [mime, prefixes] of CONVERTIBLE) {
-    if (prefixes.some((prefix) => prefix.equals(bytes.subarray(0, prefix.length)))) return mime;
-  }
-  return null;
-}
 
 // Browsers draw these, so they get a preview only when larger than one: a model request with many
 // images takes only small ones (`manyImages` in the model's media limits).
@@ -40,7 +29,7 @@ export const PREVIEW_SOURCE_MAX_BYTES = 50 * 1024 * 1024;
 
 /** Whether the file needs a preview, judged from its head so a small image is not read back whole. */
 export async function needsPreviewConversion(head: Uint8Array): Promise<boolean> {
-  const mime = await sniffPreviewMime(head);
+  const mime = await sniffMime(head);
   if (mime === null) return false;
   if (CONVERTIBLE.has(mime)) return true;
   if (!RESIZABLE.has(mime)) return false;
@@ -103,7 +92,7 @@ async function convertInWorker(job: PreviewJob): Promise<Uint8Array | null> {
 }
 
 export async function makeImagePreview(bytes: Uint8Array): Promise<Uint8Array | null> {
-  const mime = await sniffPreviewMime(bytes);
+  const mime = await sniffMime(bytes);
   if (!mime) return null;
   if (CONVERTIBLE.has(mime))
     return convertInWorker({ mime, bytes, maxDimension: PREVIEW_MAX_DIMENSION });

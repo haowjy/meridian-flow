@@ -24,10 +24,12 @@ dropped into a document (see Source uploads) share the routes' flow.
    row `reserved`), reads the first 64 KiB, classifies from its first 8 KiB, and reads whole only text up to
    `TRACKED_TEXT_PERFORMANCE_FENCE_BYTES` (5 MiB: a document engine fence, since a 6 MB text did not open as a document and a 3 MB one took 15 s to create) and pictures that need a preview up to the
    preview cap (a JPEG, PNG or WebP only when the head shows it over 2048 px, or doesn't show its size).
-   Preview intake can recognize a signature when the file type detector cannot read metadata
-   past the head; the decoder still has to read the whole image before a preview is stored.
-   Type and text come from the stored bytes alone: the declared name and type
-   decide nothing. Text is decoded strictly: UTF-8, or UTF-16 with a byte-order mark. Bytes
+   Classification and preview detection share the same byte sniffer. It can recognize a TIFF
+   signature even when the image directory lies past the head. A type recognized from the stored
+   bytes takes precedence over the declared type and filename. Only unrecognized bytes use those
+   hints; text itself comes from the stored bytes alone. Text is decoded strictly: UTF-8, or
+   UTF-16 with a byte-order mark. A signature identifies the format, not whether it can be drawn:
+   the decoder must read the full image before a preview is stored. Bytes
    that decode as neither (GBK, Latin-1) stay a stored file through `keptAsFile`, whole. A
    tracked file with bytes but no text read from them is a failure, never an empty document. Then `claim` records the type
    (`reserved → object_stored`, guarded on `reserved`), then preview, the name, and one
