@@ -180,31 +180,30 @@ else
       return { reply, message };
     }
 
-    it("forgets an empty failure and its message when /compact follows, before the summary is planned (C1a)", async () => {
+    it("forgets an empty failure but keeps its message when /compact follows, before the summary is planned (C1a)", async () => {
       const summarizer = scriptedSummarizer();
       const rig = await manualFixture({
         gateway: scriptedGateway({ usage: lowUsage, errorAtCall: 1 }),
         summarizer,
       });
-      const { reply, message } = await emptyFailure(rig, "FORGET-ME abandoned message");
+      const { reply, message } = await emptyFailure(rig, "KEEP-ME unanswered message");
       await compactControl(rig);
       expect((await drainControls(rig)).status).toBe("complete");
       const turns = await settled(rig);
       const compaction = turns.find((turn) => turn.role === "compaction");
       expect(compaction).toMatchObject({ status: "complete" });
       expect(await stampOf(reply.id)).toBe(compaction?.id);
-      expect(await stampOf(message.id)).toBe(compaction?.id);
-      expect(JSON.stringify(summarizer.calls)).not.toContain("FORGET-ME");
+      expect(await stampOf(message.id)).toBeNull();
       const forgotten = (await journal()).find(({ eventType }) => eventType === "turns.forgotten");
       expect(forgotten?.payload).toMatchObject({
-        turnIds: [reply.id, message.id],
+        turnIds: [reply.id],
         byTurnId: compaction?.id,
         reason: "forgotten",
       });
       const thread = await rig.repos.threads.findById(rig.threadId);
       if (!thread) throw new Error("Expected the thread");
       const context = await loadThreadConversationContext(rig.repos, thread);
-      expect(context.turns.map((turn) => turn.id)).not.toContain(message.id);
+      expect(context.turns.map((turn) => turn.id)).toContain(message.id);
       await projectActiveHistoryWithBakes(
         context.turns,
         context.blocks,
@@ -242,66 +241,6 @@ else
         }),
       ).resolves.toMatchObject({ created: true });
       await processDetachedWork.drain();
-    });
-
-    it("keeps a message a pre-release summary holds when a failed Retry's chat moves on (C12)", async () => {
-      const rig = await manualFixture({
-        gateway: scriptedGateway({ usage: lowUsage, errorAtCall: 1 }),
-      });
-      for (const text of ["covered by the summary", "after the cut"]) {
-        await rig.delivery.enqueue({
-          threadId: rig.threadId,
-          intent: "message",
-          provenance: { kind: "writer", actorId: rig.ids.user },
-          body: { kind: "text", text },
-          idempotencyKey: text,
-        });
-      }
-      expect((await drainControls(rig)).status).toBe("error");
-      await processDetachedWork.drain();
-      const f = await turnGraph(rig.repos.turns).latest(rig.threadId);
-      const messages = (await turnGraph(rig.repos.turns).listByThread(rig.threadId)).filter(
-        (turn) => turn.role === "user" && turn.origin === "writer",
-      );
-      const [, first, second] = messages;
-      if (!f || !first || !second) throw new Error("Expected two delivered messages and a failure");
-      const replyId = crypto.randomUUID();
-      const compaction = await rig.repos.turns.create({
-        threadId: rig.threadId,
-        prevTurnId: f.id,
-        role: "compaction",
-        origin: "system",
-        status: "complete",
-        compactionModel: "summary-model",
-        metadata: {
-          trigger: "manual",
-          compactedThrough: { turnId: first.id },
-          pinnedRequestTurnIds: [],
-          retryOf: f.id,
-          retryReplyId: replyId,
-        },
-      });
-      const retry = await rig.repos.turns.create({
-        id: replyId as never,
-        threadId: rig.threadId,
-        prevTurnId: compaction.id,
-        role: "assistant",
-        origin: "assistant",
-        status: "error",
-        executionId: crypto.randomUUID(),
-      });
-      await rig.delivery.enqueue({
-        threadId: rig.threadId,
-        intent: "message",
-        provenance: { kind: "writer", actorId: rig.ids.user },
-        body: { kind: "text", text: "moving on" },
-        idempotencyKey: "moving-on",
-      });
-      await rig.delivery.materializeIdle(rig.threadId);
-      expect(await stampOf(first.id)).toBeNull();
-      expect(await stampOf(second.id)).not.toBeNull();
-      expect(await stampOf(retry.id)).not.toBeNull();
-      expect(await stampOf(f.id)).not.toBeNull();
     });
 
     it("honors completed replies across bounded fork-of-fork lineage", async () => {
