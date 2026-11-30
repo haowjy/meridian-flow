@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { readAuthEpoch } from "@/core/account-sign-outs";
 import { endAccountsExcept } from "@/core/editor/local-document-copies";
 import { checkSession } from "@/server/session-check";
 
@@ -42,8 +43,18 @@ export function useSessionCheckOnReconnect(): void {
 export function useSignedOutCopyCleanup(signedOut: boolean): void {
   useEffect(() => {
     if (!signedOut || window.location.pathname === "/logout") return;
+    let active = true;
     void (async () => {
-      if ((await checkSession()) === "signed-out") await endAccountsExcept(null);
+      const epochBefore = readAuthEpoch();
+      if ((await checkSession()) !== "signed-out") return;
+      if (!active || readAuthEpoch() !== epochBefore) return;
+      if (!(await endAccountsExcept(null)) && active && readAuthEpoch() === epochBefore) {
+        const here = `${window.location.pathname}${window.location.search}`;
+        window.location.replace(`/logout?${new URLSearchParams({ return: here })}`);
+      }
     })().catch((error: unknown) => reportError(error));
+    return () => {
+      active = false;
+    };
   }, [signedOut]);
 }

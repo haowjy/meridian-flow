@@ -35,8 +35,12 @@ export const Route = createFileRoute("/end-session")({
   preload: false,
   loader: ({ location }) => {
     const search = new URLSearchParams(location.searchStr);
+    const hasReturn = search.has("return");
     return endSession({
-      data: { account: search.get("account"), returnPath: localPath(search.get("return")) },
+      data: {
+        account: search.get("account"),
+        returnPath: hasReturn ? (localPath(search.get("return")) ?? "/") : null,
+      },
     });
   },
 });
