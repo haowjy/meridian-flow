@@ -127,20 +127,6 @@ export {
   createProjectWakeHub,
   type ProjectWakeHub,
 } from "./project-wake-hub.js";
-export { createDrizzleResultRepository } from "./promotion/adapters/drizzle-result-repository.js";
-export { createInMemoryResultRepository } from "./promotion/adapters/in-memory-result-repository.js";
-export type {
-  CreateProjectResultInput,
-  ProjectResultRecord,
-  ResultRepository,
-} from "./promotion/ports/result-repository.js";
-export { evaluatePromotionPolicy } from "./promotion/promotion-policy.js";
-export {
-  createPromotionService,
-  type PromotedArtifact,
-  type PromotionService,
-} from "./promotion/promotion-service.js";
-export type { ResultProvenance } from "./promotion/result-provenance.js";
 export { createDrizzleContextImportDestinationLookup } from "./tree-commands/import-destination.js";
 export { createDrizzleContextImportRead } from "./tree-commands/import-read.js";
 export {

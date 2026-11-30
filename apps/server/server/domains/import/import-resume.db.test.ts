@@ -13,8 +13,8 @@ import {
   users,
 } from "@meridian/database/schema";
 import { eq, like, sql } from "drizzle-orm";
-import { afterAll, describe, expect, it } from "vitest";
-import { composeAppServices, createProductionAppPorts } from "../../lib/compose.js";
+import { afterAll, describe, expect, it, onTestFinished } from "vitest";
+import { createProductionApp } from "../../lib/compose.js";
 import { processDetachedWork } from "../../shared/detached-work.js";
 import { deleteDrizzleRows } from "../../test-support/drizzle-reset.js";
 import { treeSeeder } from "../../test-support/tree-seed.js";
@@ -74,12 +74,12 @@ describe.runIf(enabled)("import resume", () => {
       },
       previewFailed: () => undefined,
     });
-    const ports = await createProductionAppPorts({
+    const { app, fixtures } = await createProductionApp({
       db,
       eventSink: createNoopEventSink(),
       environment: { FLOW_OPENAI_API_KEY: "sk-test-import-resume" },
     });
-    composeAppServices(ports);
+    onTestFinished(() => app.shutdown());
 
     let interruptions = 5;
     const failures: unknown[] = [];
@@ -95,8 +95,8 @@ describe.runIf(enabled)("import resume", () => {
           };
         },
       },
-      binder: ports.documentSync.importBinder,
-      documents: ports.documentSync,
+      binder: app.documentSync.importBinder,
+      documents: app.documentSync,
       read: () => createDrizzleContextImportRead(db, projectId),
       reveal: {
         async reveal(input) {
@@ -110,7 +110,7 @@ describe.runIf(enabled)("import resume", () => {
     const revealer = createDrizzleContextImportReveal({
       db,
       tree: treeSeeder(db).store,
-      ahead: ports.linkAheadRegistry,
+      ahead: fixtures.linkAheadRegistry,
     });
     const expireLease = () =>
       db
@@ -202,12 +202,12 @@ describe.runIf(enabled)("import resume", () => {
       },
       previewFailed: () => undefined,
     });
-    const ports = await createProductionAppPorts({
+    const { app } = await createProductionApp({
       db,
       eventSink: createNoopEventSink(),
       environment: { FLOW_OPENAI_API_KEY: "sk-test-import-stop" },
     });
-    composeAppServices(ports);
+    onTestFinished(() => app.shutdown());
     const organizer = createImportOrganizer({
       repository,
       queue: createDrizzleOrganizeQueue(db),
@@ -217,8 +217,8 @@ describe.runIf(enabled)("import resume", () => {
           throw new Error("no conversion");
         },
       },
-      binder: ports.documentSync.importBinder,
-      documents: ports.documentSync,
+      binder: app.documentSync.importBinder,
+      documents: app.documentSync,
       read: () => createDrizzleContextImportRead(db, projectId),
       reveal: {
         async reveal() {
@@ -247,7 +247,7 @@ describe.runIf(enabled)("import resume", () => {
     await sweepImportObjects(repository, objects, {
       importId: input.importId,
       texts: {
-        discardUnborn: (ids) => ports.documentSync.endDocumentRooms(ids as never),
+        discardUnborn: (ids) => app.documentSync.endDocumentRooms(ids as never),
       },
     });
     expect(await written()).toEqual([]);

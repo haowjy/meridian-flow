@@ -27,7 +27,7 @@ import { buildDocumentSchema, newBlockId } from "@meridian/prosemirror-schema";
 import { eq } from "drizzle-orm";
 import { Cursor, type VersionVector } from "loro-crdt";
 import { afterAll, describe, expect, it } from "vitest";
-import { composeAppServices, createProductionAppPorts } from "../../lib/compose.js";
+import { createProductionApp } from "../../lib/compose.js";
 import { deleteDrizzleRows } from "../../test-support/drizzle-reset.js";
 import { entryAt, moveTo } from "../../test-support/entry-ref.js";
 import { uploadBytes } from "../context/uploads/upload-test-support.js";
@@ -83,13 +83,13 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
       await db
         .insert(threadWorks)
         .values({ threadId, workId: noWorkId, projectId, isPrimary: true });
-      const ports = await createProductionAppPorts({
+      const { app } = await createProductionApp({
         db,
         eventSink: createNoopEventSink(),
         environment: { FLOW_OPENAI_API_KEY: "sk-test-link-binding" },
       });
-      const app = composeAppServices(ports);
-      const { rooms } = ports.documentSync;
+
+      const { rooms } = app.documentSync;
       const port = app.contextPorts.forProject(projectId, userId, new Map());
       const writer = { origin: { type: "human" as const, userId } };
       const writerInThread = { origin: { type: "human" as const, userId, threadId } };
@@ -379,7 +379,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
             const refs = await storedRefs(rooms, documentId);
             if (expectedRefs) expect(refs, door).toEqual(expectedRefs(refs));
             if (markdown !== undefined) {
-              const content = await ports.documentSync.readAsMarkdown(documentId);
+              const content = await app.documentSync.readAsMarkdown(documentId);
               expect(content, door).toEqual({ ok: true, value: markdown });
             }
             for (const ref of refs.filter((each) => each?.startsWith("ahead:"))) {

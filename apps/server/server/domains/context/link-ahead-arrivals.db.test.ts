@@ -14,7 +14,7 @@ import {
 } from "@meridian/database/schema";
 import { and, eq } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
-import { composeAppServices, createProductionAppPorts } from "../../lib/compose.js";
+import { createProductionApp } from "../../lib/compose.js";
 import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { deleteDrizzleRows } from "../../test-support/drizzle-reset.js";
 import { deleteAt, entryAt, moveTo } from "../../test-support/entry-ref.js";
@@ -60,14 +60,14 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("ahead-ref arrivals (post
       createdByUserId: userId,
       ref: "c1",
     });
-    const ports = await createProductionAppPorts({
+    const { fixtures, app } = await createProductionApp({
       db,
       eventSink: createNoopEventSink(),
       environment: { FLOW_OPENAI_API_KEY: "sk-test-ahead-arrivals" },
     });
-    const app = composeAppServices(ports);
+
     try {
-      const authority = await ports.workAuthorityResolver.byId(projectId, workId);
+      const authority = await app.workAuthorityResolver.byId(projectId, workId);
       if (!authority?.workHandle) throw new Error("Fixture Work missing");
       const port = app.contextPorts.forProject(
         projectId,
@@ -83,7 +83,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("ahead-ref arrivals (post
             writeKeys: { projects: [projectId], accounts: [userId] },
           },
           () =>
-            ports.linkAheadRegistry.register([
+            fixtures.linkAheadRegistry.register([
               { aheadId, holderProjectId: projectId as never, address },
             ]),
         ).then(() => aheadId);
@@ -137,10 +137,10 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("ahead-ref arrivals (post
       expect(await settlement(vacated)).toBe(moved);
 
       const notes = await create("scratch://@w1/notes.toml");
-      await ports.workRepo.softDelete(workId as WorkId, projectId);
+      await app.workRepo.softDelete(workId as WorkId, projectId);
       const waiting = await register("scratch://@w1/notes.toml");
       expect(await settlement(waiting)).toBe(notes);
-      await ports.workRepo.restore(workId as WorkId, projectId);
+      await app.workRepo.restore(workId as WorkId, projectId);
       expect(await settlement(waiting)).toBe(notes);
     } finally {
       await app.shutdown();

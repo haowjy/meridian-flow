@@ -300,7 +300,7 @@ if (!RUN) {
           db,
           { label: "test.ahead_register", writeKeys: { projects: [scenario.project.id] } },
           () =>
-            runtime.ports.linkAheadRegistry.register([
+            runtime.fixtures.linkAheadRegistry.register([
               { aheadId, address: KAEL, holderProjectId: scenario.project.id, draftId },
             ]),
         );
@@ -342,7 +342,7 @@ if (!RUN) {
                 schema.marks.link.create({ href, ref: `ahead:${aheadId}`, title: null }),
               ]),
             );
-        const derive = () => runtime.ports.documentSync.documentDerivations.derive(chapter);
+        const derive = () => runtime.app.documentSync.documentDerivations.derive(chapter);
         const typed = crypto.randomUUID();
         await scenario.writer.editLive(chapter, (schema) => [link(typed)(schema)]);
         await derive();

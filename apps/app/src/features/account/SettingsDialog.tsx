@@ -24,7 +24,13 @@ import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvid
 import type { AccountPreference, SettingKey } from "@/client/account/useAccountSettings";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { role } from "@/components/ui/roles";
 import { SectionLabel as UiSectionLabel } from "@/components/ui/section-label";
@@ -158,7 +164,7 @@ export function SettingsDialog() {
       ) : (
         <DialogContent className="@container/settings flex h-[540px] max-w-[min(48rem,calc(100%-2rem))] gap-0 overflow-hidden rounded-lg p-0">
           {/* A container can't query itself, so the direction switch lives one level in. */}
-          <div className="flex min-w-0 flex-1 flex-col @[40rem]/settings:flex-row">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col @[40rem]/settings:flex-row">
             <aside className="flex shrink-0 flex-col gap-3 border-b border-border-subtle bg-ink-fill px-3 pt-4 pb-2 @[40rem]/settings:w-52 @[40rem]/settings:gap-4 @[40rem]/settings:border-r @[40rem]/settings:border-b-0 @[40rem]/settings:py-4">
               <DialogTitle className="px-2">
                 <Trans>Settings</Trans>
@@ -179,9 +185,9 @@ export function SettingsDialog() {
                 </SectionGroup>
               </nav>
             </aside>
-            <section className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 @[40rem]/settings:px-6">
+            <DialogBody className="mx-0 min-w-0 flex-1 py-5 pr-12 pl-4 @[40rem]/settings:pl-6">
               <SectionContent section={section} presentation="desktop" />
-            </section>
+            </DialogBody>
           </div>
         </DialogContent>
       )}

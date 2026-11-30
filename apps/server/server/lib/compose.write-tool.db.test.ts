@@ -93,7 +93,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     async function startWithChapter(markdown: string) {
       const runtime = await runtimes.compose();
-      await writeMarkdown(runtime.ports.documentSync, {
+      await writeMarkdown(runtime.app.documentSync, {
         documentId: DOC_ID,
         markdown,
         origin: { type: "user", actorUserId: USER_ID },
@@ -239,7 +239,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           .update(schema.works)
           .set({ defaultAiWriteMode: "draft" })
           .where(eq(schema.works.id, WORK_ID));
-        const lease = await runtime.ports.runClaim.startExecution(
+        const lease = await runtime.fixtures.rawRunClaim.startExecution(
           THREAD.threadId as never,
           crypto.randomUUID() as never,
           async () => {},
@@ -306,7 +306,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         });
         expect(await switchTurns()).toEqual([]);
 
-        await releaseLeaseUnderLock(runtime.ports.db, runtime.ports.runClaim, lease);
+        await releaseLeaseUnderLock(db, runtime.fixtures.rawRunClaim, lease);
         await runtime.app.runStarter.start(THREAD.threadId as never);
         await processDetachedWork.drain();
         expect(await switchTurns()).toEqual([]);
@@ -377,11 +377,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     it("keeps a spawned sub-agent's write in the live Work's draft", async () => {
       const runtime = await runtimes.compose();
-      const repos = runtime.ports.threadRepos;
+      const repos = runtime.app.threadRepos;
       await bindEditAgent(runtime, THREAD.threadId);
       const child = await repos.transaction(
         async () => {
-          const child = await repos.threads.createSubagent({
+          const child = await runtime.fixtures.createSubagent({
             aiWriteMode: "draft",
             userId: USER_ID,
             projectId: PROJECT_ID,
@@ -531,13 +531,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("copies a binary file as its own stored object", async () => {
       const runtime = await runtimes.compose();
       const bytes = new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55]);
-      const put = await runtime.ports.objectStore.put(
+      const put = await runtime.app.objectStore.put(
         `uploads/${PROJECT_ID}/scan`,
         bytes,
         "application/pdf",
       );
       if (!put.ok) throw new Error(put.error.message);
-      const written = await runtime.ports.contextPorts
+      const written = await runtime.app.contextPorts
         .forProject(PROJECT_ID, USER_ID, new Map())
         .writeBinary("manuscript://scan.pdf", {
           fileType: "pdf",
@@ -562,7 +562,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         .where(eq(schema.draftTreeNodes.name, "scan-copy.pdf"));
       expect(copy?.storageUrl).not.toBe(put.value.storageUrl);
       const key = copy?.storageUrl?.replace("object://meridian/", "") ?? "";
-      const stored = await runtime.ports.objectStore.get(key);
+      const stored = await runtime.app.objectStore.get(key);
       expect(stored.ok && [...stored.value.bytes]).toEqual([...bytes]);
     });
   });

@@ -39,4 +39,5 @@ patchedDependencies:
   '@tiptap/core@3.34.0': patches/@tiptap__core@3.34.0.patch
   'decode-named-character-reference@1.3.0': patches/decode-named-character-reference@1.3.0.patch
   micromark@4.0.3: patches/micromark@4.0.3.patch
+  nitro@3.0.261103-rc: patches/nitro@3.0.261103-rc.patch
   prosemirror-view@1.42.9: patches/prosemirror-view@1.42.9.patch

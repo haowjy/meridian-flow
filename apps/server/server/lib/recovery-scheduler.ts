@@ -86,11 +86,9 @@ export function startRecoveryScheduler(lanes: readonly RecoveryLane[], eventSink
         state.timer = undefined;
       }
       let deadline!: ReturnType<typeof setTimeout>;
-      await Promise.race([
-        Promise.all(
-          [...states.values()].flatMap((state) => (state.running ? [state.running] : [])),
-        ),
-        new Promise<void>((resolve) => {
+      const drained = await Promise.race([
+        Promise.all([...states.values()].map((state) => state.running)).then(() => true),
+        new Promise<boolean>((resolve) => {
           deadline = setTimeout(() => {
             for (const { lane, running } of states.values())
               if (running)
@@ -100,11 +98,12 @@ export function startRecoveryScheduler(lanes: readonly RecoveryLane[], eventSink
                   name: "shutdown.abandoned",
                   payload: {},
                 });
-            resolve();
+            resolve(false);
           }, RECOVERY_LANE_STOP_DEADLINE_MS);
         }),
       ]);
       clearTimeout(deadline);
+      return drained;
     },
   };
 }

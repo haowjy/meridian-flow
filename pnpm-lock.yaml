@@ -240,6 +240,7 @@ patchedDependencies:
   '@tiptap/core@3.34.0': 7e7b8fd4bb3afd2b4772bb92e6c512ea0dd13fed88c61444f1935de767b3e357
   decode-named-character-reference@1.3.0: 5b39cd8ff81f7eddeb30f5c2fb0aac770c535cd92dfa25c5de946ecb405af3b7
   micromark@4.0.3: 7b4dfcf2ce5cf526243b71e9c731ad52c9ee0a566616973a29bad7b97e07fbe6
+  nitro@3.0.261103-rc: 10b3cfc98dd5d0b15f4b44e6f2b4456ed63aa1b41b4a5b1aaa68e23a98283122
   prosemirror-view@1.42.9: 069fe440cf04c00bc469007c9039464c3e3c1d152bcd715e703629b15190f42e
 
 importers:
@@ -467,7 +468,7 @@ importers:
         version: 12.4.0
       nitro:
         specifier: 'catalog:'
-        version: 3.0.261103-rc
+        version: 3.0.261103-rc(patch_hash=10b3cfc98dd5d0b15f4b44e6f2b4456ed63aa1b41b4a5b1aaa68e23a98283122)
       radix-ui:
         specifier: ^1.8.1
         version: 1.8.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -660,7 +661,7 @@ importers:
         version: 1.13.0
       nitro:
         specifier: 'catalog:'
-        version: 3.0.261103-rc
+        version: 3.0.261103-rc(patch_hash=10b3cfc98dd5d0b15f4b44e6f2b4456ed63aa1b41b4a5b1aaa68e23a98283122)
       picomatch:
         specifier: ^4.0.7
         version: 4.0.7
@@ -11687,7 +11688,7 @@ snapshots:
   napi-windows-process-start-time@0.1.0:
     optional: true
 
-  nitro@3.0.261103-rc:
+  nitro@3.0.261103-rc(patch_hash=10b3cfc98dd5d0b15f4b44e6f2b4456ed63aa1b41b4a5b1aaa68e23a98283122):
     dependencies:
       crossws: 0.4.17(srvx@1.0.8)
       env-runner: 0.3.11
