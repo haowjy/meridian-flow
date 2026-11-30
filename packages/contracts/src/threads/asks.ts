@@ -8,10 +8,14 @@ const askOptionSchema = z.strictObject({
   description: z.string().min(1).optional(),
 });
 
+const askOptions = <T extends z.ZodType>(option: T) => z.array(option).min(2).max(4);
+const askQuestions = <T extends z.ZodType>(question: T) =>
+  z.array(question).min(1).max(MAX_ASK_QUESTIONS);
+
 const askQuestionSchema = z
   .strictObject({
     question: z.string().min(1),
-    options: z.array(askOptionSchema).min(2).max(4),
+    options: askOptions(askOptionSchema),
     recommended: z.string().min(1).optional(),
   })
   .superRefine((item, ctx) => {
@@ -30,7 +34,16 @@ const askQuestionSchema = z
 export const MAX_ASK_QUESTIONS = 4;
 
 export const questionAskPayloadSchema = z.strictObject({
-  questions: z.array(askQuestionSchema).min(1).max(MAX_ASK_QUESTIONS),
+  questions: askQuestions(askQuestionSchema),
+});
+
+export const askUserInputSchema = z.strictObject({
+  questions: askQuestions(
+    z.strictObject({
+      question: z.string().min(1),
+      options: askOptions(askOptionSchema.extend({ recommended: z.boolean().optional() })),
+    }),
+  ),
 });
 
 export const permissionActionSchema = z.enum([
