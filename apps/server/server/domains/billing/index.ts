@@ -33,7 +33,7 @@ export {
   millicreditsToUsd,
   usdToMillicredits,
 } from "./domain/money.js";
-export type { BillingUsagePolicy } from "./domain/usage-policy.js";
+export type { BillingUsagePolicy, ModelCallReservation } from "./domain/usage-policy.js";
 export { createBillingUsagePolicy } from "./domain/usage-policy.js";
 export type {
   BillingDomain,

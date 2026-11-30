@@ -5,6 +5,9 @@ millicredits.
 
 ## Contracts
 
+- `BillingUsagePolicy.reserveModelCall` checks the balance less this process's in-flight
+  holds and adds its own hold with no await between, so concurrent calls cannot each pass
+  before any debit lands. The holds are in memory per server process, not in the ledger.
 - `consume_credit_lots_fifo` is the idempotency authority for `usageEventId`;
   adapters return its persisted consumption group, never a locally generated
   identifier.

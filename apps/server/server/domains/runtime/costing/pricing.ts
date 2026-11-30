@@ -138,6 +138,23 @@ function findModelTokenRate(
   return rate;
 }
 
+/** The most one call can cost: the whole request uncached, plus the model's full output. */
+export function maxModelCallMillicredits(input: {
+  provider: string;
+  model: string;
+  inputTokens: number;
+  maxOutputTokens: number;
+  rateSource: ModelTokenRateSource;
+}): bigint {
+  const { millicredits } = computeModelCost({
+    provider: input.provider,
+    model: input.model,
+    usage: { inputTokens: input.inputTokens, outputTokens: input.maxOutputTokens },
+    rateSource: input.rateSource,
+  });
+  return BigInt(millicredits);
+}
+
 export function computeModelCost(input: {
   provider: string;
   model: string;

@@ -1716,6 +1716,13 @@ async function executeLoop({
           });
         }
 
+        const reservationError = await turnAccounting.reserveModelCall(
+          thread,
+          request,
+          built.resolvedModel,
+        );
+        if (reservationError) return exitRun(false, errorTerminal(reservationError));
+
         await publishPhase("generating");
         let result: GenerateResult | undefined;
         const partialToolCalls = new Map<
@@ -2038,8 +2045,12 @@ async function executeLoop({
         }
         return exitRun(true, completeTerminal(result));
       }
-      while (await iterate()) {
-        /* The next request starts only after its boundary commits. */
+      try {
+        while (await iterate()) {
+          /* The next request starts only after its boundary commits. */
+        }
+      } finally {
+        turnAccounting.release();
       }
     } catch (err) {
       if (err instanceof LostRunError) {

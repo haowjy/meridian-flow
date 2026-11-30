@@ -2,14 +2,16 @@ import { type MeridianError, meridianErrorFromSystem } from "@meridian/contracts
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { TreeBudget } from "@meridian/contracts/spawn";
 import type { Thread } from "@meridian/contracts/threads";
-import type { GenerateResult } from "@meridian-flow/runtime/gateway";
-import type { BillingUsagePolicy } from "../../billing/index.js";
+import type { GenerateRequest, GenerateResult, ModelInfo } from "@meridian-flow/runtime/gateway";
+import type { BillingUsagePolicy, ModelCallReservation } from "../../billing/index.js";
 import {
   type ComputedModelCost,
   computeModelCost,
   type ModelTokenRateSource,
+  maxModelCallMillicredits,
 } from "../costing/pricing.js";
 import { assertCostBudget, recordCostSpend } from "../spawn/tree-budget.js";
+import { estimateRequestTokens } from "./compaction/estimate.js";
 
 export interface TurnAccountingDeps {
   billingUsage: BillingUsagePolicy;
@@ -18,6 +20,13 @@ export interface TurnAccountingDeps {
 
 export interface TurnAccounting {
   assertPreIterationBudget(treeBudget: TreeBudget, thread: Thread): Promise<MeridianError | null>;
+  /** Holds the call's maximum cost against the balance until its debit lands or `release`. */
+  reserveModelCall(
+    thread: Thread,
+    request: Pick<GenerateRequest, "messages" | "tools">,
+    model: ModelInfo | null,
+  ): Promise<MeridianError | null>;
+  release(): void;
   computeAndDebit(
     response: Pick<GenerateResult, "provider" | "model" | "usage" | "meteringStatus">,
     thread: Thread,
@@ -28,9 +37,39 @@ export interface TurnAccounting {
   ): Promise<ComputedModelCost>;
 }
 
+const creditsExhausted = () =>
+  meridianErrorFromSystem(
+    "credits_exhausted",
+    "Your usage balance is exhausted; add balance before starting another model call",
+  );
+
 export function createTurnAccounting(deps: TurnAccountingDeps): TurnAccounting {
   const recordedSpend = new Set<string>();
+  let held: ModelCallReservation | null = null;
+  const release = () => {
+    held?.release();
+    held = null;
+  };
   return {
+    release,
+    async reserveModelCall(thread, request, model) {
+      release();
+      const estimate = model
+        ? maxModelCallMillicredits({
+            provider: model.provider,
+            model: model.id,
+            inputTokens: estimateRequestTokens({
+              request,
+              baseline: null,
+              tokenizer: model.tokenizer,
+            }),
+            maxOutputTokens: model.maxOutputTokens,
+            rateSource: deps.rateSource,
+          })
+        : 0n;
+      held = await deps.billingUsage.reserveModelCall(thread.userId, estimate);
+      return held ? null : creditsExhausted();
+    },
     async assertPreIterationBudget(
       treeBudget: TreeBudget,
       thread: Thread,
@@ -39,10 +78,7 @@ export function createTurnAccounting(deps: TurnAccountingDeps): TurnAccounting {
       if (costBudgetError) return costBudgetError;
 
       if (!(await deps.billingUsage.canContinueModelCall(thread.userId))) {
-        return meridianErrorFromSystem(
-          "credits_exhausted",
-          "Your usage balance is exhausted; add balance before starting another model call",
-        );
+        return creditsExhausted();
       }
 
       return null;
@@ -75,6 +111,7 @@ export function createTurnAccounting(deps: TurnAccountingDeps): TurnAccounting {
         });
       }
 
+      release();
       if (!recordedSpend.has(usageEventId)) {
         recordCostSpend(treeBudget, Number(computedCost.millicredits));
         recordedSpend.add(usageEventId);
