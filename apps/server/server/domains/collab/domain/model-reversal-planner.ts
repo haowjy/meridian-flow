@@ -131,12 +131,15 @@ export function createReversalPlanner(document: InverseDocument, query: TurnInve
       omissions: "partial" in selected ? selected.partial : selected.skipped,
     };
   }
-  function turnTextPlan(entry: Entry, turn: TurnInverseReadQuery) {
+  function turnTextPlan(entry: Entry, phase: "offer" | "apply") {
     if (document.removal) return null;
-    const actionKind = poppableForTurn(turn).has(entry.id)
+    const actionKind = poppableForTurn(query).has(entry.id)
       ? ("undo" as const)
       : ("revert" as const);
-    return { actionKind, selection: entry.parts.filter((part) => !closed(part)) };
+    return {
+      actionKind,
+      selection: phase === "offer" ? entry.parts.filter((part) => !closed(part)) : entry.parts,
+    };
   }
   function poppableForTurn(turn: TurnInverseReadQuery) {
     const turnKey = `${turn.threadId}:${turn.turnId ?? ""}`;

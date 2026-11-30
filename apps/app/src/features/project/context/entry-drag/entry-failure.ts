@@ -49,7 +49,7 @@ export function runMove(
 function finalRefusalReason(error: unknown): string | undefined {
   if (!isMeridianApiError(error)) return undefined;
   if (error.code === "permission_denied") return t`No access`;
-  if (["work_archived", "work_deleted", "work_missing"].includes(error.code)) return t`Work closed`;
+  if (["work_deleted", "work_missing"].includes(error.code)) return t`Work closed`;
   return undefined;
 }
 

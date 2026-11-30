@@ -349,7 +349,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     return withRoom(address.documentId, context, async (read, copy) => {
       const existing = !isEmptyDocument(blocksOf(copy));
       if (existing && command.overwrite !== true) return occupied;
-      const planned = existing
+      const planned = command.overwrite
         ? await planningDoc(read, copy, address.documentId, context, actor)
         : { doc: copy, view: null };
       try {
@@ -360,7 +360,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         });
         const assigner = linkAssigner(address.documentId, commandLinks, shown, context);
         let plan: Plan;
-        if (existing) {
+        if (!isEmptyDocument(blocksOf(planned.doc))) {
           const resolved = resolveOverwrite(
             {
               doc: planned.doc,
@@ -377,6 +377,8 @@ export function createEditCore<C extends WriteContext = WriteContext>(
             return await withEvidence(commandLinks, read, copy, address.documentId, context, {
               ...formatUnchangedSuccess(),
             });
+          // Without a comparable read, there is no base to subtract from the replacement.
+          if (actor.kind === "agent" && !planned.view) return occupied;
           plan = { edits: resolved.edits };
         } else {
           plan = {

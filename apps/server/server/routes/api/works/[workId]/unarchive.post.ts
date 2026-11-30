@@ -6,7 +6,7 @@ import { splitCommandBody } from "../../../../lib/command-route.js";
 import { requireRequestId } from "../../../../lib/request-id.js";
 import {
   already,
-  orReturnedWhenClosed,
+  orReturnedWhenDeleted,
   runWorkCommand,
   workAnswer,
 } from "../../../../lib/work-command.js";
@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
         body,
       },
       () =>
-        orReturnedWhenClosed(app.workRepo, workId, async () => {
+        orReturnedWhenDeleted(app.workRepo, workId, async () => {
           const { after, changed } = await setWorkArchived(
             { works: app.workRepo, workContextNotices: app.workContextNotices },
             workId,

@@ -11,6 +11,7 @@
 @import '../features/landing/film.css';
 @import '../features/landing/scenery.css';
 @import '../features/landing/product-placeholder.css';
+@import '../features/legal/legal.css';
 
 @layer base {
   :root {
@@ -28,6 +29,9 @@
 
   body {
     margin: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
     overflow-x: clip;
     font: 400 17px/1.5 var(--mkt-font-plain);
     background: var(--mkt-night);
@@ -35,7 +39,7 @@
 }
 
 .notice {
-  min-height: 100dvh;
+  flex: 1;
   display: grid;
   place-content: center;
   justify-items: center;
@@ -53,4 +57,40 @@
 .notice button {
   color: var(--color-jade-text);
   font-weight: 500;
+}
+
+.site-foot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 20px clamp(20px, 5vw, 72px) calc(20px + env(safe-area-inset-bottom));
+  background: var(--mkt-night);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-muted-foreground);
+  font-size: 14px;
+}
+
+.site-foot nav {
+  display: flex;
+  gap: 20px;
+}
+
+.site-foot a {
+  color: inherit;
+  text-decoration: none;
+  padding: 6px 0;
+}
+
+.site-foot a:hover {
+  color: var(--color-foreground);
+}
+
+.site-foot a:focus-visible {
+  outline: 2px solid var(--color-jade-text);
+  outline-offset: 3px;
+  border-radius: 3px;
 }

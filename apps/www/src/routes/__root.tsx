@@ -7,8 +7,9 @@ import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import type * as React from "react";
 import { DefaultCatchBoundary } from "~/components/DefaultCatchBoundary";
 import { NotFound } from "~/components/NotFound";
+import { SiteFooter } from "~/components/SiteFooter";
 import appCss from "~/styles/app.css?url";
-import { seo } from "~/utils/seo";
+import { OG_IMAGE, seo } from "~/utils/seo";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -20,7 +21,7 @@ export const Route = createRootRoute({
         title: "Meridian Flow: AI writing app for serial storytellers",
         description:
           "Build a world. Bring it to life with a team of agents. AI writing app for serial storytellers.",
-        image: "https://www.meridian-flow.com/og.jpg",
+        image: OG_IMAGE,
       }),
     ],
     links: [
@@ -44,6 +45,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         {children}
+        <SiteFooter />
         {import.meta.env.DEV ? <TanStackRouterDevtools position="bottom-right" /> : null}
         <Scripts />
       </body>

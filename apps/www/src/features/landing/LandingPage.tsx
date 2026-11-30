@@ -217,6 +217,7 @@ export function LandingPage({ appOrigin }: { appOrigin: string }) {
                 id="book"
                 name="book"
                 rows={2}
+                maxLength={150}
                 placeholder={END.placeholder}
                 spellCheck={false}
                 autoComplete="off"
@@ -240,7 +241,6 @@ export function LandingPage({ appOrigin }: { appOrigin: string }) {
               </div>
             </div>
           </form>
-          <footer>Meridian Flow</footer>
         </section>
       </main>
     </div>

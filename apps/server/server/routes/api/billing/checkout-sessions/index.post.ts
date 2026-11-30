@@ -4,7 +4,7 @@ import { BillingRequestError } from "../../../../domains/billing/index.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
 
 export default defineEventHandler(async (event) => {
-  const { app, user } = await requireAppUser(event);
+  const { app, user } = await requireAppUser(event, "spend");
   const body = await readBody<CreateCheckoutSessionRequest>(event);
   if (!body?.entryId || !body.successUrl || !body.cancelUrl) {
     throw createError({
