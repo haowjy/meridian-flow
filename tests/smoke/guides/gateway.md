@@ -312,7 +312,7 @@ allowed fields; shared field descriptions identify their commands.
 ## 9. OpenAI and Gemini live (optional)
 
 **Requires:** `FLOW_OPENAI_API_KEY` (models `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-5.6-luna`, Responses
-adapter) or `FLOW_GEMINI_API_KEY` (`gemini-4-argon`, OpenAI-compatible adapter) in `.env`.
+adapter) or `FLOW_GEMINI_API_KEY` (`gemini-4-hydrogen`) in `.env`.
 
 Repeat scenarios 3–5 with one of those model ids. For OpenAI, add `"promptCacheRetention": "long"`
 to the request body (the smoke server passes the body through, and a request without it reads

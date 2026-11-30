@@ -1,18 +1,35 @@
 import { assertValidUsage, type Usage } from "@meridian/contracts/runtime";
 import type { JsonObject, PriceSource } from "@meridian/contracts/threads";
 
-export interface ModelPricing {
-  inputTierTokens?: number;
-  aboveTierMultipliers?: { input: number; output: number };
-  inputUsdPerMillionTokens: string;
-  outputUsdPerMillionTokens: string;
-  cachedInputUsdPerMillionTokens?: string;
-  cacheWriteUsdPerMillionTokens?: string;
-  cacheWriteLongUsdPerMillionTokens?: string;
+/** USD per million tokens. An unset cache rate bills at the input rate (a long write at the short one). */
+export type Rates = {
+  input: number;
+  output: number;
+  cache_read?: number;
+  cache_write?: number;
+  cache_write_long?: number;
+};
+
+/** models.dev's `cost` shape: `tiers` hold absolute rates for requests with more input tokens than `size`. */
+export type PriceSchedule = Rates & {
+  tiers?: (Rates & { tier: { type: "context"; size: number } })[];
+};
+
+/** What the serving host charges, an estimate from list or known rates and not the provider's invoice. */
+export interface ProviderCost {
+  host: string;
+  hostModel: string;
+  schedule: PriceSchedule;
   source: string;
 }
 
-export type ModelTokenRate = ModelPricing & { provider: string; model: string };
+export interface ModelTokenRate {
+  provider: string;
+  model: string;
+  writer: PriceSchedule;
+  writerSource: string;
+  providerCost?: ProviderCost;
+}
 
 export type ModelTokenRateLayer = "pinned" | "override" | "unmetered";
 
@@ -37,18 +54,16 @@ export interface ComputedModelCost {
 }
 
 const ZERO_FIXTURE_SOURCE = "in-process test/mock fixture";
-const COST_MULTIPLIER_NUMERATOR = 115n;
-const COST_MULTIPLIER_DENOMINATOR = 1000n;
+const MARGIN_PERCENT = 115n;
+const USD_MICROS_PER_MILLICREDIT = 10n;
+export const MARGIN = Number(MARGIN_PERCENT) / 100;
 
 export const MOCK_FIXTURE_TOKEN_RATES: readonly ModelTokenRate[] = [
   {
     provider: "mock",
     model: "mock-llm-v1",
-    inputUsdPerMillionTokens: "0",
-    cachedInputUsdPerMillionTokens: "0",
-    cacheWriteUsdPerMillionTokens: "0",
-    outputUsdPerMillionTokens: "0",
-    source: ZERO_FIXTURE_SOURCE,
+    writer: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
+    writerSource: ZERO_FIXTURE_SOURCE,
   },
 ];
 
@@ -79,17 +94,11 @@ export function createLayeredTokenRateSource(
   };
 }
 
-function parseUsdPerMillion(decimal: string): bigint {
-  const [whole, fraction = ""] = decimal.split(".");
-  const paddedFraction = `${fraction}000000`.slice(0, 6);
-  return BigInt(whole) * 1_000_000n + BigInt(paddedFraction);
-}
-
-function usdMicrosForTokens(tokens: number, usdPerMillionTokens: string): bigint {
+function usdMicrosForTokens(tokens: number, usdPerMillionTokens: number): bigint {
   if (!Number.isInteger(tokens) || tokens < 0) {
     throw new Error(`Token count must be a non-negative integer; got ${tokens}`);
   }
-  return (BigInt(tokens) * parseUsdPerMillion(usdPerMillionTokens)) / 1_000_000n;
+  return (BigInt(tokens) * BigInt(Math.round(usdPerMillionTokens * 1_000_000))) / 1_000_000n;
 }
 
 function formatUsdFromMicros(usdMicros: bigint): string {
@@ -101,12 +110,43 @@ function formatUsdFromMicros(usdMicros: bigint): string {
 export function meteredMillicreditsFromRaw(rawUsdMicros: bigint): bigint {
   return rawUsdMicros === 0n
     ? 0n
-    : (rawUsdMicros * COST_MULTIPLIER_NUMERATOR + COST_MULTIPLIER_DENOMINATOR - 1n) /
-        COST_MULTIPLIER_DENOMINATOR;
+    : (rawUsdMicros * MARGIN_PERCENT + 100n * USD_MICROS_PER_MILLICREDIT - 1n) /
+        (100n * USD_MICROS_PER_MILLICREDIT);
 }
 
 function pricingSnapshotSource(rate: ResolvedModelTokenRate): string {
-  return rate.sourceLayer === "override" ? `override: ${rate.source}` : rate.source;
+  return rate.sourceLayer === "override" ? `override: ${rate.writerSource}` : rate.writerSource;
+}
+
+interface UsageSplit {
+  inputTokens: number;
+  uncachedInput: number;
+  cacheRead: number;
+  cacheWrite: number;
+  cacheWriteLong: number;
+  output: number;
+}
+
+/** The rates a request of `inputTokens` pays: the tier it is above the size of, else the base. */
+export function ratesAt(schedule: PriceSchedule, inputTokens: number): Rates {
+  return (
+    schedule.tiers?.reduce<Rates>(
+      (active, step) => (inputTokens > step.tier.size ? step : active),
+      schedule,
+    ) ?? schedule
+  );
+}
+
+function scheduleMicros(split: UsageSplit, schedule: PriceSchedule): bigint {
+  const rates = ratesAt(schedule, split.inputTokens);
+  const cacheWriteRate = rates.cache_write ?? rates.input;
+  return (
+    usdMicrosForTokens(split.uncachedInput, rates.input) +
+    usdMicrosForTokens(split.cacheRead, rates.cache_read ?? rates.input) +
+    usdMicrosForTokens(split.cacheWrite, cacheWriteRate) +
+    usdMicrosForTokens(split.cacheWriteLong, rates.cache_write_long ?? cacheWriteRate) +
+    usdMicrosForTokens(split.output, rates.output)
+  );
 }
 
 function computeMissingUsageCost(input: { provider: string; model: string }): ComputedModelCost {
@@ -155,48 +195,37 @@ export function computeModelCost(input: {
   const cacheReadTokens = input.usage.cacheReadTokens ?? 0;
   const cacheWriteTokens = input.usage.cacheWriteTokens ?? 0;
   const cacheWriteLongTokens = input.usage.cacheWriteLongTokens ?? 0;
-  const uncachedInputTokens = input.usage.inputTokens - cacheReadTokens - cacheWriteTokens;
-  const cachedInputRate = rate.cachedInputUsdPerMillionTokens ?? rate.inputUsdPerMillionTokens;
-  const cacheWriteRate = rate.cacheWriteUsdPerMillionTokens ?? rate.inputUsdPerMillionTokens;
-  const cacheWriteLongRate = rate.cacheWriteLongUsdPerMillionTokens ?? cacheWriteRate;
-
-  const surcharge =
-    rate.inputTierTokens !== undefined && input.usage.inputTokens > rate.inputTierTokens
-      ? rate.aboveTierMultipliers
-      : undefined;
-  const scaled = (micros: bigint, multiplier = 1) =>
-    (micros * BigInt(Math.round(multiplier * 100))) / 100n;
-
-  const usdMicros =
-    scaled(
-      usdMicrosForTokens(uncachedInputTokens, rate.inputUsdPerMillionTokens) +
-        usdMicrosForTokens(cacheReadTokens, cachedInputRate) +
-        usdMicrosForTokens(cacheWriteTokens - cacheWriteLongTokens, cacheWriteRate) +
-        usdMicrosForTokens(cacheWriteLongTokens, cacheWriteLongRate),
-      surcharge?.input,
-    ) +
-    scaled(
-      usdMicrosForTokens(input.usage.outputTokens, rate.outputUsdPerMillionTokens),
-      surcharge?.output,
-    );
+  const split = {
+    inputTokens: input.usage.inputTokens,
+    uncachedInput: input.usage.inputTokens - cacheReadTokens - cacheWriteTokens,
+    cacheRead: cacheReadTokens,
+    cacheWrite: cacheWriteTokens - cacheWriteLongTokens,
+    cacheWriteLong: cacheWriteLongTokens,
+    output: input.usage.outputTokens,
+  };
+  const writerMicros = scheduleMicros(split, rate.writer);
+  const providerMicros = rate.providerCost && scheduleMicros(split, rate.providerCost.schedule);
 
   return {
-    costUsd: formatUsdFromMicros(usdMicros),
-    millicredits: meteredMillicreditsFromRaw(usdMicros).toString(),
+    costUsd: formatUsdFromMicros(writerMicros),
+    millicredits: meteredMillicreditsFromRaw(writerMicros).toString(),
     priceSource: "computed",
     pricingSnapshot: {
       provider: rate.provider,
       model: rate.model,
-      inputUsdPerMillionTokens: rate.inputUsdPerMillionTokens,
-      cachedInputUsdPerMillionTokens: rate.cachedInputUsdPerMillionTokens ?? null,
-      cacheWriteUsdPerMillionTokens: rate.cacheWriteUsdPerMillionTokens ?? null,
-      cacheWriteLongUsdPerMillionTokens: rate.cacheWriteLongUsdPerMillionTokens ?? null,
-      outputUsdPerMillionTokens: rate.outputUsdPerMillionTokens,
-      inputTierTokens: rate.inputTierTokens ?? null,
-      aboveTierMultipliers: rate.aboveTierMultipliers ?? null,
+      writerRates: rate.writer,
+      providerCost: rate.providerCost
+        ? {
+            host: rate.providerCost.host,
+            hostModel: rate.providerCost.hostModel,
+            rates: rate.providerCost.schedule,
+            costUsd: formatUsdFromMicros(providerMicros as bigint),
+            source: rate.providerCost.source,
+          }
+        : null,
       source: pricingSnapshotSource(rate),
       sourceLayer: rate.sourceLayer,
-      sourceDetail: rate.source,
+      sourceDetail: rate.writerSource,
       unit: "usd_per_1m_tokens",
     },
   };

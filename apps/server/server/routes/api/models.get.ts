@@ -6,16 +6,11 @@ import { MODEL_REGISTRY } from "../../lib/gateway/registry.js";
 
 export default defineEventHandler(async (event) => {
   const { app } = await requireAppUser(event);
-  const testOnlyIds = new Set(
-    MODEL_REGISTRY.providers
-      .filter((provider) => provider.testOnly)
-      .flatMap((provider) => provider.offerings.map((offering) => offering.model.id)),
-  );
-  const gatewayModels = app.gateway.listModels().filter((model) => !testOnlyIds.has(model.id));
+  const gatewayModels = app.gateway.listModels();
   const usable = new Set(gatewayModels.map((model) => model.id));
-  const registered = MODEL_REGISTRY.providers
-    .flatMap((provider) => provider.offerings.map((offering) => offering.model))
-    .filter((model) => !testOnlyIds.has(model.id));
+  const registered = MODEL_REGISTRY.providers.flatMap((provider) =>
+    provider.offerings.map((offering) => offering.model),
+  );
   const known = new Map(
     [...gatewayModels, ...registered].map((model) => [model.id, model] as const),
   );
