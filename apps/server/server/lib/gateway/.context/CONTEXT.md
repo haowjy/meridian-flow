@@ -219,7 +219,8 @@ production (a staging deploy must set `APP_ENV=staging`), and wraps the gateway 
 (`live-test-model.ts`). The wrapper rewrites the request's model and lists every registry id, keyed or not,
 with the override's facts, because availability checks, compaction, media placement and the tokenizer look
 models up by the stored id. Stored bindings, Agent files and the catalog still show the model they name, and
-`getDefaultModel()` stays the real default, so seeding never records the override. Cache prediction is the
+`getDefaultModel()` stays the real default, so seeding never records the override. Requests and the debug
+preview share a lookup from `compose.ts` that takes prompt hints from the override model. Cache prediction is the
 exception: a chat bound to another model reads cold (`model_changed`), because its stored responses name the
 routed model, so its summaries take the rolling path. Costing prices the provider and model the response
 reports. The name has no `FLOW_` prefix because it is not a provider key.

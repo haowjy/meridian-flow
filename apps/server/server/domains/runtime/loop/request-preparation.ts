@@ -119,7 +119,6 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     toolRegistry: input.deps.toolRegistry,
     gateway: input.deps.gateway,
     promptHintsFor: input.deps.promptHintsFor,
-    liveTestModel: input.deps.liveTestModel,
     mediaResolver: input.deps.mediaResolver,
     mediaLinkWindowSeconds: input.deps.mediaLinkWindowSeconds,
     mediaInclusions: input.deps.repos.mediaInclusions,

@@ -29,7 +29,6 @@ export interface TurnContextPreviewRouteDeps {
   connections?: ConnectionsPort;
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
   promptHintsFor: AssembleNextTurnContextInput["promptHintsFor"];
-  liveTestModel?: string;
   eventSink?: EventSink;
 }
 
@@ -72,7 +71,6 @@ export async function handleGetTurnContextPreview(
     agentCatalog: deps.agentCatalog,
     gateway: deps.gateway,
     promptHintsFor: deps.promptHintsFor,
-    liveTestModel: deps.liveTestModel,
     threads: deps.repos.threads,
     toolRegistry: deps.toolRegistry,
     baseTools: deps.toolExecutor.getDefinitions?.(),

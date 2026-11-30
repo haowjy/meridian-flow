@@ -77,7 +77,6 @@ export interface AssembleNextTurnContextInput {
   toolRegistry: Parameters<typeof resolveAgentThreadTurnContext>[0]["toolRegistry"];
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
   promptHintsFor: (modelId: string | undefined) => readonly PromptHintName[];
-  liveTestModel?: string;
   mediaResolver?: MediaResolverPort;
   mediaLinkWindowSeconds?: number;
   mediaInclusions?: Pick<ThreadMediaInclusionRepository, "findByThread">;
@@ -127,7 +126,10 @@ export interface AssembledNextTurnContext {
 }
 
 export async function composeLivePromptBake(
-  input: AssembleNextTurnContextInput,
+  input: Pick<
+    AssembleNextTurnContextInput,
+    "thread" | "agentRevisions" | "workContext" | "connections"
+  >,
   agentContext: Awaited<ReturnType<typeof resolveAgentThreadTurnContext>>,
 ) {
   const thread = input.thread;
@@ -308,7 +310,7 @@ export async function prepareNextTurnContext(
 
   const gatewayParams = turnGatewayParams(input.gateway, thread, agentContext.gatewayParams);
   const resolvedModel = modelInfo(input.gateway, gatewayParams.model);
-  const promptHints = input.promptHintsFor(input.liveTestModel ?? resolvedModel?.id);
+  const promptHints = input.promptHintsFor(resolvedModel?.id);
   const rendered = renderPromptHints(systemPrompt, tools, promptHints);
   const activeHistory = await projectActiveHistoryWithBakes(
     input.turns,

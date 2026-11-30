@@ -102,7 +102,6 @@ export interface OrchestratorDeps {
   mediaResolver: MediaResolverPort;
   mediaLinkWindowSeconds?: number;
   promptHintsFor(modelId: string | undefined): readonly PromptHintName[];
-  liveTestModel?: string;
   documentEvidence: DocumentEvidence;
 }
 

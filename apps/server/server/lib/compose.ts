@@ -238,7 +238,7 @@ import { createInstrumentedGateway } from "./gateway/instrumented-gateway.js";
 import {
   compactionSummarizerModel,
   modelFor,
-  promptHintsFor,
+  promptHintsFor as registryPromptHintsFor,
   registryTokenRateSource,
 } from "./gateway/registry.js";
 import { createPresenceRelay } from "./loro-presence.js";
@@ -268,7 +268,7 @@ export type AppServices = {
   organizeWake: OrganizeWakeHub;
   liveDocuments: Pick<TreeReader, "findById">;
   gateway: Gateway;
-  liveTestModel?: string;
+  promptHintsFor: typeof registryPromptHintsFor;
   threadRepos: ThreadRepositories;
   journalReader: EventJournalReader;
   journalWriter: EventJournalWriter;
@@ -368,7 +368,6 @@ export async function createProductionApp(input: {
   });
   const {
     gateway: rawGateway,
-    liveTestModel,
     defaultModel,
     mockScript,
   } = await createGatewayFromEnv(environment, {
@@ -393,6 +392,9 @@ export async function createProductionApp(input: {
       });
     },
   });
+  const liveTestModel = environment.LIVE_TEST_MODEL || undefined;
+  const promptHintsFor: AppServices["promptHintsFor"] = (id) =>
+    registryPromptHintsFor(liveTestModel ?? id);
   const builtins = await readBuiltinPackages(defaultModel);
   const gateway = createInstrumentedGateway(rawGateway, {
     sink: eventSink,
@@ -1078,7 +1080,6 @@ export async function createProductionApp(input: {
     handoffBriefs: handoffBriefStopper,
     mediaResolver,
     promptHintsFor,
-    liveTestModel,
   };
   const orchestrator = createOrchestrator(orchestratorDeps);
   runner = orchestrator;
@@ -1112,7 +1113,7 @@ export async function createProductionApp(input: {
       objects: objectStore,
     }),
     gateway,
-    liveTestModel,
+    promptHintsFor,
     loroGateway,
     threadRepos,
     journalReader,

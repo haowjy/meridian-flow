@@ -286,19 +286,13 @@ export async function prepareCompactionSuccessor(args: {
       : deps;
     const contextInput = {
       thread,
-      turns: allTurns,
-      blocks: allBlocks,
       agentRevisions: successorDeps.agentRevisions,
       agentCatalog: deps.agentCatalog,
-      gateway: successorDeps.gateway,
       threads: deps.repos.threads,
       toolRegistry: deps.toolRegistry,
       baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
-      promptBakes: deps.repos.promptBakes,
       workContext: deps.workContext,
       connections: deps.connections,
-      promptHintsFor: deps.promptHintsFor,
-      liveTestModel: deps.liveTestModel,
     };
     const agentContext = await resolveAgentThreadTurnContext(contextInput);
     const composition = await composeLivePromptBake(contextInput, agentContext);
