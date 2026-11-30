@@ -82,20 +82,19 @@ re-sends them before peers time them out).
 ```mermaid
 stateDiagram-v2
   [*] --> awake: a model request (orchestrator)
-  awake --> awake: a request moves warmUntil; a committed write places, moves or clears the caret
-  awake --> warm: the run settles (onRunSettled, a Stop included), warmUntil ahead
-  awake --> [*]: the run settles and warmUntil has passed, or the model names no cache lifetime
-  warm --> awake: a model request
-  warm --> [*]: warmUntil passes (the caret is cleared)
+  awake --> awake: a model request; a committed write places, moves or clears the caret
+  awake --> idle: the run settles (onRunSettled, a Stop included)
+  idle --> awake: a model request (cancels inactivity timer)
+  idle --> [*]: 5 minutes pass without a request (the caret is cleared)
   awake --> [*]: the chat is deleted (cleared once the delete commits)
-  warm --> [*]: the chat is deleted
+  idle --> [*]: the chat is deleted
 ```
 
-- **Lifetime is the cache prediction's rule.** `warmUntil` is the request's start plus the cache
-  lifetime the thread asks for (`cacheColdAt` in `runtime/loop/prefix-cache-state.ts`, built on
-  `cacheTtlSeconds`, the one lifetime rule `derivePrefixCacheState` applies too). While the run is awake the caret has no expiry, whatever
-  `warmUntil` says. The prediction's other cold reasons (a compaction, a model change) are known
-  only at the next request, which wakes the chat anyway.
+- **Lifetime is a fixed 5-minute inactivity timeout.** While the run is `awake`, the caret has
+  no expiry. When the run settles (`settled`), a 5-minute timer (`CARET_INACTIVITY_MS`) starts;
+  a subsequent request (`requested`) cancels it, and when it expires the caret is cleared and the
+  `Chat` entry is removed.
+- **FUTURE:** Re-evaluate coupling caret lifetime to the model's prompt-cache TTL later.
 - **A caret is placed only after its write commits** (`agent-edit-host.ts`, after the room's
   own after-commit import), so a tab has the batch before the caret that points into it; a
   rolled-back write places none. A write from a chat this process sent no request for places none.
@@ -106,8 +105,8 @@ stateDiagram-v2
   block to hold it clears the caret, so it never stays at an older edit. The model's `undo` and
   `revert` take the inverse path and leave the caret where it is.
 - **One room at a time.** A write in another room clears the caret where it was.
-- **Stop is a settle.** Stop ends the reply, the run settles, and the caret stays while the cache
-  is warm, as after any turn: the chat can still be asked to go on. Deleting the chat (or its Work)
-  clears it once the delete commits (`stopThreads` in `lib/compose.ts`).
+- **Stop is a settle.** Stop ends the reply, the run settles, and the caret stays for the 5-minute
+  inactivity window, as after any turn: the chat can still be asked to go on. Deleting the chat (or
+  its Work) clears it once the delete commits (`stopThreads` in `lib/compose.ts`).
 - The state is per process and gone on a restart; a tab drops the entry 30 s after the last
   refresh.

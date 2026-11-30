@@ -110,7 +110,6 @@ import { missingToolRefusal } from "./permissions/index.js";
 import { persistAndAppendEvents, persistAndAppendTurnStartEvents } from "./persistence.js";
 import type { Lease, RunClaim, ThreadPhase } from "./ports.js";
 import {
-  cacheColdAt,
   createPrefixCacheStateService,
   linkWindowSeconds,
   type PrefixCacheState,
@@ -213,10 +212,7 @@ export interface OrchestratorDeps {
   onRunStarted?: (threadId: ThreadId) => void;
   onRunSettled?: (threadId: ThreadId) => void;
   agentPresence?: {
-    requested(
-      threadId: ThreadId,
-      request: { agentName: string | null; warmUntil: number | null },
-    ): void;
+    requested(threadId: ThreadId, request: { agentName: string | null }): void;
   };
   lineage: LineageCancellation;
   askRequests: Pick<AskService, "request">;
@@ -1714,7 +1710,6 @@ async function executeLoop({
         }
         deps.agentPresence?.requested(input.threadId, {
           agentName: thread.agentName,
-          warmUntil: cacheColdAt(built.resolvedModel, thread.kind, Date.now()),
         });
 
         try {
