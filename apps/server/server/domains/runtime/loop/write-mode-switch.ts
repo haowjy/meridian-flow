@@ -16,7 +16,7 @@ import { describeWriteMode } from "./work-context.js";
 
 export interface WriteModeSwitchPort {
   renderNotice(threadId: ThreadId, mode: AiWriteMode): Promise<string>;
-  setWorkDefault(workId: WorkId, mode: AiWriteMode, projectId?: string): Promise<void>;
+  setWorkDefault(workId: WorkId, mode: AiWriteMode, projectId: string): Promise<void>;
 }
 
 export function writeModeSwitchNotice(

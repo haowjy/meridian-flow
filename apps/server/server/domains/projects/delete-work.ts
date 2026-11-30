@@ -19,19 +19,19 @@ export type DeleteWorkTransition = { before: Work | null; after: Work | null; ch
 export async function softDeleteWork(
   deps: DeleteDeps,
   workId: WorkId,
-  projectId?: ProjectId,
+  projectId: ProjectId,
 ): Promise<DeleteWorkTransition> {
-  const { before, after } = await deps.works.softDelete(workId, deps.stopThreads, projectId);
+  const { before, after } = await deps.works.softDelete(workId, projectId, deps.stopThreads);
   return { before, after, changed: !!after?.deletedAt && !before?.deletedAt };
 }
 
 export async function deleteWorkTransition(
   deps: DeleteDeps,
   workId: WorkId,
-  projectId?: ProjectId,
+  projectId: ProjectId,
 ): Promise<DeleteWorkTransition> {
   return runWorkLifecycleCommand(
-    (operation) => deps.works.transaction(operation, workId, projectId),
+    (operation) => deps.works.transaction(operation, projectId),
     () => softDeleteWork(deps, workId, projectId),
   );
 }
@@ -39,17 +39,13 @@ export async function deleteWorkTransition(
 export async function restoreWork(
   deps: LifecycleDeps,
   workId: WorkId,
-  projectId?: ProjectId,
+  projectId: ProjectId,
 ): Promise<WorkRestoration> {
-  return deps.works.transaction(
-    async () => {
-      const restoration = await deps.works.restore(workId, projectId);
-      if (restoration.changed) {
-        await deps.workContextNotices.workChanged(restoration.after.id);
-      }
-      return restoration;
-    },
-    workId,
-    projectId,
-  );
+  return deps.works.transaction(async () => {
+    const restoration = await deps.works.restore(workId, projectId);
+    if (restoration.changed) {
+      await deps.workContextNotices.workChanged(restoration.after.id);
+    }
+    return restoration;
+  }, projectId);
 }

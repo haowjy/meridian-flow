@@ -5,11 +5,11 @@ import { carryRootDraft } from "../../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
+  requireWriteKeys,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { lockThreadAndWorks } from "../../../../shared/thread-work-lock.js";
 import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle-lock.js";
-import { projectWriteKeys } from "../../../../shared/write-key-owners.js";
 import type { WorkProjectionMutation } from "../../../projects/adapters/work-projection-mutation.js";
 import {
   ThreadMembershipUnavailableError,
@@ -30,20 +30,19 @@ export function createDrizzleThreadWorksRepository(
   async function mutateMembership<T>(
     threadId: ThreadId,
     targetWorkId: WorkId,
-    projectId: ProjectId | undefined,
+    projectId: ProjectId,
     operation: (input: {
       activeDb: ReturnType<typeof currentDrizzleDb>;
       projectId: ProjectId;
       currentWorkId: WorkId | null;
     }) => Promise<T>,
   ): Promise<T> {
-    const writeKeys = projectId
-      ? { projects: [projectId] }
-      : await projectWriteKeys(db, "thread", threadId);
+    const writeKeys = { projects: [projectId] };
     return runInDrizzleTransaction(db, { label: "thread.bind_work", writeKeys }, async () => {
       const activeDb = currentDrizzleDb(db);
       const thread = await lockThreadAndWorks(db, threadId, [targetWorkId]);
       if (!thread || thread.deletedAt) throw new ThreadMembershipUnavailableError(threadId);
+      requireWriteKeys({ projects: [thread.projectId] });
       for (const [workId, state] of thread.workStates) {
         if (state !== "active" && (workId === targetWorkId || state !== "archived")) {
           throw new WorkLifecycleUnavailableError(workId, state);
@@ -69,7 +68,7 @@ export function createDrizzleThreadWorksRepository(
       threadId: ThreadId,
       workId: WorkId,
       isPrimary: boolean,
-      projectId?: ProjectId,
+      projectId: ProjectId,
     ): Promise<void> {
       return mutateMembership(threadId, workId, projectId, async ({ activeDb, projectId }) => {
         if (isPrimary) {

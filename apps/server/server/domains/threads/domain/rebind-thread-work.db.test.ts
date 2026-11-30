@@ -138,7 +138,7 @@ else
               bindingConfiguration,
               null,
             );
-            await repos.threadWorks.addMembership(child.id, ids.targetWorkId, true);
+            await repos.threadWorks.addMembership(child.id, ids.targetWorkId, true, ids.projectId);
             throw new Error("after Work membership");
           },
           { projectId: ids.projectId, label: "thread.spawn" },
@@ -150,7 +150,7 @@ else
     });
 
     it("retains historical feed projection and rolls back if obligation enqueue fails", async () => {
-      await repos.threadWorks.addMembership(ids.threadId, ids.workId, true);
+      await repos.threadWorks.addMembership(ids.threadId, ids.workId, true, ids.projectId);
       await expect(
         repos.transaction(
           () =>

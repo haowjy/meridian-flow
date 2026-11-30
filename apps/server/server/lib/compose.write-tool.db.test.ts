@@ -203,6 +203,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         mode: "direct" | "draft",
       ) =>
         runtime.app.delivery.enqueueControl({
+          projectId: PROJECT_ID,
           threadId: THREAD.threadId,
           provenance: { kind: "writer", actorId: USER_ID },
           id: crypto.randomUUID(),
@@ -277,6 +278,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ).toBe("draft");
         const writerControlId = crypto.randomUUID();
         await runtime.app.delivery.enqueueControl({
+          projectId: PROJECT_ID,
           threadId: THREAD.threadId,
           id: writerControlId,
           provenance: { kind: "writer", actorId: USER_ID },
@@ -292,6 +294,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ).toBe("direct");
         expect(
           await runtime.app.delivery.enqueueControl({
+            projectId: PROJECT_ID,
             threadId: THREAD.threadId,
             id: writerControlId,
             provenance: { kind: "writer", actorId: USER_ID },
@@ -356,7 +359,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const [after] = await db.select().from(schema.works).where(eq(schema.works.id, WORK_ID));
         expect(after?.defaultAiWriteMode).toBe("direct");
         expect(after?.entityRevision).toBe((before?.entityRevision ?? 0n) + 1n);
-        await runtime.app.delivery.withdrawControl(THREAD.threadId as never, switched.response.id);
+        await runtime.app.delivery.withdrawControl(
+          THREAD.threadId as never,
+          switched.response.id,
+          PROJECT_ID,
+        );
         const [stopped] = await db.select().from(schema.works).where(eq(schema.works.id, WORK_ID));
         expect(stopped?.defaultAiWriteMode).toBe("draft");
 

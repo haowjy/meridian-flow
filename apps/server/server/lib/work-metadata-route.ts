@@ -53,7 +53,6 @@ export async function updateWorkMetadataForWriter(
               name: input.name,
               goal: input.goal,
             },
-            undefined,
             work.projectId,
           );
           return { work: after };

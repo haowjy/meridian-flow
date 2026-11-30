@@ -96,7 +96,10 @@ describe("transaction runner", () => {
     );
     fail();
     await expect(first).rejects.toThrow("boom");
-    await expect(waiter).resolves.toBe("ran");
+    const checkpoint = new Promise<string>((resolve) =>
+      setImmediate(() => resolve("key was not released")),
+    );
+    await expect(Promise.race([waiter, checkpoint])).resolves.toBe("ran");
   });
 
   it("rejects a keyed root opened while another root on the chain is open", async () => {

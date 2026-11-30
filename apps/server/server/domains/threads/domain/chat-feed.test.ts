@@ -29,7 +29,7 @@ describe("getProjectChatFeedPage", () => {
   it("rejects a soft-deleted Work", async () => {
     const works = createInMemoryWorkRepository();
     const work = await works.create({ projectId: "project" as ProjectId, name: "Deleted" });
-    await works.softDelete(work.id);
+    await works.softDelete(work.id, work.projectId);
 
     await expect(
       getProjectChatFeedPage({

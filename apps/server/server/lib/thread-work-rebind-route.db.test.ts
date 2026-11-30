@@ -16,6 +16,7 @@ const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TEST
 const DATABASE_URL = process.env.DATABASE_URL;
 
 const {
+  projectId: PROJECT_ID,
   userId: USER_ID,
   threadId: THREAD_ID,
   workId: WORK_ID,
@@ -54,7 +55,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     beforeEach(async () => {
       await resetThreadWorkRaceFixture(db);
-      await works.unarchive(TARGET_WORK_ID);
+      await works.unarchive(TARGET_WORK_ID, PROJECT_ID);
     });
 
     afterAll(async () => {
@@ -70,7 +71,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           "../domains/threads/adapters/drizzle/top-primary-chat.js"
         );
         const { createWorkContextReader } = await import("../domains/runtime/loop/work-context.js");
-        await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true);
+        await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
         const untouchedAt = new Date("2000-01-01T00:00:00.000Z");
         const schema = await import("@meridian/database/schema");
         await db.update(schema.works).set({ updatedAt: untouchedAt });
@@ -184,7 +185,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     );
 
     it("excludes a writer rebind while another server instance owns the run", async () => {
-      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true);
+      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
       const modelInstance = createDrizzleRunClaim(db);
       const writerInstance = createDrizzleRunClaim(db);
       const modelClaim = await modelInstance.startExecution(THREAD_ID, "model-run", async () => {});
@@ -252,7 +253,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     });
 
     it("serializes a target deleted after preflight as a refreshable lifecycle conflict", async () => {
-      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true);
+      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
       const staleTarget = await works.findById(TARGET_WORK_ID);
       if (!staleTarget) throw new Error("Expected target fixture");
       let targetReads = 0;
@@ -260,7 +261,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         async findById(workId: string) {
           if (workId !== TARGET_WORK_ID) return works.findById(workId);
           targetReads += 1;
-          if (targetReads === 1) await works.softDelete(TARGET_WORK_ID);
+          if (targetReads === 1) await works.softDelete(TARGET_WORK_ID, PROJECT_ID);
           return staleTarget;
         },
         findNoWork: works.findNoWork.bind(works),
@@ -311,7 +312,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     });
 
     it("returns 5xx when the real lifecycle lock query is cancelled", async () => {
-      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true);
+      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
       const failingDb = createDb(DATABASE_URL, {
         max: 1,
         postgres: { connection: { statement_timeout: 50 } },
@@ -373,7 +374,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     });
 
     it("commits the writer binding and one durable Notice in the same transaction", async () => {
-      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true);
+      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
 
       await handleRebindThreadWorkRequest(
         {
@@ -426,7 +427,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     });
 
     it("rolls back binding, context obligation, and Notice on Notice failure", async () => {
-      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true);
+      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
 
       await expect(
         handleRebindThreadWorkRequest(

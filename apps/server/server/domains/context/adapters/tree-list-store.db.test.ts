@@ -627,7 +627,7 @@ describe("the tree list store (postgres)", () => {
     await expectRowsEqualReplay();
   });
 
-  it("takes a Work's lock before the list's, so a transaction holding the Work cannot deadlock a bound write", async () => {
+  it("serializes a bound write behind another transaction on the same project", async () => {
     const other = newStore();
     const store = newStore();
     let holding = () => {};

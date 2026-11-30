@@ -7,7 +7,6 @@ export interface ThreadLock {
     operation: () => Promise<T>,
     options?: {
       label: string;
-      projectWrite: boolean;
       projectId?: string;
     },
   ): Promise<T>;

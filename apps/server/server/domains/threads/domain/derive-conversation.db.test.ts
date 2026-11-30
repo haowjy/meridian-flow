@@ -98,7 +98,7 @@ else
 
       const source = await repos.threads.findById(ids.threadId);
       if (!source) throw new Error("Could not find fixture source thread");
-      await repos.threadWorks.addMembership(source.id, ids.noWorkId, true);
+      await repos.threadWorks.addMembership(source.id, ids.noWorkId, true, ids.projectId);
       await revisions.bindThread(
         source.id,
         selection.revision.id,
@@ -195,6 +195,7 @@ else
       const invoked = { packageRevisionId: "p", path: "skills/story-review", contentDigest: "d" };
       await revisions.recordInvokedSkill(fixture.source.id, "story-review", invoked);
       await fixture.runtime.delivery.enqueueControl({
+        projectId: ids.projectId,
         threadId: fixture.source.id as never,
         provenance: { kind: "writer", actorId: ids.userId },
         id: crypto.randomUUID(),
@@ -337,7 +338,7 @@ else
         projectId: ids.projectId,
         title: "Other source",
       });
-      await repos.threadWorks.addMembership(otherSource.id, ids.noWorkId, true);
+      await repos.threadWorks.addMembership(otherSource.id, ids.noWorkId, true, ids.projectId);
       await revisions.bindThread(
         otherSource.id,
         fixture.selection.revision.id,
@@ -392,7 +393,7 @@ else
         projectId: ids.projectId,
         title: "Other source",
       });
-      await repos.threadWorks.addMembership(otherSource.id, ids.noWorkId, true);
+      await repos.threadWorks.addMembership(otherSource.id, ids.noWorkId, true, ids.projectId);
       await revisions.bindThread(
         otherSource.id,
         fixture.selection.revision.id,

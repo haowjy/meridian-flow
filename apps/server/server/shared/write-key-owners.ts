@@ -1,4 +1,5 @@
-import { documents, drafts, threads, works } from "@meridian/database/schema";
+import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
+import { documents, threads } from "@meridian/database/schema";
 import { eq, inArray } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "./drizzle-transaction.js";
 import type { WriteKeys } from "./write-keys.js";
@@ -30,15 +31,10 @@ export async function documentWriteKeys(
   };
 }
 
-export async function projectWriteKeys(
-  db: DrizzleDb,
-  owner: "draft" | "work" | "thread",
-  id: string,
-): Promise<WriteKeys> {
-  const table = { draft: drafts, work: works, thread: threads }[owner];
+export async function threadProjectId(db: DrizzleDb, id: ThreadId): Promise<ProjectId | undefined> {
   const [row] = await currentDrizzleDb(db)
-    .select({ projectId: table.projectId })
-    .from(table)
-    .where(eq(table.id, id as never));
-  return row ? { projects: [row.projectId] } : {};
+    .select({ projectId: threads.projectId })
+    .from(threads)
+    .where(eq(threads.id, id));
+  return row?.projectId;
 }

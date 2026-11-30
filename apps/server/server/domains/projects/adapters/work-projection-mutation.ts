@@ -16,6 +16,7 @@ import {
   type DrizzleTransactionParticipant,
   enlistDrizzleTransactionParticipant,
   isInDrizzleTransaction,
+  requireWriteKeys,
   runAfterDrizzleCommit,
   runInDrizzleTransaction,
   runInRootDrizzleTransaction,
@@ -259,7 +260,11 @@ export function createWorkProjectionMutation(input: {
       draftIds.length === 0
         ? []
         : await currentDrizzleDb(input.db)
-            .select({ workId: named.workId, rootThreadId: named.rootThreadId })
+            .select({
+              projectId: drafts.projectId,
+              workId: named.workId,
+              rootThreadId: named.rootThreadId,
+            })
             .from(drafts)
             .where(inArray(drafts.id, draftIds));
     const workIds = [
@@ -274,7 +279,7 @@ export function createWorkProjectionMutation(input: {
         ...owned.flatMap(({ rootThreadId }) => (rootThreadId ? [rootThreadId] : [])),
       ]),
     ].sort();
-    return { workIds, rootIds };
+    return { workIds, rootIds, drafts: owned };
   }
 
   async function lockWriteSet(
@@ -284,7 +289,8 @@ export function createWorkProjectionMutation(input: {
     if (!isInDrizzleTransaction()) {
       throw new Error("Work locks are held by the caller's transaction; none is open");
     }
-    const { workIds, rootIds } = await resolveOwners(set);
+    const { workIds, rootIds, drafts } = await resolveOwners(set);
+    requireWriteKeys({ projects: drafts.map(({ projectId }) => projectId) });
     const db = currentDrizzleDb(input.db);
     const locked = options.seam
       ? await lockSeamWorks(db, workIds, rootIds)
@@ -292,6 +298,12 @@ export function createWorkProjectionMutation(input: {
           works: await lockWorksInIdOrder(db, workIds),
           lineages: await lockLineageOwners(db, rootIds),
         };
+    requireWriteKeys({
+      projects: workIds.flatMap((id) => {
+        const projectId = locked.works.get(id)?.projectId;
+        return projectId ? [projectId] : [];
+      }),
+    });
     if (options.requireActive) {
       for (const workId of workIds) {
         const work = locked.works.get(workId);
@@ -347,6 +359,12 @@ export function createWorkProjectionMutation(input: {
         input.draftOwnerHints.publishDraftHints([draftHint(work.projectId, work.draftId)]);
     },
     async mutate(set, operation, options) {
+      if (
+        set.projects.length === 0 &&
+        (set.works?.length || set.drafts?.length || set.lineages?.length)
+      ) {
+        throw new Error("A Work write set with Works, drafts, or lineages requires project IDs");
+      }
       const writeKeys = { projects: set.projects };
       return runInDrizzleTransaction(input.db, { label: "work.mutate", writeKeys }, async () =>
         operation(await lockWriteSet(set, options)),

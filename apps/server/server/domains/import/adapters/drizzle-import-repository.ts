@@ -125,7 +125,7 @@ export function createDrizzleImportRepository(db: Database): ImportRepository {
         },
       );
     },
-    transaction: (run, projectId, label = "import.read", userId) =>
+    transaction: (run, { projectId, label, userId } = { label: "import.read" }) =>
       runInDrizzleTransaction(
         db,
         {

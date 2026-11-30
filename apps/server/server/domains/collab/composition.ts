@@ -162,7 +162,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const removalRecords = deps.removals;
   const workDrafts = createDrafts({
     store: createDrizzleDraftStore(deps.db),
-    boundary: createDrizzleDraftWriteBoundary(deps.db, deps.workProjectionMutation),
+    boundary: createDrizzleDraftWriteBoundary(deps.workProjectionMutation),
   });
   const documentUriResolver = createDocumentUriResolver(deps.db);
   const documentLastAddress = createDocumentLastAddress(deps.db);

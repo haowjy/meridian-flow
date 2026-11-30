@@ -277,7 +277,7 @@ async function applyStep(
   projectId: ProjectId,
 ): Promise<void> {
   if (receipt.operation === "create") {
-    await deps.works.softDelete(receipt.workId, deps.stopThreads, projectId);
+    await deps.works.softDelete(receipt.workId, projectId, deps.stopThreads);
   } else if (receipt.operation === "update") {
     if (!receipt.before) throw new Error("Receipt state is incomplete");
     await applyState(deps, receipt.workId, receipt.before);
@@ -300,7 +300,6 @@ async function applyState(
         { works: deps.works, workContextNotices: deps.workContextNotices },
         workId,
         false,
-        undefined,
         current.projectId,
       )
     ).after;
@@ -315,7 +314,6 @@ async function applyState(
         { works: deps.works, workContextNotices: deps.workContextNotices },
         workId,
         { name: state.name, goal: state.goal, status: state.status },
-        undefined,
         current.projectId,
       )
     ).after;
@@ -325,7 +323,6 @@ async function applyState(
       { works: deps.works, workContextNotices: deps.workContextNotices },
       workId,
       true,
-      undefined,
       current.projectId,
     );
   }

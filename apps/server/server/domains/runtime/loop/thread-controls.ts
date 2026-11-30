@@ -87,8 +87,10 @@ export function createThreadControls(deps: {
         },
         {
           label: "thread.enqueue_control",
-          projectId: input.projectId,
-          projectWrite: input.control.kind === "write_mode" && input.provenance.kind === "writer",
+          projectId:
+            input.control.kind === "write_mode" && input.provenance.kind === "writer"
+              ? input.projectId
+              : undefined,
         },
       );
     },
@@ -115,7 +117,6 @@ export function createThreadControls(deps: {
         {
           label: "thread.withdraw_control",
           projectId,
-          projectWrite: true,
         },
       ),
   };

@@ -81,7 +81,7 @@ else
         .update(schema.works)
         .set({ archivedAt: null })
         .where(eq(schema.works.id, ids.targetWorkId));
-      await repos.threadWorks.addMembership(ids.threadId, ids.workId, true);
+      await repos.threadWorks.addMembership(ids.threadId, ids.workId, true, ids.projectId);
       const content = {
         composedSystemPrompt: "frozen prompt",
         bakedSkillSlugs: [],
@@ -100,9 +100,14 @@ else
       await expect(
         repos.transaction(
           async () => {
-            await updateWorkTransition({ works, workContextNotices: delivery() }, ids.workId, {
-              goal: "lost goal",
-            });
+            await updateWorkTransition(
+              { works, workContextNotices: delivery() },
+              ids.workId,
+              {
+                goal: "lost goal",
+              },
+              ids.projectId,
+            );
             expect(await delivery().selectPending(ids.threadId)).toHaveLength(1);
             throw new Error("business failure");
           },
@@ -126,12 +131,22 @@ else
 
     it("coalesces immutable mutation rows into latest-state history without waking or rebaking", async () => {
       const notices = delivery();
-      await updateWorkTransition({ works, workContextNotices: notices }, ids.workId, {
-        goal: "first",
-      });
-      await updateWorkTransition({ works, workContextNotices: notices }, ids.workId, {
-        goal: "latest",
-      });
+      await updateWorkTransition(
+        { works, workContextNotices: notices },
+        ids.workId,
+        {
+          goal: "first",
+        },
+        ids.projectId,
+      );
+      await updateWorkTransition(
+        { works, workContextNotices: notices },
+        ids.workId,
+        {
+          goal: "latest",
+        },
+        ids.projectId,
+      );
       await rebind(ids.targetWorkId);
       const pending = await notices.selectPending(ids.threadId);
       expect(pending).toHaveLength(3);
@@ -169,11 +184,16 @@ else
         title: "Other Work thread",
         kind: "primary",
       });
-      await repos.threadWorks.addMembership(otherThreadId, ids.targetWorkId, true);
+      await repos.threadWorks.addMembership(otherThreadId, ids.targetWorkId, true, ids.projectId);
 
-      await updateWorkTransition({ works, workContextNotices: delivery() }, ids.workId, {
-        goal: "Only Race target changed",
-      });
+      await updateWorkTransition(
+        { works, workContextNotices: delivery() },
+        ids.workId,
+        {
+          goal: "Only Race target changed",
+        },
+        ids.projectId,
+      );
 
       await expect(delivery().selectPending(ids.threadId)).resolves.toHaveLength(1);
       await expect(delivery().selectPending(otherThreadId)).resolves.toEqual([]);
@@ -356,6 +376,7 @@ else
         },
         ids.workId,
         { goal: "racing goal" },
+        ids.projectId,
       );
       await workHeld;
       const slow = createTestDrizzleDelivery(db, {

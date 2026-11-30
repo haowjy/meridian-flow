@@ -110,9 +110,7 @@ export function createImportUploadService(deps: {
           }
           await repo.refreshCounts(selection.importId);
         },
-        projectId,
-        "import.create",
-        userId,
+        { projectId, label: "import.create", userId },
       );
       return after(selection.importId, projectId);
     },
@@ -133,8 +131,7 @@ export function createImportUploadService(deps: {
                 if (row?.state === "uploading")
                   await repo.update(id, { lastActivityAt: await repo.now() });
               },
-              projectId,
-              "import.receive_pulse",
+              { projectId, label: "import.receive_pulse" },
             ),
           reportError: deps.reportError,
         },
@@ -166,8 +163,7 @@ export function createImportUploadService(deps: {
               await complete(current);
               signal.throwIfAborted();
             },
-            projectId,
-            "import.receive",
+            { projectId, label: "import.receive" },
           );
           const summary = await after(id, projectId);
           const answered = new Map(
@@ -209,8 +205,7 @@ export function createImportUploadService(deps: {
           }
           await complete(record);
         },
-        projectId,
-        "import.skips",
+        { projectId, label: "import.skips" },
       );
       return after(id, projectId);
     },
@@ -233,8 +228,7 @@ export function createImportUploadService(deps: {
           if (patches.length) await repo.updateEntries(id, patches);
           await complete(record);
         },
-        projectId,
-        "import.picked",
+        { projectId, label: "import.picked" },
       );
       return after(id, projectId);
     },
@@ -257,8 +251,7 @@ export function createImportUploadService(deps: {
             leaseUntil: null,
           });
         },
-        projectId,
-        "import.stop",
+        { projectId, label: "import.stop" },
       );
       return after(id, projectId);
     },
@@ -277,8 +270,7 @@ export function createImportUploadService(deps: {
             lastActivityAt: await repo.now(),
           });
         },
-        projectId,
-        "import.retry",
+        { projectId, label: "import.retry" },
       );
       return after(id, projectId);
     },
@@ -292,8 +284,7 @@ export function createImportUploadService(deps: {
           if (!record.acknowledgedAt)
             await repo.update(id, { acknowledgedAt: now, lastActivityAt: now });
         },
-        projectId,
-        "import.acknowledge",
+        { projectId, label: "import.acknowledge" },
       );
       await after(id, projectId);
     },

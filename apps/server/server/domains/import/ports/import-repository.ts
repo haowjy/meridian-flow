@@ -79,9 +79,7 @@ export interface ImportRepository {
   ): Promise<{ kind: "committed"; value: T } | { kind: "stale_owner" | "project_unavailable" }>;
   transaction<T>(
     run: () => Promise<T>,
-    projectId?: string | null,
-    label?: string,
-    userId?: string,
+    options?: { projectId?: string | null; label: string; userId?: string },
   ): Promise<T>;
   now(): Promise<Date>;
   read(id: string): Promise<ImportRecord | null>;

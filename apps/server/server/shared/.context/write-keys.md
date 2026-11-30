@@ -2,9 +2,14 @@
 
 A write key serializes commits to one project's state or one account's own
 files. It is a Postgres transaction advisory lock, not an authorization check.
-Project lifecycle, Work creation, upload intake and Agent saves use these keys
-instead of their own locks. Document, tree-list, namespace, Work-row, lineage
-and draft-row locks still apply.
+The project key replaces separate locks for project lifecycle, Work creation,
+and chat upload intake. Project creation and bootstrap take both the account
+and new project's keys. Import create takes both keys for the account-wide
+cap; the unique import ID resolves cross-account conflicts. Agent Save and
+MCP naming take the folder or connection owner's key. Two other locks went
+away without a replacement: the unused entry creation lock and the settings
+lock, whose upsert already merges concurrent edits. Document, tree-list,
+namespace, Work-row, lineage and draft-row locks still apply.
 
 Pass the transaction's label and owner IDs to [the transaction runner](../drizzle-transaction.ts).
 It queues in the process before opening a connection, then takes the whole
@@ -35,7 +40,10 @@ project key and its owner's account key: the draft can span both lists.
 
 ContextFS declares the destination's owner before it provisions a source or
 creates a document. A draft write to the account's files also takes the
-draft's project key. Standalone Markdown and inverse writes without an owner
+draft's project key. Room commits and seeds join their caller's transaction;
+the Markdown adapter can still open a keyed transaction for a standalone
+write. Work and thread mutations check the owner on the row they already read
+against the held keys. Standalone Markdown and inverse writes without an owner
 in hand resolve the rooms' owners before opening a transaction.
 
 Extract the measurements with

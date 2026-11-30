@@ -547,20 +547,20 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           });
           await delivery.enqueue(notice("remaining-notice"));
           await delivery.blockForUsage(lease);
-          await delivery.withdrawControl(THREAD_A, first.id);
+          await delivery.withdrawControl(THREAD_A, first.id, PROJECT_ID);
           expect((await readRunStateAtHead(db, THREAD_A)).blocked).not.toBeNull();
           await expect(
             createTestDrizzleDelivery(db, {
               repos,
               runClaim,
               eventWriter: failure,
-            }).withdrawControl(THREAD_A, second.id),
+            }).withdrawControl(THREAD_A, second.id, PROJECT_ID),
           ).rejects.toThrow("projection unavailable");
           expect((await readRunStateAtHead(db, THREAD_A)).blocked).not.toBeNull();
           expect((await delivery.selectPending(THREAD_A)).map((row) => row.id)).toContain(
             second.id,
           );
-          expect(await delivery.withdrawControl(THREAD_A, second.id)).toMatchObject({
+          expect(await delivery.withdrawControl(THREAD_A, second.id, PROJECT_ID)).toMatchObject({
             outcome: "withdrawn",
           });
           const [thread] = await db

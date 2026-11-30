@@ -19,7 +19,10 @@ import {
 import postgres from "postgres";
 import { createPostgresDocumentRooms } from "../../../../apps/server/server/domains/collab/rooms/postgres-document-rooms.ts";
 import { createNoopEventSink } from "../../../../apps/server/server/domains/observability/index.ts";
-import { runInDrizzleTransaction } from "../../../../apps/server/server/shared/drizzle-transaction.ts";
+import {
+  currentDrizzleDb,
+  runInDrizzleTransaction,
+} from "../../../../apps/server/server/shared/drizzle-transaction.ts";
 import { treeSeeder } from "../../../../apps/server/server/test-support/tree-seed.ts";
 import type { View } from "../../../../packages/project-tree/src/index.ts";
 import {
@@ -130,7 +133,12 @@ export async function openHarness(url: string) {
       try {
         const paragraph = schema.nodes.paragraph.create({ id: "p" }, schema.text(text));
         writeDocument(docs, blocksOf(schema.topNodeType.create(null, [paragraph])));
-        await rooms.seed(db, live(documentId), encodeEnvelope(docs.snapshots()));
+        await runInDrizzleTransaction(
+          db,
+          { label: "probe.seed_document", writeKeys: { projects: [ids.project] } },
+          () =>
+            rooms.seed(currentDrizzleDb(db), live(documentId), encodeEnvelope(docs.snapshots())),
+        );
       } finally {
         docs.free();
       }

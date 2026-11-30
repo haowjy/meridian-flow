@@ -90,7 +90,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       let advisoryLockHeld = true;
 
       try {
-        const attach = threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true);
+        const attach = threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
         await waitForLock("advisory");
 
         const deletion = deleteWorkTransition(
@@ -99,6 +99,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             stopThreads: async () => {},
           },
           WORK_ID,
+          PROJECT_ID,
         ).then(
           () => ({ status: "fulfilled" as const }),
           (reason: unknown) => ({ status: "rejected" as const, reason }),
@@ -128,7 +129,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     });
 
     it("serializes competing primary add and rebind without reversing Work/thread locks", async () => {
-      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true);
+      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
       await control.unsafe(`
         CREATE FUNCTION test_block_primary_demote() RETURNS trigger
         LANGUAGE plpgsql AS $$
@@ -146,9 +147,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       let advisoryLockHeld = true;
 
       try {
-        const add = threads.threadWorks.addMembership(THREAD_ID, TARGET_WORK_ID, true);
+        const add = threads.threadWorks.addMembership(THREAD_ID, TARGET_WORK_ID, true, PROJECT_ID);
         await waitForLock("advisory");
-        const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, WORK_ID);
+        const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, WORK_ID, PROJECT_ID);
         await waitForWrite(db, { projects: [PROJECT_ID] });
         await control`SELECT pg_advisory_unlock(${ADVISORY_KEY})`;
         advisoryLockHeld = false;
@@ -171,7 +172,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     });
 
     it("serializes rebind before target deletion and hides the rebound thread", async () => {
-      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true);
+      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
       await control.unsafe(`
         CREATE FUNCTION test_block_thread_work_rebind_demote() RETURNS trigger
         LANGUAGE plpgsql AS $$
@@ -189,7 +190,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       let advisoryLockHeld = true;
 
       try {
-        const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, TARGET_WORK_ID);
+        const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, TARGET_WORK_ID, PROJECT_ID);
         await waitForLock("advisory");
         const deletion = deleteWorkTransition(
           {
@@ -197,6 +198,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             stopThreads: async () => {},
           },
           TARGET_WORK_ID,
+          PROJECT_ID,
         ).then(
           () => ({ status: "fulfilled" as const }),
           (reason: unknown) => ({ status: "rejected" as const, reason }),
@@ -248,7 +250,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             .where(eq(schema.threads.id, THREAD_ID));
         })();
         await waitForLock("advisory");
-        const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, TARGET_WORK_ID);
+        const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, TARGET_WORK_ID, PROJECT_ID);
         await waitForLock("transactionid");
         await control`SELECT pg_advisory_unlock(${ADVISORY_KEY})`;
         advisoryLockHeld = false;
@@ -280,7 +282,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await control`SELECT pg_advisory_lock(${ADVISORY_KEY})`;
       let advisoryLockHeld = true;
       try {
-        const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, TARGET_WORK_ID);
+        const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, TARGET_WORK_ID, PROJECT_ID);
         await waitForLock("advisory");
         const deletion = (async () => {
           await db

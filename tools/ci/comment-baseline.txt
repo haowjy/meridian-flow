@@ -596,19 +596,9 @@ apps/server/server/domains/collab/adapters/drizzle-press.ts	The sources the draf
 apps/server/server/domains/collab/adapters/drizzle-reversal-locks.ts	After the Works and lineages, before any document key: where a Work's delete takes it.
 apps/server/server/domains/collab/adapters/drizzle-reversal-locks.ts	Only the receipt Works' chats lock, the way the runtime does and as restore finds them (`includeMarked`): the Work step ends them. The documents' Works lock as rows alone.
 apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	Delivery reads the documents' rooms: only once the inverse committed.
-apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	Delivery reads the documents' rooms: only once the inverse committed.
-apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	Delivery reads the documents' rooms: only once the inverse committed.
-apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	The lists' keys come before every document key (the order in collab's CONTEXT.md).
-apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	The lists' keys come before every document key (the order in collab's CONTEXT.md).
 apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	The lists' keys come before every document key (the order in collab's CONTEXT.md).
 apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	The owners moved since the locks were chosen: past their order, so the caller runs again.
-apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	The owners moved since the locks were chosen: past their order, so the caller runs again.
-apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	The owners moved since the locks were chosen: past their order, so the caller runs again.
 apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	Under the document keys: the selection runs again on the committed text, and its steps commit what they took on these copies.
-apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	Under the document keys: the selection runs again on the committed text, and its steps commit what they took on these copies.
-apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	Under the document keys: the selection runs again on the committed text, and its steps commit what they took on these copies.
-apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	What the scope below locks; a Work outside the caller's locks is past their order.
-apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	What the scope below locks; a Work outside the caller's locks is past their order.
 apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts	What the scope below locks; a Work outside the caller's locks is past their order.
 apps/server/server/domains/collab/adapters/drizzle-work-disposal.ts	Every list in one call, after the drafts (the press's lock order): the drafts' lists, and the Work's project's list, which the purge writes next.
 apps/server/server/domains/collab/adapters/drizzle-work-drafts.ts	A Work's drafts (design §2, "The draft row stays, and a Work has several"): the list the version chip shows, `+ New draft`, rename, `Delete draft` and its Undo, which draft a chat writes into, and the purge of a draft deleted 30 days ago. Lock order: the Work's row first (the owner slot), then the draft rows; the purge then takes the draft's tree lists, then its forks' documents.

@@ -34,6 +34,7 @@ export type LockedOwners = {
 export interface LockedWork {
   state: LockedWorkLifecycle;
   handle: string | null;
+  projectId: string | null;
 }
 
 const lifecycleOf = (row: { archivedAt: Date | null; deletedAt: Date | null } | undefined) =>
@@ -49,6 +50,7 @@ export async function readOwners(
     ? await currentDrizzleDb(db)
         .select({
           id: works.id,
+          projectId: works.projectId,
           handle: works.handle,
           archivedAt: works.archivedAt,
           deletedAt: works.deletedAt,
@@ -61,7 +63,11 @@ export async function readOwners(
     works: new Map(
       ids.map((id) => [
         id,
-        { state: lifecycleOf(found.get(id)), handle: found.get(id)?.handle ?? null },
+        {
+          state: lifecycleOf(found.get(id)),
+          handle: found.get(id)?.handle ?? null,
+          projectId: found.get(id)?.projectId ?? null,
+        },
       ]),
     ),
     lineages: await readLineageOwners(db, lineageRootIds),
@@ -78,6 +84,7 @@ export async function lockWorksInIdOrder(
   const rows = await currentDrizzleDb(db)
     .select({
       id: works.id,
+      projectId: works.projectId,
       handle: works.handle,
       archivedAt: works.archivedAt,
       deletedAt: works.deletedAt,
@@ -89,7 +96,11 @@ export async function lockWorksInIdOrder(
   const found = new Map(rows.map((row) => [row.id as string, row]));
   for (const id of ids) {
     const row = found.get(id);
-    locked.set(id, { state: lifecycleOf(row), handle: row?.handle ?? null });
+    locked.set(id, {
+      state: lifecycleOf(row),
+      handle: row?.handle ?? null,
+      projectId: row?.projectId ?? null,
+    });
   }
   return locked;
 }

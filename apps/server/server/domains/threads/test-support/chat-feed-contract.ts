@@ -116,9 +116,24 @@ export async function expectChatFeedWorkFilterContract(
   await createTitledThread(h, inOtherWork, "Sect other Work");
   const workId = await h.createWork();
   const otherWorkId = await h.createWork();
-  await h.repos.threadWorks.addMembership(inWorkFavorite as ThreadId, workId as WorkId, true);
-  await h.repos.threadWorks.addMembership(inWorkOther as ThreadId, workId as WorkId, true);
-  await h.repos.threadWorks.addMembership(inOtherWork as ThreadId, otherWorkId as WorkId, true);
+  await h.repos.threadWorks.addMembership(
+    inWorkFavorite as ThreadId,
+    workId as WorkId,
+    true,
+    h.projectId,
+  );
+  await h.repos.threadWorks.addMembership(
+    inWorkOther as ThreadId,
+    workId as WorkId,
+    true,
+    h.projectId,
+  );
+  await h.repos.threadWorks.addMembership(
+    inOtherWork as ThreadId,
+    otherWorkId as WorkId,
+    true,
+    h.projectId,
+  );
   await h.repos.threadUserState.update({
     threadId: inWorkFavorite as ThreadId,
     userId: h.userId as UserId,

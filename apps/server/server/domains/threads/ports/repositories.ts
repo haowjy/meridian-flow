@@ -466,12 +466,12 @@ export interface ThreadWorksRepository {
     threadId: ThreadId,
     workId: WorkId,
     isPrimary: boolean,
-    projectId?: ProjectId,
+    projectId: ProjectId,
   ): Promise<void>;
   rebindPrimary(
     threadId: ThreadId,
     workId: WorkId,
-    projectId?: ProjectId,
+    projectId: ProjectId,
   ): Promise<{ previousWorkId: WorkId | null; changed: boolean }>;
   findPrimary(threadId: ThreadId): Promise<{ workId: WorkId } | null>;
   rebindPrimaryForRestore(threadId: ThreadId, workId: WorkId): Promise<void>;

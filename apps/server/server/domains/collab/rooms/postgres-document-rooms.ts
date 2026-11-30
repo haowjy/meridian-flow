@@ -63,11 +63,7 @@ import {
   runInDrizzleTransaction,
   runOutsideDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
-import {
-  documentWriteKeys,
-  keysForOwner,
-  projectWriteKeys,
-} from "../../../shared/write-key-owners.js";
+import { documentWriteKeys, keysForOwner } from "../../../shared/write-key-owners.js";
 import {
   assertNoNestedWrite,
   namesOfWriteKeys,
@@ -541,9 +537,12 @@ export function createPostgresDocumentRooms(input: {
   }
 
   async function roomWriteKeys(room: DocumentRoom) {
-    return room.kind === "live"
-      ? documentWriteKeys(db, room.documentId)
-      : projectWriteKeys(db, "draft", room.draftId);
+    if (room.kind === "live") return documentWriteKeys(db, room.documentId);
+    const [draft] = await currentDrizzleDb(db)
+      .select({ projectId: drafts.projectId })
+      .from(drafts)
+      .where(eq(drafts.id, room.draftId));
+    return { projects: draft ? [draft.projectId] : [] };
   }
 
   async function save(loaded: Loaded, reason: string): Promise<void> {
@@ -870,60 +869,56 @@ export function createPostgresDocumentRooms(input: {
     },
 
     async commit(_given, room, batch, origin) {
-      const writeKeys = isInDrizzleTransaction() ? undefined : await roomWriteKeys(room);
-      return runInDrizzleTransaction(db, { label: "room.commit", writeKeys }, async () => {
-        const tx = currentDrizzleDb(db);
-        const entries = decodeEnvelope(batch);
-        await lockRoom(tx, room);
-        const copy = await copyInTransaction(tx, room, freshServerPeerId());
-        let restore: Uint8Array | null = null;
-        let written: Written;
-        try {
-          const result = copy.importBatch(entries);
-          if (result.restore.length) restore = encodeChanges(result.restore);
-          written = await writeRows(tx, room, copy, result.changed);
-        } finally {
-          copy.free();
+      if (!isInDrizzleTransaction()) throw new Error("room.commit requires a transaction");
+      const tx = currentDrizzleDb(db);
+      const entries = decodeEnvelope(batch);
+      await lockRoom(tx, room);
+      const copy = await copyInTransaction(tx, room, freshServerPeerId());
+      let restore: Uint8Array | null = null;
+      let written: Written;
+      try {
+        const result = copy.importBatch(entries);
+        if (result.restore.length) restore = encodeChanges(result.restore);
+        written = await writeRows(tx, room, copy, result.changed);
+      } finally {
+        copy.free();
+      }
+      const land = () => {
+        const loaded = rooms.get(loroRoomName(room));
+        if (loaded && !loaded.unloading) {
+          importInto(loaded, batch, origin, written.stored);
+          return noteSaved(loaded, written.stored);
         }
-        const land = () => {
-          const loaded = rooms.get(loroRoomName(room));
-          if (loaded && !loaded.unloading) {
-            importInto(loaded, batch, origin, written.stored);
-            return noteSaved(loaded, written.stored);
-          }
-          emitTo(room, batch, origin);
-          if (restore) emitTo(room, restore, "server:restore");
-          emitSaved(loroRoomName(room), written.stored);
-        };
-        runAfterDrizzleCommit(land);
-      });
+        emitTo(room, batch, origin);
+        if (restore) emitTo(room, restore, "server:restore");
+        emitSaved(loroRoomName(room), written.stored);
+      };
+      runAfterDrizzleCommit(land);
     },
 
     async seed(_given, room, snapshots) {
-      const writeKeys = isInDrizzleTransaction() ? undefined : await roomWriteKeys(room);
-      return runInDrizzleTransaction(db, { label: "room.seed", writeKeys }, async () => {
-        const tx = currentDrizzleDb(db);
-        const entries = decodeEnvelope(snapshots);
-        const name = loroRoomName(room);
-        await lockRoom(tx, room);
-        const docs = RoomDocs.load(shape, freshServerPeerId(), entries);
-        let written: Written;
-        try {
-          written = await writeRows(tx, room, docs, entries.keys());
-        } finally {
-          docs.free();
+      if (!isInDrizzleTransaction()) throw new Error("room.seed requires a transaction");
+      const tx = currentDrizzleDb(db);
+      const entries = decodeEnvelope(snapshots);
+      const name = loroRoomName(room);
+      await lockRoom(tx, room);
+      const docs = RoomDocs.load(shape, freshServerPeerId(), entries);
+      let written: Written;
+      try {
+        written = await writeRows(tx, room, docs, entries.keys());
+      } finally {
+        docs.free();
+      }
+      const land = () => {
+        const loaded = rooms.get(name);
+        if (!loaded || loaded.unloading) {
+          emitTo(room, snapshots, "server:seed");
+          return emitSaved(name, written.stored);
         }
-        const land = () => {
-          const loaded = rooms.get(name);
-          if (!loaded || loaded.unloading) {
-            emitTo(room, snapshots, "server:seed");
-            return emitSaved(name, written.stored);
-          }
-          importInto(loaded, snapshots, "server:seed", written.stored);
-          noteSaved(loaded, written.stored);
-        };
-        runAfterDrizzleCommit(land);
-      });
+        importInto(loaded, snapshots, "server:seed", written.stored);
+        noteSaved(loaded, written.stored);
+      };
+      runAfterDrizzleCommit(land);
     },
 
     subscribe(room, listener) {

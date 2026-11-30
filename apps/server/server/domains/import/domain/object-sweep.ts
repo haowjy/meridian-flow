@@ -59,8 +59,7 @@ export async function sweepImportObjects(
           entries: await repository.entries(record.id),
         };
       },
-      candidate.projectId,
-      "import.sweep_snapshot",
+      { projectId: candidate.projectId, label: "import.sweep_snapshot" },
     );
     if (!snapshot) continue;
     const { record, entries } = snapshot;
@@ -132,8 +131,7 @@ export async function sweepImportObjects(
         )
           await repository.deleteEntries(record.id);
       },
-      record.projectId,
-      "import.sweep_finish",
+      { projectId: record.projectId, label: "import.sweep_finish" },
     );
   }
   return result;

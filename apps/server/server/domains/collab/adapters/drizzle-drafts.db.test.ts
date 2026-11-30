@@ -1,7 +1,6 @@
 import { createDb, type Database } from "@meridian/database";
 import { assertThrowawayDatabaseForRunDbTests } from "@meridian/database/__test-support__/db-fixtures";
 import { users } from "@meridian/database/schema";
-import { sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   approveDraftWriteJoin,
@@ -10,6 +9,7 @@ import {
 import { runInRootDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { draftTreeScenario } from "../../../test-support/draft-tree-scenario.js";
 import { deleteDrizzleRows } from "../../../test-support/drizzle-reset.js";
+import { waitForWrite } from "../../../test-support/lock-interleave.js";
 import { createTestWorkProjectionMutation } from "../../../test-support/work-projection.js";
 import { defaultDraftOf } from "../../../test-support/work-rows.js";
 import { createDrafts } from "../domain/drafts.js";
@@ -17,20 +17,6 @@ import { createDrizzleDraftStore, createDrizzleDraftWriteBoundary } from "./driz
 
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
 const DATABASE_URL = process.env.DATABASE_URL;
-
-async function lockWait(db: Database, timeoutMs = 5_000): Promise<"waiting" | "timeout"> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const [row] = await db.execute<{ waiting: boolean }>(sql`
-      SELECT EXISTS (
-        SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
-        WHERE NOT l.granted AND a.datname = current_database()
-      ) AS waiting`);
-    if (row?.waiting) return "waiting";
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  return "timeout";
-}
 
 if (!RUN_DB_TESTS || !DATABASE_URL) {
   describe.skip("drizzle drafts (postgres)", () => {});
@@ -43,7 +29,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const resolverOn = (db: Database) =>
       createDrafts({
         store: createDrizzleDraftStore(db),
-        boundary: createDrizzleDraftWriteBoundary(db, createTestWorkProjectionMutation(db)),
+        boundary: createDrizzleDraftWriteBoundary(createTestWorkProjectionMutation(db)),
       });
 
     beforeEach(() => deleteDrizzleRows(root, [users]));
@@ -69,28 +55,36 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const held = new Promise<void>((resolve) => {
         release = resolve;
       });
-      const firstWrite = runInRootDrizzleTransaction(first, async () => {
-        approveDraftWriteJoin();
-        const draft = await resolverOn(first).lockForWrite(owner, named);
-        locked();
-        await held;
-        return draft;
-      });
+      const writeKeys = { projects: [scenario.project.id] };
+      const firstWrite = runInRootDrizzleTransaction(
+        first,
+        async () => {
+          approveDraftWriteJoin();
+          const draft = await resolverOn(first).lockForWrite(owner, named);
+          locked();
+          await held;
+          return draft;
+        },
+        { label: "test.draft_write", writeKeys },
+      );
       await lockedSignal;
-      const secondWrite = resolverOn(second).lockForWrite(owner, named);
-      const secondOrder = await Promise.race([
-        secondWrite.then(
-          () => "settled" as const,
-          () => "settled" as const,
-        ),
-        lockWait(root),
-      ]);
-      release();
+      const secondWrite = runInRootDrizzleTransaction(
+        second,
+        async () => {
+          approveDraftWriteJoin();
+          return resolverOn(second).lockForWrite(owner, named);
+        },
+        { label: "test.draft_write", writeKeys },
+      );
+      try {
+        await waitForWrite(root, writeKeys);
+      } finally {
+        release();
+      }
       const [made, joined] = await Promise.all([firstWrite, secondWrite]);
 
       expect(made.id).toBe(named);
       expect(joined.id).toBe(made.id);
-      expect(secondOrder).toBe("waiting");
 
       const resolver = resolverOn(root);
       expect(await resolver.ofOwner(owner)).toMatchObject({ id: made.id });

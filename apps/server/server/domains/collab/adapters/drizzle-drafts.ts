@@ -4,7 +4,7 @@ import { drafts, threads } from "@meridian/database/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { draftOfOwnerSql, draftOwnerSql, ownerOfColumns } from "../../../shared/draft-owner.js";
 import { assertDraftWriteJoinAllowed } from "../../../shared/draft-write-join.js";
-import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
+import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
 import type { Draft, DraftStore, DraftWriteBoundary } from "../domain/ports/draft-store.js";
@@ -87,19 +87,16 @@ export function createDrizzleDraftStore(db: Database): DraftStore {
 }
 
 export function createDrizzleDraftWriteBoundary(
-  db: Database,
   works: Pick<WorkProjectionMutation, "lockWorks">,
 ): DraftWriteBoundary {
   return {
-    withActiveOwnerLocked: (owner, operation, options = { requireActive: true }) => {
+    async withActiveOwnerLocked(owner, operation, options = { requireActive: true }) {
       assertDraftWriteJoinAllowed();
-      return runInDrizzleTransaction(db, async () => {
-        await works.lockWorks(
-          owner.kind === "work" ? { works: [owner.workId] } : { lineages: [owner.rootThreadId] },
-          options,
-        );
-        return operation();
-      });
+      await works.lockWorks(
+        owner.kind === "work" ? { works: [owner.workId] } : { lineages: [owner.rootThreadId] },
+        options,
+      );
+      return operation();
     },
   };
 }
