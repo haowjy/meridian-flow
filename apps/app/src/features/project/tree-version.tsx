@@ -176,7 +176,6 @@ export function TreeVersionProvider({
           return list ? [[id, list.items.length + list.folders.length] as const] : [];
         }),
       ),
-    // biome-ignore lint/correctness/useExhaustiveDependencies: holdRevision is the journal's change signal
     [draftIds, lists, commands, holdRevision],
   );
   const changed = useMemo(
