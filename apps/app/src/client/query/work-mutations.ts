@@ -1,11 +1,11 @@
 import type { CommandDriver } from "@meridian/command-driver";
+import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useCommandDriver, useCommands } from "@/client/commands/driver-context";
 import { DeviceRefusedError, submitCommand } from "@/client/commands/submit";
 import { projectQueryKeys } from "./project-query-keys";
 import {
-  type ReturnedWhy,
   WORK_KINDS,
   type WorkCommandRecord,
   type WorkCommandVariables,
@@ -29,7 +29,7 @@ export class WorkCommandRefused extends Error {
 
 export class WorkReturnedError extends Error {
   readonly name = "WorkReturnedError";
-  constructor(readonly why: ReturnedWhy) {
+  constructor(readonly why: ClosedOwnerWhy) {
     super(why);
   }
 }

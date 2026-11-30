@@ -1,7 +1,6 @@
 import { type WorkLifecycleState, workLifecycleState } from "@meridian/contracts/works";
 import { works } from "@meridian/database/schema";
 import { inArray } from "drizzle-orm";
-import { type LineageOwner, readLineageOwners } from "./draft-owner.js";
 import { currentDrizzleDb, type DrizzleDb } from "./drizzle-transaction.js";
 
 export type WorkLifecycleStateOrMissing = WorkLifecycleState | "missing";
@@ -16,11 +15,6 @@ export class WorkLifecycleUnavailableError extends Error {
     this.name = "WorkLifecycleUnavailableError";
   }
 }
-
-export type DraftOwnerStates = {
-  works: ReadonlyMap<string, WorkLifecycle>;
-  lineages: ReadonlyMap<string, LineageOwner>;
-};
 
 export interface WorkLifecycle {
   state: WorkLifecycleStateOrMissing;
@@ -62,16 +56,4 @@ export async function readWorkLifecycles(
       ];
     }),
   );
-}
-
-export async function readOwners(
-  db: DrizzleDb,
-  workIds: readonly string[],
-  lineageRootIds: readonly string[],
-): Promise<DraftOwnerStates> {
-  const [works, lineages] = await Promise.all([
-    readWorkLifecycles(db, workIds),
-    readLineageOwners(db, lineageRootIds),
-  ]);
-  return { works, lineages };
 }

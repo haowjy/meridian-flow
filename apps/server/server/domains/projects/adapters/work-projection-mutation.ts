@@ -2,7 +2,7 @@ import type { DraftId } from "@meridian/contracts";
 import type { DraftHint } from "@meridian/contracts/protocol";
 import type { WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { drafts, works } from "@meridian/database/schema";
+import { drafts, threads, works } from "@meridian/database/schema";
 import { type AnyColumn, and, inArray, ne, or, sql } from "drizzle-orm";
 import { draftOwnerSql, type OwnerIds, workDefaultDraftSql } from "../../../shared/draft-owner.js";
 import {
@@ -14,7 +14,6 @@ import {
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../../../shared/edit-confirmation.js";
-import { readOwners } from "../../../shared/work-lifecycle.js";
 import type { ProjectHintPort } from "../../context/ports/project-hints.js";
 import type { WorkDraftPendingCounts } from "../ports/work-draft-pending-counts.js";
 
@@ -203,14 +202,24 @@ export function createWorkProjectionMutation(input: {
       throw new Error("Work writes run inside a keyed transaction");
     }
     const { workIds, rootIds, drafts } = await resolveOwners(set);
-    requireWriteKeys({ projects: drafts.map(({ projectId }) => projectId) });
-    const owners = await readOwners(input.db, workIds, rootIds);
+    const tx = currentDrizzleDb(input.db);
+    const [workProjects, lineageProjects] = await Promise.all([
+      workIds.length
+        ? tx
+            .selectDistinct({ projectId: works.projectId })
+            .from(works)
+            .where(inArray(works.id, workIds))
+        : [],
+      rootIds.length
+        ? tx
+            .selectDistinct({ projectId: threads.projectId })
+            .from(threads)
+            .where(inArray(threads.id, rootIds))
+        : [],
+    ]);
     if (options.seam) await confirmScopedEdits();
     requireWriteKeys({
-      projects: [
-        ...workIds.map((id) => owners.works.get(id)),
-        ...rootIds.map((id) => owners.lineages.get(id)),
-      ].flatMap((owner) => (owner?.projectId ? [owner.projectId] : [])),
+      projects: [...drafts, ...workProjects, ...lineageProjects].map(({ projectId }) => projectId),
     });
     const state = worksNoticeState();
     for (const workId of workIds) state.reconcileWorkIds.add(workId);

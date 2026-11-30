@@ -55,6 +55,10 @@ Under the write keys, after confirming any bound edit grants:
    standalone draft delete and a tab's last update settle the same way in either order;
 6. after the outermost commit, `onCommitted` listeners get the update (the list's room is one).
 
+Draft disposal reads both lists under their write keys, even when the account
+list has no pending records yet. An admission can append a record without
+changing any draft row, so the project key alone does not protect this read.
+
 A purge asks what holds a document (`tree/retention-holds.ts`) under the owner key
 before submitting the purge record, because that record removes the rows the question reads.
 

@@ -5,13 +5,16 @@ import { Err, Ok, type Result } from "../../../shared/result.js";
 import type { ContextSchemeAdapter } from "../ports/context-adapter.js";
 import type { ContextCommandTransaction } from "../ports/context-command-transaction.js";
 import type {
+  ContextCopyPlanRequest,
   ContextCopyRequest,
   ContextError,
   ContextScheme,
   CopySourceView,
+  PreparedContextCopy,
 } from "../ports/context-port.js";
 import {
   type ContextCopyCommandDeps,
+  type ContextCopyInput,
   type CopyDestinationHandoff,
   type CopySourceHandoff,
   createContextCopyCommand,
@@ -39,6 +42,29 @@ export interface ContextCopyPortDeps {
     },
   ) => Promise<Result<CopyEnd, ContextError>>;
   resolve(uri: string): Promise<Result<CopyEnd, ContextError>>;
+}
+
+const inFlight = new Map<string, Promise<void>>();
+
+function tryHoldOperation(operationId: string): (() => void) | null {
+  if (inFlight.has(operationId)) return null;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  inFlight.set(operationId, held);
+  return () => {
+    inFlight.delete(operationId);
+    release();
+  };
+}
+
+async function holdOperation(operationId: string): Promise<() => void> {
+  for (;;) {
+    const release = tryHoldOperation(operationId);
+    if (release) return release;
+    await inFlight.get(operationId);
+  }
 }
 
 export function createContextCopyPort(deps: ContextCopyPortDeps) {
@@ -96,14 +122,53 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
   async function copy(
     request: ContextCopyRequest,
   ): Promise<Result<CopyContextEntriesResult, ContextError>> {
-    const { commands, commandTransaction } = deps;
-    if (!deps.copy || !commands || !commandTransaction) {
-      return Err({
-        code: "invalid_operation",
-        uri: request.destinationUri,
-        message: "Copy is not available here",
-      });
+    const { commands, copy } = deps;
+    if (!commands || !copy) return unavailable(request.destinationUri);
+    const input = await resolveCopy(request);
+    if (!input.ok) return input;
+    const { operationId } = request;
+    let replay = await commands.lookup(operationId);
+    const release = replay ? null : await holdOperation(operationId);
+    try {
+      replay ??= await commands.lookup(operationId);
+      const prepared = replay
+        ? null
+        : await createContextCopyCommand(copy).prepareCopy(input.value);
+      try {
+        return await commands.execute(
+          operationId,
+          receiptCommand(input.value.sources, input.value.destination.uri, request),
+          input.value.destination.uri,
+          () => {
+            if (!prepared)
+              throw new Error("A stored receipt vanished between its lookup and its use");
+            return prepared.ok ? prepared.value.write() : Promise.resolve(prepared);
+          },
+        );
+      } finally {
+        if (prepared?.ok) await prepared.value.release();
+      }
+    } finally {
+      release?.();
     }
+  }
+
+  const unavailable = (uri: string) =>
+    Err({ code: "invalid_operation" as const, uri, message: "Copy is not available here" });
+
+  async function prepareCopy(
+    request: ContextCopyPlanRequest,
+  ): Promise<Result<PreparedContextCopy, ContextError>> {
+    if (!deps.copy) return unavailable(request.destinationUri);
+    const input = await resolveCopy(request);
+    return input.ok ? createContextCopyCommand(deps.copy).prepareCopy(input.value) : input;
+  }
+
+  async function resolveCopy(
+    request: ContextCopyPlanRequest,
+  ): Promise<Result<ContextCopyInput, ContextError>> {
+    const { commandTransaction } = deps;
+    if (!commandTransaction) return unavailable(request.destinationUri);
     const sources: CopySourceHandoff[] = [];
     for (const source of request.sources) {
       const resolved = await deps.resolve(source.uri);
@@ -141,8 +206,8 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
       });
     }
 
-    return createContextCopyCommand(deps.copy).copy({
-      environment: { commands, commandTransaction },
+    return Ok({
+      commandTransaction,
       request,
       sources,
       destination: destinationHandoff,
@@ -172,5 +237,5 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
     });
   }
 
-  return { copy, leftOutForMissingFolder };
+  return { copy, prepareCopy, leftOutForMissingFolder };
 }

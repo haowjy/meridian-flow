@@ -208,8 +208,7 @@ export interface GrepResult {
 
 export type CopySourceView = { kind: "live" } | { kind: "draft"; draft: DraftId };
 
-export interface ContextCopyRequest {
-  operationId: string;
+export interface ContextCopyPlanRequest {
   sources: readonly {
     uri: string;
     view?: CopySourceView;
@@ -222,7 +221,15 @@ export interface ContextCopyRequest {
   destinationParent?: ContextDestinationParent;
   position?: ContextSiblingPosition;
   authorizeDestination?: (uri: string) => Promise<boolean>;
-  confirmDestination?: () => Promise<void>;
+}
+
+export interface ContextCopyRequest extends ContextCopyPlanRequest {
+  operationId: string;
+}
+
+export interface PreparedContextCopy {
+  write(): Promise<Result<CopyContextEntriesResult, ContextError>>;
+  release(): Promise<void>;
 }
 
 export type WriteProvenance =
@@ -249,6 +256,7 @@ export interface ContextWriteBinaryOptions extends ContextWriteOptions {
 
 export interface ContextPort {
   copy(request: ContextCopyRequest): Promise<Result<CopyContextEntriesResult, ContextError>>;
+  prepareCopy(request: ContextCopyPlanRequest): Promise<Result<PreparedContextCopy, ContextError>>;
   leftOutForMissingFolder(
     request: ContextCopyRequest,
   ): Promise<Result<CopyContextEntriesResult, ContextError>>;

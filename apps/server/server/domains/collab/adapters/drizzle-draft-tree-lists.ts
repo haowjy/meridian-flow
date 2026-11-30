@@ -34,6 +34,7 @@ export async function planDraftDisposal(
 ): Promise<Map<DraftId, TreeList[]>> {
   if (draftIds.length === 0) return new Map();
   const lists = await treeListsOfDraft(db, draftIds[0]);
+  requireWriteKeys(writeKeysForLists(lists));
   const listByDraft = await tree.read({
     lists,
     view: (copies) =>
@@ -52,11 +53,7 @@ export async function planDraftDisposal(
       sql`, `,
     )})
       AND d.user_id IS NOT NULL`);
-  const keys = writeKeysForLists([...listByDraft.values()].flat());
-  requireWriteKeys({
-    projects: keys.projects,
-    accounts: [...keys.accounts, ...owners.map((row) => row.user_id)],
-  });
+  requireWriteKeys({ accounts: owners.map((row) => row.user_id) });
   return listByDraft;
 }
 

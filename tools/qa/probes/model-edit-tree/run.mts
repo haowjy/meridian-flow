@@ -47,6 +47,20 @@ function killed(
 
 const cases: ModelEditCase[] = [
   killed(
+    "cross-list move killed after commit, before its block",
+    "the copy and the move result both commit on the first commit",
+    "command.afterCommit",
+    (path, tag) => ({ command: "move", from: { path }, path: `user://${tag}-copied` }),
+    async (h, tag) => {
+      assert.equal((await documentsNamed(h, tag)).length, 1);
+      const [copy] = await h.raw<{ id: string }[]>`
+        select n.id from tree_nodes n join context_sources s on s.id = n.context_source_id
+        where s.user_id = ${h.ids.user} and n.name = ${`${tag}-copied`} and n.trashed_at is null`;
+      assert.ok(copy);
+      assert.deepEqual(await h.liveParagraphs(copy.id), ["Live seed."]);
+    },
+  ),
+  killed(
     "move killed after commit, before its block",
     "the document is renamed once and the block is the move's result",
     "command.afterCommit",

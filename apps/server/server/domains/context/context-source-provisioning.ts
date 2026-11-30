@@ -1,7 +1,7 @@
 import type { ProjectId, ThreadId, UserId } from "@meridian/contracts";
 import { contextRootUri } from "@meridian/contracts/context-uri";
 import type { Database } from "@meridian/database";
-import { contextSources, works } from "@meridian/database/schema";
+import { contextSources, threads, works } from "@meridian/database/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
@@ -304,7 +304,6 @@ async function findChatContextSource(
         eq(contextSources.projectId, projectId),
         eq(contextSources.chatThreadId, chatId),
         eq(contextSources.slug, scheme),
-        isNull(contextSources.deletedAt),
       ),
     )
     .limit(1);
@@ -327,6 +326,8 @@ async function ensureChatContextSource(
       chatThreadId: chatId as ThreadId,
       slug: scheme,
       scope: "chat",
+      deletedAt: sql`(SELECT ${threads.deletedAt} FROM ${threads}
+        WHERE ${threads.id} = ${chatId} AND ${threads.projectId} = ${projectId})`,
     })
     .onConflictDoNothing({
       target: [contextSources.chatThreadId, contextSources.slug],
