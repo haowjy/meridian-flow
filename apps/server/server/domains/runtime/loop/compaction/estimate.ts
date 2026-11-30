@@ -5,7 +5,6 @@ import {
   type TokenizerFamily,
 } from "@meridian-flow/runtime/gateway";
 
-const TOKEN_BYTES_PER_TOKEN = 3;
 const encoder = new TextEncoder();
 export const IMAGE_PART_TOKEN_ESTIMATE = 1_600;
 export const FILE_PART_TOKEN_ESTIMATE = 10_000;
@@ -17,18 +16,27 @@ const uniformRate = (rate: number): CjkScriptRates => ({ han: rate, kana: rate, 
 // Tokenizers price Han, kana and Hangul very differently. A family with no per-script
 // evidence uses one rate for all three.
 export const CJK_CODE_POINT_TOKEN_RATES: Record<TokenizerFamily, CjkScriptRates> = {
-  anthropic: uniformRate(3.0),
+  anthropic: uniformRate(1.4),
   o200k: uniformRate(1.1),
   gemini: uniformRate(1.2),
   deepseek: { han: 0.8, kana: 1.2, hangul: 1.3 },
+};
+
+// Bytes per token for everything that is not CJK, kept below each family's measured
+// density so the estimate never undercounts.
+export const BYTES_PER_TOKEN: Record<TokenizerFamily, number> = {
+  anthropic: 2.0,
+  o200k: 3.0,
+  gemini: 2.4,
+  deepseek: 2.9,
 };
 
 function encodedBytes(value: unknown): number {
   return encoder.encode(JSON.stringify(value) ?? "").byteLength;
 }
 
-function tokensForBytes(bytes: number): number {
-  return Math.ceil(bytes / TOKEN_BYTES_PER_TOKEN);
+function tokensForBytes(bytes: number, tokenizer: TokenizerFamily): number {
+  return Math.ceil(bytes / BYTES_PER_TOKEN[tokenizer]);
 }
 
 function cjkScript(point: number): CjkScript | null {
@@ -55,7 +63,7 @@ function textTokens(text: string, tokenizer: TokenizerFamily): number {
     }
   }
   const bytes = encoder.encode(text).byteLength;
-  return tokensForBytes(bytes - cjkBytes) + cjkTokens;
+  return tokensForBytes(bytes - cjkBytes, tokenizer) + cjkTokens;
 }
 
 function blankStrings(value: unknown): unknown {
@@ -81,7 +89,7 @@ function stringTokens(value: unknown, tokenizer: TokenizerFamily): number {
 
 export function estimateModelJsonTokens(value: unknown, tokenizer: TokenizerFamily): number {
   return Math.ceil(
-    stringTokens(value, tokenizer) + tokensForBytes(encodedBytes(blankStrings(value))),
+    stringTokens(value, tokenizer) + tokensForBytes(encodedBytes(blankStrings(value)), tokenizer),
   );
 }
 

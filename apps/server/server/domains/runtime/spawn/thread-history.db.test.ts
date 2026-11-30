@@ -388,7 +388,7 @@ describe("thread_history", () => {
     const f = await fixture();
     const t = await f.turn();
     await f.tool(t, "read", { path: "manuscript://ch1.md" }, "copy");
-    await f.text(t, `${"long sentence ".repeat(3000)}END`);
+    await f.text(t, `${"long sentence ".repeat(2000)}END`);
     const text = output(await f.read());
     expect(text).not.toContain("END");
     expect(text).toContain(`(truncated: thread_history({"ref":"${f.thread.ref}","expand":"1.2"}))`);
