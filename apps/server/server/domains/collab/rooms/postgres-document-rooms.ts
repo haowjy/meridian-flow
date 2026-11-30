@@ -312,7 +312,10 @@ export function createPostgresDocumentRooms(input: {
           live?.saved ?? null,
         ),
         inheritsStructure: live !== null && !rows.some((row) => row.docKey === STRUCTURE_KEY),
-        dirty: new Set(docs.forward().changed),
+        dirty: new Set([
+          ...docs.forward().changed,
+          ...docs.mergeRetiredText().map(({ key }) => key),
+        ]),
         firstDirtyAt: 0,
         saveTimer: null,
         settleSave: null,
@@ -727,6 +730,8 @@ export function createPostgresDocumentRooms(input: {
                   held.add(liveDocs.textKey(id));
               }
               for (const { docKey } of stored) {
+                // A late write can still merge either history into the other after Undo.
+                if (docKey !== STRUCTURE_KEY && docs.hasRetiredText(blockOfText(docKey))) continue;
                 const saved = await cutRow(
                   tx,
                   forkName,

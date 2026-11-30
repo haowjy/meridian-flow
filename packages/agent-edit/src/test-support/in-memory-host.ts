@@ -103,7 +103,7 @@ export function createInMemoryHost(schema: Schema): InMemoryHost {
   const writerWrite = async (room: DocumentRoom, want: (current: PMNode[]) => PMNode[]) => {
     const docs = await rooms.read(room, { peer: freshPeerId() });
     try {
-      const since = docs.shownVersion();
+      const since = docs.writeVersion();
       writeDocument(docs, blocksOf(schema.topNodeType.create(null, want(blocksIn(docs)))));
       const update = docs.exportSince(since);
       if (update.size > 0) await rooms.write(room, encodeEnvelope(update), "socket:writer");

@@ -635,7 +635,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     const identity = await nextWriteIdentity(docId, threadId, context, command.tool_use_id);
     const planned = snapshotProjected(planDoc.project(), edit.links.codec);
     const textBefore = blocksOf(copy);
-    const since = read.docs.shownVersion();
+    const since = read.docs.writeVersion();
     planDoc.write = actor.kind === "agent" ? { by: { turn: actor.turnId } } : {};
     let changed: string[] = [];
     let deleted: string[] = [];

@@ -52,19 +52,19 @@ export function readOf(
   edit: Pick<Edit, "values" | "texts">,
   into: Map<DocKey, DocVersion> = new Map(),
 ): Map<DocKey, DocVersion> {
-  const keys = new Set<TextDocKey>(edit.texts.keys());
+  const texts = new Map([...edit.texts.keys()].map((key) => [key, docs.doc(key)]));
   if (edit.values.size > 0) {
     const view = new StructureView(docs);
     for (const [name, values] of edit.values)
       for (const key of values.keys())
         for (const id of membersOf(name, key))
-          for (const under of view.textKeysUnder(id)) keys.add(docs.shownTextKey(under));
+          for (const under of view.textKeysUnder(id)) {
+            const shown = docs.textOf(under);
+            if (shown) texts.set(docs.shownTextKey(under), shown);
+          }
   }
-  for (const key of keys) {
-    if (into.has(key)) continue;
-    const doc = docs.doc(key) ?? docs.live?.doc(key);
-    if (doc) into.set(key, plainVersion(doc.version()));
-  }
+  for (const [key, doc] of texts)
+    if (doc && !into.has(key)) into.set(key, plainVersion(doc.version()));
   return into;
 }
 
@@ -153,10 +153,11 @@ function sawOf(
   read: ReadonlyMap<DocKey, DocVersion>,
   record?: ReadonlyMap<DocKey, DocVersion>,
 ): (key: TextDocKey) => DocVersion | undefined {
-  const own = [docs.peer, docs.live?.peer].filter((peer) => peer !== undefined) as string[];
   return (key) => {
-    const doc = docs.doc(key) ?? docs.live?.doc(key);
+    const block = blockOfText(key);
+    const doc = docs.textOf(block);
     if (!doc) return undefined;
+    const own = [doc.peerIdStr, docs.live?.peer].filter((peer) => peer !== undefined);
     if (!record && !showsUnread(docs, doc, read.get(key), own)) return plainVersion(doc.version());
     const seen = new Map<string, number>();
     const add = (version: DocVersion | undefined) => {
@@ -165,11 +166,7 @@ function sawOf(
     };
     add(read.get(key));
     add(record?.get(key));
-    for (
-      let at: BlockId | null | undefined = blockOfText(key);
-      at && at !== id;
-      at = view.parent(at)
-    )
+    for (let at: BlockId | null | undefined = block; at && at !== id; at = view.parent(at))
       add(view.removal(at)?.seen.get(key));
     for (const peer of own) {
       const counter = docVersion(doc).get(peer as PeerId);
@@ -349,7 +346,7 @@ function putBackBy(
   peers: Set<string>,
 ): (from: number, to: number) => boolean {
   const own = new Set<string>(peers);
-  for (const peer of [docs.peer, docs.live?.peer]) if (peer !== undefined) own.add(peer);
+  for (const peer of [doc.peerIdStr, docs.live?.peer]) if (peer !== undefined) own.add(peer);
   const now = docVersion(doc);
   const side = (peer: string) => {
     if (!own.has(peer)) {

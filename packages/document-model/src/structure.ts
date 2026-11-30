@@ -1,3 +1,4 @@
+import type { LoroDoc } from "loro-crdt";
 import { inMap } from "./handles.js";
 import { compareOrder } from "./order-key.js";
 import type { PeerId } from "./peer.js";
@@ -5,11 +6,14 @@ import type { RoomDocs } from "./room-docs.js";
 import {
   type Attrs,
   type BlockId,
+  blockOfText,
   type DocKey,
+  DRAFT_TEXT_MAP,
   overrideMap,
   type ShapeSchema,
   STRUCTURE_MAPS,
   type StructureMap,
+  type TextDocKey,
 } from "./shape.js";
 import type { DocVersion } from "./version.js";
 
@@ -62,6 +66,36 @@ export const encodeRemoval = ({ at, seen }: Removal): string =>
     at,
     seen: Object.fromEntries([...seen].map(([key, version]) => [key, Object.fromEntries(version)])),
   });
+
+export interface DraftText {
+  key: TextDocKey;
+  seen: DocVersion;
+}
+
+export function draftTextKeyOf(doc: LoroDoc, id: BlockId): TextDocKey | undefined {
+  return readDraftText(doc, id)?.key;
+}
+
+export function draftTextOf(doc: LoroDoc, id: BlockId): DraftText | null {
+  const record = readDraftText(doc, id);
+  return record && { key: record.key, seen: new Map(Object.entries(record.seen)) as DocVersion };
+}
+
+function readDraftText(doc: LoroDoc, id: BlockId) {
+  const value = inMap(doc, DRAFT_TEXT_MAP, (map) => map.get(id));
+  if (!value || typeof value !== "object" || !("key" in value) || !("seen" in value)) return null;
+  const { key, seen } = value;
+  if (
+    typeof key !== "string" ||
+    key === id ||
+    blockOfText(key as TextDocKey) !== id ||
+    !seen ||
+    typeof seen !== "object" ||
+    Array.isArray(seen)
+  )
+    return null;
+  return { key: key as TextDocKey, seen };
+}
 
 interface ShowInput {
   placed(id: BlockId): boolean;

@@ -9,15 +9,19 @@ export type TextDocKey = string & { readonly [textDocKeyBrand]: true };
 export type DocKey = typeof STRUCTURE_KEY | TextDocKey;
 
 export const baseTextKey = (id: BlockId): TextDocKey => id as TextDocKey;
-export const blockOfText = (key: TextDocKey): BlockId => key;
+export const blockOfText = (key: TextDocKey): BlockId => key.replace(/~[0-9]+-[0-9]+$/, "");
+export const draftTextKey = (id: BlockId, peer: string, counter: number): TextDocKey =>
+  `${id}~${peer}-${counter}` as TextDocKey;
+export const DRAFT_TEXT_MAP = "d.text";
 
 export const STRUCTURE_MAPS = ["parent", "order", "node", "attrs", "pieces"] as const;
 export type StructureMap = (typeof STRUCTURE_MAPS)[number];
 export const overrideMap = (name: StructureMap) => `d.${name}` as const;
 
-type MapKind = { kind: "base" | "override"; map: StructureMap };
+type MapKind = { kind: "base" | "override"; map: StructureMap } | { kind: "override"; map: "text" };
 
 export function mapKind(name: string): MapKind {
+  if (name === DRAFT_TEXT_MAP) return { kind: "override", map: "text" };
   return name.startsWith("d.")
     ? { kind: "override", map: name.slice(2) as StructureMap }
     : { kind: "base", map: name as StructureMap };

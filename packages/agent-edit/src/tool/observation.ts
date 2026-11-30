@@ -1,6 +1,7 @@
 import { type DocumentRoom, loroRoomName } from "@meridian/contracts/protocol";
 import {
   type BlockId,
+  blockOfText,
   type CommitAuthor,
   type DocKey,
   freshServerPeerId,
@@ -78,7 +79,7 @@ async function listing(
   const byAuthor = new Map<string, Changes>();
   const labels = new Map<string, string | null>();
   const authorsOf = async (key: DocKey, from: Frontiers | undefined): Promise<Set<string>> => {
-    const doc = key === STRUCTURE_KEY ? docs.structure : docs.textOf(key);
+    const doc = key === STRUCTURE_KEY ? docs.structure : docs.textOf(blockOfText(key));
     const out = new Set<string>();
     if (!doc) return out;
     for (const by of authorsSince(doc, from)) {
@@ -101,11 +102,13 @@ async function listing(
 
   for (const key of changedKeys) {
     if (key === STRUCTURE_KEY) continue;
+    const id = blockOfText(key);
+    if (key !== docs.shownTextKey(id)) continue;
     const authors = await authorsOf(key, recorded.get(key));
     if (authors.size === 0) continue;
-    const root = topOf.get(key);
+    const root = topOf.get(id);
     if (root) note(authors, "changed", root);
-    else if (source.ownRemoved.has(key)) note(authors, "overwritten", key);
+    else if (source.ownRemoved.has(id)) note(authors, "overwritten", id);
   }
 
   const removedIds: BlockId[] = [];
