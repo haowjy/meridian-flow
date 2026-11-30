@@ -51,6 +51,7 @@ export type StoredInversePart = {
   edit: StoredEdit | null;
 };
 export type TurnInverseQuery = {
+  projectId?: string;
   threadId: ThreadId;
   turnId?: TurnId;
   responseIdentity?: import("@meridian/contracts").ResponseAuthorship;

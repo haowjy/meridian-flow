@@ -137,11 +137,7 @@ export class ContextFS implements ContextSchemeAdapter {
     this.store = deps.store;
     this.writes = deps.writes;
     this.documentSync = deps.documentSync;
-    const documentCreation =
-      deps.documentCreation ??
-      createDocumentCreationAggregate({
-        atomic: (operation) => deps.store.transaction(operation),
-      });
+    const documentCreation = deps.documentCreation ?? createDocumentCreationAggregate({});
     this.commandExecutor = createResultAwareCommandExecutor({
       transaction: deps.commandTransaction ?? {
         run: (operation) => deps.store.transaction(() => operation({ draft: null })),

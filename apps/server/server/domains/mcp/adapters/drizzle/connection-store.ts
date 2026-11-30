@@ -1,9 +1,13 @@
 import type { ProjectId, UserId } from "@meridian/contracts";
 import { nextFreeName } from "@meridian/contracts/mcp";
 import type { Database } from "@meridian/database";
-import { mcpConnections, mcpConnectionTokens, mcpPins, users } from "@meridian/database/schema";
+import { mcpConnections, mcpConnectionTokens, mcpPins } from "@meridian/database/schema";
 import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
-import type { DrizzleDb } from "../../../../shared/drizzle-transaction.js";
+import {
+  currentDrizzleDb,
+  type DrizzleDb,
+  runInDrizzleTransaction,
+} from "../../../../shared/drizzle-transaction.js";
 import type {
   ConnectionRow,
   ConnectionStore,
@@ -77,9 +81,8 @@ export function createDrizzleConnectionStore({ db }: { db: Database }): Connecti
     return new Set(taken.map(({ name }) => name));
   };
 
-  // Not FOR UPDATE: that conflicts with the key-share lock every insert referencing users takes.
-  const lockAccount = (conn: DrizzleDb, accountId: UserId) =>
-    conn.select({ id: users.id }).from(users).where(eq(users.id, accountId)).for("no key update");
+  const keysOf = ({ projectId, accountId }: { projectId: ProjectId | null; accountId: UserId }) =>
+    projectId ? { projects: [projectId] } : { accounts: [accountId] };
 
   return {
     async listLive(accountId, projectId) {
@@ -112,30 +115,34 @@ export function createDrizzleConnectionStore({ db }: { db: Database }): Connecti
     },
 
     add(input) {
-      return db.transaction(async (tx) => {
-        await lockAccount(tx, input.accountId);
-        const name = nextFreeName(await liveNames(tx, input), input.name);
-        const [row] = await tx
-          .insert(mcpConnections)
-          .values({
-            id: input.id,
-            accountId: input.accountId,
-            projectId: input.projectId,
-            name,
-            spec: input.spec,
-          })
-          .returning();
-        if (!row) throw new Error("Connection insert returned no row");
-        if (input.sealedToken !== null)
-          await tx.insert(mcpConnectionTokens).values({
-            connectionId: input.id,
-            accountId: input.accountId,
-            ciphertext: input.sealedToken,
-          });
-        const [connection] = await hydrate(tx, [row]);
-        if (!connection) throw new Error("Connection insert vanished");
-        return connection;
-      });
+      return runInDrizzleTransaction(
+        db,
+        { label: "mcp.add", writeKeys: keysOf(input) },
+        async () => {
+          const tx = currentDrizzleDb(db);
+          const name = nextFreeName(await liveNames(tx, input), input.name);
+          const [row] = await tx
+            .insert(mcpConnections)
+            .values({
+              id: input.id,
+              accountId: input.accountId,
+              projectId: input.projectId,
+              name,
+              spec: input.spec,
+            })
+            .returning();
+          if (!row) throw new Error("Connection insert returned no row");
+          if (input.sealedToken !== null)
+            await tx.insert(mcpConnectionTokens).values({
+              connectionId: input.id,
+              accountId: input.accountId,
+              ciphertext: input.sealedToken,
+            });
+          const [connection] = await hydrate(tx, [row]);
+          if (!connection) throw new Error("Connection insert vanished");
+          return connection;
+        },
+      );
     },
 
     edit(accountId, id, change) {
@@ -176,24 +183,28 @@ export function createDrizzleConnectionStore({ db }: { db: Database }): Connecti
       });
     },
 
-    setRemoved(accountId, id, at) {
-      return db.transaction(async (tx) => {
-        await lockAccount(tx, accountId);
-        const [row] = await tx
-          .select()
-          .from(mcpConnections)
-          .where(and(eq(mcpConnections.id, id), eq(mcpConnections.accountId, accountId)));
-        if (!row) return "missing" as const;
-        const name =
-          at === null && row.deletedAt !== null
-            ? nextFreeName(await liveNames(tx, row), row.name)
-            : row.name;
-        await tx
-          .update(mcpConnections)
-          .set({ name, deletedAt: at, updatedAt: new Date() })
-          .where(eq(mcpConnections.id, id));
-        return "ok" as const;
-      });
+    setRemoved({ accountId, projectId, id }, at) {
+      return runInDrizzleTransaction(
+        db,
+        { label: "mcp.set_removed", writeKeys: keysOf({ projectId, accountId }) },
+        async () => {
+          const tx = currentDrizzleDb(db);
+          const [row] = await tx
+            .select()
+            .from(mcpConnections)
+            .where(and(eq(mcpConnections.id, id), eq(mcpConnections.accountId, accountId)));
+          if (!row) return "missing" as const;
+          const name =
+            at === null && row.deletedAt !== null
+              ? nextFreeName(await liveNames(tx, row), row.name)
+              : row.name;
+          await tx
+            .update(mcpConnections)
+            .set({ name, deletedAt: at, updatedAt: new Date() })
+            .where(eq(mcpConnections.id, id));
+          return "ok" as const;
+        },
+      );
     },
 
     async findPin(pinId) {

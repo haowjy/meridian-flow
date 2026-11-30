@@ -86,7 +86,7 @@ export class LiveCreate {
     let createdFolders: MadeFolder[] = [];
     let createdPath = "";
     try {
-      const created = await this.deps.documentCreation.createDocumentAtomically({
+      const created = await this.deps.documentCreation.createDocument({
         persistIdentity: async () => {
           const made = await this.deps.tree.create(
             { view: LIVE, actor: actorOf(options?.origin) },

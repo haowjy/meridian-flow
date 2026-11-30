@@ -301,7 +301,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         work.id,
         { name: "C" },
       );
-      await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("transactionid"));
+      await waitForWrite(db, { projects: [PROJECT_ID] });
       releaseUpdate();
       await concurrentUpdate;
       await expect(commandUpdate).resolves.toMatchObject({
@@ -326,7 +326,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       }, work.id);
       await deleteHasLock;
       const commandDelete = deleteWorkTransition({ works, stopThreads: async () => {} }, work.id);
-      await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("transactionid"));
+      await waitForWrite(db, { projects: [PROJECT_ID] });
       releaseDelete();
       await concurrentDelete;
       await expect(commandDelete).resolves.toMatchObject({ changed: false });
@@ -1370,7 +1370,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           () => ({ status: "fulfilled" as const }),
           (reason: unknown) => ({ status: "rejected" as const, reason }),
         );
-        await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("advisory", 2));
+        await waitForWrite(db, { projects: [PROJECT_ID] });
 
         await control`SELECT pg_advisory_unlock(${insertBarrier})`;
         barrierHeld = false;

@@ -41,9 +41,7 @@ export function createInMemoryCollabDomain(
   const resolveDocumentFiletype = async () => null;
   const schema = buildDocumentSchema();
   const memory = createMemoryDocumentRooms(shapeSchemaOf(schema));
-  const documentCreation = createDocumentCreationAggregate({
-    atomic: (operation) => operation(),
-  });
+  const documentCreation = createDocumentCreationAggregate({});
   const runDocumentWriteHook = createDocumentWriteHookRunner({
     hook: async () => {},
     diagnostics: SILENT_DOCUMENT_PROJECTION_DIAGNOSTICS,

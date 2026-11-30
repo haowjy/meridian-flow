@@ -103,7 +103,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           () => ({ status: "fulfilled" as const }),
           (reason: unknown) => ({ status: "rejected" as const, reason }),
         );
-        await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("transactionid"));
+        await waitForWrite(db, { projects: [PROJECT_ID] });
 
         await control`SELECT pg_advisory_unlock(${ADVISORY_KEY})`;
         advisoryLockHeld = false;
@@ -149,7 +149,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const add = threads.threadWorks.addMembership(THREAD_ID, TARGET_WORK_ID, true);
         await waitForLock("advisory");
         const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, WORK_ID);
-        await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("transactionid"));
+        await waitForWrite(db, { projects: [PROJECT_ID] });
         await control`SELECT pg_advisory_unlock(${ADVISORY_KEY})`;
         advisoryLockHeld = false;
         await Promise.all([add, rebind]);
@@ -201,7 +201,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           () => ({ status: "fulfilled" as const }),
           (reason: unknown) => ({ status: "rejected" as const, reason }),
         );
-        await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("transactionid"));
+        await waitForWrite(db, { projects: [PROJECT_ID] });
 
         await control`SELECT pg_advisory_unlock(${ADVISORY_KEY})`;
         advisoryLockHeld = false;

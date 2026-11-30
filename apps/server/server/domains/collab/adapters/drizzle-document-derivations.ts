@@ -16,8 +16,7 @@ import {
   runAfterDrizzleCommit,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
-import { documentWriteKeys } from "../../../shared/write-key-owners.js";
-import { writeKeysEnabled } from "../../../shared/write-keys.js";
+import { keysForOwner } from "../../../shared/write-key-owners.js";
 import type { DocumentLastAddress } from "../../context/document-uri-resolver.js";
 import { livingDocumentSql } from "../../context/tree/living-document.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
@@ -45,6 +44,8 @@ export async function captureDocumentDerivation(
 ): Promise<DocumentDerivationCut | null> {
   const [row] = await tx
     .select({
+      projectId: documents.projectId,
+      userId: documents.userId,
       contentSeq: documents.contentSeq,
       locationVersion: liveLocationVersion,
       inLive: sql<boolean>`${treeNodes.trashRecord} IS NULL AND ${treeNodes.id} IS NOT NULL`,
@@ -61,6 +62,7 @@ export async function captureDocumentDerivation(
   return {
     documentId,
     holderUri,
+    owner: { projectId: row.projectId, userId: row.userId },
     doc: await readLive(documentId),
     watermark: {
       contentSeq: row.contentSeq,
@@ -265,7 +267,7 @@ export function createDrizzleDocumentDerivationStore(
       });
     },
     async certify(cut, outputs, at) {
-      const writeKeys = writeKeysEnabled ? await documentWriteKeys(db, cut.documentId) : undefined;
+      const writeKeys = keysForOwner(cut.owner);
       return runInDrizzleTransaction(db, { label: "derivation.certify", writeKeys }, async () => {
         const tx = currentDrizzleDb(db);
         await lockDocumentMutation(tx, cut.documentId);

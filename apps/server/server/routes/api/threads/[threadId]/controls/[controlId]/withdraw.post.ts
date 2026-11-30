@@ -7,9 +7,9 @@ export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);
   const threadId = requireRequestId(getRouterParam(event, "threadId"), "threadId");
   const controlId = requireRequestId(getRouterParam(event, "controlId"), "controlId");
-  await app.threadRuntime.requireOwnedThread(threadId, user.userId);
+  const thread = await app.threadRuntime.requireOwnedThread(threadId, user.userId);
   try {
-    return await app.delivery.withdrawControl(threadId, controlId);
+    return await app.delivery.withdrawControl(threadId, controlId, thread.projectId);
   } catch (error) {
     if (error instanceof ThreadControlError)
       throw createError({ statusCode: error.statusCode, message: error.message });

@@ -17,7 +17,6 @@ import {
 import { eq, inArray, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
-  runInDrizzleTransaction,
   runInRootDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
@@ -487,15 +486,6 @@ export function createDrizzleProjectContextAvailability(
         userId: actor.userId,
         node: input.node,
         ...(input.inTrash ? { inTrash: true } : {}),
-      });
-    },
-
-    serializeCreate(entryId, create) {
-      return runInDrizzleTransaction(db, async () => {
-        await currentDrizzleDb(db).execute(
-          sql`SELECT pg_advisory_xact_lock(hashtextextended(${`create-entry:${entryId}`}, 0::bigint))`,
-        );
-        return create();
       });
     },
   };

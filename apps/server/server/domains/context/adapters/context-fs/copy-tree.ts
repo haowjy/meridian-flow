@@ -25,7 +25,7 @@ import { type NewNode, type SourceTree, viewOfDraft } from "./tree-writes.js";
 
 export interface CopyTreeDeps {
   writes: SourceTree;
-  documentCreation: Pick<DocumentCreationAggregate, "createDocumentsAtomically">;
+  documentCreation: Pick<DocumentCreationAggregate, "createDocuments">;
   documentSync: Pick<CollabDomain, "installSeeds" | "refreshDocumentProjection">;
   arrivals?: Pick<DocumentArrivals, "lockNamespaces" | "settle">;
   userId: string;
@@ -143,9 +143,9 @@ export async function insertPlannedTrees(
   let refusal: AdapterFault | null = null;
   let landed: ReadonlyMap<string, string> = new Map();
   let folders: string[] = [];
-  let created: Awaited<ReturnType<DocumentCreationAggregate["createDocumentsAtomically"]>>;
+  let created: Awaited<ReturnType<DocumentCreationAggregate["createDocuments"]>>;
   try {
-    created = await deps.documentCreation.createDocumentsAtomically({
+    created = await deps.documentCreation.createDocuments({
       persistIdentities: async () => {
         const inserted = await deps.writes.insertTree(
           { view: LIVE, actor: userActor(deps.userId) },

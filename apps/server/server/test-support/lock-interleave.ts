@@ -13,7 +13,6 @@ import {
   queuedWriteKeyCount,
   type WriteKeys,
   writeKeyId,
-  writeKeysEnabled,
 } from "../shared/write-keys.js";
 
 export type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
@@ -50,12 +49,7 @@ async function writeKeyWaiters(db: Database, keys: Iterable<string>): Promise<nu
   return row.count;
 }
 
-export function waitForWrite(
-  db: Database,
-  keys: WriteKeys,
-  waitForLegacyLock?: () => Promise<void>,
-): Promise<void> {
-  if (!writeKeysEnabled && waitForLegacyLock) return waitForLegacyLock();
+export function waitForWrite(db: Database, keys: WriteKeys): Promise<void> {
   const names = namesOfWriteKeys(keys);
   return waitForPostgresLock(`write on ${names.join(", ")}`, async () => {
     if (await writeKeyWaiters(db, names)) return true;

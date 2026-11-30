@@ -8,10 +8,10 @@ import {
   namesOfWriteKeys,
   runOutsideWriteAttempts,
   type WriteKeyAttempt,
+  type WriteKeys,
   WriteKeysMissing,
   type WriteTransaction,
   withWriteKeys,
-  writeKeysEnabled,
 } from "./write-keys.js";
 
 export type DrizzleDatabase = Database;
@@ -127,24 +127,25 @@ async function runNewTransaction<T>(
   retryCommand = false,
 ): Promise<T> {
   const label = options?.label ?? "unlabelled";
-  let keys = new Set(writeKeysEnabled ? namesOfWriteKeys(options?.writeKeys) : []);
+  let keys = new Set(namesOfWriteKeys(options?.writeKeys));
   let missingKeyRerun = false;
   for (let attempt = 1; ; ) {
     if (keys.size) assertNoNestedWrite(label);
     assertOutsideCommandTransaction("A second connection");
     const context = newTransactionContext(db);
-    if (writeKeysEnabled) context.writeAttempt = { label, keys, missing: new Set(), open: true };
-    const transact = (beforeBody?: (tx: DrizzleTransaction) => Promise<void>) =>
+    const writeAttempt = { label, keys, missing: new Set<string>(), open: true };
+    context.writeAttempt = writeAttempt;
+    const transact = (beforeBody: (tx: DrizzleTransaction) => Promise<void>) =>
       db.transaction(
         (tx) => {
           context.db = tx;
           return runAsTransactionBody(context, async () => {
-            await beforeBody?.(tx);
+            await beforeBody(tx);
             const result = await operation();
-            const missing = context.writeAttempt?.missing;
-            if (missing?.size) throw new WriteKeysMissing([...missing]);
+            const missing = writeAttempt.missing;
+            if (missing.size) throw new WriteKeysMissing([...missing]);
             await flushDrizzleTransactionParticipants(context);
-            if (missing?.size) throw new WriteKeysMissing([...missing]);
+            if (missing.size) throw new WriteKeysMissing([...missing]);
             return result;
           });
         },
@@ -154,13 +155,11 @@ async function runNewTransaction<T>(
       );
     let result: T;
     try {
-      result = context.writeAttempt
-        ? await withWriteKeys(db, context.writeAttempt, missingKeyRerun, transact, sqlState)
-        : await transact();
+      result = await withWriteKeys(db, writeAttempt, missingKeyRerun, transact, sqlState);
     } catch (cause) {
       const failure = await afterRollbackFailure(context.afterRollback, cause);
-      const missing = context.writeAttempt?.missing;
-      if (missing?.size) {
+      const missing = writeAttempt.missing;
+      if (missing.size) {
         if (!retryCommand || missingKeyRerun) throw failure;
         missingKeyRerun = true;
         keys = new Set([...keys, ...missing].sort());
@@ -376,6 +375,12 @@ export function sqlState(cause: unknown): string | null {
     current = (current as { cause?: unknown }).cause;
   }
   return null;
+}
+
+export function requireWriteKeys(required: WriteKeys): void {
+  const attempt = activeTransaction()?.writeAttempt;
+  if (!attempt) throw new Error("Write keys require a transaction");
+  assertKeysHeld(attempt, required);
 }
 
 export function currentWriteKeys(): ReadonlySet<string> | undefined {

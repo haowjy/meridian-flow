@@ -39,8 +39,8 @@ mutation result.
 
 ## Project write keys
 
-The [write-key experiment](../server/shared/.context/write-keys.md) runs only
-with `WRITE_KEYS=1`. Existing locks and their order still apply.
+Pass the project or account owners to the transaction runner so it can take
+[write keys](../server/shared/.context/write-keys.md) before any other lock.
 
 ## Project route surface
 

@@ -50,18 +50,15 @@ export function createImportUploadService(deps: {
     async create(projectId: string, userId: string, raw: unknown) {
       const selection = validateSelection(raw);
       const fingerprint = selectionFingerprint(selection);
+      function confirmReplay(existing: ImportRecord) {
+        if (existing.projectId !== projectId || existing.userId !== userId)
+          throw new ImportError(409, "import_exists");
+        if (existing.fingerprint !== fingerprint) throw new ImportError(409, "selection_mismatch");
+      }
       await repo.transaction(
         async () => {
-          await repo.lockUser(userId);
-          await repo.lockIdentity(selection.importId);
           const existing = await repo.read(selection.importId);
-          if (existing) {
-            if (existing.projectId !== projectId || existing.userId !== userId)
-              throw new ImportError(409, "import_exists");
-            if (existing.fingerprint !== fingerprint)
-              throw new ImportError(409, "selection_mismatch");
-            return;
-          }
+          if (existing) return confirmReplay(existing);
           if ((await repo.countOpen(userId)) >= IMPORT_LIMITS.openPerUser)
             throw new ImportError(409, "too_many_open_imports", {
               limit: IMPORT_LIMITS.openPerUser,
@@ -69,7 +66,7 @@ export function createImportUploadService(deps: {
           const { folderId } = await deps.tree.destination(selection.destination.folderUri);
           const { roots, entries } = selectionRows(selection, projectId);
           const now = await repo.now();
-          await repo.insert(
+          const inserted = await repo.insert(
             {
               id: selection.importId,
               projectId,
@@ -106,10 +103,16 @@ export function createImportUploadService(deps: {
             },
             entries,
           );
+          if (!inserted) {
+            const winner = await repo.read(selection.importId);
+            if (!winner) throw new Error("Reserved import identity not found");
+            return confirmReplay(winner);
+          }
           await repo.refreshCounts(selection.importId);
         },
         projectId,
         "import.create",
+        userId,
       );
       return after(selection.importId, projectId);
     },

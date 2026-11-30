@@ -29,8 +29,7 @@ import {
 } from "../../../shared/drizzle-transaction.js";
 import { testHook } from "../../../shared/test-hooks.js";
 import { TreeOwnersMoved } from "../../../shared/tree-owners.js";
-import { documentWriteKeys } from "../../../shared/write-key-owners.js";
-import { writeKeysEnabled } from "../../../shared/write-keys.js";
+import { documentWriteKeys, projectWriteKeys } from "../../../shared/write-key-owners.js";
 import type { DocumentRemovals } from "../../context/ports/document-removal.js";
 import { type TreeListStore, writeKeysForLists } from "../../context/ports/tree-list-store.js";
 import {
@@ -328,15 +327,25 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
         for (const entry of documents) await settleDocument(entry, kind, query, deliveries);
       };
       const joined = isInDrizzleTransaction();
-      const writeKeys =
-        writeKeysEnabled && !joined ? await inverseWriteKeys(sequence, tree.lists) : undefined;
+      const projectId = query.projectId ?? query.principal?.agent?.projectId;
+      const projects = projectId
+        ? [projectId]
+        : ((await projectWriteKeys(input.db, "thread", query.threadId)).projects ?? []);
+      const owners = joined ? undefined : await inverseWriteKeys(sequence, tree.lists);
+      const writeKeys = {
+        projects: [...projects, ...(owners?.projects ?? [])],
+        accounts: owners?.accounts,
+      };
       let admitted: Awaited<ReturnType<typeof runEditAdmission>>;
       try {
         admitted = await runEditAdmission({
           fileAccess: input.fileAccess,
           grants,
           workProjection: input.workProjection,
-          works,
+          works: {
+            ...works,
+            projects,
+          },
           commitScope: (operation) =>
             joined
               ? runInDrizzleSavepoint(input.db, operation)

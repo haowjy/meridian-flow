@@ -2,14 +2,15 @@
 
 A write key serializes commits to one project's state or one account's own
 files. It is a Postgres transaction advisory lock, not an authorization check.
-Existing locks still apply during the experiment. Set `WRITE_KEYS=1` to
-enable it; without the flag, the runner takes no write keys.
+Project lifecycle, Work creation, upload intake and Agent saves use these keys
+instead of their own locks. Document, tree-list, namespace, Work-row, lineage
+and draft-row locks still apply.
 
 Pass the transaction's label and owner IDs to [the transaction runner](../drizzle-transaction.ts).
 It queues in the process before opening a connection, then takes the whole
 set in one ordered statement before the body runs. The process queue is
-released on commit or rollback, before callbacks. To check Postgres alone,
-run `WRITE_KEYS=1 WRITE_KEYS_NO_QUEUE=1 pnpm test:db`.
+released on commit or rollback, before callbacks. The DB suite passed with the process queue disabled during the write-key
+experiment; Postgres holds the lock even across processes.
 
 A nested call or savepoint shares its root's keys. When a nested call needs
 keys the root did not declare, the root rolls back. Only a command retries

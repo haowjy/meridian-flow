@@ -84,11 +84,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       let warmCall: Promise<boolean> | undefined;
       try {
         await lockClient`
-          select pg_advisory_lock(hashtextextended(${USER_ID}, 0::bigint))
+          select pg_advisory_lock(hashtextextended('meridian:write-key:account:' || ${USER_ID}, 1947::bigint))
         `;
         lockHeld = true;
         const [competingLock] = await probeClient`
-          select pg_try_advisory_lock(hashtextextended(${USER_ID}, 0::bigint)) as acquired
+          select pg_try_advisory_lock(hashtextextended('meridian:write-key:account:' || ${USER_ID}, 1947::bigint)) as acquired
         `;
         probeLockAcquired = competingLock?.acquired === true;
         expect(competingLock?.acquired).toBe(false);
@@ -115,14 +115,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         try {
           if (probeLockAcquired) {
             await probeClient`
-              select pg_advisory_unlock(hashtextextended(${USER_ID}, 0::bigint))
+              select pg_advisory_unlock(hashtextextended('meridian:write-key:account:' || ${USER_ID}, 1947::bigint))
             `;
           }
         } finally {
           try {
             if (lockHeld) {
               await lockClient`
-                select pg_advisory_unlock(hashtextextended(${USER_ID}, 0::bigint))
+                select pg_advisory_unlock(hashtextextended('meridian:write-key:account:' || ${USER_ID}, 1947::bigint))
               `;
             }
           } finally {

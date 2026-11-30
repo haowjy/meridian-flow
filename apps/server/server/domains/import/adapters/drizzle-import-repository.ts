@@ -3,7 +3,6 @@ import type { Database } from "@meridian/database";
 import { importEntries, imports, projects } from "@meridian/database/schema";
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
-import { lockProjectLifecycleShared } from "../../../shared/project-lifecycle-lock.js";
 import type { FileReceipt } from "../domain/receipt.js";
 import type {
   EntryAhead,
@@ -117,7 +116,6 @@ export function createDrizzleImportRepository(db: Database): ImportRepository {
             .where(eq(imports.id, fence.importId));
           if (!lease?.current) return { kind: "stale_owner" as const };
           if (!record.projectId) return { kind: "project_unavailable" as const };
-          await lockProjectLifecycleShared(db, record.projectId);
           const [project] = await database
             .select({ id: projects.id })
             .from(projects)
@@ -127,25 +125,15 @@ export function createDrizzleImportRepository(db: Database): ImportRepository {
         },
       );
     },
-    transaction: (run, projectId, label = "import.read") =>
+    transaction: (run, projectId, label = "import.read", userId) =>
       runInDrizzleTransaction(
         db,
         {
           label,
-          writeKeys: projectId ? { projects: [projectId] } : undefined,
+          writeKeys: { projects: projectId ? [projectId] : [], accounts: userId ? [userId] : [] },
         },
         run,
       ),
-    async lockUser(userId) {
-      await tx().execute(
-        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`import-user:${userId}`}, 0))`,
-      );
-    },
-    async lockIdentity(id) {
-      await tx().execute(
-        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`import-id:${id}`}, 0))`,
-      );
-    },
     async now() {
       const rows = await tx().execute(sql`SELECT clock_timestamp() AS now`);
       return new Date(rows[0].now as string);
@@ -153,8 +141,14 @@ export function createDrizzleImportRepository(db: Database): ImportRepository {
     read,
     lock: (id) => read(id, true),
     async insert(record, entries) {
-      await tx().insert(imports).values(record);
+      const [inserted] = await tx()
+        .insert(imports)
+        .values(record)
+        .onConflictDoNothing({ target: imports.id })
+        .returning({ id: imports.id });
+      if (!inserted) return false;
       await insertEntries(entries);
+      return true;
     },
     async addDerivedEntries(importId, replaceDerived, entries) {
       if (replaceDerived.length)

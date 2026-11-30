@@ -1,6 +1,5 @@
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import { createInMemoryLevelFiles } from "../../../test-support/in-memory-level-files.js";
 import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-writer.js";
 import { waitForWrite } from "../../../test-support/lock-interleave.js";
@@ -431,14 +430,12 @@ else
       const deps = { ...fixture.deps, threads };
       const id = crypto.randomUUID();
       const first = createFork(fixture.source, deps, { id, originTurnId: fixture.firstTurn.id });
-      if (writeKeysEnabled) await firstCreating;
+      await firstCreating;
       const second = createFork(otherSource, deps, { id, originTurnId: otherTurn.id });
-      if (writeKeysEnabled) {
-        try {
-          await waitForWrite(db, { projects: [ids.projectId] });
-        } finally {
-          releaseCreators?.();
-        }
+      try {
+        await waitForWrite(db, { projects: [ids.projectId] });
+      } finally {
+        releaseCreators?.();
       }
       const results = await Promise.all([first, second]);
 

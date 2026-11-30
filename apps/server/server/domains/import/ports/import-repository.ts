@@ -77,13 +77,16 @@ export interface ImportRepository {
     fence: { importId: string; projectId: string; token: string },
     run: (record: ImportRecord) => Promise<T>,
   ): Promise<{ kind: "committed"; value: T } | { kind: "stale_owner" | "project_unavailable" }>;
-  transaction<T>(run: () => Promise<T>, projectId?: string | null, label?: string): Promise<T>;
-  lockUser(userId: string): Promise<void>;
-  lockIdentity(importId: string): Promise<void>;
+  transaction<T>(
+    run: () => Promise<T>,
+    projectId?: string | null,
+    label?: string,
+    userId?: string,
+  ): Promise<T>;
   now(): Promise<Date>;
   read(id: string): Promise<ImportRecord | null>;
   lock(id: string): Promise<ImportRecord | null>;
-  insert(record: ImportRecord, entries: ImportEntry[]): Promise<void>;
+  insert(record: ImportRecord, entries: ImportEntry[]): Promise<boolean>;
   update(id: string, patch: ImportPatch): Promise<void>;
   entries(id: string): Promise<ImportEntry[]>;
   fileEntries(

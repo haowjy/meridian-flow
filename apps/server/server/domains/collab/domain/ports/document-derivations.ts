@@ -16,6 +16,7 @@ export type DocumentDerivationCut = {
   /** A copy of the Live room as the cut read it; whoever captured the cut frees it. */
   doc: LoroDocument;
   holderUri: string | null;
+  owner: { projectId: string | null; userId: string | null };
 };
 export type DerivedBlock = {
   id: string;

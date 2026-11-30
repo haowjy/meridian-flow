@@ -433,7 +433,12 @@ async function bindDerivedPrimary(
     ...binding,
     createThread: async () => thread,
     resolveWork: async (target) => {
-      await deps.threadWorks.addMembership(target.id as ThreadId, membershipWorkId, true);
+      await deps.threadWorks.addMembership(
+        target.id as ThreadId,
+        membershipWorkId,
+        true,
+        target.projectId,
+      );
       return membershipWorkId;
     },
   });

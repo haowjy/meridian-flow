@@ -15,7 +15,12 @@ export default defineEventHandler(async (event) => {
       draftId,
     },
     async (work) => {
-      await app.documentSync.workDrafts.remove({ workId: work.id, draftId, userId: user.userId });
+      await app.documentSync.workDrafts.remove({
+        projectId: work.projectId,
+        workId: work.id,
+        draftId,
+        userId: user.userId,
+      });
       return null;
     },
   );

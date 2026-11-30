@@ -25,7 +25,6 @@ import {
   WorkLifecycleUnavailableError,
 } from "../../../../shared/work-lifecycle-lock.js";
 import { projectWriteKeys } from "../../../../shared/write-key-owners.js";
-import { writeKeysEnabled } from "../../../../shared/write-keys.js";
 import { type LineageScratchLifecycle, provisionWorkScratch } from "../../../context/index.js";
 import type { DocumentArrivals } from "../../../context/ports/document-arrivals.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
@@ -112,12 +111,6 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
     });
   }
 
-  async function lockProjectWorkCreation(projectId: ProjectId): Promise<void> {
-    await currentDrizzleDb(db).execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${projectId}, 42::bigint))`,
-    );
-  }
-
   async function findWorkById(id: WorkId): Promise<Work | null> {
     if (!isUuid(id)) return null;
     const [row] = await currentDrizzleDb(db)
@@ -147,30 +140,54 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
     return existing;
   }
 
-  function workTransaction<T>(label: string, id: WorkId, operation: () => Promise<T>) {
-    if (!writeKeysEnabled || !isUuid(id)) return runInDrizzleTransaction(db, { label }, operation);
-    return projectWriteKeys(db, "work", id).then((writeKeys) =>
-      runInDrizzleTransaction(db, { label, writeKeys }, operation),
+  async function workTransaction<T>(
+    label: string,
+    id: WorkId,
+    operation: () => Promise<T>,
+    projectId?: ProjectId,
+  ) {
+    const writeKeys = projectId
+      ? { projects: [projectId] }
+      : isUuid(id)
+        ? await projectWriteKeys(db, "work", id)
+        : undefined;
+    return runInDrizzleTransaction(db, { label, writeKeys }, operation);
+  }
+
+  async function updateWork(
+    id: WorkId,
+    projectId: ProjectId,
+    patch: Partial<typeof works.$inferInsert>,
+  ): Promise<Work> {
+    return workTransaction(
+      "work.update",
+      id,
+      async () => {
+        if (!isUuid(id)) throw new Error(`Work not found: ${id}`);
+        const [row] = await currentDrizzleDb(db)
+          .update(works)
+          .set({
+            ...patch,
+            entityRevision: sql`${works.entityRevision} + 1`,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(works.id, id), isNull(works.deletedAt)))
+          .returning(workColumns);
+        if (!row) throw new Error(`Work not found: ${id}`);
+        return mapWork(row);
+      },
+      projectId,
     );
   }
 
-  async function updateWork(id: WorkId, patch: Partial<typeof works.$inferInsert>): Promise<Work> {
-    return workTransaction("work.update", id, async () => {
-      if (!isUuid(id)) throw new Error(`Work not found: ${id}`);
-      const [row] = await currentDrizzleDb(db)
-        .update(works)
-        .set({ ...patch, entityRevision: sql`${works.entityRevision} + 1`, updatedAt: new Date() })
-        .where(and(eq(works.id, id), isNull(works.deletedAt)))
-        .returning(workColumns);
-      if (!row) throw new Error(`Work not found: ${id}`);
-      return mapWork(row);
-    });
-  }
-
   return {
-    transaction<T>(operation: () => Promise<T>, workId?: WorkId): Promise<T> {
+    transaction<T>(
+      operation: () => Promise<T>,
+      workId?: WorkId,
+      projectId?: ProjectId,
+    ): Promise<T> {
       return workId
-        ? workTransaction("work.transition", workId, operation)
+        ? workTransaction("work.transition", workId, operation, projectId)
         : runInDrizzleTransaction(db, operation);
     },
     readSnapshot<T>(operation: () => Promise<T>): Promise<T> {
@@ -188,7 +205,6 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
         async () => {
           const id = input.id ?? crypto.randomUUID();
           const activeDb = currentDrizzleDb(db);
-          await lockProjectWorkCreation(input.projectId);
           const [project] = await activeDb
             .select()
             .from(projects)
@@ -244,7 +260,6 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
         db,
         { label: "work.ensure_no_work", writeKeys: { projects: [projectId] } },
         async () => {
-          await lockProjectWorkCreation(projectId);
           const existing = await findNoWorkRow(projectId);
           if (existing) return existing;
           const activeDb = currentDrizzleDb(db);
@@ -296,103 +311,126 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       return { authorityRevision: project?.revision ?? "0" };
     },
     async update(id: WorkId, input: UpdateWorkInput): Promise<Work> {
-      await requireUnlocked(id);
+      const work = await requireUnlocked(id);
       const patch: Partial<typeof works.$inferInsert> = {};
       if (input.name !== undefined) patch.name = input.name;
       if (input.goal !== undefined) patch.goal = input.goal;
       if (input.status !== undefined) patch.status = input.status;
-      return updateWork(id, patch);
+      return updateWork(id, work.projectId, patch);
     },
-    async archive(id: WorkId): Promise<Work> {
-      return workTransaction("work.archive", id, async () => {
-        const existing = await requireUnlocked(id);
-        if (existing.archivedAt !== null) return existing;
-        await lockProjectTreeList(db, existing.projectId);
-        const archived = await updateWork(id, { archivedAt: new Date() });
-        await lifecycleChanged(archived, "work_archived");
-        return archived;
-      });
+    async archive(id: WorkId, projectId?: ProjectId): Promise<Work> {
+      return workTransaction(
+        "work.archive",
+        id,
+        async () => {
+          const existing = await requireUnlocked(id);
+          if (existing.archivedAt !== null) return existing;
+          await lockProjectTreeList(db, existing.projectId);
+          const archived = await updateWork(id, existing.projectId, { archivedAt: new Date() });
+          await lifecycleChanged(archived, "work_archived");
+          return archived;
+        },
+        projectId,
+      );
     },
-    async unarchive(id: WorkId): Promise<Work> {
-      return workTransaction("work.unarchive", id, async () => {
-        const existing = await requireUnlocked(id);
-        if (existing.archivedAt === null) return existing;
-        await lockProjectTreeList(db, existing.projectId);
-        const unarchived = await updateWork(id, { archivedAt: null });
-        await lifecycleChanged(unarchived);
-        return unarchived;
-      });
+    async unarchive(id: WorkId, projectId?: ProjectId): Promise<Work> {
+      return workTransaction(
+        "work.unarchive",
+        id,
+        async () => {
+          const existing = await requireUnlocked(id);
+          if (existing.archivedAt === null) return existing;
+          await lockProjectTreeList(db, existing.projectId);
+          const unarchived = await updateWork(id, existing.projectId, { archivedAt: null });
+          await lifecycleChanged(unarchived);
+          return unarchived;
+        },
+        projectId,
+      );
     },
-    async softDelete(id: WorkId, endThreads) {
-      return workTransaction("work.soft_delete", id, async () => {
-        const activeDb = currentDrizzleDb(db);
-        const lockedTree = await lockWorkThreadTree(db, id, { beforeLock: endThreads });
-        const before = await findWorkById(id);
-        if (lockedTree.lifecycle === "missing" || lockedTree.lifecycle === "deleted" || !before) {
-          return { before, after: before };
-        }
-        if (before.isNoWork) throw new WorkLockedError();
-        if (lockedTree.changed) throw new WorkDeleteRetryError();
-        await lockProjectTreeList(db, before.projectId);
+    async softDelete(id: WorkId, endThreads, projectId) {
+      return workTransaction(
+        "work.soft_delete",
+        id,
+        async () => {
+          const activeDb = currentDrizzleDb(db);
+          const lockedTree = await lockWorkThreadTree(db, id, { beforeLock: endThreads });
+          const before = await findWorkById(id);
+          if (lockedTree.lifecycle === "missing" || lockedTree.lifecycle === "deleted" || !before) {
+            return { before, after: before };
+          }
+          if (before.isNoWork) throw new WorkLockedError();
+          if (lockedTree.changed) throw new WorkDeleteRetryError();
+          await lockProjectTreeList(db, before.projectId);
 
-        const deletedAt = now();
-        await cascadeDelete(db, {
-          projectId: before.projectId,
-          workId: id,
-          threadIds: lockedTree.threadIds,
-          liveThreadIds: lockedTree.liveThreadIds,
-          at: deletedAt,
-        });
-        await activeDb
-          .update(works)
-          .set({
-            deletedAt,
-            entityRevision: sql`${works.entityRevision} + 1`,
-            updatedAt: deletedAt,
-          })
-          .where(and(eq(works.id, id), isNull(works.deletedAt)));
-        await lifecycleChanged(before, "work_deleted");
-        const after = await findWorkById(id);
-        await lineageScratch.reconcile(lockedTree.threadIds);
-        return { before, after };
-      });
+          const deletedAt = now();
+          await cascadeDelete(db, {
+            projectId: before.projectId,
+            workId: id,
+            threadIds: lockedTree.threadIds,
+            liveThreadIds: lockedTree.liveThreadIds,
+            at: deletedAt,
+          });
+          await activeDb
+            .update(works)
+            .set({
+              deletedAt,
+              entityRevision: sql`${works.entityRevision} + 1`,
+              updatedAt: deletedAt,
+            })
+            .where(and(eq(works.id, id), isNull(works.deletedAt)));
+          await lifecycleChanged(before, "work_deleted");
+          const after = await findWorkById(id);
+          await lineageScratch.reconcile(lockedTree.threadIds);
+          return { before, after };
+        },
+        projectId,
+      );
     },
-    async restore(id: WorkId): Promise<WorkRestoration> {
-      return workTransaction("work.restore", id, async () => {
-        const lockedTree = await lockWorkThreadTree(db, id, { includeMarked: true });
-        const existing = await findWorkById(id);
-        if (!existing) throw new Error(`Work not found: ${id}`);
-        if (decideWorkRestore(existing) === "unchanged") {
-          return { before: existing, after: existing, changed: false };
-        }
-        // Restore locks thread forest, Work, tree list, then namespaces before any row reappears
-        await lockProjectTreeList(db, existing.projectId);
-        const arriving = deps.arrivals ? await workSourceDocumentIds(id) : [];
-        if (arriving.length > 0) await deps.arrivals?.lockNamespaces(arriving);
-        const restoredAt = now();
-        const [row] = await currentDrizzleDb(db)
-          .update(works)
-          .set({
-            deletedAt: null,
-            entityRevision: sql`${works.entityRevision} + 1`,
-            updatedAt: restoredAt,
-          })
-          .where(eq(works.id, id))
-          .returning(workColumns);
-        if (!row) throw new Error(`Work not found: ${id}`);
-        await cascadeRestore(db, {
-          projectId: existing.projectId,
-          workId: id,
-          threadIds: lockedTree.threadIds,
-          liveThreadIds: lockedTree.liveThreadIds,
-          at: restoredAt,
-        });
-        projectionMutation.recountAfterCommit({ workIds: [id], lineageRootIds: [] });
-        await lineageScratch.reconcile(lockedTree.threadIds);
-        if (arriving.length > 0) await deps.arrivals?.settle(arriving);
-        await lifecycleChanged(existing, existing.archivedAt ? "work_archived" : undefined);
-        return { before: existing, after: mapWork(row), changed: true };
-      });
+    async restore(id: WorkId, projectId?: ProjectId): Promise<WorkRestoration> {
+      return workTransaction(
+        "work.restore",
+        id,
+        async () => {
+          const lockedTree = await lockWorkThreadTree(db, id, { includeMarked: true });
+          const existing = await findWorkById(id);
+          if (!existing) throw new Error(`Work not found: ${id}`);
+          if (decideWorkRestore(existing) === "unchanged") {
+            return { before: existing, after: existing, changed: false };
+          }
+          // Restore locks thread forest, Work, tree list, then namespaces before any row reappears
+          await lockProjectTreeList(db, existing.projectId);
+          const arriving = deps.arrivals ? await workSourceDocumentIds(id) : [];
+          if (arriving.length > 0) await deps.arrivals?.lockNamespaces(arriving);
+          const restoredAt = now();
+          const [row] = await currentDrizzleDb(db)
+            .update(works)
+            .set({
+              deletedAt: null,
+              entityRevision: sql`${works.entityRevision} + 1`,
+              updatedAt: restoredAt,
+            })
+            .where(eq(works.id, id))
+            .returning(workColumns);
+          if (!row) throw new Error(`Work not found: ${id}`);
+          await cascadeRestore(db, {
+            projectId: existing.projectId,
+            workId: id,
+            threadIds: lockedTree.threadIds,
+            liveThreadIds: lockedTree.liveThreadIds,
+            at: restoredAt,
+          });
+          projectionMutation.recountAfterCommit(existing.projectId, {
+            workIds: [id],
+            lineageRootIds: [],
+          });
+          await lineageScratch.reconcile(lockedTree.threadIds);
+          if (arriving.length > 0) await deps.arrivals?.settle(arriving);
+          await lifecycleChanged(existing, existing.archivedAt ? "work_archived" : undefined);
+          return { before: existing, after: mapWork(row), changed: true };
+        },
+        projectId,
+      );
     },
     async lockRestoreNamespaces(ids: readonly WorkId[]): Promise<void> {
       if (!deps.arrivals || ids.length === 0) return;
@@ -405,17 +443,26 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       ).flat();
       if (arriving.length > 0) await deps.arrivals.lockNamespaces(arriving);
     },
-    async setDefaultAiWriteMode(id: WorkId, mode: AiWriteMode): Promise<void> {
-      await workTransaction("work.set_default_write_mode", id, async () => {
-        await currentDrizzleDb(db)
-          .update(works)
-          .set({
-            defaultAiWriteMode: mode,
-            entityRevision: sql`${works.entityRevision} + 1`,
-            updatedAt: new Date(),
-          })
-          .where(and(eq(works.id, id), ne(works.defaultAiWriteMode, mode)));
-      });
+    async setDefaultAiWriteMode(
+      id: WorkId,
+      mode: AiWriteMode,
+      projectId?: ProjectId,
+    ): Promise<void> {
+      await workTransaction(
+        "work.set_default_write_mode",
+        id,
+        async () => {
+          await currentDrizzleDb(db)
+            .update(works)
+            .set({
+              defaultAiWriteMode: mode,
+              entityRevision: sql`${works.entityRevision} + 1`,
+              updatedAt: new Date(),
+            })
+            .where(and(eq(works.id, id), ne(works.defaultAiWriteMode, mode)));
+        },
+        projectId,
+      );
     },
     async touch(id: WorkId): Promise<void> {
       const activeDb = currentDrizzleDb(db);

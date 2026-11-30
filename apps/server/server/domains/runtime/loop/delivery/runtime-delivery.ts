@@ -122,6 +122,7 @@ export interface RuntimeDelivery
     Pick<InboxReader, "selectPending" | "readPendingProjection" | "pendingMessageThreads"> {
   blockForUsage(lease: Lease): Promise<void>;
   enqueueControl(input: {
+    projectId?: string;
     threadId: ThreadId;
     provenance: MessageProvenance;
     id: string;
@@ -130,7 +131,11 @@ export interface RuntimeDelivery
     created: boolean;
     response: EnqueueThreadControlResponse;
   }>;
-  withdrawControl(threadId: ThreadId, controlId: string): Promise<WithdrawThreadControlResponse>;
+  withdrawControl(
+    threadId: ThreadId,
+    controlId: string,
+    projectId?: string,
+  ): Promise<WithdrawThreadControlResponse>;
   effectiveWriteMode(threadId: ThreadId): Promise<AiWriteMode>;
   yieldsAtBoundary(threadId: ThreadId): Promise<boolean>;
   settleStaleExecution<T = void>(

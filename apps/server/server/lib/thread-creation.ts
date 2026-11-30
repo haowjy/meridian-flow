@@ -123,8 +123,9 @@ export async function createThreadForProject(
         });
       },
       resolveWork: async (created) => {
-        await deps.threadWorks.addMembership(created.id, work.id, true);
-        if (args.aiWriteMode) await deps.workRepo.setDefaultAiWriteMode(work.id, args.aiWriteMode);
+        await deps.threadWorks.addMembership(created.id, work.id, true, created.projectId);
+        if (args.aiWriteMode)
+          await deps.workRepo.setDefaultAiWriteMode(work.id, args.aiWriteMode, work.projectId);
         return work.id;
       },
     });

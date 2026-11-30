@@ -385,7 +385,10 @@ export function createProductionUnifiedContextPortFactory(options: {
    * and touches the Work's projection after it (§13.2, S3).
    */
   pendingDraft: {
-    mutate<T>(set: { drafts: readonly DraftId[] }, operation: () => Promise<T>): Promise<T>;
+    mutate<T>(
+      set: { projects: readonly string[]; drafts: readonly DraftId[] },
+      operation: () => Promise<T>,
+    ): Promise<T>;
   };
 }): UnifiedContextPortFactory {
   const topPrimaryChats =
@@ -432,7 +435,9 @@ export function createProductionUnifiedContextPortFactory(options: {
             });
             const draft = command.draft;
             return draft
-              ? options.pendingDraft.mutate({ drafts: [draft.id] }, () => operation(command))
+              ? options.pendingDraft.mutate({ projects: [projectId], drafts: [draft.id] }, () =>
+                  operation(command),
+                )
               : operation(command);
           },
         );

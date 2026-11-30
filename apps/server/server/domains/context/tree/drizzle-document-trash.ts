@@ -23,13 +23,16 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, notExists, sql } f
 import { alias } from "drizzle-orm/pg-core";
 import type { LoroDoc } from "loro-crdt";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
-import { documentWriteKeys } from "../../../shared/write-key-owners.js";
-import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import { createObjectRelease, type ObjectStorePort } from "../../storage/index.js";
 import { trashActorsOf } from "../adapters/trash-removals.js";
 import type { DocumentPurgeDisposal, DocumentTrash } from "../ports/document-trash.js";
-import { type TreeList, type TreeListStore, TreeRefusal } from "../ports/tree-list-store.js";
+import {
+  type TreeList,
+  type TreeListStore,
+  TreeRefusal,
+  writeKeysForLists,
+} from "../ports/tree-list-store.js";
 import {
   type DocumentContentEnd,
   type Released,
@@ -343,8 +346,12 @@ export function createDrizzleDocumentTrash(deps: {
     }));
   }
 
-  async function purgeUnviewed(documentId: DocumentId, cutoff: Date): Promise<Released | null> {
-    const writeKeys = writeKeysEnabled ? await documentWriteKeys(deps.db, documentId) : undefined;
+  async function purgeUnviewed(
+    documentId: DocumentId,
+    list: TreeList,
+    cutoff: Date,
+  ): Promise<Released | null> {
+    const writeKeys = writeKeysForLists([list]);
     const tx = () => currentDrizzleDb(deps.db);
     try {
       return await runInDrizzleTransaction(
@@ -484,15 +491,19 @@ export function createDrizzleDocumentTrash(deps: {
       }
       while (count < DOCUMENT_PURGE_BATCH_LIMIT) {
         const candidates = await currentDrizzleDb(deps.db)
-          .select({ id: documents.id })
+          .select({ id: documents.id, projectId: documents.projectId, userId: documents.userId })
           .from(documents)
           .where(unviewedBefore(cutoff))
           .orderBy(asc(documents.inNoViewSince), asc(documents.id))
           .limit(DOCUMENT_PURGE_BATCH_LIMIT - count);
         if (candidates.length === 0) break;
         const before = count;
-        for (const { id } of candidates)
-          await finish(await isolated(id, () => purgeUnviewed(id as DocumentId, cutoff)));
+        for (const candidate of candidates)
+          await finish(
+            await isolated(candidate.id, () =>
+              purgeUnviewed(candidate.id, ownerFrom(candidate), cutoff),
+            ),
+          );
         if (count === before) break;
       }
       return count;

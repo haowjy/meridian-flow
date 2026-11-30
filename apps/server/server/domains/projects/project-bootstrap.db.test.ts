@@ -121,8 +121,8 @@ else
         treeLists: createTestRemovalDeps(db).treeLists,
         documents: {
           ...domain,
-          createDocumentAtomically(input) {
-            return domain.createDocumentAtomically({
+          createDocument(input) {
+            return domain.createDocument({
               ...input,
               async initializeContent(documentId) {
                 await input.initializeContent(documentId);

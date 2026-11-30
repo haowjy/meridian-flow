@@ -26,16 +26,24 @@ export function createDrizzleDiscardPurge(
     eventSink?: EventSink;
   },
 ) {
-  async function purgeCommand(id: CommandId, draft: DraftId | null): Promise<void> {
-    await deps.workProjection.mutate({ drafts: draft ? [draft] : [] }, async () => {
-      await currentDrizzleDb(db).delete(commands).where(eq(commands.id, id));
-    });
+  async function purgeCommand(
+    id: CommandId,
+    projectId: string | null,
+    draft: DraftId | null,
+  ): Promise<void> {
+    await deps.workProjection.mutate(
+      { projects: projectId ? [projectId] : [], drafts: draft ? [draft] : [] },
+      async () => {
+        await currentDrizzleDb(db).delete(commands).where(eq(commands.id, id));
+      },
+    );
   }
 
   async function purgeBatch(now: Date): Promise<number> {
     const due = await currentDrizzleDb(db)
       .select({
         id: commands.id,
+        projectId: commands.projectId,
         draft: sql<DraftId | null>`${commands.outcome} #>> '{result,draft}'`,
       })
       .from(commands)
@@ -48,9 +56,9 @@ export function createDrizzleDiscardPurge(
       .orderBy(commands.createdAt)
       .limit(DISCARD_PURGE_BATCH_LIMIT);
     let taken = 0;
-    for (const { id, draft } of due) {
+    for (const { id, projectId, draft } of due) {
       try {
-        await purgeCommand(id, draft);
+        await purgeCommand(id, projectId, draft);
         taken += 1;
       } catch (error) {
         if (!deps.eventSink) throw error;

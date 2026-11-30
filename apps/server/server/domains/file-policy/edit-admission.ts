@@ -11,7 +11,7 @@ export async function runEditAdmission<T>(input: {
   fileAccess: Pick<FileAccess, "authorize" | "confirmEdit">;
   grants: readonly FileGrant<"edit">[] | null;
   workProjection: Pick<WorkProjectionMutation, "mutate">;
-  works: WorkWriteSet;
+  works: WorkWriteSet & { projects: readonly string[] };
   commitScope(operation: () => Promise<T>): Promise<T>;
   acquireMutationScope(): Promise<void>;
   operation(): Promise<T>;

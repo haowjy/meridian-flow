@@ -9,8 +9,6 @@ export type WriteKeys = {
 
 export type WriteTransaction = { label: string; writeKeys?: WriteKeys };
 
-export const writeKeysEnabled = process.env.WRITE_KEYS === "1";
-
 export function namesOfWriteKeys({ projects, accounts }: WriteKeys = {}): string[] {
   return [
     ...new Set([
@@ -129,10 +127,7 @@ export async function withWriteKeys<T>(
 ): Promise<T> {
   const { label, keys } = attempt;
   const queuedAt = performance.now();
-  const release =
-    keys.size && !(process.env.NODE_ENV === "test" && process.env.WRITE_KEYS_NO_QUEUE === "1")
-      ? await enqueue(keys)
-      : undefined;
+  const release = keys.size ? await enqueue(keys) : undefined;
   const queueWaitMs = release ? performance.now() - queuedAt : 0;
   let lockStarted: number | undefined;
   let acquiredAt: number | undefined;

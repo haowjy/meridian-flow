@@ -26,17 +26,28 @@ export type WorkDrafts = {
   list(workId: WorkId): Promise<WorkDraft[]>;
   create(input: {
     workId: WorkId;
+    projectId: string;
     draftId?: DraftId;
     name?: string | null;
     userId: string;
   }): Promise<WorkDraft | null>;
   rename(input: {
     workId: WorkId;
+    projectId: string;
     draftId: DraftId;
     name: string | null;
   }): Promise<WorkDraft | null>;
-  remove(input: { workId: WorkId; draftId: DraftId; userId: string }): Promise<void>;
-  restore(input: { workId: WorkId; draftId: DraftId }): Promise<WorkDraft | null>;
+  remove(input: {
+    projectId: string;
+    workId: WorkId;
+    draftId: DraftId;
+    userId: string;
+  }): Promise<void>;
+  restore(input: {
+    projectId: string;
+    workId: WorkId;
+    draftId: DraftId;
+  }): Promise<WorkDraft | null>;
   setChatDraft(input: { threadId: ThreadId; draftId: DraftId }): Promise<DraftId | null>;
   purgeDeleted(now?: Date): Promise<number>;
 };
@@ -74,8 +85,10 @@ export function createDrizzleWorkDrafts(
     return row ? answer(row) : null;
   }
 
-  const withWork = <T>(workId: WorkId, run: () => Promise<T>) =>
-    deps.workProjection.mutate({ works: [workId] }, run, { requireActive: false });
+  const withWork = <T>(projectId: string, workId: WorkId, run: () => Promise<T>) =>
+    deps.workProjection.mutate({ projects: [projectId], works: [workId] }, run, {
+      requireActive: false,
+    });
 
   return {
     async list(workId) {
@@ -87,8 +100,8 @@ export function createDrizzleWorkDrafts(
       return rows.map(answer);
     },
 
-    create: ({ workId, draftId, name, userId }) =>
-      withWork(workId, async () => {
+    create: ({ projectId, workId, draftId, name, userId }) =>
+      withWork(projectId, workId, async () => {
         const [work] = await tx()
           .select({ projectId: works.projectId, isNoWork: works.isNoWork })
           .from(works)
@@ -108,8 +121,8 @@ export function createDrizzleWorkDrafts(
         return living(workId, id);
       }),
 
-    rename: ({ workId, draftId, name }) =>
-      withWork(workId, async () => {
+    rename: ({ projectId, workId, draftId, name }) =>
+      withWork(projectId, workId, async () => {
         await tx()
           .update(drafts)
           .set({ name })
@@ -117,8 +130,8 @@ export function createDrizzleWorkDrafts(
         return living(workId, draftId);
       }),
 
-    remove: ({ workId, draftId, userId }) =>
-      withWork(workId, async () => {
+    remove: ({ projectId, workId, draftId, userId }) =>
+      withWork(projectId, workId, async () => {
         const [gone] = await tx()
           .update(drafts)
           .set({ deletedAt: sql`now()`, isDefault: false })
@@ -152,24 +165,34 @@ export function createDrizzleWorkDrafts(
               });
         }
         await tx().update(threads).set({ draftId: fallback }).where(eq(threads.draftId, draftId));
-        deps.workProjection.recountAfterCommit({ workIds: [workId], lineageRootIds: [] });
+        deps.workProjection.recountAfterCommit(projectId, {
+          workIds: [workId],
+          lineageRootIds: [],
+        });
       }),
 
-    restore: ({ workId, draftId }) =>
-      withWork(workId, async () => {
+    restore: ({ projectId, workId, draftId }) =>
+      withWork(projectId, workId, async () => {
         await tx()
           .update(drafts)
           .set({ deletedAt: null })
           .where(
             and(eq(drafts.id, draftId), eq(drafts.workId, workId), isNotNull(drafts.deletedAt)),
           );
-        deps.workProjection.recountAfterCommit({ workIds: [workId], lineageRootIds: [] });
+        deps.workProjection.recountAfterCommit(projectId, {
+          workIds: [workId],
+          lineageRootIds: [],
+        });
         return living(workId, draftId);
       }),
 
     async setChatDraft({ threadId, draftId }) {
       const [chat] = await tx()
-        .select({ root: threads.rootThreadId, workId: threadWorks.workId })
+        .select({
+          root: threads.rootThreadId,
+          workId: threadWorks.workId,
+          projectId: threads.projectId,
+        })
         .from(threads)
         .leftJoin(
           threadWorks,
@@ -186,7 +209,7 @@ export function createDrizzleWorkDrafts(
       };
       if (!chat.workId) return named();
       const workId = chat.workId as WorkId;
-      const chosen = await withWork(workId, async () => {
+      const chosen = await withWork(chat.projectId, workId, async () => {
         await tx().execute(sql`
           UPDATE threads root SET draft_id = d.id
           FROM thread_works tw, drafts d
@@ -200,19 +223,22 @@ export function createDrizzleWorkDrafts(
 
     async purgeDeleted(now = new Date()) {
       const due = await tx()
-        .select({ id: drafts.id, workId: drafts.workId })
+        .select({ id: drafts.id, workId: drafts.workId, projectId: drafts.projectId })
         .from(drafts)
         .where(and(isNotNull(drafts.workId), lte(drafts.deletedAt, deletionPurgeCutoff(now))))
         .orderBy(asc(drafts.deletedAt))
         .limit(DRAFT_PURGE_BATCH);
       let purged = 0;
-      for (const { id, workId } of due) {
+      for (const { id, workId, projectId } of due) {
         const lists = await treeListsOfDraft(db, id);
         const forks = await runInDrizzleTransaction(
           db,
-          { label: "draft.purge", writeKeys: writeKeysForLists(lists) },
+          {
+            label: "draft.purge",
+            writeKeys: writeKeysForLists([...lists, { kind: "project", projectId }]),
+          },
           () =>
-            withWork(workId as WorkId, async () => {
+            withWork(projectId, workId as WorkId, async () => {
               const [locked] = await tx()
                 .select({ id: drafts.id })
                 .from(drafts)
