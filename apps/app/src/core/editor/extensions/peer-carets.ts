@@ -122,19 +122,29 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
           }),
       );
 
+    let currentView: EditorView | null = null;
+    let pendingRedraw = false;
+
     return [
       new Plugin<DecorationSet>({
         key,
         state: {
           init: (_config, state) => decorate(state.doc),
           apply: (tr, value, _old, state) => {
-            if (tr.docChanged) return decorate(state.doc);
+            if (tr.docChanged) {
+              if (currentView?.composing) {
+                pendingRedraw = true;
+                return value.map(tr.mapping, tr.doc);
+              }
+              return decorate(state.doc);
+            }
             const redraw = tr.getMeta(REDRAW) as PeerCaret[] | undefined;
             return redraw ? decorate(state.doc, redraw) : value;
           },
         },
         props: { decorations: (state) => key.getState(state) ?? null },
         view(view) {
+          currentView = view;
           // An inline caret widget can split the browser's selection anchor.
           const layer = document.createElement("div");
           layer.className = "meridian-peer-carets";
@@ -195,7 +205,25 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
 
           // Coalesced and out of the current dispatch: our own field write notifies too.
           let scheduled = false;
-          let pendingRedraw = false;
+          let reconcileTimer: ReturnType<typeof setTimeout> | null = null;
+          const clearReconcile = () => {
+            if (reconcileTimer !== null) {
+              clearTimeout(reconcileTimer);
+              reconcileTimer = null;
+            }
+          };
+          const scheduleAfterComposition = () => {
+            if (reconcileTimer !== null) return;
+            reconcileTimer = setTimeout(() => {
+              reconcileTimer = null;
+              if (editor.isDestroyed || !pendingRedraw) return;
+              if (view.composing) {
+                scheduleAfterComposition();
+                return;
+              }
+              onPeers();
+            }, 60);
+          };
           const onPeers = () => {
             if (scheduled) return;
             scheduled = true;
@@ -206,23 +234,30 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
               if (selectionKey(heads) !== currentSelectionKey(key.getState(view.state))) {
                 if (view.composing) {
                   pendingRedraw = true;
+                  scheduleAfterComposition();
                   draw(heads);
                 } else {
                   pendingRedraw = false;
+                  clearReconcile();
                   view.dispatch(
                     view.state.tr.setMeta(REDRAW, heads).setMeta("addToHistory", false),
                   );
                 }
               } else {
                 pendingRedraw = false;
+                clearReconcile();
                 draw(heads);
               }
             });
           };
           presence.peers.on("change", onPeers);
           const onBlur = () => publish();
+          const onCompositionEnd = () => {
+            if (pendingRedraw) scheduleAfterComposition();
+          };
           view.dom.addEventListener("blur", onBlur);
           view.dom.addEventListener("focus", onBlur);
+          view.dom.addEventListener("compositionend", onCompositionEnd);
 
           const stopWatching = watchManuscriptLayout(editor, [], () => draw());
           const release = getEditorChrome(editor)?.registerHoverAnchor<HTMLElement>({
@@ -250,12 +285,21 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
             update: () => {
               publish();
               draw();
-              if (pendingRedraw && !view.composing) onPeers();
+              if (pendingRedraw) {
+                if (view.composing) scheduleAfterComposition();
+                else {
+                  clearReconcile();
+                  onPeers();
+                }
+              }
             },
             destroy: () => {
+              currentView = null;
+              clearReconcile();
               presence.peers.off("change", onPeers);
               view.dom.removeEventListener("blur", onBlur);
               view.dom.removeEventListener("focus", onBlur);
+              view.dom.removeEventListener("compositionend", onCompositionEnd);
               if (published !== "" && published !== "null") presence.setField("cursor", null);
               release?.();
               stopWatching();

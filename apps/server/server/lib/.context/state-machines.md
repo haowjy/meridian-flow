@@ -98,10 +98,11 @@ stateDiagram-v2
   own after-commit import), so a tab has the batch before the caret that points into it; a
   rolled-back write places none. A write from a chat this process sent no request for places none.
 - **Every committed model write places or clears it** (`planCaret` / `settleCaret` in agent-edit):
-  after the replacement or insertion the command wrote, or beside the blocks it removed, moved or
+  after the replacement or insertion the command wrote, or beside the textblocks it removed, moved or
   restyled when it changed no text. The plan's point is resolved and re-encoded on the room copy
   after its batch merges, so concurrent text and a shared suffix cannot move it inside the write. A
-  write that leaves no block to hold it clears the caret, so it never stays at an older edit. The
+  write that leaves no textblock change or no block to hold it (for example, deleting a horizontal
+  rule between unchanged paragraphs) clears the caret, so it never stays at an older edit. The
   model's `undo` and `revert` take the inverse path and leave the caret where it is.
 - **One room at a time.** A write in another room clears the caret where it was.
 - **Stop is a settle.** Stop ends the reply, the run settles, and a placed caret stays for the
