@@ -46,15 +46,19 @@ export function answerRemovals(
         doc !== undefined && !docCovers(removal?.seen.get(docs.shownTextKey(key)), docVersion(doc))
       );
     });
-  for (const [id, removal] of removedSince(docs, before))
-    if (unread(removal, under(id))) ids.add(id);
+  const removed = removedSince(docs, before);
+  const removedHere = new Set(removed.map(([id]) => id));
+  for (const [id, removal] of removed) if (unread(removal, under(id))) ids.add(id);
   let view: StructureView | undefined;
   for (const key of typed)
     for (const removed of removedOnPath(docs, blockOfText(key))) {
       view ??= new StructureView(docs);
       if (unread(view.removal(removed), [blockOfText(key)])) ids.add(removed);
     }
-  for (const id of moved) for (const removed of removedOnPath(docs, id)) ids.add(removed);
+  // An Undo can put a child back under a container and remove that container in the same edit.
+  for (const id of moved)
+    for (const ancestor of removedOnPath(docs, id))
+      if (!removedHere.has(ancestor)) ids.add(ancestor);
   return ids.size > 0 ? restore(docs, ids) : [];
 }
 

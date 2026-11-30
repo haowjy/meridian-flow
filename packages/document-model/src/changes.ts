@@ -241,7 +241,7 @@ interface Wrote {
   docs: RoomDocs;
   texts: Map<TextDocKey, TextSpan>;
   structure: DocChange | null;
-  read?: ReadonlyMap<TextDocKey, DocVersion>;
+  read?: readonly RoomVersion[];
 }
 
 const spanOf = ({ before, after }: DocChange): TextSpan => ({ before, after });
@@ -258,13 +258,10 @@ function pressedOf(
   const sides = rooms.map((wrote) => {
     if (!wrote) return null;
     const edits = chosen.map(
-      (): Edit => ({ values: new Map(), texts: new Map(), read: new Map() }),
+      (_, i): Edit => ({ values: new Map(), texts: new Map(), read: new Map(wrote.read?.[i]) }),
     );
     for (const [key, span] of wrote.texts)
       edits[index.get(blockOfText(key)) as number].texts.set(key, span);
-    for (const [key, version] of wrote.read ?? [])
-      if (key !== STRUCTURE_KEY)
-        edits[index.get(blockOfText(key)) as number].read.set(key, version);
     if (wrote.structure) {
       const { doc, before, after } = wrote.structure;
       for (const [name, keys] of valuesOf(doc, before, after))
@@ -415,12 +412,17 @@ export function discardBlocks(
   const view = new StructureView(draft);
   const writer = new StructureWriter(draft, view);
   const structure = draft.structure.frontiers();
-  const read = new Map<TextDocKey, DocVersion>();
-  for (const { blocks, hidden } of result.chosen)
-    for (const id of [...blocks, ...hidden]) {
-      const retired = writer.discardText(id);
-      if (retired) read.set(...retired);
+  const read = result.chosen.map(({ blocks, hidden }): RoomVersion => {
+    const ids = new Set([...blocks, ...hidden].flatMap((id) => view.textKeysUnder(id)));
+    const versions = new Map<TextDocKey, DocVersion>();
+    for (const id of ids) {
+      const doc = draft.textOf(id);
+      if (doc) versions.set(draft.shownTextKey(id), docVersion(doc));
     }
+    return versions;
+  });
+  for (const { blocks, hidden } of result.chosen)
+    for (const id of [...blocks, ...hidden]) writer.discardText(id);
   const retired = deletePressed(draft, view, result.chosen);
   const commit = commitStructure(draft, structure, { by: options.by });
   if (commit) result.fork.push(commit);

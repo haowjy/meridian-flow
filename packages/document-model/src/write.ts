@@ -103,10 +103,9 @@ export class StructureWriter {
     this.set("order", id, encodeRemoval({ at, seen }));
   }
 
-  discardText(id: BlockId): readonly [TextDocKey, DocVersion] | null {
+  discardText(id: BlockId): void {
     const text = this.docs.ownTextOf(id);
-    if (!text) return null;
-    const previous = this.docs.textKey(id);
+    if (!text) return;
     const version = plainVersion(text.version());
     const structure = this.docs.structure;
     const peer = structure.peerIdStr;
@@ -114,7 +113,6 @@ export class StructureWriter {
     const seen = new Map(draftTextOf(structure, id)?.seen);
     for (const [writer, end] of version) if (end > (seen.get(writer) ?? 0)) seen.set(writer, end);
     inMap(structure, DRAFT_TEXT_MAP, (map) => map.set(id, { key, seen: Object.fromEntries(seen) }));
-    return [previous, version];
   }
 
   pieces(a: BlockId, b: BlockId): void {
