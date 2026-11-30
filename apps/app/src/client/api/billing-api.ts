@@ -5,7 +5,6 @@ import type {
   BillingTransactionsResponse,
   CreateCheckoutSessionRequest,
   CreateCheckoutSessionResponse,
-  CreatePortalSessionRequest,
   CreatePortalSessionResponse,
 } from "@meridian/contracts/protocol";
 import {
@@ -40,8 +39,6 @@ export function getBillingSubscription(): Promise<BillingSubscriptionResponse> {
   return getJson(apiBillingSubscriptionPath());
 }
 
-export function createPortalSession(
-  body: CreatePortalSessionRequest,
-): Promise<CreatePortalSessionResponse> {
-  return postJson(apiBillingPortalSessionsPath(), body);
+export function createPortalSession(): Promise<CreatePortalSessionResponse> {
+  return postJson(apiBillingPortalSessionsPath(), {});
 }

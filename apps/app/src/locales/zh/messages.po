@@ -641,10 +641,6 @@ msgstr ""
 msgid "{work} is reordering this."
 msgstr ""
 
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "{work} was closed."
-#~ msgstr ""
-
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "<0.1 s"
 msgstr "<0.1 秒"
@@ -1601,10 +1597,6 @@ msgstr ""
 msgid "Commands"
 msgstr ""
 
-#: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
-#~ msgid "Comment"
-#~ msgstr ""
-
 #: src/features/chat/ChatView.tsx
 msgid "Compact conversation"
 msgstr ""
@@ -1912,6 +1904,10 @@ msgstr ""
 msgid "Couldn't load"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Couldn’t load activity."
+msgstr ""
+
 #: src/features/chat/CreationComposer.tsx
 msgid "Couldn't load agents."
 msgstr ""
@@ -1934,8 +1930,16 @@ msgstr ""
 msgid "Couldn't load image"
 msgstr ""
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Couldn't load models."
+msgstr ""
+
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "Couldn't load more chats."
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Couldn’t load plans."
 msgstr ""
 
 #: src/features/project/context/DocumentProperties.tsx
@@ -1974,6 +1978,10 @@ msgstr ""
 msgid "Couldn't load Trash."
 msgstr ""
 
+#: src/features/billing/UsageCard.tsx
+msgid "Couldn’t load usage."
+msgstr ""
+
 #: src/features/agents/AgentPicker.tsx
 msgid "Couldn't load what this chat runs."
 msgstr ""
@@ -2007,9 +2015,12 @@ msgstr ""
 msgid "Couldn't move"
 msgstr ""
 
-#: src/features/billing/BillingPage.tsx
 #: src/features/project/context/open-project-document.ts
 msgid "Couldn't open"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Couldn’t open"
 msgstr ""
 
 #: src/features/project/context/ContextDocumentHost.tsx
@@ -2032,10 +2043,6 @@ msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "Couldn’t open this."
-msgstr ""
-
-#: src/features/billing/BillingPage.tsx
-msgid "Couldn’t open your plan"
 msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -2758,6 +2765,10 @@ msgstr ""
 msgid "epigraph"
 msgstr ""
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Experimental models"
+msgstr ""
+
 #: src/features/import/import-presentation.ts
 msgid "Expired"
 msgstr ""
@@ -2909,6 +2920,10 @@ msgstr "已完成"
 #: src/features/account/SettingsDialog.tsx
 msgid "First name"
 msgstr "名"
+
+#: src/features/billing/BillingPage.tsx
+msgid "First payment not completed."
+msgstr ""
 
 #: src/features/editor/surfaces/objects/ViewerCanvas.tsx
 msgid "Fit"
@@ -3294,6 +3309,10 @@ msgstr ""
 
 #: src/features/agents/PackageSave.tsx
 msgid "Left out:"
+msgstr ""
+
+#: src/features/agents/AgentPicker.tsx
+msgid "Less tested in Meridian Flow, so replies may be less reliable."
 msgstr ""
 
 #: src/features/chat/composer/placeholders.ts
@@ -4088,10 +4107,6 @@ msgid "Not renamed"
 msgstr ""
 
 #: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "Not renamed: {closed} Copy takes the name you typed."
-#~ msgstr ""
-
-#: src/features/project/context/use-tree-notice-words.tsx
 msgid "Not renamed: {explanation} Copy takes the name you typed."
 msgstr ""
 
@@ -4399,6 +4414,14 @@ msgstr ""
 
 #: src/features/import/reason-copy.ts
 msgid "Path too long"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Paused. Add a card to resume this plan."
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Payment failed. Update your card to keep this plan."
 msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
@@ -5054,18 +5077,6 @@ msgstr ""
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved on this device only"
 msgstr ""
-
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Restore the chat to see it."
-#~ msgstr ""
-
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Restore the Work to see it."
-#~ msgstr ""
-
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Unarchive the Work to see it."
-#~ msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved to your account"
@@ -5758,10 +5769,6 @@ msgstr ""
 msgid "The upload was stopped."
 msgstr ""
 
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "The Work was closed."
-#~ msgstr ""
-
 #: src/features/account/SettingsDialog.tsx
 msgid "Theme"
 msgstr ""
@@ -5847,10 +5854,6 @@ msgid "This compaction already started."
 msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
-#~ msgid "This destination couldn’t load."
-#~ msgstr ""
-
-#: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "This destination is unavailable."
 msgstr ""
 
@@ -5926,10 +5929,6 @@ msgstr ""
 #: src/features/connections/AddConnectionForm.tsx
 msgid "This project"
 msgstr ""
-
-#: src/routes/_authenticated/p/$projectId.tsx
-#~ msgid "This project couldn’t load"
-#~ msgstr ""
 
 #: src/client/api/meridian-error.ts
 msgid "This project was deleted."
@@ -6594,6 +6593,10 @@ msgstr ""
 #: src/features/chat/command-descriptor.ts
 msgid "Writing"
 msgstr "写作中"
+
+#: src/features/chat/script-copy.ts
+msgid "Writing a script…"
+msgstr ""
 
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
 #: src/features/chat/derivation/HandoffBriefCard.tsx

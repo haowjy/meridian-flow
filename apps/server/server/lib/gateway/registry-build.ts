@@ -26,6 +26,7 @@ export interface RegisteredModel {
   maker: string;
   family: string;
   tier: ModelFamily["tier"];
+  newest: boolean;
   tokenizer: TokenizerFamily;
   displayName: string;
   releaseDate?: string;
@@ -257,6 +258,7 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
   });
 
   const names = new Map<string, string>();
+  const newestIds = new Set<string>();
   for (const family of FAMILIES) {
     const members = admitted.filter((model) => model.family === family);
     const rows = Object.fromEntries(members.map((model) => [model.id, model.makerRow]));
@@ -268,6 +270,7 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
         release_date: model.makerRow.release_date,
       })),
     );
+    if (newest !== null) newestIds.add(newest);
     for (const [id, name] of pickerNames(
       family,
       newest,
@@ -324,6 +327,7 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
         maker: family.maker,
         family: family.id,
         tier: family.tier,
+        newest: newestIds.has(id),
         tokenizer: tokenizer.value,
         displayName: names.get(id) as string,
         ...(makerRow.release_date === undefined ? {} : { releaseDate: makerRow.release_date }),

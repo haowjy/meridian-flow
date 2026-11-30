@@ -213,38 +213,40 @@ export function LandingPage({ appOrigin }: { appOrigin: string }) {
         <section className="end" id="end" {...NIGHT}>
           <form className="book" action={startUrl}>
             <label htmlFor="book">{END.question}</label>
-            <div className="book-comp">
-              <textarea
-                id="book"
-                name="book"
-                rows={2}
-                maxLength={150}
-                placeholder={END.placeholder}
-                spellCheck={false}
-                autoComplete="off"
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
-                    return;
-                  event.preventDefault();
-                  event.currentTarget.form?.requestSubmit();
-                }}
-              />
-              <div className="book-tools">
-                <span className="book-pill" aria-hidden="true">
-                  Muse
-                </span>
-                <span className="book-pill" aria-hidden="true">
-                  Auto-apply
-                </span>
-                <button type="submit" className="book-send">
-                  {END.start}
-                </button>
+            <div className="book-field">
+              <div className="book-comp">
+                <textarea
+                  id="book"
+                  name="book"
+                  rows={2}
+                  maxLength={150}
+                  placeholder={END.placeholder}
+                  spellCheck={false}
+                  autoComplete="off"
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
+                      return;
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }}
+                />
+                <div className="book-tools">
+                  <span className="book-pill" aria-hidden="true">
+                    Muse
+                  </span>
+                  <span className="book-pill" aria-hidden="true">
+                    Auto-apply
+                  </span>
+                  <button type="submit" className="book-send">
+                    {END.start}
+                  </button>
+                </div>
               </div>
+              <p className="book-terms">
+                By continuing you agree to the <Link to="/terms">Terms</Link> and{" "}
+                <Link to="/privacy">Privacy Policy</Link>.
+              </p>
             </div>
-            <p className="book-terms">
-              By continuing you agree to the <Link to="/terms">Terms</Link> and{" "}
-              <Link to="/privacy">Privacy Policy</Link>.
-            </p>
           </form>
         </section>
       </main>

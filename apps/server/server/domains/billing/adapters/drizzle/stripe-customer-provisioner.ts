@@ -1,8 +1,7 @@
 import type { Database } from "@meridian/database";
 import { users } from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
-import type { StripeCustomers } from "../../service.js";
-import type { StripeBillingGateway } from "../stripe/stripe-gateway.js";
+import type { StripeBillingGateway, StripeCustomers } from "../../domain/stripe.js";
 
 export function createStripeCustomerProvisioner(input: {
   db: Database;

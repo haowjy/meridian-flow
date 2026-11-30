@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { StripeBillingGateway, StripeWebhookEvent } from "./adapters/stripe/stripe-gateway.js";
-import { createInMemoryCreditLedger } from "./index.js";
+import type { StripeBillingGateway } from "./domain/stripe.js";
+import { BillingRequestError, createInMemoryCreditLedger } from "./index.js";
 import { type BillingDomainDeps, createBillingDomain } from "./service.js";
 
 function createMockStripeBillingGateway(): StripeBillingGateway {
@@ -11,8 +11,8 @@ function createMockStripeBillingGateway(): StripeBillingGateway {
       url: "https://stripe.test/checkout",
     })),
     createPortalSession: vi.fn(async () => ({ url: "https://stripe.test/portal" })),
-    getLiveSubscription: vi.fn(async () => null),
-    constructWebhookEvent: vi.fn((input) => JSON.parse(input.rawBody) as StripeWebhookEvent),
+    getSubscription: vi.fn(async () => null),
+    constructWebhookEvent: vi.fn((input) => JSON.parse(input.rawBody)),
   };
 }
 
@@ -28,6 +28,7 @@ function deps(input: Partial<BillingDomainDeps> = {}): BillingDomainDeps {
       getOrCreate: vi.fn(async () => "cus_123"),
     },
     env: input.env ?? {
+      MERIDIAN_APP_ORIGIN: "https://app.test",
       STRIPE_PRICE_PLAN_STANDARD: "price_standard",
       STRIPE_PRICE_PLAN_PREMIUM: "price_premium",
     },
@@ -174,7 +175,7 @@ describe("billing service", () => {
       expect.objectContaining({ stripePriceId: "price_standard" }),
     );
 
-    vi.mocked(gateway.getLiveSubscription).mockResolvedValueOnce({
+    vi.mocked(gateway.getSubscription).mockResolvedValueOnce({
       id: "sub_1",
       status: "active",
       priceId: "price_standard",
@@ -234,13 +235,21 @@ describe("billing service", () => {
     await expect(
       createBillingDomain(deps({ stripeGateway: null })).service.createCheckoutSession({
         userId: "user-1",
-        body: { entryId: "plan_standard", successUrl: "https://ok", cancelUrl: "https://ok" },
+        body: {
+          entryId: "plan_standard",
+          successUrl: "https://app.test/ok",
+          cancelUrl: "https://app.test/ok",
+        },
       }),
     ).rejects.toThrow();
     await expect(
       createBillingDomain(deps()).service.createCheckoutSession({
         userId: "user-1",
-        body: { entryId: "plan_free", successUrl: "https://ok", cancelUrl: "https://ok" },
+        body: {
+          entryId: "plan_free",
+          successUrl: "https://app.test/ok",
+          cancelUrl: "https://app.test/ok",
+        },
       }),
     ).rejects.toThrow();
   });
@@ -253,15 +262,18 @@ describe("billing service", () => {
     await expect(
       createBillingDomain(
         deps({
-          env: { STRIPE_PRICE_PLAN_STANDARD: "price_standard" },
+          env: {
+            MERIDIAN_APP_ORIGIN: "https://app.test",
+            STRIPE_PRICE_PLAN_STANDARD: "price_standard",
+          },
           stripeCustomers,
         }),
       ).service.createCheckoutSession({
         userId: "user-1",
         body: {
           entryId: "plan_premium",
-          successUrl: "https://ok",
-          cancelUrl: "https://ok",
+          successUrl: "https://app.test/ok",
+          cancelUrl: "https://app.test/ok",
         },
       }),
     ).rejects.toThrow("Billing entry is not available for checkout");
@@ -272,7 +284,11 @@ describe("billing service", () => {
     await expect(
       createBillingDomain(deps()).service.createCheckoutSession({
         userId: "user-1",
-        body: { entryId: "extra_usage", successUrl: "https://ok", cancelUrl: "https://ok" },
+        body: {
+          entryId: "extra_usage",
+          successUrl: "https://app.test/ok",
+          cancelUrl: "https://app.test/ok",
+        },
       }),
     ).rejects.toThrow("amountUsd is required");
 
@@ -290,8 +306,8 @@ describe("billing service", () => {
           body: {
             entryId: "extra_usage",
             amountUsd,
-            successUrl: "https://ok",
-            cancelUrl: "https://ok",
+            successUrl: "https://app.test/ok",
+            cancelUrl: "https://app.test/ok",
           },
         }),
       ).rejects.toThrow(message);
@@ -320,5 +336,42 @@ describe("billing service", () => {
     });
     await createBillingDomain(billingDeps).service.handleWebhook({ payload, signature: "sig" });
     expect(await ledger.getBalance({ userId: "user-1" })).toBe("500000");
+  });
+
+  it("rejects checkout return URLs outside the app origin before calling Stripe", async () => {
+    const stripeCustomers = {
+      find: vi.fn(async () => "cus_123"),
+      getOrCreate: vi.fn(async () => "cus_123"),
+    };
+    const service = createBillingDomain(deps({ stripeCustomers })).service;
+    for (const url of [
+      "https://evil.test/ok",
+      "//evil.test",
+      "javascript:alert(1)",
+      "blob:https://app.test/x",
+      "not a url",
+    ]) {
+      await expect(
+        service.createCheckoutSession({
+          userId: "user-1",
+          body: { entryId: "plan_standard", successUrl: url, cancelUrl: "https://app.test/ok" },
+        }),
+      ).rejects.toBeInstanceOf(BillingRequestError);
+    }
+    expect(stripeCustomers.getOrCreate).not.toHaveBeenCalled();
+  });
+
+  it("answers a bad signature with a BillingRequestError", async () => {
+    const stripeGateway = createMockStripeBillingGateway();
+    vi.mocked(stripeGateway.constructWebhookEvent).mockImplementation(() => {
+      throw new Error("No signatures found matching");
+    });
+    const service = createBillingDomain(deps({ stripeGateway })).service;
+    await expect(service.handleWebhook({ payload: "{}", signature: "bad" })).rejects.toBeInstanceOf(
+      BillingRequestError,
+    );
+    await expect(service.handleWebhook({ payload: "{}", signature: null })).rejects.toBeInstanceOf(
+      BillingRequestError,
+    );
   });
 });

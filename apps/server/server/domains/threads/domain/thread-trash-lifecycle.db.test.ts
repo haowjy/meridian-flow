@@ -114,10 +114,13 @@ describe.skipIf(!enabled || !databaseUrl)("thread trash lifecycle (postgres)", a
       })
       .from(schema.threadRunLeases)
       .where(inArray(schema.threadRunLeases.threadId, [ids.caller, ids.child]));
-    expect(leases).toEqual([
-      { threadId: ids.caller, cancelRequested: true },
-      { threadId: ids.child, cancelRequested: true },
-    ]);
+    expect(leases).toHaveLength(2);
+    expect(leases).toEqual(
+      expect.arrayContaining([
+        { threadId: ids.caller, cancelRequested: true },
+        { threadId: ids.child, cancelRequested: true },
+      ]),
+    );
     expect(
       await db
         .select({ deletedAt: schema.threads.deletedAt })

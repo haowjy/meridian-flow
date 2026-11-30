@@ -249,6 +249,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
       authorOfTurn: loroHost.authorOfTurn,
     },
     rooms,
+    roomFor: loroHost.roomFor,
     transaction: createDrizzleMarkdownTransaction(deps.db),
     runDocumentWriteHook,
     resolveDocumentFiletype: lookups.resolveDocumentFiletype,

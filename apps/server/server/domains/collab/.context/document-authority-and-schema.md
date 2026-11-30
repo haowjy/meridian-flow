@@ -3,15 +3,18 @@
 This page says what holds a document's text and the one schema-aware path that reads and writes
 it as Markdown.
 
-## The Live room is the authority
+## Room authority
 
-A document's text is its Live room, `live:<documentId>`: a structure doc and a text doc per block,
+A document's live text is in `live:<documentId>`: a structure doc and a text doc per block,
 stored as `document_snapshots` rows (one per doc, keyed `room_key`, `doc_key`) and loaded by
 `DocumentRooms` (`rooms/postgres-document-rooms.ts`). There is no head, journal or checkpoint: a
 loaded room is a cache of its rows, and a save writes the docs that changed. A doc whose row
 already holds all of it is not saved again: rows a commit or seed just wrote, or a save's merge
 just read, pass their versions to the import (`imported`'s `stored`). A room with no rows
 reads as an empty document, so a document created without text needs no row and no repair.
+A draft of an existing document uses its fork room. A document only the draft holds uses its own
+Live room, which is not visible in the live tree. Whole-file and model writes share this room rule
+(`agentRoomFor`).
 
 A command reads its copy of the room in its transaction (`DocumentRooms.read` merges the stored
 rows with what the loaded room holds) under the document owner's write key, so a room save cannot land between the read and write.
@@ -20,7 +23,7 @@ rows with what the loaded room holds) under the document owner's write key, so a
 
 `domain/markdown-document.ts` writes a document's first text two ways:
 
-- `seedFromMarkdown` takes a fresh `BoundWrite` and, under the owner key, writes it only
+- `seedFromMarkdown` takes a `BoundWrite` and, under the owner key, writes it only
   when the room holds no state; otherwise it does nothing. Creates, bootstrap and seeds use it.
 - A bulk create (Copy, an import) encodes each document's first state with `encodeSeed` before
   its transaction and installs them inside it with `installSeeds`. It takes no lock, because
@@ -48,11 +51,12 @@ before parse or serialization. Markdown uses the document codec; code uses the c
 representation and returns raw text without fences. A missing or unregistered filetype uses the
 document schema; a registered binary filetype on a tracked document returns `corrupt_state`.
 
-All whole-document writes enter as a `BoundWrite`, not an unscoped Markdown string. The link
-binder parses, prepares the holder's link scope, assigns or preserves refs, registers ahead refs,
-and certifies the target before the caller opens a transaction. A fresh bind is initialize-only:
-a non-empty target is `stale_document`. Context checks the canonical path under the project's list
-key and returns `stale_target` when its occupant changed.
+A whole-file replacement takes Markdown and a document id. It reads the destination room under
+the owner key, then binds and overwrites against that one copy. The binder uses the old blocks
+to preserve link refs, resolves new links in the same tree view, and registers ahead refs in the
+same transaction. A tree write cannot change the target between path resolution and binding.
+If the caller already resolved an id to authorize, the write follows that id, not the new occupant
+of its old path.
 
 `agent-edit-runtime.ts` builds the codec once. Every serialization door gets a holder-bound
 `DocumentLinkScopes` snapshot and prepares the refs it will spell before synchronous

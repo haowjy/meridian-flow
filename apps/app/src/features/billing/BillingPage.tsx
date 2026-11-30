@@ -6,9 +6,9 @@ import type {
   CreateCheckoutSessionRequest,
 } from "@meridian/contracts/protocol";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { AlertCircle, ArrowLeft } from "lucide-react";
 import { type ReactNode, useCallback } from "react";
-import { getBillingBalance, getBillingTransactions } from "@/client/api/billing-api";
+import { getBillingTransactions } from "@/client/api/billing-api";
 import {
   useBillingProducts,
   useBillingSubscription,
@@ -66,20 +66,12 @@ export function BillingPage() {
 
   const checkout = useCreateCheckoutSession({
     onHandoff: async ({ session, request }, isCurrent) => {
-      // Baseline needs a fresh ledger read (never cache) and must stay null if that read fails (fail closed), or a stale cache fakes a purchase delta.
+      // Extra usage is confirmed against these fingerprints, so they need a fresh ledger read (never cache) and stay null if that read fails (fail closed): a stale cache fakes a purchase delta.
       let baseline: CheckoutBaseline | null = null;
       if (session.kind === "checkout") {
         try {
-          const [balance, freshTransactions] = await Promise.all([
-            getBillingBalance(),
-            getBillingTransactions(),
-          ]);
-          baseline = checkoutBaselineFrom(
-            freshTransactions.transactions,
-            request,
-            "checkout",
-            balance.includedUsage.mode,
-          );
+          const fresh = await getBillingTransactions();
+          baseline = checkoutBaselineFrom(fresh.transactions, request, "checkout");
         } catch {
           baseline = null;
         }
@@ -112,6 +104,10 @@ export function BillingPage() {
     failedEntryId === entryId ? failureMessage : null;
   const retry = () => {
     if (request) checkout.mutate(request);
+  };
+  const retryPlans = () => {
+    if (products.isError) void products.refetch();
+    if (subscriptionQuery.isError) void subscriptionQuery.refetch();
   };
 
   return (
@@ -148,11 +144,8 @@ export function BillingPage() {
                 <Trans>Checkout unavailable.</Trans>
               </p>
             ) : null}
-            {subscriptionQuery.isError ? (
-              <InlineErrorRow
-                message={<Trans>Couldn’t open your plan</Trans>}
-                onRetry={() => void subscriptionQuery.refetch()}
-              />
+            {products.isError || subscriptionQuery.isError ? (
+              <InlineErrorRow message={<Trans>Couldn’t load plans.</Trans>} onRetry={retryPlans} />
             ) : null}
           </div>
           {subscription && !currentEntry ? (
@@ -173,7 +166,7 @@ export function BillingPage() {
                 ) : (
                   <SubscribeButton
                     entry={entry}
-                    waiting={subscriptionQuery.isPending}
+                    waiting={!subscriptionQuery.isSuccess}
                     pending={pendingEntryId === entry.id}
                     errorMessage={errorFor(entry.id)}
                     onRetry={retry}
@@ -216,6 +209,13 @@ export function BillingPage() {
           <h2 className={role.sectionHeading}>
             <Trans>Recent activity</Trans>
           </h2>
+          {transactions.isError ? (
+            <InlineErrorRow
+              className="mt-3"
+              message={<Trans>Couldn’t load activity.</Trans>}
+              onRetry={() => void transactions.refetch()}
+            />
+          ) : null}
           <div className="mt-3 divide-y divide-border-subtle">
             {(transactions.data?.transactions ?? []).slice(0, 8).map((tx, index) => {
               const activityKey = `${tx.createdAt}:${tx.kind}:${tx.amountUsd}:${index}`;
@@ -315,18 +315,11 @@ function SubscribeButton({
 
 function ManagePlan({ subscription }: { subscription: BillingSubscription }) {
   const portal = useCreatePortalSession();
-  const open = () => portal.mutate({ returnUrl: returnUrl("/billing") });
-  const date = new Intl.DateTimeFormat(i18n.locale, {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(subscription.periodEnd));
+  const open = () => portal.mutate();
 
   return (
     <>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {subscription.ending ? <Trans>Ends on {date}</Trans> : <Trans>Renews on {date}</Trans>}
-      </p>
+      <PlanStanding subscription={subscription} />
       <Button
         type="button"
         variant="outline"
@@ -338,8 +331,54 @@ function ManagePlan({ subscription }: { subscription: BillingSubscription }) {
         {portal.isPending ? <Trans>Opening Stripe…</Trans> : <Trans>Manage or cancel plan</Trans>}
       </Button>
       {portal.isError ? (
-        <InlineErrorRow message={<Trans>Couldn't open</Trans>} onRetry={open} />
+        <InlineErrorRow message={<Trans>Couldn’t open</Trans>} onRetry={open} />
       ) : null}
     </>
+  );
+}
+
+function PlanStanding({ subscription }: { subscription: BillingSubscription }) {
+  switch (subscription.status) {
+    case "past_due":
+    case "unpaid":
+      return (
+        <PlanProblem>
+          <Trans>Payment failed. Update your card to keep this plan.</Trans>
+        </PlanProblem>
+      );
+    case "incomplete":
+      return (
+        <PlanProblem>
+          <Trans>First payment not completed.</Trans>
+        </PlanProblem>
+      );
+    case "paused":
+      return (
+        <PlanProblem>
+          <Trans>Paused. Add a card to resume this plan.</Trans>
+        </PlanProblem>
+      );
+    case "active":
+    case "trialing": {
+      const date = new Intl.DateTimeFormat(i18n.locale, {
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      }).format(new Date(subscription.periodEnd));
+      return (
+        <p className="mt-1 text-sm text-muted-foreground">
+          {subscription.ending ? <Trans>Ends on {date}</Trans> : <Trans>Renews on {date}</Trans>}
+        </p>
+      );
+    }
+  }
+}
+
+function PlanProblem({ children }: { children: ReactNode }) {
+  return (
+    <p className="mt-1 flex items-start gap-1.5 text-sm text-foreground">
+      <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-hidden />
+      <span>{children}</span>
+    </p>
   );
 }

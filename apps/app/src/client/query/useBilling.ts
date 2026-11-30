@@ -48,6 +48,7 @@ export function useBillingSubscription() {
   return useQuery({
     queryKey: billingQueryKeys.subscription,
     queryFn: getBillingSubscription,
+    staleTime: 30_000,
   });
 }
 

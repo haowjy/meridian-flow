@@ -1,44 +1,31 @@
 import Stripe from "stripe";
 import { millicreditsToStripeCents } from "../../domain/money.js";
-
-export type StripeWebhookEvent = Stripe.Event;
-
-export interface StripeBillingGateway {
-  createCustomer(input: { userId: string }): Promise<{ id: string }>;
-  createCheckoutSession(input: StripeCheckoutInput): Promise<{ id: string; url: string }>;
-  createPortalSession(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
-  getLiveSubscription(customerId: string): Promise<StripeLiveSubscription | null>;
-  constructWebhookEvent(input: { rawBody: string; signature: string }): StripeWebhookEvent;
-}
-
-export interface StripeLiveSubscription {
-  id: string;
-  status: string;
-  priceId: string | null;
-  periodEnd: string;
-  cancelAt: string | null;
-}
-
-export interface StripeCheckoutInput {
-  customerId: string;
-  userId: string;
-  entry: {
-    kind: "plan" | "extra-usage";
-    grantMillicredits: string;
-    catalogId?: string;
-    interval?: string;
-  };
-  stripePriceId: string | null;
-  successUrl: string;
-  cancelUrl: string;
-}
+import type {
+  StripeBillingGateway,
+  StripeCheckoutInput,
+  StripeSubscriptionStatus,
+} from "../../domain/stripe.js";
 
 type StripeGatewayConfig = {
   secretKey: string;
   webhookSecret: string;
 };
 
-const LIVE_SUBSCRIPTION_STATUSES = new Set(["active", "past_due", "trialing"]);
+// A writer with any of these already has a subscription: a new checkout would bill them twice
+const OPEN_SUBSCRIPTION_STATUSES = new Set<string>([
+  "active",
+  "trialing",
+  "past_due",
+  "unpaid",
+  "incomplete",
+  "paused",
+] satisfies StripeSubscriptionStatus[]);
+
+function isOpen(
+  subscription: Stripe.Subscription,
+): subscription is Stripe.Subscription & { status: StripeSubscriptionStatus } {
+  return OPEN_SUBSCRIPTION_STATUSES.has(subscription.status);
+}
 
 function isoFromStripeSeconds(seconds: number): string {
   return new Date(seconds * 1000).toISOString();
@@ -108,24 +95,21 @@ export function createStripeBillingGateway(config: StripeGatewayConfig): StripeB
       return { url: session.url };
     },
 
-    async getLiveSubscription(customerId) {
+    async getSubscription(customerId) {
       const subscriptions = await stripe.subscriptions.list({
         customer: customerId,
         status: "all",
         limit: 100,
       });
-      const subscription = subscriptions.data.find((candidate) =>
-        LIVE_SUBSCRIPTION_STATUSES.has(candidate.status),
-      );
+      const subscription = subscriptions.data.find(isOpen);
       if (!subscription) return null;
       const item = subscription.items.data[0];
+      if (!item) throw new Error(`Stripe subscription ${subscription.id} has no item`);
       return {
         id: subscription.id,
         status: subscription.status,
-        priceId: item?.price.id ?? null,
-        periodEnd: isoFromStripeSeconds(
-          item?.current_period_end ?? subscription.billing_cycle_anchor,
-        ),
+        priceId: item.price.id,
+        periodEnd: isoFromStripeSeconds(item.current_period_end),
         cancelAt: subscription.cancel_at ? isoFromStripeSeconds(subscription.cancel_at) : null,
       };
     },

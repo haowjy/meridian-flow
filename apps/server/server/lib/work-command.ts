@@ -54,7 +54,7 @@ export function workAnswer({ work, settled }: { work?: Work; settled?: Settlemen
   return settled ? { ...work, settled } : work;
 }
 
-export async function orReturnedWhenClosed(
+export async function orReturnedWhenDeleted(
   works: WorkRepository,
   workId: WorkId,
   effect: () => Promise<{ work?: Work; settled?: Settlement[] }>,
@@ -62,7 +62,7 @@ export async function orReturnedWhenClosed(
   try {
     return await effect();
   } catch (cause) {
-    if (cause instanceof WorkLifecycleUnavailableError && cause.state !== "missing") {
+    if (cause instanceof WorkLifecycleUnavailableError && cause.state === "deleted") {
       const work = await works.findById(workId);
       if (work) {
         return {
@@ -70,7 +70,7 @@ export async function orReturnedWhenClosed(
           settled: [
             {
               rule: "returned",
-              why: cause.state === "archived" ? "work_archived" : "work_deleted",
+              why: "work_deleted",
             },
           ],
         };

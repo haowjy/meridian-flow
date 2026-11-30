@@ -40,6 +40,5 @@ export type {
   BillingDomainDeps,
   BillingService,
   BillingSpendReader,
-  StripeCustomers,
 } from "./service.js";
 export { createBillingDomain } from "./service.js";

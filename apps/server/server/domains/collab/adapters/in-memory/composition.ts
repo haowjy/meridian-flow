@@ -3,6 +3,8 @@ import {
   type DocumentEdits,
   type WriteOrdinals,
 } from "@meridian/agent-edit/integration";
+import type { DraftId, LinkView } from "@meridian/contracts";
+import type { DocumentRoom } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import {
   createMemoryDocumentRooms,
@@ -48,10 +50,14 @@ export function createInMemoryCollabDomain(
   });
   const links = createStaticDocumentLinkScopes();
   const serverRooms = memoryServerRooms(memory);
+  const roomFor = async (documentId: string, view: LinkView): Promise<DocumentRoom> =>
+    view.kind === "draft"
+      ? { kind: "fork", documentId, draftId: view.draftId as DraftId }
+      : { kind: "live", documentId };
   const runtime = createAgentEditRuntime({
     loro: {
       rooms: agentEditRooms(serverRooms, {
-        roomFor: async (documentId) => ({ kind: "live", documentId }),
+        roomFor: (documentId, context) => roomFor(documentId, context.linkView ?? { kind: "live" }),
         transaction: () => null as unknown as DrizzleDb,
         origin: "server:agent",
         recordWrite: async () => {},
@@ -64,6 +70,7 @@ export function createInMemoryCollabDomain(
     links,
     aheadRefs: UNSUPPORTED_AHEAD_REFS,
     rooms: memory,
+    roomFor,
     transaction: (_label, _documentIds, work) => memory.transaction(work),
     runDocumentWriteHook,
     resolveDocumentFiletype,
