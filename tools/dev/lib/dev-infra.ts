@@ -4,7 +4,7 @@ import { ensureDatabaseForUrl, formatPgError, isLocalDevPostgres } from "./dev-d
 import { applyDevEnvToProcess, DEV_DATABASES } from "./dev-env";
 import { formatMigrationFailure, runMigrations } from "./migration-runner";
 
-const DEV_POSTGRES_CONTAINER = "meridian-dev-postgres-1";
+const DEV_POSTGRES_CONTAINER = "meridian-dev-postgres19-1";
 
 function devPostgresIsHealthy(): boolean {
   try {
