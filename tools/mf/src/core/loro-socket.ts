@@ -9,7 +9,6 @@ import {
   LORO_WS_PATH,
   type LoroJoinExtra,
 } from "@meridian/contracts/protocol";
-import { COLLAB_SCHEMA_VERSION, formatCollabSchemaVersion } from "@meridian/prosemirror-schema";
 import {
   CrdtType,
   encode,
@@ -86,7 +85,12 @@ export class LoroSocket {
 
   join(
     roomId: string,
-    input: { peer: string; version: Uint8Array; onBatch(envelope: Uint8Array): void },
+    input: {
+      schema: string;
+      peer: string;
+      version: Uint8Array;
+      onBatch(envelope: Uint8Array): void;
+    },
   ): Promise<JoinAnswer> {
     if (this.ended) return Promise.reject(this.ended);
     return new Promise((resolve, reject) => {
@@ -97,7 +101,7 @@ export class LoroSocket {
           crdt: CrdtType.Loro,
           roomId,
           auth: encodeLoroJoinAuth({
-            schema: formatCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
+            schema: input.schema,
             peer: input.peer,
             account: this.account,
           }),

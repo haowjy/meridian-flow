@@ -38,8 +38,8 @@ block, link, table, and object surfaces and must not become a second toolbar.
 Slash and link completion keep focus in prose and use moving `anchorRect`
 anchors. Their rows come from the shared completion/catalog seams.
 
-Word count reads `selection.from..to` (a multi-range selection, such as a cell
-rectangle, counts only that span). Selected counts update when content changes even if the
+Word count sums `selection.ranges` (so a multi-range selection, such as a table cell
+rectangle, counts every selected cell). Selected counts update when content changes even if the
 selection stays equal.
 
 ## Scope and catalogs

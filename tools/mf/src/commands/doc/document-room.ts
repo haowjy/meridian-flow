@@ -19,12 +19,17 @@ import {
 } from "@meridian/document-model";
 import { nodeOf, shapeSchemaOf } from "@meridian/loro-prosemirror";
 import { mdxCodec, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
-import { buildDocumentSchema } from "@meridian/prosemirror-schema";
+import {
+  buildDocumentSchema,
+  COLLAB_SCHEMA_VERSION,
+  formatCollabSchemaVersion,
+} from "@meridian/prosemirror-schema";
 import { CliError } from "../../core/cli-error";
 import { LoroSocket } from "../../core/loro-socket";
 import type { Session } from "../../core/session";
 
 const SYNC_TIMEOUT_MS = 15_000;
+const SCHEMA = formatCollabSchemaVersion(COLLAB_SCHEMA_VERSION);
 
 const schema = buildDocumentSchema();
 const codec = createAgentEditCodecFactory(mdxCodec({ schema }));
@@ -41,6 +46,7 @@ async function openDocument(session: Session, documentRoom: DocumentRoom) {
   };
   try {
     const liveAnswer = await socket.join(loroRoomName(liveRoomOf(documentRoom)), {
+      schema: SCHEMA,
       peer: live.peer,
       version: new Uint8Array(),
       onBatch: (envelope) => {
@@ -53,6 +59,7 @@ async function openDocument(session: Session, documentRoom: DocumentRoom) {
       docs === live
         ? liveAnswer
         : await socket.join(room, {
+            schema: SCHEMA,
             peer: docs.peer,
             version: new Uint8Array(),
             onBatch: (envelope) => docs.importBatch(decodeEnvelope(envelope)),
