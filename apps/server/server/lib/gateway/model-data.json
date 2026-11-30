@@ -1,6 +1,4 @@
 {
-  "defaultModel": "deepseek-flash",
-  "compactionSummarizerModel": "deepseek-flash",
   "providers": {
     "anthropic": {
       "adapter": "anthropic",
@@ -40,6 +38,7 @@
           "mediaLimits": {
             "value": {
               "maxImageBytes": 7500000,
+              "maxSide": 8000,
               "maxImages": 600,
               "maxRequestBytes": 128000000,
               "manyImages": {
@@ -49,7 +48,7 @@
             },
             "source": "https://platform.claude.com/docs/en/build-with-claude/vision",
             "checked": "2026-11-30",
-            "note": "\"10 MB (base64-encoded)\" per image, so 7.5 MB of file; \"600 for each request on the API\" (100 on 200k-window models, none offered); the request body is capped at 128 MB (https://platform.claude.com/docs/en/api/overview#request-size-limits). \"If a single API request contains more than 20 images\" (earlier turns' images included) each must be at most 3,000 px on a side, or the request fails with `invalid_request_error`."
+            "note": "\"10 MB (base64-encoded)\" per image, so 7.5 MB of file; \"600 for each request on the API\" (100 on 200k-window models, none offered); the request body is capped at 128 MB (https://platform.claude.com/docs/en/api/overview#request-size-limits). \"The maximum dimensions for each image are 8000x8000 px.\" \"If a single API request contains more than 20 images\" (earlier turns' images included) each must be at most 3,000 px on a side, or the request fails with `invalid_request_error`."
           }
         }
       }
@@ -122,6 +121,22 @@
             "source": "https://api-docs.deepseek.com/guides/kv_cache",
             "checked": "2026-11-05",
             "note": "DeepSeek documents the cache as cleared \"usually within a few hours to a few days\". One hour is the lower bound of that and an estimate; Flow sends no cache_control and has no lifetime choice, so both chat kinds get it."
+          },
+          "mediaLimits": {
+            "value": {
+              "maxImageBytes": 25165824,
+              "maxSide": 8192,
+              "maxImages": 600,
+              "maxTotalImageBytes": 67108864,
+              "maxRequestBytes": 50331648,
+              "manyImages": {
+                "above": 14,
+                "maxSide": 4096
+              }
+            },
+            "source": "https://api-docs.deepseek.com/guides/vision",
+            "checked": "2026-11-30",
+            "note": "Limits table: request body 48 MiB (inline images count toward it); a single image 32 MiB \"(base64 / external URL)\", which the page doesn't separate, so the file limit here is 32 MiB x 3/4, true for either reading; 600 images; 64 MiB of images in total; 8192 px per side, \"drops to 4096 px per side when a request contains 15 or more images\"."
           }
         },
         "deepseek-flash": {
@@ -139,24 +154,11 @@
       }
     },
     "deepinfra": {
-      "adapter": "anthropic",
+      "adapter": "openai-compatible",
       "apiKeyEnv": "FLOW_DEEPINFRA_API_KEY",
-      "testOnly": true,
-      "baseUrl": "https://api.deepinfra.com/anthropic",
+      "baseUrl": "https://api.deepinfra.com/v1/openai",
       "models": {
         "*": {
-          "maker": {
-            "value": "deepseek",
-            "source": "https://deepinfra.com/deepseek-ai/DeepSeek-V4.1-Flash-1017",
-            "checked": "2026-11-20",
-            "note": "DeepInfra serves the model; DeepSeek made it."
-          },
-          "tokenizer": {
-            "value": "deepseek",
-            "source": "https://api-docs.deepseek.com/quick_start/token_usage",
-            "checked": "2026-11-16",
-            "note": "The model's tokenizer is the same when DeepInfra serves it."
-          },
           "thinksByDefault": {
             "value": true,
             "source": "https://api-docs.deepseek.com/guides/thinking_mode",
@@ -169,9 +171,9 @@
               "shortTtlSeconds": 3600,
               "longTtlSeconds": 3600
             },
-            "source": "https://api-docs.deepseek.com/guides/kv_cache",
-            "checked": "2026-11-05",
-            "note": "Carried over from the DeepSeek provider for the same model. Flow sends no cache_control on this adapter; the lifetime is used for prediction only."
+            "source": "https://docs.deepinfra.com/chat/prompt-caching",
+            "checked": "2026-11-30",
+            "note": "Measured through Flow's gateway on 2026-11-30: a 61,462-token prefix sent twice 6 seconds apart read 61,440 tokens from cache on the second call. A hit says the cache works, not how long it lives: the 1h lifetime is DeepSeek's lower bound, carried over, and an estimate. Flow sends no cache_control and has no lifetime choice here; the lifetime is used for prediction only."
           },
           "mediaLimits": {
             "value": {
@@ -179,19 +181,15 @@
             },
             "source": "https://docs.deepinfra.com/chat/vision",
             "checked": "2026-11-30",
-            "note": "\"Maximum image size: 20MB\"; no count or dimension limit is stated (\"images of any resolution\"). The page lists jpg, png and webp only."
+            "note": "\"Maximum image size: 20MB\"; no count, request size or dimension limit is stated (\"images of any resolution\"). The page lists jpg, png and webp only. The gateway sends this host's images as bytes, so Flow bounds the inline total itself (`FLOW_INLINE_MEDIA_BYTES`)."
           }
         },
         "deepseek-ai/DeepSeek-V4.1-Flash-1017": {
-          "price": {
-            "value": {
-              "input": 0.3,
-              "output": 1.2,
-              "cache_read": 0.006
-            },
-            "source": "https://api-docs.deepseek.com/quick_start/pricing",
-            "checked": "2026-11-05",
-            "note": "Kept at the billed DeepSeek rate while testing DeepInfra, whose discount is promotional and temporary. This is not DeepInfra's list price."
+          "maxOutputTokens": {
+            "value": 65536,
+            "source": "https://deepinfra.com/blog/deepseek-v4-1-flash-model-overview-integration#output-limits",
+            "checked": "2026-11-30",
+            "note": "DeepInfra's default cap, or the remaining context if smaller. The gateway's OpenAI-compatible mapper sends no max_tokens, so this is the limit the host applies."
           }
         }
       }
@@ -238,19 +236,7 @@
             },
             "source": "https://ai.google.dev/gemini-api/docs/image-understanding",
             "checked": "2026-11-30",
-            "note": "\"A maximum of 3,600 image files per request\". Inline image data limits the whole request to 20 MB; a file sent by link doesn't count toward it."
-          }
-        },
-        "gemini-4-argon": {
-          "price": {
-            "value": {
-              "input": 4,
-              "output": 20,
-              "cache_read": 0.2
-            },
-            "source": "https://ai.google.dev/gemini-api/docs/pricing",
-            "checked": "2026-11-16",
-            "note": "Google's standard rates; models.dev lists the introductory ones, which end 2026-11-30 (\"$2.00 through November 30, 2026. $4.00 starting December 1, 2026\")."
+            "note": "\"A maximum of 3,600 image files per request\". \"Inline image data limits your total request size (text prompts, system instructions, and inline bytes) to 20MB.\" The page says nothing about images sent by link; the gateway sends them that way, and counting them for nothing is an inference."
           }
         }
       }

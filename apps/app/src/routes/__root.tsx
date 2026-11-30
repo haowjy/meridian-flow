@@ -4,6 +4,7 @@ import { createRootRoute, HeadContent, Outlet, Scripts, useMatches } from "@tans
 import { AuthKitProvider, getAuthAction } from "@workos/authkit-tanstack-react-start/client";
 import type { ReactNode } from "react";
 import { useEffect, useSyncExternalStore } from "react";
+import { useSignedOutCopyCleanup } from "@/client/account/session-watch";
 import { installReleaseWatch } from "@/client/release/release";
 import { AnnouncementRegion } from "@/components/app/AnnouncementRegion";
 import { LINK_CHIP_ICON_CSS } from "@/components/app/link-chip/family-icons";
@@ -63,6 +64,7 @@ function RootComponent() {
       }
     | undefined;
   const user = account?.user;
+  useSignedOutCopyCleanup(!auth.user);
   const themeBootScript = createUiThemeBootScript(
     user ? { accountId: user.userId, theme: user.accountSettings?.theme } : undefined,
   );
@@ -82,7 +84,7 @@ function RootComponent() {
   return (
     <RootDocument lang={locale} themeBootScript={themeBootScript}>
       <I18nProvider i18n={i18n}>
-        <AuthKitProvider initialAuth={auth}>
+        <AuthKitProvider initialAuth={auth} onSessionExpired={false}>
           <TooltipProvider>
             <AnnouncementRegion />
             <Outlet />

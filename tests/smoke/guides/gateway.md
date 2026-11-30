@@ -8,7 +8,7 @@ End-to-end checks for the gateway (`@meridian-flow/runtime/gateway`, built from 
 
 | Variable | Required | Notes |
 |----------|----------|-------|
-| `FLOW_DEEPSEEK_API_KEY` | Optional | Enables live DeepSeek scenarios |
+| `FLOW_DEEPINFRA_API_KEY` | Optional | Enables live `deepseek-flash` scenarios: DeepInfra serves it |
 | `FLOW_ANTHROPIC_API_KEY` | Optional | Live Anthropic scenarios (§8) |
 | `FLOW_OPENAI_API_KEY` | Optional | Live OpenAI scenarios (§9) |
 | `FLOW_GEMINI_API_KEY` | Optional | Enables live Gemini scenarios |
@@ -231,9 +231,9 @@ curl -sS -X POST "${BASE}/generate" \
 
 ---
 
-## 7. DeepSeek live (optional)
+## 7. DeepInfra live (optional)
 
-**Requires:** `FLOW_DEEPSEEK_API_KEY` set to a real key in `.env`. Restart server.
+**Requires:** `FLOW_DEEPINFRA_API_KEY` set to a real key in `.env`. Restart server.
 
 Repeat scenarios **3**, **4**, and **5** with `"model": "deepseek-flash"` in the JSON body.
 
@@ -248,11 +248,11 @@ curl -sS -X POST "${BASE}/generate" \
   }' | jq .
 ```
 
-**Pass:** HTTP 200; `provider` is `"deepseek"`; `model` is `"deepseek-flash"`; text content present; usage tokens > 0.
+**Pass:** HTTP 200; `provider` is `"deepinfra"`; `model` is `"deepseek-flash"`; text content present; usage tokens > 0.
 
-**Fail:** Auth/network errors, or mock provider used instead of DeepSeek.
+**Fail:** Auth/network errors, or mock provider used instead of DeepInfra.
 
-**Skip** if `FLOW_DEEPSEEK_API_KEY` is unset.
+**Skip** if `FLOW_DEEPINFRA_API_KEY` is unset.
 
 ---
 
@@ -266,7 +266,7 @@ restart the stack.
 
 Anthropic is enabled by a real key, but the registry default is `deepseek-flash`.
 General uses Anthropic only when the chat selects a Claude model, or when
-`FLOW_DEEPSEEK_API_KEY` is unset and Anthropic is the first enabled provider, in which case
+`FLOW_DEEPINFRA_API_KEY` is unset and Anthropic is the first enabled provider, in which case
 the default is `claude-opus-5-5`.
 
 ```bash
@@ -312,7 +312,7 @@ allowed fields; shared field descriptions identify their commands.
 ## 9. OpenAI and Gemini live (optional)
 
 **Requires:** `FLOW_OPENAI_API_KEY` (models `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-5.6-luna`, Responses
-adapter) or `FLOW_GEMINI_API_KEY` (`gemini-4-argon`, OpenAI-compatible adapter) in `.env`.
+adapter) or `FLOW_GEMINI_API_KEY` (`gemini-4-hydrogen`) in `.env`.
 
 Repeat scenarios 3–5 with one of those model ids. For OpenAI, add `"promptCacheRetention": "long"`
 to the request body (the smoke server passes the body through, and a request without it reads

@@ -1,6 +1,5 @@
 import { effortLevels } from "@meridian-flow/mars-schema";
 import {
-  assertModelsOnWire,
   createGateway,
   type Gateway,
   type ProviderConfig,
@@ -21,7 +20,7 @@ import {
   type GatewayEnvInput,
   parseEnvMs,
 } from "./providers.js";
-import { MODEL_REGISTRY, registryProviderConfigs } from "./registry.js";
+import { MODEL_REGISTRY } from "./registry.js";
 
 export interface GatewayFromEnv {
   gateway: Gateway;
@@ -75,15 +74,26 @@ export async function createGatewayFromEnv(
     onInfo?: (info: GatewayStartupInfo) => void;
   },
 ): Promise<GatewayFromEnv> {
-  for (const provider of registryProviderConfigs(MODEL_REGISTRY)) assertModelsOnWire(provider);
   let cleanup: (() => Promise<void>) | undefined;
   let mockScript: MockScriptQueue | undefined;
   const { providers, defaultModel: registryDefaultModel } = buildProviderConfigs(env);
 
   const liveTestModel = env.LIVE_TEST_MODEL;
-  if (liveTestModel && isProductionEnv({ rawNodeEnv: env.NODE_ENV, rawAppEnv: env.APP_ENV })) {
+  const production = isProductionEnv({ rawNodeEnv: env.NODE_ENV, rawAppEnv: env.APP_ENV });
+  if (liveTestModel && production) {
     throw new Error(
       "LIVE_TEST_MODEL: not allowed in production; unset it. On staging, set APP_ENV=staging.",
+    );
+  }
+  if (production && !registryDefaultModel) {
+    if (env.MODEL_PROVIDER === "mock") {
+      throw new Error("MODEL_PROVIDER=mock: not allowed in production; unset it.");
+    }
+    const host = MODEL_REGISTRY.providers.find((provider) =>
+      provider.offerings.some((offering) => offering.model.id === MODEL_REGISTRY.defaultModel),
+    );
+    throw new Error(
+      `No usable default model in production: ${MODEL_REGISTRY.defaultModel} is served by ${host?.id}; set ${host?.apiKeyEnv}.`,
     );
   }
   if (liveTestModel && !providers.some((p) => p.models.some((m) => m.id === liveTestModel))) {

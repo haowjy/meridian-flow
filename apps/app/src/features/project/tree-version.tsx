@@ -19,7 +19,7 @@ import {
   writeTreeVersionChoice,
 } from "@/client/project-shell/store";
 import type { WorkDraftsState } from "@/client/query/draft-commands";
-import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
+import { useOwnerDraftLists, useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { useTreeList } from "@/client/query/useProjectTree";
 import { useWorks } from "@/client/query/useWorks";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
@@ -45,7 +45,7 @@ export type ShellTreeVersion = {
   name: string | null;
   changed: ReadonlySet<string>;
   changeCount: number;
-  pressedDrafts: ReadonlySet<string>;
+  draftCounts: ReadonlyMap<string, number>;
   tree: WorkTreeChanges | null;
   draftOf: (documentId: string) => ReviewFileTarget | null;
   show: (next: "live" | "draft") => void;
@@ -65,9 +65,8 @@ export function reviewCount(shell: ShellTreeVersion | null, work: Work): number 
         sum +
         (draft.id === shell.draftId
           ? shell.changeCount
-          : shell.pressedDrafts.has(draft.id)
-            ? 0
-            : draft.pendingDocumentCount + draft.pendingFolderCount),
+          : (shell.draftCounts.get(draft.id) ??
+            draft.pendingDocumentCount + draft.pendingFolderCount)),
       0,
     );
   return shell && shell.draftId === work.draftId
@@ -133,24 +132,30 @@ export function TreeVersionProvider({
   children: ReactNode;
 }) {
   const accountId = useAccountId();
-  const { draftId, work, picked, known, workDrafts } = useScopeDraftOwner(projectId, chatThreadId);
+  const { draftId, work, picked, known, workDrafts, writesLive } = useScopeDraftOwner(
+    projectId,
+    chatThreadId,
+  );
   const queryClient = useQueryClient();
-  const ownerKey = known ? draftId || (newChat ? NO_OWNER : "") : "";
+  const ownerKey = known ? draftId || (chatThreadId === null || newChat ? NO_OWNER : "") : "";
   const pickedId = picked?.id ?? null;
-  const owner = useRef({ key: ownerKey, work: pickedId });
+  const owner = useRef({ key: ownerKey, work: pickedId, writesLive });
   useLayoutEffect(() => {
-    if (!ownerKey) return;
+    if (!ownerKey || writesLive === null) return;
     const before = owner.current;
+    const enters = writesLive ? "live" : "draft";
     if (before.key && before.key !== ownerKey)
       enterScope(
         queryClient,
         accountId,
         projectId,
         ownerKey === NO_OWNER ? null : ownerKey,
-        pickedId !== null && before.work === pickedId,
+        pickedId !== null && before.work === pickedId ? null : enters,
       );
-    owner.current = { key: ownerKey, work: pickedId };
-  }, [queryClient, accountId, projectId, ownerKey, pickedId]);
+    else if (before.key && before.writesLive !== null && before.writesLive !== writesLive)
+      writeTreeVersionChoice(accountId, projectId, enters);
+    owner.current = { key: ownerKey, work: pickedId, writesLive };
+  }, [queryClient, accountId, projectId, ownerKey, pickedId, writesLive]);
   const drafts = useOwnerDrafts(projectId, draftId);
   const { draftId: listedDraft, fileForDocument } = drafts;
   const { data: rows } = drafts;
@@ -160,14 +165,24 @@ export function TreeVersionProvider({
   const commands = useDraftCommandOwner();
   const count = () => (rows?.length ?? 0) + (drafts.folderIds?.length ?? 0);
   const changeCount = useSyncExternalStore(commands.subscribe, count, count);
-  const pressed = () =>
-    (workDrafts.drafts ?? [])
-      .flatMap((draft) => (commands.holdsDraft(draft.id) ? [draft.id] : []))
-      .join(",");
-  const pressedKey = useSyncExternalStore(commands.subscribe, pressed, pressed);
-  const pressedDrafts = useMemo(
-    () => new Set(pressedKey ? pressedKey.split(",") : []),
-    [pressedKey],
+  const draftIdsKey = (workDrafts.drafts ?? []).map((draft) => draft.id).join(",");
+  const draftIds = useMemo(() => (draftIdsKey ? draftIdsKey.split(",") : []), [draftIdsKey]);
+  const lists = useOwnerDraftLists(projectId, draftIds, draftIds.length > 0);
+  const holdRevision = useSyncExternalStore(
+    commands.subscribe,
+    commands.snapshot,
+    commands.snapshot,
+  );
+  const draftCounts = useMemo(
+    () =>
+      new Map(
+        draftIds.flatMap((id) => {
+          if (commands.holdsDraft(id)) return [[id, 0] as const];
+          const list = lists.get(id)?.data;
+          return list ? [[id, list.items.length + list.folders.length] as const] : [];
+        }),
+      ),
+    [draftIds, lists, commands, holdRevision],
   );
   const changed = useMemo(
     () => new Set([...(rows ?? []).map((row) => row.documentId), ...(tree?.folders ?? [])]),
@@ -212,7 +227,7 @@ export function TreeVersionProvider({
       name,
       changed,
       changeCount,
-      pressedDrafts,
+      draftCounts,
       tree,
       draftOf: fileForDocument,
       show,
@@ -230,7 +245,7 @@ export function TreeVersionProvider({
       name,
       changed,
       changeCount,
-      pressedDrafts,
+      draftCounts,
       tree,
       fileForDocument,
       show,

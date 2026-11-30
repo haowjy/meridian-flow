@@ -124,7 +124,13 @@ export interface CreateModelResponseInput {
 
 export type LatestModelResponse = Pick<
   ModelResponse,
-  "turnId" | "sequence" | "model" | "requestStartedAt" | "inputTokens" | "requestMessageCount"
+  | "turnId"
+  | "sequence"
+  | "model"
+  | "provider"
+  | "requestStartedAt"
+  | "inputTokens"
+  | "requestMessageCount"
 >;
 
 export interface CreateModelResponseResult {
