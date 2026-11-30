@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { cachedOwnerDrafts } from "../query/useOwnerDrafts";
 import { browserRecord, isRecord } from "../storage/browser-record";
-import { writeTreeVersionChoice } from "./store";
+import { type TreeVersionChoice, writeTreeVersionChoice } from "./store";
 
 export type DraftPin = { draftId: string; itemKey: string };
 
@@ -118,9 +118,9 @@ export function enterScope(
   accountId: string,
   projectId: string,
   draftId: string | null,
-  keepVersion = false,
+  version: TreeVersionChoice | null = "draft",
 ): void {
-  if (!keepVersion) writeTreeVersionChoice(accountId, projectId, "draft");
+  if (version) writeTreeVersionChoice(accountId, projectId, version);
   const views = read(accountId, projectId);
   let changed = false;
   const next: Record<string, DocumentView> = {};

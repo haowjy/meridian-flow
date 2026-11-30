@@ -7,6 +7,7 @@ import {
   estimateRequestTokens,
 } from "../server/domains/runtime/loop/compaction/index.js";
 import { createGatewayFromEnv } from "../server/lib/gateway/create-from-env.js";
+import { MODEL_REGISTRY } from "../server/lib/gateway/registry.js";
 
 async function collect(events: AsyncIterable<StreamEvent>): Promise<GenerateResult> {
   let result: GenerateResult | undefined;
@@ -283,11 +284,6 @@ function status(error: unknown): string {
   return detail ? `${label}: ${detail}` : label;
 }
 
-const providerKeys = [
-  ["anthropic", process.env.FLOW_ANTHROPIC_API_KEY],
-  ["openai", process.env.FLOW_OPENAI_API_KEY],
-  ["deepseek", process.env.FLOW_DEEPSEEK_API_KEY],
-] as const;
 const corpusFile = JSON.parse(await readFile(corpusUrl, "utf8")) as CorpusFile;
 const png = makeProbePng(1024, 1024);
 const requests = corpusFile.corpora.map((corpus) => ({
@@ -305,20 +301,22 @@ console.log(`CJK token rates in source: ${JSON.stringify(CJK_CODE_POINT_TOKEN_RA
 console.log(
   "provider | tokenizer | corpus | model | estimate | reported input | estimate / report",
 );
-for (const [provider, key] of providerKeys) {
+for (const { id: provider, apiKeyEnv } of MODEL_REGISTRY.providers) {
+  const key = process.env[apiKeyEnv];
   if (!key) {
     for (const { corpus } of requests)
       console.log(`${provider} | — | ${corpus.id} | — | — | — | no API key`);
     continue;
   }
 
-  const env = {
-    ...(provider === "anthropic" ? { FLOW_ANTHROPIC_API_KEY: key } : {}),
-    ...(provider === "openai" ? { FLOW_OPENAI_API_KEY: key } : {}),
-    ...(provider === "deepseek" ? { FLOW_DEEPSEEK_API_KEY: key } : {}),
-  };
-  const { gateway, cleanup } = await createGatewayFromEnv(env);
-  const models = gateway.listModels();
+  const { gateway, cleanup } = await createGatewayFromEnv({ [apiKeyEnv]: key });
+  const models = gateway.listModels().filter((candidate) => candidate.provider === provider);
+  if (models.length === 0) {
+    await cleanup?.();
+    throw new Error(
+      `${apiKeyEnv} does not enable ${provider} (a placeholder key?): the gateway fell back to the mock, so nothing it measured would be ${provider}'s.`,
+    );
+  }
   const model =
     models.find((candidate) => candidate.inputModalities.includes("image")) ?? models[0];
   if (!model) {

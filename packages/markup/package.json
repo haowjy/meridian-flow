@@ -19,7 +19,7 @@
     "@meridian/contracts": "workspace:*",
     "@meridian/prosemirror-schema": "workspace:*",
     "mdast-util-from-markdown": "^2.1.0",
-    "mdast-util-to-markdown": "^2.2.3",
+    "mdast-util-to-markdown": "^2.2.5",
     "micromark": "^4.0.3",
     "micromark-extension-gfm": "^3.0.0",
     "micromark-util-classify-character": "^2.0.1",
