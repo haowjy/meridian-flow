@@ -1,7 +1,7 @@
 # Connection status
 
 What Flow last learned about whether a connection works. It is stored on the connection row, so
-settings, a new chat and every server process read the same one. Design:
+settings and every server process read the same one. Chat bakes do not filter on status. Design:
 [connection status](https://github.com/haowjy/meridian-flow-docs/blob/main/work/shared-mcp-design/design/CONNECTION-STATUS.md).
 It follows the [load status](../../../../../../.context/state-machines/load-status.md) rule that a
 result counts only if it is still the one being waited for, with two kinds of failure.
@@ -10,14 +10,14 @@ result counts only if it is still the one being waited for, with two kinds of fa
 stateDiagram-v2
   [*] --> no_result: added, or the address or token changed
   no_result --> connected: a check or a call is answered
-  no_result --> unreachable: a check fails twice
+  no_result --> unreachable: a check fails twice or a call cannot connect or times out
   no_result --> needs_sign_in: a 401
-  connected --> unreachable: a check fails twice
+  connected --> unreachable: a check fails twice or a call cannot connect or times out
   connected --> needs_sign_in: a 401 to a check or a call
   unreachable --> connected: a check or a call is answered
   unreachable --> needs_sign_in: a 401 to a check or a call
   needs_sign_in --> connected: a call is answered, or Try again is answered
-  needs_sign_in --> unreachable: Try again fails twice
+  needs_sign_in --> unreachable: Try again fails twice or a call cannot connect or times out
 ```
 
 `status` is null or one of three values, and `status_version` is the `settings_version` it was
@@ -38,8 +38,7 @@ system:
   whichever returns first.
 
 `check_finished_at` is separate: it records that a check of the current version ended, kept or not,
-and paces the next one. A failure's age (the two-minute rule for listing a chat's connection by name)
-is `status_started_at`, never `check_finished_at`.
+and paces the next one. A connection remains in prompt bakes regardless of its current status.
 
 ## What moves the status (`domain/connection-checks.ts`)
 
@@ -50,10 +49,10 @@ is `status_started_at`, never `check_finished_at`.
 | A check fails, and a second one 3 s later (`start_failed`, `connect_timeout`, `disconnected`, `server_error`, `bad_reply`, `forbidden`, a timeout) | `unreachable`, with the reason |
 | A check Flow refused to make (a private address) or a redirect it will not follow | `unreachable` at once, with no second try, and a reason of its own for a redirect |
 | A check is `rate_limited` | unchanged |
-| A call `start_failed`, `connect_timeout` or `disconnected` | unchanged; starts a check |
+| A call `start_failed`, `connect_timeout`, `disconnected` or `call_timeout` | `unreachable`, with the reason |
 | Any other call failure | unchanged |
 
-A failed call never sets `unreachable`. `needs_sign_in` waits for the writer: background checks
+`needs_sign_in` waits for the writer: background checks
 skip it, a new token starts from no result, **Try again** (`POST …/check`) runs one now.
 
 ## When a check starts

@@ -1,4 +1,5 @@
 import { toHashline } from "@meridian/agent-edit";
+import { modelAddress } from "@meridian/contracts/context-uri";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
 import type { GrepPassage } from "../../context/index.js";
 
@@ -55,16 +56,16 @@ export function renderGrepFiles(
   const mode = input.output_mode;
   const lines = files.map((hit) => {
     const readonly = hit.readonly ? "read-only" : undefined;
-    if (mode === "files_with_matches") return readonly ? `${hit.uri} (${readonly})` : hit.uri;
-    if (mode === "count") {
-      const notes = [matches(hit.matchCount ?? 0), readonly].filter((note) => note !== undefined);
-      return `${hit.uri} (${notes.join(", ")})`;
-    }
     const notes = [
-      (hit.matchCount ?? 0) > hit.matches.length ? matches(hit.matchCount ?? 0) : undefined,
+      mode === "count" ||
+      (mode !== "files_with_matches" && (hit.matchCount ?? 0) > hit.matches.length)
+        ? matches(hit.matchCount ?? 0)
+        : undefined,
       readonly,
     ].filter((note) => note !== undefined);
-    const head = notes.length > 0 ? `${hit.uri} (${notes.join(", ")})` : hit.uri;
+    const address = modelAddress(hit.uri);
+    const head = notes.length > 0 ? `${address} (${notes.join(", ")})` : address;
+    if (mode === "files_with_matches" || mode === "count") return head;
     if (cleared(hit)) return `${head}\n${CLEARED_GREP_PASSAGES}`;
     const passages = hit.matches.map((passage) => {
       const { text } = grepPassage(passage, verbose);
@@ -83,7 +84,9 @@ export function renderGrepFileList({ files }: GrepToolResult): string {
   return [
     "[grep passages omitted]",
     ...files.map((hit) =>
-      hit.matchCount === undefined ? hit.uri : `${hit.uri} (${matches(hit.matchCount)})`,
+      hit.matchCount === undefined
+        ? modelAddress(hit.uri)
+        : `${modelAddress(hit.uri)} (${matches(hit.matchCount)})`,
     ),
   ].join("\n");
 }

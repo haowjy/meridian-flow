@@ -10,13 +10,13 @@ with `./mf`. Send a scripted reply whose only tool
 call asks one question:
 
 ```json
-{"name":"ask_user","arguments":{"questions":[{"question":"Which point of view should this scene use?","options":[{"label":"First person","description":"Keep the scene intimate."},{"label":"Third person","description":"Show more of the battlefield."}],"recommended":"First person"}]}}
+{"name":"ask_user","arguments":{"questions":[{"question":"Which point of view should this scene use?","options":[{"label":"First person","description":"Keep the scene intimate.","recommended":true},{"label":"Third person","description":"Show more of the battlefield."}]}]}}
 ```
 
 Use the JSON as the only mock tool call, then capture the open ask id:
 
 ```bash
-./mf thread send "$chat" 'Choose the point of view.' --mock '[{"toolCalls":[{"name":"ask_user","args":{"questions":[{"question":"Which point of view should this scene use?","options":[{"label":"First person","description":"Keep the scene intimate."},{"label":"Third person","description":"Show more of the battlefield."}],"recommended":"First person"}]}}}]' --json > "$E/ask.ndjson"
+./mf thread send "$chat" 'Choose the point of view.' --mock '[{"toolCalls":[{"name":"ask_user","args":{"questions":[{"question":"Which point of view should this scene use?","options":[{"label":"First person","description":"Keep the scene intimate.","recommended":true},{"label":"Third person","description":"Show more of the battlefield."}]}]}}}]' --json > "$E/ask.ndjson"
 ./mf thread view "$chat" --json --full > "$E/open.json"
 ask=$(jq -r '.. | objects | select(.status? == "open") | .id' "$E/open.json" | head -1)
 ```

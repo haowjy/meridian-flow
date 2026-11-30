@@ -11,7 +11,7 @@ import { createScriptRuns, SCRIPT_LIMITS } from "./script-run.js";
 const request = {
   thread: { id: "t1", userId: "u1" as never },
   bake: {
-    bakedConnections: [{ name: "art", connectionId: "c1", pinId: "p1", listing: "full" as const }],
+    bakedConnections: [{ name: "art", connectionId: "c1", pinId: "p1" }],
   },
   id: "art/draw",
   arguments: {},
@@ -171,7 +171,8 @@ describe("model-facing MCP result text", () => {
         shapeText(
           called({ kind: "unreachable", reason, message: "network down", sent: false, ms: 2 }),
         ),
-      expected: "art could not be reached (network down). Calling it again now will not help.",
+      expected:
+        "art could not be reached (network down). Ask the writer to check the connection and try again in Connections.",
     })),
     {
       name: "unreachable connection after a call may have run",
@@ -186,7 +187,7 @@ describe("model-facing MCP result text", () => {
           }),
         ),
       expected:
-        "art could not be reached (network down). Calling it again now will not help. The call may have run.",
+        "art could not be reached (network down). Ask the writer to check the connection and try again in Connections. The call may have run.",
     },
     {
       name: "connection needs sign-in",
@@ -200,8 +201,7 @@ describe("model-facing MCP result text", () => {
             ms: 2,
           }),
         ),
-      expected:
-        "art refused its token (HTTP 401). The connection needs the writer to sign in again.",
+      expected: "art needs sign-in. Ask the writer to sign in again in Connections.",
     },
     {
       name: "cut reply",

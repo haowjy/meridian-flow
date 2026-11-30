@@ -484,14 +484,14 @@ function draftNameRefusal(
       ...segments.slice(draftSegmentIndex + 1),
     ].join("/");
     const repairedUri = formatParsedContextUri(scheme, repairedPath, authority);
-    return `${DRAFT_NAME_RULE} Without that segment: ${repairedUri}.`;
+    return `${DRAFT_NAME_RULE} Without that segment: ${modelAddress(repairedUri)}.`;
   }
 
   const repairedName = validateContextEntryName(segment.slice(DRAFT_SIGIL.length));
   if (!repairedName.ok) return DRAFT_NAME_RULE;
   const repairedPath = [...segments.slice(0, draftSegmentIndex), repairedName.value].join("/");
   const repairedUri = formatParsedContextUri(scheme, repairedPath, { kind: "contextual" });
-  return `${DRAFT_NAME_RULE} Without it: ${repairedUri}.`;
+  return `${DRAFT_NAME_RULE} Without it: ${modelAddress(repairedUri)}.`;
 }
 
 export function formatParsedContextUri(
@@ -505,8 +505,8 @@ export function formatParsedContextUri(
   return path ? `${scheme}://${qualifier}/${path}` : `${scheme}://${qualifier}/`;
 }
 
-export function displayContextUri(text: string): string {
-  return text
+export function modelAddress(uri: string): string {
+  return uri
     .replace(/(?<![\w/])agents:\/\//g, ".agents/")
     .replace(/(?<![\w/])user:\/\/\.agents(?![\w.-])/g, "~/.agents");
 }

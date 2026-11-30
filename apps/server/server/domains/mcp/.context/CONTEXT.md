@@ -40,9 +40,8 @@ of this ([design](https://github.com/haowjy/meridian-flow-docs/tree/main/work/sh
 - **A connection may be saved with no pin.** Adding lists the server's tools; with no answer the
   connection is saved with no pin and the status says why. An edit of the address drops the pin
   (it listed another server) and, in the background, pins again what the new server lists of the
-  tools the writer had chosen (read-only ones); a server that cannot be listed leaves no pin, and
-  the screen offers Choose tools. Only read-only tools can be pinned
-  until the owner decides how calls with effects are held. A chat baked before an address edit
+  tools the writer had chosen; a server that cannot be listed leaves no pin, and
+  the screen offers Choose tools. Any listed tool can be pinned and called. A chat baked before an address edit
   keeps its old pin, and a chat started before the background re-pin lands holds that
   connection with no tools.
 - **Starting a chat never waits for a check**, and a check runs no tool.
@@ -53,8 +52,7 @@ of this ([design](https://github.com/haowjy/meridian-flow-docs/tree/main/work/sh
 connections are prompt text, not tool definitions.
 
 - **A thread's pins live in its prompt bake.** `prompt_bakes.baked_connections` holds, for each
-  connection, the name the thread knows it by, the connection id, the pin id and how it was listed
-  (`full` or `by_name`). It is in the bake's content hash, so a changed pin makes a new bake. The
+  connection, the name the thread knows it by, the connection id and the pin id. It is in the bake's content hash, so a changed pin makes a new bake. The
   catalogue is one section of the composed system prompt: `connectionCatalogue`
   (`domain/connection-bake.ts`) builds it into the bake, and
   `assembleComposedSystemPrompt` (`domains/runtime/loop/composed-system-prompt.ts`) splices it
@@ -68,10 +66,7 @@ connections are prompt text, not tool definitions.
   network call is made while a bake is composed or saved; saving a prompt starts the checks its
   connections are due (`saved`), in the background, after the transaction that saved it commits
   (`afterCommit`), so a rolled-back bake starts none.
-- **Listed by name.** A connection whose status is needs sign-in, or unreachable from a check that
-  started within two minutes (`status_started_at`: a later check that learned nothing, a rate
-  limit, does not make an old failure look fresh), is one line with the reason and no tool lines. `mcp_describe` with its
-  name lists its tools from the pin, and `mcp_call` goes out whatever the status.
+- **Switched-on connections.** Every connection with a pin is included, regardless of its last status. Held pins keep the catalogue stable across status changes; deleted connections and missing pins are dropped. Call failures tell the model what happened and direct the writer to Connections.
 - **`callConnectionTool`** (`domain/connection-tools.ts`) is the one function that calls a
   connection's tool, and each call of an `mcp_run` script goes through it too. It reads the pin through the bake, writes
   the `mcp_calls` row on the plain `db` (never the ambient transaction) before the client is

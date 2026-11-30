@@ -5,26 +5,13 @@ export const ASK_UPDATED_EVENT = "meridian.ask" as const;
 const askOptionSchema = z.strictObject({
   label: z.string().min(1),
   description: z.string().min(1).optional(),
+  recommended: z.boolean().optional(),
 });
 
-const askQuestionSchema = z
-  .strictObject({
-    question: z.string().min(1),
-    options: z.array(askOptionSchema).min(2),
-    recommended: z.string().min(1).optional(),
-  })
-  .superRefine((item, ctx) => {
-    if (
-      item.recommended !== undefined &&
-      !item.options.some((option) => option.label === item.recommended)
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["recommended"],
-        message: "Recommended option must match an option label",
-      });
-    }
-  });
+const askQuestionSchema = z.strictObject({
+  question: z.string().min(1),
+  options: z.array(askOptionSchema).min(2),
+});
 
 export const askUserInputSchema = z.strictObject({
   questions: z.array(askQuestionSchema).min(1),

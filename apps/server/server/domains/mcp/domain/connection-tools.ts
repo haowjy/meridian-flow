@@ -426,15 +426,16 @@ function unreachableMessage(
   outcome: Extract<CallOutcome, { kind: "unreachable" }>,
 ): string {
   const may = outcome.sent ? " The call may have run." : "";
+  const check = " Ask the writer to check the connection and try again in Connections.";
   switch (outcome.reason) {
     case "start_failed":
     case "connect_timeout":
     case "disconnected":
-      return `${connection} could not be reached (${outcome.message}). Calling it again now will not help.${may}`;
+      return `${connection} could not be reached (${outcome.message}).${check}${may}`;
     case "call_timeout":
-      return `${connection} did not answer in time.${may}`;
+      return `${connection} did not answer in time.${check}${may}`;
     case "unauthorized":
-      return `${connection} refused its token (HTTP 401). The connection needs the writer to sign in again.`;
+      return `${connection} needs sign-in. Ask the writer to sign in again in Connections.`;
     case "forbidden":
       return `${connection} refused the request (HTTP 403).${may}`;
     case "rate_limited":
