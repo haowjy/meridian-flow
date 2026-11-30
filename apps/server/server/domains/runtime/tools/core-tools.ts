@@ -245,7 +245,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
           "Read a document, or part of it. Results show a block hash before each block; use hashes to target `read` and `write`. `format: edits` lists your edits newest first with undo or revert availability. `before` pages older edits.",
         inputSchema: modelToolSchema(ReadToolInputSchema),
       },
-      hints: `${DOCUMENT_NAMES_HINTS} Read a long document's \`outline\` first. Don't show hashes, \`~id\`s or handles to the writer.`,
+      hints: `${DOCUMENT_NAMES_HINTS} Read a long document's \`outline\` first.`,
       input: ReadToolInputSchema,
       execution: { type: "server", handler: handlers.read },
       documentText: readDocumentText,
@@ -286,7 +286,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         type: "function",
         name: "work",
         description:
-          "Manage the project's Works and which Work this conversation is in. A Work's handle (`w1`) addresses it for tools; the writer sees its name.",
+          "Manage the project's Works and which Work this conversation is in. A Work's handle (`w1`) addresses it for tools.",
         inputSchema: modelToolSchema(WorkCommandSchema),
       },
       hints:

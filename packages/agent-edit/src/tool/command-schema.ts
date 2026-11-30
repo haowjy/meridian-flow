@@ -75,7 +75,7 @@ export const DocumentVersionSchema = z
 export type DocumentVersion = z.output<typeof DocumentVersionSchema>;
 
 export const DOCUMENT_NAMES_DESCRIPTION =
-  "Documents are named without an extension (`Chapter 13`); code and data files keep theirs (`outline.json`). Two things in one folder can have the same name: a listing shows the later one with `~` and a short id (`Kael` and `Kael~b21c`). Block hashes and `~id`s address documents for tools; the writer's editor shows titles and text, never these.";
+  "Documents are named without an extension (`Chapter 13`); code and data files keep theirs (`outline.json`). Two things in one folder can have the same name: a listing shows the later one with `~` and a short id (`Kael` and `Kael~b21c`). That suffix is part of its path.";
 
 export const DOCUMENT_NAMES_HINTS = "Use a path as it was shown to you; don't make up a `~id`.";
 

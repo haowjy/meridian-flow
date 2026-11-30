@@ -11,16 +11,19 @@ Use the lane's `pnpm dev` stack (restarted after `sharp` and `heic-decode`
 were installed) at 1440×900, in a throwaway project. Make these files in
 a scratch directory outside the checkout:
 
-- `map.tiff` (any TIFF, for example `sharp({create:{width:800,height:600,channels:3,background:'#c33'}}).tiff()`)
+- `map.tiff` (an uncompressed TIFF made with
+  `sharp({create:{width:800,height:600,channels:3,background:'#c33'}}).tiff({compression:'none'})`.
+  This puts the image directory beyond the first 64 KiB, so chat attachments
+  and dropped figures have to recognize the TIFF from its header alone.)
 - `photo.heic` (a HEVC HEIC; libheif's `examples/example.heic` works)
 - `notes.pdf`, `thing.xyz` (a few random bytes; a `.xyz` holding plain UTF-8 text imports as a document) and `thesis.docx` containing an embedded TIFF
 - `broken.tiff` (the first 200 bytes of `map.tiff`)
 
 ## Steps
 
-1. Import all of them (drop on the Manuscript area or **Import…**). Each lands
-   as a file. Open `map.tiff` and `photo.heic`: the viewer shows the
-   picture, and **Open original** in the footer downloads the original bytes.
+1. Import all of them (drop on the Manuscript area or **Import…**).
+   Open `map.tiff` and `photo.heic`: the viewer shows the picture, and
+   **Open original** in the footer downloads the original bytes.
 2. Open `thing.xyz`, `broken.tiff` and `notes.pdf` in a browser with no PDF viewer
    (or any `.xyz`): each shows the card (name, type, size, **Download**). Download
    returns the exact original bytes. No viewer says Retry.
@@ -28,9 +31,11 @@ a scratch directory outside the checkout:
    embedded image the server couldn't convert shows the inline card, no Retry.
 4. In a manuscript document, paste or drop `map.tiff`: it draws from the preview.
    Drop `broken.tiff`: the inline card appears after one automatic refresh.
-5. Attach `map.tiff` to a chat with the paperclip and send. The server log shows
-   the image sent as `image/webp`; the model describes it. With `broken.tiff` the
-   image is left out with an `media.omitted` event, not sent as `image/tiff`.
+5. Attach `map.tiff` to a chat with the paperclip and ask what color it is.
+   The model describes the image. In the debug stack, `./mf thread context
+   <thread-id> --view raw --json` shows the request's image as `image/webp`.
+   Repeat in a new chat with `broken.tiff`: the model gets a text description
+   of the unsupported attachment, not an image. The upload logs `decode_failed`.
 6. Copy `map.tiff` (Copy to…): the copy opens with its preview; delete the
    original and the copy still draws.
 7. Ask a Work to create `map.tiff`'s duplicate in a draft: the draft strip opens
