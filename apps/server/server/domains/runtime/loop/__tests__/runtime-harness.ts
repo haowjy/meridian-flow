@@ -137,7 +137,7 @@ export function createRuntimeHarness(
     creditLedger,
     summarizer: scriptedSummarizer(),
     gateway,
-    toolHintsOn: () => false,
+    promptHintsFor: () => [],
     toolExecutor: overrides.toolExecutor ?? createToolExecutor(toolRegistry),
     documentRevisions: {
       async current({ documentIds }) {

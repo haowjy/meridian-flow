@@ -2,7 +2,10 @@ import type { TurnContextPreview } from "@meridian/contracts/threads";
 import type { Gateway } from "@meridian-flow/runtime/gateway";
 import type { EventSink } from "../domains/observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../domains/packages/index.js";
-import { assembleNextTurnContext } from "../domains/runtime/loop/turn-context-assembly.js";
+import {
+  type AssembleNextTurnContextInput,
+  assembleNextTurnContext,
+} from "../domains/runtime/loop/turn-context-assembly.js";
 import type { WorkContextReader } from "../domains/runtime/loop/work-context.js";
 import type { ModelRequestDebugStore } from "../domains/runtime/model-request-debug/index.js";
 import type { ConnectionsPort } from "../domains/runtime/ports/connections.js";
@@ -25,7 +28,7 @@ export interface TurnContextPreviewRouteDeps {
   workContext: WorkContextReader;
   connections?: ConnectionsPort;
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
-  toolHintsOn(modelId: string | undefined): boolean;
+  promptHintsFor: AssembleNextTurnContextInput["promptHintsFor"];
   eventSink?: EventSink;
 }
 
@@ -67,7 +70,7 @@ export async function handleGetTurnContextPreview(
     agentRevisions: deps.agentRevisions,
     agentCatalog: deps.agentCatalog,
     gateway: deps.gateway,
-    toolHintsOn: deps.toolHintsOn,
+    promptHintsFor: deps.promptHintsFor,
     threads: deps.repos.threads,
     toolRegistry: deps.toolRegistry,
     baseTools: deps.toolExecutor.getDefinitions?.(),

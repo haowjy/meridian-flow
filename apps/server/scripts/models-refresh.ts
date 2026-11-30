@@ -138,16 +138,28 @@ function section(title: string, lines: readonly string[]): string[] {
 }
 
 function notFromModelsDev(today: string): string[] {
-  return PROVIDERS.flatMap((row) =>
-    Object.entries(row.models).flatMap(([model, facts]) =>
-      Object.entries(facts).map(([name, { value, source, checked, note }]) => {
-        const age = Math.floor((Date.parse(today) - Date.parse(checked)) / 86_400_000);
+  const lines: string[] = [];
+  const todayMs = Date.parse(today);
+  for (const row of PROVIDERS) {
+    for (const [model, { promptHints, ...facts }] of Object.entries(row.models)) {
+      const add = (label: string, evidence: { source: string; checked: string; note?: string }) => {
+        const { source, checked, note } = evidence;
+        const age = Math.floor((todayMs - Date.parse(checked)) / 86_400_000);
         const flag =
           age > RECHECK_AFTER_DAYS ? " **re-check**: open the source before merging" : "";
-        return `- \`${row.id}/${model}\` ${name} ${JSON.stringify(value)}: ${source}, checked ${checked} (${age} days ago)${flag}${note ? `. ${note}` : ""}`;
-      }),
-    ),
-  );
+        lines.push(
+          `- \`${row.id}/${model}\` ${label}: ${source}, checked ${checked} (${age} days ago)${flag}${note ? `. ${note}` : ""}`,
+        );
+      };
+      for (const [name, fact] of Object.entries(facts)) {
+        add(`${name} ${JSON.stringify(fact.value)}`, fact);
+      }
+      for (const [name, provenance] of Object.entries(promptHints ?? {})) {
+        add(`promptHints.${name}`, provenance);
+      }
+    }
+  }
+  return lines;
 }
 
 type CostField = "input" | "output" | "cache_read" | "cache_write";

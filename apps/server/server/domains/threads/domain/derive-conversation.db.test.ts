@@ -449,7 +449,6 @@ else
       const fixture = await setupSource();
       const initialContent = {
         composedSystemPrompt: "Grandsource initial prompt",
-        composedSystemHints: "",
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],
@@ -472,7 +471,6 @@ else
       });
       const boundaryContent = {
         composedSystemPrompt: "Grandsource second epoch",
-        composedSystemHints: "",
         bakedSkillSlugs: ["updated"],
         bakedConnections: [],
         bakedTools: [],
@@ -502,7 +500,6 @@ else
       });
       const forkEpochContent = {
         composedSystemPrompt: "First fork's later epoch",
-        composedSystemHints: "",
         bakedSkillSlugs: ["later"],
         bakedConnections: [],
         bakedTools: [],

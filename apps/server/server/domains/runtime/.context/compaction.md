@@ -24,6 +24,11 @@ transitions around the unlocked provider call:
    notice consumption, and B's reservation. A moved leaf repeats successor
    preparation only, never the summary call.
 
+The stored notes marker carries the Scratch-only facts: Scratch holds shared
+working notes, the summary carries the conversation forward without a
+handoff file, and no tool call is needed if Scratch is current. History
+replays the marker as stored, inside the usual system-update wrapper.
+
 The notes step has no call count. It keeps going while the request is at most
 `min(window minus output reserve, trigger + NOTES_STEP_ROOM_TOKENS)`, so the room
 past the trigger is the same token figure on every model and never reaches a
