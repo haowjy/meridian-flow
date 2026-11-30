@@ -8,7 +8,6 @@ import {
 import { createError } from "nitro/h3";
 import type { NoticePort } from "../domains/notices/index.js";
 import type { WorkContextNotices, WorkRepository } from "../domains/projects/index.js";
-import type { RunClaim } from "../domains/runtime/index.js";
 import {
   RebindThreadWorkError,
   requireThreadOwner,
@@ -27,7 +26,6 @@ export interface ThreadWorkRebindRouteDeps {
   workContextNotices: Pick<WorkContextNotices, "threadChanged" | "materializeIdle">;
   notices: Pick<NoticePort, "record">;
   transaction: ThreadRepositories["transaction"];
-  runClaim: Pick<RunClaim, "withExclusiveThread">;
 }
 
 export function parseRebindThreadWorkRequest(raw: unknown): RebindThreadWorkRequest {
@@ -35,10 +33,6 @@ export function parseRebindThreadWorkRequest(raw: unknown): RebindThreadWorkRequ
     throw createError({ statusCode: 400, message: "Request body must be an object" });
   }
   const body = raw as Record<string, unknown>;
-  const keys = Object.keys(body);
-  if (keys.length !== 1 || keys[0] !== "workId") {
-    throw createError({ statusCode: 400, message: "Request body must contain only `workId`" });
-  }
   if (body.workId === null) return { workId: null };
   return { workId: requireRequestId(body.workId, "workId") as WorkId };
 }
@@ -71,25 +65,10 @@ export async function handleRebindThreadWorkRequest(
 
   let transition: Awaited<ReturnType<typeof switchThreadWork>>;
   try {
-    const claimed = await deps.runClaim.withExclusiveThread(thread.id, () =>
-      deps.transaction(
-        async () => {
-          return switchThreadWork(deps, { threadId: thread.id, workId }, "writer");
-        },
-        { projectId: thread.projectId, label: "thread.rebind_work" },
-      ),
+    transition = await deps.transaction(
+      () => switchThreadWork(deps, { threadId: thread.id, workId }, "writer"),
+      { projectId: thread.projectId, label: "thread.rebind_work" },
     );
-    if (!claimed) {
-      throwHttpInterrupt(
-        meridianErrorFromSystem(
-          "thread_busy",
-          "This thread is currently generating a response. Stop it or wait, then retry.",
-          true,
-        ),
-        409,
-      );
-    }
-    transition = claimed;
   } catch (cause) {
     if (cause instanceof RebindThreadWorkError && cause.code === "thread_unavailable") {
       throwHttpInterrupt(meridianErrorFromSystem("not_found", "Thread or Work not found"), 404);

@@ -1,6 +1,6 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import { asks } from "@meridian/database/schema";
-import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { continuationOwedSql } from "../../../../shared/ask-continuation-owed.js";
 import { currentDrizzleDb, type DrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import type { AskRepository, StoredAsk } from "../../ports/ask-repository.js";
@@ -11,14 +11,8 @@ function storedAsk(row: typeof asks.$inferSelect): StoredAsk {
     threadId: row.threadId,
     askingTurnId: row.askingTurnId,
     executionId: row.executionId,
-    toolCallId: row.toolCallId,
-    kind: row.kind,
+    toolCalls: row.toolCalls,
     payload: row.payload,
-    permissionCommand: row.permissionCommand,
-    openedAt: row.openedAt,
-    deadlineAt: row.deadlineAt,
-    hardLimitSeconds: row.hardLimitSeconds,
-    draftAnswers: row.draftAnswers,
     status: row.status,
     resolution: row.resolution,
     submissionId: row.submissionId,
@@ -35,14 +29,8 @@ function storedAskFromColumns(row: Record<string, unknown>): StoredAsk {
     threadId: row.thread_id as ThreadId,
     askingTurnId: row.asking_turn_id as TurnId,
     executionId: row.execution_id as string,
-    toolCallId: row.tool_call_id as string,
-    kind: row.kind as StoredAsk["kind"],
+    toolCalls: row.tool_calls as StoredAsk["toolCalls"],
     payload: row.payload as StoredAsk["payload"],
-    permissionCommand: row.permission_command as StoredAsk["permissionCommand"],
-    openedAt: dateOrNull(row.opened_at),
-    deadlineAt: dateOrNull(row.deadline_at),
-    hardLimitSeconds: row.hard_limit_seconds as number,
-    draftAnswers: row.draft_answers as StoredAsk["draftAnswers"],
     status: row.status as StoredAsk["status"],
     resolution: row.resolution as StoredAsk["resolution"],
     submissionId: row.submission_id as string | null,
@@ -153,15 +141,6 @@ export function createDrizzleAskRepository(db: DrizzleDb): AskRepository {
         .orderBy(asc(asks.createdAt), asc(asks.id));
       return rows.map(storedAsk);
     },
-    async listOpenDueBy(deadline, limit) {
-      const rows = await currentDrizzleDb(db)
-        .select()
-        .from(asks)
-        .where(and(eq(asks.status, "open"), lte(asks.deadlineAt, deadline)))
-        .orderBy(asc(asks.deadlineAt), asc(asks.id))
-        .limit(limit);
-      return rows.map(storedAsk);
-    },
     async listByTurnIds(turnIds) {
       if (turnIds.length === 0) return [];
       return (
@@ -172,22 +151,22 @@ export function createDrizzleAskRepository(db: DrizzleDb): AskRepository {
           .orderBy(asc(asks.createdAt), asc(asks.id))
       ).map(storedAsk);
     },
-    async openPending(id, turnId, { openedAt, deadline }) {
-      const [row] = await currentDrizzleDb(db)
-        .update(asks)
-        .set({ status: "open", openedAt, deadlineAt: deadline })
-        .where(and(eq(asks.id, id), eq(asks.askingTurnId, turnId), eq(asks.status, "pending")))
-        .returning();
-      return row ? storedAsk(row) : null;
-    },
-    async recordPresence(input) {
+    async extendPending(input) {
       const [row] = await currentDrizzleDb(db)
         .update(asks)
         .set({
-          deadlineAt: sql`GREATEST(${asks.deadlineAt}, ${input.deadline.toISOString()}::timestamptz)`,
-          ...(input.draftAnswers && { draftAnswers: input.draftAnswers }),
+          payload: sql`jsonb_set(${asks.payload}, '{questions}', ${asks.payload}->'questions' || ${JSON.stringify(input.questions)}::jsonb)`,
+          toolCalls: sql`${asks.toolCalls} || ${JSON.stringify([input.toolCall])}::jsonb`,
         })
-        .where(and(eq(asks.id, input.id), eq(asks.status, "open")))
+        .where(and(eq(asks.id, input.id), eq(asks.status, "pending")))
+        .returning();
+      return row ? storedAsk(row) : null;
+    },
+    async openPending(id, turnId) {
+      const [row] = await currentDrizzleDb(db)
+        .update(asks)
+        .set({ status: "open" })
+        .where(and(eq(asks.id, id), eq(asks.askingTurnId, turnId), eq(asks.status, "pending")))
         .returning();
       return row ? storedAsk(row) : null;
     },
@@ -216,13 +195,7 @@ export function createDrizzleAskRepository(db: DrizzleDb): AskRepository {
           resolvedAt: input.resolvedAt,
           continuation: input.status === "cancelled" ? "cancelled" : "pending",
         })
-        .where(
-          and(
-            eq(asks.id, input.id),
-            eq(asks.status, "open"),
-            input.dueBy ? lte(asks.deadlineAt, input.dueBy) : undefined,
-          ),
-        )
+        .where(and(eq(asks.id, input.id), eq(asks.status, "open")))
         .returning();
       return row ? storedAsk(row) : null;
     },
@@ -233,7 +206,7 @@ export function createDrizzleAskRepository(db: DrizzleDb): AskRepository {
           status: input.status,
           resolution: input.resolution,
           resolvedAt: input.resolvedAt,
-          continuation: "cancelled",
+          continuation: input.status === "cancelled" ? "cancelled" : null,
         })
         .where(and(eq(asks.id, input.id), inArray(asks.status, ["pending", "open"])))
         .returning();

@@ -45,7 +45,7 @@ import type {
   TurnStatus,
   UpdateThreadUserStateResponse,
 } from "@meridian/contracts/threads";
-import type { AiWriteMode } from "@meridian/contracts/works";
+import type { AiWriteMode, ThreadWorkBinding } from "@meridian/contracts/works";
 import type { CreateDerivedPrimaryThreadInput } from "../domain/thread-create-derived-primary.js";
 import type { CreateSubagentThreadInput } from "../domain/thread-create-subagent.js";
 import type { AskRepository } from "./ask-repository.js";
@@ -245,7 +245,9 @@ export interface UpdateSpawnLifecycleInput {
 }
 
 export interface PromptBakeContent {
+  workBinding?: ThreadWorkBinding | null;
   composedSystemPrompt: string;
+  composedSystemHints: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
   bakedConnections: McpBakedConnection[];

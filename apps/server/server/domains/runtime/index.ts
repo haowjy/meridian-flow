@@ -6,9 +6,9 @@ export type {
 export type { ShownLinkShowing } from "../../shared/model-evidence.js";
 export { TREE_NAMES_ROOM } from "../../shared/model-evidence.js";
 export type { WorkContextNotices } from "../projects/index.js";
-export { createDrizzlePermissionGrantStore } from "./adapters/drizzle/permission-grants.js";
 export { createDrizzleRuntimeDelivery } from "./adapters/drizzle/runtime-delivery.js";
 export { createDrizzleHandoffStatusReader } from "./adapters/drizzle-handoff-status-reader.js";
+export { createDrizzleWorkContextRefreshPublisher } from "./adapters/drizzle-inbox.js";
 export {
   createDrizzleRunClaim,
   type DrizzleRunClaimOptions,
@@ -25,7 +25,6 @@ export {
   activatedSkillAuthorizer,
   createUserTurnAdmission,
   InvalidAdmissionError,
-  MAX_USER_MESSAGE_TEXT,
   ThreadWorkUnavailableAdmissionError,
   type UserTurnAdmission,
 } from "./admission/user-turn-admission.js";
@@ -59,7 +58,6 @@ export {
   DEFAULT_COMPACTION_TAIL_FRACTION,
   estimateRequestTokens,
   FILE_PART_TOKEN_ESTIMATE,
-  FLOW_ABSOLUTE_CEILING,
   IMAGE_PART_TOKEN_ESTIMATE,
   planCompaction,
   resolveCompactionTrigger,

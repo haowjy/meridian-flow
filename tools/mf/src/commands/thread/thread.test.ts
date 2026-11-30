@@ -127,7 +127,6 @@ describe("thread send", () => {
     expect(wire.bodiesOf("admit")).toEqual([
       {
         submissionId: expect.any(String),
-        text: "/reviseCompare\nthese[Notes](kb://notes)[Cover](kb://cover.png)",
         activatedSkillSlugs: ["revise"],
         references: [
           {

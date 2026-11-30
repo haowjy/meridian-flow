@@ -21,6 +21,10 @@ Work it belongs to (`drafts.work_id`; a Work has several and one default), or fo
 Work its lineage (the first chat, its forks and subagents; a handoff starts a new one). A chat
 writes into the draft its root names (`threads.draft_id`, read through `Thread.draftId`, which
 falls back to the Work's default when the root's draft is deleted or of another Work).
+Selection, deletion, and carrying a root draft can change the effective draft on more than
+one chat. They compare the same effective-draft read before and after the change and enqueue
+a [Work context refresh](../../runtime/.context/delivery.md) for each changed chat in the
+same transaction.
 `shared/draft-owner.ts` is the one reader of a draft's owner and lifecycle (`draftOwnerSql`) and
 holds the move rule (`carryRootDraft`: a chat that changes Work carries an unshared draft and
 names the destination's default otherwise). A Work's drafts are listed, made, renamed, deleted

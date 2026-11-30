@@ -118,6 +118,7 @@ describe("buildContext system-turn history projection", () => {
     });
 
     const { messages } = buildContext({
+      hintsOn: false,
       thread: thread(),
       turns: [turn("system")],
       blocks: [customBlock(content)],

@@ -6,7 +6,6 @@ import { compactionTurnMetadata } from "../../threads/index.js";
 import {
   CJK_CODE_POINT_TOKEN_RATES,
   estimateRequestTokens,
-  FLOW_ABSOLUTE_CEILING,
   outputReserveTokens,
   planCompaction,
   projectActiveHistoryWithBakes,
@@ -161,7 +160,7 @@ function compactionBlock(
 }
 
 describe("resolveCompactionTrigger", () => {
-  it("waits for 90% of the smaller of the tier and the usable window, capped at the absolute ceiling", () => {
+  it("waits for 90% of the smaller of the tier and the usable window", () => {
     expect(
       resolveCompactionTrigger({
         inputTierTokens: 50_000,
@@ -172,7 +171,7 @@ describe("resolveCompactionTrigger", () => {
     expect(
       resolveCompactionTrigger({ contextWindow: 2_000_000, maxOutputTokens: 10_000 })
         .thresholdTokens,
-    ).toBe(FLOW_ABSOLUTE_CEILING);
+    ).toBe(1_791_000);
     expect(
       resolveCompactionTrigger({ contextWindow: 4_000, maxOutputTokens: 8_000 }).thresholdTokens,
     ).toBe(0);
@@ -369,7 +368,7 @@ describe("planCompaction", () => {
       "c20",
       noPromptBakes,
     );
-    const context = buildContext({ thread: thread("c20"), ...projected });
+    const context = buildContext({ thread: thread("c20"), ...projected, hintsOn: false });
     expect(context.messages.at(-1)?.role).toBe("assistant");
     expect(
       context.messages.every(
@@ -560,7 +559,9 @@ describe("compaction-owned elisions", () => {
     expect(projected.blocks.find((b) => b.id === "late-read")?.content).toEqual(raw);
     expect([...projected.creditedBlockIds].sort()).toEqual(["late-read", "reshown"]);
     expect(projected.blocks.find((b) => b.id === "reshown")?.turnId).toBe("c:summary");
-    expect(JSON.stringify(buildContext({ thread: thread("c1"), ...projected }).messages)).toContain(
+    expect(
+      JSON.stringify(buildContext({ thread: thread("c1"), ...projected, hintsOn: false }).messages),
+    ).toContain(
       JSON.stringify(
         'Read result for {"path":"manuscript://chapter"}, re-shown after the summary:\nCURRENT CHAPTER',
       ).slice(1, -1),

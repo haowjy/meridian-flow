@@ -67,7 +67,7 @@ export function placeEntryRef(view: PlacementView, ref: EntryRef): PlacedEntry |
   return null;
 }
 
-export function within(area: MoveArea, parentId: string, folderId: string): boolean {
+export function within(area: Pick<MoveArea, "tree">, parentId: string, folderId: string): boolean {
   const seen = new Set<string>();
   let current: string | null = parentId;
   while (current && !seen.has(current)) {
@@ -166,7 +166,7 @@ export type CopyRow = {
   entry: EntryRef;
   name: string;
   view: CopyContextEntryView;
-  place: { scheme: ProjectContextTreeScheme; owner: ContextOwner; path: string };
+  place: Pick<MoveArea, "scheme" | "owner" | "tree"> & { path: string };
 };
 
 export type CopyPlan =
@@ -194,7 +194,7 @@ export function planCopy(resolved: ResolvedDrop | null): CopyPlan {
     entry: source.ref,
     name: source.name,
     view: source.view,
-    place: { scheme: source.area.scheme, owner: source.area.owner, path: source.entry.path },
+    place: { ...source.area, path: source.entry.path },
   }));
   if (!position) return { kind: "ready", destinationName, scheme, area, into, copies };
   if (!("siblingId" in position)) return NONE_COPY;

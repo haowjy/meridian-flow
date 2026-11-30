@@ -34,7 +34,7 @@ checked date), a choice changes when Flow decides.
   winning fact by fact. A fact is `{ value, source, checked, note? }`: `tokenizer`, `promptCache` (`kind` and both
   lifetimes in seconds, null for a provider that documents none), `longCacheWrite` (the long-TTL cache-write multiple
   of the input price: Claude 2x, OpenAI 2.5x), `thinksByDefault`, `maxLinkBytes`, `functionCallIds`,
-  `projectToolSchema` and `price`, what the host charges when models.dev is wrong (DeepSeek's peak rates). An override
+  `toolHints` (Flow's own choice, off unless set: send the model the tools' and system prompt's `Hints:` coaching; `toolHintsOn` reads it when a request is built, and it stays off the runtime's `ModelInfo`; `source` points at the probe that showed the model needs it), `projectToolSchema` and `price`, what the host charges when models.dev is wrong (DeepSeek's peak rates). An override
   replaces every rate models.dev lists for its model and is absolute (no multiplier, which would double-charge once
   models.dev catches up). A provider row is needed for every host a route names, and for a maker only when one of its
   models is served without a route; the build fails otherwise. A routed model's maker may be a provider Flow has no account with: `hy4-flash`'s maker is
@@ -151,8 +151,7 @@ This section is the values `model-data.json` holds for cache and prices.
 A provider lists offerings `{ model, writerPrice, providerCost, promptCache }`: what an endpoint caches and charges belongs to the
 host serving the model (DeepSeek uses the Anthropic adapter and caches differently). A model's `promptCache`
 fact is its full descriptor, from its own entry or the provider's `"*"` entry; there are no defaults to merge over.
-Lifetimes are the provider's real values and no code names one; code that must beat one computes its buffer from the
-model's, as `asks/ask-deadline.ts` does (a model with no lifetime gets a policy clock there).
+Lifetimes are the provider's real values and no code names one.
 
 `validateModelRegistry` runs in `compileModelRegistry` and throws on: lifetimes not both set or both null; a long
 lifetime shorter than the short one; two lifetimes with `cache_write` but no `cache_write_long`; and writer price tiers

@@ -38,7 +38,7 @@ No instance follows every rule. Before copying one, check what it does:
 
 | Instance | Survives a reload | Retries by itself | Retry after a refusal |
 |---|---|---|---|
-| Command driver (Work, draft, press, project create and rename, chat overrides, rename, pin, delete and restore) | Yes, in the account's IndexedDB journal | Yes, backoff, from the one tab holding the lock | Same record, new send id |
+| Command driver (Work, draft, press, Copy, project create and rename, chat overrides, rename, pin, delete and restore) | Yes, in the account's IndexedDB journal | Yes, backoff, from the one tab holding the lock | Same record, new send id |
 | Chat submission | Yes, in the account's journal | Yes, the driver replays | New submission id |
 | Creation record | No, memory only | No; one lookup, then `failed` | Same id |
 | Import creation | No, memory only | No | Same import id |

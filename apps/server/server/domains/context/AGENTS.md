@@ -21,7 +21,7 @@ rest of the contracts: [context contracts](.context/CONTEXT.md).
   model move across lists writes the prepared Copy inside the move's command.
   Copy follows source and destination folder IDs, even in Trash. It leaves out a
   gone source and keeps a Copy into a closed Work (`returned` with `kept`).
-  An out-of-date source answers a retryable 503 `source_behind` and records nothing.
+  Source rooms are read once; the browser waits for its edits before it sends Copy.
 - ContextFS reads the replay through a tree view; the browser reads the list itself and asks the sources query (`adapters/context-sources.ts`) for what a source is. Every write of the
   tree (ContextFS, copy, upload, the model's tree tools) is records made in `treeListStore.submit`;
   the browser has no tree routes, and no write inserts a `documents` or `tree_nodes` row itself.

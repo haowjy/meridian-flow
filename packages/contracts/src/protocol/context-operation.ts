@@ -29,7 +29,6 @@ export type ContextError =
       code: "io_error";
       uri: string;
       message: string;
-      reason?: "source_behind";
     };
 
 export type ContextOperationCommand = {

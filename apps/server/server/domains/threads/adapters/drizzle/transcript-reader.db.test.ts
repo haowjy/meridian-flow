@@ -199,6 +199,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const bake = await repos.promptBakes.create({
         ownerThreadId: THREAD_ID,
         composedSystemPrompt: "index plan bake",
+        composedSystemHints: "",
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],

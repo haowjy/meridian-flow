@@ -216,7 +216,7 @@ the same `outermost` rule: a path inside a folder it also names moves with that 
 same-parent placement is a reorder rather than "already there". A move between the account's files
 and a project is not a record the browser can append to two lists; the drop offers Copy there.
 Copy stays a server route: `copyRows` (`entry-drag/execute-copy.ts`) mints the copies' ids and the
-command's id, sends them once, and the copies arrive through the list. A refused Copy toasts with
+command's id, waits for this tab's source rooms, then sends once. The copies arrive through the list. A refused Copy toasts with
 Retry.
 
 The chat's Scratch renders one owner-bound `TreeEnvProvider` and `TreeChildren`
@@ -290,13 +290,14 @@ A row no list will take (read-only, not open) toasts "Couldn't move chapter-3 to
 refuses no move; one into a Work that closed meanwhile still lands, and only one into a purged place bounces on its row ("Not moved").
 
 Everything that places rows shows them through one `revealPlaced` (`tree-reveal.ts`), called at
-once: Move…, Copy to… and row drops (through `runMove` and `runCopy`, `entry-drag/entry-failure.ts`),
+once: Move…, Copy to… and row drops (through `runMove` and `useCopyEntries`),
 a Trash restore drop, and an import (dropped files, or Import… on a folder). The sidebar shows the
 source that shows the destination folder, that tree opens the folder and the folders above it, and
 the placed rows are selected and take focus as they arrive. A Copy knows its copies' ids before the
-server answers (the browser mints them), so it selects them without waiting; a refused Copy leaves
-the selection and toasts, with Retry unless the refusal is final (the Work closed, or the writer
-can't copy there). An import's rows get their ids from the server, so it selects nothing. Expansion
+server answers (the browser mints them), so it selects them without waiting. Its pending row at
+the destination comes from the account command journal. A terminal failure leaves a dismissible
+row there; Retry on an unanswered Copy checks the original command without making another.
+An import's rows get their ids from the server, so it selects nothing. Expansion
 stays each tree's: the request goes by folder id, and a tree that mounts just after it (the tab it
 switched to) still takes it.
 
@@ -427,7 +428,9 @@ server with its root: a tree row copies the live document, a draft title or rece
 shows. A draft view names its Work and no chat; the server reads the document in that Work's draft,
 and where the Work holds no change to it, its live text, which is what Draft view shows. The copies are
 one request with one root per row: the browser mints the copies' ids and the command's id and sends
-them once (`copyRows`), and the answer places every root or refuses the whole Copy. The copies
+them once (`copyRows`). Before sending, it waits for acknowledgement in this tab's matching
+Live and draft sessions, including descendants of a copied folder. A source only open elsewhere
+is copied as the server has it. The copies
 arrive through the list like anyone's records.
 
 A refused Copy toasts "Couldn't copy chapter-3 to Vault. A source or the destination is no longer

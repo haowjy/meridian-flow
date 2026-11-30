@@ -9,8 +9,8 @@ import {
 } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import { workLifecycleState } from "@meridian/contracts/works";
-import { drafts, threads, works } from "@meridian/database/schema";
-import { and, eq, type SQL, type SQLWrapper, sql } from "drizzle-orm";
+import { drafts, threads, threadWorks, works } from "@meridian/database/schema";
+import { and, eq, ne, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
 
 export type OwnerIds = { workIds: string[]; lineageRootIds: string[] };
@@ -138,6 +138,45 @@ export function draftOfOwnerSql(owner: DraftOwner): SQL<string | null> {
       >`(SELECT t.draft_id FROM threads t WHERE t.id = ${owner.rootThreadId} AND t.project_id = ${owner.projectId})`;
 }
 
+const self = (column: string) => sql`${threads}.${sql.identifier(column)}`;
+export const chatDraftId = sql<string>`COALESCE(
+  (SELECT d.id FROM threads root JOIN drafts d ON d.id = root.draft_id
+    WHERE root.id = ${self("root_thread_id")} AND d.deleted_at IS NULL
+      AND d.work_id IS NOT DISTINCT FROM (
+        SELECT CASE WHEN w.is_no_work THEN NULL ELSE w.id END
+        FROM thread_works tw JOIN works w ON w.id = tw.work_id
+        WHERE tw.thread_id = ${self("id")} AND tw.is_primary)),
+  (SELECT d.id FROM thread_works tw JOIN drafts d ON d.work_id = tw.work_id AND d.is_default
+    WHERE tw.thread_id = ${self("id")} AND tw.is_primary),
+  ${self("draft_id")},
+  (SELECT root.draft_id FROM threads root WHERE root.id = ${self("root_thread_id")}))`;
+
+export async function refreshChangedChatDrafts<T>(
+  db: DrizzleDb,
+  projectId: ProjectId,
+  scope: SQL | undefined,
+  threadChanged: (threadId: ThreadId) => Promise<void>,
+  mutate: () => Promise<T>,
+): Promise<T> {
+  requireWriteKeys({ projects: [projectId] });
+  const read = () =>
+    currentDrizzleDb(db)
+      .select({ id: threads.id, draftId: chatDraftId })
+      .from(threads)
+      .innerJoin(
+        threadWorks,
+        and(eq(threadWorks.threadId, threads.id), eq(threadWorks.isPrimary, true)),
+      )
+      .where(and(eq(threads.projectId, projectId), scope))
+      .orderBy(threads.id);
+  const before = new Map((await read()).map(({ id, draftId }) => [id, draftId]));
+  const result = await mutate();
+  for (const { id, draftId } of await read()) {
+    if (before.get(id) !== draftId) await threadChanged(id);
+  }
+  return result;
+}
+
 export async function rootDraftFor(
   db: DrizzleDb,
   workId: string | null | undefined,
@@ -162,6 +201,7 @@ export async function carryRootDraft(
   db: DrizzleDb,
   threadId: string,
   workId: string,
+  threadChanged: (threadId: ThreadId) => Promise<void>,
 ): Promise<string[]> {
   const tx = currentDrizzleDb(db);
   const [row] = await tx.execute<{
@@ -181,41 +221,59 @@ export async function carryRootDraft(
     WHERE t.id = ${threadId}::uuid AND t.root_thread_id = t.id AND w.id = ${workId}::uuid
   `);
   if (!row || row.draft_work === row.dest) return [];
-  if (!row.shared) {
-    await tx.execute(sql`
+  // The caller publishes the moving chat's Work refresh. Forks and subagents can also
+  // follow the root draft, or the source Work's default if their Work differs from the root's.
+  return refreshChangedChatDrafts(
+    db,
+    row.project_id,
+    and(
+      ne(threads.id, threadId),
+      or(
+        eq(threads.rootThreadId, threadId),
+        !row.shared && row.was_default && row.draft_work
+          ? eq(threadWorks.workId, row.draft_work)
+          : undefined,
+      ),
+    ),
+    threadChanged,
+    async () => {
+      if (!row.shared) {
+        await tx.execute(sql`
       UPDATE drafts SET work_id = ${row.dest}::uuid,
         is_default = ${row.dest}::uuid IS NOT NULL AND NOT EXISTS (
           SELECT 1 FROM drafts o WHERE o.work_id = ${row.dest}::uuid AND o.is_default)
       WHERE id = ${row.draft_id}`);
-    if (row.draft_work && row.was_default)
-      await tx.insert(drafts).values({
-        id: newDraftId() as DraftId,
-        projectId: row.project_id as ProjectId,
-        workId: row.draft_work as WorkId,
-        isDefault: true,
-        createdBy: row.created_by as UserId,
-      });
-    return [row.draft_work, row.dest].filter((work) => work !== null);
-  }
-  let next: string | null = null;
-  if (row.dest) {
-    const [found] = await tx
-      .select({ id: drafts.id })
-      .from(drafts)
-      .where(and(eq(drafts.workId, row.dest as WorkId), eq(drafts.isDefault, true)));
-    next = found?.id ?? null;
-  } else {
-    next = newDraftId();
-    await tx.insert(drafts).values({
-      id: next as DraftId,
-      projectId: row.project_id as ProjectId,
-      createdBy: row.created_by as UserId,
-    });
-  }
-  if (next)
-    await tx
-      .update(threads)
-      .set({ draftId: next as DraftId })
-      .where(eq(threads.id, threadId as ThreadId));
-  return [];
+        if (row.draft_work && row.was_default)
+          await tx.insert(drafts).values({
+            id: newDraftId() as DraftId,
+            projectId: row.project_id as ProjectId,
+            workId: row.draft_work as WorkId,
+            isDefault: true,
+            createdBy: row.created_by as UserId,
+          });
+        return [row.draft_work, row.dest].filter((work) => work !== null);
+      }
+      let next: string | null = null;
+      if (row.dest) {
+        const [found] = await tx
+          .select({ id: drafts.id })
+          .from(drafts)
+          .where(and(eq(drafts.workId, row.dest as WorkId), eq(drafts.isDefault, true)));
+        next = found?.id ?? null;
+      } else {
+        next = newDraftId();
+        await tx.insert(drafts).values({
+          id: next as DraftId,
+          projectId: row.project_id as ProjectId,
+          createdBy: row.created_by as UserId,
+        });
+      }
+      if (next)
+        await tx
+          .update(threads)
+          .set({ draftId: next as DraftId })
+          .where(eq(threads.id, threadId as ThreadId));
+      return [];
+    },
+  );
 }

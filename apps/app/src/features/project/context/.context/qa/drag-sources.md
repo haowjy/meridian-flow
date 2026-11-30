@@ -45,8 +45,9 @@ tree's own drag is [Row selection and drag](../../../../../../../../docs/qa/row-
    names; the link's text stays in the document. A selection that is only part of the paragraph, an
    image and a block drag as before.
 7. **Draft title, receipt and change row.** Open `Draftdoc` and press Review: main now shows the draft.
-   Drag the title chip to Templates, Copy: `./mf doc read user://Templates/Draftdoc` reads the draft text, and the
-   live document is unchanged. The leaf crumb (the filename) does the same. A receipt row ("Edited 1
+   Hold the fork’s outgoing frames and type. Drag the title chip to Templates and choose Copy.
+   No request leaves while the frames are held. Release them: `./mf doc read user://Templates/Draftdoc`
+   reads the draft with the new text, and Live is unchanged. The leaf crumb (the filename) does the same. A receipt row ("Edited 1
    document" › Draftdoc, in the chat) and the sidebar's Changes row copy that Work's draft
    too. Then rebind the chat to another Work (`./mf api PUT /api/threads/<chat>/work --data
    '{"workId":"<other>"}'`) and copy all three again: each still holds the first Work's draft, never the
@@ -64,6 +65,5 @@ tree's own drag is [Row selection and drag](../../../../../../../../docs/qa/row-
 
 ## Not covered
 
-An archived Work's Scratch source asks with Move disabled ("Can't move these from here"); a draft document
-whose copy must include edits the writer has not yet synced (the Copy request carries no draft-room
-version); Firefox (a draggable inside a `<button>` may not start a drag there).
+An archived Work's Scratch source asks with Move disabled ("Can't move these from here");
+Firefox (a draggable inside a `<button>` may not start a drag there).

@@ -7,7 +7,7 @@ import type {
   UserId,
   WorkId,
 } from "@meridian/contracts";
-import { type AiWriteMode, WORK_STATUS_MAX_LENGTH } from "@meridian/contracts/works";
+import type { AiWriteMode } from "@meridian/contracts/works";
 import { COLLAB_SCHEMA_VERSION, packCollabSchemaVersion } from "@meridian/prosemirror-schema";
 import { sql } from "drizzle-orm";
 import {
@@ -106,11 +106,6 @@ export const works = pgTable(
     ),
     check("works_no_work_not_archived", sql`NOT ${table.isNoWork} OR ${table.archivedAt} IS NULL`),
     check("works_handle_valid", sql`${table.handle} IS NULL OR ${table.handle} ~ '^w[1-9][0-9]*$'`),
-    // Schema SQL needs a literal because interpolating a number creates an unbound $1 in migrations
-    check(
-      "works_status_length",
-      sql`${table.status} IS NULL OR char_length(${table.status}) <= ${sql.raw(String(WORK_STATUS_MAX_LENGTH))}`,
-    ),
     check(
       "works_default_ai_write_mode_valid",
       sql`${table.defaultAiWriteMode} IN ('direct', 'draft')`,

@@ -80,9 +80,7 @@ export const ThreadHistoryInputSchema = z
       .union([z.number().int().min(1), z.string().regex(/^\d+(\.\d+)?$/u, EXPAND_FORMAT)], {
         error: EXPAND_FORMAT,
       })
-      .describe(
-        'A turn number such as 4 for that turn in full, or "4.7" for its item 7. Use the handles history prints.',
-      )
+      .describe('A turn number such as 4 for that turn in full, or "4.7" for its item 7.')
       .optional(),
   })
   .strict();

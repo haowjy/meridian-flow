@@ -1,5 +1,4 @@
 import { t } from "@lingui/core/macro";
-import { THREAD_TITLE_MAX_LENGTH } from "@meridian/contracts/protocol";
 import { announce } from "@/client/announcements";
 import { useRenameChat } from "@/client/query/chat-commands";
 import { useThreadSnapshotCache } from "@/client/query/thread-snapshot-query";
@@ -47,7 +46,6 @@ function ExistingThreadTitle({
       label={t`Rename chat`}
       failure={() => t`Couldn't rename this chat`}
       rename={rename}
-      maxLength={THREAD_TITLE_MAX_LENGTH}
       fieldClassName={cn(titleChipClass("quiet"), "pane-title *:mx-1")}
       failureClassName={failureClassName}
     >
