@@ -123,7 +123,7 @@ async function resolveSwitch(
   if (!work) {
     return {
       ok: false,
-      result: toolError({ message: operationFailed("work switch", "no_work_not_found") }),
+      result: toolError({ message: operationFailed("work switch", "no_work_missing") }),
     };
   }
   if (isToolError(work)) return { ok: false, result: work };

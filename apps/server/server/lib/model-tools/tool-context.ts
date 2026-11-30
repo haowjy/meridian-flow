@@ -143,6 +143,7 @@ export function isToolError(value: unknown): value is ToolErrorOutput | WriteToo
 
 export async function resolveToolCall(
   deps: ToolWiringDeps,
+  operation: string,
   ctx: { threadId: string; responseIdentity?: ResponseAuthorship; workBinding?: ThreadWorkBinding },
   version?: DocumentVersion,
   writeMode?: AiWriteMode,
@@ -157,13 +158,13 @@ export async function resolveToolCall(
     ctx.threadId,
     ctx.workBinding,
   );
-  if (!resolution) return toolError({ message: operationFailed("Tool", "thread_not_found") });
+  if (!resolution) return toolError({ message: operationFailed(operation, "thread_not_found") });
 
   const { primaryWork, primaryWorkAuthority, thread } = resolution;
   if (!primaryWork || !primaryWorkAuthority)
     return toolError({
       code: "work_unavailable",
-      message: operationFailed("Tool", "work_unavailable"),
+      message: operationFailed(operation, "work_unavailable"),
     });
 
   const context = {
@@ -204,10 +205,10 @@ export function contextErrorMessage(
         : `No folder at ${modelAddress(missingFolderAt)}. Writing a file under this path creates the folder.`;
     case "permission_denied":
       return `This operation isn't allowed at ${modelAddress(error.uri)}. Use ls to check the available paths.`;
-    case "invalid_name":
-      return error.message;
     default:
-      return operationFailed(operation, error.code);
+      return (
+        ("message" in error ? error.message : undefined) ?? operationFailed(operation, error.code)
+      );
   }
 }
 

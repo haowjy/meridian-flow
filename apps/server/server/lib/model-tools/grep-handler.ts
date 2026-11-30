@@ -48,7 +48,7 @@ export function createGrepHandler(deps: ToolWiringDeps) {
         message: `Invalid glob: ${addressGlob.error}`,
       });
 
-    const call = await resolveToolCall(deps, ctx, version);
+    const call = await resolveToolCall(deps, "grep", ctx, version);
     if (isToolError(call)) return call;
     const { context, principal } = call;
     const result = await context.port.grep({

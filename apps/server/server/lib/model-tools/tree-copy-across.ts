@@ -12,7 +12,6 @@ import type { ToolHandlerContext } from "../../domains/runtime/index.js";
 import { areaOfPath, printedNames, shownNamesOf } from "./shown-paths.js";
 import {
   contextErrorMessage,
-  operationFailed,
   type ToolCall,
   type ToolWiringDeps,
   writeToolError,
@@ -20,8 +19,7 @@ import {
 
 const folderPart = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
 
-export type CopiedAcross = {
-  copied: number;
+type CopiedAcross = {
   landed: Array<{ from: string; to: string }>;
   notCopied: string[];
   handle?: string;
@@ -45,8 +43,6 @@ export async function prepareCopies(
     });
     const reached = found.ok ? found.value : undefined;
     if (reached?.kind !== "node") {
-      if (!command.many)
-        return { refused: writeToolError("move", operationFailed("move", "no_sources_moved")) };
       const inTrash = reached?.kind === "gone" && reached.why === "deleted";
       notCopied.push(`${modelAddress(from)} (${inTrash ? "in Trash" : "not found"})`);
       continue;
@@ -117,7 +113,7 @@ export async function recordCopies(
   { area, sources, notCopied, name, copy }: PreparedCopies,
   drafted: boolean,
 ): Promise<CopiedAcross | { refused: unknown }> {
-  if (!copy) return { copied: 0, landed: [], notCopied, names: undefined };
+  if (!copy) return { landed: [], notCopied, names: undefined };
   const done = await copy.write();
   if (!done.ok)
     return {
@@ -128,7 +124,7 @@ export async function recordCopies(
     const entry = entries.find((entry) => entry.copiedFrom === source.nodeId);
     return entry ? [{ source, entry }] : [];
   });
-  if (!roots.length) return { copied: 0, landed: [], notCopied, names: undefined };
+  if (!roots.length) return { landed: [], notCopied, names: undefined };
   const made = await port.treeCommand(area, {
     drafted,
     make: (scope) => {
@@ -187,7 +183,6 @@ export async function recordCopies(
       })
     : undefined;
   return {
-    copied: roots.length,
     landed: landed.map(({ from, to }) => ({ from, to })),
     notCopied,
     ...(recorded ? { handle: recorded.handle } : {}),

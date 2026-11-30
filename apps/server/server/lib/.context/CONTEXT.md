@@ -59,7 +59,8 @@ and model renderers never replace the persisted typed result. Context-backed
 handlers resolve one unified `ContextPort` per call. Put model-facing error
 text beside the check that detects the failure. [File access](../model-tools/file-access.ts)
 and [context errors](../model-tools/tool-context.ts) render the facts shared
-across tools. Name the next step when it helps; otherwise report
+across tools. Domain failures can supply their own facts; the host keeps them.
+Name the next step when it helps; otherwise report
 `<operation> failed (<reason>)`. A deleted Work names the time left to restore
 it when known. Work switch races keep their result codes without guessing
 which Work the model should try next.

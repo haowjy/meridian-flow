@@ -239,8 +239,15 @@ export async function runTreeToolCommand(
       ];
       const kept = stayed && "payload" in stayed ? stayed : undefined;
       const moved = kept?.payload.tree?.moved?.made ?? (kept ? 1 : 0);
-      if (moved + copied.copied === 0)
-        return writeToolError("move", operationFailed("move", "no_sources_moved"));
+      if (moved === 0 && copied.landed.length === 0)
+        return {
+          isError: true,
+          output: modelResult({
+            command: "move",
+            status: "invalid_write",
+            payload: { tree: { notMoved } },
+          }),
+        };
       const handle = copied.handle ?? kept?.payload.write?.id;
       return answerOf(
         "move",

@@ -45,7 +45,7 @@ export function createLsHandler(deps: ToolWiringDeps) {
       const skills = await listSkillDir(deps, ctx.threadId, path);
       return { uri: skills.uri, entries: sortLsEntries(skills.entries) };
     }
-    const call = await resolveToolCall(deps, ctx, version);
+    const call = await resolveToolCall(deps, "ls", ctx, version);
     if (isToolError(call)) return call;
     const { context, principal } = call;
     const reached = path

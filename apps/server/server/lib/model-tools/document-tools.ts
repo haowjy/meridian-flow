@@ -385,7 +385,7 @@ export async function readTrackedDocument(
   evidence?: ResultEvidence;
 }> {
   const { path, format, version, ...selection } = input;
-  const call = await resolveToolCall(deps, ctx, version);
+  const call = await resolveToolCall(deps, "read", ctx, version);
   if (isToolError(call)) return { ...writeToolError("read", call.output.message), revision: null };
   const reached = await reachShown(deps, call, ctx, path, {
     ...(version ? { version } : {}),
@@ -490,7 +490,13 @@ export function createWriteHandler(deps: ToolWiringDeps) {
   ) => {
     if (planned === "purged")
       return effectSettler(deps, ctx, edit, written.command, planned)(async () => ({}));
-    const call = await resolveToolCall(deps, ctx, undefined, planned ? "draft" : undefined);
+    const call = await resolveToolCall(
+      deps,
+      written.command,
+      ctx,
+      undefined,
+      planned ? "draft" : undefined,
+    );
     if (isToolError(call)) return writeToolError(written.command, call.output.message);
     const scratch =
       addressScheme(written.path) === "scratch"
