@@ -15,8 +15,7 @@ export function createDrizzleThreadLock(
 ): ThreadLock {
   return {
     async withThreadLock(threadId, operation, options) {
-      const projectWrite = options?.projectWrite;
-      const writeKeys = (typeof projectWrite === "function" ? await projectWrite() : projectWrite)
+      const writeKeys = options?.projectWrite
         ? options?.projectId
           ? { projects: [options.projectId] }
           : await projectWriteKeys(db, "thread", threadId)

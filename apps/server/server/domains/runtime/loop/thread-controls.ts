@@ -115,7 +115,7 @@ export function createThreadControls(deps: {
         {
           label: "thread.withdraw_control",
           projectId,
-          projectWrite: async () => (await deps.findMessage(controlId))?.body.kind === "write_mode",
+          projectWrite: true,
         },
       ),
   };

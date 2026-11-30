@@ -28,7 +28,9 @@ transactions that scheduled them.
 A plain chat send, Stop, or ordinary ask answer does not take a project key.
 A chat action that also writes a Work, including an allow answer that runs a
 stored Work mutation, takes the project key before it locks the chat. The
-answer and the action still commit together. A Work purge takes both the
+answer and the action still commit together. Withdrawing a control takes the
+project key before it reads the control: a concurrent enqueue may have just
+admitted a write-mode switch that needs to update the Work. A Work purge takes both the
 project key and its owner's account key: the draft can span both lists.
 
 ContextFS declares the destination's owner before it provisions a source or
