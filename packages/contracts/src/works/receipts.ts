@@ -1,5 +1,5 @@
 import type { WorkId } from "../ids.js";
-import { INVALID_WORK_STATUS, normalizeWorkStatus } from "./index.js";
+import { normalizeWorkStatus } from "./index.js";
 
 export type WorkReceiptState = {
   name: string;
@@ -57,14 +57,10 @@ export function parseWorkReceipt(value: unknown): WorkReceipt | null {
 function parseState(value: unknown): WorkReceiptState | null {
   const state = record(value);
   if (!state) return null;
-  const status =
-    state.status === null || typeof state.status === "string"
-      ? normalizeWorkStatus(state.status)
-      : INVALID_WORK_STATUS;
   if (
     typeof state.name !== "string" ||
     (state.goal !== null && typeof state.goal !== "string") ||
-    status === INVALID_WORK_STATUS ||
+    (state.status !== null && typeof state.status !== "string") ||
     typeof state.archived !== "boolean"
   ) {
     return null;
@@ -72,7 +68,7 @@ function parseState(value: unknown): WorkReceiptState | null {
   return {
     name: state.name,
     goal: state.goal,
-    status,
+    status: normalizeWorkStatus(state.status),
     archived: state.archived,
   };
 }

@@ -73,8 +73,7 @@ alternative.
 
 The Work's `default_ai_write_mode` follows the writer's latest choice, not the
 apply: it is set when the writer switches, switches back or withdraws the pending
-switch. A model-queued switch doesn't change it, including one the writer allowed
-from a permission request, whose ask receipt records the Allow. A fork or handoff
+switch. A model-queued switch doesn't change it. A fork or handoff
 starts in the mode the writer sees (`effectiveWriteMode`: the pending switch's,
 else the applied one); a subagent keeps its parent's applied mode, which is the
 running reply's.

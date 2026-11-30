@@ -148,7 +148,10 @@ export interface RuntimeDelivery
   enqueue(draft: MessageDraft): Promise<InboxMessage>;
   answerRunState(threadId: ThreadId): Promise<RunState>;
   handBack(threadId: ThreadId, request: HandBackRequest): Promise<HandBackResponse>;
-  stop(threadId: ThreadId, request: StopRequest): Promise<StopResponse>;
+  stop(
+    threadId: ThreadId,
+    request: StopRequest,
+  ): Promise<{ applied: boolean; response: StopResponse }>;
   sendNow(threadId: ThreadId, request: SendNowRequest): Promise<SendNowResponse>;
   withThreadLock<T>(
     threadId: ThreadId,

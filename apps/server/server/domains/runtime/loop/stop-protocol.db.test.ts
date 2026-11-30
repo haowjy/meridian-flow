@@ -68,13 +68,16 @@ else
       remote = false,
     ): Promise<StopResponse> {
       const state = await readRunStateAtHead(db, rig.threadId as never);
-      return (remote ? rig.delivery : rig.orchestrator).stop(rig.threadId as never, {
+      const request = {
         requestId: crypto.randomUUID(),
         seenThrough: state.sentThrough,
         seenExecutionId: state.execution?.executionId ?? null,
         mine: [],
         ...override,
-      });
+      };
+      return remote
+        ? (await rig.delivery.stop(rig.threadId as never, request)).response
+        : rig.orchestrator.stop(rig.threadId as never, request);
     }
 
     async function inboxRows(rig: Rig) {
@@ -893,9 +896,8 @@ else
       await processDetachedWork.drain();
       const compaction = await rig.repos.turns.findById(run.executionTurnId);
       expect(compaction).toMatchObject({ role: "compaction", status: "complete" });
-      expect(
-        (compaction!.metadata as { pinnedRequestTurnIds?: string[] }).pinnedRequestTurnIds,
-      ).toContain(run.userTurnId);
+      const metadata = compaction?.metadata as { pinnedRequestTurnIds?: string[] } | undefined;
+      expect(metadata?.pinnedRequestTurnIds).toContain(run.userTurnId);
       expect(await leaseRow(rig)).toBeNull();
       expect((await rowOf(rig, run.userTurnId)).deliveredAt).toBeNull();
 

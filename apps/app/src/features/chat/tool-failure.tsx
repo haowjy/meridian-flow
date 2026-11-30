@@ -34,8 +34,6 @@ export function failureText(result: NonNullable<ToolView["result"]>): string {
       return t`Timed out`;
     case "thread_stopped":
       return t`Chat stopped`;
-    case "one_request_at_a_time":
-      return t`A question is already waiting`;
     case "permission_denied":
       return isActionDenied(error.details) ? t`Not allowed` : error.message;
     default:

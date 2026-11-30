@@ -966,6 +966,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "work_binding": {
+          "name": "work_binding",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "composed_system_prompt": {
           "name": "composed_system_prompt",
           "type": "text",
@@ -5923,10 +5929,6 @@
           "name": "works_handle_valid",
           "value": "\"works\".\"handle\" IS NULL OR \"works\".\"handle\" ~ '^w[1-9][0-9]*$'"
         },
-        "works_status_length": {
-          "name": "works_status_length",
-          "value": "\"works\".\"status\" IS NULL OR char_length(\"works\".\"status\") <= 32"
-        },
         "works_default_ai_write_mode_valid": {
           "name": "works_default_ai_write_mode_valid",
           "value": "\"works\".\"default_ai_write_mode\" IN ('direct', 'draft')"
@@ -8549,15 +8551,9 @@
           "primaryKey": false,
           "notNull": true
         },
-        "tool_call_id": {
-          "name": "tool_call_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
+        "tool_calls": {
+          "name": "tool_calls",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": true
         },
@@ -8566,36 +8562,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
-        },
-        "permission_command": {
-          "name": "permission_command",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "opened_at": {
-          "name": "opened_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deadline_at": {
-          "name": "deadline_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hard_limit_seconds": {
-          "name": "hard_limit_seconds",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "draft_answers": {
-          "name": "draft_answers",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "status": {
           "name": "status",
@@ -8643,28 +8609,6 @@
         }
       },
       "indexes": {
-        "asks_open_deadline": {
-          "name": "asks_open_deadline",
-          "columns": [
-            {
-              "expression": "deadline_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"asks\".\"status\" = 'open' AND \"asks\".\"deadline_at\" IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "asks_thread_created": {
           "name": "asks_thread_created",
           "columns": [
@@ -8756,90 +8700,18 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "asks_turn_tool_call_unique": {
-          "name": "asks_turn_tool_call_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "asking_turn_id",
-            "tool_call_id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "asks_kind_valid": {
-          "name": "asks_kind_valid",
-          "value": "\"asks\".\"kind\" IN ('question', 'permission')"
-        },
-        "asks_permission_command_coherent": {
-          "name": "asks_permission_command_coherent",
-          "value": "(\"asks\".\"kind\" = 'permission' AND \"asks\".\"permission_command\" IS NOT NULL) OR (\"asks\".\"kind\" = 'question' AND \"asks\".\"permission_command\" IS NULL)"
-        },
         "asks_status_valid": {
           "name": "asks_status_valid",
-          "value": "\"asks\".\"status\" IN ('pending', 'open', 'answered', 'expired', 'cancelled')"
+          "value": "\"asks\".\"status\" IN ('pending', 'open', 'answered', 'cancelled')"
         },
         "asks_resolution_coherent": {
           "name": "asks_resolution_coherent",
-          "value": "(\"asks\".\"status\" IN ('pending', 'open') AND \"asks\".\"resolution\" IS NULL AND \"asks\".\"resolved_at\" IS NULL) OR (\"asks\".\"status\" IN ('answered', 'expired', 'cancelled') AND \"asks\".\"resolution\" IS NOT NULL AND \"asks\".\"resolved_at\" IS NOT NULL)"
+          "value": "(\"asks\".\"status\" IN ('pending', 'open') AND \"asks\".\"resolution\" IS NULL AND \"asks\".\"resolved_at\" IS NULL) OR (\"asks\".\"status\" IN ('answered', 'cancelled') AND \"asks\".\"resolution\" IS NOT NULL AND \"asks\".\"resolved_at\" IS NOT NULL)"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.project_action_grants": {
-      "name": "project_action_grants",
-      "schema": "",
-      "columns": {
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "action": {
-          "name": "action",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "project_action_grants_project_id_projects_id_fk": {
-          "name": "project_action_grants_project_id_projects_id_fk",
-          "tableFrom": "project_action_grants",
-          "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "project_action_grants_project_action_unique": {
-          "name": "project_action_grants_project_action_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "project_id",
-            "action"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.draft_tree_nodes": {

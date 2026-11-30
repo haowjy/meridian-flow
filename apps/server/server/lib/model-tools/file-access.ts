@@ -18,6 +18,7 @@ import {
   type Principal,
   runWithEditGrants,
 } from "../../domains/file-policy/index.js";
+import { scratchOwnerFor } from "../../domains/tree/index.js";
 import { chatOwner } from "../../shared/draft-owner.js";
 import {
   isPermissionDenial,
@@ -38,16 +39,19 @@ export async function agentPrincipal(
   execution: ThreadExecutionContext,
 ): Promise<Principal> {
   const thread = context.resolution.thread;
+  const owner = { id: execution.scope.workId, isNoWork: execution.scope.workHandle === null };
+  const chain = (await deps.readAgentChain(thread.id as ThreadId)).map((link) =>
+    link.threadId === thread.id
+      ? { ...link, threadWorkId: owner.id, scratchOwner: scratchOwnerFor(thread, owner) }
+      : link,
+  );
   return {
     accountId: thread.userId as Principal["accountId"],
     agent: {
       projectId: thread.projectId as ProjectId,
-      chain: await deps.readAgentChain(thread.id as ThreadId),
+      chain,
       draftOwner: {
-        owner: chatOwner(thread, {
-          id: execution.scope.workId,
-          isNoWork: execution.scope.workHandle === null,
-        }),
+        owner: chatOwner(thread, owner),
         draftId: execution.draftId,
         handle: execution.scope.workHandle,
       },

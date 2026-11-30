@@ -1,17 +1,13 @@
-import { plural, t } from "@lingui/core/macro";
+import { t } from "@lingui/core/macro";
 import type { AskAnswer, QuestionAnswer, ThreadAsk } from "@meridian/contracts/threads";
 import type { OpenAsk } from "@meridian/thread-client";
 import { ArrowUp } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import { FailureCard } from "@/components/app/FailureCard";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { cn } from "@/lib/utils";
-import { permissionRequestText } from "./permission-request";
-
-type QuestionAsk = Extract<ThreadAsk, { kind: "question" }>;
-type PermissionAsk = Extract<ThreadAsk, { kind: "permission" }>;
 
 export type QuestionEntry = { choice: QuestionAnswer | null; words: string };
 
@@ -69,9 +65,7 @@ export function AskTakeover({
           </FailureCard>
         </div>
       ) : null}
-      {ask.kind === "permission" ? (
-        <PermissionTakeover ask={ask} onAnswer={onAnswer} />
-      ) : draft ? (
+      {draft ? (
         <QuestionTakeover
           key={ask.id}
           ask={ask}
@@ -84,34 +78,10 @@ export function AskTakeover({
   );
 }
 
-const TYPING_PAUSE_MS = 1000;
-
 function TakeoverFrame({ labelledBy, children }: { labelledBy: string; children: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const root = frame.current;
-    const box = document.activeElement?.closest<HTMLElement>("[data-composer]");
-    if (!box) return focusControls(root);
-    let pause = window.setTimeout(take, TYPING_PAUSE_MS);
-    function onKey() {
-      window.clearTimeout(pause);
-      pause = window.setTimeout(take, TYPING_PAUSE_MS);
-    }
-    function take() {
-      stop();
-      focusControls(root);
-    }
-    function stop() {
-      window.clearTimeout(pause);
-      box?.removeEventListener("keydown", onKey, true);
-      box?.removeEventListener("focusout", onLeave);
-    }
-    function onLeave(event: FocusEvent) {
-      if (!box?.contains(event.relatedTarget as Node | null)) stop();
-    }
-    box.addEventListener("keydown", onKey, true);
-    box.addEventListener("focusout", onLeave);
-    return stop;
+    if (document.activeElement === document.body) focusControls(frame.current);
   }, []);
   return (
     <section
@@ -140,13 +110,11 @@ function ClosedTakeover({ ask }: { ask: ThreadAsk }) {
   return (
     <TakeoverFrame labelledBy={titleId}>
       <TakeoverTitle id={titleId}>
-        {ask.kind === "question"
-          ? ask.payload.questions.map((item, index) => (
-              <span key={index} className="block">
-                {item.question}
-              </span>
-            ))
-          : permissionRequestText(ask.payload).title}
+        {ask.payload.questions.map((item, index) => (
+          <span key={index} className="block">
+            {item.question}
+          </span>
+        ))}
       </TakeoverTitle>
     </TakeoverFrame>
   );
@@ -166,7 +134,7 @@ function QuestionTakeover({
   onDraftChange,
   onAnswer,
 }: {
-  ask: QuestionAsk;
+  ask: ThreadAsk;
   draft: QuestionDraft;
   onDraftChange: (draft: QuestionDraft) => void;
   onAnswer: (answer: AskAnswer, sent?: QuestionDraft) => void;
@@ -212,7 +180,6 @@ function QuestionTakeover({
     } else onDraftChange({ step: step + 1, entries });
   };
   const picked = entry.choice?.kind === "option" ? entry.choice.label : null;
-  const countdown = ask.deadlineAt ? <Countdown deadlineAt={ask.deadlineAt} /> : null;
   const optionList = useRef<HTMLFieldSetElement>(null);
   const shownStep = useRef(step);
   useEffect(() => {
@@ -227,7 +194,6 @@ function QuestionTakeover({
           <p id={positionId} className="text-xs text-muted-foreground tabular-nums">
             {t`${position} of ${count}`}
           </p>
-          {countdown}
         </div>
       ) : null}
       <TakeoverTitle id={titleId}>{question}</TakeoverTitle>
@@ -305,7 +271,6 @@ function QuestionTakeover({
         >
           {t`Skip`}
         </Button>
-        {several ? null : countdown}
         {several ? (
           <div className="ml-auto flex items-center gap-[var(--chat-space-inline)]">
             {step > 0 ? (
@@ -336,77 +301,6 @@ function QuestionTakeover({
           </div>
         ) : null}
       </div>
-    </TakeoverFrame>
-  );
-}
-
-function Countdown({ deadlineAt }: { deadlineAt: string }) {
-  const deadline = Date.parse(deadlineAt);
-  const [now, setNow] = useState(() => Date.now());
-  const left = Math.max(0, deadline - now);
-  useEffect(() => {
-    if (left === 0) return;
-    const timer = setTimeout(() => setNow(Date.now()), left % 1000 || 1000);
-    return () => clearTimeout(timer);
-  }, [left]);
-  const seconds = Math.ceil(left / 1000);
-  const label =
-    seconds === 0
-      ? t`Continuing…`
-      : seconds >= 60
-        ? plural(Math.floor(seconds / 60), {
-            one: "Continues in # min",
-            other: "Continues in # min",
-          })
-        : plural(seconds, { one: "Continues in # second", other: "Continues in # seconds" });
-  return (
-    <p className="ml-auto text-xs text-muted-foreground tabular-nums" data-ask-countdown="">
-      {label}
-    </p>
-  );
-}
-
-function PermissionTakeover({
-  ask,
-  onAnswer,
-}: {
-  ask: PermissionAsk;
-  onAnswer: (answer: AskAnswer) => void;
-}) {
-  const titleId = useId();
-  const { title, details } = permissionRequestText(ask.payload);
-  return (
-    <TakeoverFrame labelledBy={titleId}>
-      <TakeoverTitle id={titleId}>{title}</TakeoverTitle>
-      {details.length > 0 ? (
-        <ul className="flex flex-col px-[var(--chat-space-inline)] text-compact text-muted-foreground">
-          {details.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      ) : null}
-      <fieldset
-        aria-labelledby={titleId}
-        data-ask-place=""
-        tabIndex={-1}
-        className="flex min-w-0 flex-wrap items-center gap-[var(--chat-space-inline)] outline-none"
-      >
-        <Button type="button" variant="quiet" size="sm" onClick={() => onAnswer({ kind: "deny" })}>
-          {t`Deny`}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="ml-auto"
-          onClick={() => onAnswer({ kind: "allow_always" })}
-        >
-          {t`Allow always`}
-        </Button>
-        <Button type="button" size="sm" onClick={() => onAnswer({ kind: "allow" })}>
-          {t`Allow`}
-        </Button>
-      </fieldset>
     </TakeoverFrame>
   );
 }
