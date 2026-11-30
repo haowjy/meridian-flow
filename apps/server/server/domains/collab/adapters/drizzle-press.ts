@@ -61,7 +61,7 @@ import {
   requireWriteKeys,
 } from "../../../shared/drizzle-transaction.js";
 import { OPEN_TREE, readTreeJudge, sourcesNamedBy } from "../../../shared/tree-owners.js";
-import { accountTreeDraftProjects, documentWriteKeys } from "../../../shared/write-key-owners.js";
+import { documentWriteKeys } from "../../../shared/write-key-owners.js";
 import {
   type TreeList,
   type TreeListStore,
@@ -204,12 +204,9 @@ export function createDrizzlePress(
 
   async function requirePressKeys(text: readonly DocumentId[], tree: Iterable<TreeList>) {
     const treeKeys = writeKeysForLists([...tree]);
-    const [contentKeys, draftProjects] = await Promise.all([
-      documentWriteKeys(tx(), text),
-      accountTreeDraftProjects(tx(), treeKeys.accounts),
-    ]);
+    const contentKeys = await documentWriteKeys(tx(), text);
     requireWriteKeys({
-      projects: [...(contentKeys.projects ?? []), ...treeKeys.projects, ...draftProjects],
+      projects: [...(contentKeys.projects ?? []), ...treeKeys.projects],
       accounts: [...(contentKeys.accounts ?? []), ...treeKeys.accounts],
     });
   }

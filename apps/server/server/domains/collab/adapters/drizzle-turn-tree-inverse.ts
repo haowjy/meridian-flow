@@ -148,7 +148,7 @@ export function createTurnTreeInverse(deps: {
   async function plan(
     threadId: ThreadId,
     turnId: TurnId,
-    beforeRead?: (lists: readonly TreeList[]) => Promise<void>,
+    beforeRead?: (lists: readonly TreeList[]) => void,
   ): Promise<TreePlan> {
     const created = await createdDocuments(threadId, turnId);
     const { open: steps, undoneByCard } = await deps.history().turnSteps(threadId, turnId);
@@ -156,7 +156,7 @@ export function createTurnTreeInverse(deps: {
     if (open.length === 0) return { ...NO_TREE_STEPS, undoneByCard, createdDocuments: created };
     const ids = open.map((step) => step.subject);
     const listOf = await treeListsOfNodes(deps.db, [...new Set(ids)]);
-    await beforeRead?.([...listOf.values()]);
+    beforeRead?.([...listOf.values()]);
     const subjects = new Set(
       (
         await db().select({ id: documents.id }).from(documents).where(inArray(documents.id, ids))

@@ -123,7 +123,7 @@ a home file also holds its account's key: the save can make retention keep the
 file, and compaction reads the fork before cutting Live history. A save after
 purge finds no draft or content to write.
 
-**What reruns.** A command or an opted-in root reruns once if an effect needs
+**What reruns.** A command or an opted-in root reruns each time an effect discovers
 another [write key](../../../shared/.context/write-keys.md). `runInCommandTransaction`
 also reruns a command's transaction, up to three attempts, on a
 deadlock (`40P01`) or serialization failure (`40001`; none reaches a command today: commands run

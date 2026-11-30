@@ -15,7 +15,7 @@ import {
   runInDrizzleSavepoint,
 } from "../../../shared/drizzle-transaction.js";
 import { testHook } from "../../../shared/test-hooks.js";
-import { accountTreeDraftProjects, documentWriteKeys } from "../../../shared/write-key-owners.js";
+import { documentWriteKeys } from "../../../shared/write-key-owners.js";
 import type { DocumentRemovals } from "../../context/ports/document-removal.js";
 import { type TreeListStore, writeKeysForLists } from "../../context/ports/tree-list-store.js";
 import {
@@ -209,11 +209,10 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
         throw new Error("A turn inverse runs inside a command transaction");
       const ids = await selectedDocuments(query);
       const contentKeys = await documentWriteKeys(db(), ids);
-      const requireKeys = async (lists: Parameters<typeof writeKeysForLists>[0]) => {
+      const requireKeys = (lists: Parameters<typeof writeKeysForLists>[0]) => {
         const treeKeys = writeKeysForLists(lists);
-        const draftProjects = await accountTreeDraftProjects(db(), treeKeys.accounts);
         requireWriteKeys({
-          projects: [...(contentKeys.projects ?? []), ...treeKeys.projects, ...draftProjects],
+          projects: [...(contentKeys.projects ?? []), ...treeKeys.projects],
           accounts: [...(contentKeys.accounts ?? []), ...treeKeys.accounts],
         });
       };

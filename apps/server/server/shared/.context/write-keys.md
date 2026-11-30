@@ -20,9 +20,11 @@ experiment; Postgres holds the lock even across processes.
 
 A nested call or savepoint shares its root's keys. When a nested call needs
 keys the root did not declare, the root rolls back. A command or a root that sets `retryMissingWriteKeys`
-retries once with the enlarged set; other roots report the missing keys. Rollback
-callbacks run before the retry decision, and their failures do not stop a
-command from retrying a deadlock or rerunning with the missing keys.
+reruns with the enlarged set. A rerun requires at least one newly discovered
+key; a miss that adds none reaches the caller as `WriteKeysMissing`.
+Other roots report the first miss. Rollback callbacks run before the retry
+decision, and their failures do not stop a command from retrying a deadlock
+or rerunning with the missing keys.
 
 A separate root cannot take write keys while any root in its call chain is
 open, even an unkeyed one: another transaction could hold the child's key
@@ -37,9 +39,11 @@ stored Work mutation, takes the project key before it locks the chat. The
 answer and the action still commit together. Withdrawing a control takes the
 project key before it reads the control: a concurrent enqueue may have just
 admitted a write-mode switch that needs to update the Work.
-A press or draft purge adds the account key if it finds home-file changes. A
-fork save for a home file takes both keys because it can change account-file
-retention and must serialize with Live compaction.
+A press or draft purge adds the account key if it finds home-file changes.
+For an account-list write, the tree-list store requires the project keys of
+the drafts the write changes, so a draft elsewhere does not block its
+project's saves. A fork save for a home file takes both keys because it can
+change account-file retention and must serialize with Live compaction.
 
 ContextFS declares the destination's owner before it provisions a source or
 creates a document. A draft write to the account's files also takes the
@@ -51,7 +55,7 @@ run in a command transaction with the chat's project key. If a room needs an
 additional key, the command retries with it. A new waiting link to a home
 path can add the account key even when its holder is a project document.
 The registry checks all target owners before registering a batch. ContextFS
-writes, upload finalize, import reveal and room saves also opt into one rerun.
+writes, upload finalize, import reveal and room saves also opt into missing-key reruns.
 
 Extract the measurements with
 `pnpm exec bun tools/qa/summarize-write-keys.ts logs/dev.log`. The table
