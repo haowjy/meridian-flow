@@ -75,14 +75,10 @@ stateDiagram-v2
   Work pick enters no owner (`null`), then the chat on screen's owner, whose drafts it shows.
 - **An archived or deleted Work stays picked** (`use-work-scope.ts`): only the writer's pick
   changes the scope, here or on another device. The chip says Archived or Deleted with Unarchive
-  or Restore in its menu. An archived Work's Draft view reads and offers its tree controls as an
-  active one does; a create, rename, move or delete there is sent like any other, the server stamps
-  it `dropped` ("Work was closed"), every replay leaves it out, and its row says so
-  (`core/project-tree/tree-bounces.ts`, `use-tree-notice-words.tsx`: a created row stays struck
-  through with "Not created", another row reads as it stood with "Copy", "Not moved" or
-  "Not deleted"). On a deleted Work's Draft no tree offers a control, New document is not offered
-  and the identity bar's placement field doesn't open (`TreeVersion.ended`). Its Scratch on Live reads and
-  offers no change (`useWorkState`). The pick follows a lifecycle change made elsewhere at once: the
+  or Restore in its menu. An archived or deleted Work's Draft view reads but offers no tree
+  changes or New document. Its Scratch on Live also reads but offers no change. A tab's
+  update already on its way still lands while its draft and source are kept. The pick follows
+  a lifecycle change made elsewhere at once: the
   server wakes the Works list with the Work's `draft-hint`.
 - Copy uses the destination tree shown by the toggle: on Draft it creates the copy in the
   Work's draft, and on Live it creates the copy live. A source in Draft reads its draft content

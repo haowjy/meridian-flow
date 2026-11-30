@@ -118,6 +118,10 @@ press of a whole draft or Work, the Live room of a document only the draft holds
 
 ## Access scope
 
+The room's read-only reason rides with its access, on both an access-change
+frame and the following Join. The session carries it to the editor's status
+pill so an already-open chapter shows the same reason as a fresh join.
+
 `DocumentSession` carries the server-named scope as `snapshot.access`: `null` until the
 server names one, then the last named scope, kept across drops and transport restarts.
 An unnamed room is writable (local-first). Access isn't a connection state: a read-only

@@ -1,14 +1,8 @@
-/**
- * What only the server knows about a connection to a tree list (`Connection` in
- * `@meridian/project-tree`), read inside the admission's transaction under the list owner's write key. A
- * Work's close, archive or delete takes both the project and account keys, so the Works read here are current.
- */
 import type { Database } from "@meridian/database";
 import type { Connection } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { readConnectionTreeJudge } from "../../../shared/tree-owners.js";
-import { type TreeList, writeKeysForLists } from "../ports/tree-list-store.js";
+import type { TreeList } from "../ports/tree-list-store.js";
 import { ownerFrom, ownerProjectIdSql } from "../tree/source-owner.js";
 
 export async function listIdOf(db: DrizzleDb, list: TreeList): Promise<string | null> {
@@ -33,23 +27,12 @@ export async function treeListOfSource(db: DrizzleDb, sourceId: string): Promise
   return ownerFrom({ projectId: row.project_id, userId: row.user_id });
 }
 
-async function activeDrafts(db: DrizzleDb, list: TreeList, open: boolean): Promise<Set<string>> {
-  const rows = await currentDrizzleDb(db as Database).execute<{ id: string }>(sql`
-    SELECT b.id AS id FROM drafts b
-    LEFT JOIN works w ON w.id = b.work_id
-    WHERE true
-      ${open ? sql`AND b.deleted_at IS NULL AND (w.id IS NULL OR (w.archived_at IS NULL AND w.deleted_at IS NULL))` : sql``}
-      AND b.project_id IN (SELECT id FROM projects WHERE ${
-        list.kind === "project"
-          ? sql`id = ${list.projectId}::uuid`
-          : sql`user_id = ${list.userId}::uuid`
-      })`);
+export async function keptDrafts(db: DrizzleDb, list: TreeList): Promise<Set<string>> {
+  const rows = await currentDrizzleDb(db).execute<{ id: string }>(sql`
+    SELECT d.id FROM drafts d JOIN projects p ON p.id = d.project_id
+    WHERE ${list.kind === "project" ? sql`p.id = ${list.projectId}::uuid` : sql`p.user_id = ${list.userId}::uuid`}`);
   return new Set(rows.map((row) => row.id));
 }
-
-export const keptDrafts = (db: DrizzleDb, list: TreeList) => activeDrafts(db, list, false);
-
-export const openDrafts = (db: DrizzleDb, list: TreeList) => activeDrafts(db, list, true);
 
 export async function readConnection(
   db: DrizzleDb,
@@ -69,6 +52,15 @@ export async function readConnection(
     );
     if (!project || project.owner !== accountId) return null;
   }
-  const judge = await readConnectionTreeJudge(db, writeKeysForLists([list]));
-  return { drafts: await openDrafts(tx, list), closed: judge.closed };
+  const [drafts, rows] = await Promise.all([
+    keptDrafts(tx, list),
+    tx.execute<{ id: string }>(sql`
+      SELECT s.id::text AS id FROM context_sources s LEFT JOIN works w ON w.id = s.work_id
+      WHERE ${
+        list.kind === "project"
+          ? sql`${ownerProjectIdSql("s", "w")} = ${list.projectId}::uuid`
+          : sql`s.user_id = ${list.userId}::uuid`
+      }`),
+  ]);
+  return { drafts, sources: new Set(rows.map((row) => row.id)) };
 }

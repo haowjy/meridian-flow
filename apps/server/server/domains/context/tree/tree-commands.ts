@@ -1077,7 +1077,7 @@ export function runTreeUndo(
     else if ("closed" in back) {
       answers.push(closedAnswer(judge, back.closed));
       const fate = judge.fate(back.closed);
-      if (fate?.kind === "closed") closed ??= fate;
+      if (fate && fate !== "purged") closed ??= { why: fate };
     } else {
       answers.push("undoes");
       if (back.draft === null) inLive = true;

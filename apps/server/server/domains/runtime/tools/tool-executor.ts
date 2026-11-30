@@ -211,6 +211,7 @@ async function runWithTimeout(
   handlerContext: ToolHandlerContext,
   timeoutMs: number,
   externalSignal?: AbortSignal,
+  waitsForCommand = false,
 ): Promise<{ timedOut: true } | { aborted: true } | { timedOut: false; result: unknown }> {
   const controller = new AbortController();
   const context: ToolHandlerContext = {
@@ -223,7 +224,7 @@ async function runWithTimeout(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<{ timedOut: true }>((resolve) => {
     timer = setTimeout(() => {
-      controller.abort();
+      controller.abort(new DOMException("Tool timed out", "TimeoutError"));
       resolve({ timedOut: true });
     }, timeoutMs);
   });
@@ -233,7 +234,7 @@ async function runWithTimeout(
       timedOut: false as const,
       result,
     }));
-    const abortPromise = abortOutcome(externalSignal);
+    const abortPromise = waitsForCommand ? undefined : abortOutcome(externalSignal);
     return await Promise.race(
       abortPromise
         ? [handlerPromise, timeoutPromise, abortPromise]
@@ -431,6 +432,7 @@ export function createToolExecutor(
           effectiveHandlerContext,
           registration.timeoutMs,
           ctx.signal,
+          key !== undefined,
         );
         if ("aborted" in outcome) {
           return { exit: { kind: "abort", message: "Tool aborted", arguments: call.arguments } };
@@ -454,7 +456,7 @@ export function createToolExecutor(
       const handlerPromise = handler(input, effectiveHandlerContext).then((result) => ({
         result,
       }));
-      const abortPromise = abortOutcome(ctx.signal);
+      const abortPromise = key ? undefined : abortOutcome(ctx.signal);
       const outcome = await Promise.race(
         abortPromise ? [handlerPromise, abortPromise] : [handlerPromise],
       );
@@ -463,6 +465,8 @@ export function createToolExecutor(
       }
       return ran(handlerToolResult(outcome.result, registration, inputObject(input)));
     } catch (err) {
+      if (key && ctx.signal?.aborted)
+        return { exit: { kind: "abort", message: "Tool aborted", arguments: call.arguments } };
       const message = err instanceof Error ? err.message : String(err);
       return { exit: { kind: "exception", message, arguments: call.arguments } };
     }

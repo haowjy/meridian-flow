@@ -76,13 +76,13 @@ server only). The browser's Copy has its own recipe, [Copy in the tree](../../..
    destination folder that moved is followed; one in Trash stands again around the copy;
    one that never existed copies nothing (`left_out`). A folder copied into itself is left out
    (`would_loop`). A destination in an archived or deleted Work answers `returned`
-   (`work_archived`, `work_deleted`) with no entries and creates nothing; a source in an
-   archived Work copies out. All answers are `done` and stored.
+   (`work_archived`, `work_deleted`) with `kept: true` and the entries it created; a
+   source in an archived Work copies out. All answers are `done` and stored.
 10. **Refusals.** Uploads as the destination (`bad_request`), a destination path that is a
     document (`conflict`), a path with `..` (`bad_request`), an uploads folder named by
    identity as the destination (`bad_request`, the same out-only answer as by path),
    and a draft view whose Work belongs to another project or does not exist
-   (`context_unavailable`, `work_missing`). Each answer is typed and non-retryable.
+   (404 `work_missing`). Each answer is typed and non-retryable.
 11. **Other owners.** Copy a Work's Scratch folder into a project area, a project
     document into a Work's Scratch and into a chat's Scratch, an upload out into a
     Work's Scratch, and a chat lineage Scratch note out. A Work note's link to the

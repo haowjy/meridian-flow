@@ -367,7 +367,7 @@ export function SourcesBody({
     },
     [drafting, shell, onSelectFile, openDraftFile, onPicked],
   );
-  const ended = version.ended === "deleted";
+  const ended = version.ended !== undefined;
   const writable = useMemo(
     () =>
       Object.fromEntries(

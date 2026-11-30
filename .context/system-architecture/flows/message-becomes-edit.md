@@ -31,7 +31,7 @@ sequenceDiagram
   threads-->>client: 10. events over the thread socket
   runtime->>context: 11. write tool: resolve the path
   runtime->>file-policy: 12. may this chat edit it?
-  runtime->>collab: 13. write the edit under the grant
+  runtime->>collab: 13. under the project key, check the owner and write under the grant
   collab->>postgres: 14. save the room's rows, the receipt and the result
   collab-->>core-transport: 15. push to open rooms
   collab-->>core-transport: 16. the agent's caret, over presence
@@ -48,8 +48,8 @@ sequenceDiagram
 9. **Journal.** The orchestrator persists each block through the threads repositories and emits `OrchestratorEvent`s; threads appends them to the event journal in Postgres and a Postgres notification wakes the thread hub.
 10. **Stream.** The hub sends the events to every client subscribed on the thread socket (`routes/api/threads/ws.ts`, `lib/ws-thread-handler.ts`); the client's thread store updates and the transcript redraws.
 11. **Resolve.** The tool executor (`runtime/tools/tool-executor.ts`) runs the `write` handler. The handler is not in runtime: `lib/model-tools/document-tools.ts` binds it, and it resolves the path (`manuscript://chapter-3`) to a tracked document through [context](../server-documents.md#context).
-12. **Ask policy.** The handler asks [file-policy](../server-documents.md#file-policy) for an edit grant (`documentGrant`). A refusal from who is acting (`permission_denied`) goes back to the model as the tool result; an edit to an archived or deleted Work's draft, or a removed document, is returned with the document as it stands.
-13. **Write.** With the grant, it calls `documentSync.modelEdits().write(...)` on [collab](../server-documents.md#collab), inside the command the executor keyed the call by (`modelEdits().run`). The grant's destination picks the room: Live, or in Draft mode the chat's draft fork (`agentRoomFor`).
+12. **Ask policy.** The handler asks [file-policy](../server-documents.md#file-policy) for an edit grant (`documentGrant`). A refusal from who is acting (`permission_denied`) goes back to the model as the tool result. An existing chat binding can keep an edit in a closed owner’s draft.
+13. **Write.** With the grant, it calls `documentSync.modelEdits().write(...)` on [collab](../server-documents.md#collab), inside the command the executor keyed the call by (`modelEdits().run`). The command reads the owner under the project key. An open owner follows the grant’s usual destination; a closed owner keeps the edit in its draft or Scratch and answers `returned`. A purged owner has no draft, so the command records why it kept no change.
 14. **Save.** The command's one transaction in [postgres](../system.md#postgres) holds the room's new snapshot rows, the edit's receipt and the stored tool result. A failure leaves nothing visible, and a retry of the call answers the stored result.
 15. **Push.** After commit, collab delivers the live writes into the open Loro room, and every connected tab gets them over `/ws/loro` ([core-transport](../app-core.md#core-transport)). The batch's commits name the turn, so the editor flashes the text it wrote in the agent colour (`extensions/agent-edit-flash.ts`).
 16. **Caret.** Collab hands where the write ended to `lib/agent-presence.ts`, which publishes the chat's agent as a peer in the room's presence (`lib/loro-presence.ts`); `peer-carets.ts` draws it with the Agent's name. It stays while the run is awake and for 5 minutes after the run settles ([the machine](../../../apps/server/server/lib/.context/state-machines.md#an-agents-caret)).

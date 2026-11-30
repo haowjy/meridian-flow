@@ -19,12 +19,6 @@ export type ContextError =
   | { code: "stale_target"; uri: string }
   | { code: "invalid_operation"; uri: string; message?: string; reason?: InvalidOperationReason }
   | {
-      code: "context_unavailable";
-      uri: string;
-      reason: "work_archived" | "work_deleted" | "work_missing";
-      workHandle: string | null;
-    }
-  | {
       code: "invalid_uri";
       uri: string;
       reason: string;

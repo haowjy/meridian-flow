@@ -18,7 +18,7 @@ const ROOT = source("manuscript");
 const ME = "user:me";
 const connection: Connection = {
   drafts: new Set(["my-work"]),
-  closed: (source) => source === "old-scratch",
+  sources: new Set(["manuscript"]),
 };
 
 function server() {
@@ -109,11 +109,11 @@ describe("what admission takes as sent", () => {
   });
 });
 
-describe("a create raced into a closed Work is stamped dropped", () => {
+describe("records into a purged source or draft are stamped dropped", () => {
   const dropped = (doc: LoroDoc) =>
     [...lastSettlements(doc)].filter(([, settle]) => settle.to === "dropped").map(([id]) => id);
 
-  it("a create whose draft is not open, with its reason; one in an open Work or live stands", () => {
+  it("a create whose draft was purged, with its reason; one in a kept draft or live stands", () => {
     const doc = server();
     const closed = record({ draft: "gone-work" });
     const open = record({ draft: "my-work" });
@@ -122,11 +122,11 @@ describe("a create raced into a closed Work is stamped dropped", () => {
     const admitted = admit(doc, update, connection);
     expect(admitted.dropped).toEqual([closed.id]);
     expect(dropped(doc)).toEqual([closed.id]);
-    expect([...lastSettlements(doc).values()][0]?.reason).toBe("Work was closed");
+    expect([...lastSettlements(doc).values()][0]?.reason).toBe("Source or draft was purged");
     expect(replayView(doc, LIVE).nodes.has((live as { node: string }).node)).toBe(true);
   });
 
-  it("drops independent records in the same closed source", () => {
+  it("drops independent records in the same purged source", () => {
     const doc = server();
     const first = record({ parent: source("old-scratch"), source: "old-scratch" });
     const second = record({ parent: source("old-scratch"), source: "old-scratch" });
@@ -134,7 +134,7 @@ describe("a create raced into a closed Work is stamped dropped", () => {
     expect(admit(doc, update, connection).dropped).toEqual([first.id, second.id]);
   });
 
-  it("keeps an open folder but drops a move from a closed source into it", () => {
+  it("keeps an open folder but drops a move from a purged source into it", () => {
     const doc = server();
     new TreeWriter(doc).create(LIVE, "system", {
       kind: "folder",
@@ -160,36 +160,6 @@ describe("a create raced into a closed Work is stamped dropped", () => {
     expect(replayView(doc, LIVE).nodes.has("f")).toBe(true);
   });
 
-  it("drops an inserted folder that enables a held move out of a closed source", () => {
-    const doc = server();
-    new TreeWriter(doc).create(LIVE, "system", {
-      kind: "folder",
-      name: "X",
-      parent: source("old-scratch"),
-      node: "x",
-    });
-    const folder = record({ kind: "folder", filetype: undefined, node: "f" });
-    const offline = client(doc, push(folder), 1000);
-    doc.setPeerId(2000);
-    const move = record({
-      type: "move",
-      node: "x",
-      parent: "f",
-      rank: "a5",
-      from: { parent: source("old-scratch"), rank: "a0" },
-      kind: undefined,
-      filetype: undefined,
-      name: undefined,
-      source: undefined,
-    });
-    append(doc, move);
-    expect(admit(doc, offline.update, connection).dropped).toEqual([folder.id]);
-    expect(listRecords(doc).findIndex((r) => r.id === folder.id)).toBeLessThan(
-      listRecords(doc).findIndex((r) => r.id === move.id),
-    );
-    expect(replayView(doc, LIVE).nodes.get("x")?.source).toBe("old-scratch");
-  });
-
   it("a stale Undo of a move counts where the changes in force put the node, not the place it carries", () => {
     const doc = server();
     new TreeWriter(doc).create(LIVE, "system", {
@@ -204,7 +174,10 @@ describe("a create raced into a closed Work is stamped dropped", () => {
       parent: ROOT,
       node: "p",
     });
-    const open: Connection = { drafts: connection.drafts, closed: () => false };
+    const open: Connection = {
+      drafts: connection.drafts,
+      sources: new Set(["manuscript", "old-scratch"]),
+    };
     const a = client(doc, (copy) => new TreeWriter(copy).move(LIVE, ME, "ch1", "kept"), 5000);
     const offline = new LoroDoc();
     offline.setPeerId(6000);
@@ -224,7 +197,7 @@ describe("a create raced into a closed Work is stamped dropped", () => {
     expect(replayView(doc, LIVE).nodes.get("ch1")?.parent).toBe("p");
   });
 
-  it("a live create into a closed Work's source, and what is made inside a dropped folder", () => {
+  it("a live create into a purged Work's source, and what is made inside a dropped folder", () => {
     const doc = server();
     const folder = record({
       kind: "folder",
@@ -245,7 +218,7 @@ describe("a create raced into a closed Work is stamped dropped", () => {
     );
   });
   it.each(["rename", "create"] as const)(
-    "drops an offline %s placed before a folder moves into a closed source",
+    "drops an offline %s placed before a folder moves into a purged source",
     (kind) => {
       const doc = server();
       const offline = client(

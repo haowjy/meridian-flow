@@ -152,20 +152,13 @@ A rename is a `rename` record, appended at once (`useRenameEntryForm`, `TreeActi
 list numbers the name when the clash is visible in its copy, and the tree, headers, tabs and routes
 show the new name from the same replay. Nothing is sent or retried by the UI: the list's Loro room carries the record.
 
-Nothing refuses a rename, move or delete. The one thing the server turns back is a change to a
-Work that was closed (archived or deleted): a create, rename, move, delete or restore in its draft
-or its Scratch, raced or not. The record is sent like any other; the server stamps it `dropped`
-("Work was closed"), every replay leaves it out, and the row goes back to how it stood. The row
-says so in lead 5's shape (`core/project-tree/tree-bounces.ts` hears the stamp arrive and
-`useTreeNoticeWords` puts the word on the row): a created row stays where the writer made it,
-struck through, with "Not created" ("<Work> was closed."; what was typed into it is dropped, with
-the "Couldn't save" pill). A renamed row reads its old name with "Copy" (the name the
-writer typed); a moved or deleted row reads as it stood with "Not moved" or "Not deleted". Each
-word is on its own row only (a row inside a closed folder gets none and the folder doesn't open),
-the later of two words on one row wins, and the words last as the tree's notice does: until the
-writer's next gesture, press or open in that list, or leaving the project. A stamp the stored copy
-already held when the tab opened the list is not said again. An archived Work's Draft view keeps
-its tree controls; a deleted Work's offers none.
+A closed Work disables new tree actions in the app. A create, rename, move, delete or restore
+already sent still lands if its draft and source remain. If either has been purged, the server
+stamps the record `dropped` and every replay leaves it out. `tree-bounces.ts` hears the stamp;
+`useTreeNoticeWords` shows it on the row. A create stays struck through with “Not created.” A
+rename shows the old name and offers to copy what the writer typed. The notice lasts until the
+next action in that list or the writer leaves the project. An old stamp is not shown again on
+reload.
 
 A move or rename shows no "Updated N links" line: the links name the document's id, which does
 not change, and a record has no receipt to carry the count.

@@ -79,9 +79,7 @@ export function createDrizzleWorkDrafts(
   }
 
   const withWork = <T>(projectId: string, workId: WorkId, run: () => Promise<T>) =>
-    deps.workProjection.mutate({ projects: [projectId], works: [workId] }, run, {
-      requireActive: false,
-    });
+    deps.workProjection.mutate({ projects: [projectId], works: [workId] }, run);
 
   return {
     async list(workId) {

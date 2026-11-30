@@ -38,6 +38,10 @@ Does: reads the reply as it streams.
 
 Sees: tool and helper (subagent) cards appear where the turn started them. A reply that only wrote drafts ends with "Drafted 1 document" (or "Drafted N documents"). Stop in the message box ends the reply; the message above a stopped reply then has Edit, which puts its words and chips back in the box, above anything typed there, to fix and send again.
 
+If the Work closes while a write is in flight, the chat says where it went
+without opening the tool details. Restoring the Work reveals the draft. A
+frozen chat lineage works the same way: restore a chat to see the change.
+
 - Map: [server](../system.md#server), [threads](../server-conversation.md#threads), [runtime](../server-conversation.md#runtime), [thread-client](../code.md#thread-client)
 - Machines: [Turn status](../../../apps/server/server/domains/runtime/.context/state-machines.md), [Thread socket](../../../packages/thread-client/.context/state-machines.md)
 

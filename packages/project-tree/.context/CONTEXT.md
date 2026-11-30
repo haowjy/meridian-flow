@@ -101,29 +101,13 @@ the replay uses them (package `AGENTS.md`).
   (a node that is not there, a folder inside itself, a name already taken) is skipped, or stands
   as a twin, by the rules, the same in every replay; the writer keeps it in the list. The server writes one
   verdict, `dropped` (admission, below).
-- **`admit` stamps `dropped`** on a record in a closed draft, on a record of a dropped node or
-  a create inside a dropped folder, and on a record whose addition changes a closed source. The
-  server decides: its arrival order is the one shared by all clients. Admission compares the held
-  tree with the tree after the whole update and checks the added records' reported sources (where
-  each record's own change lands as the replay reaches it). Records whose own changes stay out of
-  closed sources and that cancel each other in one update (a move and its Undo, where a held record
-  later moves the parent into a closed source) change nothing together, so none is dropped, even
-  when one alone would reach a closed source. If that gate fails, it doubles prefixes and bisects to
-  a run that passes the same gate followed by a record that would not, judges that record, and
-  leaves each dropped record out of later projections. The gate is not monotone over prefixes (a
-  run can cancel what one of its records alone would do), so the record dropped is one that changes
-  a closed source where it arrives, not always the first such record: which one is the search's
-  choice, and the property test checks these promises rather than one order of judging. A
-  reported source can be a no-op, so the candidate is checked against its own full projection
-  before it is dropped. The diff counts both sources of a
-  move and changes to name, place, kind and shown state. In an in-process 300-record update against
-  25,000 held records, no drop took 1.53 s and two replays; one closed-draft drop took 12.29 s
-  and 24 replays. These single runs shared the machine with other workloads. Fallback replay cost
-  grows with the number and positions of rejected or conservatively flagged records, with roughly
-  logarithmically many gate checks per candidate, each replaying the touched views twice.
-  A source with no database row is closed. The
-  server's own records are never admitted. `viewValues` leaves dropped records out;
-  `droppedRecords` reads their reason from the settle log for the browser.
+- **`admit` stamps `dropped`** when a record reaches a source that is gone, names a purged
+  draft, or depends on a dropped create. A draft or source that still exists is eligible even
+  if its owner is closed. Admission checks the new records against the connection's kept ids;
+  if the log names a missing source, admission uses one replay per affected view to follow
+  records that name nodes instead of sources. The server's own records are never admitted.
+  `viewValues` leaves dropped records out, and `droppedRecords` reads their reason from the
+  settle log for the browser.
 - **Parts of one client's offline history** arrive in causal order and are admitted in order
   (the room queues a connection's messages).
 - **An Undo settles only its own node.** Replay skips an Undo whose target is a change on another node. Each taken change reports `sources`: the node's sources before and after that record, for Apply and Un-Apply, which append records.

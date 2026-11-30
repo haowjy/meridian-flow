@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { PURGED_TREE_REASON } from "@meridian/project-tree";
 import { type ReactNode, useCallback, useMemo, useSyncExternalStore } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useTreeList } from "@/client/query/useProjectTree";
@@ -162,13 +163,18 @@ export function bounceSaying(
   sentence: string;
   copy: { word: ReactNode; label: string; take: () => void } | null;
 } {
-  const closed = work ? t`${work} was closed.` : t`The Work was closed.`;
+  const explanation =
+    bounce.reason === PURGED_TREE_REASON
+      ? t`This place no longer exists.`
+      : work
+        ? t`${work} was closed.`
+        : t`The Work was closed.`;
   const { record, typed } = bounce;
   if (typed) {
     const word = <Trans>Copy</Trans>;
     return {
       word,
-      sentence: t`Not renamed: ${closed} Copy takes the name you typed.`,
+      sentence: t`Not renamed: ${explanation} Copy takes the name you typed.`,
       copy: {
         word,
         label: t`Copy the name you typed`,
@@ -189,7 +195,7 @@ export function bounceSaying(
       ) : (
         <Trans>Not renamed</Trans>
       ),
-    sentence: closed,
+    sentence: explanation,
     copy: null,
   };
 }

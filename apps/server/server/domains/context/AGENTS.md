@@ -9,7 +9,6 @@ rest of the contracts: [context contracts](.context/CONTEXT.md).
   resolution and in file policy. `skills://` is model-only, not a context scheme.
 - Routes and tools ask file policy before calling this domain. Storage
   transactions declare the destination's write keys; `confirmScopedEdits` rechecks edit grants.
-  Lifecycle loss is reported as `context_unavailable`.
 - Capabilities are declared in `ports/context-adapter.ts`. Uploads authority stays
   separate from `UploadIntake`; uploads are flat while Scratch accepts nested
   intake paths.
@@ -20,7 +19,7 @@ rest of the contracts: [context contracts](.context/CONTEXT.md).
 - A Copy (`copy/`) reads, plans names and binds refs before taking any lock, then
   submits one command into the destination's list. Sources and the destination folder are
   followed by node id, in Trash too; a source that is gone is left out (`settled`), a closed
-  destination Work makes nothing (`returned`), and a source not yet caught up to the client
+  destination Work keeps the new entries (`returned` with `kept`), and a source not yet caught up to the client
   answers a 503 `source_behind`, which is retryable and records nothing.
 - ContextFS reads the replay through a tree view; the browser reads the list itself and asks the sources query (`adapters/context-sources.ts`) for what a source is. Every write of the
   tree (ContextFS, copy, upload, the model's tree tools) is records made in `treeListStore.submit`;

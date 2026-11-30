@@ -8,16 +8,19 @@ import {
   type WorkId,
 } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
+import { workLifecycleState } from "@meridian/contracts/works";
 import { drafts, threads, works } from "@meridian/database/schema";
 import { and, eq, type SQL, type SQLWrapper, sql } from "drizzle-orm";
-import { currentDrizzleDb, type DrizzleDb } from "./drizzle-transaction.js";
+import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
 
 export type OwnerIds = { workIds: string[]; lineageRootIds: string[] };
 
-export type DraftOwnerLifecycle = "active" | "archived" | "frozen" | "deleted" | "missing";
+export type OwnerFate = ClosedOwnerWhy | "purged" | null;
 
-export function closedOwnerOf(lifecycle: DraftOwnerLifecycle): ClosedOwnerWhy | null {
-  switch (lifecycle) {
+export function ownerFateOf(
+  state: "active" | "archived" | "frozen" | "deleted" | "missing",
+): OwnerFate {
+  switch (state) {
     case "active":
       return null;
     case "archived":
@@ -25,9 +28,55 @@ export function closedOwnerOf(lifecycle: DraftOwnerLifecycle): ClosedOwnerWhy | 
     case "frozen":
       return "chat_frozen";
     case "deleted":
-    case "missing":
       return "work_deleted";
+    case "missing":
+      return "purged";
   }
+}
+
+export type WriteOwner = { projectId: string } & (
+  | { threadId: string }
+  | { owner: DraftOwner; draftId?: string }
+);
+
+export async function readOwnerFate(db: DrizzleDb, input: WriteOwner): Promise<OwnerFate> {
+  requireWriteKeys({ projects: [input.projectId] });
+  const owner =
+    "threadId" in input
+      ? sql`SELECT CASE WHEN w.is_no_work THEN NULL ELSE w.id END AS work_id,
+                 CASE WHEN w.is_no_work THEN root.id ELSE NULL END AS root_id,
+                 root.draft_id, true AS needs_draft
+          FROM threads t
+          JOIN threads root ON root.id = t.root_thread_id
+          JOIN thread_works tw ON tw.thread_id = t.id AND tw.is_primary
+          JOIN works w ON w.id = tw.work_id
+          WHERE t.id = ${input.threadId}::uuid AND t.project_id = ${input.projectId}::uuid`
+      : sql`SELECT ${input.owner.kind === "work" ? input.owner.workId : null}::uuid AS work_id,
+                 ${input.owner.kind === "lineage" ? input.owner.rootThreadId : null}::uuid AS root_id,
+                 ${input.draftId ?? null}::text AS draft_id,
+                 ${input.draftId !== undefined}::boolean AS needs_draft`;
+  const [row] = await currentDrizzleDb(db).execute<{
+    kept: boolean;
+    archived_at: Date | null;
+    deleted_at: Date | null;
+    frozen: boolean;
+  }>(sql`
+    SELECT (NOT o.needs_draft OR d.id IS NOT NULL) AND
+           (w.id IS NOT NULL OR root.id IS NOT NULL) AS kept,
+           w.archived_at, w.deleted_at,
+           root.id IS NOT NULL AND NOT ${lineageHasLiveMember(sql`root.id`)} AS frozen
+    FROM (${owner}) o
+    LEFT JOIN works w ON w.id = o.work_id AND w.project_id = ${input.projectId}::uuid
+    LEFT JOIN threads root ON root.id = o.root_id AND root.project_id = ${input.projectId}::uuid
+    LEFT JOIN drafts d ON d.id = o.draft_id AND d.project_id = ${input.projectId}::uuid
+  `);
+  return ownerFateOf(
+    !row?.kept
+      ? "missing"
+      : row.frozen
+        ? "frozen"
+        : workLifecycleState({ archivedAt: row.archived_at, deletedAt: row.deleted_at }),
+  );
 }
 
 export function lineageHasLiveMember(rootThreadId: string | SQLWrapper) {
@@ -115,13 +164,6 @@ export async function readLineageOwners(
     owners.set(row.root, { state: row.live ? "active" : "frozen", projectId: row.project_id });
   }
   return owners;
-}
-
-export class LineageDraftsUnavailableError extends Error {
-  constructor(readonly rootThreadId: string) {
-    super("No chat in this lineage is live, so its draft takes no new writes");
-    this.name = "LineageDraftsUnavailableError";
-  }
 }
 
 export async function rootDraftFor(

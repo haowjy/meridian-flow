@@ -3,7 +3,6 @@ import {
   type DocumentCommandName,
   modelResult,
 } from "@meridian/agent-edit/integration";
-import type { ReturnedWhy } from "@meridian/contracts/commands";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
 import type { ThreadExecutionContext } from "@meridian/contracts/works";
@@ -102,15 +101,6 @@ export async function removalBehind(
   const { documentId } = denial.target;
   if ((await deps.fileAccess.historyAccess(principal, documentId)) !== "deleted") return undefined;
   return (await deps.documentRemovals.lookup([documentId])).get(documentId);
-}
-
-export function returnedWhy(
-  denial: FileAccessDenied,
-  removal: DocumentRemovalRecord | undefined,
-): ReturnedWhy | null {
-  if (isPermissionDenial(denial)) return denial.reason === "work_archived" ? "work_archived" : null;
-  if (denial.reason === "work_deleted") return "work_deleted";
-  return removal ? "document_removed" : null;
 }
 
 export function documentNotFoundError(

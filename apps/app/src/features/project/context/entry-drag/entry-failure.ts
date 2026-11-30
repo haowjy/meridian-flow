@@ -91,7 +91,9 @@ export async function runCopy(
   revealPlaced(copy.into, copies, selection);
   try {
     const settled = await answered;
-    const undone = settled.filter((one) => one.rule === "returned" || one.rule === "left_out");
+    const undone = settled.filter(
+      (one) => (one.rule === "returned" && !one.kept) || one.rule === "left_out",
+    );
     if (undone.length > 0) {
       leaveSelections(copies);
       notifyFailure({

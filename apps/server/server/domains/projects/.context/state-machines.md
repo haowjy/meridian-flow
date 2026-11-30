@@ -10,11 +10,13 @@ stateDiagram-v2
     [*] --> active
     active --> archived: archive
     archived --> active: unarchive
+    archived --> archived: arrived write kept in draft
   }
   state "deletedAt" as D {
     [*] --> present
     present --> deleted: softDelete under the write keys, ending its threads' runs
     deleted --> present: restore, whatever the deleted time
+    deleted --> deleted: arrived write kept in draft
     deleted --> [*]: purge, 30 days after the delete
   }
 ```
@@ -33,7 +35,8 @@ stateDiagram-v2
   ([thread trash](../../threads/.context/state-machines.md)).
 - **Restore never reads the clock; the purge does.** A Work in Trash restores, even past 30 days,
   until the purge sweep takes it (`drizzle-work-purge.ts`, the only code that compares the deleted
-  time with `deletionPurgeCutoff`). Both take the project key, and the purge checks the timestamp under it, so a restore never brings back a half-purged Work. A purged Work is a 404.
+  time with `deletionPurgeCutoff`). Both take the project key, and the purge checks the timestamp under it, so a restore never brings back a half-purged Work.
+  A new lookup of a purged Work is a 404; an arrived write to it settles `returned` / `purged`.
 - **A second press answers `already`.** Archive of an archived Work, unarchive of a live one,
   delete of a deleted one and restore of a live one store `done` with the Work and
   `settled: [{ rule: "already", state }]` (`lib/work-command.ts`); a restore of an archived live
@@ -52,12 +55,15 @@ stateDiagram-v2
   handle, and a name that matches two Works resolves to neither in the model's lookups
   (`context/owner-lookup.ts`), which answer with every handle (the lookup caps at 5 and says "5 or
   more" when full). Turn Undo/Redo checks handles only, never names.
-- **Drafts outlive the delete** until purge, so restore finds them; purge discards the
-  tree records.
+- **Drafts outlive the delete** until purge, so restore finds them and the edits
+  already in flight at archive or delete. Those writes answer `returned` with
+  `kept: true`; new chats and editable room joins remain unavailable. Purge
+  discards the draft's tree records.
 - No Work, the project's Work for chats outside any task, is never archived (the
   `works_no_work_not_archived` check), and the repository refuses to change it
   (`WorkLockedError`, answered 400 `work_locked`).
 - A caller that finds the Work unavailable gets `WorkLifecycleUnavailableError` with
-  `missing`, `deleted` or `archived` ([`shared/work-lifecycle.ts`](../../../shared/work-lifecycle.ts)): new draft writes
-  and archive of a deleted Work; the writer's routes and the model's update catch it into the `returned` answer. `missing` is a lookup result,
+  `missing`, `deleted` or `archived` ([`shared/work-lifecycle.ts`](../../../shared/work-lifecycle.ts))
+  when changing Work metadata or starting a new binding. The writer's Work
+  routes settle the closed metadata change as `returned`. `missing` is a lookup result,
   never a stored state.

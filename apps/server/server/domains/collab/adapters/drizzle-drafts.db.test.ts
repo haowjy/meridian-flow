@@ -77,6 +77,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       }
       const [made, joined] = await Promise.all([firstWrite, secondWrite]);
 
+      if (!made || !joined) throw new Error("A live Work has a draft");
       expect(made.id).toBe(named);
       expect(joined.id).toBe(made.id);
 

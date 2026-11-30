@@ -13,14 +13,7 @@ export function throwWorkMutationHttpError(error: unknown): never {
     throwHttpInterrupt(meridianErrorFromSystem(error.code, error.message), 400);
   }
   if (error instanceof WorkLifecycleUnavailableError) {
-    const archived = error.state === "archived";
-    throwHttpInterrupt(
-      meridianErrorFromSystem(
-        archived ? "work_archived" : "work_not_found",
-        archived ? "This Work is archived and read-only." : "Work not found.",
-      ),
-      archived ? 409 : 404,
-    );
+    throwHttpInterrupt(meridianErrorFromSystem("work_not_found", "Work not found."), 404);
   }
   if (isError(error) && error.statusCode === 404) {
     const data = error.data;

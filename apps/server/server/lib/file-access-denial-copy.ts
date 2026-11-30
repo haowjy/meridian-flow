@@ -8,20 +8,17 @@ import type { FileAccessDenied } from "../domains/file-policy/index.js";
 import type { WriteToolErrorOutput } from "./model-tools/tool-context.js";
 
 export type PermissionDenial = FileAccessDenied & {
-  reason: Exclude<FileAccessDenial, "not_found" | "work_deleted">;
+  reason: Exclude<FileAccessDenial, "not_found">;
 };
 
 export function isPermissionDenial(denial: FileAccessDenied): denial is PermissionDenial {
-  return denial.reason !== "not_found" && denial.reason !== "work_deleted";
+  return denial.reason !== "not_found";
 }
 
 const UPLOADS_READ_ONLY_MESSAGE = "Files in uploads:// are read-only, so this change wasn't made.";
 
 const AI_ACCESS_DENIED_MESSAGE =
   "This place is set to deny AI changes, so this change wasn't made. You can read it.";
-
-const CHAT_FROZEN_MESSAGE =
-  "The chat that owns these drafts is in the trash, so they are frozen and this change wasn't made.";
 
 const AGENT_READ_ONLY_MESSAGE = "Your permission is read, so you can change only scratch://.";
 
@@ -42,10 +39,6 @@ export function removedFileResult(
 
 export function permissionDeniedMessage(denial: PermissionDenial): string {
   switch (denial.reason) {
-    case "work_archived":
-      return workArchivedMessage(denial);
-    case "chat_frozen":
-      return CHAT_FROZEN_MESSAGE;
     case "uploads_read_only":
       return UPLOADS_READ_ONLY_MESSAGE;
     case "ai_access_denied":
@@ -55,12 +48,4 @@ export function permissionDeniedMessage(denial: PermissionDenial): string {
         ? AGENT_READ_ONLY_OTHER_SCRATCH_MESSAGE
         : AGENT_READ_ONLY_MESSAGE;
   }
-}
-
-function workArchivedMessage(denial: FileAccessDenied): string {
-  const handle = denial.archivedWork?.handle ?? null;
-  const work = handle === null ? "This chat's Work" : `Work ${handle}`;
-  return denial.destination?.kind === "draft"
-    ? `${work} is archived, so its drafts are frozen and this change wasn't made.`
-    : `${work} is archived and read-only.`;
 }

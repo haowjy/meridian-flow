@@ -1,13 +1,8 @@
 import { type WorkLifecycleState, workLifecycleState } from "@meridian/contracts/works";
 import { works } from "@meridian/database/schema";
 import { inArray } from "drizzle-orm";
-import {
-  LineageDraftsUnavailableError,
-  type LineageOwner,
-  readLineageOwners,
-} from "./draft-owner.js";
-import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
-import { confirmScopedEdits } from "./edit-confirmation.js";
+import { type LineageOwner, readLineageOwners } from "./draft-owner.js";
+import { currentDrizzleDb, type DrizzleDb } from "./drizzle-transaction.js";
 
 export type WorkLifecycleStateOrMissing = WorkLifecycleState | "missing";
 
@@ -79,29 +74,4 @@ export async function readOwners(
     readLineageOwners(db, lineageRootIds),
   ]);
   return { works, lineages };
-}
-
-export async function requireActiveOwners(
-  db: DrizzleDb,
-  workIds: readonly string[],
-  lineageRootIds: readonly string[] = [],
-): Promise<void> {
-  await confirmScopedEdits();
-  const owners = await readOwners(db, workIds, lineageRootIds);
-  requireWriteKeys({
-    projects: [...owners.works.values(), ...owners.lineages.values()].flatMap((owner) =>
-      owner.projectId ? [owner.projectId] : [],
-    ),
-  });
-  for (const workId of [...new Set(workIds)].sort()) {
-    const work = owners.works.get(workId);
-    if (work && work.state !== "active") {
-      throw new WorkLifecycleUnavailableError(workId, work.state, work.handle);
-    }
-  }
-  for (const root of [...new Set(lineageRootIds)].sort()) {
-    if (owners.lineages.get(root)?.state !== "active") {
-      throw new LineageDraftsUnavailableError(root);
-    }
-  }
 }

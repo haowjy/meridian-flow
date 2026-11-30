@@ -13,11 +13,13 @@ or `ai_access_denied` (`@meridian/contracts` `protocol/file-access.ts`; wording 
 Continuity-checker and Reader-sim agents declare `permission: read`; the other
 built-ins take the default `edit`.
 
-A deleted Work's files read until its purge, and a write to one is limited by `work_deleted`. The
-term order hides existence: a person who can't read the file meets the person term first, so they
-get `not_found`. Transports read `reason` and nothing else: HTTP answers 404 `work_deleted`, draft
-review names it, and to the model the file reads as gone (`isPermissionDenial` leaves it out, and a
-text edit is returned with `work_deleted`).
+A room join for an archived or deleted Work or a frozen chat is read-only.
+That restriction lives at admission (`closedOwnerWhy`), not in the file grant.
+An arrived HTTP or model write still needs the person's grant, the agent chain
+and the destination's AI access. The model command reads owner fate under the
+project key; it keeps writes to a closed Work's Scratch, including writes from
+a different chat, and puts drafted content in the chat's draft instead of Live
+when its owner closes.
 
 ## AI access
 
@@ -62,12 +64,10 @@ until Apply moves the live identity: Scratch content stays live behind a
 proposed project path, while project content stays drafted behind a proposed
 Scratch path. The physical Scratch owner continues to cap delegation.
 
-The decision also carries `command`: whether the person may run a document command (Apply,
-Un-Apply, Discard, Undo of a Discard) there, or Copy into or out of a closed Work (a Copy's
-destination asks `command`; a source in Trash asks it too, since a deleted file's `read` is none). It is `edit` by grants and agent terms and ignores the
-lifecycle terms, so a closed Work, a chat in Trash or a deleted document passes: the command itself
-answers a closed owner (`returned`, under the write key) instead of the route refusing it. `level` is
-unchanged, so words stay read-only.
+The decision also carries `command`: whether the person may run Apply, Un-Apply,
+Discard, Undo of a Discard or Copy there. It uses the same grants and agent terms
+as `level` but can act on a document in Trash, where ordinary reads and edits
+cannot. Commands that need a lifecycle outcome settle under the write key.
 
 A `restore` target reads through Trash, so an undo by an old path is authorized where the
 document actually returns, not at the path it was shown at. A document in no view has no
