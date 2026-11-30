@@ -2,7 +2,12 @@ import type { Block, Thread } from "@meridian/contracts/threads";
 import { describe, expect, it } from "vitest";
 import { MediaResolutionError, type MediaResolverPort } from "../ports/media-resolver.js";
 import { bytesMedia } from "./__tests__/media-test-support.js";
-import { type MediaModel, mediaUnitKey, projectMediaBlocksForModel } from "./media-context.js";
+import {
+  MAX_MODEL_MEDIA_CONTEXT_BYTES,
+  type MediaModel,
+  mediaUnitKey,
+  projectMediaBlocksForModel,
+} from "./media-context.js";
 
 const MODEL: MediaModel = {
   id: "gpt-5.6-luna",
@@ -64,25 +69,92 @@ function imageIds(blocks: readonly Block[]) {
 }
 
 describe("projectMediaBlocksForModel", () => {
-  it("sends every viewable image whatever its size, and re-admits evicted candidates", async () => {
+  it("fills free budget with excluded retained candidates, newest first", async () => {
     const mib = 1024 * 1024;
-    const kept = image("kept");
-    const candidate = image("candidate");
-    const late = image("late");
+    const candidates = [image("old"), image("middle"), image("new")];
     const projection = await projectMediaBlocksForModel({
       thread,
-      blocks: [kept, candidate, late],
+      blocks: candidates,
+      inclusions: new Map(candidates.map((block) => [unit(block.id), false])),
+      model: MODEL,
+      window: WINDOW,
+      media: assets(
+        new Map(
+          candidates.map((block) => [
+            `document-${block.id}`,
+            block.id === "old" ? 7 * mib : block.id === "middle" ? 8 * mib : 9 * mib,
+          ]),
+        ),
+      ),
+      mode: {
+        kind: "compaction",
+        candidates: new Set(candidates.map((block) => unit(block.id))),
+        decidingTurnId: "turn-c",
+      },
+    });
+
+    expect(imageIds(projection.blocks)).toEqual(["middle", "new"]);
+    expect(projection.decisions).toEqual([
+      { blockId: "new", partIndex: 0, included: true, decidedByCompaction: true },
+      { blockId: "middle", partIndex: 0, included: true, decidedByCompaction: true },
+    ]);
+    expect(17 * mib).toBeLessThanOrEqual(MAX_MODEL_MEDIA_CONTEXT_BYTES);
+  });
+
+  it("does not evict included images for a candidate and keeps late-arrival eviction", async () => {
+    const mib = 1024 * 1024;
+    const protectedImage = image("protected");
+    const protectedImage2 = image("protected-2");
+    const blockedCandidate = image("blocked");
+    const protectedProjection = await projectMediaBlocksForModel({
+      thread,
+      blocks: [protectedImage, protectedImage2, blockedCandidate],
       inclusions: new Map([
-        [unit(kept.id), true],
+        [unit(protectedImage.id), true],
+        [unit(protectedImage2.id), true],
+        [unit(blockedCandidate.id), false],
+      ]),
+      model: MODEL,
+      window: WINDOW,
+      media: assets(
+        new Map([
+          [`document-${protectedImage.id}`, 8 * mib],
+          [`document-${protectedImage2.id}`, 8 * mib],
+          [`document-${blockedCandidate.id}`, 5 * mib],
+        ]),
+      ),
+      mode: {
+        kind: "compaction",
+        candidates: new Set([unit(blockedCandidate.id)]),
+        decidingTurnId: "turn-c",
+      },
+    });
+
+    expect(imageIds(protectedProjection.blocks)).toEqual(["protected", "protected-2"]);
+    expect(protectedProjection.decisions).toEqual([]);
+    expect(protectedProjection.breaks).toEqual([]);
+
+    const included = image("included");
+    const included2 = image("included-2");
+    const candidate = image("candidate");
+    const lateArrival = image("late");
+    const blocks = [included, included2, candidate, lateArrival];
+    const projection = await projectMediaBlocksForModel({
+      thread,
+      blocks,
+      inclusions: new Map([
+        [unit(included.id), true],
+        [unit(included2.id), true],
         [unit(candidate.id), false],
       ]),
       model: MODEL,
       window: WINDOW,
       media: assets(
         new Map([
-          [`document-${kept.id}`, 40 * mib],
-          [`document-${candidate.id}`, 30 * mib],
-          [`document-${late.id}`, 50 * mib],
+          [`document-${included.id}`, 10 * mib],
+          [`document-${included2.id}`, 6 * mib],
+          [`document-${candidate.id}`, 5 * mib],
+          [`document-${lateArrival.id}`, 9 * mib],
         ]),
       ),
       mode: {
@@ -92,8 +164,13 @@ describe("projectMediaBlocksForModel", () => {
       },
     });
 
-    expect(imageIds(projection.blocks)).toEqual(["kept", "candidate", "late"]);
-    expect(projection.breaks).toEqual([]);
+    expect(imageIds(projection.blocks)).toEqual(["candidate", "late"]);
+    expect(projection.decisions).toEqual([
+      { blockId: "candidate", partIndex: 0, included: true, decidedByCompaction: true },
+      { blockId: "included", partIndex: 0, included: false },
+      { blockId: "included-2", partIndex: 0, included: false },
+      { blockId: "late", partIndex: 0, included: true },
+    ]);
   });
 
   it("skips a transient candidate failure without deciding or failing", async () => {
