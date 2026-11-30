@@ -9,6 +9,7 @@ import {
   type ToolHandlerContext,
 } from "../../domains/runtime/index.js";
 import { liveListing } from "./file-access.js";
+import { refusalMessage } from "./refusal-copy.js";
 import { areaOfPath, namesEvidence, printedNames } from "./shown-paths.js";
 import {
   contextToolError,
@@ -37,12 +38,15 @@ export function createGrepHandler(deps: ToolWiringDeps) {
     if (skillRefusal) return skillRefusal;
     const matcher = compileGrep(pattern, ignoreCase);
     if (!matcher.ok)
-      return toolError({ code: "invalid_arguments", message: `Invalid pattern: ${matcher.error}` });
+      return toolError({
+        code: "invalid_arguments",
+        message: refusalMessage({ kind: "grep_invalid", field: "pattern", reason: matcher.error }),
+      });
     const addressGlob = glob === undefined ? undefined : compileAddressGlob(glob);
     if (addressGlob && !addressGlob.ok)
       return toolError({
         code: "invalid_arguments",
-        message: `Invalid glob: ${addressGlob.error}`,
+        message: refusalMessage({ kind: "grep_invalid", field: "glob", reason: addressGlob.error }),
       });
 
     const call = await resolveToolCall(deps, ctx, version);

@@ -44,7 +44,7 @@ export async function updateWorkTransition(
     const before = await deps.works.readForWrite(workId);
     if (!before) throw new WorkLifecycleUnavailableError(workId, "missing");
     if (workLifecycleState(before) === "deleted") {
-      throw new WorkLifecycleUnavailableError(workId, "deleted", before.handle);
+      throw new WorkLifecycleUnavailableError(workId, "deleted", before.handle, before.deletedAt);
     }
     if (
       before.isNoWork &&
@@ -91,7 +91,7 @@ export async function setWorkArchived(
     const before = await deps.works.readForWrite(workId);
     if (!before) throw new WorkLifecycleUnavailableError(workId, "missing");
     if (workLifecycleState(before) === "deleted") {
-      throw new WorkLifecycleUnavailableError(workId, "deleted", before.handle);
+      throw new WorkLifecycleUnavailableError(workId, "deleted", before.handle, before.deletedAt);
     }
     const after = archived
       ? await deps.works.archive(workId, before.projectId)

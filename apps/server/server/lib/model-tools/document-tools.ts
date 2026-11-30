@@ -47,7 +47,6 @@ import {
 } from "../../domains/runtime/index.js";
 import type { DocumentCreationMetadata } from "../../domains/tree/document-metadata.js";
 import type { OwnerFate } from "../../shared/draft-owner.js";
-import { removedFileResult } from "../file-access-denial-copy.js";
 import { threadContainerTarget } from "../file-targets.js";
 import { type ReadPlacement, readBinaryFile } from "./binary-read.js";
 import {
@@ -67,20 +66,19 @@ import {
   inContainer,
   keptDraft,
   removalBehind,
+  removedFileResult,
 } from "./file-access.js";
 import { readDocument } from "./read-document.js";
+import { goneMessage, refusalMessage, wrongKindMessage } from "./refusal-copy.js";
 import { evidenceOf, threadShownLinks } from "./shown-link-capture.js";
 import {
   areaOfPath,
-  goneMessage,
   namesEvidence,
   printedNames,
   type Reached,
   reachShown,
-  wrongKindMessage,
 } from "./shown-paths.js";
 import {
-  contextErrorMessage,
   documentRevisionMetadata,
   isToolError,
   type ResolvedDocumentAddress,
@@ -114,7 +112,8 @@ export async function resolveDocumentAddress(
   const port = context.port;
   const { filePath: basePath, fragment } = splitDocumentFile(path);
   if (command === "create" || command === "copy") {
-    if (fragment) return writeToolError(command, `${command} does not accept a #fragment in path`);
+    if (fragment)
+      return writeToolError(command, refusalMessage({ kind: "destination_fragment", command }));
     const ensureOptions = {
       ...(options.sourceExtension !== undefined
         ? { sourceExtension: options.sourceExtension }
@@ -130,7 +129,7 @@ export async function resolveDocumentAddress(
       Object.keys(ensureOptions).length > 0 ? ensureOptions : undefined,
     );
     if (!ensured.ok) {
-      return writeToolError(command, contextErrorMessage(ensured.error));
+      return writeToolError(command, refusalMessage({ kind: "context", error: ensured.error }));
     }
     return {
       documentId: ensured.value.documentId,
@@ -155,7 +154,7 @@ export async function resolveDocumentAddress(
         ref.error.slip !== undefined);
     return writeToolError(
       command,
-      contextErrorMessage(ref.error),
+      refusalMessage({ kind: "context", error: ref.error }),
       unknownAddress ? "document_not_found" : "invalid_write",
       unknownAddress ? { path: path } : {},
     );
@@ -163,15 +162,13 @@ export async function resolveDocumentAddress(
   if (ref.value.kind !== "tracked") {
     return writeToolError(
       command,
-      command === "read"
-        ? "The file is binary, so it can't be read as text."
-        : "The file is binary, so it can't be edited as text.",
+      refusalMessage({ kind: "binary_as_text", action: command === "read" ? "read" : "edit" }),
       "binary_file",
       { path: ref.value.uri },
     );
   }
   if (!ref.value.documentId) {
-    return writeToolError(command, `Document id missing for ${path}`);
+    return writeToolError(command, refusalMessage({ kind: "document_id_missing", path }));
   }
   return {
     documentId: ref.value.documentId,
@@ -421,7 +418,7 @@ export async function readTrackedDocument(
     return {
       ...writeToolError(
         "read",
-        "Referenced document is no longer available at this URI.",
+        refusalMessage({ kind: "reference_unavailable" }),
         "document_not_found",
       ),
       revision: null,

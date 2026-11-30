@@ -100,11 +100,11 @@ export const WorkCommandSchema = z.discriminatedUnion("command", [
   WorkSelectorSchema.extend({ command: z.literal("archive") })
     .strict()
     .describe(
-      "Archive a Work. Its scratch://, drafts and goal become read-only; its chats continue.",
+      "Archive a Work. Its chats continue, but you can't switch a chat into it until it is unarchived.",
     ),
   WorkSelectorSchema.extend({ command: z.literal("unarchive") })
     .strict()
-    .describe("Unarchive a Work so it can be changed again."),
+    .describe("Unarchive a Work so chats can switch to it again."),
   WorkSelectorSchema.extend({ command: z.literal("delete") })
     .strict()
     .describe("Delete a Work with its chats and files; restorable for 30 days."),

@@ -17,6 +17,7 @@ import {
 
 export type RebindThreadWorkErrorCode =
   | "thread_unavailable"
+  | "current_work_unavailable"
   | "target_work_unavailable"
   | "project_mismatch";
 
@@ -84,7 +85,11 @@ export async function rebindThreadWork(
       throw new RebindThreadWorkError("thread_unavailable", input.threadId);
     }
     if (cause instanceof WorkLifecycleUnavailableError) {
-      throw new RebindThreadWorkError("target_work_unavailable", input.threadId, cause.workId);
+      throw new RebindThreadWorkError(
+        cause.workId === input.workId ? "target_work_unavailable" : "current_work_unavailable",
+        input.threadId,
+        cause.workId,
+      );
     }
     if (cause instanceof ThreadWorkProjectMismatchError) {
       throw new RebindThreadWorkError("project_mismatch", input.threadId, cause.workId);
@@ -95,7 +100,11 @@ export async function rebindThreadWork(
     ? await deps.works.findById(rebound.previousWorkId)
     : await deps.works.findNoWork(thread.projectId);
   if (!previousWork) {
-    throw new RebindThreadWorkError("thread_unavailable", input.threadId);
+    throw new RebindThreadWorkError(
+      "current_work_unavailable",
+      input.threadId,
+      rebound.previousWorkId ?? undefined,
+    );
   }
   const targetWork = await deps.works.findById(input.workId);
   if (!targetWork || workLifecycleState(targetWork) !== "active") {

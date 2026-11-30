@@ -6,9 +6,10 @@ permission][agent-permission].
 
 ## Policy
 
-Agent refusals are `permission_denied` with reason `agent_read_only`, `uploads_read_only`
-or `ai_access_denied` (`@meridian/contracts` `protocol/file-access.ts`; wording in
-`server/lib/file-access-denial-copy.ts`). A `read` chain's system prompt says so
+The file policy returns denial reasons, not messages. An agent that can't edit
+answers `permission_denied` with `agent_read_only` or `uploads_read_only`; the
+[model tool copy](../../../lib/model-tools/refusal-copy.ts) names what the agent
+can do instead. A `read` chain's system prompt states what it can edit
 (`runtime/tools/agent-thread-context.ts`). The built-in Critic,
 Continuity-checker and Reader-sim agents declare `permission: read`; the other
 built-ins take the default `edit`.
@@ -42,7 +43,9 @@ hold a draft (`isDrafted`) reads as `deny`, since landing it live would skip the
   facts are the answer, null included: a document the draft dropped is `not_found`. Draft mode
   loads the draft's view for every document, as before.
 - **Deny.** A `deny` place caps an agent at `read` with `ai_access_denied`, a `permission_denied`
-  refusal that no retry or re-read helps. A person never meets it.
+  refusal that no retry or re-read helps. A person never meets it. Production
+  doesn't fill `aiAccessSettings` or set a fixed rule yet, so no model tool
+  currently returns this reason.
 - **Agents levels (`agents://`, `user://.agents/`)** are ordinary places: no term in the policy
   names them. With no stored setting an AI's edit to an Agent or skill file lands live, and is
   used by no chat until a Save; a writer who wants review sets the folder to `ask` through the
