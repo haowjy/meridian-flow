@@ -120,9 +120,7 @@ have re-read (`readDocument`'s `since`). For Undo it checks more:
   leaving on a click counts the same way (seed 415);
 - a burst of edits with no batch between (and the chain below), started with the caret off any
   kept block, so the editor shows the docs' read, undone until the document is the one from
-  before the burst gives it back exactly, and as many Redos give back the one after it; between
-  the edits a write no Ctrl+Z takes back (a comment body under `UNTRACKED_ORIGIN`) lands and must
-  stay out of every step;
+  before the burst gives it back exactly, and as many Redos give back the one after it;
 - from an empty Redo, up to six Ctrl+Z then Redo until none is left give back the document. When
   a peer wrote over one of the steps since, the steps go back over the peer's write and come again
   over it, so the document can differ: the chain then passes when no word either editor typed is
@@ -143,9 +141,7 @@ and italic on and off, a heading level, a delete across two blocks, moving a blo
 object at another place), wrapping two paragraphs in a `jsx_container` and unwrapping it,
 inserting a table, a paragraph of the editor's own words added inside a container or table cell
 (`nest`: the other editor's Ctrl+Z of that container must leave the words on screen, review
-p19063), emptying a cell to its `<cell>/empty` paragraph, removing a block, a comment
-mark, and a comment's body set or deleted outside the editor (`setCommentBody` under
-`UNTRACKED_ORIGIN`, then `notifyChanged`).
+p19063), emptying a cell to its `<cell>/empty` paragraph, and removing a block.
 
 The burst check fails on Undo by character id at the change's own frontier (the rule before
 1f): 9 of 10 seeds at 400 steps. Not covered: drafts beyond the Redo and Apply cases, a real IME composition (the

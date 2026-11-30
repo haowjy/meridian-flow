@@ -17,9 +17,8 @@ import {
   StructureView,
   undoEdits,
   undoPress,
-  visibleComments,
 } from "@meridian/document-model";
-import { isOrderKey, setCommentBody } from "@meridian/document-model/test-support";
+import { isOrderKey } from "@meridian/document-model/test-support";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 import { Fragment, type Node, Slice } from "prosemirror-model";
 import { EditorState, TextSelection, type Transaction } from "prosemirror-state";
@@ -31,7 +30,6 @@ import {
   readProseMirror,
   resolveCursor,
   shapeSchemaOf,
-  UNTRACKED_ORIGIN,
   UndoHistory,
   writeProseMirror,
 } from "../../src/index.js";
@@ -260,7 +258,7 @@ function run(seed: number): string | null {
       node.forEach((child) => {
         const piece = child.isText ? (child.text as string) : "\ufffc";
         text += piece;
-        const names = child.marks.map((mark) => mark.type.name).filter((name) => name !== "comment");
+        const names = child.marks.map((mark) => mark.type.name);
         for (let k = 0; k < piece.length; k++) marks.push(names);
       });
       const seen = new Map<string, number>();
@@ -416,12 +414,6 @@ function run(seed: number): string | null {
       const x = pick(tops(s.doc));
       return s.tr.delete(x.pos, x.pos + x.node.nodeSize);
     },
-    comment: ({ docs, view: { state: s } }) => {
-      const t = pick(textblocks(s.doc));
-      if (t.node.content.size < 2 || t.node.type.name !== "paragraph") return null;
-      if (!visibleComments(docs).has("c0")) return null;
-      return s.tr.addMark(t.pos + 1, t.pos + 2, schema.marks.comment.create({ id: "c0" }));
-    },
   };
 
   const words = (e: Editor) => {
@@ -542,11 +534,6 @@ function run(seed: number): string | null {
     const start = e.view.state.doc;
     const names: string[] = [];
     for (let tries = 0; names.length < 2 + Math.floor(rand() * 5) && tries < 20; tries++) {
-      if (rand() < 0.2) {
-        const body = rand() < 0.5 ? { body: "y", author: "u", resolved: false } : null;
-        const change = setCommentBody(e.docs, "c9", body, { origin: UNTRACKED_ORIGIN });
-        if (change) notifyChanged(e.docs, [change.key]);
-      }
       const name = pick(Object.keys(edits));
       let tr: Transaction | null = null;
       try {
@@ -590,11 +577,7 @@ function run(seed: number): string | null {
       const who = rand() < 0.5 ? a : b;
       let name = "body";
       const roll = rand();
-      if (roll < 0.07) {
-        const body = rand() < 0.5 ? { body: "x", author: "u", resolved: false } : null;
-        const change = setCommentBody(who.docs, "c0", body, { origin: UNTRACKED_ORIGIN });
-        if (change) notifyChanged(who.docs, [change.key]);
-      } else if (roll < 0.17) {
+      if (roll < 0.17) {
         name = "undo";
         const bad = undoKeeps(who, `step ${step} (undo)`);
         if (bad) return bad;

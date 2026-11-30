@@ -113,7 +113,7 @@ it.each(["connecting", "open awaiting connected"])(
       stalled.deliver(connected);
       stalled.deliver({ type: "event", threadId: "thread-1", ...delta("99", "Stale") });
       stalled.stallClose = false;
-      stalled.close(4403);
+      stalled.close(4401);
       expect(stateListener).not.toHaveBeenCalled();
       expect(onClose).toHaveBeenCalledTimes(2);
       expect(events.map((event) => event.seq)).toEqual(["1"]);
@@ -213,7 +213,7 @@ it("retires a silent connected socket without waiting for native close and resum
       delta("3", "final line"),
     ]);
     silent.stallClose = false;
-    silent.close(4403);
+    silent.close(4401);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(states).toHaveBeenLastCalledWith({ kind: "connected" });
   } finally {

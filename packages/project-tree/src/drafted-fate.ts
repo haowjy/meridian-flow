@@ -93,13 +93,3 @@ export function draftedFates(doc: LoroDoc, ids: readonly string[]): Map<string, 
   }
   return fates;
 }
-
-export function appliedBy(doc: LoroDoc, ids: readonly string[]): Map<string, string> {
-  const { settled } = indexOf(doc);
-  const by = new Map<string, string>();
-  for (const [id, newest] of newestDrafted(doc, ids)) {
-    const settlement = settled.get(newest.id);
-    if (settlement?.fate === "applied" && settlement.command) by.set(id, settlement.command);
-  }
-  return by;
-}

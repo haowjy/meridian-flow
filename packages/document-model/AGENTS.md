@@ -4,7 +4,7 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
 `work/local-first-design/loro-build/design.md` §1 and §4 in the docs repository.
 
 - A document room holds one structure doc (value maps `parent`, `order`, `node`, `attrs`,
-  `comments`, keyed by block id) and one text doc per textblock, keyed by its block id
+  `pieces`, keyed by block id) and one text doc per textblock, keyed by its block id
   (`RoomDocs`). A draft's fork writes only the `d.*` override maps and its own forks of the text
   docs it wrote; it reads Live's text for every other block. Never write a base map from a fork:
   `StructureWriter` is the one writer of structure values. A press deletes the overrides it read
@@ -105,8 +105,8 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   hidden on both sides is never a member: under a changed block, or linked to one by pieces, it
   hangs off that change (`BlockChange.hidden`), so a press writes none of its overrides into Live
   and deletes them with the change. It runs on every fork save and Live batch, so it reads only
-  blocks the fork holds text or an override for (a block with neither reads as Live's), plus
-  Live's carriers of a comment body the fork changed. `applyBlocks` imports the fork's text into
+  blocks the fork holds text or an override for (a block with neither reads as Live's).
+  `applyBlocks` imports the fork's text into
   Live and writes the chosen overrides there, a removal as a new record stamped with the Live
   version the writer was shown (`liveVersion`; a text doc it lacks counts as never shown);
   `discardBlocks` makes the fork take Live's. Both delete the overrides they read. Run each on a

@@ -1,6 +1,5 @@
 import {
   type BlockId,
-  commentVisibility,
   type DocChange,
   type DocKey,
   emptyParagraphOf,
@@ -11,9 +10,7 @@ import {
   replaceText,
   restore,
   STRUCTURE_KEY,
-  structureValues,
   type TurnAuthor,
-  visibleComments,
 } from "@meridian/document-model";
 import type { Fragment, Node, Slice } from "prosemirror-model";
 import {
@@ -92,7 +89,6 @@ const NONE: ReadonlySet<BlockId> = new Set();
 export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> {
   const { docs, history } = options;
   const tracked = options.origin ?? "editor";
-  let restoredTexts: DocKey[] = [];
   return new Plugin<LoroSyncState>({
     key: loroSyncKey,
     filterTransaction(tr) {
@@ -112,7 +108,6 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
           if (kept.size > 0 && touchesKept(tr, kept)) {
             const restored = restore(docs, kept);
             if (restored.length) options.onLocalWrite?.(restored);
-            restoredTexts = restored.map(({ key }) => key).filter((key) => key !== STRUCTURE_KEY);
             kept = NONE;
           }
           const recorded = tr.getMeta("addToHistory") !== false;
@@ -141,12 +136,7 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
       const was = loroSyncKey.getState(oldState)?.kept ?? NONE;
       const kept = loroSyncKey.getState(newState)?.kept ?? NONE;
       if (kept.size >= was.size) return null;
-      const since = {
-        doc: newState.doc,
-        comments: visibleComments(docs),
-        changed: new Set<DocKey>([STRUCTURE_KEY, ...restoredTexts]),
-      };
-      restoredTexts = [];
+      const since = { doc: newState.doc, changed: new Set<DocKey>([STRUCTURE_KEY]) };
       const tr = remoteTransaction(docs, newState, selectionCursors(docs, newState), since, kept);
       return tr?.setMeta(KEPT_META, kept) ?? null;
     },
@@ -154,7 +144,6 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
       const hold = attachCompositionHold(docs, view);
       let cursors: SelectionCursors | null = null;
       let head: BlockId | null = null;
-      let comments = visibleComments(docs);
       const unlisten = listenToImports(docs, {
         before: () => {
           cursors = selectionCursors(docs, view.state);
@@ -162,11 +151,10 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
           head = parent.isTextblock && typeof parent.attrs.id === "string" ? parent.attrs.id : null;
         },
         after: (changed, remote) => {
-          const since = { doc: view.state.doc, comments, changed };
+          const since = { doc: view.state.doc, changed };
           const was = loroSyncKey.getState(view.state)?.kept ?? NONE;
           let kept = was;
           if (changed.has(STRUCTURE_KEY)) {
-            comments = visibleComments(docs);
             const path = head === null ? [] : removedOnPath(docs, head);
             const now = remote ? path : path.filter((id) => was.has(id));
             if (now.length !== was.size || now.some((id) => !was.has(id)))
@@ -309,13 +297,7 @@ function writeTyping(
   origin: string,
 ): DocChange[] {
   const { doc, before } = docs.writableText(id);
-  replaceText(
-    doc,
-    { rule, shape: docs.shape, visibleComment: commentVisibility(structureValues(docs)) },
-    from,
-    to,
-    inlineOf(content),
-  );
+  replaceText(doc, { rule, shape: docs.shape }, from, to, inlineOf(content));
   doc.commit({ origin });
   return [{ key: id, doc, before, after: doc.frontiers() }];
 }

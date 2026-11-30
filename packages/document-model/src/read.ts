@@ -4,7 +4,6 @@ import type { RoomDocs } from "./room-docs.js";
 import {
   type Attrs,
   type BlockId,
-  COMMENT_STYLE_PREFIX,
   type DocKey,
   INLINE_STYLE,
   type InlineItem,
@@ -86,7 +85,6 @@ export function storedOf(
 
 export interface ReadSince {
   blocks: readonly ShapeBlock[];
-  comments: ReadonlySet<string>;
   changed: ReadonlySet<DocKey>;
 }
 
@@ -99,7 +97,6 @@ export interface ReadSince {
  *   not allow is dropped;
  * - `inline` on any character but U+FFFC is ignored, a U+FFFC without it is text, and an inline
  *   node the block's type does not allow is not shown;
- * - a `comment_<c>` style whose body the reader cannot see shows nothing;
  * - structure: `StructureView`'s parent, cycle and empty-container rules, and a fillable container
  *   with no shown block shows an empty paragraph with id `<parent id>/empty`.
  *
@@ -124,10 +121,8 @@ export function readDocument(
 
 function readBlocks(docs: RoomDocs, view: StructureView, since?: ReadSince): ShapeBlock[] {
   const shape = docs.shape;
-  const visibleComment = commentVisibility(view);
   const previous = since ? blocksById(since.blocks) : new Map<BlockId, ShapeBlock>();
   const reread = since?.changed ?? new Set<DocKey>();
-  const textsHold = since ? sameSet(since.comments, visibleComments(docs)) : false;
   const one = (id: BlockId): ShapeBlock => {
     const node = view.node(id) as string;
     const rule = shape.node(node) as NodeRule;
@@ -135,13 +130,13 @@ function readBlocks(docs: RoomDocs, view: StructureView, since?: ReadSince): Sha
     const was = previous.get(id);
     const same = was !== undefined && was.node === node && sameValue(was.attrs, attrs);
     if (rule.textblock) {
-      if (same && was.kind === "text" && textsHold && !reread.has(id)) return was;
+      if (same && was.kind === "text" && !reread.has(id)) return was;
       return {
         kind: "text",
         id,
         node,
         attrs,
-        inline: readInline(docs.textOf(id), rule, shape, visibleComment),
+        inline: readInline(docs.textOf(id), rule, shape),
       };
     }
     const children = view.children(id).map(one);
@@ -157,14 +152,13 @@ function readBlocks(docs: RoomDocs, view: StructureView, since?: ReadSince): Sha
 }
 
 function readTexts(docs: RoomDocs, since: ReadSince): ShapeBlock[] {
-  const visibleComment = commentVisibility(structureValues(docs));
   const again = (block: ShapeBlock): ShapeBlock => {
     if (block.kind === "text") {
       if (!since.changed.has(block.id)) return block;
       const rule = docs.shape.node(block.node) as NodeRule;
       return {
         ...block,
-        inline: readInline(docs.textOf(block.id), rule, docs.shape, visibleComment),
+        inline: readInline(docs.textOf(block.id), rule, docs.shape),
       };
     }
     const children = block.children.map(again);
@@ -192,32 +186,6 @@ function blocksById(blocks: readonly ShapeBlock[]): Map<BlockId, ShapeBlock> {
 const sameList = <T>(a: readonly T[], b: readonly T[]) =>
   a.length === b.length && a.every((item, i) => item === b[i]);
 
-const sameSet = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>) =>
-  a.size === b.size && [...a].every((item) => b.has(item));
-
-/** The comments this reader sees a body of (Live's `comments`, or a draft's override of it). */
-export function visibleComments(docs: RoomDocs): Set<string> {
-  const { structure } = docs;
-  const keys = new Set(inMap(structure, "comments", (map) => map.keys()));
-  if (docs.draft)
-    for (const key of inMap(structure, overrideMap("comments"), (map) => map.keys())) keys.add(key);
-  const visible = commentVisibility(structureValues(docs));
-  return new Set([...keys].filter(visible));
-}
-
-/**
- * Whether this reader sees comment `id`'s body: Live's `comments`, or a draft's override of it.
- * `values` is a `StructureView`, or `structureValues` where a read of every map costs too much.
- */
-export function commentVisibility(
-  values: Pick<StructureView, "value">,
-): (comment: string) => boolean {
-  return (comment) => {
-    const body = values.value("comments", comment);
-    return body !== undefined && body !== null;
-  };
-}
-
 export function structureValues(docs: RoomDocs): Pick<StructureView, "value"> {
   const get = (name: string, key: string) => inMap(docs.structure, name, (map) => map.get(key));
   return {
@@ -232,7 +200,6 @@ export function readInline(
   doc: LoroDoc | undefined,
   rule: NodeRule,
   shape: ShapeSchema,
-  visibleComment: (comment: string) => boolean,
 ): InlineItem[] {
   const out: InlineItem[] = [];
   let stored: TextUnit["stored"] | null = null;
@@ -241,7 +208,7 @@ export function readInline(
     if (unit.hidden) continue;
     if (unit.stored !== stored) {
       stored = unit.stored;
-      marks = normalizeMarks(stored, rule, shape, visibleComment);
+      marks = normalizeMarks(stored, rule, shape);
     }
     if (unit.inline)
       out.push({ kind: "inline", node: unit.inline.node, attrs: unit.inline.attrs, marks });
@@ -254,16 +221,13 @@ export function normalizeMarks(
   stored: Readonly<Record<string, unknown>>,
   rule: NodeRule,
   shape: ShapeSchema,
-  visibleComment: (comment: string) => boolean,
 ): Marks {
   const keys = Object.keys(stored).filter(
     (key) =>
       key !== INLINE_STYLE &&
       stored[key] !== null &&
       stored[key] !== undefined &&
-      rule.allowsMark(markNameOf(key)) &&
-      (!key.startsWith(COMMENT_STYLE_PREFIX) ||
-        visibleComment(key.slice(COMMENT_STYLE_PREFIX.length))),
+      rule.allowsMark(markNameOf(key)),
   );
   const exclusive = keys.find((key) => shape.exclusiveMarks.has(key));
   const out: Record<string, unknown> = {};
@@ -336,24 +300,6 @@ export function textUnits(
   return units;
 }
 
-/**
- * The style keys with a value on any unit of a text doc a reader shows (`textUnits`' rule), read
- * run by run: what marks a block's text carries, without its units.
- */
-export function shownStyleKeys(
-  doc: LoroDoc | undefined,
-  rule: NodeRule,
-  shape: ShapeSchema,
-): Set<string> {
-  const out = new Set<string>();
-  for (const run of storedRuns(doc, rule, shape)) {
-    if (run.style !== null && !run.shows && [...run.insert].every((ch) => ch === SENTINEL))
-      continue;
-    for (const [key, value] of Object.entries(run.stored)) if (value != null) out.add(key);
-  }
-  return out;
-}
-
 function storedRuns(doc: LoroDoc | undefined, rule: NodeRule, shape: ShapeSchema) {
   if (!doc) return [];
   const runs: {
@@ -403,5 +349,5 @@ export function unitEditors(
   });
 }
 
-const isLowSurrogate = (unit: string) =>
+export const isLowSurrogate = (unit: string) =>
   unit.charCodeAt(0) >= 0xdc00 && unit.charCodeAt(0) <= 0xdfff;

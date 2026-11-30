@@ -62,8 +62,8 @@ it("retry-now skips backoff only while disconnected and never after terminal", (
   expect(states.at(-1)?.kind).toBe("reconnecting");
   hint("retry-now");
   expect(sockets).toHaveLength(2);
-  sockets[1].close(4403);
-  expect(states.at(-1)).toMatchObject({ kind: "terminal", code: 4403 });
+  sockets[1].close(4401);
+  expect(states.at(-1)).toMatchObject({ kind: "terminal", code: 4401 });
   hint("retry-now");
   expect(sockets).toHaveLength(2);
   close();

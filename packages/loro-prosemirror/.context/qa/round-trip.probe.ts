@@ -12,7 +12,6 @@ import {
   sameValue,
   writeDocument,
 } from "@meridian/document-model";
-import { setCommentBody } from "@meridian/document-model/test-support";
 import { createMemoryDocumentRooms } from "@meridian/document-model/rooms";
 import { mdxCodec } from "@meridian/markup";
 import { buildDocumentSchema, newBlockId, withBlockIds } from "@meridian/prosemirror-schema";
@@ -24,9 +23,9 @@ import {
 } from "loro-protocol";
 import type { Node } from "prosemirror-model";
 import { EditorState, TextSelection } from "prosemirror-state";
+import { heldUpdateCount } from "../../src/room-imports.js";
 import {
   blocksOf,
-  heldUpdateCount,
   importRemoteUpdate,
   registerDraft,
   loroSyncPlugin,
@@ -72,7 +71,7 @@ function comment(doc: Node, n: number, from: number, to: number, id: string): No
   return state.apply(state.tr.addMark(start + from, start + to, schema.marks.comment.create({ id }))).doc;
 }
 
-const fixtures: Record<string, () => { doc: Node; comments?: string[] }> = {
+const fixtures: Record<string, () => { doc: Node }> = {
   empty: () => ({ doc: withBlockIds(schema.topNodeType.create(null, [schema.nodes.paragraph.create()])) }),
   prose: () => ({
     doc: fromMarkdown(
@@ -101,13 +100,12 @@ const fixtures: Record<string, () => { doc: Node; comments?: string[] }> = {
     doc = comment(doc, 0, 2, 9, "c1");
     doc = comment(doc, 0, 5, 30, "c2");
     doc = comment(doc, 1, 6, 9, "c3");
-    return { doc, comments: ["c1", "c2", "c3"] };
+    return { doc };
   },
 };
 
-function seed(doc: Node, comments: string[] = []): RoomDocs {
+function seed(doc: Node): RoomDocs {
   const docs = track(RoomDocs.create(shape, freshPeerId()));
-  for (const id of comments) setCommentBody(docs, id, { body: `body ${id}`, author: "u", resolved: false });
   writeProseMirror(docs, doc);
   return docs;
 }
@@ -123,8 +121,8 @@ const show = (doc: Node) => {
 };
 
 for (const [name, make] of Object.entries(fixtures)) {
-  const { doc, comments } = make();
-  const live = seed(doc, comments);
+  const { doc } = make();
+  const live = seed(doc);
 
   const read = readProseMirror(live, schema);
   check(`${name}: doc -> shape -> PM identity`, read.eq(doc), () => ({ want: show(doc), got: show(read) }));
@@ -162,7 +160,7 @@ for (const [name, make] of Object.entries(fixtures)) {
   check(`${name}: Live untouched by the draft`, live.structure.oplogVersion().compare(liveBefore) === 0 && readProseMirror(live, schema).eq(doc));
   check(
     `${name}: draft wrote no base key`,
-    ["parent", "order", "node", "attrs", "comments"].every((m) =>
+    ["parent", "order", "node", "attrs"].every((m) =>
       sameValue(draft.structure.getMap(m).toJSON(), live.structure.getMap(m).toJSON()),
     ),
   );
@@ -170,7 +168,7 @@ for (const [name, make] of Object.entries(fixtures)) {
   check(`${name}: draft back to Live content shows Live`, readProseMirror(draft, schema).eq(doc));
   check(
     `${name}: no override left after writing Live's content`,
-    ["d.parent", "d.order", "d.node", "d.attrs", "d.comments"].every((m) => draft.structure.getMap(m).size === 0),
+    ["d.parent", "d.order", "d.node", "d.attrs"].every((m) => draft.structure.getMap(m).size === 0),
     () => Object.fromEntries(["d.parent", "d.order", "d.node", "d.attrs"].map((m) => [m, draft.structure.getMap(m).toJSON()])),
   );
 }
@@ -254,18 +252,6 @@ function sameBytes(a: Uint8Array, b: Uint8Array) {
   const v = live.textOf(p.id)?.oplogVersion();
   writeProseMirror(live, readProseMirror(live, schema));
   check("write-back of normalized marks writes nothing", live.textOf(p.id)?.oplogVersion().compare(v as never) === 0);
-  text?.mark({ start: 9, end: 12 }, "comment_ghost", true);
-  live.textOf(p.id)?.commit();
-  check(
-    "comment without a body shows nothing",
-    !readProseMirror(live, schema).child(0).content.content.some((n) => n.marks.some((m) => m.type.name === "comment")),
-  );
-  writeProseMirror(live, editFirstText(readProseMirror(live, schema), "!"));
-  setCommentBody(live, "ghost", { body: "late", author: "u", resolved: false });
-  check(
-    "a body arriving later shows the kept mark",
-    readProseMirror(live, schema).child(0).content.content.some((n) => n.marks.some((m) => m.type.name === "comment" && m.attrs.id === "ghost")),
-  );
 }
 
 {

@@ -1,6 +1,6 @@
 import { inText } from "./handles.js";
 import { keyBetween, orderKeys } from "./order-key.js";
-import { commentVisibility, derivedEmptyParent, shownUnits } from "./read.js";
+import { derivedEmptyParent, shownUnits } from "./read.js";
 import type { RoomDocs } from "./room-docs.js";
 import {
   type Attrs,
@@ -32,7 +32,7 @@ export type ShapeOp =
       block: BlockId;
       /** Ordered, non-overlapping ranges of the block as planned; each replaced by `content`. */
       splices: readonly { from: number; to: number; content: readonly InlineItem[] }[];
-      /** A style key (`strong`, `comment_<id>`) set to `value`, or cleared with null. */
+      /** A style key (`strong`, `link`) set to `value`, or cleared with null. */
       formats: readonly { from: number; to: number; mark: string; value: unknown }[];
     }
   /**
@@ -85,7 +85,6 @@ export function applyOps(
 ): ApplyOpsResult {
   const { shape } = docs;
   const view = new StructureView(docs);
-  const visibleComment = commentVisibility(view);
   const derived = (id: BlockId | null) =>
     id === null ? undefined : derivedEmptyParent(view, shape, id);
   const ruleOf = (id: BlockId) =>
@@ -169,7 +168,7 @@ export function applyOps(
   };
 
   for (const op of of("text")) {
-    const rules = { rule: ruleOf(op.block) as NodeRule, shape, visibleComment };
+    const rules = { rule: ruleOf(op.block) as NodeRule, shape };
     const block = store(op.block);
     const { doc, before: start } = docs.writableText(block);
     for (const { from, to, mark, value } of op.formats) {
@@ -244,7 +243,7 @@ export function applyOps(
     }
     const rule = shape.node(block.node);
     if (!rule) throw new Error(`unknown node ${block.node}`);
-    record(writeText(docs, block.id, block.inline, { rule, shape, visibleComment }, options));
+    record(writeText(docs, block.id, block.inline, { rule, shape }, options));
   }
 
   for (const op of of("delete")) if (view.shown.has(op.block)) writer.remove(op.block);

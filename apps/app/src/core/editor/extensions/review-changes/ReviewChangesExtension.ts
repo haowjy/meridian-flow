@@ -32,7 +32,6 @@ export type ReviewChangesConfig = {
     take: string;
     moved: string;
     restyled: string;
-    comment: string;
     image: string;
   };
   press: (verdict: ReviewVerdict, row: ReviewRow) => void;
@@ -166,34 +165,15 @@ function referenceElement(
 function noteElement(paragraph: ReviewParagraph, config: ReviewChangesConfig): HTMLElement {
   const note = document.createElement("p");
   note.className = "meridian-review-ref meridian-review-note";
-  const kind = paragraph.kind;
   const tag = document.createElement("span");
   tag.className = "meridian-review-tag";
-  tag.textContent =
-    kind === "moved"
-      ? config.labels.moved
-      : kind === "restyled"
-        ? config.labels.restyled
-        : config.labels.comment;
+  tag.textContent = paragraph.kind === "moved" ? config.labels.moved : config.labels.restyled;
   note.append(tag);
-  if (kind !== "comment") return note;
-  const body = document.createElement("span");
-  body.className = "meridian-review-comment";
-  for (const part of paragraph.words) {
-    if (part.kind === "same") body.append(part.text);
-    else {
-      const word = document.createElement("span");
-      word.className = part.kind === "added" ? "meridian-review-ins" : "meridian-review-del";
-      word.textContent = part.text;
-      body.append(word);
-    }
-  }
-  note.append(body);
   return note;
 }
 
 const textUnchanged = (paragraph: ReviewParagraph) =>
-  paragraph.kind === "moved" || paragraph.kind === "restyled" || paragraph.kind === "comment";
+  paragraph.kind === "moved" || paragraph.kind === "restyled";
 
 /**
  * What a row's widget draws: its target, the reference's text, the words marked, the actions and
@@ -293,11 +273,9 @@ function sideCell(
 ) {
   return (view: EditorView) => {
     const cell = cellOf(row, config, focused, view);
-    if (paragraph.kind === "comment") cell.classList.add("meridian-review-across");
-    else
-      cell.append(
-        paragraph.kind === "added" ? emptyCell() : referenceElement(paragraph, config.labels),
-      );
+    cell.append(
+      paragraph.kind === "added" ? emptyCell() : referenceElement(paragraph, config.labels),
+    );
     if (textUnchanged(paragraph)) cell.append(noteElement(paragraph, config));
     const pair = first ? pairElement(row, config) : null;
     if (pair) cell.append(pair);
@@ -377,7 +355,7 @@ function buildDecorations(
             }),
           );
       }
-      if (paragraph.kind === "removed" || paragraph.kind === "comment") return;
+      if (paragraph.kind === "removed") return;
       const pos = positions.get(paragraph.id);
       if (pos === undefined) return;
       const node = doc.nodeAt(pos);

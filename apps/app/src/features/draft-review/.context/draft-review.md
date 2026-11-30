@@ -34,9 +34,7 @@ fields in its stored slot (`ShownDocument`). `useHostReviewMode` reads whichever
   added is ringed in the added tint, one removed shows Live's (a rule as a rule, an image by its
   caption); a container whose own blocks show the change (a list added with its items) adds
   nothing. A change that left the text alone says what changed in place of the old text, in one
-  word at every size (`Moved`, `Style` for attributes or marks), and a comment body's change shows
-  `Comment` and the two bodies on the paragraph the comment is on, across both columns Side by
-  side. A row is
+  word at every size (`Moved`, `Style` for attributes or marks). A row is
   named by one of its members, which a press takes; a link may name any member (`members`). It publishes the rows to the host's `ReviewSurface` for the review bar and "Review N changes". The layout
   (Inline or Side by side) is a device preference, not in the address; Side by side gives every
   row both columns, an empty cell where one side has nothing.
@@ -172,8 +170,3 @@ draft (`openDraftFile`). After a reload nothing offers a press's Undo.
 changes outside a draft. What a Draft chat's reply did in a draft is the turn's restore instead,
 labelled `Undo turn`, one per draft the turn wrote, a press with scope `turn` ([turn receipts](../../chat/.context/turn-edit-receipts.md)); its rows open
 Review changes at the turn's first changed block.
-
-## Not covered yet
-
-- Nothing in the product writes a comment body yet, so a comment-only change reaches Review
-  changes only through another client.

@@ -18,12 +18,11 @@ stateDiagram-v2
   disconnected --> connecting: the retry timer, or a retry-now hint
   connecting --> reset: JoinError document-deleted or a schema code
   connected --> reset: RoomError document-deleted
-  connecting --> unauthorized: JoinError permission-denied, or close 4403
-  connected --> unauthorized: close 4403
+  connecting --> unauthorized: JoinError permission-denied
   connecting --> signed_out: close 4401
   connected --> signed_out: close 4401
   signed_out --> connected: JoinResponseOk, once the writer has signed in again
-  signed_out --> unauthorized: close 4403
+  signed_out --> unauthorized: JoinError permission-denied
   state "signed-out" as signed_out
   connecting --> terminal: JoinError bad-auth or account-changed
   connected --> terminal: any other RoomError (history-cutoff)
@@ -32,8 +31,7 @@ stateDiagram-v2
   terminal --> [*]
 ```
 
-- **`unauthorized` means access ended**, nothing else: a `permission-denied` Join error or a
-  4403. A `bad-auth` Join error is a Join this build formed wrong, which a retry would send again,
+- **`unauthorized` means access ended**, nothing else: a `permission-denied` Join error. A `bad-auth` Join error is a Join this build formed wrong, which a retry would send again,
   so it ends the room `terminal`. So does `account-changed`: the browser's cookie is another
   account's, and the transport tells its owner (`onAccountChanged`), which ends the lifetime.
 - **`reset`, `unauthorized` and `terminal` end the room** (`ended()`): it never connects again, a
@@ -45,8 +43,8 @@ stateDiagram-v2
   `signed-out`, and the room keeps retrying on the backoff and on retry-now hints. `signed-out`
   lasts until a Join is answered: a retry doesn't pass through `connecting`, and a retry that
   closes with any other code (the network dropped too, or the browser went offline) stays
-  `signed-out`, so the sign-in prompt goes only on a rejoin and doesn't flicker. Only a 4403 ends
-  it. `whenSentAcknowledged` waiters stay pending, so a press waits for
+  `signed-out`, so the sign-in prompt goes only on a rejoin and doesn't flicker. Only a `permission-denied`
+  Join error ends it. `whenSentAcknowledged` waiters stay pending, so a press waits for
   the writer to sign in (in any tab: the cookie is shared) and leaves once the Join's batch, which
   carries the typing, is acknowledged. `DocumentSession` reads it as `offline`, `TreeListSession`
   as `unauthenticated`. Signing in from the prompt reloads the page, and the journaled press waits

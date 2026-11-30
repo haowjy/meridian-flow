@@ -2,8 +2,8 @@
 
 `block-changes-fuzz.probe.ts` runs seeded scripts against `@meridian/document-model`'s
 block-change model (`changedBlocks`, `applyBlocks`, `discardBlocks`, `undoPress`, `takeBack`,
-`undoEdits` for a turn's restore press) and the Undo rule (`take-back.ts`) on the real schema, through the binding's codec, with no stack. Gate 5's fuzz
-moved onto the product: removals are the product's records, restored by its own `importBatch`.
+`undoEdits` for a turn's restore press) and the Undo rule (`take-back.ts`) on the real schema, through the binding's codec, with no stack.
+Removals are the product's records, restored by its own `importBatch`.
 Run it when any of those functions, `write.ts`'s override rules, `remove`/`restore`, `importBatch`
 `take-back.ts`, or the codec's block mapping change:
 
@@ -34,7 +34,7 @@ stored as JSON and read back.
 
 ## Steps
 
-- Writer edits in Draft (text, marks, comments, inline nodes, block inserts, deletes, moves,
+- Writer edits in Draft (text, marks, inline nodes, block inserts, deletes, moves,
   splits, joins, type changes, table rows), Ctrl+Z of the edit just made through `takeBack`, AI
   turns on a copy of
   the fork (sometimes adding a container), and the restore press of a turn (`undoEdits` over the
@@ -100,15 +100,14 @@ stored as JSON and read back.
   only what the turn's copy showed as read (`Edit.read`). A block the restore wrote counts as
   touched: rule 1 can bring back a container Live removed since, when the restore puts text back
   inside it.
-- At the end, after `Apply all`: Live, the fork and both tabs converge; nothing is pending; every
-  comment mark has its body; no token is duplicated; block ids are unique; no block is pending that
+- At the end, after `Apply all`: Live, the fork and both tabs converge; nothing is pending; no token is duplicated; block ids are unique; no block is pending that
   no write touched, except the accepted copies (below).
 
 ## Accepted, and counted rather than failed
 
 Text or marks that a Discard, an Undo or a restore puts back are new operations by the fork, since
 Loro has no undelete. A later Live delete or unmark inside that span leaves the fork's copy, which
-then shows as a pending change the writer can Discard again (design §1, gate 5's N7). The summary
+then shows as a pending change the writer can Discard again (design §1). The summary
 counts these as `resetCopyObserved`. Text both drafts deleted comes back into the second draft: the
 first press's Undo puts it back into Live as new characters that draft never deleted
 (`twoDraftsGained`, design §2, open). The check fails if a draft gains any other text. Such a
@@ -143,6 +142,6 @@ are open, lose no word, and fail the same on the PR's head before this round (th
   add containers.
 
 Pins implementation decisions: design §2's grouping (ancestor, `pieces` records per pair, deleted
-by the press that presses them, comment bodies), the apply record's `seen` from the Live version
+by the press that presses them), the apply record's `seen` from the Live version
 the writer was shown, a press's Undo of both sides of every change, a block the restore press takes
 away going as a removal, and a Work press undone draft by draft, newest first.

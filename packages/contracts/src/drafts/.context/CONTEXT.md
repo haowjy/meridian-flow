@@ -11,7 +11,7 @@ Four names; never let one stand in for another.
 
 A draft's text changes are what its fork room of the document (`fork:<draft>:<document>`) holds
 that Live does not: `changedBlocks` in `@meridian/document-model` groups them into changes.
-`change=` names one by the id of any of its members (a block id, or a comment id).
+`change=` names one by the id of any of its members (a block id).
 
 ## Lists
 

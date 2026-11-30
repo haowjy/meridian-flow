@@ -1,12 +1,11 @@
 import {
   type BlockId,
-  type CommentBody,
   changedBlocks,
   type RoomDocs,
   type ShapeBlock,
   structureValues,
 } from "@meridian/document-model";
-import type { Node as PMNode, Schema } from "prosemirror-model";
+import type { Schema } from "prosemirror-model";
 import type { AgentEditCodec } from "../codec-adapter.js";
 import { wordDiff } from "../diff/tokens.js";
 import { toHashline } from "../model/hashline.js";
@@ -45,7 +44,7 @@ export function draftChangeLines(docs: RoomDocs, schema: Schema, codec: AgentEdi
     );
   const hashOf = (id: BlockId) => (fork.hash.get(id) ?? base.hash.get(id)) as string;
 
-  const blockLines = order
+  return order
     .filter((id) => tops.has(id))
     .map((id) => {
       const was = base.body.get(id);
@@ -58,27 +57,6 @@ export function draftChangeLines(docs: RoomDocs, schema: Schema, codec: AgentEdi
             : critic(was, now);
       return toHashline(hashOf(id), `${moved(id) ? "{>>moved<<}" : ""}${body}`);
     });
-
-  const commentLines = changes.flatMap((change) =>
-    change.comments.map((comment) => {
-      const was = liveValues.value("comments", comment) as CommentBody | null | undefined;
-      const now = forkValues.value("comments", comment) as CommentBody | null | undefined;
-      const carriers = order.filter(
-        (id) => fork.comments.get(id)?.has(comment) || base.comments.get(id)?.has(comment),
-      );
-      const on = carriers.length ? ` on ${carriers.map(hashOf).join(", ")}` : "";
-      return `comment${on}: ${commentChange(was ?? null, now ?? null)}`;
-    }),
-  );
-  return [...blockLines, ...commentLines];
-}
-
-function commentChange(was: CommentBody | null, now: CommentBody | null): string {
-  if (!was) return now ? `{++${escaped(now.body)}++}` : "";
-  if (!now) return `{--${escaped(was.body)}--}`;
-  const state =
-    was.resolved === now.resolved ? "" : now.resolved ? "{>>resolved<<}" : "{>>reopened<<}";
-  return `${state}${critic(was.body, now.body)}`;
 }
 
 function side(doc: LoroDocument, codec: AgentEditCodec) {
@@ -99,17 +77,7 @@ function side(doc: LoroDocument, codec: AgentEditCodec) {
     order: projected.map((block) => block.key),
     body: new Map(projected.map((block, index) => [block.key, entries[index].body])),
     hash: new Map(projected.map((block) => [block.key, block.hash])),
-    comments: new Map(projected.map((block) => [block.key, commentsIn(block.node)])),
   };
-}
-
-function commentsIn(node: PMNode): Set<string> {
-  const out = new Set<string>();
-  node.descendants((child) => {
-    for (const mark of child.marks)
-      if (mark.type.name === "comment" && typeof mark.attrs.id === "string") out.add(mark.attrs.id);
-  });
-  return out;
 }
 
 function critic(was: string, now: string): string {

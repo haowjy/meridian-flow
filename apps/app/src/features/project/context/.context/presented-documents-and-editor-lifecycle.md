@@ -155,7 +155,7 @@ link) shows "Only in draft" with `Open draft` when the scope's draft list, which
 holds, has it (`draftOnlyAt`); otherwise "This destination is unavailable".
 
 A document in Trash still takes text: the live room admits it until its node is purged and
-closes (`4208`) at the purge. Only the Trash view opens one (`trashed` on the open); every other
+closes (`document-deleted`) at the purge. Only the Trash view opens one (`trashed` on the open); every other
 door reports it as deleted. Typing into a document someone else deleted is saved into it, and a
 restore brings it back. A host still open on a purged room says nothing (`SyncStatus`).
 

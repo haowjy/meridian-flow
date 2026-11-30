@@ -1,7 +1,6 @@
 import {
   applyBlocks,
   changedBlocks,
-  commentVisibility,
   decodeEnvelope,
   discardBlocks,
   editSince,
@@ -13,7 +12,6 @@ import {
   STRUCTURE_MAPS,
   StructureView,
   sameValue,
-  structureValues,
   emptyParagraphOf,
   encodeChanges,
   isDerivedEmpty,
@@ -25,11 +23,12 @@ import {
   valuesOf,
   versionOf,
 } from "@meridian/document-model";
-import { isOrderKey, setCommentBody } from "@meridian/document-model/test-support";
+import { isOrderKey } from "@meridian/document-model/test-support";
 import { Fragment, Slice } from "prosemirror-model";
 import { EditorState } from "prosemirror-state";
 import { blockOf } from "../../src/codec.js";
-import { movedPieces, readProseMirror, shapeSchemaOf, writeProseMirror } from "../../src/index.js";
+import { movedPieces } from "../../src/pieces.js";
+import { readProseMirror, shapeSchemaOf, writeProseMirror } from "../../src/index.js";
 import { Gen, randomEdit, schema, TOKEN } from "./block-changes.gen.ts";
 
 const shape = shapeSchemaOf(schema);
@@ -71,22 +70,6 @@ function textblocks(d) {
   });
   return out;
 }
-function carriers(d) {
-  const out = new Map();
-  for (const [id, node] of textblocks(d)) {
-    const set = new Set();
-    node.forEach((child) => {
-      for (const mark of child.marks) if (mark.type.name === "comment") set.add(mark.attrs.id);
-    });
-    out.set(id, set);
-  }
-  return out;
-}
-const comments = (d) => {
-  const out = new Set();
-  for (const set of carriers(d).values()) for (const c of set) out.add(c);
-  return out;
-};
 const tokenBlocks = (d) => {
   const out = new Map();
   for (const id of new StructureView(d).shown)
@@ -358,7 +341,7 @@ export function runScript(seed, { verbose = false } = {}) {
     fwdLive();
     return changedBlocks(fork);
   };
-  const pendingIds = () => pending().flatMap((c) => [...c.blocks, ...c.comments]);
+  const pendingIds = () => pending().flatMap((c) => c.blocks);
   function ensure() {
     if (fork) return;
     syncLive();
@@ -385,18 +368,14 @@ export function runScript(seed, { verbose = false } = {}) {
     return new Map(["parent", "order", "node", "attrs"].flatMap((name) => view.overrideKeys(name).map((key) => [`${name}\n${key}`, JSON.stringify(view.override(name, key))])));
   };
 
-  function matching(d, blocks, editedComments, shownBefore, prior) {
+  function matching(d, blocks, shownBefore, prior) {
     if (!d.draft) return;
     const view = new StructureView(d);
     const written = (name, key) => prior.get(`${name}\n${key}`) !== JSON.stringify(view.override(name, key));
     const removed = new Set([...shownBefore].filter((id) => !view.shown.has(id)));
-    const carried = carriers(d);
-    for (const name of ["parent", "node", "attrs", "comments"])
+    for (const name of ["parent", "node", "attrs"])
       for (const key of view.overrideKeys(name)) {
-        const relevant =
-          name === "comments"
-            ? editedComments.has(key) || [...blocks].some((id) => carried.get(id)?.has(key))
-            : blocks.has(name === "attrs" ? key.split("/")[0] : key) && written(name, key);
+        const relevant = blocks.has(name === "attrs" ? key.split("/")[0] : key) && written(name, key);
         if (!relevant) continue;
         const base = view.baseValue(name, key);
         check(!same(name === "attrs" ? (base ?? null) : base, view.override(name, key)), "matching-override", `${name}/${key} matches Live`);
@@ -410,7 +389,7 @@ export function runScript(seed, { verbose = false } = {}) {
   function userEdit(d, origin, opts = {}) {
     recordOrigins(d);
     const pm = read(d);
-    const e = opts.edit ?? randomEdit(g, pm, origin, { commentsHere: [...comments(d)], ...opts });
+    const e = opts.edit ?? randomEdit(g, pm, origin, opts);
     if (!e) return null;
     const old = blockValues(d);
     const before = tokens(d);
@@ -418,7 +397,6 @@ export function runScript(seed, { verbose = false } = {}) {
     const oldIds = new Map([...shown].map((id) => [id, charIds(d.textOf(id))]));
     const b0 = d.structure.frontiers();
     const prior = d.draft ? overridesNow(d) : null;
-    for (const [id, body] of e.comments ?? []) setCommentBody(d, id, body);
     let built = null;
     const changed = e.write
       ? records(e.write(d))
@@ -442,7 +420,7 @@ export function runScript(seed, { verbose = false } = {}) {
     const now = new Set(after);
     const fresh = blockValues(d);
     const modified = new Set([...new Set([...old.keys(), ...fresh.keys()])].filter((id) => old.get(id) !== fresh.get(id)));
-    matching(d, modified, new Set((e.comments ?? []).map(([id]) => id)), shown, prior);
+    matching(d, modified, shown, prior);
     for (const t of before) if (!now.has(t)) deleted.add(t);
     if (d === liveTab) {
       liveWrites++;
@@ -461,10 +439,6 @@ export function runScript(seed, { verbose = false } = {}) {
         for (const charId of beforeIds) if (charId && !afterIds.has(charId)) draftDeletedChars.add(charId);
       }
       for (const id of modified) touched.add(id);
-      if (e.comments) {
-        const ids = new Set(e.comments.map(([id]) => id));
-        for (const [id, set] of carriers(d)) if ([...set].some((c) => ids.has(c))) touched.add(id);
-      }
     }
     stats.kinds[e.kind] = (stats.kinds[e.kind] ?? 0) + 1;
     note(`  ${origin} ${e.kind}`);
@@ -544,7 +518,7 @@ export function runScript(seed, { verbose = false } = {}) {
         try {
           if (mode === "apply") applyBlocks(b, [id], { liveVersion: b.live.version() });
           else discardBlocks(b, [id]);
-          check(!changedBlocks(b).some((c) => c.blocks.includes(id) || c.comments.includes(id)), `undo-${mode}`, () => `${mode} after Undo left ${id} pending: live ${JSON.stringify(deltaOf(b.live.textOf(id)))} fork ${JSON.stringify(deltaOf(b.textOf(id)))} bodies live ${JSON.stringify(new StructureView(b.live).value("comments", "c0"))} fork ${JSON.stringify(new StructureView(b).value("comments", "c0"))}`);
+          check(!changedBlocks(b).some((c) => c.blocks.includes(id)), `undo-${mode}`, () => `${mode} after Undo left ${id} pending: live ${JSON.stringify(deltaOf(b.live.textOf(id)))} fork ${JSON.stringify(deltaOf(b.textOf(id)))}`);
         } finally {
           b.free();
         }
@@ -758,7 +732,7 @@ export function runScript(seed, { verbose = false } = {}) {
     const wanted = prefer.length ? groups.filter((c) => c.blocks.some((id) => prefer.includes(id))) : [];
     let selection = only ? wanted : (wanted.length && g.chance(0.7) ? wanted : groups).filter(() => g.chance(0.5));
     if (!selection.length) selection = [g.pick(wanted.length ? wanted : groups)];
-    const chosen = selection.flatMap((c) => [...c.blocks, ...c.comments]);
+    const chosen = selection.flatMap((c) => c.blocks);
     const before = render(live);
     const fbefore = render(fork);
     const oldBlocks = blockValues(live);
@@ -780,7 +754,7 @@ export function runScript(seed, { verbose = false } = {}) {
     );
     const liveKeys = [...written.keys()];
     const replaced = replacements(written);
-    const ids = r.chosen.flatMap((c) => [...c.blocks, ...c.comments]);
+    const ids = r.chosen.flatMap((c) => c.blocks);
     stats.presses++;
     note(`  PRESS ${chosen.map((x) => x.slice(0, 4))} -> ${ids.map((x) => x.slice(0, 4))}`);
     check(render(fork) === fbefore, "apply", "fork changed during Apply");
@@ -888,7 +862,7 @@ export function runScript(seed, { verbose = false } = {}) {
 
   const typeOver = (key, rule, spans) => (w) => {
     const { doc, before } = w.writableText(key);
-    const rules = { rule, shape, visibleComment: commentVisibility(structureValues(w)) };
+    const rules = { rule, shape };
     for (const { from, to, text } of [...spans].sort((x, y) => y.from - x.from))
       replaceText(doc, rules, from, to, text ? [{ kind: "text", text, marks: {} }] : []);
     doc.commit();
@@ -1013,7 +987,7 @@ export function runScript(seed, { verbose = false } = {}) {
     const groups = pending();
     if (!groups.length) return null;
     const selected = all ? null : (groups.find((c) => c.blocks.includes(named)) ?? g.pick(groups));
-    const chosen = all ? "all" : [...selected.blocks, ...selected.comments];
+    const chosen = all ? "all" : selected.blocks;
     const before = render(fork);
     const pendingBefore = new Set(touched);
     const oldBlocks = blockValues(fork);
@@ -1031,7 +1005,7 @@ export function runScript(seed, { verbose = false } = {}) {
     rememberAll(fork, ids);
     recordOrigins(fork);
     toTab();
-    const done = r.chosen.flatMap((c) => [...c.blocks, ...c.comments]);
+    const done = r.chosen.flatMap((c) => c.blocks);
     note(`  ${all ? "DISCARD ALL" : `DISCARD ${chosen.map((x) => x.slice(0, 4))}`} -> ${done.map((x) => x.slice(0, 4))}`);
     if (all) stats.discardAlls++;
     else stats.discards++;
@@ -1172,13 +1146,6 @@ export function runScript(seed, { verbose = false } = {}) {
 
   try {
     writeProseMirror(live, withIds(g.initialDoc(), g.rng), { random: g.rng });
-    if (g.chance(0.6)) {
-      const e = randomEdit(g, read(live), "s", { structure: false });
-      if (e?.kind === "comment" || e?.kind === "comment2") {
-        for (const [id, b] of e.comments) setCommentBody(live, id, b);
-        edit(live, e.build, { rng: g.rng });
-      }
-    }
     recordOrigins(live);
     liveTab = track(live.fork("2"));
     const count = 1 + g.int(8);
@@ -1290,7 +1257,7 @@ export function runScript(seed, { verbose = false } = {}) {
         }
       }
     for (const id of finalPending)
-      check(touched.has(id) || copied.has(id) || fv.override("comments", id) !== undefined, "spurious-pending", () => `untouched block ${id} pending: live ${blockValues(live).get(id)} fork ${blockValues(fork).get(id)}`);
+      check(touched.has(id) || copied.has(id), "spurious-pending", () => `untouched block ${id} pending: live ${blockValues(live).get(id)} fork ${blockValues(fork).get(id)}`);
     for (const [tok, id] of liveTokenBlock) {
       if (deleted.has(tok) || !lTokens.has(tok) || !fv.shown.has(id)) continue;
       const ids = liveTokenIds.get(tok) ?? [];
@@ -1316,12 +1283,6 @@ export function runScript(seed, { verbose = false } = {}) {
     check(!pendingIds().length, "pending", "pending after Apply all");
     check(render(tab) === render(fork), "tab", () => `Draft tab differs: tab ${[...blockValues(tab)].filter(([id, v]) => blockValues(fork).get(id) !== v).map(([id, v]) => `${id} ${v} / fork ${blockValues(fork).get(id)}`).join("; ")} | fork-only ${[...blockValues(fork).keys()].filter((id) => !blockValues(tab).has(id))}`);
     check(render(liveTab) === render(live), "live-tab", "Live tab differs");
-    const bodies = new StructureView(live);
-    const forkBodies = new StructureView(fork);
-    for (const k of comments(live)) {
-      check(bodies.value("comments", k) != null, "bodies", `missing body ${k}`);
-      check(same(bodies.value("comments", k), forkBodies.value("comments", k)), "bodies", `body ${k} differs`);
-    }
     const final = tokens(live);
     const collisions = new Set();
     for (const id of lv.shown) {

@@ -1,23 +1,14 @@
-import { commentVisibility, readInline, shownStyleKeys } from "./read.js";
+import { readInline } from "./read.js";
 import type { RoomDocs } from "./room-docs.js";
-import {
-  type BlockId,
-  COMMENT_STYLE_PREFIX,
-  type InlineItem,
-  type NodeRule,
-  sameValue,
-} from "./shape.js";
+import { type BlockId, type InlineItem, type NodeRule, sameValue } from "./shape.js";
 import { StructureView } from "./structure.js";
 
 export class Side {
   readonly view: StructureView;
-  private readonly visible: (comment: string) => boolean;
   private readonly inlines = new Map<BlockId, InlineItem[]>();
-  private readonly carriedBy = new Map<BlockId, ReadonlySet<string>>();
 
   constructor(readonly docs: RoomDocs) {
     this.view = new StructureView(docs);
-    this.visible = commentVisibility(this.view);
   }
 
   rule(id: BlockId): NodeRule | undefined {
@@ -29,25 +20,10 @@ export class Side {
     let items = this.inlines.get(id);
     if (!items) {
       const rule = this.rule(id);
-      items = rule?.textblock
-        ? readInline(this.docs.textOf(id), rule, this.docs.shape, this.visible)
-        : [];
+      items = rule?.textblock ? readInline(this.docs.textOf(id), rule, this.docs.shape) : [];
       this.inlines.set(id, items);
     }
     return items;
-  }
-
-  carried(id: BlockId): ReadonlySet<string> {
-    const known = this.carriedBy.get(id);
-    if (known) return known;
-    const comments = new Set<string>();
-    const rule = this.rule(id);
-    if (rule?.textblock)
-      for (const key of shownStyleKeys(this.docs.textOf(id), rule, this.docs.shape))
-        if (key.startsWith(COMMENT_STYLE_PREFIX))
-          comments.add(key.slice(COMMENT_STYLE_PREFIX.length));
-    this.carriedBy.set(id, comments);
-    return comments;
   }
 }
 

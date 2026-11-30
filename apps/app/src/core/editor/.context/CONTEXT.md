@@ -222,8 +222,7 @@ identity in anchors or holds.
   `UNTRACKED_ORIGIN`, as `session.writeDocument` does; meta-only transactions are not
   boundaries. Undo puts back the selection the step started from, as Loro cursors the manager
   carries through its inverse (a deleted selection comes back over the restored text); Redo puts
-  back the one Undo was pressed from. Structure values (order, parent, node type, attributes,
-  comment bodies) are not Loro's: each step keeps the values it set and puts them back, last
+  back the one Undo was pressed from. Structure values (order, parent, node type, attributes) are not Loro's: each step keeps the values it set and puts them back, last
   writer wins, whatever another peer wrote since (design §2, "An Undo always runs"). Typing joins the open step; any other write starts one, and a write that sets
   structure ends it, so an Enter is a step of its own. Destroying an editor only detaches it: the history lasts
   as long as the session, so a tab's undo survives its editor; the session frees its managers

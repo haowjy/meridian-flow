@@ -156,11 +156,6 @@
   font-weight: 500;
 }
 
-.meridian-editor .ProseMirror .meridian-review-comment {
-  min-width: 0;
-  color: var(--color-foreground);
-}
-
 .meridian-editor .ProseMirror hr.meridian-review-ref {
   margin-block: 0.75em;
   border: 0;
@@ -216,16 +211,8 @@
   grid-column: 1;
 }
 
-.meridian-editor .ProseMirror.meridian-review-side > .meridian-review-chg.meridian-review-across {
-  grid-column: 1 / -1;
-}
-
 .meridian-editor .ProseMirror.meridian-review-side .meridian-review-pair {
   left: calc(200% + var(--review-gutter) + 6px);
-}
-
-.meridian-editor .ProseMirror.meridian-review-side .meridian-review-across .meridian-review-pair {
-  left: calc(100% + 6px);
 }
 
 .meridian-editor .ProseMirror .meridian-kept {

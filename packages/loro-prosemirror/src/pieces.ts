@@ -1,4 +1,4 @@
-import type { BlockId } from "@meridian/document-model";
+import { type BlockId, pieceKey } from "@meridian/document-model";
 import type { Node } from "prosemirror-model";
 import type { Transaction } from "prosemirror-state";
 
@@ -25,7 +25,7 @@ export function movedPieces(tr: Transaction): [BlockId, BlockId][] {
   if (replaced.length === 0) return [];
   const pairs = new Map<string, [BlockId, BlockId]>();
   const pair = (a: BlockId | null, b: BlockId | null) => {
-    if (a !== null && b !== null && a !== b) pairs.set(a < b ? `${a}/${b}` : `${b}/${a}`, [a, b]);
+    if (a !== null && b !== null && a !== b) pairs.set(pieceKey(a, b), [a, b]);
   };
 
   for (const [from, to] of replaced) pair(textblockAt(before, from), textblockAt(before, to));

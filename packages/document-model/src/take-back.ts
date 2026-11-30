@@ -83,7 +83,7 @@ export function valuesOf(
   return into;
 }
 
-export interface PutBackText {
+interface PutBackText {
   read: ReadonlyMap<DocKey, DocVersion>;
   inserted: ReadonlySet<DocKey>;
 }

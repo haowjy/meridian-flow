@@ -148,7 +148,7 @@ stateDiagram-v2
   the owner's deletion then takes them; an account switch, which deletes another
   account's copies unread (below). A lapsed sign-in never reaches `clearAll`: its copies stay.
 - **A room that cannot deliver does not block sign-out.** A session whose transport ended for
-  good (a permanent refusal, `bad-auth`, a schema refusal, socket close 4403) can never send in
+  good (a permanent refusal, `bad-auth`, a schema refusal) can never send in
   this lifetime, so the wait skips it (`canDeliverUnsentEdits`). A permanent refusal (document
   deleted, room `permission-denied`, `corrupt-update`) also discards the copy and waits for
   deletion at teardown; the other ended rooms keep their copy. See

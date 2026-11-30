@@ -56,8 +56,7 @@ What it covers:
   with it), the chat's rewrite of it plans on the read with no duplicate; after the writer discards
   a draft's rewrite of a paragraph, the chat's rewrite of it as read leaves the discard standing,
   and the report names the press.
-- `format: "changes"` marks a moved block, escapes closing delimiters in the text, and lists a
-  comment whose body only the draft changed.
+- `format: "changes"` marks a moved block and escapes closing delimiters in the text.
 - The model's second `undo` takes back the edit before the one it already took back.
 
 The scenarios fail on the old code paths they guard: planning on the room copy instead of the view
