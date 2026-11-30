@@ -160,14 +160,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         source: "stripe",
         amountMillicredits: "500",
         stripeGrantId: "cs_machine_123",
-        displayReason: "Extra usage",
       });
 
       const lots = await db.select({ sourceType: creditLots.sourceType }).from(creditLots);
       expect(lots).toEqual([{ sourceType: "purchase" }]);
       expect(await ledger.getBalance({ userId })).toBe("500");
       await expect(ledger.listTransactions({ userId })).resolves.toEqual([
-        expect.objectContaining({ displayReason: "Extra usage" }),
+        expect.objectContaining({ sourceType: "purchase" }),
       ]);
     });
 
@@ -197,7 +196,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       ]);
 
       await expect(ledger.listTransactions({ userId })).resolves.toEqual([
-        expect.objectContaining({ displayReason: "Monthly usage" }),
+        expect.objectContaining({ transactionType: "grant" }),
       ]);
 
       await expect(
@@ -298,7 +297,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         .where(sql`${creditTransactions.transactionType} = 'grant'`);
       expect(transactions).toEqual([{ id: expect.any(String), amount: 200000 }]);
       await expect(ledger.listTransactions({ userId })).resolves.toEqual([
-        expect.objectContaining({ displayReason: "Monthly usage" }),
+        expect.objectContaining({ transactionType: "grant" }),
       ]);
     });
   });

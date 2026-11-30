@@ -94,7 +94,7 @@ describe("StripeBillingGateway", () => {
           {
             price_data: {
               currency: "usd",
-              product_data: { name: "Extra usage" },
+              product_data: { name: "Extra credits" },
               unit_amount: 1000,
             },
             quantity: 1,

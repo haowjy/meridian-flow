@@ -46,6 +46,7 @@ import { UI_THEMES, type UiTheme } from "@/lib/ui-theme";
 import { cn } from "@/lib/utils";
 import { PhoneSettingsContent, type PhoneSettingsSectionItem } from "./PhoneSettings";
 import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections";
+import { useScrollActiveIntoView } from "./useScrollActiveIntoView";
 
 export function useSettingsNavigation() {
   const navigate = useNavigate();
@@ -92,7 +93,7 @@ function SectionLabel({ section }: { section: SettingsSection }) {
     case "connections":
       return <Trans>Connections</Trans>;
     case "usage":
-      return <Trans>Usage</Trans>;
+      return <Trans>Credits</Trans>;
   }
 }
 
@@ -210,13 +211,15 @@ function SectionLink({
 }) {
   const Icon = SECTION_ICONS[section];
   const isActive = section === active;
+  const ref = useScrollActiveIntoView(isActive);
   return (
     <button
+      ref={ref}
       type="button"
       onClick={() => onSelect(section)}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "focus-ring flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm transition-colors",
+        "focus-ring flex shrink-0 scroll-mx-2 items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm transition-colors",
         isActive
           ? "bg-ink-fill-strong font-medium text-foreground"
           : "text-muted-foreground hover:bg-ink-fill hover:text-foreground",
@@ -443,7 +446,7 @@ function UsageSection() {
   return (
     <div>
       <SectionHeading
-        title={<Trans>Usage</Trans>}
+        title={<Trans>Credits</Trans>}
         description={<Trans>How much of your plan you have used this month.</Trans>}
       />
 

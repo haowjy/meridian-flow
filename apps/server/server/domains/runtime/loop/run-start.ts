@@ -48,7 +48,7 @@ export async function prepareLoop(
     if (isDrainRun(input)) await deps.delivery.blockForUsage(input.lease);
     throw meridianErrorFromSystem(
       "credits_exhausted",
-      "Your usage balance is exhausted; add balance before starting a new turn",
+      "Your credits are used up; add credits before starting a new turn",
     );
   }
 

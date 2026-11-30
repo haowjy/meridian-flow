@@ -4,7 +4,7 @@ import type { BillingBalanceResponse } from "@meridian/contracts/protocol";
 import { useBillingBalance } from "@/client/query/useBilling";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Progress } from "@/components/ui/progress";
-import { formatUsd, isPositiveUsd } from "./format";
+import { formatCredits } from "./format";
 
 export type UsageCardVariant = "compact" | "full";
 
@@ -19,14 +19,14 @@ export function UsageCard({ variant }: { variant: UsageCardVariant }) {
   return (
     <div className={shell}>
       <p className="text-sm text-muted-foreground">
-        {variant === "full" ? <Trans>Monthly usage</Trans> : <Trans>Usage</Trans>}
+        <Trans>Credits</Trans>
       </p>
       {balance.data ? (
         <UsageBody data={balance.data} variant={variant} />
       ) : balance.isError ? (
         <InlineErrorRow
           className="mt-2 px-0"
-          message={<Trans>Couldn’t load usage.</Trans>}
+          message={<Trans>Couldn’t load credits.</Trans>}
           onRetry={() => void balance.refetch()}
         />
       ) : (
@@ -45,7 +45,7 @@ export function UsageCard({ variant }: { variant: UsageCardVariant }) {
 }
 
 function UsageBody({ data, variant }: { data: BillingBalanceResponse; variant: UsageCardVariant }) {
-  if (data.includedUsage.mode === "none") {
+  if (data.monthlyCredits.mode === "none") {
     return (
       <div className={variant === "full" ? "mt-2" : "mt-1"}>
         <span
@@ -55,7 +55,7 @@ function UsageBody({ data, variant }: { data: BillingBalanceResponse; variant: U
               : "text-xl font-semibold text-foreground"
           }
         >
-          {formatUsd(data.purchasedBalanceUsd)}
+          {formatCredits(data.extraCredits)}
         </span>
         <span
           className={
@@ -64,14 +64,16 @@ function UsageBody({ data, variant }: { data: BillingBalanceResponse; variant: U
               : "ml-2 text-sm font-normal text-muted-foreground"
           }
         >
-          <Trans>remaining</Trans>
+          <Trans>extra credits left</Trans>
         </span>
       </div>
     );
   }
 
-  const { remainingPercent, overBudget } = data.includedUsage;
-  const hasExtra = isPositiveUsd(data.purchasedBalanceUsd);
+  const { remaining, allowance, overBudget } = data.monthlyCredits;
+  const left = formatCredits(remaining);
+  const total = formatCredits(allowance);
+  const extra = formatCredits(data.extraCredits);
 
   return (
     <div className={variant === "full" ? "mt-3" : "mt-2"}>
@@ -83,21 +85,23 @@ function UsageBody({ data, variant }: { data: BillingBalanceResponse; variant: U
               : "text-lg font-semibold text-foreground"
           }
         >
-          <Trans>{remainingPercent}% remaining</Trans>
+          <Trans>
+            {left} of {total} monthly credits left
+          </Trans>
         </span>
       </div>
       <Progress
-        value={remainingPercent}
+        value={allowance > 0 ? (remaining / allowance) * 100 : 0}
         className={variant === "full" ? "mt-3 h-2" : "mt-2 h-1.5"}
       />
       {overBudget ? (
         <p className="mt-2 text-sm text-muted-foreground">
-          <Trans>Over your monthly usage</Trans>
+          <Trans>Over your monthly credits</Trans>
         </p>
       ) : null}
-      {hasExtra ? (
+      {data.extraCredits > 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">
-          <Trans>{formatUsd(data.purchasedBalanceUsd)} additional balance</Trans>
+          <Trans>+ {extra} extra credits</Trans>
         </p>
       ) : null}
     </div>
