@@ -17,7 +17,7 @@ export const UNTRACKED_ORIGIN = "untracked";
 /**
  * Bring removed blocks back (design §1, "Removed blocks"): `order[id]` set to the key its record
  * holds, last-writer-wins like any structure value, in a commit no Undo history records. A block
- * that is not removed, or was removed without a record (an older build's `null`), is left alone.
+ * that is not removed, or was removed without a record (a malformed value a peer wrote), is left alone.
  * Returns the changes to publish.
  */
 export function restore(docs: RoomDocs, ids: Iterable<BlockId>): DocChange[] {

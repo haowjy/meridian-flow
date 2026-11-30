@@ -20,7 +20,7 @@ id). It runs when one of them changes; nothing polls.
 | The connection dropped, or the list is read-only | stay | kept |
 | A Discard of the document's draft | the review closes | kept |
 | The node's `purge` in the list (a discarded create's purge is a `purge` record too) | close | **deleted** |
-| The account was removed from the project (4403) | close | **deleted** |
+| The account was removed from the project (a `permission-denied` Join error) | close | **deleted** |
 | The writer signs out here, or another account loads | | **deleted**, in every tab |
 
 `goneForGood` in the observer is the one predicate. A new reason to delete a copy goes there, fed by a

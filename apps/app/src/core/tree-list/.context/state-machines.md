@@ -14,7 +14,7 @@ stateDiagram-v2
   waiting --> synced: the Join's catch-up is handed to the copy
   synced --> offline: the socket closes
   offline --> synced: it rejoins
-  waiting --> denied: a permission-denied Join error, or close 4403
+  waiting --> denied: a permission-denied Join error
   waiting --> unauthenticated: close 4401
   synced --> unauthenticated: close 4401
   offline --> unauthenticated: close 4401

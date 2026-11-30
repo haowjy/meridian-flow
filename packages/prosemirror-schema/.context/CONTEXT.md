@@ -18,8 +18,7 @@ the editor's structural surface.
 ## Surface decisions
 
 - Lists and quotes are not nodes. Every block in the `block` group carries `path`, `kind`, `marker`,
-  `start` and `loose` (all default `null`, none validated: the binding deletes an element
-  the schema cannot build, so any value must read as something). `nesting.ts` is the one
+  `start` and `loose` (all default `null`, none validated: Loro merges can store any value, so any value must read as something). `nesting.ts` is the one
   reader, `nest`, and is total: it never throws and nothing writes an attribute to repair a
   document. `numberOf` is the one ordered-number rule (0 to 999,999,999, held at the last
   number Markdown can write). `detach` and `landingBase` are the rules for blocks that
@@ -36,13 +35,11 @@ the editor's structural surface.
   non-null IDs: `insertBlocks` assigns them when codec blocks enter storage, and
   `writeDocument` (`@meridian/document-model`) keys each block's text doc by its id. `block-id.ts` holds the generator and walkers.
   Rows and content blocks gained IDs in collab schema 3.0.0; cells gained them in 3.1.0.
-  Before using 3.1.0 with older tables, run `pnpm db:reset` from the checkout that owns the
-  dev database. This deletes that database's data. There is no backfill, and the minor version
-  does not stop the server from reading older stored documents.
 
 - A draft is a fork room of the document, outside the schema: no mark or attribute says who
   changed what. `comment` marks may overlap (`excludes: ""`), so the Loro model stores each under
-  its own key (`comment_<id>`).
+  its own key (`comment_<id>`), a plain style: no comment body is stored, and nothing in the app
+  writes the mark yet.
 
 - `align` is `null`, `"center"` or `"right"`. There is no `"left"`: unaligned is the default,
   and a second spelling would be a ghost state the markup codec must reject. Markup carries it

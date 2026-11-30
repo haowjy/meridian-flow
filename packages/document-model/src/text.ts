@@ -15,7 +15,7 @@ export interface TextRules {
   shape: ShapeSchema;
 }
 
-export interface WantedUnit {
+interface WantedUnit {
   ch: string;
   style: Readonly<Record<string, unknown>>;
 }

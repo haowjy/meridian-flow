@@ -58,7 +58,7 @@ function authorsOf(brought: Brought, intoDraft: boolean): ReadonlyMap<BlockId, T
   return out;
 }
 
-export class RoomDocsFreedError extends Error {
+class RoomDocsFreedError extends Error {
   constructor() {
     super("RoomDocs used after free()");
     this.name = "RoomDocsFreedError";
@@ -176,8 +176,7 @@ export class RoomDocs {
   }
 
   /**
-   * A copy loaded from snapshots by doc key (`document_snapshots` rows, which an older build may
-   * have written). Every row is checked before any doc is made, and a load that fails frees what
+   * A copy loaded from snapshots by doc key (`document_snapshots` rows). Every row is checked before any doc is made, and a load that fails frees what
    * it made. With `live`, a draft's fork: a missing structure row means the fork has no state of
    * its own yet and starts as a fork of Live's.
    */

@@ -1,15 +1,11 @@
 export {
   blocksOf,
-  docOf,
   inlineNodes,
   inlineOf,
-  marksOf,
   nodeOf,
   type ProseMirrorSince,
   readProseMirror,
   shapeSchemaOf,
-  storedMark,
-  storedMarks,
   writeProseMirror,
 } from "./codec.js";
 export {
@@ -19,8 +15,6 @@ export {
   type EncodedPoint,
   encodePoint,
   resolveCursor,
-  type SelectionCursors,
-  selectionCursors,
 } from "./cursors.js";
 export {
   type HistoryRun,
@@ -28,14 +22,9 @@ export {
   UNTRACKED_ORIGIN,
   UndoHistory,
 } from "./history.js";
-export { movedPieces } from "./pieces.js";
 export {
-  attachCompositionHold,
-  type EditorListener,
   forwardLocalWrite,
-  heldUpdateCount,
   importRemoteUpdate,
-  listenToImports,
   notifyChanged,
   type PublishWrite,
   type RemoteAuthors,

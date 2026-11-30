@@ -17,7 +17,7 @@ export function versionOf(doc: LoroDoc, frontiers: Frontiers): DocVersion {
   return plainVersion(doc.frontiersToVV(frontiers));
 }
 
-export function frontiersOf(doc: LoroDoc, version: DocVersion): Frontiers {
+function frontiersOf(doc: LoroDoc, version: DocVersion): Frontiers {
   return withVector(version, (vector) => doc.vvToFrontiers(vector));
 }
 
@@ -26,8 +26,7 @@ type VersionJson = Record<string, number>;
 export interface StoredEdit {
   values: [string, [string, SetValue][]][];
   texts: [DocKey, { before: VersionJson; after: VersionJson }][];
-  /** `Edit.read`. A row an older build stored lacks it: its Undo counts every doc unread. */
-  read?: [DocKey, VersionJson][];
+  read: [DocKey, VersionJson][];
 }
 
 export function storeEdit(docs: RoomDocs, edit: Edit): StoredEdit {
@@ -62,7 +61,7 @@ export function loadEdit(docs: RoomDocs, stored: StoredEdit): Edit {
   return {
     values: new Map(stored.values.map(([name, keys]) => [name, new Map(keys)])),
     texts,
-    read: new Map((stored.read ?? []).map(([key, json]) => [key, version(json)])),
+    read: new Map(stored.read.map(([key, json]) => [key, version(json)])),
   };
 }
 

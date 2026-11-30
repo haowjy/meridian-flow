@@ -124,7 +124,7 @@ function foldersAbove(before: readonly TreeRecord[], record: TreeRecord): Set<st
   return out;
 }
 
-export function dependents(pending: readonly TreeRecord[], only: readonly string[]): Set<string> {
+function dependents(pending: readonly TreeRecord[], only: readonly string[]): Set<string> {
   const out = new Set<string>();
   const stack = [...only];
   while (stack.length > 0) {

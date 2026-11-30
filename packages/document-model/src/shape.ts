@@ -10,7 +10,7 @@ export const STRUCTURE_MAPS = ["parent", "order", "node", "attrs", "pieces"] as 
 export type StructureMap = (typeof STRUCTURE_MAPS)[number];
 export const overrideMap = (name: StructureMap) => `d.${name}` as const;
 
-export type MapKind = { kind: "base" | "override"; map: StructureMap };
+type MapKind = { kind: "base" | "override"; map: StructureMap };
 
 export function mapKind(name: string): MapKind {
   return name.startsWith("d.")

@@ -349,5 +349,5 @@ export function unitEditors(
   });
 }
 
-const isLowSurrogate = (unit: string) =>
+export const isLowSurrogate = (unit: string) =>
   unit.charCodeAt(0) >= 0xdc00 && unit.charCodeAt(0) <= 0xdfff;

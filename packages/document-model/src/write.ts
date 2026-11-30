@@ -1,10 +1,16 @@
 import type { Frontiers, LoroDoc } from "loro-crdt";
 import type { CommitAuthor } from "./commit-message.js";
-import { commonEnds } from "./common-ends.js";
 import { encodeEnvelope } from "./envelope.js";
 import { inMap, inText } from "./handles.js";
 import { orderKeys, type Random } from "./order-key.js";
-import { emptyParagraphOf, normalizeInline, readInline, shownUnits, storedOf } from "./read.js";
+import {
+  emptyParagraphOf,
+  isLowSurrogate,
+  normalizeInline,
+  readInline,
+  shownUnits,
+  storedOf,
+} from "./read.js";
 import type { RoomDocs } from "./room-docs.js";
 import {
   type BlockId,
@@ -315,11 +321,18 @@ export function writeText(
 }
 
 function spliceOf(a: string, b: string): { index: number; remove: number; insert: number } {
-  let { start, end } = commonEnds(a, b);
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let end = 0;
+  while (
+    end < a.length - start &&
+    end < b.length - start &&
+    a[a.length - 1 - end] === b[b.length - 1 - end]
+  )
+    end++;
   if (start > 0 && isHighSurrogate(a.charCodeAt(start - 1))) start--;
-  if (end > 0 && isLowSurrogate(a.charCodeAt(a.length - end)) && a.length - end > start) end--;
+  if (end > 0 && isLowSurrogate(a[a.length - end]) && a.length - end > start) end--;
   return { index: start, remove: a.length - end - start, insert: b.length - end - start };
 }
 
 const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
-const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;

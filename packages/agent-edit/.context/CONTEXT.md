@@ -59,7 +59,7 @@ write carries no ids (it writes text), so its pairing is by content only; the co
   latest text it saw.
 - **`format: "changes"`** (`tool/draft-changes.ts`) shows each top-level block with a pending change
   (`changedBlocks`, what Review changes lists) as CriticMarkup of Live's text to the draft's, a moved
-  block marked `{>>moved<<}`, then each comment whose body the draft changed (`comment on <hashes>:`).
+  block marked `{>>moved<<}`.
   Closing delimiters in the text are escaped. On a Live chat it succeeds and says nothing waits for
   review. It records the read's frontier like any read.
 - **A press since the read changes nothing in how a write plans.** Apply imports the draft's own

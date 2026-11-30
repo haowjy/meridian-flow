@@ -86,7 +86,7 @@ export type CollabTransport = {
   draftsHolding(documentId: DocumentId): Promise<DraftId[]>;
   /**
    * The removed document a room serves, with its record, or null while it lives. Unauthorized:
-   * the gateway reads it only where it is already refusing, and answers `4208` only to a reader
+   * the gateway reads it only where it is already refusing, and answers `document-deleted` only to a reader
    * of the document.
    */
   roomRemoval(
