@@ -68,6 +68,7 @@ export function useScopeDraftOwner(
   draftId: string;
   known: boolean;
   workDrafts: WorkDraftsState;
+  writesLive: boolean;
 } {
   const accountId = useAccountId();
   const { workId } = useWorkScope(projectId);
@@ -92,14 +93,22 @@ export function useScopeDraftOwner(
   const chatWork = thread?.workId ? workFromSnapshot(snapshot, thread.workId) : null;
   const chatKey = picked || creating || !chatWork || !thread ? "" : thread.draftId;
   const known = workId !== null;
+  const writesLive = thread?.effectiveAiWriteMode === "direct";
   return useMemo(
     () =>
       picked
-        ? { picked, work: picked, draftId: pickedDraft, known, workDrafts }
+        ? { picked, work: picked, draftId: pickedDraft, known, workDrafts, writesLive }
         : creating
-          ? { picked: null, work: null, draftId: creating, known, workDrafts }
-          : { picked: null, work: chatKey ? chatWork : null, draftId: chatKey, known, workDrafts },
-    [picked, pickedDraft, creating, chatWork, chatKey, known, workDrafts],
+          ? { picked: null, work: null, draftId: creating, known, workDrafts, writesLive }
+          : {
+              picked: null,
+              work: chatKey ? chatWork : null,
+              draftId: chatKey,
+              known,
+              workDrafts,
+              writesLive,
+            },
+    [picked, pickedDraft, creating, chatWork, chatKey, known, workDrafts, writesLive],
   );
 }
 

@@ -280,8 +280,12 @@ function textInverse(docs: RoomDocs, doc: LoroDoc, { before, after }: TextSpan):
   const out: TextOp[] = [];
   const a = inverse.map((op) => ({ ...op }));
   const b = since.map((op) => ({ ...op }));
+  const claimed = claimedByEdit(inverse, since);
+  const base = claimed.length > 0 ? textDiff(doc, [], before) : [];
   let i = 0;
   let j = 0;
+  let seen = 0;
+  let was = 0;
   const shrink = (op: TextOp, n: number) => {
     if (op.retain != null) (op as { retain: number }).retain -= n;
     else (op as { delete: number }).delete -= n;
@@ -291,6 +295,7 @@ function textInverse(docs: RoomDocs, doc: LoroDoc, { before, after }: TextSpan):
     const y = b[j];
     if (x?.insert != null) {
       out.push(x);
+      was += x.insert.length;
       i++;
       continue;
     }
@@ -312,13 +317,60 @@ function textInverse(docs: RoomDocs, doc: LoroDoc, { before, after }: TextSpan):
     if (y.delete == null) {
       if (x.delete != null) out.push({ delete: n });
       else out.push({ retain: n, ...(x.attributes ? { attributes: x.attributes } : {}) } as TextOp);
-    }
+    } else if (x.retain != null && claimed.some(([from, to]) => seen >= from && seen < to))
+      out.push(...slice(base, was, n));
+    seen += n;
+    if (x.delete == null) was += n;
     shrink(x, n);
     shrink(y, n);
     if (length(x) === 0) i++;
     if (length(y) === 0) j++;
   }
   while (out.length > 0 && out.at(-1)?.retain != null && !out.at(-1)?.attributes) out.pop();
+  return out;
+}
+
+/**
+ * Runs of the edit's text that a later write deleted along with some of the edit's own characters
+ * (an Enter inside it moves the tail to a new block). The Undo puts the whole original span back
+ * there, unchanged words included: their neighbours are gone, and the restored pieces alone would
+ * glue together.
+ */
+function claimedByEdit(inverse: TextOp[], since: TextOp[]): [number, number][] {
+  const spans = (ops: TextOp[], kind: "delete") => {
+    const out: [number, number][] = [];
+    let at = 0;
+    for (const op of ops) {
+      if (op.insert != null) continue;
+      if (op[kind] != null) out.push([at, at + length(op)]);
+      at += length(op);
+    }
+    return out;
+  };
+  const wrote = spans(inverse, "delete");
+  const runs: [number, number][] = [];
+  for (const [from, to] of spans(since, "delete")) {
+    const last = runs.at(-1);
+    if (last && last[1] === from) last[1] = to;
+    else runs.push([from, to]);
+  }
+  return runs.filter(([from, to]) => wrote.some(([f, t]) => f < to && t > from));
+}
+
+function slice(text: TextOp[], from: number, n: number): TextOp[] {
+  const out: TextOp[] = [];
+  let at = 0;
+  for (const op of text) {
+    const chars = op.insert as string;
+    const start = Math.max(from, at);
+    const end = Math.min(from + n, at + chars.length);
+    if (start < end)
+      out.push({
+        insert: chars.slice(start - at, end - at),
+        ...(op.attributes ? { attributes: op.attributes } : {}),
+      } as TextOp);
+    at += chars.length;
+  }
   return out;
 }
 

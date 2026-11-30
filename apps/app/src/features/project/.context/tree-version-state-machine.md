@@ -25,7 +25,7 @@ Work's draft. "The toggle" below means this state, whichever chip sets it.
 stateDiagram-v2
     [*] --> Live
     Live --> Draft: the Work's draft picked in a chip, or one of its drafts opened
-    Live --> Draft: scope's draft owner changes (Work pick, chat switch, new chat), it has pending changes
+    Live --> Draft: scope's draft owner changes (Work pick, chat switch, new chat), it has pending changes, the chat is not Auto-apply
     Live --> ShownLive: scope's draft owner changes, nothing pending in the new scope
     Draft --> Live: Live picked in a chip
     Draft --> ShownLive: nothing pending (choice kept)
@@ -61,7 +61,7 @@ stateDiagram-v2
   count Changes shows; the pick itself stays None.
 - **A change of the scope's draft owner** (a Work pick, or under None another chat on screen
   whose drafts are another owner's, or a new chat's composer, which has none) puts the toggle on
-  Draft, so every page shows the new scope's own draft where it has one and Live where it has none
+  Draft, or on Live when the chat on screen is Auto-apply (its writes land in Live), so every page shows the new scope's own draft where it has one and Live where it has none
   (`enterScope`). A page pinned to one of the new owner's drafts keeps its pin, and a page only a
   draft holds stays on its draft; every other pin ends, so a pin, and the focused change it
   carries, ends when the owner changes. A Work pick writes it with the scope in `useWorkScope`, so

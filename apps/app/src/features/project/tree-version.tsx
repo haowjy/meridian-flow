@@ -133,11 +133,15 @@ export function TreeVersionProvider({
   children: ReactNode;
 }) {
   const accountId = useAccountId();
-  const { draftId, work, picked, known, workDrafts } = useScopeDraftOwner(projectId, chatThreadId);
+  const { draftId, work, picked, known, workDrafts, writesLive } = useScopeDraftOwner(
+    projectId,
+    chatThreadId,
+  );
   const queryClient = useQueryClient();
   const ownerKey = known ? draftId || (newChat ? NO_OWNER : "") : "";
   const pickedId = picked?.id ?? null;
   const owner = useRef({ key: ownerKey, work: pickedId });
+  const enters = writesLive ? "live" : "draft";
   useLayoutEffect(() => {
     if (!ownerKey) return;
     const before = owner.current;
@@ -147,10 +151,10 @@ export function TreeVersionProvider({
         accountId,
         projectId,
         ownerKey === NO_OWNER ? null : ownerKey,
-        pickedId !== null && before.work === pickedId,
+        pickedId !== null && before.work === pickedId ? null : enters,
       );
     owner.current = { key: ownerKey, work: pickedId };
-  }, [queryClient, accountId, projectId, ownerKey, pickedId]);
+  }, [queryClient, accountId, projectId, ownerKey, pickedId, enters]);
   const drafts = useOwnerDrafts(projectId, draftId);
   const { draftId: listedDraft, fileForDocument } = drafts;
   const { data: rows } = drafts;
