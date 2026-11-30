@@ -18,7 +18,7 @@ const uniformRate = (rate: number): CjkScriptRates => ({ han: rate, kana: rate, 
 export const CJK_CODE_POINT_TOKEN_RATES: Record<TokenizerFamily, CjkScriptRates> = {
   anthropic: uniformRate(1.4),
   o200k: uniformRate(1.1),
-  gemini: uniformRate(1.2),
+  gemini: uniformRate(0.85),
   deepseek: { han: 0.8, kana: 1.2, hangul: 1.3 },
 };
 
