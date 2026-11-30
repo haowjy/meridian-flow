@@ -54,8 +54,7 @@ Advertisement and the per-turn gate use this policy. Dispatch and direct
 executor calls do not silently reapply it; callers must choose the policy seam.
 `ask_user` creates a durable question for a primary chat and ends that execution.
 One call carries 1–4 questions (`questionAskPayloadSchema`, the one schema for the tool's
-stored payload), each with 2–4 options and an optional `recommended` label. The model marks an
-option with `recommended: true`; the request handler stores its label so existing asks still render. They
+stored payload), each with 2–4 options. The model marks an option with `recommended: true`. They
 are one ask row: the writer answers the set with one submission, and the tool result is
 `{answers: [{question, answer, free_text?, skipped?, timed_out?, unsent_text?}]}`, one entry per question
 in order (flags and extra keys appear only when true), each echoing its question text. The answer's tool result is written onto the asking turn before an internal

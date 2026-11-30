@@ -597,11 +597,11 @@ function openAskLines(ask: OpenAsk["ask"]): string[] {
   const { questions } = ask.payload;
   return [
     `  open question ${ask.id}: ${questions.length} question${questions.length === 1 ? "" : "s"}${ask.deadlineAt ? ` (continues at ${ask.deadlineAt})` : ""}`,
-    ...questions.flatMap(({ question, options, recommended }, index) => [
+    ...questions.flatMap(({ question, options }, index) => [
       `    ${index + 1}. ${oneLine(question)}`,
       ...options.map(
         (option) =>
-          `      - ${option.label}${option.label === recommended ? " (recommended)" : ""}${option.description ? `: ${oneLine(option.description)}` : ""}`,
+          `      - ${option.label}${option.recommended ? " (recommended)" : ""}${option.description ? `: ${oneLine(option.description)}` : ""}`,
       ),
     ]),
   ];

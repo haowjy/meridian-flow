@@ -117,7 +117,12 @@ function timeoutResolution(ask: StoredAsk): AskResolution {
   const answers = questions.map((question, i): ResolvedQuestionAnswer => {
     const held = ask.draftAnswers?.[i];
     if (held?.kind === "text") return { kind: "unsent", text: held.text };
-    return held ?? { kind: "timeout", label: question.recommended ?? null };
+    return (
+      held ?? {
+        kind: "timeout",
+        label: question.options.find((option) => option.recommended)?.label ?? null,
+      }
+    );
   });
   return { kind: "timeout", answers };
 }

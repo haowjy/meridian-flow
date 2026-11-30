@@ -151,8 +151,8 @@ else
         kind: "question",
         payload: {
           questions: [
-            { question: "One?", options: [{ label: "A" }, { label: "B" }], recommended: "B" },
-            { question: "Two?", options: [{ label: "C" }, { label: "D" }], recommended: "D" },
+            { question: "One?", options: [{ label: "A" }, { label: "B", recommended: true }] },
+            { question: "Two?", options: [{ label: "C" }, { label: "D", recommended: true }] },
           ],
         },
         permissionCommand: null,

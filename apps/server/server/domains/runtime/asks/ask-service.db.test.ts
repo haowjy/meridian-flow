@@ -38,8 +38,7 @@ async function openQuestion() {
       questions: [
         {
           question: "Choose a path",
-          options: [{ label: "Left" }, { label: "Right" }],
-          recommended: "Left",
+          options: [{ label: "Left", recommended: true }, { label: "Right" }],
         },
       ],
     },

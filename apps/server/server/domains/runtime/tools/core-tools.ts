@@ -221,13 +221,7 @@ export type CoreToolHandlers = {
 
 async function askUser(input: unknown, ctx: RequestToolHandlerContext) {
   const { questions } = input as z.infer<typeof askUserInputSchema>;
-  const payload: QuestionAskPayload = {
-    questions: questions.map(({ question, options }) => ({
-      question,
-      options: options.map(({ recommended: _recommended, ...option }) => option),
-      recommended: options.find((option) => option.recommended)?.label,
-    })),
-  };
+  const payload: QuestionAskPayload = { questions };
   const outcome = await ctx.request({ kind: "question", payload });
   return outcome.kind === "refused" ? { isError: true, output: outcome.refusal } : outcome;
 }

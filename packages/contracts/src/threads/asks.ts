@@ -6,45 +6,25 @@ export const ASK_UPDATED_EVENT = "meridian.ask" as const;
 const askOptionSchema = z.strictObject({
   label: z.string().min(1),
   description: z.string().min(1).optional(),
+  recommended: z.boolean().optional(),
 });
 
 const askOptions = <T extends z.ZodType>(option: T) => z.array(option).min(2).max(4);
 const askQuestions = <T extends z.ZodType>(question: T) =>
   z.array(question).min(1).max(MAX_ASK_QUESTIONS);
 
-const askQuestionSchema = z
-  .strictObject({
-    question: z.string().min(1),
-    options: askOptions(askOptionSchema),
-    recommended: z.string().min(1).optional(),
-  })
-  .superRefine((item, ctx) => {
-    if (
-      item.recommended !== undefined &&
-      !item.options.some((option) => option.label === item.recommended)
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["recommended"],
-        message: "Recommended option must match an option label",
-      });
-    }
-  });
-
 export const MAX_ASK_QUESTIONS = 4;
+
+const askQuestionSchema = z.object({
+  question: z.string().min(1),
+  options: askOptions(askOptionSchema),
+});
 
 export const questionAskPayloadSchema = z.strictObject({
   questions: askQuestions(askQuestionSchema),
 });
 
-export const askUserInputSchema = z.strictObject({
-  questions: askQuestions(
-    z.strictObject({
-      question: z.string().min(1),
-      options: askOptions(askOptionSchema.extend({ recommended: z.boolean().optional() })),
-    }),
-  ),
-});
+export const askUserInputSchema = questionAskPayloadSchema;
 
 export const permissionActionSchema = z.enum([
   "work.create",
