@@ -25,11 +25,6 @@ import {
 } from "../domains/collab/index.js";
 import { createDrizzleContextImportReveal } from "../domains/context/adapters/drizzle-import-reveal.js";
 import {
-  createDrizzleTreeListStore,
-  type PgTreeListStore,
-} from "../domains/context/adapters/drizzle-tree-list-store.js";
-import { createTrashRemovals } from "../domains/context/adapters/trash-removals.js";
-import {
   type ChatUploads,
   type ContextSources,
   createAgentFilesHints,
@@ -42,11 +37,9 @@ import {
   createDrizzleChatUploads,
   createDrizzleChatUploadsOwners,
   createDrizzleContextSources,
-  createDrizzleDocumentAddressStore,
   createDrizzleDocumentLinkHistory,
   createDrizzleDocumentLinkScopes,
   createDrizzleDocumentPropertiesReader,
-  createDrizzleDocumentTrash,
   createDrizzleFigureDocumentRepository,
   createDrizzleLineageScratchLifecycle,
   createDrizzleLinkAheadRegistry,
@@ -61,13 +54,9 @@ import {
   createProjectWakeHub,
   createPromotionService,
   createUploadIntake,
-  type DocumentAddressResolver,
   type DocumentLinkResolver,
   type DocumentPropertiesReader,
-  type DocumentRemovals,
-  type DocumentTrash,
   type FigureAssetService,
-  type LinkAheadRegistry,
   type ProjectContextAvailabilityPort,
   type ProjectWakeHub,
   type PromotionService,
@@ -75,8 +64,6 @@ import {
   type UploadIdentityPort,
   type UploadIntake,
 } from "../domains/context/index.js";
-import type { TreeListStore } from "../domains/context/ports/tree-list-store.js";
-import { createTreeReader, type TreeReader } from "../domains/context/tree/tree-view.js";
 import { createDrizzleExportSnapshotStore } from "../domains/export/adapters/drizzle-export-snapshot.js";
 import {
   createProjectExport,
@@ -240,6 +227,21 @@ import {
   type ThreadRuntimeService,
 } from "../domains/threads/runtime-service.js";
 import { createThreadEventHub, type ThreadEventHub } from "../domains/threads/thread-event-hub.js";
+import {
+  createDrizzleTreeListStore,
+  type PgTreeListStore,
+} from "../domains/tree/adapters/drizzle-tree-list-store.js";
+import { createTrashRemovals } from "../domains/tree/adapters/trash-removals.js";
+import {
+  createDrizzleDocumentAddressStore,
+  createDrizzleDocumentTrash,
+  type DocumentAddressResolver,
+  type DocumentRemovals,
+  type DocumentTrash,
+  type LinkAheadRegistry,
+} from "../domains/tree/index.js";
+import type { TreeListStore } from "../domains/tree/ports/tree-list-store.js";
+import { createTreeReader, type TreeReader } from "../domains/tree/tree-view.js";
 import { type CommandStore, createCommandStore } from "../shared/commands/drizzle-commands.js";
 import { type DetachedWorkTracker, processDetachedWork } from "../shared/detached-work.js";
 import { runAfterDrizzleCommit, runInDrizzleSavepoint } from "../shared/drizzle-transaction.js";

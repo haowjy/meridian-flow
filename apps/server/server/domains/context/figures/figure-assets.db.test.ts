@@ -14,8 +14,8 @@ import { createTestDocumentLinkScopes } from "../../collab/test-support/document
 import { createObjectStorageUrl } from "../../storage/object-storage-url.js";
 import type { ObjectStorePort } from "../../storage/ports/object-store.js";
 import { createDrizzleTopPrimaryChatResolver } from "../../threads/index.js";
+import { createTreeReader, LIVE_TREE } from "../../tree/tree-view.js";
 import { createDrizzleFigureDocumentRepository } from "../adapters/figures/drizzle-figure-document-repository.js";
-import { createTreeReader, LIVE_TREE } from "../tree/tree-view.js";
 import { createProductionUnifiedContextPortFactory } from "../unified-context-port-factory.js";
 import { createFigureAssetService } from "./figure-assets.js";
 

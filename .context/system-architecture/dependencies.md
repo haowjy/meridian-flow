@@ -5,42 +5,16 @@ about who may import whom, and where the code breaks them today.
 
 ## The rules
 
-The domain cycle and the `lib/` rule are also written down in [root CONTEXT](../CONTEXT.md). Everything else, including
+The domain rules are also written down in [root CONTEXT](../CONTEXT.md), and `pnpm check:domains` enforces them. Everything else, including
 ordinary imports between apps, packages and features, is not listed anywhere.
 
 - **Apps import packages; no package imports an app.** Nothing breaks it today.
-- **Server domains are meant to be acyclic.** A domain reaches another through its public `index.ts` and ports, and threads reference project and Work ownership, never the reverse. Five domains (`threads`, `projects`, `file-policy`, `context`, `collab`) import each other in a cycle today.
+- **Server domains are acyclic, and a domain reaches another only through its public `index.ts`.** Threads reference project and Work ownership, never the reverse. `tree` (the project tree's list store and readers) sits below `file-policy`, `collab` and `context`. `pnpm check:domains` fails on a value-import cycle between domains and on a deep import into another domain; test files and test support are outside it, and so is `threads/ports/turn-graph.js`, which `biome.json` restricts to a listed set of files.
 - **Domains do not import `lib/`.** `lib/` is the composition root: it may import every domain and wire them together.
 - **The app's layers (`routes`, features, `client`, `components`, `core`, `lib`) have no written rule**, and imports run both ways between them, so a feature importing another feature is not a break.
 - **The agent runtime (`domains/runtime`) does not import document, billing or Work code.** Its ties are listed [below](#the-runtimes-ties-to-document-billing-and-work-code).
 
-A new cycle edge, a new domain import of `lib/`, or a new runtime tie listed below is a regression: add a row here only for a break
-that already exists, and prefer deleting one over adding a row.
-
-## Where the code breaks them
-
-One row per break. `from` and `to` are two domains, a domain and `lib`, or a package and an app.
-In this table only value imports count: a type-only import (`import type`) or a test-only import is not a break.
-The example is one importing file, not the only one. Keep one row per break and remove rows once
-the break is gone.
-
-| from | to | rule | example file |
-|---|---|---|---|
-| `collab` | `context` | domains are acyclic | `apps/server/server/domains/collab/adapters/drizzle-collab-lookups.ts` |
-| `collab` | `file-policy` | domains are acyclic | `apps/server/server/domains/collab/adapters/drizzle-turn-inverse.ts` |
-| `context` | `collab` | domains are acyclic | `apps/server/server/domains/context/adapters/context-fs/context-fs.ts` |
-| `context` | `file-policy` | domains are acyclic | `apps/server/server/domains/context/adapters/context-fs/context-fs.ts` |
-| `context` | `threads` | domains are acyclic | `apps/server/server/domains/context/document-revisions.ts` |
-| `file-policy` | `context` | domains are acyclic | `apps/server/server/domains/file-policy/adapters/drizzle-file-facts.ts` |
-| `projects` | `context` | domains are acyclic | `apps/server/server/domains/projects/adapters/drizzle-project-bootstrap.ts` |
-| `threads` | `projects` | domains are acyclic | `apps/server/server/domains/threads/domain/derive-conversation.ts` |
-
-## Reading the table
-
-At run time the domains are wired through ports that `lib/` fills, so an import that carries only a
-port's type is not a break and has no row. A domain importing another domain's `adapters/`
-breaks no written rule; those are named in `Breaks` on the box that makes them, on the
-[server](server.md) group pages.
+A new domain import of `lib/`, a cycle edge or a deep import is a regression: remove the import. Prefer deleting a runtime row below to adding one.
 
 ## The runtime's ties to document, billing and Work code
 
@@ -51,7 +25,7 @@ product can use it. Until that lands it must not grow new ties, so this rule is 
 file and counts type-only imports (the runtime can't be lifted out while it needs those types to
 compile). Files are under `apps/server/server/domains/runtime/`; a domain is named by its last segment. Test files and test support (`*.test.*`, `__tests__`, `tests`, `fixtures`, `test-support`) don't count.
 The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the subpath
-`@meridian/contracts/works`, and the server domains `context`, `billing`, `projects`, `file-policy`,
+`@meridian/contracts/works`, and the server domains `context`, `tree`, `billing`, `projects`, `file-policy`,
 `packages`, `notices` and `storage`. Delete a row when its import goes; never add one.
 
 | file | imports |
@@ -78,10 +52,10 @@ The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the 
 | `loop/orchestrator.ts` | `context` |
 | `loop/orchestrator.ts` | `packages` |
 | `loop/orchestrator.ts` | `@meridian/agent-edit` |
-| `loop/permissions/agent-chain.ts` | `context` |
 | `loop/permissions/agent-chain.ts` | `file-policy` |
 | `loop/permissions/agent-chain.ts` | `packages` |
 | `loop/permissions/agent-chain.ts` | `projects` |
+| `loop/permissions/agent-chain.ts` | `tree` |
 | `loop/reference-context.ts` | `@meridian/agent-edit` |
 | `loop/run-state.ts` | `@meridian/contracts/works` |
 | `loop/skill-files.ts` | `file-policy` |

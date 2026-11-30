@@ -9,6 +9,7 @@ import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { DocumentCreationAggregate, Drafts } from "../collab/index.js";
 import { sourceDestination } from "../file-policy/index.js";
 import type { TopPrimaryChatResolver } from "../threads/index.js";
+import type { ScratchLineage, ScratchLineages, TreeListStore } from "../tree/index.js";
 import { createDrizzleChatUploadsOwners } from "./adapters/chat-uploads-owners.js";
 import { ContextFS, type ContextFSDeps } from "./adapters/context-fs/context-fs.js";
 import type { ContextPlacement } from "./adapters/context-fs/placement.js";
@@ -45,8 +46,6 @@ import type {
   WorkScopedContextFsScheme,
 } from "./ports/context-port.js";
 import type { ProjectHintPort } from "./ports/project-hints.js";
-import type { TreeListStore } from "./ports/tree-list-store.js";
-import type { ScratchLineage, ScratchLineages } from "./scratch-owner.js";
 
 const PROJECT_CONTEXTFS_SCHEMES: readonly ProjectContextFsScheme[] =
   PROJECT_SCOPED_CONTEXT_URI_SCHEMES;

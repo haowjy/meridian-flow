@@ -5,17 +5,17 @@ import type { Block, PromptBake, Thread, Turn } from "@meridian/contracts/thread
 import type { Gateway, GenerateRequest, ModelInfo, Tool } from "@meridian-flow/runtime/gateway";
 import type { EventSink } from "../../observability/index.js";
 import type { AgentRevisionStore } from "../../packages/index.js";
+import type {
+  PromptBakeContent,
+  PromptBakeRepository,
+  ThreadMediaInclusionRepository,
+} from "../../threads/index.js";
 import {
   bakeInEffect,
   findCutoffOwnerThreadId,
   hashPromptBakeContent,
   type MediaContextBreak,
 } from "../../threads/index.js";
-import type {
-  PromptBakeContent,
-  PromptBakeRepository,
-  ThreadMediaInclusionRepository,
-} from "../../threads/ports/repositories.js";
 import type { ConnectionBake, ConnectionsPort } from "../ports/connections.js";
 import { type MediaResolverPort, unavailableMediaResolver } from "../ports/media-resolver.js";
 import {

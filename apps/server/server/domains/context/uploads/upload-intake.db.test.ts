@@ -30,8 +30,8 @@ import {
   type ObjectStorePort,
 } from "../../storage/index.js";
 import { createDrizzleTopPrimaryChatResolver } from "../../threads/index.js";
+import { createDrizzleTreeListStore } from "../../tree/adapters/drizzle-tree-list-store.js";
 import { createDrizzleLinkAheadRegistry } from "../adapters/drizzle-link-ahead-registry.js";
-import { createDrizzleTreeListStore } from "../adapters/drizzle-tree-list-store.js";
 import { createProductionUnifiedContextPortFactory } from "../unified-context-port-factory.js";
 import { createContextUploadContentPort } from "./context-upload-content.js";
 import { createDrizzleUploadIntakeRepository } from "./drizzle-upload-intake.js";

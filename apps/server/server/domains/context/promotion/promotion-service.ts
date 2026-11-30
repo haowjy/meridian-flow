@@ -2,8 +2,7 @@ import { randomUUID } from "node:crypto";
 import { type CanonicalContextAuthority, parseContextUri } from "@meridian/contracts/context-uri";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { ProjectWorkAuthorityResolver } from "../../projects/index.js";
-import type { ObjectRelease } from "../../storage/object-release.js";
-import type { ObjectStorePort } from "../../storage/ports/object-store.js";
+import type { ObjectRelease, ObjectStorePort } from "../../storage/index.js";
 import { objectStoreKeyForResult, resultsUriForSourcePath } from "./artifact-paths.js";
 import type { ResultRepository } from "./ports/result-repository.js";
 import { evaluatePromotionPolicy } from "./promotion-policy.js";
@@ -48,7 +47,7 @@ export interface PromotionServiceDeps {
   results: ResultRepository;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
   eventSink: EventSink;
-  lineages?: import("../scratch-owner.js").ScratchLineages;
+  lineages?: import("../../tree/index.js").ScratchLineages;
 }
 const err = (code: PromotionErrorCode, message: string): PromotionResult => ({
   ok: false,

@@ -10,9 +10,9 @@ import type {
   ThreadWorksRepository,
   TopPrimaryChatResolver,
 } from "../threads/index.js";
+import { scratchOwnerFor } from "../tree/index.js";
 import type { ChatUploadsOwners } from "./chat-uploads-owners.js";
 import type { ContextPort, UploadsOwner } from "./ports/context-port.js";
-import { scratchOwnerFor } from "./scratch-owner.js";
 import type { UnifiedContextPortFactory } from "./unified-context-port-factory.js";
 
 export interface ThreadContextResolution {
@@ -21,14 +21,14 @@ export interface ThreadContextResolution {
   primaryWork: Work | null;
   workAuthorities: ReadonlyMap<WorkHandle, ResolvedWorkAuthority>;
   primaryWorkAuthority: ResolvedWorkAuthority | null;
-  scratchLineages?: import("./scratch-owner.js").ScratchLineages;
-  scratchOwner?: import("./scratch-owner.js").ScratchOwner;
+  scratchLineages?: import("../tree/index.js").ScratchLineages;
+  scratchOwner?: import("../tree/index.js").ScratchOwner;
   uploadsOwner: UploadsOwner | null;
   uploadChats?: ChatUploadsOwners;
 }
 
 export interface ThreadContextResolutionDeps {
-  scratchLineages?: import("./scratch-owner.js").ScratchLineages;
+  scratchLineages?: import("../tree/index.js").ScratchLineages;
   topPrimaryChats: TopPrimaryChatResolver;
   uploadChats?: ChatUploadsOwners;
   threads: Pick<ThreadRepository, "findById">;

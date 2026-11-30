@@ -8,8 +8,7 @@ import {
 import { drafts } from "@meridian/database/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { loadFolderAddresses, placedNodesSql } from "../../context/tree/tree-addresses.js";
-import { LIVE_TREE, type TreeView } from "../../context/tree/tree-relations.js";
+import { LIVE_TREE, loadFolderAddresses, placedNodesSql, type TreeView } from "../../tree/index.js";
 import type { TreePlace, TurnLiveLineageDocumentStore } from "../domain/turn-live-lineage.js";
 import {
   readTurnEditTargets,

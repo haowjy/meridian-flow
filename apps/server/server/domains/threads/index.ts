@@ -5,6 +5,8 @@ export { createDrizzleEventJournalWriter } from "./adapters/drizzle/event-writer
 export { createDrizzleTopPrimaryChatResolver } from "./adapters/drizzle/top-primary-chat.js";
 export { askToolResult, threadAsk } from "./domain/ask.js";
 export { createBoundConversation } from "./domain/bound-conversation.js";
+export { isCacheReset } from "./domain/cache-reset.js";
+export { toIsoString } from "./domain/contract-serialization.js";
 export { ForkCutoffOwnerNotFoundError, findCutoffOwnerThreadId } from "./domain/cutoff-owner.js";
 export {
   continuesFromLine,
@@ -149,14 +151,31 @@ export {
   TurnStartConflictError,
   type TurnStartConflictReason,
 } from "./domain/turn-start-transition.js";
+export { nextTurnPosition, orderTurnsByPosition } from "./order-turns.js";
 export type {
   AskRepository,
   ClaimedAsk,
   CreateAskInput,
   StoredAsk,
 } from "./ports/ask-repository.js";
+export type {
+  EventJournalWriter,
+  FailureRecorder,
+  LiveEventWriter,
+} from "./ports/event-journal.js";
 export type { HandoffBriefHold, HandoffBriefLauncher } from "./ports/handoff-brief-launcher.js";
 export * from "./ports/index.js";
+export type {
+  BlockRepository,
+  ExecutionReportRepository,
+  PromptBakeContent,
+  PromptBakeRepository,
+  ThreadMediaInclusionRepository,
+  ThreadRepositories,
+  ThreadRepository,
+  ThreadStatusReader,
+} from "./ports/repositories.js";
+export type { TopPrimaryChatResolver } from "./ports/top-primary-chat.js";
 export { createThreadRuntimeService, type ThreadRuntimeService } from "./runtime-service.js";
 export {
   findTrashTarget,

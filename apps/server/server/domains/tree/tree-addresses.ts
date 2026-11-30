@@ -15,10 +15,10 @@ import {
 import { classifyFiletype } from "@meridian/contracts/protocol";
 import { contextSources, projects, works } from "@meridian/database/schema";
 import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
-import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { isUuid } from "../../../shared/uuid.js";
-import { sourceAuthority } from "../adapters/context-file-entry.js";
-import type { TreeList } from "../ports/tree-list-store.js";
+import { currentDrizzleDb, type DrizzleDb } from "../../shared/drizzle-transaction.js";
+import { isUuid } from "../../shared/uuid.js";
+import { sourceAuthority } from "./adapters/context-file-entry.js";
+import type { TreeList } from "./ports/tree-list-store.js";
 import { ownerFrom, ownerProjectIdSql } from "./source-owner.js";
 import { LIVE_TREE, type TreeView } from "./tree-relations.js";
 

@@ -37,7 +37,7 @@ more pool connections per copy; measure under concurrent copies first.
 
 The tree's records carry a name, not an extension. The app's rows and the
 `tree_nodes.extension` column (written from `packages/project-tree/src/rows.ts` by
-`adapters/tree-list-rows.ts`, with the generated `stem` beside it) derive it with
+`tree/adapters/tree-list-rows.ts`, with the generated `stem` beside it) derive it with
 `entryExtension` (contracts): exact for a document, through `parseDocumentFilename`, but
 the last dot of the name for a kept file (kind `file`). A kept file named `Ver 1.2` with no
 real extension therefore reads as extension `2`, and renaming it to `Ver 2` stores

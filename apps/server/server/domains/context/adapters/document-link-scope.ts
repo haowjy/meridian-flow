@@ -28,28 +28,23 @@ import type {
   ScopePrepareRequest,
 } from "../../collab/index.js";
 import type { FileAccess } from "../../file-policy/index.js";
-import type { AheadHolder } from "../ports/link-ahead-registry.js";
-import type { ProjectContextAvailabilityPort } from "../ports/project-context-availability.js";
-import type { TreeList } from "../ports/tree-list-store.js";
-import { ownedByRequest } from "../tree/source-owner.js";
-import {
-  type DocumentAddressSelection,
-  type DocumentCoordinates,
-  loadDocumentAddresses,
-  presentSourceId,
-} from "../tree/tree-addresses.js";
+import type { AheadHolder, TreeList } from "../../tree/index.js";
 import {
   createTreeReader,
+  type DocumentAddressSelection,
+  type DocumentCoordinates,
   type IdentityStatus,
   LIVE_TREE,
+  loadDocumentAddresses,
+  ownedByRequest,
   type PathQuery,
-  type TreeView,
-} from "../tree/tree-view.js";
-import {
+  presentSourceId,
   resolveCanonicalAddress,
   resolveCanonicalPath,
+  type TreeView,
   UnresolvableAddressError,
-} from "./document-address.js";
+} from "../../tree/index.js";
+import type { ProjectContextAvailabilityPort } from "../ports/project-context-availability.js";
 import { createDrizzleProjectContextAvailability } from "./project-context-availability.js";
 
 type Row = {

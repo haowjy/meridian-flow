@@ -19,19 +19,18 @@ import {
 } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
-import type { TreeList } from "../../context/ports/tree-list-store.js";
-import {
-  type DraftHolder,
-  draftMayHold,
-  type SourceOwner,
-} from "../../context/tree/draft-ownership.js";
-import { ownerFrom, sourceOwnerProjectId } from "../../context/tree/source-owner.js";
-import { loadDocumentPlacements } from "../../context/tree/tree-addresses.js";
+import type { TreeList } from "../../tree/index.js";
 import {
   createTreeReader,
   type DocumentLineage,
+  type DraftHolder,
+  draftMayHold,
+  loadDocumentPlacements,
+  ownerFrom,
+  type SourceOwner,
+  sourceOwnerProjectId,
   type TreeView,
-} from "../../context/tree/tree-view.js";
+} from "../../tree/index.js";
 import {
   type FileDraftOwnerFacts,
   type FileFacts,
