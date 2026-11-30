@@ -54,6 +54,6 @@ membership cannot change between discovering the tree and writing it. Purge
 also disposes the active drafts of the lineages it deletes. Restore clears
 only the deletion markers the Work placed.
 
-[archive]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/work/lifecycle.md#archive-stops-the-works-new-writes
+[archive]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/work/lifecycle.md#archive-stops-new-sessions-not-arrived-writes
 [fence]: ../../../shared/.context/write-keys.md
 [count]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/room-concurrency.md#pending-counts-announce-only-when-they-move

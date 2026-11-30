@@ -287,7 +287,7 @@ name. A drop moves every carried row through `moveRows` (`entry-drag/execute-mov
 where they landed (`revealPlaced`, below). The tree is the whole report of a move that works.
 A row no list will take (read-only, not open) toasts "Couldn't move chapter-3 to Act 2."
 ("Couldn't move 3 items to Act 2." for several) with Retry for the rows it refused. The server
-refuses no move; one into a Work that closed meanwhile bounces on its row ("Not moved").
+refuses no move; one into a Work that closed meanwhile still lands, and only one into a purged place bounces on its row ("Not moved").
 
 Everything that places rows shows them through one `revealPlaced` (`tree-reveal.ts`), called at
 once: Move…, Copy to… and row drops (through `runMove` and `runCopy`, `entry-drag/entry-failure.ts`),
@@ -306,7 +306,7 @@ Agents for what it lists, else the entry's own tree. Agents and Your files both 
 so a placement inside the pane on screen never switches it.
 
 Placement is optimistic, exactly as for Move…: the record shows at once, and the server never
-refuses it (a change to a Work that closed meanwhile bounces on its row). Verdicts likewise resolve each
+refuses it (a change to a Work that closed meanwhile still lands; only one into a purged place bounces on its row). Verdicts likewise resolve each
 dragged row by identity from the trees the list shows (rows another list
 dragged included), so a peer's rename or move during the drag can't slip a
 folder inside itself. A lone moved row stays selected on its own (an explicit
