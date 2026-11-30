@@ -324,6 +324,75 @@ export function createDrizzleCreditLedger(db: Database): CreditLedger {
       return toBigInt(row?.total).toString();
     },
 
+    async revoke(input) {
+      const requested = assertPositiveMillicredits(input.millicredits);
+      return runInDrizzleTransaction(db as never, async () => {
+        const tx = activeDb(db);
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtext('credit_fifo'), hashtext(${input.userId}::text))`,
+        );
+        const [replay] = await tx
+          .select({ amount: creditTransactions.amountMillicredits })
+          .from(creditTransactions)
+          .where(
+            and(
+              eq(creditTransactions.userId, input.userId),
+              eq(creditTransactions.transactionType, "refund"),
+              sql`${creditTransactions.metadata}->>'stripeRefundId' = ${input.stripeRefundId}`,
+            ),
+          )
+          .limit(1);
+        if (replay) return { revokedMillicredits: (-toBigInt(replay.amount)).toString() };
+
+        const identity = grantIdentity({ ...input, amountMillicredits: input.millicredits });
+        const [lot] = await tx
+          .select({ id: creditLots.id, remaining: creditLots.remainingMillicredits })
+          .from(creditLots)
+          .where(
+            and(
+              eq(creditLots.userId, input.userId),
+              eq(creditLots.sourceType, identity.sourceType),
+              identity.stripeSessionId
+                ? eq(creditLots.stripeSessionId, identity.stripeSessionId)
+                : eq(creditLots.grantReason, identity.grantReason ?? ""),
+            ),
+          )
+          .for("update")
+          .limit(1);
+        if (!lot) throw new Error(`No credit lot for Stripe id ${input.stripeIdempotencyId}`);
+
+        const remaining = toBigInt(lot.remaining);
+        const revoked = requested < remaining ? requested : remaining;
+        if (revoked <= 0n) return { revokedMillicredits: "0" };
+        await tx
+          .update(creditLots)
+          .set({ remainingMillicredits: Number(remaining - revoked) })
+          .where(eq(creditLots.id, lot.id));
+        await tx.insert(creditTransactions).values({
+          userId: input.userId,
+          transactionType: "refund",
+          amountMillicredits: -Number(revoked),
+          lotId: lot.id,
+          metadata: { reason: "Refund", stripeRefundId: input.stripeRefundId },
+        });
+        return { revokedMillicredits: revoked.toString() };
+      });
+    },
+
+    async expireSubscription(input) {
+      await activeDb(db)
+        .update(creditLots)
+        .set({ expiresAt: sql`NOW()` })
+        .where(
+          and(
+            eq(creditLots.userId, input.userId),
+            eq(creditLots.sourceType, "subscription"),
+            sql`${creditLots.metadata}->>'subscriptionId' = ${input.subscriptionId}`,
+            sql`${creditLots.expiresAt} > NOW()`,
+          ),
+        );
+    },
+
     async hasUnexpiredLot(input) {
       const sourceType = lotSourceForGrant(input.source);
       const expiryPredicate =

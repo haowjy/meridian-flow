@@ -112,6 +112,22 @@ failure ends a built server's process, because Nitro does not await plugins. Und
 `nitro dev` it does not exit: the plugin runs in a worker thread that Nitro restarts
 without limit, so the worker stays up and the per-request auth rules still refuse.
 
+## HTTP rate limits and health
+
+`server/middleware/rate-limit.ts` limits every `/api/` request with in-process fixed
+windows (one replica, no shared store); the routes and numbers are in
+`server/lib/rate-limit-policy.ts`. Turn sends and checkout (`spend`) and uploads count
+per signed-in user, resolved once more by `resolveUser`; everything else counts per
+client address. The address is the last `X-Forwarded-For` entry: Caddy is the only hop
+in front of the server and appends what it saw, so earlier entries are client-supplied.
+A second proxy in front of Caddy would collapse every writer onto one address. Stripe's
+webhook, `/healthz`, `/readyz` and WebSocket upgrades are never limited. The WorkOS
+callback belongs to the app (`api-route-ownership.ts`), so this server cannot limit it.
+
+`/healthz` reports the release id and needs nothing else. `/readyz` answers 503 with a
+reason code only (`app_init_failed`, `database_unavailable`) and logs the error as a
+`routes.readyz` event.
+
 ## ThreadEventHub
 
 In-process fan-out over a durable event journal. The orchestrator writes events

@@ -210,6 +210,52 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       ).rejects.toThrow();
     });
 
+    it("revokes a refund once, capped at the unspent remainder, and expires a subscription's lots", async () => {
+      await ledger.grant({
+        userId,
+        source: "stripe",
+        amountMillicredits: "1000",
+        stripeIdempotencyId: "cs_refund",
+      });
+      const revoke = (millicredits: string, stripeRefundId: string) =>
+        ledger.revoke({
+          userId,
+          source: "stripe",
+          stripeIdempotencyId: "cs_refund",
+          millicredits,
+          stripeRefundId,
+        });
+
+      await expect(revoke("250", "re_1")).resolves.toEqual({ revokedMillicredits: "250" });
+      await expect(revoke("250", "re_1")).resolves.toEqual({ revokedMillicredits: "250" });
+      expect(await ledger.getBalance({ userId })).toBe("750");
+
+      await ledger.debit({
+        userId,
+        rootThreadId: "root",
+        threadId: "thread",
+        turnId: "turn",
+        millicredits: "700",
+        usageEventId: "usage-refund",
+      });
+      await expect(revoke("500", "re_2")).resolves.toEqual({ revokedMillicredits: "50" });
+      await expect(revoke("500", "re_3")).resolves.toEqual({ revokedMillicredits: "0" });
+      expect(await ledger.getBalance({ userId })).toBe("0");
+
+      await ledger.grant({
+        userId,
+        source: "subscription",
+        amountMillicredits: "5000",
+        stripeIdempotencyId: "il_1",
+        expiresAt: "2099-07-01T00:00:00.000Z",
+        metadata: { subscriptionId: "sub_1" },
+      });
+      await ledger.expireSubscription({ userId, subscriptionId: "sub_other" });
+      expect(await ledger.hasUnexpiredLot({ userId, source: "subscription" })).toBe(true);
+      await ledger.expireSubscription({ userId, subscriptionId: "sub_1" });
+      expect(await ledger.hasUnexpiredLot({ userId, source: "subscription" })).toBe(false);
+    });
+
     it("creates one free-tier lot and transaction under concurrent ensureFreeTier calls", async () => {
       const now = new Date("2026-06-15T12:00:00.000Z");
 

@@ -164,27 +164,78 @@ function resolvePaidInvoice(
     stripeIdempotencyId: line.id,
     displayReason: "Monthly usage",
     expiresAt: isoFromStripeSeconds(line.period.end),
-    metadata: { entryId: catalogPlan.entryId },
+    metadata: {
+      entryId: catalogPlan.entryId,
+      subscriptionId: subscriptionIdFromLine(line) ?? subscriptionIdFromInvoice(paidInvoice),
+    },
   };
+}
+
+export type StripePaymentOrigin =
+  | { kind: "checkout-session"; object: unknown }
+  | { kind: "invoice"; object: unknown };
+
+export interface StripeRefundedCharge {
+  chargeId: string;
+  paymentIntentId: string;
+  chargeAmount: number;
+}
+
+export function resolveRefundedCharge(event: StripeWebhookEventLike): StripeRefundedCharge | null {
+  if (event.type !== "charge.refunded") return null;
+  const charge = record(event.data.object);
+  const paymentIntent = charge?.payment_intent;
+  const paymentIntentId =
+    typeof paymentIntent === "string" ? paymentIntent : objectId(record(paymentIntent));
+  if (
+    typeof charge?.id !== "string" ||
+    typeof charge.amount !== "number" ||
+    charge.amount <= 0 ||
+    !paymentIntentId
+  ) {
+    return null;
+  }
+  return { chargeId: charge.id, paymentIntentId, chargeAmount: charge.amount };
+}
+
+export function resolvePaymentGrant(
+  origin: StripePaymentOrigin,
+  input: { planPrices?: readonly BillingPlanPriceBinding[] } = {},
+): StripeWebhookGrant | null {
+  if (origin.kind === "checkout-session") {
+    const session = checkoutSession(origin.object);
+    return session ? resolvePaidCheckoutSession(session) : null;
+  }
+  const paidInvoice = invoice(origin.object);
+  if (!paidInvoice) return null;
+  return resolvePaidInvoice(
+    paidInvoice,
+    new Map((input.planPrices ?? []).map((plan) => [plan.stripePriceId, plan] as const)),
+  );
+}
+
+export function resolveSubscriptionEnd(
+  event: StripeWebhookEventLike,
+): { userId: string; subscriptionId: string } | null {
+  if (event.type !== "customer.subscription.deleted") return null;
+  const subscription = record(event.data.object);
+  const subscriptionId = subscription?.id;
+  const userId = metadataString(subscription?.metadata as MetadataLike, "userId");
+  return typeof subscriptionId === "string" && userId ? { userId, subscriptionId } : null;
 }
 
 export function resolveStripeWebhookGrant(
   event: StripeWebhookEventLike,
   input: { planPrices?: readonly BillingPlanPriceBinding[] } = {},
 ): StripeWebhookGrant | null {
-  const plansByPriceId = new Map(
-    (input.planPrices ?? []).map((plan) => [plan.stripePriceId, plan] as const),
-  );
   if (
     event.type === "checkout.session.completed" ||
     event.type === "checkout.session.async_payment_succeeded"
   ) {
-    const session = checkoutSession(event.data.object);
-    return session ? resolvePaidCheckoutSession(session) : null;
+    return resolvePaymentGrant({ kind: "checkout-session", object: event.data.object }, input);
   }
   if (event.type === "invoice.paid") {
-    const paidInvoice = invoice(event.data.object);
-    return paidInvoice ? resolvePaidInvoice(paidInvoice, plansByPriceId) : null;
+    return resolvePaymentGrant({ kind: "invoice", object: event.data.object }, input);
   }
   return null;
 }

@@ -12,6 +12,14 @@ export interface CreditGrantInput {
   metadata?: Record<string, unknown>;
 }
 
+export interface CreditRevokeInput {
+  userId: string;
+  source: "stripe" | "subscription";
+  stripeIdempotencyId: string;
+  millicredits: string;
+  stripeRefundId: string;
+}
+
 export interface CreditGrantResult {
   transactionId: string;
   created: boolean;
@@ -52,6 +60,8 @@ export interface CreditLedger {
   getBalanceBreakdown(input: { userId: string }): Promise<{ lots: CreditLotView[] }>;
   listTransactions(input: { userId: string; limit?: number }): Promise<CreditTransactionRow[]>;
   getThreadDebitTotal(input: { userId: string; threadId: string }): Promise<string>;
+  revoke(input: CreditRevokeInput): Promise<{ revokedMillicredits: string }>;
+  expireSubscription(input: { userId: string; subscriptionId: string }): Promise<void>;
   hasUnexpiredLot(input: { userId: string; source: CreditGrantSource }): Promise<boolean>;
 }
 

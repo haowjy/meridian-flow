@@ -7,7 +7,7 @@ import type {
   CreateCheckoutSessionRequest,
   CreateCheckoutSessionResponse,
 } from "@meridian/contracts/protocol";
-import type { StripeBillingGateway } from "./adapters/stripe/stripe-gateway.js";
+import type { StripeBillingGateway, StripeWebhookEvent } from "./adapters/stripe/stripe-gateway.js";
 import {
   BILLING_PLANS,
   type BillingCatalogServerEntry,
@@ -21,7 +21,13 @@ import type { CreditLedger, CreditLotView, CreditTransactionRow } from "./domain
 import { BillingRequestError } from "./domain/errors.js";
 import { ensureFreeTier } from "./domain/free-grants.js";
 import { millicreditsToUsd, usdToMillicredits } from "./domain/money.js";
-import { resolveStripeWebhookGrant } from "./domain/stripe-webhook-grants.js";
+import { assertOwnReturnUrl } from "./domain/return-urls.js";
+import {
+  resolvePaymentGrant,
+  resolveRefundedCharge,
+  resolveStripeWebhookGrant,
+  resolveSubscriptionEnd,
+} from "./domain/stripe-webhook-grants.js";
 import { type BillingUsagePolicy, createBillingUsagePolicy } from "./domain/usage-policy.js";
 
 export { BillingRequestError } from "./domain/errors.js";
@@ -211,6 +217,8 @@ async function createBillingCheckoutSession(
   input: { userId: string; body: CreateCheckoutSessionRequest },
 ): Promise<CreateCheckoutSessionResponse> {
   if (!deps.stripeGateway) throw new Error("Stripe checkout is not configured");
+  assertOwnReturnUrl(deps.env, "successUrl", input.body.successUrl);
+  assertOwnReturnUrl(deps.env, "cancelUrl", input.body.cancelUrl);
   const entry = catalogEntry(input.body.entryId);
   if (!entry) throw new BillingRequestError("Unknown billing entry");
   if (!entryCheckoutAvailable(deps, entry)) {
@@ -240,20 +248,58 @@ async function createBillingCheckoutSession(
   return { kind: "checkout", sessionId: session.id, url: session.url };
 }
 
+function constructWebhookEvent(
+  gateway: StripeBillingGateway,
+  input: { payload: string; signature: string | null },
+): StripeWebhookEvent {
+  if (!input.signature) throw new BillingRequestError("Stripe signature is required");
+  try {
+    return gateway.constructWebhookEvent({ rawBody: input.payload, signature: input.signature });
+  } catch {
+    throw new BillingRequestError("Invalid Stripe signature");
+  }
+}
+
+// Each refund takes back its share of what the payment granted; the ledger caps it at what is unspent
+async function revokeRefundedGrant(
+  deps: BillingServiceDeps,
+  gateway: StripeBillingGateway,
+  event: StripeWebhookEvent,
+): Promise<void> {
+  const charge = resolveRefundedCharge(event);
+  if (!charge) return;
+  const { refunds, origin } = await gateway.getChargeRefundContext(charge);
+  const grant = origin
+    ? resolvePaymentGrant(origin, { planPrices: billingPlanPriceBindings(deps.env) })
+    : null;
+  if (!grant) return;
+  for (const refund of refunds) {
+    const share =
+      (BigInt(grant.amountMillicredits) * BigInt(refund.amount)) / BigInt(charge.chargeAmount);
+    if (share <= 0n) continue;
+    await deps.ledger.revoke({
+      userId: grant.userId,
+      source: grant.source,
+      stripeIdempotencyId: grant.stripeIdempotencyId,
+      millicredits: share.toString(),
+      stripeRefundId: refund.id,
+    });
+  }
+}
+
 async function handleBillingWebhook(
   deps: BillingServiceDeps,
   input: { payload: string; signature: string | null },
 ): Promise<BillingWebhookResponse> {
   if (!deps.stripeGateway) throw new Error("Stripe webhook is not configured");
-  if (!input.signature) throw new Error("Stripe signature is required");
-  const event = deps.stripeGateway.constructWebhookEvent({
-    rawBody: input.payload,
-    signature: input.signature,
-  });
+  const event = constructWebhookEvent(deps.stripeGateway, input);
   const grant = resolveStripeWebhookGrant(event, {
     planPrices: billingPlanPriceBindings(deps.env),
   });
   if (grant) await deps.ledger.grant(grant);
+  await revokeRefundedGrant(deps, deps.stripeGateway, event);
+  const ended = resolveSubscriptionEnd(event);
+  if (ended) await deps.ledger.expireSubscription(ended);
   return { received: true };
 }
 

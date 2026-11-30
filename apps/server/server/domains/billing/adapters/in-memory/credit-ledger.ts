@@ -244,6 +244,60 @@ export function createInMemoryCreditLedger(
         .toString();
     },
 
+    async revoke(input) {
+      const requested = assertPositiveMillicredits(input.millicredits);
+      const replay = transactions.find(
+        (tx) =>
+          tx.userId === input.userId &&
+          tx.transactionType === "refund" &&
+          tx.metadata.stripeRefundId === input.stripeRefundId,
+      );
+      if (replay) return { revokedMillicredits: (-replay.amountMillicredits).toString() };
+
+      const source = lotSourceForGrant(input.source);
+      const identity = grantIdentity({ ...input, amountMillicredits: input.millicredits });
+      const lot = lots.find(
+        (candidate) =>
+          candidate.userId === input.userId &&
+          candidate.source === source &&
+          (source === "purchase"
+            ? candidate.stripeSessionId === identity.stripeSessionId
+            : candidate.reason === identity.grantReason),
+      );
+      if (!lot) throw new Error(`No credit lot for Stripe id ${input.stripeIdempotencyId}`);
+
+      const revoked = requested < lot.balanceMillicredits ? requested : lot.balanceMillicredits;
+      if (revoked <= 0n) return { revokedMillicredits: "0" };
+      lot.balanceMillicredits -= revoked;
+      transactions.push({
+        id: crypto.randomUUID(),
+        userId: input.userId,
+        transactionType: "refund",
+        amountMillicredits: -revoked,
+        sourceType: source,
+        reason: lot.reason,
+        usageEventId: null,
+        createdAt: clock.now(),
+        metadata: { lotId: lot.id, reason: "Refund", stripeRefundId: input.stripeRefundId },
+      });
+      return { revokedMillicredits: revoked.toString() };
+    },
+
+    async expireSubscription(input) {
+      const now = clock.now();
+      for (const lot of lots) {
+        if (
+          lot.userId === input.userId &&
+          lot.source === "subscription" &&
+          lot.metadata.subscriptionId === input.subscriptionId &&
+          lot.expiresAt !== null &&
+          lot.expiresAt > now
+        ) {
+          lot.expiresAt = now;
+        }
+      }
+    },
+
     async hasUnexpiredLot(input) {
       const source = lotSourceForGrant(input.source);
       const now = clock.now();

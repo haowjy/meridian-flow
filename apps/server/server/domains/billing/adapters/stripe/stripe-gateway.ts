@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 import { millicreditsToStripeCents } from "../../domain/money.js";
+import type { StripePaymentOrigin } from "../../domain/stripe-webhook-grants.js";
 
 export type StripeWebhookEvent = Stripe.Event;
 
@@ -8,6 +9,10 @@ export interface StripeBillingGateway {
   createCheckoutSession(input: StripeCheckoutInput): Promise<{ id: string; url: string }>;
   createPortalSession(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
   getLiveSubscription(customerId: string): Promise<{ id: string; status: string } | null>;
+  getChargeRefundContext(input: { chargeId: string; paymentIntentId: string }): Promise<{
+    refunds: { id: string; amount: number }[];
+    origin: StripePaymentOrigin | null;
+  }>;
   constructWebhookEvent(input: { rawBody: string; signature: string }): StripeWebhookEvent;
 }
 
@@ -47,6 +52,12 @@ function checkoutMetadata(input: StripeCheckoutInput): Stripe.MetadataParam {
     grantMillicredits: input.entry.grantMillicredits,
     entryId: entryId(input),
   };
+}
+
+function liveRefunds(refunds: Stripe.Refund[]): { id: string; amount: number }[] {
+  return refunds
+    .filter((refund) => refund.status !== "failed" && refund.status !== "canceled")
+    .map((refund) => ({ id: refund.id, amount: refund.amount }));
 }
 
 export function createStripeBillingGateway(config: StripeGatewayConfig): StripeBillingGateway {
@@ -106,6 +117,33 @@ export function createStripeBillingGateway(config: StripeGatewayConfig): StripeB
         LIVE_SUBSCRIPTION_STATUSES.has(candidate.status),
       );
       return subscription ? { id: subscription.id, status: subscription.status } : null;
+    },
+
+    async getChargeRefundContext(input) {
+      const refunds = await stripe.refunds.list({ charge: input.chargeId, limit: 100 });
+      const [session] = (
+        await stripe.checkout.sessions.list({ payment_intent: input.paymentIntentId, limit: 1 })
+      ).data;
+      if (session) {
+        return {
+          refunds: liveRefunds(refunds.data),
+          origin: { kind: "checkout-session", object: session },
+        };
+      }
+      const [payment] = (
+        await stripe.invoicePayments.list({
+          payment: { type: "payment_intent", payment_intent: input.paymentIntentId },
+          limit: 1,
+        })
+      ).data;
+      const invoiceId =
+        typeof payment?.invoice === "string" ? payment.invoice : (payment?.invoice?.id ?? null);
+      return {
+        refunds: liveRefunds(refunds.data),
+        origin: invoiceId
+          ? { kind: "invoice", object: await stripe.invoices.retrieve(invoiceId) }
+          : null,
+      };
     },
 
     constructWebhookEvent(input) {
