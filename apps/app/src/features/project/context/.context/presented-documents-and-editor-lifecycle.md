@@ -67,7 +67,7 @@ admits the room for that Work. Both shells find the document through `route-docu
 the bound identity in the live tree, then the document the answered address names
 (`addressedDocument`, built from the address's draft row when live lacks it), before any path
 occupant. A plain path never settles on a Work-only document; only its address with `owner` and
-`item` reaches it. Once Apply makes it live, the same room stays open.
+`item` reaches it. Once Apply makes it live, the same room stays open: the host remembers the draft that created the document (`createdIn`), so the row leaving the list (Apply or Discard) neither swaps it onto a fork room nor re-runs admission. The memory is set only while a draft is shown (hiding the side pane clears the shown draft and must not erase it) and cleared when the draft gains a real fork row for the document or the visible host shows another draft or Live, so later Draft edits go to a fork, not Live (`workOnly` is read when the binding opens, never a reason to reopen it). The side finds a draft-only document the way main does, from the Work scope and the Draft/Live toggle (`shownDraft`), not from a stored pin.
 
 ## Editor versus chat resources
 
