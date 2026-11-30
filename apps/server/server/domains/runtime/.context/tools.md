@@ -43,13 +43,12 @@ assigned hint. This includes the live `skill` tool only after advertisement. Hin
 never change which tools are advertised or what their schemas accept. Neither
 the bake nor stored history carries hint assignments.
 
-To turn a hint on, first reproduce the mistake without it on the serving route.
-Try clearer facts if the model lacks information. Then add or reuse a catalogue
-entry and put its name, evidence URL and date on that exact serving model row
-([gateway configuration](../../../lib/gateway/.context/CONTEXT.md)). Repeat the
-cases with and without the hint and keep it only if it helps without hurting
-ordinary cases. Live probes beyond `deepseek-flash` remain an open question for
-the owner; use the mock or runtime harness for other assembly checks.
+Hint evidence comes from normal use and testing, not dedicated probes. When a model
+repeats the same mistake there, keep the examples (thread, model and serving route).
+Try clearer facts first if the model lacks information. Then add or reuse a catalogue
+entry and put its name, evidence link and date on that exact serving model row
+([gateway configuration](../../../lib/gateway/.context/CONTEXT.md)). Keep the hint if
+later use shows the mistake gone without new ones.
 
 A model switch or hint deploy changes the next request without rebaking. A
 deploy that changes rendered hints costs one cold prefix per affected open chat.
