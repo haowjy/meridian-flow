@@ -117,6 +117,12 @@ poll for restored balance.
 
 ## Prepare and commit
 
+Composition holds the inferred delivery service. The run loop can advance and
+settle boundaries; the session can release, recover and apply Stop, hand-back
+or Send now. Admission uses the thread-lock producer; routes see thread
+controls, and wake and repair use inbox or recovery methods. The test harness
+keeps the wider fixture handle separately from the runner's dependencies.
+
 `advanceBoundary` takes no current turn at run start, or a current assistant or
 compaction placeholder at continuation. Both use `prepareAndCommit` to recheck
 the selected leaf, inbox rows, ask eligibility and owned receipt under the thread

@@ -36,14 +36,15 @@ import type { HandBackStore } from "./delivery-ports.js";
 import { createExecutionSettlement, type ExecutionSettlementDeps } from "./execution-settlement.js";
 import {
   type AdoptedBatch,
+  type CloseBoundaryInput,
   type DeliveryBoundary,
   type DeliveryBoundarySelection,
   type DeliverySelection,
   type DeliverySelectionFields,
+  type DeliveryTransaction,
   LostRunError,
   type ReservationWrite,
   type RunStartBoundary,
-  type RuntimeDelivery,
 } from "./runtime-delivery.js";
 import { createThreadCommands } from "./thread-commands.js";
 
@@ -63,7 +64,7 @@ export function createRuntimeDelivery(
     scheduleWake(task: () => Promise<void>): void;
     writeModeSwitch: WriteModeSwitchPort;
   },
-): RuntimeDelivery {
+) {
   const { inbox, leaseStore, threadLock } = deps;
   const schedulePostCommit = (task: () => Promise<void>) =>
     deps.schedulePostCommit(() =>
@@ -832,7 +833,7 @@ export function createRuntimeDelivery(
       hasCompletedReply: (id) => hasCompletedReplyInLineage(deps.repos, id),
     }),
     threadChanged,
-    async workChanged(workId, origin) {
+    async workChanged(workId: WorkId, origin?: { originThreadId?: ThreadId }) {
       const mutationId = crypto.randomUUID();
       for (const threadId of await inbox.workNoticeTargets(workId)) {
         if (threadId === origin?.originThreadId) continue;
@@ -840,7 +841,7 @@ export function createRuntimeDelivery(
       }
     },
     materializeIdle,
-    async yieldsAtBoundary(threadId) {
+    async yieldsAtBoundary(threadId: ThreadId) {
       return next((await eligiblePending(threadId)).eligible, "boundary").kind === "yield";
     },
     async sweepWorkNotices() {
@@ -860,11 +861,12 @@ export function createRuntimeDelivery(
     selectPending: inbox.selectPending,
     readPendingProjection: inbox.readPendingProjection,
     pendingMessageThreads: inbox.pendingMessageThreads,
-    enqueue: (draft) => threadLock.withThreadLock(draft.threadId, () => enqueue(draft)),
-    answerRunState: (threadId) =>
+    enqueue: (draft: MessageDraft) =>
+      threadLock.withThreadLock(draft.threadId, () => enqueue(draft)),
+    answerRunState: (threadId: ThreadId) =>
       threadLock.withThreadLock(threadId, () => inbox.answerRunState(threadId)),
     ...commands,
-    withThreadLock: (threadId, operation) =>
+    withThreadLock: <T>(threadId: ThreadId, operation: (tx: DeliveryTransaction) => Promise<T>) =>
       threadLock.withThreadLock(threadId, () =>
         operation({
           materializePrefix: () => materializePrefix(threadId),
@@ -882,7 +884,7 @@ export function createRuntimeDelivery(
     advanceBoundary,
     ackWithResponse: settlement.ackWithResponse,
     storeUnderLease: settlement.storeUnderLease,
-    close: async (input) => {
+    close: async (input: CloseBoundaryInput) => {
       const threadId = input.lease.threadId;
       return threadLock.withThreadLock(threadId, async () => {
         const receipt = await leaseStore.lockReceipt(input.lease);

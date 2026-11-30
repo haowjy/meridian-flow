@@ -82,7 +82,7 @@ export interface ChildRunCoordinatorDeps {
   }): Promise<string>;
   eventWriter: LiveEventWriter;
   readActivity: (threadId: ThreadId) => Promise<ThreadActivity>;
-  delivery: DeliveryProducer;
+  delivery: Pick<DeliveryProducer, "enqueue">;
   wakes: Pick<RunClaim, "wakeRefusal">;
   agentRevisions: Pick<
     AgentRevisionStore,

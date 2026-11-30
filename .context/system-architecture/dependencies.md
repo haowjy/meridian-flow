@@ -44,8 +44,6 @@ The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the 
 | `loop/context-builder.ts` | `notices` |
 | `loop/delivery/delivery-service.ts` | `notices` |
 | `loop/delivery/runtime-delivery.ts` | `notices` |
-| `loop/delivery/runtime-delivery.ts` | `projects` |
-| `loop/delivery/runtime-delivery.ts` | `@meridian/contracts/works` |
 | `loop/execute-loop.ts` | `@meridian/agent-edit` |
 | `loop/frontier-recording.ts` | `@meridian/agent-edit` |
 | `loop/inbox-context.ts` | `notices` |

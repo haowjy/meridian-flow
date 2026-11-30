@@ -26,7 +26,7 @@ import { MediaResolutionError, type MediaResolverPort } from "../ports/media-res
 import type { ChildRunCoordinator } from "../spawn/child-run-coordinator.js";
 import type { ToolExecutor, ToolRegistry } from "../tools/index.js";
 import { CompactionPreparationError } from "./compaction/decision.js";
-import type { RuntimeDelivery } from "./delivery/runtime-delivery.js";
+import type { RunLoopDelivery, RunSessionDelivery } from "./delivery/runtime-delivery.js";
 import type { RunClaim } from "./ports.js";
 import type { ReferenceReader } from "./reference-context.js";
 import { errorTerminal, RequestPreparationError } from "./run-failure.js";
@@ -94,7 +94,7 @@ export interface OrchestratorDeps {
   eventSink: EventSink;
   wakeIfRunnable(threadId: ThreadId): Promise<void>;
   modelRequestDebug: ModelRequestDebugStore;
-  delivery: RuntimeDelivery;
+  delivery: RunLoopDelivery & RunSessionDelivery;
   handoffBriefs: HandoffBriefStopper;
   runClaim: RunClaim;
   mediaResolver: MediaResolverPort;

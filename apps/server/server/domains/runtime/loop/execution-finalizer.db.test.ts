@@ -245,7 +245,7 @@ else
             expect(await authority.holder(ids.child)).toBeNull();
             const { createWakeIfRunnable } = await import("./wake-if-runnable.js");
             const wake = createWakeIfRunnable({
-              delivery: harness.deps.delivery,
+              delivery: harness.delivery,
               runStarter: {
                 async start(threadId) {
                   const successor = await harness.orchestrator.prepare({ threadId, drain: true });
