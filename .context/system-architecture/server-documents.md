@@ -5,7 +5,7 @@ The domains that hold a writer's text and decide who may change it. When the mod
 ```mermaid
 flowchart LR
   collab["collab<br/><small>live Loro rooms, history, receipts</small>"]:::domain
-  context["context<br/><small>document addresses and the file tree</small>"]:::domain
+  context["context<br/><small>context filesystem: schemes, copy, uploads, links</small>"]:::domain
   file-policy["file-policy<br/><small>who may read or write a document</small>"]:::domain
   tree["tree<br/><small>the project tree: its list store and readers</small>"]:::domain
   conversation["conversation<br/><small>the model's tool calls</small>"]:::context

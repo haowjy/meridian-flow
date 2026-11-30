@@ -9,8 +9,8 @@ The domain rules are also written down in [root CONTEXT](../CONTEXT.md), and `pn
 ordinary imports between apps, packages and features, is not listed anywhere.
 
 - **Apps import packages; no package imports an app.** Nothing breaks it today.
-- **Server domains are acyclic, and a domain reaches another only through its public `index.ts`.** Threads reference project and Work ownership, never the reverse. `tree` (the project tree's list store and readers) sits below `file-policy`, `collab` and `context`. `pnpm check:domains` fails on a value-import cycle between domains and on a deep import into another domain; test files and test support are outside it, and so is `threads/ports/turn-graph.js`, which `biome.json` restricts to a listed set of files.
-- **Domains do not import `lib/`.** `lib/` is the composition root: it may import every domain and wire them together.
+- **Server domains are acyclic, and a domain reaches another only through its public `index.ts`.** Threads reference project and Work ownership, never the reverse. `tree` (the project tree's list store and readers) sits below `file-policy`, `collab` and `context`. `pnpm check:domains` fails on a value-import cycle between domains and on a deep import into another domain; test files and test support are outside it, and so is `threads/ports/turn-graph.js` (only that path), which `biome.json` restricts to a listed set of files.
+- **Domains do not value-import `lib/`.** (Type imports are allowed.) `lib/` is the composition root: it may import every domain and wire them together.
 - **The app's layers (`routes`, features, `client`, `components`, `core`, `lib`) have no written rule**, and imports run both ways between them, so a feature importing another feature is not a break.
 - **The agent runtime (`domains/runtime`) does not import document, billing or Work code.** Its ties are listed [below](#the-runtimes-ties-to-document-billing-and-work-code).
 

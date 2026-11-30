@@ -9,7 +9,7 @@ const files = execFileSync("git", ["ls-files", `${DOMAINS}**/*.ts`], { encoding:
   .filter((file) => file && !/\.test\.|__tests__|test-support|\/tests\/|fixtures/.test(file));
 
 const statement =
-  /(?:import|export)(\s+type)?\s*(?:\{([^}]*)\}|\*(?:\s+as\s+\w+)?|\w+)?[^;"']*?\bfrom\s*(["'])(\.[^"']+)\3|import\(\s*(["'])(\.[^"']+)\5\s*\)/gs;
+  /(?:import|export)(\s+type)?\s*(?:\{([^}]*)\}|\*(?:\s+as\s+\w+)?|\w+)?[^;"']*?\bfrom\s*(["'])(\.[^"']+)\3|\bimport\s*(["'])(\.[^"']+)\5|\bimport\(\s*(["'])(\.[^"']+)\7\s*\)/gs;
 
 const problems = [];
 const edges = new Map();
@@ -18,27 +18,29 @@ for (const file of files) {
   const from = file.slice(DOMAINS.length).split("/")[0];
   const source = readFileSync(file, "utf8");
   for (const match of source.matchAll(statement)) {
-    const spec = match[4] ?? match[6];
+    const spec = match[4] ?? match[6] ?? match[8];
     const target = path.normalize(path.join(path.dirname(file), spec));
+    const typeOnly =
+      Boolean(match[1]) ||
+      match[2]
+        ?.split(",")
+        .map((name) => name.trim())
+        .filter(Boolean)
+        .every((name) => name.startsWith("type ")) === true;
     if (target.startsWith("apps/server/server/lib/")) {
-      problems.push(`${file}: a domain imports lib/ (${spec})`);
+      if (!typeOnly) problems.push(`${file}: a domain value-imports lib/ (${spec})`);
       continue;
     }
     if (!target.startsWith(DOMAINS)) continue;
     const [to, ...rest] = target.slice(DOMAINS.length).split("/");
     if (to === from) continue;
     // biome.json restricts turn-graph to a listed set of files; it is reached by path on purpose.
-    if (!/^index(\.js)?$/.test(rest.join("/")) && !/\/turn-graph\.js$/.test(target)) {
+    if (
+      !/^index(\.js)?$/.test(rest.join("/")) &&
+      target !== `${DOMAINS}threads/ports/turn-graph.js`
+    ) {
       problems.push(`${file}: reach ${to} through ${to}/index.ts, not ${rest.join("/")}`);
     }
-    const names = match[2]
-      ?.split(",")
-      .map((name) => name.trim())
-      .filter(Boolean);
-    const typeOnly =
-      Boolean(match[1]) ||
-      match[6] !== undefined ||
-      names?.every((name) => name.startsWith("type "));
     if (!typeOnly) {
       if (!edges.has(from)) edges.set(from, new Map());
       edges.get(from).set(to, edges.get(from).get(to) ?? file);

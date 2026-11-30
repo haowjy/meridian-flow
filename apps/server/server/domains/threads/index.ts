@@ -158,24 +158,8 @@ export type {
   CreateAskInput,
   StoredAsk,
 } from "./ports/ask-repository.js";
-export type {
-  EventJournalWriter,
-  FailureRecorder,
-  LiveEventWriter,
-} from "./ports/event-journal.js";
 export type { HandoffBriefHold, HandoffBriefLauncher } from "./ports/handoff-brief-launcher.js";
 export * from "./ports/index.js";
-export type {
-  BlockRepository,
-  ExecutionReportRepository,
-  PromptBakeContent,
-  PromptBakeRepository,
-  ThreadMediaInclusionRepository,
-  ThreadRepositories,
-  ThreadRepository,
-  ThreadStatusReader,
-} from "./ports/repositories.js";
-export type { TopPrimaryChatResolver } from "./ports/top-primary-chat.js";
 export { createThreadRuntimeService, type ThreadRuntimeService } from "./runtime-service.js";
 export {
   findTrashTarget,

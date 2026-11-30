@@ -29,6 +29,7 @@ export type {
   ThreadChild,
   ThreadDocument,
   ThreadDocumentRepository,
+  ThreadMediaInclusionRepository,
   ThreadRepositories,
   ThreadRepository,
   ThreadRunStateReader,

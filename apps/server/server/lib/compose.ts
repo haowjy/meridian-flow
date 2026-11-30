@@ -235,13 +235,14 @@ import { createTrashRemovals } from "../domains/tree/adapters/trash-removals.js"
 import {
   createDrizzleDocumentAddressStore,
   createDrizzleDocumentTrash,
+  createTreeReader,
   type DocumentAddressResolver,
   type DocumentRemovals,
   type DocumentTrash,
   type LinkAheadRegistry,
+  type TreeListStore,
+  type TreeReader,
 } from "../domains/tree/index.js";
-import type { TreeListStore } from "../domains/tree/ports/tree-list-store.js";
-import { createTreeReader, type TreeReader } from "../domains/tree/tree-view.js";
 import { type CommandStore, createCommandStore } from "../shared/commands/drizzle-commands.js";
 import { type DetachedWorkTracker, processDetachedWork } from "../shared/detached-work.js";
 import { runAfterDrizzleCommit, runInDrizzleSavepoint } from "../shared/drizzle-transaction.js";

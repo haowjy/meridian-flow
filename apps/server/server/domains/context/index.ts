@@ -141,9 +141,8 @@ export {
   type PromotionService,
 } from "./promotion/promotion-service.js";
 export type { ResultProvenance } from "./promotion/result-provenance.js";
-export { loadLiveProjectExportEntries } from "./tree/export-inventory.js";
-export { createDrizzleContextImportDestinationLookup } from "./tree/import-destination.js";
-export { createDrizzleContextImportRead } from "./tree/import-read.js";
+export { createDrizzleContextImportDestinationLookup } from "./tree-commands/import-destination.js";
+export { createDrizzleContextImportRead } from "./tree-commands/import-read.js";
 export {
   createProductionUnifiedContextPortFactory,
   type UnifiedContextPortFactory,

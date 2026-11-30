@@ -2,7 +2,11 @@ import { modelResult, parseEditHandle } from "@meridian/agent-edit/integration";
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
 import type { TreeReceipt } from "../../domains/collab/contracts.js";
 import { contextPortForThread } from "../../domains/context/index.js";
-import { folderHolds, reachPath, runTreeUndo } from "../../domains/context/tree/tree-commands.js";
+import {
+  folderHolds,
+  reachPath,
+  runTreeUndo,
+} from "../../domains/context/tree-commands/tree-commands.js";
 import { runWithEditGrants } from "../../domains/file-policy/index.js";
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
 import type { ClosedSource } from "../../domains/tree/tree-owners.js";
