@@ -95,9 +95,9 @@ what since a read comes from the changes' commit messages (`readCommitMessage`'s
 The Work mutation boundary (`projects/adapters/work-projection-mutation.ts`)
 reads the Works and lineages a write names, including those that own its drafts,
 under the project key. `prepareWrite` and `mutate` check the key against the
-owners and mark them for pending-count reconciliation at commit. An account-list
-admission can change a draft without its project key; its recount runs after
-commit under the project key. Only a changed count sends a hint.
+owners and mark them for pending-count reconciliation in the same transaction.
+An account-list write also holds the project keys of the drafts whose pending
+counts it reconciles. A changed count sends a hint after commit.
 
 `requireActive` rejects a closed owner before a new AI write. A press can
 settle records from a closed owner's draft. The draft is created with its Work

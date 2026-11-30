@@ -48,7 +48,7 @@ export type WorkDrafts = {
 export function createDrizzleWorkDrafts(
   db: Database,
   deps: {
-    workProjection: Pick<WorkProjectionMutation, "mutate" | "recountAfterCommit">;
+    workProjection: Pick<WorkProjectionMutation, "mutate" | "recountAtCommit">;
     treeLists: Pick<TreeListStore, "read" | "submit">;
     endRooms(rooms: readonly DocumentRoom[]): Promise<void>;
   },
@@ -158,7 +158,7 @@ export function createDrizzleWorkDrafts(
               });
         }
         await tx().update(threads).set({ draftId: fallback }).where(eq(threads.draftId, draftId));
-        deps.workProjection.recountAfterCommit(projectId, {
+        deps.workProjection.recountAtCommit(projectId, {
           workIds: [workId],
           lineageRootIds: [],
         });
@@ -172,7 +172,7 @@ export function createDrizzleWorkDrafts(
           .where(
             and(eq(drafts.id, draftId), eq(drafts.workId, workId), isNotNull(drafts.deletedAt)),
           );
-        deps.workProjection.recountAfterCommit(projectId, {
+        deps.workProjection.recountAtCommit(projectId, {
           workIds: [workId],
           lineageRootIds: [],
         });

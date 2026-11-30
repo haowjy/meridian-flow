@@ -60,8 +60,8 @@ import {
   type DrizzleDb,
   requireWriteKeys,
 } from "../../../shared/drizzle-transaction.js";
-import { OPEN_TREE, readTreeJudge } from "../../../shared/tree-owners.js";
-import { documentWriteKeys } from "../../../shared/write-key-owners.js";
+import { OPEN_TREE, readTreeJudge, sourcesNamedBy } from "../../../shared/tree-owners.js";
+import { accountTreeDraftProjects, documentWriteKeys } from "../../../shared/write-key-owners.js";
 import {
   type TreeList,
   type TreeListStore,
@@ -203,10 +203,13 @@ export function createDrizzlePress(
   }
 
   async function requirePressKeys(text: readonly DocumentId[], tree: Iterable<TreeList>) {
-    const contentKeys = await documentWriteKeys(tx(), text);
     const treeKeys = writeKeysForLists([...tree]);
+    const [contentKeys, draftProjects] = await Promise.all([
+      documentWriteKeys(tx(), text),
+      accountTreeDraftProjects(tx(), treeKeys.accounts),
+    ]);
     requireWriteKeys({
-      projects: [...(contentKeys.projects ?? []), ...treeKeys.projects],
+      projects: [...(contentKeys.projects ?? []), ...treeKeys.projects, ...draftProjects],
       accounts: [...(contentKeys.accounts ?? []), ...treeKeys.accounts],
     });
   }
@@ -405,13 +408,20 @@ export function createDrizzlePress(
             tx(),
             plan.flatMap(({ nodes }) => nodes),
           );
+          const applyLists = [
+            ...new Map(
+              Array.from(listOf.values(), (list) => [JSON.stringify(list), list]),
+            ).values(),
+          ];
           await requirePressKeys(
             plan.flatMap(({ texts }) => texts),
-            [...listOf.values(), ...plan.flatMap(({ discardLists }) => discardLists)],
+            [...applyLists, ...plan.flatMap(({ discardLists }) => discardLists)],
           );
           const judge =
             request.verdict === "apply"
-              ? await readTreeJudge(tx(), writeKeysForLists([...listOf.values()]))
+              ? await readTreeJudge(tx(), writeKeysForLists(applyLists), () =>
+                  deps.treeLists.read({ lists: applyLists, view: sourcesNamedBy }),
+                )
               : OPEN_TREE;
           const documents = new Set<string>();
           const tree = new Set<string>();
@@ -545,7 +555,9 @@ export function createDrizzlePress(
           );
           const judge =
             pressed.verdict === "apply"
-              ? await readTreeJudge(tx(), writeKeysForLists(undoLists))
+              ? await readTreeJudge(tx(), writeKeysForLists(undoLists), () =>
+                  deps.treeLists.read({ lists: undoLists, view: sourcesNamedBy }),
+                )
               : OPEN_TREE;
           const documents = new Set<string>();
           const tree = new Set<string>();

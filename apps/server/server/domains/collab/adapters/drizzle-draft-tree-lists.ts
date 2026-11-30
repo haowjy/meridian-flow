@@ -8,6 +8,7 @@ import {
   type DrizzleDb,
   requireWriteKeys,
 } from "../../../shared/drizzle-transaction.js";
+import { accountTreeDraftProjects } from "../../../shared/write-key-owners.js";
 import {
   type TreeList,
   type TreeListStore,
@@ -54,7 +55,7 @@ export async function planDraftDisposal(
       AND d.user_id IS NOT NULL`);
   const keys = writeKeysForLists([...listByDraft.values()].flat());
   requireWriteKeys({
-    projects: keys.projects,
+    projects: [...keys.projects, ...(await accountTreeDraftProjects(db, keys.accounts))],
     accounts: [...keys.accounts, ...owners.map((row) => row.user_id)],
   });
   return listByDraft;

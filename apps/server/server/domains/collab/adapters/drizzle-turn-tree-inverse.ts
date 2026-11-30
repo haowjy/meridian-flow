@@ -25,6 +25,8 @@ import {
   closedAnswer,
   OPEN_TREE,
   readTreeJudge,
+  readTreePreviewJudge,
+  sourcesNamedBy,
   type TreeJudge,
 } from "../../../shared/tree-owners.js";
 import {
@@ -177,10 +179,12 @@ export function createTurnTreeInverse(deps: {
       entry.receipts.push(step);
       byList.set(key, entry);
     }
-    const judge = await readTreeJudge(
-      deps.db,
-      writeKeysForLists([...byList.values()].map(({ list }) => list)),
-    );
+    const plannedLists = [...byList.values()].map(({ list }) => list);
+    const keys = writeKeysForLists(plannedLists);
+    const sources = () => deps.treeLists.read({ lists: plannedLists, view: sourcesNamedBy });
+    const judge = beforeRead
+      ? await readTreeJudge(deps.db, keys, sources)
+      : await readTreePreviewJudge(deps.db, keys, await sources());
     const reports = await (async () => {
       const reports = new Map<string, UndoReport>();
       for (const { list, receipts } of byList.values()) {

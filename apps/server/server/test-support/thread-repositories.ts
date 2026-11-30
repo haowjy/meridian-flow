@@ -10,7 +10,7 @@ import { currentDrizzleDb } from "../shared/drizzle-transaction.js";
 
 export function quietWorkActivity(
   db: Database,
-): Pick<WorkProjectionMutation, "touchWorks" | "recountAfterCommit"> {
+): Pick<WorkProjectionMutation, "touchWorks" | "recountAtCommit"> {
   return {
     async touchWorks(workIds: readonly WorkId[], activityAt: Date) {
       await currentDrizzleDb(db)
@@ -18,7 +18,7 @@ export function quietWorkActivity(
         .set({ updatedAt: activityAt })
         .where(inArray(works.id, [...workIds]));
     },
-    recountAfterCommit() {},
+    recountAtCommit() {},
   };
 }
 

@@ -30,9 +30,14 @@ import {
 } from "@meridian/project-tree";
 import { eq } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
-import { currentDrizzleDb, requireWriteKeys } from "../../../../shared/drizzle-transaction.js";
+import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
-import { OPEN_TREE, readTreeJudge, type TreeJudge } from "../../../../shared/tree-owners.js";
+import {
+  OPEN_TREE,
+  readTreeJudge,
+  sourcesNamedBy,
+  type TreeJudge,
+} from "../../../../shared/tree-owners.js";
 import type { DocumentCreationMetadata } from "../../document-metadata.js";
 import type { AdapterFault, TreeScope } from "../../ports/context-adapter.js";
 import type { WriteProvenance } from "../../ports/context-port.js";
@@ -361,12 +366,11 @@ export function createSourceTree(deps: {
     ) {
       const root = sourceRoot(await deps.sourceId());
       const lists = [await list()];
-      let judge = OPEN_TREE;
-      if (checkClosedOwners) {
-        const keys = writeKeysForLists(lists);
-        requireWriteKeys(keys);
-        judge = await readTreeJudge(deps.db, keys);
-      }
+      const judge = checkClosedOwners
+        ? await readTreeJudge(deps.db, writeKeysForLists(lists), () =>
+            deps.store.read({ lists, view: sourcesNamedBy }),
+          )
+        : OPEN_TREE;
       try {
         const { result } = await deps.store.submit({
           lists,

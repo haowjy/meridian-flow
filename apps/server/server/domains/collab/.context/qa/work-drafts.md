@@ -24,7 +24,7 @@ node --import tsx apps/server/scripts/probe-work-drafts.ts
 | 25 races of `setChatDraft` and Delete draft | Both take the project key first, so no chat ends up naming a deleted draft |
 | The purge takes the draft deleted 31 days ago; the racing save settles | The purge and fork save take the same project key. The save runs either before the purge or after it, when it finds no draft to write. |
 | The draft, its fork row and its fork's rows are gone; a save for a purged draft writes nothing | The trigger takes the fork's snapshots; a later save finds no draft and writes no row |
-| An unshared draft moves with its chat; the move recounts both Works | `carryRootDraft` answers the Works the draft left and joined, and the binding recounts them after commit |
+| An unshared draft moves with its chat; the move recounts both Works | `carryRootDraft` answers the Works the draft left and joined, and the binding recounts them in its transaction |
 
 ## On a running stack
 

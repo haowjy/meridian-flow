@@ -382,7 +382,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
           liveThreadIds: lockedTree.liveThreadIds,
           at: restoredAt,
         });
-        projectionMutation.recountAfterCommit(existing.projectId, {
+        projectionMutation.recountAtCommit(existing.projectId, {
           workIds: [id],
           lineageRootIds: [],
         });

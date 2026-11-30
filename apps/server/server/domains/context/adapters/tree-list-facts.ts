@@ -7,7 +7,7 @@ import type { Database } from "@meridian/database";
 import type { Connection } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { readTreeJudge } from "../../../shared/tree-owners.js";
+import { readConnectionTreeJudge } from "../../../shared/tree-owners.js";
 import { type TreeList, writeKeysForLists } from "../ports/tree-list-store.js";
 import { ownerFrom, ownerProjectIdSql } from "../tree/source-owner.js";
 
@@ -69,6 +69,6 @@ export async function readConnection(
     );
     if (!project || project.owner !== accountId) return null;
   }
-  const judge = await readTreeJudge(db, writeKeysForLists([list]));
+  const judge = await readConnectionTreeJudge(db, writeKeysForLists([list]));
   return { drafts: await openDrafts(tx, list), closed: judge.closed };
 }

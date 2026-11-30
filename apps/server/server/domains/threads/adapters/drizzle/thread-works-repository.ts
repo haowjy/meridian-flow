@@ -22,12 +22,12 @@ import {
 
 export function createDrizzleThreadWorksRepository(
   db: DrizzleDatabase,
-  workCounts: Pick<WorkProjectionMutation, "recountAfterCommit">,
+  workCounts: Pick<WorkProjectionMutation, "recountAtCommit">,
 ): ThreadWorksRepository {
   async function carry(projectId: ProjectId, threadId: ThreadId, workId: WorkId) {
     const moved = await carryRootDraft(db, threadId, workId);
     if (moved.length > 0)
-      workCounts.recountAfterCommit(projectId, { workIds: moved, lineageRootIds: [] });
+      workCounts.recountAtCommit(projectId, { workIds: moved, lineageRootIds: [] });
   }
 
   async function mutateMembership<T>(

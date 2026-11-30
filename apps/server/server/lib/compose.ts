@@ -476,7 +476,6 @@ export async function createProductionAppPorts(input: {
     db,
     draftOwnerHints: projectHints,
     pendingCounts: createDrizzleWorkDraftPendingStore(db),
-    eventSink,
   });
   const runClaim = createDrizzleRunClaim(db, {
     holderId: `${process.pid}-${crypto.randomUUID()}`,
@@ -588,8 +587,7 @@ export async function createProductionAppPorts(input: {
   const treeLists = createDrizzleTreeListStore({
     db,
     arrivals: linkAheadRegistry,
-    recountAfterCommit: (project, owners) =>
-      workProjectionMutation.recountAfterCommit(project, owners),
+    recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
     liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
     fileAccessChanges,
   });

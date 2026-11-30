@@ -15,7 +15,7 @@ import {
   runInDrizzleSavepoint,
 } from "../../../shared/drizzle-transaction.js";
 import { testHook } from "../../../shared/test-hooks.js";
-import { documentWriteKeys } from "../../../shared/write-key-owners.js";
+import { accountTreeDraftProjects, documentWriteKeys } from "../../../shared/write-key-owners.js";
 import type { DocumentRemovals } from "../../context/ports/document-removal.js";
 import { type TreeListStore, writeKeysForLists } from "../../context/ports/tree-list-store.js";
 import {
@@ -211,13 +211,14 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
       const contentKeys = await documentWriteKeys(db(), ids);
       const requireKeys = async (lists: Parameters<typeof writeKeysForLists>[0]) => {
         const treeKeys = writeKeysForLists(lists);
+        const draftProjects = await accountTreeDraftProjects(db(), treeKeys.accounts);
         requireWriteKeys({
-          projects: [...(contentKeys.projects ?? []), ...treeKeys.projects],
+          projects: [...(contentKeys.projects ?? []), ...treeKeys.projects, ...draftProjects],
           accounts: [...(contentKeys.accounts ?? []), ...treeKeys.accounts],
         });
       };
       const tree = kind === "revert" ? NO_TREE_STEPS : await treePlanOf(query, requireKeys);
-      await requireKeys(tree.lists);
+      requireWriteKeys(contentKeys);
       const admitting = await select(await capture(query, ids, null, tree.createdDocuments));
       await testHook("inverse.afterCaptureRead");
       const treeSteps = tree.steps.length + tree.taken.length + tree.undoneByCard;

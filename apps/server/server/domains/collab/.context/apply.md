@@ -26,8 +26,8 @@ pending too: no cut refuses the press.
 **A tree command is judged by every owner its effect touches.** A press's Apply and its Undo change
 notes that may be another Work's or a chat lineage's, not the draft's. One thing says which
 sources a record changes: the replay that places it (`Change.sources`, `packages/project-tree`).
-The server never works it out from parent chains. The command reads the affected lists'
-source rows and their owners' lifecycle under the write keys (`readTreeJudge`).
+The server never works it out from parent chains. Under the write keys, the command reads the sources named by the affected lists'
+records and those sources' owner lifecycles (`readTreeJudge`).
 It can judge any source the replay reaches, including one that holds a folder
 moved since Apply. A missing account key restarts the transaction before it
 settles text or tree records.

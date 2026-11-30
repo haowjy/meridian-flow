@@ -16,14 +16,11 @@ import {
   enlistDrizzleTransactionParticipant,
   isInDrizzleTransaction,
   requireWriteKeys,
-  runAfterDrizzleCommit,
   runInDrizzleTransaction,
-  runInRootDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../../../shared/edit-confirmation.js";
 import { readOwners, WorkLifecycleUnavailableError } from "../../../shared/work-lifecycle.js";
 import type { ProjectHintPort } from "../../context/ports/project-hints.js";
-import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { WorkDraftPendingCounts } from "../ports/work-draft-pending-counts.js";
 
 export type WorkWriteSet = {
@@ -46,7 +43,7 @@ export type WorkProjectionMutation = {
     operation: () => Promise<T>,
     options?: WorkWriteOptions,
   ): Promise<T>;
-  recountAfterCommit(projectId: string, owners: OwnerIds): void;
+  recountAtCommit(projectId: string, owners: OwnerIds): void;
   lifecycleChanged(work: { id: WorkId; projectId: string; draftId: string | null }): void;
   liveChangedUnder(draftIds: readonly string[]): void;
 };
@@ -56,18 +53,13 @@ type WorksNoticeState = {
   touchedWorkIds: Set<WorkId>;
   reconcileWorkIds: Set<WorkId>;
   reconcileRootIds: Set<string>;
-  recountProjectIds: Set<string>;
-  recountWorkIds: Set<WorkId>;
-  recountRootIds: Set<string>;
   wakeDraftIds: Set<string>;
-  wake: Map<string, DraftHint>;
 };
 
 export function createWorkProjectionMutation(input: {
   db: Database;
   draftOwnerHints: Pick<ProjectHintPort, "publishDraftHints">;
   pendingCounts: WorkDraftPendingCounts;
-  eventSink?: EventSink;
 }): WorkProjectionMutation {
   const worksNoticeParticipant: DrizzleTransactionParticipant<WorksNoticeState> = {
     key: WORKS_NOTICE_STATE,
@@ -75,107 +67,47 @@ export function createWorkProjectionMutation(input: {
       touchedWorkIds: new Set(),
       reconcileWorkIds: new Set(),
       reconcileRootIds: new Set(),
-      recountProjectIds: new Set(),
-      recountWorkIds: new Set(),
-      recountRootIds: new Set(),
       wakeDraftIds: new Set(),
-      wake: new Map(),
     }),
     fork: (parent) => ({
       touchedWorkIds: new Set(parent.touchedWorkIds),
       reconcileWorkIds: new Set(parent.reconcileWorkIds),
       reconcileRootIds: new Set(parent.reconcileRootIds),
-      recountProjectIds: new Set(parent.recountProjectIds),
-      recountWorkIds: new Set(parent.recountWorkIds),
-      recountRootIds: new Set(parent.recountRootIds),
       wakeDraftIds: new Set(parent.wakeDraftIds),
-      wake: new Map(parent.wake),
     }),
     merge(parent, child) {
       for (const workId of child.touchedWorkIds) parent.touchedWorkIds.add(workId);
       for (const workId of child.reconcileWorkIds) parent.reconcileWorkIds.add(workId);
       for (const root of child.reconcileRootIds) parent.reconcileRootIds.add(root);
-      for (const id of child.recountProjectIds) parent.recountProjectIds.add(id);
-      for (const workId of child.recountWorkIds) parent.recountWorkIds.add(workId);
-      for (const root of child.recountRootIds) parent.recountRootIds.add(root);
       for (const id of child.wakeDraftIds) parent.wakeDraftIds.add(id);
-      for (const [owner, hint] of child.wake) parent.wake.set(owner, hint);
       return parent;
     },
-    async beforeCommit(state) {
-      const unlocked = [...state.recountWorkIds].filter((id) => !state.reconcileWorkIds.has(id));
-      const unlockedRoots = [...state.recountRootIds].filter(
-        (root) => !state.reconcileRootIds.has(root),
-      );
-      await resolveWakes(state);
-      if (unlocked.length || unlockedRoots.length) {
-        const wake = new Map(state.wake);
-        state.wake.clear();
-        runAfterDrizzleCommit(() =>
-          recountInRoot([...state.recountProjectIds], unlocked.sort(), unlockedRoots.sort(), wake),
-        );
-      }
-      await reconcilePendingCounts(state);
-    },
+    beforeCommit: reconcilePendingCounts,
   };
-
-  async function resolveWakes(state: WorksNoticeState): Promise<void> {
-    const draftIds = [...state.wakeDraftIds];
-    state.wakeDraftIds.clear();
-    if (draftIds.length === 0) return;
-    const rows = await currentDrizzleDb(input.db)
-      .select({ id: drafts.id, projectId: drafts.projectId })
-      .from(drafts)
-      .where(inArray(drafts.id, draftIds));
-    for (const row of rows) state.wake.set(row.id, draftHint(row.projectId, row.id));
-  }
-
-  async function recountInRoot(
-    projects: string[],
-    workIds: WorkId[],
-    lineages: string[],
-    wake: ReadonlyMap<string, DraftHint>,
-  ): Promise<void> {
-    try {
-      const set = { works: workIds, lineages, projects };
-      await runInRootDrizzleTransaction(
-        input.db,
-        () => {
-          const state = worksNoticeState();
-          for (const [owner, hint] of wake) state.wake.set(owner, hint);
-          return mutation.mutate(set, async () => undefined);
-        },
-        { label: "work.recount", writeKeys: { projects } },
-      );
-    } catch (error) {
-      if (input.eventSink)
-        emitEvent(input.eventSink, {
-          level: "error",
-          source: "projects.work_projection",
-          name: "recount.failed",
-          payload: { workIds, lineages, ...unknownToEventPayload(error) },
-        });
-    }
-  }
 
   function worksNoticeState(): WorksNoticeState {
     return enlistDrizzleTransactionParticipant(worksNoticeParticipant);
   }
 
   async function reconcilePendingCounts(state: WorksNoticeState): Promise<void> {
-    const woken = new Map(state.wake);
-    state.wake.clear();
+    const tx = currentDrizzleDb(input.db);
+    const draftIds = [...state.wakeDraftIds];
+    const rows = draftIds.length
+      ? await tx
+          .select({ id: drafts.id, projectId: drafts.projectId })
+          .from(drafts)
+          .where(inArray(drafts.id, draftIds))
+      : [];
+    const hints = new Map<string, DraftHint>(
+      rows.map(({ id, projectId }) => [id, draftHint(projectId, id)]),
+    );
     if (state.reconcileWorkIds.size === 0 && state.reconcileRootIds.size === 0) {
-      input.draftOwnerHints.publishDraftHints([...woken.values()]);
+      input.draftOwnerHints.publishDraftHints([...hints.values()]);
       return;
     }
-    const workIds = [...state.reconcileWorkIds].sort() as WorkId[];
+    const workIds = [...state.reconcileWorkIds].sort();
     const rootThreadIds = [...state.reconcileRootIds].sort();
-    state.reconcileWorkIds.clear();
-    state.reconcileRootIds.clear();
-    const tx = currentDrizzleDb(input.db);
     const draftCounts = await input.pendingCounts.countPendingByOwners({ workIds, rootThreadIds });
-    const hints = woken;
     const wake = (projectId: string, draft: string) =>
       hints.set(draft, draftHint(projectId, draft));
     const perKey = (column: AnyColumn, keys: readonly string[], value: (key: string) => number) =>
@@ -327,12 +259,12 @@ export function createWorkProjectionMutation(input: {
       const { workIds, rootIds } = await resolveOwners(set);
       return { workIds, lineageRootIds: rootIds };
     },
-    recountAfterCommit(projectId, { workIds, lineageRootIds }) {
+    recountAtCommit(projectId, { workIds, lineageRootIds }) {
       if (!workIds.length && !lineageRootIds.length) return;
+      requireWriteKeys({ projects: [projectId] });
       const state = worksNoticeState();
-      state.recountProjectIds.add(projectId);
-      for (const workId of workIds) state.recountWorkIds.add(workId as WorkId);
-      for (const root of lineageRootIds) state.recountRootIds.add(root);
+      for (const workId of workIds) state.reconcileWorkIds.add(workId as WorkId);
+      for (const root of lineageRootIds) state.reconcileRootIds.add(root);
     },
     liveChangedUnder(draftIds) {
       const state = worksNoticeState();

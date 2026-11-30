@@ -22,6 +22,7 @@ import {
   deferUntilDrizzleRollback,
   enlistDrizzleTransactionParticipant,
   isInDrizzleTransaction,
+  requireWriteKeys,
   runAfterDrizzleCommit,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
@@ -91,7 +92,7 @@ export type PgTreeListStore = TreeListStore & {
 export function createDrizzleTreeListStore(deps: {
   db: Database;
   arrivals: Pick<LinkAheadRegistry, "settleArrivals">;
-  recountAfterCommit?: (projectId: string, owners: OwnerIds) => void;
+  recountAtCommit?: (projectId: string, owners: OwnerIds) => void;
   liveChangedUnder?: (draftIds: readonly string[]) => void;
   fileAccessChanges?: Pick<FileAccessChanges, "publish">;
 }): PgTreeListStore {
@@ -176,7 +177,11 @@ export function createDrizzleTreeListStore(deps: {
   ): Promise<T> {
     return runInDrizzleTransaction(
       db,
-      { label: "tree_list.write", writeKeys: writeKeysForLists(lists) },
+      {
+        label: "tree_list.write",
+        writeKeys: writeKeysForLists(lists),
+        retryMissingWriteKeys: true,
+      },
       async () => {
         const tx = currentDrizzleDb(db);
         const owner = enlistDrizzleTransactionParticipant(ownership).token;
@@ -231,21 +236,22 @@ export function createDrizzleTreeListStore(deps: {
       copy.doc,
       created,
     );
-    if (arrivals.length) await deps.arrivals.settleArrivals(arrivals);
-    if (liveChangedUnder.length > 0) deps.liveChangedUnder?.(liveChangedUnder);
-    for (const documentId of reassigned) await deps.fileAccessChanges?.publish({ documentId });
-    if (changedDrafts.length > 0 && deps.recountAfterCommit) {
+    if (changedDrafts.length > 0 && deps.recountAtCommit) {
       const named = draftOwnerSql();
       const owners = await tx
         .select({ project: drafts.projectId, work: named.workId, root: named.rootThreadId })
         .from(drafts)
         .where(inArray(drafts.id, changedDrafts));
+      requireWriteKeys({ projects: owners.map(({ project }) => project) });
       for (const { project, work, root } of owners)
-        deps.recountAfterCommit(project, {
+        deps.recountAtCommit(project, {
           workIds: work ? [work] : [],
           lineageRootIds: root ? [root] : [],
         });
     }
+    if (arrivals.length) await deps.arrivals.settleArrivals(arrivals);
+    if (liveChangedUnder.length > 0) deps.liveChangedUnder?.(liveChangedUnder);
+    for (const documentId of reassigned) await deps.fileAccessChanges?.publish({ documentId });
     await testHook("treeList.afterRows");
     const committed = { listId, update };
     const owner = copy.pending;

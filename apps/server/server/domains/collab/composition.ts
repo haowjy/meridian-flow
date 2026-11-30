@@ -159,7 +159,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
         }),
     }),
     onForkPendingChanged: async (projectId, draftId) =>
-      deps.workProjectionMutation.recountAfterCommit(
+      deps.workProjectionMutation.recountAtCommit(
         projectId,
         await deps.workProjectionMutation.ownersOf({ drafts: [draftId] }),
       ),

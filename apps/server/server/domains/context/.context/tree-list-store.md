@@ -50,7 +50,9 @@ Under the write keys, after confirming any bound edit grants:
    replay's rows, compare with the rows last written, write the rows that differ, the
    previous locations and `location_version`. "Kept" is `keptDrafts` and "open" is
    `openDrafts` (`tree-list-facts.ts`): only open Works may write, but every kept Work's view is
-   kept, so retention and "living" never lose a Work that can come back;
+   kept, so retention and "living" never lose a Work that can come back. Draft pending counts commit with
+   the rows. If the account list changes a draft, the transaction needs that draft's project key
+   as well as the account key;
 6. after the outermost commit, `onCommitted` listeners get the update (the list's room is one).
 
 A purge asks what holds a document (`tree/retention-holds.ts`) under the owner key

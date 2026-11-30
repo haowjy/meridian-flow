@@ -63,15 +63,17 @@ both halves or neither; its one stored outcome answers a resend, and another req
 is `command_conflict` (409). The receipts the reversal writes carry `document_edits.command_id`. A target in a closed owner's draft (an archived or deleted Work, a chat
 in Trash) is planned per target, not refused: the reversal lands Live and open targets and plans nothing
 for a closed one, and the card says nothing about it (its Undo is absent while the owner is
-closed). A reversal whose every target is closed answers `expired`. An owner that closes (or a draft that is purged) between the capture and the commit takes nothing, as one closed at the capture does: a closure the locks find rolls the commit back to a result that took nothing, so the card answers `expired` and the model what a fresh plan would. A denial for another reason refuses the
-whole reversal (`permission_denied`), which the card shows as a failed press.
+closed). A reversal whose every target is closed answers `expired`. Capture and commit hold the same
+write keys, so an owner cannot close or a draft be purged between them. A denial for another
+reason refuses the whole reversal (`permission_denied`), which the card shows as a failed press.
 A tab of an older build may send `direction`; the route accepts it, and a
 `"redo"` answers 200 `{ status: "expired", documents: [] }` without running anything.
 The runner takes the project key before the claim. Under that key the command
 reads the Work receipts, then locks their Works' chats (marked ones included)
 and the turn's chat, parents first. This lets `stopThreads` re-enter the same
 chat locks if the Work step deletes a Work. Work and draft lifecycle reads need
-no separate locks.
+no separate locks. The receipt preview reads the same source lifecycles without
+taking write keys; the command makes its own plan under the keys.
 
 After selection, one admission call authorizes every content destination. The
 commit confirms those grants under the write keys. The incoming grant carries
@@ -251,7 +253,6 @@ the card's chip, not a promise that a later command will have anything to undo:
   model's `undo` ask the same `TreeJudge` as Apply and Un-Apply, so a note the model moved out of
   an archived Work's notes does not go back into them. The model's `undo`
   reads the judge inside `treeCommand` under the list's write key.
-
 
 The Work half (`lib/work-receipt-reversal.ts`) has fates of its own, one per Work, from where
 the turn started and ended it: `taken` when the Work stands as the turn found it (the writer
