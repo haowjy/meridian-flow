@@ -37,6 +37,11 @@ delivery and a one-second startup/poll sweep for crash and cross-process
 recovery; delivery failure is logged and never changes the committed Work
 mutation result.
 
+## Project write keys
+
+The [write-key experiment](../server/shared/.context/write-keys.md) runs only
+with `WRITE_KEYS=1`. Existing locks and their order still apply.
+
 ## Project route surface
 
 upstream-parity routes under `server/routes/api/projects/` keep the upstream

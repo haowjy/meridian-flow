@@ -4,6 +4,7 @@ import type { Database } from "@meridian/database";
 import { projects, threads, uploadIntakes } from "@meridian/database/schema";
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
+import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import { createChatContextDocumentStore } from "../context-source-provisioning.js";
 import type { ProjectHintPort } from "../ports/project-hints.js";
 import { createTreeReader } from "../tree/tree-view.js";
@@ -140,70 +141,82 @@ export function createDrizzleUploadIntakeRepository(
   }
 
   return {
-    transaction: (operation) => runInDrizzleTransaction(db, operation),
+    transaction: (operation, projectId) =>
+      runInDrizzleTransaction(
+        db,
+        {
+          label: "upload.finalize",
+          writeKeys: { projects: [projectId] },
+        },
+        operation,
+      ),
     async reserve(input): Promise<ReserveUploadResult> {
-      return runInDrizzleTransaction(db, async () => {
-        const activeDb = currentDrizzleDb(db);
-        const { owner: requester } = input;
-        await lockChat(
-          db,
-          requester.projectId,
-          requester.kind === "chat" ? requester.chatId : null,
-        );
-        await lockIntakeKey(db, requester.projectId, input.intakeId);
-        const existing = await readReservation(db, requester.projectId, input.intakeId);
-        if (existing) {
+      return runInDrizzleTransaction(
+        db,
+        { label: "upload.reserve", writeKeys: { projects: [input.owner.projectId] } },
+        async () => {
+          const activeDb = currentDrizzleDb(db);
+          const { owner: requester } = input;
+          await lockChat(
+            db,
+            requester.projectId,
+            requester.kind === "chat" ? requester.chatId : null,
+          );
+          await lockIntakeKey(db, requester.projectId, input.intakeId);
+          const existing = await readReservation(db, requester.projectId, input.intakeId);
+          if (existing) {
+            if (
+              existing.actorUserId !== input.actorUserId ||
+              (existing.owner.kind === "chat" ? existing.owner.chatId : null) !==
+                (input.owner.kind === "chat" ? input.owner.chatId : null) ||
+              existing.filename !== input.filename ||
+              existing.sizeBytes !== input.sizeBytes
+            )
+              return { kind: "conflict" };
+            if (existing.state === "reserved" || existing.state === "object_stored")
+              await activeDb
+                .update(uploadIntakes)
+                .set({ updatedAt: new Date() })
+                .where(
+                  and(
+                    eq(uploadIntakes.projectId, requester.projectId as never),
+                    eq(uploadIntakes.intakeId, input.intakeId),
+                  ),
+                );
+            return { kind: "existing", reservation: existing };
+          }
+          const placement =
+            requester.kind === "chat"
+              ? await resolveOwner(db, requester, input.actorUserId, hints)
+              : (await projectOwnedBy(db, requester.projectId, input.actorUserId))
+                ? { sourceId: null, chatRef: null }
+                : null;
+          if (!placement) return { kind: "owner_unavailable" };
+          const documentId = requester.kind === "source" ? input.intakeId : crypto.randomUUID();
           if (
-            existing.actorUserId !== input.actorUserId ||
-            (existing.owner.kind === "chat" ? existing.owner.chatId : null) !==
-              (input.owner.kind === "chat" ? input.owner.chatId : null) ||
-            existing.filename !== input.filename ||
-            existing.sizeBytes !== input.sizeBytes
+            requester.kind === "source" &&
+            (await createTreeReader(db).ownerOfDocument(documentId as never))
           )
             return { kind: "conflict" };
-          if (existing.state === "reserved" || existing.state === "object_stored")
-            await activeDb
-              .update(uploadIntakes)
-              .set({ updatedAt: new Date() })
-              .where(
-                and(
-                  eq(uploadIntakes.projectId, requester.projectId as never),
-                  eq(uploadIntakes.intakeId, input.intakeId),
-                ),
-              );
-          return { kind: "existing", reservation: existing };
-        }
-        const placement =
-          requester.kind === "chat"
-            ? await resolveOwner(db, requester, input.actorUserId, hints)
-            : (await projectOwnedBy(db, requester.projectId, input.actorUserId))
-              ? { sourceId: null, chatRef: null }
-              : null;
-        if (!placement) return { kind: "owner_unavailable" };
-        const documentId = requester.kind === "source" ? input.intakeId : crypto.randomUUID();
-        if (
-          requester.kind === "source" &&
-          (await createTreeReader(db).ownerOfDocument(documentId as never))
-        )
-          return { kind: "conflict" };
-        const [created] = await activeDb
-          .insert(uploadIntakes)
-          .values({
-            projectId: requester.projectId as never,
-            intakeId: input.intakeId,
-            actorUserId: input.actorUserId as never,
-            ownerThreadId: requester.kind === "chat" ? (requester.chatId as never) : null,
-            contextSourceId: placement.sourceId,
-            documentId: documentId as never,
-            filename: input.filename,
-            mimeType: input.mimeType,
-            sizeBytes: input.sizeBytes,
-            objectKey: `uploads/${requester.projectId}/${documentId}`,
-          })
-          .returning();
-        if (!created) throw new Error("Upload intake was not created under its lock");
-        return { kind: "reserved", reservation: mapRow(created, placement.chatRef) };
-      });
+          const [created] = await activeDb
+            .insert(uploadIntakes)
+            .values({
+              projectId: requester.projectId as never,
+              intakeId: input.intakeId,
+              actorUserId: input.actorUserId as never,
+              ownerThreadId: requester.kind === "chat" ? (requester.chatId as never) : null,
+              contextSourceId: placement.sourceId,
+              documentId: documentId as never,
+              filename: input.filename,
+              mimeType: input.mimeType,
+              sizeBytes: input.sizeBytes,
+              objectKey: `uploads/${requester.projectId}/${documentId}`,
+            })
+            .returning();
+          if (!created) throw new Error("Upload intake was not created under its lock");
+          return { kind: "reserved", reservation: mapRow(created, placement.chatRef) };
+        },
+      );
     },
     async readOwned(owner, intakeId, actorUserId) {
       const reservation = await readReservation(db, owner.projectId, intakeId);
@@ -215,52 +228,59 @@ export function createDrizzleUploadIntakeRepository(
         : null;
     },
     async claim(input) {
-      return runInDrizzleTransaction(db, async () => {
-        const activeDb = currentDrizzleDb(db);
-        const owner = await readIntakeOwner(
-          db,
-          and(
-            eq(uploadIntakes.projectId, input.projectId as never),
-            eq(uploadIntakes.intakeId, input.intakeId),
-          ),
-        );
-        if (!owner) return { kind: "gone" };
-        await lockChat(db, owner.projectId, owner.chatId);
-        await lockIntakeKey(db, input.projectId, input.intakeId);
-        const [row] = await activeDb
-          .select()
-          .from(uploadIntakes)
-          .where(
+      return runInDrizzleTransaction(
+        db,
+        { label: "upload.claim", writeKeys: { projects: [input.projectId] } },
+        async () => {
+          const activeDb = currentDrizzleDb(db);
+          const owner = await readIntakeOwner(
+            db,
             and(
               eq(uploadIntakes.projectId, input.projectId as never),
               eq(uploadIntakes.intakeId, input.intakeId),
             ),
-          )
-          .limit(1);
-        if (!row) return { kind: "gone" };
-        if (row.state !== "reserved")
-          return { kind: "existing", reservation: mapRow(row, await chatRefOf(row.ownerThreadId)) };
-        const [claimed] = await activeDb
-          .update(uploadIntakes)
-          .set({
-            state: "object_stored",
-            fileType: input.fileType,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(uploadIntakes.projectId, input.projectId as never),
-              eq(uploadIntakes.intakeId, input.intakeId),
-              eq(uploadIntakes.state, "reserved"),
-            ),
-          )
-          .returning();
-        if (!claimed) throw new Error("Upload intake changed under its lock");
-        return {
-          kind: "claimed",
-          reservation: mapRow(claimed, await chatRefOf(claimed.ownerThreadId)),
-        };
-      });
+          );
+          if (!owner) return { kind: "gone" };
+          await lockChat(db, owner.projectId, owner.chatId);
+          await lockIntakeKey(db, input.projectId, input.intakeId);
+          const [row] = await activeDb
+            .select()
+            .from(uploadIntakes)
+            .where(
+              and(
+                eq(uploadIntakes.projectId, input.projectId as never),
+                eq(uploadIntakes.intakeId, input.intakeId),
+              ),
+            )
+            .limit(1);
+          if (!row) return { kind: "gone" };
+          if (row.state !== "reserved")
+            return {
+              kind: "existing",
+              reservation: mapRow(row, await chatRefOf(row.ownerThreadId)),
+            };
+          const [claimed] = await activeDb
+            .update(uploadIntakes)
+            .set({
+              state: "object_stored",
+              fileType: input.fileType,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(uploadIntakes.projectId, input.projectId as never),
+                eq(uploadIntakes.intakeId, input.intakeId),
+                eq(uploadIntakes.state, "reserved"),
+              ),
+            )
+            .returning();
+          if (!claimed) throw new Error("Upload intake changed under its lock");
+          return {
+            kind: "claimed",
+            reservation: mapRow(claimed, await chatRefOf(claimed.ownerThreadId)),
+          };
+        },
+      );
     },
     async lockForFinalize(projectId, intakeId) {
       const owner = await readIntakeOwner(
@@ -307,18 +327,22 @@ export function createDrizzleUploadIntakeRepository(
         .limit(limit);
     },
     async dropAbandoned(projectId, intakeId, cutoff) {
-      const dropped = await currentDrizzleDb(db)
-        .delete(uploadIntakes)
-        .where(
-          and(
-            eq(uploadIntakes.projectId, projectId as never),
-            eq(uploadIntakes.intakeId, intakeId),
-            sql`${uploadIntakes.state} IN ('reserved', 'object_stored')`,
-            lt(uploadIntakes.updatedAt, cutoff),
-          ),
-        )
-        .returning({ intakeId: uploadIntakes.intakeId });
-      return dropped.length > 0;
+      const drop = async () => {
+        const dropped = await currentDrizzleDb(db)
+          .delete(uploadIntakes)
+          .where(
+            and(
+              eq(uploadIntakes.projectId, projectId as never),
+              eq(uploadIntakes.intakeId, intakeId),
+              sql`${uploadIntakes.state} IN ('reserved', 'object_stored')`,
+              lt(uploadIntakes.updatedAt, cutoff),
+            ),
+          )
+          .returning({ intakeId: uploadIntakes.intakeId });
+        return dropped.length > 0;
+      };
+      const scope = { label: "upload.drop_abandoned", writeKeys: { projects: [projectId] } };
+      return writeKeysEnabled ? runInDrizzleTransaction(db, scope, drop) : drop();
     },
   };
 }

@@ -142,21 +142,20 @@ export async function openHarness(url: string) {
         readDocument(docs).map((block) => nodeOf(schema, block).textContent),
       ),
 
-    writerTypes: (documentId: string, index: number, suffix: string) =>
-      storedLive(documentId, async (docs) => {
+    writerBatch(documentId: string, index: number, suffix: string) {
+      return storedLive(documentId, (docs) => {
         const since = docs.shownVersion();
         const blocks = readDocument(docs).map((block) => nodeOf(schema, block));
         const target = blocks[index];
         if (!target) throw new Error(`the document has no block ${index}`);
         blocks[index] = target.type.create(target.attrs, schema.text(target.textContent + suffix));
         writeDocument(docs, blocksOf(schema.topNodeType.create(null, blocks)));
-        await rooms.commit(
-          db,
-          live(documentId),
-          encodeEnvelope(docs.exportSince(since)),
-          "socket:writer",
-        );
-      }),
+        return encodeEnvelope(docs.exportSince(since));
+      });
+    },
+    async saveWriterBatch(documentId: string, batch: Uint8Array) {
+      await rooms.commit(db, live(documentId), batch, "socket:writer");
+    },
 
     async close() {
       await rooms.close();

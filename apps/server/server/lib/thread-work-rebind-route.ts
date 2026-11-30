@@ -13,6 +13,7 @@ import {
   RebindThreadWorkError,
   requireThreadOwner,
   switchThreadWork,
+  type ThreadRepositories,
   type ThreadRepository,
   type ThreadWorksRepository,
 } from "../domains/threads/index.js";
@@ -25,7 +26,7 @@ export interface ThreadWorkRebindRouteDeps {
   works: Pick<WorkRepository, "findById" | "findNoWork">;
   workContextNotices: Pick<WorkContextNotices, "threadChanged" | "materializeIdle">;
   notices: Pick<NoticePort, "record">;
-  transaction<T>(operation: () => Promise<T>): Promise<T>;
+  transaction: ThreadRepositories["transaction"];
   runClaim: Pick<RunClaim, "withExclusiveThread">;
 }
 
@@ -71,9 +72,12 @@ export async function handleRebindThreadWorkRequest(
   let transition: Awaited<ReturnType<typeof switchThreadWork>>;
   try {
     const claimed = await deps.runClaim.withExclusiveThread(thread.id, () =>
-      deps.transaction(async () => {
-        return switchThreadWork(deps, { threadId: thread.id, workId }, "writer");
-      }),
+      deps.transaction(
+        async () => {
+          return switchThreadWork(deps, { threadId: thread.id, workId }, "writer");
+        },
+        { projectId: thread.projectId, label: "thread.rebind_work" },
+      ),
     );
     if (!claimed) {
       throwHttpInterrupt(

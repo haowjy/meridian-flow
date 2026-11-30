@@ -1,8 +1,9 @@
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
-
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import { createInMemoryLevelFiles } from "../../../test-support/in-memory-level-files.js";
 import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-writer.js";
+import { waitForWrite } from "../../../test-support/lock-interleave.js";
 import { turnGraph } from "../ports/turn-graph.js";
 import {
   resetThreadWorkRaceFixture,
@@ -407,6 +408,10 @@ else
       });
 
       let waitingCreators = 0;
+      let announceCreator!: () => void;
+      const firstCreating = new Promise<void>((resolve) => {
+        announceCreator = resolve;
+      });
       let releaseCreators: (() => void) | undefined;
       const bothCreating = new Promise<void>((resolve) => {
         releaseCreators = resolve;
@@ -417,6 +422,7 @@ else
           input: Parameters<typeof fixture.deps.threads.createDerivedPrimary>[0],
         ) {
           waitingCreators += 1;
+          announceCreator();
           if (waitingCreators === 2) releaseCreators?.();
           await bothCreating;
           return fixture.deps.threads.createDerivedPrimary(input);
@@ -424,10 +430,17 @@ else
       };
       const deps = { ...fixture.deps, threads };
       const id = crypto.randomUUID();
-      const results = await Promise.all([
-        createFork(fixture.source, deps, { id, originTurnId: fixture.firstTurn.id }),
-        createFork(otherSource, deps, { id, originTurnId: otherTurn.id }),
-      ]);
+      const first = createFork(fixture.source, deps, { id, originTurnId: fixture.firstTurn.id });
+      if (writeKeysEnabled) await firstCreating;
+      const second = createFork(otherSource, deps, { id, originTurnId: otherTurn.id });
+      if (writeKeysEnabled) {
+        try {
+          await waitForWrite(db, { projects: [ids.projectId] });
+        } finally {
+          releaseCreators?.();
+        }
+      }
+      const results = await Promise.all([first, second]);
 
       expect(results.map((result) => result.thread.id)).toEqual([id, id]);
       expect(results.filter((result) => result.created)).toHaveLength(1);

@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { deleteDrizzleRows } from "../../../test-support/drizzle-reset.js";
+import { waitForWrite } from "../../../test-support/lock-interleave.js";
 import { createDrizzleLineageScratchLifecycle } from "../../context/adapters/lineage-scratch-lifecycle.js";
 import { createDrizzleThreadRepository } from "../../threads/adapters/drizzle/thread-repository.js";
 import { hashPromptBakeContent } from "../../threads/domain/prompt-bake-hash.js";
@@ -241,9 +242,9 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
         await store.savePackage(owner, "", a);
         const latest = await store.savePackage(owner, "", b);
         const otherDb = createDb(url, { max: 2 });
+        let release = () => {};
         try {
           const rival = createDrizzleAgentRevisionStore(otherDb);
-          let release = () => {};
           let inside = () => {};
           const held = new Promise<void>((resolve) => (release = resolve));
           const reached = new Promise<void>((resolve) => (inside = resolve));
@@ -253,16 +254,19 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
           });
           await reached;
           const save = rival.savePackage(owner, "", c);
-          await vi.waitFor(async () => {
-            const waiting =
-              await db.$client`select 1 from pg_locks where locktype = 'advisory' and not granted`;
-            expect(waiting.length).toBeGreaterThan(0);
-          });
+          await waitForWrite(db, { accounts: [owner.userId] }, () =>
+            vi.waitFor(async () => {
+              const waiting =
+                await db.$client`select 1 from pg_locks where locktype = 'advisory' and not granted`;
+              expect(waiting.length).toBeGreaterThan(0);
+            }),
+          );
           release();
           expect((await undo)?.undone?.id).toBe(latest.id);
           await save;
           expect((await store.readSaved(owner)).map((row) => row.packageRevisionId)).toEqual([c]);
         } finally {
+          release();
           await otherDb.close();
         }
       });

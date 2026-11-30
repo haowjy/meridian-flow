@@ -75,33 +75,47 @@ export function createThreadControls(deps: {
         provenance: input.provenance,
         idempotencyKey: input.id,
       };
-      return deps.withThreadLock(input.threadId, async () => {
-        const created = await enqueueRow(input, draft);
-        if (created && input.control.kind === "write_mode" && input.provenance.kind === "writer")
-          await deps.setWorkDefault(input.threadId, input.control.mode);
-        const turn = await deps.findControlTurn(input.threadId, input.id);
-        const runState = await deps.answerRunState(input.threadId);
-        return { created, response: { id: input.id, turnId: turn?.id ?? null, runState } };
-      });
+      return deps.withThreadLock(
+        input.threadId,
+        async () => {
+          const created = await enqueueRow(input, draft);
+          if (created && input.control.kind === "write_mode" && input.provenance.kind === "writer")
+            await deps.setWorkDefault(input.threadId, input.control.mode);
+          const turn = await deps.findControlTurn(input.threadId, input.id);
+          const runState = await deps.answerRunState(input.threadId);
+          return { created, response: { id: input.id, turnId: turn?.id ?? null, runState } };
+        },
+        {
+          label: "thread.enqueue_control",
+          projectWrite: input.control.kind === "write_mode" && input.provenance.kind === "writer",
+        },
+      );
     },
     async effectiveWriteMode(threadId) {
       const queued = queuedWriteModeSwitch(await deps.selectPending(threadId));
       return effectiveAiWriteMode(await deps.threadWriteMode(threadId), queued?.body.mode ?? null);
     },
     withdrawControl: (threadId, controlId) =>
-      deps.withThreadLock(threadId, async () => {
-        const row = await deps.findMessage(controlId);
-        if (row?.threadId !== threadId || row.intent !== "control")
-          throw new ThreadControlError(404, "control_not_found");
-        let outcome: WithdrawThreadControlResponse["outcome"] = "withdrawn";
-        if (await deps.findControlTurn(threadId, controlId)) outcome = "already_started";
-        else if (!row.deliveredAt) {
-          await deps.acknowledge(threadId, [controlId]);
-          if (row.body.kind === "write_mode")
-            await deps.setWorkDefault(threadId, await deps.threadWriteMode(threadId));
-        }
-        return { outcome, runState: await deps.answerRunState(threadId) };
-      }),
+      deps.withThreadLock(
+        threadId,
+        async () => {
+          const row = await deps.findMessage(controlId);
+          if (row?.threadId !== threadId || row.intent !== "control")
+            throw new ThreadControlError(404, "control_not_found");
+          let outcome: WithdrawThreadControlResponse["outcome"] = "withdrawn";
+          if (await deps.findControlTurn(threadId, controlId)) outcome = "already_started";
+          else if (!row.deliveredAt) {
+            await deps.acknowledge(threadId, [controlId]);
+            if (row.body.kind === "write_mode")
+              await deps.setWorkDefault(threadId, await deps.threadWriteMode(threadId));
+          }
+          return { outcome, runState: await deps.answerRunState(threadId) };
+        },
+        {
+          label: "thread.withdraw_control",
+          projectWrite: async () => (await deps.findMessage(controlId))?.body.kind === "write_mode",
+        },
+      ),
   };
 }
 

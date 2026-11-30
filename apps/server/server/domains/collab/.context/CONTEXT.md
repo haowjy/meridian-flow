@@ -55,7 +55,8 @@ so restoring the document finds its text as it was.
 A model's write runs in its command's transaction: the append, the receipt and the stored tool
 result commit together, and live rooms receive the write only after commit, so a rollback is
 invisible to open editors. The grant is confirmed once per write and a write whose Work lost
-access is refused.
+access is refused. Document creation joins the caller's transaction: ContextFS or project
+bootstrap declares the owner before it creates the identity and seeds the first text.
 
 A chat's write mode (`threads.ai_write_mode`) picks where a write lands: the file grant's
 `destinationAt` answers the chat's draft for a drafted source in Draft mode or where the place asks

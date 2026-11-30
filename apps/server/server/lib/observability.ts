@@ -3,7 +3,9 @@ import {
   DeferredEventSink,
   type EventQuery,
   type EventSink,
+  emitEvent,
 } from "../domains/observability/index.js";
+import { bindWriteKeyLog, writeKeysEnabled } from "../shared/write-keys.js";
 import { PROCESS_SHUTDOWN_DEADLINE_MS } from "./shutdown-deadlines.js";
 
 const OBSERVABILITY_KEY = Symbol.for("meridian.api.observability.v1");
@@ -48,6 +50,15 @@ export function getOrBindProcessObservability(
   if (!current.delegateBound) {
     const delegate = createDelegate();
     current.sink.bind(delegate.sink);
+    if (writeKeysEnabled)
+      bindWriteKeyLog((payload) =>
+        emitEvent(current.correlatedSink, {
+          level: "info",
+          source: "drizzle.transaction",
+          name: "write_keys.attempt",
+          payload,
+        }),
+      );
     current.eventQuery = delegate.eventQuery;
     current.delegateBound = true;
   }

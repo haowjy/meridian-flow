@@ -62,16 +62,18 @@ else
         : null;
     };
     const rebind = (workId: string, notices = delivery()) =>
-      repos.transaction(() =>
-        rebindThreadWork(
-          {
-            threads: repos.threads,
-            threadWorks: repos.threadWorks,
-            works,
-            workContextNotices: notices,
-          },
-          { threadId: ids.threadId, workId },
-        ),
+      repos.transaction(
+        () =>
+          rebindThreadWork(
+            {
+              threads: repos.threads,
+              threadWorks: repos.threadWorks,
+              works,
+              workContextNotices: notices,
+            },
+            { threadId: ids.threadId, workId },
+          ),
+        { projectId: ids.projectId, label: "thread.rebind_work" },
       );
     beforeEach(async () => {
       await resetThreadWorkRaceFixture(db);
@@ -96,21 +98,27 @@ else
     it("rolls Work mutation, binding, and inserted notices back with their business transaction", async () => {
       const before = await works.findById(ids.workId);
       await expect(
-        repos.transaction(async () => {
-          await updateWorkTransition({ works, workContextNotices: delivery() }, ids.workId, {
-            goal: "lost goal",
-          });
-          expect(await delivery().selectPending(ids.threadId)).toHaveLength(1);
-          throw new Error("business failure");
-        }),
+        repos.transaction(
+          async () => {
+            await updateWorkTransition({ works, workContextNotices: delivery() }, ids.workId, {
+              goal: "lost goal",
+            });
+            expect(await delivery().selectPending(ids.threadId)).toHaveLength(1);
+            throw new Error("business failure");
+          },
+          { projectId: ids.projectId, label: "work.transition" },
+        ),
       ).rejects.toThrow("business failure");
       expect((await works.findById(ids.workId))?.goal).toBe(before?.goal);
       await expect(
-        repos.transaction(async () => {
-          await rebind(ids.targetWorkId);
-          expect(await delivery().selectPending(ids.threadId)).toHaveLength(1);
-          throw new Error("business failure");
-        }),
+        repos.transaction(
+          async () => {
+            await rebind(ids.targetWorkId);
+            expect(await delivery().selectPending(ids.threadId)).toHaveLength(1);
+            throw new Error("business failure");
+          },
+          { projectId: ids.projectId, label: "thread.rebind_work" },
+        ),
       ).rejects.toThrow("business failure");
       expect(await repos.threadWorks.findPrimary(ids.threadId)).toEqual({ workId: ids.workId });
       expect(await delivery().selectPending(ids.threadId)).toEqual([]);

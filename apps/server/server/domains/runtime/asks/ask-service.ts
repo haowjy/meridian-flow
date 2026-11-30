@@ -301,16 +301,21 @@ export function createAskService(deps: {
     });
   }
 
-  async function resolve(input: ResolveInput): Promise<AskAnswerResult> {
-    return deps.repos.transaction(() =>
-      deps.delivery.withThreadLock(input.threadId, async (producer) => {
-        const claimed = await claim(input);
-        if (claimed.kind === "finished") return claimed.result;
-        const plan = resolutionPlan(claimed.ask.resolution);
-        await writeToolResult({ ask: claimed.ask, threadId: input.threadId, plan });
-        if (plan.kind === "resume") await continueResolution(producer, claimed.ask);
-        return { ok: true, ask: threadAsk(claimed.ask) };
-      }),
+  async function resolve(
+    input: ResolveInput,
+    projectWrite?: Parameters<ThreadRepositories["transaction"]>[1],
+  ): Promise<AskAnswerResult> {
+    return deps.repos.transaction(
+      () =>
+        deps.delivery.withThreadLock(input.threadId, async (producer) => {
+          const claimed = await claim(input);
+          if (claimed.kind === "finished") return claimed.result;
+          const plan = resolutionPlan(claimed.ask.resolution);
+          await writeToolResult({ ask: claimed.ask, threadId: input.threadId, plan });
+          if (plan.kind === "resume") await continueResolution(producer, claimed.ask);
+          return { ok: true, ask: threadAsk(claimed.ask) };
+        }),
+      projectWrite,
     );
   }
 
@@ -348,13 +353,23 @@ export function createAskService(deps: {
           ask: threadAsk(stored),
           ...(misfit.questionIndex === undefined ? {} : { questionIndex: misfit.questionIndex }),
         };
-      const result = await resolve({
-        askId: input.askId,
-        threadId: input.threadId,
-        status: "answered",
-        resolution: () => input.answer,
-        submissionId: input.submissionId,
-      });
+      const permissionCommand =
+        stored.kind === "permission" &&
+        (input.answer.kind === "allow" || input.answer.kind === "allow_always")
+          ? permissionWorkCommandSchema.safeParse(stored.permissionCommand)
+          : undefined;
+      const writesWork =
+        permissionCommand?.success && permissionCommand.data.command !== "write_mode";
+      const result = await resolve(
+        {
+          askId: input.askId,
+          threadId: input.threadId,
+          status: "answered",
+          resolution: () => input.answer,
+          submissionId: input.submissionId,
+        },
+        writesWork ? { projectId: thread.projectId, label: "ask.answer_work" } : undefined,
+      );
       if (result.ok) await testHook("ask.answer.afterCommit");
       return result;
     },

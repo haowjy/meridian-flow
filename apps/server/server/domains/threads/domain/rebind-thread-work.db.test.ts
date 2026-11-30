@@ -48,16 +48,18 @@ else
     });
     afterAll(() => db.close());
     const rebind = (workId: string) =>
-      repos.transaction(() =>
-        rebindThreadWork(
-          {
-            threads: repos.threads,
-            workContextNotices: createTestDrizzleDelivery(db),
-            threadWorks: repos.threadWorks,
-            works,
-          },
-          { threadId: ids.threadId, workId },
-        ),
+      repos.transaction(
+        () =>
+          rebindThreadWork(
+            {
+              threads: repos.threads,
+              workContextNotices: createTestDrizzleDelivery(db),
+              threadWorks: repos.threadWorks,
+              works,
+            },
+            { threadId: ids.threadId, workId },
+          ),
+        { projectId: ids.projectId, label: "thread.rebind_work" },
       );
 
     it("allows leaving archived Work but rejects acquiring it again", async () => {
@@ -118,26 +120,29 @@ else
       });
       let childId = "";
       await expect(
-        repos.transaction(async () => {
-          const child = await repos.threads.createSubagent({
-            aiWriteMode: "direct",
-            userId: ids.userId,
-            projectId: ids.projectId,
-            parentThreadId: ids.threadId,
-            rootThreadId: ids.threadId,
-            originTurnId: originTurnId as never,
-            spawnDepth: 1,
-          });
-          childId = child.id;
-          await revisions.bindThread(
-            child.id,
-            installed.definitions[0].id,
-            bindingConfiguration,
-            null,
-          );
-          await repos.threadWorks.addMembership(child.id, ids.targetWorkId, true);
-          throw new Error("after Work membership");
-        }),
+        repos.transaction(
+          async () => {
+            const child = await repos.threads.createSubagent({
+              aiWriteMode: "direct",
+              userId: ids.userId,
+              projectId: ids.projectId,
+              parentThreadId: ids.threadId,
+              rootThreadId: ids.threadId,
+              originTurnId: originTurnId as never,
+              spawnDepth: 1,
+            });
+            childId = child.id;
+            await revisions.bindThread(
+              child.id,
+              installed.definitions[0].id,
+              bindingConfiguration,
+              null,
+            );
+            await repos.threadWorks.addMembership(child.id, ids.targetWorkId, true);
+            throw new Error("after Work membership");
+          },
+          { projectId: ids.projectId, label: "thread.spawn" },
+        ),
       ).rejects.toThrow("after Work membership");
       expect(await repos.threads.findById(childId)).toBeNull();
       expect(await revisions.readThreadBinding(childId)).toBeUndefined();
@@ -147,23 +152,25 @@ else
     it("retains historical feed projection and rolls back if obligation enqueue fails", async () => {
       await repos.threadWorks.addMembership(ids.threadId, ids.workId, true);
       await expect(
-        repos.transaction(() =>
-          rebindThreadWork(
-            {
-              threads: repos.threads,
-              threadWorks: repos.threadWorks,
-              works,
-              workContextNotices: {
-                threadChanged: async () => {
-                  throw new Error("injected durable enqueue failure");
+        repos.transaction(
+          () =>
+            rebindThreadWork(
+              {
+                threads: repos.threads,
+                threadWorks: repos.threadWorks,
+                works,
+                workContextNotices: {
+                  threadChanged: async () => {
+                    throw new Error("injected durable enqueue failure");
+                  },
                 },
               },
-            },
-            {
-              threadId: ids.threadId,
-              workId: ids.targetWorkId,
-            },
-          ),
+              {
+                threadId: ids.threadId,
+                workId: ids.targetWorkId,
+              },
+            ),
+          { projectId: ids.projectId, label: "thread.rebind_work" },
         ),
       ).rejects.toThrow("injected durable enqueue failure");
       await expect(repos.threadWorks.findPrimary(ids.threadId)).resolves.toEqual({

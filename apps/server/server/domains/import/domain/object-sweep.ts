@@ -21,43 +21,47 @@ export async function sweepImportObjects(
     : await repository.maintenanceCandidates(IMPORT_MAINTENANCE.batch, cutoffs);
   const result: ImportSweepResult = { swept: 0, failed: [] };
   for (const candidate of candidates) {
-    const snapshot = await repository.transaction(async () => {
-      const record = await repository.lock(candidate.id);
-      if (!record) return null;
-      if (record.projectId === null && (record.state !== "cancelled" || !record.acknowledgedAt)) {
-        await repository.update(record.id, {
-          state: "cancelled",
-          acknowledgedAt: now,
-          finishedAt: now,
-          lastActivityAt: now,
-          leaseToken: null,
-          leaseUntil: null,
-          objectsSweptAt: null,
-          finalSweepAt: null,
-        });
-      }
+    const snapshot = await repository.transaction(
+      async () => {
+        const record = await repository.lock(candidate.id);
+        if (!record) return null;
+        if (record.projectId === null && (record.state !== "cancelled" || !record.acknowledgedAt)) {
+          await repository.update(record.id, {
+            state: "cancelled",
+            acknowledgedAt: now,
+            finishedAt: now,
+            lastActivityAt: now,
+            leaseToken: null,
+            leaseUntil: null,
+            objectsSweptAt: null,
+            finalSweepAt: null,
+          });
+        }
 
-      if (
-        record.projectId !== null &&
-        record.lastActivityAt < cutoffs.expiryBefore &&
-        (record.state === "uploading" || record.state === "failed")
-      ) {
-        await repository.update(record.id, {
-          state: "cancelled",
-          reason: "expired",
-          finishedAt: now,
-          lastActivityAt: now,
-          leaseToken: null,
-          leaseUntil: null,
-          objectsSweptAt: null,
-          finalSweepAt: null,
-        });
-      }
-      return {
-        record: (await repository.read(record.id))!,
-        entries: await repository.entries(record.id),
-      };
-    });
+        if (
+          record.projectId !== null &&
+          record.lastActivityAt < cutoffs.expiryBefore &&
+          (record.state === "uploading" || record.state === "failed")
+        ) {
+          await repository.update(record.id, {
+            state: "cancelled",
+            reason: "expired",
+            finishedAt: now,
+            lastActivityAt: now,
+            leaseToken: null,
+            leaseUntil: null,
+            objectsSweptAt: null,
+            finalSweepAt: null,
+          });
+        }
+        return {
+          record: (await repository.read(record.id))!,
+          entries: await repository.entries(record.id),
+        };
+      },
+      candidate.projectId,
+      "import.sweep_snapshot",
+    );
     if (!snapshot) continue;
     const { record, entries } = snapshot;
     const terminal = record.state === "finished" || record.state === "cancelled";
@@ -112,20 +116,25 @@ export async function sweepImportObjects(
       for (let offset = 0; offset < ids.length; offset += 500)
         await input.texts.discardUnborn(ids.slice(offset, offset + 500));
     }
-    await repository.transaction(async () => {
-      const current = await repository.lock(record.id);
-      if (!current || current.state !== record.state) return;
-      const final = terminal && record.finishedAt && record.finishedAt <= cutoffs.finalSweepBefore;
-      await repository.update(record.id, {
-        objectsSweptAt: now,
-        ...(final ? { finalSweepAt: now } : {}),
-      });
-      if (
-        record.projectId === null ||
-        (terminal && record.acknowledgedAt && record.acknowledgedAt < cutoffs.retentionBefore)
-      )
-        await repository.deleteEntries(record.id);
-    });
+    await repository.transaction(
+      async () => {
+        const current = await repository.lock(record.id);
+        if (!current || current.state !== record.state) return;
+        const final =
+          terminal && record.finishedAt && record.finishedAt <= cutoffs.finalSweepBefore;
+        await repository.update(record.id, {
+          objectsSweptAt: now,
+          ...(final ? { finalSweepAt: now } : {}),
+        });
+        if (
+          record.projectId === null ||
+          (terminal && record.acknowledgedAt && record.acknowledgedAt < cutoffs.retentionBefore)
+        )
+          await repository.deleteEntries(record.id);
+      },
+      record.projectId,
+      "import.sweep_finish",
+    );
   }
   return result;
 }

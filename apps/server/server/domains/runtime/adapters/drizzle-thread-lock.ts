@@ -5,6 +5,8 @@ import {
   setDrizzleTransactionLocal,
 } from "../../../shared/drizzle-transaction.js";
 import { lockThreadAsRuntime } from "../../../shared/thread-work-lock.js";
+import { projectWriteKeys } from "../../../shared/write-key-owners.js";
+import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import { isMultiThreadLocker, type ThreadLock } from "../loop/thread-lock.js";
 import { noteThreadLocked, type RunStatePublisher } from "./drizzle-run-state.js";
 
@@ -13,13 +15,23 @@ export function createDrizzleThreadLock(
   events: RunStatePublisher["events"] | null = null,
 ): ThreadLock {
   return {
-    withThreadLock(threadId, operation) {
-      return runInDrizzleTransaction(db, async () => {
-        const later = noteThreadLock(threadId);
-        await lockThreadAsRuntime(db, threadId, { skipLockedAsks: later });
-        noteThreadLocked(threadId, events && { db, events });
-        return operation();
-      });
+    async withThreadLock(threadId, operation, options) {
+      const projectWrite = options?.projectWrite;
+      const writeKeys =
+        writeKeysEnabled &&
+        (typeof projectWrite === "function" ? await projectWrite() : projectWrite)
+          ? await projectWriteKeys(db, "thread", threadId)
+          : undefined;
+      return runInDrizzleTransaction(
+        db,
+        { label: options?.label ?? "thread.lock", writeKeys },
+        async () => {
+          const later = noteThreadLock(threadId);
+          await lockThreadAsRuntime(db, threadId, { skipLockedAsks: later });
+          noteThreadLocked(threadId, events && { db, events });
+          return operation();
+        },
+      );
     },
   };
 }

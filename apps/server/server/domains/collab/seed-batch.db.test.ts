@@ -60,8 +60,10 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("batch initial states (po
     const store = collab;
     await store.seedFromMarkdown(single, store.bindStatic(text), origin);
     const state = store.encodeSeed(store.bindStatic(text), origin);
-    await runInDrizzleTransaction(db, () =>
-      store.installSeeds(batch.map((documentId) => ({ documentId, state }))),
+    await runInDrizzleTransaction(
+      db,
+      { label: "markdown.install_seeds", writeKeys: { projects: [projectId] } },
+      () => store.installSeeds(batch.map((documentId) => ({ documentId, state }))),
     );
 
     const ids = [single, ...batch];

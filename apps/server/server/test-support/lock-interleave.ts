@@ -1,8 +1,20 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { Database } from "@meridian/database";
 import { sql } from "drizzle-orm";
-import { currentDrizzleDb, isInDrizzleTransaction } from "../shared/drizzle-transaction.js";
+import {
+  currentDrizzleDb,
+  currentWriteKeys,
+  isInDrizzleTransaction,
+} from "../shared/drizzle-transaction.js";
 import { setTestHook, type TestHookPoint } from "../shared/test-hooks.js";
+
+import {
+  namesOfWriteKeys,
+  queuedWriteKeyCount,
+  type WriteKeys,
+  writeKeyId,
+  writeKeysEnabled,
+} from "../shared/write-keys.js";
 
 export type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
 
@@ -18,6 +30,36 @@ export async function waitForPostgresLock<T>(
     await delay(10);
   }
   throw new Error(`Timed out after ${timeoutMs}ms waiting for ${description}`);
+}
+
+async function writeKeyWaiters(db: Database, keys: Iterable<string>): Promise<number> {
+  const names = [...keys];
+  if (!names.length) return 0;
+  const queued = names.reduce((count, name) => count + queuedWriteKeyCount(name), 0);
+  if (queued > 0) return queued;
+  const [row] = await db.execute<{ count: number }>(sql`
+    select count(*)::int as count
+    from pg_locks
+    where locktype = 'advisory' and not granted and objsubid = 1
+      and database = (select oid from pg_database where datname = current_database())
+      and ((classid::bigint << 32) | objid::bigint) in
+        (${sql.join(
+          names.map((name) => writeKeyId(sql`${name}::text`)),
+          sql`, `,
+        )})`);
+  return row.count;
+}
+
+export function waitForWrite(
+  db: Database,
+  keys: WriteKeys,
+  waitForLegacyLock?: () => Promise<void>,
+): Promise<void> {
+  if (!writeKeysEnabled && waitForLegacyLock) return waitForLegacyLock();
+  const names = namesOfWriteKeys(keys);
+  return waitForPostgresLock(`write on ${names.join(", ")}`, async () => {
+    if (await writeKeyWaiters(db, names)) return true;
+  }).then(() => undefined);
 }
 
 function settle<T>(run: () => Promise<T>): Promise<Settled<T>> {
@@ -41,8 +83,9 @@ export async function interleave<A, B>(
   b: () => Promise<B>,
   options: { waitMs?: number } = {},
 ): Promise<{ a: Settled<A>; b: Settled<B>; bWaited: boolean }> {
-  let reached!: (holder: number | null) => void;
-  const atHook = new Promise<number | null>((resolve) => {
+  type HeldLock = { holder: number | null; keys: ReadonlySet<string> | undefined };
+  let reached!: (held: HeldLock) => void;
+  const atHook = new Promise<HeldLock>((resolve) => {
     reached = resolve;
   });
   let release!: () => void;
@@ -54,15 +97,16 @@ export async function interleave<A, B>(
     const [row] = isInDrizzleTransaction()
       ? await currentDrizzleDb(db).execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)
       : [];
-    reached(row ? Number(row.pid) : null);
+    reached({ holder: row ? Number(row.pid) : null, keys: currentWriteKeys() });
     await gate;
   };
   const remove = setTestHook(at, pause);
   try {
     const aRun = settle(a);
-    const first = await Promise.race([atHook.then((holder) => ({ holder })), aRun]);
+    const first = await Promise.race([atHook, aRun]);
     if (!("holder" in first)) throw new Error(`a finished without reaching ${at}`);
-    const { holder } = first;
+    const { holder, keys } = first;
+    const beforeKeyWaiters = await writeKeyWaiters(db, keys ?? []);
     const before = holder === null ? new Set<number>() : await blockedBy(db, holder);
     const bRun = settle(b);
     const deadline = Date.now() + (options.waitMs ?? 5_000);
@@ -72,7 +116,10 @@ export async function interleave<A, B>(
     });
     let bWaited = false;
     while (!bDone && Date.now() < deadline) {
-      if (holder !== null && [...(await blockedBy(db, holder))].some((pid) => !before.has(pid))) {
+      if (
+        (await writeKeyWaiters(db, keys ?? [])) > beforeKeyWaiters ||
+        (holder !== null && [...(await blockedBy(db, holder))].some((pid) => !before.has(pid)))
+      ) {
         bWaited = true;
         break;
       }

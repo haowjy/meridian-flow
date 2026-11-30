@@ -51,7 +51,11 @@ type MarkdownDocumentEngineDeps<Tx> = {
   exportCodec: MarkupCodec;
   links: DocumentLinkScopes;
   rooms: DocumentRooms<Tx>;
-  transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T>;
+  transaction<T>(
+    label: string,
+    documentIds: DocumentId | readonly DocumentId[],
+    work: (tx: Tx) => Promise<T>,
+  ): Promise<T>;
   lockDocument(documentId: DocumentId): Promise<void>;
   afterWrite?: MarkdownWriteHook;
   resolveFiletype?(documentId: DocumentId): Promise<string | null>;
@@ -243,7 +247,7 @@ export function createMarkdownDocumentEngine<Tx>(
     change: DocumentChange,
     format: { schemaType: TrackedSchemaType },
   ): Promise<Result<{ markdown: string }, SyncError>> {
-    const result = await deps.transaction(async (tx) => {
+    const result = await deps.transaction("markdown.write", input.documentId, async (tx) => {
       await deps.lockDocument(input.documentId);
       const room = liveRoom(input.documentId);
       const docs = await deps.rooms.read(room);
@@ -338,7 +342,7 @@ export function createMarkdownDocumentEngine<Tx>(
       if (!bound.value.fresh) {
         throw new Error("A seed takes a fresh write; this one was bound against a document");
       }
-      const seeded = await deps.transaction(async (tx) => {
+      const seeded = await deps.transaction("markdown.seed", id, async (tx) => {
         await deps.lockDocument(id);
         const room = liveRoom(id);
         const docs = await deps.rooms.read(room);
@@ -359,10 +363,14 @@ export function createMarkdownDocumentEngine<Tx>(
         (seed): seed is { documentId: DocumentId; state: Uint8Array } => seed.state !== null,
       );
       if (states.length === 0) return;
-      await deps.transaction(async (tx) => {
-        for (const { documentId, state } of states)
-          await deps.rooms.seed(tx, liveRoom(documentId), state);
-      });
+      await deps.transaction(
+        "markdown.install_seeds",
+        states.map(({ documentId }) => documentId),
+        async (tx) => {
+          for (const { documentId, state } of states)
+            await deps.rooms.seed(tx, liveRoom(documentId), state);
+        },
+      );
     },
 
     async writeDocument(input) {

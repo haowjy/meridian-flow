@@ -800,14 +800,18 @@ function effectSettler(
   ctx: ToolHandlerContext,
   edit: NonNullable<ToolHandlerContext["modelEdit"]>,
   command: WriteToolInput["command"],
-): (effect: () => Promise<unknown>) => Promise<unknown> {
+): (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown> {
   // What a command's effect leaves in memory outlives its rollback. The reply's own updates are
   // the one such state an effect writes; each attempt, including the command transaction's own
   // rerun after a deadlock, starts from what the reply held before it, and a rolled-back or
   // refused one returns to it.
-  const run = async (effect: () => Promise<unknown>, retried: boolean) => {
+  const run = async (
+    effect: () => Promise<unknown>,
+    retried: boolean,
+    writesAccountFiles: boolean | undefined,
+  ) => {
     const restore = ctx.frontiers?.reply?.checkpoint();
-    const settled = await attempt(effect, retried, restore).catch((cause) => {
+    const settled = await attempt(effect, retried, restore, writesAccountFiles).catch((cause) => {
       restore?.();
       throw cause;
     });
@@ -818,11 +822,13 @@ function effectSettler(
     effect: () => Promise<unknown>,
     retried: boolean,
     restore: (() => void) | undefined,
+    writesAccountFiles: boolean | undefined,
   ) =>
     deps.documentSync.modelEdits().run({
       key: edit.key,
       owner: { threadId: ctx.threadId, turnId: ctx.turnId },
       signal: ctx.signal,
+      writesAccountFiles,
       async effect() {
         restore?.();
         const raw = await effect();
@@ -847,11 +853,11 @@ function effectSettler(
         throw new ModelEditRefusal(rendered.toolResult, rendered.evidence);
       },
     });
-  return async (effect): Promise<ModelEditHandlerResult> => {
-    const { outcome, evidence } = await run(effect, false)
+  return async (effect, writesAccountFiles): Promise<ModelEditHandlerResult> => {
+    const { outcome, evidence } = await run(effect, false, writesAccountFiles)
       .catch((cause) => {
         if (ctx.signal.aborted) throw cause;
-        return run(effect, true);
+        return run(effect, true, writesAccountFiles);
       })
       .catch((cause) => {
         if (ctx.signal.aborted) throw cause;

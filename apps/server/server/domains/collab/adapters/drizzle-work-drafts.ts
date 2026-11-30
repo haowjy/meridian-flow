@@ -14,8 +14,8 @@ import { documentForks, drafts, threads, threadWorks, works } from "@meridian/da
 import { newId } from "@meridian/project-tree";
 import { and, asc, desc, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { lockDocumentMutation } from "../../../shared/document-mutation-lock.js";
-import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import type { TreeListStore } from "../../context/ports/tree-list-store.js";
+import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
+import { type TreeListStore, writeKeysForLists } from "../../context/ports/tree-list-store.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
 import { treeListsOfDraft } from "./drizzle-draft-tree-lists.js";
 import { discardTreeRecords } from "./drizzle-work-tree-discard.js";
@@ -207,30 +207,37 @@ export function createDrizzleWorkDrafts(
         .limit(DRAFT_PURGE_BATCH);
       let purged = 0;
       for (const { id, workId } of due) {
-        const forks = await withWork(workId as WorkId, async () => {
-          const [locked] = await tx()
-            .select({ id: drafts.id })
-            .from(drafts)
-            .where(and(eq(drafts.id, id), isNotNull(drafts.deletedAt), ne(drafts.isDefault, true)))
-            .for("no key update");
-          if (!locked) return null;
-          const lists = await treeListsOfDraft(db, id);
-          if (lists.length > 0) await deps.treeLists.lock(lists);
-          await discardTreeRecords(db, deps, { draftId: id, commandId: newId() });
-          await deps.treeLists.resync(lists);
-          const rooms = await tx()
-            .select({ documentId: documentForks.documentId })
-            .from(documentForks)
-            .where(eq(documentForks.draftId, id))
-            .orderBy(asc(documentForks.documentId));
-          // A fork's save checks the draft under its document's key: holding the keys, the
-          // delete lands before or after each save, never under one.
-          for (const { documentId } of rooms) await lockDocumentMutation(tx(), documentId);
-          await tx().delete(drafts).where(eq(drafts.id, id));
-          return rooms.map(
-            ({ documentId }): DocumentRoom => ({ kind: "fork", draftId: id, documentId }),
-          );
-        });
+        const lists = await treeListsOfDraft(db, id);
+        const forks = await runInDrizzleTransaction(
+          db,
+          { label: "draft.purge", writeKeys: writeKeysForLists(lists) },
+          () =>
+            withWork(workId as WorkId, async () => {
+              const [locked] = await tx()
+                .select({ id: drafts.id })
+                .from(drafts)
+                .where(
+                  and(eq(drafts.id, id), isNotNull(drafts.deletedAt), ne(drafts.isDefault, true)),
+                )
+                .for("no key update");
+              if (!locked) return null;
+              if (lists.length > 0) await deps.treeLists.lock(lists);
+              await discardTreeRecords(db, deps, { draftId: id, commandId: newId() });
+              await deps.treeLists.resync(lists);
+              const rooms = await tx()
+                .select({ documentId: documentForks.documentId })
+                .from(documentForks)
+                .where(eq(documentForks.draftId, id))
+                .orderBy(asc(documentForks.documentId));
+              // A fork's save checks the draft under its document's key: holding the keys, the
+              // delete lands before or after each save, never under one.
+              for (const { documentId } of rooms) await lockDocumentMutation(tx(), documentId);
+              await tx().delete(drafts).where(eq(drafts.id, id));
+              return rooms.map(
+                ({ documentId }): DocumentRoom => ({ kind: "fork", draftId: id, documentId }),
+              );
+            }),
+        );
         if (!forks) continue;
         await deps.endRooms(forks);
         purged++;

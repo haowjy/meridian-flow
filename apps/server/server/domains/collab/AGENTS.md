@@ -12,7 +12,8 @@ the agent-edit host picks the room from the call's destination (`agentRoomFor`).
   `documents.content_seq`, which every committed Live save bumps. Anything that rewrites room rows
   without changing the text (history compaction) leaves `content_seq` alone.
 - Never await `rooms.flush` in a transaction that holds the document's lock: the save takes that
-  lock on a connection of its own and waits on you.
+  lock on a connection of its own and waits on you. With write keys on, a keyed
+  flush must run before the caller opens a root transaction or after it commits.
 - Schema-aware reads, seeds and writes go through `domain/markdown-document.ts` and
   the scoped link codec.
 - A press's tree half is the project-tree package's `applyDraft` and `discardDraft`, run

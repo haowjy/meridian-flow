@@ -33,6 +33,11 @@ the loaded room only after commit, so a rollback never reaches an open editor. A
 takes no lock; the room's save of it takes the document's lock, so a save never lands between a
 command's read and its commit.
 
+With the write-key experiment on, a room resolves its owner at load and keeps
+the keys for its saves and compaction. Debounce and idle timers start outside
+the scheduling transaction, so a save can take its own keys without joining
+that transaction or inheriting its open-root record.
+
 Access is decided at the Join and ends when the gateway ends the room: a batch takes no edit
 grant and locks no Work. Document rooms register under their Work and lineage owners, their
 project and their document (`accessKeys` in `lib/loro-ws-handler.ts`), so an archive, a project's

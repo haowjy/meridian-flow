@@ -1,0 +1,41 @@
+# Write keys
+
+A write key serializes commits to one project's state or one account's own
+files. It is a Postgres transaction advisory lock, not an authorization check.
+Existing locks still apply during the experiment. Set `WRITE_KEYS=1` to
+enable it; without the flag, the runner takes no write keys.
+
+Pass the transaction's label and owner IDs to [the transaction runner](../drizzle-transaction.ts).
+It queues in the process before opening a connection, then takes the whole
+set in one ordered statement before the body runs. The process queue is
+released on commit or rollback, before callbacks. To check Postgres alone,
+run `WRITE_KEYS=1 WRITE_KEYS_NO_QUEUE=1 pnpm test:db`.
+
+A nested call or savepoint shares its root's keys. When a nested call needs
+keys the root did not declare, the root rolls back. Only a command retries
+once with the enlarged set; a plain root reports the missing keys. Rollback
+callbacks run before the retry decision, and their failures do not stop a
+command from retrying a deadlock or rerunning with the missing keys.
+
+A separate root cannot take write keys while any root in its call chain is
+open, even an unkeyed one: another transaction could hold the child's key
+while waiting for a lock the parent holds. Postgres can't see that the
+parent is waiting for its child. Flush rooms before entering the transaction
+and do follow-up writes after commit. Room timers run independently of the
+transactions that scheduled them.
+
+A plain chat send, Stop, or ordinary ask answer does not take a project key.
+A chat action that also writes a Work, including an allow answer that runs a
+stored Work mutation, takes the project key before it locks the chat. The
+answer and the action still commit together. A Work purge takes both the
+project key and its owner's account key: the draft can span both lists.
+
+ContextFS declares the destination's owner before it provisions a source or
+creates a document. A draft write to the account's files also takes the
+draft's project key. Standalone Markdown and inverse writes without an owner
+in hand resolve the rooms' owners before opening a transaction.
+
+Extract the measurements with
+`pnpm exec bun tools/qa/summarize-write-keys.ts logs/dev.log`. The table
+separates keyed and unkeyed attempts and reports wait and hold percentiles,
+pool use, missing-key reruns, and Postgres deadlock and serialization errors.

@@ -50,7 +50,7 @@ export type WorkRestoration = {
 };
 
 export interface WorkRepository {
-  transaction<T>(operation: () => Promise<T>): Promise<T>;
+  transaction<T>(operation: () => Promise<T>, workId?: WorkId): Promise<T>;
   readSnapshot<T>(operation: () => Promise<T>): Promise<T>;
   lockById(id: WorkId): Promise<Work | null>;
   create(input: CreateWorkInput): Promise<Work>;

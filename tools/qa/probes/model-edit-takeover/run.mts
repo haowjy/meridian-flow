@@ -28,7 +28,7 @@ const cases: ModelEditCase[] = [
       await first.script([{ toolCalls: [insertCall("call-1", path, "Added.")] }, reply]);
       await send(first, h, thread);
       await first.at("response.beforeStore");
-      await dropRunClaim(h, first);
+      await dropRunClaim(h, first, thread);
       const second = await start();
       await second.call({ op: "sweep" });
       await waitForAssistantTurn(h, thread);
@@ -58,7 +58,7 @@ const cases: ModelEditCase[] = [
       await first.script([{ toolCalls: [insertCall("call-1", path, "Added.")] }, reply]);
       await send(first, h, thread);
       await first.at("block.beforeStore");
-      await dropRunClaim(h, first);
+      await dropRunClaim(h, first, thread);
       const second = await start();
       await second.call({ op: "sweep" });
       await waitForAssistantTurn(h, thread);
@@ -108,7 +108,7 @@ const cases: ModelEditCase[] = [
       await first.script([{ toolCalls: [insertCall("call-1", path, "Added.")] }, reply]);
       await send(first, h, thread);
       await first.at("command.afterClaim");
-      await dropRunClaim(h, first);
+      await dropRunClaim(h, first, thread);
       const second = await start();
       await second.arm("recovery.beforeResolve", "hold");
       const swept = second.post({ op: "sweep" });
@@ -151,7 +151,7 @@ const cases: ModelEditCase[] = [
       await first.script([{ toolCalls: [insertCall("call-1", path, "Added.")] }, reply]);
       await send(first, h, thread);
       await first.at("command.afterClaim");
-      await dropRunClaim(h, first);
+      await dropRunClaim(h, first, thread);
       const second = await start();
       const swept = second.post({ op: "sweep" });
       await waitForKeyWaiter(h);
@@ -177,7 +177,7 @@ const cases: ModelEditCase[] = [
       await first.script([{ toolCalls: [insertCall("call-1", path, "Added.")] }, reply]);
       await send(first, h, thread);
       await first.at("command.afterClaim");
-      await dropRunClaim(h, first);
+      await dropRunClaim(h, first, thread);
       const second = await start();
       const swept = second.post({ op: "sweep" });
       await waitForKeyWaiter(h);

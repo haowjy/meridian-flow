@@ -282,10 +282,13 @@ export async function documentsNamed(h: Harness, prefix: string) {
     order by name`;
 }
 
-export async function dropRunClaim(h: Harness, child: Child) {
+export async function dropRunClaim(h: Harness, child: Child, threadId: string) {
   const dropped = await h.raw`
     select pg_terminate_backend(a.pid) from pg_locks l join pg_stat_activity a on a.pid=l.pid
-    where l.locktype='advisory' and l.granted and a.application_name=${child.name}`;
+    where l.locktype='advisory' and l.granted and l.objsubid=1
+      and a.application_name=${child.name} and a.datname=current_database()
+      and ((l.classid::bigint << 32) | l.objid::bigint) =
+        hashtextextended(${`meridian:thread-run:${threadId}`}, 81::bigint)`;
   if (dropped.length === 0) throw new Error("the child holds no run claim");
 }
 

@@ -75,7 +75,7 @@ export async function runTreeToolCommand(
   call: ToolCall,
   input: TreeToolInput,
   ctx: ToolHandlerContext,
-  settle: (effect: () => Promise<unknown>) => Promise<unknown>,
+  settle: (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown>,
 ): Promise<unknown> {
   const command = commandOf(input);
   if (isToolError(command)) return command;
@@ -207,6 +207,9 @@ export async function runTreeToolCommand(
     : undefined;
   if (copies && "refused" in copies) return copies.refused;
 
+  const writesAccountFiles =
+    addressScheme(area) === "user" ||
+    (copies !== undefined && addressScheme(copies.area) === "user");
   return settle(async () => {
     const stayed = staying.length > 0 || !across ? await withinList() : undefined;
     if (!across) {
@@ -253,7 +256,7 @@ export async function runTreeToolCommand(
         names: [...(kept?.delta?.names ?? []), ...(copied.names?.names ?? [])],
       },
     );
-  });
+  }, writesAccountFiles);
 }
 
 const crossesLists = (from: string, to: string) =>
