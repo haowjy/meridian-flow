@@ -10,47 +10,81 @@ published, see [Shared runtime in the root AGENTS.md](../../../../../../AGENTS.m
 
 ## Registry and keys
 
-The registry is built from three files here, and `create-from-env.ts` builds the gateway from it. A bad row fails
-when the registry is built, not in the deployment that holds that provider's key.
+The registry is built from four files here, and `create-from-env.ts` builds the gateway from it. A bad row fails
+when the registry is built, not in the deployment that holds that provider's key. Facts and choices are separate
+files because they change for different reasons: a fact changes when a provider does (and carries a source and a
+checked date), a choice changes when Flow decides.
 
-- `models-snapshot.json`: the [models.dev](https://models.dev/api.json) rows of the offered models (name,
-  `release_date`, limits, input modalities, tool calls, `reasoning_options`, `cost` with `cost.tiers`), in models.dev's
-  own field names, and the date it was taken. Never edit it by hand; `pnpm models:refresh` rewrites it.
-- `families.ts`: which models Flow offers, per provider, as `[models.<family>]`-style `match` and `exclude` globs (as in
-  meridian-base's `mars.toml`) and nothing else. A family id is its alias in `mars.toml` (`opus`, `sonnet`, `fable`,
-  `sol`, `terra`, `luna`, `deepseek`, `argon`, `hydrogen`), kept equal by hand: nothing in CI reads `mars.toml`. Flow has no family
-  Mars lacks, and Mars has aliases Flow does not offer (haiku, astra, glm, kimi, grok and others). Outside
-  `testOnly` providers, Flow has no family Mars lacks: DeepInfra's family `deepseek-test` is a local name, and the
-  models route hides its models from writers. A new version in a listed family appears at the next refresh; an
-  `exclude` entry is a dated, deprecated or older-generation id Flow does not offer. `newestInFamily` applies Mars's alias rule (`resolveAlias` from `@meridian-flow/mars-schema`) to a family.
-  The allowlist moves to a mars-schema release later; the facts below do not.
-- `model-data.json`, read through the zod schema in `model-data.ts` when the registry loads: everything else Flow holds
-  about a model. The default model and the compaction summarizer's default (`defaultModel`,
-  `compactionSummarizerModel`; the build fails when the snapshot lacks either) and, per provider, the wire
-  (`adapter`), `apiKeyEnv`, `baseUrl`, the key models.dev files it under (`modelsDev`) and `models`: facts under `"*"`
-  (the provider-wide default) and under exact model ids, an exact id winning fact by fact. A fact is `{ value, source,
-  checked, note? }`: `maker` (only to override the models.dev provider the row comes from), `tokenizer`, `promptCache`
-  (`kind` and both lifetimes in seconds, null for a provider that documents none), `longCacheWrite` (the long-TTL
-  cache-write multiple of the input price: Claude 2x, OpenAI 2.5x), `thinksByDefault`, `maxLinkBytes`,
-  `functionCallIds`, `projectToolSchema` and `price`, the one way Flow charges a price other than models.dev's: DeepSeek's peak rates, and
-  Gemini 4 Argon's standard rates while models.dev lists Google's introductory ones. An override replaces every rate
-  models.dev lists for its model, and it is absolute (no multiplier, which would double-charge once models.dev catches
-  up). A model with no `tokenizer` or `promptCache` fact fails the build. A refresh report flags a fact older than 90
-  days, prints models.dev's number beside the billed one for a price, and says "models.dev now agrees: delete the
-  override" once they match. Because a family can admit a model its override was not written for, loading the
-  registry fails when a family has an override for any model and another model it admits has none, or when models.dev
-  lists a cache rate the override leaves unset. It also fails when an exact model id under `models` (any fact, not only
-  price) names no snapshot row, since a misspelled or retired id would silently fall back to the `"*"` facts. The
-  refresh report shows each as "model-data.json that does not fit the snapshot", naming the model or the family and
-  rates. The report mode (`--dry-run`) lists the gaps and builds the new
-  registry anyway, so the daily issue still shows every other change; write mode refuses. The check covers families that
-  hold an override, not a provider's new family. To offer a model from a new provider, add the provider, its facts and
-  a family; no code names a model or a provider.
+- `models-snapshot.json`: the [models.dev](https://models.dev/api.json) rows Flow uses (name, `release_date`,
+  limits, input modalities, tool calls, `reasoning_options`, `cost` with `cost.tiers`), in models.dev's own field
+  names, under models.dev's provider key, and the date it was taken: each admitted model's maker row and each route's
+  host row. Never edit it by hand; `pnpm models:refresh` rewrites it.
+- `model-catalog.json` (zod in `model-catalog.ts`): what Flow offers and charges. `defaultModel` and
+  `compactionSummarizerModel` (the build fails when either has no `models` entry); `families`, keyed by the alias in
+  meridian-base's `mars.toml` (`opus`, `sonnet`, `fable`, `sol`, `terra`, `luna`, `deepseek`, `hydrogen`; kept equal by
+  hand, nothing in CI reads `mars.toml`), each with its `maker` (a models.dev provider key), `match` and `exclude`
+  globs (Mars's alias rule) and `tier` (`primary` or `experimental`, presentation only for now); and `models`,
+  the one place a model is admitted: its id is the id its maker gives it, with its `family`, its writer `price` and an
+  optional `route`. The globs only name candidates (the refresh report lists matches with no `models` entry) and
+  `exclude` drops dated, deprecated or older-generation ids. `newestInFamily` runs over admitted models only.
+- `model-data.json`, read through the zod schema in `model-data.ts` when the registry loads: provider facts. Per provider,
+  the wire (`adapter`), `apiKeyEnv`, `baseUrl`, the key models.dev files it under (`modelsDev`, when it is not the
+  provider id) and `models`: facts under `"*"` (the provider-wide default) and under exact model ids, an exact id
+  winning fact by fact. A fact is `{ value, source, checked, note? }`: `tokenizer`, `promptCache` (`kind` and both
+  lifetimes in seconds, null for a provider that documents none), `longCacheWrite` (the long-TTL cache-write multiple
+  of the input price: Claude 2x, OpenAI 2.5x), `thinksByDefault`, `maxLinkBytes`, `functionCallIds`,
+  `projectToolSchema` and `price`, what the host charges when models.dev is wrong (DeepSeek's peak rates). An override
+  replaces every rate models.dev lists for its model and is absolute (no multiplier, which would double-charge once
+  models.dev catches up). A provider row is needed for every host a route names, and for a maker only when one of its
+  models is served without a route; the build fails otherwise. The build also fails when an exact model id under `models`
+  names no snapshot row, since a misspelled or retired id would silently fall back to the `"*"` facts.
 
-`registry.ts` joins them (`buildModelRegistry`) and keeps the exported registry types. Billing charges the snapshot's
-prices, never live data; a charge's `pricingSnapshot.source` reads `models.dev snapshot <date>`, plus the fact's source for an overridden price or a derived rate. A single `cost.tiers` step becomes `inputTierTokens` and `aboveTierMultipliers`;
-the build throws when the step is not one threshold with one multiplier for every input-side rate. A snapshot row the
-allowlist no longer admits (a new `exclude`) gets no offering and stays in the file until the next refresh.
+`registry-build.ts` joins them and validates the result (`compileModelRegistry`: the build, `validateModelRegistry`, and the
+package's `assertModelsOnWire` over every provider; pure, so the refresh script can compile a snapshot that is not the
+committed one). Boot and refresh both call it, so refresh refuses exactly what boot refuses. `registry.ts` compiles
+`MODEL_REGISTRY` from the committed snapshot and holds what the gateway and costing read from it.
+
+**Routing.** A model has one id, its maker's, and chats, Agents, the picker and billing name only that id. A `route`
+(`{ host, model }`) says which provider serves it and under what id: the registry gives the gateway one `ProviderConfig`
+per host with its models, each with `id` = the canonical id and `providerModelId` = the host's, so request mappers send
+the host's id and events, results and errors keep the canonical one. A response's `provider` is the host. The maker's row
+gives identity (id, family, picker name, release date, tokenizer); the *endpoint*, the route's host row or the maker
+without a route, gives everything the wire depends on (limits, input modalities, reasoning options, tool calls, the
+prompt cache descriptor, `projectToolSchema`, `functionCallIds`, `maxLinkBytes`) and the provider cost, because those are
+what the host accepts: DeepInfra's output limit is 384,000 where DeepSeek lists 393,216. A `maxOutputTokens` fact in
+`model-data.json` replaces the row's limit where the host's real cap differs: the runtime's OpenAI-compatible mapper sends
+no `max_tokens`, so DeepInfra applies its own default of 65,536, and that is the registry's value for `deepseek-flash`. A
+maker's own row is read only for identity, so a routed model's maker row needs no `cost` or limits. The build fails when a
+route's host row and the maker's do not both carry a `release_date`, or carry different ones (an unversioned maker id moves
+to a new release on refresh while the host's id stays on the old one, and a route must serve the release the writer picked),
+or when a family's globs do not admit a model. There is one route per model and no fallback between hosts, so what a charge cost never depends on which
+keys a deployment has; a host's missing key makes its models unavailable, as a maker's does. Switching hosts is editing one
+`route`: chats keep their binding, writers pay the same, cache prediction reads the next call cold once (it compares the
+response's `provider` as well as its model, and a response with none reads cold), and the charge records the new host's
+cost. The cache comparison is provider and model only: a host's endpoint is one adapter and base URL, so changing it is a
+provider change, and a wire-model change under one host comes with a new release, where an unversioned id that moves to a
+new release is a cold-cache blind spot that `main` already had.
+
+**Stopped replies on DeepInfra.** DeepInfra sends usage only at the end of a stream, so a reply the writer stops comes back with
+no usage and is recorded as `missing_usage`: unmetered, a cost to Flow and never to the writer (the existing rule for a stop with no
+usage). Direct DeepSeek returned partial usage on a stop, so routing `deepseek-flash` to DeepInfra means stops are no longer
+charged. A completed stream with no usage frame is a gap in the runtime's compatible collector, tracked there. A binding that stored an id the registry no longer has (a retired model, or the old DeepInfra id) follows the Agent's
+model through `followRemovedModel`.
+
+**Two prices.** The *writer price* is Flow's list price, `price` in `model-catalog.json`: models.dev's `cost` shape,
+absolute USD per million tokens, `tiers` with absolute rates, plus `cache_write_long`. The *provider cost* is the host's
+snapshot row with `model-data.json`'s facts applied (`price`, and the long cache write derived from `longCacheWrite`),
+which is an estimate from list or known rates and not the provider's invoice. The build fails when a writer price does not
+set every rate class its host bills (cache read, short and long write, a tier), so a writer is never charged the input rate
+for a class the host bills higher. A writer price starts equal to what Flow billed before the catalog and stays put when
+hosts change; a change in a provider's cost is reported by the refresh, never applied. Billing prices one usage split on
+each schedule with its own tier (`pricing.ts`): writer dollars × the 1.15 margin, rounded up, is the debit; `costUsd` is
+writer dollars before margin; the provider cost, host, host model, rates and source go in `pricingSnapshot` (older rows
+have none). `inputTierTokens`, which keeps a chat under the price step when it compacts, comes from the writer price.
+
+Billing charges the catalog's writer prices, never live data; a charge's `pricingSnapshot.source` reads `Flow writer price
+(model-catalog.json)` and its `providerCost.source` reads `models.dev snapshot <date>`, plus the fact's source for an
+overridden price or a derived rate. A snapshot row nothing admits is dropped at the next refresh.
 
 **Names.** `RegisteredModel.displayName` is the picker name: the family alias on the newest model of a family (by
 `newestInFamily`), "alias version" on an older one (`fable 5.1`, the version being the first number in models.dev's name,
@@ -68,7 +102,7 @@ model (`followRemovedModel`, which stores the new binding). `refreshBinding` at 
 the Agent's `model` line is unchanged and the model is still offered; otherwise the chat follows the Agent's current model.
 
 Provider keys are read only from `FLOW_`-prefixed variables (`FLOW_ANTHROPIC_API_KEY`,
-`FLOW_DEEPSEEK_API_KEY`, …), never the vendors' unprefixed names. The owner's machine sets the unprefixed
+`FLOW_DEEPINFRA_API_KEY`, …), never the vendors' unprefixed names. The owner's machine sets the unprefixed
 keys for local subscriptions, and Flow must not bill those.
 Each provider's key goes in `ProviderConfig.auth` as `{ apiKey }`; Flow sets no per-call `GenerateRequest.auth`.
 
@@ -76,17 +110,18 @@ Model facts come from models.dev through the snapshot; a provider's API docs are
 `model-data.json` holds. Nothing fetches models.dev at run time.
 
 **Refreshing.** `pnpm models:refresh` (`apps/server/scripts/models-refresh.ts`, network, outside `pnpm check`) fetches
-models.dev, rewrites the snapshot, and prints the report: new and removed models, every price change as old → new,
-cache rates models.dev dropped (billing would fall back to the input rate), limit, modality, reasoning and cache
-changes, the prices Flow overrides beside models.dev's, the derived long-TTL cache-write prices, and a "Not from
-models.dev" section listing each `model-data.json` fact with its source, checked date and note (marked **re-check** after 90
-days). It refuses to write when the new snapshot would not build or a family-matched row can't be served. A person
-runs it on a branch, reads the report, and opens a PR; a charge changes only when that PR merges. `--dry-run` is
-report mode: it leaves the snapshot alone, and a row Flow can't serve (or a snapshot that would not build) becomes
-a report section ("matched family X, can't serve it: add an exclude") instead of an error. The daily
-`.github/workflows/models-refresh.yml` runs it with `--dry-run` and keeps one open issue, "models.dev changes",
-whose body is the report; it closes the issue when the snapshot matches models.dev, and a failed run puts its error
-into the same issue. It uses the built-in `GITHUB_TOKEN` and commits and opens nothing.
+models.dev, rewrites the snapshot to the admitted makers' rows and route host rows, and prints the report: family matches
+with no `models` entry (candidates, with their price), admitted models models.dev no longer lists, every provider price
+change as old → new, cache rates models.dev dropped, limit, modality, reasoning and cache changes, writer price × margin
+against provider cost at every breakpoint of both schedules (a negative margin is listed on its own and is reported, not
+refused: subsidizing a model can be deliberate), the prices Flow overrides beside models.dev's, the derived long-TTL
+cache-write prices, and a "Not from models.dev" section listing each `model-data.json` fact with its source, checked date and
+note (marked **re-check** after 90 days). It refuses to write when the new snapshot would not compile, with the same errors as boot. A person runs it on a
+branch, reads the report, and opens a PR; no charge changes from a refresh, because a writer price changes only in
+`model-catalog.json`. `--dry-run` is report mode: it leaves the snapshot alone, and a snapshot that would not build becomes
+a report section instead of an error. The daily `.github/workflows/models-refresh.yml` runs it with `--dry-run` and keeps
+one open issue, "models.dev changes", whose body is the report; it closes the issue when the snapshot matches models.dev,
+and a failed run puts its error into the same issue. It uses the built-in `GITHUB_TOKEN` and commits and opens nothing.
 
 The model-request debug capture (`domains/runtime/model-request-debug/build-record.ts`) copies named
 request fields, so `GenerateRequest.auth` and any field the package adds later stay out of it.
@@ -109,23 +144,24 @@ How the package models cache lifetimes, retention, cache-write billing, tiers, r
 envelopes is in its [CONTEXT](https://github.com/haowjy/meridian-runtime/blob/main/src/gateway/.context/CONTEXT.md).
 This section is the values `model-data.json` holds for cache and prices.
 
-A provider lists offerings `{ model, pricing, promptCache }`: what an endpoint caches and charges belongs to the
-provider serving the model (DeepSeek uses the Anthropic adapter and caches differently). A model's `promptCache`
+A provider lists offerings `{ model, writerPrice, providerCost, promptCache }`: what an endpoint caches and charges belongs to the
+host serving the model (DeepSeek uses the Anthropic adapter and caches differently). A model's `promptCache`
 fact is its full descriptor, from its own entry or the provider's `"*"` entry; there are no defaults to merge over.
 Lifetimes are the provider's real values and no code names one; code that must beat one computes its buffer from the
 model's, as `asks/ask-deadline.ts` does (a model with no lifetime gets a policy clock there).
 
-`validateModelRegistry` runs when the registry loads and throws on: lifetimes not both set or both null; a long
-lifetime shorter than the short one; two lifetimes with `cacheWriteUsdPerMillionTokens` but no
-`cacheWriteLongUsdPerMillionTokens`; and an `inputTierTokens` that is not positive and below the context window.
-`create-from-env.ts` also runs the package's `assertModelsOnWire` over every row.
+`validateModelRegistry` runs in `compileModelRegistry` and throws on: lifetimes not both set or both null; a long
+lifetime shorter than the short one; two lifetimes with `cache_write` but no `cache_write_long`; and writer price tiers
+that do not ascend or do not all sit below the context window; a writer price or provider cost with a rate that is not a
+finite non-negative number, or provider tiers that do not ascend. A `model-data.json` price override must set every cache
+class models.dev bills for the row.
 
 | Provider (`"*"` entry) | kind | short | long |
 | --- | --- | --- | --- |
 | Anthropic (Claude) | explicit | 5m | 1h |
 | OpenAI (GPT-5.6+) | automatic | 30m | 12h (the shortest option of at least 1 hour, sent as `prompt_cache_options.ttl`; the 30m default is never sent) |
 | DeepSeek | automatic | 1h | 1h (lower bound of its documented "a few hours to a few days"; an estimate) |
-| DeepInfra (test only) | automatic | 1h | 1h (copied from DeepSeek for the same model) |
+| DeepInfra | automatic | 1h | 1h (copied from DeepSeek for the same model; a measured hit, not a lifetime) |
 | Gemini | automatic | null | null |
 
 Flow sets `promptCacheRetention` by thread kind so the cached prefix never varies mid-thread: `long` for primary
@@ -133,9 +169,9 @@ threads, `short` for subagents, `none` for the rolling summarizer (OpenAI still 
 turn it off).
 
 Claude and GPT-5.6+ rows carry both write rates through `longCacheWrite` (Claude 1.25x input short, 2x long; OpenAI 1.25x short, 2.5x long).
-OpenAI GPT-5.6+ rows set `inputTierTokens` to 272K with `aboveTierMultipliers`: whole request at 2x input and cache,
-1.5x output above it. The snapshot has no effective dates: Gemini 4 Argon bills Google's standard rates through a price override, whose
-report line says to delete it once models.dev lists them (Google's introductory rates end 2026-11-30).
+OpenAI GPT-5.6+ writer prices carry a 272K tier of absolute rates: the whole request at 2x input and cache, 1.5x output
+above it (`inputTierTokens` is its size). The snapshot has no effective dates; a `price` fact's report line says to delete it
+once models.dev lists the rate.
 
 Each model row's `reasoning: { efforts, thinksByDefault? }` lists the levels models.dev gives in `reasoning_options`, as
 they are, adding `none` (first) when the model has a `toggle` and does not list it. Nothing filters them against a
@@ -143,7 +179,7 @@ list: the gateway is built with Mars's ladder (`reasoningLevels: effortLevels()`
 level the model lacks (`resolveReasoning`, also what the picker runs). `none` in `efforts` means the model can switch
 reasoning off. Claude Opus 5.5, Sonnet 5.5 and Fable 5.1 have no toggle, so `thinking: disabled` and `budget_tokens` are
 a 400 on them, and no registered model gets a thinking budget. DeepSeek rows declare `reasoning.thinksByDefault` (a
-`model-data.json` fact, not inferred from `none`), the Anthropic models `projectToolSchema`, and every Gemini model (Argon and Hydrogen, through the
+`model-data.json` fact, not inferred from `none`), the Anthropic models `projectToolSchema`, and every Gemini model (Hydrogen, through the
 Gemini `"*"` row) `functionCallIds`.
 
 Every model declares a tokenizer family with no fallback. No request sets an output limit; the registry maximum is
@@ -156,7 +192,8 @@ resolution before provider dispatch; no local-data remapping or compatibility al
 ## Dev mock and `MOCK_MODEL_RESPONSE`
 
 With no provider key, or `MODEL_PROVIDER=mock`, `createGatewayFromEnv` starts the package's in-process mock
-server. `MOCK_MODEL_RESPONSE` is a JSON default response for it (tool-free; the same content and pacing
+server. In production it refuses instead whenever the registry's default model has no key: the error names the host and
+its key variable (`FLOW_DEEPINFRA_API_KEY` for `deepseek-flash`), or `MODEL_PROVIDER=mock` when that is the cause. `MOCK_MODEL_RESPONSE` is a JSON default response for it (tool-free; the same content and pacing
 fields as a script step, never `times`). Controls and fixtures:
 [debugging guide](../../../../../../docs/debugging.md#mock-provider-responses). Recipe:
 [rich mock provider](qa/mock-provider.md).

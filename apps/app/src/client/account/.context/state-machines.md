@@ -38,9 +38,10 @@ stateDiagram-v2
   the tab's mounted lifetime, which holds the open sessions and their typing. `/logout`, typed or
   opened in a new tab, runs it in a lifetime it builds for the session's account
   (`/api/auth/me`), shows "Logging out…" meanwhile and "Couldn't log out" with Retry on a
-  refusal, and only then goes to `/end-session`. With no session (a 401) it goes straight there;
-  any other failure to learn the account is a refusal, since without it nothing can be delivered
-  or deleted. A lifetime that ends because its account's count
+  refusal, and only then goes to `/end-session`. With no session (a 401) it asks the server
+  whether the session is gone (`checkSession`), deletes every account's copies and goes to
+  `/end-session`; a session the provider could not be asked about, and any other failure to
+  learn the account, is a refusal, since without it nothing can be delivered or deleted. A lifetime that ends because its account's count
   moved (the owner ran in another tab) does not delete: it waits on its open sessions, closes,
   releases its holds so the owner's deletion can take them, and goes to `/end-session`. A tab
   whose own sign-out is running when the count moves lets that sign-out finish instead
@@ -91,7 +92,7 @@ stateDiagram-v2
   cookie is the browser's, so a tab learns it only from the server refusing what it named, or
   from the count. Three things count a sign-out: the sign-out (`clearAccountCopies`, before it deletes, from
   the menu or `/logout`); a lifetime's start, for every other account, before it deletes their
-  copies (`endOtherAccounts`, which also runs when `/logout` builds its lifetime); and the server
+  copies (`endAccountsExcept`, which also runs when `/logout` builds its lifetime); and the server
   refusing something this lifetime sent for its account (next bullet). A lifetime records its account
   here when it starts (`signedInSince`), which is what lets another account's start count it. It
   hears the count move through the `storage` event, which never fires in the tab that wrote it, so
@@ -146,7 +147,7 @@ stateDiagram-v2
   `SignOutIncomplete("copies")` (the account is already closed, so it deletes again);
   the copies a lifetime ended elsewhere had open, since it closes whatever its own wait answers and
   the owner's deletion then takes them; an account switch, which deletes another
-  account's copies unread (below). A lapsed sign-in never reaches `clearAll`: its copies stay.
+  account's copies unread (below). A signed-out browser reaches it through `endAccountsExcept(null)` (below).
 - **A room that cannot deliver does not block sign-out.** A session whose transport ended for
   good (a permanent refusal, `bad-auth`, a schema refusal) can never send in
   this lifetime, so the wait skips it (`canDeliverUnsentEdits`). A permanent refusal (document
@@ -154,8 +155,28 @@ stateDiagram-v2
   deletion at teardown; the other ended rooms keep their copy. See
   [Editor sessions](../../../core/editor/.context/state-machines.md). The account menu shows "Couldn't save" when a copy loses words; the
   standalone `/logout` page has no pills.
-- **Another account's copies are deleted unread.** `endOtherAccounts`, at each account
+- **Another account's copies are deleted unread.** `endAccountsExcept`, at each account
   lifetime's start, deletes every copy of every other account in this browser. Their undelivered
   ops are lost, since only that account's session may send them; keeping them for that account's
   next sign-in is the owner's call (privacy on a shared browser against the typing). A session closing, or access
   the account lost for now, never deletes one.
+- **A signed-out browser holds no copies, and `/logout` is where it is made so.**
+  `endAccountsExcept(null)` counts and deletes every account's copies, unread (live documents and
+  tree lists), once `checkSession` answers "signed-out": no session cookie, or the provider refused
+  the refresh (400, 401, 403). A refresh that failed for an outage (network, timeout, 429, 5xx)
+  answers "unavailable" and deletes nothing. `/api/auth/me` and `getAuth` cannot tell the two
+  apart: both say "no user". Whoever finds no session goes to `/logout?return=<path>`: the
+  `_authenticated` loader (a reload, so a mounted layout never holds locks the deletion waits on),
+  and the reconnect check below. With a `return`, `/logout` never ends a session: if the session
+  is back (a sign-in in another tab) it goes to `return`, so a stale answer cannot revoke a newer
+  sign-in; after the deletion it goes to `/end-session?return=`, which sends the writer to sign-in
+  for that path. Pages that render signed-out without the loader (`/login`, a 404) run the same
+  check and deletion once, from the root route (`useSignedOutCopyCleanup`). A copy that cannot
+  be deleted is `SignOutIncomplete("copies")` on `/logout`, with Retry. One window stays: a
+  sign-in finishing between the check and the deletion's count ends that tab's new lifetime.
+- **Reconnect checks the session; it never reloads.** `useSessionCheckOnReconnect` asks the server
+  (`checkSession`) on `online` and on refocus while online, one check at a time, and goes to
+  `/logout?return=` only when the answer is "signed-out". "unavailable", a failed request, or an
+  unmounted layout does nothing; the next event checks again. `AuthKitProvider` runs with
+  `onSessionExpired={false}`: its own focus check reloads the page on a network error, which
+  destroys the loaded editor offline.
