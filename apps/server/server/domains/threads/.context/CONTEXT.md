@@ -77,9 +77,10 @@ text never enters event logs.
 
 A chat action that changes project state declares its project write key at the
 transaction boundary, before any thread lock. This covers creating, spawning,
-forking and handing off a chat, binding it to a Work, and changing the Work's
-default write mode. Handle allocation requires that key even when the thread
-repository is called directly. See [thread lock order](../../runtime/.context/spawn.md#lineage-cancellation).
+forking and handing off a chat, binding it to a Work, changing the Work's
+default write mode, and registering a promoted result. Handle allocation requires
+that key even when the thread repository is called directly. See
+[thread lock order](../../runtime/.context/spawn.md#lineage-cancellation).
 
 Plain Send, Stop, and question answers need only chat locks. Admission reads
 the primary Work without locking its row: rebinding and Work deletion already
