@@ -13,7 +13,8 @@ export interface ConnectionRow {
   projectId: ProjectId | null;
   name: string;
   spec: McpConnectionSpec;
-  currentPinId: McpPinId | null;
+  selectedToolNames: string[] | null;
+  pinPending: boolean;
   settingsVersion: number;
   status: McpConnectionStatus | null;
   statusReason: string | null;
@@ -45,6 +46,11 @@ export interface StatusWrite {
   finishedAt: Date;
 }
 
+export interface PinWrite {
+  pin: McpPin;
+  pinHash: string;
+}
+
 export interface ConnectionStore {
   listLive(
     accountId: UserId,
@@ -64,7 +70,12 @@ export interface ConnectionStore {
     id: McpConnectionId,
     change: { spec?: McpConnectionSpec; sealedToken?: string | null },
   ): Promise<StoredConnection | null>;
-  savePin(connectionId: McpConnectionId, pin: McpPin, pinHash: string): Promise<PinRecord>;
+  saveSelection(
+    row: ConnectionRow,
+    names: string[],
+    listedPin: PinWrite | null | undefined,
+  ): Promise<void>;
+  recoverPin(row: ConnectionRow, pin: PinWrite | null): Promise<boolean>;
   setRemoved(
     row: Pick<ConnectionRow, "accountId" | "projectId" | "id">,
     at: Date | null,

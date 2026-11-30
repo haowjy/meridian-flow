@@ -9,6 +9,7 @@ import type {
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  boolean,
   check,
   index,
   integer,
@@ -38,6 +39,8 @@ export const mcpConnections = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     spec: jsonb("spec").$type<McpConnectionSpec>().notNull(),
+    selectedToolNames: text("selected_tool_names").array(),
+    pinPending: boolean("pin_pending").notNull().default(false),
     currentPinId: uuid("current_pin_id")
       .$type<McpPinId>()
       .references((): AnyPgColumn => mcpPins.id),

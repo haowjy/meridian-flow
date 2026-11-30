@@ -12,6 +12,7 @@ import type {
   ConnectionRow,
   ConnectionStore,
   PinRecord,
+  PinWrite,
   StoredConnection,
 } from "../../ports/connection-store.js";
 
@@ -24,7 +25,8 @@ const toRow = (row: ConnectionRecord): ConnectionRow => ({
   projectId: row.projectId,
   name: row.name,
   spec: row.spec,
-  currentPinId: row.currentPinId,
+  selectedToolNames: row.selectedToolNames,
+  pinPending: row.pinPending,
   settingsVersion: row.settingsVersion,
   status: row.status,
   statusReason: row.statusReason,
@@ -83,6 +85,17 @@ export function createDrizzleConnectionStore({ db }: { db: Database }): Connecti
 
   const keysOf = ({ projectId, accountId }: { projectId: ProjectId | null; accountId: UserId }) =>
     projectId ? { projects: [projectId] } : { accounts: [accountId] };
+
+  async function insertPin(conn: DrizzleDb, connectionId: ConnectionRow["id"], pin: PinWrite) {
+    const [row] = await conn
+      .insert(mcpPins)
+      .values({ connectionId, ...pin })
+      .returning({
+        id: mcpPins.id,
+      });
+    if (!row) throw new Error("Pin insert returned no row");
+    return row.id;
+  }
 
   return {
     async listLive(accountId, projectId) {
@@ -150,7 +163,13 @@ export function createDrizzleConnectionStore({ db }: { db: Database }): Connecti
         const [row] = await tx
           .update(mcpConnections)
           .set({
-            ...(change.spec ? { spec: change.spec, currentPinId: null } : {}),
+            ...(change.spec
+              ? {
+                  spec: change.spec,
+                  currentPinId: null,
+                  pinPending: sql`coalesce(cardinality(${mcpConnections.selectedToolNames}), 0) > 0`,
+                }
+              : {}),
             settingsVersion: sql`${mcpConnections.settingsVersion} + 1`,
             updatedAt: new Date(),
           })
@@ -171,15 +190,63 @@ export function createDrizzleConnectionStore({ db }: { db: Database }): Connecti
       });
     },
 
-    savePin(connectionId, pin, pinHash) {
-      return db.transaction(async (tx) => {
-        const [row] = await tx.insert(mcpPins).values({ connectionId, pin, pinHash }).returning();
-        if (!row) throw new Error("Pin insert returned no row");
+    async saveSelection(connection, selectedToolNames, listedPin) {
+      await db.transaction(async (tx) => {
+        const connectionId = connection.id;
+        const [current] = await tx
+          .select({
+            settingsVersion: mcpConnections.settingsVersion,
+            currentPinId: mcpConnections.currentPinId,
+          })
+          .from(mcpConnections)
+          .where(eq(mcpConnections.id, connectionId))
+          .for("update");
+        if (!current) return;
+
+        const canPin =
+          current.settingsVersion === connection.settingsVersion && listedPin !== undefined;
+        const currentPinId = canPin
+          ? listedPin && (await insertPin(tx, connectionId, listedPin))
+          : current.currentPinId;
         await tx
           .update(mcpConnections)
-          .set({ currentPinId: row.id, updatedAt: new Date() })
+          .set({
+            selectedToolNames,
+            currentPinId,
+            pinPending: !canPin && (selectedToolNames.length > 0 || currentPinId !== null),
+            updatedAt: new Date(),
+          })
           .where(eq(mcpConnections.id, connectionId));
-        return toPin(row);
+      });
+    },
+
+    recoverPin(connection, pin) {
+      return db.transaction(async (tx) => {
+        const connectionId = connection.id;
+        const [current] = await tx
+          .select({ id: mcpConnections.id })
+          .from(mcpConnections)
+          .where(
+            and(
+              eq(mcpConnections.id, connectionId),
+              eq(mcpConnections.settingsVersion, connection.settingsVersion),
+              eq(mcpConnections.pinPending, true),
+              eq(mcpConnections.selectedToolNames, connection.selectedToolNames ?? []),
+              isNull(mcpConnections.deletedAt),
+            ),
+          )
+          .for("update");
+        if (!current) return false;
+
+        await tx
+          .update(mcpConnections)
+          .set({
+            currentPinId: pin && (await insertPin(tx, connectionId, pin)),
+            pinPending: false,
+            updatedAt: new Date(),
+          })
+          .where(eq(mcpConnections.id, connectionId));
+        return true;
       });
     },
 

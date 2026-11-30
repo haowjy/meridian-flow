@@ -83,8 +83,9 @@ The Connections section of the settings dialog: inside a project, "All my projec
 project"; adding, choosing tools, status with Try again and Update the token, the shadow note,
 and remove with Undo. A new chat's composer shows a card for a connection that isn't working. The
 list is one query (`client/query/useMcpConnections.ts`): reading it starts the server's checks, so
-it is read at app open, on return, and once a minute while a screen shows one that can't be
-reached; the server's `mcp-connections-hint` makes it stale.
+it is read at app open, on return, and once a minute while a screen shows an unreachable
+connection. The server's `mcp-connections-hint`
+makes it stale.
 
 - Kind: feature
 - Paths: `apps/app/src/features/connections`

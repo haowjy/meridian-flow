@@ -12,6 +12,7 @@ export interface ConnectionChecksDeps {
   store: ConnectionStore;
   client: McpClient;
   loadServer(row: ConnectionRow): Promise<ServerLoad>;
+  refreshPin(row: ConnectionRow, server: Server): Promise<void>;
   statusChanged(row: ConnectionRow): void;
   failed(cause: unknown, row: ConnectionRow): void;
   now?: () => Date;
@@ -113,8 +114,16 @@ export function createConnectionChecks(deps: ConnectionChecksDeps) {
     if (joined) return joined;
     const startedAt = now();
     const run = (async () => {
-      const learned = await learn(await deps.loadServer(row));
+      const loaded = await deps.loadServer(row);
+      const learned = await learn(loaded);
       if (learned !== "aborted") await store(row, startedAt, learned);
+      if (
+        row.pinPending &&
+        typeof learned === "object" &&
+        learned.status === "connected" &&
+        "server" in loaded
+      )
+        await deps.refreshPin(row, loaded.server);
     })().finally(() => running.delete(key));
     running.set(key, run);
     return run;

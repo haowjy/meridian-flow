@@ -38,7 +38,7 @@ system:
   whichever returns first.
 
 `check_finished_at` is separate: it records that a check of the current version ended, kept or not,
-and paces the next one. A connection remains in prompt bakes regardless of its current status.
+and paces the next one. A connection with a pin remains in prompt bakes regardless of its current status.
 
 ## What moves the status (`domain/connection-checks.ts`)
 
@@ -60,8 +60,37 @@ skip it, a new token starts from no result, **Try again** (`POST …/check`) run
 `startDue` runs a check in the background when there is no result, or the last one finished more
 than a minute ago (`CHECK_INTERVAL_MS`), and the connection is not `needs_sign_in`. Callers: the
 list route (app open, return after being away, new chat, settings open, and once a minute while
-a screen shows a connection not working: the app asks again), and, for the tools, a prompt being
-saved and a call that could not reach the session. Adding or editing a connection and Try again
+a screen shows an unreachable connection: the app asks again), and a prompt being saved. Adding or editing a connection and Try again
 check at once. Within one process a second request joins the check already running. A status that
 changes publishes `mcp-connections-hint` to the account's open projects (`publishToUser`), and the
 app asks again.
+
+## Tool selection and pin
+
+The selected names record what the writer wants. The pin records the tool definitions that
+chats can use. Losing contact does not clear either; editing the address clears the pin, not
+the names. A new chat only reads the pin, and a held pin does not change.
+
+```mermaid
+stateDiagram-v2
+  [*] --> no_pin: connection added
+  no_pin --> pinned: chooser save pins tools
+  no_pin --> no_pin: address edit with nothing selected
+  no_pin --> pending: address edit with tools selected
+  pinned --> pending: address edit clears the pin
+  pinned --> no_pin: chooser saves empty selection
+  pending --> pinned: successful listing with matching tools
+  pending --> no_pin: successful listing has no match or chooser saves empty selection
+  pending --> pending: listing fails
+  no_pin --> pending: chooser save needs a current listing
+  pinned --> pending: chooser save needs a current listing
+```
+
+The connection stores `pin_pending` when it needs a listing for the current selection.
+A reachable check or an explicit tool listing pins the available subset on the first
+successful listing and clears that flag, even if no tools match. The app does not poll
+a connected row. The recovery write checks the settings version, selection, and pending
+flag under the same lock, so a later edit or save wins. A chooser save writes the selected
+names even if settings changed or the listing failed; it only replaces the pin if the
+settings version still matches and the listing succeeded (an empty selection needs no
+listing).
