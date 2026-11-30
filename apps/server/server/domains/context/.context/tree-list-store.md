@@ -34,10 +34,11 @@ Under the write keys, after confirming any bound edit grants:
 
 1. bring this process's copy to the stored list: when the row's frontiers name ops the copy
    lacks (another process wrote), the copy imports the stored snapshot;
-2. for `admit`: read `Connection` (`tree-list-facts.ts`: the open drafts and the list’s sources, including closed Works; a source with no row is gone) and run the package's `admit`: the update is imported as sent (bytes
-   that are no Loro update throw, and nothing is stored), then each record that changes a closed Work (a create, rename, move, delete or restore in its draft
-   or its Scratch) is stamped `dropped` ("Work was closed"). Nothing else is judged: a name, a
-   type, a place or an actor is never refused;
+2. for `admit`: read `Connection` (`tree-list-facts.ts`: every kept draft and every source
+   that still belongs to the list) and import the update as sent. Invalid Loro bytes throw.
+   Only a record that reaches a gone source or a purged draft (or depends on a dropped create)
+   is stamped `dropped`. Closing a Work, freezing a chat, and deleting a draft do not change
+   admission. These states prevent new edits in the client; an update already on its way lands.
 3. claim the node ids the admitted creates name, each on its own (`claimNodeIds` returns the refused ones): one insert
    into `tree_node_ids`, whose key is the claim. An id that is not a uuid, or that a document,
    a list or another list's node has, is a failed claim: no row, no claim, and the rest of
@@ -48,11 +49,10 @@ Under the write keys, after confirming any bound edit grants:
 5. `syncRows` (`tree-list-rows.ts`): replay live and every kept Work (a draft that has not
    ended: open, archived, or deleted and restorable) with pending tree records or pending text, then the `documents` rows of created documents from the
    replay's rows, compare with the rows last written, write the rows that differ, the
-   previous locations and `location_version`. "Kept" is `keptDrafts` and "open" is
-   `openDrafts` (`tree-list-facts.ts`): only open Works may write, but every kept Work's view is
-   kept, so retention and "living" never lose a Work that can come back. Draft pending counts commit with
-   the rows. If the account list changes a draft, the transaction needs that draft's project key
-   as well as the account key;
+   previous locations and `location_version`. Draft pending counts commit with the rows.
+   If the account list changes a draft, the transaction needs that draft's project key as well
+   as the account key. Admission does not read draft deletion state under the account key, so a
+   standalone draft delete and a tab's last update settle the same way in either order;
 6. after the outermost commit, `onCommitted` listeners get the update (the list's room is one).
 
 A purge asks what holds a document (`tree/retention-holds.ts`) under the owner key

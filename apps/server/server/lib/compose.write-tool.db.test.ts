@@ -375,6 +375,47 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
     });
 
+    it("keeps a spawned sub-agent's write in the live Work's draft", async () => {
+      const runtime = await runtimes.compose();
+      const repos = runtime.ports.threadRepos;
+      await bindEditAgent(runtime, THREAD.threadId);
+      const child = await repos.transaction(
+        async () => {
+          const child = await repos.threads.createSubagent({
+            aiWriteMode: "draft",
+            userId: USER_ID,
+            projectId: PROJECT_ID,
+            parentThreadId: THREAD.threadId,
+            rootThreadId: THREAD.threadId,
+            originTurnId: THREAD.turnId as never,
+            spawnDepth: 1,
+          });
+          await repos.threadWorks.addMembership(child.id, WORK_ID, true, PROJECT_ID);
+          return child;
+        },
+        { projectId: PROJECT_ID, label: "thread.spawn" },
+      );
+      const turnId = crypto.randomUUID();
+      await db.insert(schema.turns).values({
+        id: turnId,
+        threadId: child.id,
+        position: 1,
+        role: "assistant",
+        origin: "assistant",
+        status: "complete",
+      });
+      const { call } = await runtimes.script(runtime, { threadId: child.id, turnId }).begin();
+
+      const path = "kb://child-note";
+      const write = await call("write", {
+        command: "create",
+        path,
+        content: "A note from the child.",
+      });
+      expect(write.result).toMatchObject({ status: "success", destination: "draft" });
+      expect(await runtimes.script(runtime, THREAD).text(path)).toContain("A note from the child.");
+    });
+
     it("keeps a draft-mode chat's create and copy in its archived Work", async () => {
       const script = await startWithChapter("Writer live content.");
       await db

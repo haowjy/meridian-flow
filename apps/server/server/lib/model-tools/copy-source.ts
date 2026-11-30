@@ -77,7 +77,6 @@ export async function resolveCopySource(
           port: contextPortForThread(deps.contextPorts, resolution, {
             version: source.version,
             writeMode: call.execution.aiWriteMode,
-            ...(call.principal.agent?.boundWrite ? { boundWrite: true } : {}),
           }),
         },
       }

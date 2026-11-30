@@ -1,7 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { isWorkArchived, type Work } from "@meridian/contracts/works";
+import { workClosedSentence } from "@/client/query/owner-fate-copy";
 import { useWorkMutations, WorkReturnedError } from "@/client/query/work-mutations";
-import { workClosedSentence, workUpdateFailure } from "@/client/query/work-update-failure";
+import { workUpdateFailure } from "@/client/query/work-update-failure";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 import { TitleEditSlot } from "../shell/TitleEditSlot";

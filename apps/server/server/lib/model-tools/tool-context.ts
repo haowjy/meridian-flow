@@ -19,7 +19,7 @@ import {
 import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { JsonValue } from "@meridian/contracts/threads";
-import { type ThreadExecutionContext, workLifecycleState } from "@meridian/contracts/works";
+import type { AiWriteMode, ThreadExecutionContext } from "@meridian/contracts/works";
 import type {
   AgentEditAccess,
   CollabDrafts,
@@ -28,8 +28,7 @@ import type {
 } from "../../domains/collab/index.js";
 import {
   contextPortForThread,
-  resolveThreadContext,
-  resolveThreadContextFor,
+  resolveRetainedThreadContext,
   type ThreadContextResolution,
 } from "../../domains/context/context-port-resolution.js";
 import type { ContextError, ContextPort } from "../../domains/context/ports/context-port.js";
@@ -140,33 +139,25 @@ export async function resolveToolCall(
   deps: ToolWiringDeps,
   ctx: { threadId: string; responseIdentity?: ResponseAuthorship },
   version?: DocumentVersion,
-  boundWrite?: { draft: boolean },
+  writeMode?: AiWriteMode,
 ): Promise<ToolCall | ToolErrorOutput> {
-  const context = await resolveContextPort(deps, ctx.threadId, version, boundWrite);
+  const context = await resolveContextPort(deps, ctx.threadId, version, writeMode);
   if (isToolError(context)) return context;
   const { primaryWorkId, primaryWork } = context.resolution;
   if (!primaryWorkId) throw new Error(`Thread primary Work is missing: ${ctx.threadId}`);
-  if (!primaryWork || (!boundWrite && workLifecycleState(primaryWork) === "deleted")) {
+  if (!primaryWork) {
     return toolError({ code: "work_unavailable", message: "The current Work is unavailable" });
   }
   const execution = threadExecutionContext(primaryWork, context.resolution.thread);
-  if (boundWrite?.draft) execution.aiWriteMode = "draft";
-  const principal = await agentPrincipal(deps, context, execution);
-  return {
-    execution,
-    context,
-    principal:
-      boundWrite && principal.agent
-        ? { ...principal, agent: { ...principal.agent, boundWrite: true } }
-        : principal,
-  };
+  if (writeMode) execution.aiWriteMode = writeMode;
+  return { execution, context, principal: await agentPrincipal(deps, context, execution) };
 }
 
-export async function resolveContextPort(
+async function resolveContextPort(
   deps: ToolWiringDeps,
   threadId: string,
   version?: DocumentVersion,
-  boundWrite?: { draft: boolean },
+  writeMode?: AiWriteMode,
 ): Promise<ResolvedModelContextPort | ToolErrorOutput> {
   const resolutionDeps = {
     ...deps,
@@ -174,22 +165,14 @@ export async function resolveContextPort(
     topPrimaryChats: deps.contextPorts.topPrimaryChats,
     uploadChats: deps.contextPorts.chats,
   };
-  const thread = boundWrite
-    ? await deps.threads.findByIdIncludingDeleted(threadId as ThreadId)
-    : null;
-  const resolution = boundWrite
-    ? thread?.project && !thread.project.deletedAt
-      ? await resolveThreadContextFor(resolutionDeps, thread)
-      : null
-    : await resolveThreadContext(resolutionDeps, threadId);
-  if (!resolution || (boundWrite && !resolution.primaryWorkAuthority))
+  const resolution = await resolveRetainedThreadContext(resolutionDeps, threadId);
+  if (!resolution?.primaryWorkAuthority)
     return toolError({ message: `Thread not found: ${threadId}` });
   return {
     resolution,
     port: contextPortForThread(deps.contextPorts, resolution, {
       ...(version ? { version } : {}),
-      ...(boundWrite ? { boundWrite: true } : {}),
-      ...(boundWrite?.draft ? { writeMode: "draft" } : {}),
+      ...(writeMode ? { writeMode } : {}),
     }),
   };
 }

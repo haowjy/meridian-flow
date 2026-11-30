@@ -14,6 +14,7 @@ import {
 } from "@meridian/thread-client";
 import { FileText, Folder } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { returnedWriteCopy, returnedWriteNoticeCopy } from "@/client/query/owner-fate-copy";
 import { Chip } from "@/components/ui/chip";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { cn } from "@/lib/utils";
@@ -42,7 +43,6 @@ import {
   readPayloadMarkup,
   readPayloadOutline,
 } from "./read-payload";
-import { returnedWriteNoticeCopy } from "./thinking-digest";
 import { THREAD_MESSAGE_RENDERER } from "./thread-message-renderer";
 import { THREAD_REPORT_RENDERER } from "./thread-report-renderer";
 import {
@@ -277,7 +277,7 @@ export function documentToolFailureCopy(tool: ToolView): string {
     case "nothing_to_revert":
       return t`Couldn't revert`;
     case "work_archived":
-      return t`Work archived`;
+      return returnedWriteCopy(status, name);
     case "permission_denied":
       return name ? t`${name} can't be changed.` : t`That document can't be changed.`;
     case "partial_failure":
@@ -301,19 +301,6 @@ function documentFailureWhy(tool: ToolView): string | null {
     result && typeof result === "object" && !Array.isArray(result) ? result.returned : null;
   if (!returned || typeof returned !== "object" || Array.isArray(returned)) return null;
   return asString(returned.why) ?? null;
-}
-
-function returnedWriteCopy(why: string | null, name: string | null): string {
-  switch (why) {
-    case "work_archived":
-      return t`Work archived`;
-    case "work_deleted":
-      return t`Work deleted`;
-    case "block_gone":
-      return t`Paragraph gone`;
-    default:
-      return name ? t`That change wasn't kept in ${name}.` : t`That change wasn't kept.`;
-  }
 }
 
 export function EndedCallTitle({ tool }: { tool: ToolView }) {

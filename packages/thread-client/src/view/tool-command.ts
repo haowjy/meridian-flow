@@ -307,14 +307,17 @@ export function documentToolReturned(tool: ToolView): boolean {
   );
 }
 
-export type ReturnedWriteNotice = ClosedOwnerWhy | "purged";
+export type ReturnedWriteNotice = { why: ClosedOwnerWhy | "purged"; review: boolean };
 
 export function returnedWriteNotice(tool: ToolView): ReturnedWriteNotice | undefined {
   if (!documentToolReturned(tool)) return undefined;
-  const result = tool.result as { returned?: { why?: unknown; kept?: unknown } };
+  const result = tool.result as {
+    destination?: string;
+    returned?: { why?: unknown; kept?: unknown };
+  };
   const returned = result.returned;
-  if (returned?.why === "purged") return "purged";
-  return returned?.kept === true
-    ? CLOSED_OWNER_WHYS.find((why) => why === returned.why)
-    : undefined;
+  if (returned?.why === "purged") return { why: "purged", review: false };
+  if (returned?.kept !== true) return undefined;
+  const why = CLOSED_OWNER_WHYS.find((why) => why === returned.why);
+  return why ? { why, review: result.destination === "draft" } : undefined;
 }

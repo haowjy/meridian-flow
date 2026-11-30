@@ -9,7 +9,7 @@ stay chat resources, not documents main opens.
   `TreeActions` (`useEntryActions` picks the project's list or the account's): there is no
   request, operation id or retry in the UI, and a number on a name is the list's to add.
 - Context entries use one interaction boundary, which owns action dispatch. Nothing refuses a
-  tree action; a change the server bounced (its Work was closed) says so on its row through the
+  tree action; a change the server dropped (the source or draft was purged) says so on its row through the
   tree's notice words (`use-tree-notice-words.tsx`). Shells own geometry, creation entry points,
   navigation and the notice surface.
 - A row changes folders only through `moveRows` (`entry-drag/execute-move.ts`), for Move…

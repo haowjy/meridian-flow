@@ -6,6 +6,7 @@ import type { JSONContent } from "@tiptap/core";
 import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
 import type { ComposerDraftChange } from "@/client/chat-submissions/composer-document";
 import type { AttachedAbout } from "@/client/chat-submissions/composer-drafts";
+import { workClosedSentence } from "@/client/query/owner-fate-copy";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
 import { useProjectThreads } from "@/client/query/useProjectThreads";
@@ -120,7 +121,9 @@ export function CreationComposer({
   const unavailableMessage = !unavailableChoice
     ? null
     : unavailableWork
-      ? t`Selected Work unavailable`
+      ? selected && isWorkArchived(selected)
+        ? workClosedSentence("work_archived")
+        : t`Selected Work unavailable`
       : t`Selected Agent unavailable`;
   const worksReady = works.status === "ready" || works.status === "empty";
   const agentsReady = agents.status === "ready" || agents.status === "empty";
@@ -175,7 +178,7 @@ export function CreationComposer({
         toolbarLeft={
           <NewThreadComposerToolbar
             projectId={projectId}
-            work={work}
+            work={selected}
             selectedWorkId={workId}
             works={works.works ?? []}
             noWork={works.noWork}

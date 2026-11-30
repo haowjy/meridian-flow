@@ -120,7 +120,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
         }
         const principal = await refreshPrincipal(grant.principal, freshChain);
         const personGrants = await deps.grants.personGrants(principal.accountId, facts);
-        const at = levelAt(principal, facts, personGrants, grant.destination, grant.facts);
+        const at = levelAt(principal, facts, personGrants, grant.destination);
         if (!allows(at, grant.need)) refused.push(denied(facts, at));
       }
       return refused;
@@ -227,7 +227,6 @@ function denied(facts: FileFacts, result: FileDecision): FileAccessDenied {
     target: facts.target,
     reason: result.limitedBy ?? "not_found",
     level: result.level,
-    archivedWork: result.archivedWork,
     facts,
     destination: result.destination,
   };
@@ -239,7 +238,6 @@ function notFound(target: FileTarget): FileAccessDenied {
     target,
     reason: "not_found",
     level: "none",
-    archivedWork: null,
     facts: null,
     destination: null,
   };

@@ -6,6 +6,7 @@ import type {
 import type { Database } from "@meridian/database";
 import { CommandExistsError } from "../../../shared/commands/command-record.js";
 import { lookupCommand, resolveCommand } from "../../../shared/commands/drizzle-commands.js";
+import { readOwnerFate } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { modelEditIds } from "../../../shared/model-edit-ids.js";
 import { evidenceFrontiers } from "../../../shared/model-evidence.js";
@@ -13,7 +14,6 @@ import { documentOutcomeOf } from "../domain/document-commands.js";
 import { ModelEditRefusal, type ModelEdits } from "../domain/model-edit.js";
 import type { ModelEvidence } from "../domain/model-evidence.js";
 import { runDocumentCommand } from "./drizzle-document-commands.js";
-import { readModelWriteOwner } from "./drizzle-model-write-owner.js";
 
 export function createDrizzleModelEdits(
   db: Database,
@@ -34,7 +34,8 @@ export function createDrizzleModelEdits(
 
   return {
     ...seams,
-    writeOwner: (key) => readModelWriteOwner(db, key),
+    writeOwner: (key, owner) =>
+      readOwnerFate(db, owner ? { projectId: key.projectId, owner } : key),
 
     async run({ key, owner, signal, effect, writesAccountFiles }) {
       const ids = modelEditIds(key);
@@ -52,7 +53,7 @@ export function createDrizzleModelEdits(
           },
           async () => {
             refusedEvidence = undefined;
-            const ownerFate = await readModelWriteOwner(db, key);
+            const ownerFate = await readOwnerFate(db, key);
             if (ownerFate === null || signal.reason?.name === "TimeoutError")
               signal.throwIfAborted();
             const done = await effect(ownerFate);

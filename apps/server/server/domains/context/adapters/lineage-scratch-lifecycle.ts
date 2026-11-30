@@ -15,13 +15,13 @@ import { LIVE_TREE, visibleDocuments } from "../tree/tree-view.js";
 
 export class LineageScratchUnavailableError extends Error {
   constructor() {
-    super("Chat Scratch is unavailable because no chat in its lineage is live");
+    super("Chat Scratch is unavailable because its lineage is gone");
     this.name = "LineageScratchUnavailableError";
   }
 }
 
 export interface LineageScratchLifecycle {
-  ensureSource(projectId: string, rootThreadId: string, boundWrite?: true): Promise<string>;
+  ensureSource(projectId: string, rootThreadId: string): Promise<string>;
   reconcile(threadIds: readonly string[]): Promise<void>;
 }
 
@@ -49,13 +49,13 @@ export function createDrizzleLineageScratchLifecycle(
     return root;
   }
   return {
-    ensureSource: (projectId, rootThreadId, boundWrite) =>
+    ensureSource: (projectId, rootThreadId) =>
       runInDrizzleTransaction(
         db,
         { label: "scratch.ensure_source", writeKeys: { projects: [projectId] } },
         async () => {
           const root = await readRoot(projectId, rootThreadId);
-          if (!root || (!root.live && !boundWrite)) throw new LineageScratchUnavailableError();
+          if (!root) throw new LineageScratchUnavailableError();
           const [source] = await currentDrizzleDb(db)
             .insert(contextSources)
             .values({

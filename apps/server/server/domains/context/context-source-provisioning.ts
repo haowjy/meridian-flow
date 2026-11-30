@@ -266,7 +266,6 @@ export function createLineageContextDocumentStore(
   projectId: string,
   rootThreadId: string,
   hints: SourceHints,
-  boundWrite?: true,
 ): ContextDocumentStore {
   const lifecycle = createDrizzleLineageScratchLifecycle(db, undefined, undefined, hints);
   const find = async () => {
@@ -278,7 +277,6 @@ export function createLineageContextDocumentStore(
           eq(contextSources.projectId, projectId),
           eq(contextSources.rootThreadId, rootThreadId),
           eq(contextSources.slug, "scratch"),
-          boundWrite ? undefined : isNull(contextSources.deletedAt),
         ),
       )
       .limit(1);
@@ -286,7 +284,7 @@ export function createLineageContextDocumentStore(
   };
   return new SourceResolvedContextDocumentStore(
     db,
-    () => lifecycle.ensureSource(projectId, rootThreadId, boundWrite),
+    () => lifecycle.ensureSource(projectId, rootThreadId),
     find,
     { projects: [projectId] },
   );

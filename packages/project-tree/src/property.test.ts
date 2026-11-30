@@ -1,11 +1,9 @@
 import { LoroDoc } from "loro-crdt";
 import { describe, expect, it } from "vitest";
-import { admit, type Connection, changedSources } from "./admission.js";
 import {
   applyDraft,
   descendantsOf,
   discardDraft,
-  droppedRecords,
   fingerprint,
   LIVE,
   type NodeKind,
@@ -21,64 +19,6 @@ import {
   viewRecords,
 } from "./index.js";
 import { undoChange } from "./undo-open.js";
-
-function admissionProblems(
-  doc: LoroDoc,
-  added: readonly TreeRecord[],
-  dropped: readonly string[],
-  connection: Connection,
-): string[] {
-  const problems: string[] = [];
-  const ids = new Set(added.map((record) => record.id));
-  const out = new Set(dropped);
-  const droppedNodes = new Set(
-    droppedRecords(doc).flatMap(({ record }) => (record.type === "create" ? [record.node] : [])),
-  );
-  const forced = (record: TreeRecord) =>
-    (record.draft !== null && !connection.drafts.has(record.draft)) ||
-    droppedNodes.has(record.node) ||
-    (record.type === "create" && droppedNodes.has(record.parent));
-  const changesClosed = (from: number, these: readonly TreeRecord[]) => {
-    const kept = new Set(
-      added.slice(0, from).flatMap((record) => (out.has(record.id) ? [] : [record.id])),
-    );
-    const judged = new Set(these.map((record) => record.id));
-    return [...new Set(these.map((record) => record.draft))].some((draft) => {
-      const view = { draft };
-      const records = viewRecords(doc, view).filter(
-        (r) => !ids.has(r.id) || kept.has(r.id) || judged.has(r.id),
-      );
-      const before = replay(
-        records.filter((r) => !judged.has(r.id)),
-        view,
-      );
-      return [...changedSources(before, replay(records, view))].some(connection.closed);
-    });
-  };
-  const reportsClosed = added.some((record) =>
-    replayView(doc, { draft: record.draft })
-      .changes.get(record.id)
-      ?.sources.some(connection.closed),
-  );
-  if (!added.some(forced) && !reportsClosed && !changesClosed(0, added) && dropped.length > 0)
-    problems.push("dropped records from an update that changes no closed source");
-  let runStart = 0;
-  for (const [index, record] of [...added.entries(), [added.length, null] as const]) {
-    if (record !== null && !out.has(record.id)) {
-      if (forced(record))
-        problems.push(`kept ${record.id}, in a closed draft or on a dropped node`);
-      continue;
-    }
-    if (changesClosed(runStart, added.slice(runStart, index)))
-      problems.push(`kept records ${runStart}..${index - 1}, which change a closed source`);
-    if (record === null) break;
-    if (!forced(record) && !changesClosed(index, [record]))
-      problems.push(`dropped ${record.id}, which changes no closed source where it arrived`);
-    if (record.type === "create") droppedNodes.add(record.node);
-    runStart = index + 1;
-  }
-  return problems;
-}
 
 const ROOT = sourceRoot("manuscript");
 
@@ -107,28 +47,6 @@ function rng(seed: number) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-function listCopy(peer: number, records: readonly TreeRecord[]): LoroDoc {
-  const doc = new LoroDoc();
-  doc.setPeerId(peer);
-  const ops = doc.getList("ops");
-  for (const record of records) ops.push(JSON.parse(JSON.stringify(record)));
-  doc.commit();
-  return doc;
-}
-
-function sentAfter(server: LoroDoc, index: number, records: readonly TreeRecord[]) {
-  const copy = new LoroDoc();
-  copy.setPeerId(2000);
-  copy.import(server.export({ mode: "update" }));
-  const vector = copy.oplogVersion();
-  const ops = copy.getList("ops");
-  records.forEach((record, at) => {
-    ops.insert(index + at, JSON.parse(JSON.stringify(record)));
-  });
-  copy.commit();
-  return { copy, update: copy.export({ mode: "update", from: vector }) };
 }
 
 type Replica = {
@@ -395,81 +313,6 @@ function runSeed(seed: number): {
       expect(viewProblems(replica.writer.doc, view), `seed ${seed}`).toEqual([]);
   }
   const doc = replicas[0]?.writer.doc as LoroDoc;
-  for (const view of VIEWS) {
-    const records = viewRecords(doc, view);
-    if (records.length === 0) continue;
-    const inserted = pick(records);
-    const withRecord = replay(records, { draft: view.draft });
-    const without = replay(
-      records.filter((record) => record.id !== inserted.id),
-      { draft: view.draft },
-    );
-    const sources = changedSources(without, withRecord);
-    const shown = (p: TreeProjection, id: string) => {
-      const n = p.nodes.get(id);
-      return (
-        n && [
-          n.name,
-          n.suffix,
-          n.parent,
-          n.source,
-          n.rank,
-          n.trashed,
-          n.keptByChild,
-          n.purged,
-          n.filetype,
-        ]
-      );
-    };
-    for (const id of new Set([...withRecord.nodes.keys(), ...without.nodes.keys()])) {
-      if (JSON.stringify(shown(withRecord, id)) === JSON.stringify(shown(without, id))) continue;
-      for (const node of [withRecord.nodes.get(id), without.nodes.get(id)])
-        if (node)
-          expect(
-            sources.has(node.source),
-            `seed ${seed} record ${JSON.stringify(inserted)} change ${JSON.stringify([...sources])} node ${id} before ${JSON.stringify(shown(without, id))} after ${JSON.stringify(shown(withRecord, id))} records ${JSON.stringify(records.filter((r) => r.node === id || r.node === inserted.node))}`,
-          ).toBe(true);
-    }
-    if (inserted.draft === view.draft) {
-      const closed = [...sources][0] ?? "not-a-source";
-      const server = listCopy(
-        7,
-        records.filter((r) => r.id !== inserted.id),
-      );
-      const { copy, update } = sentAfter(server, records.indexOf(inserted), [inserted]);
-      const result = admit(new TreeWriter(server), update, {
-        drafts: new Set(["w1", "w2"]),
-        closed: (source) => source === closed,
-      });
-      expect(result.dropped.includes(inserted.id), `seed ${seed} closed ${closed}`).toBe(
-        sources.has(closed),
-      );
-      copy.free();
-      server.free();
-    }
-  }
-  const all = viewRecords(doc, LIVE);
-  if (all.length > 0) {
-    const start = Math.floor(random() * all.length);
-    const added: TreeRecord[] = [];
-    added.push(...all.slice(start, start + 8));
-    if (added.length > 0) {
-      const server = listCopy(7, [...all.slice(0, start), ...all.slice(start + added.length)]);
-      const { copy, update } = sentAfter(server, start, added);
-      const closed = pick(["manuscript", "not-a-source"]);
-      const connection = {
-        drafts: new Set(["w1", "w2"]),
-        closed: (source: string) => source === closed,
-      };
-      const result = admit(new TreeWriter(server), update, connection);
-      expect(
-        admissionProblems(copy, added, result.dropped, connection),
-        `seed ${seed} closed ${closed} added ${JSON.stringify(added)} all ${JSON.stringify(all)} `,
-      ).toEqual([]);
-      copy.free();
-      server.free();
-    }
-  }
   const views = VIEWS.map((view) => replayView(doc, view));
   return {
     ops: viewRecords(doc, LIVE).length,

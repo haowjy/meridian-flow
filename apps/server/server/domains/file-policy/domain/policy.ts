@@ -9,15 +9,12 @@ import {
   type FileAccessLevel,
   type FileDecision,
   type FileDestination,
-  type FileDraftOwnerFacts,
   type FileFacts,
   type FileNode,
-  type FileWorkFacts,
   higherLevel,
   lowerLevel,
   type Principal,
   type SkillFacts,
-  type WorkRef,
 } from "./types.js";
 
 const SOURCE_AGENT_LIMITS: Readonly<
@@ -91,31 +88,29 @@ export function decide(
   return levelAt(principal, facts, grants, destinationFor(principal, facts));
 }
 
-type Term = { cap: FileAccessLevel; limit: FileAccessDenial; work?: WorkRef };
+type Term = { cap: FileAccessLevel; limit: FileAccessDenial };
 
 export function levelAt(
   principal: Principal,
   facts: FileFacts,
   grants: readonly NodeGrant[],
   at: FileDestination,
-  heldGrant?: FileFacts,
 ): FileDecision {
-  const terms: Term[] = [
-    { cap: personLevel(facts, grants), limit: "not_found" },
-    ...lifecycleTerms(principal, facts, at, heldGrant),
-    ...(principal.agent ? agentTerms(principal.agent.chain, facts) : []),
-  ];
+  const person = personLevel(facts, grants);
+  const agent = principal.agent ? agentTerms(principal.agent.chain, facts) : [];
+  const terms: Term[] = [{ cap: person, limit: "not_found" }, ...agent];
+  if (at.kind === "draft" && facts.draftOwner?.draftId !== at.draftId)
+    throw new Error(`File facts lack the draft ${at.draftId}`);
+  const deleted =
+    (facts.deleted || (facts.sourceHidden && facts.contentScheme === "uploads")) &&
+    !(at.kind === "draft" && facts.survivingDraft);
+  if (facts.projectDeleted || deleted || (at.kind === "draft" && facts.draftOwner?.purged))
+    terms.unshift({ cap: "none", limit: "not_found" });
   const level = terms.reduce<FileAccessLevel>((min, term) => lowerLevel(min, term.cap), "edit");
-  const limiting = level === "edit" ? undefined : terms.find((term) => term.cap === level);
-  const command =
-    personLevel(facts, grants) === "edit" &&
-    (!principal.agent ||
-      agentTerms(principal.agent.chain, facts).every((term) => term.cap === "edit"));
   return {
-    command,
+    command: person === "edit" && agent.every((term) => term.cap === "edit"),
     level,
-    limitedBy: limiting?.limit ?? null,
-    archivedWork: limiting?.limit === "work_archived" ? (limiting.work ?? null) : null,
+    limitedBy: level === "edit" ? null : (terms.find((term) => term.cap === level)?.limit ?? null),
     destination: at,
   };
 }
@@ -125,55 +120,6 @@ export function personLevel(facts: FileFacts, grants: readonly NodeGrant[]): Fil
     (best, grant) => higherLevel(best, grant.level),
     "none",
   );
-}
-
-function lifecycleTerms(
-  principal: Principal,
-  facts: FileFacts,
-  at: FileDestination,
-  heldGrant: FileFacts | undefined,
-): Term[] {
-  const binding = principal.agent?.boundWrite ? principal.agent.draftOwner : undefined;
-  const ownWork =
-    facts.ownerWork &&
-    ((binding?.owner.kind === "work" && facts.ownerWork.id === binding.owner.workId) ||
-      facts.ownerWork.id === heldGrant?.ownerWork?.id);
-  const ownLineage =
-    binding?.owner.kind === "lineage" && facts.ownerRootThreadId === binding.owner.rootThreadId;
-  const terms: Term[] = [];
-  const deleted =
-    (facts.deleted || (facts.sourceHidden && !ownLineage)) &&
-    !(at.kind === "draft" && facts.survivingDraft);
-  if (facts.projectDeleted || deleted) {
-    terms.push({ cap: "none", limit: "not_found" });
-  }
-  if (facts.ownerWork && !ownWork) terms.push(...workTerms(facts.ownerWork));
-  if (at.kind === "draft") {
-    if (facts.draftOwner?.draftId !== at.draftId) {
-      throw new Error(`File facts lack the draft ${at.draftId}`);
-    }
-    const permitted =
-      binding?.draftId === at.draftId || heldGrant?.draftOwner?.draftId === at.draftId;
-    if (!permitted || facts.draftOwner.purged) terms.push(...draftOwnerTerms(facts.draftOwner));
-  }
-  return terms;
-}
-
-function draftOwnerTerms(owner: FileDraftOwnerFacts): Term[] {
-  if (owner.purged) return [{ cap: "none", limit: "not_found" }];
-  if (!owner.owner) return [];
-  if (owner.owner.kind === "lineage") {
-    return owner.frozen ? [{ cap: "read", limit: "chat_frozen" }] : [];
-  }
-  return workTerms({ id: owner.owner.workId, ...owner });
-}
-
-function workTerms(work: FileWorkFacts): Term[] {
-  if (work.deleted) return [{ cap: "read", limit: "work_deleted" }];
-  if (work.archived) {
-    return [{ cap: "read", limit: "work_archived", work: { id: work.id, handle: work.handle } }];
-  }
-  return [];
 }
 
 function agentTerms(chain: AgentChain, facts: FileFacts): Term[] {

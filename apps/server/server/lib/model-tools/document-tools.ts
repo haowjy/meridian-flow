@@ -18,7 +18,7 @@ import {
   splitDocumentFile,
   survivingDraftNotice,
 } from "@meridian/agent-edit/integration";
-import type { DocumentId, ThreadId } from "@meridian/contracts";
+import type { DocumentId, DraftOwner, ThreadId } from "@meridian/contracts";
 import type { ClosedOwnerWhy, ReturnedWhy } from "@meridian/contracts/commands";
 import { addressScheme, parseContextUri } from "@meridian/contracts/context-uri";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
@@ -27,7 +27,6 @@ import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import {
   createCopyIdentityMap,
   ModelEditRefusal,
-  type ModelWriteOwner,
   remapCopiedBlocks,
 } from "../../domains/collab/index.js";
 import type { DocumentCreationMetadata } from "../../domains/context/document-metadata.js";
@@ -47,6 +46,7 @@ import {
   refuseSkillWrite,
   type ToolHandlerContext,
 } from "../../domains/runtime/index.js";
+import type { OwnerFate } from "../../shared/draft-owner.js";
 import { removedFileResult } from "../file-access-denial-copy.js";
 import { threadContainerTarget } from "../file-targets.js";
 import { type ReadPlacement, readBinaryFile } from "./binary-read.js";
@@ -490,12 +490,33 @@ export function createWriteHandler(deps: ToolWiringDeps) {
   const write = async (
     written: WriteToolInput,
     ctx: ToolHandlerContext,
-    planned: ModelWriteOwner,
-    settle: ReturnType<typeof effectSettler>,
+    planned: OwnerFate,
+    edit: NonNullable<ToolHandlerContext["modelEdit"]>,
   ) => {
-    if (planned === "purged") return settle(async () => ({}));
-    const call = await resolveToolCall(deps, ctx, undefined, { draft: planned !== null });
+    if (planned === "purged")
+      return effectSettler(deps, ctx, edit, written.command, planned)(async () => ({}));
+    const call = await resolveToolCall(deps, ctx, undefined, planned ? "draft" : undefined);
     if (isToolError(call)) return writeToolError(written.command, call.output.message);
+    const scratch =
+      addressScheme(written.path) === "scratch"
+        ? await threadContainerTarget(call.context.resolution, written.path)
+        : null;
+    const bound = call.principal.agent?.draftOwner.owner;
+    const destinationOwner: DraftOwner | undefined =
+      scratch?.kind !== "container"
+        ? undefined
+        : scratch.owner.scope === "work" &&
+            (bound?.kind !== "work" || bound.workId !== scratch.owner.workId)
+          ? { kind: "work", workId: scratch.owner.workId }
+          : scratch.owner.scope === "lineage" &&
+              (bound?.kind !== "lineage" || bound.rootThreadId !== scratch.owner.rootThreadId)
+            ? {
+                kind: "lineage",
+                projectId: scratch.owner.projectId,
+                rootThreadId: scratch.owner.rootThreadId,
+              }
+            : undefined;
+    const settle = effectSettler(deps, ctx, edit, written.command, planned, destinationOwner);
     if (
       written.command === "move" ||
       written.command === "delete" ||
@@ -503,8 +524,6 @@ export function createWriteHandler(deps: ToolWiringDeps) {
       (written.command === "create" && written.path.endsWith("/"))
     )
       return runTreeToolCommand(deps, call, written, ctx, settle, async () => {
-        const edit = ctx.modelEdit;
-        if (!edit) throw new Error("A write is a document command: the executor keys it");
         const why = await deps.documentSync.modelEdits().writeOwner(edit.key);
         if (why !== planned) throw new ModelWriteOwnerChanged(why);
         if (!why) ctx.signal.throwIfAborted();
@@ -764,11 +783,11 @@ export function createWriteHandler(deps: ToolWiringDeps) {
     const written = input as WriteToolInput;
     const skillRefusal = refuseSkillWrite(written);
     if (skillRefusal) return skillRefusal;
-    let planned: ModelWriteOwner = null;
+    let planned: OwnerFate = null;
     for (;;) {
       const settle = effectSettler(deps, ctx, edit, written.command, planned);
       try {
-        const answer = await write(written, ctx, planned, settle);
+        const answer = await write(written, ctx, planned, edit);
         return isToolError(answer) ? await settle(async () => answer) : answer;
       } catch (cause) {
         if (!(cause instanceof ModelWriteOwnerChanged)) throw cause;
@@ -781,7 +800,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
 class TransientEditFailure extends Error {}
 
 class ModelWriteOwnerChanged extends Error {
-  constructor(readonly why: ModelWriteOwner) {
+  constructor(readonly why: OwnerFate) {
     super("The model write owner changed before the command began");
   }
 }
@@ -791,7 +810,8 @@ function effectSettler(
   ctx: ToolHandlerContext,
   edit: NonNullable<ToolHandlerContext["modelEdit"]>,
   command: WriteToolInput["command"],
-  planned: ModelWriteOwner,
+  planned: OwnerFate,
+  destinationOwner?: DraftOwner,
 ): (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown> {
   // What a command's effect leaves in memory outlives its rollback. The reply's own updates are
   // the one such state an effect writes; each attempt, including the command transaction's own
@@ -824,16 +844,20 @@ function effectSettler(
       async effect(why) {
         restore?.();
         if (why !== planned) throw new ModelWriteOwnerChanged(why);
+        const destination =
+          why !== "purged" && destinationOwner
+            ? await deps.documentSync.modelEdits().writeOwner(edit.key, destinationOwner)
+            : null;
         const raw =
-          why === "purged"
+          why === "purged" || destination === "purged"
             ? {
                 output: modelResult({
                   command,
                   status: "returned",
-                  payload: returnedWriteResult(why).model,
+                  payload: returnedWriteResult("purged").model,
                 }),
               }
-            : markKeptWrite(await effect(), why);
+            : markKeptWrite(await effect(), destination ?? why);
         if (!retried && isServerFailure(raw)) throw new TransientEditFailure();
         const rendered = edit.render(raw);
         if (isErrorOutput(raw)) throw new ModelEditRefusal(rendered.toolResult, rendered.evidence);
@@ -883,8 +907,10 @@ function markKeptWrite(value: unknown, why: ClosedOwnerWhy | null): unknown {
   const answer = value as { output?: AgentEditResultV1 };
   if (!answer.output || answer.output.unchanged === true) return value;
   const { message, returned } =
-    returnedWriteResult(why, { scratch: addressScheme(answer.output.path ?? "") === "scratch" })
-      .model ?? {};
+    returnedWriteResult(why, {
+      scratch: addressScheme(answer.output.path ?? "") === "scratch",
+      review: answer.output.destination === "draft",
+    }).model ?? {};
   return {
     ...answer,
     output: {

@@ -175,13 +175,13 @@ export function createLoroGateway(services: LoroGatewayServices) {
 
   async function findAccess(userId: UserId, target: FileTarget) {
     const edit = await services.fileAccess.authorize({ accountId: userId }, target, "edit");
-    if (!isFileAccessDenied(edit))
-      return { permission: "write" as const, facts: edit.facts as FileFacts };
-    if (edit.level !== "read" || !edit.facts) return null;
+    if (isFileAccessDenied(edit) && (edit.level !== "read" || !edit.facts)) return null;
+    const facts = edit.facts as FileFacts;
+    const readOnlyWhy = closedOwnerWhy(facts);
     return {
-      permission: "read" as const,
-      readOnlyWhy: closedOwnerWhy(edit.facts),
-      facts: edit.facts,
+      permission: readOnlyWhy || isFileAccessDenied(edit) ? ("read" as const) : ("write" as const),
+      readOnlyWhy,
+      facts,
     };
   }
 
@@ -564,13 +564,13 @@ export function createLoroGateway(services: LoroGatewayServices) {
 export type LoroGateway = ReturnType<typeof createLoroGateway>;
 
 function closedOwnerWhy(facts: FileFacts | null | undefined): ClosedOwnerWhy | undefined {
-  const owner = facts?.draftOwner ?? facts?.ownerWork;
-  if (!owner) return undefined;
-  if ("frozen" in owner && owner.owner?.kind === "lineage") {
-    return owner.frozen ? "chat_frozen" : undefined;
+  for (const owner of [facts?.ownerWork, facts?.draftOwner]) {
+    if (owner?.deleted) return "work_deleted";
+    if (owner?.archived) return "work_archived";
+    if (owner && "frozen" in owner && owner.frozen) return "chat_frozen";
   }
-  if (owner.deleted) return "work_deleted";
-  return owner.archived ? "work_archived" : undefined;
+  if (facts?.ownerRootThreadId && facts.sourceHidden) return "chat_frozen";
+  return undefined;
 }
 
 function accessKeys(facts: FileFacts, documentId: DocumentId): string[] {

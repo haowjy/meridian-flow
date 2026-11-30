@@ -70,7 +70,7 @@ export function useProjectMenuSource({
     version,
   });
   const { primary, earlier } = useScratchTrees(projectId, scratch);
-  const open = version.ended !== "deleted";
+  const open = version.ended === undefined;
   const scratchWritable = useWorkState(projectId, scratch?.owner.workId).kind !== "ended" && open;
   const scratchArea = useMemo<MenuArea | null>(
     () =>

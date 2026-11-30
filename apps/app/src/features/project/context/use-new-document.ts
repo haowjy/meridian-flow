@@ -49,7 +49,7 @@ export function useNewDocument(
       if (result.kind === "failed") throw result.error;
     });
   }, [actions, open, openCreated, captureNavigation, unfiledId, version]);
-  return open && unfiledId && version.ended !== "deleted"
+  return open && unfiledId && version.ended === undefined
     ? () => void create().catch((error: unknown) => reportError(error))
     : undefined;
 }

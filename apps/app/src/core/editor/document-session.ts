@@ -1,3 +1,4 @@
+import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { LORO_JOIN_ERROR, LORO_ROOM_ERROR, loroRoomName } from "@meridian/contracts/protocol";
 import {
@@ -69,6 +70,7 @@ export type DocumentSessionSnapshot = {
   serverHasLocalChanges: boolean;
   connectionState: RoomConnectionState | null;
   access: RoomAccess | null;
+  readOnlyWhy?: ClosedOwnerWhy;
   schemaFence: SchemaFence | null;
   copyDiscarded: boolean;
   holdsUndeliverableEdits: boolean;
@@ -133,6 +135,7 @@ export class DocumentSession {
   private emittedKey = "";
   private transportState: RoomConnectionState | null = null;
   private access: RoomAccess | null = null;
+  private readOnlyWhy: ClosedOwnerWhy | undefined;
   private readonly saved = new Map<DocKey, DocVersion>();
   private holdsUndeliverable = false;
   private inert = false;
@@ -406,8 +409,9 @@ export class DocumentSession {
         if (historyCutOff(state)) this.holdsUndeliverable = this.computeUndeliverable();
         this.recomputeStatus();
       }),
-      provider.subscribeAccess((access) => {
+      provider.subscribeAccess((access, readOnlyWhy) => {
         this.access = access;
+        this.readOnlyWhy = readOnlyWhy;
         this.holdsUndeliverable = access === "read" && this.computeUndeliverable();
         this.recomputeStatus();
         this.emit();
@@ -568,6 +572,7 @@ export class DocumentSession {
       serverHasLocalChanges: this.serverHasLocalChanges,
       connectionState: this.transportState,
       access: this.access,
+      ...(this.readOnlyWhy ? { readOnlyWhy: this.readOnlyWhy } : {}),
       schemaFence: this.schemaFence,
       copyDiscarded: this.discard !== null,
       holdsUndeliverableEdits: this.holdsUndeliverable,

@@ -3,10 +3,9 @@ import { PROJECT_SCOPED_CONTEXT_URI_SCHEMES } from "@meridian/contracts/context-
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ResolvedWorkAuthority, WorkHandle } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
-import { closedOwnerOf, readLineageOwners } from "../../shared/draft-owner.js";
+import { readOwnerFate } from "../../shared/draft-owner.js";
 import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
-import { readWorkLifecycles } from "../../shared/work-lifecycle.js";
 import type { DocumentCreationAggregate, Drafts } from "../collab/index.js";
 import { sourceDestination } from "../file-policy/index.js";
 import { createDrizzleTopPrimaryChatResolver } from "../threads/adapters/drizzle/top-primary-chat.js";
@@ -79,11 +78,7 @@ interface ContextStoreResolvers {
   lineages: ScratchLineages;
   chats: ChatUploadsOwners;
   chatFiles?: OwnerLookup;
-  resolveLineageStore(
-    projectId: string,
-    rootThreadId: string,
-    boundWrite?: true,
-  ): ContextDocumentStore;
+  resolveLineageStore(projectId: string, rootThreadId: string): ContextDocumentStore;
   resolveChatStore(projectId: string, chatId: string, scheme: "uploads"): ContextDocumentStore;
   resolveProjectStore(
     projectId: string,
@@ -227,7 +222,7 @@ function buildUnifiedContextPort(input: {
   db: Database;
   resolveDestinationFolder?: (folderId: string, view?: CopySourceView) => Promise<string | null>;
   copyCommands?: CopyCommands;
-  copy?: ContextCopyCommandDeps;
+  copy?: Omit<ContextCopyCommandDeps, "ownerFate">;
 }): ContextPort {
   const { scope, storeResolvers } = input;
   const assembly: AdapterAssembly = {
@@ -256,15 +251,7 @@ function buildUnifiedContextPort(input: {
 
   const lineageSource = (lineage: ScratchLineage): ContextSourceBinding => ({
     adapter: contextFsAdapter(assembly, {
-      store: storeResolvers.resolveLineageStore(
-        scope.projectId,
-        lineage.rootThreadId,
-        scope.kind === "work" &&
-          scope.thread?.scratchOwner?.scope === "lineage" &&
-          scope.thread.scratchOwner.rootThreadId === lineage.rootThreadId
-          ? scope.thread.boundWrite
-          : undefined,
-      ),
+      store: storeResolvers.resolveLineageStore(scope.projectId, lineage.rootThreadId),
       scheme: "scratch",
       holder: {
         projectId: scope.projectId,
@@ -272,6 +259,11 @@ function buildUnifiedContextPort(input: {
       },
     }),
     authority: { kind: "lineage", rootThreadRef: lineage.rootThreadRef },
+    scratchOwner: {
+      kind: "lineage",
+      projectId: scope.projectId,
+      rootThreadId: lineage.rootThreadId,
+    },
   });
   const chatSource = (owner: UploadsOwner): ContextSourceBinding => {
     const authority: CanonicalContextAuthority = owner.chatRef
@@ -346,7 +338,19 @@ function buildUnifiedContextPort(input: {
     commandTransaction: input.commandTransaction,
     resolveDestinationFolder: input.resolveDestinationFolder,
     ...(input.copyCommands ? { copyCommands: input.copyCommands } : {}),
-    ...(input.copy ? { copy: input.copy } : {}),
+    ...(input.copy
+      ? {
+          copy: {
+            ...input.copy,
+            ownerFate: (owner, draftId) =>
+              readOwnerFate(input.db, {
+                projectId: scope.projectId,
+                owner,
+                ...(draftId ? { draftId } : {}),
+              }),
+          },
+        }
+      : {}),
   });
 }
 
@@ -357,8 +361,8 @@ function createProductionStoreResolvers(
   return {
     lineages: createDrizzleScratchLineages(db),
     chats: createDrizzleChatUploadsOwners(db),
-    resolveLineageStore(projectId, rootThreadId, boundWrite) {
-      return createLineageContextDocumentStore(db, projectId, rootThreadId, hints, boundWrite);
+    resolveLineageStore(projectId, rootThreadId) {
+      return createLineageContextDocumentStore(db, projectId, rootThreadId, hints);
     },
     resolveChatStore(projectId, chatId, scheme) {
       return createChatContextDocumentStore(db, projectId, chatId, scheme, hints);
@@ -385,7 +389,7 @@ export function createProductionUnifiedContextPortFactory(options: {
   treeLists: Pick<TreeListStore, "submit" | "read">;
   sourceHints: Pick<ProjectHintPort, "publishSourcesHint">;
   drafts: Drafts;
-  copy?: ContextCopyCommandDeps;
+  copy?: Omit<ContextCopyCommandDeps, "ownerFate">;
   /**
    * Resolves and checks the draft under the project key
    * and touches the Work's projection after it (§13.2, S3).
@@ -428,25 +432,6 @@ export function createProductionUnifiedContextPortFactory(options: {
               );
             }
             const draft = command.draft;
-            if (commandOptions.copy) {
-              const owner = draftWrite?.owner;
-              const workId =
-                owner?.kind === "work"
-                  ? owner.workId
-                  : scopes.find((scope) => scope.workId)?.workId;
-              const rootId = owner?.kind === "lineage" ? owner.rootThreadId : null;
-              const work = workId
-                ? (await readWorkLifecycles(options.db, [workId])).get(workId)
-                : null;
-              const lineage = rootId
-                ? (await readLineageOwners(options.db, [rootId])).get(rootId)
-                : null;
-              const why =
-                (draftWrite && !draft) || work?.state === "missing"
-                  ? "purged"
-                  : closedOwnerOf(work?.state ?? lineage?.state ?? "active");
-              if (why) command.closed = why;
-            }
             return draft
               ? options.pendingDraft.mutate({ projects: [projectId], drafts: [draft.id] }, () =>
                   operation(command),

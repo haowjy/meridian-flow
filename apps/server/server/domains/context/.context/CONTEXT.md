@@ -409,8 +409,10 @@ hold the scope rules.
 Zero or multiple matches resolve to `null`; resolution never guesses. An
 archived or deleted Work still resolves as authority and lists its files until
 its purge (`ProjectWorkAuthorityResolver`, `presentSourceId`, availability's
-`placed` and `held`). New room joins are read-only. An edit from an already-bound
-chat still lands in the Work's draft, or in the Work's Scratch for a note.
+`placed` and `held`). New room joins are read-only. Already-arrived writes still land: a
+model manuscript edit goes into its Work's draft, and an authorized Scratch edit lands even
+when the chat is bound to a different Work. A person writing through a retained chat address
+can still reach its Scratch. A tab's tree update uses any kept draft.
 `activeById` excludes deleted Works.
 
 A ref-less address resolves in its typed scope; only chat falls back to a

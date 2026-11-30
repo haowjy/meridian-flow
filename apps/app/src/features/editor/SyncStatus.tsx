@@ -1,6 +1,7 @@
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 
+import { workClosedSentence } from "@/client/query/owner-fate-copy";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 
 const SAVED_CONFIRMATION_VISIBLE_MS = 3_000;
@@ -73,6 +74,8 @@ export function SyncStatus({ session }: { session: DocumentSession }) {
     <Trans>Closed</Trans>
   ) : snapshot.status === "access-lost" ? (
     <Trans>Access lost (not saving to the server)</Trans>
+  ) : snapshot.readOnlyWhy ? (
+    workClosedSentence(snapshot.readOnlyWhy)
   ) : phase === "awaiting" ? (
     <Trans>Saved locally (offline)</Trans>
   ) : phase === "confirmed" ? (

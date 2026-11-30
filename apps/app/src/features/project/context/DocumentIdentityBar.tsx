@@ -44,8 +44,8 @@ export function DocumentIdentityBar({
   onCommitted,
   onOpenExisting,
 }: DocumentIdentityBarProps) {
-  const workDeleted = useTreeVersion().ended === "deleted";
-  const readOnly = readOnlyDocument || workDeleted;
+  const workEnded = useTreeVersion().ended !== undefined;
+  const readOnly = readOnlyDocument || workEnded;
   const location = tabLocation(document);
   const [fieldOpen, setFieldOpen] = useState(false);
   const commit = useIdentityCommit({

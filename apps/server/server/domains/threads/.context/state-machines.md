@@ -34,9 +34,10 @@ stateDiagram-v2
   live --> frozen: last visible chat goes to Trash
   frozen --> frozen: arrived write kept and answered returned
   frozen --> live: restore a member
-  frozen --> [*]: retention purges the draft
+  frozen --> [*]: project deleted
 ```
 
 A new editing session cannot join the frozen draft. An arrived write from the
 bound lineage stays in its draft or hidden Scratch and answers `chat_frozen`
-with `kept: true`. Restore reveals what landed.
+with `kept: true`. Restore reveals what landed. There is no retention job for a frozen
+No Work lineage: its draft and Scratch stay until the project is deleted.

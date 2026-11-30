@@ -1,23 +1,7 @@
 import { i18n } from "@lingui/core";
 import { plural, t } from "@lingui/core/macro";
-import {
-  type FoldDigest,
-  humanizeSkillSlug,
-  type ReturnedWriteNotice,
-} from "@meridian/thread-client";
-
-export function returnedWriteNoticeCopy(why: ReturnedWriteNotice): string {
-  switch (why) {
-    case "work_archived":
-      return t`Saved in the archived Work. Unarchive to see it.`;
-    case "work_deleted":
-      return t`Saved in the deleted Work. Restore it to see the change.`;
-    case "chat_frozen":
-      return t`Saved in the deleted chat. Restore it to see the change.`;
-    case "purged":
-      return t`Draft gone. Change not saved.`;
-  }
-}
+import { type FoldDigest, humanizeSkillSlug } from "@meridian/thread-client";
+import { returnedWriteNoticeCopy } from "@/client/query/owner-fate-copy";
 
 export function thinkingDigest(digest: FoldDigest): string | null {
   if (digest.returnedWrite) return returnedWriteNoticeCopy(digest.returnedWrite);

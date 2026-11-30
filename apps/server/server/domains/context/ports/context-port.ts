@@ -32,7 +32,6 @@ export type ContextScheme = ContextUriScheme;
  * live text, without draft changes, when `version` is `live`.
  */
 export interface ThreadContextView {
-  boundWrite?: true;
   scratchOwner?: import("../scratch-owner.js").ScratchOwner;
   uploadsOwner?: UploadsOwner;
   threadId: string;

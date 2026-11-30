@@ -45,7 +45,19 @@ export async function resolveThreadContext(
   return thread ? resolveThreadContextFor(deps, thread) : null;
 }
 
-export async function resolveThreadContextFor(
+export async function resolveRetainedThreadContext(
+  deps: Omit<ThreadContextResolutionDeps, "threads"> & {
+    threads: Pick<ThreadRepository, "findByIdIncludingDeleted">;
+  },
+  threadId: string,
+): Promise<ThreadContextResolution | null> {
+  const thread = await deps.threads.findByIdIncludingDeleted(threadId);
+  return thread?.project && !thread.project.deletedAt
+    ? resolveThreadContextFor(deps, thread)
+    : null;
+}
+
+async function resolveThreadContextFor(
   deps: Omit<ThreadContextResolutionDeps, "threads">,
   thread: Thread,
 ): Promise<ThreadContextResolution> {
@@ -79,7 +91,6 @@ export function contextPortForThread(
   options: {
     version?: DocumentVersion;
     writeMode?: Thread["aiWriteMode"];
-    boundWrite?: true;
     destination?: FileDestination;
   } = {},
 ): ContextPort {
@@ -101,7 +112,6 @@ export function contextPortForThread(
         handle: authority.workHandle,
       },
       writeMode: options.writeMode ?? resolution.thread.aiWriteMode,
-      ...(options.boundWrite ? { boundWrite: options.boundWrite } : {}),
       ...(options.destination ? { destination: options.destination } : {}),
       ...(options.version ? { version: options.version } : {}),
     },

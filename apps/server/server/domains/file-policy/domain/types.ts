@@ -40,11 +40,6 @@ export interface AgentLink {
 
 export type AgentChain = readonly AgentLink[];
 
-export interface WorkRef {
-  id: WorkId;
-  handle: string | null;
-}
-
 export interface DraftOwnerRef {
   owner: DraftOwner;
   draftId: DraftId;
@@ -58,7 +53,6 @@ export interface Principal {
     chain: AgentChain;
     draftOwner: DraftOwnerRef;
     writeMode: AiWriteMode;
-    boundWrite?: true;
   };
 }
 
@@ -148,7 +142,6 @@ export type { FileAccessDenial };
 export interface FileDecision {
   level: FileAccessLevel;
   limitedBy: FileAccessDenial | null;
-  archivedWork: WorkRef | null;
   destination: FileDestination;
   command: boolean;
 }
@@ -174,7 +167,6 @@ export interface FileAccessDenied {
   readonly target: FileTarget;
   readonly reason: FileAccessDenial;
   readonly level: FileAccessLevel;
-  readonly archivedWork: WorkRef | null;
   readonly facts: FileFacts | null;
   readonly destination: FileDestination | null;
 }

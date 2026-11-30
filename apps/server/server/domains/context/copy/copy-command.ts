@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type { DraftId } from "@meridian/contracts";
+import type { DraftId, DraftOwner } from "@meridian/contracts";
 import type { Settlement } from "@meridian/contracts/commands";
 import type {
   ContextOperationCommand,
@@ -10,6 +10,7 @@ import type {
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { decodeRoomVersion, type RoomVersion, versionCovers } from "@meridian/document-model";
 import type { PMNode } from "@meridian/markup";
+import type { OwnerFate } from "../../../shared/draft-owner.js";
 import {
   assertOutsideTransaction,
   runAfterDrizzleCommit,
@@ -62,9 +63,11 @@ export interface CopyDestinationHandoff {
   workScopeId: string | null;
   parent?: { folderId: string; createFolders: readonly string[] };
   draft: ContextCommandDraft | null;
+  scratchOwner?: DraftOwner;
 }
 
 export interface ContextCopyCommandDeps {
+  ownerFate(owner: DraftOwner, draftId?: DraftId): Promise<OwnerFate>;
   documentSync: Pick<CollabDomain, "readEffectiveBlocks" | "bindCopiedBlocks" | "encodeSeed">;
   objectStore: ObjectStorePort;
   release: Pick<ObjectRelease, "keys">;
@@ -138,7 +141,18 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps): ContextC
             await input.request.confirmDestination?.();
             return commandTransaction.run(
               async (command) => {
-                if (command.closed === "purged")
+                const dest = input.destination;
+                const owner =
+                  dest.draft?.owner ??
+                  dest.scratchOwner ??
+                  (dest.workScopeId ? { kind: "work" as const, workId: dest.workScopeId } : null);
+                const fate =
+                  dest.draft && !command.draft
+                    ? "purged"
+                    : owner
+                      ? await deps.ownerFate(owner, command.draft?.id)
+                      : null;
+                if (fate === "purged")
                   return Ok({
                     status: "copied",
                     entries: [],
@@ -150,19 +164,18 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps): ContextC
                 runAfterDrizzleCommit(() => {
                   kept = true;
                 });
-                if (!command.closed) return written;
+                if (!fate) return written;
                 return Ok({
                   ...written.value,
                   settled: [
                     ...(written.value.settled ?? []),
-                    { rule: "returned", why: command.closed, kept: true },
+                    { rule: "returned", why: fate, kept: true },
                   ],
                 });
               },
               [scopeOf(input.destination)],
               {
                 ...(input.destination.draft ? { draft: input.destination.draft } : {}),
-                copy: true,
               },
             );
           },

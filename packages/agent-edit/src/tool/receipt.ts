@@ -54,6 +54,7 @@ export function returnedWriteResult(
     removal?: DocumentRemovalRecord | null;
     thisChat?: string;
     scratch?: boolean;
+    review?: boolean;
   } = {},
 ): InternalWriteResult {
   const place = detail.scratch ? "Scratch" : "draft";
@@ -62,7 +63,9 @@ export function returnedWriteResult(
       case "document_removed":
         return `Not in the document: this file was ${removalPhrase(detail.removal, detail.thisChat)} and is in the trash, so this edit was not kept anywhere. It can be restored.`;
       case "work_archived":
-        return `Saved in the archived Work’s ${place}. Unarchive it to see the change.`;
+        return detail.review
+          ? "Waiting for review in the archived Work. Unarchive it to review the change."
+          : `Saved in the archived Work’s ${place}. Unarchive it to see the change.`;
       case "work_deleted":
         return `Saved in the deleted Work’s ${place}. Restore it from Trash to see the change.`;
       case "chat_frozen":
