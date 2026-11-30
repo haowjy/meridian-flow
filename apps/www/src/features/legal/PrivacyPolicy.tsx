@@ -6,106 +6,97 @@ export function PrivacyPolicy() {
   return (
     <LegalPage title="Privacy policy">
       <p>
-        Meridian Flow is a writing app for fiction. It is run by <OperatorName /> (“we”). This page
-        says what we collect when you use it, why, who else handles it, and how to have it deleted.
-        Questions go to <SupportEmail />.
+        Meridian Flow is run by <OperatorName /> (“we”). This policy says what personal information
+        we collect when you use Meridian Flow, how we use it and who we share it with. Contact:{" "}
+        <SupportEmail />.
       </p>
 
       <h2>What we collect</h2>
       <ul>
         <li>
-          <b>Your account.</b> Your name, email address and profile picture, which your sign-in
-          provider passes to us when you sign up.
+          <b>Account.</b> Your name, email address and profile picture, from your sign-in provider.
         </li>
         <li>
-          <b>Your writing.</b> Everything you put in the app: projects, chapters, notes, chats with
-          the AI, files you upload or import, and the Agents and settings you save.
+          <b>Content.</b> What you put into the app: projects, chapters, notes, AI chats, uploaded
+          and imported files, Agents and settings.
         </li>
         <li>
-          <b>Payments.</b> Your plan, what you bought and when, your balance, and how much each AI
-          request cost. Stripe takes your card details; we never see or store them.
+          <b>Payments.</b> Your plan, purchases, balance and the cost of each AI request. Stripe
+          collects your card details; we don’t receive them.
         </li>
         <li>
-          <b>Services you connect.</b> The address of each service you connect for the AI to use (an
-          MCP server), and the access token you give for it, which we store encrypted.
+          <b>Connected services.</b> The address of each service you connect for the AI to use (an
+          MCP server) and the access token you give for it.
         </li>
         <li>
-          <b>Technical records.</b> Server logs with your IP address, browser type, and errors,
-          which we use to keep the service running and fix bugs.
+          <b>Technical data.</b> Logs with your IP address, browser type and errors.
+        </li>
+        <li>
+          <b>Messages.</b> What you send us when you contact us.
         </li>
       </ul>
       <p>
-        We use a cookie to keep you signed in, and a short-lived one while you sign in. Your browser
-        keeps a copy of the documents you open so you can keep writing offline, along with drafts
-        and display settings; the document copies are deleted when you sign out. We use no
-        advertising or analytics cookies.
+        We use cookies to keep you signed in. Your browser stores a copy of the documents you open
+        so you can write offline, along with drafts and display settings. We don’t use advertising
+        or analytics cookies, and we don’t respond to Do Not Track signals.
       </p>
 
       <h2>How we use it</h2>
       <p>
-        To run the app for you: store and sync your writing, answer your AI requests, bill you for
-        them, and help when you contact support. We also use it to keep the service secure and to
-        find and fix problems. We don’t sell your information and don’t show ads.
+        To provide, operate, secure, improve and develop the service; to process your AI requests;
+        to bill you; to communicate with you; and to comply with the law and enforce our{" "}
+        <Link to="/terms">terms</Link>. Where data protection law asks for a legal basis, ours is
+        performing our contract with you, our legitimate interest in running and improving the
+        service, and legal obligations.
       </p>
 
-      <h2>AI requests</h2>
-      <p>
-        When you chat with the AI or an Agent works on your project, we send your request to the AI
-        model provider that runs the chosen model, along with the parts of your project the request
-        needs: the chat so far, the documents it reads, and your notes. Those providers are
-        Anthropic, OpenAI, Google and DeepInfra, which runs open models such as DeepSeek’s on its
-        own servers. Each processes the request to produce a reply and handles it under its own API
-        terms. Meridian Flow does not train AI models on your writing.
-      </p>
-      <p>
-        When the AI uses a service you connected, we send that service what the AI asks of it, which
-        can include parts of your project.
-      </p>
-
-      <h2>Who else handles your information</h2>
+      <h2>Who we share it with</h2>
       <ul>
-        <li>WorkOS, which runs sign-in.</li>
-        <li>Stripe, which takes payments and manages subscriptions.</li>
-        <li>The AI model providers named above.</li>
+        <li>WorkOS, which runs sign-in, and Stripe, which takes payments.</li>
         <li>
-          Services you connect for the AI to use, and the web addresses you give the app, such as an
-          image’s address: we contact them for you, and each receives what that request carries.
+          AI model providers: Anthropic, OpenAI, Google and DeepInfra. When you use an AI feature,
+          we send the provider your request and the parts of your content it needs, such as the chat
+          so far and the documents it reads.
         </li>
-        <li>The companies that host our servers, database and file storage.</li>
+        <li>
+          Services you connect and web addresses you give the app, which receive what each request
+          carries, possibly including parts of your content.
+        </li>
+        <li>Companies that host our servers, database and file storage.</li>
+        <li>
+          Others when the law requires it, to protect rights and safety, or as part of a sale or
+          transfer of the service.
+        </li>
       </ul>
       <p>
-        Each gets only what its job needs. We also disclose information when the law requires it.
-        These companies may process data in other countries, including the United States.
+        We don’t sell your personal information or share it for targeted advertising. We and our
+        providers process data in the United States and other countries.
       </p>
 
       <h2>How long we keep it</h2>
       <p>
-        We keep your account and writing while your account is open. You can export a project as a
-        ZIP file from the app at any time. To delete your account and everything in it, email{" "}
-        <SupportEmail /> from the address you sign in with. We delete it within 30 days. Payment
-        records we must keep for tax and accounting stay for as long as the law requires, and copies
-        in backups are removed as those backups expire.
+        We keep your information while your account is open and afterwards as long as we need it for
+        the purposes above, including legal, tax and accounting obligations and resolving disputes.
+        You can export a project as a ZIP file from the app.
       </p>
 
       <h2>Your rights</h2>
       <p>
-        You can ask to see the information we hold about you, correct it, get a copy, or have it
-        deleted. Email <SupportEmail />. Depending on where you live, you may also have the right to
-        complain to your data protection authority.
+        Depending on where you live, including under the GDPR and California law, you may have the
+        right to access, correct, delete or get a copy of your personal information, and to object
+        to or restrict how we use it. To make a request, email <SupportEmail /> from the address you
+        sign in with. We won’t treat you differently for using these rights. You may also complain
+        to your data protection authority.
       </p>
 
       <h2>Children</h2>
       <p>
-        Meridian Flow is not for children under 13, or under the age your country sets for agreeing
-        to data processing. If a child has signed up, email us and we will delete the account.
+        Meridian Flow is not for children under 13. If we learn a child under 13 has an account, we
+        delete it.
       </p>
 
       <h2>Changes</h2>
-      <p>
-        When this policy changes, we update it here and change the date above. If a change affects
-        how we use information you already gave us, we tell you before it takes effect. The{" "}
-        <Link to="/terms">terms of service</Link> cover the rest of your agreement with us.
-      </p>
+      <p>We may update this policy by posting a new version here with a new date.</p>
     </LegalPage>
   );
 }

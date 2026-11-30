@@ -1,14 +1,8 @@
-type Operator = {
-  name: string | null;
-  email: string;
-  effectiveDate: string | null;
-};
-
-// The owner fills these before launch; until then each shows as a marked blank on the page.
-export const OPERATOR: Operator = {
-  name: null,
+export const OPERATOR = {
+  name: "Jimmy Jinghao Yao",
   email: "help@meridian-flow.com",
-  effectiveDate: null,
+  // The owner fills this before launch; until then it shows as a marked blank on the page.
+  effectiveDate: null as string | null,
 };
 
 export function Fill({ value, blank }: { value: string | null; blank: string }) {
@@ -16,11 +10,7 @@ export function Fill({ value, blank }: { value: string | null; blank: string }) 
 }
 
 export function OperatorName() {
-  return (
-    <>
-      <Fill value={OPERATOR.name} blank="Operator's legal name" />, doing business as Meridian Flow
-    </>
-  );
+  return <>{OPERATOR.name}, doing business as Meridian Flow</>;
 }
 
 export function SupportEmail() {

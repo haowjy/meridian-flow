@@ -53,7 +53,11 @@ anything authenticated, belongs in `@meridian/app`.
 `/privacy`, `/terms` and `/support` (`src/features/legal/`) state what the app does today, like
 `llms.txt`: when the app gains a provider, a service it sends writing to, a cookie or a kind of data, or billing changes, update
 the text in the same change. The operator's name, support email and effective date live only in
-`operator.tsx`; the name and date render as marked blanks until the owner fills them. The operator
-is a sole proprietor doing business as Meridian Flow, and the pages publish no postal address.
+`operator.tsx`; the date renders as a marked blank until the owner fills it. The operator is a sole
+proprietor doing business as Meridian Flow, and the pages publish no postal address. The owner
+chose terms that commit him to as little as the law allows: no retention windows, notice periods,
+deletion deadlines, security or feature promises, and nothing either way about AI training. Don't
+add one without asking him. The privacy policy is a disclosure that sign-in, payment and legal
+review rely on, so it stays accurate even where that is a commitment.
 
 [target]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/product/public-site.md#the-landing-page-shows-the-target
