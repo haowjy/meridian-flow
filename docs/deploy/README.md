@@ -5,17 +5,18 @@ This folder documents the first deployment shape for Meridian Flow's v3 stack:
 
 ## Route ownership
 
+One ingress ([`tools/deploy/ingress/Caddyfile`](../../tools/deploy/ingress/Caddyfile)) gives the app and API one
+public origin.
+
 | Public route | Owner |
 |---|---|
-| `/` | app or www, depending on product host |
-| `/api/*` | server |
+| `/api/auth/callback` | app (it owns the WorkOS callback; `apps/app/src/server/api-route-ownership.ts` lists app-owned paths) |
+| `/api/*` (the rest) | server |
 | `/ws/*` | server |
+| everything else, including `/healthz` | app |
 
-Browser clients should use same-origin relative HTTP/WS paths when an ingress
-combines the app and server. In dev the app's port proxies the server-owned
-paths, so the browser sees one origin there too.
-
-Reference ingress config: [`nginx.same-origin.example.conf`](./nginx.same-origin.example.conf).
+Browser clients use same-origin relative HTTP/WS paths. In dev the app's port proxies the server-owned paths, so the
+browser sees one origin there too. Standing up an environment: [the runbook](./runbook.md).
 
 ## Build and start commands
 
@@ -26,6 +27,11 @@ pnpm --filter @meridian/www build
 ```
 
 Nx `build`, `test`, and `typecheck` targets wrap package scripts for orchestration.
+
+A production build needs `MERIDIAN_RELEASE` (any id; the deploy uses the 12-character commit) when there is no
+git checkout to take one from, as in the images. Each service has a Dockerfile at `apps/<name>/Dockerfile`, built
+with the repository root as context and `--build-arg MERIDIAN_RELEASE=<id>`; the server image also carries
+`/app/migrate.mjs`, the pre-deploy command.
 
 ### Native dependency: sharp
 
@@ -42,7 +48,7 @@ failed save.
 
 ## Database
 
-Production uses Postgres. Dev uses a Docker container built from `tools/postgres/Dockerfile`
+Staging and production use Postgres. Dev uses a Docker container built from `tools/postgres/Dockerfile`
 (`postgres:19.0` plus pg_bigm) for
 Postgres only; the app schema remains Drizzle-owned in `@meridian/database`.
 Auth is WorkOS AuthKit with `public.users` as the identity table.
@@ -61,10 +67,8 @@ default Postgres lack `pg_bigm`. Before installing any release, use an image bui
 `tools/postgres/Dockerfile` and confirm the extensions below are available.
 
 1. **Back up first.** Take a dump or a platform snapshot of the database you can restore from.
-2. **Build and publish the image.** Railway pulls a database image from a registry, so push
-   the image built from `tools/postgres/Dockerfile` to one Railway can reach. Per
-   [release promotion](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/architecture/hosting.md#releases-promote-the-same-images-from-staging-to-production),
-   the release pipeline builds that file and promotes it by digest.
+2. **Build the image.** Railway builds a database image from the repository: the
+   [runbook](./runbook.md#2-postgres) points the `postgres` service at `tools/postgres`.
 3. **Change only the image.** Stay on Postgres 19 and keep the existing data volume. A major
    version change or a new, empty service means a dump and restore instead.
 4. **Keep the preload.** The image starts Postgres with `shared_preload_libraries=pg_bigm` on
@@ -107,6 +111,7 @@ Required baseline:
 | `WORKOS_COOKIE_PASSWORD` | Sealed session cookie encryption (≥32 chars) |
 | `WORKOS_REDIRECT_URI` | AuthKit callback URL registered in WorkOS |
 | `MCP_TOKEN_KEY` | Key that encrypts writers' MCP connection tokens: 32 random bytes, base64 (`openssl rand -base64 32`). Losing or changing it makes every saved token unreadable, and each writer enters theirs again |
+| `MERIDIAN_APP_ORIGIN` or `WORKOS_REDIRECT_URI` | The server accepts billing return URLs only on `MERIDIAN_APP_ORIGIN` or on the origin of `WORKOS_REDIRECT_URI`; with neither set, checkout is refused |
 | `MERIDIAN_API_ORIGIN` | Public server/API origin used by app SSR when the app and server are not same-process |
 | `APP_ENV` | Set to `production` for production deploys and `staging` for staging; with `NODE_ENV=production` and `APP_ENV` unset, the server counts as production |
 

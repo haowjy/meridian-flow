@@ -4,7 +4,7 @@ import { resolveContextRoute } from "./_helpers.js";
 import { uploadDestination, uploadErrorToHttp, uploadIntakeId } from "./upload/_shared.js";
 
 export default defineEventHandler(async (event): Promise<UploadStart> => {
-  const route = await resolveContextRoute(event);
+  const route = await resolveContextRoute(event, "upload");
   const { app, userId, edit } = route;
   const body = (await readBody<Partial<StartUploadInput>>(event)) ?? {};
   const { filename, sizeBytes, mimeType } = body;

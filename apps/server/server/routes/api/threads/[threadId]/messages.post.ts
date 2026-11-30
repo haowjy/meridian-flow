@@ -20,7 +20,7 @@ import { requireRequestId } from "../../../../lib/request-id.js";
 import { throwHttpInterrupt } from "../../../../shared/interrupt-boundary.js";
 
 export default defineEventHandler(async (event): Promise<SendMessageResponse> => {
-  const { app, user } = await requireAppUser(event);
+  const { app, user } = await requireAppUser(event, "spend");
   const threadId = requireRequestId(getRouterParam(event, "threadId"), "threadId") as ThreadId;
   const body = ((await readBody<SendMessageRequest>(event)) ?? {}) as SendMessageRequest;
   await app.threadRuntime.requireOwnedThread(threadId, user.userId);

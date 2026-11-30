@@ -94,7 +94,9 @@ const BLOCK_COPY_SOURCE = CopySourceSchema.describe(
 const OVERWRITE = z
   .boolean()
   .optional()
-  .describe("Replace the entire content of the document at `path` instead of making another.");
+  .describe(
+    "Replace the entire document you read at `path`, preserving later edits. If there is no usable read and the document has text, a different replacement creates another document beside it.",
+  );
 
 const MUTATION_BRANCHES = {
   create: {

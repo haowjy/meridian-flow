@@ -711,17 +711,6 @@ header.sect-head {
   outline-offset: 2px;
 }
 
-.end footer {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 16px;
-  font-size: 14px;
-  background: var(--mkt-night);
-  padding: 4px 12px;
-  border-radius: 999px;
-}
-
 @media (max-width: 819px), (max-height: 499px) {
   :root {
     --bar: 52px;
