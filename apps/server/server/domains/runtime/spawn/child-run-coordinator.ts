@@ -1,7 +1,7 @@
 import { GENERIC_SUBAGENT_SLUG, type InvocationPatch } from "@meridian/contracts/agents";
 import type { InvocationCardProps } from "@meridian/contracts/components";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
-import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ExecutionReportCorrelation, SpawnResult } from "@meridian/contracts/spawn";
 import type { Block, Thread, ThreadActivity } from "@meridian/contracts/threads";
 import type { EventSink } from "../../observability/index.js";
@@ -39,6 +39,7 @@ import { assertSpawnDepthAllowed, assertTurnBudget } from "./tree-budget.js";
 type ChildRunResult = SpawnResult | InvalidArgumentsResult;
 
 export interface SpawnChildInput extends ChildDriveInput {
+  parentWorkId?: WorkId;
   agentSlug?: string;
   name?: string;
   from?: string;
@@ -77,6 +78,7 @@ export interface ChildRunCoordinatorDeps {
     threadId: ThreadId;
     projectId: string;
     parentThreadId?: string | null;
+    parentWorkId?: WorkId;
   }): Promise<string>;
   eventWriter: LiveEventWriter;
   readActivity: (threadId: ThreadId) => Promise<ThreadActivity>;
@@ -184,6 +186,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
               threadId: created.id as ThreadId,
               projectId: input.parentThread.projectId,
               parentThreadId: input.parentThread.id as ThreadId,
+              parentWorkId: input.parentWorkId,
             }),
         });
 

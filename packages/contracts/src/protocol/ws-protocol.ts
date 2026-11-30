@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { type MeridianError, meridianErrorSchema } from "../errors/index.js";
 import { type ServerProtocol, serverProtocolSchema } from "../release/index.js";
-import { askAnswerSchema, draftAnswersSchema, threadAskSchema } from "../threads/asks.js";
+import { askAnswerSchema, threadAskSchema } from "../threads/asks.js";
 import { controlBodySchema } from "../threads/control-body.js";
 import type { RunState } from "../threads/run-state.js";
 import { aiWriteModeSchema } from "../works/ai-write-mode.js";
@@ -78,19 +78,11 @@ const wsAskAnswerMessageSchema = z.object({
   answer: askAnswerSchema,
 });
 
-const wsAskPresenceMessageSchema = z.object({
-  type: z.literal("ask.presence"),
-  threadId: z.string().min(1),
-  askId: z.string().min(1),
-  answers: draftAnswersSchema.optional(),
-});
-
 export const wsClientMessageSchema = z.discriminatedUnion("type", [
   wsSubscribeMessageSchema,
   wsUnsubscribeMessageSchema,
   wsPongMessageSchema,
   wsAskAnswerMessageSchema,
-  wsAskPresenceMessageSchema,
   wsCatalogSubscribeMessageSchema,
   wsCatalogUnsubscribeMessageSchema,
 ]);

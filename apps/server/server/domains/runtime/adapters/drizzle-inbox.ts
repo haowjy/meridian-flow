@@ -5,6 +5,7 @@ import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../shared/drizzle-transaction.js";
 import type { DeliveryStore } from "../loop/delivery/delivery-ports.js";
 import type { InboxMessage, MessageBody } from "../loop/ports.js";
+import { workContextRefreshPublisher } from "../loop/work-context-refresh.js";
 import {
   answerRunState,
   markRunStateChanged,
@@ -262,4 +263,8 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
       return rows.map((row) => row.threadId as ThreadId);
     },
   };
+}
+
+export function createDrizzleWorkContextRefreshPublisher(db: DrizzleDatabase) {
+  return workContextRefreshPublisher(createDrizzleInbox(db));
 }

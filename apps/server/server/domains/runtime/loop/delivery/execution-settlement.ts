@@ -73,7 +73,20 @@ export function createExecutionSettlement(deps: ExecutionSettlementDeps) {
     cause: TerminalCause,
     receipt: { ids: string[] } | null,
   ): Promise<FinalizedExecution> {
-    const completion = await finalizeExecution(deps, { threadId: lease.threadId, turnId, cause });
+    const hasWriterReply =
+      cause.kind === "asked" &&
+      (await inbox.selectPending(lease.threadId)).some(
+        (row) =>
+          row.intent === "message" &&
+          row.provenance.kind === "writer" &&
+          !receipt?.ids.includes(row.id),
+      );
+    const completion = await finalizeExecution(deps, {
+      threadId: lease.threadId,
+      turnId,
+      cause,
+      hasWriterReply,
+    });
     await acknowledgeFailedReply(lease, completion.turn, receipt?.ids ?? []);
     await endExecution(lease);
     return completion;

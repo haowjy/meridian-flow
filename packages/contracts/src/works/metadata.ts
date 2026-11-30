@@ -1,9 +1,6 @@
-export const WORK_STATUS_MAX_LENGTH = 32;
-export const INVALID_WORK_STATUS = Symbol("invalid_work_status");
 export const INVALID_WORK_NAME = Symbol("invalid_work_name");
 
 export const WORK_NAME_REQUIRED_MESSAGE = "Work name must be a non-empty string";
-export const WORK_STATUS_INVALID_MESSAGE = `Work status must be one to three words and ${WORK_STATUS_MAX_LENGTH} characters or fewer`;
 
 export function normalizeWorkName(raw: string): string | typeof INVALID_WORK_NAME {
   const name = raw.trim();
@@ -15,16 +12,9 @@ export function normalizeWorkGoal(raw: string | null): string | null {
   return raw.trim() || null;
 }
 
-export function normalizeWorkStatus(
-  raw: string | null,
-): string | null | typeof INVALID_WORK_STATUS {
+export function normalizeWorkStatus(raw: string | null): string | null {
   if (raw === null) return null;
-  const normalized = raw.replace(/\s+/g, " ").trim();
-  if (!normalized) return null;
-  if (normalized.length > WORK_STATUS_MAX_LENGTH || normalized.split(" ").length > 3) {
-    return INVALID_WORK_STATUS;
-  }
-  return normalized;
+  return raw.replace(/\s+/g, " ").trim() || null;
 }
 
 type WorkMetadataInput = {
@@ -35,7 +25,7 @@ type WorkMetadataInput = {
 
 type WorkMetadataNormalization =
   | { ok: true; value: WorkMetadataInput }
-  | { ok: false; field: "name" | "status"; message: string };
+  | { ok: false; field: "name"; message: string };
 
 export function normalizeWorkMetadata(input: WorkMetadataInput): WorkMetadataNormalization {
   const name = input.name === undefined ? undefined : normalizeWorkName(input.name);
@@ -43,9 +33,6 @@ export function normalizeWorkMetadata(input: WorkMetadataInput): WorkMetadataNor
     return { ok: false, field: "name", message: WORK_NAME_REQUIRED_MESSAGE };
   }
   const status = input.status === undefined ? undefined : normalizeWorkStatus(input.status);
-  if (status === INVALID_WORK_STATUS) {
-    return { ok: false, field: "status", message: WORK_STATUS_INVALID_MESSAGE };
-  }
   return {
     ok: true,
     value: {

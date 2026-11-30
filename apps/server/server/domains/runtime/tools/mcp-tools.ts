@@ -37,9 +37,7 @@ const runDescription = (limits: ScriptLimitsPort) =>
   `Run JavaScript that calls connection tools. The code is the body of an async function: use await, and return the value you want back, as JSON.
 
 Call a tool with: await call("<connection>/<tool>", { ...arguments })
-Read a tool's arguments with mcp_describe before you use it. A call gives back the tool's result, already parsed: an object, an array or text. If you do not know a result's fields, call the tool once with mcp_call and look: at the object and at one record in it, not only the object's keys. A wrong field name gives an empty result, not an error. A call that fails throws an Error with the server's message.
-
-Use mcp_run when a task needs many calls, or a large result cut down. For one call, use mcp_call.
+A call gives back the tool's result, already parsed: an object, an array or text. A wrong field name gives an empty result, not an error. A call that fails throws an Error with the server's message.
 
 Nothing else exists: no import, require, fetch, timers or files. console.log is kept and shown after the result. Type annotations are allowed.
 Limits: ${limits.wallMs / 1000} seconds, ${limits.maxValueBytes / 1_000_000} MB returned.
@@ -71,9 +69,10 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         type: "function",
         name: "mcp_describe",
         description:
-          "Read the description and input schema of tools listed under Connections, or list a connection's tools by its name. Describe each tool before its first call.",
+          "Read the description and input schema of tools listed under Connections, or list a connection's tools by its name.",
         inputSchema: modelToolSchema(DescribeInputSchema),
       },
+      hints: "Describe each tool before its first call.",
       input: DescribeInputSchema,
       historySummary: (_input, result) =>
         `${(result as unknown as McpDescribeResult).items?.length ?? 0} read`,
@@ -96,6 +95,8 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         description: runDescription(connections.scriptLimits),
         inputSchema: modelToolSchema(RunInputSchema),
       },
+      hints:
+        "Use mcp_run when a task needs many calls, or a large result cut down; for one call, use mcp_call. Read a tool's arguments with mcp_describe before you use it. If you do not know a result's fields, call the tool once with mcp_call and look: at the object and at one record in it, not only the object's keys.",
       input: RunInputSchema,
       sequential: true,
       historySummary: (_input, result) => (result as unknown as McpRunResult).ended,
@@ -117,9 +118,10 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         type: "function",
         name: "mcp_call",
         description:
-          "Call a tool listed under Connections and get its reply. Describe each tool with mcp_describe before its first call; a failed call comes back with the tool's schema.",
+          "Call a tool listed under Connections and get its reply. A failed call comes back with the tool's schema.",
         inputSchema: modelToolSchema(CallInputSchema),
       },
+      hints: "Describe each tool with mcp_describe before its first call.",
       input: CallInputSchema,
       historySummary: (_input, result) => (result as unknown as McpCallResult).outcome,
       renderResult: (result) => {

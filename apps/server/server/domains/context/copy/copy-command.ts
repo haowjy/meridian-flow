@@ -1,4 +1,3 @@
-import { setTimeout as delay } from "node:timers/promises";
 import type { DraftId, DraftOwner } from "@meridian/contracts";
 import type { Settlement } from "@meridian/contracts/commands";
 import type {
@@ -8,7 +7,6 @@ import type {
   CopyContextEntryCreated,
 } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
-import { decodeRoomVersion, type RoomVersion, versionCovers } from "@meridian/document-model";
 import type { PMNode } from "@meridian/markup";
 import type { OwnerFate } from "../../../shared/draft-owner.js";
 import {
@@ -42,9 +40,6 @@ import type {
 } from "../ports/context-port.js";
 import { bindTree, type BoundTree as PlannedCopy } from "./bind-tree.js";
 
-const SOURCE_CATCH_UP_MS = 2_000;
-const SOURCE_CATCH_UP_POLL_MS = 100;
-
 export interface CopySourceHandoff {
   uri: string;
   copy: ContextCopyAdapter;
@@ -52,7 +47,6 @@ export interface CopySourceHandoff {
   view: CopySourceView;
   expected: { kind: "file" | "folder"; nodeId: string };
   copyId?: string;
-  roomVersion?: Uint8Array;
 }
 
 export interface CopyDestinationHandoff {
@@ -86,7 +80,7 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
     input: ContextCopyInput,
   ): Promise<Result<PreparedContextCopy, ContextError>> {
     const selected = { ...input, sources: outermostRoots(input.sources) };
-    // Catch up source rooms before opening a transaction, or their saves can starve the connection pool.
+    // Read source rooms before taking a connection, so loading a cold room cannot starve the pool.
     const prepared = await prepare(selected);
     if (!prepared.ok) return prepared;
     // Only the attempt that commits can keep the staged bytes.
@@ -275,15 +269,7 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
     snapshot: CopySourceEntry,
   ): Promise<Result<Map<string, PreparedDocument>, ContextError>> {
     const documents = new Map<string, PreparedDocument>();
-    if (snapshot.kind === "file") {
-      if (snapshot.fileType === null) {
-        const prepared = await prepareDocument(source, snapshot, source.roomVersion);
-        if (!prepared.ok) return prepared;
-        documents.set(snapshot.documentId, prepared.value);
-      }
-      return Ok(documents);
-    }
-    for (const file of filesOf(snapshot)) {
+    for (const file of snapshot.kind === "folder" ? filesOf(snapshot) : [snapshot]) {
       if (file.fileType !== null) continue;
       const prepared = await prepareDocument(source, file);
       if (!prepared.ok) return prepared;
@@ -295,51 +281,28 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
   async function prepareDocument(
     source: CopySourceHandoff,
     file: CopySourceFile,
-    clientVector?: Uint8Array,
   ): Promise<Result<PreparedDocument, ContextError>> {
     const draft = source.view.kind === "draft" ? source.view : null;
     const documentId = file.documentId as DocumentId;
-    const client = clientVector ? decodeRoomVersion(clientVector) : null;
-    const deadline = Date.now() + SOURCE_CATCH_UP_MS;
-    for (;;) {
-      const read = await deps.documentSync.readEffectiveBlocks(
-        draft
-          ? { documentId, destination: "draft", draft: draft.draft }
-          : { documentId, destination: "live" },
-      );
-      if (!read.ok) {
-        switch (read.error.code) {
-          case "not_found":
-            return Err({ code: "not_found", uri: source.uri });
-          default:
-            return Err({ code: "io_error", uri: source.uri, message: read.error.code });
-        }
-      }
-      if (client && behind(client, read.value.roomVersion)) {
-        if (Date.now() < deadline) {
-          await delay(SOURCE_CATCH_UP_POLL_MS);
-          continue;
-        }
-        // Like any transient failure this is `io_error`: retryable, and never recorded, so a
-        // replay under the same operation ID reads again instead of being handed the first
-        // answer forever. The reason lets the replica stop after a bounded wait.
-        return Err({
-          code: "io_error",
-          uri: source.uri,
-          message: "The source has edits the server has not received yet",
-          reason: "source_behind",
-        });
-      }
-      return Ok({
-        file,
-        uri: file.uri,
-        holderUri: read.value.holderUri,
-        blocks: read.value.content,
-        aheadSettlements: read.value.aheadSettlements,
-        revision: read.value.revision,
-        version: read.value.version,
-      });
+    const read = await deps.documentSync.readEffectiveBlocks(
+      draft
+        ? { documentId, destination: "draft", draft: draft.draft }
+        : { documentId, destination: "live" },
+    );
+    if (!read.ok) {
+      return read.error.code === "not_found"
+        ? Err({ code: "not_found", uri: source.uri })
+        : Err({ code: "io_error", uri: source.uri, message: read.error.code });
     }
+    return Ok({
+      file,
+      uri: file.uri,
+      holderUri: read.value.holderUri,
+      blocks: read.value.content,
+      aheadSettlements: read.value.aheadSettlements,
+      revision: read.value.revision,
+      version: read.value.version,
+    });
   }
 
   async function write(
@@ -526,8 +489,4 @@ function encloses(source: CopySourceHandoff, destinationUri: string): boolean {
 
 function trimTrailingSlash(uri: string): string {
   return uri.endsWith("/") ? uri.slice(0, -1) : uri;
-}
-
-function behind(client: RoomVersion, server: Uint8Array): boolean {
-  return !versionCovers(decodeRoomVersion(server), client);
 }

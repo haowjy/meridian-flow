@@ -46,6 +46,27 @@
       "maker": "google",
       "match": ["gemini-4-hydrogen*"],
       "tier": "primary"
+    },
+    "neon": {
+      "maker": "google",
+      "match": ["gemini-4-neon*"],
+      "tier": "primary"
+    },
+    "haiku": {
+      "maker": "anthropic",
+      "match": ["claude-haiku-*"],
+      "exclude": ["claude-haiku-4*", "claude-haiku-5"],
+      "tier": "experimental"
+    },
+    "flash-lite": {
+      "maker": "google",
+      "match": ["gemini-3.5-flash-lite*"],
+      "tier": "experimental"
+    },
+    "hy4-flash": {
+      "maker": "tencent-tokenhub",
+      "match": ["hy4-flash*"],
+      "tier": "experimental"
     }
   },
   "models": {
@@ -222,6 +243,57 @@
         "input": 1.5,
         "output": 7.5,
         "cache_read": 0.075
+      }
+    },
+    "gemini-4-neon": {
+      "family": "neon",
+      "price": {
+        "input": 3,
+        "output": 15,
+        "cache_read": 0.15
+      }
+    },
+    "claude-haiku-5-5": {
+      "family": "haiku",
+      "price": {
+        "input": 0.1,
+        "output": 0.5,
+        "cache_read": 0.01,
+        "cache_write": 0.125,
+        "cache_write_long": 0.2,
+        "tiers": [
+          {
+            "input": 0.5,
+            "output": 2.5,
+            "cache_read": 0.05,
+            "cache_write": 0.625,
+            "cache_write_long": 1,
+            "tier": {
+              "type": "context",
+              "size": 100000
+            }
+          }
+        ]
+      }
+    },
+    "gemini-3.5-flash-lite": {
+      "family": "flash-lite",
+      "price": {
+        "input": 0.3,
+        "output": 2.5,
+        "cache_read": 0.03
+      }
+    },
+    "hy4-flash": {
+      "family": "hy4-flash",
+      "price": {
+        "input": 0.07,
+        "output": 0.281,
+        "cache_read": 0.003
+      },
+      "route": {
+        "host": "deepinfra",
+        "model": "tencent/Hy4-flash"
       }
     }
   }

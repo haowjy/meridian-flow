@@ -142,6 +142,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     threads: input.deps.repos.threads,
     toolRegistry: input.deps.toolRegistry,
     gateway: input.deps.gateway,
+    toolHintsOn: input.deps.toolHintsOn,
     mediaResolver: input.deps.mediaResolver,
     mediaLinkWindowSeconds: input.deps.mediaLinkWindowSeconds,
     mediaInclusions: input.deps.repos.mediaInclusions,
@@ -388,5 +389,5 @@ function mediaContextBreakText(breaks: readonly MediaContextBreak[]): string {
           : `The model could not include the ${mediaKind(entry.mediaType) ?? "file"} ${entry.uri} because it is unavailable.`,
     ),
   ];
-  return `<system_update>\n${lines.join("\n")}\n</system_update>`;
+  return lines.join("\n");
 }

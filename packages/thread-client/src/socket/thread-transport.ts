@@ -8,7 +8,7 @@ import type {
   WsGapCause,
 } from "@meridian/contracts/protocol";
 
-import type { AskAnswer, DraftAnswers } from "@meridian/contracts/threads";
+import type { AskAnswer } from "@meridian/contracts/threads";
 import type { SocketClose } from "./socket-ports";
 
 export type ConnectionState =
@@ -71,8 +71,6 @@ export interface ThreadTransport {
   subscribeCatalog(projectId: string, listener: (hint: CatalogChannelMessage) => void): () => void;
 
   answerAsk(input: AskAnswerInput): Promise<AskAnswerOutcome>;
-
-  sendAskPresence(input: { threadId: string; askId: string; answers?: DraftAnswers }): boolean;
 
   cancel(threadId: string, turnId: string): Promise<CancelTurnResponse>;
 }

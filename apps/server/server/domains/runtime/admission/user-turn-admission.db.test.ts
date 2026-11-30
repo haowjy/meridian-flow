@@ -186,6 +186,7 @@ if (!RUN) {
           runner: { getRunningTurn: () => null },
           turns: repos.turns,
           delivery,
+          asks: { repliedInChat: async () => {} },
           records,
           async attachDocument(threadId, documentId, relationship) {
             const attached = await repos.threadDocuments.attach(

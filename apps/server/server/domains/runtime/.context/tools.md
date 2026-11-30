@@ -32,6 +32,20 @@ The model's skill path is read-only; `write` and `grep` refuse it. The
 canonical tool schemas live in runtime and their handlers are bound from
 `lib/model-tools`.
 
+## Facts and hints
+
+A tool description states facts: what the tool does, its parameters and formats. Coaching about how
+to behave goes in the registration's `hints`, and a system-prompt section's coaching beside its facts
+in `loop/composed-system-prompt.ts`; a stored system update's coaching is in `SYSTEM_UPDATE_HINTS`
+(`loop/system-update.ts`), keyed by its metadata section. Results, refusals and invalid-argument text get no hints and stay facts.
+The bake stores both: each baked tool carries its `hints`, and `composed_system_hints` holds the
+system prompt's hint lines, left out with the section they belong to. A request only chooses whether to append
+them (`loop/model-hints.ts`), under a `Hints:` heading, when the resolved model has `toolHints` in
+`model-data.json` (`toolHintsOn`, off by default). A mid-thread model change switches hints on or off at the next request with no rebake,
+and a deploy never changes the hints of a baked tool or system-prompt section. Two paths read hints live, on purpose: stored system updates (`SYSTEM_UPDATE_HINTS`) and the `skill` tool that `withInvokedSkillTool` adds to a bake that lacks it. A deploy that edits one of those changes the request for existing hints-on threads and loses their prompt cache after the system prompt.
+Parameter `.describe()` text is facts too; its coaching moves to the tool's hints.
+Hints are off for some models, so the facts carry what a model needs to behave right unprompted: where it first meets a block hash, `~id`, Work handle, thread id or context URI, the text says these address things for tools and the writer sees names and text. The "don't show them" coaching stays in the hints.
+
 ## Permissions
 
 Three checks are independent: the agent must have the tool, the file policy must
@@ -53,44 +67,33 @@ allow the target, and the action policy must allow the operation.
 Advertisement and the per-turn gate use this policy. Dispatch and direct
 executor calls do not silently reapply it; callers must choose the policy seam.
 `ask_user` creates a durable question for a primary chat and ends that execution.
-One call carries one or more questions (`questionAskPayloadSchema`, the one schema for the tool's
-input and the stored payload), each with two or more options and an optional `recommended`. They
-are one ask row: the writer answers the set with one submission, and the tool result is
-`{answers: [{question, answer, free_text?, skipped?, timed_out?, unsent_text?}]}`, one entry per question
-in order (flags and extra keys appear only when true), each echoing its question text. The answer's tool result is written onto the asking turn before an internal
-continuation starts through ordinary request assembly. The tool and the Mars
+One call carries one or more questions (`askUserInputSchema`), each with two or more options and an optional
+`recommended`. A call's questions are one ask row: the writer answers the set with one
+submission, and the tool result is `{answers: [{question, answer, free_text?, skipped?}]}`,
+one entry per question in order (flags and extra keys appear only when true), each echoing
+its question text. A second `ask_user` call in the same provider batch adds its questions
+to the batch's one ask (`AskService.request` appends to the pending ask of the asking
+turn; `asks.tool_calls` records each call and how many questions it added). The writer
+answers all of them in one submission, and each call gets the answers to its own questions
+as its tool result. The answers' tool results are written onto the asking turn before an
+internal continuation starts through ordinary request assembly. The tool and the Mars
 capability share one name. Subagents never get `ask_user`
-(`projectToolPolicy`): a child does its task with reasonable calls, or stops and
-says in its report what is missing (`SUBAGENT_GUIDANCE`). The parent carries on
-from the report: it does the work itself, sends the child what it needs, or asks
-the writer with its own `ask_user` (the spawn description says so).
+(`projectToolPolicy`): a child finishes with `return_result`
+(`SUBAGENT_GUIDANCE`); the hints for a model that has them turned on say to make
+reasonable calls or report what is missing. The parent's own `spawn` hints say it can
+carry on itself, send the child what it needs, or ask the writer.
 
-A question ask times out on a clock the server owns (`asks/ask-deadline.ts`): idle for 4 minutes, restarted by each `ask.presence` message the takeover sends while the writer is active
-on the page (any pointer, key, wheel or touch, at most one per 30 s; not `scroll`, which the page causes itself), and never past five minutes short of its long lifetime after the ask opened (`asks.opened_at`; 55 minutes on Claude). The hard limit is stored on the ask when it is requested (`asks.hard_limit_seconds`), so a later model change leaves an open ask alone; a model with no documented lifetime gets 55 minutes by policy. A presence
-message that carries `answers` (sent only when the writer changed one) also stores them
-(`asks.draft_answers`); one without leaves the stored answers alone, so a tab that only sees
-activity can't overwrite newer answers from another tab or device. It publishes
-`ask.updated` whenever the message carries `answers` (the echo is the sender's ack, even when
-the answers equal the stored ones), and otherwise only when the deadline crosses a 30 s step (the
-deadline is whole seconds). The stored answers go to the owner's clients as
-`ThreadAsk.draftAnswers`. A refused presence is logged (`ask.presence.refused`, with its reason); no frame goes
-back. When the deadline passes, `expireDue` resolves
-from the stored answers: a held option or skip stands as the writer's answer; held typed words
-become `unsent{text}` (the model gets `answer: null` with the words in `unsent_text` and `timed_out`, the receipt says
-they weren't sent, and they return to the composer); every other question takes its
-Recommended option (`timeout{label|null}`). A presence that races the sweep
-settles under the thread lock; the sweep resolves only an ask whose deadline is still due.
-Permission asks have no deadline and take no presence.
-The tool has one input shape (`questions`, one or more), in every thread's stored definition too.
+An open ask never expires. A structured answer, an ordinary chat message, Stop or
+thread deletion can close it. Archive leaves the ask alone. When a writer message
+closes an ask, the ask resolves as `replied` and each call gets a result saying that
+the writer sent a message instead. The message wakes the chat in inbox order. A report
+from a subagent waits behind an open ask and cannot close it. A late answer's
+continuation pays for a cold cache.
 
 A tool asks through its handler's `request` capability (`RequestToolHandlerContext`):
-the ask service's one creation call (`AskService.request`) opens the question or
-permission request it names and returns the deferred disposition, which settles
-the execution. The batch rule keys on that disposition, not on the tool: the first
-request in a provider batch defers it, and a later one (`one_request_at_a_time`) is
-refused as that call's tool result while the reply continues (`loop/tool-dispatch.ts`,
-`RequestBatch`). So two `work` calls that each need permission in one response open
-one request; the second gets the refusal. The app maps that code, `thread_stopped`,
+`AskService.request` opens the question it names and returns the deferred disposition, which
+settles the execution. Every `ask_user` call in a batch returns the same ask id, and the
+batch ends once (`reduceToolBatch`). The app maps `thread_stopped`,
 `tool_timeout`, `tool_arguments_parse` (arguments that were not JSON, read like a schema
 failure) and an action-policy `permission_denied` to its own localized sentence
 on the failed row. A caught exception, in the executor or a handler's own catch,
@@ -99,34 +102,10 @@ it, never its message: the message can carry SQL or internal ids. Every other
 failure, including a deliberate refusal without its own code (`tool_error`), shows
 its message.
 
-The action-policy `ask` decision is separate from the question tool. The `work`
-handler holds the `request` capability. It resolves every command's target first
-(`resolveWorkCommand`), so an unknown handle or a switch's no-op answers before policy;
-then, for an action the policy asks about and the project holds no grant for, it
-requests a permission ask. A grant is the writer's own standing answer, so it holds in
-subagents too; without one a subagent gets a fixed denial stating that only the main chat can ask the writer. The payload is facts the app words in its locale (agent, action, the target
-Work as named then, and per action the fields it sets); the server-only command is the
-command alone with its target pinned by id, parsed with `permissionWorkCommandSchema`
-when read. The project is the asking chat's.
-
-Allow runs the saved command through the same executor as a direct call
-(`executeWorkCommand`), as the agent's action: an Allowed `write_mode` queues an agent
-switch and leaves the Work's default mode alone, and the ask's receipt records that
-the writer allowed it. `createAllowedWorkExecutor` (`lib/model-tools/work-tool.ts`)
-runs it in a savepoint of the answer transaction. An allow answer that carries a Work mutation takes the project key before it
-locks the chat; a question answer, deny, or agent-only mode switch does not.
-The tool executor's
-`handlerToolResult` shapes it as that call's result would be. A domain refusal rolls
-the savepoint back, writes and after-commit effects included, and only then becomes
-the error tool result, so the answer still commits; any other failure rolls back the
-answer. Allow always also stores a project-and-action grant, even when the action was
-refused. Base deny still wins, and an `ask` decision on an action that can't ask
-throws. No current action maps to `ask`.
-
-`work.delete` can't ask: it is not a `PermissionAction`, and the policy table's type
-rejects an `ask` row for it. A deleted Work restores for 30 days from its receipt.
-This also keeps an answer to one thread lock: an Allow never ends a lineage, so it
-takes only the asking chat's lock, as every answer does.
+The `work` handler resolves every command's target first (`resolveWorkCommand`), so an
+unknown handle answers before policy, then applies the action policy:
+`allow` or `deny`. There is no writer-approval step: an `edit` agent's Work change lands, and
+the writer undoes it from its receipt. A deleted Work restores for 30 days from its receipt.
 
 ## Document and cost boundaries
 
