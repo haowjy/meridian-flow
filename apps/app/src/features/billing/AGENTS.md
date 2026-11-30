@@ -14,8 +14,15 @@ the server `CreditLedger` owns balances and transactions.
 - Attribute by `(kind, createdAt, amountUsd)`: extra usage needs a new `purchase`
   of the requested amount, a plan a new `grant`. A pre-existing row or mode alone
   proves nothing.
-- A portal return reuses the cancel URL and is neither a cancellation nor proof
-  nothing was charged, so the handoff records whether it was checkout or portal.
+- A subscriber's plan card comes from Stripe (`/api/billing/subscription`), not the
+  ledger: it shows when the plan renews or ends and the one way into Stripe's
+  portal, Manage or cancel plan. The terms and `/support` name that control. While
+  subscribed no card offers Subscribe: a writer changes plan in the portal, where
+  the Stripe dashboard's portal settings decide whether switching is allowed.
+- Plan checkout for a live subscriber still returns a portal session, for a page
+  loaded before the subscription. That return reuses the cancel URL and is neither
+  a cancellation nor proof nothing was charged, so the handoff records whether it
+  was checkout or portal.
 - Clear marker and baseline only at terminal status, so a reload mid-poll resumes
   reconciliation.
 - Return-notice copy never promises a balance update.
