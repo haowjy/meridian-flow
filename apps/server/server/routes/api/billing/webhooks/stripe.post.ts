@@ -1,4 +1,5 @@
 import { createError, defineEventHandler, getRequestHeader, readRawBody } from "nitro/h3";
+import { BillingRequestError } from "../../../../domains/billing/index.js";
 import { getApp } from "../../../../lib/app.js";
 
 export default defineEventHandler(async (event) => {
@@ -11,9 +12,9 @@ export default defineEventHandler(async (event) => {
       signature: getRequestHeader(event, "stripe-signature") ?? null,
     });
   } catch (error) {
-    throw createError({
-      statusCode: 400,
-      message: error instanceof Error ? error.message : "Invalid billing webhook",
-    });
+    if (error instanceof BillingRequestError) {
+      throw createError({ statusCode: 400, message: error.message });
+    }
+    throw error;
   }
 });

@@ -9,7 +9,7 @@ import { deriveConversationErrorStatus } from "../../../../../lib/derive-convers
 import { requireRequestId } from "../../../../../lib/request-id.js";
 
 export default defineEventHandler(async (event) => {
-  const { app, user } = await requireAppUser(event);
+  const { app, user } = await requireAppUser(event, "spend");
   const threadId = requireRequestId(getRouterParam(event, "threadId"), "threadId");
   const parsed = handoffThreadRequestSchema.safeParse(await readBody(event));
   if (!parsed.success) throw createError({ statusCode: 400, message: "Invalid handoff request" });

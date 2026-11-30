@@ -5,6 +5,7 @@ import { throwHttpInterrupt } from "../shared/interrupt-boundary.js";
 import { type AppServices, getApp } from "./app.js";
 import type { ResolvedUser } from "./auth.js";
 import { provisionAuthenticatedUser, resolveUser } from "./auth.js";
+import { limitUser, type UserLimit } from "./rate-limit.js";
 
 export interface AppUser {
   app: AppServices;
@@ -16,8 +17,10 @@ export interface AppUserEvent {
 }
 
 // `x-meridian-account` naming another account is a 409 before anything runs, so a sender outliving a sign-in switch cannot act for the new account; WS upgrades and /api/auth/me carry no header and do not come here
-export async function requireAppUser(event: AppUserEvent): Promise<AppUser> {
+// `limit` charges the signed-in account's quota for costly routes, once the user is known
+export async function requireAppUser(event: AppUserEvent, limit?: UserLimit): Promise<AppUser> {
   const signedIn = await requireAppUserFromRequest(event.req);
+  if (limit) limitUser(limit, signedIn.user.userId);
   const expected = event.req.headers.get(EXPECTED_ACCOUNT_HEADER);
   if (expected !== null && expected !== signedIn.user.userId)
     return throwHttpInterrupt(
