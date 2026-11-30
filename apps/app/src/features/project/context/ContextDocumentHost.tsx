@@ -45,7 +45,14 @@ export function ContextDocumentHost({
   const draftRows = useOwnerDraftRows(projectId, shownDraftId);
   const draftRow = draftRows.rows.find((row) => row.documentId === document.documentId);
   const roomKnown = shownDraftId === null || draftRows.status !== "loading";
-  const forkDraftId = shownDraftId !== null && !draftRow?.isNew ? shownDraftId : undefined;
+  // Apply and Discard drop the row while the page still pins the draft: the room it opened in
+  // stays, so a document the draft created keeps its live room instead of a fork that never was.
+  const createdIn = useRef<string | null>(null);
+  const created =
+    draftRow?.isNew === true || fileForDocument(document.documentId)?.item.isNew === true;
+  if (created) createdIn.current = shownDraftId;
+  const createdHere = created || (shownDraftId !== null && createdIn.current === shownDraftId);
+  const forkDraftId = shownDraftId !== null && !createdHere ? shownDraftId : undefined;
   const queryClient = useQueryClient();
   const pinnedOwner = draftRows.status === "failed" ? shownDraftId : null;
   const retryDraftList = pinnedOwner
@@ -143,9 +150,7 @@ export function ContextDocumentHost({
     <OpenDocumentSessionBoundary
       projectId={projectId}
       documentId={document.documentId}
-      workOnly={
-        draftRow?.isNew === true || fileForDocument(document.documentId)?.item.isNew === true
-      }
+      workOnly={createdHere}
       draftId={forkDraftId}
       held={!roomKnown}
       bindingOwner={presentation.bindingOwner}

@@ -10,12 +10,7 @@ import {
   useState,
 } from "react";
 import { useAccountId, useShownDocuments } from "@/client/account/account-context";
-import {
-  type DraftPin,
-  readDocumentView,
-  setDocumentView,
-  useDocumentView,
-} from "@/client/project-shell/document-views";
+import { type DraftPin, setDocumentView } from "@/client/project-shell/document-views";
 import {
   useLastShownChat,
   useLastShownDocument,
@@ -33,7 +28,7 @@ import { useRecordOpenedDocument } from "../context/use-record-opened-document";
 import { type PanePlace, useOptionalPanePlace } from "../pane-place";
 import { useChatNavigation } from "../routing/chat-navigation";
 import type { ReviewTarget } from "../routing/project-address";
-import type { Item } from "../views";
+import { type Item, useShownDraft } from "../views";
 import {
   type Described,
   type Describing,
@@ -67,9 +62,11 @@ type SideView = {
 
 const SideViewContext = createContext<SideView | null>(null);
 
-const describeKey = ({ documentId, workId }: Describing) => `${documentId}|${workId ?? ""}`;
+const describeKey = ({ documentId, workId }: Describing, pin: DraftPin | undefined) =>
+  `${documentId}|${workId ?? ""}|${pin ? `${pin.draftId}:${pin.itemKey}` : ""}`;
 
 type Descriptions = {
+  pinOf: (documentId: string) => DraftPin | undefined;
   read: (document: Describing) => Described;
   request: (documents: readonly Describing[]) => void;
 };
@@ -77,14 +74,14 @@ type Descriptions = {
 type NodeState = "shown" | "gone" | "waiting";
 const SYNCED = new Set<string>(["synced", "offline", "broken"]);
 
-function useDescriptions(projectId: string, documentId: string | null): Descriptions {
+function useDescriptions(projectId: string, mainChatId: string | null): Descriptions {
   const describeLive = useDescribeProjectDocument(projectId);
   const accountId = useAccountId();
   const queryClient = useQueryClient();
-  const { pin } = useDocumentView(accountId, projectId, documentId);
+  const shownOf = useShownDraft(projectId, mainChatId);
   const describeDocument = useCallback(
     async (documentId: string, workId?: string) => {
-      const pin = readDocumentView(accountId, projectId, documentId).pin;
+      const pin = shownOf(documentId);
       if (pin) {
         const drafts = await queryClient
           .fetchQuery(ownerDraftsQueryOptions(projectId, pin.draftId))
@@ -96,7 +93,7 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
       }
       return describeLive(documentId, workId);
     },
-    [describeLive, accountId, projectId, queryClient],
+    [describeLive, shownOf, projectId, queryClient],
   );
   const shown = useShownDocuments(projectId);
   const [answers, setAnswers] = useState<ReadonlyMap<string, OpenDocument | null | "failed">>(
@@ -106,7 +103,7 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
   const projectList = useTreeList({ kind: "project", projectId });
   const accountList = useTreeList({ kind: "account", userId: accountId });
   const stateOf = (documentId: string): NodeState => {
-    const { pin } = readDocumentView(accountId, projectId, documentId);
+    const pin = shownOf(documentId);
     for (const list of [projectList, accountList]) {
       const node = list.session
         ?.replay(pin ? { draft: pin.draftId } : undefined)
@@ -160,11 +157,11 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
       for (const [key] of changed) next.delete(key);
       return next;
     });
-  }, [projectList.snapshot?.version, accountList.snapshot?.version, pin]);
+  }, [projectList.snapshot?.version, accountList.snapshot?.version, shownOf]);
   const request = useCallback(
     (documents: readonly Describing[]) => {
       for (const document of documents) {
-        const key = describeKey(document);
+        const key = describeKey(document, shownOf(document.documentId));
         if (asked.current.has(key)) continue;
         asked.current.add(key);
         void describeDocument(document.documentId, document.workId).then(
@@ -173,10 +170,11 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
         );
       }
     },
-    [describeDocument, store],
+    [describeDocument, store, shownOf],
   );
   return useMemo(
     () => ({
+      pinOf: shownOf,
       read: (document) => {
         const mounted = shown.find((tab) => tab.documentId === document.documentId);
         const opens = (tab: OpenDocument | null): Described => {
@@ -185,7 +183,7 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
           return { status: "ready", document: gone ? null : tab };
         };
         if (mounted) return opens(mounted);
-        const key = describeKey(document);
+        const key = describeKey(document, shownOf(document.documentId));
         const known = answers.get(key);
         if (known === undefined) return { status: "pending" };
         if (known === "failed")
@@ -207,7 +205,7 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
       store,
       projectList.snapshot?.version,
       accountList.snapshot?.version,
-      pin,
+      shownOf,
     ],
   );
 }
@@ -224,7 +222,7 @@ export function SideViewProvider({
   const accountId = useAccountId();
   const lastShownChatId = useLastShownChat(accountId, projectId);
   const documentSlot = useLastShownDocument(accountId, projectId);
-  const descriptions = useDescriptions(projectId, documentSlot?.documentId ?? null);
+  const descriptions = useDescriptions(projectId, main.kind === "chat" ? main.chatId : null);
   const resolution = resolveSide({
     main,
     chatSlot: lastShownChatId,
@@ -232,7 +230,9 @@ export function SideViewProvider({
     describe: descriptions.read,
   });
   const describing = resolution.kind === "pending" ? resolution.describing : null;
-  const describingKey = describing ? describeKey(describing) : null;
+  const describingKey = describing
+    ? describeKey(describing, descriptions.pinOf(describing.documentId))
+    : null;
   useEffect(() => {
     if (describing) descriptions.request([describing]);
   }, [describingKey, descriptions.request]);

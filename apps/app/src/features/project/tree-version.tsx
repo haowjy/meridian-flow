@@ -166,14 +166,10 @@ export function TreeVersionProvider({
     () =>
       new Map(
         [...lists].flatMap(([id, list]) =>
-          commands.holdsDraft(id)
-            ? [[id, 0] as const]
-            : list.data
-              ? [[id, list.data.items.length + list.data.folders.length] as const]
-              : [],
+          list.data ? [[id, list.data.items.length + list.data.folders.length] as const] : [],
         ),
       ),
-    [lists, commands],
+    [lists],
   );
   const changed = useMemo(
     () => new Set([...(rows ?? []).map((row) => row.documentId), ...(tree?.folders ?? [])]),
