@@ -5,6 +5,7 @@ import {
   readCommitMessage,
   type TurnAuthor,
 } from "./commit-message.js";
+import { DiscardedChanges } from "./discarded.js";
 import type { Envelope } from "./envelope.js";
 import { draftTextPeer, isDraftTextPeer, isServerPeer, type PeerId, peerBeside } from "./peer.js";
 import { answerRemovals, removedOnPath } from "./removals.js";
@@ -164,6 +165,7 @@ export class RoomDocs {
   private readonly textKeysByBlock = new Map<BlockId, Set<TextDocKey>>();
   readonly live: RoomDocs | null;
   private ownedLive: RoomDocs | null = null;
+  private discarded?: DiscardedChanges;
   private readonly textWriteListeners = new Set<(key: TextDocKey, doc: LoroDoc) => void>();
   private readonly importListeners = new Set<() => void>();
   private freed = false;
@@ -486,18 +488,13 @@ export class RoomDocs {
       const key = this.textKey(id);
       if (this.forwardText(key) && !changed.includes(key)) changed.push(key);
     }
-    const restore = this.mergeRetiredText(textRecords, changed);
+    const restore = this.reconcileDraftText(textRecords, changed);
     for (const { key } of restore) if (!changed.includes(key)) changed.push(key);
-    const typed: TextDocKey[] = [];
+    const typed = restore.flatMap(({ key }) => (key === STRUCTURE_KEY ? [] : [key]));
     if (this.live && isServerPeer(this.peer)) {
       for (const [key, { spans }] of brought) {
         const id = blockOfText(key);
-        if (
-          key === this.textKey(id) &&
-          [...spans.keys()].some(isDraftTextPeer) &&
-          this.isRestorableDraftBlock(id)
-        )
-          typed.push(key);
+        if (key === this.textKey(id) && [...spans.keys()].some(isDraftTextPeer)) typed.push(key);
       }
     }
     restore.push(...this.answer(before, changed, typed));
@@ -527,7 +524,7 @@ export class RoomDocs {
 
   private answer(before: Frontiers, changed: DocKey[], typed: TextDocKey[] = []): DocChange[] {
     if (typed.length === 0 && !changed.includes(STRUCTURE_KEY)) return [];
-    const restore = answerRemovals(this, before, { typed });
+    const restore = answerRemovals(this, before, { typed, forkOnly: true });
     for (const { key } of restore) if (!changed.includes(key)) changed.push(key);
     return restore;
   }
@@ -538,6 +535,7 @@ export class RoomDocs {
     for (const doc of this.texts.values()) doc.free();
     this.texts.clear();
     this.textKeysByBlock.clear();
+    this.discarded = undefined;
     this.ownedLive?.free();
     this.textWriteListeners.clear();
     this.importListeners.clear();
@@ -582,17 +580,28 @@ export class RoomDocs {
     return this.mergeRetiredText(records);
   }
 
-  mergeRetiredText(
-    records: Iterable<BlockId> = this.textKeysByBlock.keys(),
-    written: Iterable<DocKey> = [],
-  ): DocChange[] {
+  mergeRetiredText(records: Iterable<BlockId> = this.textKeysByBlock.keys()): DocChange[] {
+    const before = this.structure.frontiers();
+    const merged = this.reconcileDraftText(records, []);
+    const typed = merged.flatMap(({ key }) => (key === STRUCTURE_KEY ? [] : [key]));
+    return [
+      ...merged,
+      ...this.answer(
+        before,
+        merged.map(({ key }) => key),
+        typed,
+      ),
+    ];
+  }
+
+  private reconcileDraftText(records: Iterable<BlockId>, written: Iterable<DocKey>): DocChange[] {
     const live = this.live;
     if (!live || !isServerPeer(this.peer)) return [];
     const candidates = new Set<TextDocKey>();
     for (const id of records)
       for (const key of this.textKeysByBlock.get(id) ?? []) candidates.add(key);
     for (const key of written) if (key !== STRUCTURE_KEY) candidates.add(key);
-    const merged = new Map<TextDocKey, DocChange>();
+    const merged: (DocChange & { key: TextDocKey })[] = [];
     for (const key of candidates) {
       const id = blockOfText(key);
       const current = this.textKey(id);
@@ -617,17 +626,25 @@ export class RoomDocs {
         )
       )
         continue;
-      const doc = this.textForImport(current);
-      const before = merged.get(current)?.before ?? doc.frontiers();
-      pullOps(old, doc);
-      const after = doc.frontiers();
-      if (!sameFrontiers(before, after)) merged.set(current, { key: current, doc, before, after });
+      const change = this.mergeText(key);
+      if (change) merged.push(change);
     }
-    const typed = [...merged.keys()].filter((key) => this.isRestorableDraftBlock(blockOfText(key)));
-    const restored = typed.length
-      ? answerRemovals(this, this.structure.frontiers(), { typed })
-      : [];
-    return [...merged.values(), ...restored];
+    this.discarded ??= new DiscardedChanges();
+    return [
+      ...merged,
+      ...this.discarded.reopen(this, [...candidates, ...merged.map(({ key }) => key)], (key) =>
+        this.mergeText(key),
+      ),
+    ];
+  }
+
+  private mergeText(key: TextDocKey): (DocChange & { key: TextDocKey }) | undefined {
+    const current = this.textKey(blockOfText(key));
+    const old = this.texts.get(key);
+    if (!old || current === key) return undefined;
+    const doc = this.textForImport(current);
+    const before = doc.frontiers();
+    return pullOps(old, doc) ? { key: current, doc, before, after: doc.frontiers() } : undefined;
   }
 
   private alive() {

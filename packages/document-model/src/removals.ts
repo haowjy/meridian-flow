@@ -35,7 +35,15 @@ export function restore(docs: RoomDocs, ids: Iterable<BlockId>): DocChange[] {
 export function answerRemovals(
   docs: RoomDocs,
   before: Frontiers,
-  { typed = [], moved = [] }: { typed?: Iterable<TextDocKey>; moved?: Iterable<BlockId> } = {},
+  {
+    typed = [],
+    moved = [],
+    forkOnly = false,
+  }: {
+    typed?: Iterable<TextDocKey>;
+    moved?: Iterable<BlockId>;
+    forkOnly?: boolean;
+  } = {},
 ): DocChange[] {
   const ids = new Set<BlockId>();
   const under = keysUnder(docs);
@@ -53,7 +61,8 @@ export function answerRemovals(
   for (const key of typed)
     for (const removed of removedOnPath(docs, blockOfText(key))) {
       view ??= new StructureView(docs);
-      if (unread(view.removal(removed), [blockOfText(key)])) ids.add(removed);
+      const removal = forkOnly ? removalOf(view.override("order", removed)) : view.removal(removed);
+      if (removal && unread(removal, [blockOfText(key)])) ids.add(removed);
     }
   // An Undo can put a child back under a container and remove that container in the same edit.
   for (const id of moved)
