@@ -93,7 +93,7 @@ export async function persistWriterEnqueue<T>(input: {
   beforeEnqueue?: () => Promise<void>;
   joinedReply?: () => Promise<TurnId | null>;
   userTurnMetadata?: (joinedReplyId: TurnId | null) => JsonValue | null;
-  delivery: DeliveryProducer;
+  delivery: Pick<DeliveryProducer, "withThreadLock">;
   beforePersist?: () => Promise<void>;
   draft: MessageDraft;
   settle: (settlement: WriterEnqueueSettlement) => Promise<T>;

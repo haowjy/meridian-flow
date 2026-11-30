@@ -29,7 +29,7 @@ import type {
   ToolExecutor,
 } from "../tools/index.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
-import type { RuntimeDelivery } from "./delivery/runtime-delivery.js";
+import type { RunLoopDelivery } from "./delivery/runtime-delivery.js";
 import { createDeltaJournal } from "./delta-journal.js";
 import {
   type CreditedBlocks,
@@ -47,7 +47,7 @@ export interface ToolDispatchDeps extends FrontierRecordingDeps {
   toolExecutor: ToolExecutor;
   childRunCoordinator: ChildRunCoordinator;
   persistenceDeps: PersistenceDeps;
-  delivery: Pick<RuntimeDelivery, "storeUnderLease">;
+  delivery: Pick<RunLoopDelivery, "storeUnderLease">;
   executionReports: ThreadRepositories["executionReports"];
   readSnapshot: ThreadRepositories["readSnapshot"];
   runClaim: Pick<RunClaim, "readMany" | "setCurrentTool">;

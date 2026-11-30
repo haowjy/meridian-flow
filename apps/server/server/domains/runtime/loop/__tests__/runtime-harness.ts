@@ -48,15 +48,22 @@ function noopChildRunCoordinator(): ChildRunCoordinator {
 
 export function createRuntimeHarness(
   db: Database,
-  overrides: Omit<Partial<OrchestratorDeps>, "repos"> & {
+  overrides: Omit<Partial<OrchestratorDeps>, "repos" | "delivery"> & {
     repos?: ThreadRepositories;
+    delivery?: ReturnType<typeof createTestDrizzleDelivery>;
     backgroundTasks?: DetachedWorkTracker;
     creditLedger?: CreditLedger;
     boundThreads?: () => readonly string[];
     notices?: NoticePort;
   } = {},
 ) {
-  const { boundThreads, notices, creditLedger: suppliedLedger, ...dependencies } = overrides;
+  const {
+    boundThreads,
+    notices,
+    creditLedger: suppliedLedger,
+    delivery: suppliedDelivery,
+    ...dependencies
+  } = overrides;
   const backgroundTasks = overrides.backgroundTasks ?? processDetachedWork;
   const repos = overrides.repos ?? createDrizzleRepositoriesForTest(db);
   const creditLedger = suppliedLedger ?? createDrizzleCreditLedger(db);
@@ -85,6 +92,17 @@ export function createRuntimeHarness(
       };
     },
   };
+  const delivery =
+    suppliedDelivery ??
+    createTestDrizzleDelivery(db, {
+      backgroundTasks,
+      toolRegistry,
+      workContext,
+      repos,
+      eventWriter,
+      ...(notices && { notices }),
+      runClaim,
+    });
   let wakeIfRunnable!: (threadId: string) => Promise<void>;
   const deps: OrchestratorDeps & { creditLedger: CreditLedger } = {
     creditLedger,
@@ -140,23 +158,12 @@ export function createRuntimeHarness(
     },
     afterCommit: (task) => task(),
     askRequests: {
-      request: (input) =>
-        createAskService({ repos, eventWriter, delivery: deps.delivery }).request(input),
+      request: (input) => createAskService({ repos, eventWriter, delivery }).request(input),
     },
     reports: {
       async publish() {},
     },
-    delivery:
-      overrides.delivery ??
-      createTestDrizzleDelivery(db, {
-        backgroundTasks,
-        toolRegistry,
-        workContext,
-        repos,
-        eventWriter,
-        ...(notices && { notices }),
-        runClaim,
-      }),
+    delivery,
     mediaResolver: overrides.mediaResolver ?? {
       async resolve() {
         return null;
@@ -171,7 +178,7 @@ export function createRuntimeHarness(
   let runtime: ReturnType<typeof createOrchestrator>;
   const orchestrator = () => (runtime ??= createOrchestrator(deps));
   wakeIfRunnable = createWakeIfRunnable({
-    delivery: deps.delivery,
+    delivery,
     runStarter: createRunStarter(
       { startDrain: (id) => orchestrator().startDrain(id) },
       deps.eventSink,
@@ -184,9 +191,9 @@ export function createRuntimeHarness(
     hub: { headSeq: deps.headSeq },
     runner: { getRunningTurn: (id) => orchestrator().getRunningTurn(id) },
     turns: repos.turns,
-    delivery: deps.delivery,
-    asks: createAskService({ repos, eventWriter, delivery: deps.delivery }),
-    inbox: deps.delivery,
+    delivery,
+    asks: createAskService({ repos, eventWriter, delivery }),
+    inbox: delivery,
     records: {
       async lookup() {
         return null;
@@ -215,12 +222,12 @@ export function createRuntimeHarness(
     repos,
     creditLedger,
     eventWriter,
-    inbox: deps.delivery,
+    inbox: delivery,
     runClaim,
     get orchestrator() {
       return orchestrator();
     },
-    delivery: deps.delivery,
+    delivery,
     async send(
       threadId: string,
       text: string,

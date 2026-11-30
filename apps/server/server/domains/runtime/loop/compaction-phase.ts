@@ -176,7 +176,7 @@ export async function executeCompaction({
       };
     },
   };
-  const successor = await deps.delivery.splitAndContinue(successorBoundary);
+  const successor = await deps.delivery.advanceBoundary(successorBoundary);
   return { successor };
 }
 

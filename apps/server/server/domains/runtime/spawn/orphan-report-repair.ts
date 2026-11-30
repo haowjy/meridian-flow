@@ -3,26 +3,26 @@ import type { SavedExecutionReport } from "@meridian/contracts/spawn";
 import { isTerminalTurnStatus } from "@meridian/contracts/threads";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { LiveEventWriter, ThreadRepositories } from "../../threads/index.js";
-import type { RuntimeDelivery } from "../loop/delivery/runtime-delivery.js";
+import type { DeliveryRecovery } from "../loop/delivery/runtime-delivery.js";
 import { finalizeExecution } from "../loop/execution-finalizer.js";
 import { finalizeOrphanedTurns } from "../loop/orphaned-placeholder.js";
 import type { InboxReader, RunClaim } from "../loop/ports.js";
 import type { ToolRegistry } from "../tools/types.js";
 import type { ReportPublisher } from "./report-publisher.js";
 
-export function createOrphanReportRepair(deps: {
-  repos: ThreadRepositories;
-  toolRegistry?: Pick<ToolRegistry, "getRegistration">;
-  inbox: Pick<InboxReader, "selectPending">;
-  retireOrphanedReply?(threadId: ThreadId, turnId: TurnId): Promise<void>;
-  clearOrphanedTurn?(threadId: ThreadId, turnId: TurnId): Promise<void>;
-  eventWriter: LiveEventWriter;
-  recoverCommands: Parameters<typeof finalizeExecution>[0]["recoverCommands"];
-  authority: RunClaim;
-  publisher: Pick<ReportPublisher, "publish">;
-  eventSink: EventSink;
-  settleStaleExecution: RuntimeDelivery["settleStaleExecution"];
-}) {
+export function createOrphanReportRepair(
+  deps: {
+    repos: ThreadRepositories;
+    toolRegistry?: Pick<ToolRegistry, "getRegistration">;
+    inbox: Pick<InboxReader, "selectPending">;
+    eventWriter: LiveEventWriter;
+    recoverCommands: Parameters<typeof finalizeExecution>[0]["recoverCommands"];
+    authority: RunClaim;
+    publisher: Pick<ReportPublisher, "publish">;
+    eventSink: EventSink;
+  } & Pick<DeliveryRecovery, "settleStaleExecution"> &
+    Partial<Pick<DeliveryRecovery, "retireOrphanedReply" | "clearOrphanedTurn">>,
+) {
   const { settleStaleExecution } = deps;
   let reportCursor: TurnId | undefined;
   let unsettledCursor: { threadId: ThreadId; position: number } | undefined;

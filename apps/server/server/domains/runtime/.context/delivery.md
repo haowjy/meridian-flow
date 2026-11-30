@@ -7,8 +7,8 @@ conversation. Policy is in [the delivery boundary and run claim][kb-delivery] an
 ## Run identity
 
 The membership, delivery and end facts are in [run identity][kb-run-identity].
-Reservation sites write `turns.execution_id` and `turns.reserved_for_user_turn_ids`
-through `reservationTurn`. A Retry's reserved-for list is execution state carried
+`reservationTurn` sets `turns.execution_id` and `turns.reserved_for_user_turn_ids`.
+Delivery projects the reserved turn and binds its receipt in one transaction. A Retry's reserved-for list is execution state carried
 through a start-time compaction to the first assistant. Every acknowledgement goes
 through `ack` in `loop/delivery/execution-settlement.ts`; a yield, a cancelled compaction
 and compaction orphan repair don't acknowledge, so a later execution takes the
@@ -117,8 +117,18 @@ poll for restored balance.
 
 ## Prepare and commit
 
-One `prepareAndCommit` serves drain start and mid-run adoption
-([protocol][kb-run-prep]). Inbox receipt membership lives in
+Composition holds the inferred delivery service. The run loop can advance and
+settle boundaries; the session can release, recover and apply Stop, hand-back
+or Send now. Admission uses the thread-lock producer; routes see thread
+controls, and wake and repair use inbox or recovery methods. The test harness
+keeps the wider fixture handle separately from the runner's dependencies.
+
+`advanceBoundary` takes no current turn at run start, or a current assistant or
+compaction placeholder at continuation. Both use `prepareAndCommit` to recheck
+the selected leaf, inbox rows, ask eligibility and owned receipt under the thread
+lock before consuming notices ([protocol][kb-run-prep]). No-split adoption and
+yield do not reserve another assistant. A placeholder completes in the same
+transaction that binds its successor. Inbox receipt membership lives in
 `thread_run_leases.adopted_message_ids`, not turn metadata. Binding, response
 persistence, acknowledgement, receipt clearing and terminal lease release are
 transactionally paired. Orphan recovery never retires a receipt whose selector names
