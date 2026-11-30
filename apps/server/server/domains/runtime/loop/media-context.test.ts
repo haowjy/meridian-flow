@@ -2,18 +2,14 @@ import type { Block, Thread } from "@meridian/contracts/threads";
 import { describe, expect, it } from "vitest";
 import { MediaResolutionError, type MediaResolverPort } from "../ports/media-resolver.js";
 import { bytesMedia } from "./__tests__/media-test-support.js";
-import {
-  MAX_MODEL_MEDIA_CONTEXT_BYTES,
-  type MediaModel,
-  mediaUnitKey,
-  projectMediaBlocksForModel,
-} from "./media-context.js";
+import { type MediaModel, mediaUnitKey, projectMediaBlocksForModel } from "./media-context.js";
 
 const MODEL: MediaModel = {
   id: "gpt-5.6-luna",
   wire: "openai",
   inputModalities: ["text", "image"],
   contextWindow: 200_000,
+  mediaLimits: { maxImages: 2 },
 };
 const WINDOW = { startMs: 0, lengthSeconds: 3600 };
 const unit = (blockId: string) => mediaUnitKey(blockId, 0);
@@ -70,7 +66,6 @@ function imageIds(blocks: readonly Block[]) {
 
 describe("projectMediaBlocksForModel", () => {
   it("fills free budget with excluded retained candidates, newest first", async () => {
-    const mib = 1024 * 1024;
     const candidates = [image("old"), image("middle"), image("new")];
     const projection = await projectMediaBlocksForModel({
       thread,
@@ -78,14 +73,7 @@ describe("projectMediaBlocksForModel", () => {
       inclusions: new Map(candidates.map((block) => [unit(block.id), false])),
       model: MODEL,
       window: WINDOW,
-      media: assets(
-        new Map(
-          candidates.map((block) => [
-            `document-${block.id}`,
-            block.id === "old" ? 7 * mib : block.id === "middle" ? 8 * mib : 9 * mib,
-          ]),
-        ),
-      ),
+      media: assets(new Map(candidates.map((block) => [`document-${block.id}`, 5]))),
       mode: {
         kind: "compaction",
         candidates: new Set(candidates.map((block) => unit(block.id))),
@@ -98,11 +86,9 @@ describe("projectMediaBlocksForModel", () => {
       { blockId: "new", partIndex: 0, included: true, decidedByCompaction: true },
       { blockId: "middle", partIndex: 0, included: true, decidedByCompaction: true },
     ]);
-    expect(17 * mib).toBeLessThanOrEqual(MAX_MODEL_MEDIA_CONTEXT_BYTES);
   });
 
   it("does not evict included images for a candidate and keeps late-arrival eviction", async () => {
-    const mib = 1024 * 1024;
     const protectedImage = image("protected");
     const protectedImage2 = image("protected-2");
     const blockedCandidate = image("blocked");
@@ -118,9 +104,9 @@ describe("projectMediaBlocksForModel", () => {
       window: WINDOW,
       media: assets(
         new Map([
-          [`document-${protectedImage.id}`, 8 * mib],
-          [`document-${protectedImage2.id}`, 8 * mib],
-          [`document-${blockedCandidate.id}`, 5 * mib],
+          [`document-${protectedImage.id}`, 8],
+          [`document-${protectedImage2.id}`, 8],
+          [`document-${blockedCandidate.id}`, 5],
         ]),
       ),
       mode: {
@@ -151,10 +137,10 @@ describe("projectMediaBlocksForModel", () => {
       window: WINDOW,
       media: assets(
         new Map([
-          [`document-${included.id}`, 10 * mib],
-          [`document-${included2.id}`, 6 * mib],
-          [`document-${candidate.id}`, 5 * mib],
-          [`document-${lateArrival.id}`, 9 * mib],
+          [`document-${included.id}`, 10],
+          [`document-${included2.id}`, 6],
+          [`document-${candidate.id}`, 5],
+          [`document-${lateArrival.id}`, 9],
         ]),
       ),
       mode: {

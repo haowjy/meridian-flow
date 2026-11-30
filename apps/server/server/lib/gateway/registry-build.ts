@@ -3,6 +3,7 @@ import {
   assertModelsOnWire,
   type BuiltinAdapter,
   type InputModality,
+  type MediaLimits,
   type PromptCacheDescriptor,
   type ProviderConfig,
   type ProviderModel,
@@ -34,6 +35,7 @@ export interface RegisteredModel {
   maxOutputTokens: number;
   inputModalities: readonly InputModality[];
   maxLinkBytes?: number;
+  mediaLimits?: MediaLimits;
   projectToolSchema?: true;
   functionCallIds?: true;
   toolHints?: true;
@@ -336,6 +338,7 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
         maxOutputTokens: facts.maxOutputTokens?.value ?? row.limit.output,
         inputModalities: row.modalities.input,
         ...(facts.maxLinkBytes ? { maxLinkBytes: facts.maxLinkBytes.value } : {}),
+        ...(facts.mediaLimits ? { mediaLimits: facts.mediaLimits.value } : {}),
         ...(facts.projectToolSchema ? { projectToolSchema: true as const } : {}),
         ...(facts.functionCallIds ? { functionCallIds: true as const } : {}),
         ...(facts.toolHints ? { toolHints: true as const } : {}),
@@ -460,6 +463,7 @@ function toModelInfo(provider: RegisteredProvider, offering: RegisteredOffering)
     reasoning: model.reasoning,
     inputModalities: model.inputModalities,
     ...(model.maxLinkBytes === undefined ? {} : { maxLinkBytes: model.maxLinkBytes }),
+    ...(model.mediaLimits === undefined ? {} : { mediaLimits: model.mediaLimits }),
   };
 }
 
