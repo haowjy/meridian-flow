@@ -1,10 +1,9 @@
 import {
   classifyFiletype,
-  type Filetype,
   filetypeForKnownPath,
   splitExtension,
 } from "@meridian/contracts/protocol";
-import { classifyUpload, intakeFilename, sniffMime } from "../../file-intake/index.js";
+import { classifyUpload, intakeFilename } from "../../file-intake/index.js";
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
@@ -32,9 +31,10 @@ export async function classify(filename: string, bytes: Uint8Array) {
     };
   }
   const html = /\.html?$/i.test(filename);
-  const sniffed = await sniffMime(bytes);
-  const mimeType = html ? "text/html" : (sniffed ?? "application/octet-stream");
-  let filetype: Filetype = html ? "binary" : await classifyUpload({ filename, mimeType, bytes });
+  const { fileType, mimeType, sniffed } = html
+    ? { fileType: "binary" as const, mimeType: "text/html", sniffed: null }
+    : await classifyUpload({ filename, mimeType: "application/octet-stream", bytes });
+  let filetype = fileType;
   const asText = classifyFiletype(filetype).kind === "tracked";
   const declared = filetypeForKnownPath(filename);
   let keptAsFile =

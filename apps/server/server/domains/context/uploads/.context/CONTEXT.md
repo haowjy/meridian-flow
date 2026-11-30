@@ -26,11 +26,12 @@ dropped into a document (see Source uploads) share the routes' flow.
    preview cap (a JPEG, PNG or WebP only when the head shows it over 2048 px, or doesn't show its size).
    Classification and preview detection share the same byte sniffer. It can recognize a TIFF
    signature even when the image directory lies past the head. A type recognized from the stored
-   bytes takes precedence over the declared type and filename. Only unrecognized bytes use those
-   hints; text itself comes from the stored bytes alone. Text is decoded strictly: UTF-8, or
-   UTF-16 with a byte-order mark. A signature identifies the format, not whether it can be drawn:
-   the decoder must read the full image before a preview is stored. Bytes
-   that decode as neither (GBK, Latin-1) stay a stored file through `keptAsFile`, whole. A
+   bytes takes precedence over the declared type and filename and is saved as the file's MIME
+   type, which the tree uses to display the file. Only unrecognized bytes use those hints.
+   A signature identifies the format, not whether it can be drawn: the decoder must read the
+   full image before a preview is stored. Text comes from the stored bytes alone: UTF-8, or
+   UTF-16 with a byte-order mark. Bytes that decode as neither (GBK, Latin-1) stay a stored
+   file through `keptAsFile`, whole. A
    tracked file with bytes but no text read from them is a failure, never an empty document. Then `claim` records the type
    (`reserved → object_stored`, guarded on `reserved`), then preview, the name, and one
    transaction of persist and `finalized`. Afterwards the incoming object goes, and a

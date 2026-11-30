@@ -27,13 +27,18 @@ export async function classifyUpload(input: {
   filename: string;
   mimeType: string;
   bytes: Uint8Array;
-}): Promise<Filetype> {
+}) {
   const sniffed = await sniffMime(input.bytes);
-  const mime = sniffed ?? normalizeMime(input.mimeType);
+  const mimeType = sniffed ?? normalizeMime(input.mimeType);
+  const fileType = classifyUploadType(mimeType, sniffed ? null : input.filename, input.bytes);
+  return { fileType, mimeType, sniffed };
+}
+
+function classifyUploadType(mime: string, filename: string | null, bytes: Uint8Array): Filetype {
   const byMime = filetypeForKnownMimeType(mime);
-  const byPath = filetypeForKnownPath(input.filename);
+  const byPath = filename === null ? null : filetypeForKnownPath(filename);
   const textLike =
-    isTextLikeMime(mime) || (!input.bytes.includes(0) && mime === "application/octet-stream");
+    isTextLikeMime(mime) || (!bytes.includes(0) && mime === "application/octet-stream");
   if (textLike) {
     const candidate = byPath ?? byMime ?? "text";
     const classification = classifyFiletype(candidate);
