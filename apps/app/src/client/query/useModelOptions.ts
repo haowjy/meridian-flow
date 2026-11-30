@@ -6,7 +6,7 @@ import { getJson } from "@/client/api/http-client";
 export function useModelOptions(enabled = true) {
   const accountId = useAccountId();
   const accountSignal = useAccountEpochSignal();
-  const query = useQuery({
+  return useQuery({
     ...queryOptions({
       queryKey: ["models", accountId] as const,
       queryFn: async ({ signal }) =>
@@ -18,5 +18,4 @@ export function useModelOptions(enabled = true) {
     }),
     enabled,
   });
-  return query.data ?? null;
 }

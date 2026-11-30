@@ -17,6 +17,7 @@ import { createDrizzleLineageScratchLifecycle } from "../context/adapters/lineag
 import { createDocumentRevisions } from "../context/index.js";
 import { createLocalFileAccessChanges } from "../file-policy/index.js";
 import { createDrizzleProjectWorkRepository } from "../projects/index.js";
+import { createDrizzleWorkContextRefreshPublisher } from "../runtime/adapters/drizzle-inbox.js";
 import { createDrizzleThreadRepository } from "../threads/adapters/drizzle/thread-repository.js";
 import { createDrizzleThreadWorksRepository } from "../threads/adapters/drizzle/thread-works-repository.js";
 import { scopeEffectiveReader } from "./domain/document-link-scope-doors.js";
@@ -99,7 +100,11 @@ async function fixture(
       fileAccessChanges: createLocalFileAccessChanges(),
       projectionMutation: createTestWorkProjectionMutation(db),
     }),
-    threadWorks: createDrizzleThreadWorksRepository(db, quietWorkActivity(db)),
+    threadWorks: createDrizzleThreadWorksRepository(
+      db,
+      quietWorkActivity(db),
+      createDrizzleWorkContextRefreshPublisher(db),
+    ),
   });
   const core = f.collab.agentEdit();
   const context = {
@@ -142,6 +147,11 @@ async function fixture(
       predictedCacheReason: "facts_unavailable",
     });
 
+    const observed = await core.read(
+      { file: "alpha.md", documentId: ALPHA_ID },
+      { ...context, frontiers: { recording: async () => null } },
+    );
+    if (!observed.frontier) throw new Error("Expected a model read frontier");
     const outcome = await core.write(
       {
         command: "create",
@@ -150,7 +160,14 @@ async function fixture(
         overwrite: true,
         content: "Agent revision.",
       },
-      { ...context, responseIdentity: identity(responseId) },
+      {
+        ...context,
+        responseIdentity: identity(responseId),
+        frontiers: {
+          recording: async () => null,
+          planning: async () => observed.frontier ?? null,
+        },
+      },
     );
     expect(outcome.isError, renderAgentEditResult(outcome.result)).toBe(false);
     return outcome;

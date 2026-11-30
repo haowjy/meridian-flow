@@ -4,6 +4,7 @@ import { createTestRemovalDeps } from "../../test-support/document-removal.js";
 import { createTestWorkProjectionMutation } from "../../test-support/work-projection.js";
 import { NO_AGENT_CARETS } from "../collab/test-support/agent-carets.js";
 import { testCollabDeps } from "../collab/test-support/document-link-scopes.js";
+import { createDrizzleWorkContextRefreshPublisher } from "../runtime/adapters/drizzle-inbox.js";
 import { createProjectBootstrapRepositoryForTest as createDrizzleProjectBootstrapRepository } from "./test-support/project-repository.js";
 
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
@@ -45,6 +46,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         db,
         ...createTestRemovalDeps(db),
         workProjectionMutation: createTestWorkProjectionMutation(db),
+        threadWorkContextChanged: createDrizzleWorkContextRefreshPublisher(db),
         agentCarets: NO_AGENT_CARETS,
       });
       return collab;

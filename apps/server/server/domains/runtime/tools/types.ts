@@ -12,11 +12,17 @@ import type {
   ReturnResultOutcome,
   SpawnResult,
 } from "@meridian/contracts/spawn";
-import type { JsonObject, JsonValue, ToolContentPart } from "@meridian/contracts/threads";
+import type {
+  JsonObject,
+  JsonValue,
+  QuestionAskPayload,
+  ToolContentPart,
+} from "@meridian/contracts/threads";
+import type { ThreadWorkBinding } from "@meridian/contracts/works";
 import type { ModelInfo, Tool } from "@meridian-flow/runtime/gateway";
 import type { z } from "zod";
 import type { ResultEvidence } from "../../../shared/model-evidence.js";
-import type { AskRequest, AskRequestOutcome } from "../asks/ask-service.js";
+import type { AskRequestOutcome } from "../asks/ask-service.js";
 import type { FrontierLookups } from "../ports/document-evidence.js";
 import type { DocumentTextPolicy } from "./document-text.js";
 import type { InvalidArgumentsResult } from "./invalid-arguments.js";
@@ -33,6 +39,7 @@ export interface ToolExecutionContext {
   threadId: ThreadId;
   turnId: TurnId;
   responseIdentity?: ResponseAuthorship;
+  workBinding?: ThreadWorkBinding;
   commandOwner?: Pick<ModelEditKey, "accountId" | "projectId">;
   agentSlug: string | null;
   signal?: AbortSignal;
@@ -83,6 +90,7 @@ export interface ToolHandlerContext {
   threadId: string;
   turnId: string;
   responseIdentity?: ResponseAuthorship;
+  workBinding?: ThreadWorkBinding;
   agentSlug: string | null;
   emitOutputDelta?: (chunk: { stream: "stdout" | "stderr"; text: string }) => void;
   emitConnectionCall?: (event: {
@@ -118,7 +126,7 @@ export interface ReturnResultToolHandlerContext extends ToolHandlerContext {
 }
 
 export interface RequestToolHandlerContext extends ToolHandlerContext {
-  request(request: AskRequest): Promise<AskRequestOutcome>;
+  request(payload: QuestionAskPayload): Promise<AskRequestOutcome>;
 }
 
 export type ToolHandler<TContext extends ToolHandlerContext = ToolHandlerContext> = (

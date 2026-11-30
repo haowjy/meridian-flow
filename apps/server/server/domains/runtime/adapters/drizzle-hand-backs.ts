@@ -91,7 +91,7 @@ export function createDrizzleHandBacks(db: DrizzleDatabase): HandBackStore {
               and(
                 eq(schema.asks.threadId, threadId),
                 inArray(schema.asks.continuationTurnId, executionTurnIds as TurnId[]),
-                sql`${schema.asks.resolution}->>'kind' IN ('option', 'text', 'skipped')`,
+                sql`${schema.asks.resolution}->>'kind' = 'answers'`,
               ),
             )
             .limit(1)

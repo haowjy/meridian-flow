@@ -30,6 +30,7 @@ import {
 } from "../run-turn-port.js";
 import { createThreadControls } from "../thread-controls.js";
 import type { WorkContextReader } from "../work-context.js";
+import { workContextRefreshPublisher } from "../work-context-refresh.js";
 import { type WriteModeSwitchPort, writeModeSwitchTurn } from "../write-mode-switch.js";
 import type { HandBackStore } from "./delivery-ports.js";
 import { createExecutionSettlement, type ExecutionSettlementDeps } from "./execution-settlement.js";
@@ -332,16 +333,7 @@ export function createRuntimeDelivery(
     });
     await ack(threadId, [control.id]);
   }
-  async function threadChanged(threadId: ThreadId, mutationId = crypto.randomUUID()) {
-    // Do not take a thread lock from Work mutations; it inverts thread-to-Work lock order
-    await inbox.enqueue({
-      threadId,
-      intent: "notice",
-      provenance: { kind: "system", source: "work_context" },
-      body: { kind: "work_context_refresh" },
-      idempotencyKey: `work-context:${mutationId}`,
-    });
-  }
+  const threadChanged = workContextRefreshPublisher(inbox);
   type PreparedAdoption<TCurrent> = {
     kind: "adopt";
     batch: InboxMessage[];

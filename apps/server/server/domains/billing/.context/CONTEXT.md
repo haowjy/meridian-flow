@@ -13,3 +13,12 @@ millicredits.
 - Entitlement comes from unexpired lots: subscription first, otherwise free
   grant. `hasUnexpiredLot` checks expiry, not remaining balance, so a drained
   subscription lot still blocks the free grant.
+
+## Stripe webhooks
+
+Signature failures answer 400 with a fixed message; any other failure is a 500 and Stripe
+retries.
+
+Checkout and portal return URLs must be http(s) on `MERIDIAN_APP_ORIGIN` or the origin of
+`WORKOS_REDIRECT_URI`, else 400 (`domain/return-urls.ts`); Stripe is given the parsed
+`URL.href`. Production must set one of them; with neither set every checkout is refused.

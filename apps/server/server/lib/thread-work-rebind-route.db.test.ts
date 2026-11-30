@@ -79,7 +79,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const delivery = createTestDrizzleDelivery(db, {
           workContext: createWorkContextReader({
             threads: threads.threads,
-            threadWorks: threads.threadWorks,
             works,
             topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
             readChainPermission: async () => "edit" as const,
@@ -136,7 +135,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
                 materializeIdle: async () => "pending",
               },
               transaction: threads.transaction,
-              runClaim: createDrizzleRunClaim(db),
             },
             { threadId: THREAD_ID, userId: USER_ID, body: { workId: TARGET_WORK_ID } },
           );
@@ -186,72 +184,37 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       },
     );
 
-    it("excludes a writer rebind while another server instance owns the run", async () => {
+    it("lands a writer rebind while another server instance owns the run", async () => {
       await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
       const modelInstance = createDrizzleRunClaim(db);
-      const writerInstance = createDrizzleRunClaim(db);
       const modelClaim = await modelInstance.startExecution(THREAD_ID, "model-run", async () => {});
       expect(modelClaim).not.toBeNull();
 
       try {
-        let thrown: unknown;
-        try {
-          await handleRebindThreadWorkRequest(
-            {
-              threads: threads.threads,
-              threadWorks: threads.threadWorks,
-              works,
-              workContextNotices: {
-                threadChanged: (id) => createTestDrizzleDelivery(db).threadChanged(id),
-                materializeIdle: async () => "delivered" as const,
-              },
-              notices,
-              transaction: threads.transaction,
-              runClaim: writerInstance,
+        await handleRebindThreadWorkRequest(
+          {
+            threads: threads.threads,
+            threadWorks: threads.threadWorks,
+            works,
+            workContextNotices: {
+              threadChanged: (id) => createTestDrizzleDelivery(db).threadChanged(id),
+              materializeIdle: async () => "pending" as const,
             },
-            {
-              threadId: THREAD_ID,
-              userId: USER_ID,
-              body: { workId: TARGET_WORK_ID },
-            },
-          );
-        } catch (cause) {
-          thrown = cause;
-        }
-        const response = interruptErrorHandler(thrown, {});
-        expect(response?.status).toBe(409);
-        await expect(response?.json()).resolves.toMatchObject({
-          error: { code: "thread_busy" },
-        });
+            notices,
+            transaction: threads.transaction,
+          },
+          {
+            threadId: THREAD_ID,
+            userId: USER_ID,
+            body: { workId: TARGET_WORK_ID },
+          },
+        );
         await expect(threads.threadWorks.findPrimary(THREAD_ID)).resolves.toEqual({
-          workId: WORK_ID,
+          workId: TARGET_WORK_ID,
         });
       } finally {
         if (modelClaim) await modelInstance.release(modelClaim);
       }
-      await handleRebindThreadWorkRequest(
-        {
-          threads: threads.threads,
-          threadWorks: threads.threadWorks,
-          works,
-          workContextNotices: {
-            threadChanged: (id) => createTestDrizzleDelivery(db).threadChanged(id),
-            materializeIdle: async () => "delivered" as const,
-          },
-          notices,
-          transaction: threads.transaction,
-          runClaim: writerInstance,
-        },
-        {
-          threadId: THREAD_ID,
-          userId: USER_ID,
-          body: { workId: TARGET_WORK_ID },
-        },
-      );
-
-      await expect(threads.threadWorks.findPrimary(THREAD_ID)).resolves.toEqual({
-        workId: TARGET_WORK_ID,
-      });
     });
 
     it("serializes a target deleted after preflight as a refreshable lifecycle conflict", async () => {
@@ -282,9 +245,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             },
             notices,
             transaction: threads.transaction,
-            runClaim: {
-              withExclusiveThread: async (_threadId, operation) => operation(),
-            },
           },
           {
             threadId: THREAD_ID,
@@ -350,9 +310,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
               },
               notices,
               transaction: async (operation) => operation(),
-              runClaim: {
-                withExclusiveThread: async (_threadId, operation) => operation(),
-              },
             },
             {
               threadId: THREAD_ID,
@@ -389,9 +346,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           },
           notices,
           transaction: threads.transaction,
-          runClaim: {
-            withExclusiveThread: async (_threadId, operation) => operation(),
-          },
         },
         {
           threadId: THREAD_ID,
@@ -447,9 +401,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
               },
             },
             transaction: threads.transaction,
-            runClaim: {
-              withExclusiveThread: async (_threadId, operation) => operation(),
-            },
           },
           {
             threadId: THREAD_ID,

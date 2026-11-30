@@ -8,19 +8,26 @@ export default defineEventHandler(async (event) => {
   const { app } = await requireAppUser(event);
   const gatewayModels = app.gateway.listModels();
   const usable = new Set(gatewayModels.map((model) => model.id));
-  const registered = MODEL_REGISTRY.providers.flatMap((provider) =>
-    provider.offerings.map((offering) => offering.model),
+  const registered = new Map(
+    MODEL_REGISTRY.providers.flatMap((provider) =>
+      provider.offerings.map(({ model }) => [model.id, model] as const),
+    ),
   );
   const known = new Map(
-    [...gatewayModels, ...registered].map((model) => [model.id, model] as const),
+    [...gatewayModels, ...registered.values()].map((model) => [model.id, model] as const),
   );
-  const makers = new Map(registered.map((model) => [model.id, model.maker] as const));
-  const models = [...known.values()].map(({ id, displayName, reasoning }) => ({
-    id,
-    name: displayName,
-    maker: makers.get(id) ?? null,
-    available: usable.has(id),
-    efforts: reasoning.efforts,
-  }));
+  const models = [...known.values()].map(({ id, displayName, reasoning }) => {
+    // A model only the gateway lists (the mock provider) is what this deployment runs: list it first-class.
+    const entry = registered.get(id);
+    return {
+      id,
+      name: displayName,
+      maker: entry?.maker ?? null,
+      available: usable.has(id),
+      efforts: reasoning.efforts,
+      tier: entry?.tier ?? "primary",
+      newest: entry?.newest ?? true,
+    };
+  });
   return serializeTransport({ models, reasoningLevels: effortLevels() });
 });

@@ -62,13 +62,13 @@ The shipped route surface covers:
 - Writer-message routes authenticate and delegate replay, exact block/reference
   admission, persistence, provenance, retirement, and late image degradation to
   the runtime `UserTurnAdmission` owner.
-- Authenticated `PUT /api/threads/:threadId/work` explicitly rebinds an idle
-  owned thread through the shared thread-domain transition while holding the
-  same cross-process run claim as model turns. Running threads return canonical,
-  retryable `thread_busy`; unavailable or unauthorized resources found during
-  preflight remain concealed. A target lost under the lifecycle lock returns a
-  refreshable conflict, while integrity and infrastructure failures stay
-  distinct. The claim is released before ordinary post-commit context delivery.
+- Authenticated `PUT /api/threads/:threadId/work` rebinds an owned thread through
+  the shared thread-domain transition, running or idle. The rebind never waits for a
+  reply: a running reply picks the change up at its next delivery boundary through the
+  inbox's `work_context_refresh`, as for the model's own `work.switch`, and the response's
+  `contextUpdate` is `pending` until then. Unavailable or unauthorized resources found
+  during preflight remain concealed. A target lost under the lifecycle lock returns a
+  refreshable conflict, while integrity and infrastructure failures stay distinct.
 - Project document-link resolution for wikilinks, the context URI schemes
   (`manuscript://`, `scratch://`, `user://` and the rest), and paths relative to a
   containing document.
@@ -111,6 +111,21 @@ returns the dev user and startup skips WorkOS validation. The startup plugin's b
 failure ends a built server's process, because Nitro does not await plugins. Under
 `nitro dev` it does not exit: the plugin runs in a worker thread that Nitro restarts
 without limit, so the worker stays up and the per-request auth rules still refuse.
+
+## HTTP rate limits and health
+
+Costly routes charge a per-account quota where they resolve the signed-in user:
+`requireAppUser(event, "spend")` for turn sends and checkout, `"upload"` for uploads and
+imports (`server/lib/rate-limit.ts` holds the numbers). Counters are in-process fixed
+windows (one replica, no shared store); a request over quota is a 429 with `Retry-After`.
+There is no per-address limit here: the app's SSR calls reach this server from one
+address, and a forwarded-address header is only as good as every hop that sets it.
+Per-address flood control belongs to Cloudflare, which sees the real client. The WorkOS
+callback belongs to the app (`api-route-ownership.ts`), so this server cannot limit it.
+
+`/healthz` reports the release id and needs nothing else. `/readyz` answers 503 with a
+reason code only (`app_init_failed`, `database_unavailable`) and logs the error as a
+`routes.readyz` event.
 
 ## ThreadEventHub
 

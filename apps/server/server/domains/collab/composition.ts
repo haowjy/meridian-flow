@@ -1,5 +1,5 @@
 import { LoroDocument } from "@meridian/agent-edit/integration";
-import type { DocumentId, DraftId } from "@meridian/contracts";
+import type { DocumentId, DraftId, ThreadId } from "@meridian/contracts";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { documents as documentsTable, draftTreeNodes } from "@meridian/database/schema";
@@ -116,6 +116,7 @@ type CollabDomainDeps = {
   roomBounds?: Partial<RoomBounds>;
   notices: NoticePort;
   workProjectionMutation: WorkProjectionMutation;
+  threadWorkContextChanged(threadId: ThreadId): Promise<void>;
   fileAccess: Pick<
     FileAccess,
     "authorize" | "authorizeAt" | "confirmEdit" | "destinationAvailability"
@@ -249,6 +250,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
       authorOfTurn: loroHost.authorOfTurn,
     },
     rooms,
+    roomFor: loroHost.roomFor,
     transaction: createDrizzleMarkdownTransaction(deps.db),
     runDocumentWriteHook,
     resolveDocumentFiletype: lookups.resolveDocumentFiletype,
@@ -306,6 +308,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const commands = createDrizzleDocumentCommands(deps.db);
   const ownDrafts = createDrizzleWorkDrafts(deps.db, {
     workProjection: deps.workProjectionMutation,
+    threadChanged: deps.threadWorkContextChanged,
     treeLists: deps.treeLists,
     endRooms: (ended) => rooms.endRooms(ended),
   });

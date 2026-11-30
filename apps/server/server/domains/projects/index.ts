@@ -50,7 +50,6 @@ export {
   type UpdateWorkCommandInput,
   updateWorkTransition,
   WorkNameRequiredError,
-  WorkStatusInvalidError,
   type WorkTransition,
 } from "./update-work.js";
 export { requireWorkOwner } from "./work-access.js";

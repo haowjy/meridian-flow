@@ -247,6 +247,8 @@ export const forkThreadRequestSchema = z
   })
   .strict();
 
+export const modelTierSchema = z.enum(["primary", "experimental"]);
+
 export const modelListSchema = z.object({
   reasoningLevels: z.array(z.string()),
   models: z.array(
@@ -256,6 +258,8 @@ export const modelListSchema = z.object({
       available: z.boolean(),
       maker: z.string().nullable(),
       efforts: z.array(z.string()),
+      tier: modelTierSchema,
+      newest: z.boolean(),
     }),
   ),
 });

@@ -81,8 +81,10 @@ the target path.
 
 Work-scoped source provisioning and mutations check the owning Work
 under the project key; read paths never provision a missing source and return
-empty or not-found. A whole-document write finds the occupant, binds Markdown,
-and commits text in one transaction. The source's `requireCreation` policy
+empty or not-found. A desired-state overwrite binds and commits Markdown in one
+transaction. The thread HTTP route authorizes a document id and passes it into
+that transaction; the result includes the path at the write's cut if the
+addressed source still holds the document. The source's `requireCreation` policy
 still guards lineage creation.
 
 Scheme capabilities are declared in `ports/context-adapter.ts`. Uploads
@@ -91,9 +93,12 @@ binary intake, while Scratch is the writable authoring space and accepts
 nested paths. Text creates and writes resolve the persisted filetype and call
 collab's document-aware engine; they never seed a document with an assumed
 Markdown schema. Binary documents are storage-backed and are read through
-storage, not the text engine. A whole-file `write` overwrites a living document and
-answers `not_found` at an empty path: it never creates (W52); creation is
-`createTrackedDocument` or `ensureTrackedDocument`.
+storage, not the text engine. The whole-file `write` is for callers submitting
+the desired state (the authenticated writer HTTP route and import or system
+callers). It does not create a missing document; creation is
+`createTrackedDocument` or `ensureTrackedDocument`. Model replacements go
+through [model edits](../../collab/.context/model-edits.md), which apply the
+change from the model's observed text.
 
 ## Grep
 
@@ -184,8 +189,8 @@ read-back. Only records that create new nodes claim ids. Each submission keeps t
   `sourceDestination(writeMode, scheme, owner)` decides); the command transaction resolves
   the draft under the project key (`runInDraft`). A port built with a `destination` (a person's write, an Undo, a
   tool call holding its grants) places every write there and ignores the chat's mode. Scratch content writes stay live in draft mode, while its tree
-  writes are drafted, so one drafted move can cross Scratch and a drafted source. A draft never
-  seeds Live text: whole-file seed is a live-only command.
+  writes are drafted, so one drafted move can cross Scratch and a drafted source. Whole-file writes
+  replace text in the destination room, just as model edits do.
 - **Text reads take the document's destination.** A document's address scheme is where it was found;
   a draft move can leave its content in another source. Grep's `readable` returns each document's
   decision (`level` and `destination`) and ContextFS reads each text there; the model's read tool
@@ -194,7 +199,8 @@ read-back. Only records that create new nodes claim ids. Each submission keeps t
   remains only where no document has been decided: a create, and `port.read` of a path for a person
   opening a thread's context.
 - **Create.** The record, the document's first text and its arrival are one unit
-  (`documentCreation.createDocument`; `live-create.ts`). A create never replaces or
+  (`context-fs/placement.ts`). Links are bound after the record lands, from the new id in its
+  destination view, so they use the address replay gave the document. A create never replaces or
   joins another document, and is never refused for a name: beside a node of that name it makes a
   twin (rule 14), and the answer's URI is the path it landed at (`Landed`, spelled by the router),
   a twin's leaf with its `~id`. A `~id` segment that reaches no node reads as its name, for writers
@@ -303,7 +309,7 @@ one source's tree contributes.
   bytes were released, and a root that would land inside itself are left out: the Copy lands
   the rest and `settled` carries `left_out` with `purged` or `would_loop` and the roots' addresses.
   A destination folder the project no longer holds copies nothing (`left_out`, every source).
-  Nothing is `stale_target` or `destination_missing` now.
+  Nothing is `destination_missing` now.
   What is still an error and stores nothing: `invalid_operation` for the source root or a
   placement destination that cannot take a copy; `permission_denied` for a destination the
   writer cannot command; uploads as the destination (by path or by folder identity); or a malformed
@@ -342,10 +348,8 @@ a Work's, a lineage's or a chat's Scratch or uploads, and whose it is.
 A delete is addressed by entry id: the router takes the node
 (`{kind, nodeId}`) and an area; the area only decides which adapter to ask. The adapter finds the
 node in the list's replay inside `make`, so a rename or
-move by another writer in the gap is neither undone nor refused; the only facts it checks are about
-the target (the occupant, the source the caller found the node in). A node that left the
-source answers `stale_target`. A move keeps the node's name; into a folder that shows it, the node
-is a twin.
+move by another writer in the gap is neither undone nor refused. A move keeps the node's name;
+into a folder that already has a node of that name, it becomes a twin.
 
 ## Document content and filetype rules
 

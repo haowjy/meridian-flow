@@ -1,4 +1,4 @@
-import type { AskAnswer, DraftAnswers } from "@meridian/contracts/threads";
+import type { AskAnswer } from "@meridian/contracts/threads";
 import {
   type AnswerAskPorts,
   type AnswerAskResult,
@@ -14,8 +14,6 @@ import { useThreadActions } from "@/client/stores";
 export type AskCommands = {
   answer(askId: string, answer: AskAnswer): Promise<AnswerAskResult>;
   settle(askId: string): void;
-  presence(askId: string, answers?: DraftAnswers): boolean;
-  onConnected(listener: () => void): () => void;
 };
 
 export function useAnswerAsk(threadId: string): AskCommands {
@@ -36,11 +34,6 @@ export function useAnswerAsk(threadId: string): AskCommands {
     return {
       answer: (askId, answer) => answerAsk(ports, threadId, askId, answer),
       settle: (askId) => void settleAsk(ports, askId),
-      presence: (askId, answers) => transport.sendAskPresence({ threadId, askId, answers }),
-      onConnected: (listener) =>
-        transport.onConnectionState((state) => {
-          if (state.kind === "connected") listener();
-        }),
     };
   }, [queryClient, threadId, transport, updateAsks]);
 }

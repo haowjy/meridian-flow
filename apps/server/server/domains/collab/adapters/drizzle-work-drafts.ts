@@ -7,6 +7,7 @@ import type { Database } from "@meridian/database";
 import { documentForks, drafts, threads, threadWorks, works } from "@meridian/database/schema";
 import { newId } from "@meridian/project-tree";
 import { and, asc, desc, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
+import { refreshChangedChatDrafts } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
 import type { TreeListStore } from "../../tree/index.js";
@@ -50,6 +51,7 @@ export function createDrizzleWorkDrafts(
   deps: {
     workProjection: Pick<WorkProjectionMutation, "mutate" | "recountAtCommit">;
     treeLists: Pick<TreeListStore, "read" | "submit">;
+    threadChanged(threadId: ThreadId): Promise<void>;
     endRooms(rooms: readonly DocumentRoom[]): Promise<void>;
   },
 ): WorkDrafts {
@@ -123,43 +125,53 @@ export function createDrizzleWorkDrafts(
 
     remove: ({ projectId, workId, draftId, userId }) =>
       withWork(projectId, workId, async () => {
-        const [gone] = await tx()
-          .update(drafts)
-          .set({ deletedAt: sql`now()`, isDefault: false })
-          .where(and(eq(drafts.id, draftId), eq(drafts.workId, workId), isNull(drafts.deletedAt)))
-          .returning({ projectId: drafts.projectId });
-        if (!gone) return;
-        const [kept] = await tx()
-          .select({ id: drafts.id })
-          .from(drafts)
-          .where(and(eq(drafts.workId, workId), eq(drafts.isDefault, true)));
-        let fallback = kept?.id ?? null;
-        if (!fallback) {
-          const [oldest] = await tx()
-            .select({ id: drafts.id })
-            .from(drafts)
-            .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
-            .orderBy(asc(drafts.createdAt), asc(drafts.id))
-            .limit(1);
-          fallback = oldest?.id ?? newDraftId();
-          if (oldest)
-            await tx().update(drafts).set({ isDefault: true }).where(eq(drafts.id, oldest.id));
-          else
+        if (!(await living(workId, draftId))) return;
+        await refreshChangedChatDrafts(
+          db,
+          projectId,
+          eq(threadWorks.workId, workId),
+          deps.threadChanged,
+          async () => {
             await tx()
-              .insert(drafts)
-              .values({
-                id: fallback,
-                projectId: gone.projectId,
-                workId,
-                isDefault: true,
-                createdBy: userId as never,
-              });
-        }
-        await tx().update(threads).set({ draftId: fallback }).where(eq(threads.draftId, draftId));
-        deps.workProjection.recountAtCommit(projectId, {
-          workIds: [workId],
-          lineageRootIds: [],
-        });
+              .update(drafts)
+              .set({ deletedAt: sql`now()`, isDefault: false })
+              .where(eq(drafts.id, draftId));
+            const [kept] = await tx()
+              .select({ id: drafts.id })
+              .from(drafts)
+              .where(and(eq(drafts.workId, workId), eq(drafts.isDefault, true)));
+            let fallback = kept?.id ?? null;
+            if (!fallback) {
+              const [oldest] = await tx()
+                .select({ id: drafts.id })
+                .from(drafts)
+                .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
+                .orderBy(asc(drafts.createdAt), asc(drafts.id))
+                .limit(1);
+              fallback = oldest?.id ?? newDraftId();
+              if (oldest)
+                await tx().update(drafts).set({ isDefault: true }).where(eq(drafts.id, oldest.id));
+              else
+                await tx()
+                  .insert(drafts)
+                  .values({
+                    id: fallback,
+                    projectId,
+                    workId,
+                    isDefault: true,
+                    createdBy: userId as never,
+                  });
+            }
+            await tx()
+              .update(threads)
+              .set({ draftId: fallback })
+              .where(eq(threads.draftId, draftId));
+            deps.workProjection.recountAtCommit(projectId, {
+              workIds: [workId],
+              lineageRootIds: [],
+            });
+          },
+        );
       }),
 
     restore: ({ projectId, workId, draftId }) =>
@@ -200,16 +212,24 @@ export function createDrizzleWorkDrafts(
       };
       if (!chat.workId) return named();
       const workId = chat.workId as WorkId;
-      const chosen = await withWork(chat.projectId, workId, async () => {
-        await tx().execute(sql`
+      return withWork(chat.projectId, workId, () =>
+        refreshChangedChatDrafts(
+          db,
+          chat.projectId,
+          eq(threads.rootThreadId, chat.root),
+          deps.threadChanged,
+          async () => {
+            await tx().execute(sql`
           UPDATE threads root SET draft_id = d.id
           FROM thread_works tw, drafts d
           WHERE root.id = ${chat.root}::uuid AND tw.thread_id = root.id AND tw.is_primary
             AND tw.work_id = ${workId}::uuid
+            AND root.draft_id IS DISTINCT FROM d.id
             AND d.id = ${draftId} AND d.work_id = tw.work_id AND d.deleted_at IS NULL`);
-        return named();
-      });
-      return chosen;
+            return named();
+          },
+        ),
+      );
     },
 
     async purgeDeleted(now = new Date()) {

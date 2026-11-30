@@ -24,6 +24,7 @@ import type {
   ContextError,
   ContextListing,
   ContextListOptions,
+  ContextOverwriteOptions,
   ContextPort,
   ContextReadResult,
   ContextScheme,
@@ -472,7 +473,7 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     async write(
       uri: string,
       content: string,
-      options?: ContextWriteOptions,
+      options?: ContextOverwriteOptions,
     ): Promise<Result<ContextWriteResult, ContextError>> {
       const resolved = await resolveMutation(uri, options?.origin);
       if (!resolved.ok) return resolved;
@@ -483,7 +484,9 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
         return Err({ code: "permission_denied", uri: canonical });
       }
       const result = await callAdapter(canonical, () => adapter.write(path, content, options));
-      return result.ok ? Ok({ ...result.value, uri: canonical }) : result;
+      if (!result.ok) return result;
+      const { path: landed, ...value } = result.value;
+      return Ok(landed === null ? value : landedAt(r.value, { ...value, path: landed }));
     },
 
     async ensureTrackedDocument(

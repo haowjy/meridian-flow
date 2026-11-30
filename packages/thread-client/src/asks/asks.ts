@@ -30,7 +30,6 @@ const STATUS_RANK: Record<AskStatus, number> = {
   pending: 0,
   open: 1,
   answered: 2,
-  expired: 2,
   cancelled: 2,
 };
 
@@ -111,7 +110,6 @@ export function askingTurnStatus(
     case "open":
       return null;
     case "answered":
-    case "expired":
       return { status: "complete", from: ["awaiting_answer"] };
     case "cancelled":
       return { status: "cancelled", from: ["awaiting_answer"] };

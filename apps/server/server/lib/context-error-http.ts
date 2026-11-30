@@ -34,15 +34,6 @@ export function contextErrorToHttp(error: ContextError): never {
         ),
         409,
       );
-    case "stale_target":
-      return throwHttpInterrupt(
-        meridianErrorFromSystem(
-          "stale_target",
-          "The context entry changed. Refresh and try again.",
-          true,
-        ),
-        409,
-      );
     case "invalid_name":
       return throwHttpInterrupt(meridianErrorFromSystem(error.code, error.message, false), 400);
     case "invalid_operation":

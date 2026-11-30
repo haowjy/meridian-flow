@@ -1,9 +1,4 @@
-import type {
-  JsonObject,
-  QuestionAskPayload,
-  ResolvedQuestionAnswer,
-  ThreadAsk,
-} from "@meridian/contracts/threads";
+import type { JsonObject, ThreadAsk } from "@meridian/contracts/threads";
 import type { StoredAsk } from "../ports/ask-repository.js";
 
 export function threadAsk(ask: StoredAsk): ThreadAsk {
@@ -11,11 +6,7 @@ export function threadAsk(ask: StoredAsk): ThreadAsk {
     id: ask.id,
     threadId: ask.threadId,
     turnId: ask.askingTurnId,
-    toolCallId: ask.toolCallId,
-    kind: ask.kind,
     payload: ask.payload,
-    deadlineAt: ask.deadlineAt?.toISOString() ?? null,
-    draftAnswers: ask.draftAnswers,
     status: ask.status,
     resolution: ask.resolution,
     createdAt: ask.createdAt.toISOString(),
@@ -23,7 +14,7 @@ export function threadAsk(ask: StoredAsk): ThreadAsk {
   } as ThreadAsk;
 }
 
-function questionResult(question: string, answer: ResolvedQuestionAnswer): JsonObject {
+function questionResult(question: string, answer: AskAnswerEntry): JsonObject {
   switch (answer.kind) {
     case "option":
       return { question, answer: answer.label };
@@ -31,31 +22,39 @@ function questionResult(question: string, answer: ResolvedQuestionAnswer): JsonO
       return { question, answer: answer.text, free_text: true };
     case "skipped":
       return { question, answer: null, skipped: true };
-    case "timeout":
-      return { question, answer: answer.label, timed_out: true };
-    case "unsent":
-      return { question, answer: null, unsent_text: answer.text, timed_out: true };
   }
 }
 
-export function askToolResult(ask: Pick<StoredAsk, "payload" | "resolution">): JsonObject {
+type AskAnswerEntry = Extract<
+  NonNullable<StoredAsk["resolution"]>,
+  { kind: "answers" }
+>["answers"][number];
+
+// Each merged ask_user call gets the answers to its own questions as its tool result
+export function askToolResults(
+  ask: Pick<StoredAsk, "payload" | "resolution" | "toolCalls">,
+): { toolCallId: string; result: JsonObject }[] {
   const resolution = ask.resolution;
   if (!resolution) throw new Error("Resolved ask has no resolution");
-  switch (resolution.kind) {
-    case "answers":
-    case "timeout": {
-      const { questions } = ask.payload as QuestionAskPayload;
-      return {
-        answers: resolution.answers.map((answer, index) =>
-          questionResult((questions[index] as { question: string }).question, answer),
-        ),
-      };
-    }
-    case "cancelled":
-      return { cancelled: true };
-    case "allow":
-    case "allow_always":
-    case "deny":
-      throw new Error("Permission ask results are owned by the permission lifecycle");
-  }
+  if (resolution.kind === "cancelled")
+    return ask.toolCalls.map(({ toolCallId }) => ({ toolCallId, result: { cancelled: true } }));
+  if (resolution.kind === "replied")
+    return ask.toolCalls.map(({ toolCallId }) => ({
+      toolCallId,
+      result: {
+        answered: false,
+        note: "The writer did not answer these questions and sent a message instead.",
+      },
+    }));
+  const { questions } = ask.payload;
+  let offset = 0;
+  return ask.toolCalls.map(({ toolCallId, questions: count }) => {
+    const answers = resolution.answers
+      .slice(offset, offset + count)
+      .map((answer, index) =>
+        questionResult((questions[offset + index] as { question: string }).question, answer),
+      );
+    offset += count;
+    return { toolCallId, result: { answers } };
+  });
 }

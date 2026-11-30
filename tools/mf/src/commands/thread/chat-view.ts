@@ -1,7 +1,7 @@
 import type { JsonValue, ThreadSnapshotResponse } from "@meridian/contracts/protocol";
 import {
   type ProviderErrorResponse,
-  type ResolvedQuestionAnswer,
+  type QuestionAnswer,
   readCompactionFacts,
   readHandoffBrief,
   readHandoffSeed,
@@ -552,11 +552,9 @@ function rowLines(row: ChatRow): string[] {
 }
 
 function askLine({ ask, resolution }: AskReceipt): string {
-  if (ask.kind === "permission")
-    return `asked ${ask.id}: ${oneLine(permissionLine(ask.payload))} -> ${resolution.kind}`;
   const { questions } = ask.payload;
   const answers =
-    resolution.kind === "answers" || resolution.kind === "timeout"
+    resolution.kind === "answers"
       ? resolution.answers.map(answerLine)
       : questions.map(() => resolution.kind);
   return [
@@ -567,7 +565,7 @@ function askLine({ ask, resolution }: AskReceipt): string {
   ].join("\n");
 }
 
-function answerLine(answer: ResolvedQuestionAnswer): string {
+function answerLine(answer: QuestionAnswer): string {
   switch (answer.kind) {
     case "option":
       return answer.label;
@@ -575,28 +573,13 @@ function answerLine(answer: ResolvedQuestionAnswer): string {
       return `text: ${oneLine(answer.text)}`;
     case "skipped":
       return "skipped";
-    case "unsent":
-      return `unsent text: ${oneLine(answer.text)}`;
-    case "timeout":
-      return `timeout${answer.label ? `, went with ${answer.label}` : ""}`;
   }
 }
 
-function permissionLine(payload: Extract<OpenAsk["ask"], { kind: "permission" }>["payload"]) {
-  const target = payload.work
-    ? ` ${payload.work.handle ? `@${payload.work.handle}` : "No Work"}`
-    : "";
-  const changes =
-    Object.keys(payload.changes).length > 0 ? ` ${JSON.stringify(payload.changes)}` : "";
-  return `${payload.action}${target}${changes}`;
-}
-
 function openAskLines(ask: OpenAsk["ask"]): string[] {
-  if (ask.kind === "permission")
-    return [`  open permission request ${ask.id}: ${permissionLine(ask.payload)}`];
   const { questions } = ask.payload;
   return [
-    `  open question ${ask.id}: ${questions.length} question${questions.length === 1 ? "" : "s"}${ask.deadlineAt ? ` (continues at ${ask.deadlineAt})` : ""}`,
+    `  open question ${ask.id}: ${questions.length} question${questions.length === 1 ? "" : "s"}`,
     ...questions.flatMap(({ question, options, recommended }, index) => [
       `    ${index + 1}. ${oneLine(question)}`,
       ...options.map(
