@@ -81,8 +81,10 @@ the target path.
 
 Work-scoped source provisioning and mutations check the owning Work
 under the project key; read paths never provision a missing source and return
-empty or not-found. A whole-document write finds the occupant, binds Markdown,
-and commits text in one transaction. The source's `requireCreation` policy
+empty or not-found. A desired-state overwrite binds and commits Markdown in one
+transaction. The thread HTTP route authorizes a document id and passes it into
+that transaction; the result includes the path at the write's cut if the
+addressed source still holds the document. The source's `requireCreation` policy
 still guards lineage creation.
 
 Scheme capabilities are declared in `ports/context-adapter.ts`. Uploads
@@ -91,9 +93,12 @@ binary intake, while Scratch is the writable authoring space and accepts
 nested paths. Text creates and writes resolve the persisted filetype and call
 collab's document-aware engine; they never seed a document with an assumed
 Markdown schema. Binary documents are storage-backed and are read through
-storage, not the text engine. A whole-file `write` overwrites a living document and
-answers `not_found` at an empty path: it never creates (W52); creation is
-`createTrackedDocument` or `ensureTrackedDocument`.
+storage, not the text engine. The whole-file `write` is for callers submitting
+the desired state (the authenticated writer HTTP route and import or system
+callers). It does not create a missing document; creation is
+`createTrackedDocument` or `ensureTrackedDocument`. Model replacements go
+through [model edits](../../collab/.context/model-edits.md), which apply the
+change from the model's observed text.
 
 ## Grep
 

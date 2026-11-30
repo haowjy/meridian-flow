@@ -1,12 +1,12 @@
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
-import type { DocumentWriteOrigin, MarkdownDocumentStore } from "../contracts.js";
+import type { DocumentOverwriteOrigin, MarkdownDocumentStore } from "../contracts.js";
 
 export async function writeMarkdown(
   documents: Pick<MarkdownDocumentStore, "writeDocument">,
   input: {
     documentId: DocumentId | string;
     markdown: string;
-    origin: DocumentWriteOrigin;
+    origin: DocumentOverwriteOrigin;
     threadId?: ThreadId | string;
   },
 ) {

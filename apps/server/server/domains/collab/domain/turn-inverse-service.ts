@@ -123,6 +123,7 @@ async function prepare(
   documents: InverseDocument[],
   query: TurnInverseReadQuery,
   actionId: string,
+  phase: "offer" | "apply",
 ): Promise<{ plans: PreparedDocumentInverse[]; undoneByWriter: boolean }> {
   let undoneByWriter = false;
   const planOf = async (document: InverseDocument): Promise<PreparedDocumentInverse> => {
@@ -157,7 +158,7 @@ async function prepare(
           handle: parts[0]?.wId === null ? "" : editHandle(parts[0]?.wId ?? 0),
           parts,
         };
-        const planned = entryPlanner.turnTextPlan(entry, query);
+        const planned = entryPlanner.turnTextPlan(entry, phase);
         if (!planned) continue;
         const took = entryPlanner.takeOut(planned.selection);
         compacted += took.compacted;
@@ -206,7 +207,12 @@ export function createTurnInverseService(store: TurnInverseStore) {
           ...(offered.length ? { restore: offered } : {}),
           ...(restored.length ? { restored } : {}),
         };
-        const { plans: undo, undoneByWriter } = await prepare(documents, query, randomUUID());
+        const { plans: undo, undoneByWriter } = await prepare(
+          documents,
+          query,
+          randomUUID(),
+          "offer",
+        );
         if (hasSteps(undo) || tree.acting) return { control: "undo", drafts, ...restore };
         return {
           control: "view_change",
@@ -227,7 +233,7 @@ export function createTurnInverseService(store: TurnInverseStore) {
           userId: query.actor.type === "user" ? (query.actor.userId as UserId) : undefined,
         },
         async (documents) => {
-          const prepared = await prepare(documents, query, actionId);
+          const prepared = await prepare(documents, query, actionId, "apply");
           return { steps: inSequence(prepared.plans), value: prepared };
         },
       );

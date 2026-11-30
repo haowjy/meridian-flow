@@ -9,6 +9,7 @@ import type {
   ContextEnsureTrackedDocumentResult,
   ContextListEntry,
   ContextListOptions,
+  ContextOverwriteOptions,
   ContextReadResult,
   ContextScheme,
   ContextWriteBinaryOptions,
@@ -103,7 +104,7 @@ export type AdapterGrepResult = {
   stopped?: true;
 };
 export type AdapterContextReadResult = Omit<ContextReadResult, "uri">;
-export type AdapterContextWriteResult = Omit<ContextWriteResult, "uri">;
+export type AdapterContextWriteResult = Omit<ContextWriteResult, "uri"> & { path: string | null };
 
 /**
  * A create's answer from the adapter: the source-relative path it landed at, which the router
@@ -157,7 +158,7 @@ export interface ContextSchemeAdapter {
   write(
     path: string,
     content: string,
-    options?: ContextWriteOptions,
+    options?: ContextOverwriteOptions,
   ): Promise<Result<AdapterContextWriteResult, AdapterFault>>;
   createTrackedDocument(
     path: string,

@@ -55,6 +55,10 @@ export type DocumentWriteOrigin =
   | { type: "agent"; actorTurnId: TurnId }
   | { type: "user"; actorUserId: UserId };
 
+export type DocumentOverwriteOrigin =
+  | Extract<DocumentWriteOrigin, { type: "user" }>
+  | DocumentSeedOrigin;
+
 export type DocumentWriteHook = (event: {
   documentId: DocumentId;
   threadId?: ThreadId;
@@ -230,7 +234,8 @@ export type HashlineRead = {
 };
 
 /**
- * Whole-document reads and writes. An overwrite binds Markdown against the room cut it edits.
+ * Whole-document reads and desired-state writes, not model edits. An overwrite binds Markdown
+ * against the room cut it edits.
  */
 export type MarkdownDocumentStore = LinkBinder & {
   readForExport: import("./domain/markdown-document.js").MarkdownDocumentEngine["readForExport"];

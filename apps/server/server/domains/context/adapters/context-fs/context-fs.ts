@@ -27,6 +27,7 @@ import {
   type ResultAwareCommandExecutor,
 } from "../../context/result-aware-command-executor.js";
 import type {
+  AdapterContextWriteResult,
   AdapterFault,
   AdapterFileEntry,
   AdapterFileRef,
@@ -45,6 +46,7 @@ import type { ContextCopyAdapter } from "../../ports/context-copy.js";
 import type { ContextDocument, ContextDocumentStore } from "../../ports/context-document-store.js";
 import type {
   ContextListOptions,
+  ContextOverwriteOptions,
   ContextScheme,
   ContextWriteBinaryOptions,
   ContextWriteOptions,
@@ -212,16 +214,20 @@ export class ContextFS implements ContextSchemeAdapter {
   async write(
     path: string,
     content: string,
-    options?: ContextWriteOptions,
-  ): Promise<Result<{ documentId: string; markdown: string }, AdapterFault>> {
+    options?: ContextOverwriteOptions,
+  ): Promise<Result<AdapterContextWriteResult, AdapterFault>> {
     const parsed = parseDocumentPath(this.scheme, path);
     if (!parsed.ok) return parsed;
     if (!parsed.value) return Err({ code: "not_found" });
     return this.placement.run(options?.origin, async (_target, view) => {
-      const existing = options?.documentId
-        ? (await this.store.findDocumentById(view, options.documentId))?.document
-        : await this.findAddressedDocument(view, path);
-      if (!existing) return Err({ code: "not_found" });
+      const id = options?.documentId ?? (await this.findAddressedDocument(view, path))?.id;
+      if (!id) return Err({ code: "not_found" });
+      const [located, sourceId] = await Promise.all([
+        this.store.findDocumentById(view, id),
+        this.store.existingContextSourceId(),
+      ]);
+      if (!located) return Err({ code: "not_found" });
+      const existing = located.document;
       if (existing.fileType !== null || classifyFiletype(existing.filetype).kind !== "tracked")
         return Err(binaryTrackedWriteFault(path));
       try {
@@ -234,7 +240,11 @@ export class ContextFS implements ContextSchemeAdapter {
             : {}),
           view,
         });
-        return Ok({ documentId: existing.id, markdown });
+        return Ok({
+          documentId: existing.id,
+          markdown,
+          path: located.contextSourceId === sourceId ? located.path : null,
+        });
       } catch (error) {
         if (error instanceof DocumentSyncError) return Err(syncFault(error.syncError));
         throw error;

@@ -25,6 +25,7 @@ import { isEmptyDocument } from "@meridian/prosemirror-schema";
 import type { Schema } from "prosemirror-model";
 import { Err, Ok, type Result } from "../../../shared/result.js";
 import type {
+  DocumentOverwriteOrigin,
   DocumentSeedOrigin,
   DocumentWriteOrigin,
   SyncError,
@@ -99,7 +100,7 @@ export type MarkdownDocumentEngine = {
   writeDocument(input: {
     documentId: DocumentId;
     markdown: string;
-    origin: DocumentWriteOrigin | DocumentSeedOrigin;
+    origin: DocumentOverwriteOrigin;
     threadId?: ThreadId;
     view?: LinkView;
   }): Promise<{ markdown: string }>;

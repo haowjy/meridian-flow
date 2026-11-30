@@ -93,9 +93,5 @@ export async function writeThreadContextDocument(
     }),
   );
   if (!result.ok) contextErrorToHttp(result.error);
-  return {
-    documentId: result.value.documentId,
-    uri: result.value.uri,
-    markdown: result.value.markdown ?? input.markdown,
-  };
+  return result.value;
 }

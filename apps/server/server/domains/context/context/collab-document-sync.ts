@@ -1,7 +1,7 @@
-import type { TurnId, UserId } from "@meridian/contracts";
-import type { DocumentSeedOrigin, DocumentWriteOrigin, SyncError } from "../../collab/index.js";
+import type { UserId } from "@meridian/contracts";
+import type { DocumentOverwriteOrigin, DocumentSeedOrigin, SyncError } from "../../collab/index.js";
 import type { AdapterFault } from "../ports/context-adapter.js";
-import type { WriteProvenance } from "../ports/context-port.js";
+import type { ContextOverwriteOptions, WriteProvenance } from "../ports/context-port.js";
 
 export function syncFault(error: SyncError): AdapterFault {
   return {
@@ -16,10 +16,8 @@ export function seedOriginOf(provenance?: WriteProvenance): DocumentSeedOrigin {
 }
 
 export function writeOriginOf(
-  provenance?: WriteProvenance,
-): DocumentWriteOrigin | DocumentSeedOrigin {
-  if (provenance?.type === "agent")
-    return { type: "agent", actorTurnId: provenance.turnId as TurnId };
+  provenance?: ContextOverwriteOptions["origin"],
+): DocumentOverwriteOrigin {
   if (provenance?.type === "human")
     return { type: "user", actorUserId: provenance.userId as UserId };
   return seedOriginOf(provenance);
