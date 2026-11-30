@@ -22,6 +22,7 @@ const PROD_BOOT_ENV: NodeJS.ProcessEnv = {
   WORKOS_COOKIE_PASSWORD: "prod-boot-smoke-cookie-password-000000000000",
   WORKOS_REDIRECT_URI: "https://app.prod-boot.invalid/api/auth/callback",
   MCP_TOKEN_KEY: Buffer.alloc(32, "prod-boot-smoke-mcp-token-key").toString("base64"),
+  FLOW_DEEPINFRA_API_KEY: "prod-boot-smoke-deepinfra-key-not-real",
   NO_COLOR: "1",
   LIVE_TEST_MODEL: undefined,
 };
