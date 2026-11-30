@@ -112,6 +112,21 @@ failure ends a built server's process, because Nitro does not await plugins. Und
 `nitro dev` it does not exit: the plugin runs in a worker thread that Nitro restarts
 without limit, so the worker stays up and the per-request auth rules still refuse.
 
+## HTTP rate limits and health
+
+Costly routes charge a per-account quota where they resolve the signed-in user:
+`requireAppUser(event, "spend")` for turn sends and checkout, `"upload"` for uploads and
+imports (`server/lib/rate-limit.ts` holds the numbers). Counters are in-process fixed
+windows (one replica, no shared store); a request over quota is a 429 with `Retry-After`.
+There is no per-address limit here: the app's SSR calls reach this server from one
+address, and a forwarded-address header is only as good as every hop that sets it.
+Per-address flood control belongs to Cloudflare, which sees the real client. The WorkOS
+callback belongs to the app (`api-route-ownership.ts`), so this server cannot limit it.
+
+`/healthz` reports the release id and needs nothing else. `/readyz` answers 503 with a
+reason code only (`app_init_failed`, `database_unavailable`) and logs the error as a
+`routes.readyz` event.
+
 ## ThreadEventHub
 
 In-process fan-out over a durable event journal. The orchestrator writes events

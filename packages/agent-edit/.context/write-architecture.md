@@ -106,6 +106,12 @@ View][view]; undo and revert are in [Agent Editing and Reversal][reversal].
 - Equal serialized content does not preserve CRDT identity or history, so rebuilding an
   existing copy from Markdown as a merge path loses both.
 
+A model's whole-file `create` or `copy` with `overwrite` plans against the
+same observed cut as other text commands. Without a usable cut, an identical
+replacement can answer unchanged, but a different replacement to a nonempty
+document uses the existing create-beside rule. The command reports the new
+address instead of deleting text the model could not have seen.
+
 ## Room copies
 
 - A call reads one copy of the room's docs (`AgentEditRooms.readRoom`) and frees it at the call's

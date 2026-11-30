@@ -147,6 +147,11 @@ async function fixture(
       predictedCacheReason: "facts_unavailable",
     });
 
+    const observed = await core.read(
+      { file: "alpha.md", documentId: ALPHA_ID },
+      { ...context, frontiers: { recording: async () => null } },
+    );
+    if (!observed.frontier) throw new Error("Expected a model read frontier");
     const outcome = await core.write(
       {
         command: "create",
@@ -155,7 +160,14 @@ async function fixture(
         overwrite: true,
         content: "Agent revision.",
       },
-      { ...context, responseIdentity: identity(responseId) },
+      {
+        ...context,
+        responseIdentity: identity(responseId),
+        frontiers: {
+          recording: async () => null,
+          planning: async () => observed.frontier ?? null,
+        },
+      },
     );
     expect(outcome.isError, renderAgentEditResult(outcome.result)).toBe(false);
     return outcome;

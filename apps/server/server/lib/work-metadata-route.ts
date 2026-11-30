@@ -12,7 +12,7 @@ import {
 } from "../domains/projects/index.js";
 import type { ProjectRepository } from "../domains/projects/ports/project-repository.js";
 import type { CommandStore } from "../shared/commands/drizzle-commands.js";
-import { orReturnedWhenClosed, runWorkCommand } from "./work-command.js";
+import { orReturnedWhenDeleted, runWorkCommand } from "./work-command.js";
 import { throwWorkMutationHttpError } from "./work-http.js";
 
 export async function updateWorkMetadataForWriter(
@@ -46,7 +46,7 @@ export async function updateWorkMetadataForWriter(
         body: { name: input.name, goal: input.goal, status: input.status },
       },
       () =>
-        orReturnedWhenClosed(deps.works, input.workId, async () => {
+        orReturnedWhenDeleted(deps.works, input.workId, async () => {
           const { after } = await updateWorkTransition(
             deps,
             input.workId,

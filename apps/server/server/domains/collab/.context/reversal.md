@@ -60,12 +60,13 @@ its outcome, the no-op answers included (`nothing_to_undo`, `expired`); every st
 `done`. The turn's Work receipts (`reverseTurnCard`'s `alongside`,
 `lib/work-receipt-reversal.ts`) run in the same command, after the documents, so a click holds
 both halves or neither; its one stored outcome answers a resend, and another request under the id
-is `command_conflict` (409). The receipts the reversal writes carry `document_edits.command_id`. A target in a closed owner's draft (an archived or deleted Work, a chat
-in Trash) is planned per target, not refused: the reversal lands Live and open targets and plans nothing
-for a closed one, and the card says nothing about it (its Undo is absent while the owner is
-closed). A reversal whose every target is closed answers `expired`. Capture and commit hold the same
-write keys, so an owner cannot close or a draft be purged between them. A denial for another
-reason refuses the whole reversal (`permission_denied`), which the card shows as a failed press.
+is `command_conflict` (409). The receipts the reversal writes carry `document_edits.command_id`.
+A closed owner does not offer a new card Undo for its text. A dispatched Undo
+still reverses eligible text in its original room, even if its owner closed
+before the server took the write key. Draft turn restore and tree receipts
+have their own rules below. Capture and commit hold the same write keys, so
+the target cannot disappear between those steps. An access denial refuses
+the whole reversal (`permission_denied`), which the card shows as a failed press.
 A tab of an older build may send `direction`; the route accepts it, and a
 `"redo"` answers 200 `{ status: "expired", documents: [] }` without running anything.
 The runner takes the project key before the claim. Under that key the command

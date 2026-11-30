@@ -76,6 +76,11 @@ and hands the result to the append primitive as `expectedForgetting`, which thro
 `ForgettingMismatchError` if the transaction decides differently, because the
 request would then have been built on the wrong history.
 
+Forgetting stamps only failed replies and compactions, never a writer's message:
+a message whose reply failed empty (a restart cut it off, say) stays in the
+transcript and the model's request, and the next send is answered together with
+it. One rule for every failure reason, so no reader needs a special case.
+
 ## Selection and admission
 
 `wakeIfRunnable` rereads after release and setup cancellation; the periodic sweep

@@ -91,11 +91,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("batch initial states (po
       expect(read.ok && read.value).toBe(text);
       const edited = await store.writeDocument({
         documentId: id,
-        content: await store.bindMarkdown({
-          holder: { documentId: id },
-          against: "current",
-          markdown: "# Chapter\n\nEdited.\n",
-        }),
+        markdown: "# Chapter\n\nEdited.\n",
         origin: { type: "user", actorUserId: user as UserId },
       });
       expect(edited.markdown).toBe("# Chapter\n\nEdited.\n");

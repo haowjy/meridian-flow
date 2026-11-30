@@ -6434,6 +6434,10 @@ msgstr ""
 msgid "Writing"
 msgstr "写作中"
 
+#: src/features/chat/script-copy.ts
+msgid "Writing a script…"
+msgstr ""
+
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "Writing the handoff brief"
