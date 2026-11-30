@@ -49,7 +49,7 @@ export function transcriptSegments(
         : turn.role;
     const wrap = (parts: string[]) => `[${label}]\n${parts.join("\n")}`;
     const fits = (value: string) => estimateModelJsonTokens(`\n\n${value}`, tokenizer) < budget;
-    let content = turnContextMessages(turn, blocks, false)
+    let content = turnContextMessages(turn, blocks)
       .flatMap((message): readonly ContentPart[] => message.content)
       .filter((part) => part.type !== "reasoning");
     let parts = content.map(renderPart);
@@ -57,7 +57,7 @@ export function transcriptSegments(
     if (turn.role === "system" && !fits(wrap(parts))) {
       content = [...blocks]
         .sort((a, b) => a.sequence - b.sequence)
-        .flatMap((block) => turnContextMessages(turn, [block], false))
+        .flatMap((block) => turnContextMessages(turn, [block]))
         .flatMap((message): readonly ContentPart[] => message.content)
         .filter((part) => part.type !== "reasoning");
       parts = content.map(renderPart);

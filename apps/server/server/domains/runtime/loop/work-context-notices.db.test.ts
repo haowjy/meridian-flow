@@ -82,7 +82,6 @@ else
       await repos.threadWorks.addMembership(ids.threadId, ids.workId, true, ids.projectId);
       const content = {
         composedSystemPrompt: "frozen prompt",
-        composedSystemHints: "",
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],

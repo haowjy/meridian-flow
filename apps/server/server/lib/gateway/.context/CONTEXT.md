@@ -34,7 +34,7 @@ checked date), a choice changes when Flow decides.
   winning fact by fact. A fact is `{ value, source, checked, note? }`: `tokenizer`, `promptCache` (`kind` and both
   lifetimes in seconds, null for a provider that documents none), `longCacheWrite` (the long-TTL cache-write multiple
   of the input price: Claude 2x, OpenAI 2.5x), `thinksByDefault`, `maxLinkBytes`, `mediaLimits` (what the provider accepts as media; see the runtime's `placeMedia` and `fitMedia`), `functionCallIds`,
-  `toolHints` (Flow's own choice, off unless set: send the model the tools' and system prompt's `Hints:` coaching; `toolHintsOn` reads it when a request is built, and it stays off the runtime's `ModelInfo`; `source` points at the probe that showed the model needs it), `projectToolSchema` and `price`, what the host charges when models.dev is wrong (DeepSeek's peak rates). An override
+  `projectToolSchema` and `price`, what the host charges when models.dev is wrong (DeepSeek's peak rates). An override
   replaces every rate models.dev lists for its model and is absolute (no multiplier, which would double-charge once
   models.dev catches up). A provider row is needed for every host a route names, and for a maker only when one of its
   models is served without a route; the build fails otherwise. A routed model's maker may be a provider Flow has no account with: `hy4-flash`'s maker is
@@ -48,6 +48,16 @@ checked date), a choice changes when Flow decides.
 package's `assertModelsOnWire` over every provider; pure, so the refresh script can compile a snapshot that is not the
 committed one). Boot and refresh both call it, so refresh refuses exactly what boot refuses. `registry.ts` compiles
 `MODEL_REGISTRY` from the committed snapshot and holds what the gateway and costing read from it.
+
+**Prompt hints.** `promptHints` is an optional map from hint name to
+`{ source, checked, note? }` on an exact serving row in `model-data.json`.
+Assignments never inherit from a provider's wildcard row or from a routed
+model's maker. A route move needs its own evidence decision. Unknown names fail
+load; the refresh report lists each hint's probe URL and date. Flow compiles
+assignments by canonical model id, separate from gateway `ModelInfo`, the picker
+and pricing. Request assembly uses the validated `LIVE_TEST_MODEL` when set
+rather than the picker ids shown by the dev proxy. See [hint placement and
+activation](../../../domains/runtime/.context/tools.md#facts-and-hints).
 
 **Routing.** A model has one id, its maker's, and chats, Agents, the picker and billing name only that id. A `route`
 (`{ host, model }`) says which provider serves it and under what id: the registry gives the gateway one `ProviderConfig`
@@ -209,7 +219,8 @@ production (a staging deploy must set `APP_ENV=staging`), and wraps the gateway 
 (`live-test-model.ts`). The wrapper rewrites the request's model and lists every registry id, keyed or not,
 with the override's facts, because availability checks, compaction, media placement and the tokenizer look
 models up by the stored id. Stored bindings, Agent files and the catalog still show the model they name, and
-`getDefaultModel()` stays the real default, so seeding never records the override. Cache prediction is the
+`getDefaultModel()` stays the real default, so seeding never records the override. Requests and the debug
+preview share a lookup from `compose.ts` that takes prompt hints from the override model. Cache prediction is the
 exception: a chat bound to another model reads cold (`model_changed`), because its stored responses name the
 routed model, so its summaries take the rolling path. Costing prices the provider and model the response
 reports. The name has no `FLOW_` prefix because it is not a provider key.

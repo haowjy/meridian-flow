@@ -118,7 +118,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     threads: input.deps.repos.threads,
     toolRegistry: input.deps.toolRegistry,
     gateway: input.deps.gateway,
-    toolHintsOn: input.deps.toolHintsOn,
+    promptHintsFor: input.deps.promptHintsFor,
     mediaResolver: input.deps.mediaResolver,
     mediaLinkWindowSeconds: input.deps.mediaLinkWindowSeconds,
     mediaInclusions: input.deps.repos.mediaInclusions,

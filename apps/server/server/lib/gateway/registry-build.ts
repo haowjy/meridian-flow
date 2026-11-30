@@ -12,6 +12,10 @@ import {
 } from "@meridian-flow/runtime/gateway";
 import type { PriceSchedule, ProviderCost, Rates } from "../../domains/runtime/costing/pricing.js";
 import {
+  PROMPT_HINT_NAMES,
+  type PromptHintName,
+} from "../../domains/runtime/loop/prompt-hint-catalog.js";
+import {
   CATALOG_MODELS,
   COMPACTION_SUMMARIZER_MODEL_ID,
   DEFAULT_MODEL_ID,
@@ -38,7 +42,6 @@ export interface RegisteredModel {
   mediaLimits?: MediaLimits;
   projectToolSchema?: true;
   functionCallIds?: true;
-  toolHints?: true;
   reasoning: ReasoningSupport;
 }
 
@@ -63,6 +66,7 @@ export interface ModelRegistry {
   providers: readonly RegisteredProvider[];
   defaultModel: string;
   compactionSummarizerModel: string;
+  promptHintsByModel: ReadonlyMap<string, readonly PromptHintName[]>;
 }
 
 export interface SnapshotModel {
@@ -284,6 +288,7 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
     }
   }
 
+  const promptHintsByModel = new Map<string, readonly PromptHintName[]>();
   const offerings = admitted.map(({ id, entry, family, makerRow }) => {
     const makerProvider = PROVIDERS.find((row) => snapshotKey(row) === family.maker);
     const provider = entry.route
@@ -316,6 +321,13 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
       throw new Error(`${provider.id}/${hostModel}: ${problem ?? "models.dev lists no price"}`);
     }
     const facts = factsOf(provider, hostModel);
+    const assignments = provider.models[hostModel]?.promptHints;
+    if (assignments) {
+      promptHintsByModel.set(
+        id,
+        PROMPT_HINT_NAMES.filter((name) => assignments[name] !== undefined),
+      );
+    }
     const tokenizer = (makerProvider ? factsOf(makerProvider, id) : facts).tokenizer;
     if (!tokenizer) throw new Error(`${id}: model-data.json gives it no tokenizer`);
     if (!facts.promptCache) {
@@ -341,7 +353,6 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
         ...(facts.mediaLimits ? { mediaLimits: facts.mediaLimits.value } : {}),
         ...(facts.projectToolSchema ? { projectToolSchema: true as const } : {}),
         ...(facts.functionCallIds ? { functionCallIds: true as const } : {}),
-        ...(facts.toolHints ? { toolHints: true as const } : {}),
         reasoning: toReasoning(row, facts.thinksByDefault !== undefined),
       },
       writerPrice: entry.price,
@@ -380,6 +391,7 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
     providers,
     defaultModel: DEFAULT_MODEL_ID,
     compactionSummarizerModel: COMPACTION_SUMMARIZER_MODEL_ID,
+    promptHintsByModel,
   };
 }
 

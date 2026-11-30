@@ -1,11 +1,9 @@
-import type { HintedTool, ToolRegistration, ToolRegistry } from "./types.js";
+import type { Tool } from "@meridian-flow/runtime/gateway";
+import type { ToolRegistration, ToolRegistry } from "./types.js";
 
 export interface CreateToolRegistryOptions {
   registrations?: ToolRegistration[];
 }
-
-export const hintedDefinition = ({ definition, hints }: ToolRegistration): HintedTool =>
-  hints ? { ...definition, hints } : definition;
 
 export function createToolRegistry(options: CreateToolRegistryOptions = {}): ToolRegistry {
   const registrations = new Map<string, ToolRegistration>();
@@ -32,13 +30,13 @@ export function createToolRegistry(options: CreateToolRegistryOptions = {}): Too
       addRegistration(registration);
     },
 
-    getDefinitions(): HintedTool[] {
+    getDefinitions(): Tool[] {
       return [...registrations.values()]
         .filter(
           (registration) =>
             registration.execution.type === "server" && registration.advertise !== false,
         )
-        .map(hintedDefinition);
+        .map(({ definition }) => definition);
     },
 
     getRegistration(name: string): ToolRegistration | undefined {

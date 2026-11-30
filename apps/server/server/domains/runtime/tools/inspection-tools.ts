@@ -73,7 +73,6 @@ export function createInspectionToolRegistrations(deps: {
         description: "Read the history of this or a connected conversation.",
         inputSchema: modelToolSchema(ThreadHistoryInputSchema),
       },
-      hints: "Use the handles history prints.",
       input: ThreadHistoryInputSchema,
       sequential: true,
       historySummary: threadHistorySummary,

@@ -28,6 +28,7 @@ import type { ToolExecutor, ToolRegistry } from "../tools/index.js";
 import { CompactionPreparationError } from "./compaction/decision.js";
 import type { RunLoopDelivery, RunSessionDelivery } from "./delivery/runtime-delivery.js";
 import type { RunClaim } from "./ports.js";
+import type { PromptHintName } from "./prompt-hint-catalog.js";
 import type { ReferenceReader } from "./reference-context.js";
 import { errorTerminal, RequestPreparationError } from "./run-failure.js";
 import {
@@ -100,7 +101,7 @@ export interface OrchestratorDeps {
   runClaim: RunClaim;
   mediaResolver: MediaResolverPort;
   mediaLinkWindowSeconds?: number;
-  toolHintsOn(modelId: string | undefined): boolean;
+  promptHintsFor(modelId: string | undefined): readonly PromptHintName[];
   documentEvidence: DocumentEvidence;
 }
 

@@ -370,7 +370,7 @@ describe("planCompaction", () => {
       "c20",
       noPromptBakes,
     );
-    const context = buildContext({ thread: thread("c20"), ...projected, hintsOn: false });
+    const context = buildContext({ thread: thread("c20"), ...projected });
     expect(context.messages.at(-1)?.role).toBe("assistant");
     expect(
       context.messages.every(
@@ -561,9 +561,7 @@ describe("compaction-owned elisions", () => {
     expect(projected.blocks.find((b) => b.id === "late-read")?.content).toEqual(raw);
     expect([...projected.creditedBlockIds].sort()).toEqual(["late-read", "reshown"]);
     expect(projected.blocks.find((b) => b.id === "reshown")?.turnId).toBe("c:summary");
-    expect(
-      JSON.stringify(buildContext({ thread: thread("c1"), ...projected, hintsOn: false }).messages),
-    ).toContain(
+    expect(JSON.stringify(buildContext({ thread: thread("c1"), ...projected }).messages)).toContain(
       JSON.stringify(
         'Read result for {"path":"manuscript://chapter"}, re-shown after the summary:\nCURRENT CHAPTER',
       ).slice(1, -1),
