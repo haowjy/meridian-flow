@@ -96,6 +96,14 @@ export class LocalRoomCopy {
     void store.compact(this.options.docs.snapshots()).catch(noop);
   }
 
+  /** Swaps the stored copy for the docs' snapshots and `meta` in one write: the copy's identity changes with its data. */
+  replace(meta: ReadonlyMap<string, unknown>): void {
+    const store = this.store;
+    if (!store || this.options.docs.isFreed) return;
+    this.appended = 0;
+    void store.replace(this.options.docs.snapshots(), meta).catch(noop);
+  }
+
   markSaved(version: RoomVersion): void {
     void this.store?.markSaved(version).catch(noop);
   }

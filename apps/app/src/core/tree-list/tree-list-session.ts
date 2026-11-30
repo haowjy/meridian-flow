@@ -138,14 +138,16 @@ export class TreeListSession {
     // such as a file made while the project's create was still on its way: it is this list's.
     const unjoined = this.listId === null;
     this.listId = named;
-    this.copy.putMeta(LIST_META, named);
-    if (unjoined) return undefined;
+    if (unjoined) {
+      this.copy.putMeta(LIST_META, named);
+      return undefined;
+    }
     const doc = freshDoc();
     this.watch(doc);
     // A render may still hold the old copy's snapshot: it is freed with the session.
     this.retired.push(this.current.doc);
     this.publish({ doc, version: this.current.version + 1 });
-    this.copy.compact();
+    this.copy.replace(new Map([[LIST_META, named]]));
     return "rejoin";
   };
 

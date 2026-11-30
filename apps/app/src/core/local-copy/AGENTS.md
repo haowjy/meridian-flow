@@ -12,4 +12,4 @@ the tree list adapts its one document) and decides what to do with each batch it
 - `scope` keeps tabs that hold different copies under one name apart (the tree list's id).
 - `copy-names.ts` is the one place a stored copy's name is built for lists; the document
   copies' names (and their per-incarnation locks) live in `core/editor/local-document-copies.ts`.
-- `release` drops the store without writing (a copy about to be deleted); `close` compacts first. A compaction is skipped when another tab wrote or compacted since this tab read: clearing the log would lose its edits.
+- `release` drops the store without writing (a copy about to be deleted); `close` compacts first. A compaction is skipped when another tab wrote or compacted since this tab read: clearing the log would lose its edits. `replace` swaps the whole copy and its meta in one transaction and is never skipped (a tree list's identity changes with its data).

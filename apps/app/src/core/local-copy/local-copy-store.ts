@@ -147,6 +147,32 @@ export class LocalCopyStore {
     });
   }
 
+  /**
+   * Swaps in a different copy in one transaction: `snapshots` replace every stored snapshot, the
+   * log is cleared and `meta` is written. Unlike `compact` it is never skipped for another tab's
+   * writes, because they belong to the copy being dropped.
+   */
+  replace(
+    snapshots: ReadonlyMap<DocKey, Uint8Array>,
+    meta: ReadonlyMap<string, unknown>,
+  ): Promise<void> {
+    return this.queue(async () => {
+      const transaction = this.db.transaction([SNAPSHOTS, UPDATES, META], "readwrite");
+      const metaStore = transaction.objectStore(META);
+      const generation = await request(metaStore.get(GENERATION_META));
+      const snapshotStore = transaction.objectStore(SNAPSHOTS);
+      snapshotStore.clear();
+      for (const [key, bytes] of snapshots) snapshotStore.put(bytes, key);
+      transaction.objectStore(UPDATES).clear();
+      for (const [key, value] of meta) metaStore.put(value, key);
+      const next = typeof generation === "number" ? generation + 1 : 1;
+      metaStore.put(next, GENERATION_META);
+      await done(transaction);
+      this.knownKeys.clear();
+      this.knownGeneration = next;
+    });
+  }
+
   markSaved(version: RoomVersion): Promise<void> {
     return this.queue(async () => {
       const transaction = this.db.transaction(META, "readwrite");
