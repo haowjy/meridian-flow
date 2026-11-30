@@ -4,6 +4,18 @@ Runtime owns model token rates; billing receives metered millicredits. Billing o
 charge margin, and `lib/compose.ts` hands it to runtime as `margin`, an exact
 numerator/denominator, so `runtime/costing` never imports billing.
 
+## Writers see credits
+
+The ledger's unit is the millicredit (100,000 per dollar); a writer's unit is the credit, 1,000
+millicredits or one cent. The service converts once at the response (`millicreditsToCredits`, rounded
+toward zero so a balance never reads higher than it is) and the app formats a number. `balance` returns
+`extraCredits` and `monthlyCredits` (`remaining`, `allowance`, `overBudget`); `transactions` lists only what
+arrived (`arrivalsOnly` leaves out consumption, so the limit counts arrivals), in `credits`. Dollars cross
+the wire only where money is paid: a plan's `priceUsd` and the extra-usage amounts, each with the credits it
+buys (`monthlyCredits`, `creditsPerUsd`). A plan grants its price times the margin, so Standard ($10) grants
+1,150 credits and Premium ($25) 2,875; the sizing rule is never written in the app. Rows already stored
+keep their old `displayReason` text.
+
 ## Plans and products are data
 
 `domain/billing-config.json` holds the plans, the free grant, the extra-usage product (name, Stripe

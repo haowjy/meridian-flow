@@ -10,10 +10,14 @@ export function parseUsd(value: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export function formatPreset(value: string): string {
+export function formatUsd(value: string): string {
   const n = parseUsd(value);
   if (n === null) return `$${value}`;
   return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`;
+}
+
+export function creditsForUsd(usd: string, creditsPerUsd: number): number {
+  return Math.round((parseUsd(usd) ?? 0) * creditsPerUsd);
 }
 
 export function toInputValue(value: string): string {

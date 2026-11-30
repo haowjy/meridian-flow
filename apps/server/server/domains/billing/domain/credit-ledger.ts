@@ -76,7 +76,12 @@ export interface CreditLedger {
   debit(input: CreditDebitInput): Promise<{ transactionId: string }>;
   getBalance(input: { userId: string }): Promise<string>;
   getBalanceBreakdown(input: { userId: string }): Promise<{ lots: CreditLotView[] }>;
-  listTransactions(input: { userId: string; limit?: number }): Promise<CreditTransactionRow[]>;
+  /** Newest first. `arrivalsOnly` leaves out replies' consumption, so the limit counts only what arrived. */
+  listTransactions(input: {
+    userId: string;
+    limit?: number;
+    arrivalsOnly?: boolean;
+  }): Promise<CreditTransactionRow[]>;
   getThreadDebitTotal(input: { userId: string; threadId: string }): Promise<string>;
   endSubscription(input: SubscriptionEnd): Promise<void>;
   hasUnexpiredLot(input: { userId: string; source: CreditGrantSource }): Promise<boolean>;

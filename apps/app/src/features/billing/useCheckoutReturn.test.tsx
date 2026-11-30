@@ -31,32 +31,30 @@ vi.mock("@/client/query/useBilling", () => ({
 
 const baseline: CheckoutBaseline = {
   entryId: "extra",
-  amountUsd: "10.00",
+  credits: 1000,
   handoffKind: "checkout",
   transactionFingerprints: [],
 };
 
 const balance: BillingBalanceResponse = {
-  purchasedBalanceUsd: "0.00",
+  extraCredits: 0,
   canStartTurn: true,
-  includedUsage: { mode: "none" },
+  monthlyCredits: { mode: "none" },
 };
 
 const noTransactions: BillingTransactionsResponse = {
   transactions: [],
-  usage: { totalConsumedUsd: "0.00", transactionCount: 0 },
 };
 
 const withPurchase: BillingTransactionsResponse = {
   transactions: [
     {
       kind: "purchase",
-      label: "Extra usage",
-      amountUsd: "10",
+      label: "Extra credits",
+      credits: 1000,
       createdAt: "2026-09-02T00:00:00.000Z",
     },
   ],
-  usage: { totalConsumedUsd: "0.00", transactionCount: 1 },
 };
 
 function clearReturnParam() {

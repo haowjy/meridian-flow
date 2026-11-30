@@ -6,21 +6,18 @@ import type {
 import { describe, expect, it } from "vitest";
 import { checkoutBaselineFrom, isCheckoutConfirmed, parseCheckoutBaseline } from "./checkout";
 
-const purchase = (
-  amountUsd: string,
-  createdAt = "2026-09-02T00:00:00.000Z",
-): BillingTransaction => ({
+const purchase = (credits: number, createdAt = "2026-09-02T00:00:00.000Z"): BillingTransaction => ({
   kind: "purchase",
-  label: "Extra usage",
-  amountUsd,
+  label: "Extra credits",
+  credits,
   createdAt,
 });
 
-const existingPurchase = purchase("10", "2026-09-01T00:00:00.000Z");
+const existingPurchase = purchase(1000, "2026-09-01T00:00:00.000Z");
 const grant = (createdAt = "2026-09-02T00:00:00.000Z"): BillingTransaction => ({
   kind: "grant",
-  label: "Monthly usage",
-  amountUsd: "5",
+  label: "Monthly credits",
+  credits: 500,
   createdAt,
 });
 
@@ -46,7 +43,7 @@ describe("parseCheckoutBaseline", () => {
       parseCheckoutBaseline(
         JSON.stringify({
           entryId: "extra",
-          amountUsd: null,
+          credits: null,
           handoffKind: "checkout",
           transactionFingerprints: [1],
         }),
@@ -66,29 +63,29 @@ const subscription = (
 });
 
 describe("isCheckoutConfirmed", () => {
-  it("confirms extra usage on a new purchase with the requested amount", () => {
-    const baseline = checkoutBaselineFrom([], extraRequest, "checkout");
+  it("confirms extra usage on a new purchase with the credits the amount buys", () => {
+    const baseline = checkoutBaselineFrom([], extraRequest, "checkout", 1000);
     expect(isCheckoutConfirmed(baseline, { transactions: [] })).toBe(false);
-    expect(isCheckoutConfirmed(baseline, { transactions: [purchase("10")] })).toBe(true);
+    expect(isCheckoutConfirmed(baseline, { transactions: [purchase(1000)] })).toBe(true);
   });
 
-  it("does not confirm a purchase whose amount differs from the request", () => {
-    const baseline = checkoutBaselineFrom([], extraRequest, "checkout");
-    expect(isCheckoutConfirmed(baseline, { transactions: [purchase("25.00")] })).toBe(false);
+  it("does not confirm a purchase whose credits differ from the request", () => {
+    const baseline = checkoutBaselineFrom([], extraRequest, "checkout", 1000);
+    expect(isCheckoutConfirmed(baseline, { transactions: [purchase(2500)] })).toBe(false);
   });
 
   it("does not confirm a pre-existing purchase already in the baseline", () => {
-    const baseline = checkoutBaselineFrom([existingPurchase], extraRequest, "checkout");
+    const baseline = checkoutBaselineFrom([existingPurchase], extraRequest, "checkout", 1000);
     expect(isCheckoutConfirmed(baseline, { transactions: [existingPurchase] })).toBe(false);
   });
 
   it("does not confirm extra usage from a new grant", () => {
-    const baseline = checkoutBaselineFrom([], extraRequest, "checkout");
+    const baseline = checkoutBaselineFrom([], extraRequest, "checkout", 1000);
     expect(isCheckoutConfirmed(baseline, { transactions: [grant()] })).toBe(false);
   });
 
   it("confirms a plan once Stripe reports that plan active", () => {
-    const baseline = checkoutBaselineFrom([], planRequest, "checkout");
+    const baseline = checkoutBaselineFrom([], planRequest, "checkout", null);
     expect(isCheckoutConfirmed(baseline, { subscription: null })).toBe(false);
     expect(isCheckoutConfirmed(baseline, { subscription: subscription("plan-b") })).toBe(false);
     expect(

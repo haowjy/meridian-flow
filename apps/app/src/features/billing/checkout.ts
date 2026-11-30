@@ -3,7 +3,6 @@ import type {
   BillingTransaction,
   CreateCheckoutSessionRequest,
 } from "@meridian/contracts/protocol";
-import { equalsUsd } from "./amount";
 
 export const CHECKOUT_BASELINE_STORAGE_KEY = "meridian.billing.checkout-baseline";
 export const CHECKOUT_RETURN_RECONCILE_INTERVAL_MS = 1_500;
@@ -15,7 +14,8 @@ export type CheckoutHandoffKind = "checkout" | "portal";
 
 export interface CheckoutBaseline {
   entryId: string;
-  amountUsd: string | null;
+  /** Credits the checkout buys; null for a plan. */
+  credits: number | null;
   handoffKind: CheckoutHandoffKind;
   transactionFingerprints: string[];
 }
@@ -25,7 +25,7 @@ function isHandoffKind(value: unknown): value is CheckoutHandoffKind {
 }
 
 export function transactionFingerprint(transaction: BillingTransaction): string {
-  return `${transaction.kind}|${transaction.createdAt}|${transaction.amountUsd}`;
+  return `${transaction.kind}|${transaction.createdAt}|${transaction.credits}`;
 }
 
 export function parseCheckoutReturn(search: string): "success" | "cancelled" | null {
@@ -39,10 +39,11 @@ export function checkoutBaselineFrom(
   transactions: BillingTransaction[],
   request: CreateCheckoutSessionRequest,
   handoffKind: CheckoutHandoffKind,
+  credits: number | null,
 ): CheckoutBaseline {
   return {
     entryId: request.entryId,
-    amountUsd: request.amountUsd ?? null,
+    credits,
     handoffKind,
     transactionFingerprints: transactions.map(transactionFingerprint),
   };
@@ -54,7 +55,7 @@ export function parseCheckoutBaseline(raw: string | null): CheckoutBaseline | nu
     const parsed = JSON.parse(raw) as Partial<CheckoutBaseline>;
     if (
       typeof parsed.entryId !== "string" ||
-      (parsed.amountUsd !== null && typeof parsed.amountUsd !== "string") ||
+      (parsed.credits !== null && typeof parsed.credits !== "number") ||
       !isHandoffKind(parsed.handoffKind) ||
       !Array.isArray(parsed.transactionFingerprints) ||
       !parsed.transactionFingerprints.every((entry) => typeof entry === "string")
@@ -63,7 +64,7 @@ export function parseCheckoutBaseline(raw: string | null): CheckoutBaseline | nu
     }
     return {
       entryId: parsed.entryId,
-      amountUsd: parsed.amountUsd ?? null,
+      credits: parsed.credits ?? null,
       handoffKind: parsed.handoffKind,
       transactionFingerprints: parsed.transactionFingerprints,
     };
@@ -97,8 +98,8 @@ export function isCheckoutConfirmed(
   baseline: CheckoutBaseline,
   evidence: { transactions?: BillingTransaction[]; subscription?: BillingSubscription | null },
 ): boolean {
-  const { amountUsd } = baseline;
-  if (amountUsd === null) {
+  const { credits } = baseline;
+  if (credits === null) {
     const subscription = evidence.subscription;
     return (
       subscription?.entryId === baseline.entryId &&
@@ -109,7 +110,7 @@ export function isCheckoutConfirmed(
   return (evidence.transactions ?? []).some(
     (transaction) =>
       transaction.kind === "purchase" &&
-      equalsUsd(transaction.amountUsd, amountUsd) &&
+      transaction.credits === credits &&
       !known.has(transactionFingerprint(transaction)),
   );
 }

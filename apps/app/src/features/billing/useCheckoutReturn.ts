@@ -94,7 +94,7 @@ export function useCheckoutReturn(options: UseCheckoutReturnOptions = {}): Check
       const refetch = refetchRef.current;
       void refetch.refetchBalance();
       const evidence =
-        baseline.amountUsd === null
+        baseline.credits === null
           ? { subscription: (await refetch.refetchSubscription()).data?.subscription }
           : { transactions: (await refetch.refetchTransactions()).data?.transactions };
       if (!active) return;

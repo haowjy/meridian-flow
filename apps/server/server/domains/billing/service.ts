@@ -21,7 +21,7 @@ import {
 import type { CreditLedger, CreditLotView, CreditTransactionRow } from "./domain/credit-ledger.js";
 import { BillingRequestError } from "./domain/errors.js";
 import { ensureFreeTier } from "./domain/free-grants.js";
-import { millicreditsToUsd, usdToMillicredits } from "./domain/money.js";
+import { millicreditsToCredits, usdToMillicredits } from "./domain/money.js";
 import { appUrl, ownReturnUrl } from "./domain/return-urls.js";
 import type { StripeBillingGateway, StripeCustomers } from "./domain/stripe.js";
 import {
@@ -71,31 +71,17 @@ function debtMagnitude(lots: CreditLotView[]): bigint {
   }, 0n);
 }
 
-function includedUsagePercent(lot: CreditLotView, lots: CreditLotView[]): number {
-  const original = BigInt(lot.originalMillicredits);
-  if (original <= 0n) return 0;
-  const used = original - BigInt(lot.balanceMillicredits) + debtMagnitude(lots);
-  return Number((used * 10_000n) / original) / 100;
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
-}
-
-function includedUsage(
+function monthlyCredits(
   lot: CreditLotView | null,
   lots: CreditLotView[],
-): BillingBalanceResponse["includedUsage"] {
+): BillingBalanceResponse["monthlyCredits"] {
   if (!lot) return { mode: "none" };
-  const consumedPercent = includedUsagePercent(lot, lots);
+  const left = BigInt(lot.balanceMillicredits) - debtMagnitude(lots);
   return {
     mode: lot.source === "subscription" ? "subscription" : "free",
-    remainingPercent: clamp(round2(100 - consumedPercent), 0, 100),
-    overBudget: consumedPercent > 100,
+    remaining: left > 0n ? millicreditsToCredits(left) : 0,
+    allowance: millicreditsToCredits(lot.originalMillicredits),
+    overBudget: left < 0n,
   };
 }
 
@@ -106,27 +92,25 @@ async function billingBalance(
   const canStartTurn = await deps.usagePolicy.canStartTurn(input.userId);
   const breakdown = await deps.ledger.getBalanceBreakdown({ userId: input.userId });
   const displayLot = includedLot(breakdown.lots);
-  const purchasedBalance = breakdown.lots.reduce((sum, lot) => {
+  const extra = breakdown.lots.reduce((sum, lot) => {
     return lot.source === "purchase" ? sum + BigInt(lot.balanceMillicredits) : sum;
   }, 0n);
 
   return {
-    purchasedBalanceUsd: millicreditsToUsd(purchasedBalance),
+    extraCredits: millicreditsToCredits(extra),
     canStartTurn,
-    includedUsage: includedUsage(displayLot, breakdown.lots),
+    monthlyCredits: monthlyCredits(displayLot, breakdown.lots),
   };
 }
 
 function transactionKind(row: CreditTransactionRow): BillingTransaction["kind"] {
   if (row.transactionType === "purchase") return "purchase";
   if (row.transactionType === "grant") return "grant";
-  if (row.transactionType === "consumption") return "consumption";
   return "adjustment";
 }
 
 function transactionLabel(row: CreditTransactionRow): string {
   if (row.displayReason) return row.displayReason;
-  if (row.transactionType === "consumption") return "Model usage";
   return "Billing adjustment";
 }
 
@@ -134,7 +118,7 @@ function billingTransaction(row: CreditTransactionRow): BillingTransaction {
   return {
     kind: transactionKind(row),
     label: transactionLabel(row),
-    amountUsd: millicreditsToUsd(row.amountMillicredits),
+    credits: millicreditsToCredits(row.amountMillicredits),
     createdAt: row.createdAt,
   };
 }
@@ -144,18 +128,8 @@ async function billingTransactions(
   input: { userId: string; limit?: number },
 ): Promise<BillingTransactionsResponse> {
   await ensureFreeTier(deps.ledger, input.userId);
-  const transactions = await deps.ledger.listTransactions(input);
-  const totalConsumed = transactions.reduce(
-    (sum, tx) => (tx.transactionType === "consumption" ? sum - BigInt(tx.amountMillicredits) : sum),
-    0n,
-  );
-  return {
-    transactions: transactions.map(billingTransaction),
-    usage: {
-      totalConsumedUsd: millicreditsToUsd(totalConsumed),
-      transactionCount: transactions.length,
-    },
-  };
+  const transactions = await deps.ledger.listTransactions({ ...input, arrivalsOnly: true });
+  return { transactions: transactions.map(billingTransaction) };
 }
 
 function billingProducts(

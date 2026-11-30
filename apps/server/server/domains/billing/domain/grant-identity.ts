@@ -36,8 +36,8 @@ export function displayReasonFor(input: {
   grantReason: string | null;
 }): string | null {
   if (input.displayReason && input.displayReason.length > 0) return input.displayReason;
-  if (isFreeTierGrantReason(input.grantReason)) return "Monthly usage";
-  if (input.sourceType === "purchase") return "Extra usage";
-  if (input.sourceType === "subscription") return "Monthly usage";
+  if (isFreeTierGrantReason(input.grantReason)) return "Monthly credits";
+  if (input.sourceType === "purchase") return "Extra credits";
+  if (input.sourceType === "subscription") return "Monthly credits";
   return null;
 }

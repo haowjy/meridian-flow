@@ -1,15 +1,17 @@
 # features/billing
 
 The client projects neither credits nor balance. Stripe owns payment truth and
-the server `CreditLedger` owns balances and transactions.
+the server `CreditLedger` owns balances and transactions. Writers see credits only
+(`format.ts` formats the server's whole numbers); dollars show only where money is
+paid, beside the credits they buy: a plan's price and the extra-credits amounts.
 
 - One checkout attempt owns only the clicked control: the catalog stays usable,
   and pending, failure and Retry show on that control. Attempts are
   generation-fenced; only the latest may redirect or write the handoff baseline.
 - `?checkout=success` is a claim, not proof: the URL carries no session id. A plan
   is confirmed when the Stripe subscription read (the one the plan card shows)
-  reports that plan active; extra usage when a fresh ledger read shows a new
-  `purchase` of the requested amount that the same-tab handoff baseline doesn't
+  reports that plan active; extra credits when a fresh ledger read shows a new
+  `purchase` of the credits the requested amount buys that the same-tab handoff baseline doesn't
   hold. Otherwise show reconciling, then an honest timeout. If the baseline read
   fails, fail closed: a baseline from a stale cache could fake a delta.
 - A subscriber's plan card comes from Stripe (`/api/billing/subscription`), not the

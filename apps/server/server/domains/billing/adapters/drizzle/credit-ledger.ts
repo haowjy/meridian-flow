@@ -5,7 +5,7 @@ import {
   creditTransactions,
   endedStripeSubscriptions,
 } from "@meridian/database/schema";
-import { and, desc, eq, like, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, like, ne, type SQL, sql } from "drizzle-orm";
 import type { IndexColumn } from "drizzle-orm/pg-core";
 import {
   currentDrizzleDb,
@@ -357,7 +357,12 @@ export function createDrizzleCreditLedger(db: Database): CreditLedger {
         })
         .from(creditTransactions)
         .leftJoin(creditLots, eq(creditTransactions.lotId, creditLots.id))
-        .where(eq(creditTransactions.userId, input.userId))
+        .where(
+          and(
+            eq(creditTransactions.userId, input.userId),
+            input.arrivalsOnly ? ne(creditTransactions.transactionType, "consumption") : undefined,
+          ),
+        )
         .orderBy(desc(creditTransactions.createdAt))
         .limit(input.limit ?? 50);
       return rows.map((row) => ({

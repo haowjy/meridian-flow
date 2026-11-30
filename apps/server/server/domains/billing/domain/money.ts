@@ -3,14 +3,13 @@ import { BillingRequestError } from "./errors.js";
 export const MILLICREDITS_PER_USD = 100_000n;
 const MILLICREDITS_PER_STRIPE_CENT = 1_000n;
 
-export function millicreditsToUsd(value: string | bigint): string {
+const MILLICREDITS_PER_CREDIT = 1_000n;
+export const CREDITS_PER_USD = Number(MILLICREDITS_PER_USD / MILLICREDITS_PER_CREDIT);
+
+/** Whole credits, rounded toward zero so a balance never reads higher than it is. */
+export function millicreditsToCredits(value: string | bigint): number {
   const raw = typeof value === "bigint" ? value : BigInt(value);
-  const sign = raw < 0n ? "-" : "";
-  const absolute = raw < 0n ? -raw : raw;
-  const whole = absolute / 100_000n;
-  const fraction = absolute % 100_000n;
-  if (fraction === 0n) return `${sign}${whole}`;
-  return `${sign}${whole}.${fraction.toString().padStart(5, "0").replace(/0+$/, "")}`;
+  return Number(raw / MILLICREDITS_PER_CREDIT);
 }
 
 export function usdToMillicredits(usd: string): bigint {

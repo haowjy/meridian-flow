@@ -308,7 +308,11 @@ export function createInMemoryCreditLedger(
 
     async listTransactions(input) {
       return transactions
-        .filter((tx) => tx.userId === input.userId)
+        .filter(
+          (tx) =>
+            tx.userId === input.userId &&
+            !(input.arrivalsOnly && tx.transactionType === "consumption"),
+        )
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
         .slice(0, input.limit ?? 50)
         .map(row);
