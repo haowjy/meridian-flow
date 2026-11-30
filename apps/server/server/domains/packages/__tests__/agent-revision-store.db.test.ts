@@ -63,12 +63,14 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
         const candidates = [
           {
             composedSystemPrompt: "First retained prompt",
+            composedSystemHints: "",
             bakedSkillSlugs: ["first-skill"],
             bakedConnections: [],
             bakedTools: [],
           },
           {
             composedSystemPrompt: "Second retained prompt",
+            composedSystemHints: "",
             bakedSkillSlugs: ["second-skill"],
             bakedConnections: [],
             bakedTools: [],
@@ -85,6 +87,7 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
         expect(winners[0].bake).toEqual(winners[1].bake);
         expect(candidates).toContainEqual({
           composedSystemPrompt: winners[0].bake.composedSystemPrompt,
+          composedSystemHints: "",
           bakedSkillSlugs: winners[0].bake.bakedSkillSlugs,
           bakedConnections: [],
           bakedTools: winners[0].bake.bakedTools,

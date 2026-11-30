@@ -4,7 +4,13 @@ import { readSegment, type UploadIntakeResult } from "@meridian/contracts/protoc
 import { imageCapable } from "@meridian/thread-client";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
-import { type Editor, EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
+import {
+  type Editor,
+  EditorContent,
+  ReactNodeViewRenderer,
+  useEditor,
+  useEditorState,
+} from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { ArrowUp, Paperclip } from "lucide-react";
 import {
@@ -202,7 +208,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const suppressDraftChangeRef = useRef(false);
   const [holder] = useState(() => crypto.randomUUID());
   const [submitFailure, setSubmitFailure] = useState(false);
-  const [focusWithin, setFocusWithin] = useState(false);
   const [hasContent, setHasContent] = useState(() => {
     if (!initialDraft) return false;
     const projection = serializeComposerDraft(initialDraft.doc);
@@ -330,6 +335,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       if (!suppressDraftChangeRef.current)
         onDraftChange?.({ text: envelope.text, snapshot: envelope.draft });
     },
+  });
+  const editorEmpty = useEditorState({
+    editor,
+    selector: ({ editor }) => editor?.isEmpty ?? false,
   });
   useLiveReferences(editor, initialDraft, referenceCatalog);
   const inMain = useOptionalPanePlace() === "main";
@@ -505,8 +514,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   }, []);
 
   async function submit() {
-    if (!editor || takeover || submitDisabled || uploadsHeld || inFlight.current || !hasContent)
-      return;
+    if (!editor || submitDisabled || uploadsHeld || inFlight.current || !hasContent) return;
     const envelope = serializeComposerDraft(
       editor.getJSON(),
       revision.current,
@@ -605,7 +613,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     });
   }, [editor]);
 
-  const showStop = (running || stopStatus !== "idle") && !hasContent;
+  const showStop = !takeover && (running || stopStatus !== "idle") && !hasContent;
   const stopInProgress = stopStatus === "pending" || stopStatus === "stopping";
   const keyDown = (event: React.KeyboardEvent) => {
     if (
@@ -640,26 +648,27 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         </div>
       ) : null}
       {attached}
-      {takeover}
+      {takeover ? <div className="mb-[var(--chat-space-inline)]">{takeover}</div> : null}
       <div
         data-composer=""
         {...fileDrop.dropProps}
-        hidden={takeover && !focusWithin ? true : undefined}
-        onFocusCapture={() => setFocusWithin(true)}
-        onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setFocusWithin(false);
-        }}
         className={cn(
           "border border-border bg-card px-[var(--chat-card-pad-x)] pt-[var(--chat-card-pad-y)] pb-[var(--chat-card-pad-y)] focus-within:border-focus",
           "rounded-xl",
           (fileDrop.over || fileDropActive) && "border-focus bg-ink-fill-strong",
-          takeover && "sr-only",
         )}
         aria-busy={busy || uploadsHeld === "sending" || undefined}
       >
         <EditorContent
           editor={editor}
-          data-placeholder={placeholder ?? rotatingPlaceholder}
+          data-placeholder={
+            editorEmpty
+              ? takeover
+                ? t`Reply in chat`
+                : (placeholder ?? rotatingPlaceholder)
+              : undefined
+          }
+          className="relative before:pointer-events-none before:absolute before:inset-x-[var(--chat-space-inline)] before:top-[var(--chat-space-inline)] before:truncate before:text-muted-foreground before:content-[attr(data-placeholder)]"
           onKeyDownCapture={keyDown}
         />
         {editor ? <AtReferenceMenu editor={editor} /> : null}

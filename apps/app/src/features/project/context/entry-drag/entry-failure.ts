@@ -1,21 +1,16 @@
-import { t } from "@lingui/core/macro";
-import type { Settlement } from "@meridian/contracts/commands";
 import { descendantsOf, type TreeProjection } from "@meridian/project-tree";
-import { isMeridianApiError } from "@/client/api/meridian-error";
 import {
   type DraftNotices,
   deleteNoticeKey,
   type NoticeSurface,
 } from "@/client/draft-commands/draft-notices";
 import type { ContextRemovalCoordinator } from "@/client/project-shell/context-removal-coordinator";
-import { notifyFailure } from "@/components/app/failure-toast";
 import type { TreeStep } from "@/core/project-tree/tree-undo";
 import { revealPlaced } from "../tree-reveal";
 import type { EntryRef } from "./entry";
 import type { EntryActions } from "./entry-actions";
-import { copyRows, type RoomVersionOf } from "./execute-copy";
 import { moveRows } from "./execute-move";
-import type { ReadyCopy, ReadyMove } from "./move-plan";
+import type { ReadyMove } from "./move-plan";
 import { type EntrySelection, leaveSelections } from "./selection";
 
 export type EntryContext = {
@@ -25,18 +20,6 @@ export type EntryContext = {
   notice?: { notices: DraftNotices; at: "tree" | "main" } | null;
 };
 
-export type CopyContext = EntryContext & {
-  roomVersionOf: RoomVersionOf;
-};
-
-type CopyFailure = {
-  key: string;
-  error: unknown;
-  copy: ReadyCopy;
-};
-
-export const entryToast = (projectId: string, failure = "") => `entry:${projectId}:${failure}`;
-
 export function runMove(
   context: EntryContext,
   move: ReadyMove,
@@ -44,77 +27,6 @@ export function runMove(
 ): void {
   const moved = moveRows(move, context.actions);
   if (moved.length > 0) revealPlaced(move.to.parentId, moved, selection);
-}
-
-function finalRefusalReason(error: unknown): string | undefined {
-  if (!isMeridianApiError(error)) return undefined;
-  if (error.code === "permission_denied") return t`No access`;
-  if (["work_deleted", "work_missing"].includes(error.code)) return t`Work closed`;
-  return undefined;
-}
-
-function settledReason(undone: readonly Settlement[]): string | undefined {
-  if (
-    undone.some(
-      (one) => one.rule === "returned" && ["work_archived", "work_deleted"].includes(one.why),
-    )
-  )
-    return t`Work closed`;
-  if (undone.some((one) => one.rule === "left_out" && one.why === "would_loop"))
-    return t`Folder into itself`;
-  return undefined;
-}
-
-function showCopyFailure(
-  context: CopyContext,
-  failure: CopyFailure,
-  selection: EntrySelection | null,
-): void {
-  const reason = finalRefusalReason(failure.error);
-  notifyFailure({
-    key: failure.key,
-    title: t`Couldn't copy`,
-    reason,
-    detail: failure.error,
-    action: reason
-      ? undefined
-      : { label: t`Retry`, run: () => void runCopy(context, failure.copy, selection) },
-  });
-}
-
-export async function runCopy(
-  context: CopyContext,
-  copy: ReadyCopy,
-  selection: EntrySelection | null,
-): Promise<void> {
-  const { copies, answered } = copyRows(context.projectId, copy, context.roomVersionOf);
-  revealPlaced(copy.into, copies, selection);
-  try {
-    const settled = await answered;
-    const undone = settled.filter(
-      (one) => (one.rule === "returned" && !one.kept) || one.rule === "left_out",
-    );
-    if (undone.length > 0) {
-      leaveSelections(copies);
-      notifyFailure({
-        key: entryToast(context.projectId, crypto.randomUUID()),
-        title: t`Couldn't copy`,
-        reason: settledReason(undone),
-        detail: undone,
-      });
-    }
-  } catch (error) {
-    leaveSelections(copies);
-    showCopyFailure(
-      context,
-      {
-        key: entryToast(context.projectId, crypto.randomUUID()),
-        error,
-        copy,
-      },
-      selection,
-    );
-  }
 }
 
 export function ownRemovals(projection: TreeProjection | null, entry: EntryRef): string[] {

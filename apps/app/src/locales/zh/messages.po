@@ -133,11 +133,6 @@ msgstr ""
 msgid "{0, plural, one {# note} other {# notes}}"
 msgstr ""
 
-#. placeholder {0}: Math.floor(seconds / 60)
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "{0, plural, one {Continues in # min} other {Continues in # min}}"
-msgstr "{0, plural, other {# 分钟后继续}}"
-
 #. placeholder {0}: card.count
 #: src/features/chat/chat-card-copy.ts
 msgid "{0, plural, one {Couldn't move your queued message.} other {Couldn't move your queued messages.}}"
@@ -219,38 +214,6 @@ msgstr "{0} 个子代理已完成（{1} 个已停止）"
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "{0} tok/s"
 msgstr "{0} 词元/秒"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to archive {work}?"
-msgstr "{agent} 想要归档 {work}，是否允许？"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to create the Work “{name}”?"
-msgstr "{agent} 想要创建 Work「{name}」，是否允许？"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to move this chat to {work}?"
-msgstr "{agent} 想要将此对话移到 {work}，是否允许？"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to rename {work} to “{name}”?"
-msgstr "{agent} 想要将 {work} 重命名为「{name}」，是否允许？"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to switch this chat to auto-apply?"
-msgstr "{agent} 想要将此对话切换为自动应用，是否允许？"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to switch this chat to draft mode?"
-msgstr "{agent} 想要将此对话切换为草稿模式，是否允许？"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to unarchive {work}?"
-msgstr "{agent} 想要取消归档 {work}，是否允许？"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "{agent} wants to update {work}?"
-msgstr "{agent} 想要更新 {work}，是否允许？"
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "{answered, plural, one {# answered} other {# answered}}"
@@ -459,10 +422,6 @@ msgstr ""
 msgid "{name} ({skill})"
 msgstr ""
 
-#: src/features/chat/ask/permission-request.ts
-msgid "{name} (@{handle})"
-msgstr "{name}（@{handle}）"
-
 #: src/features/chat/derivation/SourceChatLink.tsx
 msgid "{name} (in the trash)"
 msgstr ""
@@ -577,10 +536,6 @@ msgstr "{position} / {count}"
 msgid "{remainingPercent}% remaining"
 msgstr ""
 
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "{seconds, plural, one {Continues in # second} other {Continues in # seconds}}"
-msgstr "{seconds, plural, other {# 秒后继续}}"
-
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of {total}"
 msgstr ""
@@ -612,10 +567,6 @@ msgstr ""
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "{toReview} to review"
 msgstr ""
-
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "{unanswered, plural, one {# unanswered} other {# unanswered}}"
-msgstr "{unanswered, plural, other {# 个未回答}}"
 
 #: src/features/agents/findings.ts
 msgid "{unavailable, plural, one {# unavailable} other {# unavailable}}"
@@ -702,10 +653,6 @@ msgstr ""
 
 #: src/features/agents/ThreadAgentDefinition.tsx
 msgid "A newer version is saved"
-msgstr ""
-
-#: src/features/chat/tool-failure.tsx
-msgid "A question is already waiting"
 msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -906,22 +853,6 @@ msgstr ""
 #: src/features/account/SettingsDialog.tsx
 msgid "All your devices"
 msgstr "所有设备"
-
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Allow"
-msgstr "允许"
-
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Allow always"
-msgstr "始终允许"
-
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "Allowed"
-msgstr "已允许"
-
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "Allowed always"
-msgstr "已始终允许"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Already finished"
@@ -1497,14 +1428,6 @@ msgstr ""
 msgid "Clear search"
 msgstr ""
 
-#: src/features/chat/ask/permission-request.ts
-msgid "Clear the goal"
-msgstr "清除目标"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "Clear the status"
-msgstr "清除状态"
-
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 msgid "Clipboard unavailable"
@@ -1677,10 +1600,6 @@ msgstr ""
 msgid "Continues from <0/>"
 msgstr ""
 
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Continuing…"
-msgstr "正在继续…"
-
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
 msgid "Conversation compacted"
@@ -1780,6 +1699,10 @@ msgstr ""
 msgid "Copying from {source} into"
 msgstr ""
 
+#: src/features/project/context/CopyRows.tsx
+msgid "Copying…"
+msgstr "正在复制…"
+
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't add the connection."
 msgstr ""
@@ -1823,7 +1746,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Couldn't copy"
 msgstr ""
 
@@ -2454,14 +2377,6 @@ msgstr ""
 msgid "Deleting a Work…"
 msgstr ""
 
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "Denied"
-msgstr "已拒绝"
-
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Deny"
-msgstr "拒绝"
-
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
 msgid "Describe the picture for a reader who cannot see it"
 msgstr ""
@@ -2531,6 +2446,7 @@ msgstr ""
 #: src/components/app/failure-toast.tsx
 #: src/components/app/FailureCard.tsx
 #: src/components/app/InlineErrorRow.tsx
+#: src/features/project/context/CopyRows.tsx
 #: src/features/project/work/GoneWord.tsx
 msgid "Dismiss"
 msgstr ""
@@ -2905,7 +2821,7 @@ msgstr ""
 msgid "flowchart"
 msgstr ""
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Folder into itself"
 msgstr ""
 
@@ -3851,7 +3767,7 @@ msgstr ""
 msgid "No"
 msgstr ""
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "No access"
 msgstr ""
 
@@ -3871,15 +3787,6 @@ msgstr ""
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "No Agents or skills in this project yet."
 msgstr ""
-
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "No answer"
-msgstr "未回答"
-
-#. placeholder {0}: answer.label
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "No answer, went with {0}"
-msgstr "未回答，已采用 {0}"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "No archived Work."
@@ -3995,7 +3902,6 @@ msgstr ""
 msgid "No Works match “{query}”."
 msgstr ""
 
-#: src/features/chat/ask/permission-request.ts
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
@@ -4101,11 +4007,6 @@ msgstr ""
 
 #: src/components/app/AppStatus.tsx
 msgid "Not sent"
-msgstr ""
-
-#. placeholder {0}: answer.text
-#: src/features/chat/ask/AskReceipt.tsx
-msgid "Not sent: {0}"
 msgstr ""
 
 #: src/components/app/AppStatus.tsx
@@ -4703,10 +4604,6 @@ msgstr ""
 msgid "Rename project: {title}"
 msgstr ""
 
-#: src/features/chat/ask/permission-request.ts
-msgid "Rename to “{name}”"
-msgstr "重命名为「{name}」"
-
 #: src/features/project/work/WorkTitles.tsx
 msgid "Rename Work"
 msgstr ""
@@ -4737,6 +4634,10 @@ msgstr ""
 msgid "Replaced by this project's own {0}"
 msgstr ""
 
+#: src/features/chat/ask/AskReceipt.tsx
+msgid "Replied in chat"
+msgstr "已在聊天中回复"
+
 #: src/features/chat/mcp-renderers.tsx
 msgid "Reply"
 msgstr ""
@@ -4753,9 +4654,9 @@ msgstr ""
 msgid "Reply failed"
 msgstr ""
 
-#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "Reply in progress"
-msgstr ""
+#: src/features/chat/composer/Composer.tsx
+msgid "Reply in chat"
+msgstr "在聊天中回复"
 
 #: src/features/chat/tool-failure.tsx
 msgid "Reply too large"
@@ -4854,7 +4755,7 @@ msgstr ""
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/context/ContextDocumentHost.tsx
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 #: src/features/project/context/open-project-document.ts
 #: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/ProjectCreationNotice.tsx
@@ -5190,14 +5091,6 @@ msgstr ""
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Set"
 msgstr ""
-
-#: src/features/chat/ask/permission-request.ts
-msgid "Set the goal to “{goal}”"
-msgstr "将目标设为「{goal}」"
-
-#: src/features/chat/ask/permission-request.ts
-msgid "Set the status to “{status}”"
-msgstr "将状态设为「{status}」"
 
 #: src/features/account/AccountMenu.tsx
 #: src/features/account/PhoneSettings.tsx
@@ -6470,7 +6363,7 @@ msgstr ""
 msgid "Work archived"
 msgstr ""
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Work closed"
 msgstr ""
 

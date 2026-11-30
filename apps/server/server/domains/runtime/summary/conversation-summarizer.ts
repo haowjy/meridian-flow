@@ -11,6 +11,7 @@ import { KEEP_OPEN_INSTRUCTION_LINES } from "../loop/compaction/important-files.
 import { estimateRequestTokens, outputReserveTokens } from "../loop/compaction/index.js";
 import { modelResponseTimingFields } from "../loop/model-response-timing.js";
 import type { PrefixCacheState, PrefixCacheStateRequest } from "../loop/prefix-cache-state.js";
+import { systemUpdate } from "../loop/system-update.js";
 import { modelInfo } from "../loop/turn-context-assembly.js";
 import type { ModelRequestDebugStore } from "../model-request-debug/index.js";
 import type {
@@ -302,7 +303,7 @@ export function createConversationSummarizer(
               cutoffTurn.origin === "writer",
             input.instruction === "compaction" ? retainedPassages : [],
           );
-          const branchInstruction = `<system_update>\n${branchPrompt}\n</system_update>`;
+          const branchInstruction = systemUpdate(branchPrompt);
           const result = await call(
             {
               ...branchRequest,

@@ -297,6 +297,7 @@ export async function prepareCompactionSuccessor(args: {
       promptBakes: deps.repos.promptBakes,
       workContext: deps.workContext,
       connections: deps.connections,
+      toolHintsOn: deps.toolHintsOn,
     };
     const agentContext = await resolveAgentThreadTurnContext(contextInput);
     const composition = await composeLivePromptBake(contextInput, agentContext);

@@ -25,6 +25,7 @@ export interface TurnContextPreviewRouteDeps {
   workContext: WorkContextReader;
   connections?: ConnectionsPort;
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
+  toolHintsOn(modelId: string | undefined): boolean;
   eventSink?: EventSink;
 }
 
@@ -66,6 +67,7 @@ export async function handleGetTurnContextPreview(
     agentRevisions: deps.agentRevisions,
     agentCatalog: deps.agentCatalog,
     gateway: deps.gateway,
+    toolHintsOn: deps.toolHintsOn,
     threads: deps.repos.threads,
     toolRegistry: deps.toolRegistry,
     baseTools: deps.toolExecutor.getDefinitions?.(),

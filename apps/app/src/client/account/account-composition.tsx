@@ -19,6 +19,7 @@ import { LinkSettlementsProvider } from "@/client/link-settlements";
 import { useConnectivityHints } from "@/client/providers/ConnectivityProvider";
 import { TransportProvider } from "@/client/providers/TransportProvider";
 import { chatCommandDomain } from "@/client/query/chat-commands";
+import { copyDomain } from "@/client/query/copy-commands";
 import { draftCommandsDomain } from "@/client/query/draft-commands";
 import { PRESS_KIND, pressDomain } from "@/client/query/press-commands";
 import { projectDomain } from "@/client/query/project-commands";
@@ -89,9 +90,10 @@ function AccountCommandDriver({ children }: { children: ReactNode }) {
           threadOverridesDomain(client),
           chatCommandDomain(client),
           draftCommandsDomain(client),
-          pressDomain(client, (projectId, rooms) =>
-            registry.whenSentAcknowledged(projectId as ProjectId, rooms),
+          pressDomain(client, (projectId, rooms, signal) =>
+            registry.whenSentAcknowledged(projectId as ProjectId, rooms, signal),
           ),
+          copyDomain(registry),
         )
       }
     >

@@ -11,14 +11,10 @@ import {
 import type { WorkRepository } from "../../projects/index.js";
 import {
   type ThreadRepository,
-  type ThreadWorksRepository,
   type TopPrimaryChatResolver,
   threadExecutionContext,
 } from "../../threads/index.js";
 import { mayChangeWorks } from "./permissions/action-policy.js";
-
-export const WORK_CONTEXT_GOAL_LIMIT = 2_000;
-const GOAL_TRUNCATION_MARKER = "… [truncated]";
 
 export interface RenderedWorkContext {
   text: string;
@@ -33,25 +29,14 @@ function promptText(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-function boundedPromptText(value: string, limit: number, marker: string): string {
-  if (value.length <= limit) return promptText(value);
-
-  const contentLimit = limit - marker.length;
-  let end = contentLimit;
-  if (end > 0 && /[\uD800-\uDBFF]/.test(value[end - 1] ?? "")) end -= 1;
-  return promptText(`${value.slice(0, end).trimEnd()}${marker}`);
-}
-
 function normalizedGoal(value: string | null): string | null {
   const normalized = (value ?? "").replace(/\r\n?/g, "\n").trim();
   return normalized || null;
 }
 
-function boundedGoal(value: string | null): string | null {
+function renderedGoal(value: string | null): string | null {
   const normalized = normalizedGoal(value);
-  return normalized
-    ? boundedPromptText(normalized, WORK_CONTEXT_GOAL_LIMIT, GOAL_TRUNCATION_MARKER)
-    : null;
+  return normalized ? promptText(normalized) : null;
 }
 
 function workIdentity(work: Pick<Work, "handle" | "name">): string {
@@ -63,7 +48,7 @@ function currentWorkLines(
 ): string[] {
   const identity = workIdentity(work);
   const status = work.status;
-  const goal = boundedGoal(work.goal);
+  const goal = renderedGoal(work.goal);
   if (status === null && goal === null && !isWorkArchived(work))
     return [`${identity} (goal: none)`];
   const lines = [identity];
@@ -84,7 +69,7 @@ export function describeWriteMode(input: {
       return {
         label: "archived",
         instructions: [
-          "This Work's scratch:// is frozen and your permission is read, so you can't change any file here. Ask the user to unarchive it if you need to.",
+          "This Work's scratch:// is frozen and your permission is read, so you can't change any file here.",
         ],
       };
     }
@@ -99,7 +84,7 @@ export function describeWriteMode(input: {
     return {
       label: "archived in draft mode",
       instructions: [
-        "This Work's drafts and scratch:// are frozen, so your changes are refused. Unarchive it with work unarchive, or ask the user to switch this chat to auto-apply: changes outside scratch:// are then written straight into the writer's documents, and its drafts stay frozen.",
+        "This Work's drafts and scratch:// are frozen, so your changes are refused. `work unarchive` unarchives it. In auto-apply, changes outside scratch:// are written straight into the writer's documents, and its drafts stay frozen.",
       ],
     };
   }
@@ -115,7 +100,7 @@ export function describeWriteMode(input: {
         (input.noWork
           ? "The draft belongs to this conversation: its forks and subagents write into it too, and a handoff starts a fresh one."
           : "The writer picks which of this Work's drafts the chat writes into; other chats on the same draft write into it too."),
-      "The writer can type in the draft, and applies or discards each change; until then only chats on this draft see its changes. When you draft a change, tell the user it is waiting for their review.",
+      "The writer can type in the draft, and applies or discards each change; until then only chats on this draft see its changes.",
     ],
   };
 }
@@ -176,7 +161,6 @@ export function renderWorkContext(input: {
 export function createWorkContextReader(deps: {
   threads: Pick<ThreadRepository, "findById" | "findByIdIncludingDeleted">;
   works: Pick<WorkRepository, "findById">;
-  threadWorks: Pick<ThreadWorksRepository, "findPrimary">;
   topPrimaryChats: TopPrimaryChatResolver;
   readChainPermission(threadId: ThreadId): Promise<AgentPermission>;
 }): WorkContextReader {
@@ -186,9 +170,8 @@ export function createWorkContextReader(deps: {
       if (!thread || thread.deletedAt) throw new Error(`Thread unavailable: ${threadId}`);
       const [current, chat, root, permission] = await Promise.all([
         (async () => {
-          const primary = await deps.threadWorks.findPrimary(threadId);
-          if (!primary) throw new Error(`Thread primary Work is missing: ${threadId}`);
-          const work = await deps.works.findById(primary.workId);
+          if (!thread.workId) throw new Error(`Thread primary Work is missing: ${threadId}`);
+          const work = await deps.works.findById(thread.workId);
           if (!work || workLifecycleState(work) === "deleted") {
             throw new Error(`Thread primary Work is unavailable: ${threadId}`);
           }

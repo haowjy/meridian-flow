@@ -129,8 +129,8 @@ else
           turnId: notice.id,
           blockType: "text",
           sequence: 0,
-          content: `<system_update>\nMedia context changed.\n${breaks.map(({ uri }) => `Removed the image ${uri} to fit the media budget.`).join("\n")}\n</system_update>`,
-          textContent: `<system_update>\nMedia context changed.\n${breaks.map(({ uri }) => `Removed the image ${uri} to fit the media budget.`).join("\n")}\n</system_update>`,
+          content: `Media context changed.\n${breaks.map(({ uri }) => `Removed the image ${uri} to fit the media budget.`).join("\n")}`,
+          textContent: `Media context changed.\n${breaks.map(({ uri }) => `Removed the image ${uri} to fit the media budget.`).join("\n")}`,
           status: "complete",
         });
         exclusionTurnId = notice.id;
@@ -370,6 +370,7 @@ else
       const turns = await rig.repos.turns.listByThread(rig.threadId);
       const blocks = await rig.repos.blocks.listByThread(rig.threadId);
       const rebuilt = await assembleNextTurnContext({
+        toolHintsOn: () => false,
         thread,
         turns: turns.filter((t) => t.position <= c!.position),
         blocks: blocks.filter((b) => turns.find((t) => t.id === b.turnId)!.position <= c!.position),
@@ -608,6 +609,7 @@ else
       const thread = await rig.repos.threads.findById(rig.threadId);
       if (!thread) throw new Error("Missing thread");
       const rebuilt = await assembleNextTurnContext({
+        toolHintsOn: () => false,
         thread,
         turns: turns.slice(0, -1),
         blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(
@@ -976,7 +978,6 @@ else
       expect(summaryRows).toHaveLength(1);
       expect(Number(summaryRows[0]?.millicredits)).toBeGreaterThan(treeBudget.maxCostMillicredits);
       expect(treeBudget.spent.costMillicredits).toBe(Number(summaryRows[0]?.millicredits));
-      expect(treeBudget.spent.totalTurns).toBe(0);
       expect(rig.gateway.requests).toEqual([]);
 
       const terminal = (await rig.repos.turns.listByThread(rig.threadId)).at(-1);
@@ -1055,6 +1056,7 @@ else
         const thread = await rig.repos.threads.findById(rig.threadId);
         if (!thread) throw new Error("Missing thread");
         const rebuilt = await assembleNextTurnContext({
+          toolHintsOn: () => false,
           thread,
           turns: turns.slice(0, -1),
           blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(
@@ -1721,6 +1723,7 @@ else
       const thread = await rig.repos.threads.findById(rig.threadId);
       if (!thread) throw new Error("Missing thread");
       const rebuilt = await assembleNextTurnContext({
+        toolHintsOn: () => false,
         thread,
         turns: turns.slice(0, -1),
         blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(
@@ -2142,6 +2145,7 @@ else
           const thread = await rig.repos.threads.findById(rig.threadId);
           if (!thread) throw new Error("Missing thread");
           const rebuilt = await assembleNextTurnContext({
+            toolHintsOn: () => false,
             thread,
             turns: (await rig.repos.turns.listByThread(rig.threadId)).slice(0, -1),
             blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(

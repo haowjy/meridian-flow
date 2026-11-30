@@ -22,7 +22,7 @@ import {
   toIsoString,
   turnFailedCopy,
 } from "../../threads/index.js";
-import { askDeadline } from "../asks/ask-deadline.js";
+import { askSettlement, resolveAskReply } from "../asks/ask-settlement.js";
 import type { ToolRegistry } from "../tools/types.js";
 import { compactionFailureMeridianError } from "./compaction/decision.js";
 import { persistAndAppendEvents } from "./persistence.js";
@@ -154,6 +154,7 @@ export async function finalizeExecution(
     threadId: ThreadId;
     turnId: TurnId;
     reportContent?: "empty";
+    hasWriterReply?: boolean;
     cause: TerminalCause;
   },
 ): Promise<FinalizedExecution> {
@@ -243,14 +244,15 @@ export async function finalizeExecution(
         if (!askedCause) throw new Error("Ask publication lost its terminal cause");
         if (!liveAsk || liveAsk.id !== askedCause.askId)
           throw new Error(`Pending ask disappeared before settlement: ${askedCause.askId}`);
-        const openedAt = new Date();
-        const opened = await deps.repos.asks.openPending(askedCause.askId, input.turnId, {
-          openedAt,
-          deadline:
-            liveAsk.kind === "question"
-              ? askDeadline(openedAt, openedAt, liveAsk.hardLimitSeconds)
-              : null,
-        });
+        if (input.hasWriterReply) {
+          const settled = await resolveAskReply(deps.repos.asks, liveAsk);
+          if (!settled)
+            throw new Error(`Pending ask disappeared before settlement: ${askedCause.askId}`);
+          const reply = await askSettlement(deps.repos.blocks, updated, settled);
+          await deps.repos.threads.updateCost(input.threadId, "0", 1);
+          return { result: reply.turn, events: reply.events };
+        }
+        const opened = await deps.repos.asks.openPending(askedCause.askId, input.turnId);
         if (!opened)
           throw new Error(`Pending ask disappeared before settlement: ${askedCause.askId}`);
         askEvent = { type: "ask.updated", ask: threadAsk(opened) };

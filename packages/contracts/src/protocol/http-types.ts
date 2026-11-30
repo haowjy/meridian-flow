@@ -134,7 +134,6 @@ export type CopyContextEntrySource = {
   chatRef?: string | null;
   view?: CopyContextEntryView;
   copyId?: string;
-  roomVersion?: string;
 };
 
 export type CopyContextEntriesRequest = {
@@ -368,7 +367,6 @@ export type ForkThreadRequest = z.infer<typeof forkThreadRequestSchema>;
 
 export type SendMessageRequest = {
   submissionId: string;
-  text: string;
   blocks: unknown;
   references: SubmittedReference[];
   activatedSkillSlugs?: string[];

@@ -60,7 +60,6 @@ import {
 export type AppendUserMessageInput = {
   threadId: string;
   submissionId: string;
-  text: string;
   blocks: readonly import("@meridian/contracts/protocol").UserMessageBlock[];
   references: readonly import("@meridian/contracts/protocol").SubmittedReference[];
   activatedSkillSlugs?: readonly string[];
