@@ -6,7 +6,6 @@ import { compactionTurnMetadata } from "../../threads/index.js";
 import {
   CJK_CODE_POINT_TOKEN_RATES,
   estimateRequestTokens,
-  FLOW_ABSOLUTE_CEILING,
   outputReserveTokens,
   planCompaction,
   projectActiveHistoryWithBakes,
@@ -161,7 +160,7 @@ function compactionBlock(
 }
 
 describe("resolveCompactionTrigger", () => {
-  it("waits for 90% of the smaller of the tier and the usable window, capped at the absolute ceiling", () => {
+  it("waits for 90% of the smaller of the tier and the usable window", () => {
     expect(
       resolveCompactionTrigger({
         inputTierTokens: 50_000,
@@ -172,7 +171,7 @@ describe("resolveCompactionTrigger", () => {
     expect(
       resolveCompactionTrigger({ contextWindow: 2_000_000, maxOutputTokens: 10_000 })
         .thresholdTokens,
-    ).toBe(FLOW_ABSOLUTE_CEILING);
+    ).toBe(1_791_000);
     expect(
       resolveCompactionTrigger({ contextWindow: 4_000, maxOutputTokens: 8_000 }).thresholdTokens,
     ).toBe(0);

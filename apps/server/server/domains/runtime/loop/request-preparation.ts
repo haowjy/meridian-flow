@@ -17,11 +17,7 @@ import {
 } from "./compaction/decision.js";
 import { estimateRequestTokens } from "./compaction/estimate.js";
 import { outputReserveTokens, projectActiveHistoryWithBakes } from "./compaction/index.js";
-import {
-  MAX_SCRATCH_CALLS,
-  type NotesContinuation,
-  prepareCompactionNotes,
-} from "./compaction/notes-step.js";
+import { type NotesContinuation, prepareCompactionNotes } from "./compaction/notes-step.js";
 import { frontierLookup } from "./frontier-recording.js";
 import { createLocalTurn } from "./local-turn.js";
 import type { CompactionMediaProjectionMode, MediaInclusionDecision } from "./media-context.js";
@@ -44,7 +40,6 @@ import {
 
 export type PrepareRequestInput = {
   continuation?: NotesContinuation;
-  remainingIterations?: number;
   deps: OrchestratorDeps;
   thread: Thread;
   threadId: ThreadId;
@@ -189,11 +184,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
       ? null
       : usable - (assembled.resolvedModel ? outputReserveTokens(assembled.resolvedModel) : 0);
   const continuing =
-    current.kind === "notes" &&
-    current.remaining > 0 &&
-    (input.remainingIterations ?? 0) >= 2 &&
-    updateLimit !== null &&
-    measure(assembled) <= updateLimit;
+    current.kind === "notes" && updateLimit !== null && measure(assembled) <= updateLimit;
   const pendingSummary = current.kind !== "ordinary" && !continuing;
   const forcedDecision =
     input.forcedDecision ??
@@ -273,7 +264,6 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     !input.forcedDecision &&
     !input.controlMessageId &&
     !input.skipCompaction &&
-    (input.remainingIterations ?? 0) >= 2 &&
     updateLimit !== null
   ) {
     const latest = activeCompaction(input.turns);
@@ -301,7 +291,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
       if (measure(candidate) <= updateLimit) {
         assembled = candidate;
         events.push(...marker.events);
-        continuation = { kind: "notes", remaining: MAX_SCRATCH_CALLS };
+        continuation = { kind: "notes" };
         compaction = { kind: "generate" };
       }
     }

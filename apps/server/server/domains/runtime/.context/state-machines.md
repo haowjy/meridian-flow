@@ -142,19 +142,17 @@ updated.
 ```mermaid
 stateDiagram-v2
   [*] --> undecided: block stored
-  undecided --> included: fits the budget
-  undecided --> excluded: over the file cap or total budget, or the file is gone
-  included --> excluded: evicted for a new arrival, or the file is gone
-  excluded --> included: a compaction re-admits it into free budget
+  undecided --> included: the model can take it
+  undecided --> excluded: the file is gone
+  included --> excluded: the file is gone
+  excluded --> included: a compaction re-admits a unit an older build evicted
 ```
 
 - **Only a decision moves a unit.** A unit with a saved decision keeps it on every later
-  request. Included media own the cached prefix: a new arrival may evict them, a re-admission
-  candidate never does.
-- **Eviction is a chunk.** When a new arrival does not fit, the oldest included media go until
-  half the budget is free, so the next several arrivals fit without moving the cached prefix
-  again. Each eviction writes a removal notice turn, and the notice turn owns the decisions it
-  reports.
+  request. There is no byte budget: the provider's own limits (link size, PDF pages, accepted
+  types) are the only fence, applied by `placeMedia`, and a request that exceeds one fails at the
+  provider. Older builds evicted media past a byte budget; those saved exclusions
+  (`budget_eviction`) stay readable, and a compaction re-admits them.
 - **A model that can't take the file is not a decision.** The unit becomes a text description
   (name, type, size) for that request and stays out of the saved decisions, because switching
   models changes the answer.
@@ -184,8 +182,6 @@ stateDiagram-v2
   file's identity and the read grant, so a moved or renamed file stays visible. A file the thread
   can no longer read, or whose stored object is gone, becomes a first-sight or `asset_unavailable`
   exclusion for that file alone, never a link and never a failed turn.
-- **Order is chronological.** Eviction and a compaction's re-admission rank media by block, then by
-  part within the block.
 
 ## Spawn status
 

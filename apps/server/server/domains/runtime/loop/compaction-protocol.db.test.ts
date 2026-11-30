@@ -976,7 +976,6 @@ else
       expect(summaryRows).toHaveLength(1);
       expect(Number(summaryRows[0]?.millicredits)).toBeGreaterThan(treeBudget.maxCostMillicredits);
       expect(treeBudget.spent.costMillicredits).toBe(Number(summaryRows[0]?.millicredits));
-      expect(treeBudget.spent.totalTurns).toBe(0);
       expect(rig.gateway.requests).toEqual([]);
 
       const terminal = (await rig.repos.turns.listByThread(rig.threadId)).at(-1);

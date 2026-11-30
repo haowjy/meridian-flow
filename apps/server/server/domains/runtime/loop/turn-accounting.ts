@@ -9,12 +9,7 @@ import {
   computeModelCost,
   type ModelTokenRateSource,
 } from "../costing/pricing.js";
-import {
-  assertCostBudget,
-  assertTurnBudget,
-  recordCostSpend,
-  recordTurnSpend,
-} from "../spawn/tree-budget.js";
+import { assertCostBudget, recordCostSpend } from "../spawn/tree-budget.js";
 
 export interface TurnAccountingDeps {
   billingUsage: BillingUsagePolicy;
@@ -23,12 +18,6 @@ export interface TurnAccountingDeps {
 
 export interface TurnAccounting {
   assertPreIterationBudget(treeBudget: TreeBudget, thread: Thread): Promise<MeridianError | null>;
-  assertContinuationEligibility(
-    remainingIterations: number,
-    treeBudget: TreeBudget,
-    thread: Thread,
-  ): Promise<MeridianError | string | null>;
-  recordIterationSpend(treeBudget: TreeBudget): void;
   computeAndDebit(
     response: Pick<GenerateResult, "provider" | "model" | "usage" | "meteringStatus">,
     thread: Thread,
@@ -46,9 +35,6 @@ export function createTurnAccounting(deps: TurnAccountingDeps): TurnAccounting {
       treeBudget: TreeBudget,
       thread: Thread,
     ): Promise<MeridianError | null> {
-      const turnBudgetError = assertTurnBudget(treeBudget);
-      if (turnBudgetError) return turnBudgetError;
-
       const costBudgetError = assertCostBudget(treeBudget, 0);
       if (costBudgetError) return costBudgetError;
 
@@ -60,15 +46,6 @@ export function createTurnAccounting(deps: TurnAccountingDeps): TurnAccounting {
       }
 
       return null;
-    },
-
-    async assertContinuationEligibility(remainingIterations, treeBudget, thread) {
-      if (remainingIterations <= 0) return "exceeded max tool iterations";
-      return this.assertPreIterationBudget(treeBudget, thread);
-    },
-
-    recordIterationSpend(treeBudget: TreeBudget): void {
-      recordTurnSpend(treeBudget);
     },
 
     async computeAndDebit(

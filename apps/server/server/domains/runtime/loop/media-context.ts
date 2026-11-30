@@ -10,10 +10,6 @@ import {
   type ResolvedMedia,
 } from "../ports/media-resolver.js";
 
-export const MAX_MODEL_MEDIA_BYTES = 10 * 1024 * 1024;
-export const MAX_MODEL_MEDIA_CONTEXT_BYTES = 20 * 1024 * 1024;
-export const MEDIA_EVICTION_TARGET_BYTES = MAX_MODEL_MEDIA_CONTEXT_BYTES / 2;
-
 export interface MediaInclusionDecision {
   blockId: string;
   partIndex: number;
@@ -239,67 +235,15 @@ export async function projectMediaBlocksForModel(input: {
 
   const entryOf = (entry: Entry) => mediaUnitKey(entry.block.id, entry.unit.partIndex);
 
-  let usedBytes = entries.reduce((sum, e) => sum + (e.included ? e.chosen.sizeBytes : 0), 0);
-  const evict = (entry: Entry) => {
-    entry.included = false;
-    usedBytes -= entry.chosen.sizeBytes;
-    decide(entry.block.id, entry.unit.partIndex, false);
-    descriptions.set(
-      entryOf(entry),
-      describeMedia(entry.unit.part, "Removed from the request to fit the media budget."),
-    );
-    breaks.push({
-      blockId: entry.block.id,
-      uri: entry.unit.part.ref.uri,
-      mediaType: entry.unit.part.mediaType,
-      reason: "budget_eviction",
-    });
-  };
-  for (const entry of entries) {
-    if (entry.included && entry.chosen.sizeBytes > MAX_MODEL_MEDIA_BYTES) evict(entry);
-  }
-
   for (const entry of entries) {
     if (entry.reAdmissionCandidate) continue;
     if (input.inclusions?.get(entryOf(entry)) === true) continue;
-    const omit = () => {
-      decide(entry.block.id, entry.unit.partIndex, false);
-      descriptions.set(
-        entryOf(entry),
-        describeMedia(entry.unit.part, "Not included: it is over the media budget."),
-      );
-      diagnosedOmission = true;
-    };
-    if (entry.chosen.sizeBytes > MAX_MODEL_MEDIA_BYTES) {
-      omit();
-      continue;
-    }
-    if (usedBytes + entry.chosen.sizeBytes > MAX_MODEL_MEDIA_CONTEXT_BYTES) {
-      while (usedBytes + entry.chosen.sizeBytes > MEDIA_EVICTION_TARGET_BYTES) {
-        const oldest = entries.find(
-          (candidate) =>
-            candidate.included && !candidate.reAdmissionCandidate && candidate.order < entry.order,
-        );
-        if (!oldest) break;
-        evict(oldest);
-      }
-    }
-    if (usedBytes + entry.chosen.sizeBytes > MAX_MODEL_MEDIA_CONTEXT_BYTES) {
-      omit();
-      continue;
-    }
     entry.included = true;
-    usedBytes += entry.chosen.sizeBytes;
     decide(entry.block.id, entry.unit.partIndex, true);
   }
 
-  for (const entry of entries
-    .filter((candidate) => candidate.reAdmissionCandidate)
-    .sort((left, right) => right.order - left.order)) {
-    if (entry.chosen.sizeBytes > MAX_MODEL_MEDIA_BYTES) continue;
-    if (usedBytes + entry.chosen.sizeBytes > MAX_MODEL_MEDIA_CONTEXT_BYTES) continue;
+  for (const entry of entries.filter((candidate) => candidate.reAdmissionCandidate)) {
     entry.included = true;
-    usedBytes += entry.chosen.sizeBytes;
     reAdmissionByKey.set(entryOf(entry), {
       blockId: entry.block.id,
       partIndex: entry.unit.partIndex,

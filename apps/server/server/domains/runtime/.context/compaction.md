@@ -61,9 +61,8 @@ acknowledges the receipt and releases the lease in one transaction. If that
 transaction fails, orphan recovery owns C and nothing further settles. Stop aborts
 the summary and settles its rows on cancelled C; late arrivals stay queued.
 
-Complete compaction is the only image-budget rebalance seam. It projects late
-arrivals first, then admits retained excluded candidates newest-first without
-evicting existing inclusions. Missing or transiently unresolved assets keep prior
+Complete compaction re-admits media an older build excluded for its byte budget.
+It projects late arrivals first, then admits retained excluded candidates. Missing or transiently unresolved assets keep prior
 decisions; unexpected resolution errors fail preparation. C owns these decisions,
 so a fork inherits them only when its cutoff includes C.
 

@@ -64,7 +64,6 @@ const WRITE_HANDLE = z
 const INVERSE_COUNT = z
   .int()
   .min(1)
-  .max(20)
   .optional()
   .describe("How many edits to undo, all or nothing. Default 1.");
 

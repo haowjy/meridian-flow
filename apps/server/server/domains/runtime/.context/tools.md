@@ -53,8 +53,8 @@ allow the target, and the action policy must allow the operation.
 Advertisement and the per-turn gate use this policy. Dispatch and direct
 executor calls do not silently reapply it; callers must choose the policy seam.
 `ask_user` creates a durable question for a primary chat and ends that execution.
-One call carries 1–4 questions (`questionAskPayloadSchema`, the one schema for the tool's
-input and the stored payload), each with 2–4 options and an optional `recommended`. They
+One call carries one or more questions (`questionAskPayloadSchema`, the one schema for the tool's
+input and the stored payload), each with two or more options and an optional `recommended`. They
 are one ask row: the writer answers the set with one submission, and the tool result is
 `{answers: [{question, answer, free_text?, skipped?, timed_out?, unsent_text?}]}`, one entry per question
 in order (flags and extra keys appear only when true), each echoing its question text. The answer's tool result is written onto the asking turn before an internal
@@ -81,7 +81,7 @@ they weren't sent, and they return to the composer); every other question takes 
 Recommended option (`timeout{label|null}`). A presence that races the sweep
 settles under the thread lock; the sweep resolves only an ask whose deadline is still due.
 Permission asks have no deadline and take no presence.
-The tool has one input shape (`questions`, 1-4), in every thread's stored definition too.
+The tool has one input shape (`questions`, one or more), in every thread's stored definition too.
 
 A tool asks through its handler's `request` capability (`RequestToolHandlerContext`):
 the ask service's one creation call (`AskService.request`) opens the question or

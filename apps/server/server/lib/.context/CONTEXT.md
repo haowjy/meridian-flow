@@ -54,8 +54,8 @@ EPUB, as its extracted Markdown (`given: "text"`); any other file as a descripti
 is read through agent-edit's `readStaticMarkdown`: the same renderer as a document, in a throwaway
 in-memory document with block ids by position so block hashes stay the same between reads. So outline,
 `#heading` sections, `in` ranges and `around` searches all work on it; nothing is recorded as seen
-and nothing can be written. A whole read of more than `OUTLINE_FIRST_CHARS` (30,000) characters
-returns the outline first; naming a section, `in`, `around` or `format` reads what was asked. A
+and nothing can be written. A
+read returns what was asked, however long the text is. A
 hostile file is an error result; reference snapshots of binary files still get the binary refusal.
 
 ## HTTP and WebSocket seams

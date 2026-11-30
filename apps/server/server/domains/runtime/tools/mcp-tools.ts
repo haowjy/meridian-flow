@@ -42,7 +42,7 @@ Read a tool's arguments with mcp_describe before you use it. A call gives back t
 Use mcp_run when a task needs many calls, or a large result cut down. For one call, use mcp_call.
 
 Nothing else exists: no import, require, fetch, timers or files. console.log is kept and shown after the result. Type annotations are allowed.
-Limits: ${limits.wallMs / 1000} seconds, ${limits.maxCalls} calls, ${limits.maxValueBytes / 1000} KB returned.
+Limits: ${limits.wallMs / 1000} seconds, ${limits.maxValueBytes / 1_000_000} MB returned.
 
 Example:
 const found = await call("pubmed/pubmed_search_articles", { query: "CRISPR base editing", maxResults: 200 });

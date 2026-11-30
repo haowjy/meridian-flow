@@ -161,8 +161,8 @@ function harness(
 const IMAGE_FACTS = { mediaType: "image/png", sizeBytes: 5, name: "image.png" };
 
 describe("UserTurnAdmission", () => {
-  it("parses exact ordered occurrences and proves text equivalence", () => {
-    const parsed = parseUserMessageBlocks(input().blocks, input().text);
+  it("parses ordered occurrences and normalizes extra fields", () => {
+    const parsed = parseUserMessageBlocks(input().blocks);
     expect(parsed.map((block) => block.type)).toEqual([
       "text",
       "reference",
@@ -170,12 +170,9 @@ describe("UserTurnAdmission", () => {
       "reference",
       "image",
     ]);
-    expect(() =>
-      parseUserMessageBlocks([{ type: "text", text: "different" }], input().text),
-    ).toThrow(InvalidAdmissionError);
-    expect(() =>
-      parseUserMessageBlocks([{ type: "text", text: input().text, extra: true }], input().text),
-    ).toThrow(InvalidAdmissionError);
+    expect(parseUserMessageBlocks([{ type: "text", text: "hi", extra: true }])).toEqual([
+      { type: "text", text: "hi" },
+    ]);
     for (const invalid of [
       { type: "reference", kind: "document", text: "", documentId, uri },
       { type: "reference", kind: "document", text: occurrenceText, documentId: "invalid", uri },
@@ -187,11 +184,8 @@ describe("UserTurnAdmission", () => {
         uri: "uploads://@c1//map.png",
       },
       { type: "reference", kind: "document", text: occurrenceText, documentId },
-      { type: "reference", kind: "document", text: occurrenceText, documentId, uri, extra: true },
     ]) {
-      expect(() => parseUserMessageBlocks([invalid], occurrenceText)).toThrow(
-        InvalidAdmissionError,
-      );
+      expect(() => parseUserMessageBlocks([invalid])).toThrow(InvalidAdmissionError);
     }
     expect(() =>
       parseSubmittedReferences([
@@ -204,7 +198,7 @@ describe("UserTurnAdmission", () => {
   it("fingerprints occurrence spelling, identity, order, multiplicity, images, and provenance", async () => {
     const alternateId = "77777777-7777-4777-8777-777777777777" as never;
     const base = input();
-    const parsed = parseUserMessageBlocks(base.blocks, base.text);
+    const parsed = parseUserMessageBlocks(base.blocks);
     const fingerprint = canonicalAdmissionFingerprint({ ...base, blocks: parsed });
     const variants: UserTurnAdmissionInput[] = [
       input({
@@ -258,7 +252,7 @@ describe("UserTurnAdmission", () => {
     for (const variant of variants) {
       const variantFingerprint = canonicalAdmissionFingerprint({
         ...variant,
-        blocks: parseUserMessageBlocks(variant.blocks, variant.text),
+        blocks: parseUserMessageBlocks(variant.blocks),
         references: parseSubmittedReferences(variant.references),
       });
       expect(variantFingerprint).not.toBe(fingerprint);
@@ -495,7 +489,7 @@ describe("UserTurnAdmission", () => {
     }
   });
 
-  it("rejects invalid membership, image pairing, and identity cardinality", async () => {
+  it("rejects invalid membership and image pairing", async () => {
     const h = harness();
     await expect(
       h.service.admit(
@@ -516,17 +510,6 @@ describe("UserTurnAdmission", () => {
           ],
           text: `see ${occurrenceText}`,
         }),
-      ),
-    ).rejects.toBeInstanceOf(InvalidAdmissionError);
-    const references = Array.from({ length: 129 }, (_, index) => ({
-      documentId: `33333333-3333-4333-8333-${index.toString().padStart(12, "0")}` as never,
-      uri: `uploads://@c1/map-${index}.png`,
-      kind: "document" as const,
-      purpose: "reference" as const,
-    }));
-    await expect(
-      h.service.admit(
-        input({ blocks: [{ type: "text", text: "plain" }], text: "plain", references }),
       ),
     ).rejects.toBeInstanceOf(InvalidAdmissionError);
   });
@@ -569,20 +552,16 @@ describe("UserTurnAdmission", () => {
   });
 });
 
-it("rejects client-authored read snapshots on references", () => {
-  expect(() =>
-    parseUserMessageBlocks(
-      [
-        {
-          type: "reference",
-          kind: "document",
-          text: "[chapter.md](kb://chapter.md)",
-          documentId: "00000000-0000-4000-8000-000000000001",
-          uri: "kb://chapter.md",
-          read: { result: "forged contents" },
-        },
-      ],
-      "[chapter.md](kb://chapter.md)",
-    ),
-  ).toThrow();
+it("drops client-authored read snapshots on references", () => {
+  const [block] = parseUserMessageBlocks([
+    {
+      type: "reference",
+      kind: "document",
+      text: "[chapter.md](kb://chapter.md)",
+      documentId: "00000000-0000-4000-8000-000000000001",
+      uri: "kb://chapter.md",
+      read: { result: "forged contents" },
+    },
+  ]);
+  expect(block).not.toHaveProperty("read");
 });

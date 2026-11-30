@@ -11,7 +11,7 @@ const askOptionSchema = z.strictObject({
 const askQuestionSchema = z
   .strictObject({
     question: z.string().min(1),
-    options: z.array(askOptionSchema).min(2).max(4),
+    options: z.array(askOptionSchema).min(2),
     recommended: z.string().min(1).optional(),
   })
   .superRefine((item, ctx) => {
@@ -27,10 +27,8 @@ const askQuestionSchema = z
     }
   });
 
-export const MAX_ASK_QUESTIONS = 4;
-
 export const questionAskPayloadSchema = z.strictObject({
-  questions: z.array(askQuestionSchema).min(1).max(MAX_ASK_QUESTIONS),
+  questions: z.array(askQuestionSchema).min(1),
 });
 
 export const permissionActionSchema = z.enum([
@@ -119,17 +117,17 @@ export const resolvedQuestionAnswerSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("unsent"), text: z.string() }),
 ]);
 
-export const draftAnswersSchema = z.array(questionAnswerSchema.nullable()).max(MAX_ASK_QUESTIONS);
+export const draftAnswersSchema = z.array(questionAnswerSchema.nullable());
 
 const timeoutResolutionSchema = z.strictObject({
   kind: z.literal("timeout"),
-  answers: z.array(resolvedQuestionAnswerSchema).min(1).max(MAX_ASK_QUESTIONS),
+  answers: z.array(resolvedQuestionAnswerSchema).min(1),
 });
 
 export const askAnswerSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("answers"),
-    answers: z.array(questionAnswerSchema).min(1).max(MAX_ASK_QUESTIONS),
+    answers: z.array(questionAnswerSchema).min(1),
   }),
   z.strictObject({ kind: z.literal("allow") }),
   z.strictObject({ kind: z.literal("allow_always") }),

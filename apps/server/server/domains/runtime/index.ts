@@ -25,7 +25,6 @@ export {
   activatedSkillAuthorizer,
   createUserTurnAdmission,
   InvalidAdmissionError,
-  MAX_USER_MESSAGE_TEXT,
   ThreadWorkUnavailableAdmissionError,
   type UserTurnAdmission,
 } from "./admission/user-turn-admission.js";
@@ -59,7 +58,6 @@ export {
   DEFAULT_COMPACTION_TAIL_FRACTION,
   estimateRequestTokens,
   FILE_PART_TOKEN_ESTIMATE,
-  FLOW_ABSOLUTE_CEILING,
   IMAGE_PART_TOKEN_ESTIMATE,
   planCompaction,
   resolveCompactionTrigger,
