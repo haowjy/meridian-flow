@@ -1,7 +1,6 @@
 import type {
-  BillingBalanceResponse,
+  BillingSubscription,
   BillingTransaction,
-  BillingTransactionsResponse,
   CreateCheckoutSessionRequest,
 } from "@meridian/contracts/protocol";
 import { equalsUsd } from "./amount";
@@ -14,18 +13,11 @@ export type CheckoutReturnStatus = "idle" | "reconciling" | "confirmed" | "timeo
 
 export type CheckoutHandoffKind = "checkout" | "portal";
 
-type IncludedUsageMode = BillingBalanceResponse["includedUsage"]["mode"];
-
 export interface CheckoutBaseline {
   entryId: string;
   amountUsd: string | null;
   handoffKind: CheckoutHandoffKind;
-  includedUsageMode: IncludedUsageMode;
   transactionFingerprints: string[];
-}
-
-function isIncludedUsageMode(value: unknown): value is IncludedUsageMode {
-  return value === "none" || value === "subscription" || value === "free";
 }
 
 function isHandoffKind(value: unknown): value is CheckoutHandoffKind {
@@ -47,13 +39,11 @@ export function checkoutBaselineFrom(
   transactions: BillingTransaction[],
   request: CreateCheckoutSessionRequest,
   handoffKind: CheckoutHandoffKind,
-  includedUsageMode: IncludedUsageMode = "none",
 ): CheckoutBaseline {
   return {
     entryId: request.entryId,
     amountUsd: request.amountUsd ?? null,
     handoffKind,
-    includedUsageMode,
     transactionFingerprints: transactions.map(transactionFingerprint),
   };
 }
@@ -66,7 +56,6 @@ export function parseCheckoutBaseline(raw: string | null): CheckoutBaseline | nu
       typeof parsed.entryId !== "string" ||
       (parsed.amountUsd !== null && typeof parsed.amountUsd !== "string") ||
       !isHandoffKind(parsed.handoffKind) ||
-      !isIncludedUsageMode(parsed.includedUsageMode) ||
       !Array.isArray(parsed.transactionFingerprints) ||
       !parsed.transactionFingerprints.every((entry) => typeof entry === "string")
     ) {
@@ -76,7 +65,6 @@ export function parseCheckoutBaseline(raw: string | null): CheckoutBaseline | nu
       entryId: parsed.entryId,
       amountUsd: parsed.amountUsd ?? null,
       handoffKind: parsed.handoffKind,
-      includedUsageMode: parsed.includedUsageMode,
       transactionFingerprints: parsed.transactionFingerprints,
     };
   } catch {
@@ -104,29 +92,24 @@ export function clearCheckoutBaseline(storage: Storage | null): void {
   storage?.removeItem(CHECKOUT_BASELINE_STORAGE_KEY);
 }
 
+// A plan is confirmed by Stripe itself, the same read the plan card shows; extra usage by its new ledger purchase
 export function isCheckoutConfirmed(
   baseline: CheckoutBaseline,
-  balance: BillingBalanceResponse,
-  transactions: BillingTransactionsResponse,
+  evidence: { transactions?: BillingTransaction[]; subscription?: BillingSubscription | null },
 ): boolean {
-  const known = new Set(baseline.transactionFingerprints);
-  const isNew = (transaction: BillingTransaction) =>
-    !known.has(transactionFingerprint(transaction));
-
   const { amountUsd } = baseline;
-  if (amountUsd !== null) {
-    return transactions.transactions.some(
-      (transaction) =>
-        transaction.kind === "purchase" &&
-        equalsUsd(transaction.amountUsd, amountUsd) &&
-        isNew(transaction),
+  if (amountUsd === null) {
+    const subscription = evidence.subscription;
+    return (
+      subscription?.entryId === baseline.entryId &&
+      (subscription.status === "active" || subscription.status === "trialing")
     );
   }
-
-  return (
-    balance.includedUsage.mode === "subscription" &&
-    transactions.transactions.some(
-      (transaction) => transaction.kind === "grant" && isNew(transaction),
-    )
+  const known = new Set(baseline.transactionFingerprints);
+  return (evidence.transactions ?? []).some(
+    (transaction) =>
+      transaction.kind === "purchase" &&
+      equalsUsd(transaction.amountUsd, amountUsd) &&
+      !known.has(transactionFingerprint(transaction)),
   );
 }

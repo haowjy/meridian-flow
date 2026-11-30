@@ -40,6 +40,31 @@ export type CreateCheckoutSessionResponse =
   | { kind: "checkout"; sessionId: string; url: string }
   | { kind: "portal"; url: string };
 
+/** Stripe's status for a subscription it still holds open. */
+export type BillingSubscriptionStatus =
+  | "active"
+  | "trialing"
+  | "past_due"
+  | "unpaid"
+  | "incomplete"
+  | "paused";
+
+export interface BillingSubscription {
+  /** Null when Stripe bills a price this catalog doesn't name. */
+  entryId: string | null;
+  status: BillingSubscriptionStatus;
+  ending: boolean;
+  periodEnd: string;
+}
+
+export interface BillingSubscriptionResponse {
+  subscription: BillingSubscription | null;
+}
+
+export interface CreatePortalSessionResponse {
+  url: string;
+}
+
 export type BillingIncludedUsage =
   | { mode: "none" }
   | { mode: "subscription" | "free"; remainingPercent: number; overBudget: boolean };

@@ -20,18 +20,19 @@ import { useCheckoutReturn } from "./useCheckoutReturn";
 const refetches = vi.hoisted(() => ({
   balance: vi.fn(),
   transactions: vi.fn(),
+  subscription: vi.fn(),
 }));
 
 vi.mock("@/client/query/useBilling", () => ({
   useBillingBalance: () => ({ refetch: refetches.balance }),
   useBillingTransactions: () => ({ refetch: refetches.transactions }),
+  useBillingSubscription: () => ({ refetch: refetches.subscription }),
 }));
 
 const baseline: CheckoutBaseline = {
   entryId: "extra",
   amountUsd: "10.00",
   handoffKind: "checkout",
-  includedUsageMode: "none",
   transactionFingerprints: [],
 };
 

@@ -711,6 +711,27 @@ header.sect-head {
   outline-offset: 2px;
 }
 
+.book-field {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+}
+
+.book-terms {
+  color: var(--color-muted-foreground);
+  font: 400 13px / 1.4 var(--mkt-font-plain);
+}
+
+.book-terms a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.book-terms a:hover {
+  color: var(--color-foreground);
+}
+
 @media (max-width: 819px), (max-height: 499px) {
   :root {
     --bar: 52px;

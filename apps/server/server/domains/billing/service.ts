@@ -1,13 +1,14 @@
 import type {
   BillingBalanceResponse,
   BillingProductsResponse,
+  BillingSubscriptionResponse,
   BillingTransaction,
   BillingTransactionsResponse,
   BillingWebhookResponse,
   CreateCheckoutSessionRequest,
   CreateCheckoutSessionResponse,
+  CreatePortalSessionResponse,
 } from "@meridian/contracts/protocol";
-import type { StripeBillingGateway, StripeWebhookEvent } from "./adapters/stripe/stripe-gateway.js";
 import {
   BILLING_PLANS,
   type BillingCatalogServerEntry,
@@ -22,8 +23,12 @@ import type { CreditLedger, CreditLotView, CreditTransactionRow } from "./domain
 import { BillingRequestError } from "./domain/errors.js";
 import { ensureFreeTier } from "./domain/free-grants.js";
 import { millicreditsToUsd, usdToMillicredits } from "./domain/money.js";
-import { ownReturnUrl } from "./domain/return-urls.js";
-import { resolveStripeWebhookGrant } from "./domain/stripe-webhook-grants.js";
+import { appUrl, ownReturnUrl } from "./domain/return-urls.js";
+import type { StripeBillingGateway, StripeCustomers } from "./domain/stripe.js";
+import {
+  resolveStripeWebhookGrant,
+  type StripeWebhookEventLike,
+} from "./domain/stripe-webhook-grants.js";
 import { type BillingUsagePolicy, createBillingUsagePolicy } from "./domain/usage-policy.js";
 
 export { BillingRequestError } from "./domain/errors.js";
@@ -32,7 +37,7 @@ export interface BillingServiceDeps {
   ledger: CreditLedger;
   usagePolicy: BillingUsagePolicy;
   stripeGateway: StripeBillingGateway | null;
-  getOrCreateStripeCustomer: (userId: string) => Promise<string>;
+  stripeCustomers: StripeCustomers;
   env: NodeJS.ProcessEnv;
 }
 
@@ -221,10 +226,10 @@ async function createBillingCheckoutSession(
     throw new BillingRequestError("Billing entry is not available for checkout");
   }
 
-  const customerId = await deps.getOrCreateStripeCustomer(input.userId);
+  const customerId = await deps.stripeCustomers.getOrCreate(input.userId);
   if (entry.kind === "plan") {
-    const liveSubscription = await deps.stripeGateway.getLiveSubscription(customerId);
-    if (liveSubscription) {
+    const subscription = await deps.stripeGateway.getSubscription(customerId);
+    if (subscription) {
       const portal = await deps.stripeGateway.createPortalSession({
         customerId,
         returnUrl: cancelUrl,
@@ -244,10 +249,44 @@ async function createBillingCheckoutSession(
   return { kind: "checkout", sessionId: session.id, url: session.url };
 }
 
+async function billingSubscription(
+  deps: BillingServiceDeps,
+  planPrices: readonly BillingPlanPriceBinding[],
+  input: { userId: string },
+): Promise<BillingSubscriptionResponse> {
+  if (!deps.stripeGateway) return { subscription: null };
+  const customerId = await deps.stripeCustomers.find(input.userId);
+  if (!customerId) return { subscription: null };
+  const subscription = await deps.stripeGateway.getSubscription(customerId);
+  if (!subscription) return { subscription: null };
+  const plan = planPrices.find((binding) => binding.stripePriceId === subscription.priceId);
+  return {
+    subscription: {
+      entryId: plan?.entryId ?? null,
+      status: subscription.status,
+      ending: subscription.cancelAt !== null,
+      periodEnd: subscription.cancelAt ?? subscription.periodEnd,
+    },
+  };
+}
+
+async function createBillingPortalSession(
+  deps: BillingServiceDeps,
+  input: { userId: string },
+): Promise<CreatePortalSessionResponse> {
+  if (!deps.stripeGateway) throw new Error("Stripe checkout is not configured");
+  const customerId = await deps.stripeCustomers.find(input.userId);
+  if (!customerId) throw new BillingRequestError("No Stripe customer for this account");
+  return deps.stripeGateway.createPortalSession({
+    customerId,
+    returnUrl: appUrl(deps.env, "/billing"),
+  });
+}
+
 function constructWebhookEvent(
   gateway: StripeBillingGateway,
   input: { payload: string; signature: string | null },
-): StripeWebhookEvent {
+): StripeWebhookEventLike {
   if (!input.signature) throw new BillingRequestError("Stripe signature is required");
   try {
     return gateway.constructWebhookEvent({ rawBody: input.payload, signature: input.signature });
@@ -276,6 +315,8 @@ export interface BillingService {
     userId: string;
     body: CreateCheckoutSessionRequest;
   }): Promise<CreateCheckoutSessionResponse>;
+  subscription(input: { userId: string }): Promise<BillingSubscriptionResponse>;
+  createPortalSession(input: { userId: string }): Promise<CreatePortalSessionResponse>;
   handleWebhook(input: {
     payload: string;
     signature: string | null;
@@ -291,6 +332,8 @@ function createBillingService(deps: BillingServiceDeps): BillingService {
     transactions: (input) => billingTransactions(deps, input),
     products: () => billingProducts(deps),
     createCheckoutSession: (input) => createBillingCheckoutSession(deps, input),
+    subscription: (input) => billingSubscription(deps, planPrices, input),
+    createPortalSession: (input) => createBillingPortalSession(deps, input),
     handleWebhook: (input) => handleBillingWebhook(deps, planPrices, input),
   };
 }

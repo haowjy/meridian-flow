@@ -40,6 +40,15 @@ positive decimal. A bad file stops the server booting. `domain/catalog.ts` shape
 Signature failures answer 400 with a fixed message; any other failure is a 500 and Stripe
 retries.
 
-Checkout and portal return URLs must be http(s) on `MERIDIAN_APP_ORIGIN` or the origin of
+Checkout return URLs must be http(s) on `MERIDIAN_APP_ORIGIN` or the origin of
 `WORKOS_REDIRECT_URI`, else 400 (`domain/return-urls.ts`); Stripe is given the parsed
-`URL.href`. Production must set one of them; with neither set every checkout is refused.
+`URL.href`. The portal's return URL takes no input: the server builds `/billing` on the first
+of those origins. Production must set one of them; with neither set every checkout and portal
+session is refused.
+
+## Subscriptions
+
+`getSubscription` returns any subscription Stripe still holds open: every status except
+`canceled` and `incomplete_expired`. A writer with one gets the portal, never a second
+checkout, whatever its status. Ports for Stripe live in `domain/stripe.ts`; adapters import
+them from there, never from `service.ts`.
