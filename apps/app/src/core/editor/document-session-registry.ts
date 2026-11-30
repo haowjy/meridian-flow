@@ -1,6 +1,7 @@
 import type { DraftId } from "@meridian/contracts";
 import type { AccountId, DocumentRoom } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
+import type { RoomVersion } from "@meridian/document-model";
 import type { DocumentSession } from "./document-session";
 
 export type RetainedLiveDocumentReference = Readonly<{
@@ -16,9 +17,11 @@ export type DocumentSessionLease = Readonly<{
 }>;
 
 export type RoomAcknowledgementScope = Readonly<{
-  includes(room: DocumentRoom): boolean;
-  storedCopies?: true;
+  includesRoom(room: DocumentRoom): boolean;
+  required?: readonly RoomAcknowledgement[];
 }>;
+
+export type RoomAcknowledgement = Readonly<{ room: DocumentRoom; version: RoomVersion }>;
 
 export interface DocumentSessionRegistryPort {
   admit(projectId: ProjectId, documentId: DocumentId, draftId?: DraftId): DocumentSessionLease;
@@ -26,7 +29,15 @@ export interface DocumentSessionRegistryPort {
   settleUnsentEdits(timeoutMs: number, options?: { storedCopies?: boolean }): Promise<boolean>;
   observeLocalCopies(observer: (documents: ReadonlySet<DocumentId>) => void): () => void;
   get(lease: DocumentSessionLease): DocumentSession;
-  whenSentAcknowledged(projectId: ProjectId, scope: RoomAcknowledgementScope): Promise<void>;
+  unacknowledgedRooms(
+    projectId: ProjectId,
+    includes: RoomAcknowledgementScope["includesRoom"],
+  ): RoomAcknowledgement[];
+  whenSentAcknowledged(
+    projectId: ProjectId,
+    scope: RoomAcknowledgementScope | readonly RoomAcknowledgement[],
+    signal: AbortSignal,
+  ): Promise<boolean>;
   restartUnavailableRoom(lease: DocumentSessionLease): Promise<boolean>;
   retain(ownerId: string, leases: Iterable<DocumentSessionLease>): void;
   release(ownerId: string): void;

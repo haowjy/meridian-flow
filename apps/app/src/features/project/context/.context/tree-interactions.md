@@ -290,13 +290,14 @@ A row no list will take (read-only, not open) toasts "Couldn't move chapter-3 to
 refuses no move; one into a Work that closed meanwhile still lands, and only one into a purged place bounces on its row ("Not moved").
 
 Everything that places rows shows them through one `revealPlaced` (`tree-reveal.ts`), called at
-once: Move…, Copy to… and row drops (through `runMove` and `runCopy`, `entry-drag/entry-failure.ts`),
+once: Move…, Copy to… and row drops (through `runMove` and `useCopyEntries`),
 a Trash restore drop, and an import (dropped files, or Import… on a folder). The sidebar shows the
 source that shows the destination folder, that tree opens the folder and the folders above it, and
 the placed rows are selected and take focus as they arrive. A Copy knows its copies' ids before the
-server answers (the browser mints them), so it selects them without waiting; a refused Copy leaves
-the selection and toasts, with Retry unless the refusal is final (the Work closed, or the writer
-can't copy there). An import's rows get their ids from the server, so it selects nothing. Expansion
+server answers (the browser mints them), so it selects them without waiting. Its pending row at
+the destination comes from the account command journal. A terminal failure leaves a dismissible
+row there; Retry on an unanswered Copy checks the original command without making another.
+An import's rows get their ids from the server, so it selects nothing. Expansion
 stays each tree's: the request goes by folder id, and a tree that mounts just after it (the tab it
 switched to) still takes it.
 

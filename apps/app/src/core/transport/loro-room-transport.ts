@@ -88,9 +88,9 @@ export type LoroRoomTransport = {
   /**
    * Resolves once every batch sent so far is acknowledged. A room that is not joined (offline or
    * signed out) is waited for until it joins and its Join's batch (what the server lacks, the
-   * typing done while away included) is acknowledged; it resolves when the room ends.
+   * typing done while away included) is acknowledged. Ending or cancelling the wait is not delivery.
    */
-  whenSentAcknowledged(): Promise<void>;
+  whenSentAcknowledged(signal?: AbortSignal, want?: RoomVersion): Promise<boolean>;
   serverVersion(): RoomVersion;
   savedVersion(): RoomVersion;
   readonly synced: boolean;
@@ -153,19 +153,25 @@ export function createLoroRoomTransport({
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let silence: ReturnType<typeof setTimeout> | undefined;
   const unacked = new Map<string, RoomVersion>();
-  const sentWaiters = new Set<{ ids: Set<string> | null; resolve: () => void }>();
+  const sentWaiters = new Set<{
+    ids: Set<string> | null;
+    want?: RoomVersion;
+    finish: (delivered: boolean) => void;
+  }>();
   const settleSentWaiters = () => {
     for (const waiter of sentWaiters) {
-      if (!destroyed && !ended()) {
-        if (!connected()) {
-          waiter.ids = null;
-          continue;
-        }
+      if (destroyed || ended()) {
+        waiter.finish(false);
+      } else if (!connected()) {
+        waiter.ids = null;
+      } else if (waiter.want) {
+        if (versionCovers(server, waiter.want)) waiter.finish(true);
+        else if (access === "read" || !versionCovers(copy.version(), waiter.want))
+          waiter.finish(false);
+      } else {
         waiter.ids ??= new Set(unacked.keys());
-        if ([...waiter.ids].some((id) => unacked.has(id))) continue;
+        if (![...waiter.ids].some((id) => unacked.has(id))) waiter.finish(true);
       }
-      sentWaiters.delete(waiter);
-      waiter.resolve();
     }
   };
   const server = new Map<DocKey, DocVersion>();
@@ -266,6 +272,7 @@ export function createLoroRoomTransport({
     const version = decodeRoomVersion(bytes);
     mergeVersion(saved, version);
     mergeVersion(server, version);
+    settleSentWaiters();
     emitSaved();
   };
 
@@ -278,6 +285,7 @@ export function createLoroRoomTransport({
     const received = batchEnd(bytes);
     // Before the import: the session reads the server's version to learn another tab's ops landed.
     mergeVersion(server, received);
+    settleSentWaiters();
     copy.importRemote(bytes, catchUp === null ? "landing" : "catch-up");
     if (catchUp) mergeVersion(catchUp.handed, received);
     settleCatchUp();
@@ -481,10 +489,22 @@ export function createLoroRoomTransport({
   return {
     send: sendDoc,
     sendLacking,
-    whenSentAcknowledged() {
-      if (destroyed || ended() || acknowledged()) return Promise.resolve();
-      return new Promise<void>((resolve) => {
-        sentWaiters.add({ ids: connected() ? new Set(unacked.keys()) : null, resolve });
+    whenSentAcknowledged(signal, want) {
+      if (signal?.aborted) return Promise.resolve(false);
+      return new Promise<boolean>((resolve) => {
+        const abort = () => waiter.finish(false);
+        const waiter = {
+          ids: null,
+          want,
+          finish: (delivered: boolean) => {
+            sentWaiters.delete(waiter);
+            signal?.removeEventListener("abort", abort);
+            resolve(delivered);
+          },
+        };
+        sentWaiters.add(waiter);
+        signal?.addEventListener("abort", abort, { once: true });
+        settleSentWaiters();
       });
     },
     serverVersion: () => server,

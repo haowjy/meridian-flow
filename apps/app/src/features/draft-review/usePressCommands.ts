@@ -35,7 +35,12 @@ import {
   type Seat,
   type Undone,
 } from "@/client/draft-commands/press-history";
-import { pressDrafts, submitPress, submitPressUndo } from "@/client/query/press-commands";
+import {
+  capturePressEdits,
+  pressDrafts,
+  submitPress,
+  submitPressUndo,
+} from "@/client/query/press-commands";
 import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { threadQueryKeys } from "@/client/query/thread-query-keys";
 import { cachedOwnerDrafts } from "@/client/query/useOwnerDrafts";
@@ -139,6 +144,7 @@ export function usePressCommands({
       const record = await submitPressUndo(driver, pressedDrafts, {
         projectId,
         pressCommandId: commandId,
+        acknowledgements: capturePressEdits(registry, projectId, pressedDrafts),
       });
       if (!record) return "told";
       const settled = await driver.whenSettled(record.id);
@@ -264,6 +270,7 @@ export function usePressCommands({
     ): Promise<Pressed | Unpressed> => {
       const { verdict, scope } = target.action;
       const pressed = pressDrafts(scope);
+      const acknowledgements = capturePressEdits(registry, projectId, pressed, scope);
       const lists = pressed.flatMap((draft) => {
         const listed = queryClient.getQueryData<DraftItemsResponse>(
           projectQueryKeys.drafts(projectId, draft),
@@ -294,6 +301,7 @@ export function usePressCommands({
       const record = await submitPress(live, {
         projectId,
         ...target.action,
+        acknowledgements,
         ...(saw ? { saw } : {}),
         ...(verdict === "apply" && liveVersions.length ? { liveVersions } : {}),
       });

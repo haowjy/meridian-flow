@@ -10,6 +10,7 @@ import {
 import type {
   DocumentSessionLease,
   RetainedLiveDocumentReference,
+  RoomAcknowledgement,
   RoomAcknowledgementScope,
 } from "./document-session-registry";
 import { DocumentSessionTeardownOwner } from "./document-session-teardown-owner";
@@ -43,7 +44,7 @@ type Slot = {
 
 type Room = { room: DocumentRoom; slot: Slot | null };
 
-type DocumentEntry = { live: Room; forks: Map<DraftId, Room> };
+type DocumentEntry = { live: Room; forks: Map<DraftId, Room>; projects: Set<ProjectId> };
 
 export class DocumentSessionRegistry {
   private closeAttempt: Promise<void> | null = null;
@@ -80,7 +81,7 @@ export class DocumentSessionRegistry {
     const room: DocumentRoom =
       draftId === undefined ? { kind: "live", documentId } : { kind: "fork", draftId, documentId };
     this.teardownOwner.assertAvailable(loroRoomName(room));
-    this.roomFor(room);
+    this.roomFor(room, projectId);
     return Object.freeze({ accountId: this.accountId, projectId, documentId, room });
   }
 
@@ -214,49 +215,78 @@ export class DocumentSessionRegistry {
     return this.open(this.requireLease(lease));
   }
 
+  unacknowledgedRooms(
+    projectId: ProjectId,
+    includes: RoomAcknowledgementScope["includesRoom"],
+  ): RoomAcknowledgement[] {
+    return this.rooms().flatMap(({ room, slot }) => {
+      if (!slot || !this.documents.get(room.documentId)?.projects.has(projectId) || !includes(room))
+        return [];
+      const version = slot.session.unacknowledgedVersion();
+      return version.size ? [{ room, version }] : [];
+    });
+  }
+
   async whenSentAcknowledged(
     projectId: ProjectId,
-    { includes, storedCopies }: RoomAcknowledgementScope,
-  ): Promise<void> {
-    this.requireAccountOpen();
-    const copies = new Map(
-      (storedCopies ? await this.copies.currentCopies() : []).map((copy) => [
-        loroRoomName(copy.room),
-        copy,
-      ]),
-    );
-    const candidates = [
-      ...this.rooms().flatMap(({ room, slot }) => (slot || storedCopies ? [room] : [])),
-      ...[...copies.values()].map(({ room }) => room),
-    ];
+    scope: RoomAcknowledgementScope | readonly RoomAcknowledgement[],
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const wait = new AbortController();
+    const pending = AbortSignal.any([wait.signal, this.accountClosing, signal]);
+    if (pending.aborted) return false;
+    const targets =
+      "includesRoom" in scope
+        ? [...(await this.pressRoomsToAcknowledge(scope)), ...(scope.required ?? [])]
+        : scope;
+    if (pending.aborted || targets.length === 0) return !pending.aborted;
+    const byRoom = new Map(targets.map((target) => [loroRoomName(target.room), target]));
     const rooms = new Map(
-      withLiveRooms(candidates.filter(includes)).map((room) => [loroRoomName(room), room]),
+      withLiveRooms(targets.map(({ room }) => room)).map((room) => [loroRoomName(room), room]),
     );
-    const leases = (
-      await Promise.all(
-        [...rooms].map(async ([key, room]) => {
-          if (!this.openSession(room)) {
-            const copy = copies.get(key);
-            if (!copy || !(await this.copies.holds(copy.name, storedOpsBeyondMark))) return null;
-          }
-          return this.admit(
-            projectId,
-            room.documentId,
-            room.kind === "fork" ? room.draftId : undefined,
-          );
-        }),
-      )
-    ).filter((lease) => lease !== null);
-    this.requireAccountOpen();
-    if (leases.length === 0) return;
+    const leases = [...rooms.values()].map((room) =>
+      this.admit(projectId, room.documentId, room.kind === "fork" ? room.draftId : undefined),
+    );
     const owner = `acknowledge:${++this.acknowledgementWaits}`;
     this.retain(owner, leases);
     try {
-      await Promise.all(leases.map((lease) => this.get(lease).whenSentAcknowledged()));
-      this.requireAccountOpen();
+      await Promise.all(
+        leases.map((lease) => {
+          const session = this.get(lease);
+          const target = byRoom.get(loroRoomName(lease.room));
+          if (!target) return undefined;
+          return session.whenSentAcknowledged(pending, target.version).then((delivered) => {
+            if (!delivered) wait.abort();
+          });
+        }),
+      );
+      return !pending.aborted;
     } finally {
+      wait.abort();
       this.release(owner);
     }
+  }
+
+  private async pressRoomsToAcknowledge({ includesRoom }: RoomAcknowledgementScope) {
+    const copies = await this.copies.currentCopies();
+    const byRoom = new Map(copies.map((copy) => [loroRoomName(copy.room), copy]));
+    const candidates = [
+      ...this.rooms().flatMap(({ room, slot }) => (slot ? [room] : [])),
+      ...copies.map(({ room }) => room),
+    ];
+    const rooms = new Map(
+      withLiveRooms(candidates.filter(includesRoom)).map((room) => [loroRoomName(room), room]),
+    );
+    const present = await Promise.all(
+      [...rooms].map(async ([key, room]) => {
+        const copy = byRoom.get(key);
+        return this.openSession(room) ||
+          (copy && (await this.copies.holds(copy.name, storedOpsBeyondMark)))
+          ? { room, version: undefined }
+          : null;
+      }),
+    );
+    return present.filter((target) => target !== null);
   }
 
   async restartUnavailableRoom(lease: DocumentSessionLease): Promise<boolean> {
@@ -376,15 +406,17 @@ export class DocumentSessionRegistry {
     return room.kind === "live" ? document?.live : document?.forks.get(room.draftId);
   }
 
-  private roomFor(room: DocumentRoom): Room {
+  private roomFor(room: DocumentRoom, projectId?: ProjectId): Room {
     let document = this.documents.get(room.documentId);
     if (!document) {
       document = {
         live: { room: { kind: "live", documentId: room.documentId }, slot: null },
         forks: new Map(),
+        projects: new Set(),
       };
       this.documents.set(room.documentId, document);
     }
+    if (projectId !== undefined) document.projects.add(projectId);
     if (room.kind === "live") return document.live;
     let fork = document.forks.get(room.draftId);
     if (!fork) {

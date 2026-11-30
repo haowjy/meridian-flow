@@ -7,12 +7,12 @@ record has `sent` and `observed` besides.
 stateDiagram-v2
   state sending {
     [*] --> waiting: saved, then shown
-    waiting --> sent: heads its lanes; marked sent, then the request leaves
+    waiting --> sent: heads its lanes and is ready; marked sent, then the request leaves
     sent --> sent: no answer, 5xx, 408, 429: same request again after a wait
   }
   [*] --> sending: submit commits to the journal
   sending --> done: 2xx, or the server's stored outcome is done
-  sending --> never: the stored outcome is never or refused
+  sending --> never: readiness failed before send, or stored outcome is never or refused
   never --> sending: retry, new sendId; same place only while nothing later in its lanes was sent
   never --> [*]: dismissed, or after 30 days
   done --> done: observed, once a read of the domain's data that started after it settled returns
@@ -33,6 +33,9 @@ stateDiagram-v2
   transaction that saves the record, not from a snapshot taken before it.
 - **An unread journal is not an empty one.** If the first read fails, the driver still asks for the
   lock; the read is tried again when the lock is held, on a nudge, and by any successful write.
+- **Ready before the first send.** A kind can wait for a prerequisite in `ready`. A result of
+  `false` ends the record `never` without sending. Losing the delivery lock aborts the wait but
+  leaves the record for the next delivery owner. A sent record never runs the prerequisite again.
 - **A lost answer is resent under the same `sendId`** with backoff (1 s doubling to 30 s); a 500
   is resent slowly (30 s to 5 min) and logged. After a reload a `sent` record is looked up
   (`GET /api/commands/:id`) before it is sent again.
@@ -61,3 +64,5 @@ stateDiagram-v2
   route's Works, and only when that read began before it.
 
 Pattern: [a command that may have landed](../../../.context/state-machines/command-that-may-have-landed.md).
+
+- Copy (`copy-commands.ts`) shows the journal record in the destination tree while the driver waits on source typing. Its `sendId` is the server’s Copy operation ID. Retry on an unanswered Copy nudges the same record. A room failure before send or a result that leaves sources out shows “Couldn’t copy” on the destination row.

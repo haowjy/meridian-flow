@@ -1788,6 +1788,10 @@ msgstr "Copying {source} to"
 msgid "Copying from {source} into"
 msgstr "Copying from {source} into"
 
+#: src/features/project/context/CopyRows.tsx
+msgid "Copying…"
+msgstr "Copying…"
+
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't add the connection."
 msgstr "Couldn't add the connection."
@@ -1831,7 +1835,7 @@ msgstr "Couldn’t confirm this preference saved."
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Couldn't copy"
 msgstr "Couldn't copy"
 
@@ -2523,6 +2527,7 @@ msgstr "Discarded {what}"
 #: src/components/app/failure-toast.tsx
 #: src/components/app/FailureCard.tsx
 #: src/components/app/InlineErrorRow.tsx
+#: src/features/project/context/CopyRows.tsx
 #: src/features/project/work/GoneWord.tsx
 msgid "Dismiss"
 msgstr "Dismiss"
@@ -2893,7 +2898,7 @@ msgstr "Fit"
 msgid "flowchart"
 msgstr "flowchart"
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Folder into itself"
 msgstr "Folder into itself"
 
@@ -3835,7 +3840,7 @@ msgstr "Next change"
 msgid "No"
 msgstr "No"
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "No access"
 msgstr "No access"
 
@@ -4837,7 +4842,7 @@ msgstr "Results"
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/context/ContextDocumentHost.tsx
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 #: src/features/project/context/open-project-document.ts
 #: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/ProjectCreationNotice.tsx
@@ -6470,7 +6475,7 @@ msgstr "Work {name} was already up to date"
 msgid "Work archived"
 msgstr "Work archived"
 
-#: src/features/project/context/entry-drag/entry-failure.ts
+#: src/features/project/context/CopyRows.tsx
 msgid "Work closed"
 msgstr "Work closed"
 

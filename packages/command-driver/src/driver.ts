@@ -218,9 +218,10 @@ export class CommandDriver {
     return this.inFlight.size > 0;
   }
 
-  nudge(): void {
+  nudge(id?: string): void {
     if (this.installedRead === 0) this.refresh();
-    this.retryAt.clear();
+    if (id === undefined) this.retryAt.clear();
+    else this.retryAt.delete(id);
     this.publish();
     this.wake();
   }
@@ -431,7 +432,11 @@ export class CommandDriver {
       const stored = found.status === 200 ? (found.body as CommandLookupResponse) : null;
       if (stored?.status === "stored") return this.settle(record, outcomeOf(stored.outcome));
     }
-    await kind.ready?.(record, signal);
+    if (!record.sent) {
+      const ready = await kind.ready?.(record, signal);
+      if (signal.aborted) return;
+      if (ready === false) return this.settle(record, { status: "never" });
+    }
     if (signal.aborted) return;
     const attempt = await this.markAttempt(record, kind);
     if (!attempt?.request) return;
@@ -555,7 +560,7 @@ function expiry(record: CommandRecord): number {
 }
 
 function settled(record: CommandRecord, outcome: Outcome): CommandRecord {
-  return { ...record, sent: true, state: outcome.status, outcome, settledAt: Date.now() };
+  return { ...record, state: outcome.status, outcome, settledAt: Date.now() };
 }
 
 function outcomeOf(wire: WireOutcome, code?: string | null): Outcome {

@@ -28,33 +28,34 @@ Move… that stopped working because Copy joined them. This recipe drives the br
 3. **A folder tree.** Row menu on `Book` › Copy to… › Manuscript › Copy here:
    a second `Book` appears with the whole tree under it (its path `Book~…`). `Book` is disabled in that picker's
    list, as Move… disables it.
-4. **A refusal.** Copy `Prologue` to `Templates` with a one-shot `window.fetch` rewrite that posts `{}`
-   to `/context/copy`: the server refuses it, the rows never appear, and a toast at the top right
-   says "Couldn't copy Prologue to Templates." with the route's reason when it gave one. Retry
-   sends the Copy again as a new Copy and the rows appear.
-5. **Unsynced edits.** Hold the outgoing Loro frames (buffer calls to
-   `WebSocket.prototype.send`), type in an open document, then immediately choose Copy.
-   No Copy request leaves the browser while the room is behind. Release the frames: one
-   Copy request lands and the copy has the typing. Repeat with edits in two open documents
-   in a folder, then Copy the folder: both copies have the edits. Go offline before typing
-   again, choose Copy, then reconnect: the copy appears with the typing after the room
-   catches up. If the source is only open in another tab, hold that tab's outgoing frames
-   and Copy from this tab: the copy lands now with only the text the server has received.
-6. **A hidden draft at the target name.** With the mock model and a draft-mode Work, have a
+4. **Room loss.** Hold a document's outgoing Loro frames, type, and choose Copy. While
+   the destination says “Copying…”, close the source tab and wait three seconds. Inject a
+   terminal `history-cutoff` room error on its socket. No Copy request leaves and the
+   destination says “Couldn't copy”. On a draft, repeat with Apply and Discard: the press
+   does not leave and the existing failure notice names the press.
+5. **A folder move during the wait.** Open one document inside a folder and one outside it.
+   Hold and edit both. Copy the folder, then move the outside document into that folder in the
+   same tab. Release only the original child's frames: Copy stays pending. Release the moved
+   document's frames and check that both copies contain the held typing. Also try typing
+   offline and reconnecting. A tab that has not opened the source does not wait for another
+   tab's held frames.
+6. **An unanswered Copy.** Let the server commit a Copy, but hold its response in the browser
+   until the pending row offers Retry. Drop the response, then press Retry. The driver checks
+   the original command ID; only one copy exists.
+7. **A hidden draft at the target name.** With the mock model and a draft-mode Work, have a
    chat create `kb://Hidden/Sheet` and `kb://Hidden/Vault/Note`. Create the live folder
    `kb://Hidden`, a live `kb://Sheet` and a live `kb://Vault/Item`, and Copy to… both into
    `Hidden`: the copies take `Sheet` and `Vault`, not `Sheet (2)`, and the picker lists no
    hidden row.
-7. **Regressions.** A same-system drop moves at once ("Move to Act 1", no ellipsis, no
+8. **Regressions.** A same-system drop moves at once ("Move to Act 1", no ellipsis, no
     menu). A cross-system Move from the menu works. Move… opens
     its picker, with "Change position" where the row already is. A folder
     dragged over its own subtree refuses with "Can't go inside itself".
-8. **The phone.** Emulate 393 px, touch and a coarse pointer over CDP (`Emulation.setDeviceMetricsOverride`,
+9. **The phone.** Emulate 393 px, touch and a coarse pointer over CDP (`Emulation.setDeviceMetricsOverride`,
     `Emulation.setTouchEmulationEnabled`). In the drawer, a row's menu offers Copy to…;
     the picker opens at the row's folder, and a pick lands the copy with no toast. A 393 px
     window with a fine pointer is the desktop shell: that is not a phone run.
 
-## Not covered here
-
-A draft document's copy of the draft has no surface yet. The browser already sends the source
-view; the server side is in [The server Copy command](../../../../../../../server/server/domains/context/.context/qa/copy-server.md), step 3.
+10. **Draft source.** Follow the draft title drag in [Dragging from places that aren't tree rows](drag-sources.md).
+    Hold the fork's outgoing frames before typing. Choose Copy, verify no POST while the fork is
+    held, then release the frames. The copy has the draft typing; Live is unchanged.

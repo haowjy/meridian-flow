@@ -95,7 +95,10 @@ export function parseContextCopy(input: { body: unknown }): ParsedCopy {
     copyIds.add(source.copyId);
   }
   return {
-    operationId: requireRequestId(body.operationId, "operationId"),
+    operationId:
+      body.commandId === undefined
+        ? requireRequestId(body.operationId, "operationId")
+        : requireRequestId(body.commandId, "commandId"),
     sources,
     destination: parseDestination(body),
     destinationView: parseView(body.destinationView),
