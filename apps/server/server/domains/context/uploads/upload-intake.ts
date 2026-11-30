@@ -26,7 +26,7 @@ import {
   intakeFilename,
   normalizeFilename,
   normalizeMime,
-  TRACKED_TEXT_MAX_BYTES,
+  TRACKED_TEXT_PERFORMANCE_FENCE_BYTES,
 } from "../../file-intake/index.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
@@ -212,7 +212,7 @@ async function classifyStored(
       throw new Error("stored object could not be read whole");
     return Buffer.from(got.value.bytes);
   };
-  if (headWasText && sizeBytes <= TRACKED_TEXT_MAX_BYTES) {
+  if (headWasText && sizeBytes <= TRACKED_TEXT_PERFORMANCE_FENCE_BYTES) {
     whole = await readWhole();
     text = decodeText(whole);
     fileType =

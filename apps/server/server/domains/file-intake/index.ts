@@ -83,7 +83,7 @@ export async function classifyUpload(input: {
   return documentFileTypeFor({ filetype: null, mimeType: mime }) ?? "binary";
 }
 
-export const TRACKED_TEXT_MAX_BYTES = 5 * 1024 * 1024;
+export const TRACKED_TEXT_PERFORMANCE_FENCE_BYTES = 5 * 1024 * 1024;
 
 export function intakeFilename(filename: string, fileType: Filetype, mimeType: string) {
   const tracked = classifyFiletype(fileType).kind === "tracked";
