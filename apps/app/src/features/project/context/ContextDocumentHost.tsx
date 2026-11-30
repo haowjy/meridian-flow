@@ -1,6 +1,8 @@
 import { Trans } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useAccountId } from "@/client/account/account-context";
+import { useTreeVersionChoice } from "@/client/project-shell/store";
 import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { refreshWorksSnapshot } from "@/client/query/works-projection-acquisition";
 import type { OpenDocument } from "@/client/stores";
@@ -38,6 +40,8 @@ export function ContextDocumentHost({
   presentation = DESKTOP_DOCUMENT_PRESENTATION,
   inMain = false,
 }: ContextDocumentHostProps) {
+  const accountId = useAccountId();
+  const choice = useTreeVersionChoice(accountId, projectId);
   const { fileForDocument } = useDraftReview();
   const bindingKeys = useRef(new WeakMap<object, string>());
   const paint = useHostDocumentPaint();
@@ -47,12 +51,16 @@ export function ContextDocumentHost({
   const roomKnown = shownDraftId === null || draftRows.status !== "loading";
   // Apply and Discard drop the row while the page still pins the draft: the draft a chapter was
   // created in is remembered, so it keeps its live room instead of a fork that never was. Hiding
-  // the pane clears the shown draft, which must not forget it.
+  // the pane clears the shown draft, which must not forget it, while an explicit Live choice does.
   const createdIn = useRef<string | null>(null);
   const created =
     draftRow?.isNew === true || fileForDocument(document.documentId)?.item.isNew === true;
   if (created && shownDraftId !== null) createdIn.current = shownDraftId;
-  else if ((draftRow && !draftRow.isNew) || (active && shownDraftId !== createdIn.current))
+  else if (
+    (draftRow && !draftRow.isNew) ||
+    choice === "live" ||
+    (active && shownDraftId !== createdIn.current)
+  )
     createdIn.current = null;
   const createdHere = created || (shownDraftId !== null && createdIn.current === shownDraftId);
   const forkDraftId = shownDraftId !== null && !createdHere ? shownDraftId : undefined;
