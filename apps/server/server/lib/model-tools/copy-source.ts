@@ -138,11 +138,7 @@ export async function readTrackedCopySource(
       includeNodes: true,
     },
     // Never the write's tool call id here: it keys the write's idempotency cache
-    {
-      threadId: ctx.threadId,
-      turnId: ctx.turnId,
-      responseIdentity: ctx.responseIdentity,
-    },
+    { threadId: ctx.threadId, turnId: ctx.turnId, responseIdentity: ctx.responseIdentity },
   );
   if (outcome.isError) {
     return {

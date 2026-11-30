@@ -105,7 +105,7 @@ stateDiagram-v2
   turn disagree.
 - **Lock order: ask rows, then the thread.** Delete takes the same order when it
   races a settlement.
-- A resolved ask also carries `continuation`: `pending` while the run that continues from the
+- A structured answer also carries `continuation`: `pending` while the run that continues from the
   answer is owed, `done` once that turn exists, `cancelled` when it never will. An open ask has no
   deadline: nothing resolves it but the writer's answer, a writer message in the chat, or a cancel.
 

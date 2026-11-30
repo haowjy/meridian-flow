@@ -31,6 +31,8 @@ import { runtimeScenario } from "../../domains/runtime/loop/__tests__/runtime-ha
 import { scriptedGateway } from "../../domains/runtime/loop/__tests__/test-gateway.js";
 import type { ReferenceReader } from "../../domains/runtime/loop/reference-context.js";
 import { dispatchToolCall } from "../../domains/runtime/loop/tool-dispatch.js";
+import { createWorkContextReader } from "../../domains/runtime/loop/work-context.js";
+import { createDrizzleTopPrimaryChatResolver } from "../../domains/threads/index.js";
 import type { ResultEvidence } from "../../shared/model-evidence.js";
 import { useCommittedThreadDatabase } from "../../test-support/drizzle-reset.js";
 import { seedThreadProject } from "../../test-support/thread-fixtures.js";
@@ -338,6 +340,12 @@ async function runTurn(
       resolveCommand: async () => ({ status: "never" }),
     }),
     documentEvidence: h.store,
+    workContext: createWorkContextReader({
+      threads: h.deps.threads,
+      works: h.deps.works,
+      topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
+      readChainPermission: async () => "edit",
+    }),
     referenceReader: control.referenceReader ?? h.referenceReader,
   });
   await rig.repos.threadWorks.addMembership(rig.thread.id, h.work.id, true, h.work.projectId);

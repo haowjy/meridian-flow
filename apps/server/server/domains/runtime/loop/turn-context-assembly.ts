@@ -350,13 +350,8 @@ export async function prepareNextTurnContext(
       ...preparationUpdates.blocks.filter((block) => imageTurnIds.has(block.turnId)),
     ],
   };
-  const localTurns = modelHistory.turns.filter((turn) => turn.threadId === thread.id);
-  const bakePosition =
-    localTurns.findLast((turn) => turn.promptBakeId && turn.status === "complete")?.position ?? 0;
-  const refreshedWorkBinding = localTurns
-    .filter((turn) => turn.position > bakePosition)
-    .map((turn) => WorkUpdateMetadataCodec.safeParse(turn.metadata))
-    .findLast((parsed) => parsed.success)?.data?.binding;
+  const localTurns = input.turns.filter((turn) => turn.threadId === thread.id);
+  const refreshedWorkBinding = latestShownWorkBinding(localTurns, modelHistory.blocks);
   const cacheKeyOwner = await findCutoffOwnerThreadId(
     thread,
     async (turnId) => input.turns.find((turn) => turn.id === turnId) ?? null,
@@ -391,6 +386,22 @@ export async function prepareNextTurnContext(
     creditedBlockIds: activeHistory.creditedBlockIds,
     preparationUpdates,
   };
+}
+
+function latestShownWorkBinding(turns: readonly Turn[], blocks: readonly Block[]) {
+  const shownTurnIds = new Set(blocks.map((block) => block.turnId));
+  const bakePosition = turns.reduce(
+    (latest, turn) =>
+      turn.promptBakeId && turn.status === "complete" ? Math.max(latest, turn.position) : latest,
+    -1,
+  );
+  let latest: { position: number; binding: ThreadWorkBinding } | undefined;
+  for (const turn of turns) {
+    if (turn.position <= (latest?.position ?? bakePosition) || !shownTurnIds.has(turn.id)) continue;
+    const parsed = WorkUpdateMetadataCodec.safeParse(turn.metadata);
+    if (parsed.success) latest = { position: turn.position, binding: parsed.data.binding };
+  }
+  return latest?.binding;
 }
 
 export function renderPreparedTurnContext(
