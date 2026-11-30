@@ -1,4 +1,5 @@
 import { type PermissionDeniedReason, TOOL_EXCEPTION_CODE } from "@meridian/contracts/protocol";
+import { deletionRestorableDays } from "@meridian/contracts/retention";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
 import type { Work, WorkReceipt, WorkReceiptState } from "@meridian/contracts/works";
@@ -22,9 +23,9 @@ import {
 import { RebindThreadWorkError, switchThreadWork } from "../../domains/threads/index.js";
 import { WorkLifecycleUnavailableError } from "../../shared/work-lifecycle.js";
 import { orReturnedWhenDeleted } from "../work-command.js";
-import { refusalMessage } from "./refusal-copy.js";
 import {
   isToolError,
+  operationFailed,
   type ToolErrorOutput,
   type ToolWiringDeps,
   toolError,
@@ -93,14 +94,6 @@ async function settleMutation(
   };
 }
 
-function workLookupError(ref: string, message: string): ToolErrorOutput {
-  return toolError({
-    code: "work_not_found",
-    message: refusalMessage({ kind: "work_lookup", message }),
-    workHandle: ref,
-  });
-}
-
 async function workByHandle(
   deps: ToolWiringDeps,
   projectId: string,
@@ -111,12 +104,13 @@ async function workByHandle(
     ? await deps.works.findByHandle(projectId, reference.work.handle)
     : null;
   if (work) return work;
-  return workLookupError(
-    ref,
-    reference.ok
+  return toolError({
+    code: "work_not_found",
+    message: reference.ok
       ? await deps.contextPorts.chatFiles.unknownWork(projectId, reference.work.handle)
       : reference.message,
-  );
+    workHandle: ref,
+  });
 }
 
 async function resolveSwitch(
@@ -131,17 +125,22 @@ async function resolveSwitch(
   if (!work) {
     return {
       ok: false,
-      result: toolError({ message: refusalMessage({ kind: "no_work_missing" }) }),
+      result: toolError({ message: operationFailed("work switch", "no_work_missing") }),
     };
   }
   if (isToolError(work)) return { ok: false, result: work };
   const { handle: workHandle, deletedAt } = work;
   if (deletedAt) {
+    const days = deletionRestorableDays(deletedAt);
+    const name = workHandle ? `Work ${workHandle}` : "That Work";
     return {
       ok: false,
       result: toolError({
         code: "work_not_found",
-        message: refusalMessage({ kind: "work_deleted", handle: workHandle, deletedAt }),
+        message:
+          days === null
+            ? `${name} was deleted. Choose an active Work from work list.`
+            : `${name} was deleted; restorable for ${days} ${days === 1 ? "day" : "days"}. Ask the writer to restore it, or choose an active Work from work list.`,
         ...(workHandle ? { workHandle } : {}),
       }),
     };
@@ -152,7 +151,7 @@ async function resolveSwitch(
       ok: false,
       result: toolError({
         code: "work_archived",
-        message: refusalMessage({ kind: "work_archived", handle: named }),
+        message: `Work ${named} is archived. Use work unarchive before switching to it, or choose an active Work.`,
       }),
     };
   }
@@ -194,32 +193,23 @@ type Resolution =
   | { ok: true; command: ResolvedWorkCommand }
   | { ok: false; result: ToolErrorOutput };
 
-function expectedWorkError(error: unknown, work: Work | undefined): ToolErrorOutput | null {
+function expectedWorkError(error: unknown, command: ResolvedWorkCommand): ToolErrorOutput | null {
   if (error instanceof WorkNameRequiredError)
     return toolError({ code: "invalid_work_name", message: error.message });
   if (error instanceof WorkLockedError)
     return toolError({ code: error.code, message: error.message });
   if (error instanceof WorkLifecycleUnavailableError) {
-    const handle = error.workHandle ?? work?.handle ?? null;
     return toolError({
       code: "work_not_found",
-      message: refusalMessage({ kind: "work_unavailable", handle }),
+      message: operationFailed(`work ${command.command}`, "work_unavailable"),
     });
   }
   if (error instanceof RebindThreadWorkError) {
-    if (error.code === "target_work_unavailable" || error.code === "current_work_unavailable") {
-      return toolError({
-        code: "work_unavailable",
-        message: refusalMessage(
-          error.code === "current_work_unavailable"
-            ? { kind: "current_work_unavailable" }
-            : { kind: "work_unavailable", handle: work?.handle ?? null },
-        ),
-      });
-    }
+    const workUnavailable =
+      error.code === "current_work_unavailable" || error.code === "target_work_unavailable";
     return toolError({
-      code: "work_not_found",
-      message: refusalMessage({ kind: "chat_unavailable" }),
+      code: workUnavailable ? "work_unavailable" : "work_not_found",
+      message: operationFailed("work switch", error.code),
     });
   }
   return null;
@@ -358,7 +348,7 @@ export function createWorkHandler(deps: ToolWiringDeps) {
     const command = input as WorkCommand;
     const thread = await deps.threads.findById(ctx.threadId);
     if (!thread)
-      return toolError({ message: refusalMessage({ kind: "thread_missing", id: ctx.threadId }) });
+      return toolError({ message: operationFailed(`work ${command.command}`, "thread_not_found") });
 
     const resolution = await resolveWorkCommand(deps, thread, command);
     if (!resolution.ok) return resolution.result;
@@ -370,12 +360,13 @@ export function createWorkHandler(deps: ToolWiringDeps) {
       return toolError({
         code: "permission_denied",
         reason: "action_denied" satisfies PermissionDeniedReason,
-        message: refusalMessage({ kind: "work_read_only" }),
+        message:
+          "You can't change Works with read permission. You can still use work list and work show.",
       });
     try {
       return await executeWorkCommand(deps, thread, resolved);
     } catch (error) {
-      const expected = expectedWorkError(error, "work" in resolved ? resolved.work : undefined);
+      const expected = expectedWorkError(error, resolved);
       if (expected) return expected;
       return toolError({
         code: TOOL_EXCEPTION_CODE,

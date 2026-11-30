@@ -1,5 +1,6 @@
 import { modelResult, parseEditHandle } from "@meridian/agent-edit/integration";
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
+import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { TreeReceipt } from "../../domains/collab/contracts.js";
 import { contextPortForThread } from "../../domains/context/index.js";
 import {
@@ -11,9 +12,14 @@ import { runWithEditGrants } from "../../domains/file-policy/index.js";
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
 import { threadContainerTarget } from "../file-targets.js";
 import { fileAccessDeniedError, firstRefusal } from "./file-access.js";
-import { refusalMessage } from "./refusal-copy.js";
 import { areaOfPath, namesEvidence, shownNamesOf } from "./shown-paths.js";
-import { type ToolCall, type ToolWiringDeps, writeToolError } from "./tool-context.js";
+import {
+  contextErrorMessage,
+  operationFailed,
+  type ToolCall,
+  type ToolWiringDeps,
+  writeToolError,
+} from "./tool-context.js";
 
 type InverseInput = {
   command: "undo" | "revert";
@@ -117,12 +123,7 @@ export async function runTreeInverse(
       kind: "answer",
       answer: writeToolError(
         input.command,
-        refusalMessage({
-          kind: "undo_insufficient",
-          available: chosen.available,
-          requested: chosen.requested,
-          path: input.path,
-        }),
+        `Only ${chosen.available} ${chosen.available === 1 ? "edit" : "edits"} to undo in ${input.path}; requested ${chosen.requested}. Nothing was changed.`,
       ),
     };
 
@@ -208,10 +209,7 @@ async function reverseReceipt(
   );
   if (!run.ok) return fileAccessDeniedError(input.command, firstRefusal(run.refusal), input.path);
   if (!run.value.ok)
-    return writeToolError(
-      input.command,
-      refusalMessage({ kind: "context", error: run.value.error }),
-    );
+    return writeToolError(input.command, contextErrorMessage(input.command, run.value.error));
   const done = run.value.value;
   const undone = done.fate === "acts" || done.fate === "taken";
   const status = !undone
@@ -231,12 +229,8 @@ async function reverseReceipt(
       ? {
           message:
             done.fate === "closed"
-              ? refusalMessage({ kind: "undo_closed", why: done.closed?.why })
-              : refusalMessage({
-                  kind: "undo_gone",
-                  command: input.command,
-                  purged: done.fate === "purged",
-                }),
+              ? closedUndoMessage(input.command, done.closed?.why)
+              : operationFailed(input.command, status),
         }
       : {}),
   };
@@ -245,4 +239,17 @@ async function reverseReceipt(
     metadata: { treeWrite: true },
     evidence: { shown: [], ...namesEvidence(done.delta) },
   };
+}
+
+function closedUndoMessage(command: "undo" | "revert", why: ClosedOwnerWhy | undefined): string {
+  switch (why) {
+    case "chat_frozen":
+      return "The change stayed because undo would write into a chat in Trash. Restore the chat before undoing the change.";
+    case "work_deleted":
+      return "The change stayed because undo would write into a deleted Work. Restore the Work before undoing the change.";
+    case "work_archived":
+      return "The change stayed because undo would write into an archived Work. Unarchive the Work before undoing the change.";
+    default:
+      return operationFailed(command, "closed_owner");
+  }
 }

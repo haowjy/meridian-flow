@@ -9,7 +9,6 @@ import {
   type ToolHandlerContext,
 } from "../../domains/runtime/index.js";
 import { liveListing } from "./file-access.js";
-import { refusalMessage } from "./refusal-copy.js";
 import { areaOfPath, namesEvidence, printedNames } from "./shown-paths.js";
 import {
   contextToolError,
@@ -40,16 +39,16 @@ export function createGrepHandler(deps: ToolWiringDeps) {
     if (!matcher.ok)
       return toolError({
         code: "invalid_arguments",
-        message: refusalMessage({ kind: "grep_invalid", field: "pattern", reason: matcher.error }),
+        message: `Invalid pattern: ${matcher.error}`,
       });
     const addressGlob = glob === undefined ? undefined : compileAddressGlob(glob);
     if (addressGlob && !addressGlob.ok)
       return toolError({
         code: "invalid_arguments",
-        message: refusalMessage({ kind: "grep_invalid", field: "glob", reason: addressGlob.error }),
+        message: `Invalid glob: ${addressGlob.error}`,
       });
 
-    const call = await resolveToolCall(deps, ctx, version);
+    const call = await resolveToolCall(deps, "grep", ctx, version);
     if (isToolError(call)) return call;
     const { context, principal } = call;
     const result = await context.port.grep({
@@ -71,7 +70,7 @@ export function createGrepHandler(deps: ToolWiringDeps) {
         );
       },
     });
-    if (!result.ok) return contextToolError(result.error);
+    if (!result.ok) return contextToolError("grep", result.error);
     const { files, totalFiles, exact, stopped } = result.value;
     const byArea = new Map<string, string[]>();
     for (const file of files) {

@@ -16,10 +16,11 @@ import type { ToolHandlerContext } from "../../domains/runtime/index.js";
 import type { CopiedFrom, DocumentCreationMetadata } from "../../domains/tree/document-metadata.js";
 import { documentGrant } from "./file-access.js";
 import { type ReadSelection, readDocument } from "./read-document.js";
-import { goneMessage, refusalMessage } from "./refusal-copy.js";
 import { reachShown } from "./shown-paths.js";
 import {
+  contextErrorMessage,
   isToolError,
+  operationFailed,
   type ResolvedDocumentAddress,
   type ResolvedModelContextPort,
   type ToolCall,
@@ -51,7 +52,7 @@ export async function readCopySource(
   if (resolved.ref.kind !== "tracked") {
     return writeToolError(
       command,
-      fromMessage(source, refusalMessage({ kind: "binary_blocks" })),
+      fromMessage(source, operationFailed(command, "binary_file")),
       "binary_file",
     );
   }
@@ -82,11 +83,7 @@ export async function resolveCopySource(
     ...(source.version ? { version: source.version } : {}),
   });
   if (reached.gone)
-    return writeToolError(
-      command,
-      fromMessage(source, goneMessage(source.path, reached.gone)),
-      "document_not_found",
-    );
+    return writeToolError(command, fromMessage(source, reached.gone), "document_not_found");
   const { filePath: basePath, fragment } = splitDocumentFile(reached.path);
   const ref = await versioned.context.port.stat(basePath);
   if (!ref.ok) {
@@ -97,15 +94,12 @@ export async function resolveCopySource(
         "document_not_found",
       );
     }
-    return writeToolError(
-      command,
-      fromMessage(source, refusalMessage({ kind: "context", error: ref.error })),
-    );
+    return writeToolError(command, fromMessage(source, contextErrorMessage(command, ref.error)));
   }
   if (ref.value.kind === "tracked" && !ref.value.documentId) {
     return writeToolError(
       command,
-      fromMessage(source, refusalMessage({ kind: "document_id_missing" })),
+      fromMessage(source, operationFailed(command, "document_id_missing")),
     );
   }
   return {
@@ -163,18 +157,6 @@ export async function readTrackedCopySource(
   };
 }
 
-export function binaryCopySelectionMessage(
-  source: CopySource,
-  address: ResolvedDocumentAddress,
-): string | undefined {
-  if (address.fragment !== undefined) {
-    return refusalMessage({ kind: "binary_copy_selection", field: "#fragment" });
-  }
-  if (source.in !== undefined)
-    return refusalMessage({ kind: "binary_copy_selection", field: "from.in" });
-  return undefined;
-}
-
 export function fromMessage(source: CopySource, message: string): string {
   return `from ${source.path}: ${message}`;
 }
@@ -199,7 +181,7 @@ export async function copyBinary(
     copiedFrom: { uri: source.uri, version: "live", revision: null },
   });
   if (!copied.ok) {
-    return writeToolError(input.command, refusalMessage({ kind: "context", error: copied.error }));
+    return writeToolError(input.command, contextErrorMessage(input.command, copied.error));
   }
   const destination = copied.value.placement;
   return {

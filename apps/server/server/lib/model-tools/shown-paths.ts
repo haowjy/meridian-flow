@@ -1,6 +1,9 @@
-import { splitDocumentFile } from "@meridian/agent-edit/integration";
-import { formatParsedContextUri, joinContextUri } from "@meridian/contracts/context-uri";
-import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
+import { removerName, splitDocumentFile } from "@meridian/agent-edit/integration";
+import {
+  formatParsedContextUri,
+  joinContextUri,
+  modelAddress,
+} from "@meridian/contracts/context-uri";
 import { readActor } from "@meridian/project-tree";
 import { parseUnifiedContextUriResult } from "../../domains/context/index.js";
 import {
@@ -58,12 +61,7 @@ export type Reached = {
   delta?: ShownDelta;
   node?: { id: string; kind: "folder" | "document" | "file"; entries: number };
   kept?: string;
-  gone?: Gone;
-};
-
-export type Gone = {
-  why: "deleted" | "purged" | "other_version";
-  by?: NonNullable<DocumentRemovalRecord["actor"]> | "you";
+  gone?: string;
 };
 
 export async function reachShown(
@@ -96,12 +94,22 @@ export async function reachShown(
   if (!reached.ok || reached.value.kind === "unresolved") return { path };
   if (reached.value.kind === "gone") {
     const { why, by } = reached.value;
-    if (!by) return { path, gone: { why } };
+    const name = modelAddress(path);
+    if (why === "purged")
+      return { path, gone: `${name} was emptied from Trash and is gone for good.` };
+    if (why === "other_version") {
+      return {
+        path,
+        gone: `${name} names something in the other version of the tree, not this one.`,
+      };
+    }
+    if (!by) return { path, gone: `${name} is in Trash.` };
     const who = readActor(by);
-    if (who.kind === "agent" && who.threadId === ctx.threadId)
-      return { path, gone: { why, by: "you" } };
-    const actor = (await deps.documentRemovals.actors([by]))(by);
-    return { path, gone: { why, ...(actor ? { by: actor } : {}) } };
+    const remover =
+      who.kind === "agent" && who.threadId === ctx.threadId
+        ? "you"
+        : removerName((await deps.documentRemovals.actors([by]))(by) ?? null);
+    return { path, gone: `${name} is in Trash${remover ? `: deleted by ${remover}` : ""}.` };
   }
   const value = reached.value;
   return {

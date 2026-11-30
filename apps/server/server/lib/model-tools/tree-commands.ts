@@ -19,10 +19,11 @@ import {
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
 import { threadContainerTarget } from "../file-targets.js";
 import { fileAccessDeniedError, firstRefusal } from "./file-access.js";
-import { refusalMessage } from "./refusal-copy.js";
 import { areaOfPath, namesEvidence, shownNamesOf } from "./shown-paths.js";
 import {
+  contextErrorMessage,
   isToolError,
+  operationFailed,
   type ToolCall,
   type ToolWiringDeps,
   type WriteToolErrorOutput,
@@ -85,7 +86,7 @@ export async function runTreeToolCommand(
   const located = paths.map((path) => areaOfPath(path));
   const areas = [...new Set(located.map((place) => place?.area))];
   if (areas.some((area) => area === undefined))
-    return writeToolError(input.command, refusalMessage({ kind: "tree_source_missing" }));
+    return writeToolError(input.command, operationFailed(input.command, "invalid_uri"));
   const primary = areaOfPath(command.path)?.area as string;
   const leaving =
     command.command === "move"
@@ -100,7 +101,7 @@ export async function runTreeToolCommand(
   for (const area of areas as string[]) {
     const top = await call.context.port.readTree(area, { read: (scope) => scope.root });
     if (!top.ok)
-      return writeToolError(input.command, refusalMessage({ kind: "context", error: top.error }));
+      return writeToolError(input.command, contextErrorMessage(input.command, top.error));
     roots.set(area, top.value);
   }
   const grants: FileGrant<"edit">[] = [];
@@ -183,9 +184,7 @@ export async function runTreeToolCommand(
       );
     const done = run.value;
     if (!done.ok)
-      return refused(
-        writeToolError(input.command, refusalMessage({ kind: "context", error: done.error })),
-      );
+      return refused(writeToolError(input.command, contextErrorMessage(input.command, done.error)));
     const result = done.value;
     if (!result.ok)
       return { refused: refusalOf(input, result), notMoved: result.notMoved ?? [result.message] };
@@ -240,11 +239,15 @@ export async function runTreeToolCommand(
       ];
       const kept = stayed && "payload" in stayed ? stayed : undefined;
       const moved = kept?.payload.tree?.moved?.made ?? (kept ? 1 : 0);
-      if (moved + copied.copied === 0)
-        return writeToolError(
-          "move",
-          refusalMessage({ kind: "nothing_moved_or_copied", sources: notMoved }),
-        );
+      if (moved === 0 && copied.landed.length === 0)
+        return {
+          isError: true,
+          output: modelResult({
+            command: "move",
+            status: "invalid_write",
+            payload: { tree: { notMoved } },
+          }),
+        };
       const handle = copied.handle ?? kept?.payload.write?.id;
       return answerOf(
         "move",

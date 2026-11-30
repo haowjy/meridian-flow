@@ -22,7 +22,6 @@ import {
 import { scratchOwnerFor } from "../../domains/tree/index.js";
 import { chatOwner } from "../../shared/draft-owner.js";
 import { threadContainerTarget } from "../file-targets.js";
-import { refusalMessage } from "./refusal-copy.js";
 import type {
   ResolvedDocumentAddress,
   ResolvedModelContextPort,
@@ -131,6 +130,18 @@ export function documentNotFoundError(
   };
 }
 
+function fileAccessMessage({ reason, facts }: FileAccessDenied): string {
+  if (reason === "uploads_read_only") {
+    return "Files in uploads:// are read-only. Read the file or copy it to an editable folder.";
+  }
+  if (reason === "agent_read_only") {
+    return facts?.contentScheme === "scratch"
+      ? "You can't change another Work's or chat's Scratch with read permission. Write to this chat's scratch:// instead."
+      : "You can't make that change with read permission. Write to this chat's scratch:// instead.";
+  }
+  return "You can't make that change here. Use ls to find an editable path.";
+}
+
 export function fileAccessDeniedError(
   command: DocumentCommandName,
   denial: FileAccessDenied,
@@ -150,11 +161,7 @@ export function fileAccessDeniedError(
       payload: {
         ...at,
         reason: denial.reason,
-        message: refusalMessage({
-          kind: "file_access",
-          reason: denial.reason,
-          facts: denial.facts,
-        }),
+        message: fileAccessMessage(denial),
       },
     }),
   };

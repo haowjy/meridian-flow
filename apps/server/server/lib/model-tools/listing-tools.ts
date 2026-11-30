@@ -1,4 +1,4 @@
-import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
+import { modelAddress, parseUnifiedContextUri } from "@meridian/contracts/context-uri";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { segmentOf } from "@meridian/project-tree";
 import type { ContextFileEntry } from "../../domains/context/index.js";
@@ -15,7 +15,6 @@ import {
   type ToolHandlerContext,
 } from "../../domains/runtime/index.js";
 import { containerReadonly, liveListing } from "./file-access.js";
-import { goneMessage, wrongKindMessage } from "./refusal-copy.js";
 import { areaOfPath, namesEvidence, type Reached, reachShown } from "./shown-paths.js";
 import {
   contextToolError,
@@ -46,20 +45,23 @@ export function createLsHandler(deps: ToolWiringDeps) {
       const skills = await listSkillDir(deps, ctx.threadId, path);
       return { uri: skills.uri, entries: sortLsEntries(skills.entries) };
     }
-    const call = await resolveToolCall(deps, ctx, version);
+    const call = await resolveToolCall(deps, "ls", ctx, version);
     if (isToolError(call)) return call;
     const { context, principal } = call;
     const reached = path
       ? await reachShown(deps, call, ctx, path, { ...(version ? { version } : {}) })
       : null;
-    if (path && reached?.gone)
-      return toolError({ code: "not_found", message: goneMessage(path, reached.gone) });
-    const wrongKind = reached?.node ? wrongKindMessage(reached.path, reached.node, "ls") : null;
-    if (wrongKind) return toolError({ message: wrongKind });
+    if (path && reached?.gone) return toolError({ code: "not_found", message: reached.gone });
+    if (reached?.node && reached.node.kind !== "folder") {
+      return toolError({
+        message: `${modelAddress(reached.path)} is a ${reached.node.kind}, not a folder.`,
+      });
+    }
     const result = await context.port.list(reached?.path ?? path, { wordCounts: verbose });
     if (!result.ok) {
       const requestedPath = path?.trim();
       return contextToolError(
+        "ls",
         result.error,
         result.error.code === "not_found"
           ? requestedPath?.startsWith("~/")

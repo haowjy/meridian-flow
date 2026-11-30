@@ -153,9 +153,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const switchTo = async (work: string) =>
         toolContentText((await call("work", { command: "switch", work })).content);
 
-      expect(await switchTo("ghost")).toBe(
-        "Unknown Work ghost. Use a Work handle from work list. (work_not_found)",
-      );
+      expect(await switchTo("ghost")).toBe("Unknown Work ghost. (work_not_found)");
       expect(await switchTo("w3")).toBe(
         "Work w3 is archived. Use work unarchive before switching to it, or choose an active Work. (work_archived)",
       );

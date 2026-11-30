@@ -8,7 +8,7 @@ permission][agent-permission].
 
 The file policy returns denial reasons, not messages. An agent that can't edit
 answers `permission_denied` with `agent_read_only` or `uploads_read_only`; the
-[model tool copy](../../../lib/model-tools/refusal-copy.ts) names what the agent
+[file-access tool helper](../../../lib/model-tools/file-access.ts) names what the agent
 can do instead. A `read` chain's system prompt states what it can edit
 (`runtime/tools/agent-thread-context.ts`). The built-in Critic,
 Continuity-checker and Reader-sim agents declare `permission: read`; the other

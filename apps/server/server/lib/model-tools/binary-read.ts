@@ -17,8 +17,13 @@ import { extractedText, type TextSource } from "../../domains/file-intake/text/e
 import { CONVERSION_LIMITS, ConversionRefused } from "../../domains/file-intake/text/limits.js";
 import { objectStoreKeyFromStorageUrl, previewObjectKey } from "../../domains/storage/index.js";
 import { documentGrant } from "./file-access.js";
-import { refusalMessage } from "./refusal-copy.js";
-import { isToolError, type ToolCall, type ToolWiringDeps, writeToolError } from "./tool-context.js";
+import {
+  isToolError,
+  operationFailed,
+  type ToolCall,
+  type ToolWiringDeps,
+  writeToolError,
+} from "./tool-context.js";
 
 export type ReadPlacement = "tool-result" | "user-message";
 
@@ -43,7 +48,7 @@ export async function readBinaryFile(
   const found = await call.context.port.stat(filePath);
   if (!found.ok || found.value.kind !== "binary" || !found.value.documentId)
     return {
-      ...writeToolError("read", refusalMessage({ kind: "file_unreadable" }), "document_not_found", {
+      ...writeToolError("read", operationFailed("read", "file_unreadable"), "document_not_found", {
         path: input.path,
       }),
       revision: null,
@@ -54,14 +59,9 @@ export async function readBinaryFile(
   if (isToolError(grant)) return { ...grant, revision: null };
   if (input.format === "edits")
     return {
-      ...writeToolError(
-        "read",
-        refusalMessage({ kind: "binary_edits", name: leaf(ref.uri) }),
-        "invalid_write",
-        {
-          path: ref.uri,
-        },
-      ),
+      ...writeToolError("read", operationFailed("read", "binary_file"), "invalid_write", {
+        path: ref.uri,
+      }),
       revision: null,
     };
 
@@ -182,14 +182,9 @@ async function text(
   const extracted = await extractedText(deps.objectStore, { storageUrl: ref.storageUrl, source });
   if (!extracted.ok) {
     if (extracted.reason === "hostile")
-      return writeToolError(
-        "read",
-        refusalMessage({ kind: "binary_rejected", name: file.name, reason: extracted.message }),
-        "invalid_write",
-        {
-          path: file.uri,
-        },
-      ).output;
+      return writeToolError("read", operationFailed("read", extracted.reason), "invalid_write", {
+        path: file.uri,
+      }).output;
     if (extracted.reason === "too_large")
       return describe(`it can't be read as text: ${extracted.message}`);
     return describe(
