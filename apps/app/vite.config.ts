@@ -6,7 +6,6 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
-import { architectureMapPlugin } from "../../tools/architecture-map/vite-plugin.mjs";
 import { resolveReleaseId } from "../../tools/release/release-id.mjs";
 
 import { apiHttpDevProxyPlugin } from "./dev/api-http-dev-proxy-plugin";
@@ -59,7 +58,6 @@ export default defineConfig(({ command, mode, isPreview }) => {
     },
     plugins: [
       ...(apiDevOrigin ? [apiHttpDevProxyPlugin(apiDevOrigin)] : []),
-      architectureMapPlugin(path.join(repoRoot, ".context/system-architecture/map.config.mjs")),
       linguiMacroBabelPlugin(),
       tailwindcss(),
       tanstackStart({
