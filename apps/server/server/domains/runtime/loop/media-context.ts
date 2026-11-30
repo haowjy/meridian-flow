@@ -5,7 +5,6 @@ import {
   fitMedia,
   type MediaCandidate,
   type MediaPart,
-  type MediaRefusal,
   type ModelInfo,
   mediaKind,
 } from "@meridian-flow/runtime/gateway";
@@ -25,13 +24,6 @@ const REMOVED_FOR_LIMITS = "Removed from the request to stay within the model's 
  * size use that instead.
  */
 const INLINE_MEDIA_BYTES = 20 * 1024 * 1024;
-
-const REFUSAL_TEXT: Record<MediaRefusal, string> = {
-  type: "this kind of file",
-  size: "the file's size",
-  pages: "the number of pages",
-  dimensions: "the image's pixel size, with this many images in one request",
-};
 
 export interface MediaInclusionDecision {
   blockId: string;
@@ -273,12 +265,9 @@ export async function projectMediaBlocksForModel(input: {
       inlineBytes: INLINE_MEDIA_BYTES,
       share,
     });
-  const refuse = (blockId: string, unit: MediaUnit, reason: MediaRefusal) => {
+  const refuse = (blockId: string, unit: MediaUnit) => {
     const key = mediaUnitKey(blockId, unit.partIndex);
-    descriptions.set(
-      key,
-      describeMedia(unit.part, `This model can't take it: ${REFUSAL_TEXT[reason]}.`),
-    );
+    descriptions.set(key, describeMedia(unit.part, "Unsupported file."));
     cantView.add(key);
   };
 
@@ -289,10 +278,8 @@ export async function projectMediaBlocksForModel(input: {
       if (!candidate.reAdmissionCandidate) throw fault;
       continue;
     }
-    const choice = model
-      ? fitOf([candidate]).choices[0]
-      : ({ send: "none", reason: "type" } as const);
-    if (choice?.send === "none") refuse(candidate.block.id, candidate.unit, choice.reason);
+    const choice = model ? fitOf([candidate]).choices[0] : ({ send: "none" } as const);
+    if (choice?.send === "none") refuse(candidate.block.id, candidate.unit);
     else entries.push({ ...candidate, order: entries.length });
   }
 
@@ -370,7 +357,7 @@ export async function projectMediaBlocksForModel(input: {
       if (choice.send === "none") {
         entry.included = false;
         if (entry.reAdmissionCandidate) reAdmissionByKey.delete(entryOf(entry));
-        else refuse(entry.block.id, entry.unit, choice.reason);
+        else refuse(entry.block.id, entry.unit);
         return;
       }
       const source = await entry.file.source(choice.send, choice.transport);
