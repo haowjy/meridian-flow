@@ -521,10 +521,10 @@ Rules:
 - Put `// TEMP-DEBUG: remove before push` immediately above the console line.
 - Prefix the message with `[temp-debug:<area>]`.
 - Log one compact metadata object.
-- `pnpm check` and pre-push block `TEMP-DEBUG`, `[temp-debug:...]`,
-  `console.log(`, and `console.debug(` in product source, even when the console
-  call is unmarked. They also block permanent `console.info`, `console.warn`,
-  and `console.error` calls in server product source.
+- `pnpm lint:biome` (and pre-commit) block `console.log` and `console.debug` in
+  product source via Biome's `noConsole` rule, and block all `console.*` calls
+  in server product source (`apps/server/server/**`). Avoid committing
+  `TEMP-DEBUG` or `[temp-debug:...]` markers.
 - Do not log secrets, cookies, raw prompts, raw model output, uploaded content,
   tool arguments, or tool results.
 - Remove the probe before pushing, or convert it into durable observability.
@@ -723,11 +723,10 @@ Conventions:
 Before handoff or push, remove temporary evidence and release only the resources
 owned by this worktree.
 
-1. Delete every temporary source probe, then run the same product-source check
-   that pre-push uses:
+1. Delete every temporary source probe, then run Biome lint:
 
 ```bash
-node tools/ci/check-debug-probes.mjs
+pnpm lint:biome
 ```
 
    Convert a signal to durable observability only when it will help another

@@ -2,7 +2,7 @@
 
 Setup and day-to-day workflow for the TypeScript monorepo.
 
-See also [AGENTS.md](AGENTS.md), the PR body's `## Changelog` section, and [.cursor/rules/commit-phase-discipline.mdc](.cursor/rules/commit-phase-discipline.mdc).
+See also [AGENTS.md](AGENTS.md) and the PR body's `## Changelog` section.
 
 ## Environment
 
@@ -162,7 +162,6 @@ Run once per checkout (main or worktree). Hooks in [lefthook.yml](lefthook.yml):
 | Hook | Runs |
 |------|------|
 | **pre-commit** | Staged Biome, then `pnpm typecheck:staged` |
-| **pre-push** | Debug-probe checks, then `pnpm --filter @meridian/database test` |
 
 `typecheck:staged` skips documentation-only changes. Otherwise, Nx selects projects
 and dependent consumers from staged paths, including both ends of a rename and
@@ -172,7 +171,7 @@ tree, including unstaged edits. It does not validate a staged snapshot or stash
 files. `pnpm typecheck`, `pnpm check` and CI retain full-project checks.
 See [selection and cache inputs](tools/ci/README.md#staged-typechecking).
 
-Verify: `pnpm exec lefthook run pre-commit` / `pre-push`. Do **not** use `git commit --no-verify` unless explicitly approved.
+Verify: `pnpm exec lefthook run pre-commit`. Do **not** use `git commit --no-verify` unless explicitly approved.
 
 ## Commits and step-by-step history
 

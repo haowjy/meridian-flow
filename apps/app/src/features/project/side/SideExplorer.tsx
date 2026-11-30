@@ -37,7 +37,7 @@ export function SideExplorer({
   });
   const listState = loadState(trail);
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: only catches ArrowLeft bubbling from the rows, which are the focusable controls. slop-lint: allow suppression the reason is stated in this comment
+    // biome-ignore lint/a11y/noStaticElementInteractions: only catches ArrowLeft bubbling from the rows, which are the focusable controls.
     <div
       ref={scopeRef}
       onKeyDown={(event) => {

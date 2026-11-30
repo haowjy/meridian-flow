@@ -6,11 +6,7 @@ const includeDatabase = process.env.RUN_DB_TESTS === "1";
 export default defineConfig({
   test: {
     ...sharedTest,
-    reporters: [
-      "default",
-      "./tools/ci/test-budget-reporter.ts",
-      ...(includeDatabase ? ["./tools/ci/db-test-reporter.ts"] : []),
-    ],
+    reporters: ["default", ...(includeDatabase ? ["./tools/ci/db-test-reporter.ts"] : [])],
     projects: [
       "packages/*/vitest.config.ts",
       "apps/*/vitest.config.ts",
