@@ -1,24 +1,10 @@
 import type {
-  BillingBalanceResponse,
+  BillingSubscription,
   BillingTransaction,
-  BillingTransactionsResponse,
   CreateCheckoutSessionRequest,
 } from "@meridian/contracts/protocol";
 import { describe, expect, it } from "vitest";
 import { checkoutBaselineFrom, isCheckoutConfirmed, parseCheckoutBaseline } from "./checkout";
-
-const balance = (
-  mode: BillingBalanceResponse["includedUsage"]["mode"],
-): BillingBalanceResponse => ({
-  purchasedBalanceUsd: "0.00",
-  canStartTurn: true,
-  includedUsage: mode === "none" ? { mode } : { mode, remainingPercent: 100, overBudget: false },
-});
-
-const transactions = (rows: BillingTransaction[]): BillingTransactionsResponse => ({
-  transactions: rows,
-  usage: { totalConsumedUsd: "0.00", transactionCount: rows.length },
-});
 
 const purchase = (
   amountUsd: string,
@@ -62,7 +48,6 @@ describe("parseCheckoutBaseline", () => {
           entryId: "extra",
           amountUsd: null,
           handoffKind: "checkout",
-          includedUsageMode: "none",
           transactionFingerprints: [1],
         }),
       ),
@@ -70,49 +55,45 @@ describe("parseCheckoutBaseline", () => {
   });
 });
 
+const subscription = (
+  entryId: string,
+  status: BillingSubscription["status"] = "active",
+): BillingSubscription => ({
+  entryId,
+  status,
+  ending: false,
+  periodEnd: "2026-10-02T00:00:00.000Z",
+});
+
 describe("isCheckoutConfirmed", () => {
   it("confirms extra usage on a new purchase with the requested amount", () => {
-    const baseline = checkoutBaselineFrom([], extraRequest, "checkout", "none");
-    expect(isCheckoutConfirmed(baseline, balance("none"), transactions([]))).toBe(false);
-    expect(isCheckoutConfirmed(baseline, balance("none"), transactions([purchase("10")]))).toBe(
-      true,
-    );
+    const baseline = checkoutBaselineFrom([], extraRequest, "checkout");
+    expect(isCheckoutConfirmed(baseline, { transactions: [] })).toBe(false);
+    expect(isCheckoutConfirmed(baseline, { transactions: [purchase("10")] })).toBe(true);
   });
 
   it("does not confirm a purchase whose amount differs from the request", () => {
-    const baseline = checkoutBaselineFrom([], extraRequest, "checkout", "none");
-    expect(isCheckoutConfirmed(baseline, balance("none"), transactions([purchase("25.00")]))).toBe(
-      false,
-    );
+    const baseline = checkoutBaselineFrom([], extraRequest, "checkout");
+    expect(isCheckoutConfirmed(baseline, { transactions: [purchase("25.00")] })).toBe(false);
   });
 
   it("does not confirm a pre-existing purchase already in the baseline", () => {
-    const baseline = checkoutBaselineFrom([existingPurchase], extraRequest, "checkout", "none");
-    expect(isCheckoutConfirmed(baseline, balance("none"), transactions([existingPurchase]))).toBe(
-      false,
-    );
+    const baseline = checkoutBaselineFrom([existingPurchase], extraRequest, "checkout");
+    expect(isCheckoutConfirmed(baseline, { transactions: [existingPurchase] })).toBe(false);
   });
 
   it("does not confirm extra usage from a new grant", () => {
-    const baseline = checkoutBaselineFrom([], extraRequest, "checkout", "none");
-    expect(isCheckoutConfirmed(baseline, balance("subscription"), transactions([grant()]))).toBe(
-      false,
-    );
+    const baseline = checkoutBaselineFrom([], extraRequest, "checkout");
+    expect(isCheckoutConfirmed(baseline, { transactions: [grant()] })).toBe(false);
   });
 
-  it("confirms a plan on a new grant while included usage is a subscription", () => {
-    const baseline = checkoutBaselineFrom([], planRequest, "checkout", "free");
-    expect(isCheckoutConfirmed(baseline, balance("free"), transactions([grant()]))).toBe(false);
-    expect(isCheckoutConfirmed(baseline, balance("subscription"), transactions([grant()]))).toBe(
-      true,
-    );
-  });
-
-  it("does not confirm a plan from a grant already present at handoff", () => {
-    const oldGrant = grant("2026-09-01T00:00:00.000Z");
-    const baseline = checkoutBaselineFrom([oldGrant], planRequest, "checkout", "subscription");
-    expect(isCheckoutConfirmed(baseline, balance("subscription"), transactions([oldGrant]))).toBe(
-      false,
-    );
+  it("confirms a plan once Stripe reports that plan active", () => {
+    const baseline = checkoutBaselineFrom([], planRequest, "checkout");
+    expect(isCheckoutConfirmed(baseline, { subscription: null })).toBe(false);
+    expect(isCheckoutConfirmed(baseline, { subscription: subscription("plan-b") })).toBe(false);
+    expect(
+      isCheckoutConfirmed(baseline, { subscription: subscription("plan-a", "incomplete") }),
+    ).toBe(false);
+    expect(isCheckoutConfirmed(baseline, { subscription: subscription("plan-a") })).toBe(true);
   });
 });

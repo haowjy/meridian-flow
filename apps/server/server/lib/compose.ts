@@ -711,11 +711,10 @@ export async function createProductionAppPorts(input: {
       })
     : null;
   const summarizerModel = compactionSummarizerModel(environment.COMPACTION_SUMMARIZER_MODEL);
-  const getOrCreateStripeCustomer = createStripeCustomerProvisioner({ db, stripeGateway });
   const billingDomain = createBillingDomain({
     ledger: creditLedger,
     stripeGateway,
-    getOrCreateStripeCustomer,
+    stripeCustomers: createStripeCustomerProvisioner({ db, stripeGateway }),
     env: environment,
   });
 

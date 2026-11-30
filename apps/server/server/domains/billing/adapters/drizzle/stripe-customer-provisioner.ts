@@ -1,20 +1,24 @@
 import type { Database } from "@meridian/database";
 import { users } from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
-import type { StripeBillingGateway } from "../stripe/stripe-gateway.js";
+import type { StripeBillingGateway, StripeCustomers } from "../../domain/stripe.js";
 
 export function createStripeCustomerProvisioner(input: {
   db: Database;
   stripeGateway: StripeBillingGateway | null;
-}): (userId: string) => Promise<string> {
+}): StripeCustomers {
   const { db, stripeGateway } = input;
-  return async (userId: string) => {
+  const find = async (userId: string) => {
     const [existing] = await db
       .select({ stripeCustomerId: users.stripeCustomerId })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
-    if (existing?.stripeCustomerId) return existing.stripeCustomerId;
+    return existing?.stripeCustomerId ?? null;
+  };
+  const getOrCreate = async (userId: string) => {
+    const existing = await find(userId);
+    if (existing) return existing;
     if (!stripeGateway) throw new Error("Stripe checkout is not configured");
 
     const customer = await stripeGateway.createCustomer({ userId });
@@ -23,12 +27,9 @@ export function createStripeCustomerProvisioner(input: {
       .set({ stripeCustomerId: customer.id, updatedAt: new Date().toISOString() })
       .where(and(eq(users.id, userId), isNull(users.stripeCustomerId)));
 
-    const [winner] = await db
-      .select({ stripeCustomerId: users.stripeCustomerId })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
-    if (!winner?.stripeCustomerId) throw new Error("Stripe customer creation did not persist");
-    return winner.stripeCustomerId;
+    const winner = await find(userId);
+    if (!winner) throw new Error("Stripe customer creation did not persist");
+    return winner;
   };
+  return { find, getOrCreate };
 }
