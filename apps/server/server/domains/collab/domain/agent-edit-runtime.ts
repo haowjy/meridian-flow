@@ -11,7 +11,7 @@ import type { DocumentId } from "@meridian/contracts/runtime";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
 import { mdxCodec, verbatimCodec } from "@meridian/markup";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
-import { restartsTransaction } from "../../../shared/tree-owners.js";
+import { restartsTransaction } from "../../../shared/drizzle-transaction.js";
 import type { AgentCallContext, AgentEditCore } from "./agent-edit-cores.js";
 import { scopeMarkdownEngine } from "./document-link-scope-doors.js";
 import { createScopedDocumentLinks } from "./document-links-port.js";

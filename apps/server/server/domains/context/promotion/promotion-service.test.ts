@@ -63,7 +63,7 @@ __mergedSuite("promotion-reconciliation.test.ts", () => {
         async listForProject() {
           return [];
         },
-        async lockById() {
+        async activeById() {
           return null;
         },
       },
@@ -115,7 +115,7 @@ __mergedSuite("promotion-reconciliation.test.ts", () => {
           async listForProject() {
             return [];
           },
-          async lockById() {
+          async activeById() {
             return null;
           },
         },
@@ -156,7 +156,7 @@ __mergedSuite("promotion-and-flush.test.ts", () => {
       async listForProject() {
         return [];
       },
-      async lockById() {
+      async activeById() {
         return null;
       },
     },

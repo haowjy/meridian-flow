@@ -33,7 +33,7 @@ export function createInMemoryDraftStore(namedDraft: NamedDraft): DraftStore {
       named.set(ownerKey(owner), { draftId: row.id, owner });
       return row;
     },
-    lock: async (draftId) => rows.get(draftId) ?? null,
+    readForWrite: async (draftId) => rows.get(draftId) ?? null,
     byIds: async (draftIds) => draftIds.flatMap((id) => rows.get(id) ?? []),
     async namedBy({ workId, lineageRootIds }) {
       return [...named.values()]
@@ -50,7 +50,7 @@ export function createInMemoryDraftStore(namedDraft: NamedDraft): DraftStore {
 export function createInMemoryDraftWriteBoundary(): DraftWriteBoundary {
   const tails = new Map<string, Promise<unknown>>();
   return {
-    withActiveOwnerLocked(owner, operation) {
+    withDraftOwnerForWrite(owner, operation) {
       const key = ownerKey(owner);
       const run = (tails.get(key) ?? Promise.resolve()).then(operation, operation);
       const tail = run.catch(() => undefined);

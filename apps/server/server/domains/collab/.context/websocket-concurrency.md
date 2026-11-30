@@ -44,7 +44,7 @@ transaction, so a save can take its key without joining that transaction or
 inheriting its open-root record.
 
 Access is decided at the Join and ends when the gateway ends the room: a batch takes no edit
-grant and locks no Work. Document rooms register under their Work and lineage owners, their
+grant and takes no write key. Document rooms register under their Work and lineage owners, their
 project and their document (`accessKeys` in `lib/loro-ws-handler.ts`), so an archive, a project's
 deletion, a document's move to another source, or its coming into Live from a Work's draft (an
 applied create, whose room was admitted as the Work's) ends them (`RoomError` `access-changed`),

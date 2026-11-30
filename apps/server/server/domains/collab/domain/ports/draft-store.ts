@@ -19,14 +19,13 @@ export type DraftOwnerView = {
 export interface DraftStore {
   ownerOf(draftId: DraftId): Promise<DraftOwnerView | null>;
   ofOwner(owner: DraftOwner): Promise<Draft | null>;
-  /** Caller's transaction, after the owner locks: `FOR NO KEY UPDATE`; null when missing. */
-  lock(draftId: DraftId): Promise<Draft | null>;
+  readForWrite(draftId: DraftId): Promise<Draft | null>;
   byIds(draftIds: readonly DraftId[]): Promise<Draft[]>;
   namedBy(input: { workId: WorkId; lineageRootIds: readonly string[] }): Promise<DraftId[]>;
 }
 
 export interface DraftWriteBoundary {
-  withActiveOwnerLocked<T>(
+  withDraftOwnerForWrite<T>(
     owner: DraftOwner,
     operation: () => Promise<T>,
     options?: WorkWriteOptions,

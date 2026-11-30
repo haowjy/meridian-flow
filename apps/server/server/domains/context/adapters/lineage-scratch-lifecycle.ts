@@ -2,7 +2,7 @@ import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { contextSources, threads } from "@meridian/database/schema";
 import { and, eq, inArray, isNotNull, type SQL, type SQLWrapper, sql } from "drizzle-orm";
-import { lineageHasLiveMember, lockLineageOwners } from "../../../shared/draft-owner.js";
+import { lineageHasLiveMember } from "../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   requireWriteKeys,
@@ -95,7 +95,6 @@ export function createDrizzleLineageScratchLifecycle(
         const rootIds = [...new Set(roots.map((root) => root.id))].sort();
         const projectIds = [...new Set(roots.map((root) => root.projectId))];
         requireWriteKeys({ projects: projectIds });
-        await lockLineageOwners(db, rootIds);
         for (const rootThreadId of rootIds) {
           await reconcileSources(
             and(eq(contextSources.scope, "lineage"), eq(contextSources.rootThreadId, rootThreadId)),

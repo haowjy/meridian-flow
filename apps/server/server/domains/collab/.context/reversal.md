@@ -67,27 +67,16 @@ closed). A reversal whose every target is closed answers `expired`. An owner tha
 whole reversal (`permission_denied`), which the card shows as a failed press.
 A tab of an older build may send `direction`; the route accepts it, and a
 `"redo"` answers 200 `{ status: "expired", documents: [] }` without running anything.
-The runner takes the project key before the claim. After the claim, `reversalOwners` reads, with no lock, the Works
-and lineages the commit will lock (the reply's tree receipts, and each
-document's own Work) and the service adds the receipts' Works; `lockWorkThreadTrees` takes the
-threads of the receipt Works (marked ones included) and the chat's own, parents first, each as the
-runtime's thread lock does, so the Work step's `stopThreads` re-enters locks it already holds; then
-all the Works by id and the lineages. The documents' Works are locked as rows only. The set includes the owners of the sources the tree steps would change (`plan`'s
-`owners`: the estimate, read from the steps' `undoReports`). The commit scope compares the Works it
-would lock with that set before taking any lock; a Work outside it throws `TreeOwnersMoved`
-(`shared/tree-owners.ts`), which rolls back past the claim and reruns the command with the larger
-set and every source the attempt met unlocked (`untilOwnersHold`, the same restart Apply and
-Un-Apply use; a restart that names nothing new escapes as 503 with `Retry-After`, and one that names
-nothing at all (only a fresh read) escapes after four,
-storing nothing). The capture's reads run on the command's own connection, as a model edit's do. Capture resolves each
-immutable origin once: live or gone. Planning, history and result presentation use
-that same resolved object; commit reads the committed text under its locks before it writes.
+The runner takes the project key before the claim. Under that key the command
+reads the Work receipts, then locks their Works' chats (marked ones included)
+and the turn's chat, parents first. This lets `stopThreads` re-enter the same
+chat locks if the Work step deletes a Work. Work and draft lifecycle reads need
+no separate locks.
 
-After selection, one admission call authorizes every content destination. Commit runs under those exact grants and confirms them after
-locking their combined Work set. The incoming content grant carries the caller
-identity only; it never chooses the inverse branch. Undo lands in the
-Work that owns the selected edit, including after the chat is rebound. A user
-card uses the same admission boundary.
+After selection, one admission call authorizes every content destination. The
+commit confirms those grants under the write keys. The incoming grant carries
+the caller identity only; it never chooses the inverse branch. Undo lands in
+the Work that owned the selected edit, including after the chat is rebound.
 
 An invertible active part offers Undo. One eligibility rule, in the captured planner
 (`model-reversal-planner.ts`, `taken`/`takenBy`), decides what every reversal may still take: a
@@ -223,15 +212,12 @@ A document removed at capture plans no live text (`document_deleted`). The commi
 An inverse selects twice with one function (`TurnInverseStore.run`). First on
 the ledger alone (`InverseDocument.copies` false: no room is read, and every part not taken
 counts as standing): that selection names the rooms the command may write, which it admits
-(the grants). If a home file or its list is affected, the runner starts again with the account
-key. In the commit savepoint it locks the grants' Works in ID order and confirms the grants. It
-then reads the
-history and the rooms again and runs the same selection on those copies; its steps' batches are
-what it commits. A write that landed after the ledger read changes what a step takes, never
-whether the inverse runs; one that put the selection in a room the admission did not grant
-restarts the command (`TreeOwnersMoved`). The card and the model's Undo and Revert are never told
-to read and try again. With nothing to take and no tree change, nothing locks and the ledger
-selection's answer stands. Delivery runs after the commit, outside the scope.
+(the grants). The project key covers the ledger and draft reads; an inverse
+that touches home files or their list also takes the account key. In the
+commit savepoint it confirms the grants, reads the rooms and runs the same
+selection on their copies. Typing can affect which parts are still present,
+not where a recorded edit landed. With nothing to take and no tree change, the
+ledger selection's answer stands. Delivery runs after commit.
 
 The card's chip and its Undo use the `prepare` plan and its `unavailable` check: one load of each
 room the chat wrote the document in, one document per turn of the loop (`setImmediate`). The model's `undo` plans one document at a time on
@@ -247,11 +233,10 @@ card reads again and shows what is true.
 Each tree receipt's fate is decided once, from the walk's own answers for its records
 (`changeUndone` in `@meridian/project-tree`), and the planner, the reversal's status, the chip
 and the model's `undo` all read it. The card's planner (`drizzle-turn-tree-inverse.ts` `plan`)
-asks with `undoReports`, which writes nothing, inside its one read of each list (one walk over
-the list's receipts in press order, each record in its receipt's view: the estimate equals its press
-only on the same steps in the same order), then judges the sources they name (`answerOf`). When an
-owner is closed it reads the lists again with `judge.closed`, so a held record is out of the tree
-its successors are read from, and it judges the sources that read names, until they hold:
+asks with `undoReports` under the write keys. Each list's receipts are walked
+in press order against the same judge the commit uses. A held record stays out
+of the replay its successors read. The same plan read without the keys offers
+the card's chip, not a promise that a later command will have anything to undo:
 - `acts`: some record would be taken back. Only these are steps the chip offers Undo for.
 - `taken`: every record's opposite already stands (the writer restored what the model
   deleted, or deleted what it created). It counts as taken back: the Undo records an empty
@@ -264,9 +249,9 @@ its successors are read from, and it judges the sources that read names, until t
   owner name (the model's result says "its owner"). A source with no `context_sources` row reads
   `purged`. The card's Undo and the
   model's `undo` ask the same `TreeJudge` as Apply and Un-Apply, so a note the model moved out of
-  an archived Work's notes does not go back into them. The model's `undo` locks the owners with
-  its grants (`runWithEditGrants`' `alsoLock`), judges inside `treeCommand`, and restarts through
-  `withTreeOwners`; its answer is `returned` with the owner.
+  an archived Work's notes does not go back into them. The model's `undo`
+  reads the judge inside `treeCommand` under the list's write key.
+
 
 The Work half (`lib/work-receipt-reversal.ts`) has fates of its own, one per Work, from where
 the turn started and ended it: `taken` when the Work stands as the turn found it (the writer

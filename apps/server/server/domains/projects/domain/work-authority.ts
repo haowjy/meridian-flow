@@ -10,7 +10,7 @@ export interface ProjectWorkAuthorityResolver {
   byHandle(projectId: ProjectId, workHandle: WorkHandle): Promise<ResolvedWorkAuthority | null>;
   noWork(projectId: ProjectId): Promise<ResolvedWorkAuthority | null>;
   listForProject(projectId: ProjectId): Promise<ResolvedWorkAuthority[]>;
-  lockById(projectId: ProjectId, workId: WorkId): Promise<ResolvedWorkAuthority | null>;
+  activeById(projectId: ProjectId, workId: WorkId): Promise<ResolvedWorkAuthority | null>;
 }
 
 export function resolvedWorkAuthority(value: WorkAuthorityDto): ResolvedWorkAuthority {

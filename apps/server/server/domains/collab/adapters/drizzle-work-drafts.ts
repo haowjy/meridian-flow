@@ -237,8 +237,7 @@ export function createDrizzleWorkDrafts(
                 .from(drafts)
                 .where(
                   and(eq(drafts.id, id), isNotNull(drafts.deletedAt), ne(drafts.isDefault, true)),
-                )
-                .for("no key update");
+                );
               if (!locked) return null;
               const plan = await planDraftDisposal(db, deps.treeLists, [id]);
               await discardTreeRecords(deps, {

@@ -17,7 +17,6 @@ import {
   type WorkReceiptState,
 } from "@meridian/contracts/works";
 import {
-  runWorkLifecycleCommand,
   setWorkArchived,
   updateWorkTransition,
   type WorkContextNotices,
@@ -28,8 +27,7 @@ import type {
   ThreadRepository,
   TurnRepository,
 } from "../domains/threads/index.js";
-import { runInDrizzleSavepoint } from "../shared/drizzle-transaction.js";
-import { restartsTransaction } from "../shared/tree-owners.js";
+import { restartsTransaction, runInDrizzleSavepoint } from "../shared/drizzle-transaction.js";
 import type { AppServices } from "./compose.js";
 import { getDb } from "./db.js";
 
@@ -54,7 +52,6 @@ type PlannedStep = {
   message?: string;
 };
 
-// Read and lock the Works the receipts name before reversing their edits, or the Undo inverts against a Work mutation
 export async function reverseTurnCard(
   app: Pick<
     AppServices,
@@ -73,45 +70,26 @@ export async function reverseTurnCard(
     commandId: CommandId;
   },
 ): Promise<ReversalOutcome> {
-  const receiptWorkIds = await workReceiptWorkIds(
-    {
-      blocks: app.threadRepos.blocks,
-      turns: app.threadRepos.turns,
-      threads: app.threadRepos.threads,
-    },
-    input,
-  );
-  const alongsideRun = async (outcome: ReversalOutcome): Promise<ReversalOutcome> =>
-    combineWorkReversalOutcome(
-      outcome,
-      await reverseWorkReceipts(
-        {
-          blocks: app.threadRepos.blocks,
-          turns: app.threadRepos.turns,
-          threads: app.threadRepos.threads,
-          works: app.workRepo,
-          workContextNotices: app.workContextNotices,
-          stopThreads: app.stopThreads,
-          transaction: (operation) => runInDrizzleSavepoint(getDb(), operation),
-        },
-        input,
-      ),
-    );
   return app.documentSync.reverseThreadContext({
     ...input,
-    alongside: {
-      workIds: receiptWorkIds,
-      run: alongsideRun,
+    alongside: async () => {
+      const deps = {
+        blocks: app.threadRepos.blocks,
+        turns: app.threadRepos.turns,
+        threads: app.threadRepos.threads,
+        works: app.workRepo,
+        workContextNotices: app.workContextNotices,
+        stopThreads: app.stopThreads,
+        transaction: <T>(operation: () => Promise<T>) => runInDrizzleSavepoint(getDb(), operation),
+      };
+      const context = await reversalContext(deps, input);
+      return {
+        workIds: [...new Set(context?.receipts.map(({ workId }) => workId) ?? [])],
+        run: async (outcome) =>
+          combineWorkReversalOutcome(outcome, await reverseReceipts(deps, context)),
+      };
     },
   });
-}
-
-async function workReceiptWorkIds(
-  deps: Pick<WorkReceiptReversalDeps, "blocks" | "turns" | "threads">,
-  input: { threadId: ThreadId; turnId: TurnId },
-): Promise<WorkId[]> {
-  const context = await reversalContext(deps, input);
-  return context ? [...new Set(context.receipts.map(({ workId }) => workId))] : [];
 }
 
 export function combineWorkReversalOutcome(
@@ -136,11 +114,17 @@ export async function reverseWorkReceipts(
   input: { threadId: ThreadId; turnId: TurnId },
 ): Promise<WorkReceiptReversal[]> {
   const context = await reversalContext(deps, input);
+  return reverseReceipts(deps, context);
+}
+
+async function reverseReceipts(
+  deps: WorkReceiptReversalDeps,
+  context: Awaited<ReturnType<typeof reversalContext>>,
+): Promise<WorkReceiptReversal[]> {
   if (!context) return [];
   const ordered = [...context.receipts].reverse();
   try {
-    return await runWorkLifecycleCommand(deps.transaction, async () => {
-      await lockReceiptState(deps, ordered);
+    return await deps.transaction(async () => {
       const plan = await planReceipts(deps, ordered, context.thread);
       const applied: WorkReceiptReversal[] = [];
       for (const step of plan) {
@@ -208,14 +192,6 @@ async function receiptsForTurn(
     const receipt = receiptFromContent(block.content);
     return receipt && isReversibleWorkReceipt(receipt) ? [receipt as ReversibleWorkReceipt] : [];
   });
-}
-
-async function lockReceiptState(
-  deps: Pick<WorkReceiptReversalDeps, "works">,
-  receipts: WorkReceipt[],
-): Promise<void> {
-  const ids = new Set<WorkId>(receipts.map(({ workId }) => workId));
-  for (const workId of [...ids].sort()) await deps.works.lockById(workId);
 }
 
 async function planReceipts(

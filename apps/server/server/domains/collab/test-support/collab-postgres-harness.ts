@@ -11,7 +11,7 @@ import {
   packCollabSchemaVersion,
 } from "@meridian/prosemirror-schema";
 import { createAllowAllFileAccess } from "../../../domains/file-policy/index.js";
-import { lockSeamWorks } from "../../../shared/work-lifecycle-lock.js";
+import { confirmScopedEdits } from "../../../shared/edit-confirmation.js";
 import { createTestRemovalDeps } from "../../../test-support/document-removal.js";
 import { closeTestDatabase } from "../../../test-support/drizzle-reset.js";
 import { testFileGrant } from "../../../test-support/file-grants.js";
@@ -300,7 +300,7 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
           core: runtime.core,
           fileAccess: options.fileAccess ?? createAllowAllFileAccess(),
           enterSeam: async () => {
-            await lockSeamWorks(db, []);
+            await confirmScopedEdits();
           },
         }),
         links,
@@ -328,7 +328,7 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
   const turnReversal = createTurnReversalService({
     ...UNSUPPORTED_THREAD_CONTEXT_REVERSAL_COMMAND_DEPS,
     turnInverse,
-    lockOwners: createDrizzleReversalLocks(db),
+    lockChats: createDrizzleReversalLocks(db),
     resolveDocumentUri,
     commands: createDrizzleDocumentCommands(db),
   });
@@ -373,7 +373,6 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
   const collab = {
     agentEdit: () => testAgentEdit,
     reverseTurn: turnReversal.reverseTurn,
-    reversalOwners: turnInverse.reversalOwners,
     getDocumentAndTreeChip: turnInverse.getDocumentAndTreeChip,
     writeDocument: runtime.markdownDocuments.writeDocument,
     mergeCodeText: runtime.markdownDocuments.mergeCodeText,

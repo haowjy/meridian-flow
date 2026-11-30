@@ -9,8 +9,8 @@ cap; the unique import ID resolves cross-account conflicts. Agent Save and
 MCP naming take the folder or connection owner's key. Two other locks went
 away without a replacement: the unused entry creation lock and the settings
 lock, whose upsert already merges concurrent edits. The owner key also covers
-room commits, tree-list updates, ahead refs and block certification. Work-row,
-lineage and draft-row locks still apply.
+room commits, tree-list updates, ahead refs and block certification. Works,
+drafts and lineage lifecycle are read under the project key.
 
 Pass the transaction's label and owner IDs to [the transaction runner](../drizzle-transaction.ts).
 It queues in the process before opening a connection, then takes the whole

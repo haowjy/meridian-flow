@@ -1,8 +1,5 @@
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
-import { mergeOwnerLocks } from "../../shared/draft-owner.js";
-import { TreeOwnersMoved } from "../../shared/tree-owners.js";
-import type { LockedOwners } from "../../shared/work-lifecycle-lock.js";
 import type { TreeView } from "../context/tree/tree-view.js";
 import { decide, destinationFor, levelAt, personLevel } from "./domain/policy.js";
 import {
@@ -15,7 +12,6 @@ import {
   type FileGrant,
   type FileNeed,
   type FileTarget,
-  grantOwnerLocks,
   type Principal,
 } from "./domain/types.js";
 import type { FileFactsPort } from "./ports/file-facts.js";
@@ -43,10 +39,7 @@ export interface FileAccess {
     destination: FileDestination,
     need?: N,
   ): Promise<FileGrant<N> | FileAccessDenied>;
-  confirmEdit(
-    grants: readonly FileGrant<"edit" | "command">[],
-    locked: LockedOwners,
-  ): Promise<FileAccessDenied[]>;
+  confirmEdit(grants: readonly FileGrant<"edit" | "command">[]): Promise<FileAccessDenied[]>;
   listAccess(
     principal: Principal,
     documentIds: readonly DocumentId[],
@@ -100,16 +93,15 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
       return mint(principal, facts, result, asked);
     },
 
-    async confirmEdit(grants, locked) {
-      const fresh: (FileFacts | null)[] = [];
-      for (const { facts, destination } of grants) {
-        fresh.push(
-          await deps.facts.load({
+    async confirmEdit(grants) {
+      const fresh = await Promise.all(
+        grants.map(({ facts, destination }) =>
+          deps.facts.load({
             target: facts.target,
             ...(destination.kind === "draft" ? { draftOwner: destination.draftId } : {}),
           }),
-        );
-      }
+        ),
+      );
       const chains = new Map<ThreadId, Promise<AgentChain>>();
       const freshChain = (threadId: ThreadId) => {
         let chain = chains.get(threadId);
@@ -119,15 +111,6 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
         }
         return chain;
       };
-      const needed = mergeOwnerLocks(
-        ...fresh.flatMap((facts) => (facts ? [grantOwnerLocks(facts)] : [])),
-      );
-      const outside = {
-        workIds: needed.workIds.filter((id) => !locked.works.has(id)),
-        lineageRootIds: needed.lineageRootIds.filter((id) => !locked.lineages.has(id)),
-      };
-      if (outside.workIds.length + outside.lineageRootIds.length > 0)
-        throw new TreeOwnersMoved([], outside);
       const refused: FileAccessDenied[] = [];
       for (const [index, grant] of grants.entries()) {
         const facts = fresh[index];

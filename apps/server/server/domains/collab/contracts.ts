@@ -198,13 +198,12 @@ export type ReverseThreadContextInput = {
   commandId: CommandId;
   /**
    * The click's second part (the Work receipts a turn made): run on the documents' outcome in
-   * the same command, so the click holds both parts or neither. The Works its receipts name
-   * are locked with the documents' Works.
+   * the same command. Read the receipts under the project key before locking their chats.
    */
-  alongside?: {
+  alongside?: () => Promise<{
     workIds: readonly WorkId[];
     run(outcome: ReversalOutcome): Promise<ReversalOutcome>;
-  };
+  }>;
 };
 
 export type TurnReversalAccess = {

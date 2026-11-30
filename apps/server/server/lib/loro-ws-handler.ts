@@ -43,7 +43,7 @@ import {
   type FileFacts,
   type FileTarget,
   fileAccessChangeKey,
-  grantOwnerLocks,
+  grantOwnerIds,
   isFileAccessDenied,
   ownerAccessKey,
   projectAccessKey,
@@ -574,7 +574,7 @@ function closedOwnerWhy(facts: FileFacts | null | undefined): ClosedOwnerWhy | u
 }
 
 function accessKeys(facts: FileFacts, documentId: DocumentId): string[] {
-  const { workIds, lineageRootIds } = grantOwnerLocks(facts);
+  const { workIds, lineageRootIds } = grantOwnerIds(facts);
   return [
     ...workIds.map((workId) => ownerAccessKey({ workId })),
     ...lineageRootIds.map((rootThreadId) => ownerAccessKey({ rootThreadId })),

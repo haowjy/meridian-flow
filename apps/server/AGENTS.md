@@ -7,7 +7,7 @@ contracts: [server architecture](.context/CONTEXT.md).
   [file policy](server/domains/file-policy/.context/CONTEXT.md): project
   ownership says nothing about archived Work or deleted files.
 - Declare [write keys](server/shared/.context/write-keys.md) on the transaction
-  runner. A document write seam calls `lockSeamWorks` to confirm its grants.
+  runner. A document write seam calls `confirmScopedEdits` under those keys.
 - Run independent reads with `Promise.all`, inside a transaction too. Work meant
   to outlive the transaction leaves it with `runAfterDrizzleCommit` or
   `runOutsideWrite`; other database work still running after it ends throws.

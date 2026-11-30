@@ -8,7 +8,7 @@ import {
   noLevelFiles,
 } from "../domains/packages/index.js";
 import { createProjectWorkRepositoriesForTest } from "../domains/projects/test-support/project-repository.js";
-import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle-lock.js";
+import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle.js";
 import { useCommittedThreadDatabase } from "../test-support/drizzle-reset.js";
 import { seedThreadProject } from "../test-support/thread-fixtures.js";
 import { createDrizzleRepositoriesForTest } from "../test-support/thread-repositories.js";

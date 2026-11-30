@@ -35,7 +35,7 @@ hold a draft (`isDrafted`) reads as `deny`, since landing it live would skip the
   reads, lists) reads the destination from its decision or grant, never from the chat's mode. A stored per-folder setting needs creates to ask per path, and `placementFor`
   (context) must change before then.
 - **Facts follow the destination.** An auto-apply chat loads live facts. Only a place whose
-  destination is a draft loads the draft's view, `draftOwner` lifecycle and locks (`loadFor`,
+  destination is a draft loads the draft's view, `draftOwner` lifecycle (`loadFor`,
   `loadListFor` in `file-access.ts`), and a document only the draft holds is found there. Once live facts say draft, the draft's
   facts are the answer, null included: a document the draft dropped is `not_found`. Draft mode
   loads the draft's view for every document, as before.
@@ -50,19 +50,11 @@ hold a draft (`isDrafted`) reads as `deny`, since landing it live would skip the
   between authorize and confirm (`confirmEdit` re-checks the level at the grant's destination, not the
   destination: that waits for the executor's rerun of a failed effect).
 
-**A moved owner restarts the write; it never refuses.** The seam passes `confirmEdit` what it locked.
-A document whose owner (or draft owner) is outside that set, because it moved after the grants were
-minted, throws `TreeOwnersMoved` naming the owners. The restart belongs to whoever owns the transaction
-(`untilOwnersHold`, the one restart rule): `runCommand` wraps its whole transaction in it, so the
-attempt rolls back, releasing every lock it took, before the next one starts with the learned owners
-in its first lock set; no restart waits on a lock while holding another. A command has one loop: a
-call made inside it (`runWithEditGrants`, an operation's `withTreeOwners`), or inside a transaction
-nobody there owns, runs once and lets `TreeOwnersMoved` reach the owner, so a committed command never
-runs again. A deadlock is the transaction's own rerun, not an owner restart: `runInCommandTransaction`
-reruns just its transaction, inside whichever owner loop is around it (`collab/.context/CONTEXT.md`,
-What reruns). `runWithEditGrants` restarts only when it has no transaction around it (a write whose
-seam opens its own). Each restart adds an owner and a project has finitely many, so it ends.
-A missing document or a denied level still answers `not_found` or the denial.
+**Confirm the grant where the write will land.** Confirmation reloads the
+document or container facts, grants and the agent chain under the write keys.
+A move that committed before the command can change the decision; no move can
+change those facts between confirmation and commit. A missing document or a
+denied level still answers `not_found` or the denial.
 
 A draft move changes the document's presented `scheme`, not its physical
 `contentScheme`. File policy routes content writes from the physical scheme
@@ -74,7 +66,7 @@ The decision also carries `command`: whether the person may run a document comma
 Un-Apply, Discard, Undo of a Discard) there, or Copy into or out of a closed Work (a Copy's
 destination asks `command`; a source in Trash asks it too, since a deleted file's `read` is none). It is `edit` by grants and agent terms and ignores the
 lifecycle terms, so a closed Work, a chat in Trash or a deleted document passes: the command itself
-answers a closed owner (`returned`, under the Work lock) instead of the route refusing it. `level` is
+answers a closed owner (`returned`, under the write key) instead of the route refusing it. `level` is
 unchanged, so words stay read-only.
 
 A `restore` target reads through Trash, so an undo by an old path is authorized where the
@@ -89,8 +81,7 @@ document live has in Trash that the Work's tree still shows.
 ## Write seams
 
 The transaction runner takes the project or account write keys first. The write
-seam then locks the bound grants' Work rows and lineages and confirms the
-grants. A new agent write enters through
+seam then confirms the bound grants. A new agent write enters through
 `modelEdits().write` or a container grant.
 
 A path that can run concurrently must not hold one pooled connection while

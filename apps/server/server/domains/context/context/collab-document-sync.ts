@@ -1,5 +1,5 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
-import { restartsTransaction } from "../../../shared/tree-owners.js";
+import { restartsTransaction } from "../../../shared/drizzle-transaction.js";
 import {
   type BoundWrite,
   type DocumentSeedOrigin,

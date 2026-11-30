@@ -6,7 +6,7 @@ import {
   HandoffInProgressError,
   SubagentDerivationError,
 } from "../domains/threads/index.js";
-import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle-lock.js";
+import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle.js";
 
 export function deriveConversationErrorStatus(error: unknown): number | null {
   if (error instanceof WorkLifecycleUnavailableError) return 400;

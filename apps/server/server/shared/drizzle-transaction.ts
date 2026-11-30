@@ -452,3 +452,10 @@ async function afterRollbackFailure(
       )
     : transactionCause;
 }
+
+export function restartsTransaction(cause: unknown): boolean {
+  return (
+    (cause instanceof WriteKeysMissing && isInDrizzleTransaction()) ||
+    (isInCommandTransaction() && isRetryableTransactionError(cause))
+  );
+}

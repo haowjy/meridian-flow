@@ -73,14 +73,14 @@ File policy decides whether a caller may read or edit and whether an agent
 write is live or drafted. Context asks that policy before mutation. Storage
 transactions declare their project and account write keys at the runner.
 
-`lockSeamWorks` confirms bound edit grants and holds Work lifecycle rows.
+`confirmScopedEdits` rechecks bound grants under the write keys.
 Context seams repeat their own active-Work check because replay, derivation,
 and lifecycle-owned writes may have no grant scope. Ahead-ref registration
 and arrival settlement use the same key: the project or account that owns
 the target path.
 
-Work-scoped source provisioning and mutations lock and recheck the owning Work
-in their transaction; read paths never provision a missing source and return
+Work-scoped source provisioning and mutations check the owning Work
+under the project key; read paths never provision a missing source and return
 empty or not-found. A whole-document write finds the occupant, binds Markdown,
 and commits text in one transaction. The source's `requireCreation` policy
 still guards lineage creation.
@@ -181,8 +181,8 @@ read-back. Only records that create new nodes claim ids. Each submission keeps t
 - **Placement.** People write live (`LIVE`), and so does an auto-apply chat in a place whose AI access
   is auto-apply. A chat whose write mode is draft, or whose place asks for review, writes a drafted
   source to the chat's draft (`{ draft: draftId }`; the owner is set in both modes and
-  `sourceDestination(writeMode, scheme, owner)` decides); the command transaction ensures and
-  locks the draft (`runInDraft`). A port built with a `destination` (a person's write, an Undo, a
+  `sourceDestination(writeMode, scheme, owner)` decides); the command transaction resolves
+  the draft under the project key (`runInDraft`). A port built with a `destination` (a person's write, an Undo, a
   tool call holding its grants) places every write there and ignores the chat's mode. Scratch content writes stay live in draft mode, while its tree
   writes are drafted, so one drafted move can cross Scratch and a drafted source. A draft never
   seeds Live text: whole-file seed is a live-only command.
@@ -255,10 +255,9 @@ one source's tree contributes.
   The destination folder is followed by id: a folder that moved is the folder where it is now
   (the plan is made again for its new address), and one in Trash is the parent the roots are
   created under, so the tree's rule 3 stands it again around them (`insertTree`'s `parent`).
-  A folder moved to another Work or scheme under the lock is a retryable `io_error`: the lock
-  held is the old Work's. A project scheme's destination never locks the port's primary Work
-  (`workScopeId` is null for it): a Copy out of a closed Work into a project scheme lands.
-  When the destination's Work is archived or deleted, the Work lock throws inside
+  Copy re-resolves the destination under the list's key. A Copy out of a
+  closed Work into a project scheme lands. When the destination's Work is
+  archived or deleted, its lifecycle check throws inside
   `commandTransaction.run`, before anything is written, and `copy()` stores a `done` receipt with
   no entries and `settled: [{ rule: "returned", why }]`, releasing the duplicated objects since
   that transaction commits.
@@ -412,7 +411,7 @@ Zero or multiple matches resolve to `null`; resolution never guesses. An
 archived or deleted Work still resolves as authority and lists its files until
 its purge (`ProjectWorkAuthorityResolver`, `presentSourceId`, availability's
 `placed` and `held`): its addresses read, and file policy refuses the writes as
-if the files were gone. Only `lockById` refuses a deleted Work.
+if the files were gone. `activeById` excludes deleted Works.
 
 A ref-less address resolves in its typed scope; only chat falls back to a
 document's previous locations, and only after a current miss. Personal scope

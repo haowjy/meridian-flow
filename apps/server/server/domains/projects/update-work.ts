@@ -6,7 +6,7 @@ import {
   type Work,
   workLifecycleState,
 } from "@meridian/contracts/works";
-import { WorkLifecycleUnavailableError } from "../../shared/work-lifecycle-lock.js";
+import { WorkLifecycleUnavailableError } from "../../shared/work-lifecycle.js";
 import {
   type UpdateWorkInput,
   WorkLockedError,
@@ -49,7 +49,7 @@ export async function updateWorkTransition(
 ): Promise<WorkTransition> {
   const normalized = normalizeWorkUpdateInput(input);
   const result = await deps.works.transaction(async () => {
-    const before = await deps.works.lockById(workId);
+    const before = await deps.works.readForWrite(workId);
     if (!before) throw new WorkLifecycleUnavailableError(workId, "missing");
     const lifecycle = workLifecycleState(before);
     if (lifecycle !== "active") {
@@ -97,7 +97,7 @@ export async function setWorkArchived(
   origin: WorkChangeOrigin = {},
 ): Promise<WorkTransition> {
   return deps.works.transaction(async () => {
-    const before = await deps.works.lockById(workId);
+    const before = await deps.works.readForWrite(workId);
     if (!before) throw new WorkLifecycleUnavailableError(workId, "missing");
     if (workLifecycleState(before) === "deleted") {
       throw new WorkLifecycleUnavailableError(workId, "deleted", before.handle);

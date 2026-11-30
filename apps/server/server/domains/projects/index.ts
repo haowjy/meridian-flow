@@ -16,7 +16,7 @@ export {
 export { createDrizzleWorkRepository as createDrizzleProjectWorkRepository } from "./adapters/work-repository/drizzle.js";
 export { createInMemoryWorkRepository } from "./adapters/work-repository/in-memory.js";
 export { createWork } from "./create-work.js";
-export { deleteWorkTransition, restoreWork, softDeleteWork } from "./delete-work.js";
+export { restoreWork, softDeleteWork } from "./delete-work.js";
 export {
   type ProjectWorkAuthorityResolver,
   resolvedWorkAuthority,
@@ -38,14 +38,12 @@ export {
   type CreateWorkInput,
   type ListWorksOptions,
   type UpdateWorkInput,
-  WorkDeleteRetryError,
   type WorkDeletion,
   WorkLockedError,
   type WorkRepository,
   type WorkRestoration,
 } from "./ports/work-repository.js";
 export { type RequireProjectOwnerOptions, requireProjectOwner } from "./project-access.js";
-export { runWorkLifecycleCommand } from "./run-work-lifecycle-command.js";
 export {
   normalizeWorkUpdateInput,
   setWorkArchived,

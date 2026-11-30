@@ -10,7 +10,7 @@ import {
   runInDrizzleTransaction,
   setDrizzleTransactionLocal,
 } from "../../shared/drizzle-transaction.js";
-import { requireLockedActiveWorks } from "../../shared/work-lifecycle-lock.js";
+import { requireActiveOwners } from "../../shared/work-lifecycle.js";
 import type { WriteKeys } from "../../shared/write-keys.js";
 import {
   DrizzleContextDocumentStore,
@@ -225,7 +225,7 @@ class SourceResolvedContextDocumentStore implements ContextDocumentStore {
       { label: "context.write", writeKeys: this.writeKeys },
       async () => {
         const workId = await this.resolvedWorkId();
-        if (workId) await requireLockedActiveWorks(this.db, [workId]);
+        if (workId) await requireActiveOwners(this.db, [workId]);
         await this.beforeWrite?.();
         await this.sourceStore();
         return operation();

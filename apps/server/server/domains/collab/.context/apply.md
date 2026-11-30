@@ -26,21 +26,11 @@ pending too: no cut refuses the press.
 **A tree command is judged by every owner its effect touches.** A press's Apply and its Undo change
 notes that may be another Work's or a chat lineage's, not the draft's. One thing says which
 sources a record changes: the replay that places it (`Change.sources`, `packages/project-tree`).
-The server never works it out from parent chains. `closed` is asked of that answer three ways:
-which owners to lock (an estimate), which records may commit (the judge, under the locks), and what
-stayed and why (the answer).
-
-*Estimate, before the locks* (`withTreeOwners`, `shared/tree-owners.ts`). Apply: the `sources` of
-each pending record of the draft in the Work's view, and where live has each node those records and
-the items name. Undo of an Apply: the `sources` of each copy the Apply made (`madeBy`), where live has each
-of those nodes, and where each document the press named stands. It is a guess and can
-miss without any race: an Apply that moved six notes out of six folders, whose folders live then
-moved into six other sources, returns each note to a source the estimate never saw. Its owners are
-locked with the draft's in the same `mutate` call (Works sorted by id, then lineages, before lists
-and documents). Never take a missed owner's lock inside a running attempt.
-
-*Judge, under the locks* (`TreeOwners.judge`). It reads which of the estimate's `context_sources`
-rows still exist, in one query, and answers per source:
+The server never works it out from parent chains. The command reads the affected lists'
+source rows and their owners' lifecycle under the write keys (`readTreeJudge`).
+It can judge any source the replay reaches, including one that holds a folder
+moved since Apply. A missing account key restarts the transaction before it
+settles text or tree records.
 
 | Source | Judge | Apply's item | Undo |
 |---|---|---|---|
@@ -48,16 +38,9 @@ rows still exist, in one query, and answers per source:
 | Work archived or deleted; chat lineage with no live member | `closed` with `why` | stays pending, out of the press's items | held |
 | Anything else: an open Work or chat, a project source, the account's files | open | lands | taken back |
 
-Every source has a row while it exists, the account's files included, so "no row" is gone, not
-ownerless. Reading existence under the locks covers a purge that lands between the estimate and the
-lock; without it a purged chat's source would read `chat_frozen` for one press, and the step would
-wait for an owner that cannot reopen. To the package both `gone` and `closed` are
-`closed(source) === true`; the server turns the `left` record into the right line by asking the judge
-again. A source the estimate did not read is answered `gone` and remembered. At the end of the tree
-half the attempt throws `TreeOwnersMoved` with the whole set of them, the transaction rolls back, and
-the command runs again with all of them added: every missed owner at once, and each restart
-adds a source, so it ends (one that names nothing is allowed four). Because the package asks about every source a committing record changes,
-a missed owner can never commit.
+Every source has a row while it exists, the account's files included. To the
+tree replay both `gone` and `closed` mean the record stays out. The server
+uses the same judge to tell a closed source from one that was purged.
 
 `applyDraft` and `undoApply` take that predicate: a record whose effect would change a closed
 source stays pending, and the plan is made again without it, so nothing that commits touches a

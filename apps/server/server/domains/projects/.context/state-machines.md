@@ -13,13 +13,13 @@ stateDiagram-v2
   }
   state "deletedAt" as D {
     [*] --> present
-    present --> deleted: softDelete, ending its threads' runs in the same transaction
+    present --> deleted: softDelete under the write keys, ending its threads' runs
     deleted --> present: restore, whatever the deleted time
     deleted --> [*]: purge, 30 days after the delete
   }
 ```
 
-- **Every lifecycle write locks the Work row and publishes `{ workId }` through
+- **Every lifecycle write takes the project key and publishes `{ workId }` through
   `FileAccessChanges` in the same transaction.** That publication is what makes the Work's
   notes, uploads and the documents only it has reconnect at their new access level; without it an archived Work
   stays writable in tabs that are already open. Purge included, each also wakes the project's
@@ -33,8 +33,7 @@ stateDiagram-v2
   ([thread trash](../../threads/.context/state-machines.md)).
 - **Restore never reads the clock; the purge does.** A Work in Trash restores, even past 30 days,
   until the purge sweep takes it (`drizzle-work-purge.ts`, the only code that compares the deleted
-  time with `deletionPurgeCutoff`). Both take the Work's thread-tree lock and the purge re-checks
-  under it, so a restore never brings back a half-purged Work. A purged Work is a 404.
+  time with `deletionPurgeCutoff`). Both take the project key, and the purge checks the timestamp under it, so a restore never brings back a half-purged Work. A purged Work is a 404.
 - **A second press answers `already`.** Archive of an archived Work, unarchive of a live one,
   delete of a deleted one and restore of a live one store `done` with the Work and
   `settled: [{ rule: "already", state }]` (`lib/work-command.ts`); a restore of an archived live
@@ -59,6 +58,6 @@ stateDiagram-v2
   `works_no_work_not_archived` check), and the repository refuses to change it
   (`WorkLockedError`, answered 400 `work_locked`).
 - A caller that finds the Work unavailable gets `WorkLifecycleUnavailableError` with
-  `missing`, `deleted` or `archived` ([`shared/work-lifecycle-lock.ts`](../../../shared/work-lifecycle-lock.ts)): the lock layer's draft writes
+  `missing`, `deleted` or `archived` ([`shared/work-lifecycle.ts`](../../../shared/work-lifecycle.ts)): new draft writes
   and archive of a deleted Work; the writer's routes and the model's update catch it into the `returned` answer. `missing` is a lookup result,
   never a stored state.

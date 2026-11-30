@@ -26,11 +26,11 @@ caller's transaction) change lists over one transaction skeleton (`withLists`):
   changed without a record (a settlement) is stored too. A `make` that throws, `TreeRefusal` or
   anything else, stores nothing and the copies reload: refuse after reading, not after half
   making.
-- `read({ lists, view })` reads the replays as stored, with no key and no Work lock. A
+- `read({ lists, view })` reads the replays as stored, without a write key. A
   copy this process changed and has not committed is never read: the list is loaded afresh. A
   `make` and a `view` are synchronous, so a copy is never seen half changed.
 
-After the write keys and any bound grant's Work and lineage locks (`lockSeamWorks`):
+Under the write keys, after confirming any bound edit grants:
 
 1. bring this process's copy to the stored list: when the row's frontiers name ops the copy
    lacks (another process wrote), the copy imports the stored snapshot;

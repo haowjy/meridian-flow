@@ -46,10 +46,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const {
       createDrizzleProjectWorkRepository,
       createDrizzleProjectWorkAuthorityResolver,
-      deleteWorkTransition,
+      softDeleteWork,
       restoreWork,
-      runWorkLifecycleCommand,
-      WorkDeleteRetryError,
       updateWorkTransition,
       createWorkProjectionMutation,
       createDrizzleWorkPurger,
@@ -177,7 +175,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
     });
 
-    it("settles a Work command's id under a racing resolve, a retried delete and a resend", async () => {
+    it("settles a Work command's id under a racing resolve and a resend", async () => {
       const commands = createCommandStore(db);
       const input = (commandId: string, kind: "work_create" | "work_delete", workId?: string) => ({
         commandId: commandId as CommandId,
@@ -246,24 +244,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       ).rejects.toMatchObject({ statusCode: 409 });
       expect(ran).toBe(false);
       expect(await outcomeOf(never)).toBe("never");
-
-      const victim = await works.create({ projectId: PROJECT_ID, name: "Victim" });
-      const deleting = randomUUID();
-      let retryDelete = true;
-      await runWorkLifecycleCommand(
-        (attempt) => attempt(),
-        () =>
-          runWorkCommand(commands, input(deleting, "work_delete", victim.id), async () => {
-            if (retryDelete) {
-              retryDelete = false;
-              throw new WorkDeleteRetryError();
-            }
-            await works.softDelete(victim.id, PROJECT_ID, async () => {});
-            return {};
-          }),
-      );
-      expect(await outcomeOf(deleting)).toBe("done");
-      expect((await works.findById(victim.id))?.deletedAt).not.toBeNull();
     });
 
     it("mints w<n> in creation order, never reuses a handle, and resolves it to its address", async () => {
@@ -291,7 +271,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         updateLocked = resolve;
       });
       const concurrentUpdate = works.transaction(async () => {
-        await works.lockById(work.id);
+        await works.readForWrite(work.id);
         updateLocked();
         await updateGate;
         await works.update(work.id, { name: "B" }, PROJECT_ID);
@@ -321,13 +301,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         deleteLocked = resolve;
       });
       const concurrentDelete = works.transaction(async () => {
-        await works.lockById(work.id);
+        await works.readForWrite(work.id);
         deleteLocked();
         await deleteGate;
         await works.softDelete(work.id, PROJECT_ID);
       }, PROJECT_ID);
       await deleteHasLock;
-      const commandDelete = deleteWorkTransition(
+      const commandDelete = softDeleteWork(
         { works, stopThreads: async () => {} },
         work.id,
         PROJECT_ID,
@@ -462,7 +442,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           hasLock = resolve;
         });
         const holder = works.transaction(async () => {
-          await works.lockById(work.id);
+          await works.readForWrite(work.id);
           hasLock();
           await lockGate;
         }, PROJECT_ID);

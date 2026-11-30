@@ -18,12 +18,9 @@ import {
   runInRootDrizzleReadSnapshot,
 } from "../../../../shared/drizzle-transaction.js";
 import { allocateHandleNumber } from "../../../../shared/handle-counter.js";
-import { lockWorkThreadTree } from "../../../../shared/thread-work-lock.js";
+import { lockWorkChats } from "../../../../shared/thread-work-lock.js";
 import { isUuid } from "../../../../shared/uuid.js";
-import {
-  lockWorkLifecycle,
-  WorkLifecycleUnavailableError,
-} from "../../../../shared/work-lifecycle-lock.js";
+import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle.js";
 import { type LineageScratchLifecycle, provisionWorkScratch } from "../../../context/index.js";
 import type { LinkAheadRegistry } from "../../../context/ports/link-ahead-registry.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
@@ -34,7 +31,7 @@ import type {
   WorkRepository,
   WorkRestoration,
 } from "../../ports/work-repository.js";
-import { WorkDeleteRetryError, WorkLockedError } from "../../ports/work-repository.js";
+import { WorkLockedError } from "../../ports/work-repository.js";
 import { cascadeDelete, cascadeRestore } from "../work-cascade.js";
 import type { WorkProjectionMutation } from "../work-projection-mutation.js";
 import { NO_WORK_NAME } from "./shared.js";
@@ -176,9 +173,8 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
     readSnapshot<T>(operation: () => Promise<T>): Promise<T> {
       return runInRootDrizzleReadSnapshot(db, operation);
     },
-    async lockById(id: WorkId): Promise<Work | null> {
+    async readForWrite(id: WorkId): Promise<Work | null> {
       if (!isUuid(id)) return null;
-      await lockWorkLifecycle(db, id);
       const work = await findWorkById(id);
       if (work) requireWriteKeys({ projects: [work.projectId] });
       return work;
@@ -329,16 +325,11 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       return workTransaction("work.soft_delete", projectId, async () => {
         const activeDb = currentDrizzleDb(db);
         const before = await findWorkById(id);
-        if (before) {
-          requireWriteKeys({ projects: [before.projectId] });
-          await requireAccountDraftKey(before.projectId);
-        }
-        const lockedTree = await lockWorkThreadTree(db, id, { beforeLock: endThreads });
-        if (lockedTree.lifecycle === "missing" || lockedTree.lifecycle === "deleted" || !before) {
-          return { before, after: before };
-        }
+        if (!before || before.deletedAt) return { before, after: before };
         if (before.isNoWork) throw new WorkLockedError();
-        if (lockedTree.changed) throw new WorkDeleteRetryError();
+        requireWriteKeys({ projects: [before.projectId] });
+        await requireAccountDraftKey(before.projectId);
+        const lockedTree = await lockWorkChats(db, [id], { beforeLock: endThreads });
 
         const deletedAt = now();
         await cascadeDelete(db, {
@@ -364,7 +355,6 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
     },
     async restore(id: WorkId, projectId: ProjectId): Promise<WorkRestoration> {
       return workTransaction("work.restore", projectId, async () => {
-        const lockedTree = await lockWorkThreadTree(db, id, { includeMarked: true });
         const existing = await findWorkById(id);
         if (!existing) throw new Error(`Work not found: ${id}`);
         requireWriteKeys({ projects: [existing.projectId] });
@@ -372,6 +362,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
           return { before: existing, after: existing, changed: false };
         }
         await requireAccountDraftKey(existing.projectId);
+        const lockedTree = await lockWorkChats(db, [id], { includeMarked: true });
         const arriving = deps.arrivals ? await workSourceDocumentIds(id) : [];
         const restoredAt = now();
         const [row] = await currentDrizzleDb(db)

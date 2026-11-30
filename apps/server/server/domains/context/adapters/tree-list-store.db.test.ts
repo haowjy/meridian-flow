@@ -34,9 +34,8 @@ import {
   runInDrizzleSavepoint,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
-import { runWithEditConfirmation } from "../../../shared/edit-confirmation.js";
+import { confirmScopedEdits, runWithEditConfirmation } from "../../../shared/edit-confirmation.js";
 import { setTestHook } from "../../../shared/test-hooks.js";
-import { lockSeamWorks } from "../../../shared/work-lifecycle-lock.js";
 import { waitForWrite } from "../../../test-support/lock-interleave.js";
 import { insertWorks } from "../../../test-support/work-rows.js";
 import {
@@ -640,26 +639,24 @@ describe("the tree list store (postgres)", () => {
       db,
       { label: "test.tree_list_holder", writeKeys: { projects: [PROJECT] } },
       async () => {
-        await lockSeamWorks(currentDrizzleDb(db), [WORK]);
+        await confirmScopedEdits();
         holding();
         await waitForWrite(db, { projects: [PROJECT] });
         return other.submit({ lists: [list], make: () => {} });
       },
     );
     await held;
-    const a = runWithEditConfirmation(
-      { workIds: [WORK], lineageRootIds: [], confirm: async () => {}, covers: async () => true },
-      () =>
-        store.submit({
-          lists: [list],
-          make: ([{ writer }]) => {
-            writer.create(LIVE, actor, {
-              kind: "folder",
-              name: "Bound",
-              parent: sourceRoot(MANUSCRIPT),
-            });
-          },
-        }),
+    const a = runWithEditConfirmation({ confirm: async () => {}, covers: async () => true }, () =>
+      store.submit({
+        lists: [list],
+        make: ([{ writer }]) => {
+          writer.create(LIVE, actor, {
+            kind: "folder",
+            name: "Bound",
+            parent: sourceRoot(MANUSCRIPT),
+          });
+        },
+      }),
     );
     expect((await Promise.allSettled([a, b])).map((result) => result.status)).toEqual([
       "fulfilled",

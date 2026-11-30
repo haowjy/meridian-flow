@@ -42,10 +42,9 @@ never makes one.
   (`createApplyTreeOperations`, the same judge, locks and `apply_command_trees` rows); Discard is
   `discardTreeRecords`. The tree lists take a command name once, so each draft's part is named
   `<command>_<draft>` there.
-- **The draft's records are read under its owner's lock**, the lock an AI write takes
-  (`lockForWrite`): a read before it could miss the first tree records an AI turn admitted in
-  between.
-- **A resend answers only with the stored result.** The driver reads any 2xx as the command's
+- **The draft's records are read under the project key.** A press adds the
+  account key for home-file changes. Reads for the press happen in its command;
+  the earlier walk only flushes loaded fork rooms. The command records its
   result, so a resend that finds the first request still running is a 503 (sent again), and an
   id stored for another body, or settled `never`, is the routes' 409 `command_conflict`
   (`storedAnswer` in `lib/draft-review-route.ts`). The driver then resolves the id: a `never`

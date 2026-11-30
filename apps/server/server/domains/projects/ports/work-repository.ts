@@ -31,13 +31,6 @@ export class WorkLockedError extends Error {
   }
 }
 
-export class WorkDeleteRetryError extends Error {
-  constructor() {
-    super("Work membership changed during deletion");
-    this.name = "WorkDeleteRetryError";
-  }
-}
-
 export type WorkDeletion = {
   before: Work | null;
   after: Work | null;
@@ -52,7 +45,7 @@ export type WorkRestoration = {
 export interface WorkRepository {
   transaction<T>(operation: () => Promise<T>, projectId: ProjectId): Promise<T>;
   readSnapshot<T>(operation: () => Promise<T>): Promise<T>;
-  lockById(id: WorkId): Promise<Work | null>;
+  readForWrite(id: WorkId): Promise<Work | null>;
   create(input: CreateWorkInput): Promise<Work>;
   findById(id: WorkId): Promise<Work | null>;
   findByHandle(projectId: ProjectId, handle: string): Promise<Work | null>;

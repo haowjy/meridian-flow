@@ -1,7 +1,7 @@
 import type { CanonicalContextAuthority } from "@meridian/contracts/context-uri";
 import { canonicalContextUri } from "@meridian/contracts/context-uri";
+import { restartsTransaction } from "../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../shared/result.js";
-import { restartsTransaction } from "../../../shared/tree-owners.js";
 import { NodeIdRefusedError } from "../adapters/tree-list-rows.js";
 import type {
   AdapterFault,

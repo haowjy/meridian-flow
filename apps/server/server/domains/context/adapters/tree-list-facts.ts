@@ -7,9 +7,8 @@ import type { Database } from "@meridian/database";
 import type { Connection } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { closedWhyOf } from "../../../shared/tree-owners.js";
-import { readOwners } from "../../../shared/work-lifecycle-lock.js";
-import type { TreeList } from "../ports/tree-list-store.js";
+import { readTreeJudge } from "../../../shared/tree-owners.js";
+import { type TreeList, writeKeysForLists } from "../ports/tree-list-store.js";
 import { ownerFrom, ownerProjectIdSql } from "../tree/source-owner.js";
 
 export async function listIdOf(db: DrizzleDb, list: TreeList): Promise<string | null> {
@@ -70,27 +69,6 @@ export async function readConnection(
     );
     if (!project || project.owner !== accountId) return null;
   }
-  const rows = await tx.execute<{
-    id: string;
-    workId: string | null;
-    rootThreadId: string | null;
-  }>(sql`
-    SELECT s.id::text AS id, s.work_id::text AS "workId", s.root_thread_id::text AS "rootThreadId"
-    FROM context_sources s
-    LEFT JOIN works w ON w.id = s.work_id
-    WHERE ${
-      list.kind === "project"
-        ? sql`${ownerProjectIdSql("s", "w")} = ${list.projectId}::uuid`
-        : sql`s.user_id = ${list.userId}::uuid`
-    }`);
-  const owners = await readOwners(
-    db,
-    rows.flatMap((row) => (row.workId ? [row.workId] : [])),
-    rows.flatMap((row) => (!row.workId && row.rootThreadId ? [row.rootThreadId] : [])),
-  );
-  const open = new Set(rows.filter((row) => !closedWhyOf(row, owners)).map((row) => row.id));
-  return {
-    drafts: await openDrafts(tx, list),
-    closed: (source) => !open.has(source),
-  };
+  const judge = await readTreeJudge(db, writeKeysForLists([list]));
+  return { drafts: await openDrafts(tx, list), closed: judge.closed };
 }

@@ -6,7 +6,7 @@ import {
   type Work,
   type WorkHandle,
 } from "@meridian/contracts/works";
-import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle-lock.js";
+import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle.js";
 import { decideWorkRestore } from "../../domain/work-restore.js";
 import type {
   CreateWorkInput,
@@ -93,7 +93,7 @@ export function createInMemoryWorkRepository(options: { now?: () => Date } = {})
       return operation();
     },
 
-    async lockById(id: WorkId): Promise<Work | null> {
+    async readForWrite(id: WorkId): Promise<Work | null> {
       return repo.findById(id);
     },
 

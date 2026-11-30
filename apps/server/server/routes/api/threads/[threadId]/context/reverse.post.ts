@@ -14,7 +14,6 @@ import { requireRequestId } from "../../../../../lib/request-id.js";
 import { reverseTurnCard } from "../../../../../lib/work-receipt-reversal.js";
 import { CommandConflictError } from "../../../../../shared/commands/command-record.js";
 import { throwHttpInterrupt } from "../../../../../shared/interrupt-boundary.js";
-import { TreeOwnersMoved } from "../../../../../shared/tree-owners.js";
 
 const reverseBodySchema = z.strictObject({
   direction: z.enum(["undo", "redo"]).optional(),
@@ -46,12 +45,6 @@ export default defineEventHandler(async (event) => {
     setResponseStatus(event, 200);
     return outcome;
   } catch (cause) {
-    if (cause instanceof TreeOwnersMoved)
-      throw createError({
-        statusCode: 503,
-        message: cause.message,
-        headers: { "Retry-After": "1" },
-      });
     if (!(cause instanceof CommandConflictError)) throw cause;
     return throwHttpInterrupt(
       meridianErrorFromSystem(

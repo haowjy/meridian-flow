@@ -13,7 +13,7 @@ import { admit, listOf, readRecords, type TreeRecord, TreeWriter } from "@meridi
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { LoroDoc } from "loro-crdt";
 import { holdsFrontiers, writeSnapshots } from "../../../shared/document-snapshots.js";
-import { draftOwnerSql, type OwnerLocks } from "../../../shared/draft-owner.js";
+import { draftOwnerSql, type OwnerIds } from "../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   currentWriteKeys,
@@ -25,8 +25,8 @@ import {
   runAfterDrizzleCommit,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
+import { confirmScopedEdits } from "../../../shared/edit-confirmation.js";
 import { testHook } from "../../../shared/test-hooks.js";
-import { lockSeamWorks } from "../../../shared/work-lifecycle-lock.js";
 import { namesOfWriteKeys } from "../../../shared/write-keys.js";
 import type { FileAccessChanges } from "../../file-policy/index.js";
 import type { LinkAheadRegistry } from "../ports/link-ahead-registry.js";
@@ -91,7 +91,7 @@ export type PgTreeListStore = TreeListStore & {
 export function createDrizzleTreeListStore(deps: {
   db: Database;
   arrivals: Pick<LinkAheadRegistry, "settleArrivals">;
-  recountAfterCommit?: (projectId: string, owners: OwnerLocks) => void;
+  recountAfterCommit?: (projectId: string, owners: OwnerIds) => void;
   liveChangedUnder?: (draftIds: readonly string[]) => void;
   fileAccessChanges?: Pick<FileAccessChanges, "publish">;
 }): PgTreeListStore {
@@ -180,7 +180,7 @@ export function createDrizzleTreeListStore(deps: {
       async () => {
         const tx = currentDrizzleDb(db);
         const owner = enlistDrizzleTransactionParticipant(ownership).token;
-        await lockSeamWorks(tx, []);
+        await confirmScopedEdits();
         const held: Held[] = [];
         for (const list of lists) {
           const listId = await listIdOf(tx, list);

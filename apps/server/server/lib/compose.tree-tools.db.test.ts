@@ -7,7 +7,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { writeMarkdown } from "../domains/collab/test-support/bound-writes.js";
 import { createDrizzleLinkAheadRegistry } from "../domains/context/adapters/drizzle-link-ahead-registry.js";
 import { createDrizzleTreeListStore } from "../domains/context/adapters/drizzle-tree-list-store.js";
-import { deleteWorkTransition } from "../domains/projects/index.js";
+import { softDeleteWork } from "../domains/projects/index.js";
 import { createDrizzleThreadLock } from "../domains/runtime/adapters/drizzle-thread-lock.js";
 import { setTestHook } from "../shared/test-hooks.js";
 import { race } from "../test-support/lock-interleave.js";
@@ -881,7 +881,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           {
             undo: () => card(script),
             delete: () =>
-              deleteWorkTransition(
+              softDeleteWork(
                 { works: app.workRepo, stopThreads: app.stopThreads },
                 NEW_WORK_ID as never,
                 PROJECT_ID,

@@ -4,7 +4,7 @@ import type { WorkId } from "@meridian/contracts/runtime";
 import type { Work } from "@meridian/contracts/works";
 import { WorkLockedError, type WorkRepository } from "../domains/projects/index.js";
 import type { CommandStore } from "../shared/commands/drizzle-commands.js";
-import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle-lock.js";
+import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle.js";
 import { runRouteCommand } from "./command-route.js";
 
 type WorkCommandResult =

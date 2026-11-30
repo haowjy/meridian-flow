@@ -30,8 +30,9 @@ import {
 } from "@meridian/project-tree";
 import { eq } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
-import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
+import { currentDrizzleDb, requireWriteKeys } from "../../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
+import { OPEN_TREE, readTreeJudge, type TreeJudge } from "../../../../shared/tree-owners.js";
 import type { DocumentCreationMetadata } from "../../document-metadata.js";
 import type { AdapterFault, TreeScope } from "../../ports/context-adapter.js";
 import type { WriteProvenance } from "../../ports/context-port.js";
@@ -40,6 +41,7 @@ import {
   type TreeList,
   type TreeListStore,
   TreeRefusal,
+  writeKeysForLists,
 } from "../../ports/tree-list-store.js";
 import { treeListOfSource } from "../tree-list-facts.js";
 
@@ -196,7 +198,8 @@ export interface SourceTree {
   ): Promise<Result<InsertedTrees, AdapterFault>>;
   run<T>(
     target: TreeWriteTarget,
-    make: (scope: TreeScope) => { result: T; refused?: boolean },
+    make: (scope: TreeScope, judge: TreeJudge) => { result: T; refused?: boolean },
+    checkClosedOwners?: boolean,
   ): Promise<T>;
   read<T>(view: View, read: (scope: Pick<TreeScope, "writer" | "root" | "view">) => T): Promise<T>;
 }
@@ -353,14 +356,22 @@ export function createSourceTree(deps: {
 
     async run<T>(
       target: TreeWriteTarget,
-      make: (scope: TreeScope) => { result: T; refused?: boolean },
+      make: (scope: TreeScope, judge: TreeJudge) => { result: T; refused?: boolean },
+      checkClosedOwners?: boolean,
     ) {
       const root = sourceRoot(await deps.sourceId());
+      const lists = [await list()];
+      let judge = OPEN_TREE;
+      if (checkClosedOwners) {
+        const keys = writeKeysForLists(lists);
+        requireWriteKeys(keys);
+        judge = await readTreeJudge(deps.db, keys);
+      }
       try {
         const { result } = await deps.store.submit({
-          lists: [await list()],
+          lists,
           make: ([{ writer }]) => {
-            const made = make({ writer, view: target.view, actor: target.actor, root });
+            const made = make({ writer, view: target.view, actor: target.actor, root }, judge);
             if (made.refused) throw new TreeRefusal(made.result);
             return made;
           },

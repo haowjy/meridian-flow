@@ -30,9 +30,8 @@ describe("model document stack", () => {
       const card = createTurnReversalService({
         turnInverse: {
           reverseTurn: view.collab.reverseTurn,
-          reversalOwners: view.collab.reversalOwners,
         },
-        lockOwners: createDrizzleReversalLocks(db),
+        lockChats: createDrizzleReversalLocks(db),
         resolveDocumentUri,
         listTurnTargets: createDrizzleTurnLiveLineageStore(db).listEditedDocumentIdsForTurn,
         commands: createDrizzleDocumentCommands(db),

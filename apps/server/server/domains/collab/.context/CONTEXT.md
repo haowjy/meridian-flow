@@ -92,34 +92,30 @@ what since a read comes from the changes' commit messages (`readCommitMessage`'s
 
 ## Transaction and lock contracts
 
-Work-first order has one owner: the Works mutation boundary
-(`projects/adapters/work-projection-mutation.ts`), a required dependency of
-every collab store that writes draft rows. It locks the Works a write names, directly or
-through its drafts,
-`FOR NO KEY UPDATE` in id order, in the caller's transaction, before draft rows. A caller hands it its whole write set
-once, through `lockWorks` (opening a draft, a press, a model edit's grants) or `mutate`, which is `lockWorks` then the write. Every Work locked
-either way has its stored pending count reconciled at commit, and only a Work
-whose count moved is notified (one SQL aggregate over the transaction's locked Works;
-`projects/.context/CONTEXT.md`). `seam` adds the bound edit
-grants' Works and confirms the grants; `requireActive` refuses unless every
-Work and lineage of the set is active: new AI writes use it (`lockForWrite`), while a press on a closed owner's draft locks without it. A draft is minted with its Work or root chat, so no lock creates one. No other collab code locks a Work for a write; a model write's
-seam (`enterSeam` in `composition.ts`) locks only the bound grants' Works. No keystroke enters the boundary:
-no keystroke locks a Work or counts. Tests use the same boundary
-(`apps/server/server/test-support/work-projection.ts`), with no catalog or
-availability notice.
+The Work mutation boundary (`projects/adapters/work-projection-mutation.ts`)
+reads the Works and lineages a write names, including those that own its drafts,
+under the project key. `prepareWrite` and `mutate` check the key against the
+owners and mark them for pending-count reconciliation at commit. An account-list
+admission can change a draft without its project key; its recount runs after
+commit under the project key. Only a changed count sends a hint.
+
+`requireActive` rejects a closed owner before a new AI write. A press can
+settle records from a closed owner's draft. The draft is created with its Work
+or root chat. Document write seams confirm edit grants under the write keys;
+typing still merges in memory without a transaction.
 
 A command's room copy is read in its transaction (`DocumentRooms.read` inside it copies the stored
 rows, merged with what the loaded room holds), so what it plans on is what it holds the lock for.
 
 The [write keys](../../../shared/.context/write-keys.md) come first. The
 runner takes every project and account key together, before a command's claim,
-chat rows, Work rows, lineage keys or draft rows. Room saves and
+or chat locks. Room saves and
 tree-list writes share their owner's key. An Apply or Undo reads its room copies
 under those same keys; a typing batch still merges in memory without waiting.
 
 A card Undo locks its own chat and the receipt Works' chats parents first, using
 the [runtime's chat lock order](../../runtime/.context/spawn.md#lineage-cancellation).
-The documents' Works lock as rows alone. Model edits register the ahead refs
+Model edits register the ahead refs
 they mint on the command's connection.
 
 A fork save and the purge of its draft share the draft project's key. A fork of
@@ -127,8 +123,9 @@ a home file also holds its account's key: the save can make retention keep the
 file, and compaction reads the fork before cutting Live history. A save after
 purge finds no draft or content to write.
 
-**What reruns.** This is the one place that says it. `untilOwnersHold` reruns a command on a moved
-owner. `runInCommandTransaction` reruns a command's transaction, up to three attempts, on a
+**What reruns.** A command or an opted-in root reruns once if an effect needs
+another [write key](../../../shared/.context/write-keys.md). `runInCommandTransaction`
+also reruns a command's transaction, up to three attempts, on a
 deadlock (`40P01`) or serialization failure (`40001`; none reaches a command today: commands run
 at read committed, and a read snapshot opened inside one joins it). Nothing else reruns on a
 deadlock: room saves, the run loop, background sweeps, imports, and context-port writes outside a
@@ -154,8 +151,8 @@ throws on the same switch inside any transaction. The tree list store takes no m
 copy is marked `pending` by the root transaction that changed it, and any other transaction
 reloads; a rollback at any depth drops the copies the transaction held), so it joins the command's
 transaction. A card Undo's Work receipts run in the same command as its documents
-(`reversal.md`): the command declares every Work and thread it will lock
-and reruns if its commit finds a Work it did not declare.
+([reversal](reversal.md)): the command reads its receipts once under the
+project key before it locks the chats it may cancel.
 No process-level lease or mutex exists. A failed push is reported and not retried: the next Live
 commit or the next connection to the room catches it up.
 

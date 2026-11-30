@@ -3,8 +3,7 @@ import type { Database } from "@meridian/database";
 import { drafts, threads } from "@meridian/database/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { draftOfOwnerSql, draftOwnerSql, ownerOfColumns } from "../../../shared/draft-owner.js";
-import { assertDraftWriteJoinAllowed } from "../../../shared/draft-write-join.js";
-import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
+import { currentDrizzleDb, requireWriteKeys } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
 import type { Draft, DraftStore, DraftWriteBoundary } from "../domain/ports/draft-store.js";
@@ -53,12 +52,9 @@ export function createDrizzleDraftStore(db: Database): DraftStore {
         handle,
       };
     },
-    async lock(draftId) {
-      const [found] = await tx()
-        .select(draftColumns)
-        .from(drafts)
-        .where(eq(drafts.id, draftId))
-        .for("no key update");
+    async readForWrite(draftId) {
+      const [found] = await tx().select(draftColumns).from(drafts).where(eq(drafts.id, draftId));
+      if (found) requireWriteKeys({ projects: [found.projectId] });
       return found ?? null;
     },
     async byIds(draftIds) {
@@ -87,12 +83,11 @@ export function createDrizzleDraftStore(db: Database): DraftStore {
 }
 
 export function createDrizzleDraftWriteBoundary(
-  works: Pick<WorkProjectionMutation, "lockWorks">,
+  works: Pick<WorkProjectionMutation, "prepareWrite">,
 ): DraftWriteBoundary {
   return {
-    async withActiveOwnerLocked(owner, operation, options = { requireActive: true }) {
-      assertDraftWriteJoinAllowed();
-      await works.lockWorks(
+    async withDraftOwnerForWrite(owner, operation, options = { requireActive: true }) {
+      await works.prepareWrite(
         owner.kind === "work" ? { works: [owner.workId] } : { lineages: [owner.rootThreadId] },
         options,
       );

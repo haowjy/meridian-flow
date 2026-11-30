@@ -16,7 +16,7 @@ import {
   runAfterDrizzleCommit,
 } from "../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../shared/result.js";
-import { WorkLifecycleUnavailableError } from "../../../shared/work-lifecycle-lock.js";
+import { WorkLifecycleUnavailableError } from "../../../shared/work-lifecycle.js";
 import type { CollabDomain } from "../../collab/index.js";
 import type { ObjectRelease, ObjectStorePort } from "../../storage/index.js";
 import { prepareBinaryCopy } from "../binary-copy.js";

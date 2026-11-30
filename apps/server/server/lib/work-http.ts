@@ -6,7 +6,7 @@ import {
   isHttpInterruptEnvelope,
   throwHttpInterrupt,
 } from "../shared/interrupt-boundary.js";
-import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle-lock.js";
+import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle.js";
 
 export function throwWorkMutationHttpError(error: unknown): never {
   if (error instanceof WorkLockedError) {
