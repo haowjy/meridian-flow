@@ -24,6 +24,7 @@ import {
   ChildCompletionMetadataCodec,
   ChildCompletionMetadataTagCodec,
   SystemUpdateMetadataCodec,
+  type SystemUpdateSection,
 } from "../../threads/index.js";
 import { orderTurnsByPosition } from "../../threads/order-turns.js";
 import { componentModelText } from "./component-model-text.js";
@@ -121,7 +122,10 @@ export function turnContextMessages(
   const messages: Message[] = [];
   const turnBlocks = [...blocks].sort((a, b) => a.sequence - b.sequence);
   const update = SystemUpdateMetadataCodec.safeParse(turn.metadata);
-  const hints = hintsOn && update.success ? SYSTEM_UPDATE_HINTS[update.data.section] : undefined;
+  const hints =
+    hintsOn && update.success
+      ? SYSTEM_UPDATE_HINTS[update.data.section as SystemUpdateSection]
+      : undefined;
   if (turn.role === "user") {
     const parts = userTurnContentParts(turnBlocks);
     if (parts.length > 0) {

@@ -19,7 +19,7 @@ import {
 } from "./test-db-lifecycle";
 
 const temporaryRoots: string[] = [];
-const BASE_DATABASE_URL = "postgresql://postgres@127.0.0.1:54422/meridian";
+const BASE_DATABASE_URL = "postgresql://postgres@127.0.0.1:54423/meridian";
 
 function createCheckout(input: { withDatabaseUrl: boolean }): {
   mainRoot: string;
@@ -124,7 +124,7 @@ describe("resolveDatabaseAdminTarget", () => {
 describe("managed DB test lifecycle", () => {
   it("mints a per-run database under the registered project prefix", () => {
     const url = managedTestDatabaseUrl(
-      "postgresql://postgres:secret@127.0.0.1:54422/meridian_feature",
+      "postgresql://postgres:secret@127.0.0.1:54423/meridian_feature",
       "meridian",
       1234,
       5678,

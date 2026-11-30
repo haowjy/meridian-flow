@@ -137,6 +137,7 @@ export {
   SavedSubagentReportMetadataCodec,
   SteerMetadataCodec,
   SystemUpdateMetadataCodec,
+  type SystemUpdateSection,
   savedSubagentReportMetadata,
   skillBodyMetadata,
   steerMetadata,

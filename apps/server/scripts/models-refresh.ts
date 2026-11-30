@@ -1,16 +1,17 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { findFamily } from "../server/lib/gateway/families.js";
-import { factsOf, PROVIDERS, type ProviderData } from "../server/lib/gateway/model-data.js";
+import { MARGIN, type PriceSchedule, ratesAt } from "../server/domains/runtime/costing/pricing.js";
+import { CATALOG_MODELS, FAMILIES, familyAdmits } from "../server/lib/gateway/model-catalog.js";
+import { factsOf, PROVIDERS, snapshotKey } from "../server/lib/gateway/model-data.js";
 import {
-  buildModelRegistry,
+  compileModelRegistry,
   type ModelRegistry,
   type ModelsSnapshot,
   modelDataGaps,
   type SnapshotModel,
   unservableReason,
-} from "../server/lib/gateway/registry.js";
+} from "../server/lib/gateway/registry-build.js";
 
 const SNAPSHOT_PATH = fileURLToPath(
   new URL("../server/lib/gateway/models-snapshot.json", import.meta.url),
@@ -44,83 +45,92 @@ function pick(model: CatalogModel): SnapshotModel {
     name: model.name,
     release_date: model.release_date,
     tool_call: model.tool_call,
-    limit: { context: model.limit.context, output: model.limit.output },
-    modalities: { input: model.modalities.input },
+    ...(model.limit ? { limit: { context: model.limit.context, output: model.limit.output } } : {}),
+    ...(model.modalities ? { modalities: { input: model.modalities.input } } : {}),
     reasoning_options: model.reasoning_options ?? [],
-    cost: {
-      input: cost.input,
-      output: cost.output,
-      cache_read: cost.cache_read,
-      cache_write: cost.cache_write,
-      tiers: cost.tiers,
-    },
+    ...(cost
+      ? {
+          cost: {
+            input: cost.input,
+            output: cost.output,
+            cache_read: cost.cache_read,
+            cache_write: cost.cache_write,
+            tiers: cost.tiers,
+          },
+        }
+      : {}),
   };
 }
 
-function offeredModels(catalog: Catalog): {
+/** The rows Flow keeps: each admitted model's maker row and route host row. */
+function neededRows(catalog: Catalog): {
   providers: ModelsSnapshot["providers"];
-  unservable: string[];
+  missing: string[];
 } {
-  const unservable: string[] = [];
+  const wanted = new Map<string, Set<string>>();
+  const want = (key: string, id: string) => wanted.set(key, (wanted.get(key) ?? new Set()).add(id));
+  for (const [id, entry] of Object.entries(CATALOG_MODELS)) {
+    const family = FAMILIES.find((candidate) => candidate.id === entry.family);
+    if (family) want(family.maker, id);
+    const host = PROVIDERS.find((row) => row.id === entry.route?.host);
+    if (host && entry.route) want(snapshotKey(host), entry.route.model);
+  }
+  const missing: string[] = [];
   const providers = Object.fromEntries(
-    PROVIDERS.map((row) => {
-      const models = catalog[row.modelsDev ?? row.id]?.models ?? {};
-      const offered = Object.keys(models)
-        .sort()
-        .filter((id) => models[id].status !== "deprecated")
-        .flatMap((id) => {
-          const family = findFamily(row.id, id);
-          if (!family) return [];
-          const problem = unservableReason(models[id]);
-          if (problem) {
-            unservable.push(
-              `- \`${row.id}/${id}\` matched family \`${family.id}\`, but Flow can't serve it: ${problem}. Add an exclude to \`families.ts\`.`,
-            );
-            return [];
-          }
-          return [[id, pick(models[id])]];
-        });
-      return [row.id, Object.fromEntries(offered)];
+    [...wanted.keys()].sort().map((key) => {
+      const rows = [...(wanted.get(key) ?? [])].sort().flatMap((id) => {
+        const row = catalog[key]?.models?.[id];
+        if (!row) missing.push(`- \`${key}/${id}\`: models.dev no longer lists it.`);
+        return row ? [[id, pick(row)] as const] : [];
+      });
+      return [key, Object.fromEntries(rows)];
     }),
   );
-  return { providers, unservable };
+  return { providers, missing };
+}
+
+/** Family matches models.dev lists that the catalog does not admit yet. */
+function candidateLines(catalog: Catalog): string[] {
+  return FAMILIES.flatMap((family) =>
+    Object.entries(catalog[family.maker]?.models ?? {})
+      .filter(([id, row]) => row.status !== "deprecated" && familyAdmits(family, id))
+      .filter(([id]) => !(id in CATALOG_MODELS))
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([id, row]) => {
+        const problem = unservableReason(row);
+        const price = `$${row.cost?.input ?? "?"} in / $${row.cost?.output ?? "?"} out per 1M tokens`;
+        const note = problem
+          ? `. Flow can't serve it (${problem}); add an exclude to the family`
+          : "";
+        return `- \`${family.maker}/${id}\` (family \`${family.id}\`, released ${row.release_date ?? "?"}): ${price}${note}`;
+      }),
+  );
 }
 
 type Fields = Map<string, string>;
 
-function offeringFields(registry: ModelRegistry): Map<string, Fields> {
-  const offerings = new Map<string, Fields>();
-  for (const provider of registry.providers) {
-    for (const { model, pricing, promptCache } of provider.offerings) {
-      const fields: Fields = new Map();
-      const add = (path: string, value: unknown) => {
-        if (value === undefined) return;
-        if (value !== null && typeof value === "object" && !Array.isArray(value)) {
-          for (const [key, inner] of Object.entries(value)) add(`${path}.${key}`, inner);
-        } else {
-          fields.set(path, Array.isArray(value) ? `[${value.join(", ")}]` : String(value));
-        }
-      };
-      add("model", { ...model, id: undefined });
-      add("price", { ...pricing, source: undefined });
-      add("cache", promptCache);
-      offerings.set(`${provider.id}/${model.id}`, fields);
+function rowFields(row: SnapshotModel): Fields {
+  const fields: Fields = new Map();
+  const add = (path: string, value: unknown) => {
+    if (value === undefined) return;
+    if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+      for (const [key, inner] of Object.entries(value)) add(`${path}.${key}`, inner);
+    } else {
+      fields.set(path, Array.isArray(value) ? JSON.stringify(value) : String(value));
     }
-  }
-  return offerings;
+  };
+  add("row", row);
+  return fields;
 }
 
 function changeLines(before: Fields, after: Fields, test: (path: string) => boolean): string[] {
   const paths = [...new Set([...before.keys(), ...after.keys()])].filter(test).sort();
   return paths.flatMap((path) => {
     const [was, now] = [before.get(path), after.get(path)];
-    return was === now ? [] : [`${path}: ${was ?? "none"} → ${now ?? "none"}`];
+    return was === now
+      ? []
+      : [`${path.replace(/^row\./, "")}: ${was ?? "none"} → ${now ?? "none"}`];
   });
-}
-
-function describeOffering(fields: Fields): string {
-  const price = (key: string) => fields.get(`price.${key}`) ?? "-";
-  return `$${price("inputUsdPerMillionTokens")} in / $${price("outputUsdPerMillionTokens")} out per 1M tokens, context ${fields.get("model.contextWindow")}`;
 }
 
 function section(title: string, lines: readonly string[]): string[] {
@@ -145,16 +155,20 @@ const COST_FIELDS: readonly CostField[] = ["input", "output", "cache_read", "cac
 
 function overrideLines(before: ModelsSnapshot, after: ModelsSnapshot): string[] {
   return PROVIDERS.flatMap((row) =>
-    Object.keys(after.providers[row.id] ?? {}).flatMap((id) => {
+    Object.keys(after.providers[snapshotKey(row)] ?? {}).flatMap((id) => {
       const override = factsOf(row, id).price;
-      const [was, now] = [before.providers[row.id]?.[id], after.providers[row.id]?.[id]];
+      const [was, now] = [
+        before.providers[snapshotKey(row)]?.[id],
+        after.providers[snapshotKey(row)]?.[id],
+      ];
       if (!override || !now) return [];
       const fields = COST_FIELDS.filter((field) => override.value[field] !== undefined);
       const parts = fields.map((field) => {
-        const moved = was && was.cost[field] !== now.cost[field] ? ` (was ${was.cost[field]})` : "";
-        return `${field}: models.dev $${now.cost[field]}${moved}, billed $${override.value[field]}`;
+        const moved =
+          was?.cost && was.cost[field] !== now.cost?.[field] ? ` (was ${was.cost[field]})` : "";
+        return `${field}: models.dev $${now.cost?.[field]}${moved}, billed $${override.value[field]}`;
       });
-      const agrees = fields.every((field) => now.cost[field] === override.value[field]);
+      const agrees = fields.every((field) => now.cost?.[field] === override.value[field]);
       return [
         `- \`${row.id}/${id}\` ${parts.join("; ")}. Override per ${override.source}, checked ${override.checked}.${agrees ? " **models.dev now agrees: delete the override.**" : ""}`,
       ];
@@ -163,82 +177,138 @@ function overrideLines(before: ModelsSnapshot, after: ModelsSnapshot): string[] 
 }
 
 function droppedCacheRates(before: ModelsSnapshot, after: ModelsSnapshot): string[] {
-  return Object.entries(after.providers).flatMap(([providerId, models]) =>
+  return Object.entries(after.providers).flatMap(([key, models]) =>
     Object.entries(models).flatMap(([id, model]) => {
-      const old = before.providers[providerId]?.[id];
+      const old = before.providers[key]?.[id];
       return (["cache_read", "cache_write"] as const)
-        .filter((field) => old?.cost[field] !== undefined && model.cost[field] === undefined)
+        .filter((field) => old?.cost?.[field] !== undefined && model.cost?.[field] === undefined)
         .map(
           (field) =>
-            `- \`${providerId}/${id}\`: models.dev dropped \`${field}\` (was $${old?.cost[field]}). Billing would charge those tokens at the input rate.`,
+            `- \`${key}/${id}\`: models.dev dropped \`${field}\` (was $${old?.cost?.[field]}). The provider cost estimate falls back to the input rate.`,
         );
     }),
+  );
+}
+
+const RATE_CLASSES = ["input", "output", "cache_read", "cache_write", "cache_write_long"] as const;
+
+const dollars = (value: number) => `$${Math.round(value * 1e6) / 1e6}`;
+
+function effective(rates: ReturnType<typeof ratesAt>, rate: (typeof RATE_CLASSES)[number]) {
+  if (rate === "cache_write_long")
+    return rates.cache_write_long ?? rates.cache_write ?? rates.input;
+  if (rate === "cache_write" || rate === "cache_read") return rates[rate] ?? rates.input;
+  return rates[rate];
+}
+
+function breakpoints(...schedules: PriceSchedule[]): number[] {
+  const sizes = schedules.flatMap((schedule) =>
+    (schedule.tiers ?? []).map((step) => step.tier.size),
+  );
+  return [1, ...[...new Set(sizes)].sort((a, b) => a - b).map((size) => size + 1)];
+}
+
+interface MarginLine {
+  text: string;
+  negative: boolean;
+}
+
+/** Writer price × margin against the provider cost, at every breakpoint of both schedules. */
+function marginLines(registry: ModelRegistry): MarginLine[] {
+  return registry.providers.flatMap((provider) =>
+    provider.offerings.flatMap(({ model, writerPrice, providerCost }) =>
+      breakpoints(writerPrice, providerCost.schedule).map((inputTokens) => {
+        const [writer, host] = [
+          ratesAt(writerPrice, inputTokens),
+          ratesAt(providerCost.schedule, inputTokens),
+        ];
+        const parts = RATE_CLASSES.flatMap((rate) => {
+          if (writer[rate] === undefined && host[rate] === undefined) return [];
+          const [charged, cost] = [effective(writer, rate) * MARGIN, effective(host, rate)];
+          const margin =
+            cost === 0 ? "free for the host" : `${((charged / cost - 1) * 100).toFixed(1)}%`;
+          return [
+            {
+              negative: charged < cost - 1e-9,
+              text: `${rate} ${dollars(charged)} vs ${dollars(cost)} (${margin})`,
+            },
+          ];
+        });
+        const where = inputTokens === 1 ? "" : ` above ${inputTokens - 1} input tokens`;
+        const head = `- \`${model.id}\` on \`${provider.id}\`${where}: `;
+        return {
+          text: head + parts.map((part) => part.text).join("; "),
+          negative: parts.some((part) => part.negative),
+        };
+      }),
+    ),
   );
 }
 
 function buildReport(input: {
   before: ModelsSnapshot;
   after: ModelsSnapshot;
-  oldRegistry: ModelRegistry;
-  newRegistry: ModelRegistry;
+  registry: ModelRegistry | undefined;
   today: string;
-  unservable: readonly string[];
+  candidates: readonly string[];
+  missing: readonly string[];
   buildError: string | undefined;
   dataGaps: readonly string[];
   changed: boolean;
 }): string {
-  const {
-    before,
-    after,
-    oldRegistry,
-    newRegistry,
-    today,
-    unservable,
-    buildError,
-    dataGaps,
-    changed,
-  } = input;
-  const [was, now] = [offeringFields(oldRegistry), offeringFields(newRegistry)];
-  const isPrice = (path: string) => path.startsWith("price.");
-  const added: string[] = [];
+  const { before, after, registry, today, candidates, missing, buildError, dataGaps, changed } =
+    input;
+  const isPrice = (path: string) => path.startsWith("row.cost.");
   const prices: string[] = [];
   const facts: string[] = [];
-  for (const [key, fields] of now) {
-    const old = was.get(key);
-    if (!old) {
-      const [providerId, modelId] = key.split("/");
-      added.push(
-        `- \`${key}\` (family \`${findFamily(providerId, modelId)?.id}\`): ${describeOffering(fields)}`,
+  const added: string[] = [];
+  for (const [key, models] of Object.entries(after.providers)) {
+    for (const [id, row] of Object.entries(models)) {
+      const old = before.providers[key]?.[id];
+      if (!old) {
+        added.push(`- \`${key}/${id}\``);
+        continue;
+      }
+      const [was, now] = [rowFields(old), rowFields(row)];
+      prices.push(...changeLines(was, now, isPrice).map((line) => `- \`${key}/${id}\` ${line}`));
+      facts.push(
+        ...changeLines(was, now, (path) => !isPrice(path)).map(
+          (line) => `- \`${key}/${id}\` ${line}`,
+        ),
       );
-      continue;
     }
-    prices.push(...changeLines(old, fields, isPrice).map((line) => `- \`${key}\` ${line}`));
-    facts.push(
-      ...changeLines(old, fields, (path) => !isPrice(path)).map((line) => `- \`${key}\` ${line}`),
-    );
   }
-  const removed = [...was.keys()].filter((key) => !now.has(key)).map((key) => `- \`${key}\``);
+  const dropped = Object.entries(before.providers).flatMap(([key, models]) =>
+    Object.keys(models)
+      .filter((id) => !after.providers[key]?.[id])
+      .map((id) => `- \`${key}/${id}\``),
+  );
 
-  const derived = newRegistry.providers.flatMap((provider) => {
-    const row = PROVIDERS.find((candidate) => candidate.id === provider.id) as ProviderData;
-    return provider.offerings.flatMap(({ model, pricing }) => {
-      const multiplier = factsOf(row, model.id).longCacheWrite?.value.multiplier;
-      return multiplier === undefined
-        ? []
-        : [
-            `- \`${provider.id}/${model.id}\`: $${pricing.inputUsdPerMillionTokens} input × ${multiplier} = $${pricing.cacheWriteLongUsdPerMillionTokens} per 1M long-TTL cache-write tokens`,
-          ];
-    });
-  });
+  const margins = registry ? marginLines(registry) : [];
+  const derived =
+    registry?.providers.flatMap((provider) =>
+      provider.offerings.flatMap(({ model, providerCost }) => {
+        const multiplier = factsOf(
+          PROVIDERS.find((row) => row.id === provider.id) ?? PROVIDERS[0],
+          providerCost.hostModel,
+        ).longCacheWrite?.value.multiplier;
+        return multiplier === undefined
+          ? []
+          : [
+              `- \`${provider.id}/${model.id}\`: $${providerCost.schedule.input} input × ${multiplier} = $${providerCost.schedule.cache_write_long} per 1M long-TTL cache-write tokens`,
+            ];
+      }),
+    ) ?? [];
 
+  const problems = missing.length > 0 || buildError || dataGaps.length > 0;
   const header = changed
     ? [
         `models.dev changed since the snapshot of ${before.takenAt}.`,
         "",
-        "Flow charges the committed snapshot, so nothing here is billed yet. To apply it, run",
+        "Flow charges writer prices from `model-catalog.json`, so nothing here changes a charge. To apply it, run",
         "`pnpm models:refresh` on a branch, review the diff to `apps/server/server/lib/gateway/models-snapshot.json`,",
         "and open a PR. This issue closes itself once the snapshot matches models.dev.",
-        ...(unservable.length > 0 || buildError || dataGaps.length > 0
+        ...(problems
           ? ["", "`pnpm models:refresh` refuses to write until the problems below are fixed."]
           : []),
         "",
@@ -246,14 +316,23 @@ function buildReport(input: {
     : [`No changes since the snapshot of ${before.takenAt}.`, ""];
   return [
     ...header,
-    ...section("Matched a family but can't be served", unservable),
+    ...section("Admitted models models.dev no longer lists", missing),
     ...section("model-data.json that does not fit the snapshot", dataGaps),
     ...section("The new snapshot would not build", buildError ? [buildError] : []),
-    ...section("New models", added),
-    ...section("Removed models", removed),
-    ...section("Price changes", prices),
+    ...section("Candidates without a models entry", candidates),
+    ...section("New rows", added),
+    ...section("Removed rows", dropped),
+    ...section("Provider price changes", prices),
     ...section("Dropped cache rates", droppedCacheRates(before, after)),
     ...section("Limit, modality, reasoning and cache changes", facts),
+    ...section(
+      "Negative margins (writer × margin below provider cost)",
+      margins.filter((line) => line.negative).map((line) => line.text),
+    ),
+    ...section(
+      `Writer price × ${MARGIN} against provider cost`,
+      margins.map((line) => line.text),
+    ),
     ...section("Prices Flow charges that differ from models.dev's", overrideLines(before, after)),
     ...section("Derived long-TTL cache-write prices", derived),
     ...section("Not from models.dev", [
@@ -267,33 +346,31 @@ function buildReport(input: {
 const dryRun = args["dry-run"];
 const before = JSON.parse(readFileSync(SNAPSHOT_PATH, "utf8")) as ModelsSnapshot;
 const today = new Date().toISOString().slice(0, 10);
-const { providers, unservable } = offeredModels(await loadCatalog(args.api as string));
-if (unservable.length > 0 && !dryRun) {
-  throw new Error(`Nothing written.\n${unservable.join("\n")}`);
-}
+const catalog = await loadCatalog(args.api as string);
+const { providers, missing } = neededRows(catalog);
+if (missing.length > 0 && !dryRun) throw new Error(`Nothing written.\n${missing.join("\n")}`);
 const snapshotChanged = JSON.stringify(providers) !== JSON.stringify(before.providers);
 const after: ModelsSnapshot = { takenAt: snapshotChanged ? today : before.takenAt, providers };
 
-const oldRegistry = buildModelRegistry(before);
-let newRegistry = oldRegistry;
+let registry: ModelRegistry | undefined;
 let buildError: string | undefined;
 const dataGaps = modelDataGaps(after);
 if (!dryRun && dataGaps.length > 0) throw new Error(`Nothing written.\n${dataGaps.join("\n")}`);
 try {
-  newRegistry = buildModelRegistry(after);
+  registry = compileModelRegistry(after);
 } catch (error) {
   if (!dryRun) throw error;
   buildError = (error as Error).message;
 }
 const changed =
-  snapshotChanged || unservable.length > 0 || buildError !== undefined || dataGaps.length > 0;
+  snapshotChanged || missing.length > 0 || buildError !== undefined || dataGaps.length > 0;
 const report = buildReport({
   before,
   after,
-  oldRegistry,
-  newRegistry,
+  registry,
   today,
-  unservable,
+  candidates: candidateLines(catalog),
+  missing,
   buildError,
   dataGaps,
   changed,

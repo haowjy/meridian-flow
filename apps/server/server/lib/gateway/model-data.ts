@@ -28,7 +28,6 @@ const promptCache = z.strictObject({
 });
 
 const modelFacts = z.strictObject({
-  maker: fact(z.string()).optional(),
   tokenizer: fact(
     z.enum(["anthropic", "o200k", "gemini", "deepseek"] satisfies TokenizerFamily[]),
   ).optional(),
@@ -36,6 +35,7 @@ const modelFacts = z.strictObject({
   longCacheWrite: fact(z.strictObject({ multiplier: z.number().positive() })).optional(),
   thinksByDefault: fact(z.literal(true)).optional(),
   maxLinkBytes: fact(z.number().int().positive()).optional(),
+  maxOutputTokens: fact(z.number().int().positive()).optional(),
   functionCallIds: fact(z.literal(true)).optional(),
   toolHints: fact(z.literal(true)).optional(),
   projectToolSchema: fact(z.literal(true)).optional(),
@@ -43,30 +43,33 @@ const modelFacts = z.strictObject({
 });
 
 const providerData = z.strictObject({
-  adapter: z.enum(["anthropic", "openai", "gemini"] satisfies BuiltinAdapter[]),
+  adapter: z.enum([
+    "anthropic",
+    "openai",
+    "openai-compatible",
+    "gemini",
+  ] satisfies BuiltinAdapter[]),
   apiKeyEnv: z.string(),
   baseUrl: z.string().url().optional(),
-  testOnly: z.literal(true).optional(),
   modelsDev: z.string().optional(),
   models: z.record(z.string(), modelFacts),
 });
 
-const modelData = z.strictObject({
-  defaultModel: z.string(),
-  compactionSummarizerModel: z.string(),
-  providers: z.record(z.string(), providerData),
-});
+const modelData = z.strictObject({ providers: z.record(z.string(), providerData) });
 
 export type ModelFacts = z.infer<typeof modelFacts>;
 export type ProviderData = z.infer<typeof providerData> & { id: string };
 const parsed = modelData.parse(modelDataJson);
 
-export const DEFAULT_MODEL_ID = parsed.defaultModel;
-export const COMPACTION_SUMMARIZER_MODEL_ID = parsed.compactionSummarizerModel;
 export const PROVIDERS: readonly ProviderData[] = Object.entries(parsed.providers).map(
   ([id, provider]) => ({ id, ...provider }),
 );
 
 export function factsOf(provider: ProviderData, modelId: string): ModelFacts {
   return { ...provider.models["*"], ...provider.models[modelId] };
+}
+
+/** The models.dev provider key a provider's rows sit under in the snapshot. */
+export function snapshotKey(provider: ProviderData): string {
+  return provider.modelsDev ?? provider.id;
 }

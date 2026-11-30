@@ -307,7 +307,16 @@ export function savedSubagentReportMetadata(): JsonObject {
   return systemUpdateMetadata("saved_subagent_report");
 }
 
-function systemUpdateMetadata(section: string): JsonObject {
+export type SystemUpdateSection =
+  | "work_context"
+  | "notices"
+  | "skill_body"
+  | "compaction_notes"
+  | "compaction_summary"
+  | "saved_subagent_report"
+  | "media_inclusion";
+
+function systemUpdateMetadata(section: SystemUpdateSection): JsonObject {
   return { kind: "system_update", section };
 }
 

@@ -42,7 +42,7 @@ The bake stores both: each baked tool carries its `hints`, and `composed_system_
 system prompt's hint lines, left out with the section they belong to. A request only chooses whether to append
 them (`loop/model-hints.ts`), under a `Hints:` heading, when the resolved model has `toolHints` in
 `model-data.json` (`toolHintsOn`, off by default). A mid-thread model change switches hints on or off at the next request with no rebake,
-and a deploy never changes a baked thread's hints.
+and a deploy never changes the hints of a baked tool or system-prompt section. Two paths read hints live, on purpose: stored system updates (`SYSTEM_UPDATE_HINTS`) and the `skill` tool that `withInvokedSkillTool` adds to a bake that lacks it. A deploy that edits one of those changes the request for existing hints-on threads and loses their prompt cache after the system prompt.
 Parameter `.describe()` text is facts too; its coaching moves to the tool's hints.
 
 ## Permissions
