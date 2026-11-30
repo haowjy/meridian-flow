@@ -170,7 +170,7 @@ export function applyOps(
   for (const op of of("text")) {
     const rules = { rule: ruleOf(op.block) as NodeRule, shape };
     const block = store(op.block);
-    const { doc, before: start } = docs.writableText(block);
+    const { key, doc, before: start } = docs.writableText(block);
     for (const { from, to, mark, value } of op.formats) {
       const units = shownUnits(doc, rules.rule, shape);
       const range = { start: units[from].pos, end: units[to - 1].pos + 1 };
@@ -183,7 +183,7 @@ export function applyOps(
     for (const { from, to, content } of [...op.splices].reverse())
       replaceText(doc, rules, from, to, content);
     docs.commit(doc, options);
-    record({ key: block, doc, before: start, after: doc.frontiers() });
+    record({ key, doc, before: start, after: doc.frontiers() });
   }
 
   for (const op of of("attrs")) {
@@ -194,7 +194,7 @@ export function applyOps(
       writer.block(block, parent ?? null, view.node(op.block) ?? "paragraph", merged);
       continue;
     }
-    const { doc, before: start } = docs.writableText(op.block);
+    const { key, doc, before: start } = docs.writableText(op.block);
     const unit = shownUnits(doc, ruleOf(op.block) as NodeRule, shape)[op.unit];
     const inline = unit.inline as { node: string; attrs: Attrs };
     const attrs = storedAttrs({ ...inline.attrs, ...op.attrs });
@@ -205,7 +205,7 @@ export function applyOps(
       } as never),
     );
     docs.commit(doc, options);
-    record({ key: op.block, doc, before: start, after: doc.frontiers() });
+    record({ key, doc, before: start, after: doc.frontiers() });
   }
 
   const chained = new Map<string, BlockId>();

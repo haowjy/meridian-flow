@@ -1,4 +1,11 @@
-import { inText, type RoomDocs, scoped, shownUnits, textUnits } from "@meridian/document-model";
+import {
+  inText,
+  type RoomDocs,
+  scoped,
+  shownUnits,
+  type TextDocKey,
+  textUnits,
+} from "@meridian/document-model";
 import { Cursor } from "loro-crdt";
 import type { Node, ResolvedPos } from "prosemirror-model";
 import type { EditorState } from "prosemirror-state";
@@ -13,6 +20,7 @@ export interface DocCursor {
   cursor: Uint8Array;
   /** The cursor holds the unit before a caret, which is one past it. */
   after: boolean;
+  local?: { generation: TextDocKey; offset: number };
 }
 
 export type EncodedPoint = { block: string; cursor: string; after: boolean };
@@ -59,7 +67,14 @@ export function cursorAt(docs: RoomDocs, $pos: ResolvedPos): DocCursor | null {
     const made = text.getCursor(unit ? unit.pos : 0);
     return made && scoped(made, (each) => each.encode());
   });
-  return cursor ? { block: id, cursor, after: offset > 0 && unit !== undefined } : null;
+  return cursor
+    ? {
+        block: id,
+        cursor,
+        after: offset > 0 && unit !== undefined,
+        local: { generation: docs.textKey(id), offset },
+      }
+    : null;
 }
 
 export function selectionCursors(docs: RoomDocs, state: EditorState): SelectionCursors {
@@ -90,7 +105,10 @@ export function resolveCursor(docs: RoomDocs, doc: Node, at: DocCursor): number 
   const rule = found && docs.shape.node(found.node.type.name);
   if (!text || !found || !rule) return null;
   const position = scoped(Cursor.decode(at.cursor), (cursor) => text.getCursorPos(cursor));
-  if (!position) return null;
+  if (!position)
+    return at.local && at.local.generation !== docs.textKey(at.block)
+      ? found.start + Math.min(at.local.offset, found.node.content.size)
+      : null;
   const held = at.after && position.update === undefined;
   position.update?.free();
   const units = textUnits(text, rule, docs.shape);

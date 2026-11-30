@@ -68,7 +68,7 @@ export async function readCopy(db: IDBDatabase): Promise<LoadedCopy> {
   ]);
   await done(transaction);
   return {
-    snapshots: new Map(keys.map((key, i) => [String(key), values[i] as Uint8Array])),
+    snapshots: new Map(keys.map((key, i) => [String(key) as DocKey, values[i] as Uint8Array])),
     updates: updates as Uint8Array[],
     updateKeys,
     meta: new Map(metaKeys.map((key, i) => [String(key), metaValues[i]])),
