@@ -72,7 +72,6 @@ export const HandoffFailureReasonCodec = z.enum([
   ...SummaryRejectionReasonCodec.options,
   "handoff_brief_failed",
   "interrupted",
-  "credits_exhausted",
 ]);
 export const HandoffFailureOutcomeCodec = z.object({
   reason: HandoffFailureReasonCodec,

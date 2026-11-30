@@ -1,6 +1,6 @@
 # Runtime state machines
 
-The durable states a run moves through. A run is one stretch of the server working a thread
+The states a run moves through. A run is one stretch of the server working a thread
 (a chat), and a turn is one entry in the thread; other product words are in the
 [glossary](../../../../../../.context/glossary.md). Thread filing
 (trash) is in [threads](../../threads/.context/state-machines.md); every machine in the
@@ -45,7 +45,8 @@ stateDiagram-v2
   of opening it.
 - **`pending` covers three kinds of turn**: a reply reserved before the model generates; a
   compaction turn, `pending` while it summarizes older history (`loop/local-turn.ts`); and a
-  handoff seed, `pending` while its brief is written.
+  handoff seed, `pending` while its brief is written. Waiting on a credit hold
+  does not change turn status. A spent balance uses the existing failure path.
 
 ## Run lease and phase
 
@@ -75,6 +76,34 @@ held until the run settles and releases it.
   lease as live starts no new run; ignoring a live one starts two.
 - **Phase is for display.** `publishPhase` in `loop/execute-loop.ts` swallows its own failures,
   so nothing may depend on a phase write having landed.
+
+## Model-call hold
+
+One paid request, in memory. The writer is still in the same turn and phase
+while a call waits. Billing serializes admission and release for each account;
+the run or handoff claim can cancel the wait.
+
+```mermaid
+stateDiagram-v2
+  [*] --> checking
+  checking --> waiting: positive balance held by other calls
+  waiting --> checking: a hold is released
+  checking --> exhausted: committed balance spent
+  checking --> held: add estimated charge
+  checking --> ended: cancelled
+  waiting --> ended: cancelled
+  held --> ended: cancelled or ownership lost before dispatch
+  held --> streaming: rechecked ownership and dispatched
+  streaming --> settling: usage reported
+  streaming --> ended: no usage to debit
+  settling --> ended: debit confirmed or failed
+  exhausted --> [*]
+  ended --> [*]
+```
+
+On success, billing commits the reported charge before releasing the hold. A failed
+debit releases the hold and fails the call. Publication still requires the caller's
+lease or claim. See [billing](../../billing/.context/CONTEXT.md).
 
 ## Ask
 

@@ -1,6 +1,6 @@
 # Server: account
 
-The domains about the writer's account and the operator. Paying for credits: the browser starts a checkout (1), `billing` creates a Stripe session (2), Stripe reports payment, refund and subscription-end events (3), and `billing` records refund facts and reconciles credit lots in Postgres (4). A run consumes those lots first in, first out. Back to the [server](server.md).
+The domains about the writer's account and the operator. Paying for credits: the browser starts a checkout (1), `billing` creates a Stripe session (2), Stripe reports payment, refund and subscription-end events (3), and `billing` records refund facts and reconciles credit lots in Postgres (4). The runtime reserves in-flight calls against those lots and settles reported usage. Back to the [server](server.md).
 
 ```mermaid
 flowchart LR
@@ -16,7 +16,7 @@ flowchart LR
   billing -->|"2. creates a checkout session"| stripe
   stripe -->|"3. reports payment, refunds and subscription ends"| billing
   billing -->|"4. records refunds and reconciles credit lots"| postgres
-  conversation -->|"consumes credit lots"| billing
+  conversation -->|"reserves each model call and settles usage"| billing
   browser -->|"reads and saves settings"| preferences
   preferences -->|"keeps settings per account"| postgres
   browser -->|"adds, checks and removes connections"| mcp

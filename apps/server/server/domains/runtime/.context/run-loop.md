@@ -105,24 +105,17 @@ A block whose document view the model receives has its
 side: an edit's inside its command, a read's handed over once the block is stored. The
 runtime's transactions write only the runtime's tables.
 
-Summary calls use `TurnAccounting.computeAndDebit` and the shared tree budget;
-handoff settlement is outside this loop. Summary calls do not consume model
-iterations or the turn budget. A single run has no iteration cap of its own: it ends when
-the model stops calling tools, the writer cancels, or the billing, cost and tree-budget
-checks refuse the next call. The explicit gateway, repositories, retained
-Agent reader, tool registry/executor, delivery, claim, credit ledger, child
-coordinator, EventSink, and background tracker are required ports;
-no disabled behavior is represented by an omitted dependency.
+All paid model requests use [the model-call service](state-machines.md#model-call-hold):
+replies, Scratch Notes, summaries and handoff briefs. Billing shares credit holds
+across the writer's runs. The loop rechecks the exact owned lease after a hold
+is acquired and before dispatch; Stop or lease loss ends the wait. Call
+settlement commits usage independently of the transaction that publishes the
+response and acknowledges messages. A debit can survive loss of that lease.
 
-Continuation eligibility is checked before preparation or compaction; iteration
-and tree-turn spend happen only when an assistant request actually dispatches.
-Just before dispatch, the loop reads the exact owned lease. A lost lease or a
-Stop on that lease blocks dispatch, even when its heartbeat has expired.
-Settlement of an already paid response still uses its own receipt check.
 Successful reply closure first asks delivery whether pending input needs another
 request. No input means success can close even if the last response spent into
-debt. Pending input goes through the same eligibility and split preparation as
-other continuations, not a separate closure-owned preparation path.
+debt. There is no spawn-depth, iteration or tree-cost cap. The local iteration
+number correlates the calls that did dispatch.
 
 ## Queue, release, and shutdown
 

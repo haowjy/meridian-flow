@@ -2,12 +2,12 @@ import { createReplyMutations } from "@meridian/agent-edit/integration";
 import type { ToolPolicy } from "@meridian/contracts/agents";
 import { meridianErrorFromGateway } from "@meridian/contracts/errors";
 import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type { TreeBudget } from "@meridian/contracts/spawn";
 import type { Block, Thread, Turn } from "@meridian/contracts/threads";
 import type { ThreadWorkBinding } from "@meridian/contracts/works";
 import type { GenerateRequest, GenerateResult } from "@meridian-flow/runtime/gateway";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import { readThreadActivity, ThreadConversationContextError } from "../../threads/index.js";
+import { creditsExhaustedError, type ModelCall } from "../model-call.js";
 import { MediaResolutionError } from "../ports/media-resolver.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import { admitRun } from "../spawn/run-admission.js";
@@ -55,7 +55,6 @@ import type { RunLoopInput } from "./run-turn-port.js";
 import { settleSummaryResponses } from "./settle-summary-responses.js";
 import { mapStreamEvent } from "./streaming.js";
 import { dispatchToolCall, reduceToolBatch, type ToolDispatchOutcome } from "./tool-dispatch.js";
-import { createTurnAccounting } from "./turn-accounting.js";
 import type { AssembledNextTurnContext } from "./turn-context-assembly.js";
 
 type BuiltGenerateRequest = {
@@ -70,7 +69,6 @@ type BuiltGenerateRequest = {
 function buildGenerateRequestFromAssembled(input: {
   assembled: AssembledNextTurnContext;
   runInput: RunLoopInput;
-  gatewaySignal?: AbortSignal;
 }): BuiltGenerateRequest {
   const { assembled } = input;
   return {
@@ -81,7 +79,7 @@ function buildGenerateRequestFromAssembled(input: {
     policy: assembled.policy,
     request: {
       ...assembled.generateRequest,
-      signal: input.gatewaySignal ?? input.runInput.signal,
+      signal: input.runInput.signal,
     },
   };
 }
@@ -98,7 +96,6 @@ export async function executeLoop({
   initialContinuation,
   initialExecutionAdmitted,
   carriedReservedFor: initialCarriedReservedFor,
-  treeBudget,
 }: {
   deps: OrchestratorDeps;
   input: RunLoopInput;
@@ -111,15 +108,9 @@ export async function executeLoop({
   initialContinuation: NotesContinuation;
   initialExecutionAdmitted: boolean;
   carriedReservedFor: readonly string[];
-  treeBudget: TreeBudget;
 }): Promise<Turn> {
-  const { gateway, repos, eventWriter } = deps;
+  const { repos, eventWriter } = deps;
   const eventSink = deps.eventSink;
-  const turnAccounting = createTurnAccounting({
-    billingUsage: deps.billingUsage,
-    rateSource: deps.rateSource,
-    margin: deps.margin,
-  });
   const { prefixCacheStateFor } = createPrefixCacheStateService({ repos });
 
   async function publishPhase(phase: ThreadPhase): Promise<void> {
@@ -161,7 +152,7 @@ export async function executeLoop({
       if (!turn) throw new Error("Summary placeholder disappeared");
       await recordCompactionSummary(deps, turn, pendingSummary.summarizer);
     }
-    await settleSummaryResponses({ deps, thread, rows, accounting: turnAccounting, treeBudget });
+    await settleSummaryResponses({ deps, threadId: thread.id, rows });
   }
   const allTurns: Turn[] = [...initialTurns, reservedTurn];
   const credited = new CreditedBlocks(initialContext?.creditedBlockIds);
@@ -261,7 +252,6 @@ export async function executeLoop({
           baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
           readReferences: false,
           continuation,
-          remainingIterations: treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
           signal: input.signal,
           forcedDecision,
           outstanding: selection.outstanding,
@@ -442,23 +432,6 @@ export async function executeLoop({
           }
         }
 
-        const eligibilityError = await turnAccounting.assertPreIterationBudget(treeBudget, thread);
-        if (eligibilityError) return exitRun(false, errorTerminal(eligibilityError));
-
-        const gatewayAbort = new AbortController();
-        let cancelRequested = isCancelled();
-        if (input.signal) {
-          input.signal.addEventListener(
-            "abort",
-            () => {
-              cancelRequested = true;
-              gatewayAbort.abort(input.signal?.reason);
-            },
-            { once: true },
-          );
-        }
-
-        const boundaryTurnId = currentTurn.id;
         if (initialCompaction.kind === "compact") {
           const firstDecision = initialCompaction;
           initialCompaction = { kind: "generate" };
@@ -481,17 +454,11 @@ export async function executeLoop({
         if (terminalControl) return false;
         if (yieldRequested) return yieldExit();
         if (isCancelled()) return cancelExit();
-        if (currentTurn.id !== boundaryTurnId) {
-          const budgetError = await turnAccounting.assertPreIterationBudget(treeBudget, thread);
-          if (budgetError) return exitRun(false, errorTerminal(budgetError));
-        }
-
         if (!preparedContext)
           throw new Error("Request context must be prepared before assistant generation");
         const built = buildGenerateRequestFromAssembled({
           assembled: preparedContext,
           runInput: input,
-          gatewaySignal: gatewayAbort.signal,
         });
         const usableWindowTokens = preparedContext.compactionUsableWindowTokens;
         const requestCreditedIds = preparedContext.creditedBlockIds;
@@ -564,7 +531,7 @@ export async function executeLoop({
         }
 
         await publishPhase("generating");
-        let result: GenerateResult | undefined;
+        let call: Awaited<ReturnType<ModelCall>>;
         const partialToolCalls = new Map<
           string,
           { toolName: string; arguments: string; targetRecorded: boolean }
@@ -576,123 +543,84 @@ export async function executeLoop({
           scope: "model_request",
         });
         let streamFailure: { cause: unknown } | undefined;
-        if (await cancellationRequested()) return cancelExit();
-        iteration += 1;
-        turnAccounting.recordIterationSpend(treeBudget);
         try {
-          for await (const event of gateway.stream(request)) {
-            if (isCancelled()) {
-              cancelRequested = true;
-            }
+          call = await deps.modelCall({
+            owner: {
+              userId: thread.userId,
+              rootThreadId: thread.rootThreadId,
+              threadId: input.threadId,
+              turnId: currentTurn.id,
+            },
+            request,
+            responseId: gatewayCallId,
+            async beforeDispatch() {
+              if (await cancellationRequested()) throw new CompactionCancelledError();
+              iteration += 1;
+            },
+            async observe(event) {
+              if (thread.kind === "subagent" && event.type === "tool_call.delta") {
+                let partialCall = partialToolCalls.get(event.id);
+                const firstDelta = partialCall === undefined;
+                if (!partialCall) {
+                  partialCall = { toolName: event.name, arguments: "", targetRecorded: false };
+                  partialToolCalls.set(event.id, partialCall);
+                } else if (event.name) {
+                  partialCall.toolName = event.name;
+                }
 
-            if (thread.kind === "subagent" && event.type === "tool_call.delta") {
-              let partialCall = partialToolCalls.get(event.id);
-              const firstDelta = partialCall === undefined;
-              if (!partialCall) {
-                partialCall = { toolName: event.name, arguments: "", targetRecorded: false };
-                partialToolCalls.set(event.id, partialCall);
-              } else if (event.name) {
-                partialCall.toolName = event.name;
-              }
-
-              if (!partialCall.targetRecorded) {
-                partialCall.arguments += event.argumentsDelta;
-                const partialInput = parsePartialToolActivityInput(
-                  partialCall.toolName,
-                  partialCall.arguments,
-                );
-                const hasTarget = hasPartialToolActivityTarget(partialCall.toolName, partialInput);
-                if (
-                  (firstDelta && showsPartialToolActivityBeforeTarget(partialCall.toolName)) ||
-                  hasTarget
-                ) {
-                  const currentTool = {
-                    toolCallId: event.id,
-                    toolName: partialCall.toolName,
-                    input: partialInput,
-                  };
-                  await appendSubagentActivityForToolChangeBestEffort({
-                    recordCurrentTool: () => deps.runClaim.setCurrentTool(input.lease, currentTool),
-                    currentTool,
-                    eventWriter,
-                    readActivity: (threadId) =>
-                      readThreadActivity(
-                        {
-                          threads: repos.threads,
-                          statusReader: deps.runClaim,
-                          executionReports: deps.repos.executionReports,
-                        },
-                        threadId,
-                      ),
-                    parentThreadId: thread.parentThreadId as ThreadId,
-                    childThreadId: thread.id,
-                    eventSink,
-                  });
-                  partialCall.targetRecorded = hasTarget;
-                  if (hasTarget) partialCall.arguments = "";
+                if (!partialCall.targetRecorded) {
+                  partialCall.arguments += event.argumentsDelta;
+                  const partialInput = parsePartialToolActivityInput(
+                    partialCall.toolName,
+                    partialCall.arguments,
+                  );
+                  const hasTarget = hasPartialToolActivityTarget(
+                    partialCall.toolName,
+                    partialInput,
+                  );
+                  if (
+                    (firstDelta && showsPartialToolActivityBeforeTarget(partialCall.toolName)) ||
+                    hasTarget
+                  ) {
+                    const currentTool = {
+                      toolCallId: event.id,
+                      toolName: partialCall.toolName,
+                      input: partialInput,
+                    };
+                    await appendSubagentActivityForToolChangeBestEffort({
+                      recordCurrentTool: () =>
+                        deps.runClaim.setCurrentTool(input.lease, currentTool),
+                      currentTool,
+                      eventWriter,
+                      readActivity: (threadId) =>
+                        readThreadActivity(
+                          {
+                            threads: repos.threads,
+                            statusReader: deps.runClaim,
+                            executionReports: deps.repos.executionReports,
+                          },
+                          threadId,
+                        ),
+                      parentThreadId: thread.parentThreadId as ThreadId,
+                      childThreadId: thread.id,
+                      eventSink,
+                    });
+                    partialCall.targetRecorded = hasTarget;
+                    if (hasTarget) partialCall.arguments = "";
+                  }
                 }
               }
-            }
 
-            const mapped = mapStreamEvent(event);
-            if (mapped) {
-              await deltaJournal.push(mapped);
-            }
+              const mapped = mapStreamEvent(event);
+              if (mapped) {
+                await deltaJournal.push(mapped);
+              }
 
-            if (event.type === "end" || event.type === "error") {
-              await deltaJournal.flush();
-            }
-            if (event.type === "end") {
-              result = event.result;
-            }
-            if (event.type === "error") {
-              if (cancelRequested) {
-                break;
+              if (event.type === "end" || event.type === "error") {
+                await deltaJournal.flush();
               }
-              if (event.code === "context_overflow") {
-                if (event.result) {
-                  const paid = await persistModelResponse({
-                    deps,
-                    runInput: input,
-                    thread,
-                    currentTurn,
-                    result: { ...event.result, content: [], toolCalls: [], finishReason: "error" },
-                    requestMessageCount: request.messages.length,
-                    predictedCacheState,
-                    treeBudget,
-                    turnAccounting,
-                    blockSeq: 0,
-                    inboxAckIds: [],
-                  });
-                  currentTurn = paid.updatedTurn;
-                }
-                if (retriedContextOverflow) {
-                  return exitRun(false, {
-                    kind: "failed",
-                    reason: "context_window_exceeded",
-                    error: "Model context overflowed after compaction retry",
-                  });
-                }
-                continuation = { kind: "ordinary" };
-                retriedContextOverflow = true;
-                if (usableWindowTokens === null)
-                  throw new Error("Context overflow requires a resolved model");
-                forcedCompaction = {
-                  kind: "compact",
-                  trigger: "auto",
-                  knownTooLarge: true,
-                  fitLimitTokens: usableWindowTokens,
-                };
-                return true;
-              }
-              return exitRun(false, {
-                kind: "failed",
-                reason: event.code,
-                error: meridianErrorFromGateway(event.code, event.message, event.retryable),
-                ...(event.providerError ? { providerError: event.providerError } : {}),
-              });
-            }
-          }
+            },
+          });
         } catch (cause) {
           streamFailure = { cause };
           throw cause;
@@ -713,23 +641,71 @@ export async function executeLoop({
           }
         }
 
-        if (cancelRequested) {
-          const settled = await settleCancelledResponse({
-            deps,
-            runInput: input,
-            thread,
-            currentTurn,
-            treeBudget,
-            turnAccounting,
-            blockSeq: allBlocks.filter((b) => (b.turnId as string) === (currentTurn.id as string))
-              .length,
-            allBlocks,
-            result,
-            requestMessageCount: request.messages.length,
-            predictedCacheState,
+        if (call.kind === "credits_exhausted") {
+          if (await cancellationRequested()) return cancelExit();
+          return exitRun(false, errorTerminal(creditsExhaustedError()));
+        }
+        const { result, error: event } = call;
+        if (event && !isCancelled()) {
+          if (event.code === "context_overflow") {
+            if (result) {
+              const paid = await persistModelResponse({
+                deps,
+                runInput: input,
+                currentTurn,
+                responseId: call.responseId,
+                computedCost: call.cost,
+                result: { ...result, content: [], toolCalls: [], finishReason: "error" },
+                requestMessageCount: request.messages.length,
+                predictedCacheState,
+                blockSeq: 0,
+                inboxAckIds: [],
+              });
+              currentTurn = paid.updatedTurn;
+            }
+            if (retriedContextOverflow) {
+              return exitRun(false, {
+                kind: "failed",
+                reason: "context_window_exceeded",
+                error: "Model context overflowed after compaction retry",
+              });
+            }
+            continuation = { kind: "ordinary" };
+            retriedContextOverflow = true;
+            if (usableWindowTokens === null)
+              throw new Error("Context overflow requires a resolved model");
+            forcedCompaction = {
+              kind: "compact",
+              trigger: "auto",
+              knownTooLarge: true,
+              fitLimitTokens: usableWindowTokens,
+            };
+            return true;
+          }
+          return exitRun(false, {
+            kind: "failed",
+            reason: event.code,
+            error: meridianErrorFromGateway(event.code, event.message, event.retryable),
+            ...(event.providerError ? { providerError: event.providerError } : {}),
           });
+        }
 
-          currentTurn = settled;
+        if (isCancelled()) {
+          if (result) {
+            currentTurn = await settleCancelledResponse({
+              deps,
+              runInput: input,
+              currentTurn,
+              blockSeq: allBlocks.filter((b) => (b.turnId as string) === (currentTurn.id as string))
+                .length,
+              allBlocks,
+              result,
+              responseId: call.responseId,
+              computedCost: call.cost,
+              requestMessageCount: request.messages.length,
+              predictedCacheState,
+            });
+          }
           return exitRun(false, abortTerminal());
         }
 
@@ -743,13 +719,12 @@ export async function executeLoop({
         const persistedResponse = await persistModelResponse({
           deps,
           runInput: input,
-          thread,
           currentTurn,
           result,
+          responseId: call.responseId,
+          computedCost: call.cost,
           requestMessageCount: request.messages.length,
           predictedCacheState,
-          treeBudget,
-          turnAccounting,
           blockSeq,
           inboxAckIds,
         });
@@ -844,7 +819,6 @@ export async function executeLoop({
                   currentTurn,
                   signal: input.signal,
                   allBlocks,
-                  treeBudget,
                   blockSeqRef,
                   allTurns,
                   planningBlockIds,
