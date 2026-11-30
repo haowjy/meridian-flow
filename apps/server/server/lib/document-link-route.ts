@@ -16,12 +16,12 @@ import type { DocumentId, ProjectId, UserId, WorkId } from "@meridian/contracts/
 import { createError } from "nitro/h3";
 import type { DocumentLinkScopes, Drafts } from "../domains/collab/index.js";
 import type { DocumentLinkResolver } from "../domains/context/index.js";
-import type { DocumentTrash } from "../domains/context/ports/document-trash.js";
 import type { UploadIdentityPort } from "../domains/context/uploads/index.js";
 import type { FileAccess } from "../domains/file-policy/index.js";
 import type { ProjectWorkAuthorityResolver } from "../domains/projects/domain/work-authority.js";
 import { requireProjectOwner } from "../domains/projects/index.js";
 import type { ProjectRepository } from "../domains/projects/ports/project-repository.js";
+import type { DocumentTrash } from "../domains/tree/ports/document-trash.js";
 import { throwContextWorkUnavailableHttpError } from "./context-error-http.js";
 
 export interface DocumentLinkRouteDeps {

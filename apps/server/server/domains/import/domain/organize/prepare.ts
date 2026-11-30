@@ -1,10 +1,7 @@
 import { createHash } from "node:crypto";
 import { IMPORT_ADMISSION, importNodeId } from "@meridian/contracts";
 import { numberedName } from "@meridian/contracts/protocol";
-import {
-  type ImagePreviewFailureReason,
-  saveImagePreview,
-} from "../../../file-intake/image-preview.js";
+import { type ImagePreviewFailureReason, saveImagePreview } from "../../../file-intake/index.js";
 import type { ObjectStorePort } from "../../../storage/index.js";
 import type { ConvertedDocument, DocumentConverterPort } from "../../ports/document-converter.js";
 import type { ImportEntry, ImportEntryPatch } from "../../ports/import-repository.js";

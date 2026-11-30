@@ -8,8 +8,8 @@ import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { DocumentCreationAggregate, Drafts } from "../collab/index.js";
 import { sourceDestination } from "../file-policy/index.js";
-import { createDrizzleTopPrimaryChatResolver } from "../threads/adapters/drizzle/top-primary-chat.js";
 import type { TopPrimaryChatResolver } from "../threads/index.js";
+import type { ScratchLineage, ScratchLineages, TreeListStore } from "../tree/index.js";
 import { createDrizzleChatUploadsOwners } from "./adapters/chat-uploads-owners.js";
 import { ContextFS, type ContextFSDeps } from "./adapters/context-fs/context-fs.js";
 import type { ContextPlacement } from "./adapters/context-fs/placement.js";
@@ -46,8 +46,6 @@ import type {
   WorkScopedContextFsScheme,
 } from "./ports/context-port.js";
 import type { ProjectHintPort } from "./ports/project-hints.js";
-import type { TreeListStore } from "./ports/tree-list-store.js";
-import type { ScratchLineage, ScratchLineages } from "./scratch-owner.js";
 
 const PROJECT_CONTEXTFS_SCHEMES: readonly ProjectContextFsScheme[] =
   PROJECT_SCOPED_CONTEXT_URI_SCHEMES;
@@ -382,7 +380,7 @@ function createProductionStoreResolvers(
 }
 
 export function createProductionUnifiedContextPortFactory(options: {
-  topPrimaryChats?: TopPrimaryChatResolver;
+  topPrimaryChats: TopPrimaryChatResolver;
   links: ContextFSDeps["links"];
   db: Database;
   documentSync: ContextFSDeps["documentSync"] & DocumentCreationAggregate;
@@ -401,8 +399,7 @@ export function createProductionUnifiedContextPortFactory(options: {
     ): Promise<T>;
   };
 }): UnifiedContextPortFactory {
-  const topPrimaryChats =
-    options.topPrimaryChats ?? createDrizzleTopPrimaryChatResolver(options.db);
+  const { topPrimaryChats } = options;
   const storeResolvers = createProductionStoreResolvers(options.db, options.sourceHints);
   const chatFiles = createDrizzleOwnerLookup(options.db, {
     chats: storeResolvers.chats,

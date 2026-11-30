@@ -42,7 +42,7 @@ A run takes a writer message, calls the model with tools, saves the turns and em
 - Paths: `apps/server/server/domains/runtime`
 - Docs: [CONTEXT](../../apps/server/server/domains/runtime/.context/CONTEXT.md)
 - Machines: [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md)
-- Breaks: The runtime is not in the import cycle; its ties to other domains are the rows under "The runtime's ties" on [dependencies](dependencies.md#the-runtimes-ties-to-document-billing-and-work-code). It reaches into `threads/adapters/drizzle/` (permission grants, admission records), not the threads port.
+- Breaks: Its ties to other domains are the rows under "The runtime's ties" on [dependencies](dependencies.md#the-runtimes-ties-to-document-billing-and-work-code).
 
 ## threads
 
@@ -54,7 +54,6 @@ Owns the event hub, the projector to AG-UI events and each thread's Work. Postgr
 - Paths: `apps/server/server/domains/threads`
 - Docs: [CONTEXT](../../apps/server/server/domains/threads/.context/CONTEXT.md)
 - Machines: [threads](../../apps/server/server/domains/threads/.context/state-machines.md)
-- Breaks: In the import cycle, which the root CONTEXT.md rules out. It also imports `projects/adapters/work-projection-mutation.ts` directly.
 
 ## notices
 
@@ -107,7 +106,7 @@ Every domain's tables.
 
 The writer's documents.
 
-The group of `collab`, `context` and `file-policy`.
+The group of `collab`, `context`, `tree` and `file-policy`.
 
 - Kind: context
 - See: [documents](server.md#documents)

@@ -11,7 +11,7 @@ import {
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { lockThreadForMutation } from "../../../../shared/thread-work-lock.js";
-import type { WorkProjectionMutation } from "../../../projects/adapters/work-projection-mutation.js";
+import type { WorkProjectionMutation } from "../../../projects/index.js";
 import { toDate } from "../../domain/contract-serialization.js";
 import { turnCountsAsActivity } from "../../domain/turn-activity-policy.js";
 import { TurnStartConflictError } from "../../domain/turn-start-transition.js";

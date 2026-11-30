@@ -4,13 +4,13 @@ import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
 import { addressScheme } from "@meridian/contracts/context-uri";
 import type { ModelEditKey } from "@meridian/contracts/drafts";
 import { contextPortForThread } from "../../domains/context/index.js";
-import type { ShownDelta } from "../../domains/context/tree/names-shown.js";
+import type { ShownDelta } from "../../domains/context/tree-commands/names-shown.js";
 import {
   type Placement,
   runTreeCommand,
   type TreeCommand,
   type TreeResult,
-} from "../../domains/context/tree/tree-commands.js";
+} from "../../domains/context/tree-commands/tree-commands.js";
 import {
   type FileGrant,
   isFileAccessDenied,

@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { type DraftId, newDraftId } from "@meridian/contracts";
 import type { DocumentId, WorkId } from "@meridian/contracts/runtime";
 import { createDb, type Database } from "@meridian/database";
+import { runMigrations } from "@meridian/database/migration-runner";
 import {
   encodeEnvelope,
   freshPeerId,
@@ -32,7 +33,6 @@ import {
   LOCAL_DEV_POSTGRES_PORT,
 } from "../../../dev/lib/dev-db.ts";
 import { resolveCurrentRepoRoot } from "../../../dev/lib/dev-env.ts";
-import { runMigrations } from "../../../dev/lib/migration-runner.ts";
 
 const SCRATCH_PREFIX = "lfd_probe_";
 

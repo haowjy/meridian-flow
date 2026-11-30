@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { createDb } from "@meridian/database";
 import { createDrizzleLinkAheadRegistry } from "../domains/context/adapters/drizzle-link-ahead-registry.js";
-import { createDrizzleTreeListStore } from "../domains/context/adapters/drizzle-tree-list-store.js";
+import { createDrizzleTreeListStore } from "../domains/tree/adapters/drizzle-tree-list-store.js";
 import { setTestHook, type TestHookPoint } from "../shared/test-hooks.js";
 
 const env = (name: string) => {

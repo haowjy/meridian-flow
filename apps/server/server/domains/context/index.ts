@@ -4,7 +4,6 @@ export { ContextFS } from "./adapters/context-fs/context-fs.js";
 export { DrizzleContextDocumentStore } from "./adapters/context-fs/drizzle-store.js";
 export { fileRefOfVisible } from "./adapters/context-fs/file-ref.js";
 export { createDrizzleContextSources } from "./adapters/context-sources.js";
-export { createDrizzleDocumentAddressStore } from "./adapters/document-address.js";
 export { createDrizzleDocumentLinkHistory } from "./adapters/document-link-history.js";
 export { createDrizzleDocumentLinkScopes } from "./adapters/document-link-scope.js";
 export { createDrizzleDocumentPropertiesReader } from "./adapters/drizzle-document-properties-reader.js";
@@ -14,7 +13,10 @@ export {
   createDrizzleLineageScratchLifecycle,
   type LineageScratchLifecycle,
 } from "./adapters/lineage-scratch-lifecycle.js";
-export { createDrizzleProjectContextAvailability } from "./adapters/project-context-availability.js";
+export {
+  classifyAuthoritativeIdentity,
+  createDrizzleProjectContextAvailability,
+} from "./adapters/project-context-availability.js";
 export { createDrizzleScratchLineages } from "./adapters/scratch-lineages.js";
 export { createAgentFilesHints } from "./agent-files-hints.js";
 export { exportFilename, joinPath, splitPath } from "./context/paths.js";
@@ -45,6 +47,7 @@ export * from "./figures/index.js";
 export { frontmatterAliases, readFrontmatter } from "./frontmatter.js";
 export { type AddressGlob, compileAddressGlob } from "./grep/address-glob.js";
 export { compileGrep, type GrepMatcher } from "./grep/matcher.js";
+export { MANUSCRIPT_URI } from "./manuscript-uri.js";
 export {
   type ChatFileAddresses,
   createOwnerLookup,
@@ -107,20 +110,13 @@ export type {
   WriteProvenance,
 } from "./ports/context-port.js";
 export type { ContextSources } from "./ports/context-sources.js";
-export type { DocumentAddressResolver } from "./ports/document-address.js";
 export type {
   DocumentLinkResolver,
   ResolveDocumentLinkInput,
   ResolvedDocumentLink,
 } from "./ports/document-link-resolver.js";
 export type { DocumentPropertiesReader } from "./ports/document-properties-reader.js";
-export type { DocumentRemovals } from "./ports/document-removal.js";
 export type { DocumentRevisions } from "./ports/document-revisions.js";
-export type { DocumentTrash } from "./ports/document-trash.js";
-export type {
-  AheadRegistration,
-  LinkAheadRegistry,
-} from "./ports/link-ahead-registry.js";
 export type {
   HeldContextNode,
   ProjectContextAvailabilityPort,
@@ -145,21 +141,8 @@ export {
   type PromotionService,
 } from "./promotion/promotion-service.js";
 export type { ResultProvenance } from "./promotion/result-provenance.js";
-export {
-  type ScratchLineage,
-  type ScratchLineages,
-  type ScratchOwner,
-  scratchOwnerFor,
-} from "./scratch-owner.js";
-export { createDrizzleDocumentTrash } from "./tree/drizzle-document-trash.js";
-export { createDrizzleContextImportDestinationLookup } from "./tree/import-destination.js";
-export { createDrizzleContextImportRead } from "./tree/import-read.js";
-export {
-  type DocumentContentEnd,
-  releaseDocumentContent,
-} from "./tree/release-document-content.js";
-export { ownedByRequest } from "./tree/source-owner.js";
-export * from "./tree/tree-view.js";
+export { createDrizzleContextImportDestinationLookup } from "./tree-commands/import-destination.js";
+export { createDrizzleContextImportRead } from "./tree-commands/import-read.js";
 export {
   createProductionUnifiedContextPortFactory,
   type UnifiedContextPortFactory,

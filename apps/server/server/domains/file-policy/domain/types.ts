@@ -13,7 +13,7 @@ import type {
 } from "@meridian/contracts/runtime";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import type { OwnerIds } from "../../../shared/draft-owner.js";
-import type { TreeList } from "../../context/ports/tree-list-store.js";
+import type { TreeList } from "../../tree/index.js";
 
 export type FileAccessLevel = "none" | "read" | "edit";
 
@@ -35,7 +35,7 @@ export interface AgentLink {
   threadId: ThreadId;
   permission: AgentPermission;
   threadWorkId: WorkId;
-  scratchOwner: import("../../context/scratch-owner.js").ScratchOwner;
+  scratchOwner: import("../../tree/index.js").ScratchOwner;
 }
 
 export type AgentChain = readonly AgentLink[];

@@ -19,8 +19,7 @@ import type {
 } from "@meridian/contracts/protocol";
 import type { Result } from "../../../shared/result.js";
 import type { BoundWrite, CopyIdentityMap } from "../../collab/index.js";
-import type { CopiedFrom } from "../document-metadata.js";
-import type { TreeView } from "../tree/tree-view.js";
+import type { CopiedFrom, TreeView } from "../../tree/index.js";
 import type { AdapterFault } from "./context-adapter.js";
 
 export interface CopySourceFile {

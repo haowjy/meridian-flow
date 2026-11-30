@@ -1,6 +1,6 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { ThreadReportResult } from "@meridian/contracts/spawn";
-import type { ThreadRepositories } from "../../threads/ports/repositories.js";
+import type { ThreadRepositories } from "../../threads/index.js";
 import { resolveReadableThread, threadReadError } from "./resolve-readable-thread.js";
 
 export async function readThreadReport(input: {
