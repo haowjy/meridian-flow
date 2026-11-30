@@ -53,6 +53,7 @@ export function createRuntimeDelivery(
     workContext: WorkContextReader;
     notices: NoticePort;
     runStarter: RunStarter;
+    scheduleWake(task: () => Promise<void>): void;
     writeModeSwitch: WriteModeSwitchPort;
   },
 ): RuntimeDelivery {
@@ -215,7 +216,7 @@ export function createRuntimeDelivery(
     }
     const message = await inbox.enqueue(draft);
     if (draft.intent === "message" || draft.intent === "control")
-      schedulePostCommit(() => deps.runStarter.start(draft.threadId));
+      deps.scheduleWake(() => deps.runStarter.start(draft.threadId));
     return message;
   };
   let workCursor: ThreadId | undefined;

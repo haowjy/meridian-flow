@@ -149,7 +149,6 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
 
     const child = await deps.repos.transaction(
       async () => {
-        // Write parent journal rows before taking child membership's Work locks
         const lockedParent = await deps.repos.threads.lockByIdIncludingDeleted(
           input.parentThread.id as ThreadId,
         );

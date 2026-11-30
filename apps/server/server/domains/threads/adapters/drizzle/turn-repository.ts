@@ -7,6 +7,7 @@ import {
   currentDrizzleDb,
   type DrizzleDatabase,
   type DrizzleDb,
+  runDetachedAfterDrizzleCommit,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { lockThreadForMutation } from "../../../../shared/thread-work-lock.js";
@@ -144,7 +145,7 @@ export function createDrizzleTurnRepository(
     [TURN_GRAPH]: graph,
     async create(input: CreateTurnInput) {
       return runInDrizzleTransaction(db, async () => {
-        await lockThreadForTurnTransition(db, input.threadId);
+        const { projectId } = await lockThreadForTurnTransition(db, input.threadId);
         const activeDb = currentDrizzleDb(db);
 
         if (input.id) {
@@ -238,27 +239,32 @@ export function createDrizzleTurnRepository(
           })
           .where(eq(schema.threads.id, row.threadId));
         if (countsAsActivity) {
-          const [thread] = await activeDb
-            .select({
-              projectId: schema.threads.projectId,
-              workId: schema.threadWorks.workId,
-            })
-            .from(schema.threads)
-            .leftJoin(
-              schema.threadWorks,
+          const [membership] = await activeDb
+            .select({ workId: schema.threadWorks.workId })
+            .from(schema.threadWorks)
+            .where(
               and(
-                eq(schema.threadWorks.threadId, schema.threads.id),
+                eq(schema.threadWorks.threadId, row.threadId),
                 eq(schema.threadWorks.isPrimary, true),
               ),
-            )
-            .where(eq(schema.threads.id, row.threadId))
-            .limit(1);
-          if (thread?.workId) {
-            await workActivity.touchWorks([thread.workId], now);
-            await activeDb
-              .update(schema.projects)
-              .set({ updatedAt: now, lastActivityAt: now })
-              .where(eq(schema.projects.id, thread.projectId));
+            );
+          if (membership) {
+            runDetachedAfterDrizzleCommit(() =>
+              runInDrizzleTransaction(
+                db,
+                { label: "thread.stamp_activity", writeKeys: { projects: [projectId] } },
+                async () => {
+                  await workActivity.touchWorks([membership.workId], now);
+                  await currentDrizzleDb(db)
+                    .update(schema.projects)
+                    .set({
+                      updatedAt: sql`greatest(${schema.projects.updatedAt}, ${now.toISOString()}::timestamptz)`,
+                      lastActivityAt: sql`greatest(${schema.projects.lastActivityAt}, ${now.toISOString()}::timestamptz)`,
+                    })
+                    .where(eq(schema.projects.id, projectId));
+                },
+              ),
+            );
           }
         }
         return mapTurn(row);

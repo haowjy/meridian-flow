@@ -1,6 +1,7 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { processDetachedWork } from "../../../shared/detached-work.js";
 import { journalEventsByThread } from "../../../test-support/journal-events.js";
 import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-writer.js";
 import { releaseLeaseUnderLock } from "../../../test-support/release-lease.js";
@@ -665,8 +666,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(wakes).toBe(0);
         const delivery = createTestDrizzleDelivery(db, { eventWriter: writer, runStarter });
         const accepted = await delivery.enqueue(message("atomic"));
+        await processDetachedWork.drain();
         expect(wakes).toBe(1);
         expect((await delivery.enqueue(message("atomic"))).id).toBe(accepted.id);
+        await processDetachedWork.drain();
         expect(await db.select().from(schema.threadInboxMessages)).toHaveLength(1);
         expect(wakes).toBe(2);
         expect(visible).toEqual([

@@ -419,15 +419,17 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
         if (updated) requireWriteKeys({ projects: [updated.projectId] });
       });
     },
-    async touch(id: WorkId): Promise<void> {
-      const activeDb = currentDrizzleDb(db);
-      const [existing] = await activeDb
-        .select(workColumns)
-        .from(works)
-        .where(eq(works.id, id))
-        .limit(1);
-      if (!existing || existing.deletedAt) return;
-      await projectionMutation.touchWorks([id], new Date());
+    async touch(id, projectId) {
+      const writeKeys = { projects: [projectId] };
+      await runInDrizzleTransaction(db, { label: "work.touch", writeKeys }, async () => {
+        const [existing] = await currentDrizzleDb(db)
+          .select({ projectId: works.projectId, deletedAt: works.deletedAt })
+          .from(works)
+          .where(eq(works.id, id));
+        if (!existing || existing.deletedAt) return;
+        requireWriteKeys({ projects: [existing.projectId] });
+        await projectionMutation.touchWorks([id], new Date());
+      });
     },
   };
 }

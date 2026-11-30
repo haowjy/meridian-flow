@@ -31,7 +31,6 @@ if (!RUN) {
       "../loop/__tests__/test-drizzle-delivery.js"
     );
     const { createDrizzleInbox } = await import("../adapters/drizzle-inbox.js");
-    const { lockThreadAndWorks } = await import("../../../shared/thread-work-lock.js");
     const { requireWritableThread } = await import("./require-writable-thread.js");
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL disappeared after the DB test gate");
@@ -180,8 +179,7 @@ if (!RUN) {
           return true;
         },
         producer: createWriterTurnProducer({
-          requireWritableThread: (threadId) =>
-            requireWritableThread((id) => lockThreadAndWorks(firstDb, id), threadId),
+          requireWritableThread: (threadId) => requireWritableThread(firstDb, threadId),
           inbox: createDrizzleInbox(firstDb),
           persistence: { repos, eventWriter: hub },
           hub,

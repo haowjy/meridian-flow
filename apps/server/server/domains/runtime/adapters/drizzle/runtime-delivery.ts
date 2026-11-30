@@ -2,7 +2,11 @@ import type { Database } from "@meridian/database";
 import * as schema from "@meridian/database/schema";
 import { pendingPlaceholderPredicate } from "@meridian/database/schema/pending-placeholder";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
-import { currentDrizzleDb, runAfterDrizzleCommit } from "../../../../shared/drizzle-transaction.js";
+import {
+  currentDrizzleDb,
+  runAfterDrizzleCommit,
+  runDetachedAfterDrizzleCommit,
+} from "../../../../shared/drizzle-transaction.js";
 import type { DeliveryLeaseStore } from "../../loop/delivery/delivery-ports.js";
 import { createRuntimeDelivery } from "../../loop/delivery/delivery-service.js";
 import type { Lease } from "../../loop/ports.js";
@@ -15,7 +19,7 @@ export function createDrizzleRuntimeDelivery(
   db: Database,
   deps: Omit<
     Parameters<typeof createRuntimeDelivery>[0],
-    "inbox" | "handBacks" | "leaseStore" | "threadLock" | "schedulePostCommit"
+    "inbox" | "handBacks" | "leaseStore" | "threadLock" | "schedulePostCommit" | "scheduleWake"
   >,
 ) {
   const db_ = () => currentDrizzleDb(db);
@@ -121,5 +125,6 @@ export function createDrizzleRuntimeDelivery(
     leaseStore,
     threadLock: createDrizzleThreadLock(db, deps.eventWriter),
     schedulePostCommit: runAfterDrizzleCommit,
+    scheduleWake: (task) => runDetachedAfterDrizzleCommit(task, deps.backgroundTasks),
   });
 }

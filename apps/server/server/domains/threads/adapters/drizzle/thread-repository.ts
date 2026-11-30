@@ -164,18 +164,23 @@ async function insertThreadRow(
     kind: ThreadKind;
     aiWriteMode: AiWriteMode;
   },
-  options: { ignoreIdConflict?: boolean } = {},
+  options: { ignoreIdConflict?: boolean; rootWorkId?: string | null } = {},
 ) {
-  return runInDrizzleTransaction(db, async () => {
-    const activeDb = currentDrizzleDb(db);
-    const n = await allocateHandleNumber(activeDb, values.projectId as ProjectId, "thread");
-    const ref = formatThreadRef(values.kind, n);
-    const insert = activeDb.insert(schema.threads).values({ ...values, ref });
-    const [created] = options.ignoreIdConflict
-      ? await insert.onConflictDoNothing({ target: schema.threads.id }).returning(threadColumns)
-      : await insert.returning(threadColumns);
-    return created;
-  });
+  return runInDrizzleTransaction(
+    db,
+    { label: "thread.insert", writeKeys: { projects: [values.projectId] } },
+    async () => {
+      const activeDb = currentDrizzleDb(db);
+      const n = await allocateHandleNumber(activeDb, values.projectId as ProjectId, "thread");
+      const ref = formatThreadRef(values.kind, n);
+      const draftId = await rootDraftFor(db, options.rootWorkId, values.draftId);
+      const insert = activeDb.insert(schema.threads).values({ ...values, draftId, ref });
+      const [created] = options.ignoreIdConflict
+        ? await insert.onConflictDoNothing({ target: schema.threads.id }).returning(threadColumns)
+        : await insert.returning(threadColumns);
+      return created;
+    },
+  );
 }
 
 export function createDrizzleThreadRepository(
@@ -188,21 +193,25 @@ export function createDrizzleThreadRepository(
     async create(input: CreateThreadInput) {
       const normalized = normalizeThreadCreate(input);
       const threadId = input.id ?? crypto.randomUUID();
-      const row = await insertThreadRow(db, {
-        id: threadId,
-        draftId: await rootDraftFor(db, input.workId, input.draftId),
-        projectId: input.projectId as ProjectId,
-        createdByUserId: input.userId as string,
-        kind: normalized.kind,
-        aiWriteMode: input.aiWriteMode,
-        modelOverride: input.overrides?.model ?? null,
-        effortOverride: input.overrides?.effort ?? null,
-        title: normalized.title,
-        parentThreadId: normalized.parentThreadId,
-        rootThreadId: threadId,
-        spawnStatus: normalized.spawnStatus,
-        spawnDepth: normalized.spawnDepth,
-      });
+      const row = await insertThreadRow(
+        db,
+        {
+          id: threadId,
+          draftId: input.draftId,
+          projectId: input.projectId as ProjectId,
+          createdByUserId: input.userId as string,
+          kind: normalized.kind,
+          aiWriteMode: input.aiWriteMode,
+          modelOverride: input.overrides?.model ?? null,
+          effortOverride: input.overrides?.effort ?? null,
+          title: normalized.title,
+          parentThreadId: normalized.parentThreadId,
+          rootThreadId: threadId,
+          spawnStatus: normalized.spawnStatus,
+          spawnDepth: normalized.spawnDepth,
+        },
+        { rootWorkId: input.workId },
+      );
       if (!row) throw new Error("Failed to create thread");
       return mapThread({ ...row, workId: input.workId ?? null });
     },
@@ -240,17 +249,17 @@ export function createDrizzleThreadRepository(
           initialPromptBakeId: thread.initialPromptBakeId ?? null,
           parentThreadId: thread.parentThreadId,
           rootThreadId: thread.rootThreadId,
-          draftId:
-            thread.rootThreadId === thread.id
-              ? await rootDraftFor(db, thread.workId, thread.draftId)
-              : null,
+          draftId: thread.rootThreadId === thread.id ? thread.draftId : null,
           originTurnId: thread.originTurnId,
           originType: thread.originType,
           spawnDepth: thread.spawnDepth,
           modelOverride: thread.overrides.model,
           effortOverride: thread.overrides.effort,
         },
-        { ignoreIdConflict: true },
+        {
+          ignoreIdConflict: true,
+          rootWorkId: thread.rootThreadId === thread.id ? thread.workId : null,
+        },
       );
       if (row) return { thread: mapThread({ ...row, workId: thread.workId }), created: true };
       const existing = await this.findByIdIncludingDeleted(input.id);

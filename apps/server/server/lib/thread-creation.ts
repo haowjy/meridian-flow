@@ -139,7 +139,7 @@ export async function createThreadForProject(
   }
 
   try {
-    await deps.workRepo.touch(work.id);
+    await deps.workRepo.touch(work.id, work.projectId);
   } catch (error) {
     emitEvent(eventSink, {
       level: "warn",
