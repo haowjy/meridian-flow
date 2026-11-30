@@ -2007,6 +2007,7 @@ msgstr "Couldn't match a passage in {name}"
 msgid "Couldn't move"
 msgstr "Couldn't move"
 
+#: src/features/billing/BillingPage.tsx
 #: src/features/project/context/open-project-document.ts
 msgid "Couldn't open"
 msgstr "Couldn't open"
@@ -2032,6 +2033,10 @@ msgstr "Couldn’t open this project"
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "Couldn’t open this."
 msgstr "Couldn’t open this."
+
+#: src/features/billing/BillingPage.tsx
+msgid "Couldn’t open your plan"
+msgstr "Couldn’t open your plan"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn’t pin {title}"
@@ -2293,6 +2298,10 @@ msgstr "Creating project…"
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "CRLF line ending"
 msgstr "CRLF line ending"
+
+#: src/features/billing/BillingPage.tsx
+msgid "Current plan"
+msgstr "Current plan"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Current Work for this chat."
@@ -2736,6 +2745,10 @@ msgstr "Empty file"
 #: src/features/project/context/file-suggestions/FileSuggestionList.tsx
 msgid "Enclosing folder"
 msgstr "Enclosing folder"
+
+#: src/features/billing/BillingPage.tsx
+msgid "Ends on {date}"
+msgstr "Ends on {date}"
 
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Enter an amount in USD."
@@ -3480,6 +3493,10 @@ msgstr "Manage Agents"
 #: src/features/account/SettingsDialog.tsx
 msgid "Manage billing"
 msgstr "Manage billing"
+
+#: src/features/billing/BillingPage.tsx
+msgid "Manage or cancel plan"
+msgstr "Manage or cancel plan"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Manage Works"
@@ -4311,6 +4328,10 @@ msgstr "Opening document"
 msgid "Opening document…"
 msgstr "Opening document…"
 
+#: src/features/billing/BillingPage.tsx
+msgid "Opening Stripe…"
+msgstr "Opening Stripe…"
+
 #: src/features/links/FollowOutcomeContent.tsx
 msgid "Opening the link"
 msgstr "Opening the link"
@@ -4723,6 +4744,18 @@ msgstr "Renamed to {confirmed}"
 #: src/core/editor/diagrams/DiagramBody.tsx
 msgid "Rendering diagram…"
 msgstr "Rendering diagram…"
+
+#: src/features/billing/BillingPage.tsx
+msgid "Renews monthly until you cancel."
+msgstr "Renews monthly until you cancel."
+
+#: src/features/billing/BillingPage.tsx
+msgid "Renews on {date}"
+msgstr "Renews on {date}"
+
+#: src/features/billing/BillingPage.tsx
+msgid "Renews yearly until you cancel."
+msgstr "Renews yearly until you cancel."
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Replace"
@@ -6635,6 +6668,10 @@ msgstr "Your messages are below."
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Your own answer"
 msgstr "Your own answer"
+
+#: src/features/billing/BillingPage.tsx
+msgid "Your plan"
+msgstr "Your plan"
 
 #: src/features/home/ProjectLibrary.tsx
 msgid "Your projects"

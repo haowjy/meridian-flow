@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { createCardStore } from "./card-store";
 import { startFilm } from "./film";
@@ -240,6 +241,10 @@ export function LandingPage({ appOrigin }: { appOrigin: string }) {
                 </button>
               </div>
             </div>
+            <p className="book-terms">
+              By continuing you agree to the <Link to="/terms">Terms</Link> and{" "}
+              <Link to="/privacy">Privacy Policy</Link>.
+            </p>
           </form>
         </section>
       </main>

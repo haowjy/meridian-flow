@@ -23,7 +23,10 @@ function deps(input: Partial<BillingDomainDeps> = {}): BillingDomainDeps {
     stripeGateway: Object.hasOwn(input, "stripeGateway")
       ? (input.stripeGateway ?? null)
       : createMockStripeBillingGateway(),
-    getOrCreateStripeCustomer: input.getOrCreateStripeCustomer ?? vi.fn(async () => "cus_123"),
+    stripeCustomers: input.stripeCustomers ?? {
+      find: vi.fn(async () => "cus_123"),
+      getOrCreate: vi.fn(async () => "cus_123"),
+    },
     env: input.env ?? {
       STRIPE_PRICE_PLAN_STANDARD: "price_standard",
       STRIPE_PRICE_PLAN_PREMIUM: "price_premium",
@@ -171,7 +174,13 @@ describe("billing service", () => {
       expect.objectContaining({ stripePriceId: "price_standard" }),
     );
 
-    vi.mocked(gateway.getLiveSubscription).mockResolvedValueOnce({ id: "sub_1", status: "active" });
+    vi.mocked(gateway.getLiveSubscription).mockResolvedValueOnce({
+      id: "sub_1",
+      status: "active",
+      priceId: "price_standard",
+      periodEnd: "2026-12-30T00:00:00.000Z",
+      cancelAt: null,
+    });
     await expect(
       createBillingDomain(billingDeps).service.createCheckoutSession({
         userId: "user-1",
@@ -237,12 +246,15 @@ describe("billing service", () => {
   });
 
   it("rejects checkout for unavailable catalog entries before Stripe customer provisioning", async () => {
-    const getOrCreateStripeCustomer = vi.fn(async () => "cus_123");
+    const stripeCustomers = {
+      find: vi.fn(async () => null),
+      getOrCreate: vi.fn(async () => "cus_123"),
+    };
     await expect(
       createBillingDomain(
         deps({
           env: { STRIPE_PRICE_PLAN_STANDARD: "price_standard" },
-          getOrCreateStripeCustomer,
+          stripeCustomers,
         }),
       ).service.createCheckoutSession({
         userId: "user-1",
@@ -253,7 +265,7 @@ describe("billing service", () => {
         },
       }),
     ).rejects.toThrow("Billing entry is not available for checkout");
-    expect(getOrCreateStripeCustomer).not.toHaveBeenCalled();
+    expect(stripeCustomers.getOrCreate).not.toHaveBeenCalled();
   });
 
   it("rejects invalid extra-usage amountUsd at the route core", async () => {

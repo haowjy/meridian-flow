@@ -40,6 +40,25 @@ export type CreateCheckoutSessionResponse =
   | { kind: "checkout"; sessionId: string; url: string }
   | { kind: "portal"; url: string };
 
+export interface BillingSubscription {
+  /** Null when Stripe bills a price this catalog doesn't name. */
+  entryId: string | null;
+  ending: boolean;
+  periodEnd: string;
+}
+
+export interface BillingSubscriptionResponse {
+  subscription: BillingSubscription | null;
+}
+
+export interface CreatePortalSessionRequest {
+  returnUrl: string;
+}
+
+export interface CreatePortalSessionResponse {
+  url: string;
+}
+
 export type BillingIncludedUsage =
   | { mode: "none" }
   | { mode: "subscription" | "free"; remainingPercent: number; overBudget: boolean };

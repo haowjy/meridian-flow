@@ -2007,6 +2007,7 @@ msgstr ""
 msgid "Couldn't move"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
 #: src/features/project/context/open-project-document.ts
 msgid "Couldn't open"
 msgstr ""
@@ -2031,6 +2032,10 @@ msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "Couldn’t open this."
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Couldn’t open your plan"
 msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -2292,6 +2297,10 @@ msgstr ""
 
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "CRLF line ending"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Current plan"
 msgstr ""
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
@@ -2735,6 +2744,10 @@ msgstr ""
 
 #: src/features/project/context/file-suggestions/FileSuggestionList.tsx
 msgid "Enclosing folder"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Ends on {date}"
 msgstr ""
 
 #: src/features/billing/ExtraUsagePicker.tsx
@@ -3479,6 +3492,10 @@ msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Manage billing"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Manage or cancel plan"
 msgstr ""
 
 #: src/features/project/work/ManageWorksDialog.tsx
@@ -4311,6 +4328,10 @@ msgstr ""
 msgid "Opening document…"
 msgstr ""
 
+#: src/features/billing/BillingPage.tsx
+msgid "Opening Stripe…"
+msgstr ""
+
 #: src/features/links/FollowOutcomeContent.tsx
 msgid "Opening the link"
 msgstr ""
@@ -4722,6 +4743,18 @@ msgstr ""
 
 #: src/core/editor/diagrams/DiagramBody.tsx
 msgid "Rendering diagram…"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Renews monthly until you cancel."
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Renews on {date}"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Renews yearly until you cancel."
 msgstr ""
 
 #: src/features/connections/ConnectionPanel.tsx
@@ -6635,6 +6668,10 @@ msgstr ""
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Your own answer"
 msgstr "你自己的回答"
+
+#: src/features/billing/BillingPage.tsx
+msgid "Your plan"
+msgstr ""
 
 #: src/features/home/ProjectLibrary.tsx
 msgid "Your projects"

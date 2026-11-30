@@ -3,6 +3,7 @@ import { getAuth, getSignInUrl } from "@workos/authkit-tanstack-react-start";
 
 import { MeridianMark } from "@/components/app/MeridianMark";
 import { Button } from "@/components/ui/button";
+import { getLandingUrl } from "@/server/landing-url";
 
 export const Route = createFileRoute("/login")({
   loader: async ({ location }) => {
@@ -14,14 +15,17 @@ export const Route = createFileRoute("/login")({
     }
 
     const returnPathname = redirectParam ?? "/";
-    const href = await getSignInUrl({ data: { returnPathname } });
-    return { href, returnPathname };
+    const [href, landingUrl] = await Promise.all([
+      getSignInUrl({ data: { returnPathname } }),
+      getLandingUrl(),
+    ]);
+    return { href, landingUrl };
   },
   component: LoginPage,
 });
 
 function LoginPage() {
-  const { href } = Route.useLoaderData();
+  const { href, landingUrl } = Route.useLoaderData();
 
   return (
     <main className="flex min-h-svh bg-background">
@@ -35,6 +39,25 @@ function LoginPage() {
           <Button asChild className="w-full">
             <a href={href}>Continue to sign in</a>
           </Button>
+          {landingUrl ? (
+            <p className="mt-3 text-center text-xs text-muted-foreground">
+              By continuing you agree to the{" "}
+              <a
+                href={new URL("/terms", landingUrl).href}
+                className="underline underline-offset-2 hover:text-foreground"
+              >
+                Terms
+              </a>{" "}
+              and{" "}
+              <a
+                href={new URL("/privacy", landingUrl).href}
+                className="underline underline-offset-2 hover:text-foreground"
+              >
+                Privacy Policy
+              </a>
+              .
+            </p>
+          ) : null}
           <p className="mt-6 text-center text-sm text-muted-foreground">
             <Link to="/" className="text-jade-text underline-offset-2 hover:underline">
               Back home

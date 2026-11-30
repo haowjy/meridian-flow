@@ -2,20 +2,24 @@ import { Trans } from "@lingui/react/macro";
 import type {
   BillingCatalogEntry,
   BillingPlanEntry,
+  BillingSubscription,
   CreateCheckoutSessionRequest,
 } from "@meridian/contracts/protocol";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useCallback } from "react";
+import { type ReactNode, useCallback } from "react";
 import { getBillingBalance, getBillingTransactions } from "@/client/api/billing-api";
 import {
   useBillingProducts,
+  useBillingSubscription,
   useBillingTransactions,
   useCreateCheckoutSession,
+  useCreatePortalSession,
 } from "@/client/query/useBilling";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
+import { i18n } from "@/lib/i18n";
 import { CheckoutReturnNotice } from "./CheckoutReturnNotice";
 import {
   type CheckoutBaseline,
@@ -44,6 +48,7 @@ function baseCheckoutRequest(entry: BillingCatalogEntry): CreateCheckoutSessionR
 
 export function BillingPage() {
   const products = useBillingProducts();
+  const subscriptionQuery = useBillingSubscription();
   const transactions = useBillingTransactions();
   const navigate = useNavigate();
 
@@ -93,6 +98,10 @@ export function BillingPage() {
 
   const planEntries = entries.filter((entry) => entry.kind === "plan");
   const extraEntry = entries.find((entry) => entry.kind === "extra-usage");
+  const subscription = subscriptionQuery.data?.subscription;
+  const currentEntry = subscription
+    ? planEntries.find((entry) => entry.id === subscription.entryId)
+    : undefined;
 
   const request = checkout.variables;
   const pendingEntryId = checkout.isPending ? request?.entryId : undefined;
@@ -139,17 +148,39 @@ export function BillingPage() {
                 <Trans>Checkout unavailable.</Trans>
               </p>
             ) : null}
+            {subscriptionQuery.isError ? (
+              <InlineErrorRow
+                message={<Trans>Couldn’t open your plan</Trans>}
+                onRetry={() => void subscriptionQuery.refetch()}
+              />
+            ) : null}
           </div>
+          {subscription && !currentEntry ? (
+            <article className="surface-card p-4">
+              <p className="font-medium">
+                <Trans>Your plan</Trans>
+              </p>
+              <ManagePlan subscription={subscription} />
+            </article>
+          ) : null}
           <div className="grid gap-3 md:grid-cols-2">
             {planEntries.map((entry) => (
-              <PlanCard
-                key={entry.id}
-                entry={entry}
-                pending={pendingEntryId === entry.id}
-                errorMessage={errorFor(entry.id)}
-                onRetry={retry}
-                onCheckout={(body) => checkout.mutate(body)}
-              />
+              <PlanCard key={entry.id} entry={entry} current={entry === currentEntry}>
+                {subscription ? (
+                  entry === currentEntry ? (
+                    <ManagePlan subscription={subscription} />
+                  ) : null
+                ) : (
+                  <SubscribeButton
+                    entry={entry}
+                    waiting={subscriptionQuery.isPending}
+                    pending={pendingEntryId === entry.id}
+                    errorMessage={errorFor(entry.id)}
+                    onRetry={retry}
+                    onCheckout={(body) => checkout.mutate(body)}
+                  />
+                )}
+              </PlanCard>
             ))}
             {products.data && planEntries.length === 0 ? (
               <p className={role.emptyLine}>
@@ -214,38 +245,101 @@ export function BillingPage() {
 
 function PlanCard({
   entry,
-  pending,
-  errorMessage,
-  onRetry,
-  onCheckout,
+  current,
+  children,
 }: {
   entry: BillingPlanEntry;
-  pending: boolean;
-  errorMessage: string | null;
-  onRetry: () => void;
-  onCheckout: (request: CreateCheckoutSessionRequest) => void;
+  current: boolean;
+  children: ReactNode;
 }) {
   const priceLine = `${formatUsd(entry.priceUsd)} / ${entry.interval}`;
 
   return (
     <article className="surface-card flex flex-col gap-4 p-4">
       <div>
-        <p className="font-medium">{entry.name}</p>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="font-medium">{entry.name}</p>
+          {current ? (
+            <p className={role.rowSecondary}>
+              <Trans>Current plan</Trans>
+            </p>
+          ) : null}
+        </div>
         <p className="mt-1 text-sm text-muted-foreground">{entry.description}</p>
       </div>
       <div className="mt-auto">
         <p className="text-2xl font-semibold tracking-tight">{priceLine}</p>
-        <Button
-          type="button"
-          className="mt-3 w-full"
-          disabled={!entry.checkoutAvailable || pending}
-          aria-busy={pending || undefined}
-          onClick={() => onCheckout(baseCheckoutRequest(entry))}
-        >
-          {pending ? <Trans>Opening checkout…</Trans> : <Trans>Subscribe</Trans>}
-        </Button>
-        {errorMessage ? <InlineErrorRow message={errorMessage} onRetry={onRetry} /> : null}
+        {children}
       </div>
     </article>
+  );
+}
+
+function SubscribeButton({
+  entry,
+  waiting,
+  pending,
+  errorMessage,
+  onRetry,
+  onCheckout,
+}: {
+  entry: BillingPlanEntry;
+  waiting: boolean;
+  pending: boolean;
+  errorMessage: string | null;
+  onRetry: () => void;
+  onCheckout: (request: CreateCheckoutSessionRequest) => void;
+}) {
+  return (
+    <>
+      <Button
+        type="button"
+        className="mt-3 w-full"
+        disabled={!entry.checkoutAvailable || waiting || pending}
+        aria-busy={pending || undefined}
+        onClick={() => onCheckout(baseCheckoutRequest(entry))}
+      >
+        {pending ? <Trans>Opening checkout…</Trans> : <Trans>Subscribe</Trans>}
+      </Button>
+      <p className={`mt-2 ${role.rowSecondary}`}>
+        {entry.interval === "year" ? (
+          <Trans>Renews yearly until you cancel.</Trans>
+        ) : (
+          <Trans>Renews monthly until you cancel.</Trans>
+        )}
+      </p>
+      {errorMessage ? <InlineErrorRow message={errorMessage} onRetry={onRetry} /> : null}
+    </>
+  );
+}
+
+function ManagePlan({ subscription }: { subscription: BillingSubscription }) {
+  const portal = useCreatePortalSession();
+  const open = () => portal.mutate({ returnUrl: returnUrl("/billing") });
+  const date = new Intl.DateTimeFormat(i18n.locale, {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(subscription.periodEnd));
+
+  return (
+    <>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {subscription.ending ? <Trans>Ends on {date}</Trans> : <Trans>Renews on {date}</Trans>}
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        className="mt-3 w-full"
+        disabled={portal.isPending}
+        aria-busy={portal.isPending || undefined}
+        onClick={open}
+      >
+        {portal.isPending ? <Trans>Opening Stripe…</Trans> : <Trans>Manage or cancel plan</Trans>}
+      </Button>
+      {portal.isError ? (
+        <InlineErrorRow message={<Trans>Couldn't open</Trans>} onRetry={open} />
+      ) : null}
+    </>
   );
 }

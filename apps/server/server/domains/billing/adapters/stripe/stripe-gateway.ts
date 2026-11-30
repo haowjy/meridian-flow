@@ -7,8 +7,16 @@ export interface StripeBillingGateway {
   createCustomer(input: { userId: string }): Promise<{ id: string }>;
   createCheckoutSession(input: StripeCheckoutInput): Promise<{ id: string; url: string }>;
   createPortalSession(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
-  getLiveSubscription(customerId: string): Promise<{ id: string; status: string } | null>;
+  getLiveSubscription(customerId: string): Promise<StripeLiveSubscription | null>;
   constructWebhookEvent(input: { rawBody: string; signature: string }): StripeWebhookEvent;
+}
+
+export interface StripeLiveSubscription {
+  id: string;
+  status: string;
+  priceId: string | null;
+  periodEnd: string;
+  cancelAt: string | null;
 }
 
 export interface StripeCheckoutInput {
@@ -31,6 +39,10 @@ type StripeGatewayConfig = {
 };
 
 const LIVE_SUBSCRIPTION_STATUSES = new Set(["active", "past_due", "trialing"]);
+
+function isoFromStripeSeconds(seconds: number): string {
+  return new Date(seconds * 1000).toISOString();
+}
 
 function entryId(input: StripeCheckoutInput): string {
   return input.entry.catalogId ?? input.entry.kind;
@@ -105,7 +117,17 @@ export function createStripeBillingGateway(config: StripeGatewayConfig): StripeB
       const subscription = subscriptions.data.find((candidate) =>
         LIVE_SUBSCRIPTION_STATUSES.has(candidate.status),
       );
-      return subscription ? { id: subscription.id, status: subscription.status } : null;
+      if (!subscription) return null;
+      const item = subscription.items.data[0];
+      return {
+        id: subscription.id,
+        status: subscription.status,
+        priceId: item?.price.id ?? null,
+        periodEnd: isoFromStripeSeconds(
+          item?.current_period_end ?? subscription.billing_cycle_anchor,
+        ),
+        cancelAt: subscription.cancel_at ? isoFromStripeSeconds(subscription.cancel_at) : null,
+      };
     },
 
     constructWebhookEvent(input) {
