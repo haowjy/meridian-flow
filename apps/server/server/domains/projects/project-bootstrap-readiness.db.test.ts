@@ -3,7 +3,7 @@ import { createAllowAllFileAccess } from "../../domains/file-policy/index.js";
 import { createTestRemovalDeps } from "../../test-support/document-removal.js";
 import { createTestWorkProjectionMutation } from "../../test-support/work-projection.js";
 import { NO_AGENT_CARETS } from "../collab/test-support/agent-carets.js";
-import { testLinkDeps } from "../collab/test-support/document-link-scopes.js";
+import { testCollabDeps } from "../collab/test-support/document-link-scopes.js";
 import { createProjectBootstrapRepositoryForTest as createDrizzleProjectBootstrapRepository } from "./test-support/project-repository.js";
 
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
@@ -40,7 +40,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     function createBoundCollab() {
       const collab = createCollabDomain({
-        ...testLinkDeps(db),
+        ...testCollabDeps(db),
         fileAccess: createAllowAllFileAccess(),
         db,
         ...createTestRemovalDeps(db),

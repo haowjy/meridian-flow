@@ -196,12 +196,6 @@ export function grantOwnerLocks(facts: FileFacts): OwnerLocks {
 
 export type { OwnerLocks };
 
-export function agentProject(grant: Pick<FileGrant, "principal">): ProjectId {
-  const projectId = grant.principal.agent?.projectId;
-  if (!projectId) throw new Error("The grant is not an agent's");
-  return projectId;
-}
-
 export function agentDraftOwner(principal: Principal): DraftOwnerRef {
   const ref = principal.agent?.draftOwner;
   if (!ref) throw new Error("The principal is not an agent");

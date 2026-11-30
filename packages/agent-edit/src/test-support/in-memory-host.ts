@@ -19,21 +19,18 @@ import {
 } from "@meridian/document-model/rooms";
 import { blocksOf, nodeOf, shapeSchemaOf } from "@meridian/loro-prosemirror";
 import type { Node as PMNode, Schema } from "prosemirror-model";
-import type {
-  AgentEditRooms,
-  AgentWriteRecord,
-  LoroDocumentEdits,
-} from "../ports/document-rooms.js";
+import type { DocumentEdits } from "../ports/document-edits.js";
+import type { AgentEditRooms, AgentWriteRecord } from "../ports/document-rooms.js";
 import { agentEditRooms } from "../ports/document-rooms.js";
 import { editHandle } from "../ports/write-ordinals.js";
 import { undoInRooms } from "../undo-in-rooms.js";
 
 export interface InMemoryChatRooms {
   rooms: AgentEditRooms;
-  documentEdits: LoroDocumentEdits;
+  documentEdits: DocumentEdits;
 }
 
-export interface InMemoryLoroHost {
+export interface InMemoryHost {
   rooms: MemoryDocumentRooms;
   chat(draftId: string | null): InMemoryChatRooms;
   ordinals: { reserveWriteOrdinal(documentId: string, threadId: string): Promise<number> };
@@ -53,7 +50,7 @@ export interface InMemoryLoroHost {
     draftId: string,
     selection: ChangeSelection,
   ): Promise<number>;
-  restoreBefore(documentId: string, draftId: string, turnId: string): Promise<number>;
+  restoreTurn(documentId: string, draftId: string, turnId: string): Promise<number>;
   compact(documentId: string): Promise<void>;
   undoTurn(documentId: string, turnId: string): Promise<{ taken: number }>;
   close(): Promise<void>;
@@ -66,7 +63,7 @@ const fork = (documentId: string, draftId: string): DocumentRoom => ({
   documentId,
 });
 
-export function createInMemoryLoroHost(schema: Schema): InMemoryLoroHost {
+export function createInMemoryHost(schema: Schema): InMemoryHost {
   const rooms = createMemoryDocumentRooms(shapeSchemaOf(schema));
   const records: AgentWriteRecord[] = [];
   const takenBack = new Set<AgentWriteRecord>();
@@ -130,7 +127,7 @@ export function createInMemoryLoroHost(schema: Schema): InMemoryLoroHost {
     }
   };
 
-  const documentEdits: LoroDocumentEdits = {
+  const documentEdits: DocumentEdits = {
     async read({ documentId, threadId }) {
       const mine = records.filter((r) => r.documentId === documentId && r.threadId === threadId);
       if (mine.length === 0) return { status: "success", message: "No edits by this chat." };
@@ -140,7 +137,7 @@ export function createInMemoryLoroHost(schema: Schema): InMemoryLoroHost {
           .map((record) => {
             const before = record.delta?.before.length ?? 0;
             const after = record.delta?.after.length ?? 0;
-            return `${editHandle(record.wId)} (${record.writeId}): ${before} block(s) before, ${after} after`;
+            return `${editHandle(record.wId)}: ${before} block(s) before, ${after} after`;
           })
           .join("\n"),
       };
@@ -246,7 +243,7 @@ export function createInMemoryLoroHost(schema: Schema): InMemoryLoroHost {
         docs.free();
       }
     },
-    async restoreBefore(documentId, draftId, turnId) {
+    async restoreTurn(documentId, draftId, turnId) {
       const room = loroRoomName(fork(documentId, draftId));
       const parts = records
         .filter(

@@ -69,7 +69,7 @@ export interface OwnerLookupDeps {
   chatsWithFiles(projectId: string): Promise<{ chatRef: string; title: string | null }[]>;
 }
 
-export function workNameKey(name: string): string {
+function workNameKey(name: string): string {
   return name
     .normalize("NFKD")
     .replace(/\p{Mark}/gu, "")

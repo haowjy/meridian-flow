@@ -96,7 +96,7 @@ stateDiagram-v2
   `cacheTtlSeconds`, the one lifetime rule `derivePrefixCacheState` applies too). While the run is awake the caret has no expiry, whatever
   `warmUntil` says. The prediction's other cold reasons (a compaction, a model change) are known
   only at the next request, which wakes the chat anyway.
-- **A caret is placed only after its write commits** (`loro-agent-edit-host.ts`, after the room's
+- **A caret is placed only after its write commits** (`agent-edit-host.ts`, after the room's
   own after-commit import), so a tab has the batch before the caret that points into it; a
   rolled-back write places none. A write from a chat this process sent no request for places none.
 - **Every committed model write places or clears it** (`writeCaret` in agent-edit): after the replacement or

@@ -300,7 +300,7 @@ export function diffKeys(a: readonly string[], b: readonly string[]): Array<[num
 const splitWords = (text: string): string[] => segmentText(text).map((s) => s.segment);
 
 const wordKeys = new WeakMap<PMNode, string[]>();
-export function blockWords(node: PMNode): string[] {
+function blockWords(node: PMNode): string[] {
   let w = wordKeys.get(node);
   if (!w) {
     w = node.isTextblock

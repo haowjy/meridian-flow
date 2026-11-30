@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
-import type { StoredDelta } from "@meridian/agent-edit/content-merge";
+import type { StoredDelta } from "@meridian/agent-edit/integration";
 import { editHandle } from "@meridian/agent-edit/integration";
 import type {
   CommandId,
   DocumentId,
   DraftId,
   EditOrigin,
+  LinkView,
   ThreadId,
   TurnId,
   UserId,
@@ -26,7 +27,7 @@ import type { Learned } from "../../../shared/tree-owners.js";
 import type { Principal } from "../../file-policy/index.js";
 import type { InverseStep } from "./inverse-stream.js";
 import { createModelInversePolicy } from "./model-inverse-policy.js";
-import { createCapturedReversalPlanner } from "./model-reversal-planner.js";
+import { createReversalPlanner } from "./model-reversal-planner.js";
 
 type EditKind = "write" | "undo" | "revert";
 export type EditTarget = { editId: string; ordinal: number };
@@ -60,6 +61,7 @@ export type TurnInverseQuery = {
   documentIds?: DocumentId[];
   path?: string;
   principal?: Principal;
+  view?: LinkView;
   /**
    * Documents the caller writes after the inverse, in the same transaction: a commit takes their
    * keys with its own, in one ID order after the list keys.
@@ -70,7 +72,7 @@ export type TurnInverseQuery = {
 };
 export type CapturedRoom = {
   room: DocumentRoom;
-  docs: RoomDocs;
+  docs?: RoomDocs;
   closed: ClosedOwnerWhy | null;
 };
 export type InverseDocument = {
@@ -81,17 +83,29 @@ export type InverseDocument = {
   removal: DocumentRemovalRecord | null;
   createdInTurn: boolean;
   history: StoredInversePart[];
+  copies: boolean;
 };
 export type PreparedDocumentInverse = {
   document: InverseDocument;
   steps: InverseStep[];
-  compacted?: number;
+  compacted: number;
+};
+export type InverseSelection<T> = {
+  steps: { document: InverseDocument; step: InverseStep }[];
+  value: T;
+};
+export type InverseCommitted = {
+  handles: string[];
+  updates: Uint8Array[];
+  treeReversed: number;
+  inManuscript: boolean;
 };
 export interface TurnInverseStore {
-  withCapturedDocuments<T>(
-    query: TurnInverseQuery,
-    run: (documents: InverseDocument[]) => Promise<T>,
-  ): Promise<T>;
+  read<T>(query: TurnInverseQuery, use: (documents: InverseDocument[]) => Promise<T>): Promise<T>;
+  run<T>(
+    input: { query: TurnInverseQuery; kind: "undo" | "revert"; userId?: UserId },
+    select: (documents: InverseDocument[]) => Promise<InverseSelection<T>>,
+  ): Promise<{ value: T; committed: InverseCommitted | null }>;
   ownersOf(query: TurnInverseQuery, userId: UserId | undefined): Promise<OwnerLocks>;
   treeSteps(query: TurnInverseQuery): Promise<{ acting: number; taken: number }>;
   restoreStates(
@@ -102,21 +116,6 @@ export interface TurnInverseStore {
     restored: readonly { draft: DraftId; press: CommandId }[],
   ): Promise<Record<string, TurnDraftState>>;
   readHistory(documentId: DocumentId, threadId: string): Promise<StoredInversePart[]>;
-  commit(input: {
-    plans: PreparedDocumentInverse[];
-    sequence: { plan: PreparedDocumentInverse; step: InverseStep }[];
-    kind: "undo" | "revert";
-    userId?: UserId;
-    query: TurnInverseQuery;
-  }): Promise<{
-    handles: string[];
-    taken: number[];
-    updates: Uint8Array[];
-    treeReversed: number;
-    reversed: ReadonlyMap<DocumentId, number>;
-    compacted?: ReadonlyMap<DocumentId, number>;
-    inManuscript?: boolean;
-  }>;
 }
 type TurnRow = Pick<StoredInversePart, "kind" | "threadId" | "turnId" | "origin">;
 const targetsTurn = (part: TurnRow, query: TurnInverseQuery) =>
@@ -133,8 +132,8 @@ async function prepare(
   let undoneByWriter = false;
   const planOf = async (document: InverseDocument): Promise<PreparedDocumentInverse> => {
     await setImmediate();
-    const entryPlanner = createCapturedReversalPlanner(document, query);
-    try {
+    const entryPlanner = createReversalPlanner(document, query);
+    {
       const targets = document.history.filter((part) => {
         if (!targetsTurn(part, query)) return false;
         const takenBy = entryPlanner.takenBy(part);
@@ -165,15 +164,18 @@ async function prepare(
         };
         const planned = entryPlanner.turnTextPlan(entry, query);
         if (!planned) continue;
-        const { taken, compacted: cut } = entryPlanner.planTakeOut(planned.selection);
-        compacted += cut;
-        if (taken.length)
-          steps.push({ parts: taken, actionId, actionKind: planned.actionKind, at });
+        const took = entryPlanner.takeOut(planned.selection);
+        compacted += took.compacted;
+        if (took.taken.length)
+          steps.push({
+            parts: took.taken,
+            rooms: took.rooms,
+            actionId,
+            actionKind: planned.actionKind,
+            at,
+          });
       }
-      steps.sort((a, b) => b.at - a.at);
       return { document, steps, compacted };
-    } finally {
-      entryPlanner.free();
     }
   };
   const plans: PreparedDocumentInverse[] = [];
@@ -183,10 +185,12 @@ async function prepare(
 
 function inSequence(plans: readonly PreparedDocumentInverse[]) {
   return plans
-    .flatMap((plan) => plan.steps.map((step) => ({ plan, step })))
+    .flatMap(({ document, steps }) => steps.map((step) => ({ document, step })))
     .sort((a, b) => b.step.at - a.step.at);
 }
 const hasSteps = (plans: PreparedDocumentInverse[]) => plans.some((plan) => plan.steps.length > 0);
+const partsOf = (plan: PreparedDocumentInverse) =>
+  plan.steps.reduce((n, step) => n + step.parts.length, 0);
 
 export function createTurnInverseService(store: TurnInverseStore) {
   return {
@@ -196,7 +200,7 @@ export function createTurnInverseService(store: TurnInverseStore) {
       turnId: TurnId,
     ): Promise<TurnReceiptChip | null> {
       const query = { threadId, turnId };
-      return store.withCapturedDocuments(query, async (documents) => {
+      return store.read(query, async (documents) => {
         const tree = await store.treeSteps(query);
         const { offered, restored } = await store.restoreStates(query);
         const treeStates = await store.treeDraftStates(query, restored);
@@ -228,58 +232,53 @@ export function createTurnInverseService(store: TurnInverseStore) {
     async reverseTurn(
       query: TurnInverseQuery & { actor: { type: "user"; userId: string } | { type: "agent" } },
     ): Promise<ReversalOutcome> {
-      return store.withCapturedDocuments(query, async (documents) => {
-        const { plans, undoneByWriter } = await prepare(documents, query, randomUUID());
-        const tree = await store.treeSteps(query);
-        const treeSteps = tree.acting + tree.taken;
-        if (!query.documentIds && !plans.length && !treeSteps)
-          return { status: "nothing_to_undo", documents: [] };
-        const committed =
-          hasSteps(plans) || treeSteps
-            ? await store.commit({
-                plans,
-                sequence: inSequence(plans),
-                kind: "undo",
-                query,
-                userId: query.actor.type === "user" ? (query.actor.userId as UserId) : undefined,
-              })
-            : {
-                treeReversed: 0,
-                reversed: new Map<DocumentId, number>(),
-                compacted: undefined,
-              };
-        const accepted =
-          committed.treeReversed + [...committed.reversed.values()].reduce((n, m) => n + m, 0);
-        const compactedIn = (plan: PreparedDocumentInverse) =>
-          (plan.compacted ?? 0) + (committed.compacted?.get(plan.document.documentId) ?? 0);
-        const compacted = plans.some((plan) => compactedIn(plan) > 0);
-        return {
-          status: accepted
-            ? compacted
-              ? "partial"
-              : "reversed"
-            : undoneByWriter
-              ? "reversed"
-              : "expired",
-          documents: plans.flatMap((plan): DocumentReversalResult[] => {
-            const reversed = committed.reversed.get(plan.document.documentId) ?? 0;
-            const old = compactedIn(plan);
-            if (!reversed && !old) return [];
-            return [
-              {
-                documentId: plan.document.documentId,
-                uri: plan.document.uri,
-                status: old ? (reversed ? "partial" : "expired") : "reversed",
-                ...(old
-                  ? {
-                      text: `${old} of the reply's edits ${old === 1 ? "stays" : "stay"}: the document no longer keeps history that old.`,
-                    }
-                  : {}),
-              },
-            ];
-          }),
-        };
-      });
+      const tree = await store.treeSteps(query);
+      const treeSteps = tree.acting + tree.taken;
+      const actionId = randomUUID();
+      const { value, committed } = await store.run(
+        {
+          query,
+          kind: "undo",
+          userId: query.actor.type === "user" ? (query.actor.userId as UserId) : undefined,
+        },
+        async (documents) => {
+          const prepared = await prepare(documents, query, actionId);
+          return { steps: inSequence(prepared.plans), value: prepared };
+        },
+      );
+      const { plans, undoneByWriter } = value;
+      if (!query.documentIds && !plans.length && !treeSteps)
+        return { status: "nothing_to_undo", documents: [] };
+      const accepted =
+        (committed?.treeReversed ?? 0) +
+        (committed ? plans.reduce((n, plan) => n + partsOf(plan), 0) : 0);
+      const compacted = plans.some((plan) => plan.compacted > 0);
+      return {
+        status: accepted
+          ? compacted
+            ? "partial"
+            : "reversed"
+          : undoneByWriter
+            ? "reversed"
+            : "expired",
+        documents: plans.flatMap((plan): DocumentReversalResult[] => {
+          const reversed = committed ? partsOf(plan) : 0;
+          const old = plan.compacted;
+          if (!reversed && !old) return [];
+          return [
+            {
+              documentId: plan.document.documentId,
+              uri: plan.document.uri,
+              status: old ? (reversed ? "partial" : "expired") : "reversed",
+              ...(old
+                ? {
+                    text: `${old} of the reply's edits ${old === 1 ? "stays" : "stay"}: the document no longer keeps history that old.`,
+                  }
+                : {}),
+            },
+          ];
+        }),
+      };
     },
   };
 }

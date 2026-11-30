@@ -76,7 +76,6 @@ export interface AgentEditModelPayload {
   };
   blocks?: AgentEditBlockGroup[];
   concurrent?: AgentEditConcurrentListing;
-  awarenessDegraded?: boolean;
   documentEmpty?: boolean;
   unchanged?: boolean;
 }

@@ -12,7 +12,10 @@ import { LIVE } from "@meridian/project-tree";
 import { eq } from "drizzle-orm";
 import type { Schema } from "prosemirror-model";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
+import {
+  runInCommandTransaction,
+  runInDrizzleTransaction,
+} from "../../../shared/drizzle-transaction.js";
 import { useComposedRuntimes } from "../../../test-support/composed-runtime.js";
 import { draftTreeScenario } from "../../../test-support/draft-tree-scenario.js";
 import { deleteDrizzleRows } from "../../../test-support/drizzle-reset.js";
@@ -255,7 +258,9 @@ if (!RUN) {
           registrar: registry,
         });
         const minted = crypto.randomUUID();
-        await links.registerAhead([{ ref: `ahead:${minted}`, ...at, view: { kind: "live" } }]);
+        await runInCommandTransaction(db, () =>
+          links.registerAhead([{ ref: `ahead:${minted}`, ...at, view: { kind: "live" } }]),
+        );
         expect.soft(await registryRow(minted)).toEqual({ registered: true, live: null });
         const live = await scenario.writer.createDocument("lore/kael", "Kael, live.");
         for (const aheadId of [typed, minted]) {

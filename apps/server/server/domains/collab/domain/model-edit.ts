@@ -6,11 +6,7 @@ import type {
   ModelEditToolResult,
 } from "@meridian/contracts/drafts";
 import type { ResultEvidence } from "../../../shared/model-evidence.js";
-import type {
-  RoutedReadContext,
-  RoutedWriteContext,
-  RoutedWriteOutcome,
-} from "./agent-edit-cores.js";
+import type { RoutedReadContext, RoutedWriteContext } from "./agent-edit-cores.js";
 
 export class ModelEditRefusal extends Error {
   constructor(
@@ -43,6 +39,6 @@ export type ModelEdits = {
    * The call's write at its destination, read, planned and appended under the lock the append
    * takes. Valid only inside a `run` effect: it joins that transaction.
    */
-  write(command: WriteCommand, context: ModelEditWriteContext): Promise<RoutedWriteOutcome>;
+  write(command: WriteCommand, context: ModelEditWriteContext): Promise<WriteOutcome>;
   read(command: ReadCommand, context: RoutedReadContext): Promise<WriteOutcome>;
 };

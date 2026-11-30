@@ -10,7 +10,7 @@ import type { DocCursor } from "@meridian/loro-prosemirror";
 import { cursorAt, cursorInText, resolveCursor } from "@meridian/loro-prosemirror";
 import type { PMNode } from "@meridian/markup";
 import type { Frontiers, LoroDoc } from "loro-crdt";
-import type { TextEnd } from "../ports/model.js";
+import type { TextEnd } from "../model/types.js";
 
 export function writeCaret(
   docs: RoomDocs,

@@ -14,7 +14,6 @@ export interface ApplySuccessResponseInput {
   writeId?: string;
   echo: ApplyEchoHunk[];
   deletedBlocks?: readonly string[];
-  awarenessDegraded?: boolean;
   documentEmpty?: boolean;
   copied?: { summary: CopySummary; edges: readonly string[] };
 }
@@ -47,7 +46,6 @@ export function formatApplySuccess(input: ApplySuccessResponseInput): InternalWr
         ? { copied: { from: input.copied.summary.from, blocks: input.copied.summary.blocks } }
         : {}),
       ...(blocks.length > 0 ? { blocks } : {}),
-      ...(input.awarenessDegraded ? { awarenessDegraded: true } : {}),
       ...(input.documentEmpty ? { documentEmpty: true } : {}),
     },
     ...(input.writeId ? { writeId: input.writeId } : {}),

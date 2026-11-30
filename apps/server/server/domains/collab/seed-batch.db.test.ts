@@ -19,7 +19,7 @@ import { createTestWorkProjectionMutation } from "../../test-support/work-projec
 import { createAllowAllFileAccess } from "../file-policy/index.js";
 import { createCollabDomain } from "./composition.js";
 import { NO_AGENT_CARETS } from "./test-support/agent-carets.js";
-import { testLinkDeps } from "./test-support/document-link-scopes.js";
+import { testCollabDeps } from "./test-support/document-link-scopes.js";
 
 const enabled = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
 describe.skipIf(!enabled || !process.env.DATABASE_URL)("batch initial states (postgres)", () => {
@@ -44,7 +44,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("batch initial states (po
   it("a document seeded in a batch reads, opens and edits like one seeded singly", async () => {
     const collab = createCollabDomain({
       db,
-      ...testLinkDeps(db),
+      ...testCollabDeps(db),
       ...createTestRemovalDeps(db),
       fileAccess: createAllowAllFileAccess(),
       workProjectionMutation: createTestWorkProjectionMutation(db),

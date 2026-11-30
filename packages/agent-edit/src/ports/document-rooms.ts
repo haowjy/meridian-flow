@@ -3,9 +3,8 @@ import type { RoomDocs, StoredEdit } from "@meridian/document-model";
 import type { DocumentRooms, RoomOrigin } from "@meridian/document-model/rooms";
 import type { DocCursor } from "@meridian/loro-prosemirror";
 import type { PMNode } from "@meridian/markup";
-import type { StoredDelta } from "../content-merge/delta.js";
-import type { MutationActor, ReadCommand, WriteStatus } from "../tool/types.js";
-import type { DocumentEditRequest, ModelInverseCommand } from "./document-edits.js";
+import type { StoredDelta } from "../tool/delta.js";
+import type { MutationActor, WriteContext } from "../tool/types.js";
 
 export class DocumentNotFoundError extends Error {
   readonly docId: string;
@@ -36,7 +35,6 @@ export interface AgentWriteRecord {
   documentId: string;
   room: DocumentRoom;
   edit: StoredEdit;
-  writeId: string;
   wId: number;
   toolCallId?: string;
   threadId: string;
@@ -47,21 +45,22 @@ export interface AgentWriteRecord {
 }
 
 export interface AgentEditRooms {
-  readRoom(documentId: string): Promise<AgentRoomRead>;
+  readRoom(documentId: string, context: WriteContext): Promise<AgentRoomRead>;
 
   save(
     room: DocumentRoom,
     batch: Uint8Array,
     record: AgentWriteRecord,
+    context: WriteContext,
     caret: DocCursor | null,
   ): Promise<void>;
 }
 
 export interface AgentEditRoomsHost<Tx> {
-  roomFor(documentId: string): Promise<DocumentRoom>;
+  roomFor(documentId: string, context: WriteContext): Promise<DocumentRoom>;
   transaction(): Tx;
   origin: RoomOrigin;
-  recordWrite(tx: Tx, record: AgentWriteRecord): Promise<void>;
+  recordWrite(tx: Tx, record: AgentWriteRecord, context: WriteContext): Promise<void>;
   wrote(record: AgentWriteRecord, caret: DocCursor | null): void;
 }
 
@@ -70,14 +69,14 @@ export function agentEditRooms<Tx>(
   host: AgentEditRoomsHost<Tx>,
 ): AgentEditRooms {
   return {
-    async readRoom(documentId) {
-      const room = await host.roomFor(documentId);
+    async readRoom(documentId, context) {
+      const room = await host.roomFor(documentId, context);
       return { room, docs: await rooms.read(room) };
     },
-    async save(room, batch, record, caret) {
+    async save(room, batch, record, context, caret) {
       const tx = host.transaction();
       await rooms.commit(tx, room, batch, host.origin);
-      await host.recordWrite(tx, record);
+      await host.recordWrite(tx, record, context);
       host.wrote(record, caret);
     },
   };
@@ -86,20 +85,4 @@ export function agentEditRooms<Tx>(
 export interface DocumentCut {
   version: Uint8Array;
   blocks: readonly PMNode[];
-}
-
-export interface LoroDocumentEdits {
-  read(request: DocumentEditRequest & { command: ReadCommand }): Promise<{
-    status: "success" | Exclude<WriteStatus, "success">;
-    message: string;
-  }>;
-  execute(request: DocumentEditRequest & { command: ModelInverseCommand }): Promise<
-    | { status: Exclude<WriteStatus, "success">; message: string }
-    | {
-        status: "success";
-        message: string;
-        writeId?: string;
-        updates?: readonly Uint8Array[];
-      }
-  >;
 }

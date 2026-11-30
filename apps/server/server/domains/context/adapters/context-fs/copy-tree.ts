@@ -40,7 +40,7 @@ export function planCopyTree(
   return treePlan(input.dir, planLevel(deps, [...input.dir], input.roots));
 }
 
-export function treePlan(dir: readonly string[], planned: readonly PlannedCopyNode[]): CopyPlan {
+function treePlan(dir: readonly string[], planned: readonly PlannedCopyNode[]): CopyPlan {
   const nodes = flatten(planned);
   const identity = createCopyIdentityMap({
     documents: nodes.flatMap((node) =>

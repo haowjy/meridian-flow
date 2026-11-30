@@ -5,10 +5,10 @@ must do that the types can't say.
 
 ## `AgentEditRooms`
 
-`save(room, batch, record, caret)` runs inside the host's command: `commit` the batch, then
-`recordWrite` the record in the same transaction, so a write and its Undo record land or fail
-together, then `wrote(record, caret)`, which the server's host turns into the chat's caret once
-the command commits. The write plan names the end of the replacement or insertion before the
+`save(room, batch, record, context, caret)` runs inside the host's command: `commit` the batch, then
+`recordWrite` the record with the call context in the same transaction, so a write and its Undo record
+land or fail together, then `wrote(record, caret)`, which the server's host turns into the chat's caret
+once the command commits. The write plan names the end of the replacement or insertion before the
 block diff collapses a shared suffix. The core encodes that point on the planning copy, resolves
 it after the batch merges into the room copy, and re-encodes it there. A cursor made from the
 CRDT diff alone can stop before unchanged text at the end of a replacement. The caret is not part
@@ -47,12 +47,12 @@ Markdown, for reads, parses and echoes alike.
 A `prepare` that is never called leaves the operation's scope without the row: an unprepared ref or
 address is a snapshot miss (`undefined`), never an invented location.
 
-## `AgentEditModel`
+## `DocumentModel`
 
 `key` names the block in this document: its block id. `hash` and `fullHash` come from the same id
 (`fullHashForBlockId`); hash lookup matches `fullHash`.
 
-## `AgentEditCore`
+## `WriteContext`
 
 `responseIdentity` names the response a write is authored in (the host's `ResponseAuthorship`),
 separate from the writing session.

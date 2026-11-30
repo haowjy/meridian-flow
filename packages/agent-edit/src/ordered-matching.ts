@@ -48,7 +48,7 @@ export function weightedOrderedMatches(
   return matches;
 }
 
-export const MAX_EQUAL_MATCH_CELLS = 250_000;
+const MAX_EQUAL_MATCH_CELLS = 250_000;
 
 export function equalOrderedMatches(
   a: readonly string[],

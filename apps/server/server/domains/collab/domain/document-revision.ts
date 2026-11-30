@@ -1,9 +1,9 @@
 import { bodyRange } from "@meridian/agent-edit";
 import {
   type AgentEditCodecFactory,
-  type AgentEditModel,
   cutRevision,
-  type DocHandle,
+  type DocumentModel,
+  type LoroDocument,
 } from "@meridian/agent-edit/integration";
 import { spelledLinks } from "@meridian/markup/links";
 import type { HashlineRead } from "../contracts.js";
@@ -19,10 +19,10 @@ export function inView<T extends { revision: string | null }>(read: T, draft: st
 }
 
 export function readHashlines(
-  doc: DocHandle,
+  doc: LoroDocument,
   version: Uint8Array,
   scope: HolderLinkScope,
-  model: AgentEditModel,
+  model: DocumentModel,
   codecs: AgentEditCodecFactory,
   verbatim: boolean,
 ): HashlineRead {

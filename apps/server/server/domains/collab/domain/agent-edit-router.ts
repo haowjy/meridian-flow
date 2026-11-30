@@ -1,9 +1,7 @@
 import type { ReadCommand, WriteOutcome } from "@meridian/agent-edit/integration";
 import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
 import type { FileDestination } from "../../file-policy/index.js";
-import { runAtDestination } from "./agent-destination.js";
 import type { AgentEditCore, RoutedReadContext } from "./agent-edit-cores.js";
-import { runWithInversePrincipal } from "./inverse-principal.js";
 
 export type AgentEditRouter = {
   read(command: ReadCommand, context: RoutedReadContext): Promise<WriteOutcome>;
@@ -12,7 +10,7 @@ export type AgentEditRouter = {
 export function createAgentEditRouter(input: { core: AgentEditCore }): AgentEditRouter {
   return {
     async read(command, routed) {
-      const { grant, liveVersion, ...context } = routed;
+      const { grant, liveVersion } = routed;
       const destination: FileDestination = liveVersion ? { kind: "live" } : grant.destination;
       const parsed = parseUnifiedContextUri(command.file);
       const draftedPath =
@@ -26,22 +24,10 @@ export function createAgentEditRouter(input: { core: AgentEditCore }): AgentEdit
           : draftedPath
             ? { version: "draft" as const, draftWork: grant.facts.ownerWork?.handle ?? "/" }
             : { version: "live" as const };
-      const routedContext = {
-        ...context,
-        linkView:
-          destination.kind === "draft"
-            ? ({ kind: "draft", draftId: destination.draftId } as const)
-            : ({ kind: "live" } as const),
-      };
-      const readCore = () =>
-        input.core.read(
-          command,
-          command.format === "edits" ? { ...routedContext, frontiers: undefined } : routedContext,
-        );
-      const outcome = await runAtDestination(destination, () =>
-        command.format === "edits"
-          ? runWithInversePrincipal(grant.principal, readCore)
-          : readCore(),
+      const context = { ...routed, linkView: linkViewOf(destination) };
+      const outcome = await input.core.read(
+        command,
+        command.format === "edits" ? { ...context, frontiers: undefined } : context,
       );
       if (outcome.isError) return outcome;
       const read = outcome.result.read;
@@ -51,3 +37,8 @@ export function createAgentEditRouter(input: { core: AgentEditCore }): AgentEdit
     },
   };
 }
+
+export const linkViewOf = (destination: FileDestination) =>
+  destination.kind === "draft"
+    ? ({ kind: "draft", draftId: destination.draftId } as const)
+    : ({ kind: "live" } as const);

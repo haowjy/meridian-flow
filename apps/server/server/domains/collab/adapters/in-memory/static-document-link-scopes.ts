@@ -10,7 +10,7 @@ import type {
 export function createStaticDocumentLinkScopes(
   catalog?: StaticDocumentCatalog,
 ): DocumentLinkScopes {
-  const links = createStaticDocumentLinks(catalog, { preloaded: true });
+  const links = createStaticDocumentLinks(catalog);
   return {
     within: (_key, operation) => operation(),
     prepare: async () => {},

@@ -1,6 +1,6 @@
 import type { Block } from "../codec-types.js";
-import type { BlockRef } from "../handles.js";
-import type { EditOp, TextEnd } from "../ports/model.js";
+import type { LoroBlock } from "../model/loro-model.js";
+import type { EditOp, TextEnd } from "../model/types.js";
 
 /**
  * Resolver → apply seam. Block references are live objects from one local document;
@@ -10,24 +10,24 @@ export type ResolvedEdit = {
   documentId: string;
   file: string;
   structuralBoundary?: object;
-  pieceOf?: BlockRef;
+  pieceOf?: LoroBlock;
 } & (
   | {
       kind: "ops";
-      block: BlockRef;
+      block: LoroBlock;
       ops: readonly EditOp[];
-      tookFrom?: readonly BlockRef[];
+      tookFrom?: readonly LoroBlock[];
     }
   | {
       kind: "insert";
-      after?: BlockRef;
+      after?: LoroBlock;
       insertionRun?: object;
       newText: string;
       blocks: readonly Block[];
     }
   | {
       kind: "delete";
-      block: BlockRef;
+      block: LoroBlock;
     }
 );
 
@@ -41,8 +41,6 @@ export type EditResolutionErrorCode =
 export const EDIT_FAILED_MESSAGE = "The edit did not land: the server failed while applying it.";
 
 export type ApplyErrorCode = EditResolutionErrorCode | "partial_failure" | "internal_error";
-
-export type ApplyTransactionOrigin = unknown;
 
 export interface ApplyEchoHunk {
   mode: "suppressed" | "truncated" | "full";

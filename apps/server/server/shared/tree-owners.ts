@@ -12,6 +12,7 @@ import {
   isRetryableTransactionError,
 } from "./drizzle-transaction.js";
 import { type LockedOwners, readOwners } from "./work-lifecycle-lock.js";
+import { WriteKeysMissing } from "./write-keys.js";
 
 export class TreeOwnersMoved extends Error {
   constructor(
@@ -24,14 +25,14 @@ export class TreeOwnersMoved extends Error {
 }
 
 /**
- * Whether a catch that turns errors into an answer must rethrow `cause`: a moved owner, or a
- * deadlock or serialization failure inside a command, whose transaction then runs again. Outside a
- * command nothing reruns a deadlock, so the catch answers it as before.
+ * Catches that turn errors into answers leave moved owners and command retries to the transaction
+ * runner. A missing write key, deadlock or serialization failure only retries inside a command.
  */
 export function restartsTransaction(cause: unknown): boolean {
   return (
     cause instanceof TreeOwnersMoved ||
-    (isRetryableTransactionError(cause) && isInCommandTransaction())
+    (isInCommandTransaction() &&
+      (cause instanceof WriteKeysMissing || isRetryableTransactionError(cause)))
   );
 }
 
