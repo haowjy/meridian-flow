@@ -13,6 +13,7 @@ import {
   BILLING_PLANS,
   type BillingCatalogServerEntry,
   type BillingPlanCatalogEntry,
+  type BillingPlanPriceBinding,
   billingPlanPriceBindings,
   catalogEntry,
   EXTRA_USAGE,
@@ -250,6 +251,7 @@ async function createBillingCheckoutSession(
 
 async function billingSubscription(
   deps: BillingServiceDeps,
+  planPrices: readonly BillingPlanPriceBinding[],
   input: { userId: string },
 ): Promise<BillingSubscriptionResponse> {
   if (!deps.stripeGateway) return { subscription: null };
@@ -257,9 +259,7 @@ async function billingSubscription(
   if (!customerId) return { subscription: null };
   const subscription = await deps.stripeGateway.getSubscription(customerId);
   if (!subscription) return { subscription: null };
-  const plan = billingPlanPriceBindings(deps.env).find(
-    (binding) => binding.stripePriceId === subscription.priceId,
-  );
+  const plan = planPrices.find((binding) => binding.stripePriceId === subscription.priceId);
   return {
     subscription: {
       entryId: plan?.entryId ?? null,
@@ -297,13 +297,12 @@ function constructWebhookEvent(
 
 async function handleBillingWebhook(
   deps: BillingServiceDeps,
+  planPrices: readonly BillingPlanPriceBinding[],
   input: { payload: string; signature: string | null },
 ): Promise<BillingWebhookResponse> {
   if (!deps.stripeGateway) throw new Error("Stripe webhook is not configured");
   const event = constructWebhookEvent(deps.stripeGateway, input);
-  const grant = resolveStripeWebhookGrant(event, {
-    planPrices: billingPlanPriceBindings(deps.env),
-  });
+  const grant = resolveStripeWebhookGrant(event, { planPrices });
   if (grant) await deps.ledger.grant(grant);
   return { received: true };
 }
@@ -325,14 +324,17 @@ export interface BillingService {
 }
 
 function createBillingService(deps: BillingServiceDeps): BillingService {
+  const planPrices = billingPlanPriceBindings(deps.env, {
+    requireRetired: deps.stripeGateway !== null,
+  });
   return {
     balance: (input) => billingBalance(deps, input),
     transactions: (input) => billingTransactions(deps, input),
     products: () => billingProducts(deps),
     createCheckoutSession: (input) => createBillingCheckoutSession(deps, input),
-    subscription: (input) => billingSubscription(deps, input),
+    subscription: (input) => billingSubscription(deps, planPrices, input),
     createPortalSession: (input) => createBillingPortalSession(deps, input),
-    handleWebhook: (input) => handleBillingWebhook(deps, input),
+    handleWebhook: (input) => handleBillingWebhook(deps, planPrices, input),
   };
 }
 
