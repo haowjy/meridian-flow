@@ -475,6 +475,10 @@ export class RoomDocs {
         brought.set(key, { doc, spans: status.success });
     }
     const textRecords = changed.includes(STRUCTURE_KEY) ? this.changedTextRecords(before) : [];
+    for (const id of textRecords) {
+      const key = this.textKey(id);
+      if (this.forwardText(key) && !changed.includes(key)) changed.push(key);
+    }
     const restore = this.mergeRetiredText(textRecords, changed);
     for (const { key } of restore) if (!changed.includes(key)) changed.push(key);
     restore.push(...this.answer(before, changed));
@@ -497,19 +501,8 @@ export class RoomDocs {
     for (const listener of this.importListeners) listener();
     const before = this.structureDoc.frontiers();
     const changed: DocKey[] = [];
-    const pull = (key: DocKey, from: LoroDoc, into: LoroDoc) => {
-      const at = into.oplogFrontiers();
-      const update = withVector(docVersion(into), (vector) =>
-        from.export({ mode: "update", from: vector }),
-      );
-      into.import(update);
-      if (!sameFrontiers(into.oplogFrontiers(), at)) changed.push(key);
-    };
-    pull(STRUCTURE_KEY, live.structure, this.structure);
-    for (const [id, doc] of this.currentTexts()) {
-      const base = live.textOf(blockOfText(id));
-      if (base) pull(id, base, doc);
-    }
+    if (pullOps(live.structure, this.structure)) changed.push(STRUCTURE_KEY);
+    for (const [key] of this.currentTexts()) if (this.forwardText(key)) changed.push(key);
     return { changed, pending: false, restore: this.answer(before, changed) };
   }
 
@@ -551,11 +544,23 @@ export class RoomDocs {
   }
 
   private changedTextRecords(before: Frontiers): BlockId[] {
-    if (!this.draft) return [];
+    if (!this.draft || sameFrontiers(before, this.structure.frontiers())) return [];
     const diff = this.structure
       .diff(before, this.structure.frontiers(), true)
       .find(([name]) => name === `cid:root-${DRAFT_TEXT_MAP}:Map`)?.[1];
     return diff?.type === "map" ? Object.keys(diff.updated) : [];
+  }
+
+  private forwardText(key: TextDocKey): boolean {
+    const base = this.live?.textOf(blockOfText(key));
+    const into = this.texts.get(key);
+    return !!(base && into && pullOps(base, into));
+  }
+
+  mergeRetiredTextSince(before: Frontiers): DocChange[] {
+    const records = this.changedTextRecords(before);
+    for (const id of records) this.forwardText(this.textKey(id));
+    return this.mergeRetiredText(records);
   }
 
   mergeRetiredText(
@@ -595,7 +600,7 @@ export class RoomDocs {
         continue;
       const doc = this.textForImport(current);
       const before = merged.get(current)?.before ?? doc.frontiers();
-      withVector(docVersion(doc), (from) => doc.import(old.export({ mode: "update", from })));
+      pullOps(old, doc);
       const after = doc.frontiers();
       if (!sameFrontiers(before, after)) merged.set(current, { key: current, doc, before, after });
     }
@@ -610,6 +615,15 @@ export class RoomDocs {
     doc.setPeerId(this.peer);
     return configureDoc(doc, this.shape);
   }
+}
+
+function pullOps(from: LoroDoc, into: LoroDoc): boolean {
+  const at = into.oplogFrontiers();
+  const update = withVector(docVersion(into), (version) =>
+    from.export({ mode: "update", from: version }),
+  );
+  into.import(update);
+  return !sameFrontiers(into.oplogFrontiers(), at);
 }
 
 function sameFrontiers(a: Frontiers, b: Frontiers): boolean {

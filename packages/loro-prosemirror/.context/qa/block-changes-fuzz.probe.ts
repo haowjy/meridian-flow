@@ -1,5 +1,6 @@
 import {
   applyBlocks,
+  blockOfText,
   changedBlocks,
   decodeEnvelope,
   discardBlocks,
@@ -217,12 +218,13 @@ export function runScript(seed, { verbose = false } = {}) {
     restores: 0, ctrlz: 0, liveEdits: 0, stale: 0, lateDraft: 0, unsyncedLive: 0, chains: 0, chainPresses: 0,
     chainUndosInTurn: 0, chainUndosOutOfOrder: 0, overwrites: 0, wholeChecks: 0,
     tabVersionPresses: 0, quietUndos: 0, duplicateText: 0, twoDrafts: 0, twoDraftsMoved: 0, twoDraftsGained: 0, twoDraftsMarks: 0, structureAfter: 0, undoReapply: 0, matchingChecks: 0, tokenSplit: 0, liveTokenDeleted: 0,
-    resetCopyObserved: 0, kinds: {},
+    liveAfterDiscard: 0, forkAheadOfLive: 0, kinds: {},
   };
   const outcomes = [];
   const track = (d) => (all.push(d), d);
   let peer = 100;
   const next = () => String(++peer);
+  const nextTab = () => String((1n << 48n) + BigInt(++peer));
 
   const live = track(RoomDocs.create(shape, "1"));
   let liveTab;
@@ -234,7 +236,7 @@ export function runScript(seed, { verbose = false } = {}) {
   const markCopied = new Set();
   const markCopies = (changes) => {
     for (const c of changes)
-      if (c.key !== STRUCTURE_KEY && c.doc.diff(c.before, c.after, false).some(([, d]) => d.type === "text" && d.diff.some((op) => op.attributes))) markCopied.add(c.key);
+      if (c.key !== STRUCTURE_KEY && c.doc.diff(c.before, c.after, false).some(([, d]) => d.type === "text" && d.diff.some((op) => op.attributes))) markCopied.add(blockOfText(c.key));
   };
   const liveTokenBlock = new Map();
   const liveTokenIds = new Map();
@@ -293,7 +295,7 @@ export function runScript(seed, { verbose = false } = {}) {
   function send(from, to) {
     const tabStructure = () => versionOf(live.structure, live.structure.frontiers()).get(liveTab?.peer) ?? 0;
     const tabWrote = to === live && from === liveTab ? tabStructure() : null;
-    const r = to.importBatch(from.exportSince(to.shownVersion()));
+    const r = to.importBatch(from.exportSince(to.writeVersion()));
     check(!r.pending, "pending-import", "an import waited on ops the copy lacks");
     if ((to === live && r.restore.length > 0) || (tabWrote !== null && tabStructure() > tabWrote)) liveWrites++;
   }
@@ -346,8 +348,8 @@ export function runScript(seed, { verbose = false } = {}) {
     if (fork) return;
     syncLive();
     fork = track(RoomDocs.draftOf(live, "10"));
-    tabLive = track(live.fork(next()));
-    tab = track(RoomDocs.draftOf(tabLive, next()));
+    tabLive = track(live.fork(nextTab()));
+    tab = track(RoomDocs.draftOf(tabLive, nextTab()));
     send(fork, tab);
     note("fork created");
   }
@@ -465,9 +467,12 @@ export function runScript(seed, { verbose = false } = {}) {
         resetRestored.set(match[0], id);
     }
   }
-  const snapshotIds = (d) => new Map([...d.ownedTexts()].map(([id, td]) => [id, charIds(td)]));
+  const snapshotIds = (d) => new Map([...d.currentTexts()].map(([key, td]) => [blockOfText(key), charIds(td)]));
   function rememberAll(d, before) {
-    for (const [id, td] of d.ownedTexts()) rememberInverse(td, id, before.get(id) ?? []);
+    for (const [key, td] of d.currentTexts()) {
+      const id = blockOfText(key);
+      rememberInverse(td, id, before.get(id) ?? []);
+    }
   }
 
   function structureAfter(candidates) {
@@ -560,14 +565,14 @@ export function runScript(seed, { verbose = false } = {}) {
     const had = new Set(new StructureView(fork).ids);
     try {
       for (let i = 0; i < n; i++) {
-        const since = work.shownVersion();
+        const since = work.writeVersion();
         const r = userEdit(work, "a", { by: { turn: "turn" } });
         stats.edits++;
         if (!r) continue;
         edits.push(editSince(work, since, new Set(r.changed.map((rec) => rec.id ?? STRUCTURE_KEY))));
       }
       if (g.chance(0.3)) {
-        const since = work.shownVersion();
+        const since = work.writeVersion();
         const box = g.block("a", g.pick(["jsx", "table"]));
         const r = userEdit(work, "a", { by: { turn: "turn" }, edit: { kind: "insertBlock", build: (tr, doc) => tr.insert(doc.content.size, box) } });
         if (r) edits.push(editSince(work, since, new Set(r.changed.map((rec) => rec.id ?? STRUCTURE_KEY))));
@@ -739,7 +744,7 @@ export function runScript(seed, { verbose = false } = {}) {
     const liveView = new StructureView(live);
     const forkView = new StructureView(fork);
     const leaf = chosen.find((id) => fork.ownTextOf(id) && live.ownTextOf(id) && liveView.shown.has(id) && forkView.shown.has(id));
-    const late = leaf && g.chance(0.7) ? track(fork.fork(next())) : null;
+    const late = leaf && g.chance(0.7) ? track(fork.fork(nextTab())) : null;
     const draftToken = `x${seed}0${stats.presses}k`;
     const liveToken = `y${seed}0${stats.presses}k`;
     const lateTyped = late && typeIn(late, leaf, draftToken);
@@ -824,7 +829,7 @@ export function runScript(seed, { verbose = false } = {}) {
     recordOrigins(fork);
     for (const key of p.liveKeys) {
       rememberInverse(live.doc(key), key, liveBefore.get(key) ?? []);
-      const td = fork.doc(key);
+      const td = fork.ownTextOf(blockOfText(key));
       if (td) {
         rememberInverse(td, key, forkBefore.get(key) ?? []);
         const kept = new Set(charIds(td));
@@ -991,33 +996,42 @@ export function runScript(seed, { verbose = false } = {}) {
     const before = render(fork);
     const pendingBefore = new Set(touched);
     const oldBlocks = blockValues(fork);
-    const oldTextTokens = new Map([...fork.ownedTexts()].map(([id, d]) => [id, new Set(tokensOf(textOfDoc(d)))]));
-    const ids = snapshotIds(fork);
+
     const r = command(
       fork,
-      (cmd) => {
-        const r = discardBlocks(cmd, chosen, { by: { press: all ? "discard all" : "discard" } });
-        markCopies(r.fork);
-        return r;
-      },
-      (r) => ({ chosen: r.chosen, pressed: stored(r.pressed), textKeys: r.fork.filter((c) => c.key !== STRUCTURE_KEY).map((c) => c.key) }),
+      (cmd) => discardBlocks(cmd, chosen, { by: { press: all ? "discard all" : "discard" } }),
+      (r) => ({ chosen: r.chosen, pressed: stored(r.pressed) }),
     );
-    rememberAll(fork, ids);
     recordOrigins(fork);
     toTab();
     const done = r.chosen.flatMap((c) => c.blocks);
     note(`  ${all ? "DISCARD ALL" : `DISCARD ${chosen.map((x) => x.slice(0, 4))}`} -> ${done.map((x) => x.slice(0, 4))}`);
     if (all) stats.discardAlls++;
     else stats.discards++;
-    if (all) check(render(fork) === render(live), "discard-all", "fork differs from Live");
+    if (all) {
+      check(render(fork) === render(live), "discard-all", "fork differs from Live");
+      const copy = fork.fork(next());
+      try {
+        const candidates = [];
+        read(copy.live).descendants((node, pos) => {
+          if (node.isTextblock && node.type.name === "paragraph" && node.textContent && done.includes(node.attrs.id))
+            candidates.push([pos + 1, Math.min(4, node.content.size)]);
+        });
+        if (candidates.length) {
+          const [first, count] = candidates[(seed + stats.discardAlls) % candidates.length];
+          const token = `l${seed}00${stats.discardAlls}k`;
+          edit(copy.live, (tr) => tr.insertText(token, first, first + count), { rng: g.rng });
+          copy.forward();
+          check(!changedBlocks(copy).length, "change-from-nowhere", "Live edit brought back discarded text");
+          stats.liveAfterDiscard++;
+        }
+      } finally {
+        copy.free();
+      }
+    }
     else {
       const now = pendingIds();
       for (const id of chosen) check(!now.includes(id), "discard", () => `block ${id} still pending: live ${blockValues(live).get(id)} fork ${blockValues(fork).get(id)}`);
-    }
-    for (const key of r.textKeys) {
-      const was = oldTextTokens.get(key) ?? new Set();
-      const onLive = new Set(tokensOf(textOfDoc(live.textOf(key))));
-      for (const token of tokensOf(textOfDoc(fork.doc(key)))) if (!was.has(token) && onLive.has(token)) resetRestored.set(token, key);
     }
     structureAfter(done);
     const newBlocks = blockValues(fork);
@@ -1147,7 +1161,7 @@ export function runScript(seed, { verbose = false } = {}) {
   try {
     writeProseMirror(live, withIds(g.initialDoc(), g.rng), { random: g.rng });
     recordOrigins(live);
-    liveTab = track(live.fork("2"));
+    liveTab = track(live.fork(nextTab()));
     const count = 1 + g.int(8);
     let made = 0;
     let turn = null;
@@ -1190,20 +1204,46 @@ export function runScript(seed, { verbose = false } = {}) {
         syncTab();
         syncLive();
         if (!pendingIds().length) continue;
-        const discarded = new Set(tokens(fork).filter((t) => (t[0] === "f" || t[0] === "a") && !tokens(live).includes(t)));
-        const stale = g.chance(0.5) ? track(tab.fork(next())) : null;
+        const inLive = tokenBlocks(live);
+        const discarded = new Map([...tokenBlocks(fork)].filter(([t]) => (t[0] === "f" || t[0] === "a") && !inLive.has(t)));
+        const stale = g.chance(0.5) ? track(tab.fork(nextTab())) : null;
         const r = discard(true);
         const typed = [];
-        if (stale)
-          for (let i = 0, m = 1 + g.int(3); i < m; i++) {
-            const b = new Set(tokens(stale));
-            userEdit(stale, "f", { structure: false });
-            typed.push(...tokens(stale).filter((t) => !b.has(t)));
+        const lateBlocks = new Set();
+        let deliveredLive = false;
+        if (stale) {
+          const survives = new StructureView(live).shown;
+          const paragraphs = r.r.chosen.flatMap(({ blocks }) => blocks).filter(
+            (id) => survives.has(id) && stale.ownTextOf(id) && textblocks(stale).get(id)?.type.name === "paragraph",
+          );
+          if (paragraphs.length && g.chance(0.5)) {
+            const id = g.pick(paragraphs);
+            const key = stale.textKey(id);
+            deliveredLive = typeIn(stale.live, id, `l${seed}01${stats.stale}k`);
+            if (deliveredLive) {
+              stale.forward();
+              const batch = stale.exportSince(fork.version());
+              const extra = batch.get(key);
+              if (extra) fork.importBatch(new Map([[key, extra]]));
+              check(!pendingIds().includes(id), "fork-ahead-of-live", "forwarded Live ops brought discarded text back");
+              send(stale.live, live);
+              fwdLive();
+              stats.forkAheadOfLive++;
+            }
           }
+          if (paragraphs.length && g.chance(0.7)) {
+            const id = g.pick(paragraphs);
+            const token = `f${seed}01${stats.stale}k`;
+            if (typeIn(stale, id, token)) {
+              lateBlocks.add(id);
+              typed.push(token);
+            }
+          }
+        }
         const order = g.int(3);
         let undone = false;
         if (order === 0) {
-          undoDiscard(r, "discard all");
+          undoDiscard(r, "discard all", !deliveredLive);
           undone = true;
         } else if (order === 1) aiTurn(1);
         if (stale) {
@@ -1211,7 +1251,10 @@ export function runScript(seed, { verbose = false } = {}) {
           fwdLive();
           toTab();
           const now = new Set(tokens(fork));
-          const back = [...discarded].filter((t) => now.has(t) && !undone);
+          const back = [...discarded].filter(([t, id]) => now.has(t) && !undone && !lateBlocks.has(id));
+          for (const token of typed)
+            check(textOfDoc(fork.textOf([...lateBlocks][0])).includes(token), "late-discard-lost", `missing ${token}`);
+          for (const id of lateBlocks) touched.add(id);
           outcomes.push({ route: "stale", back: back.length, typed: typed.length, kept: typed.filter((t) => now.has(t)).length });
           stats.stale++;
           check(!back.length, "stale-discarded-back", `discarded ${back.join(" ")}`);
@@ -1242,7 +1285,6 @@ export function runScript(seed, { verbose = false } = {}) {
     for (const id of markCopied) if (fork.textOf(id) && live.textOf(id) && textOfDoc(fork.textOf(id)) === textOfDoc(live.textOf(id))) copied.add(id);
     for (const [id, chars] of inverseCopies) if (charIds(fork.textOf(id)).some((c) => chars.has(c))) copied.add(id);
     const finalPending = pendingIds();
-    if ([...copied].some((id) => finalPending.includes(id))) stats.resetCopyObserved++;
     const fv = new StructureView(fork);
     const lv = new StructureView(live);
     for (const id of finalPending)

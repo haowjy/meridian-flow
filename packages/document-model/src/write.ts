@@ -15,6 +15,8 @@ import type { RoomDocs } from "./room-docs.js";
 import {
   type BlockId,
   type DocKey,
+  DRAFT_TEXT_MAP,
+  draftTextKey,
   type InlineItem,
   overrideMap,
   pieceKey,
@@ -25,9 +27,9 @@ import {
   storedAttrs,
   type TextDocKey,
 } from "./shape.js";
-import { encodeRemoval, isOrderKey, StructureView } from "./structure.js";
+import { draftTextOf, encodeRemoval, isOrderKey, StructureView } from "./structure.js";
 import { patchStyles, replaceUnits, type TextRules, wantedUnits } from "./text.js";
-import { type DocVersion, plainVersion } from "./version.js";
+import { type DocVersion, docVersion, plainVersion } from "./version.js";
 
 export interface DocChange {
   key: DocKey;
@@ -99,6 +101,20 @@ export class StructureWriter {
       if (read) seen.set(key, read);
     }
     this.set("order", id, encodeRemoval({ at, seen }));
+  }
+
+  discardText(id: BlockId): readonly [TextDocKey, DocVersion] | null {
+    const text = this.docs.ownTextOf(id);
+    if (!text) return null;
+    const previous = this.docs.textKey(id);
+    const version = plainVersion(text.version());
+    const structure = this.docs.structure;
+    const peer = structure.peerIdStr;
+    const key = draftTextKey(id, peer, docVersion(structure).get(peer) ?? 0);
+    const seen = new Map(draftTextOf(structure, id)?.seen);
+    for (const [writer, end] of version) if (end > (seen.get(writer) ?? 0)) seen.set(writer, end);
+    inMap(structure, DRAFT_TEXT_MAP, (map) => map.set(id, { key, seen: Object.fromEntries(seen) }));
+    return [previous, version];
   }
 
   pieces(a: BlockId, b: BlockId): void {

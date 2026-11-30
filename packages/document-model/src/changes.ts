@@ -241,6 +241,7 @@ interface Wrote {
   docs: RoomDocs;
   texts: Map<TextDocKey, TextSpan>;
   structure: DocChange | null;
+  read?: ReadonlyMap<TextDocKey, DocVersion>;
 }
 
 const spanOf = ({ before, after }: DocChange): TextSpan => ({ before, after });
@@ -257,10 +258,13 @@ function pressedOf(
   const sides = rooms.map((wrote) => {
     if (!wrote) return null;
     const edits = chosen.map(
-      (): Pick<Edit, "values" | "texts"> => ({ values: new Map(), texts: new Map() }),
+      (): Edit => ({ values: new Map(), texts: new Map(), read: new Map() }),
     );
     for (const [key, span] of wrote.texts)
       edits[index.get(blockOfText(key)) as number].texts.set(key, span);
+    for (const [key, version] of wrote.read ?? [])
+      if (key !== STRUCTURE_KEY)
+        edits[index.get(blockOfText(key)) as number].read.set(key, version);
     if (wrote.structure) {
       const { doc, before, after } = wrote.structure;
       for (const [name, keys] of valuesOf(doc, before, after))
@@ -274,7 +278,7 @@ function pressedOf(
     return edits.map((edit) =>
       edit.texts.size === 0 && edit.values.size === 0
         ? null
-        : storeEdit(wrote.docs, { ...edit, read: readOf(wrote.docs, edit) }),
+        : storeEdit(wrote.docs, { ...edit, read: readOf(wrote.docs, edit, edit.read) }),
     );
   });
   return chosen.map((change, i) => ({
@@ -394,45 +398,35 @@ export function applyBlocks(
 }
 
 /**
- * Discard (design §2, "Discard is an edit in the one fork"): forward, then for each chosen change
- * delete the fork's overrides of its blocks (a block Live lacks then reads Live's value, none),
- * and have each text doc the fork wrote take Live's content as its own edit. Live is not touched;
- * nothing is unlinked.
+ * Discard deletes the chosen overrides and makes the paragraphs read Live again. Their previous
+ * text docs stay in the room for Undo and writes from a copy that has not seen the Discard.
  */
 export function discardBlocks(
   draft: RoomDocs,
   selection: ChangeSelection,
   options: PressOptions = {},
 ): PressChanges {
-  const live = draft.live;
-  if (!live) throw new Error("discardBlocks needs a draft copy");
+  if (!draft.live) throw new Error("discardBlocks needs a draft copy");
   const result: PressChanges = { chosen: [], pressed: [], live: [], fork: [] };
   forwarded(draft, result.fork);
   result.chosen = selectChanges(changedBlocks(draft), selection);
-  const blocks = result.chosen.flatMap((change) => change.blocks);
-  if (blocks.length === 0) return result;
+  if (result.chosen.length === 0) return result;
 
   const view = new StructureView(draft);
-  const texts = new Map<TextDocKey, TextSpan>();
-  for (const id of blocks) {
-    const text = draft.ownTextOf(id);
-    const base = live.ownTextOf(id);
-    if (!text || !base) continue;
-    const before = text.frontiers();
-    text.applyDiff(text.diff(before, base.frontiers(), false));
-    draft.commit(text, options);
-    if (sameValue(before, text.frontiers())) continue;
-    const change = { key: draft.textKey(id), doc: text, before, after: text.frontiers() };
-    result.fork.push(change);
-    texts.set(change.key, spanOf(change));
-  }
+  const writer = new StructureWriter(draft, view);
   const structure = draft.structure.frontiers();
+  const read = new Map<TextDocKey, DocVersion>();
+  for (const { blocks, hidden } of result.chosen)
+    for (const id of [...blocks, ...hidden]) {
+      const retired = writer.discardText(id);
+      if (retired) read.set(...retired);
+    }
   const retired = deletePressed(draft, view, result.chosen);
   const commit = commitStructure(draft, structure, { by: options.by });
   if (commit) result.fork.push(commit);
   result.pressed = pressedOf(
     result.chosen,
-    [null, { docs: draft, texts, structure: commit }],
+    [null, { docs: draft, texts: new Map(), structure: commit, read }],
     retired,
   );
   return result;
@@ -450,7 +444,7 @@ export interface PressUndo {
  * forward, then Live takes back its side of every change (`takeBack`); the fork, forwarded again,
  * takes the text Live's Undo removed back as its own edit, between its own frontiers either side
  * of that forward, so what the draft typed since stays and the change is pending again; then the
- * fork takes back its own side (the overrides a press deleted, a Discard's text). Commit Live's
+ * fork takes back its own side (the overrides a press deleted, a Discard's record). Commit Live's
  * docs first. Run it on a command's own copy.
  */
 export function undoPress(
@@ -484,6 +478,8 @@ export function undoPress(
     draft.commit(doc, options);
     result.fork.push({ key, doc, before: after, after: doc.frontiers() });
   }
+  const before = draft.structure.frontiers();
   result.fork.push(...takeBack(draft, sides("fork", draft), new StructureView(draft), options.by));
+  result.fork.push(...draft.mergeRetiredTextSince(before));
   return result;
 }
