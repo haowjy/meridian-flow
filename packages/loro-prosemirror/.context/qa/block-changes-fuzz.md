@@ -17,7 +17,7 @@ and exits non-zero on a failure. A seed takes about 0.1 s; split 10,000 across p
 `--start`/`--n`. `--seed N` replays one script; with `FUZZ_TRACE=1` it prints, after each step,
 every block where Live (L), the fork (F) and the Draft tab (T) differ, and the fork's overrides.
 `FUZZ_OFF=split,join` leaves edit kinds out of the generator (`block-changes.gen.ts`).
-`FUZZ_NO_PIECES=1` writes no `pieces` record, to see the split and join checks fail (158 of 300 seeds).
+`FUZZ_NO_PIECES=1` writes no `pieces` record, to see the split and join checks fail (175 of 300 seeds).
 
 ## The copies
 
@@ -90,9 +90,10 @@ stored as JSON and read back.
   the model reads, and never by what the text spells.
 - **Blocks a write moved text between are one change, and independent rewrites are two** (design
   §2, "Which paragraphs go together"): the changed blocks of each way above are in one change, a
-  press naming either acts on both, Live shows none of the moved words twice, and after the
-  press's Undo they are one change again. A word Live or the draft already showed twice before
-  the step (an earlier clash's copy) is left out of that count. Two rewritten neighbours are two changes, and applying the first leaves
+  press naming either acts on both, Live then shows those blocks' letters as the Draft showed them
+  before the press (nothing added, lost or doubled by the press itself, ignoring spaces and
+  the words Live typed meanwhile; a copy the Draft already showed stays), and after the
+  press's Undo they are one change again. Two rewritten neighbours are two changes, and applying the first leaves
   the second pending.
 - After a writer edit: no override this write set equals Live's (including an order override that
   puts the block where Live's key would).
