@@ -1085,9 +1085,8 @@ export function runScript(seed, { verbose = false } = {}) {
     const [first, node, pos] = paragraphs[at];
     const [second, next, nextPos] = alone ? [] : paragraphs[at + 1];
     const idsBefore = new Set(textblocks(tab).keys());
-    const twiceIn = (shown) => shown.filter((t) => shown.indexOf(t) !== shown.lastIndexOf(t));
-    const already = new Set([...twiceIn(tokens(tab)), ...twiceIn(tokens(live))]);
     const moved = [...tokensOf(node.textContent), ...(next ? tokensOf(next.textContent) : [])];
+    const lettersOf = (blocks, ids) => ids.map((id) => blocks.get(id)?.textContent.replace(/\b[xy]\d+0\d+k\b|\s/g, "") ?? "").join("|");
     const allText = (d) => {
       const doc = read(d);
       return doc.textBetween(0, doc.content.size, " ", " ");
@@ -1120,12 +1119,13 @@ export function runScript(seed, { verbose = false } = {}) {
     const settled = (what, acted) =>
       check(acted.includes(id) && acted.includes(other), "pieces", () => `${what} naming ${named} acted on ${acted}, not on both halves`);
     if (g.chance(0.6)) {
+      syncTab();
+      const draft = textblocks(tab);
       const p = press([named], true);
       if (!p) return;
       settled("Apply", p.ids);
-      const shown = tokens(live);
-      const twice = moved.filter((t) => !already.has(t) && shown.indexOf(t) !== shown.lastIndexOf(t));
-      check(!twice.length, "pieces", () => `Live shows ${twice.join(" ")} twice after Apply naming ${named}`);
+      const [was, now] = [lettersOf(draft, p.ids), lettersOf(textblocks(live), p.ids)];
+      check(was === now, "pieces", () => `Apply naming ${named}: the Draft showed ${was} for ${p.ids}, Live shows ${now}`);
       if (g.chance(0.5)) {
         syncLive();
         undoPressStep(p, { exact: liveWrites === p.liveAt && !p.liveTyped, inTurn: true });
