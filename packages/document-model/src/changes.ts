@@ -434,7 +434,7 @@ export function discardBlocks(
     if (typeof parent !== "string" || !removed.has(parent)) writer.remove(id);
   }
   for (const { blocks, hidden } of result.chosen)
-    for (const id of [...blocks, ...hidden]) writer.discardText(id);
+    for (const id of [...blocks, ...hidden]) if (!removed.has(id)) writer.discardText(id);
   const retired = deletePressed(draft, view, result.chosen, removed);
   const commit = commitStructure(draft, structure, { by: options.by });
   if (commit) result.fork.push(commit);

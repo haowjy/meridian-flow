@@ -112,8 +112,9 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   version the writer was shown (`liveVersion`; a text doc it lacks counts as never shown);
   `discardBlocks` returns the fork's paragraphs to reading Live without writing text.
   Both settle the overrides they read. Discard keeps the structure of draft-created blocks under
-  an ordinary removal record. Only the server merges a retired text doc back when a draft write
-  in it is absent from both the Discard's record and Live; that merge answers removals on its path. Run each on a
+  an ordinary removal record without changing its text key. The server answers it when an unread
+  draft write arrives. For paragraphs that read Live after Discard, only the server merges a
+  retired text doc back when a draft write in it is absent from both the Discard's record and Live. Run each on a
   command's own copy, so the press's writes have peers no later write shares. Each returns, per
   change, the edit it made in each room (`PressedChange`, JSON for `press_changes`). `undoPress`
   takes both sides of every change back (`takeBack`), Live's first; then the fork is returned to

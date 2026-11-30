@@ -13,9 +13,9 @@ stateDiagram-v2
   [*] --> Live
   Live --> Fork: First draft write forks Live
   Fork --> Live: Discard points to a fresh key
-  Fork --> Removed: Discard records the removal and changes key
-  Removed --> Fork: Undo restores the order and prior key
-  Removed --> Fork: Server merges a late write and restores the order
+  Fork --> Removed: Discard records the removal
+  Removed --> Fork: Undo restores the order
+  Removed --> Fork: Unread draft typing restores the order
   Live --> Fork: Undo selects the prior doc
   Live --> Fork: Server merges a late write
   Fork --> Fork: Server merges a late write into current doc
@@ -38,7 +38,8 @@ before the record existed still has the old character copies until its next
 Discard.
 
 Discard leaves draft-created blocks under an ordinary removal record, with
-their structure intact. When the server merges a late write, the existing
-removal rule restores any removed block on the paragraph's path. A resend
-does neither. Undo of Discard restores the original placement and text key
-and keeps any late typing.
+their structure and text keys intact. No Live text needs to take over. The
+server also runs the removal rule on incoming draft typing in a text doc
+without a Live counterpart. A resend has no new ops. An unread draft write
+restores any removed block on its path; Undo also restores the placement and
+keeps later typing.

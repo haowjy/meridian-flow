@@ -105,9 +105,8 @@ export class StructureWriter {
 
   discardText(id: BlockId): void {
     const text = this.docs.ownTextOf(id);
-    const node = this.view.node(id);
-    if (!text && (node === undefined || !this.docs.shape.node(node)?.textblock)) return;
-    const version = text ? plainVersion(text.version()) : [];
+    if (!text) return;
+    const version = plainVersion(text.version());
     const structure = this.docs.structure;
     const peer = structure.peerIdStr;
     const key = draftTextKey(id, peer, docVersion(structure).get(peer) ?? 0);

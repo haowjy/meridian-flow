@@ -481,7 +481,18 @@ export class RoomDocs {
     }
     const restore = this.mergeRetiredText(textRecords, changed);
     for (const { key } of restore) if (!changed.includes(key)) changed.push(key);
-    restore.push(...this.answer(before, changed));
+    const typed: TextDocKey[] = [];
+    if (this.live && isServerPeer(this.peer))
+      for (const [key, { spans }] of brought) {
+        const id = blockOfText(key);
+        if (
+          key === this.textKey(id) &&
+          !this.live.textOf(id) &&
+          [...spans.keys()].some(isDraftTextPeer)
+        )
+          typed.push(key);
+      }
+    restore.push(...this.answer(before, changed, typed));
     return {
       changed,
       pending,
@@ -506,9 +517,9 @@ export class RoomDocs {
     return { changed, pending: false, restore: this.answer(before, changed) };
   }
 
-  private answer(before: Frontiers, changed: DocKey[]): DocChange[] {
-    if (!changed.includes(STRUCTURE_KEY)) return [];
-    const restore = answerRemovals(this, before);
+  private answer(before: Frontiers, changed: DocKey[], typed: TextDocKey[] = []): DocChange[] {
+    if (typed.length === 0 && !changed.includes(STRUCTURE_KEY)) return [];
+    const restore = answerRemovals(this, before, { typed });
     for (const { key } of restore) if (!changed.includes(key)) changed.push(key);
     return restore;
   }
@@ -604,11 +615,7 @@ export class RoomDocs {
       const after = doc.frontiers();
       if (!sameFrontiers(before, after)) merged.set(current, { key: current, doc, before, after });
     }
-    if (merged.size === 0) return [];
-    return [
-      ...merged.values(),
-      ...answerRemovals(this, this.structure.frontiers(), { typed: merged.keys() }),
-    ];
+    return [...merged.values()];
   }
 
   private alive() {
