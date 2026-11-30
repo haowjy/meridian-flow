@@ -5,7 +5,7 @@ export const DB_TEST_FIXTURE_USER_ID_PRIMARY = "00000000-0000-4000-8000-00000000
 
 const DEV_DATABASE_NAMES = new Set(["postgres", "meridian"]);
 
-const LOCAL_DEV_POSTGRES_PORT = 54422;
+const LOCAL_DEV_POSTGRES_PORT = 54423;
 
 export function dbTestFixtureEmail(suite: string): string {
   const normalized = suite

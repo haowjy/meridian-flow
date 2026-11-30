@@ -89,7 +89,7 @@ One process serves `/api/*`, the thread socket at `/api/threads/ws`, and the Lor
 
 ## postgres
 
-Postgres 16 with the `pg_bigm` extension: the only database.
+Postgres 19 with the `pg_bigm` extension: the only database.
 
 The server listens on `thread_events` to wake the thread hub. The baseline creates the `pg_bigm`
 extension, so a hosted Postgres without it won't do.
@@ -112,12 +112,12 @@ Two adapters, `local` (disk) and `s3`, built by `createObjectStoreFromEnv` in
 
 ## models
 
-The model providers: Anthropic, OpenAI, DeepSeek and Gemini, plus DeepInfra for dev and staging tests only.
+The model providers: Anthropic, OpenAI, DeepSeek, Gemini and DeepInfra. A model has one id (its maker's); `model-catalog.json` says which host serves it (DeepInfra serves `deepseek-flash`) and what writers pay.
 
 Called through one gateway, with no fallback between providers. With no provider key, or `MODEL_PROVIDER=mock`, a mock provider runs in process.
 
 - Kind: external
-- Paths: `apps/server/server/lib/gateway/registry.ts`, `apps/server/server/lib/gateway/families.ts`, `apps/server/server/lib/gateway/model-data.json`, `apps/server/server/lib/gateway/models-snapshot.json`, `apps/server/scripts/models-refresh.ts`
+- Paths: `apps/server/server/lib/gateway/registry.ts`, `apps/server/server/lib/gateway/registry-build.ts`, `apps/server/server/lib/gateway/model-catalog.json`, `apps/server/server/lib/gateway/model-data.json`, `apps/server/server/lib/gateway/models-snapshot.json`, `apps/server/scripts/models-refresh.ts`
 - Docs: [gateway wiring CONTEXT](../../apps/server/server/lib/gateway/.context/CONTEXT.md), [gateway package CONTEXT](https://github.com/haowjy/meridian-runtime/blob/main/src/gateway/.context/CONTEXT.md), [runtime CONTEXT](../../apps/server/server/domains/runtime/.context/CONTEXT.md)
 
 ## workos

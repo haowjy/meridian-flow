@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import type { Gateway, GenerateRequest, StreamEvent } from "@meridian-flow/runtime/gateway";
 import { createGatewayFromEnv } from "../../apps/server/server/lib/gateway/create-from-env.js";
+import { MODEL_REGISTRY } from "../../apps/server/server/lib/gateway/registry.js";
 
 import { applyDevEnvToProcess } from "../../tools/dev/lib/dev-env.js";
 
@@ -197,10 +198,9 @@ export async function startSmokeServer(options?: { port?: number }): Promise<Smo
     MODEL_PROVIDER: process.env.MODEL_PROVIDER,
     MODEL_CALL_TIMEOUT_MS: process.env.MODEL_CALL_TIMEOUT_MS,
     MODEL_CALL_STALL_MS: process.env.MODEL_CALL_STALL_MS,
-    FLOW_ANTHROPIC_API_KEY: process.env.FLOW_ANTHROPIC_API_KEY,
-    FLOW_OPENAI_API_KEY: process.env.FLOW_OPENAI_API_KEY,
-    FLOW_DEEPSEEK_API_KEY: process.env.FLOW_DEEPSEEK_API_KEY,
-    FLOW_GEMINI_API_KEY: process.env.FLOW_GEMINI_API_KEY,
+    ...Object.fromEntries(
+      MODEL_REGISTRY.providers.map(({ apiKeyEnv }) => [apiKeyEnv, process.env[apiKeyEnv]]),
+    ),
   });
 
   const providerIds = providerIdsFromGateway(gateway);
