@@ -1,7 +1,7 @@
 import type { Database } from "@meridian/database";
 import { documentPreviousLocations } from "@meridian/database/schema";
 import { and, eq, inArray } from "drizzle-orm";
-import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
+import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
 
 export type VacatedLocation = { contextSourceId: string; path: string; documentId: string };
 export type ClaimedLocation = { contextSourceId: string; path: string };

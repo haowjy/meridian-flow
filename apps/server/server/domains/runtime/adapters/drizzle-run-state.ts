@@ -11,8 +11,8 @@ import {
   isInDrizzleTransaction,
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
+import type { EventJournalWriter, FailureRecorder } from "../../threads/index.js";
 import { cursorSeqForJournalHead, eventSeqForJournalEvent } from "../../threads/index.js";
-import type { EventJournalWriter, FailureRecorder } from "../../threads/ports/event-journal.js";
 import { projectRunState, type RunStateBody } from "../loop/run-state.js";
 import { toInboxMessage } from "./drizzle-inbox.js";
 

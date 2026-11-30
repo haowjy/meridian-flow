@@ -2,6 +2,7 @@ import { renderFilename } from "@meridian/contracts/protocol";
 import { compareCatalogSiblings } from "@meridian/project-tree";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import type { EffectiveDocumentReader } from "../../../collab/index.js";
+import type { TreeView } from "../../../tree/index.js";
 import { joinPath } from "../../context/paths.js";
 import type { AdapterFault } from "../../ports/context-adapter.js";
 import type {
@@ -16,7 +17,6 @@ import type {
   ContextFolder,
   ContextSubtree,
 } from "../../ports/context-document-store.js";
-import type { TreeView } from "../../tree/tree-view.js";
 import { type CopyTreeDeps, insertPlannedTrees, planCopyTree } from "./copy-tree.js";
 import { DEFAULT_EDITABLE_FILETYPE } from "./create-target.js";
 

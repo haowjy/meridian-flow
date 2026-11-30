@@ -9,9 +9,9 @@ import {
 } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { testHook } from "../../../shared/test-hooks.js";
-import type { TreeList } from "../../context/ports/tree-list-store.js";
-import { runWithEditGrants } from "../../file-policy/edit-confirmation.js";
 import type { FileAccess } from "../../file-policy/index.js";
+import { runWithEditGrants } from "../../file-policy/index.js";
+import type { TreeList } from "../../tree/index.js";
 import type { AgentEditCore, RoutedWriteContext } from "./agent-edit-cores.js";
 import { linkViewOf } from "./agent-edit-router.js";
 import type { ModelEdits } from "./model-edit.js";

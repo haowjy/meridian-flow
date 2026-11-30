@@ -5,7 +5,7 @@ import { draftTreeNodes } from "@meridian/database/schema";
 import { eq } from "drizzle-orm";
 import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
 import { currentDocumentAddress } from "./adapters/document-address.js";
-import { loadDocumentAddresses } from "./tree/tree-addresses.js";
+import { loadDocumentAddresses } from "./tree-addresses.js";
 
 export type DocumentUriResolver = (documentId: string) => Promise<string | null>;
 

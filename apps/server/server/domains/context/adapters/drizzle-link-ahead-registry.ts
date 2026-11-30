@@ -22,19 +22,23 @@ import {
   type AheadRecoveryProgress,
   type AheadRecoveryScope,
   type AheadRegistration,
+  createTreeReader,
   type DraftLinkChange,
+  LIVE_TREE,
   type LinkAheadRegistry,
-  UnregistrableAheadRefError,
-} from "../ports/link-ahead-registry.js";
-import { type TreeList, writeKeysForLists } from "../ports/tree-list-store.js";
-import { ownerColumns, ownerFrom, sameOwner } from "../tree/source-owner.js";
-import { loadDocumentAddresses, presentSourceId } from "../tree/tree-addresses.js";
-import { createTreeReader, LIVE_TREE, type TreeView } from "../tree/tree-view.js";
-import {
+  loadDocumentAddresses,
+  ownerColumns,
+  ownerFrom,
+  presentSourceId,
   resolveCanonicalAddress,
   sameCoordinates,
+  sameOwner,
+  type TreeList,
+  type TreeView,
+  UnregistrableAheadRefError,
   UnresolvableAddressError,
-} from "./document-address.js";
+  writeKeysForLists,
+} from "../../tree/index.js";
 
 export type LinkAheadRegistryDeps = { eventSink?: EventSink };
 

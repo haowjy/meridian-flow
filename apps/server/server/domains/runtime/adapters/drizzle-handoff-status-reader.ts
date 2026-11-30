@@ -4,7 +4,7 @@ import type { Database } from "@meridian/database";
 import * as schema from "@meridian/database/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import type { ThreadStatusReader } from "../../threads/ports/repositories.js";
+import type { ThreadStatusReader } from "../../threads/index.js";
 
 export function createDrizzleHandoffStatusReader(
   db: Database,

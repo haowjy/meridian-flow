@@ -8,15 +8,15 @@ import {
   currentDrizzleDb,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
-import { mapAuthoritativeFile } from "../../../context/adapters/context-file-entry.js";
-import { classifyAuthoritativeIdentity } from "../../../context/adapters/project-context-availability.js";
-import { sourceOwnerProjectId } from "../../../context/tree/source-owner.js";
+import { classifyAuthoritativeIdentity } from "../../../context/index.js";
 import {
   LIVE_TREE,
+  mapAuthoritativeFile,
+  sourceOwnerProjectId,
   visibleDocumentFields,
   visibleDocuments,
   visibleFolders,
-} from "../../../context/tree/tree-view.js";
+} from "../../../tree/index.js";
 import {
   type RecentDocumentsRepository,
   RecentDocumentUnavailableError,
