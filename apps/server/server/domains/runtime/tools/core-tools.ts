@@ -108,7 +108,7 @@ export const WorkCommandSchema = z.discriminatedUnion("command", [
     name: WorkNameSchema.optional(),
     goal: WorkGoalSchema.describe("Omit to keep; null or blank clears it.").optional(),
     status: WorkStatusSchema.describe(
-      "Where the Work stands in one to three words, e.g. Drafting, Blocked, Done. Set it when you start in a Work without one and keep it current. Omit to keep; null or blank clears it.",
+      "Where the Work stands in one to three words, e.g. Drafting, Blocked, Done. Omit to keep; null or blank clears it.",
     ).optional(),
   })
     .strict()
@@ -261,7 +261,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
           "Read a document, or part of it. Results show a block hash before each block; use hashes to target `read` and `write`. `format: edits` lists your edits newest first with undo or revert availability. `before` pages older edits.",
         inputSchema: modelToolSchema(ReadToolInputSchema),
       },
-      hints: `${DOCUMENT_NAMES_HINTS} Hashes and handles are for your calls; the writer sees names.`,
+      hints: `${DOCUMENT_NAMES_HINTS} Read a long document's \`outline\` first. Hashes and handles are for your calls; never show them to the writer.`,
       input: ReadToolInputSchema,
       execution: { type: "server", handler: handlers.read },
       documentText: readDocumentText,
@@ -283,7 +283,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
           "Change documents. In draft mode your changes to a document go to its draft, except `scratch://`, which is always edited directly. A list item is a block, and its indentation in the content places it.",
         inputSchema: modelToolSchema(WriteToolInputSchema),
       },
-      hints: DOCUMENT_NAMES_HINTS,
+      hints: `${DOCUMENT_NAMES_HINTS} After a move, leave the links to the moved document alone: they follow it.`,
       input: WriteToolInputSchema,
       execution: { type: "server", handler: handlers.write },
       documentText: writeDocumentText,
@@ -304,7 +304,8 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         description: "Manage the project's Works and which Work this conversation is in.",
         inputSchema: modelToolSchema(WorkCommandSchema),
       },
-      hints: "Leave `verbose` off unless you need the dates.",
+      hints:
+        "Leave `verbose` off unless you need the dates. Set a Work's status when you start in one without it, and keep it current.",
       input: WorkCommandSchema,
       execution: { type: "server", handler: handlers.work },
       capability: "request",

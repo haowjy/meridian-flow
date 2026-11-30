@@ -53,7 +53,7 @@ const READ_FIELDS = {
   format: z
     .enum(["full", "outline", "edits", "changes"])
     .describe(
-      "Read a long document's `outline` first. `edits` lists your edits newest first with available commands; `changes`, your draft's changes as CriticMarkup. Neither takes `in`, `around` or `version`. Handles are for you; never show them to the user.",
+      "`outline` shows only the headings. `edits` lists your edits newest first with available commands; `changes`, your draft's changes as CriticMarkup. Neither takes `in`, `around` or `version`.",
     )
     .optional(),
 };
@@ -169,7 +169,7 @@ const MUTATION_BRANCHES = {
 const NAMESPACE_BRANCHES = {
   move: {
     description:
-      "Move or rename a document or folder: from `from.path` to `path` (a folder ends in `/`). Its identity, content and history stay the same, and links to it follow, so don't edit them. A `path` that ends in `/` and names another existing folder (or any folder, for a document) is the folder it goes into, under its own name; otherwise `path` is where the node itself ends up, its name included. To reorder, give the node's own `path` with `position`. `from.paths` moves several into the folder `path` at once. A move from a project's files to `user://`, or back, copies instead: the original stays where it is. A drafted move waits for the user's review.",
+      "Move or rename a document or folder: from `from.path` to `path` (a folder ends in `/`). Its identity, content and history stay the same, and links to it follow. A `path` that ends in `/` and names another existing folder (or any folder, for a document) is the folder it goes into, under its own name; otherwise `path` is where the node itself ends up, its name included. To reorder, give the node's own `path` with `position`. `from.paths` moves several into the folder `path` at once. A move from a project's files to `user://`, or back, copies instead: the original stays where it is. A drafted move waits for the user's review.",
     fields: {
       from: z
         .object({
@@ -200,7 +200,7 @@ const NAMESPACE_BRANCHES = {
   },
   restore: {
     description:
-      "Bring back a document or folder from Trash, named by the path it had when it was deleted. Use it for what someone else deleted; `undo` takes back your own.",
+      "Bring back a document or folder from Trash, named by the path it had when it was deleted. `undo` takes back your own deletion; this restores one made by anyone.",
     fields: {},
   },
 } as const;
