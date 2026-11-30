@@ -18,6 +18,7 @@ import type {
   InverseDocument,
   StoredInversePart,
   TurnInverseQuery,
+  TurnInverseReadQuery,
 } from "./turn-inverse-service.js";
 
 export type ModelInverseQuery = TurnInverseQuery & { model: true };
@@ -33,7 +34,7 @@ export type TakenRoom = {
   inManuscript: boolean;
 };
 
-export function createReversalPlanner(document: InverseDocument, query: TurnInverseQuery) {
+export function createReversalPlanner(document: InverseDocument, query: TurnInverseReadQuery) {
   const own = entries(document.history, query.threadId);
   const actions = inspectionActions(document.history, own);
   const poppableByTurn = new Map<string, Set<string>>();
@@ -127,14 +128,14 @@ export function createReversalPlanner(document: InverseDocument, query: TurnInve
       omissions: "partial" in selected ? selected.partial : selected.skipped,
     };
   }
-  function turnTextPlan(entry: Entry, turn: TurnInverseQuery) {
+  function turnTextPlan(entry: Entry, turn: TurnInverseReadQuery) {
     if (document.removal) return null;
     const actionKind = poppableForTurn(turn).has(entry.id)
       ? ("undo" as const)
       : ("revert" as const);
     return { actionKind, selection: entry.parts.filter((part) => !closed(part)) };
   }
-  function poppableForTurn(turn: TurnInverseQuery) {
+  function poppableForTurn(turn: TurnInverseReadQuery) {
     const turnKey = `${turn.threadId}:${turn.turnId ?? ""}`;
     const cached = poppableByTurn.get(turnKey);
     if (cached) return cached;

@@ -43,8 +43,8 @@ creates a document. A draft write to the account's files also takes the
 draft's project key. Room commits and seeds join their caller's transaction;
 the Markdown adapter can still open a keyed transaction for a standalone
 write. Work and thread mutations check the owner on the row they already read
-against the held keys. Standalone Markdown and inverse writes without an owner
-in hand resolve the rooms' owners before opening a transaction.
+against the held keys. Turn inverses carry the chat's project; standalone
+inverses also resolve the rooms' owners before opening a transaction.
 
 Extract the measurements with
 `pnpm exec bun tools/qa/summarize-write-keys.ts logs/dev.log`. The table

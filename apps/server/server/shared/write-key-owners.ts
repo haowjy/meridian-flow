@@ -1,5 +1,4 @@
-import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
-import { documents, threads } from "@meridian/database/schema";
+import { documents } from "@meridian/database/schema";
 import { eq, inArray } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "./drizzle-transaction.js";
 import type { WriteKeys } from "./write-keys.js";
@@ -29,12 +28,4 @@ export async function documentWriteKeys(
     projects: owners.flatMap(({ projectId }) => (projectId ? [projectId] : [])),
     accounts: owners.flatMap(({ projectId, userId }) => (!projectId && userId ? [userId] : [])),
   };
-}
-
-export async function threadProjectId(db: DrizzleDb, id: ThreadId): Promise<ProjectId | undefined> {
-  const [row] = await currentDrizzleDb(db)
-    .select({ projectId: threads.projectId })
-    .from(threads)
-    .where(eq(threads.id, id));
-  return row?.projectId;
 }

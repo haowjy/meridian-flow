@@ -17,7 +17,7 @@ import {
 } from "../../../shared/drizzle-transaction.js";
 import { testHook } from "../../../shared/test-hooks.js";
 import { TreeOwnersMoved } from "../../../shared/tree-owners.js";
-import { documentWriteKeys, threadProjectId } from "../../../shared/write-key-owners.js";
+import { documentWriteKeys } from "../../../shared/write-key-owners.js";
 import type { DocumentRemovals } from "../../context/ports/document-removal.js";
 import { type TreeListStore, writeKeysForLists } from "../../context/ports/tree-list-store.js";
 import {
@@ -38,6 +38,7 @@ import {
   type InverseDocument,
   type StoredInversePart,
   type TurnInverseQuery,
+  type TurnInverseReadQuery,
   type TurnInverseStore,
 } from "../domain/turn-inverse-service.js";
 import { agentRoomFor } from "./drizzle-agent-room.js";
@@ -71,20 +72,20 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
     treeLists: input.treeLists,
     history: () => treeHistory,
   });
-  const treePlanOf = (query: TurnInverseQuery) =>
+  const treePlanOf = (query: TurnInverseReadQuery) =>
     query.model || !query.turnId
       ? Promise.resolve(NO_TREE_STEPS)
       : treeInverse.plan(query.threadId, query.turnId, query.learned);
-  async function createdDocumentsOf(query: TurnInverseQuery) {
+  async function createdDocumentsOf(query: TurnInverseReadQuery) {
     return new Set((await treePlanOf(query)).createdDocuments);
   }
-  async function selectedDocuments(query: TurnInverseQuery): Promise<DocumentId[]> {
+  async function selectedDocuments(query: TurnInverseReadQuery): Promise<DocumentId[]> {
     if (query.model || query.documentIds) return [...new Set(query.documentIds ?? [])].sort();
     return [
       ...new Set((await readTurnEditTargets(db(), query)).map((target) => target.documentId)),
     ].sort();
   }
-  const currentRoomOf = (query: TurnInverseQuery, documentId: DocumentId) =>
+  const currentRoomOf = (query: TurnInverseReadQuery, documentId: DocumentId) =>
     query.view?.kind === "draft"
       ? agentRoomFor(db(), documentId, query.view)
       : Promise.resolve(liveRoomOf(documentId));
@@ -130,7 +131,7 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
     }));
   }
   async function capture(
-    query: TurnInverseQuery,
+    query: TurnInverseReadQuery,
     ids: DocumentId[],
     held: RoomDocs[] | null,
   ): Promise<InverseDocument[]> {
@@ -263,11 +264,7 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
         result = { value: selection.value, committed };
       };
       const joined = isInDrizzleTransaction();
-      const projectId =
-        query.projectId ??
-        query.principal?.agent?.projectId ??
-        (await threadProjectId(input.db, query.threadId));
-      const projects = projectId ? [projectId] : [];
+      const projects = [query.projectId];
       const owners = joined ? undefined : await inverseWriteKeys(admitting.steps, tree.lists);
       const writeKeys = {
         projects: [...projects, ...(owners?.projects ?? [])],

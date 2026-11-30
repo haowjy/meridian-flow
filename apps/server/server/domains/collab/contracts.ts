@@ -211,6 +211,7 @@ export type ReverseThreadContextInput = {
 
 export type TurnReversalAccess = {
   reverseTurn(input: {
+    projectId: string;
     threadId: ThreadId;
     turnId: TurnId;
     actor: { type: "user"; userId: string } | { type: "agent" };

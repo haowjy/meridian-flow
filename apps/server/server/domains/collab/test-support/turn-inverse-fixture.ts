@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { testFileGrant } from "../../../test-support/file-grants.js";
+import { grantInProject, testFileGrant } from "../../../test-support/file-grants.js";
 import {
   ALPHA_ID,
   createHarness,
@@ -8,6 +8,8 @@ import {
   schema,
   THREAD_ID,
   TURN_ID,
+  USER_ID,
+  WORK_DRAFT_ID,
   WORK_ID,
 } from "./collab-postgres-harness.js";
 export async function inverseFixture(db: ReturnType<typeof createTestDatabase>) {
@@ -25,11 +27,22 @@ export async function inverseFixture(db: ReturnType<typeof createTestDatabase>) 
     predictedCacheReason: "facts_unavailable",
   });
   await harness.seedWriterDocument("Alpha Beta.\n\nBlue.", responseId);
+  const grant = grantInProject(testFileGrant({ kind: "live" }, ALPHA_ID), PROJECT_ID, USER_ID);
+  grant.principal.agent = {
+    projectId: PROJECT_ID,
+    chain: [],
+    draftOwner: {
+      owner: { kind: "work", workId: WORK_ID },
+      draftId: WORK_DRAFT_ID,
+      handle: null,
+    },
+    writeMode: "direct",
+  };
   const context = {
     threadId: THREAD_ID,
     turnId: TURN_ID,
     responseIdentity: { modelResponseId: responseId },
-    grant: testFileGrant({ kind: "live" }, ALPHA_ID),
+    grant,
   };
   const target = {
     projectId: PROJECT_ID as never,

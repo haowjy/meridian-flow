@@ -7,6 +7,7 @@ import {
   ALPHA_ID,
   closeDatabase,
   createTestDatabase,
+  PROJECT_ID,
   resetDatabase,
   schema,
   THREAD_ID,
@@ -109,6 +110,7 @@ it("records writer card undo with the writer's user identity", async () => {
     ).toMatchObject({ status: "success" });
     expect(
       await view.collab.reverseTurn({
+        projectId: PROJECT_ID,
         threadId: THREAD_ID,
         turnId: TURN_ID,
         actor: { type: "user", userId: USER_ID },
@@ -184,6 +186,7 @@ it("an already-connected live room sees the write and its Undo", async () => {
     await vi.waitFor(() => expect(prose()).toBe("Alpha Gamma.\n\nBlue."));
     expect(
       await view.collab.reverseTurn({
+        projectId: PROJECT_ID,
         threadId: THREAD_ID,
         turnId: TURN_ID,
         actor: { type: "user", userId: USER_ID },
