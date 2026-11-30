@@ -972,6 +972,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "composed_system_hints": {
+          "name": "composed_system_hints",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "baked_skill_slugs": {
           "name": "baked_skill_slugs",
           "type": "jsonb",

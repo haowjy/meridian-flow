@@ -240,6 +240,7 @@ export interface UpdateSpawnLifecycleInput {
 
 export interface PromptBakeContent {
   composedSystemPrompt: string;
+  composedSystemHints: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
   bakedConnections: McpBakedConnection[];

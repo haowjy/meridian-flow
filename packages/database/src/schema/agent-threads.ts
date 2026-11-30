@@ -408,6 +408,7 @@ export const promptBakes = pgTable(
       .notNull()
       .references((): PgColumn => threads.id, { onDelete: "cascade" }),
     composedSystemPrompt: text("composed_system_prompt").notNull(),
+    composedSystemHints: text("composed_system_hints").notNull(),
     bakedSkillSlugs: jsonb("baked_skill_slugs").$type<string[]>().notNull(),
     bakedTools: jsonb("baked_tools").notNull(),
     bakedConnections: jsonb("baked_connections")

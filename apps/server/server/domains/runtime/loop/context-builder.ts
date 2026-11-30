@@ -30,7 +30,7 @@ import { componentModelText } from "./component-model-text.js";
 import { assembleComposedSystemPrompt, isThreadPromptFrozen } from "./composed-system-prompt.js";
 import { describeMedia } from "./media-context.js";
 import { referenceReadText } from "./reference-context.js";
-import { systemUpdate } from "./system-update.js";
+import { SYSTEM_UPDATE_HINTS, systemUpdate } from "./system-update.js";
 
 export interface BuildContextInput {
   thread: Thread;
@@ -38,6 +38,7 @@ export interface BuildContextInput {
   blocks: Block[];
   systemPrompt?: string;
   tools?: Tool[];
+  hintsOn: boolean;
   recordedCalls?: ReadonlyMap<string, readonly string[]>;
   eventSink?: EventSink;
 }
@@ -85,7 +86,7 @@ export function buildContext(input: BuildContextInput): {
 
   if (isThreadPromptFrozen(input.thread) && input.systemPrompt === undefined)
     throw new Error(`Prompt bake is required for frozen thread ${input.thread.id}`);
-  messages.push(system(input.systemPrompt ?? assembleComposedSystemPrompt({})));
+  messages.push(system(input.systemPrompt ?? assembleComposedSystemPrompt({}).facts));
 
   const blocksByTurn = new Map<string, Block[]>();
   for (const block of input.blocks) {
@@ -97,7 +98,7 @@ export function buildContext(input: BuildContextInput): {
 
   for (const turn of orderTurnsByPosition(input.turns)) {
     const turnBlocks = blocksByTurn.get(turn.id as string) ?? [];
-    const rendered = turnContextMessages(turn, turnBlocks);
+    const rendered = turnContextMessages(turn, turnBlocks, input.hintsOn);
     for (const message of rendered) {
       messages.push(message);
       if (message.role === "assistant") sourceTurnByMessage.set(message, turn);
@@ -112,21 +113,29 @@ export function buildContext(input: BuildContextInput): {
   };
 }
 
-export function turnContextMessages(turn: Turn, blocks: readonly Block[]): Message[] {
+export function turnContextMessages(
+  turn: Turn,
+  blocks: readonly Block[],
+  hintsOn: boolean,
+): Message[] {
   const messages: Message[] = [];
   const turnBlocks = [...blocks].sort((a, b) => a.sequence - b.sequence);
+  const update = SystemUpdateMetadataCodec.safeParse(turn.metadata);
+  const hints = hintsOn && update.success ? SYSTEM_UPDATE_HINTS[update.data.section] : undefined;
   if (turn.role === "user") {
     const parts = userTurnContentParts(turnBlocks);
     if (parts.length > 0) {
       messages.push({
         role: "user",
-        content: SystemUpdateMetadataCodec.safeParse(turn.metadata).success
+        content: update.success
           ? [
               text(
                 systemUpdate(
                   parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
+                  hints,
                 ),
               ),
+              ...parts.filter((part) => part.type !== "text"),
             ]
           : parts,
       });
@@ -145,7 +154,7 @@ export function turnContextMessages(turn: Turn, blocks: readonly Block[]): Messa
             : [],
       )
       .join("\n");
-    if (textParts) messages.push({ role: "user", content: [text(systemUpdate(textParts))] });
+    if (textParts) messages.push({ role: "user", content: [text(systemUpdate(textParts, hints))] });
     return messages;
   }
 

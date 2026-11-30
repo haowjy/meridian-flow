@@ -23,6 +23,7 @@ import {
   type ResolveAgentThreadTurnContextInput,
   resolveAgentThreadTurnContext,
 } from "../tools/agent-thread-context.js";
+import type { HintedTool } from "../tools/types.js";
 import {
   resolveThreadModelAvailableSkills,
   resolveThreadPreloadedSkills,
@@ -49,16 +50,16 @@ import {
   projectMediaBlocksForModel,
 } from "./media-context.js";
 import { linkWindowAt } from "./media-link-window.js";
-import { hintedSystemPrompt, hintedTools, type ModelHints } from "./model-hints.js";
+import { requestSystemPrompt, requestTools } from "./model-hints.js";
 import { linkWindowSeconds, promptCacheRetentionFor } from "./prefix-cache-state.js";
 import type { WorkContextReader } from "./work-context.js";
 
-function toolsFromBakedJson(value: PromptBake["bakedTools"]): Tool[] | null {
-  return Array.isArray(value) ? (value as unknown as Tool[]) : null;
+function toolsFromBakedJson(value: PromptBake["bakedTools"]): HintedTool[] | null {
+  return Array.isArray(value) ? (value as unknown as HintedTool[]) : null;
 }
 
-function withInvokedSkillTool(baked: Tool[], live: Tool[]): Tool[] {
-  const isSkill = (tool: Tool) => tool.name === "skill";
+function withInvokedSkillTool(baked: HintedTool[], live: HintedTool[]): HintedTool[] {
+  const isSkill = (tool: HintedTool) => tool.name === "skill";
   if (baked.some(isSkill)) return baked;
   const skill = live.find(isSkill);
   return skill ? [...baked, skill] : baked;
@@ -73,7 +74,7 @@ export interface AssembleNextTurnContextInput {
   threads: Parameters<typeof resolveAgentThreadTurnContext>[0]["threads"];
   toolRegistry: Parameters<typeof resolveAgentThreadTurnContext>[0]["toolRegistry"];
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
-  toolHintsOn?: (modelId: string | undefined) => boolean;
+  toolHintsOn: (modelId: string | undefined) => boolean;
   mediaResolver?: MediaResolverPort;
   mediaLinkWindowSeconds?: number;
   mediaInclusions?: Pick<ThreadMediaInclusionRepository, "findByThread">;
@@ -86,7 +87,7 @@ export interface AssembleNextTurnContextInput {
     decisions: readonly MediaInclusionDecision[];
     breaks: readonly MediaContextBreak[];
   }) => Promise<{ turns: Turn[]; blocks: Block[] }>;
-  baseTools?: Tool[];
+  baseTools?: HintedTool[];
   persistBake?: boolean;
   promptBakes: Pick<PromptBakeRepository, "findById">;
   bakeInitialPrompt?: (
@@ -106,7 +107,7 @@ export interface AssembledNextTurnContext {
   policy: ToolPolicy;
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
   resolvedModel: ModelInfo | null;
-  hints: ModelHints | null;
+  hintsOn: boolean;
   baked: boolean;
   bakedConnections: McpBakedConnection[];
   compactionTriggerTokens: number | null;
@@ -143,7 +144,7 @@ export async function composeLivePromptBake(
     agentContext.policy.has("mcp_call") && input.connections
       ? await input.connections.bake(thread)
       : { bakedConnections: [], catalogue: null };
-  const bakedPrompt = assembleComposedSystemPrompt({
+  const composed = assembleComposedSystemPrompt({
     basePrompt: agentContext.agentBody,
     appendPrompt: agentContext.appendPrompt,
     workContext,
@@ -156,7 +157,8 @@ export async function composeLivePromptBake(
   });
 
   const content = {
-    composedSystemPrompt: bakedPrompt,
+    composedSystemPrompt: composed.facts,
+    composedSystemHints: composed.hints,
     bakedSkillSlugs: availableSkills.map((skill) => skill.slug),
     bakedTools: agentContext.tools as unknown as PromptBake["bakedTools"],
     bakedConnections: connections.bakedConnections,
@@ -165,7 +167,7 @@ export async function composeLivePromptBake(
     ...content,
     contentHash: hashPromptBakeContent(content),
   };
-  return { bakeContent, bakedPrompt, availableSkills, namedSubagents, workContext, agentContext };
+  return { bakeContent, availableSkills, namedSubagents, workContext, agentContext };
 }
 
 async function recordedConnectionCalls(
@@ -190,7 +192,8 @@ async function recordedConnectionCalls(
 
 interface PreparedNextTurnContext
   extends Omit<AssembledNextTurnContext, "tools" | "generateRequest"> {
-  advertisedTools: Tool[];
+  advertisedTools: HintedTool[];
+  systemHints: string;
   recordedCalls: ReadonlyMap<string, readonly string[]>;
   promptCacheKey: ThreadId;
   eventSink?: EventSink;
@@ -259,6 +262,7 @@ export async function prepareNextTurnContext(
 
   let tools = agentContext.tools;
   let systemPrompt: string;
+  let systemHints: string;
   let pendingBake: PromptBakeContent | undefined;
   let bakedConnections: McpBakedConnection[];
   const baked = thread.initialPromptBakeId != null;
@@ -275,10 +279,11 @@ export async function prepareNextTurnContext(
     );
     if (!bake) throw new Error(`Prompt bake not found: ${thread.initialPromptBakeId}`);
     systemPrompt = bake.composedSystemPrompt;
+    systemHints = bake.composedSystemHints;
     bakedConnections = bake.bakedConnections;
     tools = withInvokedSkillTool(toolsFromBakedJson(bake.bakedTools) ?? tools, agentContext.tools);
   } else {
-    const { bakeContent, bakedPrompt } = await composeLivePromptBake(input, agentContext);
+    const { bakeContent } = await composeLivePromptBake(input, agentContext);
     if (input.persistBake && input.bakeInitialPrompt) {
       const result = await input.bakeInitialPrompt(thread.id as ThreadId, {
         ...bakeContent,
@@ -287,11 +292,13 @@ export async function prepareNextTurnContext(
       if (!isThreadPromptFrozen(thread))
         throw new Error("Thread prompt freeze returned an unfrozen thread");
       systemPrompt = result.bake.composedSystemPrompt;
+      systemHints = result.bake.composedSystemHints;
       bakedConnections = result.bake.bakedConnections;
       tools = toolsFromBakedJson(result.bake.bakedTools) ?? tools;
     } else {
       pendingBake = bakeContent;
-      systemPrompt = bakedPrompt;
+      systemPrompt = bakeContent.composedSystemPrompt;
+      systemHints = bakeContent.composedSystemHints;
       bakedConnections = bakeContent.bakedConnections;
     }
   }
@@ -358,6 +365,7 @@ export async function prepareNextTurnContext(
     thread,
     agentSlug: agentContext.agentSlug,
     systemPrompt,
+    systemHints,
     advertisedTools: tools,
     recordedCalls: await recordedConnectionCalls(input.connections, thread.id, modelHistory),
     promptCacheKey: cacheKeyOwner,
@@ -365,9 +373,7 @@ export async function prepareNextTurnContext(
     policy: agentContext.policy,
     gatewayParams,
     resolvedModel: resolvedModel ?? null,
-    hints: input.toolHintsOn?.(resolvedModel?.id)
-      ? { toolRegistry: input.toolRegistry, threadKind: thread.kind, policy: agentContext.policy }
-      : null,
+    hintsOn: input.toolHintsOn(resolvedModel?.id),
     baked,
     bakedConnections,
     compactionTriggerTokens: compactionTrigger?.thresholdTokens ?? null,
@@ -382,13 +388,15 @@ export async function prepareNextTurnContext(
 export function renderPreparedTurnContext(
   prepared: PreparedNextTurnContext,
 ): AssembledNextTurnContext {
-  const { advertisedTools, recordedCalls, promptCacheKey, eventSink, ...context } = prepared;
-  const systemPrompt = hintedSystemPrompt(context.systemPrompt, context.hints);
+  const { advertisedTools, systemHints, recordedCalls, promptCacheKey, eventSink, ...context } =
+    prepared;
+  const systemPrompt = requestSystemPrompt(context.systemPrompt, systemHints, context.hintsOn);
   const built = buildContext({
     thread: context.thread,
     ...context.activeHistory,
     systemPrompt,
-    tools: hintedTools(advertisedTools, context.hints),
+    tools: requestTools(advertisedTools, context.hintsOn),
+    hintsOn: context.hintsOn,
     recordedCalls,
     eventSink,
   });
@@ -417,11 +425,15 @@ export async function persistPreparedPromptBake(
   assembled.thread = result.thread;
   assembled.baked = true;
   assembled.pendingBake = undefined;
-  assembled.systemPrompt = hintedSystemPrompt(result.bake.composedSystemPrompt, assembled.hints);
+  assembled.systemPrompt = requestSystemPrompt(
+    result.bake.composedSystemPrompt,
+    result.bake.composedSystemHints,
+    assembled.hintsOn,
+  );
   assembled.bakedConnections = result.bake.bakedConnections;
   const baked = toolsFromBakedJson(result.bake.bakedTools);
   const tools = baked
-    ? hintedTools(baked, assembled.hints)
+    ? requestTools(baked, assembled.hintsOn)
     : (assembled.generateRequest.tools ?? []);
   assembled.generateRequest.tools = tools.length ? tools : undefined;
   assembled.tools = tools;

@@ -61,7 +61,7 @@ function summaryTurn(
 ): { turn: Turn; block: Block } {
   const turnId = `${compaction.id}:summary`;
   const textContent = [
-    `Summary of this conversation's earlier turns${historyReadable ? " (still readable with thread_history)" : ""}. Continue from it without redoing finished work.`,
+    `Summary of this conversation's earlier turns${historyReadable ? " (still readable with thread_history)" : ""}.`,
     "",
     summary,
   ].join("\n");

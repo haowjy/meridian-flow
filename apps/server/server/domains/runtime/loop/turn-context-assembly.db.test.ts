@@ -62,6 +62,7 @@ describe("assembleNextTurnContext invoked skill tool", () => {
       const current = await repos.threads.findById(thread.id);
       if (!current) throw new Error("Thread missing");
       return assembleNextTurnContext({
+        toolHintsOn: () => false,
         thread: current,
         turns: [],
         blocks: [],
@@ -147,6 +148,7 @@ describe("assembleNextTurnContext agentless overlay freeze", () => {
       const current = await repos.threads.findById(threadId);
       if (!current) throw new Error("Thread missing");
       return assembleNextTurnContext({
+        toolHintsOn: () => false,
         thread: current,
         turns: [],
         blocks: [],

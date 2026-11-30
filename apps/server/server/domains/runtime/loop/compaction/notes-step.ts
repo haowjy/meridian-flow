@@ -31,7 +31,7 @@ export function prepareCompactionNotes(input: { threadId: ThreadId; turns: Turn[
     blockType: "text",
     sequence: 0,
     textContent:
-      "Before the compaction summary, you have up to 3 tool calls to write or update anything in scratch:// that needs updating from your current work. Scratch holds shared working state, not a handoff for your next context. Do not write a handoff file: the compaction summary carries that context forward. Only Scratch reads, listings, searches and writes run during this step; all count toward the 3-call limit. End this step without tools if nothing needs updating.",
+      "Before the compaction summary, you have up to 3 tool calls to write or update anything in scratch:// that needs updating from your current work. Only Scratch reads, listings, searches and writes run during this step; all count toward the 3-call limit.",
     status: "complete",
   });
   return {

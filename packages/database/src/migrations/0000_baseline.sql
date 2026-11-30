@@ -101,6 +101,7 @@ CREATE TABLE "prompt_bakes" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"owner_thread_id" uuid NOT NULL,
 	"composed_system_prompt" text NOT NULL,
+	"composed_system_hints" text NOT NULL,
 	"baked_skill_slugs" jsonb NOT NULL,
 	"baked_tools" jsonb NOT NULL,
 	"baked_connections" jsonb DEFAULT '[]'::jsonb NOT NULL,

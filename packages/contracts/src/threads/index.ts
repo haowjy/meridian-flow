@@ -205,6 +205,7 @@ export interface PromptBake {
   id: PromptBakeId;
   ownerThreadId: ThreadId;
   composedSystemPrompt: string;
+  composedSystemHints: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
   bakedConnections: McpBakedConnection[];

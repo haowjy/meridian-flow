@@ -1116,6 +1116,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: bakeId,
         ownerThreadId: THREAD_ID,
         composedSystemPrompt: "Frozen purge probe",
+        composedSystemHints: "",
         bakedSkillSlugs: [],
         bakedTools: [],
         contentHash: "purge-probe",
