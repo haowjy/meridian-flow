@@ -1,0 +1,17 @@
+.git
+**/node_modules
+**/.output
+**/dist
+.nx
+.meridian
+.env
+.env.*
+!.env.example
+logs
+tmp
+.runs
+.data
+.mars
+.claude
+.context/qa
+**/.DS_Store

@@ -24,6 +24,7 @@ export type CreationValues = { name: string; details: string };
 export function CreationDialog({
   title,
   nameLabel,
+  initialName = "",
   namePlaceholder,
   details,
   submitLabel,
@@ -32,13 +33,14 @@ export function CreationDialog({
 }: {
   title: string;
   nameLabel: string;
+  initialName?: string;
   namePlaceholder: string;
   details?: { label: string; placeholder: string };
   submitLabel: string;
   onClose: () => void;
   onCreate: (values: CreationValues) => unknown;
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName);
   const [detailsText, setDetailsText] = useState("");
   const nameId = useId();
   const detailsId = useId();

@@ -20,7 +20,7 @@ const DB_TEST_INFRASTRUCTURE_FILES = new Set([
   "tools/dev/lib/dev-db-target.ts",
   "tools/dev/lib/dev-db.ts",
   "tools/dev/lib/dev-env.ts",
-  "tools/dev/lib/migration-runner.ts",
+  "packages/database/src/migration-runner.ts",
   "tools/dev/lib/test-db-lifecycle.ts",
   "tools/dev/migrate-db.ts",
   "tools/dev/run-db-tests.ts",
