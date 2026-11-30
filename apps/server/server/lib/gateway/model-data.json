@@ -146,10 +146,10 @@
         },
         "tencent/Hy4-flash": {
           "tokenizer": {
-            "value": "deepseek",
+            "value": "o200k",
             "source": "https://huggingface.co/tencent/Hy4-flash/blob/main/tokenizer.json",
             "checked": "2026-11-30",
-            "note": "Hy4 publishes its own byte-level BPE (120,832 entries), which Flow has no counter for. A sample measured it equal to DeepSeek V4's on Chinese (0.94 tokens per CJK character) and English, while o200k counts more (1.04); the estimator only needs a family whose CJK rate is at or above the model's, so deepseek stands in. Returned usage is authoritative."
+            "note": "Hy4 publishes its own byte-level BPE (120,832 entries), which Flow has no counter for. Its published tokenizer counted 440,000 tokens for 480,000 Han characters (0.92 per CJK character), so the estimator family must rate CJK at or above that: o200k's 1.1 does, deepseek's 0.8 does not. Returned usage is authoritative."
           },
           "thinksByDefault": {
             "value": true,
@@ -203,7 +203,7 @@
             },
             "source": "https://ai.google.dev/gemini-api/docs/caching",
             "checked": "2026-11-05",
-            "note": "The Gemini API documents no lifetime for implicit caching, so prediction reads it as cold. Implicit cache only: no write fee."
+            "note": "The Gemini API documents no lifetime for implicit caching, so prediction reads it as cold. Flow uses implicit caching only (it never creates an explicit cache, so no write or storage fee applies), whatever explicit caching a model also offers."
           },
           "functionCallIds": {
             "value": true,
