@@ -102,7 +102,6 @@ async function handle(message: Op): Promise<unknown> {
         actorUserId: message.userId,
         threadId: message.threadId,
         submissionId: crypto.randomUUID(),
-        text: message.text,
         blocks: [{ type: "text", text: message.text }],
         references: [],
         activatedSkillSlugs: [],

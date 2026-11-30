@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { THREAD_TITLE_MAX_LENGTH, type ThreadListItem } from "@meridian/contracts/protocol";
+import type { ThreadListItem } from "@meridian/contracts/protocol";
 import { Pin } from "lucide-react";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { announce, announceError } from "@/client/announcements";
@@ -515,7 +515,6 @@ const ChatRow = memo(function ChatRow({
         label={t`Rename chat`}
         failure={() => t`Couldn't rename this chat`}
         rename={rename}
-        maxLength={THREAD_TITLE_MAX_LENGTH}
         fieldClassName="h-7 px-1.5 text-sm"
       >
         {({ start, triggerRef }) => (

@@ -40,7 +40,7 @@ Call a tool with: await call("<connection>/<tool>", { ...arguments })
 A call gives back the tool's result, already parsed: an object, an array or text. A wrong field name gives an empty result, not an error. A call that fails throws an Error with the server's message.
 
 Nothing else exists: no import, require, fetch, timers or files. console.log is kept and shown after the result. Type annotations are allowed.
-Limits: ${limits.wallMs / 1000} seconds, ${limits.maxCalls} calls, ${limits.maxValueBytes / 1000} KB returned.
+Limits: ${limits.wallMs / 1000} seconds, ${limits.maxValueBytes / 1_000_000} MB returned.
 
 Example:
 const found = await call("pubmed/pubmed_search_articles", { query: "CRISPR base editing", maxResults: 200 });

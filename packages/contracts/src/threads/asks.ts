@@ -10,7 +10,7 @@ const askOptionSchema = z.strictObject({
 const askQuestionSchema = z
   .strictObject({
     question: z.string().min(1),
-    options: z.array(askOptionSchema).min(2).max(4),
+    options: z.array(askOptionSchema).min(2),
     recommended: z.string().min(1).optional(),
   })
   .superRefine((item, ctx) => {
@@ -26,12 +26,8 @@ const askQuestionSchema = z
     }
   });
 
-// One ask_user call takes at most this many questions; an ask merged from several calls in
-// one batch holds all of them.
-export const MAX_ASK_QUESTIONS = 4;
-
 export const askUserInputSchema = z.strictObject({
-  questions: z.array(askQuestionSchema).min(1).max(MAX_ASK_QUESTIONS),
+  questions: z.array(askQuestionSchema).min(1),
 });
 
 export const questionAskPayloadSchema = z.strictObject({
