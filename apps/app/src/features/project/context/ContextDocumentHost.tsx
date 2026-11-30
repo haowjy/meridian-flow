@@ -45,12 +45,15 @@ export function ContextDocumentHost({
   const draftRows = useOwnerDraftRows(projectId, shownDraftId);
   const draftRow = draftRows.rows.find((row) => row.documentId === document.documentId);
   const roomKnown = shownDraftId === null || draftRows.status !== "loading";
-  // Apply and Discard drop the row while the page still pins the draft: the room it opened in
-  // stays, so a document the draft created keeps its live room instead of a fork that never was.
+  // Apply and Discard drop the row while the page still pins the draft: the draft a chapter was
+  // created in is remembered, so it keeps its live room instead of a fork that never was. Hiding
+  // the pane clears the shown draft, which must not forget it.
   const createdIn = useRef<string | null>(null);
   const created =
     draftRow?.isNew === true || fileForDocument(document.documentId)?.item.isNew === true;
-  if (created) createdIn.current = shownDraftId;
+  if (created && shownDraftId !== null) createdIn.current = shownDraftId;
+  else if ((draftRow && !draftRow.isNew) || (active && shownDraftId !== createdIn.current))
+    createdIn.current = null;
   const createdHere = created || (shownDraftId !== null && createdIn.current === shownDraftId);
   const forkDraftId = shownDraftId !== null && !createdHere ? shownDraftId : undefined;
   const queryClient = useQueryClient();

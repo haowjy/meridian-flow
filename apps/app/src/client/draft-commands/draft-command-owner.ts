@@ -49,6 +49,10 @@ export class DraftCommandOwner {
     );
   }
 
+  holdsDraft(draft: string): boolean {
+    return this.journal.some((hold) => hold.kind === "drafts" && hold.drafts.has(draft));
+  }
+
   applyingDraft(draft: string): boolean {
     return this.journal.some(
       (hold) =>

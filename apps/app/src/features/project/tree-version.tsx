@@ -162,14 +162,22 @@ export function TreeVersionProvider({
   const draftIdsKey = (workDrafts.drafts ?? []).map((draft) => draft.id).join(",");
   const draftIds = useMemo(() => (draftIdsKey ? draftIdsKey.split(",") : []), [draftIdsKey]);
   const lists = useOwnerDraftLists(projectId, draftIds, draftIds.length > 0);
+  const holdRevision = useSyncExternalStore(
+    commands.subscribe,
+    commands.snapshot,
+    commands.snapshot,
+  );
   const draftCounts = useMemo(
     () =>
       new Map(
-        [...lists].flatMap(([id, list]) =>
-          list.data ? [[id, list.data.items.length + list.data.folders.length] as const] : [],
-        ),
+        draftIds.flatMap((id) => {
+          if (commands.holdsDraft(id)) return [[id, 0] as const];
+          const list = lists.get(id)?.data;
+          return list ? [[id, list.items.length + list.folders.length] as const] : [];
+        }),
       ),
-    [lists],
+    // biome-ignore lint/correctness/useExhaustiveDependencies: holdRevision is the journal's change signal
+    [draftIds, lists, commands, holdRevision],
   );
   const changed = useMemo(
     () => new Set([...(rows ?? []).map((row) => row.documentId), ...(tree?.folders ?? [])]),

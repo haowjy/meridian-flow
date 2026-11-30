@@ -10,7 +10,11 @@ import {
   useState,
 } from "react";
 import { useAccountId, useShownDocuments } from "@/client/account/account-context";
-import { type DraftPin, setDocumentView } from "@/client/project-shell/document-views";
+import {
+  type DraftPin,
+  setDocumentView,
+  useDocumentView,
+} from "@/client/project-shell/document-views";
 import {
   useLastShownChat,
   useLastShownDocument,
@@ -74,11 +78,17 @@ type Descriptions = {
 type NodeState = "shown" | "gone" | "waiting";
 const SYNCED = new Set<string>(["synced", "offline", "broken"]);
 
-function useDescriptions(projectId: string, mainChatId: string | null): Descriptions {
+function useDescriptions(
+  projectId: string,
+  mainChatId: string | null,
+  documentId: string | null,
+): Descriptions {
   const describeLive = useDescribeProjectDocument(projectId);
   const accountId = useAccountId();
   const queryClient = useQueryClient();
   const shownOf = useShownDraft(projectId, mainChatId);
+  // shownOf reads the store without subscribing: this keeps a foreign pin's change re-rendering.
+  const { pin: storedPin } = useDocumentView(accountId, projectId, documentId);
   const describeDocument = useCallback(
     async (documentId: string, workId?: string) => {
       const pin = shownOf(documentId);
@@ -157,7 +167,7 @@ function useDescriptions(projectId: string, mainChatId: string | null): Descript
       for (const [key] of changed) next.delete(key);
       return next;
     });
-  }, [projectList.snapshot?.version, accountList.snapshot?.version, shownOf]);
+  }, [projectList.snapshot?.version, accountList.snapshot?.version, shownOf, storedPin]);
   const request = useCallback(
     (documents: readonly Describing[]) => {
       for (const document of documents) {
@@ -206,6 +216,7 @@ function useDescriptions(projectId: string, mainChatId: string | null): Descript
       projectList.snapshot?.version,
       accountList.snapshot?.version,
       shownOf,
+      storedPin,
     ],
   );
 }
@@ -222,7 +233,11 @@ export function SideViewProvider({
   const accountId = useAccountId();
   const lastShownChatId = useLastShownChat(accountId, projectId);
   const documentSlot = useLastShownDocument(accountId, projectId);
-  const descriptions = useDescriptions(projectId, main.kind === "chat" ? main.chatId : null);
+  const descriptions = useDescriptions(
+    projectId,
+    main.kind === "chat" ? main.chatId : null,
+    documentSlot?.documentId ?? null,
+  );
   const resolution = resolveSide({
     main,
     chatSlot: lastShownChatId,
