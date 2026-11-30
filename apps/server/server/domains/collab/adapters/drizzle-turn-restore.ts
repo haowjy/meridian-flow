@@ -27,7 +27,6 @@ export type RestorePart = RoomPart & {
 export type RestorePlan = {
   parts: RestorePart[];
   records: string[];
-  nodes: DocumentId[];
 };
 
 type TreeReader = Pick<TreeListStore, "read">;
@@ -62,7 +61,7 @@ export async function restorePlan(
       notTakenBack(turn),
     )
   ).filter((part) => !gone.has(part.documentId));
-  return { parts, records: tree.records, nodes: tree.nodes };
+  return { parts, records: tree.records };
 }
 
 export function restoredParts(tx: DrizzleDb, press: CommandId): Promise<RestorePart[]> {
@@ -110,7 +109,7 @@ async function pendingOfTurn(
   treeLists: TreeReader,
   turn: TurnId,
   draft: DraftId,
-): Promise<{ records: string[]; nodes: DocumentId[]; created: DocumentId[] }> {
+): Promise<{ records: string[]; created: DocumentId[] }> {
   const receipts = await tx
     .select({ records: treeEditReceipts.records })
     .from(treeEditReceipts)
@@ -122,23 +121,21 @@ async function pendingOfTurn(
       ),
     );
   const ids = receipts.flatMap((receipt) => receipt.records.map((entry) => entry.record));
-  if (!ids.length) return { records: [], nodes: [], created: [] };
+  if (!ids.length) return { records: [], created: [] };
   return treeLists.read({
     lists: await treeListsOfDraft(tx, draft),
     view: (ends) => {
       const records: string[] = [];
-      const nodes = new Set<DocumentId>();
       const created: DocumentId[] = [];
       for (const { writer } of ends) {
         const newest = new Set([...newestDrafted(writer.doc, ids).values()].map((r) => r.id));
         for (const record of pendingRecords(writer.doc, draft)) {
           if (!newest.has(record.id)) continue;
           records.push(record.id);
-          nodes.add(record.node as DocumentId);
           if (record.type === "create") created.push(record.node as DocumentId);
         }
       }
-      return { records, nodes: [...nodes].sort(), created };
+      return { records, created };
     },
   });
 }

@@ -5,19 +5,20 @@ import { type Database, documentEditParts, documentEdits, drafts } from "@meridi
 import type { RoomDocs, StoredEdit } from "@meridian/document-model";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
 import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
-import { lockDocumentMutation } from "../../../shared/document-mutation-lock.js";
 import { draftOwnerSql, mergeOwnerLocks, type OwnerLocks } from "../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   type DrizzleDb,
   isInCommandTransaction,
+  requireWriteKeys,
   runAfterDrizzleCommit,
   runInDrizzleSavepoint,
 } from "../../../shared/drizzle-transaction.js";
 import { testHook } from "../../../shared/test-hooks.js";
 import { TreeOwnersMoved } from "../../../shared/tree-owners.js";
+import { documentWriteKeys } from "../../../shared/write-key-owners.js";
 import type { DocumentRemovals } from "../../context/ports/document-removal.js";
-import type { TreeListStore } from "../../context/ports/tree-list-store.js";
+import { type TreeListStore, writeKeysForLists } from "../../context/ports/tree-list-store.js";
 import {
   type FileAccess,
   FileEditRefusedError,
@@ -56,7 +57,7 @@ type Dependencies = {
   notices: import("../domain/reversal-notices.js").TurnInverseNoticePort;
   workProjection: Pick<WorkProjectionMutation, "mutate" | "ownersOf">;
   removals: DocumentRemovals;
-  treeLists: Pick<TreeListStore, "lock" | "read" | "submit">;
+  treeLists: Pick<TreeListStore, "read" | "submit">;
   fileAccess: Pick<
     FileAccess,
     "authorizeAt" | "authorize" | "confirmEdit" | "destinationAvailability"
@@ -213,6 +214,15 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
         userId,
         tree.documents,
       );
+      const contentKeys = await documentWriteKeys(db(), [
+        ...ids,
+        ...tree.documents.map(({ documentId }) => documentId),
+      ]);
+      const treeKeys = writeKeysForLists(tree.lists);
+      requireWriteKeys({
+        projects: [...(contentKeys.projects ?? []), ...treeKeys.projects],
+        accounts: [...(contentKeys.accounts ?? []), ...treeKeys.accounts],
+      });
       const works = { works: tree.owners.works, lineages: tree.owners.lineages };
       // What the scope below locks; a Work outside the caller's locks is past their order.
       const effect = mergeOwnerLocks(
@@ -227,8 +237,6 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
       const deliveries: (() => Promise<void>)[] = [];
       let result: { value: (typeof admitting)["value"]; committed: InverseCommitted } | undefined;
       const operation = async () => {
-        // Under the document keys: the selection runs again on the committed text, and its steps
-        // commit what they took on these copies.
         const selection = await select(await capture(query, ids, held));
         for (const { step } of selection.steps)
           for (const part of step.parts)
@@ -272,12 +280,6 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
           workProjection: input.workProjection,
           works: { ...works, projects },
           commitScope: (operation) => runInDrizzleSavepoint(input.db, operation),
-          acquireMutationScope: async () => {
-            // The lists' keys come before every document key (the order in collab's CONTEXT.md).
-            if (tree.lists.length) await input.treeLists.lock(tree.lists);
-            for (const id of [...new Set([...ids, ...(query.alsoLock ?? [])])].sort())
-              await lockDocumentMutation(db(), id);
-          },
           operation,
         });
       } finally {

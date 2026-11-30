@@ -9,10 +9,10 @@ import {
   treeNodes,
 } from "@meridian/database";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
-import { lockDocumentMutation } from "../../../shared/document-mutation-lock.js";
 import {
   currentDrizzleDb,
   type DrizzleDb,
+  requireWriteKeys,
   runAfterDrizzleCommit,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
@@ -32,9 +32,8 @@ import { liveLocationVersion, staleForSweep } from "./drizzle-block-text.js";
 export type ReadLiveCopy = (documentId: DocumentId) => Promise<LoroDocument>;
 
 /**
- * Caller owns the document mutation lock for this transaction. The cut reads the Live room as
- * this process holds it, with the rows the transaction sees merged in, so it may run ahead of
- * `content_seq` by typing not yet saved; the save that stores that typing makes the cut stale.
+ * Read the watermark before the room. Saves and moves that race this read will
+ * advance the watermark and keep certification from publishing the cut.
  */
 export async function captureDocumentDerivation(
   tx: DrizzleDb,
@@ -84,7 +83,7 @@ function chunks<T>(rows: readonly T[]): T[][] {
 }
 
 /**
- * Caller owns the document mutation lock for this transaction. The outputs arrive already
+ * The caller holds the document owner's write key. The outputs arrive already
  * normalized and hashed: nothing here reads block text back, and the block diff writes only the
  * blocks whose content hash changed.
  */
@@ -96,16 +95,21 @@ export async function certifyDocumentDerivation(
 ): Promise<boolean> {
   const w = cut.watermark;
   const [content] = await tx
-    .select({ seq: documents.contentSeq })
+    .select({
+      seq: documents.contentSeq,
+      projectId: documents.projectId,
+      userId: documents.userId,
+      purgedAt: documents.contentPurgedAt,
+    })
     .from(documents)
     .where(eq(documents.id, cut.documentId))
     .limit(1);
-  if (content?.seq !== w.contentSeq) return false;
+  if (!content || content.purgedAt || content.seq !== w.contentSeq) return false;
+  requireWriteKeys(keysForOwner(content));
   const [location] = await tx
     .select({ version: treeNodes.locationVersion })
     .from(treeNodes)
-    .where(eq(treeNodes.id, cut.documentId))
-    .for("no key update");
+    .where(eq(treeNodes.id, cut.documentId));
   if ((location?.version ?? 0n) !== w.locationVersion) return false;
   const [room] = await tx
     .select()
@@ -260,17 +264,14 @@ export function createDrizzleDocumentDerivationStore(
     },
     recoverAheads: (after) => page(undefined, after),
     capture(documentId) {
-      return runInDrizzleTransaction(db, async () => {
-        const tx = currentDrizzleDb(db);
-        await lockDocumentMutation(tx, documentId);
-        return captureDocumentDerivation(tx, documentId, lastAddress, readLive);
-      });
+      return runInDrizzleTransaction(db, () =>
+        captureDocumentDerivation(currentDrizzleDb(db), documentId, lastAddress, readLive),
+      );
     },
     async certify(cut, outputs, at) {
       const writeKeys = keysForOwner(cut.owner);
       return runInDrizzleTransaction(db, { label: "derivation.certify", writeKeys }, async () => {
         const tx = currentDrizzleDb(db);
-        await lockDocumentMutation(tx, cut.documentId);
         return certifyDocumentDerivation(tx, cut, outputs, at);
       });
     },

@@ -192,7 +192,7 @@ const cases: ModelEditCase[] = [
     },
   },
   {
-    name: "two chats on one document serialize behind the document lock",
+    name: "two chats on one document serialize on the project key",
     expected: "both edits commit, once each, in the order the lock gave them",
     async run({ h, start }) {
       const work = await seedWorkWithChats(h, "two-chats", "direct", 2);

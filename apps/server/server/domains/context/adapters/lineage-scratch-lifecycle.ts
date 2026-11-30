@@ -3,8 +3,11 @@ import type { Database } from "@meridian/database";
 import { contextSources, threads } from "@meridian/database/schema";
 import { and, eq, inArray, isNotNull, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { lineageHasLiveMember, lockLineageOwners } from "../../../shared/draft-owner.js";
-import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
-import { lockProjectTreeList } from "../../../shared/tree-list-lock.js";
+import {
+  currentDrizzleDb,
+  requireWriteKeys,
+  runInDrizzleTransaction,
+} from "../../../shared/drizzle-transaction.js";
 import type { FileAccessChanges } from "../../file-policy/index.js";
 import type { DocumentArrivals } from "../ports/document-arrivals.js";
 import type { ProjectHintPort } from "../ports/project-hints.js";
@@ -95,10 +98,8 @@ export function createDrizzleLineageScratchLifecycle(
         // trash or restore waits for a write in flight and the next write sees the new state.
         const rootIds = [...new Set(roots.map((root) => root.id))].sort();
         await lockLineageOwners(db, rootIds);
-        // The project's tree list next: a chat's end changes which sources the list's admissions
-        // may write, and they read that under this key.
-        const projectIds = [...new Set(roots.map((root) => root.projectId))].sort();
-        for (const projectId of projectIds) await lockProjectTreeList(db, projectId);
+        const projectIds = [...new Set(roots.map((root) => root.projectId))];
+        requireWriteKeys({ projects: projectIds });
         await lockContextNamespaces(db, [
           { scheme: "scratch", workId: null },
           { scheme: "uploads", workId: null },

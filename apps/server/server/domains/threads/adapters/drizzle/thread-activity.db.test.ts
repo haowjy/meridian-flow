@@ -53,7 +53,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         originTurnId: sourceTurn.id,
         title: "Fork",
       });
-      await repos.threads.setTrashState(source.id, "deleted");
+      await repos.transaction(() => repos.threads.setTrashState(source.id, "deleted"), {
+        label: "thread.trash",
+        projectId: ids.projectId,
+      });
 
       expect(await repos.threads.findById(source.id)).toBeNull();
       const context = await loadThreadConversationContext(

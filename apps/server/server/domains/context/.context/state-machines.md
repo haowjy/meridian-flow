@@ -33,5 +33,5 @@ stateDiagram-v2
   for good) stops being kept. Ask before the purge: a purge removes the rows the question reads.
 - **`in_no_view_since`** is written by the rows' sync (`adapters/tree-list-rows.ts`): null while
   any view has a row for the document, the time it left the last view otherwise.
-- **Rows follow inputs outside the list.** A draft ending and a Work's text draft closing change
-  what a view shows without a record, so those paths call the store's `resync`.
+- **Draft purge settles the draft's pending records before deleting it.** The list
+  replays those settlements in the same transaction.

@@ -1,9 +1,18 @@
 import type { DraftId } from "@meridian/contracts";
 import type { TreeSaw } from "@meridian/contracts/drafts";
 import { docVersion, encodeDocVersion } from "@meridian/document-model";
+import { pendingRecords } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
-import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import type { TreeList, TreeListStore } from "../../context/ports/tree-list-store.js";
+import {
+  currentDrizzleDb,
+  type DrizzleDb,
+  requireWriteKeys,
+} from "../../../shared/drizzle-transaction.js";
+import {
+  type TreeList,
+  type TreeListStore,
+  writeKeysForLists,
+} from "../../context/ports/tree-list-store.js";
 
 export const treeCommand = (commandId: string, draft: DraftId) => `${commandId}_${draft}`;
 
@@ -16,6 +25,39 @@ export async function treeListsOfDraft(db: DrizzleDb, draftId: DraftId): Promise
     { kind: "project", projectId: row.project_id },
     { kind: "account", userId: row.user_id },
   ];
+}
+
+export async function planDraftDisposal(
+  db: DrizzleDb,
+  tree: Pick<TreeListStore, "read">,
+  draftIds: readonly DraftId[],
+): Promise<Map<DraftId, TreeList[]>> {
+  if (draftIds.length === 0) return new Map();
+  const lists = await treeListsOfDraft(db, draftIds[0]);
+  const listByDraft = await tree.read({
+    lists,
+    view: (copies) =>
+      new Map(
+        draftIds.map((draft) => [
+          draft,
+          lists.filter((_, i) => pendingRecords(copies[i].writer.doc, draft).length),
+        ]),
+      ),
+  });
+  const owners = await currentDrizzleDb(db).execute<{ user_id: string }>(sql`
+    SELECT DISTINCT d.user_id::text AS user_id
+    FROM document_forks f JOIN documents d ON d.id = f.document_id
+    WHERE f.draft_id IN (${sql.join(
+      draftIds.map((id) => sql`${id}`),
+      sql`, `,
+    )})
+      AND d.user_id IS NOT NULL`);
+  const keys = writeKeysForLists([...listByDraft.values()].flat());
+  requireWriteKeys({
+    projects: keys.projects,
+    accounts: [...keys.accounts, ...owners.map((row) => row.user_id)],
+  });
+  return listByDraft;
 }
 
 export async function treeListOfNode(db: DrizzleDb, nodeId: string): Promise<TreeList | null> {

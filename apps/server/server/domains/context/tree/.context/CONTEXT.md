@@ -42,8 +42,7 @@ One window (`deletionPurgeCutoff`) for both kinds.
   whole subtree goes in that submission: a folder purged while a child's row stands fails the
   deferred foreign key. It waits (nothing appended) while a node outside the entry stands inside
   it, a Work has a pending record on one of its nodes, or a Work has a reviewable change on one of
-  its documents (`pending-documents.ts`, checked with the documents' keys and the active draft
-  rows held, which sort after the list's key).
+  its documents (`pending-documents.ts`, checked under the project or account write key).
 - **A document in no view** past the window: no record exists to append. The job takes the
   lists that could reshow it, rechecks, and releases it.
 - **A Work's purge** ends the nodes of the Work's sources the same way, in one submission with the
@@ -53,7 +52,7 @@ One window (`deletionPurgeCutoff`) for both kinds.
   `documents` row stays, marked `content_purged_at`, so a bound link resolves to "gone". The
   documents' loaded rooms end and storage objects are deleted after the commit. A purged document
   holds no content: every snapshot write (`writeRows` in the collab rooms) runs under the
-  document's lock and writes nothing once `content_purged_at` is set, so a save, socket batch or
+  owner's write key and writes nothing once `content_purged_at` is set, so a save, socket batch or
   AI commit that was waiting on the purge cannot bring the rows back.
 
 ## Import

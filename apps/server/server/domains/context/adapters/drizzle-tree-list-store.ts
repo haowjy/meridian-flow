@@ -12,11 +12,11 @@ import {
 import { admit, listOf, readRecords, type TreeRecord, TreeWriter } from "@meridian/project-tree";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { LoroDoc } from "loro-crdt";
-import { lockDocumentMutation } from "../../../shared/document-mutation-lock.js";
 import { holdsFrontiers, writeSnapshots } from "../../../shared/document-snapshots.js";
 import { draftOwnerSql, type OwnerLocks } from "../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
+  currentWriteKeys,
   type DrizzleDb,
   type DrizzleTransactionParticipant,
   deferUntilDrizzleRollback,
@@ -27,6 +27,7 @@ import {
 } from "../../../shared/drizzle-transaction.js";
 import { testHook } from "../../../shared/test-hooks.js";
 import { lockSeamWorks } from "../../../shared/work-lifecycle-lock.js";
+import { namesOfWriteKeys } from "../../../shared/write-keys.js";
 import type { FileAccessChanges } from "../../file-policy/index.js";
 import type {
   CommittedTreeUpdate,
@@ -40,17 +41,13 @@ import { claimNodeIds, NodeIdRefusedError, syncRows } from "./tree-list-rows.js"
 
 type Copy = { doc: LoroDoc; writer: TreeWriter; pending: object | null; retired: boolean };
 
-type Ownership = { token: object; keys: Set<string> };
+type Ownership = { token: object };
 
 const ownership: DrizzleTransactionParticipant<Ownership> = {
   key: {},
-  create: () => ({ token: {}, keys: new Set() }),
-  fork: (parent) => ({ token: parent.token, keys: new Set(parent.keys) }),
-  merge(parent, child) {
-    parent.token = child.token;
-    for (const id of child.keys) parent.keys.add(id);
-    return parent;
-  },
+  create: () => ({ token: {} }),
+  fork: (parent) => parent,
+  merge: (parent) => parent,
 };
 
 type Held = { list: TreeList; listId: string; copy: Copy };
@@ -153,7 +150,13 @@ export function createDrizzleTreeListStore(deps: {
     return copy;
   }
 
-  async function viewCopy(tx: DrizzleDb, listId: string): Promise<Copy> {
+  async function viewCopy(tx: DrizzleDb, list: TreeList, listId: string): Promise<Copy> {
+    const keys = currentWriteKeys();
+    if (keys?.size && !namesOfWriteKeys(writeKeysForLists([list])).every((key) => keys.has(key))) {
+      const copy = copyOf(await storedSnapshot(tx, listId));
+      copy.retired = true;
+      return copy;
+    }
     const shared = copies.get(listId);
     const owner = isInDrizzleTransaction()
       ? enlistDrizzleTransactionParticipant(ownership).token
@@ -165,58 +168,22 @@ export function createDrizzleTreeListStore(deps: {
     return copy;
   }
 
-  /**
-   * Takes the lists' keys in list-id order, after the Work locks (the lock order in
-   * `collab/.context/CONTEXT.md`), and returns their ids in the caller's order. `held` says the
-   * transaction took them already: a path that takes document keys does it first, and a key
-   * taken here after one could deadlock, so a missing key throws instead of waiting.
-   */
-  async function keysOf(
-    tx: DrizzleDb,
-    lists: readonly TreeList[],
-    mode: "take" | "held",
-  ): Promise<{ ids: string[]; owner: Ownership }> {
-    const owner = enlistDrizzleTransactionParticipant(ownership);
-    if (mode === "take") await lockSeamWorks(tx, []);
-    const ids: string[] = [];
-    for (const list of lists) {
-      const listId = await listIdOf(tx, list);
-      if (listId === null) throw new Error("The list's project or account is gone");
-      ids.push(listId);
-    }
-    for (const listId of [...new Set(ids)].sort()) {
-      if (mode === "held") {
-        if (!owner.keys.has(listId))
-          throw new Error(`The list ${listId} is resynced without its key: lock it first`);
-        continue;
-      }
-      await lockDocumentMutation(tx as Database, listId);
-      owner.keys.add(listId);
-    }
-    return { ids, owner };
-  }
-
-  /**
-   * One transaction on one or several lists: the Work locks, then the lists' keys in list-id
-   * order whatever order `lists` names, then each copy at the stored list. A failure discards the
-   * copies, which `body` may have changed in place; so does a rollback of the transaction, or of
-   * a savepoint it is nested in, after the body returned.
-   */
   function withLists<T>(
     lists: readonly TreeList[],
     body: (tx: DrizzleDb, held: readonly Held[], owner: object) => Promise<T>,
-    mode: "take" | "held" = "take",
   ): Promise<T> {
     return runInDrizzleTransaction(
       db,
       { label: "tree_list.write", writeKeys: writeKeysForLists(lists) },
       async () => {
         const tx = currentDrizzleDb(db);
-        const { ids, owner } = await keysOf(tx, lists, mode);
+        const owner = enlistDrizzleTransactionParticipant(ownership).token;
+        await lockSeamWorks(tx, []);
         const held: Held[] = [];
-        for (const [at, list] of lists.entries()) {
-          const listId = ids[at] as string;
-          const copy = await copyAtHead(tx, listId, owner.token);
+        for (const list of lists) {
+          const listId = await listIdOf(tx, list);
+          if (listId === null) throw new Error("The list's project or account is gone");
+          const copy = await copyAtHead(tx, listId, owner);
           hold(copy);
           runAfterDrizzleCommit(() => release(copy));
           deferUntilDrizzleRollback(() => {
@@ -230,7 +197,7 @@ export function createDrizzleTreeListStore(deps: {
         };
         try {
           await testHook("treeList.afterLock");
-          return await body(tx, held, owner.token);
+          return await body(tx, held, owner);
         } catch (cause) {
           drop();
           throw cause;
@@ -385,7 +352,7 @@ export function createDrizzleTreeListStore(deps: {
         for (const list of lists) {
           const listId = await listIdOf(tx, list);
           if (listId === null) throw new Error("The list's project or account is gone");
-          const copy = await viewCopy(tx, listId);
+          const copy = await viewCopy(tx, list, listId);
           hold(copy);
           held.push(copy);
           writers.push({ writer: copy.writer, list: listId });
@@ -395,25 +362,6 @@ export function createDrizzleTreeListStore(deps: {
         for (const copy of held) release(copy);
       }
     },
-
-    lock: async (lists) => {
-      await runInDrizzleTransaction(
-        db,
-        { label: "tree_list.lock", writeKeys: writeKeysForLists(lists) },
-        async () => {
-          await keysOf(currentDrizzleDb(db), lists, "take");
-        },
-      );
-    },
-
-    resync: (lists) =>
-      withLists(
-        lists,
-        async (tx, held) => {
-          for (const { list, listId, copy } of held) await syncRows(tx, list, listId, copy.doc, []);
-        },
-        "held",
-      ),
 
     onCommitted(listener) {
       listeners.add(listener);

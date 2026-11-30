@@ -47,7 +47,7 @@ export interface TreeListStore {
   open(input: { list: TreeList; accountId: string }): Promise<TreeListOpening>;
   /**
    * The stored list past `version` (an encoded Loro version vector; empty for none) as one
-   * update, and the stored list's version. Read without the list's lock: every commit stores the
+   * update, and the stored list's version. Read without a write key: every commit stores the
    * whole list.
    */
   readSince(input: {
@@ -63,11 +63,9 @@ export interface TreeListStore {
   admit(input: { list: TreeList; accountId: string; update: Uint8Array }): Promise<AdmitResult>;
   /**
    * Makes records the server wants in one or several lists, in the caller's transaction when
-   * there is one (a document command's), else in one of its own. The lists' keys are taken in
-   * one order (by list id) whatever order the caller names them, so no two paths on the same
-   * lists deadlock. The records join the lists and the rows follow with them; the updates reach
-   * `onCommitted` after the outermost commit. `make` runs under the keys on copies at the
-   * stored list, holds no document or namespace key and does no I/O. `committed` has an entry
+   * there is one (a document command's), else in one of its own. The transaction runner
+   * takes or checks each list owner's write key. The records and their projected rows commit
+   * together, then the updates reach `onCommitted`. `make` does no I/O. `committed` has an entry
    * per list, in the caller's order, null where the list gained nothing.
    */
   submit<T>(input: {
@@ -77,25 +75,10 @@ export interface TreeListStore {
   /**
    * Reads the lists' replays as stored, without a key: every row a commit made is
    * there, and a change in this process that has not committed is not. `view` changes nothing.
-   * Hold the lists' keys through `submit` when the answer must not change before the transaction
+   * Hold the owner keys when the answer must not change before the transaction
    * ends.
    */
   read<T>(input: { lists: readonly TreeList[]; view: ServerChange<T> }): Promise<T>;
-  /**
-   * Takes the lists' keys in list-id order, plus the seam Works' locks those lists need: the list
-   * step of a command that takes document keys. Every list the command will write or resync is
-   * locked here, before its first document key; `submit` and `resync` then wait on nothing. The
-   * keys are transaction locks, so call it inside the command's transaction. Idempotent.
-   */
-  lock(lists: readonly TreeList[]): Promise<void>;
-  /**
-   * Brings the rows of the lists to their replay when something the rows read changes outside
-   * the list: a Work's draft ends, or a draft gains its first text or loses its last. Call it
-   * in the transaction that changed it. It takes no key: the transaction must hold the lists'
-   * keys already (`lock`, `submit`), and throws when it does not, since a key taken after a
-   * document key can deadlock.
-   */
-  resync(lists: readonly TreeList[]): Promise<void>;
   /** Called after each commit that added to a list, for whoever sends it to the other clients. */
   onCommitted(listener: (committed: CommittedTreeUpdate) => void): () => void;
   /**

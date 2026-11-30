@@ -22,7 +22,7 @@ node --import tsx apps/server/scripts/probe-work-drafts.ts
 | `setChatDraft` does not name a deleted draft | Its update joins only living drafts |
 | Its Undo lists the draft again and leaves the chat where it is | `restore` (design decision: chats don't move back) |
 | 25 races of `setChatDraft` and Delete draft | Both take the Work's row first, so no chat ends up naming a deleted draft |
-| The purge takes the draft deleted 31 days ago; the racing save settles | A tab's typing in the draft's loaded fork saves while the purge runs: the purge takes the fork's document key before it deletes, and the save reads the draft under that key without a row lock (the lock order in `CONTEXT.md`), so neither waits on the other |
+| The purge takes the draft deleted 31 days ago; the racing save settles | The purge and fork save take the same project key. The save runs either before the purge or after it, when it finds no draft to write. |
 | The draft, its fork row and its fork's rows are gone; a save for a purged draft writes nothing | The trigger takes the fork's snapshots; a later save finds no draft and writes no row |
 | An unshared draft moves with its chat; the move recounts both Works | `carryRootDraft` answers the Works the draft left and joined, and the binding recounts them after commit |
 

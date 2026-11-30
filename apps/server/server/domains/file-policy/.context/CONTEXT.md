@@ -88,17 +88,10 @@ document live has in Trash that the Work's tree still shows.
 
 ## Write seams
 
-The write-seam order is:
-
-1. in-process live-document critical sections;
-2. project or account write keys, taken by the transaction runner;
-3. Work lifecycle rows in ID order and grant confirmation;
-4. tree-list and namespace locks;
-5. document mutation locks in ID order.
-
-Taking a list, namespace or document lock before the Work rows can deadlock
-archive or purge. A new agent write entry point enters through `modelEdits().write` or a
-container grant.
+The transaction runner takes the project or account write keys first. The write
+seam then locks the bound grants' Work rows and lineages and confirms the
+grants before namespace locks. A new agent write enters through
+`modelEdits().write` or a container grant.
 
 A path that can run concurrently must not hold one pooled connection while
 acquiring another; the exceptions are tracked in [collab TODO](../../collab/.context/TODO.md).

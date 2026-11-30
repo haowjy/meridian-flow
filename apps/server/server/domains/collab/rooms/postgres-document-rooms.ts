@@ -45,7 +45,6 @@ import {
 import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
 import type { LoroDoc, PeerID } from "loro-crdt";
 import { processDetachedWork } from "../../../shared/detached-work.js";
-import { lockDocumentMutation } from "../../../shared/document-mutation-lock.js";
 import {
   holdsFrontiers,
   loroFrontiers,
@@ -138,7 +137,7 @@ type ForkRoom = Extract<DocumentRoom, { kind: "fork" }>;
 /**
  * Writes a fork's row, or sets what it says from a read of the fork now (`docs`, a draft copy):
  * whether it is pending, Live's version under its removals, and whether the writer typed in it.
- * Under the document's lock. Answers whether the pending flag changed: the draft's count moves.
+ * Under the draft project's write key. Answers whether the pending flag changed: the draft's count moves.
  */
 export async function markFork(tx: DrizzleDb, room: ForkRoom, docs: RoomDocs): Promise<boolean> {
   const changes = changedBlocks(docs);
@@ -207,8 +206,6 @@ export function createPostgresDocumentRooms(input: {
   const listeners = new Map<string, Set<(batch: RoomBatch) => void>>();
   const savedListeners = new Map<string, Set<(saved: Uint8Array) => void>>();
   let closed = false;
-
-  const lockRoom = (tx: DrizzleDb, room: DocumentRoom) => lockDocumentMutation(tx, room.documentId);
 
   async function readRows(tx: DrizzleDb, name: string, keys?: readonly DocKey[]): Promise<Row[]> {
     const where = keys
@@ -492,8 +489,6 @@ export function createPostgresDocumentRooms(input: {
     docs: RoomDocs,
     keys: Iterable<DocKey>,
   ) {
-    // A purged document holds no content: every write to its rows runs under its lock, which the
-    // purge held, so this read decides whether the write comes before or after the purge.
     const [row] = await tx
       .select({
         purgedAt: documents.contentPurgedAt,
@@ -503,10 +498,7 @@ export function createPostgresDocumentRooms(input: {
       .from(documents)
       .where(eq(documents.id, room.documentId));
     if (row?.purgedAt) return NOTHING_WRITTEN;
-    // A purged draft's fork has no rows to write. The purge deletes the draft under this
-    // document's lock, so the read needs no row lock: one would follow the document key, against
-    // the lock order every press takes.
-    if (room.kind === "live" && row) requireWriteKeys(keysForOwner(row));
+    if (row) requireWriteKeys(keysForOwner(row));
     let draftProjectId: string | undefined;
     if (room.kind === "fork") {
       const [draft] = await tx
@@ -537,12 +529,19 @@ export function createPostgresDocumentRooms(input: {
   }
 
   async function roomWriteKeys(room: DocumentRoom) {
-    if (room.kind === "live") return documentWriteKeys(db, room.documentId);
-    const [draft] = await currentDrizzleDb(db)
-      .select({ projectId: drafts.projectId })
-      .from(drafts)
-      .where(eq(drafts.id, room.draftId));
-    return { projects: draft ? [draft.projectId] : [] };
+    const documentKeys = documentWriteKeys(db, room.documentId);
+    if (room.kind === "live") return documentKeys;
+    const [keys, [draft]] = await Promise.all([
+      documentKeys,
+      currentDrizzleDb(db)
+        .select({ projectId: drafts.projectId })
+        .from(drafts)
+        .where(eq(drafts.id, room.draftId)),
+    ]);
+    return {
+      projects: [...(keys.projects ?? []), ...(draft ? [draft.projectId] : [])],
+      accounts: keys.accounts,
+    };
   }
 
   async function save(loaded: Loaded, reason: string): Promise<void> {
@@ -577,7 +576,6 @@ export function createPostgresDocumentRooms(input: {
       await runOutsideDrizzleTransaction(() =>
         runInDrizzleTransaction(db, { label: "room.save", writeKeys }, async () => {
           const tx = currentDrizzleDb(db);
-          await lockRoom(tx, loaded.room);
           if (loaded.docs.isFreed) return;
           const merge = await mergeStored(tx, loaded.name, loaded.docs);
           if (merge) {
@@ -659,7 +657,6 @@ export function createPostgresDocumentRooms(input: {
     const result = await runOutsideDrizzleTransaction(() =>
       runInDrizzleTransaction(db, { label: "room.compact", writeKeys }, async () => {
         const tx = currentDrizzleDb(db);
-        await lockRoom(tx, live);
         const [size] = await tx
           .select({
             bytes: sql<number>`coalesce(sum(octet_length(${documentSnapshots.snapshot})), 0)::bigint`,
@@ -872,7 +869,6 @@ export function createPostgresDocumentRooms(input: {
       if (!isInDrizzleTransaction()) throw new Error("room.commit requires a transaction");
       const tx = currentDrizzleDb(db);
       const entries = decodeEnvelope(batch);
-      await lockRoom(tx, room);
       const copy = await copyInTransaction(tx, room, freshServerPeerId());
       let restore: Uint8Array | null = null;
       let written: Written;
@@ -901,7 +897,6 @@ export function createPostgresDocumentRooms(input: {
       const tx = currentDrizzleDb(db);
       const entries = decodeEnvelope(snapshots);
       const name = loroRoomName(room);
-      await lockRoom(tx, room);
       const docs = RoomDocs.load(shape, freshServerPeerId(), entries);
       let written: Written;
       try {
@@ -951,8 +946,7 @@ export function createPostgresDocumentRooms(input: {
       };
     },
 
-    // The save takes the document's lock in a transaction of its own: a caller whose transaction
-    // holds that lock and awaits this waits on itself.
+    // A save opens its own keyed transaction. Flush before the caller's transaction or after commit.
     async flush(room) {
       const loaded = rooms.get(loroRoomName(room));
       if (loaded && !loaded.docs.isFreed) await save(loaded, "flush");
@@ -988,22 +982,30 @@ export function createPostgresDocumentRooms(input: {
             draftId: documentForks.draftId,
             documentId: documentForks.documentId,
             projectId: drafts.projectId,
+            userId: documents.userId,
           })
           .from(documentForks)
+          .innerJoin(documents, eq(documents.id, documentForks.documentId))
           .innerJoin(drafts, eq(drafts.id, documentForks.draftId))
           .where(or(lte(documentForks.checkedAt, cutoff), lte(documentForks.emptySince, cutoff)))
           .orderBy(documentForks.checkedAt)
           .limit(FORK_RETIRE_BATCH),
       );
       let retired = 0;
-      for (const { draftId, documentId, projectId } of due) {
+      for (const { draftId, documentId, projectId, userId } of due) {
         const room: ForkRoom = { kind: "fork", draftId, documentId };
         if (rooms.has(loroRoomName(room))) continue;
-        const writeKeys = { projects: [projectId] };
+        const writeKeys = { projects: [projectId], accounts: userId ? [userId] : [] };
         const gone = await runOutsideDrizzleTransaction(() =>
           runInDrizzleTransaction(db, { label: "room.retire_empty_fork", writeKeys }, async () => {
             const tx = currentDrizzleDb(db);
-            await lockRoom(tx, room);
+            const [fork] = await tx
+              .select({ draftId: documentForks.draftId })
+              .from(documentForks)
+              .where(
+                and(eq(documentForks.draftId, draftId), eq(documentForks.documentId, documentId)),
+              );
+            if (!fork || rooms.has(loroRoomName(room))) return false;
             const docs = await copyInTransaction(tx, room, freshServerPeerId());
             try {
               if (await markFork(tx, room, docs))

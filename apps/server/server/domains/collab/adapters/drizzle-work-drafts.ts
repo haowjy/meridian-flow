@@ -1,9 +1,3 @@
-/**
- * A Work's drafts (design §2, "The draft row stays, and a Work has several"): the list the version
- * chip shows, `+ New draft`, rename, `Delete draft` and its Undo, which draft a chat writes into,
- * and the purge of a draft deleted 30 days ago. Lock order: the Work's row first (the owner slot),
- * then the draft rows; the purge then takes the draft's tree lists, then its forks' documents.
- */
 import type { DraftId, ThreadId, WorkId } from "@meridian/contracts";
 import { newDraftId } from "@meridian/contracts";
 import type { WorkDraft } from "@meridian/contracts/drafts";
@@ -13,11 +7,10 @@ import type { Database } from "@meridian/database";
 import { documentForks, drafts, threads, threadWorks, works } from "@meridian/database/schema";
 import { newId } from "@meridian/project-tree";
 import { and, asc, desc, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
-import { lockDocumentMutation } from "../../../shared/document-mutation-lock.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
-import { type TreeListStore, writeKeysForLists } from "../../context/ports/tree-list-store.js";
+import type { TreeListStore } from "../../context/ports/tree-list-store.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
-import { treeListsOfDraft } from "./drizzle-draft-tree-lists.js";
+import { planDraftDisposal } from "./drizzle-draft-tree-lists.js";
 import { discardTreeRecords } from "./drizzle-work-tree-discard.js";
 
 const DRAFT_PURGE_BATCH = 100;
@@ -56,7 +49,7 @@ export function createDrizzleWorkDrafts(
   db: Database,
   deps: {
     workProjection: Pick<WorkProjectionMutation, "mutate" | "recountAfterCommit">;
-    treeLists: Pick<TreeListStore, "lock" | "submit" | "resync">;
+    treeLists: Pick<TreeListStore, "read" | "submit">;
     endRooms(rooms: readonly DocumentRoom[]): Promise<void>;
   },
 ): WorkDrafts {
@@ -230,12 +223,12 @@ export function createDrizzleWorkDrafts(
         .limit(DRAFT_PURGE_BATCH);
       let purged = 0;
       for (const { id, workId, projectId } of due) {
-        const lists = await treeListsOfDraft(db, id);
         const forks = await runInDrizzleTransaction(
           db,
           {
             label: "draft.purge",
-            writeKeys: writeKeysForLists([...lists, { kind: "project", projectId }]),
+            writeKeys: { projects: [projectId] },
+            retryMissingWriteKeys: true,
           },
           () =>
             withWork(projectId, workId as WorkId, async () => {
@@ -247,17 +240,17 @@ export function createDrizzleWorkDrafts(
                 )
                 .for("no key update");
               if (!locked) return null;
-              if (lists.length > 0) await deps.treeLists.lock(lists);
-              await discardTreeRecords(db, deps, { draftId: id, commandId: newId() });
-              await deps.treeLists.resync(lists);
+              const plan = await planDraftDisposal(db, deps.treeLists, [id]);
+              await discardTreeRecords(deps, {
+                draftId: id,
+                lists: plan.get(id) ?? [],
+                commandId: newId(),
+              });
               const rooms = await tx()
                 .select({ documentId: documentForks.documentId })
                 .from(documentForks)
                 .where(eq(documentForks.draftId, id))
                 .orderBy(asc(documentForks.documentId));
-              // A fork's save checks the draft under its document's key: holding the keys, the
-              // delete lands before or after each save, never under one.
-              for (const { documentId } of rooms) await lockDocumentMutation(tx(), documentId);
               await tx().delete(drafts).where(eq(drafts.id, id));
               return rooms.map(
                 ({ documentId }): DocumentRoom => ({ kind: "fork", draftId: id, documentId }),

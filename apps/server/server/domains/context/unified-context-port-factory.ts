@@ -400,11 +400,6 @@ export function createProductionUnifiedContextPortFactory(options: {
   });
   storeResolvers.chatFiles = chatFiles;
 
-  /**
-   * One command transaction (§2.3, §14): Works (a draft write's Work among them), then the
-   * draft row; nothing above it holds a Work row. The tree writes inside it take the list's
-   * lock, which sorts before any document or namespace key.
-   */
   function commandTransaction(projectId: string, userId: string): ContextCommandTransaction {
     return {
       run: (operation, scopes = [], commandOptions = {}) => {

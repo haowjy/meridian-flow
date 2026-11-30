@@ -88,16 +88,14 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   (only the captured file cut is read before the lock). `undoSave` runs in one transaction:
   after the stale check it prepares `AgentLevelFiles.prepareFiles`,
   then calls the prepared `applyFiles` to merge the previous save's text through the documents'
-  own write path (`MarkdownDocumentStore.mergeCodeText`, which takes the document's durable
-  mutation lock before it reads the live text and merges against what it holds then; base: that Save's text, target: the previous save's text; the writer's
+  own write path (`MarkdownDocumentStore.mergeCodeText`, which reads under the document owner's write key and merges against what it holds then; base: that Save's text, target: the previous save's text; the writer's
   text wins where both changed the same text) and then adds the row, so a failure changes nothing
   and a stale Undo answers `undone: false` with `already-undone` or `later-save`.
   Undo rows record `undone_save_id`; Save rows record writer or AI origin. The files query
   offers Undo only for a latest non-Undo row with a predecessor. A first Save has no Undo.
   Save and Undo publish an agent-files hint after commit, even without document changes. Undo never creates or deletes a file. The user level's
   documents resolve from the account, not from `projectId`.
-  `prepareFiles` returns an `applyFiles` that joins the keyed transaction. It takes
-  the level's list lock before document mutation locks in id order. A path
+  `prepareFiles` returns an `applyFiles` that joins the keyed transaction. A path
   with no document, or an obstructed one (a folder, blocked ancestor, prose or binary document),
   is `skipped` and keeps its occupant. Results carry each file's outcome, resulting text,
   document identity and clash count.

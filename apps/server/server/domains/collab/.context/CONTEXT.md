@@ -68,8 +68,7 @@ room, except for a document only the draft holds, whose text is in its Live room
 A write into a room where the model has no frontier plans on the current room. A write with a
 usable frontier plans on the room at that frontier and merges onto the current room. A write that
 changes nothing still reports the changes since the frontier and records its own. Every model call
-reads its room fresh through agent-edit's `readRoom`, a copy of the loaded room taken without the
-document's lock. A frontier is keyed by its room's name (`loroRoomName`: `live:<document>` or
+reads its room fresh through agent-edit's `readRoom`, a copy of the loaded room taken without a write key. A frontier is keyed by its room's name (`loroRoomName`: `live:<document>` or
 `fork:<draft>:<document>`).
 
 A call whose caller passes `frontiers` (the read and write tools, and reference reads, which
@@ -97,9 +96,7 @@ Work-first order has one owner: the Works mutation boundary
 (`projects/adapters/work-projection-mutation.ts`), a required dependency of
 every collab store that writes draft rows. It locks the Works a write names, directly or
 through its drafts,
-`FOR NO KEY UPDATE` in id order, in the caller's transaction, before any draft,
-inverse or document lock, so every write enters Work, draft, document, the order the
-transitions take. A caller hands it its whole write set
+`FOR NO KEY UPDATE` in id order, in the caller's transaction, before draft rows. A caller hands it its whole write set
 once, through `lockWorks` (opening a draft, a press, a model edit's grants) or `mutate`, which is `lockWorks` then the write. Every Work locked
 either way has its stored pending count reconciled at commit, and only a Work
 whose count moved is notified (one SQL aggregate over the transaction's locked Works;
@@ -114,64 +111,22 @@ availability notice.
 A command's room copy is read in its transaction (`DocumentRooms.read` inside it copies the stored
 rows, merged with what the loaded room holds), so what it plans on is what it holds the lock for.
 
-The lock order is one list, and every path takes a prefix-ordered subset of it:
+The [write keys](../../../shared/.context/write-keys.md) come first. The
+runner takes every project and account key together, before a command's claim,
+chat rows, Work rows, lineage keys, draft rows or namespace keys. Room saves and
+tree-list writes share their owner's key. An Apply or Undo reads its room copies
+under those same keys; a typing batch still merges in memory without waiting.
 
-1. In the database, the command's claim row (`runCommand`).
-2. Thread rows of a Work's tree, parents first, when the command changes a Work's lifecycle or
-   reverses a card's Work receipts (`lockWorkThreadTrees`: all the threads, then all the Works
-   and lineages, so several Works never interleave their phases). A card's reversal locks only
-   its receipt Works' threads and the chat's own, and each as the runtime's thread lock does
-   (`lockThreadAsRuntime`: the thread's asks, the inbox advisory lock, the row), since its Work
-   step ends those chats through that lock; the documents' Works lock as rows alone. Then Work rows (only through
-   the Works mutation boundary, in ID order, with the lifecycle and grant locks `lockSeamWorks`
-   takes), then the draft rows, in ID order.
-3. **Every tree list key the command will write or resync**, in list-ID order: the project's list
-   and the account's. A path that takes document keys takes all of them here (`treeLists.lock`,
-   or `lockProjectTreeList`, which takes both of a project's), and no path takes a list key after
-   a document key. A list's key sorts before every document key, not among them by ID.
-   Then the namespace keys the command knows before it writes (`lockDocumentNamespaces`: a Work
-   restore's, which a card reversal takes here, ahead of its documents, through
-   `works.lockRestoreNamespaces`). One exception: a model edit's `registerInCommand` takes the
-   namespace keys of the ahead refs it mints, which exist only as the edit plans under its document
-   key, so they follow the document keys there. A path that takes namespace keys first and then a
-   document key can therefore cross with it; none does today (Apply's and a restore's settle
-   under the keys they hold).
-4. The sorted document advisory keys (`lockDocumentMutation`, in ID order), before the command
-   reads. A keystroke takes none: the room imports it in memory and saves on its own connection.
-5. Writes: a list's append and the rows it materializes (`tree_nodes`,
-   `draft_tree_nodes`, `tree_node_ids`, `documents`), then the text. Derivation
-   certification takes a document key and then locks that document's `tree_nodes` row, so a path
-   that holds a document key writes its rows after it, and one that writes first never takes that
-   document's key afterwards.
+A card Undo locks its own chat and the receipt Works' chats parents first, using
+the [runtime's chat lock order](../../runtime/.context/spawn.md#lineage-cancellation).
+The documents' Works lock as rows alone. The receipt's restore can then take the
+namespace keys it needs. Model edits take namespace keys for references they mint
+while planning, on the command's connection.
 
-- **Press and unpress** take the order of [the press](press.md): Works, drafts in ID order, lists,
-  documents in ID order, then writes (each document's Live room, then its fork's).
-- **A fork's save** (a tab's typing, or a command's commit into a fork) takes its document's key
-  alone, and reads the draft's row with no lock to skip a purged draft: a row lock there would
-  follow the document key, against every press. Under a document key nothing locks a row from an
-  earlier step of this list, beyond the key-share lock the fork row's foreign key takes on its
-  draft, which waits only on the draft's delete.
-- **The purge of a deleted draft** takes its Work, its draft row, its tree lists, then its forks'
-  document keys in ID order, and only then deletes: each save lands wholly before or after it.
-
-`submit` and `resync` take the list keys themselves when a path holds no document key, as the
-tree tools do. `resync` takes none: it throws when the transaction does not hold the
-key, so a path that would take one after a document key fails in its first test, not as a
-deadlock. Apply, Discard of items, a card's tree Undo and the purge all take the key, then the
-documents', then write. A tree list's write
-(`withLists`) takes the seam's Work locks first, so the append under the key takes no lock it
-lacks; a Work's close, archive, restore and delete takes both lists' keys after its Work row and
-before its document keys (`lockProjectTreeList`), so the open Works an admission reads under that
-key are current. No path takes a list's key while holding a document key.
-
-A document command (a model edit, a tree tool call, `reverse_turn`, a press or unpress, Copy, the server's move between a project's list and the account's) runs in
-`runCommand` (`shared/commands/drizzle-commands.ts`, through `adapters/drizzle-document-commands.ts`): one transaction, `runInCommandTransaction`,
-whose first write is the claim, then the list above from the Work rows on. A command that needs a
-live room reads its copy in the transaction under the document key. A
-read a command plans on is taken, or taken again, under the locks of what it read: the inverse
-captures off-lock to choose its steps, then reads the text each step writes under its Works,
-document keys. A miss the server retries rolls back past the claim and is never stored as an
-outcome.
+A fork save and the purge of its draft share the draft project's key. A fork of
+a home file also holds its account's key: the save can make retention keep the
+file, and compaction reads the fork before cutting Live history. A save after
+purge finds no draft or content to write.
 
 **What reruns.** This is the one place that says it. `untilOwnersHold` reruns a command on a moved
 owner. `runInCommandTransaction` reruns a command's transaction, up to three attempts, on a
@@ -200,8 +155,8 @@ throws on the same switch inside any transaction. The tree list store takes no m
 copy is marked `pending` by the root transaction that changed it, and any other transaction
 reloads; a rollback at any depth drops the copies the transaction held), so it joins the command's
 transaction. A card Undo's Work receipts run in the same command as its documents
-(`reversal.md`): the command declares every Work and thread it will lock and takes them before
-its first document key, and reruns when its commit finds a Work it did not declare.
+(`reversal.md`): the command declares every Work and thread it will lock
+and reruns if its commit finds a Work it did not declare.
 No process-level lease or mutex exists. A failed push is reported and not retried: the next Live
 commit or the next connection to the room catches it up.
 
@@ -215,8 +170,9 @@ cut plans on the transcript instead ([agent-edit](../../../../../../packages/age
 
 `domain/document-derivations.ts` is the sole pipeline from a document's text to stored text:
 block rows, the order and counts on the room row, `documents.size_bytes` and
-`updated_at`, and the link index. It derives from a cut of the Live Loro room taken under the
-document's mutation lock (`captureDocumentDerivation`), stamped with `documents.content_seq`.
+`updated_at`, and the link index. Capture reads `documents.content_seq` and the location version
+before reading the Live Loro room. Only certification takes the owner's write key: it rechecks both
+stamps before publishing the result.
 Every committed save of a Live room bumps `content_seq` in its transaction and, after commit,
 schedules a derive (`onLiveSaved`); a compaction rewrites rows without bumping it. Typing a tab
 sent but the room has not saved yet can be in a cut, and that save makes the cut stale. Recovery
@@ -237,7 +193,7 @@ Storage is `document_block_rooms` (one row per document: `block_order`, word cou
 `document_blocks` (one row per top-level block, keyed by its block id: `text`,
 `content_hash`). A block row never holds its position, so inserting a
 paragraph rewrites one array and no block row. Certify (`certifyDocumentDerivation`) is
-under `lockDocumentMutation` and does only this: compare-and-set the cut against
+under the same write key and compares the cut against
 `content_seq` and the location version, read the `(block_id, content_hash)` pairs, upsert the blocks
 whose hash changed (all of them when the room's `extractor_version` is older than the cut's,
 since a hash does not cover how the text was extracted) and delete the removed ones, replace `document_links`, and write the

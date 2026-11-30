@@ -12,6 +12,7 @@ import {
 import { LIVE } from "@meridian/project-tree";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { deleteDrizzleRows, useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
 import { NO_PROJECT_HINTS } from "../../../test-support/project-hints.js";
 import { treeListOfSource, treeSeeder } from "../../../test-support/tree-seed.js";
@@ -134,7 +135,11 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
           .update(works)
           .set({ isNoWork: true, name: "No Work", handle: null })
           .where(eq(works.id, work));
-        await threadRepo.setTrashState(root as never, "deleted");
+        await runInDrizzleTransaction(
+          db,
+          { label: "thread.trash", writeKeys: { projects: [p] } },
+          () => threadRepo.setTrashState(root as never, "deleted"),
+        );
       } else await workRepo.softDelete(work as never, p);
       const placed = async (id = note) =>
         (
@@ -151,7 +156,12 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
         { aheadId: deletedAhead, holderProjectId: p, address: "scratch://@c1/deleted.toml" },
         { aheadId: hiddenAhead, holderProjectId: p, address: "scratch://@c1/hidden/note.toml" },
       ]);
-      if (door === "chat") await threadRepo.setTrashState(root as never, "visible");
+      if (door === "chat")
+        await runInDrizzleTransaction(
+          db,
+          { label: "thread.restore", writeKeys: { projects: [p] } },
+          () => threadRepo.setTrashState(root as never, "visible"),
+        );
       else await workRepo.restore(work as never, p);
       await expect(placed()).resolves.toMatchObject({ entry: { entryId: note } });
       await expect(placed(upload)).resolves.toMatchObject({

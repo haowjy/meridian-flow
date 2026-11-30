@@ -88,7 +88,9 @@ export function currentDrizzleDb(db: DrizzleDb): DrizzleDb {
   return db;
 }
 
-type TransactionOptions = Partial<WriteTransaction> & {
+type KeyedTransaction = WriteTransaction & { retryMissingWriteKeys?: boolean };
+
+type TransactionOptions = Partial<KeyedTransaction> & {
   isolationLevel?: "repeatable read";
   accessMode?: "read only";
 };
@@ -110,12 +112,12 @@ export async function runInDrizzleTransaction<T>(
 ): Promise<T>;
 export async function runInDrizzleTransaction<T>(
   db: DrizzleDatabase,
-  options: WriteTransaction,
+  options: KeyedTransaction,
   operation: Operation<T>,
 ): Promise<T>;
 export async function runInDrizzleTransaction<T>(
   db: DrizzleDatabase,
-  ...args: [Operation<T>] | [WriteTransaction, Operation<T>]
+  ...args: [Operation<T>] | [KeyedTransaction, Operation<T>]
 ): Promise<T> {
   const [options, operation] = args.length === 1 ? [undefined, args[0]] : args;
   const active = activeTransaction();
@@ -162,7 +164,7 @@ async function runNewTransaction<T>(
       const failure = await afterRollbackFailure(context.afterRollback, cause);
       const missing = writeAttempt.missing;
       if (missing.size) {
-        if (!retryCommand || missingKeyRerun) throw failure;
+        if (!(retryCommand || options?.retryMissingWriteKeys) || missingKeyRerun) throw failure;
         missingKeyRerun = true;
         keys = new Set([...keys, ...missing].sort());
         continue;

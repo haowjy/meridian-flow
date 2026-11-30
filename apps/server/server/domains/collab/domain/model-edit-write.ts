@@ -1,8 +1,6 @@
 /**
  * A model edit's write: read, plan, lower and commit in one critical section under the lock the
- * commit takes (the seam's Work locks, then the document's lock), inside
- * the command transaction `modelEdits().run` opened. Planning under the lock is what keeps a writer's undo from landing between a plan and
- * its append, so the receipt never claims text a tombstone already covers.
+ * commit takes, so an Undo cannot land between the plan and append.
  */
 import {
   parseDocumentAddress,
@@ -11,6 +9,7 @@ import {
 } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { testHook } from "../../../shared/test-hooks.js";
+import type { TreeList } from "../../context/ports/tree-list-store.js";
 import { runWithEditGrants } from "../../file-policy/edit-confirmation.js";
 import type { FileAccess } from "../../file-policy/index.js";
 import type { AgentEditCore, RoutedWriteContext } from "./agent-edit-cores.js";
@@ -20,8 +19,8 @@ import type { ModelEdits } from "./model-edit.js";
 export type ModelEditWriteDeps = {
   core: AgentEditCore;
   fileAccess: Pick<FileAccess, "authorize" | "confirmEdit">;
-  /** The seam a write enters first: the grants' Works, then the document's lock. */
-  enterSeam(documentId: DocumentId): Promise<void>;
+  /** Checks the write's owner key and confirms the edit under its Work and lineage locks. */
+  enterSeam(documentId: DocumentId, owner: TreeList): Promise<void>;
 };
 
 export function createModelEditWriter(deps: ModelEditWriteDeps): ModelEdits["write"] {
@@ -31,7 +30,7 @@ export function createModelEditWriter(deps: ModelEditWriteDeps): ModelEdits["wri
     documentId: DocumentId | null,
   ): Promise<WriteOutcome> {
     if (documentId) {
-      await deps.enterSeam(documentId);
+      await deps.enterSeam(documentId, given.grant.facts.owner);
       await testHook("command.afterLock");
     }
     return deps.core.write(command, given);

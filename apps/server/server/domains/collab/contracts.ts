@@ -199,11 +199,11 @@ export type ReverseThreadContextInput = {
   /**
    * The click's second part (the Work receipts a turn made): run on the documents' outcome in
    * the same command, so the click holds both parts or neither. The Works its receipts name
-   * are locked with the documents', before any document lock.
+   * are locked with the documents' Works.
    */
   alongside?: {
     workIds: readonly WorkId[];
-    /** Takes the namespace keys the Work step needs, after the tree lists and before any document key. */
+    /** Takes the namespace keys the Work step needs, after the Work rows. */
     lockNamespaces(): Promise<void>;
     run(outcome: ReversalOutcome): Promise<ReversalOutcome>;
   };
@@ -277,7 +277,7 @@ export type MarkdownDocumentStore = LinkBinder & {
   }): Promise<DocumentWriteResult>;
   /**
    * Brings the change from `base` to `target` into a code document's text, merged under the
-   * document's lock against what it holds then; where `base` and the live text both changed the
+   * document owner's write key; where `base` and the live text both changed the
    * same text, the live text stays. Inside the caller's transaction like any write.
    */
   mergeCodeText(input: {

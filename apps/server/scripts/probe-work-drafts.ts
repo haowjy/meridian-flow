@@ -1,4 +1,4 @@
-import type { DraftId, ThreadId, WorkId } from "@meridian/contracts";
+import type { DraftId, ThreadId } from "@meridian/contracts";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { encodeEnvelope, freshPeerId, readDocument, writeDocument } from "@meridian/document-model";
 import { blocksOf, nodeOf, shapeSchemaOf } from "@meridian/loro-prosemirror";
@@ -84,15 +84,16 @@ const workCount = async (workId: string) =>
 try {
   const a = await h.seedWork("Rewrite");
   const { documentId } = await h.seedDocument("chapter", "Opening.");
+  const work = { workId: a.workId, projectId: h.ids.project };
 
-  const second = await drafts.create({ workId: a.workId, name: "Second", userId: h.ids.user });
+  const second = await drafts.create({ ...work, name: "Second", userId: h.ids.user });
   if (!second) throw new Error("the Work takes a second draft");
   check(
     (await drafts.setChatDraft({ threadId: a.threadId as ThreadId, draftId: second.id })) ===
       second.id,
     "setChatDraft names one of the Work's drafts",
   );
-  await drafts.remove({ workId: a.workId, draftId: second.id, userId: h.ids.user });
+  await drafts.remove({ ...work, draftId: second.id, userId: h.ids.user });
   check(
     !(await drafts.list(a.workId)).some((draft) => draft.id === second.id),
     "Delete draft lists the draft nowhere",
@@ -103,17 +104,17 @@ try {
       a.draftId,
     "setChatDraft does not name a deleted draft",
   );
-  const back = await drafts.restore({ workId: a.workId, draftId: second.id });
+  const back = await drafts.restore({ ...work, draftId: second.id });
   check(back?.id === second.id, "its Undo lists the draft again");
   check((await chatDraft(a.threadId)) === a.draftId, "the Undo leaves the chat where it is");
 
   let named = 0;
   for (let round = 0; round < 25; round++) {
-    await drafts.restore({ workId: a.workId, draftId: second.id });
+    await drafts.restore({ ...work, draftId: second.id });
     await raw`update threads set draft_id = ${a.draftId} where id = ${a.threadId}`;
     await Promise.all([
       drafts.setChatDraft({ threadId: a.threadId as ThreadId, draftId: second.id }),
-      drafts.remove({ workId: a.workId, draftId: second.id, userId: h.ids.user }),
+      drafts.remove({ ...work, draftId: second.id, userId: h.ids.user }),
     ]);
     const [row] = await raw<{ deleted: boolean }[]>`
       select d.deleted_at is not null as deleted from threads t join drafts d on d.id = t.draft_id
@@ -127,7 +128,7 @@ try {
   const fork = await typeInFork(second.id, documentId, "Typed before the purge.");
   await rooms.flush(fork);
   check((await forkRow(second.id, documentId))?.pending === true, "the draft's fork is pending");
-  await drafts.remove({ workId: a.workId, draftId: second.id, userId: h.ids.user });
+  await drafts.remove({ ...work, draftId: second.id, userId: h.ids.user });
   await raw`update drafts set deleted_at = now() - interval '31 days' where id = ${second.id}`;
   await typeInFork(second.id, documentId, "Typed while the purge runs.");
   const [purged, saved] = await Promise.allSettled([drafts.purgeDeleted(), rooms.flush(fork)]);
@@ -158,14 +159,17 @@ try {
   const b = await h.seedWork("Elsewhere");
   await typeInFork(a.draftId, documentId, "Pending in the moving draft.");
   await rooms.flush({ kind: "fork", draftId: a.draftId, documentId });
-  await workProjection.mutate({ works: [a.workId, b.workId] }, async () => undefined);
+  await workProjection.mutate(
+    { projects: [h.ids.project], works: [a.workId, b.workId] },
+    async () => undefined,
+  );
   check(
     (await workCount(a.workId)) === 1 && (await workCount(b.workId)) === 0,
     "before the move, the pending document counts in the chat's Work",
     { a: await workCount(a.workId), b: await workCount(b.workId) },
   );
   await raw`delete from threads where draft_id = ${a.draftId} and id <> ${a.threadId}`;
-  await threadWorks.rebindPrimary(a.threadId as ThreadId, b.workId as WorkId);
+  await threadWorks.rebindPrimary(a.threadId as ThreadId, b.workId, h.ids.project);
   for (let i = 0; i < 40 && (await workCount(b.workId)) !== 1; i++) await sleep(50);
   check(
     (await chatDraft(a.threadId)) === a.draftId &&

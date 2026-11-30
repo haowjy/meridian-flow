@@ -8,8 +8,9 @@ and new project's keys. Import create takes both keys for the account-wide
 cap; the unique import ID resolves cross-account conflicts. Agent Save and
 MCP naming take the folder or connection owner's key. Two other locks went
 away without a replacement: the unused entry creation lock and the settings
-lock, whose upsert already merges concurrent edits. Document, tree-list,
-namespace, Work-row, lineage and draft-row locks still apply.
+lock, whose upsert already merges concurrent edits. The owner key also covers
+room commits, tree-list updates and block certification. Namespace, Work-row,
+lineage and draft-row locks still apply.
 
 Pass the transaction's label and owner IDs to [the transaction runner](../drizzle-transaction.ts).
 It queues in the process before opening a connection, then takes the whole
@@ -18,8 +19,8 @@ released on commit or rollback, before callbacks. The DB suite passed with the p
 experiment; Postgres holds the lock even across processes.
 
 A nested call or savepoint shares its root's keys. When a nested call needs
-keys the root did not declare, the root rolls back. Only a command retries
-once with the enlarged set; a plain root reports the missing keys. Rollback
+keys the root did not declare, the root rolls back. A command or a root that sets `retryMissingWriteKeys`
+retries once with the enlarged set; other roots report the missing keys. Rollback
 callbacks run before the retry decision, and their failures do not stop a
 command from retrying a deadlock or rerunning with the missing keys.
 
@@ -35,8 +36,10 @@ A chat action that also writes a Work, including an allow answer that runs a
 stored Work mutation, takes the project key before it locks the chat. The
 answer and the action still commit together. Withdrawing a control takes the
 project key before it reads the control: a concurrent enqueue may have just
-admitted a write-mode switch that needs to update the Work. A Work purge takes both the
-project key and its owner's account key: the draft can span both lists.
+admitted a write-mode switch that needs to update the Work.
+A press or draft purge adds the account key if it finds home-file changes. A
+fork save for a home file takes both keys because it can change account-file
+retention and must serialize with Live compaction.
 
 ContextFS declares the destination's owner before it provisions a source or
 creates a document. A draft write to the account's files also takes the

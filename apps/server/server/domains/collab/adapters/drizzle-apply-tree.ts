@@ -1,13 +1,3 @@
-/**
- * Tree half of Apply: the drafted records of the click's items become live copies in the lists
- * that hold them (`applyDraft`), in the click's transaction, and the command keeps what Un-Apply
- * needs of each list (`apply_command_trees`). It reports which items landed, read from the lists
- * under their keys; the caller (`drizzle-apply-click.ts`) decides every answer and the text half.
- *
- * Lock order, as `collab/.context/CONTEXT.md` has it: the caller holds the Work and the draft;
- * the lists' keys come next (`lockItems`), then the documents', and only then the writes.
- */
-
 import type { CommandId, DocumentId, DraftId, UserId } from "@meridian/contracts";
 import type { Database } from "@meridian/database";
 import { applyCommandTrees } from "@meridian/database/schema";
@@ -19,51 +9,30 @@ import {
   type TreeRecord,
   userActor,
 } from "@meridian/project-tree";
-import { lockDocumentMutation } from "../../../shared/document-mutation-lock.js";
 import { currentDrizzleDb, runAfterDrizzleCommit } from "../../../shared/drizzle-transaction.js";
 import type { TreeJudge } from "../../../shared/tree-owners.js";
 import type { DocumentArrivals } from "../../context/ports/document-arrivals.js";
 import type { ListWriter, TreeList, TreeListStore } from "../../context/ports/tree-list-store.js";
 import type { TreeCut } from "../domain/press.js";
-import { treeListOfNode } from "./drizzle-draft-tree-lists.js";
 
-export type TreeApplyItem = {
+type TreeApplyItem = {
   node: string;
   list: TreeList | null;
   tree: boolean;
 };
 
-const sameList = (a: TreeList, b: TreeList) =>
-  a.kind === b.kind &&
-  (a.kind === "project"
-    ? a.projectId === (b as typeof a).projectId
-    : a.userId === (b as typeof a).userId);
+function sameTreeList(a: TreeList, b: TreeList): boolean {
+  return a.kind === "project"
+    ? b.kind === "project" && a.projectId === b.projectId
+    : b.kind === "account" && a.userId === b.userId;
+}
 
 export function createApplyTreeOperations(input: {
   db: Database;
-  treeLists: Pick<TreeListStore, "lock" | "submit">;
+  treeLists: Pick<TreeListStore, "submit">;
   arrivals?: Pick<DocumentArrivals, "settle">;
   onCommitted(documentId: DocumentId): Promise<void>;
 }) {
-  /**
-   * The lists that hold the nodes, their keys, then the nodes' document keys in id order: every
-   * read that decides a write comes after this.
-   */
-  async function lockItems(nodes: readonly string[]): Promise<Map<string, TreeList | null>> {
-    const listOf = new Map<string, TreeList | null>();
-    const lists: TreeList[] = [];
-    for (const node of nodes) {
-      const found = await treeListOfNode(input.db, node);
-      const list = found && (lists.find((other) => sameList(other, found)) ?? found);
-      if (list && !lists.includes(list)) lists.push(list);
-      listOf.set(node, list);
-    }
-    if (lists.length) await input.treeLists.lock(lists);
-    const tx = currentDrizzleDb(input.db);
-    for (const node of [...nodes].sort()) await lockDocumentMutation(tx, node as DocumentId);
-    return listOf;
-  }
-
   async function apply(click: {
     draftId: DraftId;
     userId: UserId;
@@ -75,7 +44,8 @@ export function createApplyTreeOperations(input: {
   }): Promise<Set<string>> {
     const { draftId, items } = click;
     const lists: TreeList[] = [];
-    for (const { list } of items) if (list && !lists.includes(list)) lists.push(list);
+    for (const { list } of items)
+      if (list && !lists.some((other) => sameTreeList(list, other))) lists.push(list);
     const landed = new Set<string>();
     if (lists.length === 0) return landed;
     const documents = new Set<DocumentId>();
@@ -91,7 +61,7 @@ export function createApplyTreeOperations(input: {
           const saw = cutOf(click.saw, list.kind, end);
           const pending = pendingRecords(writer.doc, draftId);
           const draft = writer.view({ draft: draftId });
-          const mine = items.filter((it) => it.list === list);
+          const mine = items.filter((it) => it.list !== null && sameTreeList(it.list, list));
           const recordsOf = new Map<string, TreeRecord[]>();
           for (const it of mine) {
             if (
@@ -147,7 +117,7 @@ export function createApplyTreeOperations(input: {
     return landed;
   }
 
-  return { lockItems, apply };
+  return { apply };
 }
 
 function cutOf(cut: TreeCut | undefined, scope: TreeList["kind"], end: ListWriter) {

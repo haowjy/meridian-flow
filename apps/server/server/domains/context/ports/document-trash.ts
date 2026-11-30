@@ -3,8 +3,7 @@ import type { DocumentTrashEntry, TrashEntryFacts } from "@meridian/contracts/pr
 
 export type DocumentPurgeDisposal = {
   /**
-   * Inside the caller's transaction, which already holds the tree list's lock: takes the
-   * documents' keys and answers `pending` when a Work still has a reviewable change to one of
+   * Checks the documents under their owner's write key and answers `pending` when a Work still has a reviewable change to one of
    * them (the purge waits). Otherwise their rooms close once the caller commits, so nothing
    * writes the documents once their content is released.
    */

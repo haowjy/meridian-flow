@@ -67,13 +67,12 @@ closed). A reversal whose every target is closed answers `expired`. An owner tha
 whole reversal (`permission_denied`), which the card shows as a failed press.
 A tab of an older build may send `direction`; the route accepts it, and a
 `"redo"` answers 200 `{ status: "expired", documents: [] }` without running anything.
-A Work's thread and Work locks come before every document lock (the order in `CONTEXT.md`), so the
-command declares its owners first. After the claim, `reversalOwners` reads, with no lock, the Works
+The runner takes the project key before the claim. After the claim, `reversalOwners` reads, with no lock, the Works
 and lineages the commit will lock (the reply's tree receipts, and each
 document's own Work) and the service adds the receipts' Works; `lockWorkThreadTrees` takes the
 threads of the receipt Works (marked ones included) and the chat's own, parents first, each as the
 runtime's thread lock does, so the Work step's `stopThreads` re-enters locks it already holds; then
-all the Works by id, the lineages and, when receipts exist, the project's tree lists and the
+all the Works by id, the lineages and, when receipts exist, the
 namespace keys a restore takes (`works.lockRestoreNamespaces`). The documents' Works are locked as
 rows only. The set includes the owners of the sources the tree steps would change (`plan`'s
 `owners`: the estimate, read from the steps' `undoReports`). The commit scope compares the Works it
@@ -190,8 +189,7 @@ is the model's own undo). A drafted change says each half: `drafts` the text, fr
 parts, and `trees` the tree, from `draftedFates` in `@meridian/project-tree` over the receipt's
 records (it follows a restored Discard's copies, and a record a later change landed over reads
 `replaced`); per node, pending, else applied, else undone (the turn's restore in force took it),
-else discarded. The card's label and row word read both. Its lists' keys are taken before the documents' (in
-`acquireMutationScope`), and its edit grants are the documents' own, a live restore its own grant.
+else discarded. The card's label and row word read both. Its edit grants are the documents' own, a live restore its own grant.
 A turn's text on a document the same turn deleted is not a card target while the document is in
 Trash: the card's Undo restores the document, and a second Undo takes the text. The model's tree call
 keeps a receipt (`tree_edit_receipts`: the record ids, the Work's draft) and one
@@ -220,18 +218,16 @@ stream of text steps (`domain/inverse-stream.ts`): each selected original edit i
 with its action and its place on the history axis, taken back on the text the steps
 before it leave (`takeOut` in the planner, one copy per room). A model count-N Undo records N separate
 actions. The commit runs the steps in planned order (the card merges documents newest first).
-A document removed at capture plans no live text (`document_deleted`). Commit takes the
-documents' mutation locks in id order.
+A document removed at capture plans no live text (`document_deleted`). The commit holds the document and tree owners' write keys.
 
 ## Effects and failures
 
-An inverse selects twice with one function (`TurnInverseStore.run`). First off every lock, on
+An inverse selects twice with one function (`TurnInverseStore.run`). First on
 the ledger alone (`InverseDocument.copies` false: no room is read, and every part not taken
 counts as standing): that selection names the rooms the command may write, which it admits
-(the grants) and from which it chooses the locks. Its commit scope is one savepoint whose first
-locks are the Work rows (the bound grants' Works in id order, the grants confirmed: a seam
-boundary), then the lists', then its documents' mutation locks in id order; the inverse takes no
-lock of its own, since those locks order two inverses of one edit. Under them it reads the
+(the grants). If a home file or its list is affected, the runner starts again with the account
+key. In the commit savepoint it locks the grants' Works in ID order and confirms the grants. It
+then reads the
 history and the rooms again and runs the same selection on those copies; its steps' batches are
 what it commits. A write that landed after the ledger read changes what a step takes, never
 whether the inverse runs; one that put the selection in a room the admission did not grant

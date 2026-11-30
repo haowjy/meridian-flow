@@ -20,7 +20,7 @@ import {
 } from "@meridian/agent-edit/integration";
 import type { DocumentId, ThreadId } from "@meridian/contracts";
 import type { ReturnedWhy } from "@meridian/contracts/commands";
-import { parseContextUri } from "@meridian/contracts/context-uri";
+import { addressScheme, parseContextUri } from "@meridian/contracts/context-uri";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import { parseDocumentFilename, readSegment } from "@meridian/contracts/protocol";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
@@ -585,10 +585,12 @@ export function createWriteHandler(deps: ToolWiringDeps) {
             fromMessage(parsed.from, sourceGrant.output.message ?? ""),
           );
         }
-        return settle(() =>
-          inContainer(deps, principal, parsed.command, target, () =>
-            copyBinary(deps, context, parsed, binary, sourceGrant, ctx),
-          ),
+        return settle(
+          () =>
+            inContainer(deps, principal, parsed.command, target, () =>
+              copyBinary(deps, context, parsed, binary, sourceGrant, ctx),
+            ),
+          addressScheme(parsed.path) === "user",
         );
       }
       const read = await readTrackedCopySource(
@@ -778,7 +780,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
         },
       };
     };
-    const result = await settle(effect);
+    const result = await settle(effect, addressScheme(existing?.uri ?? parsed.path) === "user");
     if (refresh && !(isCommandResult(result) && result.modelEdit.status !== "done"))
       await deps.documentSync.refreshDocumentProjection({
         documentId: refresh,

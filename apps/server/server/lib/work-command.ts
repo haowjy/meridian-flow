@@ -35,7 +35,10 @@ export async function runWorkCommand(
 ): Promise<{ work?: Work; settled?: Settlement[] }> {
   const result = await runRouteCommand<WorkCommandResult>(
     store,
-    { ...input, selectors: { workId: input.workId ?? null } },
+    {
+      ...input,
+      selectors: { workId: input.workId ?? null },
+    },
     async () => {
       const { work, settled } = await effect();
       return { status: "done", ...(work && { work }), ...(settled && { settled }) };

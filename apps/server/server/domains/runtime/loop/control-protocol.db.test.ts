@@ -1071,7 +1071,10 @@ else
         if (!lease) throw new Error("Expected a run claim");
         const queued = await switchMode(rig, "draft");
         expect(queued.response.turnId).toBeNull();
-        await rig.repos.threads.setTrashState(rig.threadId, "deleted");
+        await rig.repos.transaction(
+          () => rig.repos.threads.setTrashState(rig.threadId, "deleted"),
+          { label: "thread.trash", projectId: rig.ids.project },
+        );
         await releaseLeaseUnderLock(db, rig.runClaim, lease);
         await processDetachedWork.drain();
         await expect(rig.orchestrator.startDrain(rig.threadId)).rejects.toThrow("Thread not found");
@@ -1090,7 +1093,10 @@ else
         });
         const reserved = (await rig.repos.turns.listByThread(rig.threadId)).at(-1);
         expect(reserved?.executionId).toBeTruthy();
-        await rig.repos.threads.setTrashState(rig.threadId, "deleted");
+        await rig.repos.transaction(
+          () => rig.repos.threads.setTrashState(rig.threadId, "deleted"),
+          { label: "thread.trash", projectId: rig.ids.project },
+        );
         await run.execute();
         await processDetachedWork.drain();
         expect((await rig.repos.turns.findById(reserved?.id as never))?.status).toBe("error");

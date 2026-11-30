@@ -54,7 +54,6 @@ type MarkdownDocumentEngineDeps<Tx> = {
     documentIds: DocumentId | readonly DocumentId[],
     work: (tx: Tx) => Promise<T>,
   ): Promise<T>;
-  lockDocument(documentId: DocumentId): Promise<void>;
   afterWrite?: MarkdownWriteHook;
   resolveFiletype?(documentId: DocumentId): Promise<string | null>;
 };
@@ -243,7 +242,6 @@ export function createMarkdownDocumentEngine<Tx>(
     format: { schemaType: TrackedSchemaType },
   ): Promise<Result<{ markdown: string }, SyncError>> {
     const result = await deps.transaction("markdown.write", input.documentId, async (tx) => {
-      await deps.lockDocument(input.documentId);
       const room = liveRoom(input.documentId);
       const docs = await deps.rooms.read(room);
       try {
@@ -337,7 +335,6 @@ export function createMarkdownDocumentEngine<Tx>(
         throw new Error("A seed takes a fresh write; this one was bound against a document");
       }
       const seeded = await deps.transaction("markdown.seed", id, async (tx) => {
-        await deps.lockDocument(id);
         const room = liveRoom(id);
         const docs = await deps.rooms.read(room);
         const held = hasState(docs);

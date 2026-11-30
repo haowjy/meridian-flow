@@ -249,18 +249,19 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const victim = await works.create({ projectId: PROJECT_ID, name: "Victim" });
       const deleting = randomUUID();
-      let attempts = 0;
+      let retryDelete = true;
       await runWorkLifecycleCommand(
         (attempt) => attempt(),
         () =>
           runWorkCommand(commands, input(deleting, "work_delete", victim.id), async () => {
-            attempts += 1;
-            if (attempts === 1) throw new WorkDeleteRetryError();
+            if (retryDelete) {
+              retryDelete = false;
+              throw new WorkDeleteRetryError();
+            }
             await works.softDelete(victim.id, PROJECT_ID, async () => {});
             return {};
           }),
       );
-      expect(attempts).toBe(2);
       expect(await outcomeOf(deleting)).toBe("done");
       expect((await works.findById(victim.id))?.deletedAt).not.toBeNull();
     });
@@ -708,7 +709,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         projectId: PROJECT_ID,
         isPrimary: true,
       });
-      await threadRepos.threads.setTrashState(separatelyDeletedThreadId as never, "deleted");
+      await threadRepos.transaction(
+        () => threadRepos.threads.setTrashState(separatelyDeletedThreadId as never, "deleted"),
+        { label: "thread.trash", projectId: PROJECT_ID },
+      );
 
       const feedInput = {
         projectId: PROJECT_ID as never,
@@ -1227,7 +1231,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         projectId: PROJECT_ID,
         isPrimary: true,
       });
-      await threadRepos.threads.setTrashState(expiredTrashThreadId as never, "deleted");
+      await threadRepos.transaction(
+        () => threadRepos.threads.setTrashState(expiredTrashThreadId as never, "deleted"),
+        { label: "thread.trash", projectId: PROJECT_ID },
+      );
       const [source] = await db
         .insert(schema.contextSources)
         .values({

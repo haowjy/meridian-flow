@@ -19,7 +19,6 @@ import {
 } from "../../../../shared/drizzle-transaction.js";
 import { allocateHandleNumber } from "../../../../shared/handle-counter.js";
 import { lockWorkThreadTree } from "../../../../shared/thread-work-lock.js";
-import { lockProjectTreeList } from "../../../../shared/tree-list-lock.js";
 import { isUuid } from "../../../../shared/uuid.js";
 import {
   lockWorkLifecycle,
@@ -141,7 +140,19 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
   }
 
   function workTransaction<T>(label: string, projectId: ProjectId, operation: () => Promise<T>) {
-    return runInDrizzleTransaction(db, { label, writeKeys: { projects: [projectId] } }, operation);
+    return runInDrizzleTransaction(
+      db,
+      { label, writeKeys: { projects: [projectId] }, retryMissingWriteKeys: true },
+      operation,
+    );
+  }
+
+  async function requireAccountDraftKey(projectId: ProjectId) {
+    const [project] = await currentDrizzleDb(db)
+      .select({ userId: projects.userId })
+      .from(projects)
+      .where(eq(projects.id, projectId));
+    if (project) requireWriteKeys({ accounts: [project.userId] });
   }
 
   async function updateWork(id: WorkId, patch: Partial<typeof works.$inferInsert>): Promise<Work> {
@@ -298,7 +309,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       return workTransaction("work.archive", projectId, async () => {
         const existing = await requireUnlocked(id);
         if (existing.archivedAt !== null) return existing;
-        await lockProjectTreeList(db, existing.projectId);
+        await requireAccountDraftKey(existing.projectId);
         const archived = await updateWork(id, { archivedAt: new Date() });
         await lifecycleChanged(archived, "work_archived");
         return archived;
@@ -308,7 +319,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       return workTransaction("work.unarchive", projectId, async () => {
         const existing = await requireUnlocked(id);
         if (existing.archivedAt === null) return existing;
-        await lockProjectTreeList(db, existing.projectId);
+        await requireAccountDraftKey(existing.projectId);
         const unarchived = await updateWork(id, { archivedAt: null });
         await lifecycleChanged(unarchived);
         return unarchived;
@@ -318,14 +329,16 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       return workTransaction("work.soft_delete", projectId, async () => {
         const activeDb = currentDrizzleDb(db);
         const before = await findWorkById(id);
-        if (before) requireWriteKeys({ projects: [before.projectId] });
+        if (before) {
+          requireWriteKeys({ projects: [before.projectId] });
+          await requireAccountDraftKey(before.projectId);
+        }
         const lockedTree = await lockWorkThreadTree(db, id, { beforeLock: endThreads });
         if (lockedTree.lifecycle === "missing" || lockedTree.lifecycle === "deleted" || !before) {
           return { before, after: before };
         }
         if (before.isNoWork) throw new WorkLockedError();
         if (lockedTree.changed) throw new WorkDeleteRetryError();
-        await lockProjectTreeList(db, before.projectId);
 
         const deletedAt = now();
         await cascadeDelete(db, {
@@ -358,8 +371,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
         if (decideWorkRestore(existing) === "unchanged") {
           return { before: existing, after: existing, changed: false };
         }
-        // Restore locks thread forest, Work, tree list, then namespaces before any row reappears
-        await lockProjectTreeList(db, existing.projectId);
+        await requireAccountDraftKey(existing.projectId);
         const arriving = deps.arrivals ? await workSourceDocumentIds(id) : [];
         if (arriving.length > 0) await deps.arrivals?.lockNamespaces(arriving);
         const restoredAt = now();
