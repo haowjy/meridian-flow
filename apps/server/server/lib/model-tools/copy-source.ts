@@ -16,8 +16,8 @@ import type { ToolHandlerContext } from "../../domains/runtime/index.js";
 import type { CopiedFrom, DocumentCreationMetadata } from "../../domains/tree/document-metadata.js";
 import { documentGrant } from "./file-access.js";
 import { type ReadSelection, readDocument } from "./read-document.js";
-import { refusalMessage } from "./refusal-copy.js";
-import { goneMessage, reachShown } from "./shown-paths.js";
+import { goneMessage, refusalMessage } from "./refusal-copy.js";
+import { reachShown } from "./shown-paths.js";
 import {
   isToolError,
   type ResolvedDocumentAddress,
@@ -51,7 +51,7 @@ export async function readCopySource(
   if (resolved.ref.kind !== "tracked") {
     return writeToolError(
       command,
-      fromMessage(source, "The file is binary, so its blocks can't be copied."),
+      fromMessage(source, refusalMessage({ kind: "binary_blocks" })),
       "binary_file",
     );
   }
@@ -103,7 +103,10 @@ export async function resolveCopySource(
     );
   }
   if (ref.value.kind === "tracked" && !ref.value.documentId) {
-    return writeToolError(command, fromMessage(source, "Document id missing."));
+    return writeToolError(
+      command,
+      fromMessage(source, refusalMessage({ kind: "document_id_missing" })),
+    );
   }
   return {
     ref: ref.value,
@@ -165,9 +168,10 @@ export function binaryCopySelectionMessage(
   address: ResolvedDocumentAddress,
 ): string | undefined {
   if (address.fragment !== undefined) {
-    return "A binary file is copied whole; drop the #fragment from from.path.";
+    return refusalMessage({ kind: "binary_copy_selection", field: "#fragment" });
   }
-  if (source.in !== undefined) return "A binary file is copied whole; drop from.in.";
+  if (source.in !== undefined)
+    return refusalMessage({ kind: "binary_copy_selection", field: "from.in" });
   return undefined;
 }
 

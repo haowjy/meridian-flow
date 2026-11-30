@@ -149,13 +149,14 @@ export async function resolveToolCall(
     ctx.threadId,
     ctx.workBinding,
   );
-  if (!resolution) return toolError({ message: `Thread not found: ${ctx.threadId}` });
+  if (!resolution)
+    return toolError({ message: refusalMessage({ kind: "thread_missing", id: ctx.threadId }) });
 
   const { primaryWork, primaryWorkAuthority, thread } = resolution;
   if (!primaryWork || !primaryWorkAuthority)
     return toolError({
       code: "work_unavailable",
-      message: refusalMessage({ kind: "work_unavailable" }),
+      message: refusalMessage({ kind: "current_work_unavailable" }),
     });
 
   const context = {

@@ -40,12 +40,19 @@ export async function prepareCopies(
     });
     const reached = found.ok ? found.value : undefined;
     if (reached?.kind !== "node") {
-      const why = reached?.kind === "gone" && reached.why === "deleted" ? "in Trash" : "not found";
+      const unavailable = refusalMessage({
+        kind: "copy_source_unavailable",
+        path: from,
+        inTrash: reached?.kind === "gone" && reached.why === "deleted",
+      });
       if (!command.many)
         return {
-          refused: writeToolError("move", `Nothing copied: ${modelAddress(from)} (${why}).`),
+          refused: writeToolError(
+            "move",
+            refusalMessage({ kind: "nothing_copied", source: unavailable }),
+          ),
         };
-      notCopied.push(`${modelAddress(from)} (${why})`);
+      notCopied.push(unavailable);
       continue;
     }
     const folder = reached.node.kind === "folder";

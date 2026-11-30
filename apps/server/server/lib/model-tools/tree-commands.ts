@@ -85,7 +85,7 @@ export async function runTreeToolCommand(
   const located = paths.map((path) => areaOfPath(path));
   const areas = [...new Set(located.map((place) => place?.area))];
   if (areas.some((area) => area === undefined))
-    return writeToolError(input.command, "That path names no source.");
+    return writeToolError(input.command, refusalMessage({ kind: "tree_source_missing" }));
   const primary = areaOfPath(command.path)?.area as string;
   const leaving =
     command.command === "move"
@@ -241,7 +241,10 @@ export async function runTreeToolCommand(
       const kept = stayed && "payload" in stayed ? stayed : undefined;
       const moved = kept?.payload.tree?.moved?.made ?? (kept ? 1 : 0);
       if (moved + copied.copied === 0)
-        return writeToolError("move", `Nothing moved or copied: ${notMoved.join("; ")}`);
+        return writeToolError(
+          "move",
+          refusalMessage({ kind: "nothing_moved_or_copied", sources: notMoved }),
+        );
       const handle = copied.handle ?? kept?.payload.write?.id;
       return answerOf(
         "move",

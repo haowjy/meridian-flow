@@ -15,14 +15,8 @@ import {
   type ToolHandlerContext,
 } from "../../domains/runtime/index.js";
 import { containerReadonly, liveListing } from "./file-access.js";
-import {
-  areaOfPath,
-  goneMessage,
-  namesEvidence,
-  type Reached,
-  reachShown,
-  wrongKindMessage,
-} from "./shown-paths.js";
+import { goneMessage, wrongKindMessage } from "./refusal-copy.js";
+import { areaOfPath, namesEvidence, type Reached, reachShown } from "./shown-paths.js";
 import {
   contextToolError,
   isToolError,

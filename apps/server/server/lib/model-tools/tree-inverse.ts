@@ -38,7 +38,7 @@ type Chosen = { receipts: TreeReceipt[]; text: number };
 function choose(
   input: InverseInput,
   history: Awaited<ReturnType<TreeHistory["historyOf"]>>,
-): Chosen | "insufficient" | null {
+): Chosen | { available: number; requested: number } | null {
   const count = input.command === "revert" ? 1 : (input.count ?? 1);
   if (input.command === "revert") {
     const handle = input.edit === undefined ? undefined : parseEditHandle(input.edit);
@@ -49,7 +49,7 @@ function choose(
   const taken = units.slice(0, count);
   const receipts = taken.flatMap((unit) => unit.receipts);
   if (receipts.length === 0) return null;
-  if (taken.length < count) return "insufficient";
+  if (taken.length < count) return { available: taken.length, requested: count };
   return { receipts, text: taken.reduce((sum, unit) => sum + unit.text, 0) };
 }
 
@@ -112,12 +112,17 @@ export async function runTreeInverse(
   const history = await treeHistory.historyOf(threadId, node.id, node.kind !== "folder");
   const chosen = choose(input, history);
   if (chosen === null) return null;
-  if (chosen === "insufficient")
+  if ("available" in chosen)
     return {
       kind: "answer",
       answer: writeToolError(
         input.command,
-        `Only ${undoUnits(history).length} ${undoUnits(history).length === 1 ? "edit" : "edits"} to undo in ${input.path}; requested ${input.count}. Nothing was changed.`,
+        refusalMessage({
+          kind: "undo_insufficient",
+          available: chosen.available,
+          requested: chosen.requested,
+          path: input.path,
+        }),
       ),
     };
 
@@ -227,9 +232,11 @@ async function reverseReceipt(
           message:
             done.fate === "closed"
               ? refusalMessage({ kind: "undo_closed", why: done.closed?.why })
-              : done.fate === "purged"
-                ? `Can't ${input.command}: what that change touched is gone.`
-                : `Can't ${input.command}: something changed it after that change, or it is gone.`,
+              : refusalMessage({
+                  kind: "undo_gone",
+                  command: input.command,
+                  purged: done.fate === "purged",
+                }),
         }
       : {}),
   };

@@ -69,16 +69,14 @@ import {
   removedFileResult,
 } from "./file-access.js";
 import { readDocument } from "./read-document.js";
-import { refusalMessage } from "./refusal-copy.js";
+import { goneMessage, refusalMessage, wrongKindMessage } from "./refusal-copy.js";
 import { evidenceOf, threadShownLinks } from "./shown-link-capture.js";
 import {
   areaOfPath,
-  goneMessage,
   namesEvidence,
   printedNames,
   type Reached,
   reachShown,
-  wrongKindMessage,
 } from "./shown-paths.js";
 import {
   documentRevisionMetadata,
@@ -114,7 +112,8 @@ export async function resolveDocumentAddress(
   const port = context.port;
   const { filePath: basePath, fragment } = splitDocumentFile(path);
   if (command === "create" || command === "copy") {
-    if (fragment) return writeToolError(command, `${command} does not accept a #fragment in path`);
+    if (fragment)
+      return writeToolError(command, refusalMessage({ kind: "destination_fragment", command }));
     const ensureOptions = {
       ...(options.sourceExtension !== undefined
         ? { sourceExtension: options.sourceExtension }
@@ -163,15 +162,13 @@ export async function resolveDocumentAddress(
   if (ref.value.kind !== "tracked") {
     return writeToolError(
       command,
-      command === "read"
-        ? "The file is binary, so it can't be read as text."
-        : "The file is binary, so it can't be edited as text.",
+      refusalMessage({ kind: "binary_as_text", action: command === "read" ? "read" : "edit" }),
       "binary_file",
       { path: ref.value.uri },
     );
   }
   if (!ref.value.documentId) {
-    return writeToolError(command, `Document id missing for ${path}`);
+    return writeToolError(command, refusalMessage({ kind: "document_id_missing", path }));
   }
   return {
     documentId: ref.value.documentId,
@@ -421,7 +418,7 @@ export async function readTrackedDocument(
     return {
       ...writeToolError(
         "read",
-        "Referenced document is no longer available at this URI.",
+        refusalMessage({ kind: "reference_unavailable" }),
         "document_not_found",
       ),
       revision: null,

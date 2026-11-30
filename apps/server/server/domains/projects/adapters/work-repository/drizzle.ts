@@ -130,7 +130,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
     if (!existing) throw new WorkLifecycleUnavailableError(id, "missing");
     requireWriteKeys({ projects: [existing.projectId] });
     if (existing.deletedAt) {
-      throw new WorkLifecycleUnavailableError(id, "deleted", existing.handle);
+      throw new WorkLifecycleUnavailableError(id, "deleted", existing.handle, existing.deletedAt);
     }
     if (existing.isNoWork) throw new WorkLockedError();
     return existing;

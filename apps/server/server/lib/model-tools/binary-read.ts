@@ -17,6 +17,7 @@ import { extractedText, type TextSource } from "../../domains/file-intake/text/e
 import { CONVERSION_LIMITS, ConversionRefused } from "../../domains/file-intake/text/limits.js";
 import { objectStoreKeyFromStorageUrl, previewObjectKey } from "../../domains/storage/index.js";
 import { documentGrant } from "./file-access.js";
+import { refusalMessage } from "./refusal-copy.js";
 import { isToolError, type ToolCall, type ToolWiringDeps, writeToolError } from "./tool-context.js";
 
 export type ReadPlacement = "tool-result" | "user-message";
@@ -42,7 +43,7 @@ export async function readBinaryFile(
   const found = await call.context.port.stat(filePath);
   if (!found.ok || found.value.kind !== "binary" || !found.value.documentId)
     return {
-      ...writeToolError("read", "The file can't be read.", "document_not_found", {
+      ...writeToolError("read", refusalMessage({ kind: "file_unreadable" }), "document_not_found", {
         path: input.path,
       }),
       revision: null,
@@ -55,7 +56,7 @@ export async function readBinaryFile(
     return {
       ...writeToolError(
         "read",
-        `${leaf(ref.uri)} isn't text, so it has no edits.`,
+        refusalMessage({ kind: "binary_edits", name: leaf(ref.uri) }),
         "invalid_write",
         {
           path: ref.uri,
@@ -183,7 +184,7 @@ async function text(
     if (extracted.reason === "hostile")
       return writeToolError(
         "read",
-        `${file.name} was refused: ${extracted.message}`,
+        refusalMessage({ kind: "binary_rejected", name: file.name, reason: extracted.message }),
         "invalid_write",
         {
           path: file.uri,
