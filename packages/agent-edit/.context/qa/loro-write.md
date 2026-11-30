@@ -53,9 +53,9 @@ What it covers:
 - A chat reads in Live, Live is compacted past the read, the writer types, and the chat writes as a
   Draft chat: the transcript (shown blocks from every room) keeps the writer's word in the draft.
 - A press since the read: after the writer applies a draft's new paragraph (its text reaches Live
-  with it), the chat's rewrite of it plans on the read with no duplicate; after the writer discards
-  a draft's rewrite of a paragraph, the chat's rewrite of it as read leaves the discard standing,
-  and the report names the press.
+  with it), the chat's rewrite of it plans on the read with no duplicate. A rewrite on a read of a
+  discarded heading reopens its text and heading in Draft, leaving Live untouched. A separate press
+  changes only a heading's level, so the next write's receipt names Discard without reopening it.
 - `format: "changes"` marks a moved block and escapes closing delimiters in the text.
 - The model's second `undo` takes back the edit before the one it already took back.
 

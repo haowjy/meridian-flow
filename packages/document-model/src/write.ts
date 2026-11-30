@@ -15,6 +15,8 @@ import type { RoomDocs } from "./room-docs.js";
 import {
   type BlockId,
   type DocKey,
+  DRAFT_TEXT_MAP,
+  draftTextKey,
   type InlineItem,
   overrideMap,
   pieceKey,
@@ -23,10 +25,11 @@ import {
   type StructureMap,
   sameValue,
   storedAttrs,
+  type TextDocKey,
 } from "./shape.js";
-import { encodeRemoval, isOrderKey, StructureView } from "./structure.js";
+import { draftTextOf, encodeRemoval, isOrderKey, StructureView } from "./structure.js";
 import { patchStyles, replaceUnits, type TextRules, wantedUnits } from "./text.js";
-import { type DocVersion, plainVersion } from "./version.js";
+import { type DocVersion, docVersion, plainVersion } from "./version.js";
 
 export interface DocChange {
   key: DocKey;
@@ -86,17 +89,38 @@ export class StructureWriter {
   remove(
     id: BlockId,
     at = this.view.order(id) as string,
-    saw?: (key: DocKey) => DocVersion | undefined,
+    saw?: (key: TextDocKey) => DocVersion | undefined,
   ): void {
+    this.set("order", id, encodeRemoval(this.removal(id, at, saw)));
+  }
+
+  removal(
+    id: BlockId,
+    at = this.view.order(id) as string,
+    saw?: (key: TextDocKey) => DocVersion | undefined,
+  ) {
     const seen = new Map<DocKey, DocVersion>();
-    for (const key of this.view.textKeysUnder(id)) {
-      const doc = this.docs.textOf(key);
+    for (const block of this.view.textKeysUnder(id)) {
+      const doc = this.docs.textOf(block);
+      const key = this.docs.shownTextKey(block);
       // The version the copy shows, not its oplog's: a view checked out at a read (`RoomDocs.at`)
       // holds ops it never showed.
       const read = saw?.(key) ?? (doc && plainVersion(doc.version()));
       if (read) seen.set(key, read);
     }
-    this.set("order", id, encodeRemoval({ at, seen }));
+    return { at, seen };
+  }
+
+  discardText(id: BlockId): void {
+    const text = this.docs.ownTextOf(id);
+    if (!text) return;
+    const version = plainVersion(text.version());
+    const structure = this.docs.structure;
+    const peer = structure.peerIdStr;
+    const key = draftTextKey(id, peer, docVersion(structure).get(peer) ?? 0);
+    const seen = new Map(draftTextOf(structure, id)?.seen);
+    for (const [writer, end] of version) if (end > (seen.get(writer) ?? 0)) seen.set(writer, end);
+    inMap(structure, DRAFT_TEXT_MAP, (map) => map.set(id, { key, seen: Object.fromEntries(seen) }));
   }
 
   pieces(a: BlockId, b: BlockId): void {
@@ -300,7 +324,7 @@ export function writeText(
   const wantedItems = normalizeInline(inline);
   const current = readInline(docs.textOf(id), rules.rule, rules.shape);
   if (sameValue(current, wantedItems)) return null;
-  const { doc, before } = docs.writableText(id);
+  const { key, doc, before } = docs.writableText(id);
   const target = wantedUnits(wantedItems);
   const shown = shownUnits(doc, rules.rule, rules.shape);
   const splice = spliceOf(
@@ -317,7 +341,7 @@ export function writeText(
   inText(doc, (text) => patchStyles(text, shownUnits(doc, rules.rule, rules.shape), target, rules));
   docs.commit(doc, options);
   const after = doc.frontiers();
-  return sameValue(before, after) ? null : { key: id, doc, before, after };
+  return sameValue(before, after) ? null : { key, doc, before, after };
 }
 
 function spliceOf(a: string, b: string): { index: number; remove: number; insert: number } {

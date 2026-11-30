@@ -4,8 +4,25 @@ import { inMap, inText } from "./handles.js";
 import type { PeerId } from "./peer.js";
 import { answerRemovals } from "./removals.js";
 import type { RoomDocs } from "./room-docs.js";
-import { type BlockId, type DocKey, mapKind, membersOf, overrideMap, sameValue } from "./shape.js";
-import { isOrderKey, removalOf, StructureView } from "./structure.js";
+import {
+  type BlockId,
+  blockOfText,
+  type DocKey,
+  mapKind,
+  membersOf,
+  overrideMap,
+  sameValue,
+  type TextDocKey,
+} from "./shape.js";
+import {
+  discardedOverrideOf,
+  encodeRemoval,
+  isOrderKey,
+  type Removal,
+  removalOf,
+  StructureView,
+  shownOverrideOf,
+} from "./structure.js";
 import {
   type DocVersion,
   docCovers,
@@ -30,7 +47,7 @@ export interface TextSpan {
 
 export interface Edit {
   values: EditValues;
-  texts: Map<DocKey, TextSpan>;
+  texts: Map<TextDocKey, TextSpan>;
   read: Map<DocKey, DocVersion>;
 }
 
@@ -43,19 +60,19 @@ export function readOf(
   edit: Pick<Edit, "values" | "texts">,
   into: Map<DocKey, DocVersion> = new Map(),
 ): Map<DocKey, DocVersion> {
-  const keys = new Set<DocKey>(edit.texts.keys());
+  const texts = new Map([...edit.texts.keys()].map((key) => [key, docs.doc(key)]));
   if (edit.values.size > 0) {
     const view = new StructureView(docs);
     for (const [name, values] of edit.values)
       for (const key of values.keys())
         for (const id of membersOf(name, key))
-          for (const under of view.textKeysUnder(id)) keys.add(under);
+          for (const under of view.textKeysUnder(id)) {
+            const shown = docs.textOf(under);
+            if (shown) texts.set(docs.shownTextKey(under), shown);
+          }
   }
-  for (const key of keys) {
-    if (into.has(key)) continue;
-    const doc = docs.textOf(key);
-    if (doc) into.set(key, plainVersion(doc.version()));
-  }
+  for (const [key, doc] of texts)
+    if (doc && !into.has(key)) into.set(key, plainVersion(doc.version()));
   return into;
 }
 
@@ -85,7 +102,7 @@ export function valuesOf(
 
 interface PutBackText {
   read: ReadonlyMap<DocKey, DocVersion>;
-  inserted: ReadonlySet<DocKey>;
+  inserted: ReadonlySet<TextDocKey>;
 }
 
 export function putBackValues(
@@ -113,8 +130,21 @@ export function putBackValues(
   if (removals.length > 0) {
     const wrote = puts.some(({ value, at }) => at === undefined || value !== undefined);
     const writer = new StructureWriter(docs, wrote ? new StructureView(docs) : read);
-    for (const { key, at, seen } of removals)
-      writer.remove(key, at ?? undefined, sawOf(docs, writer.view, key, text.read, seen));
+    for (const { name, key, at, value, removal } of removals) {
+      const saw = sawOf(docs, writer.view, key, text.read, removal?.seen);
+      if (!removal) {
+        writer.remove(key, at ?? undefined, saw);
+        continue;
+      }
+      const record = writer.removal(key, removal.at, saw);
+      const renewed = encodeRemoval({ ...record, discarded: removal.discarded });
+      const gated = discardedOverrideOf(value);
+      const side = gated?.closed === shownOverrideOf(structure, value) ? "closed" : "reopen";
+      const updated = gated ? { ...gated, [side]: renewed } : renewed;
+      inMap(structure, name, (map) => {
+        if (!sameValue(map.get(key), updated)) map.set(key, updated as never);
+      });
+    }
   }
   const change = commitStructure(docs, before, { by: options.by });
   for (const [name, keys] of back)
@@ -125,7 +155,11 @@ export function putBackValues(
     .filter(({ name, key, value }) => {
       const { map } = mapKind(name);
       if (map === "parent") return typeof value === "string" && read.shown.has(key);
-      return map === "order" && isOrderKey(value) && removalOf(read.value("order", key)) !== null;
+      return (
+        map === "order" &&
+        isOrderKey(shownOverrideOf(structure, value)) &&
+        removalOf(read.value("order", key)) !== null
+      );
     })
     .map(({ key }) => key);
   return {
@@ -143,11 +177,12 @@ function sawOf(
   id: BlockId,
   read: ReadonlyMap<DocKey, DocVersion>,
   record?: ReadonlyMap<DocKey, DocVersion>,
-): (key: DocKey) => DocVersion | undefined {
-  const own = [docs.peer, docs.live?.peer].filter((peer) => peer !== undefined) as string[];
+): (key: TextDocKey) => DocVersion | undefined {
   return (key) => {
-    const doc = docs.textOf(key);
+    const block = blockOfText(key);
+    const doc = docs.textOf(block);
     if (!doc) return undefined;
+    const own = [doc.peerIdStr, docs.live?.peer].filter((peer) => peer !== undefined);
     if (!record && !showsUnread(docs, doc, read.get(key), own)) return plainVersion(doc.version());
     const seen = new Map<string, number>();
     const add = (version: DocVersion | undefined) => {
@@ -156,7 +191,7 @@ function sawOf(
     };
     add(read.get(key));
     add(record?.get(key));
-    for (let at: BlockId | null | undefined = key; at && at !== id; at = view.parent(at))
+    for (let at: BlockId | null | undefined = block; at && at !== id; at = view.parent(at))
       add(view.removal(at)?.seen.get(key));
     for (const peer of own) {
       const counter = docVersion(doc).get(peer as PeerId);
@@ -199,7 +234,7 @@ interface Put {
   key: string;
   value: unknown;
   at?: string | null;
-  seen?: ReadonlyMap<DocKey, DocVersion>;
+  removal?: Removal;
 }
 
 function planOf(docs: RoomDocs, view: StructureView, values: EditValues): Put[] {
@@ -222,10 +257,10 @@ function planOf(docs: RoomDocs, view: StructureView, values: EditValues): Put[] 
         continue;
       }
       if (name !== order && membersOf(name, key).every((id) => made.has(id))) continue;
-      const removal = name === order ? removalOf(before) : null;
+      const removal = name === order ? removalOf(shownOverrideOf(docs.structure, before)) : null;
       puts.push(
         removal
-          ? { name, key, value: before, at: removal.at, seen: removal.seen }
+          ? { name, key, value: before, at: removal.at, removal }
           : { name, key, value: before },
       );
     }
@@ -241,7 +276,7 @@ export function takeBack(
   const out: DocChange[] = [];
   const values: EditValues = new Map();
   const read = new Map<DocKey, DocVersion>();
-  const inserted = new Set<DocKey>();
+  const inserted = new Set<TextDocKey>();
   for (const edit of edits) {
     for (const [key, span] of edit.texts) {
       const doc = docs.doc(key);
@@ -336,7 +371,7 @@ function putBackBy(
   peers: Set<string>,
 ): (from: number, to: number) => boolean {
   const own = new Set<string>(peers);
-  for (const peer of [docs.peer, docs.live?.peer]) if (peer !== undefined) own.add(peer);
+  for (const peer of [doc.peerIdStr, docs.live?.peer]) if (peer !== undefined) own.add(peer);
   const now = docVersion(doc);
   const side = (peer: string) => {
     if (!own.has(peer)) {

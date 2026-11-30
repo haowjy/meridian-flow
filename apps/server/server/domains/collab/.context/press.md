@@ -29,7 +29,14 @@ never makes one.
   `discardBlocks` (a `change` scope selects the change by any member id), commits Live's room
   then the fork's by the press (`commitMessage`'s `by: { press: <id> }`), and stores each change's `PressedChange` in
   `press_changes` (command, draft, document) for its Undo. It then sets the fork's `pending`
-  flag from the copy: an Apply writes only Live, so no fork save would.
+  flag from the copy: an Apply can write only Live, so no fork save would.
+  Discard hides the chosen overrides and gives paragraphs that show in Live fresh text keys
+  so they read Live. Blocks not visible in Live keep their keys and go under a removal record;
+  this includes blocks that stopped showing after Undo of Apply. Only the server merges late
+  draft writes. A draft op absent from both the Discard's record and Live returns the whole
+  recorded change to review, without creating another press. It reveals only the overrides
+  that still point to that Discard, so newer structure edits stand. See
+  [text generations](../../../../../../packages/document-model/.context/state-machines.md).
 - **`liveVersions`** stamps the record of a removal the press applies, nothing else: the server
   never waits for or refuses a press over the tab's typing. A document it names no version for
   counts as never shown, so a removal there does not land.

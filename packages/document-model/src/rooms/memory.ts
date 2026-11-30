@@ -58,7 +58,7 @@ export function createMemoryDocumentRooms(shape: ShapeSchema): MemoryDocumentRoo
       docs,
       saved: savedAtLoad(docs, rows.keys(), live?.saved ?? null),
       inheritsStructure: live !== null && !rows.has(STRUCTURE_KEY),
-      dirty: new Set(docs.forward().changed),
+      dirty: new Set([...docs.forward().changed, ...docs.mergeRetiredText().map(({ key }) => key)]),
     };
     loadedRooms.set(name, loaded);
     return loaded;

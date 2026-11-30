@@ -76,7 +76,8 @@ const NONE: ReadonlySet<BlockId> = new Set();
  * The caret rule (design §1): when a peer's batch removes the block holding the selection's head,
  * or a block above it, the editor keeps every removed block on that path. A local transaction
  * with a step in a kept block restores them all before it writes; any other write leaves them
- * removed. The head leaving a kept block ends it, and the block goes from the screen.
+ * removed. The head leaving a kept block ends it, and the block goes from the screen. Discard is the
+ * exception: it removes blocks under the head without keeping them.
  *
  * The empty paragraph an empty container shows (`<container>/empty`) is a placeholder no block is
  * stored under (design §1). A local transaction that leaves a node with such an id anywhere but as
@@ -155,7 +156,7 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
           const was = loroSyncKey.getState(view.state)?.kept ?? NONE;
           let kept = was;
           if (changed.has(STRUCTURE_KEY)) {
-            const path = head === null ? [] : removedOnPath(docs, head);
+            const path = head === null ? [] : removedOnPath(docs, head, { keepForCaret: true });
             const now = remote ? path : path.filter((id) => was.has(id));
             if (now.length !== was.size || now.some((id) => !was.has(id)))
               kept = now.length > 0 ? new Set(now) : NONE;
@@ -296,10 +297,10 @@ function writeTyping(
   { id, rule, from, to, content }: Typing,
   origin: string,
 ): DocChange[] {
-  const { doc, before } = docs.writableText(id);
+  const { key, doc, before } = docs.writableText(id);
   replaceText(doc, { rule, shape: docs.shape }, from, to, inlineOf(content));
   doc.commit({ origin });
-  return [{ key: id, doc, before, after: doc.frontiers() }];
+  return [{ key, doc, before, after: doc.frontiers() }];
 }
 
 function sameAttrs(a: Node, b: Node): boolean {

@@ -3,6 +3,7 @@ import {
   applyBlocks,
   type ChangeSelection,
   type CommitAuthor,
+  type DocKey,
   discardBlocks,
   encodeChanges,
   encodeEnvelope,
@@ -102,7 +103,7 @@ export function createInMemoryHost(schema: Schema): InMemoryHost {
   const writerWrite = async (room: DocumentRoom, want: (current: PMNode[]) => PMNode[]) => {
     const docs = await rooms.read(room, { peer: freshPeerId() });
     try {
-      const since = docs.shownVersion();
+      const since = docs.writeVersion();
       writeDocument(docs, blocksOf(schema.topNodeType.create(null, want(blocksIn(docs)))));
       const update = docs.exportSince(since);
       if (update.size > 0) await rooms.write(room, encodeEnvelope(update), "socket:writer");
@@ -256,7 +257,7 @@ export function createInMemoryHost(schema: Schema): InMemoryHost {
     },
     async compact(documentId) {
       const docs = await rooms.read(live(documentId));
-      const rows = new Map<string, Uint8Array>();
+      const rows = new Map<DocKey, Uint8Array>();
       try {
         for (const [key, doc] of docs.owned())
           rows.set(key, doc.export({ mode: "shallow-snapshot", frontiers: doc.frontiers() }));

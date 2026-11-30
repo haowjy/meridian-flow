@@ -1,12 +1,13 @@
 import type { Frontiers, LoroDoc } from "loro-crdt";
 import type { CommitAuthor } from "./commit-message.js";
 import type { RoomDocs } from "./room-docs.js";
-import { type DocKey, STRUCTURE_KEY } from "./shape.js";
+import { blockOfText, type DocKey, STRUCTURE_KEY, type TextDocKey } from "./shape.js";
 import { StructureView } from "./structure.js";
 import { type Edit, readOf, type SetValue, takeBack, valuesOf } from "./take-back.js";
 import {
   type DocVersion,
   docCovers,
+  docVersion,
   plainVersion,
   type RoomVersion,
   withVector,
@@ -22,10 +23,11 @@ function frontiersOf(doc: LoroDoc, version: DocVersion): Frontiers {
 }
 
 type VersionJson = Record<string, number>;
+const version = (json: VersionJson): DocVersion => new Map(Object.entries(json)) as DocVersion;
 
 export interface StoredEdit {
   values: [string, [string, SetValue][]][];
-  texts: [DocKey, { before: VersionJson; after: VersionJson }][];
+  texts: [TextDocKey, { before: VersionJson; after: VersionJson }][];
   read: [DocKey, VersionJson][];
 }
 
@@ -33,7 +35,7 @@ export function storeEdit(docs: RoomDocs, edit: Edit): StoredEdit {
   const json = (version: DocVersion): VersionJson => Object.fromEntries(version);
   const texts: StoredEdit["texts"] = [];
   for (const [key, { before, after }] of edit.texts) {
-    const doc = docs.textOf(key);
+    const doc = docs.doc(key);
     if (doc)
       texts.push([
         key,
@@ -48,12 +50,15 @@ export function storeEdit(docs: RoomDocs, edit: Edit): StoredEdit {
 }
 
 export function loadEdit(docs: RoomDocs, stored: StoredEdit): Edit {
-  const version = (json: VersionJson): DocVersion => new Map(Object.entries(json)) as DocVersion;
   const texts: Edit["texts"] = new Map();
   for (const [key, { before, after }] of stored.texts) {
-    const doc = docs.textOf(key);
-    if (!doc) throw new Error(`no text doc ${key} for a stored edit`);
-    texts.set(key, {
+    const current = docs.textKey(blockOfText(key));
+    const doc = holdsTextEdit(docs, key, after);
+    if (!doc) {
+      if (docs.draft) continue;
+      throw new Error(`no text doc ${key} for a stored edit`);
+    }
+    texts.set(current, {
       before: frontiersOf(doc, version(before)),
       after: frontiersOf(doc, version(after)),
     });
@@ -91,17 +96,16 @@ export function editSince(docs: RoomDocs, since: RoomVersion, keys: Iterable<Doc
  * not taken.
  */
 export function holdsEdit(docs: RoomDocs, stored: StoredEdit): boolean {
-  return stored.texts.every(([key, { before }]) => {
-    const doc = docs.textOf(key);
-    return (
-      !!doc &&
-      (!doc.isShallow() ||
-        docCovers(
-          new Map(Object.entries(before)) as DocVersion,
-          plainVersion(doc.shallowSinceVV()),
-        ))
-    );
+  return stored.texts.every(([key, { before, after }]) => {
+    const doc = holdsTextEdit(docs, key, after);
+    if (!doc) return docs.draft;
+    return !doc.isShallow() || docCovers(version(before), plainVersion(doc.shallowSinceVV()));
   });
+}
+
+function holdsTextEdit(docs: RoomDocs, key: TextDocKey, after: VersionJson): LoroDoc | undefined {
+  const doc = docs.ownTextOf(blockOfText(key));
+  return doc && (!docs.draft || docCovers(docVersion(doc), version(after))) ? doc : undefined;
 }
 
 /**

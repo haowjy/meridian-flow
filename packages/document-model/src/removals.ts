@@ -2,8 +2,15 @@ import type { Frontiers } from "loro-crdt";
 import { inMap, scoped } from "./handles.js";
 import { structureValues } from "./read.js";
 import type { RoomDocs } from "./room-docs.js";
-import { type BlockId, type DocKey, overrideMap } from "./shape.js";
-import { isOrderKey, type Removal, removalOf, StructureView } from "./structure.js";
+import { type BlockId, blockOfText, DISCARDED_MAP, overrideMap, type TextDocKey } from "./shape.js";
+import {
+  discardedChangeOf,
+  discardedOverrideOf,
+  isOrderKey,
+  type Removal,
+  removalOf,
+  StructureView,
+} from "./structure.js";
 import { docCovers, docVersion } from "./version.js";
 import { commitStructure, type DocChange, StructureWriter } from "./write.js";
 
@@ -35,24 +42,38 @@ export function restore(docs: RoomDocs, ids: Iterable<BlockId>): DocChange[] {
 export function answerRemovals(
   docs: RoomDocs,
   before: Frontiers,
-  { typed = [], moved = [] }: { typed?: Iterable<DocKey>; moved?: Iterable<BlockId> } = {},
+  {
+    typed = [],
+    moved = [],
+    forkOnly = false,
+  }: {
+    typed?: Iterable<TextDocKey>;
+    moved?: Iterable<BlockId>;
+    forkOnly?: boolean;
+  } = {},
 ): DocChange[] {
   const ids = new Set<BlockId>();
   const under = keysUnder(docs);
-  const unread = (removal: Removal | null, keys: readonly DocKey[]) =>
+  const unread = (removal: Removal | null, keys: readonly BlockId[]) =>
     keys.some((key) => {
+      const shown = docs.shownTextKey(key);
+      const seen = removal?.seen.get(shown);
+      if (removal?.discarded) return docs.hasUnreadDraftText(shown, seen);
       const doc = docs.textOf(key);
-      return doc !== undefined && !docCovers(removal?.seen.get(key), docVersion(doc));
+      return doc !== undefined && !docCovers(seen, docVersion(doc));
     });
-  for (const [id, removal] of removedSince(docs, before))
-    if (unread(removal, under(id))) ids.add(id);
-  let view: StructureView | undefined;
-  for (const key of typed)
-    for (const removed of removedOnPath(docs, key)) {
-      view ??= new StructureView(docs);
-      if (unread(view.removal(removed), [key])) ids.add(removed);
-    }
-  for (const id of moved) for (const removed of removedOnPath(docs, id)) ids.add(removed);
+  const removed = removedSince(docs, before);
+  const removedHere = new Set(removed.map(([id]) => id));
+  for (const [id, removal] of removed) if (unread(removal, under(id))) ids.add(id);
+  for (const key of typed) {
+    const block = blockOfText(key);
+    for (const { id, removal, fork } of removalPath(docs, block))
+      if ((!forkOnly || fork) && unread(removal, [block])) ids.add(id);
+  }
+  // An Undo can put a child back under a container and remove that container in the same edit.
+  for (const id of moved)
+    for (const ancestor of removedOnPath(docs, id))
+      if (!removedHere.has(ancestor)) ids.add(ancestor);
   return ids.size > 0 ? restore(docs, ids) : [];
 }
 
@@ -69,22 +90,38 @@ function keysUnder(docs: RoomDocs): (id: BlockId) => BlockId[] {
 
 /**
  * The removed blocks on `id`'s path (itself and every block above it) that the editor can keep
- * on screen for its caret (design §1, "The caret rule"): empty when the path shows, or when a
- * block on it was removed without a record and cannot come back at a key.
+ * on screen for its caret (design §1, "The caret rule"). Nothing is kept for the caret across a
+ * Discard; late typing can still answer that removal.
  */
-export function removedOnPath(docs: RoomDocs, id: BlockId): BlockId[] {
-  const values = structureValues(docs);
-  const out: BlockId[] = [];
+export function removedOnPath(
+  docs: RoomDocs,
+  id: BlockId,
+  { keepForCaret = false } = {},
+): BlockId[] {
+  const path = removalPath(docs, id);
+  if (keepForCaret && path.some(({ removal }) => removal.discarded)) return [];
+  return path.map(({ id }) => id);
+}
+
+export function canRestoreDraftBlock(docs: RoomDocs, id: BlockId): boolean {
+  const path = removalPath(docs, id);
+  return path.length > 0 && path.every(({ fork }) => fork);
+}
+
+function removalPath(docs: RoomDocs, id: BlockId) {
+  const { value, override, baseValue } = structureValues(docs);
+  const out: { id: BlockId; removal: Removal; fork: boolean }[] = [];
   const seen = new Set<BlockId>();
   for (let at: unknown = id; typeof at === "string" && !seen.has(at); ) {
     seen.add(at);
-    const order = values.value("order", at);
-    if (order === undefined) return [];
+    const own = override("order", at);
+    const order = own === undefined ? baseValue("order", at) : own;
     if (!isOrderKey(order)) {
-      if (!removalOf(order)) return [];
-      out.push(at);
+      const removal = removalOf(order);
+      if (!removal) return [];
+      out.push({ id: at, removal, fork: own !== undefined });
     }
-    at = values.value("parent", at);
+    at = value("parent", at);
   }
   return out;
 }
@@ -98,15 +135,32 @@ function removedSince(docs: RoomDocs, before: Frontiers): [BlockId, Removal][] {
     structure.exportJsonUpdates(from, undefined, false),
   );
   const ids = new Set<BlockId>();
+  const changedGates = new Set<string>();
+  const gates = `cid:root-${DISCARDED_MAP}:Map`;
   for (const change of changes)
-    for (const op of change.ops)
-      if (op.container === container && op.content.type === "insert" && "key" in op.content)
-        ids.add(op.content.key);
-  if (ids.size === 0) return [];
-  return inMap(structure, map, (orders) =>
-    [...ids].flatMap((id): [BlockId, Removal][] => {
-      const removal = removalOf(orders.get(id));
-      return removal ? [[id, removal]] : [];
-    }),
-  );
+    for (const { container: target, content } of change.ops) {
+      if (!("key" in content)) continue;
+      if (target === container && content.type === "insert") ids.add(content.key);
+      if (target === gates) changedGates.add(content.key);
+    }
+  if (changedGates.size > 0) {
+    const after = structure.frontiers();
+    for (const [from, to] of [
+      [before, after],
+      [after, before],
+    ]) {
+      const diff = structure.diff(from, to, true).find(([id]) => id === gates)?.[1];
+      if (diff?.type !== "map") continue;
+      inMap(structure, map, (orders) => {
+        for (const id of changedGates)
+          for (const key of discardedChangeOf(diff.updated[id])?.orders ?? [])
+            if (discardedOverrideOf(orders.get(key))?.discardedOverride === id) ids.add(key);
+      });
+    }
+  }
+  const { value, override } = structureValues(docs);
+  return [...ids].flatMap((id): [BlockId, Removal][] => {
+    const removal = removalOf(docs.draft ? override("order", id) : value("order", id));
+    return removal ? [[id, removal]] : [];
+  });
 }

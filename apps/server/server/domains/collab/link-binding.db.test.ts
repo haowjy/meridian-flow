@@ -428,7 +428,7 @@ const whole = (top: readonly ShapeBlock[], index: number, text: string) => ({
 });
 
 const textVersions = (docs: RoomDocs) =>
-  new Map([...docs.texts].map(([key, doc]) => [key, doc.oplogVersion()]));
+  new Map([...docs.ownedTexts()].map(([key, doc]) => [key, doc.oplogVersion()]));
 
 function opsBeyond(version: VersionVector, base: VersionVector | undefined): number {
   let count = 0;
