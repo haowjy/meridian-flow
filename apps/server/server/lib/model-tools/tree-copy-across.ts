@@ -1,5 +1,5 @@
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
-import { joinContextUri, modelAddress } from "@meridian/contracts/context-uri";
+import { joinContextUri } from "@meridian/contracts/context-uri";
 import { canonicalLeaf, entryExtension, storedFilename } from "@meridian/contracts/protocol";
 import { descendantsOf, listRecords, segmentOf } from "@meridian/project-tree";
 import type { TreeScope } from "../../domains/context/ports/context-adapter.js";
