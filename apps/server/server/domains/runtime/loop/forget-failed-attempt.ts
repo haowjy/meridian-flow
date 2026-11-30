@@ -1,12 +1,7 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import { isClosingRow, retryTargetOf, type Turn } from "@meridian/contracts/threads";
 import { deliveriesUnder, replyDrawsNothing } from "@meridian/thread-client/view";
-import {
-  type BlockRepository,
-  CompactionMetadataCodec,
-  type TurnRepository,
-  toClientSafeBlock,
-} from "../../threads/index.js";
+import { type BlockRepository, toClientSafeBlock } from "../../threads/index.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
 import { latestRowAt } from "./latest-row.js";
 
@@ -39,8 +34,6 @@ export interface ForgettingFacts {
   latest: Turn | null;
   failedSeeds: readonly Turn[];
   members: readonly AttemptMember[];
-  answered: readonly Turn[];
-  summaryProtectedWriterIds: ReadonlySet<string>;
 }
 
 export interface FailureEnd {
@@ -107,17 +100,14 @@ export function decideForgetting(
       member.turn.role === "compaction" || replyDrawsNothing(member.turn, member.delivered),
   );
   if (!drawsNothing) return kept();
-  const messages = facts.answered
-    .filter((message) => !facts.summaryProtectedWriterIds.has(message.id))
-    .map((message) => message.id);
-  const forget = [...pending.map((member) => member.turn.id), ...messages];
+  const forget = pending.map((member) => member.turn.id);
   return forget.length === 0
     ? { forget, ends: [...seedEnds, ...latestEnds("moved_on")], reason: null }
     : { forget, ends: [...seedEnds, ...latestEnds("forgotten")], reason: "forgotten" };
 }
 
 export interface ForgettingDeps {
-  turns: Pick<TurnRepository, "listMessageDeliveries"> & Parameters<typeof turnGraph>[0];
+  turns: Parameters<typeof turnGraph>[0];
   blocks: Pick<BlockRepository, "listByTurnIds">;
 }
 
@@ -133,8 +123,6 @@ export async function loadForgettingFacts(
     latest,
     failedSeeds,
     members: [],
-    answered: [],
-    summaryProtectedWriterIds: new Set(),
   };
   if (!latest || !isFailedAttemptTurn(latest)) return none;
 
@@ -196,40 +184,9 @@ export async function loadForgettingFacts(
     delivered: turn.role === "assistant" ? deliveriesUnder(turn, hydrated) : [],
   }));
 
-  const memberIds = new Set(chain.map((turn) => turn.id));
-  const deliveries = await deps.turns.listMessageDeliveries(threadId);
-  const answered = graph.filter(
-    (turn) =>
-      turn.role === "user" &&
-      turn.origin === "writer" &&
-      turn.forgottenBy == null &&
-      memberIds.has(deliveries.get(turn.id)?.byTurnId ?? ""),
-  );
   return {
     latest,
     failedSeeds,
     members,
-    answered,
-    summaryProtectedWriterIds: summaryProtected(graph, byId, answered),
   };
-}
-
-function summaryProtected(
-  graph: readonly Turn[],
-  byId: ReadonlyMap<string, Turn>,
-  candidates: readonly Turn[],
-): ReadonlySet<string> {
-  const protectedIds = new Set<string>();
-  if (candidates.length === 0) return protectedIds;
-  for (const turn of graph) {
-    if (turn.role !== "compaction" || turn.status !== "complete") continue;
-    const parsed = CompactionMetadataCodec.safeParse(turn.metadata);
-    if (!parsed.success || !parsed.data.compactedThrough) continue;
-    const cut = byId.get(parsed.data.compactedThrough.turnId);
-    if (!cut) continue;
-    const pins = new Set(parsed.data.pinnedRequestTurnIds ?? []);
-    for (const message of candidates)
-      if (message.position <= cut.position && !pins.has(message.id)) protectedIds.add(message.id);
-  }
-  return protectedIds;
 }

@@ -487,4 +487,18 @@ describe("billing service", () => {
       });
     });
   });
+
+  it("answers a bad signature with a BillingRequestError", async () => {
+    const stripeGateway = createMockStripeBillingGateway();
+    vi.mocked(stripeGateway.constructWebhookEvent).mockImplementation(() => {
+      throw new Error("No signatures found matching");
+    });
+    const service = createBillingDomain(deps({ stripeGateway })).service;
+    await expect(service.handleWebhook({ payload: "{}", signature: "bad" })).rejects.toBeInstanceOf(
+      BillingRequestError,
+    );
+    await expect(service.handleWebhook({ payload: "{}", signature: null })).rejects.toBeInstanceOf(
+      BillingRequestError,
+    );
+  });
 });

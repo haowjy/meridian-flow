@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { createReplyMutations } from "@meridian/agent-edit/integration";
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import type { FrontierLookups } from "../../domains/runtime/index.js";
 
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -34,7 +36,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const { bindEditAgent, useComposedRuntimes } = await import(
       "../../test-support/composed-runtime.js"
     );
-    const { writeThreadContextDocument } = await import("../thread-context-route.js");
+    const { readThreadContextDocument, writeThreadContextDocument } = await import(
+      "../thread-context-route.js"
+    );
 
     const USER_ID = "00000000-0000-4000-8000-000000000b01";
     const PROJECT_ID = "00000000-0000-4000-8000-000000000b02";
@@ -59,7 +63,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         works: app.workRepo,
         workAuthorityResolver: app.workAuthorityResolver,
       };
-      const callTool = async (name: string, input: Record<string, unknown>) => {
+      const callTool = async (
+        name: string,
+        input: Record<string, unknown>,
+        frontiers?: FrontierLookups,
+      ) => {
         await bindEditAgent(runtime, THREAD_ID);
         return app.toolExecutor.executeTool(
           { id: randomUUID(), name, arguments: input },
@@ -69,6 +77,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             responseIdentity: { modelResponseId: TURN_ID },
             commandOwner: { accountId: USER_ID, projectId: PROJECT_ID } as never,
             agentSlug: null,
+            ...(frontiers ? { frontiers } : {}),
           },
         );
       };
@@ -187,14 +196,27 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const fixture = await createFixture();
       const existingId = await seedExisting(fixture, "target.md");
 
+      const frontiers: FrontierLookups = {
+        recording: async () => null,
+        planning: async () => null,
+        planningShown: async () => [],
+        reply: createReplyMutations(),
+      };
+      const read = await fixture.callTool("read", { path: "manuscript://target.md" }, frontiers);
+      const observed = read.evidence?.frontier;
+      if (!observed) throw new Error("Expected a model read frontier");
       const created = await settlesWithin(
         "create overwrite",
-        fixture.callWrite({
-          command: "create",
-          path: "manuscript://target.md",
-          content: "Created over.",
-          overwrite: true,
-        }),
+        fixture.callTool(
+          "write",
+          {
+            command: "create",
+            path: "manuscript://target.md",
+            content: "Created over.",
+            overwrite: true,
+          },
+          { ...frontiers, planning: async (id) => (id === existingId ? observed : null) },
+        ),
       );
       expect(created).toMatchObject(succeeded);
       await expect(
@@ -208,6 +230,56 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           }),
         ),
       ).resolves.toMatchObject({ documentId: existingId });
+    });
+
+    it("writes the authorized document when its old path gains a new occupant", async () => {
+      const fixture = await createFixture();
+      const original = await seedExisting(fixture, "target.md");
+      const { routeDeps } = fixture;
+      let replacement = "";
+      const result = await writeThreadContextDocument(
+        {
+          ...routeDeps,
+          fileAccess: {
+            ...routeDeps.fileAccess,
+            async authorize(...args) {
+              const grant = await routeDeps.fileAccess.authorize(...args);
+              expect(
+                await fixture.callWrite({
+                  command: "move",
+                  from: { path: "manuscript://target.md" },
+                  path: "manuscript://renamed.md",
+                }),
+              ).toMatchObject(succeeded);
+              replacement = await seedExisting(fixture, "target.md");
+              return grant;
+            },
+          },
+        },
+        {
+          threadId: THREAD_ID as ThreadId,
+          userId: USER_ID as UserId,
+          uri: "manuscript://target.md",
+          markdown: "Write for the original.\n",
+        },
+      );
+      expect(result).toMatchObject({ documentId: original, uri: "manuscript://renamed" });
+      if (!result.uri) throw new Error("Missing landed URI");
+      await expect(
+        readThreadContextDocument(routeDeps, {
+          threadId: THREAD_ID as ThreadId,
+          userId: USER_ID as UserId,
+          uri: result.uri,
+        }),
+      ).resolves.toMatchObject({ documentId: original });
+      await expect(fixture.collab.readAsMarkdown(original)).resolves.toEqual({
+        ok: true,
+        value: "Write for the original.\n",
+      });
+      await expect(fixture.collab.readAsMarkdown(replacement)).resolves.toEqual({
+        ok: true,
+        value: "Existing target.md.\n",
+      });
     });
 
     it("refuses an unknown Work or scheme in a read as not found", async () => {

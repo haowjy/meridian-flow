@@ -641,10 +641,6 @@ msgstr ""
 msgid "{work} is reordering this."
 msgstr ""
 
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "{work} was closed."
-#~ msgstr ""
-
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "<0.1 s"
 msgstr "<0.1 秒"
@@ -1601,10 +1597,6 @@ msgstr ""
 msgid "Commands"
 msgstr ""
 
-#: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
-#~ msgid "Comment"
-#~ msgstr ""
-
 #: src/features/chat/ChatView.tsx
 msgid "Compact conversation"
 msgstr ""
@@ -1934,6 +1926,10 @@ msgstr ""
 msgid "Couldn't load image"
 msgstr ""
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Couldn't load models."
+msgstr ""
+
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "Couldn't load more chats."
 msgstr ""
@@ -2019,6 +2015,18 @@ msgstr ""
 #: src/features/project/context/FolderMenu.tsx
 #: src/features/project/side/SideExplorer.tsx
 msgid "Couldn't open this folder."
+msgstr ""
+
+#: src/components/app/LoadFailure.tsx
+msgid "Couldn’t open this page"
+msgstr ""
+
+#: src/routes/_authenticated/p/$projectId.tsx
+msgid "Couldn’t open this project"
+msgstr ""
+
+#: src/features/project/routing/ProjectRouteBoundary.tsx
+msgid "Couldn’t open this."
 msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -2733,6 +2741,10 @@ msgstr ""
 msgid "epigraph"
 msgstr ""
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Experimental models"
+msgstr ""
+
 #: src/features/import/import-presentation.ts
 msgid "Expired"
 msgstr ""
@@ -3269,6 +3281,10 @@ msgstr ""
 
 #: src/features/agents/PackageSave.tsx
 msgid "Left out:"
+msgstr ""
+
+#: src/features/agents/AgentPicker.tsx
+msgid "Less tested in Meridian Flow, so replies may be less reliable."
 msgstr ""
 
 #: src/features/chat/composer/placeholders.ts
@@ -4059,10 +4075,6 @@ msgid "Not renamed"
 msgstr ""
 
 #: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "Not renamed: {closed} Copy takes the name you typed."
-#~ msgstr ""
-
-#: src/features/project/context/use-tree-notice-words.tsx
 msgid "Not renamed: {explanation} Copy takes the name you typed."
 msgstr ""
 
@@ -4629,6 +4641,10 @@ msgstr ""
 msgid "Reload"
 msgstr ""
 
+#: src/components/app/LoadFailure.tsx
+msgid "Reload page"
+msgstr ""
+
 #: src/features/chat/ChatCards.tsx
 msgid "Reload to see the latest replies."
 msgstr ""
@@ -4827,6 +4843,7 @@ msgid "Results"
 msgstr ""
 
 #: src/components/app/InlineErrorRow.tsx
+#: src/components/app/LoadFailure.tsx
 #: src/core/editor/FigureNodeView.tsx
 #: src/core/editor/images/ImageNodeView.tsx
 #: src/features/account/AccountMenu.tsx
@@ -4845,7 +4862,6 @@ msgstr ""
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/work/WorkCollection.tsx
 #: src/features/project/work/WorkCreationDestination.tsx
-#: src/routes/_authenticated/p/$projectId.tsx
 #: src/routes/logout.tsx
 msgid "Retry"
 msgstr "重试"
@@ -5005,18 +5021,6 @@ msgstr ""
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved on this device only"
 msgstr ""
-
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Restore the chat to see it."
-#~ msgstr ""
-
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Restore the Work to see it."
-#~ msgstr ""
-
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Unarchive the Work to see it."
-#~ msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved to your account"
@@ -5709,10 +5713,6 @@ msgstr ""
 msgid "The upload was stopped."
 msgstr ""
 
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "The Work was closed."
-#~ msgstr ""
-
 #: src/features/account/SettingsDialog.tsx
 msgid "Theme"
 msgstr ""
@@ -5798,8 +5798,8 @@ msgid "This compaction already started."
 msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
-msgid "This destination couldn’t load."
-msgstr ""
+#~ msgid "This destination couldn’t load."
+#~ msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "This destination is unavailable."
@@ -5879,8 +5879,8 @@ msgid "This project"
 msgstr ""
 
 #: src/routes/_authenticated/p/$projectId.tsx
-msgid "This project couldn’t load"
-msgstr ""
+#~ msgid "This project couldn’t load"
+#~ msgstr ""
 
 #: src/client/api/meridian-error.ts
 msgid "This project was deleted."
@@ -6545,6 +6545,10 @@ msgstr ""
 #: src/features/chat/command-descriptor.ts
 msgid "Writing"
 msgstr "写作中"
+
+#: src/features/chat/script-copy.ts
+msgid "Writing a script…"
+msgstr ""
 
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
 #: src/features/chat/derivation/HandoffBriefCard.tsx

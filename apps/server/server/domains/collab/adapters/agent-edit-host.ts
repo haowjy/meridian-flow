@@ -36,12 +36,15 @@ export function createAgentEditHost(input: {
   carets: AgentCarets;
 }): {
   rooms: AgentEditRooms;
+  roomFor(documentId: string, view: LinkView): Promise<DocumentRoom>;
   authorOfTurn(turnId: string): Promise<string | null>;
 } {
   const db = () => currentDrizzleDb(input.db);
+  const roomFor = (documentId: string, view: LinkView) => agentRoomFor(db(), documentId, view);
   return {
+    roomFor,
     rooms: agentEditRooms(input.rooms, {
-      roomFor: (documentId, context) => agentRoomFor(db(), documentId, viewOf(context)),
+      roomFor: (documentId, context) => roomFor(documentId, viewOf(context)),
       transaction: db,
       origin: "server:agent",
       recordWrite,

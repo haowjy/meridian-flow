@@ -40,7 +40,7 @@ describe("context router owner resolution", () => {
       name: `scratch-${workId}`,
       capabilities: { writable: true, searchable: true, creatable: true },
       read: vi.fn(async () => Ok({ content: workId })),
-      write: vi.fn(async () => Ok({ documentId: workId })),
+      write: vi.fn(async (path, markdown) => Ok({ documentId: workId, path, markdown })),
       list: vi.fn(async () =>
         Ok([
           {
@@ -119,7 +119,7 @@ describe("context router owner resolution", () => {
     });
     await expect(context.write("scratch://@w2/notes.md", "revised")).resolves.toEqual({
       ok: true,
-      value: { documentId: SIBLING_ID, uri: "scratch://@w2/notes" },
+      value: { documentId: SIBLING_ID, uri: "scratch://@w2/notes", markdown: "revised" },
     });
   });
 

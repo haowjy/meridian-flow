@@ -1,5 +1,10 @@
 import { Trans } from "@lingui/react/macro";
-import { createFileRoute, useRouter, useRouterState } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  type ErrorComponentProps,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
 import { type ReactNode, useEffect } from "react";
 import { httpErrorStatus } from "@/client/api/http-client";
 import { awaitPendingProjectCreation } from "@/client/query/project-commands";
@@ -9,7 +14,7 @@ import {
   useSettleConfirmedCreation,
 } from "@/client/query/useProjectCreation";
 import { useProject } from "@/client/query/useProjectList";
-import { Button } from "@/components/ui/button";
+import { LoadFailure } from "@/components/app/LoadFailure";
 import { ProjectCreationNotice } from "@/features/project/ProjectCreationNotice";
 import { ProjectRouteBootstrap } from "@/features/project/routing/ProjectRouteBootstrap";
 import { PERSISTENT_SHELL_OPTIONS } from "@/router-shell";
@@ -47,20 +52,8 @@ function PendingProject() {
   );
 }
 
-function ProjectLoadError() {
-  const router = useRouter();
-  return (
-    <main className="grid h-full place-items-center bg-background text-foreground">
-      <div className="flex flex-col items-center gap-3" role="alert">
-        <p>
-          <Trans>This project couldn’t load</Trans>
-        </p>
-        <Button variant="outline" onClick={() => void router.invalidate()}>
-          <Trans>Retry</Trans>
-        </Button>
-      </div>
-    </main>
-  );
+function ProjectLoadError({ error }: ErrorComponentProps) {
+  return <LoadFailure title={<Trans>Couldn’t open this project</Trans>} error={error} />;
 }
 
 function ProjectRoute() {

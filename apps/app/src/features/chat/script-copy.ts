@@ -36,7 +36,7 @@ export function scriptPhrase(tool: ToolView): ToolActivityPhrase {
   if (!result) {
     return live.length
       ? { verb: t`Running a script:`, parameter: `${calls(live.length)}…` }
-      : { verb: t`Running a script…` };
+      : { verb: tool.status === "partial" ? t`Writing a script…` : t`Running a script…` };
   }
   const count = result.calls.length;
   switch (result.ended) {

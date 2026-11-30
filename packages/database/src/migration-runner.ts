@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
-import { isLocalDevPostgres } from "./dev-db";
 
 interface Baseline {
   hash: string;
@@ -28,6 +27,7 @@ async function baselineStatus(
   session: postgres.Sql | postgres.ReservedSql,
   baseline: Baseline,
   databaseUrl: string,
+  differentBaselineHint: string,
 ): Promise<"pending" | "current"> {
   const [present] =
     await session`SELECT to_regclass('drizzle.__drizzle_migrations') IS NOT NULL AS exists`;
@@ -37,12 +37,12 @@ async function baselineStatus(
   if (rows.length === 1 && rows[0].hash === baseline.hash) return "current";
   const databaseName = decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
   throw new MigrationHistoryError(
-    `db:migrate: database "${databaseName}" has a different baseline.\n` +
-      (isLocalDevPostgres(databaseUrl)
-        ? "Run `pnpm db:reset` from the checkout that owns this dev database."
-        : "This is a shared or deployed database and requires human repair. Do not reset it."),
+    `db:migrate: database "${databaseName}" has a different baseline.\n${differentBaselineHint}`,
   );
 }
+
+export const DEPLOYED_BASELINE_HINT =
+  "This is a shared or deployed database and requires human repair. Do not reset it.";
 
 export const MIGRATION_ADVISORY_LOCK_ID = 4_884_217_039_117;
 
@@ -103,6 +103,7 @@ export function formatMigrationFailure(error: unknown, input: { repoRoot: string
 export async function runMigrations(input: {
   databaseUrl: string;
   migrationsDirectory: string;
+  differentBaselineHint?: string;
 }): Promise<void> {
   let disconnected = false;
   let failed = false;
@@ -137,7 +138,15 @@ export async function runMigrations(input: {
     const session = await client.reserve();
     try {
       await session`SELECT pg_advisory_lock(${MIGRATION_ADVISORY_LOCK_ID})`;
-      if ((await baselineStatus(session, baseline, input.databaseUrl)) === "current") return;
+      if (
+        (await baselineStatus(
+          session,
+          baseline,
+          input.databaseUrl,
+          input.differentBaselineHint ?? DEPLOYED_BASELINE_HINT,
+        )) === "current"
+      )
+        return;
       const migrationPath = path.join(input.migrationsDirectory, "0000_baseline.sql");
       await session`BEGIN`;
       try {

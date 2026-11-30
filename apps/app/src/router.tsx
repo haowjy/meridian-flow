@@ -1,4 +1,5 @@
 import { createRouter } from "@tanstack/react-router";
+import { LoadFailure } from "@/components/app/LoadFailure";
 import { parseBrowserSearch, stringifyBrowserSearch } from "./router-search";
 import { routeTree } from "./routeTree.gen";
 
@@ -9,5 +10,6 @@ export function getRouter() {
     stringifySearch: stringifyBrowserSearch,
     scrollRestoration: ({ location }) => !location.pathname.startsWith("/p/"),
     defaultPendingMinMs: 0,
+    defaultErrorComponent: LoadFailure,
   });
 }
