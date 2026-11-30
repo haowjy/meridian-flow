@@ -23,9 +23,9 @@ import {
 } from "loro-protocol";
 import type { Node } from "prosemirror-model";
 import { EditorState, TextSelection } from "prosemirror-state";
+import { heldUpdateCount } from "../../src/room-imports.js";
 import {
   blocksOf,
-  heldUpdateCount,
   importRemoteUpdate,
   registerDraft,
   loroSyncPlugin,

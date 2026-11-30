@@ -27,7 +27,8 @@ import { isOrderKey } from "@meridian/document-model/test-support";
 import { Fragment, Slice } from "prosemirror-model";
 import { EditorState } from "prosemirror-state";
 import { blockOf } from "../../src/codec.js";
-import { movedPieces, readProseMirror, shapeSchemaOf, writeProseMirror } from "../../src/index.js";
+import { movedPieces } from "../../src/pieces.js";
+import { readProseMirror, shapeSchemaOf, writeProseMirror } from "../../src/index.js";
 import { Gen, randomEdit, schema, TOKEN } from "./block-changes.gen.ts";
 
 const shape = shapeSchemaOf(schema);
