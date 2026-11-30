@@ -341,9 +341,8 @@ function ToolsPart({
           tools={tools}
           initial={
             new Set(
-              connection.pin
-                ? pinned.map((tool) => tool.name)
-                : tools.filter((tool) => tool.readOnly).map((tool) => tool.name),
+              connection.selectedToolNames ??
+                tools.filter((tool) => tool.readOnly).map((tool) => tool.name),
             )
           }
           pending={pin.isPending}

@@ -35,7 +35,8 @@ else
         spec: { transport: "http", url: "https://example.com/mcp" },
         sealedToken: null,
       });
-      const saved = await store.savePin(added.row.id, pin, "hash");
+      const saved = await store.savePin(added.row, { pin, pinHash: "hash", selectedToolNames: [] });
+      if (!saved) throw new Error("Pin was not saved");
 
       await expect(
         db.transaction((tx) =>

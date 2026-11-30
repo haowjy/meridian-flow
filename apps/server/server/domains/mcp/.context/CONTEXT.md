@@ -11,9 +11,8 @@ of this ([design](https://github.com/haowjy/meridian-flow-docs/tree/main/work/sh
 - `mcp_connections`: name (letters, digits, `-`, `_`; unique among live rows of its level: add and
   Undo never refuse a name taken there, they take the next free `<name>-2`, `-3`…, and there is no cap on
   how many connections a writer has), a
-  transport-tagged `spec`, the current pin, a **settings version**, soft delete, and the status
-  columns ([state machine](state-machines.md)). Removal is soft so Undo brings back the pin and
-  the token. A sweep on the recovery scheduler (`mcp-removed-purge`) deletes a connection removed
+  transport-tagged `spec`, the writer’s selected tool names, the current pin, a **settings version**, soft delete, and the status
+  columns ([state machine](state-machines.md)). Removal is soft so Undo brings back the selection, the pin and the token. A sweep on the recovery scheduler (`mcp-removed-purge`) deletes a connection removed
   more than 30 days ago, with its pins and token; its `mcp_calls` rows stay with their chats.
 - `mcp_pins`: insert-only (a trigger, as for `prompt_bakes`); a re-pin is a new row. A thread's
   bake will hold pin ids, so a pin's bytes never change.
@@ -37,14 +36,13 @@ of this ([design](https://github.com/haowjy/meridian-flow-docs/tree/main/work/sh
   one process-wide client lives in `lib/`, over Flow's `fetch` on the public-address dispatcher
   (https, port 443, no redirects, HTTP/1.1 only through `lib/outbound-http1.ts`, which every outbound request shares; `addressRefusal` in `lib/mcp-client.ts` is the one rule for the address, applied by the shared `publicFetch` (`lib/public-address-dispatcher.ts`, the only way the server fetches an address a writer supplied; it follows a redirect only for a GET or HEAD with no body and no header beyond `accept`, `accept-language` and `user-agent`, so a token never reaches the origin a redirect names) to each request and by the service at add and edit, so an address Flow will never contact is refused on the screen at once, not saved; its scheme and port part is `mcpAddressProblem` in `@meridian/contracts/mcp`, which the app also applies before it sends an add or edit; a redirect is refused with a reason of its own: undici's HTTP/2 path leaves an orphan stream after an aborted request, whose idle close throws an uncaught `UND_ERR_INFO`, nodejs/undici#6143). Domains never import `lib/`, so the service takes the client
   and the key function as dependencies.
-- **A connection may be saved with no pin.** Adding lists the server's tools; with no answer the
-  connection is saved with no pin and the status says why. An edit of the address drops the pin
-  (it listed another server) and, in the background, pins again what the new server lists of the
-  tools the writer had chosen (read-only ones); a server that cannot be listed leaves no pin, and
-  the screen offers Choose tools. Only read-only tools can be pinned
-  until the owner decides how calls with effects are held. A chat baked before an address edit
-  keeps its old pin, and a chat started before the background re-pin lands holds that
-  connection with no tools.
+- **Selection and pin have different owners.** The writer chooses tool names; only saving the
+  chooser replaces that selection. An address edit clears the pin so a new chat cannot get
+  tool definitions from the old address. The selection stays. A reachable check or a tool
+  listing restores whichever selected tools the current address lists and Flow can offer.
+  Until they are all pinned, later checks look for the rest. Selected names alone never
+  reach a bake; a new chat takes only the current pin, if any, while a chat with a held pin
+  keeps its snapshot. See [the recovery states](state-machines.md#tool-selection-and-pin).
 - **Starting a chat never waits for a check**, and a check runs no tool.
 
 ## The tools and the bake

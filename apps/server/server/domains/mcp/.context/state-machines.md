@@ -61,8 +61,29 @@ skip it, a new token starts from no result, **Try again** (`POST …/check`) run
 `startDue` runs a check in the background when there is no result, or the last one finished more
 than a minute ago (`CHECK_INTERVAL_MS`), and the connection is not `needs_sign_in`. Callers: the
 list route (app open, return after being away, new chat, settings open, and once a minute while
-a screen shows a connection not working: the app asks again), and, for the tools, a prompt being
+a screen shows an unreachable connection or a connected one with tools not yet pinned: the app asks again), and, for the tools, a prompt being
 saved and a call that could not reach the session. Adding or editing a connection and Try again
 check at once. Within one process a second request joins the check already running. A status that
 changes publishes `mcp-connections-hint` to the account's open projects (`publishToUser`), and the
 app asks again.
+
+## Tool selection and pin
+
+The selected names record what the writer wants. The pin records the tool definitions that
+chats can use. Losing contact does not clear either; editing the address clears the pin, not
+the names. A new chat only reads the pin, and a held pin does not change.
+
+```mermaid
+stateDiagram-v2
+  [*] --> unchosen: connection added
+  unchosen --> pinned: writer saves the chooser
+  pinned --> pending: address changes with tools selected
+  pending --> pinned: current server lists all selected tools, or writer saves a new selection
+  pending --> pending: listing fails or only some selected tools can be pinned
+```
+
+`pending` means the selected names outnumber the current pin's tools. A successful check or an
+explicit tool listing pins the available subset without changing the selection. A failed
+listing changes neither. A recovery write locks the connection and compares both the settings
+version and the pin id, so a later address edit or chooser save wins. The chooser save also
+checks the settings version before replacing the selection and pin together.

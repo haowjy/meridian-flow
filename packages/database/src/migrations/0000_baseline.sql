@@ -784,6 +784,7 @@ CREATE TABLE "mcp_connections" (
 	"project_id" uuid,
 	"name" text NOT NULL,
 	"spec" jsonb NOT NULL,
+	"selected_tool_names" text[],
 	"current_pin_id" uuid,
 	"settings_version" integer DEFAULT 1 NOT NULL,
 	"status" text,

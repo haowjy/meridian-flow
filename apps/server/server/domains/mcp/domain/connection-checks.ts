@@ -1,6 +1,10 @@
 import type { McpConnectionStatus } from "@meridian/contracts/mcp";
 import type { CallOutcome, McpClient, Server, Unreachable } from "@meridian-flow/runtime/mcp";
-import type { ConnectionRow, ConnectionStore } from "../ports/connection-store.js";
+import type {
+  ConnectionRow,
+  ConnectionStore,
+  StoredConnection,
+} from "../ports/connection-store.js";
 
 export const CHECK_INTERVAL_MS = 60_000;
 const CHECK_TIMEOUT_MS = 10_000;
@@ -12,6 +16,7 @@ export interface ConnectionChecksDeps {
   store: ConnectionStore;
   client: McpClient;
   loadServer(row: ConnectionRow): Promise<ServerLoad>;
+  refreshPin(stored: StoredConnection, server: Server): Promise<void>;
   statusChanged(row: ConnectionRow): void;
   failed(cause: unknown, row: ConnectionRow): void;
   now?: () => Date;
@@ -107,14 +112,23 @@ export function createConnectionChecks(deps: ConnectionChecksDeps) {
       deps.statusChanged(row);
   }
 
-  function check(row: ConnectionRow): Promise<void> {
+  function check(stored: StoredConnection): Promise<void> {
+    const { row } = stored;
     const key = `${row.id}/${row.settingsVersion}`;
     const joined = running.get(key);
     if (joined) return joined;
     const startedAt = now();
     const run = (async () => {
-      const learned = await learn(await deps.loadServer(row));
+      const loaded = await deps.loadServer(row);
+      const learned = await learn(loaded);
       if (learned !== "aborted") await store(row, startedAt, learned);
+      if (
+        learned !== "aborted" &&
+        learned !== "unchanged" &&
+        learned.status === "connected" &&
+        "server" in loaded
+      )
+        await deps.refreshPin(stored, loaded.server);
     })().finally(() => running.delete(key));
     running.set(key, run);
     return run;
@@ -129,19 +143,20 @@ export function createConnectionChecks(deps: ConnectionChecksDeps) {
     );
   };
 
-  function startDue(rows: readonly ConnectionRow[]): void {
-    for (const row of rows)
-      if (isDue(row)) void check(row).catch((cause) => deps.failed(cause, row));
+  function startDue(connections: readonly StoredConnection[]): void {
+    for (const stored of connections)
+      if (isDue(stored.row)) void check(stored).catch((cause) => deps.failed(cause, stored.row));
   }
 
   return {
     check,
     startDue,
     async recordCall(
-      row: ConnectionRow,
+      stored: StoredConnection,
       call: { startedAt: Date; loaded: ServerLoad },
       outcome: CallOutcome,
     ): Promise<void> {
+      const { row } = stored;
       let learned: Learned = "unchanged";
       if (
         outcome.kind === "answered" ||
@@ -157,7 +172,7 @@ export function createConnectionChecks(deps: ConnectionChecksDeps) {
           outcome.reason === "connect_timeout" ||
           outcome.reason === "disconnected")
       ) {
-        startDue([row]);
+        startDue([stored]);
         return;
       }
       if (learned === "unchanged") return;

@@ -7683,6 +7683,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "selected_tool_names": {
+          "name": "selected_tool_names",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
         "current_pin_id": {
           "name": "current_pin_id",
           "type": "uuid",

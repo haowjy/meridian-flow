@@ -38,6 +38,7 @@ export const mcpConnections = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     spec: jsonb("spec").$type<McpConnectionSpec>().notNull(),
+    selectedToolNames: text("selected_tool_names").array(),
     currentPinId: uuid("current_pin_id")
       .$type<McpPinId>()
       .references((): AnyPgColumn => mcpPins.id),

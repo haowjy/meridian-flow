@@ -123,7 +123,7 @@ export function createConnectionBake(deps: ConnectionBakeDeps) {
       const rows = await Promise.all(
         baked.map(({ connectionId }) => deps.store.find(accountId, connectionId)),
       );
-      deps.service.checks.startDue(rows.flatMap((stored) => (stored ? [stored.row] : [])));
+      deps.service.checks.startDue(rows.filter((stored) => stored !== null));
     },
   };
 }

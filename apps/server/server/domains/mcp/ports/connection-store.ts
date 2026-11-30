@@ -13,6 +13,7 @@ export interface ConnectionRow {
   projectId: ProjectId | null;
   name: string;
   spec: McpConnectionSpec;
+  selectedToolNames: string[] | null;
   currentPinId: McpPinId | null;
   settingsVersion: number;
   status: McpConnectionStatus | null;
@@ -64,7 +65,10 @@ export interface ConnectionStore {
     id: McpConnectionId,
     change: { spec?: McpConnectionSpec; sealedToken?: string | null },
   ): Promise<StoredConnection | null>;
-  savePin(connectionId: McpConnectionId, pin: McpPin, pinHash: string): Promise<PinRecord>;
+  savePin(
+    row: Pick<ConnectionRow, "id" | "settingsVersion" | "currentPinId">,
+    input: { pin: McpPin; pinHash: string; selectedToolNames?: string[] },
+  ): Promise<PinRecord | null>;
   setRemoved(
     row: Pick<ConnectionRow, "accountId" | "projectId" | "id">,
     at: Date | null,

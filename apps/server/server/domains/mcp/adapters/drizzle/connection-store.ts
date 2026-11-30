@@ -24,6 +24,7 @@ const toRow = (row: ConnectionRecord): ConnectionRow => ({
   projectId: row.projectId,
   name: row.name,
   spec: row.spec,
+  selectedToolNames: row.selectedToolNames,
   currentPinId: row.currentPinId,
   settingsVersion: row.settingsVersion,
   status: row.status,
@@ -171,13 +172,30 @@ export function createDrizzleConnectionStore({ db }: { db: Database }): Connecti
       });
     },
 
-    savePin(connectionId, pin, pinHash) {
+    savePin(connection, { pin, pinHash, selectedToolNames }) {
       return db.transaction(async (tx) => {
+        const connectionId = connection.id;
+        const [current] = await tx
+          .select({ id: mcpConnections.id })
+          .from(mcpConnections)
+          .where(
+            and(
+              eq(mcpConnections.id, connectionId),
+              eq(mcpConnections.settingsVersion, connection.settingsVersion),
+              isNull(mcpConnections.deletedAt),
+              selectedToolNames === undefined
+                ? sql`${mcpConnections.currentPinId} IS NOT DISTINCT FROM ${connection.currentPinId}`
+                : undefined,
+            ),
+          )
+          .for("update");
+        if (!current) return null;
+
         const [row] = await tx.insert(mcpPins).values({ connectionId, pin, pinHash }).returning();
         if (!row) throw new Error("Pin insert returned no row");
         await tx
           .update(mcpConnections)
-          .set({ currentPinId: row.id, updatedAt: new Date() })
+          .set({ selectedToolNames, currentPinId: row.id, updatedAt: new Date() })
           .where(eq(mcpConnections.id, connectionId));
         return toPin(row);
       });

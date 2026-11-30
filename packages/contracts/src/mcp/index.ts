@@ -60,6 +60,7 @@ export interface McpConnectionView {
   status: McpConnectionStatus | null;
   statusReason: string | null;
   checkedAt: string | null;
+  selectedToolNames: string[] | null;
   pin: {
     id: McpPinId;
     pinnedAt: string;
