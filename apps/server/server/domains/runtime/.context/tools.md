@@ -44,7 +44,9 @@ them (`loop/model-hints.ts`), under a `Hints:` heading, when the resolved model 
 `model-data.json` (`toolHintsOn`, off by default). A mid-thread model change switches hints on or off at the next request with no rebake,
 and a deploy never changes the hints of a baked tool or system-prompt section. Two paths read hints live, on purpose: stored system updates (`SYSTEM_UPDATE_HINTS`) and the `skill` tool that `withInvokedSkillTool` adds to a bake that lacks it. A deploy that edits one of those changes the request for existing hints-on threads and loses their prompt cache after the system prompt.
 Parameter `.describe()` text is facts too; its coaching moves to the tool's hints.
-Hints are off for some models, so the facts carry what a model needs to behave right unprompted: where it first meets a block hash, `~id`, Work handle, thread id or context URI, the text says these address things for tools and the writer sees names and text. The "don't show them" coaching stays in the hints.
+Facts explain how to address things in tool calls. Only the system-prompt hint tells the model to use
+titles with the writer instead of block hashes, `~id`s, Work handles, thread ids, or URIs.
+Models with hints off get no such coaching.
 
 ## Permissions
 
