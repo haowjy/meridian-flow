@@ -106,7 +106,9 @@ offerings; see the [gateway context](../../../lib/gateway/.context/CONTEXT.md).
 
 No Work context explains bare Scratch as the chat lineage's notes, shared by
 forks/subagents at the first-chat handle. Named-Work Scratch remains the
-Work's. A writer rebind writes a Work-switch notice and never moves notes or
-rebakes the prompt.
+Work's. Switching Work writes a notice and never moves notes or rebakes the
+prompt. A bake stores the Work and draft it describes. A refresh shown after
+that bake supersedes the binding for tools from that request, including a
+subagent spawned in that response.
 
 [kb-frozen-prefix]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/request-prefix.md
