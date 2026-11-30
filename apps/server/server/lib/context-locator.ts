@@ -17,7 +17,7 @@ import {
 } from "../domains/file-policy/index.js";
 import type { ProjectWorkAuthorityResolver } from "../domains/projects/index.js";
 import { Err, Ok, type Result } from "../shared/result.js";
-import { contextErrorToHttp, throwContextWorkUnavailableHttpError } from "./context-error-http.js";
+import { contextErrorToHttp, throwContextWorkMissingHttpError } from "./context-error-http.js";
 
 export type ProjectLocator = {
   scope: "project";
@@ -185,6 +185,6 @@ export function canCommandContextUri(
 
 export function throwLocatorRefusal(refusal: LocatorRefusal): never {
   if (refusal.reason === "invalid_uri") contextErrorToHttp(refusal.error);
-  if (refusal.reason === "work_missing") throwContextWorkUnavailableHttpError("work_missing");
+  if (refusal.reason === "work_missing") throwContextWorkMissingHttpError();
   throw createError({ statusCode: 404, message: "Chat not found" });
 }

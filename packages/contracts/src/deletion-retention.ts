@@ -13,3 +13,9 @@ export function deletionPurgeCutoff(now: string | Date): Date {
   if (!Number.isFinite(timestamp)) throw new RangeError("Invalid purge timestamp");
   return new Date(timestamp - DELETION_RETENTION_DAYS * DAY_MS);
 }
+
+export function deletionRestorableDays(deletedAt: string | Date | null): number | null {
+  if (deletedAt === null) return null;
+  const remaining = Math.ceil((deletionPurgeAt(deletedAt).getTime() - Date.now()) / DAY_MS);
+  return remaining > 0 ? remaining : null;
+}

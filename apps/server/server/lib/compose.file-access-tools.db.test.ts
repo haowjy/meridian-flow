@@ -153,8 +153,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const switchTo = async (work: string) =>
         toolContentText((await call("work", { command: "switch", work })).content);
 
-      expect(await switchTo("ghost")).toBe("Unknown Work ghost. (work_not_found)");
-      expect(await switchTo("w3")).toBe("Work w3 is archived. (work_archived)");
+      expect(await switchTo("ghost")).toBe(
+        "Unknown Work ghost. Use a Work handle from work list. (work_not_found)",
+      );
+      expect(await switchTo("w3")).toBe(
+        "Work w3 is archived. Use work unarchive before switching to it, or choose an active Work. (work_archived)",
+      );
       expect(await switchTo("@w1")).toBe("This chat is already in w1.");
       expect(await switchTo("w2")).toBe("This chat is now in w2 (Other).");
       const target = await script.runtime.app.workRepo.findByHandle(PROJECT_ID, "w2");
@@ -200,14 +204,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const archive = await call("work", { command: "archive", work: "w1" });
       expect(archive.isError).toBe(true);
       expect(toolContentText(archive.content)).toBe(
-        "This agent can read but can't change Works. (permission_denied)",
+        "You can't change Works with read permission. You can still use work list and work show. (permission_denied)",
       );
       expect(archive.result).toMatchObject({ details: { reason: "action_denied" } });
 
       const switchWork = await call("work", { command: "switch", work: "w2" });
       expect(switchWork.isError).toBe(true);
       expect(toolContentText(switchWork.content)).toBe(
-        "This agent can read but can't change Works. (permission_denied)",
+        "You can't change Works with read permission. You can still use work list and work show. (permission_denied)",
       );
       const writeMode = await call("work", { command: "write_mode", mode: "draft" });
       expect(writeMode.isError).toBe(true);
@@ -234,7 +238,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         reason: "agent_read_only",
       });
       expect(String(toolContentText(refused.content))).toContain(
-        "Your permission is read, so you can change only scratch://.",
+        "You can't make that change with read permission. Write to this chat's scratch:// instead.",
       );
 
       const notes = await call("write", {

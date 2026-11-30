@@ -6,12 +6,7 @@ import type {
 import { modelResult, splitDocumentFile } from "@meridian/agent-edit/integration";
 import type { ResponseAuthorship } from "@meridian/contracts";
 import type { AgentPermission } from "@meridian/contracts/agents";
-import {
-  CONTEXT_URI_SCHEMES,
-  contextRootUri,
-  modelAddress,
-  parseUnifiedContextUri,
-} from "@meridian/contracts/context-uri";
+import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
 import {
   type MeridianError,
   meridianErrorFromStructuredToolOutput,
@@ -47,11 +42,7 @@ import type {
   WorkContextNotices,
   WorkRepository,
 } from "../../domains/projects/index.js";
-import {
-  SKILLS_URI_ROOT,
-  type SkillFilesDeps,
-  type ThreadControls,
-} from "../../domains/runtime/index.js";
+import type { SkillFilesDeps, ThreadControls } from "../../domains/runtime/index.js";
 import type { ObjectRelease, ObjectStorePort } from "../../domains/storage/index.js";
 import type {
   ThreadRepositories,
@@ -62,6 +53,7 @@ import { threadExecutionContext } from "../../domains/threads/index.js";
 import type { DocumentRemovals } from "../../domains/tree/ports/document-removal.js";
 import type { DocumentTrash } from "../../domains/tree/ports/document-trash.js";
 import { agentPrincipal } from "./file-access.js";
+import { refusalMessage } from "./refusal-copy.js";
 
 export interface ToolWiringDeps {
   threads: ThreadRepository;
@@ -147,61 +139,48 @@ export async function resolveToolCall(
   version?: DocumentVersion,
   writeMode?: AiWriteMode,
 ): Promise<ToolCall | ToolErrorOutput> {
-  const context = await resolveContextPort(deps, ctx.threadId, ctx.workBinding, version, writeMode);
-  if (isToolError(context)) return context;
-  const { primaryWorkId, primaryWork } = context.resolution;
-  if (!primaryWorkId) throw new Error(`Thread primary Work is missing: ${ctx.threadId}`);
-  if (!primaryWork) {
-    return toolError({ code: "work_unavailable", message: "The current Work is unavailable" });
-  }
-  const execution = threadExecutionContext(primaryWork, context.resolution.thread);
-  if (writeMode) execution.aiWriteMode = writeMode;
-  return { execution, context, principal: await agentPrincipal(deps, context, execution) };
-}
+  const resolution = await resolveRetainedThreadContext(
+    {
+      ...deps,
+      scratchLineages: deps.contextPorts.lineages,
+      topPrimaryChats: deps.contextPorts.topPrimaryChats,
+      uploadChats: deps.contextPorts.chats,
+    },
+    ctx.threadId,
+    ctx.workBinding,
+  );
+  if (!resolution)
+    return toolError({ message: refusalMessage({ kind: "thread_missing", id: ctx.threadId }) });
 
-async function resolveContextPort(
-  deps: ToolWiringDeps,
-  threadId: string,
-  workBinding?: ThreadWorkBinding,
-  version?: DocumentVersion,
-  writeMode?: AiWriteMode,
-): Promise<ResolvedModelContextPort | ToolErrorOutput> {
-  const resolutionDeps = {
-    ...deps,
-    scratchLineages: deps.contextPorts.lineages,
-    topPrimaryChats: deps.contextPorts.topPrimaryChats,
-    uploadChats: deps.contextPorts.chats,
-  };
-  const resolution = await resolveRetainedThreadContext(resolutionDeps, threadId, workBinding);
-  if (!resolution?.primaryWorkAuthority)
-    return toolError({ message: `Thread not found: ${threadId}` });
-  return {
+  const { primaryWork, primaryWorkAuthority, thread } = resolution;
+  if (!primaryWork || !primaryWorkAuthority)
+    return toolError({
+      code: "work_unavailable",
+      message: refusalMessage({ kind: "current_work_unavailable" }),
+    });
+
+  const context = {
     resolution,
     port: contextPortForThread(deps.contextPorts, resolution, {
       ...(version ? { version } : {}),
       ...(writeMode ? { writeMode } : {}),
     }),
   };
+  const execution = threadExecutionContext(primaryWork, thread);
+  if (writeMode) execution.aiWriteMode = writeMode;
+  return { execution, context, principal: await agentPrincipal(deps, context, execution) };
 }
 
-export function contextToolError(error: ContextError): ToolErrorOutput {
-  return toolError({ code: error.code, message: contextErrorMessage(error), details: error });
-}
-
-const MODEL_ADDRESS_ROOTS = [
-  ...CONTEXT_URI_SCHEMES.map((scheme) => contextRootUri(scheme)),
-  SKILLS_URI_ROOT,
-];
-
-export function contextErrorMessage(error: ContextError): string {
-  if (error.code === "invalid_uri" && error.unknownScheme !== undefined) {
-    const known = MODEL_ADDRESS_ROOTS.map(modelAddress).join(", ");
-    return `Unknown scheme "${error.unknownScheme}". Known schemes: ${known}`;
-  }
-  if (error.code === "invalid_uri") return error.reason;
-  if (error.code === "not_found") return `No file or folder at ${modelAddress(error.uri)}.`;
-  if ("message" in error && typeof error.message === "string") return error.message;
-  return `${error.code}: ${modelAddress(error.uri)}`;
+export function contextToolError(error: ContextError, missingFolderAt?: string): ToolErrorOutput {
+  return toolError({
+    code: error.code,
+    message: refusalMessage({
+      kind: "context",
+      error,
+      ...(missingFolderAt !== undefined ? { missingFolderAt } : {}),
+    }),
+    details: error,
+  });
 }
 
 export function documentRevisionMetadata(

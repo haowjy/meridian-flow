@@ -70,13 +70,8 @@ export async function handleRebindThreadWorkRequest(
       { projectId: thread.projectId, label: "thread.rebind_work" },
     );
   } catch (cause) {
-    if (cause instanceof RebindThreadWorkError && cause.code === "thread_unavailable") {
-      throwHttpInterrupt(meridianErrorFromSystem("not_found", "Thread or Work not found"), 404);
-    }
-    if (cause instanceof RebindThreadWorkError && cause.code === "project_mismatch") {
-      throwHttpInterrupt(meridianErrorFromSystem("not_found", "Thread or Work not found"), 404);
-    }
-    if (cause instanceof RebindThreadWorkError && cause.code === "target_work_unavailable") {
+    if (!(cause instanceof RebindThreadWorkError)) throw cause;
+    if (cause.code === "target_work_unavailable") {
       throwHttpInterrupt(
         meridianError({
           code: "work_unavailable",
@@ -87,7 +82,7 @@ export async function handleRebindThreadWorkRequest(
         409,
       );
     }
-    throw cause;
+    throwHttpInterrupt(meridianErrorFromSystem("not_found", "Thread or Work not found"), 404);
   }
   if (!transition.changed) return { ...transition, contextUpdate: "not_required" };
   const contextUpdate = await deps.workContextNotices.materializeIdle(transition.threadId);
