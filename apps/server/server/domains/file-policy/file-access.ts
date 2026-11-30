@@ -131,7 +131,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
       if (!facts || facts.projectDeleted) return null;
       const grants = await deps.grants.personGrants(principal.accountId, facts);
       if (!atLeast(personLevel(facts, grants), "read")) return null;
-      return facts.deleted ? "deleted" : "available";
+      return facts.deleted || facts.sourceHidden ? "deleted" : "available";
     },
 
     async listAccess(principal, documentIds, options) {
@@ -227,7 +227,6 @@ function denied(facts: FileFacts, result: FileDecision): FileAccessDenied {
     target: facts.target,
     reason: result.limitedBy ?? "not_found",
     level: result.level,
-    archivedWork: result.archivedWork,
     facts,
     destination: result.destination,
   };
@@ -239,7 +238,6 @@ function notFound(target: FileTarget): FileAccessDenied {
     target,
     reason: "not_found",
     level: "none",
-    archivedWork: null,
     facts: null,
     destination: null,
   };

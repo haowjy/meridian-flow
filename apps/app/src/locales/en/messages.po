@@ -1382,6 +1382,7 @@ msgstr "Chat"
 msgid "Chat away"
 msgstr "Chat away"
 
+#: src/client/query/owner-fate-copy.ts
 #: src/features/project/shell/sidebar/chat-deletes.ts
 msgid "Chat deleted"
 msgstr "Chat deleted"
@@ -2589,6 +2590,10 @@ msgstr "Draft {n}"
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Draft chapters 12 to 15, the tournament arc, ending on Lin’s loss."
 msgstr "Draft chapters 12 to 15, the tournament arc, ending on Lin’s loss."
+
+#: src/client/query/owner-fate-copy.ts
+msgid "Draft gone. Change not saved."
+msgstr "Draft gone. Change not saved."
 
 #: src/features/chat/ChatDraftControl.tsx
 msgid "Draft this chat writes into"
@@ -4054,8 +4059,12 @@ msgid "Not renamed"
 msgstr "Not renamed"
 
 #: src/features/project/context/use-tree-notice-words.tsx
-msgid "Not renamed: {closed} Copy takes the name you typed."
-msgstr "Not renamed: {closed} Copy takes the name you typed."
+#~ msgid "Not renamed: {closed} Copy takes the name you typed."
+#~ msgstr "Not renamed: {closed} Copy takes the name you typed."
+
+#: src/features/project/context/use-tree-notice-words.tsx
+msgid "Not renamed: {explanation} Copy takes the name you typed."
+msgstr "Not renamed: {explanation} Copy takes the name you typed."
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Not reported"
@@ -4335,7 +4344,7 @@ msgstr "Over your monthly usage"
 msgid "Paragraph"
 msgstr "Paragraph"
 
-#: src/features/chat/tool-renderers.tsx
+#: src/client/query/owner-fate-copy.ts
 msgid "Paragraph gone"
 msgstr "Paragraph gone"
 
@@ -4973,6 +4982,18 @@ msgstr "Saved Agents"
 msgid "Saved Agents, some not saved"
 msgstr "Saved Agents, some not saved"
 
+#: src/client/query/owner-fate-copy.ts
+msgid "Saved in the archived Work. Unarchive to see it."
+msgstr "Saved in the archived Work. Unarchive to see it."
+
+#: src/client/query/owner-fate-copy.ts
+msgid "Saved in the deleted chat. Restore it to see the change."
+msgstr "Saved in the deleted chat. Restore it to see the change."
+
+#: src/client/query/owner-fate-copy.ts
+msgid "Saved in the deleted Work. Restore it to see the change."
+msgstr "Saved in the deleted Work. Restore it to see the change."
+
 #: src/features/editor/SyncStatus.tsx
 msgid "Saved locally (offline)"
 msgstr "Saved locally (offline)"
@@ -4980,6 +5001,18 @@ msgstr "Saved locally (offline)"
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved on this device only"
 msgstr "Saved on this device only"
+
+#: src/features/chat/thinking-digest.ts
+#~ msgid "Saved to draft. Restore the chat to see it."
+#~ msgstr "Saved to draft. Restore the chat to see it."
+
+#: src/features/chat/thinking-digest.ts
+#~ msgid "Saved to draft. Restore the Work to see it."
+#~ msgstr "Saved to draft. Restore the Work to see it."
+
+#: src/features/chat/thinking-digest.ts
+#~ msgid "Saved to draft. Unarchive the Work to see it."
+#~ msgstr "Saved to draft. Unarchive the Work to see it."
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved to your account"
@@ -5572,11 +5605,11 @@ msgstr "That change couldn't be made in {name}."
 msgid "That change couldn't be made."
 msgstr "That change couldn't be made."
 
-#: src/features/chat/tool-renderers.tsx
+#: src/client/query/owner-fate-copy.ts
 msgid "That change wasn't kept in {name}."
 msgstr "That change wasn't kept in {name}."
 
-#: src/features/chat/tool-renderers.tsx
+#: src/client/query/owner-fate-copy.ts
 msgid "That change wasn't kept."
 msgstr "That change wasn't kept."
 
@@ -5734,6 +5767,10 @@ msgstr "This chat uses {name}."
 msgid "This chat was deleted."
 msgstr "This chat was deleted."
 
+#: src/client/query/owner-fate-copy.ts
+msgid "This chat was deleted. Restore it to edit."
+msgstr "This chat was deleted. Restore it to edit."
+
 #: src/features/agents/ComposerAgentControl.tsx
 msgid "This chat's Agent"
 msgstr "This chat's Agent"
@@ -5829,6 +5866,10 @@ msgstr "This name can't be used. Try a different one."
 msgid "This part of the message can’t hold mentions"
 msgstr "This part of the message can’t hold mentions"
 
+#: src/features/project/context/use-tree-notice-words.tsx
+msgid "This place no longer exists."
+msgstr "This place no longer exists."
+
 #: src/features/connections/AddConnectionForm.tsx
 msgid "This project"
 msgstr "This project"
@@ -5873,7 +5914,7 @@ msgstr "This switch already happened."
 msgid "This Work is archived."
 msgstr "This Work is archived."
 
-#: src/client/query/work-update-failure.ts
+#: src/client/query/owner-fate-copy.ts
 msgid "This Work is archived. Unarchive it to edit."
 msgstr "This Work is archived. Unarchive it to edit."
 
@@ -5889,7 +5930,7 @@ msgstr "This Work is unavailable."
 msgid "This Work no longer exists."
 msgstr "This Work no longer exists."
 
-#: src/client/query/work-update-failure.ts
+#: src/client/query/owner-fate-copy.ts
 msgid "This Work was deleted. Restore it to edit."
 msgstr "This Work was deleted. Restore it to edit."
 
@@ -6330,6 +6371,18 @@ msgstr "View projects"
 msgid "View this chat's Agent definition"
 msgstr "View this chat's Agent definition"
 
+#: src/client/query/owner-fate-copy.ts
+msgid "Waiting for review in the archived Work. Unarchive it to review the change."
+msgstr "Waiting for review in the archived Work. Unarchive it to review the change."
+
+#: src/client/query/owner-fate-copy.ts
+msgid "Waiting for review in the deleted chat. Restore it to review the change."
+msgstr "Waiting for review in the deleted chat. Restore it to review the change."
+
+#: src/client/query/owner-fate-copy.ts
+msgid "Waiting for review in the deleted Work. Restore it to review the change."
+msgstr "Waiting for review in the deleted Work. Restore it to review the change."
+
 #: src/features/draft-review/DraftImagePreview.tsx
 msgid "Waiting for your review"
 msgstr "Waiting for your review"
@@ -6409,7 +6462,7 @@ msgstr "Work"
 msgid "workReceipt.upToDate"
 msgstr "Work {name} was already up to date"
 
-#: src/features/chat/tool-renderers.tsx
+#: src/client/query/owner-fate-copy.ts
 msgid "Work archived"
 msgstr "Work archived"
 
@@ -6434,7 +6487,7 @@ msgstr "Work couldn’t be unarchived"
 msgid "Work couldn’t load"
 msgstr "Work couldn’t load"
 
-#: src/features/chat/tool-renderers.tsx
+#: src/client/query/owner-fate-copy.ts
 msgid "Work deleted"
 msgstr "Work deleted"
 

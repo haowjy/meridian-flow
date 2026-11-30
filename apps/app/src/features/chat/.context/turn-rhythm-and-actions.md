@@ -33,6 +33,10 @@ copy, and Hand off is already on the writer's message above it. Fork is not avai
 that spot, an accepted cost. It carries no "Stopped" label and no Retry: a stop is deliberate, and Retry would
 resend the same words.
 
+The process fold shows the outcome of a write kept in a closed Work or chat
+in its collapsed label. The tool row uses the same copy. Restoring the owner
+reveals the saved change.
+
 ## Edit after Stop
 
 The writer's message above the chat's latest reply carries Edit when the writer stopped that

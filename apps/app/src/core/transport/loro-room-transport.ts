@@ -1,4 +1,6 @@
+import { CLOSED_OWNER_WHYS, type ClosedOwnerWhy } from "@meridian/contracts/commands";
 import {
+  decodeLoroJoinExtra,
   encodeLoroJoinAuth,
   LORO_JOIN_ERROR,
   LORO_ROOM_ERROR,
@@ -94,7 +96,7 @@ export type LoroRoomTransport = {
   readonly synced: boolean;
   readonly whenSynced: Promise<void>;
   subscribeStatus(listener: (state: RoomConnectionState) => void): () => void;
-  subscribeAccess(listener: (access: RoomAccess) => void): () => void;
+  subscribeAccess(listener: (access: RoomAccess, readOnlyWhy?: ClosedOwnerWhy) => void): () => void;
   subscribeServerAcknowledgement(listener: (acknowledged: boolean) => void): () => void;
   subscribeSaved(listener: () => void): () => void;
   destroy(): void;
@@ -138,11 +140,12 @@ export function createLoroRoomTransport({
 }: LoroRoomTransportOptions): LoroRoomTransport {
   const roomId = loroRoomName(room);
   const statusListeners = new Set<(state: RoomConnectionState) => void>();
-  const accessListeners = new Set<(access: RoomAccess) => void>();
+  const accessListeners = new Set<(access: RoomAccess, readOnlyWhy?: ClosedOwnerWhy) => void>();
   const ackListeners = new Set<(acknowledged: boolean) => void>();
   const savedListeners = new Set<() => void>();
   let state: RoomConnectionState = { kind: "connecting", attempt: 1 };
   let access: RoomAccess | null = null;
+  let readOnlyWhy: ClosedOwnerWhy | undefined;
   let socket: WebSocket | null = null;
   let joined = false;
   let destroyed = false;
@@ -201,9 +204,10 @@ export function createLoroRoomTransport({
     lastAck = value;
     for (const listener of ackListeners) listener(value);
   };
-  const emitAccess = (next: RoomAccess) => {
+  const emitAccess = (next: RoomAccess, why?: ClosedOwnerWhy) => {
     access = next;
-    for (const listener of accessListeners) listener(next);
+    readOnlyWhy = why;
+    for (const listener of accessListeners) listener(next, why);
   };
   const ended = () =>
     state.kind === "reset" || state.kind === "terminal" || state.kind === "unauthorized";
@@ -299,7 +303,8 @@ export function createLoroRoomTransport({
         mergeVersion(server, joinVersion);
         // Nothing counts as saved on this connection until the server's saved frame says so.
         saved.clear();
-        emitAccess(message.permission === "write" ? "edit" : "read");
+        if (message.permission === "write") emitAccess("edit");
+        else emitAccess("read", decodeLoroJoinExtra(message.extra).readOnlyWhy);
         if (presence) {
           presence.resetRemote();
           write({
@@ -371,7 +376,11 @@ export function createLoroRoomTransport({
         if (known === LORO_ROOM_ERROR.DOCUMENT_DELETED)
           return end(resetState(LORO_JOIN_ERROR.DOCUMENT_DELETED.appCode));
         if (message.code === RoomErrorCode.RejoinSuggested) {
-          if (known === LORO_ROOM_ERROR.ACCESS_CHANGED) emitAccess("read");
+          if (known === LORO_ROOM_ERROR.ACCESS_CHANGED)
+            emitAccess(
+              "read",
+              CLOSED_OWNER_WHYS.find((why) => message.message === `${known.reason}:${why}`),
+            );
           socket?.close(1000, "rejoin");
           return;
         }
@@ -491,7 +500,7 @@ export function createLoroRoomTransport({
     },
     subscribeAccess(listener) {
       accessListeners.add(listener);
-      if (access) listener(access);
+      if (access) listener(access, readOnlyWhy);
       return () => accessListeners.delete(listener);
     },
     subscribeServerAcknowledgement(listener) {

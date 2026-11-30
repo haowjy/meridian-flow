@@ -52,11 +52,11 @@ export function watchBounces(session: TreeListSession, actor: string): () => voi
 function say(session: TreeListSession, arrived: readonly DroppedRecord[]): void {
   addBounces(
     session,
-    arrived.map(({ record }): Bounce => {
-      if (record.type === "rename") return { record, typed: record.name };
-      if (record.type !== "create") return { record, typed: null };
+    arrived.map(({ record, reason }): Bounce => {
+      if (record.type === "rename") return { record, reason, typed: record.name };
+      if (record.type !== "create") return { record, reason, typed: null };
       const view = record.draft === null ? LIVE : { draft: record.draft };
-      return { record, typed: null, made: madeAt(session.replay(view), record) };
+      return { record, reason, typed: null, made: madeAt(session.replay(view), record) };
     }),
   );
 }

@@ -255,12 +255,11 @@ one source's tree contributes.
   The destination folder is followed by id: a folder that moved is the folder where it is now
   (the plan is made again for its new address), and one in Trash is the parent the roots are
   created under, so the tree's rule 3 stands it again around them (`insertTree`'s `parent`).
-  Copy re-resolves the destination under the list's key. A Copy out of a
-  closed Work into a project scheme lands. When the destination's Work is
-  archived or deleted, its lifecycle check throws inside
-  `commandTransaction.run`, before anything is written, and `copy()` stores a `done` receipt with
-  no entries and `settled: [{ rule: "returned", why }]`, releasing the duplicated objects since
-  that transaction commits.
+  Copy re-resolves the destination under the list's key. A Copy out of a closed Work
+  into a project scheme lands. A Copy into a closed Work keeps its new entries there
+  and answers `returned` with `kept: true`. If the destination draft was purged, the
+  receipt answers `returned` with `purged` and no entries. The command releases the
+  duplicated objects when no write commits.
 - A copy keeps its source's names ([names
   repeat](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/placement-and-naming.md#names-repeat)):
   beside a node of that name it is a twin. The plan (`planCopy`) reads nothing of the destination;
@@ -335,7 +334,7 @@ a Work's, a lineage's or a chat's Scratch or uploads, and whose it is.
 
 - `GET /api/projects/:projectId/context/sources` answers `ContextSourcesResult` for the project's
   owner: the project's own, each Work's until the Work is purged (an archived or deleted Work's
-  read, and refuse writes), each lineage's and each chat's, while the source itself has not ended
+  stay read-only for new sessions), each lineage's and each chat's, while the source itself has not ended
   (a trashed chat's lineage or uploads end with it, and come back on restore). `GET /api/account/context-sources` answers the
   account's own `user://`. Each source carries the `authority` its addresses are spelled with.
 - A source that begins (its first write provisions it), ends or comes back (a chat trashed or
@@ -410,8 +409,11 @@ hold the scope rules.
 Zero or multiple matches resolve to `null`; resolution never guesses. An
 archived or deleted Work still resolves as authority and lists its files until
 its purge (`ProjectWorkAuthorityResolver`, `presentSourceId`, availability's
-`placed` and `held`): its addresses read, and file policy refuses the writes as
-if the files were gone. `activeById` excludes deleted Works.
+`placed` and `held`). New room joins are read-only. Already-arrived writes still land: a
+model manuscript edit goes into its Work's draft, and an authorized Scratch edit lands even
+when the chat is bound to a different Work. A person writing through a retained chat address
+can still reach its Scratch. A tab's tree update uses any kept draft.
+`activeById` excludes deleted Works.
 
 A ref-less address resolves in its typed scope; only chat falls back to a
 document's previous locations, and only after a current miss. Personal scope
@@ -435,7 +437,9 @@ it never makes a path-only URL a capability.
 Lineage Scratch sources carry project and root-thread identity, not a Work.
 Provisioning is lazy on the first AI write and shares the project key with
 trash and restore. The source remains while any lineage member
-is live, hides when the last member leaves, and restores with a live member.
+is live, hides when the last member leaves, and restores with a live member. An
+arrived write to its own frozen lineage can provision a hidden source and save
+the note there without reopening the lineage.
 The first chat may be trashed and still names its lineage; `ls` lists only
 available notes. A lineage root names Scratch ownership, never a reader: draft
 visibility for link answers comes from the selected Work's draft tree view, so

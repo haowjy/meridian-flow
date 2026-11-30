@@ -1,10 +1,12 @@
 import type { WriteCommand, WriteOutcome } from "@meridian/agent-edit/integration";
+import type { DraftOwner } from "@meridian/contracts";
 import type { Settlement } from "@meridian/contracts/commands";
 import type {
   ModelEditKey,
   ModelEditOutcome,
   ModelEditToolResult,
 } from "@meridian/contracts/drafts";
+import type { OwnerFate } from "../../../shared/draft-owner.js";
 import type { ResultEvidence } from "../../../shared/model-evidence.js";
 import type { RoutedWriteContext } from "./agent-edit-cores.js";
 
@@ -19,12 +21,13 @@ export class ModelEditRefusal extends Error {
 }
 
 export type ModelEdits = {
+  writeOwner(key: ModelEditKey, owner?: DraftOwner): Promise<OwnerFate>;
   run(input: {
     key: ModelEditKey;
     owner: { threadId: string; turnId: string };
     signal: AbortSignal;
     writesAccountFiles?: boolean;
-    effect(): Promise<{
+    effect(owner: OwnerFate): Promise<{
       toolResult: ModelEditToolResult;
       evidence?: ResultEvidence;
       settled?: Settlement[];

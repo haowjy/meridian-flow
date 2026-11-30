@@ -12,7 +12,6 @@ export type ContextCommandDraft = {
 
 export type ContextCommandOptions = {
   draft?: ContextCommandDraft;
-  sourceIds?: readonly string[];
 };
 
 export type ContextCommandActiveDraft = { id: DraftId };

@@ -4,8 +4,9 @@ import { isWorkArchived, type UpdateWorkRequest, type Work } from "@meridian/con
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { announce } from "@/client/announcements";
 import { useFailure } from "@/client/failures/useFailure";
+import { workClosedSentence } from "@/client/query/owner-fate-copy";
 import { WorkReturnedError } from "@/client/query/work-mutations";
-import { workClosedSentence, workUpdateFailure } from "@/client/query/work-update-failure";
+import { workUpdateFailure } from "@/client/query/work-update-failure";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { WorkClosedChip } from "@/components/app/WorkClosedChip";
 import { Button } from "@/components/ui/button";

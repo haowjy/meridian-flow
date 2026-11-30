@@ -5,19 +5,16 @@ import type { Draft, DraftOwnerView, DraftStore, DraftWriteBoundary } from "./po
 
 export interface Drafts {
   viewForOwner(owner: DraftOwner | null): Promise<TreeView>;
-  resolveForWrite(owner: DraftOwner, draftId: DraftId, options?: WorkWriteOptions): Promise<Draft>;
+  resolveForWrite(
+    owner: DraftOwner,
+    draftId: DraftId,
+    options?: WorkWriteOptions,
+  ): Promise<Draft | null>;
   ownerOf(draftId: DraftId): Promise<DraftOwnerView | null>;
   ofOwner(owner: DraftOwner): Promise<Draft | null>;
   readForWrite(draftId: DraftId): Promise<Draft | null>;
   byIds(draftIds: readonly DraftId[]): Promise<Draft[]>;
   namedBy(input: { workId: WorkId; lineageRootIds: readonly string[] }): Promise<DraftId[]>;
-}
-
-class OwnerWithoutDraftError extends Error {
-  constructor(readonly owner: DraftOwner) {
-    super(`No draft is named by ${JSON.stringify(owner)}`);
-    this.name = "OwnerWithoutDraftError";
-  }
 }
 
 export function createDrafts(deps: { store: DraftStore; boundary: DraftWriteBoundary }): Drafts {
@@ -35,9 +32,7 @@ export function createDrafts(deps: { store: DraftStore; boundary: DraftWriteBoun
           const named = await store.readForWrite(draftId);
           if (named && !named.deletedAt && ownedBy(named, owner)) return named;
           const fallback = await store.ofOwner(owner);
-          const locked = fallback ? await store.readForWrite(fallback.id) : null;
-          if (!locked) throw new OwnerWithoutDraftError(owner);
-          return locked;
+          return fallback ? store.readForWrite(fallback.id) : null;
         },
         options,
       );

@@ -1,8 +1,10 @@
 import { i18n } from "@lingui/core";
 import { plural, t } from "@lingui/core/macro";
 import { type FoldDigest, humanizeSkillSlug } from "@meridian/thread-client";
+import { returnedWriteNoticeCopy } from "@/client/query/owner-fate-copy";
 
 export function thinkingDigest(digest: FoldDigest): string | null {
+  if (digest.returnedWrite) return returnedWriteNoticeCopy(digest.returnedWrite);
   const clauses: string[] = [];
 
   if (digest.invokedSkills.length > 0) {

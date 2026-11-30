@@ -9,7 +9,7 @@ import {
   type UndoReport,
 } from "@meridian/project-tree";
 import { and, inArray, or, type SQL } from "drizzle-orm";
-import { closedOwnerOf } from "./draft-owner.js";
+import { type OwnerFate, ownerFateOf } from "./draft-owner.js";
 import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
 import { isUuid } from "./uuid.js";
 import { type DraftOwnerStates, readOwners } from "./work-lifecycle.js";
@@ -17,26 +17,24 @@ import type { WriteKeys } from "./write-keys.js";
 
 type SourceOwner = { workId: string | null; rootThreadId: string | null };
 
-function closedWhyOf(owner: SourceOwner, owners: DraftOwnerStates): ClosedOwnerWhy | null {
-  if (owner.workId) return closedOwnerOf(owners.works.get(owner.workId)?.state ?? "missing");
+function closedWhyOf(owner: SourceOwner, owners: DraftOwnerStates): OwnerFate {
+  if (owner.workId) return ownerFateOf(owners.works.get(owner.workId)?.state ?? "missing");
   if (owner.rootThreadId)
-    return closedOwnerOf(owners.lineages.get(owner.rootThreadId)?.state ?? "frozen");
+    return ownerFateOf(owners.lineages.get(owner.rootThreadId)?.state ?? "missing");
   return null;
 }
 
 export type ClosedSource = { why: ClosedOwnerWhy };
 
-type SourceFate = ({ kind: "closed" } & ClosedSource) | { kind: "gone" };
-
 export type TreeJudge = {
-  fate(source: string): SourceFate | null;
+  fate(source: string): OwnerFate;
   closed(source: string): boolean;
 };
 
 export const OPEN_TREE: TreeJudge = { fate: () => null, closed: () => false };
 
 export const closedAnswer = (judge: TreeJudge, source: string): "closed" | "purged" =>
-  judge.fate(source)?.kind === "gone" ? "purged" : "closed";
+  judge.fate(source) === "purged" ? "purged" : "closed";
 
 export function answerOf(report: UndoReport, judge: TreeJudge): UndoAnswer {
   if (report.answer !== "undoes") return report.answer;
@@ -74,10 +72,6 @@ export function readTreePreviewJudge(
   sources: ReadonlySet<string>,
 ): Promise<TreeJudge> {
   return readSources(db, keys, inArray(contextSources.id, [...sources].filter(isUuid)));
-}
-
-export function readConnectionTreeJudge(db: DrizzleDb, keys: WriteKeys): Promise<TreeJudge> {
-  return readSources(db, keys);
 }
 
 async function readSources(
@@ -118,10 +112,7 @@ async function readSources(
     rows.flatMap((row) => (!row.workId && row.rootThreadId ? [row.rootThreadId] : [])),
   );
   const sources = new Map(rows.map((row) => [row.id, closedWhyOf(row, owners)]));
-  const fate: TreeJudge["fate"] = (source) => {
-    if (!sources.has(source)) return { kind: "gone" };
-    const why = sources.get(source);
-    return why ? { kind: "closed", why } : null;
-  };
+  const fate: TreeJudge["fate"] = (source) =>
+    sources.has(source) ? (sources.get(source) ?? null) : "purged";
   return { fate, closed: (source) => fate(source) !== null };
 }

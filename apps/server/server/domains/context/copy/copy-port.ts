@@ -1,3 +1,4 @@
+import type { DraftOwner } from "@meridian/contracts";
 import { isDraftedScheme, isWorkScopedScheme } from "@meridian/contracts/context-uri";
 import type { CopyContextEntriesResult } from "@meridian/contracts/protocol";
 import { Err, Ok, type Result } from "../../../shared/result.js";
@@ -23,6 +24,7 @@ export interface CopyEnd {
   canonical: string;
   path: string;
   workScopeId: string | null;
+  scratchOwner?: DraftOwner;
 }
 
 export interface ContextCopyPortDeps {
@@ -55,6 +57,7 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
           workScopeId: isWorkScopedScheme(end.adapter.name as ContextScheme)
             ? end.workScopeId
             : null,
+          ...(end.scratchOwner ? { scratchOwner: end.scratchOwner } : {}),
           draft: isDraftedScheme(end.adapter.name as ContextScheme) ? (draft ?? null) : null,
           ...(folder
             ? { parent: { folderId: folder.folderId, createFolders: folder.createFolders ?? [] } }

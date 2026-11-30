@@ -88,10 +88,10 @@ describe("file policy", () => {
     ["a surviving draft stays writable", person, file("manuscript", null, { deleted: true, survivingDraft: true, target: { kind: "draft", documentId: "doc", draftId: draftOf("a") }, draftOwner: ownerFacts(A) }), "edit", null],
     ["a surviving draft opens nothing live", person, file("manuscript", null, { deleted: true, survivingDraft: true, draftOwner: ownerFacts(A) }), "none", "not_found"],
     ["a surviving draft of a deleted project is gone", person, file("manuscript", null, { deleted: true, survivingDraft: true, projectDeleted: true, target: { kind: "draft", documentId: "doc", draftId: draftOf("a") }, draftOwner: ownerFacts(A) }), "none", "not_found"],
-    ["a deleted Work's scratch reads until its purge", person, file("scratch", work("d", { deleted: true })), "read", "work_deleted"],
-    ["an archived Work's scratch is read-only", person, file("scratch", archived), "read", "work_archived"],
+    ["a deleted Work's scratch keeps arrived writes", person, file("scratch", work("d", { deleted: true })), "edit", null],
+    ["an archived Work's scratch keeps arrived writes", person, file("scratch", archived), "edit", null],
     ["an archived Work's chat still edits manuscript", agent(link("edit", "old")), file("manuscript"), "edit", null],
-    ["archive outranks a read agent's limit", agent(link("read", "a")), file("scratch", archived), "read", "work_archived"],
+    ["an archived Work's scratch still checks an agent's grant", agent(link("read", "a")), file("scratch", archived), "read", "agent_read_only"],
     ["the person edits uploads", person, file("uploads", A), "edit", null],
     ["an edit agent reads uploads", agent(link("edit", "a")), file("uploads", A), "read", "uploads_read_only"],
     ["a read agent edits its Work's scratch", agent(link("read", "a")), file("scratch", A), "edit", null],
@@ -113,7 +113,7 @@ describe("file policy", () => {
     expect([result.level, result.limitedBy]).toEqual([level, limitedBy]);
   });
 
-  it("routes drafted sources to the agent's Work draft and caps them by its Work", () => {
+  it("routes drafted sources to the agent's Work draft even when its Work archives", () => {
     const drafting = (draftWork: FileWorkFacts): [Principal, FileFacts] => [
       {
         accountId: OWNER,
@@ -138,7 +138,7 @@ describe("file policy", () => {
     });
     expect(live.level).toBe("edit");
     const frozen = decide(...drafting(archived), ownerGrants);
-    expect([frozen.level, frozen.limitedBy]).toEqual(["read", "work_archived"]);
+    expect([frozen.level, frozen.limitedBy]).toEqual(["edit", null]);
     const [principal] = drafting(archived);
     expect(decide(principal, file("scratch", A), ownerGrants).destination).toEqual({
       kind: "live",

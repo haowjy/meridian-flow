@@ -22,13 +22,6 @@ export function adapterFaultToContextError(fault: AdapterFault, uri: string): Co
         message: fault.message,
         ...(fault.reason ? { reason: fault.reason } : {}),
       };
-    case "context_unavailable":
-      return {
-        code: "context_unavailable",
-        uri,
-        reason: fault.reason,
-        workHandle: fault.workHandle,
-      };
     case "io_error":
       return { code: "io_error", uri, message: fault.message };
   }

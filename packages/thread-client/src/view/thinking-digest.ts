@@ -3,6 +3,8 @@ import { isNotesStepHeldResult } from "@meridian/contracts/threads";
 import type { ToolView } from "./group-delivery-segments";
 import {
   documentToolFailed,
+  type ReturnedWriteNotice,
+  returnedWriteNotice,
   skillFile,
   stringInput,
   type ToolCommand,
@@ -19,15 +21,18 @@ export type FoldToolCounts = {
 export type FoldDigest = {
   invokedSkills: string[];
   readDocuments: number;
+  returnedWrite?: ReturnedWriteNotice;
   steps: number;
 };
 
 export function foldDigest(tools: readonly ToolView[]): FoldDigest {
   const counts = countFoldTools(tools);
+  const notice = tools.findLast((tool) => returnedWriteNotice(tool) !== undefined);
   return {
     invokedSkills: [...counts.invokedSkills],
     readDocuments: counts.readDocuments.size,
     steps: counts.steps,
+    ...(notice ? { returnedWrite: returnedWriteNotice(notice) } : {}),
   };
 }
 

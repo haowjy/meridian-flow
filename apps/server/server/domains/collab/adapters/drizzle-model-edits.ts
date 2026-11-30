@@ -6,6 +6,7 @@ import type {
 import type { Database } from "@meridian/database";
 import { CommandExistsError } from "../../../shared/commands/command-record.js";
 import { lookupCommand, resolveCommand } from "../../../shared/commands/drizzle-commands.js";
+import { readOwnerFate } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { modelEditIds } from "../../../shared/model-edit-ids.js";
 import { evidenceFrontiers } from "../../../shared/model-evidence.js";
@@ -33,6 +34,8 @@ export function createDrizzleModelEdits(
 
   return {
     ...seams,
+    writeOwner: (key, owner) =>
+      readOwnerFate(db, owner ? { projectId: key.projectId, owner } : key),
 
     async run({ key, owner, signal, effect, writesAccountFiles }) {
       const ids = modelEditIds(key);
@@ -50,10 +53,12 @@ export function createDrizzleModelEdits(
           },
           async () => {
             refusedEvidence = undefined;
-            signal.throwIfAborted();
-            const done = await effect();
-            // A call the runtime stopped waiting for must not land after it stored `never`.
-            signal.throwIfAborted();
+            const ownerFate = await readOwnerFate(db, key);
+            if (ownerFate === null || signal.reason?.name === "TimeoutError")
+              signal.throwIfAborted();
+            const done = await effect(ownerFate);
+            if (ownerFate === null || signal.reason?.name === "TimeoutError")
+              signal.throwIfAborted();
             if (done.evidence)
               await evidence.resultStored({
                 projectId: key.projectId,

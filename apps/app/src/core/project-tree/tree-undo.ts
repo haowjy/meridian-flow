@@ -57,6 +57,7 @@ export type TreeNotice = { kind: "step"; step: TreeStep };
 
 export type Bounce = {
   record: DroppedRecord["record"];
+  reason: string;
   typed: string | null;
   made?: Was;
 };

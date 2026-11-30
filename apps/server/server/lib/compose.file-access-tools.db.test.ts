@@ -106,7 +106,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const listed = (result: { result: unknown }) =>
       (result.result as { entries: Listed[] }).entries;
 
-    it("lists an archived Work's scratch read-only and the manuscript editable", async () => {
+    it("keeps archived Scratch and manuscript addresses usable by an arrived model call", async () => {
       const script = await start();
       await db
         .update(schema.works)
@@ -117,11 +117,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const scratchCall = await call("ls", { path: "scratch://" });
       const scratch = listed(scratchCall);
       expect(scratch).toEqual([
-        expect.objectContaining({ uri: "scratch://@w1/notes", readonly: true }),
+        expect.objectContaining({ uri: "scratch://@w1/notes", readonly: false }),
       ]);
       expect(scratch[0]).not.toHaveProperty("editable");
       expect(scratch[0]).not.toHaveProperty("documentId");
-      expect(toolContentText(scratchCall.content)).toBe("scratch://@w1/\n  notes (read-only)");
+      expect(toolContentText(scratchCall.content)).toBe("scratch://@w1/\n  notes");
       const search = await call("grep", { pattern: "Writer" });
       expect(toolContentText(search.content)).toContain("manuscript://chapter");
       expect(toolContentText(search.content)).not.toContain(".md");

@@ -50,7 +50,10 @@ export function createReversalPlanner(document: InverseDocument, query: TurnInve
     if (!captured) throw new Error("A part's room is not among the capture's rooms");
     return captured;
   };
-  const closed = (part: StoredInversePart) => capturedRoom(part.room).closed !== null;
+  const bound = query.model ? query.principal?.agent : null;
+  const closed = (part: StoredInversePart) =>
+    capturedRoom(part.room).closed !== null &&
+    !(part.room.kind === "fork" && bound?.draftOwner.draftId === part.room.draftId);
   const unavailable = (part: StoredInversePart) => {
     if (taken(part)) return "already_removed" as const;
     const docs = capturedRoom(part.room).docs;

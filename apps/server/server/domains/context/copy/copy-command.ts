@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type { DraftId } from "@meridian/contracts";
+import type { DraftId, DraftOwner } from "@meridian/contracts";
 import type { Settlement } from "@meridian/contracts/commands";
 import type {
   ContextOperationCommand,
@@ -10,13 +10,12 @@ import type {
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { decodeRoomVersion, type RoomVersion, versionCovers } from "@meridian/document-model";
 import type { PMNode } from "@meridian/markup";
-import { LineageDraftsUnavailableError } from "../../../shared/draft-owner.js";
+import type { OwnerFate } from "../../../shared/draft-owner.js";
 import {
   assertOutsideTransaction,
   runAfterDrizzleCommit,
 } from "../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../shared/result.js";
-import { WorkLifecycleUnavailableError } from "../../../shared/work-lifecycle.js";
 import type { CollabDomain } from "../../collab/index.js";
 import type { ObjectRelease, ObjectStorePort } from "../../storage/index.js";
 import { prepareBinaryCopy } from "../binary-copy.js";
@@ -64,9 +63,11 @@ export interface CopyDestinationHandoff {
   workScopeId: string | null;
   parent?: { folderId: string; createFolders: readonly string[] };
   draft: ContextCommandDraft | null;
+  scratchOwner?: DraftOwner;
 }
 
 export interface ContextCopyCommandDeps {
+  ownerFate(owner: DraftOwner, draftId?: DraftId): Promise<OwnerFate>;
   documentSync: Pick<CollabDomain, "readEffectiveBlocks" | "bindCopiedBlocks" | "encodeSeed">;
   objectStore: ObjectStorePort;
   release: Pick<ObjectRelease, "keys">;
@@ -137,25 +138,46 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps): ContextC
             if (!prepared)
               throw new Error("A stored receipt vanished between its lookup and its use");
             if (!prepared.ok) return prepared;
-            try {
-              const written = await commandTransaction.run(
-                (command) => write(selected, prepared.value, command.draft?.id ?? null),
-                [scopeOf(input.destination)],
-                {
-                  sourceIds: prepared.value.sourceIds,
-                  ...(input.destination.draft ? { draft: input.destination.draft } : {}),
-                },
-              );
-              if (written.ok)
+            await input.request.confirmDestination?.();
+            return commandTransaction.run(
+              async (command) => {
+                const dest = input.destination;
+                const owner =
+                  dest.draft?.owner ??
+                  dest.scratchOwner ??
+                  (dest.workScopeId ? { kind: "work" as const, workId: dest.workScopeId } : null);
+                const fate =
+                  dest.draft && !command.draft
+                    ? "purged"
+                    : owner
+                      ? await deps.ownerFate(owner, command.draft?.id)
+                      : null;
+                if (fate === "purged")
+                  return Ok({
+                    status: "copied",
+                    entries: [],
+                    folders: [],
+                    settled: [{ rule: "returned", why: "purged" }],
+                  });
+                const written = await write(selected, prepared.value, command.draft?.id ?? null);
+                if (!written.ok) return written;
                 runAfterDrizzleCommit(() => {
                   kept = true;
                 });
-              return written;
-            } catch (cause) {
-              const returned = closedOwnerBounce(cause);
-              if (!returned) throw cause;
-              return Ok({ status: "copied", entries: [], folders: [], settled: returned });
-            }
+                if (!fate) return written;
+                return Ok({
+                  ...written.value,
+                  settled: [
+                    ...(written.value.settled ?? []),
+                    { rule: "returned", why: fate, kept: true },
+                  ],
+                });
+              },
+              [scopeOf(input.destination)],
+              {
+                ...(input.destination.draft ? { draft: input.destination.draft } : {}),
+              },
+            );
           },
         );
       } finally {
@@ -220,10 +242,8 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps): ContextC
     if (!duplicated.ok) return duplicated;
     const ready = seededRoots(roots, duplicated.value.binaries);
     const documents = new Map(roots.flatMap((root) => [...root.documents]));
-    const destinationSourceId = await input.destination.copy.sourceId();
     return Ok({
       roots,
-      sourceIds: destinationSourceId ? [destinationSourceId] : [],
       putKeys: duplicated.value.putKeys,
       ready,
       documents,
@@ -452,7 +472,6 @@ interface PreparedDocument {
 
 interface PreparedCopy {
   roots: PreparedRoot[];
-  sourceIds: string[];
   putKeys: string[];
   ready: CopySourceEntry[];
   documents: Map<string, PreparedDocument>;
@@ -560,14 +579,4 @@ function trimTrailingSlash(uri: string): string {
 
 function behind(client: RoomVersion, server: Uint8Array): boolean {
   return !versionCovers(decodeRoomVersion(server), client);
-}
-
-function closedOwnerBounce(cause: unknown): Settlement[] | undefined {
-  if (cause instanceof LineageDraftsUnavailableError)
-    return [{ rule: "returned", why: "chat_frozen" }];
-  if (cause instanceof WorkLifecycleUnavailableError && cause.state !== "missing")
-    return [
-      { rule: "returned", why: cause.state === "archived" ? "work_archived" : "work_deleted" },
-    ];
-  return undefined;
 }

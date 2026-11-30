@@ -1,3 +1,4 @@
+import type { DraftOwner } from "@meridian/contracts";
 import { validateContextEntryPath } from "@meridian/contracts/context-entry-validation";
 import type { CanonicalContextAuthority, OwnerSlip } from "@meridian/contracts/context-uri";
 import { canonicalContextUri, contextRootUri } from "@meridian/contracts/context-uri";
@@ -43,6 +44,7 @@ import { type ParseContextUriOptions, parseContextUriResult } from "./uri.js";
 export interface ContextSourceBinding {
   adapter: ContextSchemeAdapter;
   authority: CanonicalContextAuthority;
+  scratchOwner?: DraftOwner;
 }
 
 export interface ContextPortRouterDeps {
@@ -75,6 +77,7 @@ interface Dispatch {
   scheme: ContextScheme;
   authority: CanonicalContextAuthority;
   workScopeId: string | null;
+  scratchOwner?: DraftOwner;
   path: string;
   canonical: string;
 }
@@ -217,6 +220,7 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     const contextual = authority.kind === "contextual" ? sources.get(scheme) : undefined;
     const binding = typeof contextual === "function" ? await contextual() : contextual;
     let adapter = binding?.adapter;
+    let scratchOwner = binding?.scratchOwner;
     let canonicalAuthority: CanonicalContextAuthority = binding?.authority ?? {
       kind: "contextual",
     };
@@ -255,6 +259,7 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
         });
       }
       adapter = lineageSource.adapter;
+      scratchOwner = lineageSource.scratchOwner;
       canonicalAuthority = lineageSource.authority;
       workScopeId = null;
     } else if (
@@ -317,6 +322,7 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       scheme,
       authority: canonicalAuthority,
       workScopeId,
+      ...(scratchOwner ? { scratchOwner } : {}),
       path,
       canonical,
     });

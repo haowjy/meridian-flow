@@ -222,6 +222,7 @@ export interface ContextCopyRequest {
   destinationParent?: ContextDestinationParent;
   position?: ContextSiblingPosition;
   authorizeDestination?: (uri: string) => Promise<boolean>;
+  confirmDestination?: () => Promise<void>;
 }
 
 export type WriteProvenance =

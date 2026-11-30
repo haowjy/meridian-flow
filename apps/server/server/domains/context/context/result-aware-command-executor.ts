@@ -17,7 +17,6 @@ export interface ResultAwareCommandExecutor<TError> {
   runInDraft<T>(
     draft: ContextCommandDraft,
     operation: (draft: ContextCommandActiveDraft) => Promise<Result<T, TError>>,
-    sourceIds?: readonly string[],
   ): Promise<Result<T, TError>>;
 }
 
@@ -74,14 +73,14 @@ export function createResultAwareCommandExecutor<TError>(input: {
 
   return {
     run,
-    runInDraft(draft, operation, sourceIds) {
+    runInDraft(draft, operation) {
       return run(
         ({ draft: active }) => {
           if (!active) throw new Error("An ensuring command transaction resolved no draft");
           return operation(active);
         },
         undefined,
-        { draft, ...(sourceIds?.length ? { sourceIds } : {}) },
+        { draft },
       );
     },
   };

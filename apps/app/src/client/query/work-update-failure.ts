@@ -1,12 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { deletedDestinationCopy } from "@/client/api/meridian-error";
 import { DeviceRefusedError } from "@/client/commands/submit";
+import { workClosedSentence } from "./owner-fate-copy";
 import { WorkCommandRefused, WorkReturnedError } from "./work-mutations";
-
-export const workClosedSentence = (why: WorkReturnedError["why"]) =>
-  why === "work_archived"
-    ? t`This Work is archived. Unarchive it to edit.`
-    : t`This Work was deleted. Restore it to edit.`;
 
 export function workUpdateFailure(cause: unknown, fallback: string): string {
   if (cause instanceof DeviceRefusedError) return "";

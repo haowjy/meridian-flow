@@ -319,7 +319,7 @@ describe("the tree list store (postgres)", () => {
       await expectRowsEqualReplay();
     });
 
-    it("stamps a create raced into a closed Work dropped: no row, no draft, and it stays dropped when the Work comes back", async () => {
+    it("keeps creates that raced into an archived Work and shows them when it comes back", async () => {
       const { store, honest, folder } = await seededList();
       await db.update(works).set({ archivedAt: new Date() }).where(eq(works.id, WORK));
       const raced = honest.writer.create({ draft: DRAFT }, actor, {
@@ -335,20 +335,17 @@ describe("the tree list store (postgres)", () => {
         parent: folder.node,
       });
       await store.admit({ list, accountId: ACCOUNT, update: honest.send() });
-      const settled = await storedReplay();
-      expect(settled.dropped.map((each) => [each.record.node, each.reason])).toEqual([
-        [raced.node, "Work was closed"],
-        [inside.node, "Work was closed"],
-      ]);
-      expect(await db.select().from(documents).where(eq(documents.id, raced.node))).toEqual([]);
+      expect((await storedReplay()).dropped).toEqual([]);
       expect(
         await db.select().from(draftTreeNodes).where(eq(draftTreeNodes.id, raced.node)),
-      ).toEqual([]);
+      ).toMatchObject([{ name: "raced" }]);
       await db.update(works).set({ archivedAt: null }).where(eq(works.id, WORK));
       honest.writer.rename(LIVE, actor, folder.node, "Part Three");
       await store.admit({ list, accountId: ACCOUNT, update: honest.send() });
-      expect((await storedReplay()).dropped).toHaveLength(2);
-      expect(await db.select().from(documents).where(eq(documents.id, raced.node))).toEqual([]);
+      expect((await storedReplay()).dropped).toEqual([]);
+      expect(
+        await db.select().from(draftTreeNodes).where(eq(draftTreeNodes.id, inside.node)),
+      ).toMatchObject([{ name: "also raced" }]);
     });
   });
 

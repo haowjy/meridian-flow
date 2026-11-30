@@ -24,7 +24,6 @@ export {
   type Principal,
   type SkillFacts,
   targetDocumentId,
-  type WorkRef,
 } from "./domain/types.js";
 export { type EditAdmissionResult, runEditAdmission } from "./edit-admission.js";
 export { FileEditRefusedError, runWithEditGrants } from "./edit-confirmation.js";

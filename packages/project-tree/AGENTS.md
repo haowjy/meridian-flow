@@ -2,8 +2,7 @@
 
 The project tree as an append-only list of records in a Loro document, replayed into a tree.
 The server and the browser both use it. It owns no database, access rules, routes or storage:
-what only the server knows (which account a connection is, which Works are open, which sources
-it may write, whether a node id is in use) comes in as plain inputs.
+what only the server knows (which account a connection is, which drafts and sources still exist, and whether a node id is in use) comes in as plain inputs.
 
 - A record is one act by one actor. The list never deletes, and nothing here edits a record:
   a record's state is its last settlement in the `settle` array, never a field on it.

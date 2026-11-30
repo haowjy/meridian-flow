@@ -15,13 +15,12 @@ import { LIVE_TREE, visibleDocuments } from "../tree/tree-view.js";
 
 export class LineageScratchUnavailableError extends Error {
   constructor() {
-    super("Chat Scratch is unavailable because no chat in its lineage is live");
+    super("Chat Scratch is unavailable because its lineage is gone");
     this.name = "LineageScratchUnavailableError";
   }
 }
 
 export interface LineageScratchLifecycle {
-  requireLive(projectId: string, rootThreadId: string): Promise<void>;
   ensureSource(projectId: string, rootThreadId: string): Promise<string>;
   reconcile(threadIds: readonly string[]): Promise<void>;
 }
@@ -35,7 +34,7 @@ export function createDrizzleLineageScratchLifecycle(
   },
   sourceHints: Pick<ProjectHintPort, "publishSourcesHint"> | undefined = liveness?.hints,
 ): LineageScratchLifecycle {
-  async function requireLive(projectId: string, rootThreadId: string) {
+  async function readRoot(projectId: string, rootThreadId: string) {
     requireWriteKeys({ projects: [projectId] });
     const [root] = await currentDrizzleDb(db)
       .select({ live: lineageHasLiveMember(rootThreadId) })
@@ -47,16 +46,16 @@ export function createDrizzleLineageScratchLifecycle(
           eq(threads.projectId, projectId),
         ),
       );
-    if (!root?.live) throw new LineageScratchUnavailableError();
+    return root;
   }
   return {
-    requireLive,
     ensureSource: (projectId, rootThreadId) =>
       runInDrizzleTransaction(
         db,
         { label: "scratch.ensure_source", writeKeys: { projects: [projectId] } },
         async () => {
-          await requireLive(projectId, rootThreadId);
+          const root = await readRoot(projectId, rootThreadId);
+          if (!root) throw new LineageScratchUnavailableError();
           const [source] = await currentDrizzleDb(db)
             .insert(contextSources)
             .values({
@@ -64,6 +63,7 @@ export function createDrizzleLineageScratchLifecycle(
               rootThreadId,
               scope: "lineage",
               slug: "scratch",
+              ...(root.live ? {} : { deletedAt: new Date() }),
             })
             .onConflictDoNothing()
             .returning({ id: contextSources.id });
