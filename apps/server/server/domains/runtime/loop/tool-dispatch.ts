@@ -6,15 +6,17 @@ import type {
   Block,
   CurrentToolCall,
   OrchestratorEvent,
+  QuestionAskPayload,
   Thread,
   Turn,
 } from "@meridian/contracts/threads";
+import type { ThreadWorkBinding } from "@meridian/contracts/works";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import { testHook } from "../../../shared/test-hooks.js";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { ThreadRepositories } from "../../threads/index.js";
 import { readThreadActivity } from "../../threads/index.js";
-import type { AskRequest, AskRequestOutcome, AskService } from "../asks/ask-service.js";
+import type { AskRequestOutcome, AskService } from "../asks/ask-service.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import type { ChildRunCoordinator, ChildRunRequest } from "../spawn/child-run-coordinator.js";
 import { readModelThreadReport } from "../spawn/model-thread-report.js";
@@ -52,9 +54,8 @@ export interface ToolDispatchDeps extends FrontierRecordingDeps {
   askRequests: Pick<AskService, "request">;
 }
 
-export type RequestBatch = { deferred: string | null };
-
 export interface ToolDispatchContext {
+  workBinding?: ThreadWorkBinding;
   thread: Thread;
   lease: Lease;
   agentSlug: string | null;
@@ -67,7 +68,6 @@ export interface ToolDispatchContext {
   blockSeqRef: { value: number };
   allTurns: Turn[];
   planningBlockIds: readonly string[];
-  batch: RequestBatch;
   replyMutations: ReplyMutations;
   credited: CreditedBlocks;
   model?: ModelInfo;
@@ -93,7 +93,10 @@ export function reduceToolBatch(outcomes: readonly ToolDispatchOutcome[]): Batch
   let disposition: BatchDisposition = { kind: "continue" };
   for (const outcome of outcomes) {
     if (outcome.kind === "deferred") {
-      if (disposition.kind === "end") throw new Error("Only one batch-ending tool call is allowed");
+      if (disposition.kind === "end") {
+        if (disposition.cause === "asked" && disposition.askId === outcome.askId) continue;
+        throw new Error("Only one batch-ending tool call is allowed");
+      }
       disposition = { kind: "end", cause: "asked", askId: outcome.askId };
       continue;
     }
@@ -239,6 +242,7 @@ export async function dispatchToolCall(
           const request: ChildRunRequest = {
             kind: "spawn",
             parentThread: ctx.thread,
+            parentWorkId: ctx.workBinding?.workId,
             parentTurnId: ctx.currentTurn.id,
             parentExecutionId: ctx.lease.executionId,
             agentSlug: spawnInput.agent,
@@ -317,27 +321,15 @@ export async function dispatchToolCall(
       : undefined;
 
   let deferredAskId: string | null = null;
-  const request = async (asked: AskRequest): Promise<AskRequestOutcome> => {
-    const refused = ctx.batch.deferred
-      ? {
-          code: "one_request_at_a_time",
-          message: "One request at a time: make this one after the answer arrives.",
-        }
-      : null;
-    const outcome: AskRequestOutcome = refused
-      ? { kind: "refused", refusal: refused }
-      : await deps.askRequests.request({
-          threadId: ctx.threadId,
-          askingTurnId: ctx.currentTurn.id,
-          executionId: ctx.lease.executionId,
-          toolCallId: call.id,
-          request: asked,
-          promptCache: ctx.model?.promptCache ?? null,
-        });
-    if (outcome.kind === "deferred") {
-      ctx.batch.deferred = outcome.askId;
-      deferredAskId = outcome.askId;
-    }
+  const request = async (payload: QuestionAskPayload): Promise<AskRequestOutcome> => {
+    const outcome = await deps.askRequests.request({
+      threadId: ctx.threadId,
+      askingTurnId: ctx.currentTurn.id,
+      executionId: ctx.lease.executionId,
+      toolCallId: call.id,
+      payload,
+    });
+    deferredAskId = outcome.askId;
     return outcome;
   };
 
@@ -362,6 +354,7 @@ export async function dispatchToolCall(
       threadId: ctx.threadId,
       turnId: ctx.currentTurn.id,
       responseIdentity: { modelResponseId: ctx.responseId },
+      workBinding: ctx.workBinding,
       commandOwner: {
         accountId: ctx.thread.userId as UserId,
         projectId: ctx.thread.projectId as ProjectId,

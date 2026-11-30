@@ -42,7 +42,6 @@ else
     });
     const workContext = createWorkContextReader({
       threads: repos.threads,
-      threadWorks: repos.threadWorks,
       works,
       topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
       readChainPermission: async () => "edit" as const,

@@ -2,7 +2,6 @@ import type { Work } from "@meridian/contracts/works";
 import type { NormalizedCommit } from "@/client/query/useRebindThreadWork";
 
 export type WorkBindingFailure =
-  | { kind: "thread_busy" }
   | { kind: "work_unavailable" }
   | { kind: "current_work_missing" }
   | { kind: "reconciled_not_current" }

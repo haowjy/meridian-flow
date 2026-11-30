@@ -11,7 +11,6 @@ import {
 import type { WorkRepository } from "../../projects/index.js";
 import {
   type ThreadRepository,
-  type ThreadWorksRepository,
   type TopPrimaryChatResolver,
   threadExecutionContext,
 } from "../../threads/index.js";
@@ -176,7 +175,6 @@ export function renderWorkContext(input: {
 export function createWorkContextReader(deps: {
   threads: Pick<ThreadRepository, "findById" | "findByIdIncludingDeleted">;
   works: Pick<WorkRepository, "findById">;
-  threadWorks: Pick<ThreadWorksRepository, "findPrimary">;
   topPrimaryChats: TopPrimaryChatResolver;
   readChainPermission(threadId: ThreadId): Promise<AgentPermission>;
 }): WorkContextReader {
@@ -186,9 +184,8 @@ export function createWorkContextReader(deps: {
       if (!thread || thread.deletedAt) throw new Error(`Thread unavailable: ${threadId}`);
       const [current, chat, root, permission] = await Promise.all([
         (async () => {
-          const primary = await deps.threadWorks.findPrimary(threadId);
-          if (!primary) throw new Error(`Thread primary Work is missing: ${threadId}`);
-          const work = await deps.works.findById(primary.workId);
+          if (!thread.workId) throw new Error(`Thread primary Work is missing: ${threadId}`);
+          const work = await deps.works.findById(thread.workId);
           if (!work || workLifecycleState(work) === "deleted") {
             throw new Error(`Thread primary Work is unavailable: ${threadId}`);
           }

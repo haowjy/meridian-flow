@@ -19,7 +19,11 @@ import {
 import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { JsonValue } from "@meridian/contracts/threads";
-import type { AiWriteMode, ThreadExecutionContext } from "@meridian/contracts/works";
+import type {
+  AiWriteMode,
+  ThreadExecutionContext,
+  ThreadWorkBinding,
+} from "@meridian/contracts/works";
 import type {
   AgentEditAccess,
   CollabDrafts,
@@ -42,7 +46,6 @@ import type {
   WorkContextNotices,
   WorkRepository,
 } from "../../domains/projects/index.js";
-import type { PermissionGrantStore } from "../../domains/runtime/index.js";
 import { SKILLS_URI_ROOT, type SkillFilesDeps } from "../../domains/runtime/index.js";
 import type { ThreadControls } from "../../domains/runtime/loop/delivery/runtime-delivery.js";
 import type { ObjectRelease, ObjectStorePort } from "../../domains/storage/index.js";
@@ -60,9 +63,8 @@ export interface ToolWiringDeps {
   threads: ThreadRepository;
   contextPorts: UnifiedContextPortFactory;
   documentSync: AgentEditAccess & DocumentProjectionRefresher;
-  threadWorks: Pick<ThreadWorksRepository, "findPrimary" | "rebindPrimary">;
+  threadWorks: Pick<ThreadWorksRepository, "rebindPrimary">;
   works: WorkRepository;
-  permissionGrants: PermissionGrantStore;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
   workContextNotices: Pick<WorkContextNotices, "workChanged" | "threadChanged">;
   notices: Pick<NoticePort, "record">;
@@ -137,11 +139,11 @@ export function isToolError(value: unknown): value is ToolErrorOutput | WriteToo
 
 export async function resolveToolCall(
   deps: ToolWiringDeps,
-  ctx: { threadId: string; responseIdentity?: ResponseAuthorship },
+  ctx: { threadId: string; responseIdentity?: ResponseAuthorship; workBinding?: ThreadWorkBinding },
   version?: DocumentVersion,
   writeMode?: AiWriteMode,
 ): Promise<ToolCall | ToolErrorOutput> {
-  const context = await resolveContextPort(deps, ctx.threadId, version, writeMode);
+  const context = await resolveContextPort(deps, ctx.threadId, ctx.workBinding, version, writeMode);
   if (isToolError(context)) return context;
   const { primaryWorkId, primaryWork } = context.resolution;
   if (!primaryWorkId) throw new Error(`Thread primary Work is missing: ${ctx.threadId}`);
@@ -156,6 +158,7 @@ export async function resolveToolCall(
 async function resolveContextPort(
   deps: ToolWiringDeps,
   threadId: string,
+  workBinding?: ThreadWorkBinding,
   version?: DocumentVersion,
   writeMode?: AiWriteMode,
 ): Promise<ResolvedModelContextPort | ToolErrorOutput> {
@@ -165,7 +168,7 @@ async function resolveContextPort(
     topPrimaryChats: deps.contextPorts.topPrimaryChats,
     uploadChats: deps.contextPorts.chats,
   };
-  const resolution = await resolveRetainedThreadContext(resolutionDeps, threadId);
+  const resolution = await resolveRetainedThreadContext(resolutionDeps, threadId, workBinding);
   if (!resolution?.primaryWorkAuthority)
     return toolError({ message: `Thread not found: ${threadId}` });
   return {
