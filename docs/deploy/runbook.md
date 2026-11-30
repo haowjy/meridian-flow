@@ -151,8 +151,9 @@ Railway refuses, the first deploy shows it.
 
 ## Known limits
 
-- **Uploads above about 100 MB fail on staging.** Cloudflare's proxy caps request bodies at 100 MB on the Free and Pro
-  plans, and uploads stream through it to the server (whose own limit is 200 MiB). Not fixed here.
+- **File uploads are capped at 100 MB (100,000,000 bytes).** This fits the
+  [Cloudflare Free and Pro request body limit](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/4xx-client-error/error-413/).
+  Flow checks the file size before starting the upload; the signed PUT body contains only the file bytes.
 - One server replica, no backup of Postgres, no schema check at readiness (see the hosting page).
 
 ## Secrets

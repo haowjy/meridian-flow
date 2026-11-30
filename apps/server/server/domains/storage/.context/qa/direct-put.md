@@ -25,4 +25,4 @@ from a network failure and the client retries from `start` whatever the cause).
 
 With `--serve`, open the printed URL in a browser (`agent-browser`): the page PUTs 5 MiB
 cross-origin by XHR and reports its status and progress events. Also check that finish's `copy`
-of a 200 MiB object completes inside a request on R2: it is unmeasured there.
+of a 100 MB object completes inside a request on R2: it is unmeasured there.

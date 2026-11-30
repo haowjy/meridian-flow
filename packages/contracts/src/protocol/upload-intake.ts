@@ -6,7 +6,7 @@ export type UploadOwner =
   | { kind: "chat"; projectId: string; chatId: string }
   | { kind: "source"; projectId: string };
 
-export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 100_000_000;
 
 export const ASSETS_FOLDER = "assets";
 

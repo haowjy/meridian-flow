@@ -2781,8 +2781,8 @@ msgid "File this document"
 msgstr ""
 
 #: src/lib/upload-limit.ts
-msgid "File too large"
-msgstr ""
+msgid "File too large (limit: {limit})"
+msgstr "文件过大（上限：{limit}）"
 
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "Files"
