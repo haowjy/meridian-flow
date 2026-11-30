@@ -54,9 +54,13 @@ export interface ComputedModelCost {
 }
 
 const ZERO_FIXTURE_SOURCE = "in-process test/mock fixture";
-const MARGIN_PERCENT = 115n;
 const USD_MICROS_PER_MILLICREDIT = 10n;
-export const MARGIN = Number(MARGIN_PERCENT) / 100;
+
+/** The charge multiplier over a writer price, as an exact fraction. Billing owns the value. */
+export interface CostMargin {
+  numerator: bigint;
+  denominator: bigint;
+}
 
 export const MOCK_FIXTURE_TOKEN_RATES: readonly ModelTokenRate[] = [
   {
@@ -107,11 +111,10 @@ function formatUsdFromMicros(usdMicros: bigint): string {
   return `${whole}.${fraction}`;
 }
 
-export function meteredMillicreditsFromRaw(rawUsdMicros: bigint): bigint {
-  return rawUsdMicros === 0n
-    ? 0n
-    : (rawUsdMicros * MARGIN_PERCENT + 100n * USD_MICROS_PER_MILLICREDIT - 1n) /
-        (100n * USD_MICROS_PER_MILLICREDIT);
+/** Rounds up to the next millicredit; zero stays zero. */
+function meteredMillicredits(rawUsdMicros: bigint, margin: CostMargin): bigint {
+  const unit = margin.denominator * USD_MICROS_PER_MILLICREDIT;
+  return rawUsdMicros === 0n ? 0n : (rawUsdMicros * margin.numerator + unit - 1n) / unit;
 }
 
 function pricingSnapshotSource(rate: ResolvedModelTokenRate): string {
@@ -184,6 +187,7 @@ export function computeModelCost(input: {
   usage: Usage;
   meteringStatus?: "missing_usage";
   rateSource: ModelTokenRateSource;
+  margin: CostMargin;
 }): ComputedModelCost {
   assertValidUsage(input.usage);
 
@@ -208,7 +212,7 @@ export function computeModelCost(input: {
 
   return {
     costUsd: formatUsdFromMicros(writerMicros),
-    millicredits: meteredMillicreditsFromRaw(writerMicros).toString(),
+    millicredits: meteredMillicredits(writerMicros, input.margin).toString(),
     priceSource: "computed",
     pricingSnapshot: {
       provider: rate.provider,

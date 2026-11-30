@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import { EXTRA_USAGE } from "../../domain/catalog.js";
 import { millicreditsToStripeCents } from "../../domain/money.js";
 
 export type StripeWebhookEvent = Stripe.Event;
@@ -68,7 +69,7 @@ export function createStripeBillingGateway(config: StripeGatewayConfig): StripeB
           : {
               price_data: {
                 currency: "usd",
-                product_data: { name: "Extra usage" },
+                product_data: { name: EXTRA_USAGE.stripeProductName },
                 unit_amount: millicreditsToStripeCents(input.entry.grantMillicredits),
               },
               quantity: 1,

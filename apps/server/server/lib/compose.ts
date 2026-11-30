@@ -10,6 +10,7 @@ import { createQuickJsRunner } from "@meridian-flow/runtime/script/quickjs";
 import { createStripeCustomerProvisioner } from "../domains/billing/adapters/drizzle/stripe-customer-provisioner.js";
 import { createStripeBillingGateway } from "../domains/billing/adapters/stripe/stripe-gateway.js";
 import {
+  BILLING_MARGIN,
   type BillingService,
   type BillingSpendReader,
   type BillingUsagePolicy,
@@ -143,7 +144,7 @@ import {
   agentModelUnavailableReasons,
 } from "../domains/runtime/agent-definition-support.js";
 import { type AskService, createAskService } from "../domains/runtime/asks/ask-service.js";
-import type { ModelTokenRateSource } from "../domains/runtime/costing/pricing.js";
+import type { CostMargin, ModelTokenRateSource } from "../domains/runtime/costing/pricing.js";
 import { generateHandoffBrief } from "../domains/runtime/handoff/brief-request.js";
 import {
   createHandoffBriefs,
@@ -393,6 +394,7 @@ export type ProductionAppPorts = {
   billing: BillingService;
   billingUsage: BillingUsagePolicy;
   rateSource: ModelTokenRateSource;
+  margin: CostMargin;
   billingSpendReader: BillingSpendReader;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
@@ -775,6 +777,7 @@ export async function createProductionAppPorts(input: {
     billing: billingDomain.service,
     billingUsage: billingDomain.usagePolicy,
     rateSource: registryTokenRateSource(),
+    margin: BILLING_MARGIN,
     billingSpendReader: billingDomain.spendReader,
     agentRevisions,
     agentCatalog,
@@ -1209,6 +1212,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     childRunCoordinator,
     billingUsage: ports.billingUsage,
     rateSource: ports.rateSource,
+    margin: ports.margin,
     eventSink: ports.eventSink,
     wakeIfRunnable,
     modelRequestDebug: ports.modelRequestDebug,
@@ -1230,6 +1234,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     wakeIfRunnable,
     billingUsage: ports.billingUsage,
     rateSource: ports.rateSource,
+    margin: ports.margin,
     toolRegistry,
     generate: ({ destination, seed, signal }) =>
       generateHandoffBrief(orchestratorDeps, destination, seed, signal),

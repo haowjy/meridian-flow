@@ -1,7 +1,20 @@
 # domains/billing — Stripe gateway and FIFO credit ledger
 
-Runtime owns model pricing and the fixed multiplier; billing receives metered
-millicredits.
+Runtime owns model token rates; billing receives metered millicredits. Billing owns the
+charge margin, and `lib/compose.ts` hands it to runtime as `margin`, an exact
+numerator/denominator, so `runtime/costing` never imports billing.
+
+## Plans and products are data
+
+`domain/billing-config.json` holds the plans, the free grant, the extra-usage product (name, Stripe
+product name, amount bounds, presets) and the margin. `domain/billing-config.ts` validates it with
+zod at module load, relationships included: unique entry ids and Stripe price env names, grants as
+non-negative integer millicredit strings, `min <= default <= max`, presets within bounds, margin a
+positive decimal. A bad file stops the server booting. `domain/catalog.ts` shapes it for callers.
+
+- Retire a plan by keeping its row until its Stripe subscriptions end: invoice settlement throws on
+  an unknown price id (`domain/stripe-webhook-grants.ts`).
+- Changing a grant changes new lots only; lots already granted keep their amount.
 
 ## Contracts
 

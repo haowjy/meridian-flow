@@ -1,7 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { MARGIN, type PriceSchedule, ratesAt } from "../server/domains/runtime/costing/pricing.js";
+import { BILLING_MARGIN } from "../server/domains/billing/domain/billing-config.js";
+import { type PriceSchedule, ratesAt } from "../server/domains/runtime/costing/pricing.js";
 import { CATALOG_MODELS, FAMILIES, familyAdmits } from "../server/lib/gateway/model-catalog.js";
 import { factsOf, PROVIDERS, snapshotKey } from "../server/lib/gateway/model-data.js";
 import {
@@ -17,6 +18,7 @@ const SNAPSHOT_PATH = fileURLToPath(
   new URL("../server/lib/gateway/models-snapshot.json", import.meta.url),
 );
 const RECHECK_AFTER_DAYS = 90;
+const MARGIN = Number(BILLING_MARGIN.numerator) / Number(BILLING_MARGIN.denominator);
 const MAX_REPORT_CHARS = 60_000;
 
 const { values: args } = parseArgs({

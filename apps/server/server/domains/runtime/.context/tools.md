@@ -187,5 +187,5 @@ Command details the model sees:
 Tool policy does not gate model-call cost. `turn-accounting.ts` uses
 `BillingUsagePolicy` (`canContinueModelCall`, `debit`) and `TreeBudget`; `costing/`
 resolves token rates and applies the
-fixed 1.15 multiplier before ledger debit. `Usage` is the shared runtime DTO,
+margin billing owns (passed in as `margin`) before ledger debit. `Usage` is the shared runtime DTO,
 and pricing rejects a negative uncached remainder rather than clamping it.
