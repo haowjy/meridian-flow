@@ -1,8 +1,4 @@
-import {
-  getDrizzleTransactionLocal,
-  isInDrizzleTransaction,
-  setDrizzleTransactionLocal,
-} from "./drizzle-transaction.js";
+import { getDrizzleTransactionLocal, setDrizzleTransactionLocal } from "./drizzle-transaction.js";
 
 const approvedJoin = { name: "draft-write-join" };
 
@@ -20,7 +16,7 @@ export function approveDraftWriteJoin(): void {
 }
 
 export function assertDraftWriteJoinAllowed(): void {
-  if (isInDrizzleTransaction() && getDrizzleTransactionLocal<boolean>(approvedJoin) !== true) {
+  if (getDrizzleTransactionLocal<boolean>(approvedJoin) !== true) {
     throw new DraftWriteJoinRefusedError();
   }
 }

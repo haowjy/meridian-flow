@@ -9,7 +9,7 @@ An account with no live project gets one at sign-in: the project, its locked No 
 sources and its first `Chapter 1` commit in one transaction. The bootstrap
 (`adapters/drizzle-project-bootstrap.ts`) makes the project through the project repository's
 `create` without a title so it gets the same default title as any untitled project. Bootstrap
-adds the per-user lock, the live-project check and the chapter. Authenticated entry asks
+takes the account and new project write keys, rechecks for a live project and seeds the chapter. Authenticated entry asks
 "has a live project" lock-free (`ensureDefaultBootstrapReady`), and only an account without one
 enters the locked bootstrap: running it on every request made the warm path pay for work it no
 longer needed. So after the writer deletes their last project, the next sign-in makes another.

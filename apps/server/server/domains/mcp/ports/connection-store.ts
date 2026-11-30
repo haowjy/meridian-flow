@@ -65,7 +65,10 @@ export interface ConnectionStore {
     change: { spec?: McpConnectionSpec; sealedToken?: string | null },
   ): Promise<StoredConnection | null>;
   savePin(connectionId: McpConnectionId, pin: McpPin, pinHash: string): Promise<PinRecord>;
-  setRemoved(accountId: UserId, id: McpConnectionId, at: Date | null): Promise<"ok" | "missing">;
+  setRemoved(
+    row: Pick<ConnectionRow, "accountId" | "projectId" | "id">,
+    at: Date | null,
+  ): Promise<"ok" | "missing">;
   findPin(pinId: McpPinId): Promise<PinRecord | null>;
   purgeRemovedBefore(cutoff: Date): Promise<number>;
   readSealedToken(connectionId: McpConnectionId, accountId: UserId): Promise<string | null>;

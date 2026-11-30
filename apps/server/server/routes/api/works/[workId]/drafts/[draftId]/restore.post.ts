@@ -14,6 +14,7 @@ export default defineEventHandler(async (event) => {
       rawBody: await readBody(event),
       draftId,
     },
-    (work) => app.documentSync.workDrafts.restore({ workId: work.id, draftId }),
+    (work) =>
+      app.documentSync.workDrafts.restore({ projectId: work.projectId, workId: work.id, draftId }),
   );
 });

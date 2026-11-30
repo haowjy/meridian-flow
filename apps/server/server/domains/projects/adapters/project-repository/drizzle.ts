@@ -2,14 +2,12 @@ import type { Project } from "@meridian/contracts/projects";
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { projects } from "@meridian/database/schema";
-import { and, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, or } from "drizzle-orm";
 import {
   currentDrizzleDb,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
-import { lockProjectLifecycleExclusive } from "../../../../shared/project-lifecycle-lock.js";
 import { isUuid } from "../../../../shared/uuid.js";
-import { writeKeysEnabled } from "../../../../shared/write-keys.js";
 import { provisionProjectSources } from "../../../context/index.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
 import type {
@@ -34,12 +32,6 @@ function mapProject(row: ProjectRow): Project {
     deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
   };
 }
-export async function lockUserProjects(db: Database, userId: UserId): Promise<void> {
-  await currentDrizzleDb(db).execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0::bigint))`,
-  );
-}
-
 export interface DrizzleProjectRepositoryDeps {
   db: Database;
   fileAccessChanges: Pick<FileAccessChanges, "publish">;
@@ -58,7 +50,6 @@ export function createDrizzleProjectRepository(
         async () => {
           const title = input.title?.trim() || DEFAULT_PROJECT_TITLE;
           const tx = currentDrizzleDb(db);
-          await lockUserProjects(db, input.userId);
           const reserved = await tx
             .select({ slug: projects.slug })
             .from(projects)
@@ -139,7 +130,7 @@ export function createDrizzleProjectRepository(
         return mapProject(row);
       };
       const scope = { label: "project.rename", writeKeys: { projects: [id] } };
-      return writeKeysEnabled ? runInDrizzleTransaction(db, scope, rename) : rename();
+      return runInDrizzleTransaction(db, scope, rename);
     },
     async softDelete(id: ProjectId): Promise<Project> {
       return runInDrizzleTransaction(
@@ -147,7 +138,6 @@ export function createDrizzleProjectRepository(
         { label: "project.delete", writeKeys: { projects: [id] } },
         async () => {
           const activeDb = currentDrizzleDb(db);
-          await lockProjectLifecycleExclusive(db, id);
           const [existing] = await activeDb
             .select()
             .from(projects)
@@ -172,7 +162,6 @@ export function createDrizzleProjectRepository(
         db,
         { label: "project.restore", writeKeys: { projects: [id] } },
         async () => {
-          await lockProjectLifecycleExclusive(db, id);
           const [row] = await currentDrizzleDb(db)
             .update(projects)
             .set({ deletedAt: null, updatedAt: new Date() })

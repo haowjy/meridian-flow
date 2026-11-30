@@ -57,16 +57,17 @@ import {
   currentDrizzleDb,
   type DrizzleDb,
   isInDrizzleTransaction,
+  requireWriteKeys,
   runAfterDrizzleCommit,
   runDetachedFromDrizzleTransaction,
   runInDrizzleTransaction,
   runOutsideDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
-import { documentWriteKeys, projectWriteKeys } from "../../../shared/write-key-owners.js";
+import { documentWriteKeys, keysForOwner } from "../../../shared/write-key-owners.js";
 import {
   assertNoNestedWrite,
+  namesOfWriteKeys,
   type WriteKeys,
-  writeKeysEnabled,
 } from "../../../shared/write-keys.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 
@@ -113,7 +114,7 @@ interface Loaded {
   readonly room: DocumentRoom;
   readonly name: string;
   readonly docs: RoomDocs;
-  readonly writeKeys: WriteKeys | undefined;
+  readonly writeKeys: WriteKeys;
   dirty: Set<DocKey>;
   // Moved only after the save's commit, to versions taken at its export.
   saved: Map<DocKey, DocVersion>;
@@ -195,7 +196,7 @@ export function createPostgresDocumentRooms(input: {
   eventSink: EventSink;
   schemaVersion: number;
   onLiveSaved?(documentId: DocumentId): void;
-  onForkPendingChanged?(draftId: DraftId): Promise<void>;
+  onForkPendingChanged?(projectId: string, draftId: DraftId): Promise<void>;
   onForkDeleted?(room: ForkRoom): Promise<void>;
   bounds?: Partial<RoomBounds>;
 }): PostgresDocumentRooms {
@@ -280,8 +281,9 @@ export function createPostgresDocumentRooms(input: {
       const live = room.kind === "fork" ? await load(liveRoomOf(room)) : null;
       const [rows, writeKeys] = await Promise.all([
         runOutsideDrizzleTransaction(() => readRows(db, name)),
-        writeKeysEnabled ? roomWriteKeys(room) : undefined,
+        roomWriteKeys(room),
       ]);
+      if (!namesOfWriteKeys(writeKeys).length) throw new Error(`No owner for room ${name}`);
       const docs = RoomDocs.load(
         shape,
         freshServerPeerId(),
@@ -493,19 +495,27 @@ export function createPostgresDocumentRooms(input: {
     // A purged document holds no content: every write to its rows runs under its lock, which the
     // purge held, so this read decides whether the write comes before or after the purge.
     const [row] = await tx
-      .select({ purgedAt: documents.contentPurgedAt })
+      .select({
+        purgedAt: documents.contentPurgedAt,
+        projectId: documents.projectId,
+        userId: documents.userId,
+      })
       .from(documents)
       .where(eq(documents.id, room.documentId));
     if (row?.purgedAt) return NOTHING_WRITTEN;
     // A purged draft's fork has no rows to write. The purge deletes the draft under this
     // document's lock, so the read needs no row lock: one would follow the document key, against
     // the lock order every press takes.
+    if (room.kind === "live" && row) requireWriteKeys(keysForOwner(row));
+    let draftProjectId: string | undefined;
     if (room.kind === "fork") {
       const [draft] = await tx
-        .select({ id: drafts.id })
+        .select({ projectId: drafts.projectId })
         .from(drafts)
         .where(eq(drafts.id, room.draftId));
       if (!draft) return NOTHING_WRITTEN;
+      draftProjectId = draft.projectId;
+      requireWriteKeys({ projects: [draftProjectId] });
     }
     const rows = [...keys].flatMap((docKey) => {
       const doc = docs.doc(docKey);
@@ -513,8 +523,8 @@ export function createPostgresDocumentRooms(input: {
     });
     if (rows.length === 0) return NOTHING_WRITTEN;
     const { bytes, stored } = await writeSnapshots(tx, rows);
-    if (room.kind === "fork" && (await markFork(tx, room, docs)))
-      await input.onForkPendingChanged?.(room.draftId);
+    if (room.kind === "fork" && draftProjectId && (await markFork(tx, room, docs)))
+      await input.onForkPendingChanged?.(draftProjectId, room.draftId);
     await tx
       .update(documents)
       .set({
@@ -527,15 +537,16 @@ export function createPostgresDocumentRooms(input: {
   }
 
   async function roomWriteKeys(room: DocumentRoom) {
-    return room.kind === "live"
-      ? documentWriteKeys(db, room.documentId)
-      : projectWriteKeys(db, "draft", room.draftId);
+    if (room.kind === "live") return documentWriteKeys(db, room.documentId);
+    const [draft] = await currentDrizzleDb(db)
+      .select({ projectId: drafts.projectId })
+      .from(drafts)
+      .where(eq(drafts.id, room.draftId));
+    return { projects: draft ? [draft.projectId] : [] };
   }
 
   async function save(loaded: Loaded, reason: string): Promise<void> {
-    const { writeKeys } = loaded;
-    if (writeKeys?.projects?.length || writeKeys?.accounts?.length)
-      assertNoNestedWrite("room.save");
+    assertNoNestedWrite("room.save");
     loaded.saving++;
     const run = loaded.queue.then(() => saveUnlessIdle(loaded, reason));
     loaded.queue = Promise.allSettled([run]).then(() => {
@@ -643,7 +654,7 @@ export function createPostgresDocumentRooms(input: {
     return run;
   }
 
-  async function compact(live: DocumentRoom & { kind: "live" }, writeKeys: WriteKeys | undefined) {
+  async function compact(live: DocumentRoom & { kind: "live" }, writeKeys: WriteKeys) {
     const name = loroRoomName(live);
     const result = await runOutsideDrizzleTransaction(() =>
       runInDrizzleTransaction(db, { label: "room.compact", writeKeys }, async () => {
@@ -858,60 +869,56 @@ export function createPostgresDocumentRooms(input: {
     },
 
     async commit(_given, room, batch, origin) {
-      const writeKeys = writeKeysEnabled ? await roomWriteKeys(room) : undefined;
-      return runInDrizzleTransaction(db, { label: "room.commit", writeKeys }, async () => {
-        const tx = currentDrizzleDb(db);
-        const entries = decodeEnvelope(batch);
-        await lockRoom(tx, room);
-        const copy = await copyInTransaction(tx, room, freshServerPeerId());
-        let restore: Uint8Array | null = null;
-        let written: Written;
-        try {
-          const result = copy.importBatch(entries);
-          if (result.restore.length) restore = encodeChanges(result.restore);
-          written = await writeRows(tx, room, copy, result.changed);
-        } finally {
-          copy.free();
+      if (!isInDrizzleTransaction()) throw new Error("room.commit requires a transaction");
+      const tx = currentDrizzleDb(db);
+      const entries = decodeEnvelope(batch);
+      await lockRoom(tx, room);
+      const copy = await copyInTransaction(tx, room, freshServerPeerId());
+      let restore: Uint8Array | null = null;
+      let written: Written;
+      try {
+        const result = copy.importBatch(entries);
+        if (result.restore.length) restore = encodeChanges(result.restore);
+        written = await writeRows(tx, room, copy, result.changed);
+      } finally {
+        copy.free();
+      }
+      const land = () => {
+        const loaded = rooms.get(loroRoomName(room));
+        if (loaded && !loaded.unloading) {
+          importInto(loaded, batch, origin, written.stored);
+          return noteSaved(loaded, written.stored);
         }
-        const land = () => {
-          const loaded = rooms.get(loroRoomName(room));
-          if (loaded && !loaded.unloading) {
-            importInto(loaded, batch, origin, written.stored);
-            return noteSaved(loaded, written.stored);
-          }
-          emitTo(room, batch, origin);
-          if (restore) emitTo(room, restore, "server:restore");
-          emitSaved(loroRoomName(room), written.stored);
-        };
-        runAfterDrizzleCommit(land);
-      });
+        emitTo(room, batch, origin);
+        if (restore) emitTo(room, restore, "server:restore");
+        emitSaved(loroRoomName(room), written.stored);
+      };
+      runAfterDrizzleCommit(land);
     },
 
     async seed(_given, room, snapshots) {
-      const writeKeys = writeKeysEnabled ? await roomWriteKeys(room) : undefined;
-      return runInDrizzleTransaction(db, { label: "room.seed", writeKeys }, async () => {
-        const tx = currentDrizzleDb(db);
-        const entries = decodeEnvelope(snapshots);
-        const name = loroRoomName(room);
-        await lockRoom(tx, room);
-        const docs = RoomDocs.load(shape, freshServerPeerId(), entries);
-        let written: Written;
-        try {
-          written = await writeRows(tx, room, docs, entries.keys());
-        } finally {
-          docs.free();
+      if (!isInDrizzleTransaction()) throw new Error("room.seed requires a transaction");
+      const tx = currentDrizzleDb(db);
+      const entries = decodeEnvelope(snapshots);
+      const name = loroRoomName(room);
+      await lockRoom(tx, room);
+      const docs = RoomDocs.load(shape, freshServerPeerId(), entries);
+      let written: Written;
+      try {
+        written = await writeRows(tx, room, docs, entries.keys());
+      } finally {
+        docs.free();
+      }
+      const land = () => {
+        const loaded = rooms.get(name);
+        if (!loaded || loaded.unloading) {
+          emitTo(room, snapshots, "server:seed");
+          return emitSaved(name, written.stored);
         }
-        const land = () => {
-          const loaded = rooms.get(name);
-          if (!loaded || loaded.unloading) {
-            emitTo(room, snapshots, "server:seed");
-            return emitSaved(name, written.stored);
-          }
-          importInto(loaded, snapshots, "server:seed", written.stored);
-          noteSaved(loaded, written.stored);
-        };
-        runAfterDrizzleCommit(land);
-      });
+        importInto(loaded, snapshots, "server:seed", written.stored);
+        noteSaved(loaded, written.stored);
+      };
+      runAfterDrizzleCommit(land);
     },
 
     subscribe(room, listener) {
@@ -977,24 +984,30 @@ export function createPostgresDocumentRooms(input: {
       const cutoff = deletionPurgeCutoff(now);
       const due = await runOutsideDrizzleTransaction(() =>
         db
-          .select({ draftId: documentForks.draftId, documentId: documentForks.documentId })
+          .select({
+            draftId: documentForks.draftId,
+            documentId: documentForks.documentId,
+            projectId: drafts.projectId,
+          })
           .from(documentForks)
+          .innerJoin(drafts, eq(drafts.id, documentForks.draftId))
           .where(or(lte(documentForks.checkedAt, cutoff), lte(documentForks.emptySince, cutoff)))
           .orderBy(documentForks.checkedAt)
           .limit(FORK_RETIRE_BATCH),
       );
       let retired = 0;
-      for (const { draftId, documentId } of due) {
+      for (const { draftId, documentId, projectId } of due) {
         const room: ForkRoom = { kind: "fork", draftId, documentId };
         if (rooms.has(loroRoomName(room))) continue;
-        const writeKeys = writeKeysEnabled ? await roomWriteKeys(room) : undefined;
+        const writeKeys = { projects: [projectId] };
         const gone = await runOutsideDrizzleTransaction(() =>
           runInDrizzleTransaction(db, { label: "room.retire_empty_fork", writeKeys }, async () => {
             const tx = currentDrizzleDb(db);
             await lockRoom(tx, room);
             const docs = await copyInTransaction(tx, room, freshServerPeerId());
             try {
-              if (await markFork(tx, room, docs)) await input.onForkPendingChanged?.(draftId);
+              if (await markFork(tx, room, docs))
+                await input.onForkPendingChanged?.(projectId, draftId);
             } finally {
               docs.free();
             }

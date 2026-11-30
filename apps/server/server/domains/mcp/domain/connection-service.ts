@@ -313,7 +313,7 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
 
     async remove(accountId: UserId, id: McpConnectionId): Promise<void> {
       const stored = await owned(accountId, id);
-      await deps.store.setRemoved(accountId, id, now());
+      await deps.store.setRemoved(stored.row, now());
       void deps.client.close(deps.sessionKey(stored.row));
       deps.statusChanged(stored.row);
     },
@@ -321,7 +321,7 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
     async undo(accountId: UserId, id: McpConnectionId): Promise<McpConnectionView> {
       const stored = await deps.store.find(accountId, id);
       if (!stored) throw new McpConnectionError("not_found", "Connection not found.");
-      await deps.store.setRemoved(accountId, id, null);
+      await deps.store.setRemoved(stored.row, null);
       deps.statusChanged(stored.row);
       const fresh = (await deps.store.find(accountId, id)) ?? stored;
       checks.startDue([fresh.row]);

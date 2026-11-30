@@ -29,6 +29,10 @@ import {
   writerEdit,
 } from "../../../../apps/server/server/domains/collab/test-support/live-room-text.ts";
 import type { EventRecord } from "../../../../apps/server/server/domains/observability/index.ts";
+import {
+  currentDrizzleDb,
+  runInDrizzleTransaction,
+} from "../../../../apps/server/server/shared/drizzle-transaction.ts";
 import { treeSeeder } from "../../../../apps/server/server/test-support/tree-seed.ts";
 import { createScratchDatabase } from "../model-edit-harness/scratch.mts";
 
@@ -69,6 +73,12 @@ try {
   await raw`insert into drafts(id,project_id,created_by) values (${draftId},${project},${user})`;
   const live = { kind: "live", documentId } as const;
   const fork = { kind: "fork", draftId, documentId } as const;
+  const write = <T,>(operation: (tx: ReturnType<typeof currentDrizzleDb>) => Promise<T>) =>
+    runInDrizzleTransaction(
+      db,
+      { label: "probe.history_write", writeKeys: { projects: [project] } },
+      () => operation(currentDrizzleDb(db)),
+    );
   const type = async (rounds: number, label: string) => {
     for (let i = 0; i < rounds; i++)
       await writerEdit(rooms, documentId, (current) => [
@@ -172,8 +182,10 @@ try {
       liveVersion: new Map(),
       by: { press: "probe" },
     });
-    await rooms.commit(db, live, encodeEnvelope(pressLive.exportSince(liveBase)), "press:probe");
-    await rooms.commit(db, fork, encodeEnvelope(press.exportSince(forkBase)), "press:probe");
+    await write(async (tx) => {
+      await rooms.commit(tx, live, encodeEnvelope(pressLive.exportSince(liveBase)), "press:probe");
+      await rooms.commit(tx, fork, encodeEnvelope(press.exportSince(forkBase)), "press:probe");
+    });
     const drafted = readDocument(press).find((block) => block.id === openingId);
     const landed = (await liveMarkdown(rooms, documentId)).split("\n\n")[0];
     console.log(`     applied after the cut: ${JSON.stringify(landed)}`);
@@ -241,7 +253,9 @@ try {
     ],
     { by: { turn: "probe" }, newBlockId },
   );
-  await rooms.commit(db, live, encodeEnvelope(agent.exportSince(agentBase)), "turn:probe");
+  await write((tx) =>
+    rooms.commit(tx, live, encodeEnvelope(agent.exportSince(agentBase)), "turn:probe"),
+  );
   agent.free();
   writeDocument(tab, readDocument(tab).slice(0, -1));
   await rooms.write(live, encodeEnvelope(tab.exportSince(tabBase)), "probe:tab");
@@ -289,11 +303,8 @@ try {
   const discard = await rooms.read(emptyFork);
   const discardBase = discard.version();
   discardBlocks(discard, "all", { by: { press: "probe-discard" } });
-  await rooms.commit(
-    db,
-    emptyFork,
-    encodeEnvelope(discard.exportSince(discardBase)),
-    "press:probe",
+  await write((tx) =>
+    rooms.commit(tx, emptyFork, encodeEnvelope(discard.exportSince(discardBase)), "press:probe"),
   );
   discard.free();
   check((await forkRow(emptyDraft))?.pending === false, "a Discard of every change clears pending");

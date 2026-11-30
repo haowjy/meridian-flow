@@ -38,6 +38,7 @@ export default defineEventHandler(async (event) => {
             const { changed } = await softDeleteWork(
               { works: app.workRepo, stopThreads: app.stopThreads },
               work.id,
+              work.projectId,
             );
             return changed ? {} : already("deleted");
           },

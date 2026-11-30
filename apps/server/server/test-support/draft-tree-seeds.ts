@@ -132,7 +132,7 @@ export function draftTreeWorldOver(
   const { id: projectId, userId, sources } = project;
   const drafts = createDrafts({
     store: createDrizzleDraftStore(db),
-    boundary: createDrizzleDraftWriteBoundary(db, createTestWorkProjectionMutation(db)),
+    boundary: createDrizzleDraftWriteBoundary(createTestWorkProjectionMutation(db)),
   });
   const madeWorks: WorkId[] = [...existingWorks];
 

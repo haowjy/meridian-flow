@@ -12,14 +12,14 @@ import { drafts } from "@meridian/database/schema";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { draftOwnerSql } from "../../../shared/draft-owner.js";
 import { livingDocumentSql } from "../../context/tree/living-document.js";
-import type { TurnInverseQuery } from "../domain/turn-inverse-service.js";
+import type { TurnInverseReadQuery } from "../domain/turn-inverse-service.js";
 import type { TurnEditedDocumentId, TurnFolderTarget } from "../domain/turn-live-lineage.js";
 
 export const receiptDraftExists = or(isNull(treeEditReceipts.draftId), isNotNull(drafts.id));
 
 export async function readTurnEditTargets(
   db: Pick<Database, "select">,
-  query: TurnInverseQuery,
+  query: Pick<TurnInverseReadQuery, "threadId" | "turnId" | "responseIdentity" | "documentIds">,
 ): Promise<TurnEditedDocumentId[]> {
   const owner = draftOwnerSql();
   const draftOf = sql<string | null>`${documentEditParts.origin}->>'draftId'`;
@@ -86,8 +86,8 @@ function firstChangedBlock(delta: StoredDelta): string | undefined {
 export async function readTurnFolderTargets(
   db: Pick<Database, "selectDistinct">,
   query: {
-    threadId: TurnInverseQuery["threadId"];
-    turnId: NonNullable<TurnInverseQuery["turnId"]>;
+    threadId: TurnInverseReadQuery["threadId"];
+    turnId: NonNullable<TurnInverseReadQuery["turnId"]>;
   },
 ): Promise<TurnFolderTarget[]> {
   const rows = await db
@@ -124,8 +124,8 @@ export async function readTurnFolderTargets(
 export async function readTurnTreeTargets(
   db: Pick<Database, "selectDistinct">,
   query: {
-    threadId: TurnInverseQuery["threadId"];
-    turnId: NonNullable<TurnInverseQuery["turnId"]>;
+    threadId: TurnInverseReadQuery["threadId"];
+    turnId: NonNullable<TurnInverseReadQuery["turnId"]>;
   },
   known: readonly TurnEditedDocumentId[],
 ): Promise<TurnEditedDocumentId[]> {

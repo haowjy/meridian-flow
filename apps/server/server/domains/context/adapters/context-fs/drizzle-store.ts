@@ -12,7 +12,7 @@ import {
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../../shared/uuid.js";
-import { writeKeysEnabled } from "../../../../shared/write-keys.js";
+import type { WriteKeys } from "../../../../shared/write-keys.js";
 import type {
   ContextDocument,
   ContextDocumentStore,
@@ -20,7 +20,6 @@ import type {
   ContextSubtree,
   LocatedContextDocument,
 } from "../../ports/context-document-store.js";
-import { writeKeysForLists } from "../../ports/tree-list-store.js";
 import {
   createTreeReader,
   type PathResolution,
@@ -29,7 +28,6 @@ import {
   visibleDocuments,
   visibleFolders,
 } from "../../tree/tree-view.js";
-import { treeListOfSource } from "../tree-list-facts.js";
 
 type DocumentRow = Pick<
   VisibleDocument,
@@ -97,6 +95,7 @@ export async function locateDocumentById(
 export interface DrizzleContextDocumentStoreDeps {
   db: Database;
   contextSourceId: string;
+  writeKeys: WriteKeys;
 }
 
 export class DrizzleContextDocumentStore implements ContextDocumentStore {
@@ -119,9 +118,7 @@ export class DrizzleContextDocumentStore implements ContextDocumentStore {
   }
 
   async transaction<T>(operation: () => Promise<T>): Promise<T> {
-    const writeKeys = writeKeysEnabled
-      ? writeKeysForLists([await treeListOfSource(this.deps.db, this.sourceId)])
-      : undefined;
+    const writeKeys = this.deps.writeKeys;
     return runInDrizzleTransaction(this.deps.db, { label: "context.write", writeKeys }, operation);
   }
 

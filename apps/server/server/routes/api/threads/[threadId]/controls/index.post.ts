@@ -15,13 +15,14 @@ import { requireRequestId } from "../../../../../lib/request-id.js";
 export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);
   const threadId = requireRequestId(getRouterParam(event, "threadId"), "threadId");
-  await app.threadRuntime.requireOwnedThread(threadId, user.userId);
+  const thread = await app.threadRuntime.requireOwnedThread(threadId, user.userId);
   const parsed = threadControlRequestSchema.safeParse(await readBody(event));
   if (!parsed.success) throw createError({ statusCode: 400, message: "invalid_control" });
   try {
     const result = await app.delivery.enqueueControl({
       ...parsed.data,
       threadId,
+      projectId: thread.projectId,
       provenance: { kind: "writer", actorId: user.userId },
     });
     setResponseStatus(event, result.created ? 201 : 200);

@@ -19,6 +19,11 @@ export default defineEventHandler(async (event) => {
       draftId,
     },
     (work, body) =>
-      app.documentSync.workDrafts.rename({ workId: work.id, draftId, name: draftName(body.name) }),
+      app.documentSync.workDrafts.rename({
+        projectId: work.projectId,
+        workId: work.id,
+        draftId,
+        name: draftName(body.name),
+      }),
   );
 });

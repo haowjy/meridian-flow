@@ -36,7 +36,7 @@ are the other two:
   already holds the list's key. A draft opening changes no row:
   the document must show in the Work's view for the draft to open.
 
-Work rows and lifecycle locks (`lockSeamWorks`) come first, then the list's advisory lock
+After write keys, take Work rows and lineage keys (`lockSeamWorks`), then the list's advisory lock
 (`lockDocumentMutation` on the list id), in this order:
 
 1. bring this process's copy to the stored list: when the row's frontiers name ops the copy

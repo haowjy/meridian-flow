@@ -230,6 +230,7 @@ else
         onStream: async (call) => {
           if (call !== 1) return;
           await rig.delivery.enqueueControl({
+            projectId: rig.ids.project,
             threadId: rig.threadId as never,
             provenance: { kind: "writer", actorId: rig.ids.user },
             id: crypto.randomUUID(),
@@ -880,6 +881,7 @@ else
       const done = run.execute();
       await held.started;
       await rig.delivery.enqueueControl({
+        projectId: rig.ids.project,
         threadId: rig.threadId as never,
         provenance: { kind: "writer", actorId: rig.ids.user },
         id: crypto.randomUUID(),

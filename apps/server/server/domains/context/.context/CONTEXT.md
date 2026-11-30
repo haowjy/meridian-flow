@@ -200,7 +200,7 @@ document keys; a caller holds no document or namespace key when it submits. `con
   remains only where no document has been decided: a create, and `port.read` of a path for a person
   opening a thread's context.
 - **Create.** The record, the document's first text and its arrival are one unit
-  (`documentCreation.createDocumentAtomically`; `live-create.ts`). A create never replaces or
+  (`documentCreation.createDocument`; `live-create.ts`). A create never replaces or
   joins another document, and is never refused for a name: beside a node of that name it makes a
   twin (rule 14), and the answer's URI is the path it landed at (`Landed`, spelled by the router),
   a twin's leaf with its `~id`. A `~id` segment that reaches no node reads as its name, for writers
@@ -296,7 +296,7 @@ one source's tree contributes.
   its text is written straight into the document's Live room (`writeWorkCreatedContent`), and the
   pending create is its whole pending state; it is not a live arrival. The live insert is one `submit` of `create` records
   (`SourceTree.insertTree`, ranks from `generateNKeysBetween`); the creation aggregate
-  (`createDocumentsAtomically`) persists the identities, `installSeeds` writes the seeds' Live rows (`encodeSeed`'s states), and every arrival settles once, so ahead refs pointing at a copy's new address
+  (`createDocuments`) persists the identities, `installSeeds` writes the seeds' Live rows (`encodeSeed`'s states), and every arrival settles once, so ahead refs pointing at a copy's new address
   settle. Projections and link rows are derived after the transaction commits, four documents at a
   time (`refreshDocumentProjection`), and the answer does not wait for them: a successful answer
   means the rows are committed, not derived. A derivation that fails is logged and the stale sweep

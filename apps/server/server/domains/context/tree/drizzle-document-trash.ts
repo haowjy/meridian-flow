@@ -23,13 +23,16 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, notExists, sql } f
 import { alias } from "drizzle-orm/pg-core";
 import type { LoroDoc } from "loro-crdt";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
-import { documentWriteKeys } from "../../../shared/write-key-owners.js";
-import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import { createObjectRelease, type ObjectStorePort } from "../../storage/index.js";
 import { trashActorsOf } from "../adapters/trash-removals.js";
 import type { DocumentPurgeDisposal, DocumentTrash } from "../ports/document-trash.js";
-import { type TreeList, type TreeListStore, TreeRefusal } from "../ports/tree-list-store.js";
+import {
+  type TreeList,
+  type TreeListStore,
+  TreeRefusal,
+  writeKeysForLists,
+} from "../ports/tree-list-store.js";
 import {
   type DocumentContentEnd,
   type Released,
@@ -42,7 +45,7 @@ import {
   ownerProjectIdSql,
   sourceOwnerProjectId,
 } from "./source-owner.js";
-import { loadDocumentAddresses, ownerOfDocument } from "./tree-addresses.js";
+import { loadDocumentAddresses } from "./tree-addresses.js";
 
 const DOCUMENT_PURGE_BATCH_LIMIT = 100;
 const ENTRY_PAGE = 100;
@@ -343,21 +346,23 @@ export function createDrizzleDocumentTrash(deps: {
     }));
   }
 
-  async function purgeUnviewed(documentId: DocumentId, cutoff: Date): Promise<Released | null> {
-    const writeKeys = writeKeysEnabled ? await documentWriteKeys(deps.db, documentId) : undefined;
+  async function purgeUnviewed(
+    documentId: DocumentId,
+    list: TreeList,
+    cutoff: Date,
+  ): Promise<Released | null> {
+    const writeKeys = writeKeysForLists([list]);
     const tx = () => currentDrizzleDb(deps.db);
     try {
       return await runInDrizzleTransaction(
         deps.db,
         { label: "trash.purge_unviewed", writeKeys },
         async () => {
-          const owner = await ownerOfDocument(tx(), documentId);
-          if (!owner) return null;
           // Its owner's list holds its create (no view shows it, so nothing moved it to another
           // list) and is the one an Undo of the Discard reshows it from: a read of what is still
           // unsettled, under the list's key.
           await deps.tree.submit({
-            lists: [owner],
+            lists: [list],
             make: (copies) => {
               if (copies.some(({ writer }) => unsettledOn(writer.doc, new Set([documentId]))))
                 throw new TreeRefusal("held");
@@ -373,7 +378,7 @@ export function createDrizzleDocumentTrash(deps: {
           // The list that holds its create says the content is gone: the browsers keeping a copy
           // of a Discarded document delete it on this record, the one fact they can trust.
           await deps.tree.submit({
-            lists: [owner],
+            lists: [list],
             make: (copies) => {
               for (const { writer } of copies) {
                 const create = listRecords(writer.doc).find(
@@ -484,15 +489,19 @@ export function createDrizzleDocumentTrash(deps: {
       }
       while (count < DOCUMENT_PURGE_BATCH_LIMIT) {
         const candidates = await currentDrizzleDb(deps.db)
-          .select({ id: documents.id })
+          .select({ id: documents.id, projectId: documents.projectId, userId: documents.userId })
           .from(documents)
           .where(unviewedBefore(cutoff))
           .orderBy(asc(documents.inNoViewSince), asc(documents.id))
           .limit(DOCUMENT_PURGE_BATCH_LIMIT - count);
         if (candidates.length === 0) break;
         const before = count;
-        for (const { id } of candidates)
-          await finish(await isolated(id, () => purgeUnviewed(id as DocumentId, cutoff)));
+        for (const candidate of candidates)
+          await finish(
+            await isolated(candidate.id, () =>
+              purgeUnviewed(candidate.id, ownerFrom(candidate), cutoff),
+            ),
+          );
         if (count === before) break;
       }
       return count;

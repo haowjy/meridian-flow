@@ -1,12 +1,11 @@
 import type { Database } from "@meridian/database";
 import {
   getDrizzleTransactionLocal,
+  requireWriteKeys,
   runInDrizzleTransaction,
   setDrizzleTransactionLocal,
 } from "../../../shared/drizzle-transaction.js";
 import { lockThreadAsRuntime } from "../../../shared/thread-work-lock.js";
-import { projectWriteKeys } from "../../../shared/write-key-owners.js";
-import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import { isMultiThreadLocker, type ThreadLock } from "../loop/thread-lock.js";
 import { noteThreadLocked, type RunStatePublisher } from "./drizzle-run-state.js";
 
@@ -16,18 +15,15 @@ export function createDrizzleThreadLock(
 ): ThreadLock {
   return {
     async withThreadLock(threadId, operation, options) {
-      const projectWrite = options?.projectWrite;
-      const writeKeys =
-        writeKeysEnabled &&
-        (typeof projectWrite === "function" ? await projectWrite() : projectWrite)
-          ? await projectWriteKeys(db, "thread", threadId)
-          : undefined;
+      const projectId = options?.projectId;
+      const writeKeys = projectId ? { projects: [projectId] } : undefined;
       return runInDrizzleTransaction(
         db,
         { label: options?.label ?? "thread.lock", writeKeys },
         async () => {
           const later = noteThreadLock(threadId);
-          await lockThreadAsRuntime(db, threadId, { skipLockedAsks: later });
+          const thread = await lockThreadAsRuntime(db, threadId, { skipLockedAsks: later });
+          if (projectId && thread) requireWriteKeys({ projects: [thread.projectId] });
           noteThreadLocked(threadId, events && { db, events });
           return operation();
         },

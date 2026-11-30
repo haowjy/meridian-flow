@@ -15,7 +15,7 @@ export function createPostgresWorkDraftDisposal(db: Database): WorkDraftDisposal
     treeLists,
     drafts: createDrafts({
       store: createDrizzleDraftStore(db),
-      boundary: createDrizzleDraftWriteBoundary(db, createTestWorkProjectionMutation(db)),
+      boundary: createDrizzleDraftWriteBoundary(createTestWorkProjectionMutation(db)),
     }),
   });
 }

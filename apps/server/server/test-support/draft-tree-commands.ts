@@ -313,7 +313,7 @@ export function draftTreeCommands(
 
   async function purge(work: ScenarioWork) {
     const { runtime } = composed();
-    await runtime.ports.workRepo.softDelete(work.id);
+    await runtime.ports.workRepo.softDelete(work.id, projectId);
     await world.db
       .update(works)
       .set({ deletedAt: new Date(Date.now() - 32 * 24 * 60 * 60 * 1_000) })

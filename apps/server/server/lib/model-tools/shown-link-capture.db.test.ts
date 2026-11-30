@@ -340,7 +340,7 @@ async function runTurn(
     documentEvidence: h.store,
     referenceReader: control.referenceReader ?? h.referenceReader,
   });
-  await rig.repos.threadWorks.addMembership(rig.thread.id, h.work.id, true);
+  await rig.repos.threadWorks.addMembership(rig.thread.id, h.work.id, true, h.work.projectId);
   inspection.repos = rig.repos;
   await control.history?.(rig);
   let turnId: string | undefined;

@@ -71,10 +71,6 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
     savedBy: row.savedBy,
     hasPrevious,
   });
-  const lockPackage = (owner: SaveOwner, folder: string) =>
-    db().execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${`${"userId" in owner ? `user:${owner.userId}` : `project:${owner.projectId}`} ${folder}`}, 0))`,
-    );
   const latestOf = async (owner: SaveOwner, folder: string) => {
     const [row] = await db()
       .select()
@@ -164,7 +160,6 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
             "userId" in owner ? { accounts: [owner.userId] } : { projects: [owner.projectId] },
         },
         async () => {
-          await lockPackage(owner, folder);
           const latest = await latestOf(owner, folder);
           const { value, publish } = await decide(latest);
           if (!publish) return { value };
@@ -231,7 +226,6 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
             .from(agentPackageSaves)
             .where(and(eq(agentPackageSaves.id, saveId), ownerIs(owner)));
           if (!target) return undefined;
-          await lockPackage(owner, target.folder);
           const latest = (await latestOf(owner, target.folder)) as PackageSave;
           const [undo] = await db()
             .select({ id: agentPackageSaves.id })

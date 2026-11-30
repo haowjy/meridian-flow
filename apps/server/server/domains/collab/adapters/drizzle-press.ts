@@ -365,7 +365,12 @@ export function createDrizzlePress(
         envelope,
         () =>
           deps.workProjection.mutate(
-            { drafts: draftIds, works: owners.works, lineages: owners.lineages },
+            {
+              projects: [envelope.projectId],
+              drafts: draftIds,
+              works: owners.works,
+              lineages: owners.lineages,
+            },
             async (locked): Promise<PressResult> => {
               const living: DraftPart[] = [];
               for (const part of parts) if (await deps.drafts.lock(part.draft)) living.push(part);
@@ -517,7 +522,12 @@ export function createDrizzlePress(
         envelope,
         () =>
           deps.workProjection.mutate(
-            { drafts: draftIds, works: owners.works, lineages: owners.lineages },
+            {
+              projects: [envelope.projectId],
+              drafts: draftIds,
+              works: owners.works,
+              lineages: owners.lineages,
+            },
             async (locked): Promise<PressUndoResult> => {
               const judge = await owners.judge(locked);
               const by = userActor(envelope.accountId);

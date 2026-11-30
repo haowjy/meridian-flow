@@ -15,9 +15,11 @@ that boundary. `OrganizeWake` is only a latency hint; durable rows are authorita
 Create persists roots and one entry per selected or implied folder, file, and
 unreadable item. `importNodeId(projectId, importId, rootId, kind, path)` is stable.
 The exact validated selection fingerprint distinguishes replay from a different
-command. A user advisory lock serializes the three-open-import limit; an import-id
-advisory lock reserves identity across projects and users. Replays run before
-checking the current destination or open limit.
+command. Create takes the project key and the acting account key because the
+three-open-import limit spans all of the account’s projects. The import ID is
+unique across projects and accounts; a conflicting insert does nothing, then
+reads the winner to tell a replay from a different request. Known replays run
+before checking the current destination or open limit.
 
 The header retains summary counts when its entries expire. Roots retain their
 historical creation facts. `project_id` is nullable with `ON DELETE SET NULL`;
@@ -143,9 +145,9 @@ fallback for selected targets.
 ## Organize transaction seam
 
 `OrganizeQueue` (claim, heartbeat and release with token predicates) stays separate
-from the repository. One organize transaction entry guards each batch and the reveal: lock the
-import, check organizing and the lease token, acquire the project lifecycle gate shared and check
-liveness, then run the writes in that same transaction. Do not add token arguments to upload
+from the repository. Each batch and the reveal take the project key first, then
+lock the import row and check the organizing state, lease token and project
+liveness before writing in that transaction. Do not add token arguments to upload
 mutations or open a second Context transaction. It is not an upload capability.
 
 **The text waits in its rows.** A batch of at most 500 nodes or 16 MiB writes each document's

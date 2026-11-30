@@ -29,7 +29,7 @@ function harness(receipts: WorkReceipt[]) {
           }) as never,
       },
       workContextNotices: { workChanged: vi.fn(async () => {}) },
-      transaction: works.transaction,
+      transaction: <T>(operation: () => Promise<T>) => works.transaction(operation, "project-1"),
       stopThreads: vi.fn(async () => {}),
       documentSync: { getDocumentAndTreeChip: async () => null },
       blocks: {
@@ -95,8 +95,8 @@ describe("Work receipt reversal", () => {
   it("undoes update/archive to the exact captured state", async () => {
     const h = harness([]);
     const work = await h.works.create({ projectId: "project-1", name: "Arc" });
-    await h.works.update(work.id, { name: "Arc revised" });
-    await h.works.archive(work.id);
+    await h.works.update(work.id, { name: "Arc revised" }, work.projectId);
+    await h.works.archive(work.id, work.projectId);
     const receipt: WorkReceipt = {
       operation: "update",
       changed: true,
@@ -117,7 +117,7 @@ describe("Work receipt reversal", () => {
   it("enqueues context inside the reversal transaction and returns the committed outcome", async () => {
     const h = harness([]);
     const work = await h.works.create({ projectId: "project-1", name: "Arc" });
-    await h.works.update(work.id, { name: "Arc revised" });
+    await h.works.update(work.id, { name: "Arc revised" }, work.projectId);
     const receipt: WorkReceipt = {
       operation: "update",
       changed: true,
@@ -139,7 +139,7 @@ describe("Work receipt reversal", () => {
         } finally {
           transactionActive = false;
         }
-      });
+      }, work.projectId);
     h.deps.workContextNotices.workChanged.mockImplementation(async () => {
       expect(transactionActive).toBe(true);
     });
@@ -159,7 +159,7 @@ describe("Work receipt reversal", () => {
   it("restores a delete although another Work now has the name", async () => {
     const h = harness([]);
     const work = await h.works.create({ projectId: "project-1", name: "Arc" });
-    await h.works.softDelete(work.id);
+    await h.works.softDelete(work.id, work.projectId);
     const receipt: WorkReceipt = {
       operation: "delete",
       changed: true,
@@ -249,7 +249,7 @@ describe("Work receipt reversal", () => {
   it("undoes A to B to C updates in reverse order, then reads Undone", async () => {
     const h = harness([]);
     const work = await h.works.create({ projectId: "project-1", name: "A" });
-    await h.works.update(work.id, { name: "C" });
+    await h.works.update(work.id, { name: "C" }, work.projectId);
     const receipts: WorkReceipt[] = [
       updateReceipt(work.id, "A", "B"),
       updateReceipt(work.id, "B", "C"),
@@ -277,7 +277,7 @@ describe("Work receipt reversal", () => {
   it("reports external C to D divergence without overwriting it", async () => {
     const h = harness([]);
     const work = await h.works.create({ projectId: "project-1", name: "A" });
-    await h.works.update(work.id, { name: "C" });
+    await h.works.update(work.id, { name: "C" }, work.projectId);
     const receipts = [updateReceipt(work.id, "A", "B"), updateReceipt(work.id, "B", "C")];
     Object.assign(h.deps.blocks, {
       listByTurn: async () =>
@@ -287,7 +287,7 @@ describe("Work receipt reversal", () => {
     await expect(
       getTurnReceiptChip(h.deps, { threadId: THREAD_ID, turnId: TURN_ID }),
     ).resolves.toMatchObject({ control: "undo" });
-    await h.works.update(work.id, { name: "D" });
+    await h.works.update(work.id, { name: "D" }, work.projectId);
     await expect(
       reverseWorkReceipts(h.deps, { threadId: THREAD_ID, turnId: TURN_ID }),
     ).resolves.toEqual([
@@ -300,8 +300,8 @@ describe("Work receipt reversal", () => {
   it("undoes a mixed update then delete sequence", async () => {
     const h = harness([]);
     const work = await h.works.create({ projectId: "project-1", name: "A" });
-    await h.works.update(work.id, { name: "B" });
-    await h.works.softDelete(work.id);
+    await h.works.update(work.id, { name: "B" }, work.projectId);
+    await h.works.softDelete(work.id, work.projectId);
     const receipts: WorkReceipt[] = [
       updateReceipt(work.id, "A", "B"),
       {

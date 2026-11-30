@@ -26,8 +26,6 @@ export function prepareLevelFiles(deps: ApplyLevelFilesDeps, input: ApplyFilesIn
     input.userId,
   );
   return {
-    // Caller takes package Save locks first (in Save order), then this level's list lock,
-    // then document mutation locks by id. All writes join that caller's transaction.
     async applyFiles(): Promise<FileChanges> {
       if (!isInDrizzleTransaction())
         throw new Error("applyFiles requires the caller's transaction");

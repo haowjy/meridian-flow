@@ -48,6 +48,6 @@ export async function resolveWorkMembership(
   const primaryWorkId =
     inherited ?? (await resolveRootWork(deps, { projectId: args.projectId, workId })).id;
 
-  await deps.threadWorks.addMembership(args.threadId, primaryWorkId, true);
+  await deps.threadWorks.addMembership(args.threadId, primaryWorkId, true, args.projectId);
   return primaryWorkId;
 }

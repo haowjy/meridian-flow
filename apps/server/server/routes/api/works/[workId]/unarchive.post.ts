@@ -39,6 +39,7 @@ export default defineEventHandler(async (event) => {
             { works: app.workRepo, workContextNotices: app.workContextNotices },
             workId,
             false,
+            work.projectId,
           );
           return { work: after, ...(!changed && already("active")) };
         }),

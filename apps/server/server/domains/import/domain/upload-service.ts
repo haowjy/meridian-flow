@@ -50,18 +50,15 @@ export function createImportUploadService(deps: {
     async create(projectId: string, userId: string, raw: unknown) {
       const selection = validateSelection(raw);
       const fingerprint = selectionFingerprint(selection);
+      function confirmReplay(existing: ImportRecord) {
+        if (existing.projectId !== projectId || existing.userId !== userId)
+          throw new ImportError(409, "import_exists");
+        if (existing.fingerprint !== fingerprint) throw new ImportError(409, "selection_mismatch");
+      }
       await repo.transaction(
         async () => {
-          await repo.lockUser(userId);
-          await repo.lockIdentity(selection.importId);
           const existing = await repo.read(selection.importId);
-          if (existing) {
-            if (existing.projectId !== projectId || existing.userId !== userId)
-              throw new ImportError(409, "import_exists");
-            if (existing.fingerprint !== fingerprint)
-              throw new ImportError(409, "selection_mismatch");
-            return;
-          }
+          if (existing) return confirmReplay(existing);
           if ((await repo.countOpen(userId)) >= IMPORT_LIMITS.openPerUser)
             throw new ImportError(409, "too_many_open_imports", {
               limit: IMPORT_LIMITS.openPerUser,
@@ -69,7 +66,7 @@ export function createImportUploadService(deps: {
           const { folderId } = await deps.tree.destination(selection.destination.folderUri);
           const { roots, entries } = selectionRows(selection, projectId);
           const now = await repo.now();
-          await repo.insert(
+          const inserted = await repo.insert(
             {
               id: selection.importId,
               projectId,
@@ -106,10 +103,14 @@ export function createImportUploadService(deps: {
             },
             entries,
           );
+          if (!inserted) {
+            const winner = await repo.read(selection.importId);
+            if (!winner) throw new Error("Reserved import identity not found");
+            return confirmReplay(winner);
+          }
           await repo.refreshCounts(selection.importId);
         },
-        projectId,
-        "import.create",
+        { projectId, label: "import.create", userId },
       );
       return after(selection.importId, projectId);
     },
@@ -130,8 +131,7 @@ export function createImportUploadService(deps: {
                 if (row?.state === "uploading")
                   await repo.update(id, { lastActivityAt: await repo.now() });
               },
-              projectId,
-              "import.receive_pulse",
+              { projectId, label: "import.receive_pulse" },
             ),
           reportError: deps.reportError,
         },
@@ -163,8 +163,7 @@ export function createImportUploadService(deps: {
               await complete(current);
               signal.throwIfAborted();
             },
-            projectId,
-            "import.receive",
+            { projectId, label: "import.receive" },
           );
           const summary = await after(id, projectId);
           const answered = new Map(
@@ -173,7 +172,8 @@ export function createImportUploadService(deps: {
           return {
             summary,
             entries: parts.map((part) => {
-              const entry = answered.get(part.entryId)!;
+              const entry = answered.get(part.entryId);
+              if (!entry) throw new Error(`Missing outcome for import entry ${part.entryId}`);
               return { entryId: part.entryId, state: entry.state, reason: entry.reason };
             }),
           };
@@ -205,8 +205,7 @@ export function createImportUploadService(deps: {
           }
           await complete(record);
         },
-        projectId,
-        "import.skips",
+        { projectId, label: "import.skips" },
       );
       return after(id, projectId);
     },
@@ -229,8 +228,7 @@ export function createImportUploadService(deps: {
           if (patches.length) await repo.updateEntries(id, patches);
           await complete(record);
         },
-        projectId,
-        "import.picked",
+        { projectId, label: "import.picked" },
       );
       return after(id, projectId);
     },
@@ -253,8 +251,7 @@ export function createImportUploadService(deps: {
             leaseUntil: null,
           });
         },
-        projectId,
-        "import.stop",
+        { projectId, label: "import.stop" },
       );
       return after(id, projectId);
     },
@@ -273,8 +270,7 @@ export function createImportUploadService(deps: {
             lastActivityAt: await repo.now(),
           });
         },
-        projectId,
-        "import.retry",
+        { projectId, label: "import.retry" },
       );
       return after(id, projectId);
     },
@@ -288,8 +284,7 @@ export function createImportUploadService(deps: {
           if (!record.acknowledgedAt)
             await repo.update(id, { acknowledgedAt: now, lastActivityAt: now });
         },
-        projectId,
-        "import.acknowledge",
+        { projectId, label: "import.acknowledge" },
       );
       await after(id, projectId);
     },

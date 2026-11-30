@@ -5,12 +5,11 @@ import { carryRootDraft } from "../../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
+  requireWriteKeys,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { lockThreadAndWorks } from "../../../../shared/thread-work-lock.js";
 import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle-lock.js";
-import { projectWriteKeys } from "../../../../shared/write-key-owners.js";
-import { writeKeysEnabled } from "../../../../shared/write-keys.js";
 import type { WorkProjectionMutation } from "../../../projects/adapters/work-projection-mutation.js";
 import {
   ThreadMembershipUnavailableError,
@@ -22,25 +21,28 @@ export function createDrizzleThreadWorksRepository(
   db: DrizzleDatabase,
   workCounts: Pick<WorkProjectionMutation, "recountAfterCommit">,
 ): ThreadWorksRepository {
-  async function carry(threadId: ThreadId, workId: WorkId) {
+  async function carry(projectId: ProjectId, threadId: ThreadId, workId: WorkId) {
     const moved = await carryRootDraft(db, threadId, workId);
-    if (moved.length > 0) workCounts.recountAfterCommit({ workIds: moved, lineageRootIds: [] });
+    if (moved.length > 0)
+      workCounts.recountAfterCommit(projectId, { workIds: moved, lineageRootIds: [] });
   }
 
   async function mutateMembership<T>(
     threadId: ThreadId,
     targetWorkId: WorkId,
+    projectId: ProjectId,
     operation: (input: {
       activeDb: ReturnType<typeof currentDrizzleDb>;
       projectId: ProjectId;
       currentWorkId: WorkId | null;
     }) => Promise<T>,
   ): Promise<T> {
-    const writeKeys = writeKeysEnabled ? await projectWriteKeys(db, "thread", threadId) : undefined;
+    const writeKeys = { projects: [projectId] };
     return runInDrizzleTransaction(db, { label: "thread.bind_work", writeKeys }, async () => {
       const activeDb = currentDrizzleDb(db);
       const thread = await lockThreadAndWorks(db, threadId, [targetWorkId]);
       if (!thread || thread.deletedAt) throw new ThreadMembershipUnavailableError(threadId);
+      requireWriteKeys({ projects: [thread.projectId] });
       for (const [workId, state] of thread.workStates) {
         if (state !== "active" && (workId === targetWorkId || state !== "archived")) {
           throw new WorkLifecycleUnavailableError(workId, state);
@@ -62,8 +64,13 @@ export function createDrizzleThreadWorksRepository(
   }
 
   return {
-    async addMembership(threadId: ThreadId, workId: WorkId, isPrimary: boolean): Promise<void> {
-      return mutateMembership(threadId, workId, async ({ activeDb, projectId }) => {
+    async addMembership(
+      threadId: ThreadId,
+      workId: WorkId,
+      isPrimary: boolean,
+      projectId: ProjectId,
+    ): Promise<void> {
+      return mutateMembership(threadId, workId, projectId, async ({ activeDb, projectId }) => {
         if (isPrimary) {
           await activeDb
             .update(schema.threadWorks)
@@ -88,37 +95,42 @@ export function createDrizzleThreadWorksRepository(
             target: [schema.threadWorks.threadId, schema.threadWorks.workId],
             set: { projectId, isPrimary },
           });
-        if (isPrimary) await carry(threadId, workId);
+        if (isPrimary) await carry(projectId, threadId, workId);
       });
     },
 
-    async rebindPrimary(threadId, workId) {
-      return mutateMembership(threadId, workId, async ({ activeDb, projectId, currentWorkId }) => {
-        if (currentWorkId === workId) {
-          return { previousWorkId: currentWorkId, changed: false };
-        }
+    async rebindPrimary(threadId, workId, projectId) {
+      return mutateMembership(
+        threadId,
+        workId,
+        projectId,
+        async ({ activeDb, projectId, currentWorkId }) => {
+          if (currentWorkId === workId) {
+            return { previousWorkId: currentWorkId, changed: false };
+          }
 
-        if (currentWorkId) {
+          if (currentWorkId) {
+            await activeDb
+              .update(schema.threadWorks)
+              .set({ isPrimary: false })
+              .where(
+                and(
+                  eq(schema.threadWorks.threadId, threadId),
+                  eq(schema.threadWorks.isPrimary, true),
+                ),
+              );
+          }
           await activeDb
-            .update(schema.threadWorks)
-            .set({ isPrimary: false })
-            .where(
-              and(
-                eq(schema.threadWorks.threadId, threadId),
-                eq(schema.threadWorks.isPrimary, true),
-              ),
-            );
-        }
-        await activeDb
-          .insert(schema.threadWorks)
-          .values({ threadId, workId, projectId, isPrimary: true })
-          .onConflictDoUpdate({
-            target: [schema.threadWorks.threadId, schema.threadWorks.workId],
-            set: { projectId, isPrimary: true },
-          });
-        await carry(threadId, workId);
-        return { previousWorkId: currentWorkId, changed: true };
-      });
+            .insert(schema.threadWorks)
+            .values({ threadId, workId, projectId, isPrimary: true })
+            .onConflictDoUpdate({
+              target: [schema.threadWorks.threadId, schema.threadWorks.workId],
+              set: { projectId, isPrimary: true },
+            });
+          await carry(projectId, threadId, workId);
+          return { previousWorkId: currentWorkId, changed: true };
+        },
+      );
     },
 
     async findPrimary(threadId: ThreadId) {
@@ -151,7 +163,7 @@ export function createDrizzleThreadWorksRepository(
           target: [schema.threadWorks.threadId, schema.threadWorks.workId],
           set: { projectId: thread.projectId, isPrimary: true },
         });
-      await carry(threadId, workId);
+      await carry(thread.projectId, threadId, workId);
     },
 
     async listByThread(threadId: ThreadId) {

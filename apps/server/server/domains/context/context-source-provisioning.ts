@@ -11,7 +11,7 @@ import {
   setDrizzleTransactionLocal,
 } from "../../shared/drizzle-transaction.js";
 import { requireLockedActiveWorks } from "../../shared/work-lifecycle-lock.js";
-import { type WriteKeys, writeKeysEnabled } from "../../shared/write-keys.js";
+import type { WriteKeys } from "../../shared/write-keys.js";
 import {
   DrizzleContextDocumentStore,
   locateDocumentById,
@@ -130,10 +130,10 @@ class SourceResolvedContextDocumentStore implements ContextDocumentStore {
   }
 
   private async sourceStore(): Promise<DrizzleContextDocumentStore> {
-    const writeKeys = writeKeysEnabled ? this.writeKeys : undefined;
+    if (this.sourceId) return this.storeForSource(await this.sourceId);
     const sourceId = await runInDrizzleTransaction(
       this.db,
-      { label: "context.ensure_source", writeKeys },
+      { label: "context.ensure_source", writeKeys: this.writeKeys },
       async () => {
         if (this.sourceId) return this.sourceId;
         let pending = getDrizzleTransactionLocal<Promise<string>>(this.transactionSourceIdKey);
@@ -156,6 +156,7 @@ class SourceResolvedContextDocumentStore implements ContextDocumentStore {
     return new DrizzleContextDocumentStore({
       db: this.db,
       contextSourceId: sourceId,
+      writeKeys: this.writeKeys,
     });
   }
 
@@ -219,14 +220,17 @@ class SourceResolvedContextDocumentStore implements ContextDocumentStore {
   }
 
   async transaction<T>(operation: () => Promise<T>) {
-    const writeKeys = writeKeysEnabled ? this.writeKeys : undefined;
-    return runInDrizzleTransaction(this.db, { label: "context.write", writeKeys }, async () => {
-      const workId = await this.resolvedWorkId();
-      if (workId) await requireLockedActiveWorks(this.db, [workId]);
-      await this.beforeWrite?.();
-      await this.sourceStore();
-      return operation();
-    });
+    return runInDrizzleTransaction(
+      this.db,
+      { label: "context.write", writeKeys: this.writeKeys },
+      async () => {
+        const workId = await this.resolvedWorkId();
+        if (workId) await requireLockedActiveWorks(this.db, [workId]);
+        await this.beforeWrite?.();
+        await this.sourceStore();
+        return operation();
+      },
+    );
   }
 
   async listFolders(view: TreeView, parentId: string | null) {

@@ -87,7 +87,10 @@ export function createThreadControls(deps: {
         },
         {
           label: "thread.enqueue_control",
-          projectWrite: input.control.kind === "write_mode" && input.provenance.kind === "writer",
+          projectId:
+            input.control.kind === "write_mode" && input.provenance.kind === "writer"
+              ? input.projectId
+              : undefined,
         },
       );
     },
@@ -95,7 +98,7 @@ export function createThreadControls(deps: {
       const queued = queuedWriteModeSwitch(await deps.selectPending(threadId));
       return effectiveAiWriteMode(await deps.threadWriteMode(threadId), queued?.body.mode ?? null);
     },
-    withdrawControl: (threadId, controlId) =>
+    withdrawControl: (threadId, controlId, projectId) =>
       deps.withThreadLock(
         threadId,
         async () => {
@@ -113,7 +116,7 @@ export function createThreadControls(deps: {
         },
         {
           label: "thread.withdraw_control",
-          projectWrite: async () => (await deps.findMessage(controlId))?.body.kind === "write_mode",
+          projectId,
         },
       ),
   };

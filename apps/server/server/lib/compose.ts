@@ -592,7 +592,8 @@ export async function createProductionAppPorts(input: {
   });
   const treeLists = createDrizzleTreeListStore({
     db,
-    recountAfterCommit: (owners) => workProjectionMutation.recountAfterCommit(owners),
+    recountAfterCommit: (project, owners) =>
+      workProjectionMutation.recountAfterCommit(project, owners),
     liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
     fileAccessChanges,
   });

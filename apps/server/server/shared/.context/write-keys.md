@@ -2,14 +2,20 @@
 
 A write key serializes commits to one project's state or one account's own
 files. It is a Postgres transaction advisory lock, not an authorization check.
-Existing locks still apply during the experiment. Set `WRITE_KEYS=1` to
-enable it; without the flag, the runner takes no write keys.
+The project key replaces separate locks for project lifecycle, Work creation,
+and chat upload intake. Project creation and bootstrap take both the account
+and new project's keys. Import create takes both keys for the account-wide
+cap; the unique import ID resolves cross-account conflicts. Agent Save and
+MCP naming take the folder or connection owner's key. Two other locks went
+away without a replacement: the unused entry creation lock and the settings
+lock, whose upsert already merges concurrent edits. Document, tree-list,
+namespace, Work-row, lineage and draft-row locks still apply.
 
 Pass the transaction's label and owner IDs to [the transaction runner](../drizzle-transaction.ts).
 It queues in the process before opening a connection, then takes the whole
 set in one ordered statement before the body runs. The process queue is
-released on commit or rollback, before callbacks. To check Postgres alone,
-run `WRITE_KEYS=1 WRITE_KEYS_NO_QUEUE=1 pnpm test:db`.
+released on commit or rollback, before callbacks. The DB suite passed with the process queue disabled during the write-key
+experiment; Postgres holds the lock even across processes.
 
 A nested call or savepoint shares its root's keys. When a nested call needs
 keys the root did not declare, the root rolls back. Only a command retries
@@ -27,13 +33,18 @@ transactions that scheduled them.
 A plain chat send, Stop, or ordinary ask answer does not take a project key.
 A chat action that also writes a Work, including an allow answer that runs a
 stored Work mutation, takes the project key before it locks the chat. The
-answer and the action still commit together. A Work purge takes both the
+answer and the action still commit together. Withdrawing a control takes the
+project key before it reads the control: a concurrent enqueue may have just
+admitted a write-mode switch that needs to update the Work. A Work purge takes both the
 project key and its owner's account key: the draft can span both lists.
 
 ContextFS declares the destination's owner before it provisions a source or
 creates a document. A draft write to the account's files also takes the
-draft's project key. Standalone Markdown and inverse writes without an owner
-in hand resolve the rooms' owners before opening a transaction.
+draft's project key. Room commits and seeds join their caller's transaction;
+the Markdown adapter can still open a keyed transaction for a standalone
+write. Work write sets check the held keys against the Work, draft, and lineage
+root rows. Thread mutations check the thread row in the same way. Turn inverses carry the chat's project; standalone
+inverses also resolve the rooms' owners before opening a transaction.
 
 Extract the measurements with
 `pnpm exec bun tools/qa/summarize-write-keys.ts logs/dev.log`. The table

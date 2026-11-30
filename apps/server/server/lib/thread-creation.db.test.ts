@@ -82,7 +82,7 @@ describe("exact thread creation", () => {
   it("starts a chat in its Work's default, and an explicit mode wins and becomes the default", async () => {
     const { deps, args } = await fixture();
     const work = await deps.workRepo.create({ projectId: args.projectId, name: "Rewrite" });
-    await deps.workRepo.setDefaultAiWriteMode(work.id, "draft");
+    await deps.workRepo.setDefaultAiWriteMode(work.id, "draft", work.projectId);
     const create = (aiWriteMode?: "direct" | "draft") =>
       createThreadForProject(deps, {
         ...args,

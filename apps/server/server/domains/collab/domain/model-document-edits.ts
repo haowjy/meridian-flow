@@ -8,7 +8,10 @@ export function createModelDocumentEdits(input: {
 }): DocumentEdits<AgentCallContext> {
   function query(request: DocumentEditRequest<AgentCallContext> & { command: { file: string } }) {
     const { context } = request;
+    const { agent } = context.grant.principal;
+    if (!agent) throw new Error("A model inverse requires an agent principal");
     return {
+      projectId: agent.projectId,
       model: true as const,
       documentIds: [request.documentId as DocumentId],
       threadId: request.threadId as ThreadId,

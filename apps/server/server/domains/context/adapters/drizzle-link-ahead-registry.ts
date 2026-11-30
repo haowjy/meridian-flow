@@ -1,9 +1,14 @@
 import type { ContextSourceId } from "@meridian/contracts";
-import type { ContextUriScheme } from "@meridian/contracts/context-uri";
+import { type ContextUriScheme, parseContextUri } from "@meridian/contracts/context-uri";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { documentLinks, documents, linkAheadRefs } from "@meridian/database/schema";
+import {
+  documentLinks,
+  documents,
+  linkAheadRefs,
+  projects as projectsTable,
+} from "@meridian/database/schema";
 import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
@@ -11,7 +16,6 @@ import {
   runInRootDrizzleTransaction,
   runOutsideWrite,
 } from "../../../shared/drizzle-transaction.js";
-import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import {
   createNoopEventSink,
   type EventSink,
@@ -152,13 +156,26 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
     if (isInDrizzleTransaction()) throw new RegistrationInsideTransactionError();
     if (registrations.length === 0) return;
     await runOutsideWrite(async () => {
-      const owners = writeKeysEnabled
-        ? (await this.resolveRegistrations(registrations)).map(({ address }) => address.owner)
-        : [];
-      const writeKeys = {
-        projects: owners.flatMap((owner) => (owner.kind === "project" ? [owner.projectId] : [])),
-        accounts: owners.flatMap((owner) => (owner.kind === "account" ? [owner.userId] : [])),
-      };
+      const projects = new Set<string>();
+      const accounts = new Set<string>();
+      for (const registration of registrations) {
+        if ("holderUserId" in registration) accounts.add(registration.holderUserId);
+        else projects.add(registration.holderProjectId);
+      }
+      const accountOwners = registrations.flatMap((registration) => {
+        const parsed = parseContextUri(registration.address);
+        return "holderProjectId" in registration && parsed.ok && parsed.value.scheme === "user"
+          ? [registration.holderProjectId]
+          : [];
+      });
+      if (accountOwners.length) {
+        const rows = await this.db
+          .select({ userId: projectsTable.userId })
+          .from(projectsTable)
+          .where(inArray(projectsTable.id, [...new Set(accountOwners)]));
+        for (const { userId } of rows) accounts.add(userId);
+      }
+      const writeKeys = { projects: [...projects], accounts: [...accounts] };
       await runInRootDrizzleTransaction(this.db, () => this.lockAndRegister(registrations), {
         label: "ahead.register",
         writeKeys,

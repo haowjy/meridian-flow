@@ -51,7 +51,7 @@ export type StoredInversePart = {
   delta: StoredDelta | null;
   edit: StoredEdit | null;
 };
-export type TurnInverseQuery = {
+export type TurnInverseReadQuery = {
   threadId: ThreadId;
   turnId?: TurnId;
   responseIdentity?: import("@meridian/contracts").ResponseAuthorship;
@@ -61,13 +61,16 @@ export type TurnInverseQuery = {
   path?: string;
   principal?: Principal;
   view?: LinkView;
+  learned?: Learned;
+};
+export type TurnInverseQuery = TurnInverseReadQuery & {
+  projectId: string;
   /**
    * Documents the caller writes after the inverse, in the same transaction: a commit takes their
    * keys with its own, in one ID order after the list keys.
    */
   alsoLock?: readonly DocumentId[];
   declared?: OwnerLocks;
-  learned?: Learned;
 };
 export type CapturedRoom = {
   room: DocumentRoom;
@@ -100,24 +103,27 @@ export type InverseCommitted = {
   inManuscript: boolean;
 };
 export interface TurnInverseStore {
-  read<T>(query: TurnInverseQuery, use: (documents: InverseDocument[]) => Promise<T>): Promise<T>;
+  read<T>(
+    query: TurnInverseReadQuery,
+    use: (documents: InverseDocument[]) => Promise<T>,
+  ): Promise<T>;
   run<T>(
     input: { query: TurnInverseQuery; kind: "undo" | "revert"; userId?: UserId },
     select: (documents: InverseDocument[]) => Promise<InverseSelection<T>>,
   ): Promise<{ value: T; committed: InverseCommitted | null }>;
   ownersOf(query: TurnInverseQuery, userId: UserId | undefined): Promise<OwnerLocks>;
-  treeSteps(query: TurnInverseQuery): Promise<{ acting: number; taken: number }>;
+  treeSteps(query: TurnInverseReadQuery): Promise<{ acting: number; taken: number }>;
   restoreStates(
-    query: TurnInverseQuery,
+    query: TurnInverseReadQuery,
   ): Promise<{ offered: DraftId[]; restored: { draft: DraftId; press: CommandId }[] }>;
   treeDraftStates(
-    query: TurnInverseQuery,
+    query: TurnInverseReadQuery,
     restored: readonly { draft: DraftId; press: CommandId }[],
   ): Promise<Record<string, TurnDraftState>>;
   readHistory(documentId: DocumentId, threadId: string): Promise<StoredInversePart[]>;
 }
 type TurnRow = Pick<StoredInversePart, "kind" | "threadId" | "turnId" | "origin">;
-const targetsTurn = (part: TurnRow, query: TurnInverseQuery) =>
+const targetsTurn = (part: TurnRow, query: TurnInverseReadQuery) =>
   (part.kind === "write" || part.kind === "revert") &&
   part.threadId === query.threadId &&
   part.turnId === query.turnId &&
@@ -125,7 +131,7 @@ const targetsTurn = (part: TurnRow, query: TurnInverseQuery) =>
 
 async function prepare(
   documents: InverseDocument[],
-  query: TurnInverseQuery,
+  query: TurnInverseReadQuery,
   actionId: string,
 ): Promise<{ plans: PreparedDocumentInverse[]; undoneByWriter: boolean }> {
   let undoneByWriter = false;

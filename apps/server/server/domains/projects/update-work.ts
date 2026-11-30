@@ -1,4 +1,4 @@
-import type { WorkId } from "@meridian/contracts/runtime";
+import type { ProjectId, WorkId } from "@meridian/contracts/runtime";
 import {
   normalizeWorkMetadata,
   WORK_NAME_REQUIRED_MESSAGE,
@@ -44,6 +44,7 @@ export async function updateWorkTransition(
   },
   workId: WorkId,
   input: UpdateWorkCommandInput,
+  projectId: ProjectId,
   origin: WorkChangeOrigin = {},
 ): Promise<WorkTransition> {
   const normalized = normalizeWorkUpdateInput(input);
@@ -71,7 +72,7 @@ export async function updateWorkTransition(
       before.name !== requested.name ||
       before.goal !== requested.goal ||
       before.status !== requested.status;
-    const work = changed ? await deps.works.update(workId, requested) : before;
+    const work = changed ? await deps.works.update(workId, requested, before.projectId) : before;
     const result = {
       before,
       after: work,
@@ -81,7 +82,7 @@ export async function updateWorkTransition(
     };
     if (result.contextChanged) await deps.workContextNotices.workChanged(work.id, origin);
     return result;
-  }, workId);
+  }, projectId);
   return { before: result.before, after: result.after, changed: result.changed };
 }
 
@@ -92,6 +93,7 @@ export async function setWorkArchived(
   },
   workId: WorkId,
   archived: boolean,
+  projectId: ProjectId,
   origin: WorkChangeOrigin = {},
 ): Promise<WorkTransition> {
   return deps.works.transaction(async () => {
@@ -100,9 +102,11 @@ export async function setWorkArchived(
     if (workLifecycleState(before) === "deleted") {
       throw new WorkLifecycleUnavailableError(workId, "deleted", before.handle);
     }
-    const after = archived ? await deps.works.archive(workId) : await deps.works.unarchive(workId);
+    const after = archived
+      ? await deps.works.archive(workId, before.projectId)
+      : await deps.works.unarchive(workId, before.projectId);
     const result = { before, after, changed: before.archivedAt !== after.archivedAt };
     if (result.changed) await deps.workContextNotices.workChanged(after.id, origin);
     return result;
-  }, workId);
+  }, projectId);
 }

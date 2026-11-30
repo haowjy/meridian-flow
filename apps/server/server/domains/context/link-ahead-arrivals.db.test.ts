@@ -128,10 +128,10 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("ahead-ref arrivals (post
       expect(await settlement(vacated)).toBe(moved);
 
       const notes = await create("scratch://@w1/notes.toml");
-      await ports.workRepo.softDelete(workId as WorkId);
+      await ports.workRepo.softDelete(workId as WorkId, projectId);
       const waiting = await register("scratch://@w1/notes.toml");
       expect(await settlement(waiting)).toBe(notes);
-      await ports.workRepo.restore(workId as WorkId);
+      await ports.workRepo.restore(workId as WorkId, projectId);
       expect(await settlement(waiting)).toBe(notes);
     } finally {
       await app.shutdown();

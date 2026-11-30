@@ -50,7 +50,7 @@ export type WorkRestoration = {
 };
 
 export interface WorkRepository {
-  transaction<T>(operation: () => Promise<T>, workId?: WorkId): Promise<T>;
+  transaction<T>(operation: () => Promise<T>, projectId: ProjectId): Promise<T>;
   readSnapshot<T>(operation: () => Promise<T>): Promise<T>;
   lockById(id: WorkId): Promise<Work | null>;
   create(input: CreateWorkInput): Promise<Work>;
@@ -62,15 +62,16 @@ export interface WorkRepository {
   snapshotIdentity(projectId: ProjectId): Promise<{
     authorityRevision: string;
   }>;
-  update(id: WorkId, input: UpdateWorkInput): Promise<Work>;
-  archive(id: WorkId): Promise<Work>;
-  unarchive(id: WorkId): Promise<Work>;
+  update(id: WorkId, input: UpdateWorkInput, projectId: ProjectId): Promise<Work>;
+  archive(id: WorkId, projectId: ProjectId): Promise<Work>;
+  unarchive(id: WorkId, projectId: ProjectId): Promise<Work>;
   softDelete(
     id: WorkId,
+    projectId: ProjectId,
     endThreads?: (threadIds: readonly ThreadId[]) => Promise<void>,
   ): Promise<WorkDeletion>;
-  restore(id: WorkId): Promise<WorkRestoration>;
+  restore(id: WorkId, projectId: ProjectId): Promise<WorkRestoration>;
   lockRestoreNamespaces(ids: readonly WorkId[]): Promise<void>;
   touch(id: WorkId): Promise<void>;
-  setDefaultAiWriteMode(id: WorkId, mode: AiWriteMode): Promise<void>;
+  setDefaultAiWriteMode(id: WorkId, mode: AiWriteMode, projectId: ProjectId): Promise<void>;
 }

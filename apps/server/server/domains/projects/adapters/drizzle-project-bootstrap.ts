@@ -11,7 +11,6 @@ import { MANUSCRIPT_URI } from "../../context/manuscript-uri.js";
 import type { TreeListStore } from "../../context/ports/tree-list-store.js";
 import { presentSourceId } from "../../context/tree/tree-addresses.js";
 import type { ProjectRepository } from "../ports/project-repository.js";
-import { lockUserProjects } from "./project-repository/drizzle.js";
 
 class BootstrapDocumentSeedError extends Error {
   constructor(cause: unknown) {
@@ -38,7 +37,7 @@ export function createDrizzleProjectBootstrapRepository(deps: {
   db: Database;
   projects: Pick<ProjectRepository, "create">;
   documents: Pick<MarkdownDocumentStore, "seedFromMarkdown" | "bindStatic"> &
-    Pick<DocumentCreationAggregate, "createDocumentAtomically">;
+    Pick<DocumentCreationAggregate, "createDocument">;
   treeLists: TreeListStore;
 }): ProjectBootstrapRepository {
   const { db } = deps;
@@ -73,7 +72,7 @@ export function createDrizzleProjectBootstrapRepository(deps: {
     }
 
     const documentId = randomUUID() as DocumentId;
-    const created = await deps.documents.createDocumentAtomically({
+    const created = await deps.documents.createDocument({
       persistIdentity: async () => {
         await deps.treeLists.submit({
           lists: [await treeListOfSource(tx as unknown as Database, contextSourceId)],
@@ -104,7 +103,6 @@ export function createDrizzleProjectBootstrapRepository(deps: {
       { label: "project.bootstrap", writeKeys: { accounts: [userId], projects: [projectId] } },
       async () => {
         const tx = currentDrizzleDb(db) as BootstrapDb;
-        await lockUserProjects(db, userId);
         if (await hasLiveProject(tx, userId)) return null;
         const project = await deps.projects.create({
           id: projectId,

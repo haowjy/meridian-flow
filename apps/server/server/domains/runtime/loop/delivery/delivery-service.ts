@@ -729,7 +729,11 @@ export function createRuntimeDelivery(
       async setWorkDefault(threadId, mode) {
         const thread = await deps.repos.threads.findById(threadId);
         if (thread?.workId)
-          await deps.writeModeSwitch.setWorkDefault(thread.workId as WorkId, mode);
+          await deps.writeModeSwitch.setWorkDefault(
+            thread.workId as WorkId,
+            mode,
+            thread.projectId,
+          );
       },
       findControlTurn: (id, controlId) => deps.repos.turns.findByControlId(id, controlId),
       answerRunState: inbox.answerRunState,

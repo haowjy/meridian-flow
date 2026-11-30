@@ -92,7 +92,7 @@ export type PgTreeListStore = TreeListStore & {
 
 export function createDrizzleTreeListStore(deps: {
   db: Database;
-  recountAfterCommit?: (owners: OwnerLocks) => void;
+  recountAfterCommit?: (projectId: string, owners: OwnerLocks) => void;
   liveChangedUnder?: (draftIds: readonly string[]) => void;
   fileAccessChanges?: Pick<FileAccessChanges, "publish">;
 }): PgTreeListStore {
@@ -177,7 +177,6 @@ export function createDrizzleTreeListStore(deps: {
     mode: "take" | "held",
   ): Promise<{ ids: string[]; owner: Ownership }> {
     const owner = enlistDrizzleTransactionParticipant(ownership);
-    // Work rows and lifecycle locks come before any advisory key.
     if (mode === "take") await lockSeamWorks(tx, []);
     const ids: string[] = [];
     for (const list of lists) {
@@ -268,13 +267,14 @@ export function createDrizzleTreeListStore(deps: {
     if (changedDrafts.length > 0 && deps.recountAfterCommit) {
       const named = draftOwnerSql();
       const owners = await tx
-        .select({ work: named.workId, root: named.rootThreadId })
+        .select({ project: drafts.projectId, work: named.workId, root: named.rootThreadId })
         .from(drafts)
         .where(inArray(drafts.id, changedDrafts));
-      deps.recountAfterCommit({
-        workIds: owners.flatMap(({ work }) => (work ? [work] : [])),
-        lineageRootIds: owners.flatMap(({ root }) => (root ? [root] : [])),
-      });
+      for (const { project, work, root } of owners)
+        deps.recountAfterCommit(project, {
+          workIds: work ? [work] : [],
+          lineageRootIds: root ? [root] : [],
+        });
     }
     await testHook("treeList.afterRows");
     const committed = { listId, update };

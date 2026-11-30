@@ -49,7 +49,7 @@ function stats(samples: (number | null | undefined)[]) {
 }
 
 if (!groups.size) {
-  console.error("No write_keys.attempt events found. Was WRITE_KEYS=1 set on the server?");
+  console.error("No write_keys.attempt events found.");
   process.exitCode = 1;
 } else {
   console.table(

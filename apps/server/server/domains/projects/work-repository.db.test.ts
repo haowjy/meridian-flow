@@ -110,15 +110,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const stopHearing = fileAccessChanges.subscribe((change) => heard.push(change));
       const announced = (closed?: ClosedOwnerWhy) =>
         expect(heard.splice(0)).toEqual([{ workId: work.id, closed }]);
-      await works.archive(work.id);
+      await works.archive(work.id, PROJECT_ID);
       announced("work_archived");
-      await works.softDelete(work.id);
+      await works.softDelete(work.id, PROJECT_ID);
       announced("work_deleted");
       expect(await works.findById(work.id)).toMatchObject({
         archivedAt: expect.any(String),
         deletedAt: expect.any(String),
       });
-      await works.restore(work.id);
+      await works.restore(work.id, PROJECT_ID);
       announced("work_archived");
       expect(await works.findById(work.id)).toMatchObject({
         archivedAt: expect.any(String),
@@ -127,7 +127,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await expect(authorities.byId(PROJECT_ID, work.id)).resolves.toMatchObject({
         workId: work.id,
       });
-      await works.unarchive(work.id);
+      await works.unarchive(work.id, PROJECT_ID);
       announced();
       stopHearing();
       expect(await works.findById(work.id)).toMatchObject({ archivedAt: null, deletedAt: null });
@@ -163,14 +163,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         };
       };
 
-      await works.archive(work.id);
+      await works.archive(work.id, PROJECT_ID);
       await expect(patch(randomUUID())).resolves.toEqual({
         name: "PATCH lifecycle",
         settled: [{ rule: "returned", why: "work_archived" }],
       });
 
-      await works.unarchive(work.id);
-      await works.softDelete(work.id);
+      await works.unarchive(work.id, PROJECT_ID);
+      await works.softDelete(work.id, PROJECT_ID);
       await expect(patch(randomUUID())).resolves.toEqual({
         name: "PATCH lifecycle",
         settled: [{ rule: "returned", why: "work_deleted" }],
@@ -256,7 +256,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           runWorkCommand(commands, input(deleting, "work_delete", victim.id), async () => {
             attempts += 1;
             if (attempts === 1) throw new WorkDeleteRetryError();
-            await works.softDelete(victim.id, async () => {});
+            await works.softDelete(victim.id, PROJECT_ID, async () => {});
             return {};
           }),
       );
@@ -269,7 +269,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const first = await works.create({ projectId: PROJECT_ID, name: "Alpha" });
       const second = await works.create({ projectId: PROJECT_ID, name: "Beta" });
       expect([first.handle, second.handle]).toEqual(["w1", "w2"]);
-      await works.softDelete(second.id);
+      await works.softDelete(second.id, PROJECT_ID);
       const third = await works.create({ projectId: PROJECT_ID, name: "Beta" });
       expect(third.handle).toBe("w3");
 
@@ -293,15 +293,16 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         await works.lockById(work.id);
         updateLocked();
         await updateGate;
-        await works.update(work.id, { name: "B" });
-      }, work.id);
+        await works.update(work.id, { name: "B" }, PROJECT_ID);
+      }, PROJECT_ID);
       await updateHasLock;
       const commandUpdate = updateWorkTransition(
         { works, workContextNotices: { async workChanged() {} } },
         work.id,
         { name: "C" },
+        PROJECT_ID,
       );
-      await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("transactionid"));
+      await waitForWrite(db, { projects: [PROJECT_ID] });
       releaseUpdate();
       await concurrentUpdate;
       await expect(commandUpdate).resolves.toMatchObject({
@@ -322,11 +323,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         await works.lockById(work.id);
         deleteLocked();
         await deleteGate;
-        await works.softDelete(work.id);
-      }, work.id);
+        await works.softDelete(work.id, PROJECT_ID);
+      }, PROJECT_ID);
       await deleteHasLock;
-      const commandDelete = deleteWorkTransition({ works, stopThreads: async () => {} }, work.id);
-      await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("transactionid"));
+      const commandDelete = deleteWorkTransition(
+        { works, stopThreads: async () => {} },
+        work.id,
+        PROJECT_ID,
+      );
+      await waitForWrite(db, { projects: [PROJECT_ID] });
       releaseDelete();
       await concurrentDelete;
       await expect(commandDelete).resolves.toMatchObject({ changed: false });
@@ -341,8 +346,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         title: "Work restore observer",
       });
       const work = await works.create({ projectId: PROJECT_ID, name: "Restorable" });
-      await threadRepos.threadWorks.addMembership(THREAD_ID, work.id, true);
-      await works.softDelete(work.id);
+      await threadRepos.threadWorks.addMembership(THREAD_ID, work.id, true, PROJECT_ID);
+      await works.softDelete(work.id, PROJECT_ID);
       let release!: () => void;
       const gate = new Promise<void>((resolve) => {
         release = resolve;
@@ -367,6 +372,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           },
         },
         work.id,
+        PROJECT_ID,
       );
       await firstEntered;
       const second = restoreWork(
@@ -380,6 +386,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           },
         },
         work.id,
+        PROJECT_ID,
       );
       const secondState = await Promise.race([
         second.then(() => "completed"),
@@ -426,15 +433,20 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       }
 
       try {
-        const identical = await updateWorkTransition(deps, work.id, {
-          name: " Semantic state ",
-          goal: "Finish it",
-          status: null,
-        });
+        const identical = await updateWorkTransition(
+          deps,
+          work.id,
+          {
+            name: " Semantic state ",
+            goal: "Finish it",
+            status: null,
+          },
+          PROJECT_ID,
+        );
         expect(identical).toEqual({ before: work, after: work, changed: false });
         await expect(updateCount()).resolves.toBe(0);
 
-        await expect(updateWorkTransition(deps, work.id, {})).resolves.toMatchObject({
+        await expect(updateWorkTransition(deps, work.id, {}, PROJECT_ID)).resolves.toMatchObject({
           changed: false,
           after: { goal: "Finish it" },
         });
@@ -452,15 +464,20 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           await works.lockById(work.id);
           hasLock();
           await lockGate;
-        });
+        }, PROJECT_ID);
         await locked;
         const concurrent = [
-          updateWorkTransition(deps, work.id, { name: "Semantic state", status: null }),
-          updateWorkTransition(deps, work.id, {
-            goal: "Finish it",
-          }),
+          updateWorkTransition(deps, work.id, { name: "Semantic state", status: null }, PROJECT_ID),
+          updateWorkTransition(
+            deps,
+            work.id,
+            {
+              goal: "Finish it",
+            },
+            PROJECT_ID,
+          ),
         ];
-        await waitForLock("transactionid");
+        await waitForWrite(db, { projects: [PROJECT_ID] });
         releaseLock();
         await holder;
         await expect(Promise.all(concurrent)).resolves.toMatchObject([
@@ -469,7 +486,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ]);
         await expect(updateCount()).resolves.toBe(0);
 
-        const cleared = await updateWorkTransition(deps, work.id, { goal: null });
+        const cleared = await updateWorkTransition(deps, work.id, { goal: null }, PROJECT_ID);
         expect(cleared).toMatchObject({
           before: { goal: "Finish it" },
           after: { goal: null },
@@ -477,18 +494,28 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         });
         await expect(updateCount()).resolves.toBe(1);
 
-        const statusSet = await updateWorkTransition(deps, work.id, { status: "Drafting" });
+        const statusSet = await updateWorkTransition(
+          deps,
+          work.id,
+          { status: "Drafting" },
+          PROJECT_ID,
+        );
         expect(statusSet).toMatchObject({
           after: { status: "Drafting", archivedAt: null },
           changed: true,
         });
         await expect(updateCount()).resolves.toBe(2);
         await expect(
-          updateWorkTransition(deps, work.id, { status: "Drafting" }),
+          updateWorkTransition(deps, work.id, { status: "Drafting" }, PROJECT_ID),
         ).resolves.toMatchObject({ changed: false });
         await expect(updateCount()).resolves.toBe(2);
 
-        const statusCleared = await updateWorkTransition(deps, work.id, { status: null });
+        const statusCleared = await updateWorkTransition(
+          deps,
+          work.id,
+          { status: null },
+          PROJECT_ID,
+        );
         expect(statusCleared).toMatchObject({
           before: { status: "Drafting" },
           after: { status: null, archivedAt: null },
@@ -497,10 +524,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         await expect(updateCount()).resolves.toBe(3);
 
         const beforeRealChange = statusCleared.after;
-        const realChange = await updateWorkTransition(deps, work.id, {
-          name: "Revised semantic state",
-          goal: "New goal",
-        });
+        const realChange = await updateWorkTransition(
+          deps,
+          work.id,
+          {
+            name: "Revised semantic state",
+            goal: "New goal",
+          },
+          PROJECT_ID,
+        );
         expect(realChange).toMatchObject({
           before: {
             name: beforeRealChange.name,
@@ -526,16 +558,16 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     it("keeps a deleted Work's handle through restore, and restores into a name another Work holds", async () => {
       const available = await works.create({ projectId: PROJECT_ID, name: "Available" });
-      await works.softDelete(available.id);
-      await expect(works.restore(available.id)).resolves.toMatchObject({
+      await works.softDelete(available.id, PROJECT_ID);
+      await expect(works.restore(available.id, PROJECT_ID)).resolves.toMatchObject({
         after: { deletedAt: null, handle: available.handle },
         changed: true,
       });
 
       const nameOwner = await works.create({ projectId: PROJECT_ID, name: "Reclaimed" });
-      await works.softDelete(nameOwner.id);
+      await works.softDelete(nameOwner.id, PROJECT_ID);
       await works.create({ projectId: PROJECT_ID, name: "Reclaimed" });
-      await expect(works.restore(nameOwner.id)).resolves.toMatchObject({
+      await expect(works.restore(nameOwner.id, PROJECT_ID)).resolves.toMatchObject({
         after: { deletedAt: null, name: "Reclaimed", handle: nameOwner.handle },
         changed: true,
       });
@@ -543,7 +575,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     it("keeps a Work's sources and nodes through its delete and restore", async () => {
       const empty = await works.create({ projectId: PROJECT_ID, name: "Empty source" });
-      await expect(works.softDelete(empty.id)).resolves.toMatchObject({
+      await expect(works.softDelete(empty.id, PROJECT_ID)).resolves.toMatchObject({
         after: { deletedAt: expect.any(String) },
       });
 
@@ -573,16 +605,16 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const before = await nodes();
       expect(before.filter((node) => node.trashRecord !== null)).toHaveLength(1);
 
-      const deletion = await works.softDelete(withFile.id);
+      const deletion = await works.softDelete(withFile.id, PROJECT_ID);
       expect(deletion.after?.deletedAt).toBeTruthy();
       await expect(
         db.select().from(schema.contextSources).where(eq(schema.contextSources.id, source.id)),
       ).resolves.toMatchObject([{ deletedAt: null }]);
       expect(await nodes()).toEqual(before);
-      await works.softDelete(withFile.id);
+      await works.softDelete(withFile.id, PROJECT_ID);
       expect(await nodes()).toEqual(before);
 
-      await expect(works.restore(withFile.id)).resolves.toMatchObject({
+      await expect(works.restore(withFile.id, PROJECT_ID)).resolves.toMatchObject({
         after: { deletedAt: null },
         changed: true,
       });
@@ -710,7 +742,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       ).resolves.toHaveLength(1);
       expect(await shown()).toContain(document.id);
 
-      await works.softDelete(work.id);
+      await works.softDelete(work.id, PROJECT_ID);
       await expect(
         resultRepository.createOrConverge({
           id: "00000000-0000-4000-8000-000000000850",
@@ -788,7 +820,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ]),
       );
 
-      await works.restore(work.id);
+      await works.restore(work.id, PROJECT_ID);
       await expect(
         db
           .select({ deletedByWorkId: schema.threads.deletedByWorkId })
@@ -876,8 +908,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           isPrimary: true,
         },
       ]);
-      await threadRepos.threadWorks.rebindPrimary(THREAD_ID as never, liveWork.id);
-      await works.softDelete(deletedWork.id);
+      await threadRepos.threadWorks.rebindPrimary(THREAD_ID as never, liveWork.id, PROJECT_ID);
+      await works.softDelete(deletedWork.id, PROJECT_ID);
 
       const { setOwnedThreadTrashState } = await import("../threads/thread-access.js");
       await expect(
@@ -914,7 +946,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           .where(eq(schema.threads.id, childThreadId as never)),
       ).resolves.toEqual([{ deletedByWorkId: deletedWork.id }]);
 
-      await works.restore(deletedWork.id);
+      await works.restore(deletedWork.id, PROJECT_ID);
       await expect(threadRepos.threads.findById(childThreadId as never)).resolves.toMatchObject({
         id: childThreadId,
         workId: deletedWork.id,
@@ -937,7 +969,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         origin: "assistant",
         status: "complete",
       });
-      await threadRepos.threadWorks.addMembership(source.id, sourceWork.id, true);
+      await threadRepos.threadWorks.addMembership(source.id, sourceWork.id, true, PROJECT_ID);
       const derivedId = crypto.randomUUID();
       await db.insert(schema.threads).values({
         id: derivedId,
@@ -947,10 +979,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         originType: "fork",
         originTurnId: turn.id,
       });
-      await threadRepos.threadWorks.addMembership(derivedId, sourceWork.id, true);
-      await threadRepos.threadWorks.rebindPrimary(derivedId, destinationWork.id);
-      await works.softDelete(sourceWork.id);
-      await works.softDelete(unrelatedWork.id);
+      await threadRepos.threadWorks.addMembership(derivedId, sourceWork.id, true, PROJECT_ID);
+      await threadRepos.threadWorks.rebindPrimary(derivedId, destinationWork.id, PROJECT_ID);
+      await works.softDelete(sourceWork.id, PROJECT_ID);
+      await works.softDelete(unrelatedWork.id, PROJECT_ID);
       await db
         .update(schema.works)
         .set({ deletedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1_000) })
@@ -1256,7 +1288,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await db
         .insert(schema.threadDocuments)
         .values({ threadId: THREAD_ID, documentId: lineageNote.id });
-      await works.softDelete(work.id);
+      await works.softDelete(work.id, PROJECT_ID);
       await db
         .update(schema.works)
         .set({ deletedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1_000) })
@@ -1366,11 +1398,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           size: 42,
         });
         await waitForLock("advisory");
-        const deletion = works.softDelete(work.id).then(
+        const deletion = works.softDelete(work.id, PROJECT_ID).then(
           () => ({ status: "fulfilled" as const }),
           (reason: unknown) => ({ status: "rejected" as const, reason }),
         );
-        await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("advisory", 2));
+        await waitForWrite(db, { projects: [PROJECT_ID] });
 
         await control`SELECT pg_advisory_unlock(${insertBarrier})`;
         barrierHeld = false;

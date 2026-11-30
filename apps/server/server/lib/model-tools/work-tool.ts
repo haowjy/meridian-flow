@@ -319,6 +319,7 @@ async function archiving(deps: ToolWiringDeps, thread: Thread, work: Work, archi
       { works: deps.works, workContextNotices: deps.workContextNotices },
       work.id,
       archived,
+      work.projectId,
       { originThreadId: thread.id },
     ),
   );
@@ -374,6 +375,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
           { works: deps.works, workContextNotices: deps.workContextNotices },
           command.work.id,
           { name: command.name, goal: command.goal, status: command.status },
+          command.work.projectId,
           { originThreadId: thread.id },
         ),
       );
@@ -391,6 +393,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     const transition = await deleteWorkTransition(
       { works: deps.works, stopThreads: deps.stopThreads },
       work.id,
+      work.projectId,
     );
     const before = transition.before ?? work;
     return {
@@ -417,6 +420,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
   },
   async write_mode(deps, thread, { mode }) {
     await deps.controls.enqueueControl({
+      projectId: thread.projectId,
       threadId: thread.id as ThreadId,
       id: crypto.randomUUID(),
       provenance: { kind: "agent", threadId: thread.id },
