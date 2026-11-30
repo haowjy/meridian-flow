@@ -9,13 +9,17 @@ numerator/denominator, so `runtime/costing` never imports billing.
 The ledger's unit is the millicredit (100,000 per dollar); a writer's unit is the credit, 1,000
 millicredits or one cent. The service converts once at the response (`millicreditsToCredits`, rounded
 toward zero so a balance never reads higher than it is) and the app formats a number. `balance` returns
-`extraCredits` and `monthlyCredits` (`remaining`, `allowance`, `overBudget`); `transactions` lists only what
+`extraCredits` and `monthlyCredits` (`remaining`, `allowance`, `overBudget`), projected from the ledger's lots
+in spend order with debt drawn across them first (`spendableAfterDebt`), so the two numbers never sum to more
+than the ledger can spend; `overBudget` means debt is left after every lot. `transactions` lists only what
 arrived (`arrivalsOnly` leaves out consumption, so the limit counts arrivals), in `credits`. Dollars cross
 the wire only where money is paid: a plan's `priceUsd` and the extra-usage amounts, each with the credits it
 buys (`monthlyCredits`, `creditsPerUsd`). A plan grants its price times the margin, so Standard ($10) grants
 1,150 credits and Premium ($25) 2,875; the sizing rule is never written in the app. A transaction's label is derived on read
-from its type and lot source (`transactionLabel`), so rows stored under older wording read the same as new ones;
-the ledger stores no label.
+from its type and lot source (`transactionLabel`; a refund is "Refund" whatever lot it touched), so rows stored under
+older wording read the same as new ones; the ledger stores no label. Arrivals are whole credits; a refund shows its
+exact signed amount, to the millicredit. A purchase row carries its Checkout session (`checkoutSessionId`), which
+the app uses to confirm a checkout.
 
 ## Plans and products are data
 

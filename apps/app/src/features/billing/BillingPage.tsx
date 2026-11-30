@@ -8,7 +8,6 @@ import type {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AlertCircle, ArrowLeft } from "lucide-react";
 import { type ReactNode, useCallback } from "react";
-import { getBillingTransactions } from "@/client/api/billing-api";
 import {
   useBillingProducts,
   useBillingSubscription,
@@ -20,15 +19,9 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
 import { i18n } from "@/lib/i18n";
-import { creditsForUsd, formatUsd } from "./amount";
+import { formatUsd } from "./amount";
 import { CheckoutReturnNotice } from "./CheckoutReturnNotice";
-import {
-  type CheckoutBaseline,
-  checkoutBaselineFrom,
-  checkoutStorage,
-  clearCheckoutBaseline,
-  writeCheckoutBaseline,
-} from "./checkout";
+import { type CheckoutBaseline, checkoutStorage, writeCheckoutBaseline } from "./checkout";
 import { ExtraUsagePicker } from "./ExtraUsagePicker";
 import { formatCredits, formatCreditsDelta } from "./format";
 import { UsageCard } from "./UsageCard";
@@ -71,34 +64,15 @@ export function BillingPage() {
   const planEntries = entries.filter((entry) => entry.kind === "plan");
   const extraEntry = entries.find((entry) => entry.kind === "extra-usage");
 
-  const purchaseCredits = (request: CreateCheckoutSessionRequest): number | null =>
-    request.amountUsd && extraEntry
-      ? creditsForUsd(request.amountUsd, extraEntry.amountOptions.creditsPerUsd)
-      : null;
-
   const checkout = useCreateCheckoutSession({
-    onHandoff: async ({ session, request }, isCurrent) => {
-      // Extra usage is confirmed against these fingerprints, so they need a fresh ledger read (never cache) and stay null if that read fails (fail closed): a stale cache fakes a purchase delta.
-      let baseline: CheckoutBaseline | null = null;
-      if (session.kind === "checkout") {
-        try {
-          const fresh = await getBillingTransactions();
-          baseline = checkoutBaselineFrom(
-            fresh.transactions,
-            request,
-            "checkout",
-            purchaseCredits(request),
-          );
-        } catch {
-          baseline = null;
-        }
-      } else {
-        baseline = checkoutBaselineFrom([], request, "portal", null);
-      }
+    onHandoff: ({ session, request }, isCurrent) => {
+      const baseline: CheckoutBaseline = {
+        entryId: request.entryId,
+        handoffKind: session.kind,
+        sessionId: session.kind === "checkout" && request.amountUsd ? session.sessionId : null,
+      };
       if (!isCurrent()) return;
-      const storage = checkoutStorage();
-      if (baseline) writeCheckoutBaseline(storage, baseline);
-      else clearCheckoutBaseline(storage);
+      writeCheckoutBaseline(checkoutStorage(), baseline);
     },
   });
   const checkoutReturn = useCheckoutReturn({ clearReturnParam });

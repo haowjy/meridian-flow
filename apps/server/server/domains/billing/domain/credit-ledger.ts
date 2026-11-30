@@ -64,6 +64,8 @@ export interface CreditTransactionRow {
   amountMillicredits: string;
   sourceType: string | null;
   grantReason: string | null;
+  /** The Stripe object the lot was granted for: a Checkout session id for a purchase. */
+  stripeGrantId: string | null;
   usageEventId: string | null;
   createdAt: string;
   metadata: Record<string, unknown>;
@@ -74,6 +76,7 @@ export interface CreditLedger {
   recordStripeRefunds(input: StripeGrantReference & ChargeRefunds): Promise<void>;
   debit(input: CreditDebitInput): Promise<{ transactionId: string }>;
   getBalance(input: { userId: string }): Promise<string>;
+  /** Unexpired lots and the debt lot, in the order a debit spends them. */
   getBalanceBreakdown(input: { userId: string }): Promise<{ lots: CreditLotView[] }>;
   /** Newest first. `arrivalsOnly` leaves out replies' consumption, so the limit counts only what arrived. */
   listTransactions(input: {
@@ -93,6 +96,27 @@ export function assertPositiveMillicredits(value: string): bigint {
     throw new Error(`Millicredits must be at most ${Number.MAX_SAFE_INTEGER}; got ${value}`);
   }
   return parsed;
+}
+
+// What each lot can still spend once debt is drawn across them in spend order, and the debt no lot covers. The balances sum to the ledger's balance when nothing is uncovered.
+export function spendableAfterDebt(lots: readonly CreditLotView[]): {
+  lots: CreditLotView[];
+  uncoveredDebt: bigint;
+} {
+  let debt = 0n;
+  for (const lot of lots) {
+    const balance = BigInt(lot.balanceMillicredits);
+    if (lot.source === "debt" && balance < 0n) debt -= balance;
+  }
+  const spendable: CreditLotView[] = [];
+  for (const lot of lots) {
+    if (lot.source === "debt") continue;
+    const balance = BigInt(lot.balanceMillicredits);
+    const drawn = debt < balance ? debt : balance;
+    debt -= drawn;
+    spendable.push({ ...lot, balanceMillicredits: (balance - drawn).toString() });
+  }
+  return { lots: spendable, uncoveredDebt: debt };
 }
 
 // The lot's change in remaining credit that brings it to the refunded share of its original grant: negative revokes what is unspent, positive restores what a failed refund had taken back

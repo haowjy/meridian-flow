@@ -226,7 +226,6 @@ async function adjustRefund(
     transactionType: "refund",
     amountMillicredits: change,
     lotId,
-    metadata: { reason: "Refund" },
   });
 }
 
@@ -349,6 +348,7 @@ export function createDrizzleCreditLedger(db: Database): CreditLedger {
           amountMillicredits: creditTransactions.amountMillicredits,
           sourceType: creditLots.sourceType,
           lotReason: creditLots.grantReason,
+          stripeGrantId: creditLots.stripeGrantId,
           usageEventId: creditTransactions.usageEventId,
           createdAt: creditTransactions.createdAt,
           metadata: creditTransactions.metadata,
@@ -369,6 +369,7 @@ export function createDrizzleCreditLedger(db: Database): CreditLedger {
         amountMillicredits: toBigInt(row.amountMillicredits).toString(),
         sourceType: row.sourceType ?? null,
         grantReason: row.lotReason ?? null,
+        stripeGrantId: row.stripeGrantId ?? null,
         usageEventId: row.usageEventId ?? null,
         createdAt: iso(row.createdAt),
         metadata: (row.metadata && typeof row.metadata === "object" ? row.metadata : {}) as Record<

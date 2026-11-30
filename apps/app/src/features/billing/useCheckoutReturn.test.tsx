@@ -31,9 +31,8 @@ vi.mock("@/client/query/useBilling", () => ({
 
 const baseline: CheckoutBaseline = {
   entryId: "extra",
-  credits: 1000,
   handoffKind: "checkout",
-  transactionFingerprints: [],
+  sessionId: "cs_paid",
 };
 
 const balance: BillingBalanceResponse = {
@@ -51,6 +50,7 @@ const withPurchase: BillingTransactionsResponse = {
     {
       kind: "purchase",
       label: "Extra credits",
+      checkoutSessionId: "cs_paid",
       credits: 1000,
       createdAt: "2026-09-02T00:00:00.000Z",
     },

@@ -36,6 +36,7 @@ type Tx = {
   amountMillicredits: bigint;
   sourceType: string | null;
   reason: string | null;
+  stripeGrantId: string | null;
   usageEventId: string | null;
   createdAt: Date;
   metadata: Record<string, unknown>;
@@ -52,6 +53,12 @@ function unexpired(lot: Lot, now: Date): boolean {
   return lot.expiresAt === null || lot.expiresAt > now || lot.source === "debt";
 }
 
+function bySpendOrder(a: Lot, b: Lot): number {
+  const aExpiry = a.expiresAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  const bExpiry = b.expiresAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  return aExpiry - bExpiry || a.createdAt.getTime() - b.createdAt.getTime();
+}
+
 function row(tx: Tx): CreditTransactionRow {
   return {
     id: tx.id,
@@ -59,6 +66,7 @@ function row(tx: Tx): CreditTransactionRow {
     amountMillicredits: tx.amountMillicredits.toString(),
     sourceType: tx.sourceType,
     grantReason: tx.reason,
+    stripeGrantId: tx.stripeGrantId,
     usageEventId: tx.usageEventId,
     createdAt: tx.createdAt.toISOString(),
     metadata: tx.metadata,
@@ -128,6 +136,7 @@ export function createInMemoryCreditLedger(
       amountMillicredits: amount,
       sourceType: source,
       reason: identity.grantReason,
+      stripeGrantId: identity.stripeGrantId,
       usageEventId: null,
       createdAt,
       metadata: {
@@ -169,9 +178,10 @@ export function createInMemoryCreditLedger(
       amountMillicredits: change,
       sourceType: lot.source,
       reason: lot.reason,
+      stripeGrantId: lot.stripeGrantId,
       usageEventId: null,
       createdAt: clock.now(),
-      metadata: { lotId: lot.id, reason: "Refund" },
+      metadata: { lotId: lot.id },
     });
   }
 
@@ -223,11 +233,7 @@ export function createInMemoryCreditLedger(
           (lot) =>
             lot.userId === input.userId && unexpired(lot, now) && lot.balanceMillicredits > 0n,
         )
-        .sort((a, b) => {
-          const aExpiry = a.expiresAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
-          const bExpiry = b.expiresAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
-          return aExpiry - bExpiry || a.createdAt.getTime() - b.createdAt.getTime();
-        });
+        .sort(bySpendOrder);
 
       for (const lot of spendable) {
         if (remaining === 0n) break;
@@ -265,6 +271,7 @@ export function createInMemoryCreditLedger(
         amountMillicredits: -amount,
         sourceType: null,
         reason: null,
+        stripeGrantId: null,
         usageEventId: input.usageEventId,
         createdAt: now,
         metadata: {
@@ -291,6 +298,7 @@ export function createInMemoryCreditLedger(
       return {
         lots: lots
           .filter((lot) => lot.userId === input.userId && unexpired(lot, now))
+          .sort(bySpendOrder)
           .map((lot) => ({
             source: lot.source,
             balanceMillicredits: lot.balanceMillicredits.toString(),

@@ -11,6 +11,7 @@ import {
   type CheckoutReturnStatus,
   checkoutStorage,
   clearCheckoutBaseline,
+  confirmedBySubscription,
   isCheckoutConfirmed,
   parseCheckoutReturn,
   readCheckoutBaseline,
@@ -93,10 +94,9 @@ export function useCheckoutReturn(options: UseCheckoutReturnOptions = {}): Check
     const tick = async () => {
       const refetch = refetchRef.current;
       void refetch.refetchBalance();
-      const evidence =
-        baseline.credits === null
-          ? { subscription: (await refetch.refetchSubscription()).data?.subscription }
-          : { transactions: (await refetch.refetchTransactions()).data?.transactions };
+      const evidence = confirmedBySubscription(baseline)
+        ? { subscription: (await refetch.refetchSubscription()).data?.subscription }
+        : { transactions: (await refetch.refetchTransactions()).data?.transactions };
       if (!active) return;
       if (isCheckoutConfirmed(baseline, evidence)) {
         settle("confirmed");

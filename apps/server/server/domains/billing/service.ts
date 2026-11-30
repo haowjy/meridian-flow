@@ -18,11 +18,16 @@ import {
   EXTRA_USAGE,
   publicCatalogEntry,
 } from "./domain/catalog.js";
-import type { CreditLedger, CreditLotView, CreditTransactionRow } from "./domain/credit-ledger.js";
+import {
+  type CreditLedger,
+  type CreditLotView,
+  type CreditTransactionRow,
+  spendableAfterDebt,
+} from "./domain/credit-ledger.js";
 import { BillingRequestError } from "./domain/errors.js";
 import { ensureFreeTier } from "./domain/free-grants.js";
 import { isFreeTierGrantReason } from "./domain/grant-identity.js";
-import { millicreditsToCredits, usdToMillicredits } from "./domain/money.js";
+import { exactCredits, millicreditsToCredits, usdToMillicredits } from "./domain/money.js";
 import { appUrl, ownReturnUrl } from "./domain/return-urls.js";
 import type { StripeBillingGateway, StripeCustomers } from "./domain/stripe.js";
 import {
@@ -64,25 +69,16 @@ function includedLot(lots: CreditLotView[]): CreditLotView | null {
   );
 }
 
-function debtMagnitude(lots: CreditLotView[]): bigint {
-  return lots.reduce((sum, lot) => {
-    if (lot.source !== "debt") return sum;
-    const balance = BigInt(lot.balanceMillicredits);
-    return balance < 0n ? sum - balance : sum;
-  }, 0n);
-}
-
 function monthlyCredits(
   lot: CreditLotView | null,
-  lots: CreditLotView[],
+  uncoveredDebt: bigint,
 ): BillingBalanceResponse["monthlyCredits"] {
   if (!lot) return { mode: "none" };
-  const left = BigInt(lot.balanceMillicredits) - debtMagnitude(lots);
   return {
     mode: lot.source === "subscription" ? "subscription" : "free",
-    remaining: left > 0n ? millicreditsToCredits(left) : 0,
+    remaining: millicreditsToCredits(lot.balanceMillicredits),
     allowance: millicreditsToCredits(lot.originalMillicredits),
-    overBudget: left < 0n,
+    overBudget: uncoveredDebt > 0n,
   };
 }
 
@@ -92,15 +88,15 @@ async function billingBalance(
 ): Promise<BillingBalanceResponse> {
   const canStartTurn = await deps.usagePolicy.canStartTurn(input.userId);
   const breakdown = await deps.ledger.getBalanceBreakdown({ userId: input.userId });
-  const displayLot = includedLot(breakdown.lots);
-  const extra = breakdown.lots.reduce((sum, lot) => {
+  const { lots, uncoveredDebt } = spendableAfterDebt(breakdown.lots);
+  const extra = lots.reduce((sum, lot) => {
     return lot.source === "purchase" ? sum + BigInt(lot.balanceMillicredits) : sum;
   }, 0n);
 
   return {
     extraCredits: millicreditsToCredits(extra),
     canStartTurn,
-    monthlyCredits: monthlyCredits(displayLot, breakdown.lots),
+    monthlyCredits: monthlyCredits(includedLot(lots), uncoveredDebt),
   };
 }
 
@@ -111,6 +107,7 @@ function transactionKind(row: CreditTransactionRow): BillingTransaction["kind"] 
 }
 
 function transactionLabel(row: CreditTransactionRow): string {
+  if (row.transactionType === "refund") return "Refund";
   if (row.sourceType === "purchase") return "Extra credits";
   if (row.sourceType === "subscription" || isFreeTierGrantReason(row.grantReason)) {
     return "Monthly credits";
@@ -122,7 +119,11 @@ function billingTransaction(row: CreditTransactionRow): BillingTransaction {
   return {
     kind: transactionKind(row),
     label: transactionLabel(row),
-    credits: millicreditsToCredits(row.amountMillicredits),
+    checkoutSessionId: row.transactionType === "purchase" ? row.stripeGrantId : null,
+    credits:
+      row.transactionType === "refund"
+        ? exactCredits(row.amountMillicredits)
+        : millicreditsToCredits(row.amountMillicredits),
     createdAt: row.createdAt,
   };
 }

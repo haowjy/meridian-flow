@@ -67,7 +67,7 @@ export interface CreatePortalSessionResponse {
   url: string;
 }
 
-/** Whole credits; the server rounds what's left down. `overBudget` means the month's allowance is spent and more was used. */
+/** Whole credits; the server rounds what's left down. `overBudget` means debt is left after the monthly and extra credits are used up. */
 export type BillingMonthlyCredits =
   | { mode: "none" }
   | { mode: "subscription" | "free"; remaining: number; allowance: number; overBudget: boolean };
@@ -78,10 +78,12 @@ export interface BillingBalanceResponse {
   monthlyCredits: BillingMonthlyCredits;
 }
 
-/** What arrives in a writer's balance. Replies' consumption isn't listed. */
+/** What arrives in a writer's balance. Replies' consumption isn't listed. Arrivals are whole credits; an adjustment (a refund) is exact, to the millicredit. */
 export interface BillingTransaction {
   kind: "purchase" | "grant" | "adjustment";
   label: string;
+  /** The Checkout session that paid for a purchase. */
+  checkoutSessionId: string | null;
   credits: number;
   createdAt: string;
 }

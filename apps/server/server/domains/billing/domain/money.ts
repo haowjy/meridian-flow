@@ -12,6 +12,11 @@ export function millicreditsToCredits(value: string | bigint): number {
   return Number(raw / MILLICREDITS_PER_CREDIT);
 }
 
+/** A signed amount to the millicredit (up to three decimals), for a row that must never read as zero. */
+export function exactCredits(value: string): number {
+  return Number(value) / Number(MILLICREDITS_PER_CREDIT);
+}
+
 export function usdToMillicredits(usd: string): bigint {
   if (!/^\d+(?:\.\d{1,2})?$/.test(usd)) {
     throw new BillingRequestError(

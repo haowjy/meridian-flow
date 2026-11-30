@@ -48,9 +48,8 @@ export function TermsOfService() {
         <b>renew automatically each month at the current price until you cancel</b>. You authorize
         us to charge your payment method each month. You can cancel at any time with{" "}
         <b>Manage or cancel plan</b> on the billing page in the app, which stops future renewals. A
-        plan’s monthly credits are for its month and don’t carry over. Extra credits you buy never
-        expire. Each AI request uses credits according to the model’s price. Prices don’t include
-        taxes unless stated.{" "}
+        plan’s monthly credits are for its month and don’t carry over. Each AI request uses credits
+        according to the model’s price. Prices don’t include taxes unless stated.{" "}
         <b>Payments are non-refundable, except where the law requires a refund.</b>
       </p>
       <p>
