@@ -24,7 +24,7 @@ stateDiagram-v2
   streaming --> awaiting_answer: finalizer, asked
   streaming --> cancelled: finalizer, cancelled or thread unavailable
   streaming --> error: finalizer, failed
-  awaiting_answer --> complete: ask answered or expired
+  awaiting_answer --> complete: ask answered
   awaiting_answer --> cancelled: ask cancelled
   complete --> [*]
   cancelled --> [*]
@@ -78,34 +78,36 @@ held until the run settles and releases it.
 
 ## Ask
 
-One question or permission request from the model to the writer (`thread_asks`). The lifecycle shape is `askLifecycleSchema`
+One set of questions from the model to the writer (`asks`). The lifecycle shape is `askLifecycleSchema`
 in `packages/contracts/src/threads/asks.ts`.
 
 ```mermaid
 stateDiagram-v2
   [*] --> pending: the model asks (ask-service)
   pending --> open: the asking turn settles awaiting_answer
+  pending --> answered: unadopted writer message at publication (replied)
   pending --> cancelled: the turn ends another way, or the thread is unavailable
-  open --> answered: the writer answers, allows or denies
-  open --> expired: a question passes its deadline
+  open --> answered: the writer answers, or sends a chat message (resolution `replied`)
   open --> cancelled: Stop or delete
   answered --> [*]
-  expired --> [*]
   cancelled --> [*]
 ```
 
 - **`pending` is invisible to the writer.** The ask opens in the same transaction that settles
   its turn (`openPending` in the finalizer), so no one can answer an ask whose turn is still
   streaming.
-- **Only `open` resolves.** The repository's resolve and expiry updates are guarded on
-  `status = 'open'`, and a replayed answer with the same submission id returns the stored result.
+- **A `pending` ask takes more questions.** Later `ask_user` calls in the same batch append to it
+  (`extendPending`); once `open`, its questions are fixed.
+- **Structured answers require `open`.** A replay with the same submission id returns
+  the stored answer. An unadopted writer message resolves either live state and owns
+  the ordinary inbox wake.
 - **Resolving writes the tool result and the turn status together**; apart, the card and the
   turn disagree.
 - **Lock order: ask rows, then the thread.** Delete takes the same order when it
   races a settlement.
-- A resolved ask also carries `continuation`: `pending` while the run that continues from the
-  answer is owed, `done` once that turn exists, `cancelled` when it never will. An expired
-  question resolves from the stored draft answers.
+- A structured answer also carries `continuation`: `pending` while the run that continues from the
+  answer is owed, `done` once that turn exists, `cancelled` when it never will. An open ask has no
+  deadline: nothing resolves it but the writer's answer, a writer message in the chat, or a cancel.
 
 ## User-turn admission
 

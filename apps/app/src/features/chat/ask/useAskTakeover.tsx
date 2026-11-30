@@ -1,28 +1,14 @@
-import {
-  type DraftAnswers,
-  questionAnswerSchema,
-  type ThreadAsk,
-} from "@meridian/contracts/threads";
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { questionAnswerSchema, type ThreadAsk } from "@meridian/contracts/threads";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { browserRecord, isRecord } from "@/client/storage/browser-record";
 import { useOpenAsk, useThreadStore } from "@/client/stores";
 import type { ComposerHandle } from "@/features/chat/composer";
 import { AskTakeover, type QuestionDraft } from "./AskTakeover";
-import { createPresenceReporter } from "./presence-reporter";
 import { useAnswerAsk } from "./useAnswerAsk";
 
-type HeldDraft = QuestionDraft & { askId: string | null; owed: boolean };
+type HeldDraft = QuestionDraft & { askId: string | null };
 
-const ACTIVITY_EVENTS = [
-  "pointermove",
-  "pointerdown",
-  "keydown",
-  "wheel",
-  "touchstart",
-  "touchmove",
-] as const;
-
-const NONE: HeldDraft = { askId: null, step: 0, entries: [], owed: false };
+const NONE: HeldDraft = { askId: null, step: 0, entries: [] };
 
 export function useAskTakeover(
   accountId: string,
@@ -47,79 +33,18 @@ export function useAskTakeover(
   const tracked = useThreadStore((state) =>
     held.askId === null ? undefined : state.syncedByThread[threadId]?.asks.byId.get(held.askId),
   );
-  const askRef = useRef<ThreadAsk | null>(null);
-  askRef.current = open?.ask.kind === "question" ? open.ask : null;
-  const presence = useMemo(
-    () =>
-      createPresenceReporter(commands.presence, () => {
-        const ask = askRef.current;
-        if (!ask) return null;
-        const draft = heldRef.current;
-        if (!draft.owed || draft.askId !== ask.id) return { askId: ask.id };
-        return { askId: ask.id, answers: draft.entries.map((entry) => entry.choice) };
-      }),
-    [commands],
-  );
-  const questionOpen = askRef.current !== null;
-  useEffect(() => {
-    if (!questionOpen) return;
-    const options = { capture: true, passive: true };
-    const report = () => presence.report();
-    for (const type of ACTIVITY_EVENTS) window.addEventListener(type, report, options);
-    return () => {
-      for (const type of ACTIVITY_EVENTS) window.removeEventListener(type, report, options);
-    };
-  }, [presence, questionOpen]);
-  // This effect must run before the report effect; the server echo is the ack, so clearing owed first stops a mount that already has the echo from re-sending.
-  useEffect(() => {
-    const current = heldRef.current;
-    if (
-      current.owed &&
-      tracked?.id === current.askId &&
-      sameChoices(
-        current.entries.map((entry) => entry.choice),
-        tracked.draftAnswers ?? [],
-      )
-    )
-      write({ ...current, owed: false });
-  }, [tracked, held.owed, write]);
-  useEffect(() => {
-    if (questionOpen && held.owed) presence.report();
-  }, [presence, questionOpen, held.owed]);
-  useEffect(() => {
-    window.addEventListener("pagehide", presence.flush);
-    const unsubscribe = commands.onConnected(presence.flush);
-    return () => {
-      window.removeEventListener("pagehide", presence.flush);
-      unsubscribe();
-      presence.flush();
-    };
-  }, [commands, presence]);
-
   useEffect(() => {
     const current = heldRef.current;
     const ended = tracked?.resolution != null;
     if (current.askId !== null && (ended || (openId !== null && openId !== current.askId))) {
       const words = unsettledWords(current, tracked);
       if (words) composer.current?.appendText(words);
-      presence.stop();
       write(NONE);
     }
-  }, [composer, openId, presence, tracked, write]);
+  }, [composer, openId, tracked, write]);
 
   if (!open) return null;
-  const owedAfter = (next: QuestionDraft) => {
-    const mine = held.askId === open.ask.id;
-    const base = mine ? held : seedDraft(open.ask);
-    const choices = (of: QuestionDraft) => of.entries.map((entry) => entry.choice);
-    return (mine && held.owed) || !sameChoices(choices(base), choices(next));
-  };
-  const draft =
-    open.ask.kind !== "question"
-      ? undefined
-      : held.askId === open.ask.id
-        ? held
-        : seedDraft(open.ask);
+  const draft = held.askId === open.ask.id ? held : seedDraft(open.ask);
   return (
     <AskTakeover
       open={open}
@@ -127,15 +52,13 @@ export function useAskTakeover(
       refused={refusedAsk === open.ask.id}
       onDraftChange={(next) => {
         setRefusedAsk(null);
-        write({ askId: open.ask.id, ...next, owed: owedAfter(next) });
-        presence.report();
+        write({ askId: open.ask.id, ...next });
       }}
       onSettle={() => commands.settle(open.ask.id)}
       onAnswer={(answer, sent) => {
-        presence.stop();
         setRefusedAsk(null);
         const askId = open.ask.id;
-        if (sent) write({ askId, ...sent, owed: owedAfter(sent) });
+        if (sent) write({ askId, ...sent });
         void commands.answer(askId, answer).then((result) => {
           const current = heldRef.current;
           if (result.kind !== "invalid_answer") return;
@@ -175,28 +98,18 @@ function heldRecord(accountId: string, threadId: string) {
         askId: value.askId,
         step: step as number,
         entries: parsed as QuestionDraft["entries"],
-        owed: value.owed === true,
       };
     },
   );
 }
 
 function seedDraft(ask: ThreadAsk): QuestionDraft {
-  const count = ask.kind === "question" ? ask.payload.questions.length : 0;
-  const held = ask.draftAnswers ?? [];
-  const entries = Array.from({ length: count }, (_, index) => {
-    const choice = held[index] ?? null;
-    return { choice, words: choice?.kind === "text" ? choice.text : "" };
-  });
-  const open = entries.findIndex((entry) => entry.choice === null);
-  return { step: Math.max(open, 0), entries };
+  const entries = ask.payload.questions.map(() => ({ choice: null, words: "" }));
+  return { step: 0, entries };
 }
 
 function unsettledWords(draft: QuestionDraft, ask: ThreadAsk | undefined): string {
-  const outcome =
-    ask?.resolution?.kind === "answers" || ask?.resolution?.kind === "timeout"
-      ? ask.resolution.answers
-      : [];
+  const outcome = ask?.resolution?.kind === "answers" ? ask.resolution.answers : [];
   return draft.entries
     .flatMap((entry, index) => {
       const words = entry.words.trim();
@@ -204,17 +117,4 @@ function unsettledWords(draft: QuestionDraft, ask: ThreadAsk | undefined): strin
       return words && !(kept?.kind === "text" && kept.text === words) ? [words] : [];
     })
     .join("\n");
-}
-
-function sameChoices(a: DraftAnswers, b: DraftAnswers): boolean {
-  for (let index = 0; index < Math.max(a.length, b.length); index++) {
-    const x = a[index] ?? null;
-    const y = b[index] ?? null;
-    if (x === null || y === null) {
-      if (x !== y) return false;
-    } else if (x.kind !== y.kind) return false;
-    else if (x.kind === "option" && x.label !== (y as typeof x).label) return false;
-    else if (x.kind === "text" && x.text !== (y as typeof x).text) return false;
-  }
-  return true;
 }

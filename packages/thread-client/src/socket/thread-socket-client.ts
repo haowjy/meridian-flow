@@ -12,7 +12,6 @@ import {
   parseWsServerMessage,
 } from "@meridian/contracts/protocol";
 import type { ServerProtocol } from "@meridian/contracts/release";
-import type { DraftAnswers } from "@meridian/contracts/threads";
 
 import { dispatchWsServerMessage } from "./dispatch-ws-server-message";
 import { SocketLifecycleController, type SocketLifecycleOptions } from "./socket-lifecycle";
@@ -150,10 +149,6 @@ export class ThreadSocketClient implements ThreadTransport {
         ),
       }),
     );
-  }
-
-  sendAskPresence(input: { threadId: string; askId: string; answers?: DraftAnswers }): boolean {
-    return this.socket.isServerConnected() && this.send({ type: "ask.presence", ...input });
   }
 
   private settleAskAnswer(requestId: string, outcome: AskAnswerOutcome): boolean {

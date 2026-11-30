@@ -18,6 +18,7 @@ import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree
 import { useRevealImport } from "@/features/import/ImportProvider";
 import { type ImportedTree, type PendingRow, plainTree, rowId } from "@/features/import/tree-rows";
 import { focusWhenFree } from "@/lib/focus-follow";
+import { CopyRows, CopyRowsProvider } from "./CopyRows";
 import type { ContextCreateKind } from "./context-create-kind";
 import { parentContextEntryPath } from "./context-entry-name";
 import { fileKindIcon } from "./context-file-icon";
@@ -75,7 +76,13 @@ export type TreeEnv = {
 const TreeEnvContext = createContext<TreeEnv | null>(null);
 
 export function TreeEnvProvider({ value, children }: { value: TreeEnv; children: ReactNode }) {
-  return <TreeEnvContext.Provider value={value}>{children}</TreeEnvContext.Provider>;
+  return (
+    <TreeEnvContext.Provider value={value}>
+      <CopyRowsProvider projectId={value.projectId} tree={value.tree}>
+        {children}
+      </CopyRowsProvider>
+    </TreeEnvContext.Provider>
+  );
 }
 
 function useTreeEnv(): TreeEnv {
@@ -139,6 +146,7 @@ export function TreeChildren({
           <FileRow key={item.key} file={child.node} depth={depth} parent={parent} />
         );
       })}
+      <CopyRows parentId={parentId} depth={depth} />
       {env.creation?.creating?.parentPath === parentPath ? (
         <CreateRow
           kind={env.creation?.creating.kind}

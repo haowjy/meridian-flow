@@ -124,9 +124,7 @@ export function useComposerWorkBinding({
       } catch (cause) {
         console.warn("Couldn't change this chat's Work", cause);
         let failure: WorkBindingFailure;
-        if (isMeridianApiError(cause) && cause.code === "thread_busy") {
-          failure = { kind: "thread_busy" };
-        } else if (isMeridianApiError(cause) && cause.code === "work_unavailable") {
+        if (isMeridianApiError(cause) && cause.code === "work_unavailable") {
           failure = { kind: "work_unavailable" };
           worksQuery.refetch();
         } else if (isMeridianApiError(cause) && cause.code === "thread_work_missing") {

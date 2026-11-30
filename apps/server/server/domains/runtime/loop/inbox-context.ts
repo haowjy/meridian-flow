@@ -239,6 +239,12 @@ export function planMessageTurns(input: {
   return { turns, blocks, events, leafTurnId, noticesTurnId };
 }
 
+function workBindingOf(workContext: RenderedWorkContext | undefined) {
+  if (!workContext) throw new Error("A Work refresh requires its rendered context");
+  const { draftId, scope } = workContext.current.execution;
+  return { workId: scope.workId, draftId };
+}
+
 export function messageTurnFor(
   message: InboxMessage,
   prevTurnId: TurnId | null,
@@ -264,7 +270,7 @@ export function messageTurnFor(
             agentName: message.provenance.agentName,
           })
         : message.body.kind === "work_context_refresh"
-          ? workUpdateMetadata()
+          ? workUpdateMetadata(workBindingOf(workContext))
           : message.provenance.kind === "writer"
             ? null
             : inboxMessageMetadata(
@@ -280,7 +286,7 @@ export function messageTurnFor(
   });
   const text =
     message.body.kind === "work_context_refresh" && workContext
-      ? `<system_update>\n${workContext.text}\n</system_update>`
+      ? workContext.text
       : inboxMessageText(message);
   const block = contentForBlockInput({
     id: message.id,
@@ -312,7 +318,7 @@ function noticesTurnFor(
     id: turn.id,
     turnId: turn.id,
     blockType: "text",
-    textContent: `<system_update>\n${text}\n</system_update>`,
+    textContent: text,
     sequence: 0,
     status: "complete",
   });

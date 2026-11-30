@@ -261,7 +261,6 @@ export function draftTreeCommands(
         {
           topPrimaryChats: ports().contextPorts.topPrimaryChats,
           threads: ports().threadRepos.threads,
-          threadWorks: ports().threadRepos.threadWorks,
           works: ports().workRepo,
           workAuthorityResolver: ports().workAuthorityResolver,
         },

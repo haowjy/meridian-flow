@@ -429,13 +429,17 @@ export function toolActivityAnnouncement(phrase: ToolActivityPhrase): string {
   return phrase.parameter ? `${phrase.verb} ${phrase.parameter}` : phrase.verb;
 }
 
-export function liveToolActivityLabel(toolName: string, input: unknown): string {
+export function liveToolActivityLabel(
+  toolName: string,
+  input: unknown,
+  argumentsComplete: boolean,
+): string {
   const tool: ToolView = {
     toolCallId: null,
     toolName,
     input: (input ?? null) as ToolView["input"],
     result: null,
-    status: "partial",
+    status: argumentsComplete ? "complete" : "partial",
     isError: false,
     message: null,
     streamedOutput: null,
@@ -443,5 +447,5 @@ export function liveToolActivityLabel(toolName: string, input: unknown): string 
     metadata: null,
     keyBlock: {} as ToolView["keyBlock"],
   };
-  return toolActivityAnnouncement(toolActivityPhrase(tool));
+  return toolActivityAnnouncement(descriptorFor(tool).phrases(tool).active);
 }

@@ -115,10 +115,9 @@ export function useComposedRuntimes(db: () => Database) {
             responseIdentity: { modelResponseId: responseId },
             commandOwner: owner as never,
             agentSlug: null,
-            request: async () => ({
-              kind: "refused",
-              refusal: { code: "request_refused", message: "No one answers requests here." },
-            }),
+            request: async () => {
+              throw new Error("No one answers requests here.");
+            },
           },
         );
         await takeRecorded();

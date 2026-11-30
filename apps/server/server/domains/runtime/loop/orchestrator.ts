@@ -16,6 +16,7 @@ import type {
   Thread,
   Turn,
 } from "@meridian/contracts/threads";
+import type { ThreadWorkBinding } from "@meridian/contracts/works";
 import type {
   GenerateRequest,
   GenerateResult,
@@ -139,12 +140,7 @@ import {
   mapStreamEvent,
   toJsonValue,
 } from "./streaming.js";
-import {
-  dispatchToolCall,
-  type RequestBatch,
-  reduceToolBatch,
-  type ToolDispatchOutcome,
-} from "./tool-dispatch.js";
+import { dispatchToolCall, reduceToolBatch, type ToolDispatchOutcome } from "./tool-dispatch.js";
 import { createTurnAccounting, type TurnAccounting } from "./turn-accounting.js";
 import {
   type AssembledNextTurnContext,
@@ -242,6 +238,7 @@ export interface OrchestratorDeps {
   runClaim: RunClaim;
   mediaResolver: MediaResolverPort;
   mediaLinkWindowSeconds?: number;
+  toolHintsOn(modelId: string | undefined): boolean;
   documentEvidence: DocumentEvidence;
 }
 
@@ -1172,13 +1169,14 @@ function createSkillBodyArtifacts(
     turnId: turn.id,
     blockType: "text",
     sequence: 0,
-    textContent: `<system_update>\n${formatInvokedSkills(skills)}\n</system_update>`,
+    textContent: formatInvokedSkills(skills),
     status: "complete",
   });
   return { turn, block };
 }
 
 type BuiltGenerateRequest = {
+  workBinding?: ThreadWorkBinding;
   request: GenerateRequest;
   agentSlug: string | null;
   thread: Thread;
@@ -1194,6 +1192,7 @@ function buildGenerateRequestFromAssembled(input: {
   const { assembled } = input;
   return {
     thread: assembled.thread,
+    workBinding: assembled.workBinding,
     agentSlug: assembled.agentSlug,
     resolvedModel: assembled.resolvedModel,
     policy: assembled.policy,
@@ -1947,7 +1946,6 @@ async function executeLoop({
             }
 
             const batchOutcomes: ToolDispatchOutcome[] = [];
-            const batch: RequestBatch = { deferred: null };
             for (const call of toolCallsFromResult) {
               if (isCancelled()) {
                 return cancelExit();
@@ -2017,6 +2015,7 @@ async function executeLoop({
                   thread,
                   lease: input.lease,
                   agentSlug: built.agentSlug,
+                  workBinding: built.workBinding,
                   responseId,
                   threadId: input.threadId,
                   currentTurn,
@@ -2026,7 +2025,6 @@ async function executeLoop({
                   blockSeqRef,
                   allTurns,
                   planningBlockIds,
-                  batch,
                   credited,
                   replyMutations: reply,
                   ...(built.resolvedModel ? { model: built.resolvedModel } : {}),

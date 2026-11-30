@@ -6,7 +6,11 @@ import type {
   ProviderErrorResponse,
   Turn,
 } from "@meridian/contracts/threads";
-import { aiWriteModeSchema } from "@meridian/contracts/works";
+import {
+  aiWriteModeSchema,
+  type ThreadWorkBinding,
+  threadWorkBindingSchema,
+} from "@meridian/contracts/works";
 import { z } from "zod";
 
 export const SystemUpdateMetadataCodec = z
@@ -270,8 +274,13 @@ export function childCompletionMetadata(input: {
   return { kind: "subagent_update", ...input };
 }
 
-export function workUpdateMetadata(): JsonObject {
-  return systemUpdateMetadata("work_context");
+export const WorkUpdateMetadataCodec = SystemUpdateMetadataCodec.extend({
+  section: z.literal("work_context"),
+  binding: threadWorkBindingSchema,
+});
+
+export function workUpdateMetadata(binding: ThreadWorkBinding): JsonObject {
+  return { ...systemUpdateMetadata("work_context"), binding };
 }
 
 export function writeModeSwitchMetadata(input: Omit<WriteModeSwitchMetadata, "kind">): JsonObject {
@@ -307,7 +316,16 @@ export function savedSubagentReportMetadata(): JsonObject {
   return systemUpdateMetadata("saved_subagent_report");
 }
 
-function systemUpdateMetadata(section: string): JsonObject {
+export type SystemUpdateSection =
+  | "work_context"
+  | "notices"
+  | "skill_body"
+  | "compaction_notes"
+  | "compaction_summary"
+  | "saved_subagent_report"
+  | "media_inclusion";
+
+function systemUpdateMetadata(section: SystemUpdateSection): JsonObject {
   return { kind: "system_update", section };
 }
 

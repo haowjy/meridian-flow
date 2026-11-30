@@ -1,32 +1,22 @@
 import { plural, t } from "@lingui/core/macro";
-import type { QuestionAskPayload, ResolvedQuestionAnswer } from "@meridian/contracts/threads";
+import type { QuestionAnswer, QuestionAskPayload } from "@meridian/contracts/threads";
 import type { AskReceipt as AskReceiptFacts } from "@meridian/thread-client";
-import { MessageCircleQuestion, ShieldCheck } from "lucide-react";
+import { MessageCircleQuestion } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useAskReceipt } from "@/client/stores";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { cn } from "@/lib/utils";
-import { permissionRequestText } from "./permission-request";
 
 export function AskReceipt({ threadId, turnId }: { threadId: string; turnId: string }) {
   const receipt = useAskReceipt(threadId, turnId);
   if (!receipt) return null;
   const { ask } = receipt;
-  if (ask.kind === "question" && ask.payload.questions.length > 1)
+  if (ask.payload.questions.length > 1)
     return <QuestionsReceipt receipt={receipt} questions={ask.payload.questions} />;
-  const asked =
-    ask.kind === "question"
-      ? { title: ask.payload.questions[0].question, details: [] }
-      : permissionRequestText(ask.payload);
   return (
     <ReceiptLine receipt={receipt}>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-muted-foreground">{asked.title}</span>
-        {asked.details.map((line) => (
-          <span key={line} className="text-muted-foreground">
-            {line}
-          </span>
-        ))}
+        <span className="text-muted-foreground">{ask.payload.questions[0].question}</span>
         <span>
           <Answer pending={receipt.pending}>{answerText(receipt)}</Answer>
           <Sending pending={receipt.pending} />
@@ -37,14 +27,13 @@ export function AskReceipt({ threadId, turnId }: { threadId: string; turnId: str
 }
 
 function ReceiptLine({ receipt, children }: { receipt: AskReceiptFacts; children: ReactNode }) {
-  const Icon = receipt.ask.kind === "question" ? MessageCircleQuestion : ShieldCheck;
   return (
     <div
       className="flex min-w-0 items-start gap-[var(--chat-space-inline)] text-compact"
       data-ask-receipt=""
       data-ask-pending={receipt.pending ? "" : undefined}
     >
-      <Icon className="mt-1 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <MessageCircleQuestion className="mt-1 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
       {children}
     </div>
   );
@@ -80,8 +69,7 @@ function QuestionsReceipt({
   const count = questions.length;
   const panelId = useId();
   const { resolution, pending } = receipt;
-  const answers =
-    resolution.kind === "answers" || resolution.kind === "timeout" ? resolution.answers : null;
+  const answers = resolution.kind === "answers" ? resolution.answers : null;
   return (
     <ReceiptLine receipt={receipt}>
       <div className="min-w-0 flex-1">
@@ -125,16 +113,14 @@ function QuestionsReceipt({
   );
 }
 
-function outcomeSummary(answers: readonly ResolvedQuestionAnswer[]): string {
-  const count = (kinds: ResolvedQuestionAnswer["kind"][]) =>
+function outcomeSummary(answers: readonly QuestionAnswer[]): string {
+  const count = (kinds: QuestionAnswer["kind"][]) =>
     answers.filter((answer) => kinds.includes(answer.kind)).length;
   const answered = count(["option", "text"]);
   const skipped = count(["skipped"]);
-  const unanswered = count(["timeout", "unsent"]);
   return [
     answered ? plural(answered, { one: "# answered", other: "# answered" }) : null,
     skipped ? plural(skipped, { one: "# skipped", other: "# skipped" }) : null,
-    unanswered ? plural(unanswered, { one: "# unanswered", other: "# unanswered" }) : null,
   ]
     .filter((part): part is string => part !== null)
     .join(t`, `);
@@ -143,20 +129,15 @@ function outcomeSummary(answers: readonly ResolvedQuestionAnswer[]): string {
 function answerText({ resolution }: AskReceiptFacts): string {
   switch (resolution.kind) {
     case "answers":
-    case "timeout":
       return questionAnswerText(resolution.answers[0]);
+    case "replied":
+      return t`Replied in chat`;
     case "cancelled":
       return t`Withdrawn`;
-    case "allow":
-      return t`Allowed`;
-    case "allow_always":
-      return t`Allowed always`;
-    case "deny":
-      return t`Denied`;
   }
 }
 
-function questionAnswerText(answer: ResolvedQuestionAnswer): string {
+function questionAnswerText(answer: QuestionAnswer): string {
   switch (answer.kind) {
     case "option":
       return answer.label;
@@ -164,9 +145,5 @@ function questionAnswerText(answer: ResolvedQuestionAnswer): string {
       return answer.text;
     case "skipped":
       return t`Skipped`;
-    case "unsent":
-      return t`Not sent: ${answer.text}`;
-    case "timeout":
-      return answer.label ? t`No answer, went with ${answer.label}` : t`No answer`;
   }
 }

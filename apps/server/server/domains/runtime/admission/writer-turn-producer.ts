@@ -12,6 +12,7 @@ import {
   TurnStartConflictError,
   writerSendMetadata,
 } from "../../threads/index.js";
+import type { AskService } from "../asks/ask-service.js";
 import { activatedSkillMetadata } from "../loop/activated-skills.js";
 import type { DeliveryProducer } from "../loop/delivery/runtime-delivery.js";
 import { queuedWriteModeSwitch } from "../loop/next-inbox-work.js";
@@ -50,6 +51,7 @@ export function createWriterTurnProducer(deps: {
   runner: { getRunningTurn(threadId: ThreadId): RunningTurnView | null };
   turns: Pick<TurnRepository, "findRunningAssistantId">;
   delivery: DeliveryProducer;
+  asks: Pick<AskService, "repliedInChat">;
   inbox: Pick<InboxReader, "selectPending">;
   records: AdmissionPersistencePort;
   requireWritableThread(threadId: ThreadId): Promise<void>;
@@ -89,6 +91,7 @@ export function createWriterTurnProducer(deps: {
           threadId,
           userTurnId,
           userBlocks: input.blocks,
+          beforeEnqueue: () => deps.asks.repliedInChat(threadId),
           joinedReply: async () => {
             const replyId = await liveReplyId();
             if (!replyId) return null;

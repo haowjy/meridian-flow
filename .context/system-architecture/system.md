@@ -112,7 +112,7 @@ Two adapters, `local` (disk) and `s3`, built by `createObjectStoreFromEnv` in
 
 ## models
 
-The model providers: Anthropic, OpenAI, DeepSeek, Gemini and DeepInfra. A model has one id (its maker's); `model-catalog.json` says which host serves it (DeepInfra serves `deepseek-flash`) and what writers pay.
+The model providers: Anthropic, OpenAI, DeepSeek, Gemini and DeepInfra. A model has one id (its maker's); `model-catalog.json` says which host serves it (DeepInfra serves `deepseek-flash` and `hy4-flash`) and what writers pay.
 
 Called through one gateway, with no fallback between providers. With no provider key, or `MODEL_PROVIDER=mock`, a mock provider runs in process.
 

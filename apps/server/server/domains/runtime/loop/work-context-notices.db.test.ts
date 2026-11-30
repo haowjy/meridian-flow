@@ -42,7 +42,6 @@ else
     });
     const workContext = createWorkContextReader({
       threads: repos.threads,
-      threadWorks: repos.threadWorks,
       works,
       topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
       readChainPermission: async () => "edit" as const,
@@ -84,6 +83,7 @@ else
       await repos.threadWorks.addMembership(ids.threadId, ids.workId, true, ids.projectId);
       const content = {
         composedSystemPrompt: "frozen prompt",
+        composedSystemHints: "",
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],
@@ -167,7 +167,6 @@ else
       const blocks = await repos.blocks.listByTurn(update.id);
       expect(blocks[0]?.textContent).toContain('current: w3 "Rebound target"');
       expect(blocks[0]?.textContent).not.toContain("latest");
-      expect(blocks[0]?.textContent).toContain("<system_update>");
       expect(await notices.selectPending(ids.threadId)).toEqual([]);
       expect((await currentBake())?.composedSystemPrompt).toBe("frozen prompt");
       await notices.sweepWorkNotices();

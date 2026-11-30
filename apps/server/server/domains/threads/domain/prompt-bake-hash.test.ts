@@ -5,6 +5,7 @@ describe("hashPromptBakeContent", () => {
   it("changes when only the connections' pins change", () => {
     const content = {
       composedSystemPrompt: "prompt",
+      composedSystemHints: "",
       bakedSkillSlugs: [],
       bakedTools: [],
       bakedConnections: [

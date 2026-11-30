@@ -51,7 +51,11 @@ export function runFromActivity(node: ThreadActivityNode): SubagentRun {
     startedAt: node.runStartedAt ?? null,
     endedAt: node.runEndedAt ?? null,
     liveTool: node.currentTool
-      ? subagentCurrentToolLabel(node.currentTool.toolName, node.currentTool.input)
+      ? subagentCurrentToolLabel(
+          node.currentTool.toolName,
+          node.currentTool.input,
+          node.status.kind === "awake" && node.status.phase === "waiting",
+        )
       : null,
     originTurnId: node.originTurnId ?? null,
     parentThreadId: node.parentThreadId ?? null,
