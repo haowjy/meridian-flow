@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,
@@ -51,7 +52,7 @@ export function CreationDialog({
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[calc(100svh-1rem)] max-w-xl grid-rows-[auto_minmax(0,1fr)] gap-5">
+      <DialogContent className="max-w-xl grid-rows-[auto_minmax(0,1fr)] gap-5">
         <DialogHeader className="text-left sm:text-left">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="sr-only">{nameLabel}</DialogDescription>
@@ -64,8 +65,8 @@ export function CreationDialog({
           }}
           noValidate
         >
-          <div className="-mx-2 space-y-4 overflow-y-auto px-2">
-            <div className="grid gap-2">
+          <DialogBody className="flex flex-col gap-4">
+            <div className="grid shrink-0 gap-2">
               <label htmlFor={nameId} className={labelClass}>
                 {nameLabel}
               </label>
@@ -80,8 +81,8 @@ export function CreationDialog({
               />
             </div>
             {details ? (
-              <div className="grid gap-2">
-                <label htmlFor={detailsId} className={labelClass}>
+              <div className="flex min-h-0 flex-1 flex-col gap-2">
+                <label htmlFor={detailsId} className={`${labelClass} shrink-0`}>
                   {details.label}
                 </label>
                 <Textarea
@@ -95,11 +96,11 @@ export function CreationDialog({
                     }
                   }}
                   placeholder={details.placeholder}
-                  className={`min-h-24 resize-y ${fieldClass}`}
+                  className={`min-h-24 flex-1 resize-none ${fieldClass}`}
                 />
               </div>
             ) : null}
-          </div>
+          </DialogBody>
           <DialogFooter className="gap-2 sm:gap-2">
             <DialogClose asChild>
               <Button type="button" variant="outline">
