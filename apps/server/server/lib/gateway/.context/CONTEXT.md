@@ -39,9 +39,10 @@ checked date), a choice changes when Flow decides.
   models is served without a route; the build fails otherwise. The build also fails when an exact model id under `models`
   names no snapshot row, since a misspelled or retired id would silently fall back to the `"*"` facts.
 
-`registry-build.ts` joins them (`buildModelRegistry`, pure, so the refresh script can build a registry from a snapshot
-that is not the committed one); `registry.ts` builds `MODEL_REGISTRY` from the committed snapshot and holds what the gateway
-and costing read from it.
+`registry-build.ts` joins them and validates the result (`compileModelRegistry`: the build, `validateModelRegistry`, and the
+package's `assertModelsOnWire` over every provider; pure, so the refresh script can compile a snapshot that is not the
+committed one). Boot and refresh both call it, so refresh refuses exactly what boot refuses. `registry.ts` compiles
+`MODEL_REGISTRY` from the committed snapshot and holds what the gateway and costing read from it.
 
 **Routing.** A model has one id, its maker's, and chats, Agents, the picker and billing name only that id. A `route`
 (`{ host, model }`) says which provider serves it and under what id: the registry gives the gateway one `ProviderConfig`
@@ -50,14 +51,24 @@ the host's id and events, results and errors keep the canonical one. A response'
 gives identity (id, family, picker name, release date, tokenizer); the *endpoint*, the route's host row or the maker
 without a route, gives everything the wire depends on (limits, input modalities, reasoning options, tool calls, the
 prompt cache descriptor, `projectToolSchema`, `functionCallIds`, `maxLinkBytes`) and the provider cost, because those are
-what the host accepts: DeepInfra's output limit is 384,000 where DeepSeek lists 393,216. The build fails when a route's host
-row has a different `release_date` from the maker's (an unversioned maker id moves to a new release on refresh while the
-host's id stays on the old one, and a route must serve the release the writer picked), or when a family's globs do not
-admit a model. There is one route per model and no fallback between hosts, so what a charge cost never depends on which
+what the host accepts: DeepInfra's output limit is 384,000 where DeepSeek lists 393,216. A `maxOutputTokens` fact in
+`model-data.json` replaces the row's limit where the host's real cap differs: the runtime's OpenAI-compatible mapper sends
+no `max_tokens`, so DeepInfra applies its own default of 65,536, and that is the registry's value for `deepseek-flash`. A
+maker's own row is read only for identity, so a routed model's maker row needs no `cost` or limits. The build fails when a
+route's host row and the maker's do not both carry a `release_date`, or carry different ones (an unversioned maker id moves
+to a new release on refresh while the host's id stays on the old one, and a route must serve the release the writer picked),
+or when a family's globs do not admit a model. There is one route per model and no fallback between hosts, so what a charge cost never depends on which
 keys a deployment has; a host's missing key makes its models unavailable, as a maker's does. Switching hosts is editing one
 `route`: chats keep their binding, writers pay the same, cache prediction reads the next call cold once (it compares the
 response's `provider` as well as its model, and a response with none reads cold), and the charge records the new host's
-cost. A binding that stored an id the registry no longer has (a retired model, or the old DeepInfra id) follows the Agent's
+cost. The cache comparison is provider and model only: a host's endpoint is one adapter and base URL, so changing it is a
+provider change, and a wire-model change under one host comes with a new release, where an unversioned id that moves to a
+new release is a cold-cache blind spot that `main` already had.
+
+**Stopped replies on DeepInfra.** DeepInfra sends usage only at the end of a stream, so a reply the writer stops comes back with
+no usage and is recorded as `missing_usage`: unmetered, a cost to Flow and never to the writer (the existing rule for a stop with no
+usage). Direct DeepSeek returned partial usage on a stop, so routing `deepseek-flash` to DeepInfra means stops are no longer
+charged. A completed stream with no usage frame is a gap in the runtime's compatible collector, tracked there. A binding that stored an id the registry no longer has (a retired model, or the old DeepInfra id) follows the Agent's
 model through `followRemovedModel`.
 
 **Two prices.** The *writer price* is Flow's list price, `price` in `model-catalog.json`: models.dev's `cost` shape,
@@ -105,7 +116,7 @@ change as old → new, cache rates models.dev dropped, limit, modality, reasonin
 against provider cost at every breakpoint of both schedules (a negative margin is listed on its own and is reported, not
 refused: subsidizing a model can be deliberate), the prices Flow overrides beside models.dev's, the derived long-TTL
 cache-write prices, and a "Not from models.dev" section listing each `model-data.json` fact with its source, checked date and
-note (marked **re-check** after 90 days). It refuses to write when the new snapshot would not build. A person runs it on a
+note (marked **re-check** after 90 days). It refuses to write when the new snapshot would not compile, with the same errors as boot. A person runs it on a
 branch, reads the report, and opens a PR; no charge changes from a refresh, because a writer price changes only in
 `model-catalog.json`. `--dry-run` is report mode: it leaves the snapshot alone, and a snapshot that would not build becomes
 a report section instead of an error. The daily `.github/workflows/models-refresh.yml` runs it with `--dry-run` and keeps
@@ -139,10 +150,10 @@ fact is its full descriptor, from its own entry or the provider's `"*"` entry; t
 Lifetimes are the provider's real values and no code names one; code that must beat one computes its buffer from the
 model's, as `asks/ask-deadline.ts` does (a model with no lifetime gets a policy clock there).
 
-`validateModelRegistry` runs when the registry loads and throws on: lifetimes not both set or both null; a long
-lifetime shorter than the short one; two lifetimes with `cacheWriteUsdPerMillionTokens` but no
-`cacheWriteLongUsdPerMillionTokens`; and a writer price whose first tier is not below the context window.
-`create-from-env.ts` also runs the package's `assertModelsOnWire` over every row.
+`validateModelRegistry` runs in `compileModelRegistry` and throws on: lifetimes not both set or both null; a long
+lifetime shorter than the short one; two lifetimes with `cache_write` but no `cache_write_long`; and writer price tiers
+that do not ascend or do not all sit below the context window. A `model-data.json` price override must set every cache
+class models.dev bills for the row.
 
 | Provider (`"*"` entry) | kind | short | long |
 | --- | --- | --- | --- |
@@ -180,7 +191,8 @@ resolution before provider dispatch; no local-data remapping or compatibility al
 ## Dev mock and `MOCK_MODEL_RESPONSE`
 
 With no provider key, or `MODEL_PROVIDER=mock`, `createGatewayFromEnv` starts the package's in-process mock
-server. `MOCK_MODEL_RESPONSE` is a JSON default response for it (tool-free; the same content and pacing
+server. In production it refuses instead whenever the registry's default model has no key: the error names the host and
+its key variable (`FLOW_DEEPINFRA_API_KEY` for `deepseek-flash`). `MOCK_MODEL_RESPONSE` is a JSON default response for it (tool-free; the same content and pacing
 fields as a script step, never `times`). Controls and fixtures:
 [debugging guide](../../../../../../docs/debugging.md#mock-provider-responses). Recipe:
 [rich mock provider](qa/mock-provider.md).

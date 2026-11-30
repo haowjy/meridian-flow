@@ -35,6 +35,7 @@ const modelFacts = z.strictObject({
   longCacheWrite: fact(z.strictObject({ multiplier: z.number().positive() })).optional(),
   thinksByDefault: fact(z.literal(true)).optional(),
   maxLinkBytes: fact(z.number().int().positive()).optional(),
+  maxOutputTokens: fact(z.number().int().positive()).optional(),
   functionCallIds: fact(z.literal(true)).optional(),
   projectToolSchema: fact(z.literal(true)).optional(),
   price: fact(price).optional(),

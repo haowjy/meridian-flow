@@ -5,7 +5,7 @@ import { MARGIN, type PriceSchedule, ratesAt } from "../server/domains/runtime/c
 import { CATALOG_MODELS, FAMILIES, familyAdmits } from "../server/lib/gateway/model-catalog.js";
 import { factsOf, PROVIDERS, snapshotKey } from "../server/lib/gateway/model-data.js";
 import {
-  buildModelRegistry,
+  compileModelRegistry,
   type ModelRegistry,
   type ModelsSnapshot,
   modelDataGaps,
@@ -48,13 +48,17 @@ function pick(model: CatalogModel): SnapshotModel {
     limit: { context: model.limit.context, output: model.limit.output },
     modalities: { input: model.modalities.input },
     reasoning_options: model.reasoning_options ?? [],
-    cost: {
-      input: cost.input,
-      output: cost.output,
-      cache_read: cost.cache_read,
-      cache_write: cost.cache_write,
-      tiers: cost.tiers,
-    },
+    ...(cost
+      ? {
+          cost: {
+            input: cost.input,
+            output: cost.output,
+            cache_read: cost.cache_read,
+            cache_write: cost.cache_write,
+            tiers: cost.tiers,
+          },
+        }
+      : {}),
   };
 }
 
@@ -160,10 +164,11 @@ function overrideLines(before: ModelsSnapshot, after: ModelsSnapshot): string[] 
       if (!override || !now) return [];
       const fields = COST_FIELDS.filter((field) => override.value[field] !== undefined);
       const parts = fields.map((field) => {
-        const moved = was && was.cost[field] !== now.cost[field] ? ` (was ${was.cost[field]})` : "";
-        return `${field}: models.dev $${now.cost[field]}${moved}, billed $${override.value[field]}`;
+        const moved =
+          was?.cost && was.cost[field] !== now.cost?.[field] ? ` (was ${was.cost[field]})` : "";
+        return `${field}: models.dev $${now.cost?.[field]}${moved}, billed $${override.value[field]}`;
       });
-      const agrees = fields.every((field) => now.cost[field] === override.value[field]);
+      const agrees = fields.every((field) => now.cost?.[field] === override.value[field]);
       return [
         `- \`${row.id}/${id}\` ${parts.join("; ")}. Override per ${override.source}, checked ${override.checked}.${agrees ? " **models.dev now agrees: delete the override.**" : ""}`,
       ];
@@ -176,10 +181,10 @@ function droppedCacheRates(before: ModelsSnapshot, after: ModelsSnapshot): strin
     Object.entries(models).flatMap(([id, model]) => {
       const old = before.providers[key]?.[id];
       return (["cache_read", "cache_write"] as const)
-        .filter((field) => old?.cost[field] !== undefined && model.cost[field] === undefined)
+        .filter((field) => old?.cost?.[field] !== undefined && model.cost?.[field] === undefined)
         .map(
           (field) =>
-            `- \`${key}/${id}\`: models.dev dropped \`${field}\` (was $${old?.cost[field]}). The provider cost estimate falls back to the input rate.`,
+            `- \`${key}/${id}\`: models.dev dropped \`${field}\` (was $${old?.cost?.[field]}). The provider cost estimate falls back to the input rate.`,
         );
     }),
   );
@@ -352,7 +357,7 @@ let buildError: string | undefined;
 const dataGaps = modelDataGaps(after);
 if (!dryRun && dataGaps.length > 0) throw new Error(`Nothing written.\n${dataGaps.join("\n")}`);
 try {
-  registry = buildModelRegistry(after);
+  registry = compileModelRegistry(after);
 } catch (error) {
   if (!dryRun) throw error;
   buildError = (error as Error).message;

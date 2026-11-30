@@ -1,10 +1,13 @@
 import { effortLevels } from "@meridian-flow/mars-schema";
-import type {
-  BuiltinAdapter,
-  InputModality,
-  PromptCacheDescriptor,
-  ReasoningSupport,
-  TokenizerFamily,
+import {
+  assertModelsOnWire,
+  type BuiltinAdapter,
+  type InputModality,
+  type PromptCacheDescriptor,
+  type ProviderConfig,
+  type ProviderModel,
+  type ReasoningSupport,
+  type TokenizerFamily,
 } from "@meridian-flow/runtime/gateway";
 import type { PriceSchedule, ProviderCost, Rates } from "../../domains/runtime/costing/pricing.js";
 import {
@@ -69,7 +72,8 @@ export interface SnapshotModel {
     | { type: "effort"; values: readonly string[] }
     | { type: "budget_tokens"; min?: number }
   )[];
-  cost: {
+  /** Absent on a routed model's maker row: only its host's row is priced. */
+  cost?: {
     input: number;
     output: number;
     cache_read?: number;
@@ -147,15 +151,23 @@ function ratesOf(source: Omit<Rates, "cache_write_long">, longWrite?: number): R
 }
 
 /** What `hostModel` charges: models.dev's row with the provider's own price and long cache-write facts applied. */
-export function providerCostOf(
+function providerCostOf(
   snapshot: ModelsSnapshot,
   provider: ProviderData,
   hostModel: string,
-  cost: SnapshotModel["cost"],
+  cost: NonNullable<SnapshotModel["cost"]>,
 ): ProviderCost {
   const { price: override, longCacheWrite } = factsOf(provider, hostModel);
   if (override && cost.tiers) {
     throw new Error(`${provider.id}/${hostModel}: a price override cannot sit on context tiers`);
+  }
+  const unset = (["cache_read", "cache_write"] as const).find(
+    (rate) => cost[rate] !== undefined && override && override.value[rate] === undefined,
+  );
+  if (unset) {
+    throw new Error(
+      `${provider.id}/${hostModel}: models.dev bills ${unset} and the price override sets none`,
+    );
   }
   const multiplier = longCacheWrite?.value.multiplier;
   const base = override?.value ?? cost;
@@ -284,13 +296,18 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
         `${id}: the snapshot has no ${snapshotKey(provider)} row for ${hostModel}; run pnpm models:refresh`,
       );
     }
-    if (row.release_date !== makerRow.release_date) {
+    if (
+      entry.route &&
+      (row.release_date === undefined || row.release_date !== makerRow.release_date)
+    ) {
       throw new Error(
-        `${id}: ${provider.id}/${hostModel} is release ${row.release_date}, the maker's is ${makerRow.release_date}; a route must serve the release the id names`,
+        `${id}: ${provider.id}/${hostModel} is release ${row.release_date}, the maker's is ${makerRow.release_date}; a route must serve the release the id names, and both rows need a release date`,
       );
     }
     const problem = unservableReason(row);
-    if (problem) throw new Error(`${provider.id}/${hostModel}: ${problem}`);
+    if (problem || !row.cost) {
+      throw new Error(`${provider.id}/${hostModel}: ${problem ?? "models.dev lists no price"}`);
+    }
     const facts = factsOf(provider, hostModel);
     const tokenizer = (makerProvider ? factsOf(makerProvider, id) : facts).tokenizer;
     if (!tokenizer) throw new Error(`${id}: model-data.json gives it no tokenizer`);
@@ -310,7 +327,7 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
         displayName: names.get(id) as string,
         ...(makerRow.release_date === undefined ? {} : { releaseDate: makerRow.release_date }),
         contextWindow: row.limit.context,
-        maxOutputTokens: row.limit.output,
+        maxOutputTokens: facts.maxOutputTokens?.value ?? row.limit.output,
         inputModalities: row.modalities.input,
         ...(facts.maxLinkBytes ? { maxLinkBytes: facts.maxLinkBytes.value } : {}),
         ...(facts.projectToolSchema ? { projectToolSchema: true as const } : {}),
@@ -354,4 +371,82 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
     defaultModel: DEFAULT_MODEL_ID,
     compactionSummarizerModel: COMPACTION_SUMMARIZER_MODEL_ID,
   };
+}
+
+/** The first input size at which the writer price steps up: where a chat compacts before. */
+function inputTierTokens(price: PriceSchedule): number | undefined {
+  return price.tiers && Math.min(...price.tiers.map((step) => step.tier.size));
+}
+
+export function validateModelRegistry(registry: ModelRegistry): void {
+  for (const offering of registry.providers.flatMap((provider) => provider.offerings)) {
+    const { model, writerPrice } = offering;
+    const sizes = (writerPrice.tiers ?? []).map((step) => step.tier.size);
+    if (
+      sizes.some((size, at) => size >= model.contextWindow || (at > 0 && size <= sizes[at - 1]))
+    ) {
+      throw new Error(
+        `Input pricing tiers for ${model.id} must ascend and sit below its context window`,
+      );
+    }
+    const { shortTtlSeconds, longTtlSeconds } = offering.promptCache;
+    if ((shortTtlSeconds === null) !== (longTtlSeconds === null)) {
+      throw new Error(`Prompt cache lifetimes for ${model.id} must both be set or both be null`);
+    }
+    if (shortTtlSeconds !== null && longTtlSeconds !== null) {
+      if (longTtlSeconds < shortTtlSeconds) {
+        throw new Error(
+          `Long prompt cache TTL for ${model.id} must not be shorter than its short TTL`,
+        );
+      }
+      if (
+        longTtlSeconds !== shortTtlSeconds &&
+        writerPrice.cache_write !== undefined &&
+        writerPrice.cache_write_long === undefined
+      ) {
+        throw new Error(
+          `${model.id} has two cache lifetimes and a cache-write price but no long cache-write price`,
+        );
+      }
+    }
+  }
+}
+
+function toModelInfo(provider: RegisteredProvider, offering: RegisteredOffering): ProviderModel {
+  const { model, providerCost } = offering;
+  return {
+    id: model.id,
+    ...(providerCost.hostModel === model.id ? {} : { providerModelId: providerCost.hostModel }),
+    provider: provider.id,
+    displayName: model.displayName,
+    tokenizer: model.tokenizer,
+    contextWindow: model.contextWindow,
+    inputTierTokens: inputTierTokens(offering.writerPrice),
+    maxOutputTokens: model.maxOutputTokens,
+    ...(model.projectToolSchema ? { projectToolSchema: true as const } : {}),
+    ...(model.functionCallIds ? { functionCallIds: true as const } : {}),
+    promptCache: offering.promptCache,
+    reasoning: model.reasoning,
+    inputModalities: model.inputModalities,
+    ...(model.maxLinkBytes === undefined ? {} : { maxLinkBytes: model.maxLinkBytes }),
+  };
+}
+
+export function toProviderConfig(entry: RegisteredProvider): ProviderConfig {
+  return {
+    id: entry.id,
+    adapter: entry.adapter,
+    baseUrl: entry.baseUrl,
+    models: entry.offerings.map((offering) => toModelInfo(entry, offering)),
+  };
+}
+
+/** The one gate for a snapshot: boot and `models:refresh` both refuse what this throws on. */
+export function compileModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
+  const gaps = modelDataGaps(snapshot);
+  if (gaps.length > 0) throw new Error(gaps.join("\n"));
+  const registry = buildModelRegistry(snapshot);
+  validateModelRegistry(registry);
+  for (const provider of registry.providers) assertModelsOnWire(toProviderConfig(provider));
+  return registry;
 }
