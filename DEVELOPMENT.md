@@ -193,7 +193,7 @@ Prefer separate commits per package or layer when it helps review (e.g. `package
 Full gates, beyond the staged selection used at commit time:
 
 ```bash
-pnpm lint
+pnpm lint           # all static checks (pnpm lint:biome for Biome only)
 pnpm typecheck
 pnpm test
 pnpm check          # static/unit gates + DB suites when local Postgres is reachable
