@@ -3,7 +3,7 @@
   "freeGrant": {
     "id": "plan_free",
     "name": "Free",
-    "description": "Monthly starter usage for trying Meridian Flow.",
+    "description": "Monthly starter credits for trying Meridian Flow.",
     "priceUsd": "0.00",
     "grantMillicredits": "200000",
     "interval": "month",
@@ -13,27 +13,27 @@
     {
       "id": "plan_standard",
       "name": "Standard",
-      "description": "Monthly usage for steady serial drafting.",
+      "description": "Monthly credits for steady serial drafting.",
       "priceUsd": "10.00",
-      "grantMillicredits": "1000000",
+      "grantMillicredits": "1150000",
       "interval": "month",
       "stripePriceEnv": "STRIPE_PRICE_PLAN_STANDARD"
     },
     {
       "id": "plan_premium",
       "name": "Premium",
-      "description": "Higher monthly usage for long drafting days.",
+      "description": "Higher monthly credits for long drafting days.",
       "priceUsd": "25.00",
-      "grantMillicredits": "2800000",
+      "grantMillicredits": "2875000",
       "interval": "month",
       "stripePriceEnv": "STRIPE_PRICE_PLAN_PREMIUM"
     }
   ],
   "extraUsage": {
     "id": "extra_usage",
-    "name": "Extra usage",
-    "description": "Add standalone pay-as-you-go balance.",
-    "stripeProductName": "Extra usage",
+    "name": "Extra credits",
+    "description": "Add extra credits that never expire.",
+    "stripeProductName": "Extra credits",
     "amountOptions": {
       "minUsd": "5.00",
       "maxUsd": "500.00",

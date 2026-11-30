@@ -73,7 +73,7 @@ held until the run settles and releases it.
 - **An expired lease reads as asleep.** A dead process never writes "stopped"; its lease runs
   out and [recovery](recovery.md) settles the execution before a new claim. Reading an expired
   lease as live starts no new run; ignoring a live one starts two.
-- **Phase is for display.** `publishPhase` in `loop/orchestrator.ts` swallows its own failures,
+- **Phase is for display.** `publishPhase` in `loop/execute-loop.ts` swallows its own failures,
   so nothing may depend on a phase write having landed.
 
 ## Ask

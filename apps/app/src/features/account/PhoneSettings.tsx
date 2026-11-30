@@ -1,11 +1,12 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { LucideIcon } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import type { ReactNode } from "react";
 
 import { PhoneTakeover } from "@/components/ui/phone-shell";
 import { cn } from "@/lib/utils";
 import type { SettingsSection } from "./settings-sections";
+import { useScrollActiveIntoView } from "./useScrollActiveIntoView";
 
 export type PhoneSettingsSectionItem = {
   section: SettingsSection;
@@ -73,12 +74,8 @@ function SectionChip({
   onSelect: (section: SettingsSection) => void;
 }) {
   const isActive = item.section === active;
-  const ref = useRef<HTMLButtonElement>(null);
+  const ref = useScrollActiveIntoView(isActive);
   const Icon = item.icon;
-
-  useEffect(() => {
-    if (isActive) ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [isActive]);
 
   return (
     <button

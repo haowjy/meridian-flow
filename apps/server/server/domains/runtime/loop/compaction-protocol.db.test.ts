@@ -22,6 +22,7 @@ import { scriptedSummarizer } from "./__tests__/scripted-summarizer.js";
 import { scriptedGateway } from "./__tests__/test-gateway.js";
 import { estimateRequestTokens } from "./compaction/estimate.js";
 import { projectActiveHistoryWithBakes } from "./compaction/project.js";
+import type { DeliveryBoundary, RunStartBoundary } from "./delivery/runtime-delivery.js";
 import { createOrchestrator } from "./orchestrator.js";
 import { createPrefixCacheStateService } from "./prefix-cache-state.js";
 import { assembleNextTurnContext } from "./turn-context-assembly.js";
@@ -1091,10 +1092,13 @@ else
         const canceller = remote
           ? createOrchestrator({ ...rig.deps, runClaim: createDrizzleRunClaim(db) })
           : rig.orchestrator;
-        const split = rig.delivery.splitAndContinue;
+        const split = rig.delivery.advanceBoundary;
         let cancelled = false;
         let cancelResult: string | undefined;
-        rig.delivery.splitAndContinue = async (input) => {
+        rig.delivery.advanceBoundary = (async (
+          input: DeliveryBoundary<unknown> | RunStartBoundary<unknown>,
+        ) => {
+          if (input.currentTurn === null) return split(input);
           const result = await split(input);
           if (result.split && !cancelled) {
             cancelled = true;
@@ -1105,7 +1109,7 @@ else
             );
           }
           return result;
-        };
+        }) as typeof split;
         const run = await rig.orchestrator.prepare({
           threadId: rig.threadId,
           tools: [],
@@ -1432,9 +1436,12 @@ else
         tools: [],
         userText: "Continue.",
       });
-      const split = rig.delivery.splitAndContinue;
+      const split = rig.delivery.advanceBoundary;
       let landed: { open: string | null; successor: string | undefined } | null = null;
-      rig.delivery.splitAndContinue = async (input) => {
+      rig.delivery.advanceBoundary = (async (
+        input: DeliveryBoundary<unknown> | RunStartBoundary<unknown>,
+      ) => {
+        if (input.currentTurn === null) return split(input);
         if (input.current.kind !== "placeholder") return split(input);
         const result = await split({
           ...input,
@@ -1447,7 +1454,7 @@ else
           successor: (await rig.repos.turns.findById(result.next.id as never))?.status,
         };
         return result;
-      };
+      }) as typeof split;
       expect(await run.execute()).toMatchObject({ status: "error" });
       expect(landed).toEqual({ open: null, successor: "error" });
       const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-2);
@@ -1763,9 +1770,12 @@ else
         ],
       }));
       const rig = await fixture({ summarizer });
-      const split = rig.delivery.splitAndContinue;
+      const split = rig.delivery.advanceBoundary;
       let first = true;
-      rig.delivery.splitAndContinue = async (input) => {
+      rig.delivery.advanceBoundary = (async (
+        input: DeliveryBoundary<unknown> | RunStartBoundary<unknown>,
+      ) => {
+        if (input.currentTurn === null) return split(input);
         if (first) {
           first = false;
           throw new Error("successor commit failed");
@@ -1773,7 +1783,7 @@ else
         await rig.orchestrator.cancel(rig.threadId, input.currentTurn.id);
         rig.orchestrator.beginShutdown();
         return split(input);
-      };
+      }) as typeof split;
       const run = await rig.orchestrator.prepare({
         threadId: rig.threadId,
         tools: [],
@@ -1818,13 +1828,17 @@ else
         }));
         const rig = await fixture({ summarizer });
         let commits = 0;
-        rig.delivery.splitAndContinue = async () => {
+        const split = rig.delivery.advanceBoundary;
+        rig.delivery.advanceBoundary = (async (
+          input: DeliveryBoundary<unknown> | RunStartBoundary<unknown>,
+        ) => {
+          if (input.currentTurn === null) return split(input);
           commits++;
           if (commits === 2) {
             rig.deps.shutdown.started = true;
           }
           throw new Error("database unavailable");
-        };
+        }) as typeof split;
         const read = rig.runClaim.read;
         rig.runClaim.read = async (threadId) => {
           if (readFails && commits === 2) throw new Error("lease read unavailable");

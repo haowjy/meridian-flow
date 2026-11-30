@@ -222,7 +222,7 @@ function CardAction({
     case "reload":
       return button(t`Reload`, () => window.location.reload());
     case "add_usage":
-      return button(t`Add usage`, handlers.addUsage);
+      return button(t`Add credits`, handlers.addUsage);
     case "retry":
       if (typeof anchor !== "string" && "turn" in anchor) {
         const turnId = anchor.turn;

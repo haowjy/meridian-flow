@@ -30,10 +30,10 @@ idempotency key on each drain, as above; replaying a key does not drain again.
 
 1. Send in the existing chat and from New chat. Both keep the writer's words;
    New chat navigates to its created chat immediately.
-2. Above the message box, expect a red error card "Out of usage" with an Add usage button, in the composer's card
+2. Above the message box, expect a red error card "Out of credits" with an Add credits button, in the composer's card
    stack. Each pending writer message is only the dotted queued bubble (accessible name
    "Your message, queued") with no visible label; the card says why.
-3. Add usage opens Settings → Usage. The card has no Dismiss X. The message
+3. Add credits opens Settings → Credits. The card has no Dismiss X. The message
    box remains editable. Cards stay above DraftDock, not between it and the box.
 4. Reload both chats. The card and the queued bubbles survive, and nothing is announced on load. Inspect
    `./mf api GET /api/threads/<id>/snapshot --json`: `liveState.runState.blocked`

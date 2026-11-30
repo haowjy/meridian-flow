@@ -4,14 +4,19 @@ import type {
   BillingPlanEntry,
 } from "@meridian/contracts/protocol";
 import { EXTRA_USAGE_CONFIG, FREE_GRANT, PLANS } from "./billing-config.js";
+import { CREDITS_PER_USD, millicreditsToCredits } from "./money.js";
 
-export interface BillingPlanCatalogEntry extends Omit<BillingPlanEntry, "checkoutAvailable"> {
+export interface BillingPlanCatalogEntry
+  extends Omit<BillingPlanEntry, "checkoutAvailable" | "monthlyCredits"> {
   interval: "month" | "year";
+  grantMillicredits: string;
   stripePriceEnv: string;
   offered: boolean;
 }
 
-export interface ExtraUsageConfig extends Omit<BillingExtraUsageEntry, "checkoutAvailable"> {
+export interface ExtraUsageConfig
+  extends Omit<BillingExtraUsageEntry, "checkoutAvailable" | "amountOptions"> {
+  amountOptions: Omit<BillingExtraUsageEntry["amountOptions"], "creditsPerUsd">;
   stripeProductName: string;
 }
 
@@ -83,6 +88,7 @@ export function publicCatalogEntry(
       checkoutAvailable: input.checkoutAvailable,
       description: entry.description,
       priceUsd: entry.priceUsd,
+      monthlyCredits: millicreditsToCredits(entry.grantMillicredits),
       interval: entry.interval,
     };
   }
@@ -97,6 +103,7 @@ export function publicCatalogEntry(
       maxUsd: entry.amountOptions.maxUsd,
       defaultUsd: entry.amountOptions.defaultUsd,
       presetsUsd: [...entry.amountOptions.presetsUsd],
+      creditsPerUsd: CREDITS_PER_USD,
     },
   };
 }

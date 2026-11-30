@@ -39,7 +39,6 @@ export async function ensureFreeTier(
     source: "free",
     amountMillicredits: FREE_TIER.grantMillicredits,
     reason: idempotencyKey,
-    displayReason: "Monthly usage",
     expiresAt: periodEnd(now),
     metadata: {
       grantKind: "free-tier",

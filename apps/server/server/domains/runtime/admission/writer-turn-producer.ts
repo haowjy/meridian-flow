@@ -24,7 +24,7 @@ export function createWriterTurnProducer(deps: {
   hub: { headSeq(threadId: ThreadId): Promise<bigint> };
   runner: { getRunningTurn(threadId: ThreadId): RunningTurnView | null };
   turns: Pick<TurnRepository, "findRunningAssistantId">;
-  delivery: DeliveryProducer;
+  delivery: Pick<DeliveryProducer, "withThreadLock">;
   asks: Pick<AskService, "repliedInChat">;
   inbox: Pick<InboxReader, "selectPending">;
   records: AdmissionPersistencePort;

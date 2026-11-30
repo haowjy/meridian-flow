@@ -8,7 +8,6 @@ import type {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AlertCircle, ArrowLeft } from "lucide-react";
 import { type ReactNode, useCallback } from "react";
-import { getBillingTransactions } from "@/client/api/billing-api";
 import {
   useBillingProducts,
   useBillingSubscription,
@@ -20,16 +19,11 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
 import { i18n } from "@/lib/i18n";
+import { formatUsd } from "./amount";
 import { CheckoutReturnNotice } from "./CheckoutReturnNotice";
-import {
-  type CheckoutBaseline,
-  checkoutBaselineFrom,
-  checkoutStorage,
-  clearCheckoutBaseline,
-  writeCheckoutBaseline,
-} from "./checkout";
+import { type CheckoutBaseline, checkoutStorage, writeCheckoutBaseline } from "./checkout";
 import { ExtraUsagePicker } from "./ExtraUsagePicker";
-import { formatUsd } from "./format";
+import { formatCredits, formatCreditsDelta } from "./format";
 import { UsageCard } from "./UsageCard";
 import { useCheckoutReturn } from "./useCheckoutReturn";
 
@@ -64,32 +58,24 @@ export function BillingPage() {
     });
   }, [navigate]);
 
-  const checkout = useCreateCheckoutSession({
-    onHandoff: async ({ session, request }, isCurrent) => {
-      // Extra usage is confirmed against these fingerprints, so they need a fresh ledger read (never cache) and stay null if that read fails (fail closed): a stale cache fakes a purchase delta.
-      let baseline: CheckoutBaseline | null = null;
-      if (session.kind === "checkout") {
-        try {
-          const fresh = await getBillingTransactions();
-          baseline = checkoutBaselineFrom(fresh.transactions, request, "checkout");
-        } catch {
-          baseline = null;
-        }
-      } else {
-        baseline = checkoutBaselineFrom([], request, "portal");
-      }
-      if (!isCurrent()) return;
-      const storage = checkoutStorage();
-      if (baseline) writeCheckoutBaseline(storage, baseline);
-      else clearCheckoutBaseline(storage);
-    },
-  });
-  const checkoutReturn = useCheckoutReturn({ clearReturnParam });
   const stripeConfigured = products.data?.stripeConfigured ?? false;
   const entries = products.data?.entries ?? [];
 
   const planEntries = entries.filter((entry) => entry.kind === "plan");
   const extraEntry = entries.find((entry) => entry.kind === "extra-usage");
+
+  const checkout = useCreateCheckoutSession({
+    onHandoff: ({ session, request }, isCurrent) => {
+      const baseline: CheckoutBaseline = {
+        entryId: request.entryId,
+        handoffKind: session.kind,
+        sessionId: session.kind === "checkout" && request.amountUsd ? session.sessionId : null,
+      };
+      if (!isCurrent()) return;
+      writeCheckoutBaseline(checkoutStorage(), baseline);
+    },
+  });
+  const checkoutReturn = useCheckoutReturn({ clearReturnParam });
   const subscription = subscriptionQuery.data?.subscription;
   const currentEntry = subscription
     ? planEntries.find((entry) => entry.id === subscription.entryId)
@@ -187,7 +173,7 @@ export function BillingPage() {
           <section className="space-y-3">
             <div className="space-y-1">
               <h2 className={role.sectionHeading}>
-                <Trans>Extra usage</Trans>
+                <Trans>Extra credits</Trans>
               </h2>
             </div>
             <article className="surface-card p-5">
@@ -218,7 +204,7 @@ export function BillingPage() {
           ) : null}
           <div className="mt-3 divide-y divide-border-subtle">
             {(transactions.data?.transactions ?? []).slice(0, 8).map((tx, index) => {
-              const activityKey = `${tx.createdAt}:${tx.kind}:${tx.amountUsd}:${index}`;
+              const activityKey = `${tx.createdAt}:${tx.kind}:${tx.credits}:${index}`;
               return (
                 <div
                   key={activityKey}
@@ -226,7 +212,7 @@ export function BillingPage() {
                 >
                   <span className="text-muted-foreground">{tx.label}</span>
                   <span className="font-medium tabular-nums text-foreground">
-                    {formatUsd(tx.amountUsd)}
+                    {formatCreditsDelta(tx.credits)}
                   </span>
                 </div>
               );
@@ -253,6 +239,7 @@ function PlanCard({
   children: ReactNode;
 }) {
   const priceLine = `${formatUsd(entry.priceUsd)} / ${entry.interval}`;
+  const credits = formatCredits(entry.monthlyCredits);
 
   return (
     <article className="surface-card flex flex-col gap-4 p-4">
@@ -269,6 +256,9 @@ function PlanCard({
       </div>
       <div className="mt-auto">
         <p className="text-2xl font-semibold tracking-tight">{priceLine}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          <Trans>{credits} monthly credits</Trans>
+        </p>
         {children}
       </div>
     </article>
