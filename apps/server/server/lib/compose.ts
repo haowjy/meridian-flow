@@ -175,6 +175,7 @@ import {
   createDrizzleRunClaim,
   createDrizzleRuntimeDelivery,
   createDrizzleThreadLock,
+  createDrizzleWorkContextRefreshPublisher,
   createInspectionToolRegistrations,
   createLineageCancellation,
   createMcpToolRegistrations,
@@ -465,6 +466,7 @@ export async function createProductionAppPorts(input: {
   });
   const db = input.db;
   const backgroundTasks = processDetachedWork;
+  const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(db);
   const projectWakeHub = createProjectWakeHub();
   const projectContextAvailability = createDrizzleProjectContextAvailability(db, eventSink);
   const contextSources = createDrizzleContextSources(db);
@@ -489,6 +491,7 @@ export async function createProductionAppPorts(input: {
     db,
     workProjectionMutation,
     lineageScratch,
+    threadWorkContextChanged,
     statusReader,
   );
   const journalReader = createDrizzleEventJournalReader(db);
@@ -606,6 +609,7 @@ export async function createProductionAppPorts(input: {
     eventSink,
     notices,
     workProjectionMutation,
+    threadWorkContextChanged,
     treeLists,
     removals: createTrashRemovals(db),
     liveTextHints: createAgentFilesHints({ db, backgroundTasks, wake: projectWakeHub, eventSink }),

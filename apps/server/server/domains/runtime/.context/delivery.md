@@ -126,8 +126,11 @@ Existing writer turns are adopted without a second append. Activated skill bodie
 become hidden sibling system turns, never blocks on the writer turn.
 
 Which mutations enqueue a Work refresh: every change to a chat's Work facts (model
-and Work-screen edits, receipt reversal, thread restore, the explicit rebind)
-enqueues one marker per affected thread, hidden and unfrozen threads included. The
+and Work-screen edits, receipt reversal, thread restore), and every change to a
+chat's Work or draft binding, enqueues one marker per affected thread, hidden
+and unfrozen threads included. A draft selection can change the draft for a
+whole lineage; deleting a draft can also change the Work's default. Publish
+only to threads whose effective binding changed, in the mutation transaction. The
 model's own `work` update, archive or unarchive skips the calling thread, whose tool
 result already carries the new value (a notice there split the reply into two
 assistant turns); `switch` still notifies its own thread. Creating or deleting a
@@ -137,8 +140,8 @@ writer Work switch also records a one-shot switched notice. An idle thread
 materializes the update without a model call, and the recovery lane materializes the
 rest. The binding on a prompt bake or a materialized Work refresh is the binding
 for tools from that request. Writer and model switches change chat membership
-immediately; the model's implicit addresses change with the next request that
-shows the refresh. No tool after a switch in the same response uses the new Work
+immediately, as do draft selections and replacements; the model's implicit
+addresses change with the next request that shows the refresh. No tool after a switch in the same response uses the new Work
 implicitly.
 
 ## References and images

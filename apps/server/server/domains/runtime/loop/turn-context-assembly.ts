@@ -100,8 +100,7 @@ export interface AssembleNextTurnContextInput {
 
 export interface AssembledNextTurnContext {
   thread: Thread;
-  bakedWorkBinding?: ThreadWorkBinding | null;
-  refreshedWorkBinding?: ThreadWorkBinding;
+  workBinding?: ThreadWorkBinding;
   agentSlug: string | null;
   systemPrompt: string;
   tools: Tool[];
@@ -112,7 +111,7 @@ export interface AssembledNextTurnContext {
   bakedConnections: McpBakedConnection[];
   compactionTriggerTokens: number | null;
   compactionUsableWindowTokens: number | null;
-  pendingBake?: PromptBakeContent;
+  pendingBake?: { content: PromptBakeContent; refreshedWorkBinding?: ThreadWorkBinding };
   generateRequest: Pick<
     GenerateRequest,
     "messages" | "tools" | "model" | "reasoning" | "promptCacheKey" | "promptCacheRetention"
@@ -368,8 +367,7 @@ export async function prepareNextTurnContext(
     thread,
     agentSlug: agentContext.agentSlug,
     systemPrompt,
-    bakedWorkBinding,
-    refreshedWorkBinding,
+    workBinding: workBindingForRequest(thread, bakedWorkBinding, refreshedWorkBinding),
     advertisedTools: tools,
     recordedCalls: await recordedConnectionCalls(input.connections, thread.id, modelHistory),
     promptCacheKey: cacheKeyOwner,
@@ -381,11 +379,23 @@ export async function prepareNextTurnContext(
     bakedConnections,
     compactionTriggerTokens: compactionTrigger?.thresholdTokens ?? null,
     compactionUsableWindowTokens: compactionTrigger?.usableWindowTokens ?? null,
-    ...(pendingBake ? { pendingBake } : {}),
+    ...(pendingBake ? { pendingBake: { content: pendingBake, refreshedWorkBinding } } : {}),
     activeHistory: modelHistory,
     creditedBlockIds: activeHistory.creditedBlockIds,
     preparationUpdates,
   };
+}
+
+function workBindingForRequest(
+  thread: Thread,
+  baked: ThreadWorkBinding | null | undefined,
+  refresh: ThreadWorkBinding | undefined,
+): ThreadWorkBinding | undefined {
+  return (
+    refresh ??
+    baked ??
+    (thread.workId ? { workId: thread.workId, draftId: thread.draftId } : undefined)
+  );
 }
 
 function latestShownWorkBinding(turns: readonly Turn[], blocks: readonly Block[]) {
@@ -436,12 +446,16 @@ export async function persistPreparedPromptBake(
   const pendingBake = assembled.pendingBake;
   if (!pendingBake) return;
 
-  const result = await bakeInitialPrompt(assembled.thread.id as ThreadId, pendingBake);
+  const result = await bakeInitialPrompt(assembled.thread.id as ThreadId, pendingBake.content);
   assembled.thread = result.thread;
   assembled.baked = true;
   assembled.pendingBake = undefined;
   assembled.systemPrompt = result.bake.composedSystemPrompt;
-  assembled.bakedWorkBinding = result.bake.workBinding;
+  assembled.workBinding = workBindingForRequest(
+    result.thread,
+    result.bake.workBinding,
+    pendingBake.refreshedWorkBinding,
+  );
   assembled.bakedConnections = result.bake.bakedConnections;
   const tools = toolsFromBakedJson(result.bake.bakedTools) ?? assembled.generateRequest.tools ?? [];
   assembled.generateRequest.tools = tools.length ? tools : undefined;

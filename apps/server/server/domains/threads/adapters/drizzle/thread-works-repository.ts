@@ -23,9 +23,10 @@ import {
 export function createDrizzleThreadWorksRepository(
   db: DrizzleDatabase,
   workCounts: Pick<WorkProjectionMutation, "recountAtCommit">,
+  threadChanged: (threadId: ThreadId) => Promise<void>,
 ): ThreadWorksRepository {
   async function carry(projectId: ProjectId, threadId: ThreadId, workId: WorkId) {
-    const moved = await carryRootDraft(db, threadId, workId);
+    const moved = await carryRootDraft(db, threadId, workId, threadChanged);
     if (moved.length > 0)
       workCounts.recountAtCommit(projectId, { workIds: moved, lineageRootIds: [] });
   }

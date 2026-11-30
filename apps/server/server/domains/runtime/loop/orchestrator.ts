@@ -1189,7 +1189,7 @@ function buildGenerateRequestFromAssembled(input: {
   const { assembled } = input;
   return {
     thread: assembled.thread,
-    workBinding: assembled.refreshedWorkBinding ?? assembled.bakedWorkBinding ?? undefined,
+    workBinding: assembled.workBinding,
     agentSlug: assembled.agentSlug,
     resolvedModel: assembled.resolvedModel,
     policy: assembled.policy,

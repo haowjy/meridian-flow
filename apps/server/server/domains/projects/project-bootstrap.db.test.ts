@@ -5,6 +5,7 @@ import { createTestWorkProjectionMutation } from "../../test-support/work-projec
 import { NO_AGENT_CARETS } from "../collab/test-support/agent-carets.js";
 import { testCollabDeps } from "../collab/test-support/document-link-scopes.js";
 import { createTreeReader, LIVE_TREE } from "../context/tree/tree-view.js";
+import { createDrizzleWorkContextRefreshPublisher } from "../runtime/adapters/drizzle-inbox.js";
 import { createProjectBootstrapRepositoryForTest as createDrizzleProjectBootstrapRepository } from "./test-support/project-repository.js";
 
 const RUN = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
@@ -37,6 +38,7 @@ else
         db,
         ...createTestRemovalDeps(db),
         workProjectionMutation: createTestWorkProjectionMutation(db),
+        threadWorkContextChanged: createDrizzleWorkContextRefreshPublisher(db),
         agentCarets: NO_AGENT_CARETS,
       });
       return domain;
