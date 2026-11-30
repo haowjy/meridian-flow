@@ -23,7 +23,8 @@ checked date), a choice changes when Flow decides.
   `compactionSummarizerModel` (the build fails when either has no `models` entry); `families`, keyed by the alias in
   meridian-base's `mars.toml` (`opus`, `sonnet`, `fable`, `sol`, `terra`, `luna`, `deepseek`, `hydrogen`, `neon`, `haiku`, `hy4-flash`; kept equal by
   hand, nothing in CI reads `mars.toml`, and `flash-lite` is the one family Mars has no alias for), each with its `maker` (a models.dev provider key), `match` and `exclude`
-  globs (Mars's alias rule) and `tier` (`primary` or `experimental`, presentation only for now); and `models`,
+  globs (Mars's alias rule) and `tier` (`primary` or `experimental`: presentation only, `GET /api/models` sends it with
+  `newest` so the picker lists newest models and tucks experimental ones under "Experimental models"); and `models`,
   the one place a model is admitted: its id is the id its maker gives it, with its `family`, its writer `price` and an
   optional `route`. The globs only name candidates (the refresh report lists matches with no `models` entry) and
   `exclude` drops dated, deprecated or older-generation ids. `newestInFamily` runs over admitted models only.
@@ -123,9 +124,8 @@ cache-write prices, and a "Not from models.dev" section listing each `model-data
 note (marked **re-check** after 90 days). It refuses to write when the new snapshot would not compile, with the same errors as boot. A person runs it on a
 branch, reads the report, and opens a PR; no charge changes from a refresh, because a writer price changes only in
 `model-catalog.json`. `--dry-run` is report mode: it leaves the snapshot alone, and a snapshot that would not build becomes
-a report section instead of an error. The daily `.github/workflows/models-refresh.yml` runs it with `--dry-run` and keeps
-one open issue, "models.dev changes", whose body is the report; it closes the issue when the snapshot matches models.dev,
-and a failed run puts its error into the same issue. It uses the built-in `GITHUB_TOKEN` and commits and opens nothing.
+a report section instead of an error. Nothing runs it on a
+schedule: the owner dropped the daily check.
 
 The model-request debug capture (`domains/runtime/model-request-debug/build-record.ts`) copies named
 request fields, so `GenerateRequest.auth` and any field the package adds later stay out of it.

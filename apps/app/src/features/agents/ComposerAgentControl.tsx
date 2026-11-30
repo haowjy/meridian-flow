@@ -53,8 +53,8 @@ export function useComposerAgentToolbarControl(
   );
   const overrides = props.overrides;
   const model = overrides.model;
-  const options = useModelOptions(props.mode !== "readonly" || model !== null);
-  const models = options?.models ?? null;
+  const modelQuery = useModelOptions(props.mode !== "readonly" || model !== null);
+  const models = modelQuery.data?.models ?? null;
   const searchRef = useRef<HTMLInputElement | null>(null);
   const retryRef = useRef<HTMLButtonElement | null>(null);
   const agents = catalog.status === "ready" ? (catalog.agents ?? []) : [];
@@ -183,7 +183,7 @@ export function useComposerAgentToolbarControl(
                   onHandoff: (next) => props.onHandoff(next),
                 }
           }
-          options={options}
+          modelQuery={modelQuery}
           projectId={props.projectId ?? ""}
           onClose={terminalClose}
         />
