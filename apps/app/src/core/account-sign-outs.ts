@@ -1,6 +1,19 @@
 import { browserStorage } from "@/client/storage/browser-record";
 
 const PREFIX = "meridian:sign-outs:";
+const AUTH_EPOCH_KEY = "meridian:auth-epoch";
+
+export function readAuthEpoch(): number {
+  return Number(browserStorage("local")?.getItem(AUTH_EPOCH_KEY) ?? 0);
+}
+
+function bumpAuthEpoch(): void {
+  try {
+    browserStorage("local")?.setItem(AUTH_EPOCH_KEY, String(readAuthEpoch() + 1));
+  } catch (error) {
+    reportError(error);
+  }
+}
 
 function signOuts(accountId: string): number {
   return Number(browserStorage("local")?.getItem(`${PREFIX}${accountId}`) ?? 0);
@@ -32,12 +45,13 @@ function recordedAccounts(): string[] {
   return accounts;
 }
 
-export function countSignOutsExcept(current: string): void {
+export function countSignOutsExcept(current: string | null): void {
   for (const account of recordedAccounts()) if (account !== current) countSignOut(account);
 }
 
 export function signedInSince(accountId: string): () => boolean {
   if (browserStorage("local")?.getItem(`${PREFIX}${accountId}`) === null) write(accountId, 0);
+  bumpAuthEpoch();
   const at = signOuts(accountId);
   return () => signOuts(accountId) === at;
 }

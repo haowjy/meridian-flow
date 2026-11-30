@@ -7,6 +7,8 @@ import {
 import { computeModelCost, createLayeredTokenRateSource } from "./pricing.js";
 
 const REGISTRY_PINNED_RATES = extractPinnedRates(MODEL_REGISTRY);
+const DEEPSEEK_HOST = REGISTRY_PINNED_RATES.find((rate) => rate.model === "deepseek-flash")
+  ?.provider as string;
 
 describe("model pricing", () => {
   const rateSource = registryTokenRateSource();
@@ -34,7 +36,7 @@ describe("model pricing", () => {
 
     expect(
       computeModelCost({
-        provider: "deepseek",
+        provider: DEEPSEEK_HOST,
         model: "deepseek-flash",
         usage,
         rateSource,
@@ -60,7 +62,7 @@ describe("model pricing", () => {
 
     const costs = nativeUsages.map(([inputTokens, cacheReadTokens, outputTokens]) =>
       computeModelCost({
-        provider: "deepseek",
+        provider: DEEPSEEK_HOST,
         model: "deepseek-flash",
         usage: { inputTokens: inputTokens + cacheReadTokens, outputTokens, cacheReadTokens },
         rateSource,
@@ -79,7 +81,7 @@ describe("model pricing", () => {
   it("rejects cache counters that exceed the canonical inclusive input total", () => {
     expect(() =>
       computeModelCost({
-        provider: "deepseek",
+        provider: DEEPSEEK_HOST,
         model: "deepseek-flash",
         usage: {
           inputTokens: 111,
@@ -122,28 +124,19 @@ describe("model pricing", () => {
 
   it("prefers override rates over pinned rates for the same provider/model key", () => {
     const source = createLayeredTokenRateSource({
-      pinnedRates: REGISTRY_PINNED_RATES.map((rate) => ({
-        provider: rate.provider,
-        model: rate.model,
-        inputUsdPerMillionTokens: rate.inputUsdPerMillionTokens,
-        cachedInputUsdPerMillionTokens: rate.cachedInputUsdPerMillionTokens,
-        cacheWriteUsdPerMillionTokens: rate.cacheWriteUsdPerMillionTokens,
-        outputUsdPerMillionTokens: rate.outputUsdPerMillionTokens,
-        source: rate.source,
-      })),
+      pinnedRates: REGISTRY_PINNED_RATES,
       overrideRates: [
         {
-          provider: "deepseek",
+          provider: DEEPSEEK_HOST,
           model: "deepseek-flash",
-          inputUsdPerMillionTokens: "99.00",
-          outputUsdPerMillionTokens: "99.00",
-          source: "test override",
+          writer: { input: 99, output: 99 },
+          writerSource: "test override",
         },
       ],
     });
 
-    const rate = source.findRate("deepseek", "deepseek-flash");
-    expect(rate?.inputUsdPerMillionTokens).toBe("99.00");
+    const rate = source.findRate(DEEPSEEK_HOST, "deepseek-flash");
+    expect(rate?.writer.input).toBe(99);
     expect(rate?.sourceLayer).toBe("override");
   });
 });

@@ -36,7 +36,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@ag-ui/core": "1.0.4",
+    "@ag-ui/core": "1.0.5",
     "@meridian-flow/runtime": "catalog:",
     "@noble/hashes": "2.4.0",
     "loro-protocol": "catalog:",
