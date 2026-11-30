@@ -35,6 +35,10 @@ export function sortLsEntries<T extends Pick<LsEntry, "uri" | "kind">>(entries: 
 }
 
 export function renderLsResult(value: JsonValue): string {
+  return displayContextUri(lsResultText(value));
+}
+
+function lsResultText(value: JsonValue): string {
   if (!isLsResult(value)) return JSON.stringify(value);
   if (value.uri === null) {
     return value.entries.length === 0
@@ -42,20 +46,18 @@ export function renderLsResult(value: JsonValue): string {
       : value.entries.map((entry) => entryLine(entry)).join("\n");
   }
   if (value.uri.endsWith("@")) {
-    const rows = value.entries.map((entry) =>
-      `  ${displayContextUri(entry.uri)}  ${entry.title ?? ""}`.trimEnd(),
-    );
-    return [displayContextUri(value.uri), ...(rows.length > 0 ? rows : ["  (empty)"])].join("\n");
+    const rows = value.entries.map((entry) => `  ${entry.uri}  ${entry.title ?? ""}`.trimEnd());
+    return [value.uri, ...(rows.length > 0 ? rows : ["  (empty)"])].join("\n");
   }
   const folder = asFolder(value.uri);
   const lines = value.entries.map((entry) => `  ${entryLine(entry, folder)}`);
-  return [displayContextUri(folder), ...(lines.length > 0 ? lines : ["  (empty)"])].join("\n");
+  return [folder, ...(lines.length > 0 ? lines : ["  (empty)"])].join("\n");
 }
 
 function entryLine(entry: LsEntry, folder?: string): string {
   const relative =
     folder && entry.uri.startsWith(folder) ? entry.uri.slice(folder.length) : entry.uri;
-  const name = displayContextUri(entry.kind === "directory" ? asFolder(relative) : relative);
+  const name = entry.kind === "directory" ? asFolder(relative) : relative;
   const notes = [
     entry.fileType,
     entry.wordCount === undefined ? undefined : words(entry.wordCount),

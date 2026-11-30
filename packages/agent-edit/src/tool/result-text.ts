@@ -19,16 +19,11 @@ export function renderAgentEditResult(result: AgentEditResultV1): string {
     ].join("\n"),
   ];
   if (result.message) sections.push(result.message);
-  const outline = outlineFile(result);
-  const body = bodyLines(groups, outline);
-  if (body.length > 0) sections.push(body.join("\n"));
   if (result.concurrent) sections.push(concurrentLines(result.concurrent).join("\n"));
   const notMoved = result.tree?.notMoved;
   if (notMoved?.length) sections.push(`not moved: ${notMoved.join("; ")}`);
   for (const copy of result.tree?.copied ?? [])
-    sections.push(
-      `copied to ${displayContextUri(copy.to)}; the original is still at ${displayContextUri(copy.from)}`,
-    );
+    sections.push(`copied to ${copy.to}; the original is still at ${copy.from}`);
   for (const group of result.tree?.concurrent ?? [])
     sections.push(
       [
@@ -36,16 +31,15 @@ export function renderAgentEditResult(result: AgentEditResultV1): string {
         ...group.lines.map((line) => `  ${line}`),
       ].join("\n"),
     );
-  return sections.join("\n\n");
+  const framing = displayContextUri(sections.join("\n\n"));
+  const body = bodyLines(groups, outlineFile(result));
+  return body.length > 0 ? `${framing}\n\n${body.join("\n")}` : framing;
 }
 
 function statusLine(result: AgentEditResultV1): string {
   const facts = [`status: ${result.status}`];
   if (result.reason) facts.push(`reason: ${result.reason}`);
-  if (result.path)
-    facts.push(
-      `path: ${displayContextUri(result.path)}${result.owner ? ` (${result.owner})` : ""}`,
-    );
+  if (result.path) facts.push(`path: ${result.path}${result.owner ? ` (${result.owner})` : ""}`);
   if (result.write?.id) facts.push(`write: ${result.write.id}`);
   const version = writeVersion(result);
   if (version) facts.push(`version: ${version}`);
@@ -53,8 +47,8 @@ function statusLine(result: AgentEditResultV1): string {
     const count = result.copied.blocks;
     facts.push(
       count === undefined
-        ? `copied from ${displayContextUri(result.copied.from)}`
-        : `copied: ${blockCount(count)} from ${displayContextUri(result.copied.from)}`,
+        ? `copied from ${result.copied.from}`
+        : `copied: ${blockCount(count)} from ${result.copied.from}`,
     );
   }
   if (result.tree) facts.push(...treeFacts(result.tree));
@@ -108,7 +102,7 @@ function treeFacts(tree: NonNullable<AgentEditResultV1["tree"]>): string[] {
   if (tree.already) facts.push(ALREADY_TEXT[tree.already]);
   if (tree.leftOut?.length)
     facts.push(
-      `left out: ${tree.leftOut.map((left) => `${displayContextUri(left.path)} (${LEFT_OUT_TEXT[left.why]})`).join("; ")}`,
+      `left out: ${tree.leftOut.map((left) => `${left.path} (${LEFT_OUT_TEXT[left.why]})`).join("; ")}`,
     );
   return facts;
 }

@@ -55,18 +55,16 @@ export function renderGrepFiles(
   const verbose = input.verbose === true;
   const mode = input.output_mode;
   const lines = files.map((hit) => {
-    const uri = displayContextUri(hit.uri);
     const readonly = hit.readonly ? "read-only" : undefined;
-    if (mode === "files_with_matches") return readonly ? `${uri} (${readonly})` : uri;
-    if (mode === "count") {
-      const notes = [matches(hit.matchCount ?? 0), readonly].filter((note) => note !== undefined);
-      return `${uri} (${notes.join(", ")})`;
-    }
     const notes = [
-      (hit.matchCount ?? 0) > hit.matches.length ? matches(hit.matchCount ?? 0) : undefined,
+      mode === "count" ||
+      (mode !== "files_with_matches" && (hit.matchCount ?? 0) > hit.matches.length)
+        ? matches(hit.matchCount ?? 0)
+        : undefined,
       readonly,
     ].filter((note) => note !== undefined);
-    const head = notes.length > 0 ? `${uri} (${notes.join(", ")})` : uri;
+    const head = displayContextUri(notes.length > 0 ? `${hit.uri} (${notes.join(", ")})` : hit.uri);
+    if (mode === "files_with_matches" || mode === "count") return head;
     if (cleared(hit)) return `${head}\n${CLEARED_GREP_PASSAGES}`;
     const passages = hit.matches.map((passage) => {
       const { text } = grepPassage(passage, verbose);
@@ -82,14 +80,14 @@ export function renderGrepFiles(
 }
 
 export function renderGrepFileList({ files }: GrepToolResult): string {
-  return [
-    "[grep passages omitted]",
-    ...files.map((hit) =>
-      hit.matchCount === undefined
-        ? displayContextUri(hit.uri)
-        : `${displayContextUri(hit.uri)} (${matches(hit.matchCount)})`,
-    ),
-  ].join("\n");
+  return displayContextUri(
+    [
+      "[grep passages omitted]",
+      ...files.map((hit) =>
+        hit.matchCount === undefined ? hit.uri : `${hit.uri} (${matches(hit.matchCount)})`,
+      ),
+    ].join("\n"),
+  );
 }
 
 function matches(count: number): string {
