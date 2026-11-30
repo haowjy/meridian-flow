@@ -2021,12 +2021,16 @@ msgstr ""
 msgid "Couldn't open this folder."
 msgstr ""
 
-#: src/routes/__root.tsx
+#: src/components/app/LoadFailure.tsx
 msgid "Couldn’t open this page"
 msgstr ""
 
 #: src/routes/_authenticated/p/$projectId.tsx
 msgid "Couldn’t open this project"
+msgstr ""
+
+#: src/features/project/routing/ProjectRouteBoundary.tsx
+msgid "Couldn’t open this."
 msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -5810,8 +5814,8 @@ msgid "This compaction already started."
 msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
-msgid "This destination couldn’t load."
-msgstr ""
+#~ msgid "This destination couldn’t load."
+#~ msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "This destination is unavailable."

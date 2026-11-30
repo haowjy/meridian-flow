@@ -51,7 +51,7 @@ anything authenticated, belongs in `@meridian/app`.
 ## Legal and support pages
 
 `/privacy`, `/terms` and `/support` (`src/features/legal/`) state what the app does today, like
-`llms.txt`: when the app gains a provider, a cookie or a kind of data, or billing changes, update
+`llms.txt`: when the app gains a provider, a service it sends writing to, a cookie or a kind of data, or billing changes, update
 the text in the same change. The operator's name, support email, governing law and effective
 date live only in `operator.tsx` and render as marked blanks until the owner fills them.
 

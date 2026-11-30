@@ -4,7 +4,13 @@ import { type ReactNode, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
 
-export function LoadFailure({ title, error }: { title: ReactNode; error: unknown }) {
+export function LoadFailure({
+  error,
+  title = <Trans>Couldn’t open this page</Trans>,
+}: {
+  error: unknown;
+  title?: ReactNode;
+}) {
   const router = useRouter();
   useEffect(() => {
     console.error(error);
@@ -17,6 +23,7 @@ export function LoadFailure({ title, error }: { title: ReactNode; error: unknown
           <Button variant="outline" onClick={() => void router.invalidate()}>
             <Trans>Retry</Trans>
           </Button>
+          {/* Retry can't recover a code chunk that a newer release replaced; a reload can. */}
           <Button variant="ghost" onClick={() => window.location.reload()}>
             <Trans>Reload page</Trans>
           </Button>

@@ -26,13 +26,19 @@ export function PrivacyPolicy() {
           request cost. Stripe takes your card details; we never see or store them.
         </li>
         <li>
+          <b>Services you connect.</b> The address of each service you connect for the AI to use (an
+          MCP server), and the access token you give for it, which we store encrypted.
+        </li>
+        <li>
           <b>Technical records.</b> Server logs with your IP address, browser type, and errors,
           which we use to keep the service running and fix bugs.
         </li>
       </ul>
       <p>
-        We use one cookie to keep you signed in. Your browser also stores drafts and display
-        settings so they survive a reload. We use no advertising or analytics cookies.
+        We use a cookie to keep you signed in, and a short-lived one while you sign in. Your browser
+        keeps a copy of the documents you open so you can keep writing offline, along with drafts
+        and display settings; the document copies are deleted when you sign out. We use no
+        advertising or analytics cookies.
       </p>
 
       <h2>How we use it</h2>
@@ -50,12 +56,20 @@ export function PrivacyPolicy() {
         Anthropic, OpenAI, Google and DeepSeek. Each processes the request to produce a reply and
         handles it under its own API terms. Meridian Flow does not train AI models on your writing.
       </p>
+      <p>
+        When the AI uses a service you connected, we send that service what the AI asks of it, which
+        can include parts of your project.
+      </p>
 
       <h2>Who else handles your information</h2>
       <ul>
         <li>WorkOS, which runs sign-in.</li>
         <li>Stripe, which takes payments and manages subscriptions.</li>
         <li>The AI model providers named above.</li>
+        <li>
+          Services you connect for the AI to use, and the web addresses you give the app, such as an
+          image’s address: we contact them for you, and each receives what that request carries.
+        </li>
         <li>The companies that host our servers, database and file storage.</li>
       </ul>
       <p>
@@ -88,7 +102,7 @@ export function PrivacyPolicy() {
       <h2>Changes</h2>
       <p>
         When this policy changes, we update it here and change the date above. If a change affects
-        how we use information you already gave us, we email you before it takes effect. The{" "}
+        how we use information you already gave us, we tell you before it takes effect. The{" "}
         <Link to="/terms">terms of service</Link> cover the rest of your agreement with us.
       </p>
     </LegalPage>

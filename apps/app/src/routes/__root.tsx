@@ -1,20 +1,12 @@
 import { I18nProvider } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import {
-  createRootRoute,
-  type ErrorComponentProps,
-  HeadContent,
-  Outlet,
-  Scripts,
-  useMatches,
-} from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Outlet, Scripts, useMatches } from "@tanstack/react-router";
 import { AuthKitProvider, getAuthAction } from "@workos/authkit-tanstack-react-start/client";
 import type { ReactNode } from "react";
 import { useEffect, useSyncExternalStore } from "react";
 import { useSignedOutCopyCleanup } from "@/client/account/session-watch";
 import { installReleaseWatch } from "@/client/release/release";
 import { AnnouncementRegion } from "@/components/app/AnnouncementRegion";
-import { LoadFailure } from "@/components/app/LoadFailure";
 import { LINK_CHIP_ICON_CSS } from "@/components/app/link-chip/family-icons";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { trackInputModality } from "@/lib/focus-follow";
@@ -54,7 +46,6 @@ export const Route = createRootRoute({
   },
   shellComponent: RootDocument,
   component: RootComponent,
-  errorComponent: RootError,
   notFoundComponent: () => (
     <main className="grid min-h-svh place-items-center bg-background text-foreground">
       <Trans>Not Found</Trans>
@@ -70,10 +61,6 @@ function RootComponent() {
       <Outlet />
     </AuthKitProvider>
   );
-}
-
-function RootError({ error }: ErrorComponentProps) {
-  return <LoadFailure title={<Trans>Couldn’t open this page</Trans>} error={error} />;
 }
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
