@@ -54,11 +54,11 @@ export function workAnswer({ work, settled }: { work?: Work; settled?: Settlemen
   return settled ? { ...work, settled } : work;
 }
 
-export async function orReturnedWhenDeleted(
+export async function orReturnedWhenDeleted<T>(
   works: WorkRepository,
   workId: WorkId,
-  effect: () => Promise<{ work?: Work; settled?: Settlement[] }>,
-): Promise<{ work?: Work; settled?: Settlement[] }> {
+  effect: () => Promise<T>,
+): Promise<T | { work: Work; settled: Settlement[] }> {
   try {
     return await effect();
   } catch (cause) {

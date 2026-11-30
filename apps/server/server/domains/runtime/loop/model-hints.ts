@@ -1,14 +1,41 @@
 import type { Tool } from "@meridian-flow/runtime/gateway";
-import type { HintedTool } from "../tools/types.js";
+import {
+  PROMPT_HINT_CATALOG,
+  PROMPT_HINT_NAMES,
+  type PromptHint,
+  type PromptHintName,
+} from "./prompt-hint-catalog.js";
 
-export const withHints = (facts: string, hints: string) =>
-  hints ? `${facts}\n\nHints:\n${hints}` : facts;
+const catalogue: Readonly<Record<PromptHintName, PromptHint>> = PROMPT_HINT_CATALOG;
 
-export function requestTools(tools: readonly HintedTool[], hintsOn: boolean): Tool[] {
-  return tools.map(({ hints, ...tool }) =>
-    hintsOn && hints ? { ...tool, description: withHints(tool.description ?? "", hints) } : tool,
-  );
+function withHints(facts: string, hints: readonly string[]): string {
+  return hints.length ? `${facts}\n\nHints:\n${hints.join("\n")}` : facts;
 }
 
-export const requestSystemPrompt = (facts: string, hints: string, hintsOn: boolean) =>
-  hintsOn ? withHints(facts, hints) : facts;
+export function renderPromptHints(
+  systemPrompt: string,
+  tools: Tool[],
+  names: readonly PromptHintName[],
+) {
+  if (!names.length) return { systemPrompt, tools };
+  const systemHints: string[] = [];
+  const toolHints = new Map<string, string[]>();
+  for (const name of PROMPT_HINT_NAMES) {
+    if (!names.includes(name)) continue;
+    const { text, placement } = catalogue[name];
+    if (placement === "system") systemHints.push(text);
+    else
+      for (const tool of placement) {
+        const hints = toolHints.get(tool);
+        if (hints) hints.push(text);
+        else toolHints.set(tool, [text]);
+      }
+  }
+  return {
+    systemPrompt: withHints(systemPrompt, systemHints),
+    tools: tools.map((tool) => {
+      const hints = toolHints.get(tool.name);
+      return hints ? { ...tool, description: withHints(tool.description ?? "", hints) } : tool;
+    }),
+  };
+}

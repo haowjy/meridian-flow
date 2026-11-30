@@ -75,9 +75,7 @@ export const DocumentVersionSchema = z
 export type DocumentVersion = z.output<typeof DocumentVersionSchema>;
 
 export const DOCUMENT_NAMES_DESCRIPTION =
-  "Documents are named without an extension (`Chapter 13`); code and data files keep theirs (`outline.json`). Two things in one folder can have the same name: a listing shows the later one with `~` and a short id (`Kael` and `Kael~b21c`). Block hashes and `~id`s address documents for tools; the writer's editor shows titles and text, never these.";
-
-export const DOCUMENT_NAMES_HINTS = "Use a path as it was shown to you; don't make up a `~id`.";
+  "Documents are named without an extension (`Chapter 13`); code and data files keep theirs (`outline.json`). Two things in one folder can have the same name: a listing shows the later one with `~` and a short id (`Kael` and `Kael~b21c`). A path uses the name shown in the listing, including its `~id` when present.";
 
 const SOURCE_PATH = z.string().min(1).describe(DOCUMENT_NAMES_DESCRIPTION);
 
@@ -170,7 +168,7 @@ const MUTATION_BRANCHES = {
 const NAMESPACE_BRANCHES = {
   move: {
     description:
-      "Move or rename a document or folder: from `from.path` to `path` (a folder ends in `/`). Its identity, content and history stay the same, and links to it follow. A `path` that ends in `/` and names another existing folder (or any folder, for a document) is the folder it goes into, under its own name; otherwise `path` is where the node itself ends up, its name included. To reorder, give the node's own `path` with `position`. `from.paths` moves several into the folder `path` at once. A move from a project's files to `user://`, or back, copies instead: the original stays where it is. A drafted move waits for the user's review.",
+      "Move or rename a document or folder: from `from.path` to `path` (a folder ends in `/`). Its identity, content and history stay the same. Links to a moved document follow it. A `path` that ends in `/` and names another existing folder (or any folder, for a document) is the folder it goes into, under its own name; otherwise `path` is where the node itself ends up, its name included. To reorder, give the node's own `path` with `position`. `from.paths` moves several into the folder `path` at once. A move from a project's files to `user://`, or back, copies instead: the original stays where it is. A drafted move waits for the user's review.",
     fields: {
       from: z
         .object({

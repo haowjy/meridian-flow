@@ -1,4 +1,4 @@
-import { DAY_MS, deletionPurgeAt } from "@meridian/contracts/retention";
+import { deletionRestorableDays } from "@meridian/contracts/retention";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { decodeWorkHandle, workLifecycleState } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
@@ -44,14 +44,11 @@ function toWorkOwner(row: {
 }): WorkOwner | null {
   const handle = decodeWorkHandle(row.handle);
   if (!handle) return null;
-  const remaining = row.deletedAt
-    ? Math.ceil((deletionPurgeAt(row.deletedAt).getTime() - Date.now()) / DAY_MS)
-    : null;
   return {
     handle,
     name: row.name,
     state: workLifecycleState(row),
-    restorableDays: remaining !== null && remaining > 0 ? remaining : null,
+    restorableDays: deletionRestorableDays(row.deletedAt),
   };
 }
 

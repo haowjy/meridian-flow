@@ -1,9 +1,5 @@
-import { removerName, splitDocumentFile } from "@meridian/agent-edit/integration";
-import {
-  formatParsedContextUri,
-  joinContextUri,
-  modelAddress,
-} from "@meridian/contracts/context-uri";
+import { splitDocumentFile } from "@meridian/agent-edit/integration";
+import { formatParsedContextUri, joinContextUri } from "@meridian/contracts/context-uri";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import { readActor } from "@meridian/project-tree";
 import { parseUnifiedContextUriResult } from "../../domains/context/index.js";
@@ -70,16 +66,6 @@ export type Gone = {
   by?: NonNullable<DocumentRemovalRecord["actor"]> | "you";
 };
 
-export function goneMessage(path: string, gone: Gone): string {
-  if (gone.why === "deleted") {
-    const by = gone.by === "you" ? "you" : removerName(gone.by ?? null);
-    return `${modelAddress(path)} is in Trash${by ? `: deleted by ${by}` : ""}.`;
-  }
-  if (gone.why === "purged")
-    return `${modelAddress(path)} was emptied from Trash and is gone for good.`;
-  return `${modelAddress(path)} names something in the other version of the tree, not this one.`;
-}
-
 export async function reachShown(
   deps: Pick<ToolWiringDeps, "documentRemovals">,
   call: ToolCall,
@@ -124,16 +110,4 @@ export async function reachShown(
     node: value.node,
     ...(value.kept ? { kept: value.kept } : {}),
   };
-}
-
-export function wrongKindMessage(
-  uri: string,
-  node: NonNullable<Reached["node"]>,
-  tool: "read" | "ls",
-): string | null {
-  if (node.kind === "folder" && tool === "read")
-    return `${modelAddress(uri)} is a folder with ${node.entries} ${node.entries === 1 ? "entry" : "entries"}.`;
-  if (node.kind !== "folder" && tool === "ls")
-    return `${modelAddress(uri)} is a ${node.kind === "file" ? "file" : "document"}, not a folder.`;
-  return null;
 }

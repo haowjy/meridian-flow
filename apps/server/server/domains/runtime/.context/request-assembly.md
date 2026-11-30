@@ -2,8 +2,9 @@
 
 This context covers the Agent, system prompt, history, and cache hints sent to a
 model. A thread's cached prefix (system prompt, advertised tools, and history)
-changes only at named prompt epochs, image-removal breaks, and the one `skill`
-tool join after a user's first `/skill`.
+changes at named prompt epochs, image-removal breaks, the one `skill` tool join
+after a user's first `/skill`, and when a model switch or deploy changes its live
+hints.
 Rationale: the [frozen prefix][kb-frozen-prefix], which also covers
 cache warmth.
 
@@ -63,9 +64,11 @@ system/owner package files plus account installs.
 The first assembly writes an immutable `prompt_bakes` row and wins the thread's
 write-once `initialPromptBakeId` under the row lock. A later gateway failure or
 cancellation does not remove it. The first bake commits with a successfully
-prepared run start before the model call. Later turns reuse system and tool bytes
-verbatim, except that the live `skill` tool may be appended once after its
-first invocation. Live policy still gates execution each turn; freezing pins
+prepared run start before the model call. Later turns reuse the baked system
+facts and plain tool definitions. The live `skill` tool may be appended once
+after its first invocation. [Model hints](tools.md#facts-and-hints) follow the
+resolved model and are applied after tool advertisement, never stored in the
+bake. Live policy still gates execution each turn; freezing pins
 what the model is told, not what dispatch can execute. A missing frozen tool
 returns an ordinary tool result.
 
@@ -99,7 +102,9 @@ predicts cold even when the provider serves shared leading bytes from cache, and
 the first request after a compaction is cold because only an assistant turn's
 response counts as a reusable prefix. A fork routes its cache key to the thread
 that owns its cutoff turn. Prediction columns are non-null so the audited
-summarizer decision always stores one.
+summarizer decision always stores one. A deploy that changes rendered hints
+costs one cold prefix per affected open chat. The durable prediction can still
+say warm on that request because the bake and model have not changed.
 
 The loop places no cache breakpoints. The Anthropic adapter marks the wire
 request itself (system, and the two latest user turns) for explicit-cache

@@ -6,7 +6,6 @@ import type { ThreadWorkBinding } from "@meridian/contracts/works";
 export function hashPromptBakeContent(input: {
   workBinding?: ThreadWorkBinding | null;
   composedSystemPrompt: string;
-  composedSystemHints: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
   bakedConnections: McpBakedConnection[];
@@ -15,7 +14,6 @@ export function hashPromptBakeContent(input: {
     .update(
       JSON.stringify([
         input.composedSystemPrompt,
-        input.composedSystemHints,
         input.bakedSkillSlugs,
         input.bakedTools,
         input.bakedConnections,

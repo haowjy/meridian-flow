@@ -3,7 +3,6 @@ import {
   type AgentEditResultV1,
   agentEditResultCommand,
   DOCUMENT_NAMES_DESCRIPTION,
-  DOCUMENT_NAMES_HINTS,
   DocumentVersionSchema,
   modelResult,
   ReadToolInputSchema,
@@ -101,11 +100,11 @@ export const WorkCommandSchema = z.discriminatedUnion("command", [
   WorkSelectorSchema.extend({ command: z.literal("archive") })
     .strict()
     .describe(
-      "Archive a Work. Its scratch://, drafts and goal become read-only; its chats continue.",
+      "Archive a Work. Its chats continue, but you can't switch a chat into it until it is unarchived.",
     ),
   WorkSelectorSchema.extend({ command: z.literal("unarchive") })
     .strict()
-    .describe("Unarchive a Work so it can be changed again."),
+    .describe("Unarchive a Work so chats can switch to it again."),
   WorkSelectorSchema.extend({ command: z.literal("delete") })
     .strict()
     .describe("Delete a Work with its chats and files; restorable for 30 days."),
@@ -245,7 +244,6 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
           "Read a document, or part of it. Results show a block hash before each block; use hashes to target `read` and `write`. `format: edits` lists your edits newest first with undo or revert availability. `before` pages older edits.",
         inputSchema: modelToolSchema(ReadToolInputSchema),
       },
-      hints: `${DOCUMENT_NAMES_HINTS} Read a long document's \`outline\` first. Don't show hashes, \`~id\`s or handles to the writer.`,
       input: ReadToolInputSchema,
       execution: { type: "server", handler: handlers.read },
       documentText: readDocumentText,
@@ -267,7 +265,6 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
           "Change documents. In draft mode your changes to a document go to its draft, except `scratch://`, which is always edited directly. A list item is a block, and its indentation in the content places it.",
         inputSchema: modelToolSchema(WriteToolInputSchema),
       },
-      hints: `${DOCUMENT_NAMES_HINTS} After a move, leave the links to the moved document alone: they follow it.`,
       input: WriteToolInputSchema,
       execution: { type: "server", handler: handlers.write },
       documentText: writeDocumentText,
@@ -286,11 +283,9 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         type: "function",
         name: "work",
         description:
-          "Manage the project's Works and which Work this conversation is in. A Work's handle (`w1`) addresses it for tools; the writer sees its name.",
+          "Manage the project's Works and which Work this conversation is in. A Work's handle (`w1`) addresses it for tools.",
         inputSchema: modelToolSchema(WorkCommandSchema),
       },
-      hints:
-        "Leave `verbose` off unless you need the dates. Set a Work's status when you start in one without it, and keep it current.",
       input: WorkCommandSchema,
       execution: { type: "server", handler: handlers.work },
       historySummary: workHistorySummary,
@@ -308,7 +303,6 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         description: `${DOCUMENT_NAMES_DESCRIPTION}\nList files and folders.`,
         inputSchema: modelToolSchema(LsToolInputSchema),
       },
-      hints: `${DOCUMENT_NAMES_HINTS} Leave \`verbose\` off unless you need sizes and edit times.`,
       input: LsToolInputSchema,
       execution: { type: "server", handler: handlers.ls },
       historyKind: "routine",
@@ -323,7 +317,6 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         description: `${DOCUMENT_NAMES_DESCRIPTION}\nSearch document text across all context files with a regular expression.`,
         inputSchema: modelToolSchema(GrepToolInputSchema),
       },
-      hints: `${DOCUMENT_NAMES_HINTS} Leave \`verbose\` off unless you need each matching block in full.`,
       input: GrepToolInputSchema,
       execution: { type: "server", handler: handlers.grep },
       documentText: grepDocumentText,
@@ -337,11 +330,9 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         type: "function",
         name: "ask_user",
         description:
-          "Ask the writer one or more questions in one call. Each question has two or more options; the writer can also answer in their own words or skip a question. An option marked `recommended` is shown to the writer as the one you would pick. Asking ends your turn, and the answers arrive as this tool's result, one entry per question.",
+          "Ask the writer one or more questions in one call. Each question has two or more options; the writer can also answer in their own words or skip a question. An option marked `recommended` is shown to the writer as the one you would pick. Asking ends your turn, and the answers arrive as this tool's result, one entry per question. The writer answers the questions in a call together. Writes do not need approval; the writer can undo them.",
         inputSchema: modelToolSchema(askUserInputSchema),
       },
-      hints:
-        "Ask only when an answer changes what you would write and you can't make a reasonable choice; otherwise choose, say what you chose, and continue. Don't ask permission to write: the writer can undo, and your writes aren't gated. Batch related questions into one call, because the writer answers them together. Mark a recommended option only if you have a preference.",
       input: askUserInputSchema,
       execution: { type: "server", handler: askUser },
       capability: "request",

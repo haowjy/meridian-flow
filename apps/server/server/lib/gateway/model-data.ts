@@ -1,5 +1,6 @@
 import type { BuiltinAdapter, TokenizerFamily } from "@meridian-flow/runtime/gateway";
 import { z } from "zod";
+import { PROMPT_HINT_NAMES } from "../../domains/runtime/loop/prompt-hint-catalog.js";
 import modelDataJson from "./model-data.json" with { type: "json" };
 
 const provenance = {
@@ -49,7 +50,7 @@ const modelFacts = z.strictObject({
   mediaLimits: fact(mediaLimits).optional(),
   maxOutputTokens: fact(z.number().int().positive()).optional(),
   functionCallIds: fact(z.literal(true)).optional(),
-  toolHints: fact(z.literal(true)).optional(),
+  promptHints: z.partialRecord(z.enum(PROMPT_HINT_NAMES), z.strictObject(provenance)).optional(),
   projectToolSchema: fact(z.literal(true)).optional(),
   price: fact(price).optional(),
 });

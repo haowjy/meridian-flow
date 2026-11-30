@@ -91,7 +91,6 @@ export async function executeCompaction({
                     block.turnId === turn.id &&
                     blocks.some((retained) => retained.sequence === block.sequence),
                 ),
-                false,
               ),
             ),
             projection: projectCompactedHistory(projection, decision.plan),

@@ -23,9 +23,15 @@ dropped into a document (see Source uploads) share the routes' flow.
    the size against the declared one (`size_mismatch` deletes both objects and leaves the
    row `reserved`), reads the first 64 KiB, classifies from its first 8 KiB, and reads whole only text up to
    `TRACKED_TEXT_PERFORMANCE_FENCE_BYTES` (5 MiB: a document engine fence, since a 6 MB text did not open as a document and a 3 MB one took 15 s to create) and pictures that need a preview up to the
-   preview cap (a JPEG, PNG or WebP only when the head shows it over 2048 px, or doesn't show its size). Type and text come from the stored bytes alone: the declared name and type
-   decide nothing. Text is decoded strictly: UTF-8, or UTF-16 with a byte-order mark. Bytes
-   that decode as neither (GBK, Latin-1) stay a stored file through `keptAsFile`, whole. A
+   preview cap (a JPEG, PNG or WebP only when the head shows it over 2048 px, or doesn't show its size).
+   Classification and preview detection share the same byte sniffer. It can recognize a TIFF
+   signature even when the image directory lies past the head. A type recognized from the stored
+   bytes takes precedence over the declared type and filename and is saved as the file's MIME
+   type, which the tree uses to display the file. Only unrecognized bytes use those hints.
+   A signature identifies the format, not whether it can be drawn: the decoder must read the
+   full image before a preview is stored. Text comes from the stored bytes alone: UTF-8, or
+   UTF-16 with a byte-order mark. Bytes that decode as neither (GBK, Latin-1) stay a stored
+   file through `keptAsFile`, whole. A
    tracked file with bytes but no text read from them is a failure, never an empty document. Then `claim` records the type
    (`reserved → object_stored`, guarded on `reserved`), then preview, the name, and one
    transaction of persist and `finalized`. Afterwards the incoming object goes, and a
