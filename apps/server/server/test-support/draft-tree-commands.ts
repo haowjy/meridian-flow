@@ -260,7 +260,6 @@ export function draftTreeCommands(
       const resolution = await resolveThreadContext(
         {
           threads: ports().threadRepos.threads,
-          threadWorks: ports().threadRepos.threadWorks,
           works: ports().workRepo,
           workAuthorityResolver: ports().workAuthorityResolver,
         },

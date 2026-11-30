@@ -91,7 +91,7 @@ export function createWriterTurnProducer(deps: {
           threadId,
           userTurnId,
           userBlocks: input.blocks,
-          beforeEnqueue: (producer) => deps.asks.repliedInChat(threadId, producer),
+          beforeEnqueue: () => deps.asks.repliedInChat(threadId),
           joinedReply: async () => {
             const replyId = await liveReplyId();
             if (!replyId) return null;

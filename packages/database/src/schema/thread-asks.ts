@@ -15,13 +15,11 @@ import {
   pgTable,
   text,
   timestamp,
-  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { createdAt } from "./_shared";
 import { threads, turns } from "./agent-threads";
-import { projects } from "./content";
 
 export const asks = pgTable(
   "asks",

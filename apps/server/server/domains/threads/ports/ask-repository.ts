@@ -59,7 +59,7 @@ export interface AskRepository {
   }): Promise<StoredAsk | null>;
   resolveLive(input: {
     id: string;
-    status: Extract<AskStatus, "cancelled">;
+    status: Extract<AskStatus, "answered" | "cancelled">;
     resolution: AskResolution;
     resolvedAt: Date;
   }): Promise<StoredAsk | null>;

@@ -85,6 +85,7 @@ in `packages/contracts/src/threads/asks.ts`.
 stateDiagram-v2
   [*] --> pending: the model asks (ask-service)
   pending --> open: the asking turn settles awaiting_answer
+  pending --> answered: unadopted writer message at publication (replied)
   pending --> cancelled: the turn ends another way, or the thread is unavailable
   open --> answered: the writer answers, or sends a chat message (resolution `replied`)
   open --> cancelled: Stop or delete
@@ -97,8 +98,9 @@ stateDiagram-v2
   streaming.
 - **A `pending` ask takes more questions.** Later `ask_user` calls in the same batch append to it
   (`extendPending`); once `open`, its questions are fixed.
-- **Only `open` resolves.** The repository's resolve update is guarded on
-  `status = 'open'`, and a replayed answer with the same submission id returns the stored result.
+- **Structured answers require `open`.** A replay with the same submission id returns
+  the stored answer. An unadopted writer message resolves either live state and owns
+  the ordinary inbox wake.
 - **Resolving writes the tool result and the turn status together**; apart, the card and the
   turn disagree.
 - **Lock order: ask rows, then the thread.** Delete takes the same order when it

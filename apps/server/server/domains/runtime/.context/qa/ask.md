@@ -67,7 +67,11 @@ While an ask is open, send a writer message. The ask turns `answered` with resol
 (`{answered:false, note:...}`), and one continuation's model request carries those results and
 the message. Submit a message and an answer together, in both orders: one wins (the ask is
 `replied` or `answers`), the other is queued behind the continuation or gets `ask_not_open`,
-and one continuation starts.
+and one reply starts. Queue a write-mode change before sending: the message
+and tool results reach the same model request in the new mode, with no
+`ask_resolved` row. Pause at `ask.pending`, send a message, then release: the
+ask settles as `replied` without opening. An already-adopted message or a
+subagent report does not settle it.
 
 ## Queue barrier
 
@@ -100,9 +104,9 @@ races; only one terminal ask and at most one continuation remain.
 
 Forking or handing off an `awaiting_answer` turn returns “Answer or skip the
 question first.” Regenerating the asking turn, editing an earlier message or
-branching before it cancels the abandoned ask without a tool result. Stop,
-archive and delete cancel the ask and its asking turn, record a withdrawn
-receipt and start no continuation.
+branching before it cancels the abandoned ask without a tool result. Stop and
+thread deletion cancel the ask and its asking turn, record a withdrawn receipt
+and start no continuation. Archiving the Work leaves the ask open.
 
 Stop a running execution that has adopted a later message but is paused at a
 pending ask. The Stop request must leave `cancelledExecutionId: null` and the
@@ -110,15 +114,17 @@ ask pending; release the pause and answer once.
 
 ## Browser confirmation
 
-At desktop and 390px phone widths, confirm these five checks:
+At desktop and 390px phone widths, confirm these checks:
 
 1. Three questions show “1 of 3”, move through option, free
    text and Skip, preserve earlier answers with Back, and enable Send answers
    only when every question is answered.
-2. Reloading the page restores held answers from the tab's session storage; typed
+2. The ordinary composer remains usable, with no Stop button. Send there and
+   expect the question card to close and the receipt to read “Replied in chat”.
+3. Reloading the page restores held answers from the tab's session storage; typed
    words of an ask that ended elsewhere return to the composer. A new question has no
    stale focus ring.
-3. Drop `ask.answer` frames with a page wrapper:
+4. Drop `ask.answer` frames with a page wrapper:
 
    ```js
    const send0 = WebSocket.prototype.send;
@@ -132,9 +138,9 @@ At desktop and 390px phone widths, confirm these five checks:
    The device shows its answers immediately, then “Couldn't send your answer.”
    with Retry. Restore `send0`; Retry uses the same `submissionId` and continues
    once.
-4. The receipt reports answered and skipped entries and expands to each
+5. The receipt reports answered and skipped entries and expands to each
    question. Reloading is silent; resolution from another tab converges.
-5. A one-question ask has no “1 of 1”, Back or Next. Option, Skip or Enter
+6. A one-question ask has no “1 of 1”, Back or Next. Option, Skip or Enter
    answers immediately, and prior composer words return afterward.
 
 ## Subagents and Stop

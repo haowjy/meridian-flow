@@ -78,34 +78,10 @@ export function AskTakeover({
   );
 }
 
-const TYPING_PAUSE_MS = 1000;
-
 function TakeoverFrame({ labelledBy, children }: { labelledBy: string; children: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const root = frame.current;
-    const box = document.activeElement?.closest<HTMLElement>("[data-composer]");
-    if (!box) return focusControls(root);
-    let pause = window.setTimeout(take, TYPING_PAUSE_MS);
-    function onKey() {
-      window.clearTimeout(pause);
-      pause = window.setTimeout(take, TYPING_PAUSE_MS);
-    }
-    function take() {
-      stop();
-      focusControls(root);
-    }
-    function stop() {
-      window.clearTimeout(pause);
-      box?.removeEventListener("keydown", onKey, true);
-      box?.removeEventListener("focusout", onLeave);
-    }
-    function onLeave(event: FocusEvent) {
-      if (!box?.contains(event.relatedTarget as Node | null)) stop();
-    }
-    box.addEventListener("keydown", onKey, true);
-    box.addEventListener("focusout", onLeave);
-    return stop;
+    if (document.activeElement === document.body) focusControls(frame.current);
   }, []);
   return (
     <section

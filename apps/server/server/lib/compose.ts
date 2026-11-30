@@ -858,7 +858,6 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
   const workContext = createWorkContextReader({
     threads: ports.threadRepos.threads,
     works: ports.workRepo,
-    threadWorks: ports.threadRepos.threadWorks,
     topPrimaryChats: createDrizzleTopPrimaryChatResolver(ports.db),
     readChainPermission: ports.readChainPermission,
   });

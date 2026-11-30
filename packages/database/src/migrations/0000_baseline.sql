@@ -100,6 +100,7 @@ CREATE TABLE "project_handle_counters" (
 CREATE TABLE "prompt_bakes" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"owner_thread_id" uuid NOT NULL,
+	"work_binding" jsonb,
 	"composed_system_prompt" text NOT NULL,
 	"baked_skill_slugs" jsonb NOT NULL,
 	"baked_tools" jsonb NOT NULL,

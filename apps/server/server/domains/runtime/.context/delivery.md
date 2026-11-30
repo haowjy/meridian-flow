@@ -81,16 +81,18 @@ request would then have been built on the wrong history.
 `wakeIfRunnable` rereads after release and setup cancellation; the periodic sweep
 is the durable backstop, and an empty reread has to stop rather than spin.
 
-An open ask blocks ordinary selection and prefix materialization. A writer send
-still commits whole through the mid-run admission path, while run state keeps the
-bubble queued and no request adopts it. Resolution replaces that barrier with one
-internal `ask_resolved` inbox row, which reserves the next run start and adopts
-eligible queued messages only up to the first write-mode switch. The row is only
-the wake hint: what the continuation owes is `asks.continuation`, which admission
-claims in the reservation commit (`continuationOwedSql` is the rule), acknowledging
-the row there. A hint whose ask owes nothing any more is retired without a run.
-Delivery rechecks this under the thread lock; SQL wake discovery only avoids wasted
-starts.
+An open ask blocks ordinary selection and prefix materialization. A writer message
+closes the ask and writes its tool results in the same enqueue transaction. Terminal
+settlement checks under the same thread lock: if there is already unadopted writer
+input, it closes the pending ask without publishing it as open. The writer inbox
+row wakes the run and obeys ordinary ordering, including a queued write-mode switch.
+An adopted message and a subagent report never count as a reply.
+
+A structured answer has no writer message. It writes an internal `ask_resolved` row
+that reserves the next run start and adopts eligible messages up to the first
+write-mode switch. The row is only a wake hint. The reservation claims
+`asks.continuation` in its commit (`continuationOwedSql` is the rule) and acknowledges
+the row. A hint whose ask owes nothing is retired without a run.
 
 `UserTurnAdmission` is the writer fence under the thread lock, in the order
 validate, record, enqueue: replay identity settles first, then the writer turn,
@@ -133,7 +135,11 @@ Work targets nothing. Only a real deleted-to-visible restore enqueues, and an
 inherited fork or handoff enqueues one so its first request carries current Work. A
 writer Work switch also records a one-shot switched notice. An idle thread
 materializes the update without a model call, and the recovery lane materializes the
-rest.
+rest. The binding on a prompt bake or a materialized Work refresh is the binding
+for tools from that request. Writer and model switches change chat membership
+immediately; the model's implicit addresses change with the next request that
+shows the refresh. No tool after a switch in the same response uses the new Work
+implicitly.
 
 ## References and images
 

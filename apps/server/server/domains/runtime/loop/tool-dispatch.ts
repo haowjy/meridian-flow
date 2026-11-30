@@ -10,6 +10,7 @@ import type {
   Thread,
   Turn,
 } from "@meridian/contracts/threads";
+import type { ThreadWorkBinding } from "@meridian/contracts/works";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import { testHook } from "../../../shared/test-hooks.js";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
@@ -54,6 +55,7 @@ export interface ToolDispatchDeps extends FrontierRecordingDeps {
 }
 
 export interface ToolDispatchContext {
+  workBinding?: ThreadWorkBinding;
   thread: Thread;
   lease: Lease;
   agentSlug: string | null;
@@ -240,6 +242,7 @@ export async function dispatchToolCall(
           const request: ChildRunRequest = {
             kind: "spawn",
             parentThread: ctx.thread,
+            parentWorkId: ctx.workBinding?.workId,
             parentTurnId: ctx.currentTurn.id,
             parentExecutionId: ctx.lease.executionId,
             agentSlug: spawnInput.agent,
@@ -351,6 +354,7 @@ export async function dispatchToolCall(
       threadId: ctx.threadId,
       turnId: ctx.currentTurn.id,
       responseIdentity: { modelResponseId: ctx.responseId },
+      workBinding: ctx.workBinding,
       commandOwner: {
         accountId: ctx.thread.userId as UserId,
         projectId: ctx.thread.projectId as ProjectId,

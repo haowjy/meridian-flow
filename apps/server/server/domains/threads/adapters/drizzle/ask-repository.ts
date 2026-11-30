@@ -206,7 +206,7 @@ export function createDrizzleAskRepository(db: DrizzleDb): AskRepository {
           status: input.status,
           resolution: input.resolution,
           resolvedAt: input.resolvedAt,
-          continuation: "cancelled",
+          continuation: input.status === "cancelled" ? "cancelled" : null,
         })
         .where(and(eq(asks.id, input.id), inArray(asks.status, ["pending", "open"])))
         .returning();

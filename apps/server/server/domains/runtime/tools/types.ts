@@ -18,6 +18,7 @@ import type {
   QuestionAskPayload,
   ToolContentPart,
 } from "@meridian/contracts/threads";
+import type { ThreadWorkBinding } from "@meridian/contracts/works";
 import type { ModelInfo, Tool } from "@meridian-flow/runtime/gateway";
 import type { z } from "zod";
 import type { ResultEvidence } from "../../../shared/model-evidence.js";
@@ -38,6 +39,7 @@ export interface ToolExecutionContext {
   threadId: ThreadId;
   turnId: TurnId;
   responseIdentity?: ResponseAuthorship;
+  workBinding?: ThreadWorkBinding;
   commandOwner?: Pick<ModelEditKey, "accountId" | "projectId">;
   agentSlug: string | null;
   signal?: AbortSignal;
@@ -88,6 +90,7 @@ export interface ToolHandlerContext {
   threadId: string;
   turnId: string;
   responseIdentity?: ResponseAuthorship;
+  workBinding?: ThreadWorkBinding;
   agentSlug: string | null;
   emitOutputDelta?: (chunk: { stream: "stdout" | "stderr"; text: string }) => void;
   emitConnectionCall?: (event: {

@@ -13,10 +13,8 @@ import {
 } from "../../domains/projects/index.js";
 import {
   actionPolicy,
-  handlerToolResult,
   type ModelWork,
   type ToolHandlerContext,
-  type ToolRegistry,
   type WorkCommand,
   type WorkShowResult,
 } from "../../domains/runtime/index.js";
@@ -147,10 +145,6 @@ async function resolveSwitch(
       }),
     };
   }
-  const current = await deps.threadWorks.findPrimary(thread.id as ThreadId);
-  const currentId = current?.workId ?? (work.isNoWork ? work.id : null);
-  if (currentId === work.id)
-    return { ok: false, result: { message: `This chat is already in ${named}.` } };
   return { ok: true, command: { command: "switch", work } };
 }
 
@@ -340,7 +334,9 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       () => switchThreadWork(deps, { threadId: thread.id as ThreadId, workId: work.id }, "model"),
       { projectId: thread.projectId, label: "thread.rebind_work" },
     );
-    return { handle: rebound.after.handle, name: rebound.after.name };
+    return rebound.changed
+      ? { handle: rebound.after.handle, name: rebound.after.name }
+      : { message: `This chat is already in ${rebound.after.handle ?? "No Work"}.` };
   },
   async write_mode(deps, thread, { mode }) {
     await deps.controls.enqueueControl({

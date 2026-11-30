@@ -67,9 +67,10 @@ projects queue membership from the run-state record and authoritative asks.
 While an ask blocks delivery, it keeps `awaiting_run` messages queued even when
 this device is sending an answer.
 
-An open ask takes over the composer (`ask/useAskTakeover.tsx`): the editor stays
-mounted and hidden, and text left in an own-answer field when the ask closes is
-appended to the draft. The hook, not the takeover, holds the writer's draft of the
+An open question sits above the ordinary composer (`ask/useAskTakeover.tsx`).
+Sending a message there closes the question and the receipt says “Replied in chat.”
+Stop is hidden while a question is open; Skip stays on the question card. Text
+left in an own-answer field when the question closes is appended to the draft. The hook, not the takeover, holds the writer's draft of the
 answers (the step, and each question's choice and typed words), because the
 takeover unmounts while an answer sends and must reopen with every answer after a
 failed send. Every answer, a single question's included, passes through that draft

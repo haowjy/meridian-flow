@@ -95,7 +95,7 @@ export const WorkCommandSchema = z.discriminatedUnion("command", [
     name: WorkNameSchema.optional(),
     goal: WorkGoalSchema.describe("Omit to keep; null or blank clears it.").optional(),
     status: WorkStatusSchema.describe(
-      "Where the Work stands in one to three words, e.g. Drafting, Blocked, Done. Set it when you start in a Work without one and keep it current. Omit to keep; null or blank clears it.",
+      "Where the Work stands, e.g. Drafting, Blocked, Done. Set it when you start in a Work without one and keep it current. Omit to keep; null or blank clears it.",
     ).optional(),
   })
     .strict()

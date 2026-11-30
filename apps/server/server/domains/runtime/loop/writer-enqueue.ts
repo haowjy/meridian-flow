@@ -90,7 +90,7 @@ export async function persistWriterEnqueue<T>(input: {
   threadId: ThreadId;
   userTurnId: TurnId;
   userBlocks: readonly AdmittedMessageBlock[];
-  beforeEnqueue?: (producer: DeliveryTransaction) => Promise<void>;
+  beforeEnqueue?: () => Promise<void>;
   joinedReply?: () => Promise<TurnId | null>;
   userTurnMetadata?: (joinedReplyId: TurnId | null) => JsonValue | null;
   delivery: DeliveryProducer;
@@ -105,7 +105,7 @@ export async function persistWriterEnqueue<T>(input: {
       return await input.delivery.withThreadLock(input.threadId, async (producer) => {
         let settled: T | undefined;
         const persistAttempt = async () => {
-          await input.beforeEnqueue?.(producer);
+          await input.beforeEnqueue?.();
           const joinedReplyId = (await input.joinedReply?.()) ?? null;
           await persistWriterTurn({
             persistence: input.persistence,

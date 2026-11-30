@@ -202,7 +202,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const suppressDraftChangeRef = useRef(false);
   const [holder] = useState(() => crypto.randomUUID());
   const [submitFailure, setSubmitFailure] = useState(false);
-  const [focusWithin, setFocusWithin] = useState(false);
   const [hasContent, setHasContent] = useState(() => {
     if (!initialDraft) return false;
     const projection = serializeComposerDraft(initialDraft.doc);
@@ -505,8 +504,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   }, []);
 
   async function submit() {
-    if (!editor || takeover || submitDisabled || uploadsHeld || inFlight.current || !hasContent)
-      return;
+    if (!editor || submitDisabled || uploadsHeld || inFlight.current || !hasContent) return;
     const envelope = serializeComposerDraft(
       editor.getJSON(),
       revision.current,
@@ -605,7 +603,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     });
   }, [editor]);
 
-  const showStop = (running || stopStatus !== "idle") && !hasContent;
+  const showStop = !takeover && (running || stopStatus !== "idle") && !hasContent;
   const stopInProgress = stopStatus === "pending" || stopStatus === "stopping";
   const keyDown = (event: React.KeyboardEvent) => {
     if (
@@ -640,26 +638,20 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         </div>
       ) : null}
       {attached}
-      {takeover}
+      {takeover ? <div className="mb-[var(--chat-space-inline)]">{takeover}</div> : null}
       <div
         data-composer=""
         {...fileDrop.dropProps}
-        hidden={takeover && !focusWithin ? true : undefined}
-        onFocusCapture={() => setFocusWithin(true)}
-        onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setFocusWithin(false);
-        }}
         className={cn(
           "border border-border bg-card px-[var(--chat-card-pad-x)] pt-[var(--chat-card-pad-y)] pb-[var(--chat-card-pad-y)] focus-within:border-focus",
           "rounded-xl",
           (fileDrop.over || fileDropActive) && "border-focus bg-ink-fill-strong",
-          takeover && "sr-only",
         )}
         aria-busy={busy || uploadsHeld === "sending" || undefined}
       >
         <EditorContent
           editor={editor}
-          data-placeholder={placeholder ?? rotatingPlaceholder}
+          data-placeholder={takeover ? t`Reply in chat` : (placeholder ?? rotatingPlaceholder)}
           onKeyDownCapture={keyDown}
         />
         {editor ? <AtReferenceMenu editor={editor} /> : null}

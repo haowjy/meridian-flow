@@ -16,6 +16,7 @@ import type {
   Thread,
   Turn,
 } from "@meridian/contracts/threads";
+import type { ThreadWorkBinding } from "@meridian/contracts/works";
 import type {
   GenerateRequest,
   GenerateResult,
@@ -1172,6 +1173,7 @@ function createSkillBodyArtifacts(
 }
 
 type BuiltGenerateRequest = {
+  workBinding?: ThreadWorkBinding;
   request: GenerateRequest;
   agentSlug: string | null;
   thread: Thread;
@@ -1187,6 +1189,7 @@ function buildGenerateRequestFromAssembled(input: {
   const { assembled } = input;
   return {
     thread: assembled.thread,
+    workBinding: assembled.refreshedWorkBinding ?? assembled.bakedWorkBinding ?? undefined,
     agentSlug: assembled.agentSlug,
     resolvedModel: assembled.resolvedModel,
     policy: assembled.policy,
@@ -2008,6 +2011,7 @@ async function executeLoop({
                   thread,
                   lease: input.lease,
                   agentSlug: built.agentSlug,
+                  workBinding: built.workBinding,
                   responseId,
                   threadId: input.threadId,
                   currentTurn,

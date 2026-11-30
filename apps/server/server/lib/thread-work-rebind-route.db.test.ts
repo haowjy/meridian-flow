@@ -79,7 +79,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const delivery = createTestDrizzleDelivery(db, {
           workContext: createWorkContextReader({
             threads: threads.threads,
-            threadWorks: threads.threadWorks,
             works,
             topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
             readChainPermission: async () => "edit" as const,

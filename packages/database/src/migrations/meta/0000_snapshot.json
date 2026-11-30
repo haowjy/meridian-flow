@@ -966,6 +966,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "work_binding": {
+          "name": "work_binding",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "composed_system_prompt": {
           "name": "composed_system_prompt",
           "type": "text",

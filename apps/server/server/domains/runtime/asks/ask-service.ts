@@ -1,25 +1,21 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type {
   AskAnswer,
-  JsonObject,
-  JsonValue,
   QuestionAnswer,
   QuestionAskPayload,
   ThreadAsk,
-  ToolContentPart,
 } from "@meridian/contracts/threads";
 import { testHook } from "../../../shared/test-hooks.js";
-import { askToolResults, threadAsk } from "../../threads/domain/ask.js";
+import { threadAsk } from "../../threads/domain/ask.js";
 import type {
   ClaimedAsk,
   LiveEventWriter,
   StoredAsk,
   ThreadRepositories,
 } from "../../threads/index.js";
-import { contentForBlockInput } from "../loop/block-helpers.js";
 import type { DeliveryProducer, DeliveryTransaction } from "../loop/delivery/runtime-delivery.js";
 import { persistAndAppendEvents } from "../loop/persistence.js";
-import { jsonContent } from "../tools/tool-content.js";
+import { askSettlement, resolveAskReply } from "./ask-settlement.js";
 
 export type AskAnswerResult =
   | { ok: true; ask: ThreadAsk }
@@ -31,15 +27,6 @@ export type AskAnswerResult =
     };
 
 export type AskRequestOutcome = { kind: "deferred"; askId: string };
-
-export type AskToolResult = {
-  content: ToolContentPart[];
-  result: JsonValue;
-  isError: boolean;
-  metadata?: JsonObject;
-};
-
-export type AskResolutionPlan = { kind: "resume" } | { kind: "cancel" };
 
 type AskClaim = { kind: "claimed"; ask: StoredAsk } | { kind: "finished"; result: AskAnswerResult };
 
@@ -63,10 +50,9 @@ export interface AskService {
     answer: AskAnswer;
   }): Promise<AskAnswerResult>;
   /**
-   * A writer message about to be enqueued settles the thread's open ask, so the continuation
-   * adopts the message with the tool results. Call it under the thread lock.
+   * The writer message owns the wake. Settle the ask in its enqueue transaction under the thread lock.
    */
-  repliedInChat(threadId: ThreadId, producer: DeliveryTransaction): Promise<void>;
+  repliedInChat(threadId: ThreadId): Promise<void>;
   recordCancelled(claimed: ClaimedAsk): Promise<void>;
 }
 
@@ -86,11 +72,6 @@ function answerMisfit(ask: StoredAsk, answer: AskAnswer): { questionIndex?: numb
     return !question || !fitsQuestion(question, given);
   });
   return misfit >= 0 ? { questionIndex: misfit } : null;
-}
-
-function resolutionPlan(ask: StoredAsk): AskResolutionPlan {
-  if (!ask.resolution) throw new Error("A claimed ask has a resolution");
-  return { kind: ask.resolution.kind === "cancelled" ? "cancel" : "resume" };
 }
 
 interface ResolveInput {
@@ -132,7 +113,6 @@ export function createAskService(deps: {
         await writeToolResults({
           ask: cancelled,
           threadId: input.threadId,
-          plan: { kind: "cancel" },
           claimLive: true,
         });
     }
@@ -153,7 +133,6 @@ export function createAskService(deps: {
   async function writeToolResults(input: {
     ask: StoredAsk;
     threadId: ThreadId;
-    plan: AskResolutionPlan;
     claimLive?: boolean;
   }) {
     const turn = await deps.repos.turns.findById(input.ask.askingTurnId);
@@ -163,37 +142,8 @@ export function createAskService(deps: {
       (turn.status !== "awaiting_answer" && !(input.claimLive && turn.status === "streaming"))
     )
       throw new Error("Live ask is not attached to its active asking turn");
-    const blocks = await deps.repos.blocks.listByTurn(turn.id);
-    const firstSequence = Math.max(-1, ...blocks.map((candidate) => candidate.sequence)) + 1;
-    const results = askToolResults(input.ask).map(({ toolCallId, result }, index) => {
-      const shaped: AskToolResult = { content: jsonContent(result), result, isError: false };
-      const block = contentForBlockInput({
-        turnId: turn.id,
-        blockType: "tool_result",
-        sequence: firstSequence + index,
-        content: { toolCallId, ...shaped },
-        status: "complete",
-      });
-      return { block, toolResult: { type: "tool.result" as const, toolCallId, ...shaped } };
-    });
-    const completed = {
-      ...turn,
-      status: input.plan.kind === "resume" ? ("complete" as const) : ("cancelled" as const),
-      completedAt: new Date().toISOString(),
-    };
-    await persistAndAppendEvents(deps, input.threadId, async () => ({
-      result: undefined,
-      events: [
-        ...results.flatMap(({ block, toolResult }) => [
-          { type: "block.upserted" as const, block },
-          toolResult,
-        ]),
-        input.plan.kind === "resume"
-          ? { type: "turn.completed" as const, turn: completed }
-          : { type: "turn.cancelled" as const, turn: completed },
-        { type: "ask.updated" as const, ask: threadAsk(input.ask) },
-      ],
-    }));
+    const { events } = await askSettlement(deps.repos.blocks, turn, input.ask);
+    await persistAndAppendEvents(deps, input.threadId, async () => ({ result: undefined, events }));
   }
 
   async function continueResolution(producer: DeliveryTransaction, ask: StoredAsk) {
@@ -256,34 +206,26 @@ export function createAskService(deps: {
             answer: input.answer,
           });
           if (claimed.kind === "finished") return claimed.result;
-          const plan = resolutionPlan(claimed.ask);
-          await writeToolResults({ ask: claimed.ask, threadId: input.threadId, plan });
-          if (plan.kind === "resume") await continueResolution(producer, claimed.ask);
+          await writeToolResults({ ask: claimed.ask, threadId: input.threadId });
+          await continueResolution(producer, claimed.ask);
           return { ok: true as const, ask: threadAsk(claimed.ask) };
         }),
       );
       if (result.ok) await testHook("ask.answer.afterCommit");
       return result;
     },
-    async repliedInChat(threadId, producer) {
+    async repliedInChat(threadId) {
       const open = await deps.repos.asks.findOpenByThread(threadId);
       if (!open) return;
-      const settled = await deps.repos.asks.resolveOpen({
-        id: open.id,
-        status: "answered",
-        resolution: { kind: "replied" },
-        resolvedAt: new Date(),
-      });
+      const settled = await resolveAskReply(deps.repos.asks, open);
       if (!settled) return;
-      await writeToolResults({ ask: settled, threadId, plan: resolutionPlan(settled) });
-      await continueResolution(producer, settled);
+      await writeToolResults({ ask: settled, threadId });
     },
     async recordCancelled({ ask, wasLive }) {
       if (wasLive) {
         await writeToolResults({
           ask,
           threadId: ask.threadId,
-          plan: { kind: "cancel" },
           claimLive: true,
         });
         return;

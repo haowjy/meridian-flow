@@ -391,6 +391,7 @@ export function createToolExecutor(
         signal: ctx.signal ?? new AbortController().signal,
         toolCallId: call.id,
         threadId: ctx.threadId as string,
+        workBinding: ctx.workBinding,
         turnId: ctx.turnId as string,
         responseIdentity: ctx.responseIdentity,
         agentSlug: ctx.agentSlug,

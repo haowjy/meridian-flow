@@ -66,7 +66,6 @@ describe("thread context-port resolution", () => {
     const resolution = await resolveThreadContext(
       {
         threads: { findById: async () => thread() },
-        threadWorks: { findPrimary: async () => ({ workId: WORK_ID }) },
         works: {
           findById: async () => ({ id: WORK_ID, isNoWork: false, draftId: "portwork0001" }) as Work,
         },

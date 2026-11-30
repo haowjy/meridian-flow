@@ -115,6 +115,16 @@ export interface UpdateWorkRequest {
   status?: string | null;
 }
 
+export const threadWorkBindingSchema = z.object({
+  workId: z.uuid().transform((id) => id as WorkId),
+  draftId: z
+    .string()
+    .min(1)
+    .transform((id) => id as DraftId),
+});
+
+export type ThreadWorkBinding = z.infer<typeof threadWorkBindingSchema>;
+
 export type ThreadWorkScope = { workId: WorkId; workHandle: WorkHandle | null };
 
 export type ThreadExecutionContext = {

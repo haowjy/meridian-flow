@@ -69,14 +69,12 @@ says in its report what is missing (`SUBAGENT_GUIDANCE`). The parent carries on
 from the report: it does the work itself, sends the child what it needs, or asks
 the writer with its own `ask_user` (the spawn description says so).
 
-An open ask never expires. It stays open until the writer answers it, sends a chat message,
-Stop, archive or delete cancels it, or the thread is deleted. A writer's message settles it
-(`AskService.repliedInChat`, called under the thread lock before the message is enqueued): the
-ask resolves `replied`, each call's tool result says the writer did not answer and sent a
-message instead, and the one continuation adopts that message with the results. A subagent's
-report waits behind the ask (`eligiblePending` in `delivery-service.ts` holds the inbox while
-an ask is open) and is adopted with the continuation. A late answer's continuation pays for a
-cold cache.
+An open ask never expires. A structured answer, an ordinary chat message, Stop or
+thread deletion can close it. Archive leaves the ask alone. When a writer message
+closes an ask, the ask resolves as `replied` and each call gets a result saying that
+the writer sent a message instead. The message wakes the chat in inbox order. A report
+from a subagent waits behind an open ask and cannot close it. A late answer's
+continuation pays for a cold cache.
 
 A tool asks through its handler's `request` capability (`RequestToolHandlerContext`):
 `AskService.request` opens the question it names and returns the deferred disposition, which
@@ -91,7 +89,7 @@ failure, including a deliberate refusal without its own code (`tool_error`), sho
 its message.
 
 The `work` handler resolves every command's target first (`resolveWorkCommand`), so an
-unknown handle or a switch's no-op answers before policy, then applies the action policy:
+unknown handle answers before policy, then applies the action policy:
 `allow` or `deny`. There is no writer-approval step: an `edit` agent's Work change lands, and
 the writer undoes it from its receipt. A deleted Work restores for 30 days from its receipt.
 

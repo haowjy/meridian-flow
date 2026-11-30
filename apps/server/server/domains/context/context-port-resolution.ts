@@ -1,15 +1,16 @@
 import type { DocumentVersion } from "@meridian/agent-edit";
 import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
-import type { ResolvedWorkAuthority, Work, WorkHandle } from "@meridian/contracts/works";
+import type {
+  ResolvedWorkAuthority,
+  ThreadWorkBinding,
+  Work,
+  WorkHandle,
+} from "@meridian/contracts/works";
 import { chatOwner } from "../../shared/draft-owner.js";
 import type { FileDestination } from "../file-policy/index.js";
 import type { ProjectWorkAuthorityResolver, WorkRepository } from "../projects/index.js";
-import type {
-  ThreadRepository,
-  ThreadWorksRepository,
-  TopPrimaryChatResolver,
-} from "../threads/index.js";
+import type { ThreadRepository, TopPrimaryChatResolver } from "../threads/index.js";
 import type { ChatUploadsOwners } from "./chat-uploads-owners.js";
 import type { ContextPort, UploadsOwner } from "./ports/context-port.js";
 import { scratchOwnerFor } from "./scratch-owner.js";
@@ -32,7 +33,6 @@ export interface ThreadContextResolutionDeps {
   topPrimaryChats?: TopPrimaryChatResolver;
   uploadChats?: ChatUploadsOwners;
   threads: Pick<ThreadRepository, "findById">;
-  threadWorks: Pick<ThreadWorksRepository, "findPrimary">;
   works: Pick<WorkRepository, "findById">;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
 }
@@ -50,10 +50,11 @@ export async function resolveRetainedThreadContext(
     threads: Pick<ThreadRepository, "findByIdIncludingDeleted">;
   },
   threadId: string,
+  workBinding?: ThreadWorkBinding,
 ): Promise<ThreadContextResolution | null> {
   const thread = await deps.threads.findByIdIncludingDeleted(threadId);
   return thread?.project && !thread.project.deletedAt
-    ? resolveThreadContextFor(deps, thread)
+    ? resolveThreadContextFor(deps, workBinding ? { ...thread, ...workBinding } : thread)
     : null;
 }
 
@@ -61,24 +62,20 @@ async function resolveThreadContextFor(
   deps: Omit<ThreadContextResolutionDeps, "threads">,
   thread: Thread,
 ): Promise<ThreadContextResolution> {
-  const [workAuthorities, primaryMembership, topChat] = await Promise.all([
+  const primaryWorkId = thread.workId;
+  const [workAuthorities, topChat, primaryWorkAuthority, primaryWork] = await Promise.all([
     resolvedAuthorities(deps, thread.projectId),
-    deps.threadWorks.findPrimary(thread.id),
     deps.topPrimaryChats?.resolveTopPrimaryChat(thread.id),
+    primaryWorkId ? deps.workAuthorityResolver.byId(thread.projectId, primaryWorkId) : null,
+    primaryWorkId ? deps.works.findById(primaryWorkId) : null,
   ]);
-  const [primaryWorkAuthority, primaryWork] = primaryMembership
-    ? await Promise.all([
-        deps.workAuthorityResolver.byId(thread.projectId, primaryMembership.workId),
-        deps.works.findById(primaryMembership.workId),
-      ])
-    : [null, null];
   return {
     thread,
     uploadChats: deps.uploadChats,
     uploadsOwner: topChat ? { chatId: topChat.chatId, chatRef: topChat.chatRef } : null,
     scratchLineages: deps.scratchLineages,
     ...(primaryWork ? { scratchOwner: scratchOwnerFor(thread, primaryWork) } : {}),
-    primaryWorkId: primaryMembership?.workId ?? null,
+    primaryWorkId,
     primaryWork,
     workAuthorities,
     primaryWorkAuthority,

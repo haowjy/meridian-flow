@@ -19,6 +19,7 @@ export interface ResolveWorkMembershipArgs {
   projectId: string;
   workId?: string | null;
   parentThreadId?: string | null;
+  parentWorkId?: string;
 }
 
 export async function resolveRootWork(
@@ -42,7 +43,9 @@ export async function resolveWorkMembership(
   args: ResolveWorkMembershipArgs,
 ): Promise<string> {
   const inherited = args.parentThreadId
-    ? ((await deps.threadWorks.findPrimary(args.parentThreadId))?.workId ?? null)
+    ? (args.parentWorkId ??
+      (await deps.threadWorks.findPrimary(args.parentThreadId))?.workId ??
+      null)
     : null;
   const workId = args.parentThreadId ? null : args.workId;
   const primaryWorkId =
