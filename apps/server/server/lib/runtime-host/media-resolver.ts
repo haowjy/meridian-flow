@@ -1,4 +1,5 @@
 import type { DocumentId, UserId } from "@meridian/contracts/runtime";
+import sharp from "sharp";
 import type {
   ProjectContextAvailabilityPort,
   UploadIdentityPort,
@@ -16,7 +17,28 @@ import {
 import type { ObjectStorePort } from "../../domains/storage/index.js";
 import { objectStoreKeyFromStorageUrl, previewObjectKey } from "../../domains/storage/index.js";
 
-const UNIVERSAL_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+// Only a type browsers can't draw, or a large JPEG, PNG or WebP, gets a preview; a GIF never does.
+const PREVIEW_FREE_TYPES = new Set(["image/gif"]);
+
+const DIMENSION_PROBE_BYTES = 64 * 1024;
+
+// What is read from a stored file is kept for the process, under the file's key and size so a
+// replaced file is read again.
+const MEMO_LIMIT = 10_000;
+
+function memo<T>() {
+  const known = new Map<string, Promise<T>>();
+  return (key: string, compute: () => Promise<T>): Promise<T> => {
+    let value = known.get(key);
+    if (value === undefined) {
+      value = compute();
+      known.set(key, value);
+      if (known.size > MEMO_LIMIT) known.delete(known.keys().next().value as string);
+      value.catch(() => known.delete(key));
+    }
+    return value;
+  };
+}
 
 export function createContextMediaResolver(deps: {
   fileAccess: Pick<FileAccess, "authorize">;
@@ -51,6 +73,29 @@ export function createContextMediaResolver(deps: {
     return link.value === null ? bytesSource(key, mediaType, sizeBytes) : { url: link.value };
   }
 
+  const longSides = memo<number | undefined>();
+  const previewSizes = memo<number | null>();
+
+  /** An image's longer side from the start of its file, or undefined when the head doesn't show it. */
+  const longSideOf = (key: string, sizeBytes: number) =>
+    longSides(`${key}\0${sizeBytes}`, async () => {
+      const head = await deps.objects.readHead(key, DIMENSION_PROBE_BYTES);
+      if (!head.ok) return missingOrFault(head.error) ?? undefined;
+      const { width, height } = await sharp(head.value.head)
+        .metadata()
+        .catch(() => ({ width: undefined, height: undefined }));
+      return width && height ? Math.max(width, height) : undefined;
+    });
+
+  /** A file's preview size, or null when it has none. */
+  const previewSizeOf = (originalKey: string, originalSize: number) =>
+    previewSizes(`${originalKey}\0${originalSize}`, async () => {
+      const head = await deps.objects.readHead(previewObjectKey(originalKey), 0);
+      if (head.ok) return head.value.sizeBytes;
+      missingOrFault(head.error);
+      return null;
+    });
+
   async function resolvedMedia(file: {
     key: string;
     mediaType: string;
@@ -60,17 +105,18 @@ export function createContextMediaResolver(deps: {
     window: LinkWindow;
   }): Promise<ResolvedMedia> {
     const previewKey = previewObjectKey(file.key);
-    let preview: ResolvedMedia["preview"];
-    if (file.mayHavePreview) {
-      const head = await deps.objects.readHead(previewKey, 0);
-      if (head.ok) preview = { mediaType: PREVIEW_MIME_TYPE, sizeBytes: head.value.sizeBytes };
-      else missingOrFault(head.error);
-    }
+    const previewSize = file.mayHavePreview ? await previewSizeOf(file.key, file.sizeBytes) : null;
+    const preview: ResolvedMedia["preview"] =
+      previewSize === null ? undefined : { mediaType: PREVIEW_MIME_TYPE, sizeBytes: previewSize };
     return {
       mediaType: file.mediaType,
       sizeBytes: file.sizeBytes,
       name: file.name,
       ...(preview ? { preview } : {}),
+      longSide: async (variant) =>
+        variant === "original"
+          ? longSideOf(file.key, file.sizeBytes)
+          : preview && longSideOf(previewKey, preview.sizeBytes),
       source: (variant, transport) => {
         const [key, type, size] =
           variant === "preview" && preview
@@ -103,7 +149,7 @@ export function createContextMediaResolver(deps: {
             mediaType,
             sizeBytes: part.sizeBytes,
             name: part.name,
-            mayHavePreview: mediaType.startsWith("image/") && !UNIVERSAL_IMAGE_TYPES.has(mediaType),
+            mayHavePreview: mediaType.startsWith("image/") && !PREVIEW_FREE_TYPES.has(mediaType),
             window,
           });
         }
@@ -133,7 +179,7 @@ export function createContextMediaResolver(deps: {
           mediaType,
           sizeBytes: identity.sizeBytes,
           name: identity.name,
-          mayHavePreview: isImage && !UNIVERSAL_IMAGE_TYPES.has(mediaType) && identity.hasPreview,
+          mayHavePreview: isImage && !PREVIEW_FREE_TYPES.has(mediaType) && identity.hasPreview,
           window,
         });
       } catch (error) {

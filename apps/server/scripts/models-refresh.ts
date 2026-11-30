@@ -1,7 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { MARGIN, type PriceSchedule, ratesAt } from "../server/domains/runtime/costing/pricing.js";
+import { BILLING_MARGIN } from "../server/domains/billing/domain/billing-config.js";
+import { type PriceSchedule, ratesAt } from "../server/domains/runtime/costing/pricing.js";
 import { CATALOG_MODELS, FAMILIES, familyAdmits } from "../server/lib/gateway/model-catalog.js";
 import { factsOf, PROVIDERS, snapshotKey } from "../server/lib/gateway/model-data.js";
 import {
@@ -17,13 +18,12 @@ const SNAPSHOT_PATH = fileURLToPath(
   new URL("../server/lib/gateway/models-snapshot.json", import.meta.url),
 );
 const RECHECK_AFTER_DAYS = 90;
-const MAX_REPORT_CHARS = 60_000;
+const MARGIN = Number(BILLING_MARGIN.numerator) / Number(BILLING_MARGIN.denominator);
 
 const { values: args } = parseArgs({
   options: {
     api: { type: "string", default: "https://models.dev/api.json" },
     "dry-run": { type: "boolean", default: false },
-    "report-file": { type: "string" },
   },
 });
 
@@ -246,6 +246,7 @@ function marginLines(registry: ModelRegistry): MarginLine[] {
 }
 
 function buildReport(input: {
+  dryRun: boolean;
   before: ModelsSnapshot;
   after: ModelsSnapshot;
   registry: ModelRegistry | undefined;
@@ -305,9 +306,10 @@ function buildReport(input: {
     ? [
         `models.dev changed since the snapshot of ${before.takenAt}.`,
         "",
-        "Flow charges writer prices from `model-catalog.json`, so nothing here changes a charge. To apply it, run",
-        "`pnpm models:refresh` on a branch, review the diff to `apps/server/server/lib/gateway/models-snapshot.json`,",
-        "and open a PR. This issue closes itself once the snapshot matches models.dev.",
+        "Flow charges writer prices from `model-catalog.json`, so nothing here changes a charge.",
+        input.dryRun
+          ? "Nothing was written (`--dry-run`); run `pnpm models:refresh` on a branch to apply it."
+          : "The snapshot was rewritten: review the diff to `apps/server/server/lib/gateway/models-snapshot.json` and open a PR.",
         ...(problems
           ? ["", "`pnpm models:refresh` refuses to write until the problems below are fixed."]
           : []),
@@ -374,16 +376,10 @@ const report = buildReport({
   buildError,
   dataGaps,
   changed,
+  dryRun,
 });
 
 if (snapshotChanged && !dryRun) {
   writeFileSync(SNAPSHOT_PATH, `${JSON.stringify(after, null, 2)}\n`);
-}
-if (changed && args["report-file"]) {
-  const body =
-    report.length > MAX_REPORT_CHARS
-      ? `${report.slice(0, MAX_REPORT_CHARS)}\n\n…truncated; run \`pnpm models:refresh\` for the full report.`
-      : report;
-  writeFileSync(args["report-file"], body);
 }
 console.log(report);

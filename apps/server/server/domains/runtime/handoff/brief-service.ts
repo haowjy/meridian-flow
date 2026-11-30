@@ -18,7 +18,7 @@ import {
   type ThreadRepositories,
 } from "../../threads/index.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
-import type { ModelTokenRateSource } from "../costing/pricing.js";
+import type { CostMargin, ModelTokenRateSource } from "../costing/pricing.js";
 import { recordEnded } from "../loop/failure-detection.js";
 import { historyReadableAt } from "../loop/history-tool-availability.js";
 import { createLocalTurn } from "../loop/local-turn.js";
@@ -67,6 +67,7 @@ type HandoffBriefServiceDeps = {
   wakeIfRunnable(threadId: ThreadId): Promise<void>;
   billingUsage: Pick<BillingUsagePolicy, "canStartTurn">;
   rateSource: ModelTokenRateSource;
+  margin: CostMargin;
   toolRegistry?: Pick<ToolRegistry, "getRegistration">;
   generate: BriefGeneration;
   publishStatus(threadId: ThreadId): Promise<void>;
@@ -91,6 +92,7 @@ export function createHandoffBriefs(deps: HandoffBriefServiceDeps): HandoffBrief
   const accounting = createTurnAccounting({
     billingUsage: deps.billingUsage as BillingUsagePolicy,
     rateSource: deps.rateSource,
+    margin: deps.margin,
   });
   const treeBudget = createDefaultTreeBudget();
 

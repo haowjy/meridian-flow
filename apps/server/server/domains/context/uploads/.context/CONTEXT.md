@@ -13,17 +13,17 @@ dropped into a document (see Source uploads) share the routes' flow.
    `type/subtype` becomes `application/octet-stream`). It refuses a name finish would
    refuse (`invalid_filename`, final: the client does not retry it), writes a `reserved` row (no
    name or file type yet) and returns `documentId`, `locationRevision` and a signed PUT
-   to `incoming/<projectId>/<documentId>`. A size over `MAX_UPLOAD_BYTES` (200 MiB,
-   `packages/contracts`) is refused with `too_large`. Calling it again resumes by state:
+   to `incoming/<projectId>/<documentId>`. A size over `MAX_UPLOAD_BYTES` (100 MB, or
+   100,000,000 bytes, in `packages/contracts`) is refused with `too_large`. Calling it again resumes by state:
    `reserved` re-signs (and counts as activity for the sweep), `object_stored` answers
    `stored` (finish, no PUT), `finalized` returns the result.
 2. The browser PUTs the bytes (`uploadFileDirect`, `apps/app/src/client/api/direct-upload.ts`).
 3. `finish` copies `incoming/…` to the object key first, then reads only the final key,
    because a repeated PUT through the URL can still change the incoming object. It checks
    the size against the declared one (`size_mismatch` deletes both objects and leaves the
-   row `reserved`), reads the first 8 KiB, classifies, and reads whole only text up to
-   `TRACKED_TEXT_PERFORMANCE_FENCE_BYTES` (5 MiB: a document engine fence, since a 6 MB text did not open as a document and a 3 MB one took 15 s to create) and pictures the browser can't draw up to the
-   preview cap. Type and text come from the stored bytes alone: the declared name and type
+   row `reserved`), reads the first 64 KiB, classifies from its first 8 KiB, and reads whole only text up to
+   `TRACKED_TEXT_PERFORMANCE_FENCE_BYTES` (5 MiB: a document engine fence, since a 6 MB text did not open as a document and a 3 MB one took 15 s to create) and pictures that need a preview up to the
+   preview cap (a JPEG, PNG or WebP only when the head shows it over 2048 px, or doesn't show its size). Type and text come from the stored bytes alone: the declared name and type
    decide nothing. Text is decoded strictly: UTF-8, or UTF-16 with a byte-order mark. Bytes
    that decode as neither (GBK, Latin-1) stay a stored file through `keptAsFile`, whole. A
    tracked file with bytes but no text read from them is a failure, never an empty document. Then `claim` records the type

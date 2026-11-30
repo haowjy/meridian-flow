@@ -2,6 +2,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE EXTENSION IF NOT EXISTS btree_gin;
 CREATE EXTENSION IF NOT EXISTS pg_bigm;
 --> statement-breakpoint
+CREATE TYPE "public"."stripe_refund_status" AS ENUM('pending', 'succeeded', 'terminal');--> statement-breakpoint
 CREATE TABLE "agent_definition_revisions" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"package_revision_id" uuid NOT NULL,
@@ -362,14 +363,25 @@ CREATE TABLE "credit_lots" (
 	"original_amount_millicredits" bigint NOT NULL,
 	"remaining_millicredits" bigint NOT NULL,
 	"expires_at" timestamp with time zone,
-	"stripe_session_id" text,
+	"stripe_grant_id" text,
+	"stripe_subscription_id" text,
+	"refund_revoked_millicredits" bigint DEFAULT 0 NOT NULL,
 	"grant_reason" text,
 	"metadata" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "credit_lots_original_positive" CHECK ("credit_lots"."original_amount_millicredits" > 0),
 	CONSTRAINT "credit_lots_source_type" CHECK ("credit_lots"."source_type" IN ('purchase', 'grant', 'subscription', 'debt')),
-	CONSTRAINT "credit_lots_purchase_stripe" CHECK ("credit_lots"."source_type" = 'purchase' OR "credit_lots"."stripe_session_id" IS NULL),
+	CONSTRAINT "credit_lots_source_stripe" CHECK ("credit_lots"."source_type" IN ('purchase', 'subscription') OR "credit_lots"."stripe_grant_id" IS NULL),
 	CONSTRAINT "credit_lots_grant_reason" CHECK ("credit_lots"."source_type" IN ('grant', 'subscription') OR "credit_lots"."grant_reason" IS NULL)
+);
+--> statement-breakpoint
+CREATE TABLE "credit_refunds" (
+	"stripe_refund_id" text PRIMARY KEY NOT NULL,
+	"user_id" uuid NOT NULL,
+	"stripe_grant_id" text NOT NULL,
+	"charged_minor" bigint NOT NULL,
+	"amount_minor" bigint NOT NULL,
+	"status" "stripe_refund_status" NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "credit_transactions" (
@@ -386,6 +398,12 @@ CREATE TABLE "credit_transactions" (
 	CONSTRAINT "credit_transactions_transaction_type_valid" CHECK ("credit_transactions"."transaction_type" IN ('purchase', 'grant', 'consumption', 'expiration', 'refund')),
 	CONSTRAINT "credit_transactions_consumption_group" CHECK ("credit_transactions"."transaction_type" != 'consumption' OR "credit_transactions"."consumption_group_id" IS NOT NULL),
 	CONSTRAINT "credit_transactions_consumption_usage_event" CHECK ("credit_transactions"."transaction_type" != 'consumption' OR "credit_transactions"."usage_event_id" IS NOT NULL)
+);
+--> statement-breakpoint
+CREATE TABLE "ended_stripe_subscriptions" (
+	"stripe_subscription_id" text PRIMARY KEY NOT NULL,
+	"user_id" uuid NOT NULL,
+	"ended_at" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "agent_edit_wid_counters" (
@@ -975,8 +993,10 @@ ALTER TABLE "turns" ADD CONSTRAINT "turns_prompt_bake_id_prompt_bakes_id_fk" FOR
 ALTER TABLE "turns" ADD CONSTRAINT "turns_forgotten_by_fk" FOREIGN KEY ("thread_id","forgotten_by_turn_id") REFERENCES "public"."turns"("thread_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_turn_admissions" ADD CONSTRAINT "user_turn_admissions_thread_id_threads_id_fk" FOREIGN KEY ("thread_id") REFERENCES "public"."threads"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "credit_lots" ADD CONSTRAINT "credit_lots_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "credit_refunds" ADD CONSTRAINT "credit_refunds_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "credit_transactions" ADD CONSTRAINT "credit_transactions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "credit_transactions" ADD CONSTRAINT "credit_transactions_lot_id_credit_lots_id_fk" FOREIGN KEY ("lot_id") REFERENCES "public"."credit_lots"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "ended_stripe_subscriptions" ADD CONSTRAINT "ended_stripe_subscriptions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "apply_command_trees" ADD CONSTRAINT "apply_command_trees_command_id_commands_id_fk" FOREIGN KEY ("command_id") REFERENCES "public"."commands"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "apply_command_trees" ADD CONSTRAINT "apply_command_trees_draft_id_drafts_id_fk" FOREIGN KEY ("draft_id") REFERENCES "public"."drafts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "commands" ADD CONSTRAINT "commands_account_id_users_id_fk" FOREIGN KEY ("account_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -1085,11 +1105,13 @@ CREATE INDEX "turns_execution" ON "turns" USING btree ("thread_id","execution_id
 CREATE INDEX "turns_parent_position" ON "turns" USING btree ("parent_turn_id","position" DESC NULLS LAST) WHERE "turns"."parent_turn_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "turns_pending_placeholders" ON "turns" USING btree ("id") WHERE "turns"."status" = 'pending' AND "turns"."role" IN ('compaction', 'system');--> statement-breakpoint
 CREATE UNIQUE INDEX "turns_thread_single_root" ON "turns" USING btree ("thread_id") WHERE "turns"."parent_turn_id" IS NULL;--> statement-breakpoint
-CREATE UNIQUE INDEX "credit_lots_stripe_session" ON "credit_lots" USING btree ("stripe_session_id") WHERE "credit_lots"."stripe_session_id" IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "credit_lots_stripe_grant" ON "credit_lots" USING btree ("stripe_grant_id") WHERE "credit_lots"."stripe_grant_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "credit_lots_free_tier_grant" ON "credit_lots" USING btree ("user_id","grant_reason") WHERE "credit_lots"."source_type" = 'grant' AND "credit_lots"."grant_reason" LIKE 'free_tier_%';--> statement-breakpoint
 CREATE UNIQUE INDEX "credit_lots_subscription_reason" ON "credit_lots" USING btree ("user_id","grant_reason") WHERE "credit_lots"."source_type" = 'subscription' AND "credit_lots"."grant_reason" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "credit_lots_stripe_subscription" ON "credit_lots" USING btree ("user_id","stripe_subscription_id");--> statement-breakpoint
 CREATE INDEX "credit_lots_fifo_spend" ON "credit_lots" USING btree ("user_id","expires_at","created_at","id") WHERE "credit_lots"."remaining_millicredits" > 0;--> statement-breakpoint
 CREATE UNIQUE INDEX "credit_lots_debt_user" ON "credit_lots" USING btree ("user_id") WHERE "credit_lots"."source_type" = 'debt';--> statement-breakpoint
+CREATE INDEX "credit_refunds_stripe_grant" ON "credit_refunds" USING btree ("user_id","stripe_grant_id");--> statement-breakpoint
 CREATE INDEX "credit_transactions_user_created" ON "credit_transactions" USING btree ("user_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "credit_transactions_consumption_group" ON "credit_transactions" USING btree ("consumption_group_id") WHERE "credit_transactions"."consumption_group_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "commands_thread" ON "commands" USING btree ("thread_id");--> statement-breakpoint

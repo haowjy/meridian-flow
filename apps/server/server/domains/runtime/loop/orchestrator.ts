@@ -47,7 +47,7 @@ import {
 } from "../../threads/index.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
 import type { AskService } from "../asks/ask-service.js";
-import type { ModelTokenRateSource } from "../costing/pricing.js";
+import type { CostMargin, ModelTokenRateSource } from "../costing/pricing.js";
 import type { ModelRequestDebugStore } from "../model-request-debug/index.js";
 import type { ConnectionsPort } from "../ports/connections.js";
 import type { ConversationSummarizer } from "../ports/conversation-summarizer.js";
@@ -225,6 +225,7 @@ export interface OrchestratorDeps {
   connections?: ConnectionsPort;
   billingUsage: BillingUsagePolicy;
   rateSource: ModelTokenRateSource;
+  margin: CostMargin;
   childRunCoordinator: ChildRunCoordinator;
   eventSink: EventSink;
   wakeIfRunnable(threadId: ThreadId): Promise<void>;
@@ -428,6 +429,7 @@ async function runDrainTurn(
   const accounting = createTurnAccounting({
     billingUsage: deps.billingUsage,
     rateSource: deps.rateSource,
+    margin: deps.margin,
   });
   let preparationError: Error | MeridianError | null = null;
   const setup = await deps.delivery.adoptBatch(
@@ -1229,6 +1231,7 @@ async function executeLoop({
   const turnAccounting = createTurnAccounting({
     billingUsage: deps.billingUsage,
     rateSource: deps.rateSource,
+    margin: deps.margin,
   });
   const { prefixCacheStateFor } = createPrefixCacheStateService({ repos });
 

@@ -143,22 +143,30 @@ updated.
 ```mermaid
 stateDiagram-v2
   [*] --> undecided: block stored
-  undecided --> included: fits the budget
-  undecided --> excluded: over the file cap or total budget, or the file is gone
+  undecided --> included: fits the model's media limits
+  undecided --> excluded: over the model's image count or request size, or the file is gone
   included --> excluded: evicted for a new arrival, or the file is gone
-  excluded --> included: a compaction re-admits it into free budget
+  excluded --> included: a compaction re-admits it where the model's limits have room
 ```
 
 - **Only a decision moves a unit.** A unit with a saved decision keeps it on every later
   request. Included media own the cached prefix: a new arrival may evict them, a re-admission
   candidate never does.
 - **Eviction is a chunk.** When a new arrival does not fit, the oldest included media go until
-  half the budget is free, so the next several arrivals fit without moving the cached prefix
-  again. Each eviction writes a removal notice turn, and the notice turn owns the decisions it
+  half the model's image count and request size is free, so the next several arrivals fit without
+  moving the cached prefix again. Each eviction writes a removal notice turn, and the notice turn owns the decisions it
   reports.
-- **A model that can't take the file is not a decision.** The unit becomes a text description
-  (name, type, size) for that request and stays out of the saved decisions, because switching
-  models changes the answer.
+- **The model's media limits are model facts** (`mediaLimits` in `lib/gateway/model-data.json`,
+  from each provider's docs). The runtime owns whether a set of media fits a model (`fitMedia`:
+  per image size and pixel side, the many-image rule, image count, total image bytes, inline request
+  size) and picks the original or the preview for each file; this module owns only which units to
+  drop when the set doesn't fit. Inline media (a bytes-only wire) go as the preview where one
+  exists, and are bounded by Flow's own `INLINE_MEDIA_BYTES` where the provider documents no
+  request size. The request's text bytes come off the provider's request size.
+- **A model that can't take the file is not a decision.** A file over the model's size limit, of a
+  type it can't read, or too large in pixels for the request becomes a text description (name,
+  type, size, and "Unsupported file.") for that request and stays out of the saved decisions, because switching models
+  changes the answer.
 - **Links come last.** Only included units get a signed link (or bytes, where the object store has
   no link), after every decision is made. A link is identical for every request in the thread's
   cache window; when the window rolls over the prefix changes once, and
