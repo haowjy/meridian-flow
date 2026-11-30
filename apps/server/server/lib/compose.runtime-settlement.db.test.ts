@@ -138,7 +138,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       const eventSink = createInMemoryEventSink();
       const runtime = await runtimes.compose({ eventSink });
-      await writeMarkdown(runtime.ports.documentSync, {
+      await writeMarkdown(runtime.app.documentSync, {
         documentId: DOC_ID,
         markdown: "Writer live content.",
         origin: { type: "user", actorUserId: USER_ID },
@@ -184,14 +184,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           JSON.stringify({ output: toolContentText(result.content), events: eventSink.events }),
         );
       }
-      const live = await runtime.ports.documentSync.readAsMarkdown(DOC_ID);
+      const live = await runtime.app.documentSync.readAsMarkdown(DOC_ID);
       expect(live.ok && live.value.trim()).toBe("Writer live content.");
       const [chat] = await db
         .select({ draftId: schema.threads.draftId })
         .from(schema.threads)
         .where(eq(schema.threads.id, THREAD_ID));
       if (!chat) throw new Error("The chat names no draft");
-      const drafted = await runtime.ports.documentSync.readDraftMarkdown({
+      const drafted = await runtime.app.documentSync.readDraftMarkdown({
         documentId: DOC_ID,
         draft: chat.draftId as never,
       });

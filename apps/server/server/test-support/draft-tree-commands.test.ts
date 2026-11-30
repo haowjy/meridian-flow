@@ -13,7 +13,7 @@ function reader(result: unknown) {
   } as unknown as Parameters<typeof draftTreeCommands>[0];
   const composed = () =>
     ({
-      runtime: { ports: { contextPorts: { forProject: () => port } } },
+      runtime: { app: { contextPorts: { forProject: () => port } } },
     }) as unknown as ReturnType<Parameters<typeof draftTreeCommands>[1]>;
   return draftTreeCommands(world, composed).view("live");
 }

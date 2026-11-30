@@ -8,7 +8,7 @@ import type { EventSink } from "../domains/observability/index.js";
 import { createNoopEventSink } from "../domains/observability/index.js";
 import { TREE_NAMES_ROOM } from "../domains/runtime/index.js";
 import type { ToolExecutionResult } from "../domains/runtime/tools/types.js";
-import { composeAppServices, createProductionAppPorts } from "../lib/compose.js";
+import { createProductionApp } from "../lib/compose.js";
 
 type ComposedRuntime = Awaited<ReturnType<typeof composeRuntime>>;
 type RuntimeThread = { threadId: string; turnId: string };
@@ -19,18 +19,18 @@ export type ToolCall = (
 type ToolCallText = (name: string, args: Record<string, unknown>) => Promise<string>;
 
 async function composeRuntime(db: Database, eventSink: EventSink) {
-  const ports = await createProductionAppPorts({
+  const { app, fixtures } = await createProductionApp({
     db,
     eventSink,
     environment: { FLOW_OPENAI_API_KEY: "sk-test-runtime-composition" },
   });
-  const app = composeAppServices(ports);
-  return { ports, app };
+
+  return { app, fixtures };
 }
 
 export async function bindEditAgent(runtime: ComposedRuntime, threadId: string): Promise<void> {
-  if (await runtime.ports.agentRevisions.readThreadBinding(threadId)) return;
-  await runtime.ports.agentRevisions.bindThread(
+  if (await runtime.app.agentRevisions.readThreadBinding(threadId)) return;
+  await runtime.app.agentRevisions.bindThread(
     threadId,
     null,
     {

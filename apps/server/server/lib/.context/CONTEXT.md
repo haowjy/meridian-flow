@@ -6,16 +6,19 @@ provides no domain implementation. Concrete adapters are chosen in `compose.ts`;
 
 ## Composition
 
-`app.ts` owns the process singleton and binds the deferred EventSink and DB.
-`compose.ts` constructs production adapters and the typed `AppServices` graph;
-`composeAppServices()` is pure service wiring. There is no in-memory app: a
-unit test builds the few in-memory adapters it reads (as
-`domains/runtime/loop/__tests__/runtime-harness.ts` does). Adapter choice,
-provider configuration, and disabled behavior stay at this boundary.
+`app.ts` owns the process singleton and binds the event sink and database.
+`createProductionApp` in `compose.ts` builds the adapters and services together.
+Routes get `AppServices`; only process startup needs the listener starters, and
+only DB fixtures need the raw claim, link-ahead registry and subagent seed.
+A unit test builds just the in-memory adapters it reads. Adapter choice,
+provider configuration and disabled behavior stay at this boundary.
 
-The live hub is process-local even though journal rows are durable. The app
-singleton keeps one `AppServices` instance across hot reload, and `hub` and
-`threadEventHub` are the same alias.
+The live thread hub is process-local even though journal rows are durable.
+The same app graph survives hot reload, including the Loro gateway. The
+Loro route uses the gateway from its authenticated app. On shutdown, the app
+closes the gateway's connections and drains its tree rooms before calling
+collab disposal to save and close document rooms. The app disposes the presence
+relay and agent carets after its background work drains.
 
 The service graph includes runtime Gateway/orchestrator/runner/claim/tools,
 thread repositories/journal/hub/runtime, collab document sync, context ports,

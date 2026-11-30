@@ -116,7 +116,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     async function reply(chat: typeof DRAFTING) {
       const runtime = await runtimes.compose();
-      await writeMarkdown(runtime.ports.documentSync, {
+      await writeMarkdown(runtime.app.documentSync, {
         documentId: CH1,
         markdown: BODY,
         origin: { type: "user", actorUserId: USER_ID },
@@ -124,7 +124,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       await bindEditAgent(runtime, chat.threadId);
       const deps = {
-        documentEvidence: runtime.ports.documentSync.modelEvidence(),
+        documentEvidence: runtime.app.documentSync.modelEvidence(),
         eventSink: createNoopEventSink(),
       };
       const credited = new CreditedBlocks();
@@ -240,7 +240,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("the writer deletes a paragraph: an edit to it is returned with the document", async () => {
       const { runtime, call } = await reply(LIVE_CHAT);
       const read = await call("read", { path: "ch1" });
-      await writeMarkdown(runtime.ports.documentSync, {
+      await writeMarkdown(runtime.app.documentSync, {
         documentId: CH1,
         markdown: "Alpha one.\n\nCharlie three.",
         origin: { type: "user", actorUserId: USER_ID },
@@ -262,7 +262,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("an insert after a paragraph the writer deleted lands where it was, and the writer's text is whole", async () => {
       const { runtime, call } = await reply(LIVE_CHAT);
       const read = await call("read", { path: "ch1" });
-      await writeMarkdown(runtime.ports.documentSync, {
+      await writeMarkdown(runtime.app.documentSync, {
         documentId: CH1,
         markdown: "Alpha one.\n\nCharlie three.",
         origin: { type: "user", actorUserId: USER_ID },
@@ -310,7 +310,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const CH2 = "00000000-0000-4000-8000-000000000e0a";
       await treeSeeder(db).document(SOURCE_ID, "Part/ch2", { id: CH2 });
       const { runtime, call } = await reply(LIVE_CHAT);
-      await writeMarkdown(runtime.ports.documentSync, {
+      await writeMarkdown(runtime.app.documentSync, {
         documentId: CH2,
         markdown: "Delta four.",
         origin: { type: "user", actorUserId: USER_ID },
@@ -402,7 +402,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     it("a Copy whose first attempt rolled back links the copy to the document that committed", async () => {
       const { runtime, call } = await reply(LIVE_CHAT);
-      await writeMarkdown(runtime.ports.documentSync, {
+      await writeMarkdown(runtime.app.documentSync, {
         documentId: CH1,
         markdown: "[Self](manuscript://ch1)",
         origin: { type: "user", actorUserId: USER_ID },
@@ -463,7 +463,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         content: "Alpha, edited.",
       });
       expect(landed.isError, landed.text).toBeFalsy();
-      await writeMarkdown(runtime.ports.documentSync, {
+      await writeMarkdown(runtime.app.documentSync, {
         documentId: CH1,
         markdown: "Alpha, edited.\n\nCharlie three.",
         origin: { type: "user", actorUserId: USER_ID },
@@ -478,7 +478,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(returned.text).toContain("status: returned");
       const undone = await reverseTurnCard(
         {
-          ...runtime.ports,
+          ...runtime.app,
           workContextNotices: { workChanged: async () => {} },
           stopThreads: async () => {},
         },

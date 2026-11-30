@@ -1,6 +1,6 @@
 import { createImportObjectSweeper } from "../domains/import/index.js";
 import { listenForThreadEvents } from "../domains/threads/adapters/drizzle/event-relay.js";
-import { type AppServices, composeAppServices, createProductionAppPorts } from "./compose.js";
+import { type AppServices, createProductionApp } from "./compose.js";
 import { getDb } from "./db.js";
 import { resolveWakeSweepIntervalMs } from "./env.js";
 import { createEventSinkFromEnv } from "./event-sink-factory.js";
@@ -23,24 +23,23 @@ async function createAppServices(): Promise<AppServices> {
   const db = getDb();
   const observability = getOrBindProcessObservability(createEventSinkFromEnv);
   const eventSink = observability.sink;
-  const ports = await createProductionAppPorts({
+  const { app, listenForFileAccessChanges, listenForTreeChanges } = await createProductionApp({
     db,
     eventSink,
     eventQuery: observability.eventQuery,
     environment: process.env,
   });
-  const app = composeAppServices(ports);
   const listeners = await Promise.all([
     listenForThreadEvents({ db, eventHub: app.threadEventHub, eventSink }),
-    ports.fileAccessChanges.listen(),
-    ports.treeLists.listen(),
+    listenForFileAccessChanges(),
+    listenForTreeChanges(),
   ]);
   const scheduler = startRecoveryScheduler(
     [
       {
         name: "import-object-sweep",
         delayMs: WAKE_SWEEP_INTERVAL_MS,
-        run: createImportObjectSweeper(db, ports.objectStore, ports.documentSync),
+        run: createImportObjectSweeper(db, app.objectStore, app.documentSync),
       },
       {
         name: "upload-sweep",

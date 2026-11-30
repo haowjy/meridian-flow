@@ -39,6 +39,7 @@ import {
 } from "loro-protocol";
 import {
   documentAccessKey,
+  type FileAccess,
   type FileAccessChanges,
   type FileFacts,
   type FileTarget,
@@ -49,22 +50,20 @@ import {
   projectAccessKey,
 } from "../domains/file-policy/index.js";
 import {
+  type EventSink,
   emitEvent,
   errorMessageOf,
   runWithEventCorrelation,
   unknownToEventPayload,
 } from "../domains/observability/index.js";
-import type { AppServices } from "./app.js";
 import type { PresenceRelay } from "./loro-presence.js";
 import type { TreeRooms } from "./loro-tree-rooms.js";
 import { createRoomAccessIndex, type RoomRegistration } from "./room-access.js";
 
-export type LoroGatewayServices = {
-  fileAccess: Pick<AppServices["fileAccess"], "authorize" | "historyAccess">;
+type LoroGatewayServices = {
+  fileAccess: Pick<FileAccess, "authorize" | "historyAccess">;
   fileAccessChanges: Pick<FileAccessChanges, "subscribe">;
-  rooms: Pick<DocumentRooms<unknown>, "sync" | "write" | "subscribe" | "subscribeSaved"> & {
-    close(): Promise<void>;
-  };
+  rooms: Pick<DocumentRooms<unknown>, "sync" | "write" | "subscribe" | "subscribeSaved">;
   trees: Pick<TreeRooms, "open" | "sync" | "write" | "subscribe" | "dispose">;
   documents: {
     draftsHolding(documentId: DocumentId): Promise<DraftId[]>;
@@ -72,7 +71,7 @@ export type LoroGatewayServices = {
     schemaVersion(documentId: DocumentId): Promise<CollabSchemaVersion | null>;
     onRoomsEnded(listener: (documentIds: readonly DocumentId[]) => void): () => void;
   };
-  eventSink: AppServices["eventSink"];
+  eventSink: EventSink;
   presence: PresenceRelay;
 };
 
@@ -554,9 +553,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
         connection.peer.close(WS_CLOSE.SERVER_SHUTDOWN.code, WS_CLOSE.SERVER_SHUTDOWN.reason);
         this.close(connection);
       }
-      presence.dispose();
       await services.trees.dispose();
-      await services.rooms.close();
     },
   };
 }

@@ -5,28 +5,14 @@ and the conventions for extending the server without bypassing domain seams.
 
 ## Composition root
 
-`server/lib/app.ts` owns the production singleton and binds process resources. `server/lib/compose.ts` defines the `AppServices` aggregate, constructs production adapter ports, and owns pure runtime service wiring.
+`server/lib/compose.ts` builds the production graph in `createProductionApp`.
+Routes get `AppServices`. The constructor returns PostgreSQL listener starters
+and fixture handles separately, so the route contract need not expose them.
 
-The production graph is intentionally assembled at the edge:
-
-```
-getDb() / Drizzle repositories / event journal
-createGatewayFromEnv()
-createProductionAppPorts({ gateway, repos, hub, ... })
-composeAppServices(ports)
-```
-
-`app.ts` wires the concrete production graph:
-
-- **Concrete adapters**: Drizzle repositories, context/collab stores, package
-  store, project repositories, credit ledger, package seeder, and
-  provider gateway.
-- **Pure service wiring**: event hub, tool registry/executor, late-bound turn
-  runner, child-run coordination, orchestrator, and returned `AppServices`
-  aggregate.
-
-`getApp()` caches the resulting `Promise<AppServices>` on a process-global symbol
-so hot reloads do not compose duplicate singletons.
+`server/lib/app.ts` binds the database and event sink, starts the listeners and
+recovery scheduler, and registers shutdown. `getApp()` caches the resulting
+`Promise<AppServices>` on a process-global symbol so hot reloads do not build
+another graph. The startup plugin awaits `getApp()`; it never imports a route.
 
 Composing the app (`lib/app.ts`, `recovery-scheduler.ts`) also starts recovery polling for
 durable delivery outboxes; the startup plugin does not. A Work-context

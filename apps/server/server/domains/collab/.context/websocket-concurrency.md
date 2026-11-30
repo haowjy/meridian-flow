@@ -6,6 +6,10 @@ room saves the docs it changed within seconds (`debounceMs` 2 s after the last b
 `maxDebounceMs` 10 s after the first unsaved one, `ROOM_SAVE_MAX_WAIT_MS`). So the ack means
 received, not saved: a batch acked but not yet saved is lost if the server stops without its drain.
 The tab still holds it, and its next Join sends what the room's version lacks.
+On graceful shutdown the [app](../../../lib/.context/CONTEXT.md#composition)
+closes socket connections and drains tree rooms first. Collab alone closes the
+document rooms: each room saves until no dirty documents remain, then frees its
+in-memory copies.
 
 What a room has saved is reported apart from the ack, to sockets whose Join asked (`saved: true` in
 its auth). The room keeps `saved` per doc: the versions its rows hold, as this process last read or

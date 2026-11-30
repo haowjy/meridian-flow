@@ -153,7 +153,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         [CH2, "Chapter two."],
         [SCRATCH_NOTE, "Sect notes."],
       ] as const)
-        await writeMarkdown(runtime.ports.documentSync, {
+        await writeMarkdown(runtime.app.documentSync, {
           documentId,
           markdown,
           origin: { type: "user", actorUserId: USER_ID },
@@ -378,7 +378,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(text(deleted)).toMatch(
         /^status: success; write: e\d+; version: live; deleted: 2 inside$/,
       );
-      const { documentTrash } = script.runtime.ports;
+      const { documentTrash } = script.runtime.app;
       const entries = await documentTrash.list(PROJECT_ID as ProjectId);
       expect(entries).toHaveLength(1);
       const restored = await call("write", { command: "restore", path: "Arc 2/" });
@@ -452,7 +452,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         await drafting(script).reply(async (edit) => {
           await edit("write", { command: "move", from: { path: "ch1" }, path: "part1/ch1" });
         });
-        const sync = composed.ports.documentSync;
+        const sync = composed.app.documentSync;
         const chip = () =>
           sync.getDocumentAndTreeChip(OTHER.threadId as never, OTHER.turnId as never);
         const draft = await draftOf(OTHER_WORK_ID);
@@ -650,7 +650,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         await call("write", { command: "move", from: { path: "ch1" }, path: "user://mine" });
         await call("write", { command: "move", from: { path: "ch2" }, path: "part1/" });
         await call("write", { command: "create", path: "fresh", content: "Hi." });
-        const sync = composed.ports.documentSync;
+        const sync = composed.app.documentSync;
         const listed = await sync.listEditedDocumentsForTurn(
           THREAD.threadId as never,
           THREAD.turnId as never,
@@ -666,7 +666,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const card = (commandId = randomUUID()) =>
           reverseTurnCard(
             {
-              ...composed.ports,
+              ...composed.app,
               workContextNotices: { workChanged: async () => {} },
               stopThreads: async () => {},
             },
@@ -814,7 +814,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       ) =>
         reverseTurnCard(
           {
-            ...script.runtime.ports,
+            ...script.runtime.app,
             workContextNotices: { workChanged: async () => {} },
             stopThreads: script.runtime.app.stopThreads,
           },

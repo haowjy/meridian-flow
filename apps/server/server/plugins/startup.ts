@@ -6,16 +6,13 @@ import { createEventSinkFromEnv } from "../lib/event-sink-factory";
 import {
   getOrBindProcessObservability,
   installObservabilityShutdownHooks,
-  registerProcessShutdownCallback,
 } from "../lib/observability";
 import { installOutboundHttp1 } from "../lib/outbound-http1";
 import { installApiProcessCrashPolicy } from "../lib/process-crash-policy";
 import { assertApiStartupGuards } from "../lib/startup-guards";
-import { getLoroGateway } from "../routes/ws/loro";
 import { installTestHookController } from "../shared/test-hook-controller";
 
 const eventSink = getOrBindProcessObservability(createEventSinkFromEnv).sink;
-let loroGateway: ReturnType<typeof getLoroGateway> | undefined;
 
 installOutboundHttp1();
 installApiProcessCrashPolicy({ eventSink });
@@ -33,10 +30,7 @@ async function boot() {
     });
   }
 
-  loroGateway = getLoroGateway(await getApp());
-  registerProcessShutdownCallback(async () => {
-    await loroGateway?.drain();
-  });
+  await getApp();
 
   await validateAuthConfiguration();
 
