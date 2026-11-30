@@ -30,7 +30,6 @@ import type { ThreadLock } from "../loop/thread-lock.js";
 import { createTurnAccounting } from "../loop/turn-accounting.js";
 import type { SummaryOutcome } from "../ports/conversation-summarizer.js";
 import type { HandoffBriefStopper } from "../ports/handoff-briefs.js";
-import { resolveMaxSpawnDepth } from "../spawn/tree-budget.js";
 import type { ToolRegistry } from "../tools/types.js";
 import type { HandoffBriefOutcome } from "./brief-request.js";
 import { completeHandoffSeed, handoffSeedBlock } from "./seed.js";
@@ -95,7 +94,7 @@ export function createHandoffBriefs(deps: HandoffBriefServiceDeps): HandoffBrief
     rateSource: deps.rateSource,
     margin: deps.margin,
   });
-  const treeBudget = createDefaultTreeBudget({ maxDepth: resolveMaxSpawnDepth(process.env) });
+  const treeBudget = createDefaultTreeBudget();
 
   function schedulePostCommit(task: () => Promise<void>) {
     deps.schedulePostCommit(() =>

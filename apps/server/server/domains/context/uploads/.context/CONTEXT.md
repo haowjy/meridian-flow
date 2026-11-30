@@ -22,7 +22,7 @@ dropped into a document (see Source uploads) share the routes' flow.
    because a repeated PUT through the URL can still change the incoming object. It checks
    the size against the declared one (`size_mismatch` deletes both objects and leaves the
    row `reserved`), reads the first 8 KiB, classifies, and reads whole only text up to
-   `TRACKED_TEXT_MAX_BYTES` (5 MiB) and pictures the browser can't draw up to the
+   `TRACKED_TEXT_PERFORMANCE_FENCE_BYTES` (5 MiB: a document engine fence, since a 6 MB text did not open as a document and a 3 MB one took 15 s to create) and pictures the browser can't draw up to the
    preview cap. Type and text come from the stored bytes alone: the declared name and type
    decide nothing. Text is decoded strictly: UTF-8, or UTF-16 with a byte-order mark. Bytes
    that decode as neither (GBK, Latin-1) stay a stored file through `keptAsFile`, whole. A

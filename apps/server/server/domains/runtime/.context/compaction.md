@@ -24,6 +24,11 @@ transitions around the unlocked provider call:
    notice consumption, and B's reservation. A moved leaf repeats successor
    preparation only, never the summary call.
 
+The notes step has no call count. It keeps going while the request is at most
+`min(window minus output reserve, trigger + NOTES_STEP_ROOM_TOKENS)`, so the room
+past the trigger is the same token figure on every model and never reaches a
+price tier the trigger was chosen to stay under.
+
 A message waiting behind a queued write-mode switch makes the successor commit
 [yield](controls.md#the-yield) instead: C completes with its own outcome and no B
 is reserved.

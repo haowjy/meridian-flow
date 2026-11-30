@@ -337,7 +337,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         type: "function",
         name: "ask_user",
         description:
-          "Ask the writer up to four questions in one call. Each question has 2–4 options; the writer can also answer in their own words or skip a question. An option marked `recommended` is shown to the writer as the one you would pick. Asking ends your turn, and the answers arrive as this tool's result, one entry per question.",
+          "Ask the writer one or more questions in one call. Each question has two or more options; the writer can also answer in their own words or skip a question. An option marked `recommended` is shown to the writer as the one you would pick. Asking ends your turn, and the answers arrive as this tool's result, one entry per question.",
         inputSchema: modelToolSchema(askUserInputSchema),
       },
       hints:

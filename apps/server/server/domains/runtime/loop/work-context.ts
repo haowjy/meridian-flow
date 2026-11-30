@@ -16,9 +16,6 @@ import {
 } from "../../threads/index.js";
 import { mayChangeWorks } from "./permissions/action-policy.js";
 
-export const WORK_CONTEXT_GOAL_LIMIT = 2_000;
-const GOAL_TRUNCATION_MARKER = "… [truncated]";
-
 export interface RenderedWorkContext {
   text: string;
   current: { projectId: ProjectId; execution: ThreadExecutionContext };
@@ -32,25 +29,14 @@ function promptText(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-function boundedPromptText(value: string, limit: number, marker: string): string {
-  if (value.length <= limit) return promptText(value);
-
-  const contentLimit = limit - marker.length;
-  let end = contentLimit;
-  if (end > 0 && /[\uD800-\uDBFF]/.test(value[end - 1] ?? "")) end -= 1;
-  return promptText(`${value.slice(0, end).trimEnd()}${marker}`);
-}
-
 function normalizedGoal(value: string | null): string | null {
   const normalized = (value ?? "").replace(/\r\n?/g, "\n").trim();
   return normalized || null;
 }
 
-function boundedGoal(value: string | null): string | null {
+function renderedGoal(value: string | null): string | null {
   const normalized = normalizedGoal(value);
-  return normalized
-    ? boundedPromptText(normalized, WORK_CONTEXT_GOAL_LIMIT, GOAL_TRUNCATION_MARKER)
-    : null;
+  return normalized ? promptText(normalized) : null;
 }
 
 function workIdentity(work: Pick<Work, "handle" | "name">): string {
@@ -62,7 +48,7 @@ function currentWorkLines(
 ): string[] {
   const identity = workIdentity(work);
   const status = work.status;
-  const goal = boundedGoal(work.goal);
+  const goal = renderedGoal(work.goal);
   if (status === null && goal === null && !isWorkArchived(work))
     return [`${identity} (goal: none)`];
   const lines = [identity];

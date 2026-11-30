@@ -22,7 +22,6 @@ export interface ConnectionToolCaller {
 
 export interface ScriptLimitsPort {
   wallMs: number;
-  maxCalls: number;
   maxValueBytes: number;
 }
 

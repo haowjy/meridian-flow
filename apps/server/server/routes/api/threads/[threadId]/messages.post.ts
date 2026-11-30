@@ -29,7 +29,6 @@ export default defineEventHandler(async (event): Promise<SendMessageResponse> =>
       actorUserId: user.userId,
       threadId,
       submissionId: body.submissionId,
-      text: body.text,
       blocks: body.blocks,
       references: body.references,
       activatedSkillSlugs: body.activatedSkillSlugs,
