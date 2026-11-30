@@ -36,6 +36,20 @@
             "source": "https://platform.claude.com/docs/en/about-claude/pricing",
             "checked": "2026-11-05",
             "note": "Models.dev lists only the short-TTL write price; the long-TTL write is this multiple of the input price."
+          },
+          "mediaLimits": {
+            "value": {
+              "maxImageBytes": 7500000,
+              "maxImages": 600,
+              "maxRequestBytes": 128000000,
+              "manyImages": {
+                "above": 20,
+                "maxSide": 3000
+              }
+            },
+            "source": "https://platform.claude.com/docs/en/build-with-claude/vision",
+            "checked": "2026-11-30",
+            "note": "\"10 MB (base64-encoded)\" per image, so 7.5 MB of file; \"600 for each request on the API\" (100 on 200k-window models, none offered); the request body is capped at 128 MB (https://platform.claude.com/docs/en/api/overview#request-size-limits). \"If a single API request contains more than 20 images\" (earlier turns' images included) each must be at most 3,000 px on a side, or the request fails with `invalid_request_error`."
           }
         }
       }
@@ -68,6 +82,15 @@
             "source": "https://developers.openai.com/api/docs/pricing",
             "checked": "2026-11-05",
             "note": "Models.dev lists only the short-TTL write price; the long-TTL write is this multiple of the input price."
+          },
+          "mediaLimits": {
+            "value": {
+              "maxImages": 1500,
+              "maxRequestBytes": 512000000
+            },
+            "source": "https://developers.openai.com/api/docs/guides/images-vision",
+            "checked": "2026-11-30",
+            "note": "\"Up to 1,500 images per request\" and \"512 MB total payload per request\". The page states no per-image file size limit."
           }
         }
       }
@@ -149,6 +172,14 @@
             "source": "https://api-docs.deepseek.com/guides/kv_cache",
             "checked": "2026-11-05",
             "note": "Carried over from the DeepSeek provider for the same model. Flow sends no cache_control on this adapter; the lifetime is used for prediction only."
+          },
+          "mediaLimits": {
+            "value": {
+              "maxImageBytes": 20000000
+            },
+            "source": "https://docs.deepinfra.com/chat/vision",
+            "checked": "2026-11-30",
+            "note": "\"Maximum image size: 20MB\"; no count or dimension limit is stated (\"images of any resolution\"). The page lists jpg, png and webp only."
           }
         },
         "deepseek-ai/DeepSeek-V4.1-Flash-1017": {
@@ -199,6 +230,15 @@
             "source": "https://ai.google.dev/gemini-api/docs/function-calling",
             "checked": "2026-11-16",
             "note": "The API pairs function responses with calls \"by `id`\", and \"for Gemini 3 series models, you can include multimodal content in the function response parts\". A replayed call without a signature may send `skip_thought_signature_validator` (https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/thinking/thought-signatures)."
+          },
+          "mediaLimits": {
+            "value": {
+              "maxImages": 3600,
+              "maxRequestBytes": 20000000
+            },
+            "source": "https://ai.google.dev/gemini-api/docs/image-understanding",
+            "checked": "2026-11-30",
+            "note": "\"A maximum of 3,600 image files per request\". Inline image data limits the whole request to 20 MB; a file sent by link doesn't count toward it."
           }
         },
         "gemini-4-argon": {

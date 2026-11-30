@@ -1,9 +1,13 @@
 import type { DocumentId, UserId } from "@meridian/contracts/runtime";
+import sharp from "sharp";
 import type {
   ProjectContextAvailabilityPort,
   UploadIdentityPort,
 } from "../../domains/context/index.js";
-import { PREVIEW_MIME_TYPE } from "../../domains/file-intake/image-preview.js";
+import {
+  PREVIEW_MAX_DIMENSION,
+  PREVIEW_MIME_TYPE,
+} from "../../domains/file-intake/image-preview.js";
 import { type FileAccess, isFileAccessDenied } from "../../domains/file-policy/index.js";
 import { type EventSink, emitEvent } from "../../domains/observability/index.js";
 import {
@@ -16,7 +20,10 @@ import {
 import type { ObjectStorePort } from "../../domains/storage/index.js";
 import { objectStoreKeyFromStorageUrl, previewObjectKey } from "../../domains/storage/index.js";
 
-const UNIVERSAL_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+// Only a type browsers can't draw, or a large JPEG, PNG or WebP, gets a preview; a GIF never does.
+const PREVIEW_FREE_TYPES = new Set(["image/gif"]);
+
+const DIMENSION_PROBE_BYTES = 64 * 1024;
 
 export function createContextMediaResolver(deps: {
   fileAccess: Pick<FileAccess, "authorize">;
@@ -51,6 +58,16 @@ export function createContextMediaResolver(deps: {
     return link.value === null ? bytesSource(key, mediaType, sizeBytes) : { url: link.value };
   }
 
+  /** An image's longer side from the start of its file, or undefined when the head doesn't show it. */
+  async function longSideOf(key: string): Promise<number | undefined> {
+    const head = await deps.objects.readHead(key, DIMENSION_PROBE_BYTES);
+    if (!head.ok) return missingOrFault(head.error) ?? undefined;
+    const { width, height } = await sharp(head.value.head)
+      .metadata()
+      .catch(() => ({ width: undefined, height: undefined }));
+    return width && height ? Math.max(width, height) : undefined;
+  }
+
   async function resolvedMedia(file: {
     key: string;
     mediaType: string;
@@ -63,13 +80,23 @@ export function createContextMediaResolver(deps: {
     let preview: ResolvedMedia["preview"];
     if (file.mayHavePreview) {
       const head = await deps.objects.readHead(previewKey, 0);
-      if (head.ok) preview = { mediaType: PREVIEW_MIME_TYPE, sizeBytes: head.value.sizeBytes };
+      if (head.ok)
+        preview = {
+          mediaType: PREVIEW_MIME_TYPE,
+          sizeBytes: head.value.sizeBytes,
+          longSide: PREVIEW_MAX_DIMENSION,
+        };
       else missingOrFault(head.error);
     }
+    // A file with no preview is one the model takes as it is; the model's limits on a request with
+    // many images need its size, and an older large file has none to fall back to.
+    const longSide =
+      preview || !file.mediaType.startsWith("image/") ? undefined : await longSideOf(file.key);
     return {
       mediaType: file.mediaType,
       sizeBytes: file.sizeBytes,
       name: file.name,
+      ...(longSide === undefined ? {} : { longSide }),
       ...(preview ? { preview } : {}),
       source: (variant, transport) => {
         const [key, type, size] =
@@ -103,7 +130,7 @@ export function createContextMediaResolver(deps: {
             mediaType,
             sizeBytes: part.sizeBytes,
             name: part.name,
-            mayHavePreview: mediaType.startsWith("image/") && !UNIVERSAL_IMAGE_TYPES.has(mediaType),
+            mayHavePreview: mediaType.startsWith("image/") && !PREVIEW_FREE_TYPES.has(mediaType),
             window,
           });
         }
@@ -133,7 +160,7 @@ export function createContextMediaResolver(deps: {
           mediaType,
           sizeBytes: identity.sizeBytes,
           name: identity.name,
-          mayHavePreview: isImage && !UNIVERSAL_IMAGE_TYPES.has(mediaType) && identity.hasPreview,
+          mayHavePreview: isImage && !PREVIEW_FREE_TYPES.has(mediaType) && identity.hasPreview,
           window,
         });
       } catch (error) {

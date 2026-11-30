@@ -9,6 +9,9 @@ import { createWorkerPool, WorkerPoolError } from "./worker-pool.js";
 
 export const PREVIEW_MIME_TYPE = "image/webp";
 
+/** A preview's longer side in pixels. */
+export const PREVIEW_MAX_DIMENSION = 2048;
+
 const CONVERTIBLE = new Set([
   "image/heic",
   "image/heif",
@@ -18,11 +21,15 @@ const CONVERTIBLE = new Set([
   "image/tiff",
 ]);
 
+// Browsers draw these, so they get a preview only when larger than one: a model request with many
+// images takes only small ones (`manyImages` in the model's media limits).
+const RESIZABLE = new Set(["image/jpeg", "image/png", "image/webp"]);
+
 export const PREVIEW_SOURCE_MAX_BYTES = 50 * 1024 * 1024;
 
 export async function needsPreviewConversion(head: Uint8Array): Promise<boolean> {
   const mime = await sniffMime(head);
-  return mime !== null && CONVERTIBLE.has(mime);
+  return mime !== null && (CONVERTIBLE.has(mime) || RESIZABLE.has(mime));
 }
 
 export type ImagePreviewFailureReason =
@@ -39,8 +46,15 @@ class ImagePreviewError extends Error {
 
 const JOB_TIMEOUT_MS = 60_000;
 
-export type PreviewJob = { mime: string; bytes: Uint8Array };
-export type PreviewReply = { preview: Uint8Array } | { reason: "decode_failed" | "too_large" };
+export type PreviewJob = {
+  mime: string;
+  bytes: Uint8Array;
+  maxDimension: number;
+  onlyIfLarger?: true;
+};
+export type PreviewReply =
+  | { preview: Uint8Array | null }
+  | { reason: "decode_failed" | "too_large" };
 
 const pool = createWorkerPool<PreviewJob, PreviewReply>({
   entry: new URL("./image-preview-worker.ts", import.meta.url),
@@ -51,10 +65,10 @@ const pool = createWorkerPool<PreviewJob, PreviewReply>({
     "reason" in reply && reply.reason === "decode_failed" && job.mime.startsWith("image/hei"),
 });
 
-async function convertInWorker(mime: string, bytes: Uint8Array): Promise<Uint8Array> {
+async function convertInWorker(job: PreviewJob): Promise<Uint8Array | null> {
   let reply: PreviewReply;
   try {
-    reply = await pool.run({ mime, bytes }, JOB_TIMEOUT_MS);
+    reply = await pool.run(job, JOB_TIMEOUT_MS);
   } catch (error) {
     if (!(error instanceof WorkerPoolError)) throw error;
     throw new ImagePreviewError(
@@ -66,13 +80,17 @@ async function convertInWorker(mime: string, bytes: Uint8Array): Promise<Uint8Ar
     );
   }
   if ("reason" in reply) throw new ImagePreviewError(reply.reason);
-  return new Uint8Array(reply.preview);
+  return reply.preview && new Uint8Array(reply.preview);
 }
 
 export async function makeImagePreview(bytes: Uint8Array): Promise<Uint8Array | null> {
   const mime = await sniffMime(bytes);
-  if (!mime || !CONVERTIBLE.has(mime)) return null;
-  return convertInWorker(mime, bytes);
+  if (!mime) return null;
+  if (CONVERTIBLE.has(mime))
+    return convertInWorker({ mime, bytes, maxDimension: PREVIEW_MAX_DIMENSION });
+  return RESIZABLE.has(mime)
+    ? convertInWorker({ mime, bytes, maxDimension: PREVIEW_MAX_DIMENSION, onlyIfLarger: true })
+    : null;
 }
 
 export async function saveImagePreview(input: {

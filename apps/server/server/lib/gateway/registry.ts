@@ -3,6 +3,7 @@ import type {
   BuiltinAdapter,
   GatewayConfig,
   InputModality,
+  MediaLimits,
   PromptCacheDescriptor,
   ProviderConfig,
   ProviderModel,
@@ -37,6 +38,7 @@ export interface RegisteredModel {
   maxOutputTokens: number;
   inputModalities: readonly InputModality[];
   maxLinkBytes?: number;
+  mediaLimits?: MediaLimits;
   projectToolSchema?: true;
   functionCallIds?: true;
   reasoning: ReasoningSupport;
@@ -308,6 +310,7 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
             maxOutputTokens: model.limit.output,
             inputModalities: model.modalities.input,
             ...(facts.maxLinkBytes ? { maxLinkBytes: facts.maxLinkBytes.value } : {}),
+            ...(facts.mediaLimits ? { mediaLimits: facts.mediaLimits.value } : {}),
             ...(facts.projectToolSchema ? { projectToolSchema: true as const } : {}),
             ...(facts.functionCallIds ? { functionCallIds: true as const } : {}),
             reasoning: toReasoning(model, facts.thinksByDefault !== undefined),
@@ -448,6 +451,7 @@ function toModelInfo(provider: RegisteredProvider, offering: RegisteredOffering)
     reasoning: model.reasoning,
     inputModalities: model.inputModalities,
     ...(model.maxLinkBytes === undefined ? {} : { maxLinkBytes: model.maxLinkBytes }),
+    ...(model.mediaLimits === undefined ? {} : { mediaLimits: model.mediaLimits }),
   };
 }
 

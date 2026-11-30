@@ -142,22 +142,29 @@ updated.
 ```mermaid
 stateDiagram-v2
   [*] --> undecided: block stored
-  undecided --> included: fits the budget
-  undecided --> excluded: over the file cap or total budget, or the file is gone
+  undecided --> included: fits the model's media limits
+  undecided --> excluded: over the model's image count or request size, or the file is gone
   included --> excluded: evicted for a new arrival, or the file is gone
-  excluded --> included: a compaction re-admits it into free budget
+  excluded --> included: a compaction re-admits it where the model's limits have room
 ```
 
 - **Only a decision moves a unit.** A unit with a saved decision keeps it on every later
   request. Included media own the cached prefix: a new arrival may evict them, a re-admission
   candidate never does.
 - **Eviction is a chunk.** When a new arrival does not fit, the oldest included media go until
-  half the budget is free, so the next several arrivals fit without moving the cached prefix
-  again. Each eviction writes a removal notice turn, and the notice turn owns the decisions it
+  half the model's image count and request size is free, so the next several arrivals fit without
+  moving the cached prefix again. Each eviction writes a removal notice turn, and the notice turn owns the decisions it
   reports.
-- **A model that can't take the file is not a decision.** The unit becomes a text description
-  (name, type, size) for that request and stays out of the saved decisions, because switching
-  models changes the answer.
+- **The model's media limits are model facts** (`mediaLimits` in `lib/gateway/model-data.json`,
+  from each provider's docs); the runtime's `placeMedia` applies the per-file ones, and
+  `media-context.ts` applies the per-request ones (image count, request size). A request with more
+  images than the model's many-image threshold (Anthropic: 20, then each image at most 3,000 px a
+  side) sends every image as its preview (at most 2,048 px, made at upload for any larger image) or
+  as the original when its measured size fits; an older large image with no preview is left out.
+- **A model that can't take the file is not a decision.** A file over the model's size limit, of a
+  type it can't read, or too large for a many-image request becomes a text description (name,
+  type, size) for that request and stays out of the saved decisions, because switching models
+  changes the answer.
 - **Links come last.** Only included units get a signed link (or bytes, where the object store has
   no link), after every decision is made. A link is identical for every request in the thread's
   cache window; when the window rolls over the prefix changes once, and

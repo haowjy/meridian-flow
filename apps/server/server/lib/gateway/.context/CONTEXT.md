@@ -32,6 +32,8 @@ when the registry is built, not in the deployment that holds that provider's key
   checked, note? }`: `maker` (only to override the models.dev provider the row comes from), `tokenizer`, `promptCache`
   (`kind` and both lifetimes in seconds, null for a provider that documents none), `longCacheWrite` (the long-TTL
   cache-write multiple of the input price: Claude 2x, OpenAI 2.5x), `thinksByDefault`, `maxLinkBytes`,
+  `mediaLimits` (what the provider accepts as media: image file size, images and bytes per request, the
+  many-image size rule; the runtime applies them, and `loop/media-context.ts` applies the per-request ones),
   `functionCallIds`, `projectToolSchema` and `price`, the one way Flow charges a price other than models.dev's: DeepSeek's peak rates, and
   Gemini 4 Argon's standard rates while models.dev lists Google's introductory ones. An override replaces every rate
   models.dev lists for its model, and it is absolute (no multiplier, which would double-charge once models.dev catches

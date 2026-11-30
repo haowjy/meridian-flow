@@ -27,6 +27,15 @@ const promptCache = z.strictObject({
   longTtlSeconds: lifetime,
 });
 
+const mediaLimits = z.strictObject({
+  maxImageBytes: z.number().int().positive().optional(),
+  maxImages: z.number().int().positive().optional(),
+  maxRequestBytes: z.number().int().positive().optional(),
+  manyImages: z
+    .strictObject({ above: z.number().int().positive(), maxSide: z.number().int().positive() })
+    .optional(),
+});
+
 const modelFacts = z.strictObject({
   maker: fact(z.string()).optional(),
   tokenizer: fact(
@@ -36,6 +45,7 @@ const modelFacts = z.strictObject({
   longCacheWrite: fact(z.strictObject({ multiplier: z.number().positive() })).optional(),
   thinksByDefault: fact(z.literal(true)).optional(),
   maxLinkBytes: fact(z.number().int().positive()).optional(),
+  mediaLimits: fact(mediaLimits).optional(),
   functionCallIds: fact(z.literal(true)).optional(),
   projectToolSchema: fact(z.literal(true)).optional(),
   price: fact(price).optional(),

@@ -1,7 +1,13 @@
 import { referenceOccurrenceContent } from "@meridian/contracts/protocol";
 import type { TurnId } from "@meridian/contracts/runtime";
 import type { Block, StoredMediaPart, Thread, ToolContentPart } from "@meridian/contracts/threads";
-import { type MediaPart, type ModelInfo, placeMedia } from "@meridian-flow/runtime/gateway";
+import {
+  inlineMediaBytes,
+  type MediaPart,
+  type ModelInfo,
+  mediaKind,
+  placeMedia,
+} from "@meridian-flow/runtime/gateway";
 import type { MediaContextBreak } from "../../threads/index.js";
 import {
   type LinkWindow,
@@ -10,9 +16,10 @@ import {
   type ResolvedMedia,
 } from "../ports/media-resolver.js";
 
-export const MAX_MODEL_MEDIA_BYTES = 10 * 1024 * 1024;
-export const MAX_MODEL_MEDIA_CONTEXT_BYTES = 20 * 1024 * 1024;
-export const MEDIA_EVICTION_TARGET_BYTES = MAX_MODEL_MEDIA_CONTEXT_BYTES / 2;
+const REMOVED_FOR_LIMITS = "Removed from the request to stay within the model's media limits.";
+
+// A provider caps the whole request body; the conversation's text takes the rest.
+const MEDIA_SHARE_OF_REQUEST_BYTES = 7 / 8;
 
 export interface MediaInclusionDecision {
   blockId: string;
@@ -35,7 +42,13 @@ export interface MediaContextProjection {
 
 export type MediaModel = Pick<
   ModelInfo,
-  "id" | "wire" | "inputModalities" | "maxLinkBytes" | "imageLinks" | "contextWindow"
+  | "id"
+  | "wire"
+  | "inputModalities"
+  | "maxLinkBytes"
+  | "mediaLimits"
+  | "imageLinks"
+  | "contextWindow"
 >;
 
 export function mediaUnitKey(blockId: string, partIndex: number): string {
@@ -106,6 +119,7 @@ function choose(
   file: ResolvedMedia,
   inToolResult: boolean,
   pages: number | undefined,
+  requestImages: number,
 ): Chosen | null {
   if (!model) return null;
   const flag = inToolResult ? ({ inToolResult: true } as const) : {};
@@ -113,6 +127,8 @@ function choose(
     mediaType: file.mediaType,
     sizeBytes: file.sizeBytes,
     ...(pages === undefined ? {} : { pages }),
+    ...(file.longSide === undefined ? {} : { longSide: file.longSide }),
+    requestImages,
     ...flag,
   });
   if (original.transport !== "none") {
@@ -122,6 +138,8 @@ function choose(
   const preview = placeMedia(model, {
     mediaType: file.preview.mediaType,
     sizeBytes: file.preview.sizeBytes,
+    longSide: file.preview.longSide,
+    requestImages,
     ...flag,
   });
   return preview.transport !== "none"
@@ -160,6 +178,7 @@ export async function projectMediaBlocksForModel(input: {
     reAdmissionCandidate: boolean;
   }
   const entries: Entry[] = [];
+  const readable: Omit<Entry, "order" | "chosen">[] = [];
   const decisionByKey = new Map<string, MediaInclusionDecision>();
   const reAdmissionByKey = new Map<string, MediaInclusionDecision>();
   const descriptions = new Map<string, string>();
@@ -181,10 +200,7 @@ export async function projectMediaBlocksForModel(input: {
         includedDecision === false &&
         input.mode.candidates.has(key);
       if (includedDecision === false && !reAdmissionCandidate) {
-        descriptions.set(
-          key,
-          describeMedia(unit.part, "Removed from the request to fit the media budget."),
-        );
+        descriptions.set(key, describeMedia(unit.part, REMOVED_FOR_LIMITS));
         continue;
       }
 
@@ -219,35 +235,65 @@ export async function projectMediaBlocksForModel(input: {
         continue;
       }
 
-      const chosen = choose(input.model, file, unit.inToolResult, unit.part.pageCount);
-      if (!chosen) {
-        descriptions.set(key, describeMedia(unit.part, "This model can't view it."));
-        cantView.add(key);
-        continue;
-      }
-      entries.push({
-        order: entries.length,
+      readable.push({
         block,
         unit,
         file,
-        chosen,
         included: includedDecision === true,
         reAdmissionCandidate,
       });
     }
   }
 
+  const requestImages = readable.filter(
+    (candidate) => mediaKind(candidate.file.mediaType) === "image",
+  ).length;
+  for (const candidate of readable) {
+    const { block, unit, file } = candidate;
+    const chosen = choose(input.model, file, unit.inToolResult, unit.part.pageCount, requestImages);
+    if (!chosen) {
+      const key = mediaUnitKey(block.id, unit.partIndex);
+      descriptions.set(
+        key,
+        describeMedia(
+          unit.part,
+          "This model can't take it: its type, its size, or the number of images sent with it.",
+        ),
+      );
+      cantView.add(key);
+      continue;
+    }
+    entries.push({ ...candidate, order: entries.length, chosen });
+  }
+
   const entryOf = (entry: Entry) => mediaUnitKey(entry.block.id, entry.unit.partIndex);
 
-  let usedBytes = entries.reduce((sum, e) => sum + (e.included ? e.chosen.sizeBytes : 0), 0);
+  const limits = input.model?.mediaLimits;
+  const inUse = { images: 0, bytes: 0 };
+  const costOf = (entry: Entry) => ({
+    images: mediaKind(entry.file.mediaType) === "image" ? 1 : 0,
+    bytes: entry.chosen.transport === "bytes" ? inlineMediaBytes(entry.chosen.sizeBytes) : 0,
+  });
+  const take = (entry: Entry, sign: 1 | -1) => {
+    const cost = costOf(entry);
+    inUse.images += sign * cost.images;
+    inUse.bytes += sign * cost.bytes;
+  };
+  // `share` of the model's limits: 1 is the limit, less leaves room for the next arrivals.
+  const fits = (entry: Entry, share: number) => {
+    const cost = costOf(entry);
+    return (
+      (limits?.maxImages === undefined || inUse.images + cost.images <= limits.maxImages * share) &&
+      (limits?.maxRequestBytes === undefined ||
+        inUse.bytes + cost.bytes <= limits.maxRequestBytes * MEDIA_SHARE_OF_REQUEST_BYTES * share)
+    );
+  };
+  for (const entry of entries) if (entry.included) take(entry, 1);
   const evict = (entry: Entry) => {
     entry.included = false;
-    usedBytes -= entry.chosen.sizeBytes;
+    take(entry, -1);
     decide(entry.block.id, entry.unit.partIndex, false);
-    descriptions.set(
-      entryOf(entry),
-      describeMedia(entry.unit.part, "Removed from the request to fit the media budget."),
-    );
+    descriptions.set(entryOf(entry), describeMedia(entry.unit.part, REMOVED_FOR_LIMITS));
     breaks.push({
       blockId: entry.block.id,
       uri: entry.unit.part.ref.uri,
@@ -255,27 +301,12 @@ export async function projectMediaBlocksForModel(input: {
       reason: "budget_eviction",
     });
   };
-  for (const entry of entries) {
-    if (entry.included && entry.chosen.sizeBytes > MAX_MODEL_MEDIA_BYTES) evict(entry);
-  }
 
   for (const entry of entries) {
     if (entry.reAdmissionCandidate) continue;
     if (input.inclusions?.get(entryOf(entry)) === true) continue;
-    const omit = () => {
-      decide(entry.block.id, entry.unit.partIndex, false);
-      descriptions.set(
-        entryOf(entry),
-        describeMedia(entry.unit.part, "Not included: it is over the media budget."),
-      );
-      diagnosedOmission = true;
-    };
-    if (entry.chosen.sizeBytes > MAX_MODEL_MEDIA_BYTES) {
-      omit();
-      continue;
-    }
-    if (usedBytes + entry.chosen.sizeBytes > MAX_MODEL_MEDIA_CONTEXT_BYTES) {
-      while (usedBytes + entry.chosen.sizeBytes > MEDIA_EVICTION_TARGET_BYTES) {
+    if (!fits(entry, 1)) {
+      while (!fits(entry, 0.5)) {
         const oldest = entries.find(
           (candidate) =>
             candidate.included && !candidate.reAdmissionCandidate && candidate.order < entry.order,
@@ -284,22 +315,26 @@ export async function projectMediaBlocksForModel(input: {
         evict(oldest);
       }
     }
-    if (usedBytes + entry.chosen.sizeBytes > MAX_MODEL_MEDIA_CONTEXT_BYTES) {
-      omit();
+    if (!fits(entry, 1)) {
+      decide(entry.block.id, entry.unit.partIndex, false);
+      descriptions.set(
+        entryOf(entry),
+        describeMedia(entry.unit.part, "Not included: the request is at the model's media limits."),
+      );
+      diagnosedOmission = true;
       continue;
     }
     entry.included = true;
-    usedBytes += entry.chosen.sizeBytes;
+    take(entry, 1);
     decide(entry.block.id, entry.unit.partIndex, true);
   }
 
   for (const entry of entries
     .filter((candidate) => candidate.reAdmissionCandidate)
     .sort((left, right) => right.order - left.order)) {
-    if (entry.chosen.sizeBytes > MAX_MODEL_MEDIA_BYTES) continue;
-    if (usedBytes + entry.chosen.sizeBytes > MAX_MODEL_MEDIA_CONTEXT_BYTES) continue;
+    if (!fits(entry, 1)) continue;
     entry.included = true;
-    usedBytes += entry.chosen.sizeBytes;
+    take(entry, 1);
     reAdmissionByKey.set(entryOf(entry), {
       blockId: entry.block.id,
       partIndex: entry.unit.partIndex,
@@ -311,10 +346,7 @@ export async function projectMediaBlocksForModel(input: {
     if (!entry.included) {
       const key = entryOf(entry);
       if (!descriptions.has(key))
-        descriptions.set(
-          key,
-          describeMedia(entry.unit.part, "Removed from the request to fit the media budget."),
-        );
+        descriptions.set(key, describeMedia(entry.unit.part, REMOVED_FOR_LIMITS));
     }
   }
 

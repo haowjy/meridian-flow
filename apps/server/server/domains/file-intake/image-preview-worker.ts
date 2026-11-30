@@ -5,7 +5,6 @@ import decodeHeic from "heic-decode";
 import sharp from "sharp";
 import type { PreviewJob, PreviewReply } from "./image-preview.js";
 
-const PREVIEW_MAX_DIMENSION = 2048;
 const PREVIEW_QUALITY = 85;
 const MAX_INPUT_PIXELS = 50_000_000;
 
@@ -39,13 +38,24 @@ async function toPipeline(mime: string, bytes: Uint8Array): Promise<ReturnType<t
   return sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS }).rotate();
 }
 
-async function convert({ mime, bytes }: PreviewJob): Promise<PreviewReply> {
+async function convert({
+  mime,
+  bytes,
+  maxDimension,
+  onlyIfLarger,
+}: PreviewJob): Promise<PreviewReply> {
   try {
+    if (onlyIfLarger) {
+      const { width = 0, height = 0 } = await sharp(bytes, {
+        limitInputPixels: MAX_INPUT_PIXELS,
+      }).metadata();
+      if (Math.max(width, height) <= maxDimension) return { preview: null };
+    }
     const pipeline = await toPipeline(mime, bytes);
     const preview = await pipeline
       .resize({
-        width: PREVIEW_MAX_DIMENSION,
-        height: PREVIEW_MAX_DIMENSION,
+        width: maxDimension,
+        height: maxDimension,
         fit: "inside",
         withoutEnlargement: true,
       })

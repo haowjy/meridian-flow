@@ -9,7 +9,9 @@ export interface ResolvedMedia {
   mediaType: string;
   sizeBytes: number;
   name: string;
-  preview?: { mediaType: string; sizeBytes: number };
+  /** The image's longer side in pixels, when known and it has no preview. */
+  longSide?: number;
+  preview?: { mediaType: string; sizeBytes: number; longSide: number };
   source(
     variant: "original" | "preview",
     transport: "link" | "bytes",
