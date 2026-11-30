@@ -22,7 +22,7 @@ const SKILL_HINTS = "Load a skill before doing work it covers.";
 const CONNECTION_HINTS =
   "Call mcp_describe on a connection tool before its first call. Use a connection listed as not working only when asked.";
 const WRITER_NAMES_HINT =
-  "Use titles when talking to the writer; don't show block hashes, `~id`s, Work handles, thread ids, or URIs.";
+  "When you talk to the writer, refer to things by their names rather than by block hashes, `~id`s, Work handles, thread ids or URIs.";
 const SUBAGENT_HINTS =
   "Make reasonable calls where the task leaves choices open, and say in your report what you assumed. If you can't do the task, stop and report what is missing.";
 
