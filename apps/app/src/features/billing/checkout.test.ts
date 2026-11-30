@@ -1,41 +1,32 @@
-import type {
-  BillingSubscription,
-  BillingTransaction,
-  CreateCheckoutSessionRequest,
-} from "@meridian/contracts/protocol";
+import type { BillingSubscription, BillingTransaction } from "@meridian/contracts/protocol";
 import { describe, expect, it } from "vitest";
-import { checkoutBaselineFrom, isCheckoutConfirmed, parseCheckoutBaseline } from "./checkout";
+import { type CheckoutBaseline, isCheckoutConfirmed, parseCheckoutBaseline } from "./checkout";
 
 const purchase = (
-  amountUsd: string,
+  checkoutSessionId: string | null,
   createdAt = "2026-09-02T00:00:00.000Z",
 ): BillingTransaction => ({
   kind: "purchase",
-  label: "Extra usage",
-  amountUsd,
+  label: "Extra credits",
+  checkoutSessionId,
+  credits: 1000,
   createdAt,
 });
 
-const existingPurchase = purchase("10", "2026-09-01T00:00:00.000Z");
-const grant = (createdAt = "2026-09-02T00:00:00.000Z"): BillingTransaction => ({
+const grant = (): BillingTransaction => ({
   kind: "grant",
-  label: "Monthly usage",
-  amountUsd: "5",
-  createdAt,
+  label: "Monthly credits",
+  checkoutSessionId: null,
+  credits: 500,
+  createdAt: "2026-09-02T00:00:00.000Z",
 });
 
-const extraRequest: CreateCheckoutSessionRequest = {
+const extraBaseline: CheckoutBaseline = {
   entryId: "extra",
-  amountUsd: "10.00",
-  successUrl: "https://app.test/billing?checkout=success",
-  cancelUrl: "https://app.test/billing?checkout=cancelled",
+  handoffKind: "checkout",
+  sessionId: "cs_paid",
 };
-
-const planRequest: CreateCheckoutSessionRequest = {
-  ...extraRequest,
-  entryId: "plan-a",
-  amountUsd: undefined,
-};
+const planBaseline: CheckoutBaseline = { ...extraBaseline, entryId: "plan-a", sessionId: null };
 
 describe("parseCheckoutBaseline", () => {
   it("rejects missing, malformed, and partial records", () => {
@@ -44,14 +35,32 @@ describe("parseCheckoutBaseline", () => {
     expect(parseCheckoutBaseline(JSON.stringify({ entryId: "extra" }))).toBeNull();
     expect(
       parseCheckoutBaseline(
-        JSON.stringify({
-          entryId: "extra",
-          amountUsd: null,
-          handoffKind: "checkout",
-          transactionFingerprints: [1],
-        }),
+        JSON.stringify({ entryId: "extra", handoffKind: "checkout", sessionId: 7 }),
       ),
     ).toBeNull();
+  });
+
+  it("reads a handoff the previous build saved", () => {
+    expect(
+      parseCheckoutBaseline(
+        JSON.stringify({
+          entryId: "plan-a",
+          amountUsd: null,
+          handoffKind: "checkout",
+          transactionFingerprints: [],
+        }),
+      ),
+    ).toEqual(planBaseline);
+    expect(
+      parseCheckoutBaseline(
+        JSON.stringify({
+          entryId: "extra",
+          amountUsd: "10.00",
+          handoffKind: "checkout",
+          transactionFingerprints: ["purchase|2026-09-01T00:00:00.000Z|10.00"],
+        }),
+      ),
+    ).toEqual({ ...extraBaseline, sessionId: null, legacySeenAt: ["2026-09-01T00:00:00.000Z"] });
   });
 });
 
@@ -66,29 +75,33 @@ const subscription = (
 });
 
 describe("isCheckoutConfirmed", () => {
-  it("confirms extra usage on a new purchase with the requested amount", () => {
-    const baseline = checkoutBaselineFrom([], extraRequest, "checkout");
-    expect(isCheckoutConfirmed(baseline, { transactions: [] })).toBe(false);
-    expect(isCheckoutConfirmed(baseline, { transactions: [purchase("10")] })).toBe(true);
+  it("confirms extra credits when their own Checkout session settled", () => {
+    expect(isCheckoutConfirmed(extraBaseline, { transactions: [] })).toBe(false);
+    expect(isCheckoutConfirmed(extraBaseline, { transactions: [purchase("cs_other")] })).toBe(
+      false,
+    );
+    expect(isCheckoutConfirmed(extraBaseline, { transactions: [grant()] })).toBe(false);
+    expect(
+      isCheckoutConfirmed(extraBaseline, {
+        transactions: [purchase("cs_other"), purchase("cs_paid")],
+      }),
+    ).toBe(true);
   });
 
-  it("does not confirm a purchase whose amount differs from the request", () => {
-    const baseline = checkoutBaselineFrom([], extraRequest, "checkout");
-    expect(isCheckoutConfirmed(baseline, { transactions: [purchase("25.00")] })).toBe(false);
-  });
-
-  it("does not confirm a pre-existing purchase already in the baseline", () => {
-    const baseline = checkoutBaselineFrom([existingPurchase], extraRequest, "checkout");
-    expect(isCheckoutConfirmed(baseline, { transactions: [existingPurchase] })).toBe(false);
-  });
-
-  it("does not confirm extra usage from a new grant", () => {
-    const baseline = checkoutBaselineFrom([], extraRequest, "checkout");
-    expect(isCheckoutConfirmed(baseline, { transactions: [grant()] })).toBe(false);
+  it("confirms a handoff saved by the previous build on a purchase it had not seen", () => {
+    const legacy = {
+      ...extraBaseline,
+      sessionId: null,
+      legacySeenAt: ["2026-09-01T00:00:00.000Z"],
+    };
+    expect(
+      isCheckoutConfirmed(legacy, { transactions: [purchase(null, "2026-09-01T00:00:00.000Z")] }),
+    ).toBe(false);
+    expect(isCheckoutConfirmed(legacy, { transactions: [purchase("cs_paid")] })).toBe(true);
   });
 
   it("confirms a plan once Stripe reports that plan active", () => {
-    const baseline = checkoutBaselineFrom([], planRequest, "checkout");
+    const baseline = planBaseline;
     expect(isCheckoutConfirmed(baseline, { subscription: null })).toBe(false);
     expect(isCheckoutConfirmed(baseline, { subscription: subscription("plan-b") })).toBe(false);
     expect(
