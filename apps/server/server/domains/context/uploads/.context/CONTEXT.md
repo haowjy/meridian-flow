@@ -13,8 +13,8 @@ dropped into a document (see Source uploads) share the routes' flow.
    `type/subtype` becomes `application/octet-stream`). It refuses a name finish would
    refuse (`invalid_filename`, final: the client does not retry it), writes a `reserved` row (no
    name or file type yet) and returns `documentId`, `locationRevision` and a signed PUT
-   to `incoming/<projectId>/<documentId>`. A size over `MAX_UPLOAD_BYTES` (200 MiB,
-   `packages/contracts`) is refused with `too_large`. Calling it again resumes by state:
+   to `incoming/<projectId>/<documentId>`. A size over `MAX_UPLOAD_BYTES` (100 MB, or
+   100,000,000 bytes, in `packages/contracts`) is refused with `too_large`. Calling it again resumes by state:
    `reserved` re-signs (and counts as activity for the sweep), `object_stored` answers
    `stored` (finish, no PUT), `finalized` returns the result.
 2. The browser PUTs the bytes (`uploadFileDirect`, `apps/app/src/client/api/direct-upload.ts`).

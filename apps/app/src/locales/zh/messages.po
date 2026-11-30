@@ -160,8 +160,8 @@ msgstr "{0}"
 
 #. placeholder {0}: upload.name
 #: src/client/chat-submissions/composer-document.ts
-msgid "{0} ({message} Click to retry, or remove it to send.)"
-msgstr ""
+#~ msgid "{0} ({message} Click to retry, or remove it to send.)"
+#~ msgstr ""
 
 #. placeholder {0}: formatUsd(data.purchasedBalanceUsd)
 #: src/features/billing/UsageCard.tsx
@@ -214,6 +214,16 @@ msgstr "{0} 个子代理已完成（{1} 个已停止）"
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "{0} tok/s"
 msgstr "{0} 词元/秒"
+
+#. placeholder {0}: upload.name
+#: src/client/chat-submissions/composer-document.ts
+msgid "{0}: {message}. Click to retry, or remove it to send."
+msgstr ""
+
+#. placeholder {0}: upload.name
+#: src/client/chat-submissions/composer-document.ts
+msgid "{0}: {message}. Remove it to send."
+msgstr ""
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "{answered, plural, one {# answered} other {# answered}}"
@@ -2781,8 +2791,8 @@ msgid "File this document"
 msgstr ""
 
 #: src/lib/upload-limit.ts
-msgid "File too large"
-msgstr ""
+msgid "File too large (limit: {limit})"
+msgstr "文件过大（上限：{limit}）"
 
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "Files"

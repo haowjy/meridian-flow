@@ -11,7 +11,7 @@ lifetime dependency. The marker's counts (`formatVersion`, `areas`, `works`, and
 the count of internal link occurrences excluded) come from the streamed
 serialization pass.
 
-ZIP output is incremental, with browser and network backpressure, so a 200 MiB
+ZIP output is incremental, with browser and network backpressure, so even a large
 file costs a chunk, not its size. A stored file is opened before its zip entry is
 added. One the store reports `not_found` is left out and named in
 `Missing files.txt` at the zip's root; any other failure cuts the connection.

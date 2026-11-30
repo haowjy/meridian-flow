@@ -160,8 +160,8 @@ msgstr "{0}"
 
 #. placeholder {0}: upload.name
 #: src/client/chat-submissions/composer-document.ts
-msgid "{0} ({message} Click to retry, or remove it to send.)"
-msgstr "{0} ({message} Click to retry, or remove it to send.)"
+#~ msgid "{0} ({message} Click to retry, or remove it to send.)"
+#~ msgstr "{0} ({message} Click to retry, or remove it to send.)"
 
 #. placeholder {0}: formatUsd(data.purchasedBalanceUsd)
 #: src/features/billing/UsageCard.tsx
@@ -214,6 +214,16 @@ msgstr "{0} subagents finished ({1} stopped)"
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "{0} tok/s"
 msgstr "{0} tok/s"
+
+#. placeholder {0}: upload.name
+#: src/client/chat-submissions/composer-document.ts
+msgid "{0}: {message}. Click to retry, or remove it to send."
+msgstr "{0}: {message}. Click to retry, or remove it to send."
+
+#. placeholder {0}: upload.name
+#: src/client/chat-submissions/composer-document.ts
+msgid "{0}: {message}. Remove it to send."
+msgstr "{0}: {message}. Remove it to send."
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "{answered, plural, one {# answered} other {# answered}}"
@@ -2781,8 +2791,8 @@ msgid "File this document"
 msgstr "File this document"
 
 #: src/lib/upload-limit.ts
-msgid "File too large"
-msgstr "File too large"
+msgid "File too large (limit: {limit})"
+msgstr "File too large (limit: {limit})"
 
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "Files"
