@@ -211,7 +211,7 @@ export function BillingPage() {
           </h2>
           {transactions.isError ? (
             <InlineErrorRow
-              className="mt-3"
+              className="mt-3 px-0"
               message={<Trans>Couldn’t load activity.</Trans>}
               onRetry={() => void transactions.refetch()}
             />
