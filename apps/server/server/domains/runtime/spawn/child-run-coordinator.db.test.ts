@@ -1,5 +1,5 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import { createDefaultTreeBudget, type SpawnResult } from "@meridian/contracts/spawn";
+import type { SpawnResult } from "@meridian/contracts/spawn";
 import type { OrchestratorEvent } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import { works } from "@meridian/database/schema";
@@ -298,7 +298,6 @@ async function fixture(
 const PARENT_TURN_ID = "00000000-0000-4000-8000-000000000001" as TurnId;
 const RESTRICTED_PARENT_TURN_ID = "00000000-0000-4000-8000-000000000002" as TurnId;
 const prompt = "do the thing";
-const budget = createDefaultTreeBudget();
 
 function transcriptFor(
   threadId: ThreadId,
@@ -337,39 +336,6 @@ function transcriptFor(
 }
 
 describe("ChildRunCoordinator spawn selection", () => {
-  it("refuses depth 4 before creating a child; depth 3 still spawns", async () => {
-    const { coordinator, parent, journal } = await fixture();
-    const refused = await coordinator.runChild(
-      {
-        kind: "spawn",
-        parentThread: { ...parent, spawnDepth: 3 },
-        parentTurnId: PARENT_TURN_ID,
-        parentExecutionId: "parent-execution",
-        agentSlug: "",
-        prompt,
-        budget,
-      },
-      { mode: "foreground" },
-    );
-    expect(refused.status).toBe("error");
-    if (refused.status === "error") expect(refused.error.code).toBe("spawn_depth_exceeded");
-    expect(journal.some((event) => event.type === "agent.spawn")).toBe(false);
-
-    const allowed = await coordinator.runChild(
-      {
-        kind: "spawn",
-        parentThread: { ...parent, spawnDepth: 2 },
-        parentTurnId: PARENT_TURN_ID,
-        parentExecutionId: "parent-execution",
-        agentSlug: "",
-        prompt,
-        budget,
-      },
-      { mode: "foreground" },
-    );
-    expect(allowed.status).toBe("completed");
-  });
-
   it("starts the child in its parent chat's mode", async () => {
     const { coordinator, parent, journal, repos } = await fixture({ parentAiWriteMode: "draft" });
     const result = await coordinator.runChild(
@@ -380,7 +346,6 @@ describe("ChildRunCoordinator spawn selection", () => {
         parentExecutionId: "parent-execution",
         agentSlug: "",
         prompt,
-        budget,
       },
       { mode: "foreground" },
     );
@@ -399,7 +364,6 @@ describe("ChildRunCoordinator spawn selection", () => {
         parentExecutionId: "parent-execution",
         agentSlug: "hidden",
         prompt,
-        budget,
       },
       { mode: "foreground" },
     );
@@ -438,7 +402,6 @@ describe("ChildRunCoordinator invocation overlay", () => {
           agentSlug: "critic",
           prompt,
           ...(overrides ? { overrides } : {}),
-          budget,
         },
         { mode: "foreground" },
       );
@@ -473,7 +436,6 @@ describe("ChildRunCoordinator invocation overlay", () => {
           agentSlug,
           prompt,
           overrides: { permission },
-          budget,
         },
         { mode: "foreground" },
       );
@@ -534,7 +496,6 @@ describe("ChildRunCoordinator thread_message", () => {
         parentExecutionId: "parent-execution",
         agentSlug: "",
         prompt,
-        budget,
       },
       { mode: "foreground" },
     );
@@ -562,7 +523,6 @@ describe("ChildRunCoordinator thread_message", () => {
         ref: childHandle,
         prompt: "first follow-up",
         toolCallId: "call-first",
-        budget,
       },
       { mode: "foreground", transcript: firstTranscript },
     );
@@ -575,7 +535,6 @@ describe("ChildRunCoordinator thread_message", () => {
         ref: childHandle,
         prompt: "second follow-up",
         toolCallId: "call-second",
-        budget,
       },
       { mode: "foreground", transcript: secondTranscript },
     );
@@ -652,7 +611,6 @@ describe("ChildRunCoordinator thread_message", () => {
           parentTurnId: PARENT_TURN_ID,
           parentExecutionId: "parent-execution",
           prompt,
-          budget,
         },
         { mode: "background", transcript },
       )
@@ -718,7 +676,6 @@ describe("ChildRunCoordinator thread_message", () => {
           parentExecutionId: "parent-execution",
           agentSlug: "",
           prompt,
-          budget,
         },
         { mode: "background", transcript },
       ),
@@ -757,7 +714,6 @@ describe("ChildRunCoordinator direct-parent activity journal", () => {
         parentExecutionId: "parent-execution",
         agentSlug: "",
         prompt,
-        budget,
       },
       { mode: "foreground" },
     );
@@ -775,7 +731,6 @@ describe("ChildRunCoordinator direct-parent activity journal", () => {
         parentExecutionId: "parent-execution",
         agentSlug: "",
         prompt,
-        budget,
       },
       { mode: "foreground" },
     );
@@ -821,7 +776,6 @@ describe("ChildRunCoordinator direct-parent activity journal", () => {
         parentExecutionId: "parent-execution",
         agentSlug: "",
         prompt,
-        budget,
       },
       { mode: "foreground" },
     );
@@ -867,7 +821,6 @@ describe("ChildRunCoordinator direct-parent activity journal", () => {
         parentExecutionId: "parent-execution",
         agentSlug: "",
         prompt,
-        budget,
       },
       { mode: "background" },
     );

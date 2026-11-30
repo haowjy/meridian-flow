@@ -244,10 +244,9 @@ export async function prepareCompactionSuccessor(args: {
   if (outcome.kind !== "complete")
     return {
       kind: "failed",
-      failure:
-        outcome.kind === "failed"
-          ? summaryCompactionFailure(outcome.rejectionReason)
-          : summaryCompactionFailure(undefined),
+      failure: summaryCompactionFailure(
+        outcome.kind === "failed" ? outcome.rejectionReason : undefined,
+      ),
     };
   const parsed = parseImportantFiles(outcome.text);
   if (!parsed.summary) return { kind: "failed", failure: summaryCompactionFailure("empty_text") };

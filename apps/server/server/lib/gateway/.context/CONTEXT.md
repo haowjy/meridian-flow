@@ -49,6 +49,12 @@ package's `assertModelsOnWire` over every provider; pure, so the refresh script 
 committed one). Boot and refresh both call it, so refresh refuses exactly what boot refuses. `registry.ts` compiles
 `MODEL_REGISTRY` from the committed snapshot and holds what the gateway and costing read from it.
 
+**Dispatch estimate.** `create-from-env.ts` resolves the request's route against the raw
+gateway's model list and default. With `LIVE_TEST_MODEL`, the reservation uses the
+override's actual provider, id, tokenizer and limits, not the display alias returned by
+discovery. Composition pairs that route with its required writer rate; billed usage uses
+the identity reported by the stream.
+
 **Prompt hints.** `promptHints` is an optional map from hint name to
 `{ source, checked, note? }` on an exact serving row in `model-data.json`.
 Assignments never inherit from a provider's wildcard row or from a routed

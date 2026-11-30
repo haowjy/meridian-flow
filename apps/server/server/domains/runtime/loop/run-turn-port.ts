@@ -1,6 +1,6 @@
 import type { AdmittedMessageBlock } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type { ExecutionReportCorrelation, TreeBudget } from "@meridian/contracts/spawn";
+import type { ExecutionReportCorrelation } from "@meridian/contracts/spawn";
 import type { BlockUpsertedRow, JsonValue, Turn } from "@meridian/contracts/threads";
 import type { Tool } from "@meridian-flow/runtime/gateway";
 import type { CurrentTurn, Lease, WakeRefusal } from "./ports.js";
@@ -9,7 +9,6 @@ interface RunTurnBase {
   threadId: ThreadId;
   tools?: Tool[];
   signal?: AbortSignal;
-  treeBudget?: TreeBudget;
   executionReport?: {
     correlation: ExecutionReportCorrelation;
     agentSlug?: string | null;

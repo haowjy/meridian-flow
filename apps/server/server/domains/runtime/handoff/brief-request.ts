@@ -73,7 +73,12 @@ export async function generateHandoffBrief(
     revisions: deps.documentRevisions,
   });
   const outcome = await deps.summarizer.summarize({
-    owner: { threadId: destination.id, turnId: seed.id },
+    owner: {
+      userId: destination.userId,
+      rootThreadId: destination.rootThreadId,
+      threadId: destination.id,
+      turnId: seed.id,
+    },
     source: { threadId: source.id, throughTurnId: metadata.cutoffTurnId },
     instruction: "handoff",
     incomingAgentName: destination.agentName ?? "the selected Agent",

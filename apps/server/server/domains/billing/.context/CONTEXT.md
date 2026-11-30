@@ -4,6 +4,23 @@ Runtime owns model token rates; billing receives metered millicredits. Billing o
 charge margin, and `lib/compose.ts` hands it to runtime as `margin`, an exact
 numerator/denominator, so `runtime/costing` never imports billing.
 
+## Model-call holds
+
+One usage policy per server holds estimated charges in memory, per writer. Starting
+a turn still checks the committed balance. Before dispatch, a call is admitted if
+the committed balance is positive and at least as large as the current holds. That
+call can take the remainder below zero. If a positive balance is already held by
+other calls, wait for a release and check again; only a spent committed balance
+returns `credits_exhausted`.
+
+The account lock covers the balance read, admission, waiter registration and
+release. Do not drop the hold early: a read that started before the debit committed
+could then admit another call against the old balance. Debit outside all turn
+transactions. On success the standalone ledger statement commits before release;
+on failure release and propagate the error. Unmetered calls and calls cancelled
+before dispatch release without a debit. A hold is an estimate, not a wire output
+limit or a provider-invoice bound, and only applies in this server process.
+
 ## Writers see credits
 
 The ledger's unit is the millicredit (100,000 per dollar); a writer's unit is the credit, 1,000

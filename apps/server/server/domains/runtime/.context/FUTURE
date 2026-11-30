@@ -1,10 +1,8 @@
 # FUTURE: nice-to-have follow-ups (runtime)
 
 - Measure the auto-spend from a background report waking the parent: the report
-  auto-starts a parent turn with no writer action (design open q2). No
-  budget/billing numeric assertion records what bounds that turn; measure
-  `assertTurnBudget` / `canStartTurn` / ledger behavior for it
-  (`apps/server/server/domains/runtime/spawn/child-run-driver.ts`).
+  can wake the parent without a writer action. Measure the debit and how much
+  balance the parent and children use together.
 
 
 - Debug packaged add should resolve launch-agents by coordinate, not scan every system package (`apps/server/server/domains/packages/domain/account-skill-install.ts`).

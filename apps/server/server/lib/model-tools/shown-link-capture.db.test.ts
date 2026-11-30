@@ -676,7 +676,6 @@ const rows: Array<{
           currentTurn: turn,
           allBlocks: [],
           lease: {},
-          treeBudget: {},
           blockSeqRef: { value: 0 },
           allTurns: [],
           planningBlockIds: [],

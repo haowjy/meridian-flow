@@ -1,7 +1,7 @@
 import type { ReplyMutations } from "@meridian/agent-edit/integration";
 import type { ProjectId, TurnBlockId, UserId } from "@meridian/contracts";
 import type { ThreadId } from "@meridian/contracts/runtime";
-import type { ReturnResultCapture, TreeBudget } from "@meridian/contracts/spawn";
+import type { ReturnResultCapture } from "@meridian/contracts/spawn";
 import type {
   Block,
   CurrentToolCall,
@@ -64,7 +64,6 @@ export interface ToolDispatchContext {
   currentTurn: Turn;
   signal?: AbortSignal;
   allBlocks: Block[];
-  treeBudget: TreeBudget;
   blockSeqRef: { value: number };
   allTurns: Turn[];
   planningBlockIds: readonly string[];
@@ -253,7 +252,6 @@ export async function dispatchToolCall(
               ? { appendSystemPrompt: spawnInput.append_system_prompt }
               : {}),
             ...(spawnInput.overrides !== undefined ? { overrides: spawnInput.overrides } : {}),
-            budget: ctx.treeBudget,
             reportCorrelation: {
               callerThreadId: ctx.thread.id,
               callerTurnId: ctx.currentTurn.id,
@@ -283,7 +281,6 @@ export async function dispatchToolCall(
             ref: messageInput.ref,
             prompt: messageInput.message,
             toolCallId: call.id,
-            budget: ctx.treeBudget,
             ...(messageInput.mode === "foreground"
               ? {
                   reportCorrelation: {

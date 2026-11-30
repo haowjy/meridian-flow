@@ -61,7 +61,9 @@ export function compactionFailureDiagnosticMessage(reason: CompactionFailureReas
 
 export function compactionFailureMeridianError(failure: CompactionFailureOutcome, message: string) {
   const code =
-    failure.reason === "context_too_large" || failure.reason === "context_window_exceeded"
+    failure.reason === "context_too_large" ||
+    failure.reason === "context_window_exceeded" ||
+    failure.reason === "credits_exhausted"
       ? failure.reason
       : "compaction_failed";
   return {

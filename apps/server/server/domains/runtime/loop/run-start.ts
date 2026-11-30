@@ -1,6 +1,5 @@
 import { type MeridianError, meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ProjectId, TurnId } from "@meridian/contracts/runtime";
-import { createDefaultTreeBudget } from "@meridian/contracts/spawn";
 import type { Block, Thread, Turn } from "@meridian/contracts/threads";
 import { emitEvent } from "../../observability/index.js";
 import {
@@ -12,7 +11,6 @@ import {
 } from "../../threads/index.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
 import { admitRun, readContinuation } from "../spawn/run-admission.js";
-import { resolveMaxSpawnDepth } from "../spawn/tree-budget.js";
 import { activatedSkillMetadata, readActivatedSkillSlugs } from "./activated-skills.js";
 import { localBlockFromEvent } from "./block-helpers.js";
 import { prepareBoundaryRequest, prepareSkillBodyTurn } from "./boundary-preparation.js";
@@ -30,7 +28,6 @@ import {
   type PreparedLoop,
   type RunLoopInput,
 } from "./run-turn-port.js";
-import { createTurnAccounting } from "./turn-accounting.js";
 import { persistPreparedPromptBake } from "./turn-context-assembly.js";
 import { persistWriterTurn } from "./writer-enqueue.js";
 
@@ -126,13 +123,6 @@ async function runDrainTurn(
   input: DrainRunLoopInput,
   reservedTurnId: TurnId = crypto.randomUUID(),
 ): Promise<PreparedLoop> {
-  const treeBudget =
-    input.treeBudget ?? createDefaultTreeBudget({ maxDepth: resolveMaxSpawnDepth(process.env) });
-  const accounting = createTurnAccounting({
-    billingUsage: deps.billingUsage,
-    rateSource: deps.rateSource,
-    margin: deps.margin,
-  });
   const setup = await deps.delivery.advanceBoundary({
     currentTurn: null,
     lease: input.lease,
@@ -240,7 +230,6 @@ async function runDrainTurn(
             referenceTurnId: referenceUserTurnId,
             currentTurnId: input.replyTurnId ?? reservedTurnId,
             control: requestControl,
-            remainingIterations: treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
             outstanding: selection.outstanding,
             retryReservedFor,
             turns: [...inheritedTurns, ...localTurns],
@@ -255,11 +244,6 @@ async function runDrainTurn(
             baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
             signal: input.signal,
           };
-          const eligibilityError = await accounting.assertPreIterationBudget(
-            treeBudget,
-            setupThread,
-          );
-          if (eligibilityError) throw eligibilityError;
           preflight = await prepareBoundaryRequest(prepareInput);
         } catch (error) {
           if (input.signal?.aborted) throw error;
@@ -422,7 +406,6 @@ async function runDrainTurn(
         initialCompaction: preflight?.compaction ?? { kind: "generate" },
         initialExecutionAdmitted: setup.executionAdmitted,
         carriedReservedFor: setup.carriedReservedFor,
-        treeBudget,
       });
     },
   };

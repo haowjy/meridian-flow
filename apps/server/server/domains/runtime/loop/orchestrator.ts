@@ -1,8 +1,6 @@
 import { isMeridianError } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type { Gateway as LlmGateway } from "@meridian-flow/runtime/gateway";
 import type { DetachedWorkTracker } from "../../../shared/detached-work.js";
-import type { BillingUsagePolicy } from "../../billing/index.js";
 import type { DocumentRevisions } from "../../context/index.js";
 import type { EventSink } from "../../observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../packages/index.js";
@@ -16,7 +14,7 @@ import type {
 } from "../../threads/index.js";
 import { ThreadConversationContextError } from "../../threads/index.js";
 import type { AskService } from "../asks/ask-service.js";
-import type { CostMargin, ModelTokenRateSource } from "../costing/pricing.js";
+import type { ModelCall, ModelDiscovery } from "../model-call.js";
 import type { ModelRequestDebugStore } from "../model-request-debug/index.js";
 import type { ConnectionsPort } from "../ports/connections.js";
 import type { ConversationSummarizer } from "../ports/conversation-summarizer.js";
@@ -27,7 +25,7 @@ import type { ChildRunCoordinator } from "../spawn/child-run-coordinator.js";
 import type { ToolExecutor, ToolRegistry } from "../tools/index.js";
 import { CompactionPreparationError } from "./compaction/decision.js";
 import type { RunLoopDelivery, RunSessionDelivery } from "./delivery/runtime-delivery.js";
-import type { RunClaim } from "./ports.js";
+import type { RunClaim, TurnCreditAdmission } from "./ports.js";
 import type { PromptHintName } from "./prompt-hint-catalog.js";
 import type { ReferenceReader } from "./reference-context.js";
 import { errorTerminal, RequestPreparationError } from "./run-failure.js";
@@ -61,7 +59,8 @@ export interface OrchestratorDeps {
   backgroundTasks: DetachedWorkTracker;
   shutdown: { started: boolean };
   summarizer: ConversationSummarizer;
-  gateway: LlmGateway;
+  gateway: ModelDiscovery;
+  modelCall: ModelCall;
   toolExecutor: ToolExecutor;
   referenceReader: ReferenceReader;
   documentRevisions: DocumentRevisions;
@@ -89,9 +88,7 @@ export interface OrchestratorDeps {
   toolRegistry: ToolRegistry;
   workContext: WorkContextReader;
   connections?: ConnectionsPort;
-  billingUsage: BillingUsagePolicy;
-  rateSource: ModelTokenRateSource;
-  margin: CostMargin;
+  billingUsage: TurnCreditAdmission;
   childRunCoordinator: ChildRunCoordinator;
   eventSink: EventSink;
   wakeIfRunnable(threadId: ThreadId): Promise<void>;

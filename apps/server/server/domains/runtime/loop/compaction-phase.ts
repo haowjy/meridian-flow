@@ -74,7 +74,16 @@ export async function executeCompaction({
             summarizer: { path: "rolling", segments: 0 },
           }
         : await deps.summarizer.summarize({
-            owner: { threadId: input.threadId, turnId: currentTurn.id },
+            owner: {
+              userId: thread.userId,
+              rootThreadId: thread.rootThreadId,
+              threadId: input.threadId,
+              turnId: currentTurn.id,
+            },
+            async beforeDispatch() {
+              const current = await deps.runClaim.readOwned(input.lease);
+              if (!current || current.cancelRequested) throw new CompactionCancelledError();
+            },
             source: { threadId: input.threadId },
             instruction: "compaction",
             writerInstructions: decision.instructions,
@@ -114,6 +123,8 @@ export async function executeCompaction({
   }
   if (!decision.refusal) recordResponses(summary.modelResponses, summary.summarizer);
   input.signal?.throwIfAborted();
+  if (summary.kind === "failed" && summary.error instanceof CompactionCancelledError)
+    throw summary.error;
   const outcome = summary;
   const complete = (prepared: PreparedCompaction | undefined, failure: unknown) =>
     completeCompactionCurrent({

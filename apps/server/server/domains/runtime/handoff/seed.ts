@@ -74,7 +74,12 @@ export async function completeHandoffSeed(
               type: "turn.error",
               turn: completed,
               error: {
-                ...meridianErrorFromSystem("handoff_brief_failed", completed.error ?? ""),
+                ...meridianErrorFromSystem(
+                  outcome.failure?.reason === "credits_exhausted"
+                    ? "credits_exhausted"
+                    : "handoff_brief_failed",
+                  completed.error ?? "",
+                ),
                 details: {
                   ...HandoffFailureOutcomeCodec.parse(completed.metadata),
                   ...(outcome.cause ? { cause: outcome.cause } : {}),

@@ -70,8 +70,10 @@ lose that receipt and replay its adopted message. Terminal paths release their
 lease in their own terminal transaction, including terminal placeholders,
 normal close, and failed compaction successors.
 
-Recovery tests use the Postgres lease and session lock. Paid response rows held
-only in memory at process death are lost and cannot be debited.
+Recovery tests use the Postgres lease and session lock. The lease governs
+publication, not the debit: a charge committed by the model-call service survives
+failure to publish the response. Local holds and metering not yet debited are lost
+at process death; recovery does not reconstruct them.
 
 Open questions have no recovery lane: an ask stays open across a restart until the writer
 answers it or sends a message. The ask row's conditional update makes answer, reply and cancellation one

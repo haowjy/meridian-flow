@@ -9,6 +9,7 @@ import type {
 import { describe, expect, it, vi } from "vitest";
 import { createInMemoryEventSink } from "../../observability/index.js";
 import { estimateRequestTokens } from "../loop/compaction/index.js";
+import { createModelCall } from "../model-call.js";
 import { createInMemoryModelRequestDebugStore } from "../model-request-debug/index.js";
 import { createToolRegistry } from "../tools/index.js";
 import { jsonContent } from "../tools/tool-content.js";
@@ -83,6 +84,28 @@ function setup(
   const eventSink = createInMemoryEventSink();
   const service = createConversationSummarizer({
     gateway,
+    modelCall: createModelCall({
+      gateway,
+      resolveModel(id) {
+        const model = gateway.listModels().find((entry) => entry.id === id);
+        return model ? { model, writer: { input: 0, output: 0 } } : undefined;
+      },
+      credits: {
+        reserve: async () => async () => {},
+      },
+      rateSource: {
+        findRate(provider, model) {
+          return {
+            provider,
+            model,
+            writer: { input: 0, output: 0 },
+            writerSource: "fixture",
+            sourceLayer: "override",
+          };
+        },
+      },
+      margin: { numerator: 1n, denominator: 1n },
+    }),
     eventSink,
     prefixCacheStateFor,
     modelRequestDebug,
@@ -90,7 +113,7 @@ function setup(
     config: { model: cheapModel.id },
   });
   const input: Parameters<typeof service.summarize>[0] = {
-    owner: { threadId: "thread", turnId: "summary" },
+    owner: { userId: "writer", rootThreadId: "root", threadId: "thread", turnId: "summary" },
     source: { threadId: "thread" },
     instruction: "compaction",
     requestInHand: {
@@ -300,7 +323,7 @@ describe("conversation summarizer", () => {
     expect(outcome.modelResponses).toHaveLength(0);
   });
 
-  it("a provider timeout is failed, not cancelled, and usage survives", async () => {
+  it("a thrown timeout fails rather than cancelling", async () => {
     const rig = setup({
       async *events() {
         yield { type: "usage", usage: { inputTokens: 42, outputTokens: 3 } };
@@ -309,7 +332,8 @@ describe("conversation summarizer", () => {
     });
     expect(await rig.service.summarize(rig.input)).toMatchObject({
       kind: "failed",
-      modelResponses: [{ inputTokens: 42, outputTokens: 3 }],
+      error: expect.objectContaining({ name: "TimeoutError" }),
+      modelResponses: [],
     });
   });
 });
@@ -331,7 +355,7 @@ it("C7b warm brief preserves the source request and tools, correlating rows to t
   };
   const outcome = await rig.service.summarize({
     ...rig.input,
-    owner: { threadId: "destination", turnId: "seed" },
+    owner: { userId: "writer", rootThreadId: "root", threadId: "destination", turnId: "seed" },
     source: { threadId: "thread", throughTurnId: "cutoff" },
     instruction: "handoff",
     incomingAgentName: "Editor",

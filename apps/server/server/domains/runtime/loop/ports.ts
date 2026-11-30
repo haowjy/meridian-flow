@@ -9,6 +9,10 @@ import type {
   ThreadStatus,
 } from "@meridian/contracts/threads";
 
+export interface TurnCreditAdmission {
+  canStartTurn(userId: string): Promise<boolean>;
+}
+
 export type ExecutionId = string;
 export type CurrentTurn = { id: TurnId; kind: "assistant" | "compaction" };
 
