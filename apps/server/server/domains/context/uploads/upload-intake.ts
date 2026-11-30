@@ -201,10 +201,10 @@ async function classifyStored(
   upload: Pick<UploadReservation, "objectKey" | "filename" | "mimeType" | "sizeBytes">,
   head: Uint8Array,
 ) {
-  const { objectKey, filename, mimeType, sizeBytes } = upload;
-  let fileType = await classifyUpload({
+  const { objectKey, filename, mimeType: declaredMimeType, sizeBytes } = upload;
+  let { fileType, mimeType } = await classifyUpload({
     filename,
-    mimeType,
+    mimeType: declaredMimeType,
     bytes: head.subarray(0, CLASSIFY_BYTES),
   });
   const headWasText = classifyFiletype(fileType).kind === "tracked";
@@ -219,8 +219,13 @@ async function classifyStored(
   if (headWasText && sizeBytes <= TRACKED_TEXT_PERFORMANCE_FENCE_BYTES) {
     whole = await readWhole();
     text = decodeText(whole);
-    fileType =
-      text === null ? "binary" : await classifyUpload({ filename, mimeType, bytes: whole });
+    if (text === null) fileType = "binary";
+    else
+      ({ fileType, mimeType } = await classifyUpload({
+        filename,
+        mimeType: declaredMimeType,
+        bytes: whole,
+      }));
   } else if (headWasText) {
     fileType = "binary";
   } else if (sizeBytes <= PREVIEW_SOURCE_MAX_BYTES && (await needsPreviewConversion(head))) {
@@ -229,6 +234,7 @@ async function classifyStored(
   const keptAsFile = headWasText && classifyFiletype(fileType).kind !== "tracked";
   return {
     fileType,
+    mimeType,
     whole,
     text,
     keptAsFile,
@@ -292,8 +298,8 @@ export function createUploadIntake(deps: {
       if ((owner.kind === "source") !== Boolean(source))
         throw new Error("A source upload needs its destination, and a chat upload has none");
       const mimeType = normalizeMime(raw.mimeType);
-      const guess = await classifyUpload({ filename, mimeType, bytes: new Uint8Array() });
-      const named = uploadName({ filename, mimeType }, guess, false);
+      const { fileType } = await classifyUpload({ filename, mimeType, bytes: new Uint8Array() });
+      const named = uploadName({ filename, mimeType }, fileType, false);
       if (!named.ok) return invalidFilename;
       const reserved = await deps.repository.reserve({
         intakeId: raw.intakeId,
@@ -385,14 +391,14 @@ export function createUploadIntake(deps: {
         return { ok: false, error: { code: "size_mismatch" } };
       }
 
-      const { mimeType, sizeBytes } = current;
+      const { sizeBytes } = current;
       let classified: Awaited<ReturnType<typeof classifyStored>>;
       try {
         classified = await classifyStored(deps.objectStore, current, stored.value.head);
       } catch {
         return storageFailed;
       }
-      const { fileType, whole, text, keptAsFile, parsed } = classified;
+      const { fileType, mimeType, whole, text, keptAsFile, parsed } = classified;
       if (!parsed.ok) {
         await releaseAll(current);
         return invalidFilename;
