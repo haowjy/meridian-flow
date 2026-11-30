@@ -248,17 +248,24 @@ type AssertJsonValue<T extends JsonValue> = T;
 type _SpawnResultIsJsonValue = AssertJsonValue<SpawnResult>;
 
 export interface TreeBudget {
+  maxDepth: number;
+  maxTotalTurns: number;
   maxCostMillicredits: number;
   spent: {
+    totalTurns: number;
     costMillicredits: number;
   };
 }
 
+export const DEFAULT_MAX_SPAWN_DEPTH = 3;
+
 export function createDefaultTreeBudget(
-  overrides: Partial<Pick<TreeBudget, "maxCostMillicredits">> = {},
+  overrides: Partial<Pick<TreeBudget, "maxDepth" | "maxTotalTurns" | "maxCostMillicredits">> = {},
 ): TreeBudget {
   return {
+    maxDepth: overrides.maxDepth ?? DEFAULT_MAX_SPAWN_DEPTH,
+    maxTotalTurns: overrides.maxTotalTurns ?? 64,
     maxCostMillicredits: overrides.maxCostMillicredits ?? 1_000_000_000,
-    spent: { costMillicredits: 0 },
+    spent: { totalTurns: 0, costMillicredits: 0 },
   };
 }

@@ -44,6 +44,7 @@ import {
 
 export type PrepareRequestInput = {
   continuation?: NotesContinuation;
+  remainingIterations?: number;
   deps: OrchestratorDeps;
   thread: Thread;
   threadId: ThreadId;
@@ -192,7 +193,10 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
       ? Math.min(updateLimit, assembled.compactionTriggerTokens + NOTES_STEP_ROOM_TOKENS)
       : updateLimit;
   const continuing =
-    current.kind === "notes" && notesLimit !== null && measure(assembled) <= notesLimit;
+    current.kind === "notes" &&
+    (input.remainingIterations ?? 0) >= 2 &&
+    notesLimit !== null &&
+    measure(assembled) <= notesLimit;
   const pendingSummary = current.kind !== "ordinary" && !continuing;
   const forcedDecision =
     input.forcedDecision ??
@@ -272,7 +276,8 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     !input.forcedDecision &&
     !input.controlMessageId &&
     !input.skipCompaction &&
-    updateLimit !== null
+    (input.remainingIterations ?? 0) >= 2 &&
+    notesLimit !== null
   ) {
     const latest = activeCompaction(input.turns);
     const since = input.turns.filter((turn) => !latest || turn.position > latest.position);
@@ -296,7 +301,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
           blocks: [...assembled.preparationUpdates.blocks, ...marker.blocks],
         },
       });
-      if (measure(candidate) <= updateLimit) {
+      if (measure(candidate) <= notesLimit) {
         assembled = candidate;
         events.push(...marker.events);
         continuation = { kind: "notes" };

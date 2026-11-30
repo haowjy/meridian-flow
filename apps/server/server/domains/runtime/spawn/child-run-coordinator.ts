@@ -34,6 +34,7 @@ import {
   persistInvocationCard,
   type SpawnTranscript,
 } from "./spawn-transcript.js";
+import { assertSpawnDepthAllowed, assertTurnBudget } from "./tree-budget.js";
 
 type ChildRunResult = SpawnResult | InvalidArgumentsResult;
 
@@ -102,6 +103,11 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
     input: SpawnChildInput,
     background: boolean,
   ): Promise<PreparedChild | ChildRunResult> {
+    const depthError = assertSpawnDepthAllowed(input.budget, input.parentThread.spawnDepth);
+    if (depthError) return { status: "error", error: depthError };
+    const turnError = assertTurnBudget(input.budget);
+    if (turnError) return { status: "error", error: turnError };
+
     let source: Thread | undefined;
     if (input.from !== undefined) {
       const resolved = await resolveReadableThread({
@@ -243,6 +249,9 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
     input: ThreadMessageChildInput,
     target: Thread,
   ): Promise<PreparedChild | SpawnResult> {
+    const turnError = assertTurnBudget(input.budget);
+    if (turnError) return { status: "error", error: turnError };
+
     const binding = await deps.agentRevisions.readThreadBinding(target.id);
     if (!binding) {
       return {

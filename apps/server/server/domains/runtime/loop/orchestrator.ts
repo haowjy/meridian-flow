@@ -56,6 +56,7 @@ import { MediaResolutionError, type MediaResolverPort } from "../ports/media-res
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import type { ChildRunCoordinator } from "../spawn/child-run-coordinator.js";
 import { admitRun, readContinuation } from "../spawn/run-admission.js";
+import { resolveMaxSpawnDepth } from "../spawn/tree-budget.js";
 import type { ToolExecutor, ToolRegistry } from "../tools/index.js";
 import { jsonContent, textContent } from "../tools/tool-content.js";
 import {
@@ -425,7 +426,8 @@ async function runDrainTurn(
   input: DrainRunLoopInput,
   reservedTurnId: TurnId = crypto.randomUUID(),
 ): Promise<PreparedLoop> {
-  const treeBudget = input.treeBudget ?? createDefaultTreeBudget();
+  const treeBudget =
+    input.treeBudget ?? createDefaultTreeBudget({ maxDepth: resolveMaxSpawnDepth(process.env) });
   const accounting = createTurnAccounting({
     billingUsage: deps.billingUsage,
     rateSource: deps.rateSource,
@@ -533,6 +535,7 @@ async function runDrainTurn(
             referenceTurnId: referenceUserTurnId,
             currentTurnId: input.replyTurnId ?? reservedTurnId,
             control: requestControl,
+            remainingIterations: treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
             pinnedRequestTurnIds: new Set([
               ...selection.outstanding.map((row) => row.id),
               ...retryReservedFor,
@@ -552,7 +555,8 @@ async function runDrainTurn(
             baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
             signal: input.signal,
           };
-          const eligibilityError = await accounting.assertPreIterationBudget(
+          const eligibilityError = await accounting.assertContinuationEligibility(
+            treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
             treeBudget,
             setupThread,
           );
@@ -1401,6 +1405,7 @@ async function executeLoop({
           baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
           readReferences: false,
           continuation,
+          remainingIterations: treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
           signal: input.signal,
           forcedDecision,
           pinnedRequestTurnIds: new Set(selection.outstanding.map((row) => row.id)),
@@ -1592,7 +1597,11 @@ async function executeLoop({
           }
         }
 
-        const eligibilityError = await turnAccounting.assertPreIterationBudget(treeBudget, thread);
+        const eligibilityError = await turnAccounting.assertContinuationEligibility(
+          treeBudget.maxTotalTurns - treeBudget.spent.totalTurns,
+          treeBudget,
+          thread,
+        );
         if (eligibilityError) return exitRun(false, errorTerminal(eligibilityError));
 
         const gatewayAbort = new AbortController();
@@ -1723,6 +1732,7 @@ async function executeLoop({
           { toolName: string; arguments: string; targetRecorded: boolean }
         >();
         iteration += 1;
+        turnAccounting.recordIterationSpend(treeBudget);
         const deltaJournal = createDeltaJournal({
           threadId: input.threadId,
           appendEvents: (threadId, events) => eventWriter.appendEvents(threadId, events),

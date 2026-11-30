@@ -100,9 +100,10 @@ side: an edit's inside its command, a read's handed over once the block is store
 runtime's transactions write only the runtime's tables.
 
 Summary calls use `TurnAccounting.computeAndDebit` and the shared tree budget;
-handoff settlement is outside this loop. Summary calls do not count as model
-iterations. A run has no iteration cap: it ends when the model stops calling tools, the
-writer cancels, or the billing and cost checks (`assertPreIterationBudget`) refuse the next call. The explicit gateway, repositories, retained
+handoff settlement is outside this loop. Summary calls do not consume model
+iterations or the turn budget. A single run has no iteration cap of its own: it ends when
+the model stops calling tools, the writer cancels, or the billing, cost and tree-budget
+checks refuse the next call. The explicit gateway, repositories, retained
 Agent reader, tool registry/executor, delivery, claim, credit ledger, child
 coordinator, EventSink, and background tracker are required ports;
 no disabled behavior is represented by an omitted dependency.

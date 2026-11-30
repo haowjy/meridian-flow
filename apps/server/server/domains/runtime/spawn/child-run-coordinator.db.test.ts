@@ -337,12 +337,28 @@ function transcriptFor(
 }
 
 describe("ChildRunCoordinator spawn selection", () => {
-  it("spawns at any depth", async () => {
-    const { coordinator, parent } = await fixture();
+  it("refuses depth 4 before creating a child; depth 3 still spawns", async () => {
+    const { coordinator, parent, journal } = await fixture();
+    const refused = await coordinator.runChild(
+      {
+        kind: "spawn",
+        parentThread: { ...parent, spawnDepth: 3 },
+        parentTurnId: PARENT_TURN_ID,
+        parentExecutionId: "parent-execution",
+        agentSlug: "",
+        prompt,
+        budget,
+      },
+      { mode: "foreground" },
+    );
+    expect(refused.status).toBe("error");
+    if (refused.status === "error") expect(refused.error.code).toBe("spawn_depth_exceeded");
+    expect(journal.some((event) => event.type === "agent.spawn")).toBe(false);
+
     const allowed = await coordinator.runChild(
       {
         kind: "spawn",
-        parentThread: { ...parent, spawnDepth: 9 },
+        parentThread: { ...parent, spawnDepth: 2 },
         parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",
         agentSlug: "",
