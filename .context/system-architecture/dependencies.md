@@ -46,12 +46,12 @@ The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the 
 | `loop/delivery/runtime-delivery.ts` | `notices` |
 | `loop/delivery/runtime-delivery.ts` | `projects` |
 | `loop/delivery/runtime-delivery.ts` | `@meridian/contracts/works` |
+| `loop/execute-loop.ts` | `@meridian/agent-edit` |
 | `loop/frontier-recording.ts` | `@meridian/agent-edit` |
 | `loop/inbox-context.ts` | `notices` |
 | `loop/orchestrator.ts` | `billing` |
 | `loop/orchestrator.ts` | `context` |
 | `loop/orchestrator.ts` | `packages` |
-| `loop/orchestrator.ts` | `@meridian/agent-edit` |
 | `loop/permissions/agent-chain.ts` | `file-policy` |
 | `loop/permissions/agent-chain.ts` | `packages` |
 | `loop/permissions/agent-chain.ts` | `projects` |

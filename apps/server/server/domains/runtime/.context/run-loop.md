@@ -1,9 +1,11 @@
 # Run loop
 
 A run holds one thread claim through model calls, tool execution, and assistant
-turns. `orchestrator.ts` owns the skeleton; [delivery](delivery.md) decides what
-enters it, [request assembly](request-assembly.md) builds model input, and
-[compaction](compaction.md) shrinks history.
+turns. `orchestrator.ts` wires the run session to `run-start.ts` and classifies
+failures. `execute-loop.ts` sequences model calls, tool calls and delivery
+boundaries. `request-settlement.ts` commits responses, usage and tool refusals.
+[Delivery](delivery.md) decides what enters a run, [request assembly](request-assembly.md)
+builds model input, and [compaction](compaction.md) shrinks history.
 
 ## Ownership boundaries
 
@@ -78,7 +80,7 @@ client ID is answered with the same execution from durable facts, and once
 so no exit after preparation can strand a heartbeating claim.
 
 `persistModelResponse` mints the response ID used by tool handlers. One
-response's tool calls dispatch one at a time in call order (`orchestrator.ts`,
+response's tool calls dispatch one at a time in call order (`execute-loop.ts`,
 which awaits each `dispatchToolCall`), each result persisting before the next call
 runs; `tools/tool-executor.ts`'s parallel `executeTools` is not what the loop uses.
 A document-changing call (a registration with `documentCommand`) is a command
