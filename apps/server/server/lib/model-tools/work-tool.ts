@@ -320,6 +320,7 @@ async function archiving(deps: ToolWiringDeps, thread: Thread, work: Work, archi
       work.id,
       archived,
       { originThreadId: thread.id },
+      work.projectId,
     ),
   );
 }
@@ -375,6 +376,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
           command.work.id,
           { name: command.name, goal: command.goal, status: command.status },
           { originThreadId: thread.id },
+          command.work.projectId,
         ),
       );
     } catch (cause) {
@@ -391,6 +393,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     const transition = await deleteWorkTransition(
       { works: deps.works, stopThreads: deps.stopThreads },
       work.id,
+      work.projectId,
     );
     const before = transition.before ?? work;
     return {

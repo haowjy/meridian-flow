@@ -547,7 +547,6 @@ export function createPostgresDocumentRooms(input: {
   }
 
   async function save(loaded: Loaded, reason: string): Promise<void> {
-    const { writeKeys } = loaded;
     assertNoNestedWrite("room.save");
     loaded.saving++;
     const run = loaded.queue.then(() => saveUnlessIdle(loaded, reason));

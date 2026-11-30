@@ -176,7 +176,8 @@ export function createImportUploadService(deps: {
           return {
             summary,
             entries: parts.map((part) => {
-              const entry = answered.get(part.entryId)!;
+              const entry = answered.get(part.entryId);
+              if (!entry) throw new Error(`Missing outcome for import entry ${part.entryId}`);
               return { entryId: part.entryId, state: entry.state, reason: entry.reason };
             }),
           };

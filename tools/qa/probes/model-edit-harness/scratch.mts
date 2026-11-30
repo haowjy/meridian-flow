@@ -153,9 +153,6 @@ export async function openHarness(url: string) {
         return encodeEnvelope(docs.exportSince(since));
       });
     },
-    async saveWriterBatch(documentId: string, batch: Uint8Array) {
-      await rooms.commit(db, live(documentId), batch, "socket:writer");
-    },
 
     async close() {
       await rooms.close();

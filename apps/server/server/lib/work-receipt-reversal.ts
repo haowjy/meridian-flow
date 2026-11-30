@@ -5,7 +5,7 @@ import {
   type TurnReceiptChip,
   type WorkReversalResult,
 } from "@meridian/contracts/protocol";
-import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
+import type { ProjectId, ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { JsonValue, Thread } from "@meridian/contracts/threads";
 import {
   isReversibleWorkReceipt,
@@ -145,7 +145,7 @@ export async function reverseWorkReceipts(
       const plan = await planReceipts(deps, ordered, context.thread);
       const applied: WorkReceiptReversal[] = [];
       for (const step of plan) {
-        if (step.fate === "acts") await applyStep(deps, step.receipt);
+        if (step.fate === "acts") await applyStep(deps, step.receipt, context.thread.projectId);
         applied.push(
           result(
             step.receipt,
@@ -274,14 +274,15 @@ function workFate(
 async function applyStep(
   deps: Pick<WorkReceiptReversalDeps, "works" | "workContextNotices" | "stopThreads">,
   receipt: ReversibleWorkReceipt,
+  projectId: ProjectId,
 ): Promise<void> {
   if (receipt.operation === "create") {
-    await deps.works.softDelete(receipt.workId, deps.stopThreads);
+    await deps.works.softDelete(receipt.workId, deps.stopThreads, projectId);
   } else if (receipt.operation === "update") {
     if (!receipt.before) throw new Error("Receipt state is incomplete");
     await applyState(deps, receipt.workId, receipt.before);
   } else {
-    await deps.works.restore(receipt.workId);
+    await deps.works.restore(receipt.workId, projectId);
     await deps.workContextNotices.workChanged(receipt.workId);
   }
 }
@@ -299,6 +300,8 @@ async function applyState(
         { works: deps.works, workContextNotices: deps.workContextNotices },
         workId,
         false,
+        undefined,
+        current.projectId,
       )
     ).after;
   }
@@ -312,6 +315,8 @@ async function applyState(
         { works: deps.works, workContextNotices: deps.workContextNotices },
         workId,
         { name: state.name, goal: state.goal, status: state.status },
+        undefined,
+        current.projectId,
       )
     ).after;
   }
@@ -320,6 +325,8 @@ async function applyState(
       { works: deps.works, workContextNotices: deps.workContextNotices },
       workId,
       true,
+      undefined,
+      current.projectId,
     );
   }
 }

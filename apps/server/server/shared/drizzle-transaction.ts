@@ -26,7 +26,7 @@ type DrizzleTransactionContext = {
   participants: Map<object, ParticipantFrame<unknown>>;
   flushingParticipants: boolean;
   closed: boolean;
-  writeAttempt?: WriteKeyAttempt;
+  writeAttempt: WriteKeyAttempt;
 };
 
 export type DrizzleTransactionParticipant<State> = {
@@ -65,9 +65,13 @@ function runAsTransactionBody<T>(
   });
 }
 
-function newTransactionContext(db: DrizzleDb): DrizzleTransactionContext {
+function newTransactionContext(
+  db: DrizzleDb,
+  writeAttempt: WriteKeyAttempt,
+): DrizzleTransactionContext {
   return {
     db,
+    writeAttempt,
     afterCommit: [],
     afterRollback: [],
     locals: new Map(),
@@ -94,8 +98,7 @@ function joinTransaction<T>(
   operation: () => Promise<T>,
   options: TransactionOptions | undefined,
 ): Promise<T> {
-  if (active.writeAttempt && options?.writeKeys)
-    assertKeysHeld(active.writeAttempt, options.writeKeys);
+  if (options?.writeKeys) assertKeysHeld(active.writeAttempt, options.writeKeys);
   return operation();
 }
 
@@ -132,9 +135,8 @@ async function runNewTransaction<T>(
   for (let attempt = 1; ; ) {
     if (keys.size) assertNoNestedWrite(label);
     assertOutsideCommandTransaction("A second connection");
-    const context = newTransactionContext(db);
     const writeAttempt = { label, keys, missing: new Set<string>(), open: true };
-    context.writeAttempt = writeAttempt;
+    const context = newTransactionContext(db, writeAttempt);
     const transact = (beforeBody: (tx: DrizzleTransaction) => Promise<void>) =>
       db.transaction(
         (tx) => {
@@ -252,8 +254,7 @@ export async function runInDrizzleSavepoint<T>(
   if (!parent) return runInDrizzleTransaction(db, operation);
   const transactional = parent.db as DrizzleTransaction;
   const child: DrizzleTransactionContext = {
-    ...newTransactionContext(transactional),
-    writeAttempt: parent.writeAttempt,
+    ...newTransactionContext(transactional, parent.writeAttempt),
     locals: new Map(parent.locals),
     participants: new Map(
       [...parent.participants].map(([key, frame]) => [
@@ -384,7 +385,7 @@ export function requireWriteKeys(required: WriteKeys): void {
 }
 
 export function currentWriteKeys(): ReadonlySet<string> | undefined {
-  return activeTransaction()?.writeAttempt?.keys;
+  return activeTransaction()?.writeAttempt.keys;
 }
 
 export function isInDrizzleTransaction(): boolean {

@@ -45,7 +45,7 @@ import {
   ownerProjectIdSql,
   sourceOwnerProjectId,
 } from "./source-owner.js";
-import { loadDocumentAddresses, ownerOfDocument } from "./tree-addresses.js";
+import { loadDocumentAddresses } from "./tree-addresses.js";
 
 const DOCUMENT_PURGE_BATCH_LIMIT = 100;
 const ENTRY_PAGE = 100;
@@ -358,13 +358,11 @@ export function createDrizzleDocumentTrash(deps: {
         deps.db,
         { label: "trash.purge_unviewed", writeKeys },
         async () => {
-          const owner = await ownerOfDocument(tx(), documentId);
-          if (!owner) return null;
           // Its owner's list holds its create (no view shows it, so nothing moved it to another
           // list) and is the one an Undo of the Discard reshows it from: a read of what is still
           // unsettled, under the list's key.
           await deps.tree.submit({
-            lists: [owner],
+            lists: [list],
             make: (copies) => {
               if (copies.some(({ writer }) => unsettledOn(writer.doc, new Set([documentId]))))
                 throw new TreeRefusal("held");
@@ -380,7 +378,7 @@ export function createDrizzleDocumentTrash(deps: {
           // The list that holds its create says the content is gone: the browsers keeping a copy
           // of a Discarded document delete it on this record, the one fact they can trust.
           await deps.tree.submit({
-            lists: [owner],
+            lists: [list],
             make: (copies) => {
               for (const { writer } of copies) {
                 const create = listRecords(writer.doc).find(
