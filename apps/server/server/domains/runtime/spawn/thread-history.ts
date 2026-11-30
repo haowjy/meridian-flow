@@ -11,6 +11,7 @@ import {
 import type { TokenizerFamily } from "@meridian-flow/runtime/gateway";
 import { z } from "zod";
 import type { OwnerLookup } from "../../context/index.js";
+import type { ThreadRepositories } from "../../threads/index.js";
 import {
   countConversationTurnsBefore,
   cursorAfter,
@@ -18,7 +19,6 @@ import {
   readTranscriptPageForProjection,
   readTranscriptTurn,
 } from "../../threads/index.js";
-import type { ThreadRepositories } from "../../threads/ports/repositories.js";
 import { estimateModelPartTokens } from "../loop/compaction/estimate.js";
 import type { ToolRegistry } from "../tools/types.js";
 import { shortenCallArgs } from "./history-call-line.js";

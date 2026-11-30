@@ -1,7 +1,7 @@
 # A document's content, from shown to released
 
 What a document's text and bytes are held for, as the tree's rows and the drafts say it. Retention
-(`tree/drizzle-document-trash.ts`) and a Work's purge are the only paths that release content
+(`tree` domain, `drizzle-document-trash.ts`) and a Work's purge are the only paths that release content
 (`releaseDocumentContent`): they move a document to `released`, which nothing undoes.
 
 ```mermaid
@@ -31,7 +31,7 @@ stateDiagram-v2
   (`tree/retention-holds.ts`, `document_forks.pending`). A kept Work is one that can still come back: open, archived, or
   deleted and restorable; only a purged draft (Delete draft past its window, or a Work purged
   for good) stops being kept. Ask before the purge: a purge removes the rows the question reads.
-- **`in_no_view_since`** is written by the rows' sync (`adapters/tree-list-rows.ts`): null while
+- **`in_no_view_since`** is written by the rows' sync (`tree/adapters/tree-list-rows.ts`): null while
   any view has a row for the document, the time it left the last view otherwise.
 - **Draft purge settles the draft's pending records before deleting it.** The list
   replays those settlements in the same transaction.

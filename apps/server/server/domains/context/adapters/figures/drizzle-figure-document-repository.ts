@@ -2,13 +2,18 @@ import type { Database } from "@meridian/database";
 import { contextSources, works } from "@meridian/database/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
+import {
+  createTreeReader,
+  LIVE_TREE,
+  ownedByRequestSql,
+  sourceOwnerProjectId,
+  type TreeView,
+} from "../../../tree/index.js";
 import { mapFigureFileType } from "../../figures/figure-file-types.js";
 import type {
   DocumentFileRecord,
   FigureDocumentRepository,
 } from "../../ports/figure-document-repository.js";
-import { ownedByRequestSql, sourceOwnerProjectId } from "../../tree/source-owner.js";
-import { createTreeReader, LIVE_TREE, type TreeView } from "../../tree/tree-view.js";
 
 type DocumentRow = {
   id: string;

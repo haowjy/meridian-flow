@@ -1,6 +1,6 @@
 import type { BinaryDocumentFileType } from "@meridian/contracts/protocol";
 
-import type { TreeView } from "../tree/tree-view.js";
+import type { TreeView } from "../../tree/index.js";
 
 export interface DocumentFileRecord {
   assetDocumentId: string;

@@ -3,7 +3,7 @@ import type { Connection } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { TreeList } from "../ports/tree-list-store.js";
-import { ownerFrom, ownerProjectIdSql } from "../tree/source-owner.js";
+import { ownerFrom, ownerProjectIdSql } from "../source-owner.js";
 
 export async function listIdOf(db: DrizzleDb, list: TreeList): Promise<string | null> {
   const tx = currentDrizzleDb(db as Database);

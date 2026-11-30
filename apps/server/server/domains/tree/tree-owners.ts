@@ -9,10 +9,14 @@ import {
   type UndoReport,
 } from "@meridian/project-tree";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { type OwnerFate, ownerOfColumns, readOwnerFates } from "./draft-owner.js";
-import { currentDrizzleDb, type DrizzleDb, requireWriteKeys } from "./drizzle-transaction.js";
-import { isUuid } from "./uuid.js";
-import type { WriteKeys } from "./write-keys.js";
+import { type OwnerFate, ownerOfColumns, readOwnerFates } from "../../shared/draft-owner.js";
+import {
+  currentDrizzleDb,
+  type DrizzleDb,
+  requireWriteKeys,
+} from "../../shared/drizzle-transaction.js";
+import { isUuid } from "../../shared/uuid.js";
+import type { WriteKeys } from "../../shared/write-keys.js";
 
 export type ClosedSource = { why: ClosedOwnerWhy };
 

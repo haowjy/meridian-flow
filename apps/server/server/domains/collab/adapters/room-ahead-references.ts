@@ -11,7 +11,7 @@ import {
 import { nodeOf } from "@meridian/loro-prosemirror";
 import { walkLinkOccurrences } from "@meridian/markup/links";
 import type { Schema } from "prosemirror-model";
-import type { DocumentLastAddress } from "../../context/document-uri-resolver.js";
+import type { DocumentLastAddress } from "../../tree/index.js";
 import { deriveDocumentLinkRows } from "../domain/document-link-rows.js";
 import type { AheadRefRegistrar } from "../domain/ports/document-link-scope.js";
 

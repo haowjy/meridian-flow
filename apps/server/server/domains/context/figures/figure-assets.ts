@@ -1,12 +1,11 @@
 import type { GetFigureSignedUrlResponse } from "@meridian/contracts/protocol";
-import { drawObjectKey, objectStoreKeyFromStorageUrl } from "../../storage/object-storage-url.js";
-import type { ObjectStorePort, ObjectStoreResult } from "../../storage/ports/object-store.js";
+import type { ObjectStorePort, ObjectStoreResult } from "../../storage/index.js";
+import { drawObjectKey, objectStoreKeyFromStorageUrl } from "../../storage/index.js";
+import type { TreeView } from "../../tree/index.js";
 import type {
   DocumentFileRecord,
   FigureDocumentRepository,
 } from "../ports/figure-document-repository.js";
-
-import type { TreeView } from "../tree/tree-view.js";
 
 export type FigureAssetErrorCode =
   | "document_not_found"

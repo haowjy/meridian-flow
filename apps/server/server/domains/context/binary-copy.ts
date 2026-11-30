@@ -9,7 +9,7 @@ import {
   objectStoreKeyFromStorageUrl,
   previewObjectKey,
 } from "../storage/index.js";
-import type { CopiedFrom } from "./document-metadata.js";
+import type { CopiedFrom } from "../tree/index.js";
 import type {
   BinaryFileRef,
   ContextBinaryWriteResult,
