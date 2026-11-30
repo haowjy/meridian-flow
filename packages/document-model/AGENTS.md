@@ -4,9 +4,10 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
 `work/local-first-design/loro-build/design.md` §1 and §4 in the docs repository.
 
 - A document room holds one structure doc (value maps `parent`, `order`, `node`, `attrs`,
-  `pieces`, keyed by block id) and one text doc per textblock, keyed by its block id
-  (`RoomDocs`). A draft's fork writes only the `d.*` override maps and its own forks of the text
-  docs it wrote; it reads Live's text for every other block. Never write a base map from a fork:
+  `pieces`, keyed by block id) and text docs keyed by doc key (`RoomDocs`),
+  not by block id. Use `textOf(id)` to read what a block shows. A draft's fork writes only the `d.*` override maps and its own forks of the text
+  docs it wrote; it reads Live's text for every other block. Discard switches which text doc
+  its paragraph reads; see [text generations](.context/state-machines.md). Never write a base map from a fork:
   `StructureWriter` is the one writer of structure values. A press deletes the overrides it read
   (`deletePressed`), and an Undo puts back the values its edit changed and nothing more
   (`putBackValues`). Never read a `d.*` map directly; go through `StructureView`, and tell a
@@ -16,7 +17,7 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   after that throws `RoomDocsFreedError`. In the browser, destroy the `EditorView` first, then free
   its docs. A planning view at a read's frontiers is `docs.at(docs.frontiers())`, not a raw
   `forkAt`: it works after the history cutoff and frees like any copy. Export its writes with
-  `view.exportSince(docs.shownVersion())`; the view's own `version()` ships a block it forked from
+  `view.exportSince(docs.writeVersion())`; the view's own `version()` ships a block it forked from
   Live with that block's whole history.
 - Every container and cursor Loro returns is a WASM handle that no garbage collector frees: use it
   inside `scoped`, `inText` or `inMap` (`handles.ts`) and never keep one past its call; `DocCursor`
@@ -55,8 +56,7 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   import, before any reader: they return the restore the copy wrote (`Imported.restore`), and its
   holder sends and saves it like a local write (`encodeChanges`). A restore only sets `order` back
   to the record's key: a block a split or a join copied can then show beside its copy, which the
-  writer deletes. They are the only ways ops enter a copy; never import into one of its docs
-  directly. `removals.ts` holds the rule's functions; `UNTRACKED_ORIGIN` commits keep them out of
+  writer deletes. They are the doors for incoming batches; never import into one of its docs directly. `removals.ts` holds the rule's functions; `UNTRACKED_ORIGIN` commits keep them out of
   every Undo history. Never move the record into a second map: an Undo can then delete it while
   another peer's removal stands.
 - A batch is an envelope of `(docKey, bytes)` (`encodeEnvelope`); a room's version is the same
@@ -74,7 +74,8 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   stand and puts back the ones it deleted (Loro's `UndoManager` in the editor, `textInverse`
   here). Structure goes back key by key to the value before the edit, last writer wins. Every
   edit, stored or an editor step, keeps what its copy showed of the text docs under the blocks it
-  touched (`Edit.read`, `readOf`, taken just after the edit and never again: an editor step's
+  touched (`Edit.read`, `readOf`, taken at the edit and never again; Discard counts its
+  old text before changing which doc each paragraph reads: an editor step's
   Undo and Redo count what the step read, not what a run since showed, or a Redo of a join, or a
   Ctrl+Z after a Redo, takes a peer's words the step never read). A removal the Undo writes counts as
   read only those versions, what its record had read, what a removal below it read and the Undo's
@@ -91,10 +92,10 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   change. Don't add a test that leaves an Undo out; the one case an Undo
   can't run is history cut away (`holdsEdit`). Every commit message is `commit-message.ts`'s:
   who wrote it (`by`: a turn or a press; none is the writer).
-- Each writer takes a fresh peer id (`freshPeerId`, `freshServerPeerId`); a copy uses its one
-  peer across all its docs. A draft copy's own Live copy takes another, which the `RoomDocs`
-  constructor enforces: a press writes both rooms from one copy, and one peer would mint the same
-  op ids in both.
+- Each writer takes a fresh peer id (`freshPeerId`, `freshServerPeerId`). Live and the
+  structure use their room's peer; each fork text doc takes its own marked peer so generations
+  of the same paragraph can merge without reusing op ids. The mark is independent of the
+  server/client split. A draft's Live copy always takes a distinct room peer.
 - The block-change model (`changes.ts`, `invert.ts`; design §2) works on a draft copy and forwards
   it first. `changedBlocks` groups what differs from Live into changes: blocks under an inserted
   or removed container, and blocks a write moved text between, by the `d.pieces` record that
@@ -109,7 +110,9 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   `applyBlocks` imports the fork's text into
   Live and writes the chosen overrides there, a removal as a new record stamped with the Live
   version the writer was shown (`liveVersion`; a text doc it lacks counts as never shown);
-  `discardBlocks` makes the fork take Live's. Both delete the overrides they read. Run each on a
+  `discardBlocks` returns the fork's paragraphs to reading Live without writing text.
+  Both delete the overrides they read. Only the server merges a retired text doc back when
+  a draft write in it is absent from both the Discard's record and Live. Run each on a
   command's own copy, so the press's writes have peers no later write shares. Each returns, per
   change, the edit it made in each room (`PressedChange`, JSON for `press_changes`). `undoPress`
   takes both sides of every change back (`takeBack`), Live's first; then the fork is returned to

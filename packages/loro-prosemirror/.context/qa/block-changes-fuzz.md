@@ -24,7 +24,8 @@ every block where Live (L), the fork (F) and the Draft tab (T) differ, and the f
 Live and its Live tab (a writer typing in Live, synced at random, so a press can meet Live typing
 the pressing tab never saw), the fork (the draft's room copy, with its own Live copy) and the Draft
 tab (its own copies of both, synced at random; a stale Draft tab goes on typing after a Discard
-all). Every Live write in a press goes through the product's own import and restore rule; the
+all). The stale tab can also deliver its fork text batch before its own Live text batch.
+Every Live write in a press goes through the product's own import and restore rule; the
 probe never writes a removal or a restore itself. Each press, Discard and Undo runs on a command's own
 copy of the fork room, as the server runs them, so its writes have fresh peers. Only the changes it
 returns reach the rooms, encoded as the server commits them (`encodeChanges`), Live's first and the

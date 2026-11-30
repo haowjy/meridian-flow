@@ -44,7 +44,7 @@ write carries no ids (it writes text), so its pairing is by content only; the co
 - **A write plans on what the model read**, so a word the writer deleted after that read stays
   deleted. The read's frontier is a per-doc map (`frontier.ts`, `encodeFrontierMap`), the
   reply's own batches merged in by their end version; the write plans on `docs.at(frontiers)`,
-  exports one batch (`exportSince(shownVersion())`) by its turn (`commitMessage`, `{by: {turn}}`) and
+  exports one batch (`exportSince(writeVersion())`) by its turn (`commitMessage`, `{by: {turn}}`) and
   saves it through `rooms.save` with an `AgentWriteRecord`: its `edit` (`editSince` in
   `@meridian/document-model`) is what Undo judges and takes back, and its `delta` (`captureDelta`)
   the blocks before and after, which the card's rows and the edit listing show.
