@@ -13,8 +13,6 @@ export interface CheckoutBaseline {
   handoffKind: CheckoutHandoffKind;
   /** The Checkout session that buys extra credits; null for a plan, which Stripe's subscription confirms. */
   sessionId: string | null;
-  /** Only on a handoff the previous build saved before sessions were kept: the arrival times it had already seen. */
-  legacySeenAt?: string[];
 }
 
 function isHandoffKind(value: unknown): value is CheckoutHandoffKind {
@@ -36,20 +34,6 @@ export function parseCheckoutBaseline(raw: string | null): CheckoutBaseline | nu
     const { entryId, handoffKind } = parsed;
     if (typeof parsed.sessionId === "string" || parsed.sessionId === null) {
       return { entryId, handoffKind, sessionId: parsed.sessionId };
-    }
-    // The previous build saved `amountUsd` and `transactionFingerprints` (`kind|createdAt|amountUsd`) instead of a session; keep reading it until those handoffs have all aged out
-    if (parsed.amountUsd === null) return { entryId, handoffKind, sessionId: null };
-    if (
-      typeof parsed.amountUsd === "string" &&
-      Array.isArray(parsed.transactionFingerprints) &&
-      parsed.transactionFingerprints.every((entry) => typeof entry === "string")
-    ) {
-      return {
-        entryId,
-        handoffKind,
-        sessionId: null,
-        legacySeenAt: parsed.transactionFingerprints.map((entry: string) => entry.split("|")[1]),
-      };
     }
     return null;
   } catch {
@@ -78,7 +62,7 @@ export function clearCheckoutBaseline(storage: Storage | null): void {
 }
 
 export function confirmedBySubscription(baseline: CheckoutBaseline): boolean {
-  return baseline.sessionId === null && !baseline.legacySeenAt;
+  return baseline.sessionId === null;
 }
 
 // A plan is confirmed by Stripe itself, the same read the plan card shows; extra credits by the ledger purchase their own Checkout session settled
@@ -93,10 +77,7 @@ export function isCheckoutConfirmed(
       (subscription.status === "active" || subscription.status === "trialing")
     );
   }
-  const { legacySeenAt, sessionId } = baseline;
-  return (evidence.transactions ?? []).some((transaction) =>
-    legacySeenAt
-      ? transaction.kind === "purchase" && !legacySeenAt.includes(transaction.createdAt)
-      : transaction.checkoutSessionId === sessionId,
+  return (evidence.transactions ?? []).some(
+    (transaction) => transaction.checkoutSessionId === baseline.sessionId,
   );
 }
