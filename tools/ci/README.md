@@ -3,7 +3,7 @@
 [CI](../../.github/workflows/ci.yml) runs on manual dispatch, or when Deploy Staging calls it,
 and its four parallel quality jobs are:
 
-- `quality-static`: lint, debug probes, negative space, slop lint, the comment check, i18n, the Nx graph, the architecture map and PR-body checks.
+- `quality-static`: Biome lint (`lint:biome`), debug probes, slop lint, the comment check, i18n, the Nx graph, the architecture map and PR-body checks.
 - `quality-typecheck`: typecheck, with runner-local Nx caching only.
 - `quality-test-1` and `quality-test-2`: the default unit test projects, using
   Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script.
@@ -19,8 +19,9 @@ after partial reruns. A failing group does not cancel the others.
 
 `package.json`'s `scripts.check` remains the local full gate and the source of
 truth. `run-check-group.mjs` reads its `pnpm <script> && ...` chain and invokes
-those same named scripts. The test group forwards trailing arguments to that
-script; static and typecheck reject them. New steps automatically join `quality-static`.
+those same named scripts; `pnpm lint` runs the static group via
+`node tools/ci/run-check-group.mjs static`. The test group forwards trailing arguments to that
+script; static and typecheck reject them. New steps automatically join `quality-static` and `pnpm lint`.
 Unsupported chain syntax or a missing isolated/DB step fails explicitly.
 `check:db` stays local; CI's separate `db-tests` job provisions Postgres,
 forces the DB suite, then runs `pnpm test:probes`, the self-contained database probes in
