@@ -641,10 +641,6 @@ msgstr ""
 msgid "{work} is reordering this."
 msgstr ""
 
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "{work} was closed."
-#~ msgstr ""
-
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "<0.1 s"
 msgstr "<0.1 秒"
@@ -1601,10 +1597,6 @@ msgstr ""
 msgid "Commands"
 msgstr ""
 
-#: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
-#~ msgid "Comment"
-#~ msgstr ""
-
 #: src/features/chat/ChatView.tsx
 msgid "Compact conversation"
 msgstr ""
@@ -1932,6 +1924,10 @@ msgstr ""
 
 #: src/core/editor/images/RemoteImagePlaceholder.tsx
 msgid "Couldn't load image"
+msgstr ""
+
+#: src/features/agents/AgentPicker.tsx
+msgid "Couldn't load models."
 msgstr ""
 
 #: src/features/project/chat/RecentChatsLanding.tsx
@@ -2734,11 +2730,7 @@ msgid "epigraph"
 msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
-msgid "Experimental"
-msgstr ""
-
-#: src/features/agents/AgentPicker.tsx
-msgid "Experimental: a newer or less-tested model that may behave less reliably."
+msgid "Experimental models"
 msgstr ""
 
 #: src/features/import/import-presentation.ts
@@ -3279,6 +3271,10 @@ msgstr ""
 msgid "Left out:"
 msgstr ""
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Less tested in Meridian Flow, so replies may be less reliable."
+msgstr ""
+
 #: src/features/chat/composer/placeholders.ts
 msgid "Let's work on it"
 msgstr "我们开始吧"
@@ -3598,10 +3594,6 @@ msgstr ""
 
 #: src/features/chat/composer/toolbar/ComposerToolbar.tsx
 msgid "More composer controls"
-msgstr ""
-
-#: src/features/agents/AgentPicker.tsx
-msgid "More models"
 msgstr ""
 
 #: src/features/project/context/entry-drag/drop-choice.ts
@@ -4069,10 +4061,6 @@ msgstr ""
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Not renamed"
 msgstr ""
-
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "Not renamed: {closed} Copy takes the name you typed."
-#~ msgstr ""
 
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Not renamed: {explanation} Copy takes the name you typed."
@@ -5018,18 +5006,6 @@ msgstr ""
 msgid "Saved on this device only"
 msgstr ""
 
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Restore the chat to see it."
-#~ msgstr ""
-
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Restore the Work to see it."
-#~ msgstr ""
-
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Unarchive the Work to see it."
-#~ msgstr ""
-
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved to your account"
 msgstr ""
@@ -5720,10 +5696,6 @@ msgstr ""
 #: src/features/chat/composer/Composer.tsx
 msgid "The upload was stopped."
 msgstr ""
-
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "The Work was closed."
-#~ msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Theme"

@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { LucideIcon } from "lucide-react";
-import type { HTMLAttributes, MouseEvent, ReactElement, ReactNode, Ref } from "react";
+import type { HTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
 
 import { cn } from "@/lib/utils";
 import { EntryName } from "./entry-name";
@@ -66,8 +66,6 @@ type ListRowProps = {
   describedBy?: string;
   controlProps?: ControlProps;
   frameProps?: FrameProps;
-  /** Must return the control itself (a Tooltip trigger `asChild`), never a wrapping element. */
-  wrapControl?: (control: ReactElement) => ReactNode;
 } & (
   | {
       title: string;
@@ -101,7 +99,6 @@ export function ListRow({
   below,
   describedBy,
   controlProps,
-  wrapControl,
   frameProps,
   menu,
 }: ListRowProps) {
@@ -174,7 +171,7 @@ export function ListRow({
         pointed && !current && !selected && "bg-ink-fill",
       )}
     >
-      {wrapControl ? wrapControl(control) : control}
+      {control}
       {notice}
       {actions || menu ? (
         <span

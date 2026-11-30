@@ -641,10 +641,6 @@ msgstr "{work} is renaming this to {place}."
 msgid "{work} is reordering this."
 msgstr "{work} is reordering this."
 
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "{work} was closed."
-#~ msgstr "{work} was closed."
-
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "<0.1 s"
 msgstr "<0.1 s"
@@ -1601,10 +1597,6 @@ msgstr "Comes back when {keptWith} is restored"
 msgid "Commands"
 msgstr "Commands"
 
-#: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
-#~ msgid "Comment"
-#~ msgstr "Comment"
-
 #: src/features/chat/ChatView.tsx
 msgid "Compact conversation"
 msgstr "Compact conversation"
@@ -1933,6 +1925,10 @@ msgstr "Couldn't load documents."
 #: src/core/editor/images/RemoteImagePlaceholder.tsx
 msgid "Couldn't load image"
 msgstr "Couldn't load image"
+
+#: src/features/agents/AgentPicker.tsx
+msgid "Couldn't load models."
+msgstr "Couldn't load models."
 
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "Couldn't load more chats."
@@ -2734,12 +2730,8 @@ msgid "epigraph"
 msgstr "epigraph"
 
 #: src/features/agents/AgentPicker.tsx
-msgid "Experimental"
-msgstr "Experimental"
-
-#: src/features/agents/AgentPicker.tsx
-msgid "Experimental: a newer or less-tested model that may behave less reliably."
-msgstr "Experimental: a newer or less-tested model that may behave less reliably."
+msgid "Experimental models"
+msgstr "Experimental models"
 
 #: src/features/import/import-presentation.ts
 msgid "Expired"
@@ -3279,6 +3271,10 @@ msgstr "Left"
 msgid "Left out:"
 msgstr "Left out:"
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Less tested in Meridian Flow, so replies may be less reliable."
+msgstr "Less tested in Meridian Flow, so replies may be less reliable."
+
 #: src/features/chat/composer/placeholders.ts
 msgid "Let's work on it"
 msgstr "Let's work on it"
@@ -3599,10 +3595,6 @@ msgstr "More chats couldn't load."
 #: src/features/chat/composer/toolbar/ComposerToolbar.tsx
 msgid "More composer controls"
 msgstr "More composer controls"
-
-#: src/features/agents/AgentPicker.tsx
-msgid "More models"
-msgstr "More models"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 #: src/features/project/context/EntryDestinationPicker.tsx
@@ -4069,10 +4061,6 @@ msgstr "Not moved"
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Not renamed"
 msgstr "Not renamed"
-
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "Not renamed: {closed} Copy takes the name you typed."
-#~ msgstr "Not renamed: {closed} Copy takes the name you typed."
 
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Not renamed: {explanation} Copy takes the name you typed."
@@ -5018,18 +5006,6 @@ msgstr "Saved locally (offline)"
 msgid "Saved on this device only"
 msgstr "Saved on this device only"
 
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Restore the chat to see it."
-#~ msgstr "Saved to draft. Restore the chat to see it."
-
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Restore the Work to see it."
-#~ msgstr "Saved to draft. Restore the Work to see it."
-
-#: src/features/chat/thinking-digest.ts
-#~ msgid "Saved to draft. Unarchive the Work to see it."
-#~ msgstr "Saved to draft. Unarchive the Work to see it."
-
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved to your account"
 msgstr "Saved to your account"
@@ -5720,10 +5696,6 @@ msgstr "The upload to storage failed."
 #: src/features/chat/composer/Composer.tsx
 msgid "The upload was stopped."
 msgstr "The upload was stopped."
-
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "The Work was closed."
-#~ msgstr "The Work was closed."
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Theme"
