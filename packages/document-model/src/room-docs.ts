@@ -5,16 +5,22 @@ import {
   readCommitMessage,
   type TurnAuthor,
 } from "./commit-message.js";
+import { DiscardedChanges } from "./discarded.js";
 import type { Envelope } from "./envelope.js";
-import { freshPeerId, freshServerPeerId, isServerPeer, type PeerId } from "./peer.js";
+import { draftTextPeer, isDraftTextPeer, isServerPeer, type PeerId, peerBeside } from "./peer.js";
 import { answerRemovals } from "./removals.js";
 import {
   type BlockId,
+  baseTextKey,
+  blockOfText,
   configureDoc,
   type DocKey,
+  DRAFT_TEXT_MAP,
   type ShapeSchema,
   STRUCTURE_KEY,
+  type TextDocKey,
 } from "./shape.js";
+import { draftTextKeyOf, draftTextOf } from "./structure.js";
 import {
   type DocVersion,
   docCovers,
@@ -29,13 +35,14 @@ export interface Imported {
   changed: DocKey[];
   pending: boolean;
   restore: DocChange[];
+  textRecords?: readonly BlockId[];
 }
 
 export interface ImportedBatch extends Imported {
   authors(): ReadonlyMap<BlockId, TurnAuthor>;
 }
 
-type Brought = Map<BlockId, { doc: LoroDoc; spans: ImportStatus["success"] }>;
+type Brought = Map<TextDocKey, { doc: LoroDoc; spans: ImportStatus["success"] }>;
 
 function authorsOf(brought: Brought, intoDraft: boolean): ReadonlyMap<BlockId, TurnAuthor> {
   const out = new Map<BlockId, TurnAuthor>();
@@ -53,7 +60,7 @@ function authorsOf(brought: Brought, intoDraft: boolean): ReadonlyMap<BlockId, T
         counter = change.counter + change.length;
       }
     }
-    if (only && turn !== null) out.set(key, { turn });
+    if (only && turn !== null) out.set(blockOfText(key), { turn });
   }
   return out;
 }
@@ -154,10 +161,12 @@ export class RoomDocs {
   readonly shape: ShapeSchema;
   readonly peer: PeerId;
   private readonly structureDoc: LoroDoc;
-  readonly texts = new Map<BlockId, LoroDoc>();
+  private readonly texts = new Map<TextDocKey, LoroDoc>();
+  private readonly textKeysByBlock = new Map<BlockId, Set<TextDocKey>>();
   readonly live: RoomDocs | null;
   private ownedLive: RoomDocs | null = null;
-  private readonly textWriteListeners = new Set<(id: BlockId, doc: LoroDoc) => void>();
+  private discarded?: DiscardedChanges;
+  private readonly textWriteListeners = new Set<(key: TextDocKey, doc: LoroDoc) => void>();
   private readonly importListeners = new Set<() => void>();
   private freed = false;
 
@@ -196,7 +205,7 @@ export class RoomDocs {
     const docs = new RoomDocs(shape, peer, structure, live);
     try {
       for (const [key, data] of snapshots)
-        if (key !== STRUCTURE_KEY) docs.texts.set(key, docs.adopt(LoroDoc.fromSnapshot(data)));
+        if (key !== STRUCTURE_KEY) docs.keepText(key, LoroDoc.fromSnapshot(data));
     } catch (error) {
       docs.free();
       throw error;
@@ -235,7 +244,7 @@ export class RoomDocs {
     const live = this.live?.fork(peerBeside(peer)) ?? null;
     const copy = new RoomDocs(this.shape, peer, this.structure.fork(), live);
     copy.ownedLive = live;
-    for (const [id, doc] of this.texts) copy.texts.set(id, copy.adopt(doc.fork()));
+    for (const [id, doc] of this.texts) copy.keepText(id, doc.fork());
     return copy;
   }
 
@@ -246,8 +255,7 @@ export class RoomDocs {
    */
   frontiers(): Map<DocKey, Frontiers> {
     const out = new Map<DocKey, Frontiers>([[STRUCTURE_KEY, this.structure.frontiers()]]);
-    for (const [key, doc] of this.live?.texts ?? []) out.set(key, doc.frontiers());
-    for (const [key, doc] of this.texts) out.set(key, doc.frontiers());
+    for (const [key, doc] of this.shownTexts()) out.set(key, doc.frontiers());
     return out;
   }
 
@@ -283,10 +291,11 @@ export class RoomDocs {
     try {
       for (const [key, at] of frontiers) {
         if (key === STRUCTURE_KEY) continue;
-        const own = this.texts.get(key);
-        const base = own ? null : this.live?.texts.get(key);
-        if (own) copy.texts.set(key, copy.adopt(view(own, at)));
-        else if (base && live) live.texts.set(key, live.adopt(view(base, at)));
+        const id = blockOfText(key);
+        const doc = this.docAtRead(key, at);
+        if (!doc) continue;
+        if (copy.textKey(id) === key && this.texts.has(key)) copy.keepText(key, view(doc, at));
+        else live?.keepText(key, view(doc, at));
       }
     } catch (error) {
       copy.free();
@@ -297,25 +306,61 @@ export class RoomDocs {
 
   textOf(id: BlockId): LoroDoc | undefined {
     this.alive();
-    return this.texts.get(id) ?? this.live?.textOf(id);
+    return this.ownTextOf(id) ?? this.live?.textOf(id);
   }
 
-  textKeys(): Set<BlockId> {
+  textKey(id: BlockId): TextDocKey {
+    return (this.draft && draftTextKeyOf(this.structure, id)) || baseTextKey(id);
+  }
+
+  shownTextKey(id: BlockId): TextDocKey {
+    return this.ownTextOf(id) ? this.textKey(id) : baseTextKey(id);
+  }
+
+  ownTextOf(id: BlockId): LoroDoc | undefined {
     this.alive();
-    return new Set([...(this.live?.textKeys() ?? []), ...this.texts.keys()]);
+    return this.texts.get(this.textKey(id));
   }
 
-  writableText(id: BlockId): { doc: LoroDoc; before: Frontiers } {
-    const own = this.texts.get(id);
-    let written: { doc: LoroDoc; before: Frontiers };
-    if (own) written = { doc: own, before: own.frontiers() };
-    else {
-      const base = this.live?.textOf(id);
-      const doc = this.adopt(base ? base.fork() : new LoroDoc());
-      written = { doc, before: base ? base.frontiers() : doc.frontiers() };
-      this.texts.set(id, doc);
+  *currentTexts(): Iterable<[TextDocKey, LoroDoc]> {
+    for (const id of this.textKeysByBlock.keys()) {
+      const key = this.textKey(id);
+      const doc = this.texts.get(key);
+      if (doc) yield [key, doc];
     }
-    for (const listener of this.textWriteListeners) listener(id, written.doc);
+  }
+
+  private *shownTexts(): Iterable<[TextDocKey, LoroDoc]> {
+    yield* this.currentTexts();
+    for (const [key, doc] of this.live?.texts ?? [])
+      if (!this.ownTextOf(blockOfText(key))) yield [key, doc];
+  }
+
+  docAtRead(key: DocKey, at: Frontiers): LoroDoc | undefined {
+    const own = this.doc(key);
+    if (key === STRUCTURE_KEY) return own;
+    if (!own) return this.live?.doc(key);
+    const have = docVersion(own);
+    return at.every(({ peer, counter }) => (have.get(peer) ?? 0) > counter)
+      ? own
+      : this.live?.doc(key);
+  }
+
+  *ownedTexts(): Iterable<[TextDocKey, LoroDoc]> {
+    this.alive();
+    yield* this.texts;
+  }
+
+  writableText(id: BlockId): { key: TextDocKey; doc: LoroDoc; before: Frontiers } {
+    const key = this.textKey(id);
+    const own = this.texts.get(key);
+    let written: { key: TextDocKey; doc: LoroDoc; before: Frontiers };
+    if (own) written = { key, doc: own, before: own.frontiers() };
+    else {
+      const doc = this.textForImport(key);
+      written = { key, doc, before: doc.frontiers() };
+    }
+    for (const listener of this.textWriteListeners) listener(key, written.doc);
     return written;
   }
 
@@ -324,7 +369,7 @@ export class RoomDocs {
    * `writableText`), before its first op: a Loro `UndoManager` records only commits made after it
    * exists, so an Undo history starts watching a doc here. Returns the stop.
    */
-  beforeTextWrite(listener: (id: BlockId, doc: LoroDoc) => void): () => void {
+  beforeTextWrite(listener: (key: TextDocKey, doc: LoroDoc) => void): () => void {
     this.textWriteListeners.add(listener);
     return () => this.textWriteListeners.delete(listener);
   }
@@ -351,8 +396,17 @@ export class RoomDocs {
 
   shownVersion(): Map<DocKey, DocVersion> {
     const out = new Map<DocKey, DocVersion>();
-    for (const [key, doc] of this.live?.texts ?? []) out.set(key, docVersion(doc));
-    for (const [key, doc] of this.owned()) out.set(key, docVersion(doc));
+    out.set(STRUCTURE_KEY, docVersion(this.structure));
+    for (const [key, doc] of this.shownTexts()) out.set(key, docVersion(doc));
+    return out;
+  }
+
+  writeVersion(): RoomVersion {
+    const out = this.version();
+    for (const [key, doc] of this.live?.texts ?? []) {
+      const current = this.textKey(blockOfText(key));
+      if (!out.has(current)) out.set(current, docVersion(doc));
+    }
     return out;
   }
 
@@ -399,7 +453,8 @@ export class RoomDocs {
     this.alive();
     for (const [key, bytes] of batch) {
       const meta = checkBytes(key, bytes, false);
-      const target = this.doc(key) ?? this.live?.textOf(key);
+      const target =
+        this.doc(key) ?? (key !== STRUCTURE_KEY ? this.live?.textOf(blockOfText(key)) : undefined);
       if (target) checkCutoff(key, target, bytes, meta);
     }
     for (const listener of this.importListeners) listener();
@@ -408,12 +463,7 @@ export class RoomDocs {
     const brought: Brought = new Map();
     let pending = false;
     for (const [key, bytes] of batch) {
-      let doc = this.doc(key);
-      if (!doc) {
-        const base = this.live?.textOf(key);
-        doc = this.adopt(base ? base.fork() : new LoroDoc());
-        this.texts.set(key, doc);
-      }
+      const doc = key === STRUCTURE_KEY ? this.structureDoc : this.textForImport(key);
       const at = doc.oplogFrontiers();
       const status = doc.import(bytes);
       if (status.pending) pending = true;
@@ -421,11 +471,31 @@ export class RoomDocs {
       if (key !== STRUCTURE_KEY && status.success.size > 0)
         brought.set(key, { doc, spans: status.success });
     }
+    const textRecords = changed.includes(STRUCTURE_KEY) ? this.changedTextRecords(before) : [];
+    for (const id of textRecords) {
+      const key = this.textKey(id);
+      if (this.forwardText(key) && !changed.includes(key)) changed.push(key);
+    }
+    const restore = this.reconcileDraftText(textRecords, changed);
+    for (const { key } of restore) if (!changed.includes(key)) changed.push(key);
+    const typed = restore.flatMap(({ key }) => (key === STRUCTURE_KEY ? [] : [key]));
+    if (this.live && isServerPeer(this.peer)) {
+      for (const [key, { spans }] of brought) {
+        const id = blockOfText(key);
+        if (key === this.textKey(id) && [...spans.keys()].some(isDraftTextPeer)) typed.push(key);
+      }
+    }
+    restore.push(...this.answer(before, changed, typed));
     return {
       changed,
       pending,
-      restore: this.answer(before, changed),
-      authors: () => authorsOf(brought, this.draft),
+      restore,
+      textRecords,
+      authors: () =>
+        authorsOf(
+          new Map([...brought].filter(([key]) => this.textKey(blockOfText(key)) === key)),
+          this.draft,
+        ),
     };
   }
 
@@ -435,25 +505,14 @@ export class RoomDocs {
     for (const listener of this.importListeners) listener();
     const before = this.structureDoc.frontiers();
     const changed: DocKey[] = [];
-    const pull = (key: DocKey, from: LoroDoc, into: LoroDoc) => {
-      const at = into.oplogFrontiers();
-      const update = withVector(docVersion(into), (vector) =>
-        from.export({ mode: "update", from: vector }),
-      );
-      into.import(update);
-      if (!sameFrontiers(into.oplogFrontiers(), at)) changed.push(key);
-    };
-    pull(STRUCTURE_KEY, live.structure, this.structure);
-    for (const [id, doc] of this.texts) {
-      const base = live.textOf(id);
-      if (base) pull(id, base, doc);
-    }
+    if (pullOps(live.structure, this.structure)) changed.push(STRUCTURE_KEY);
+    for (const [key] of this.currentTexts()) if (this.forwardText(key)) changed.push(key);
     return { changed, pending: false, restore: this.answer(before, changed) };
   }
 
-  private answer(before: Frontiers, changed: DocKey[]): DocChange[] {
-    if (!changed.includes(STRUCTURE_KEY)) return [];
-    const restore = answerRemovals(this, before);
+  private answer(before: Frontiers, changed: DocKey[], typed: TextDocKey[] = []): DocChange[] {
+    if (typed.length === 0 && !changed.includes(STRUCTURE_KEY)) return [];
+    const restore = answerRemovals(this, before, { typed, forkOnly: true });
     for (const { key } of restore) if (!changed.includes(key)) changed.push(key);
     return restore;
   }
@@ -463,10 +522,114 @@ export class RoomDocs {
     this.structureDoc.free();
     for (const doc of this.texts.values()) doc.free();
     this.texts.clear();
+    this.textKeysByBlock.clear();
+    this.discarded = undefined;
     this.ownedLive?.free();
     this.textWriteListeners.clear();
     this.importListeners.clear();
     this.freed = true;
+  }
+
+  private textForImport(key: TextDocKey): LoroDoc {
+    const own = this.texts.get(key);
+    if (own) return own;
+    const base = this.live?.textOf(blockOfText(key));
+    return this.keepText(key, base ? base.fork() : new LoroDoc());
+  }
+
+  private keepText(key: TextDocKey, doc: LoroDoc): LoroDoc {
+    doc.setPeerId(this.draft ? draftTextPeer(this.peer) : this.peer);
+    configureDoc(doc, this.shape);
+    this.texts.set(key, doc);
+    const id = blockOfText(key);
+    const keys = this.textKeysByBlock.get(id);
+    if (keys) keys.add(key);
+    else this.textKeysByBlock.set(id, new Set([key]));
+    return doc;
+  }
+
+  private changedTextRecords(before: Frontiers): BlockId[] {
+    if (!this.draft || sameFrontiers(before, this.structure.frontiers())) return [];
+    const diff = this.structure
+      .diff(before, this.structure.frontiers(), true)
+      .find(([name]) => name === `cid:root-${DRAFT_TEXT_MAP}:Map`)?.[1];
+    return diff?.type === "map" ? Object.keys(diff.updated) : [];
+  }
+
+  private forwardText(key: TextDocKey): boolean {
+    const base = this.live?.textOf(blockOfText(key));
+    const into = this.texts.get(key);
+    return !!(base && into && pullOps(base, into));
+  }
+
+  mergeRetiredTextSince(before: Frontiers): DocChange[] {
+    const records = this.changedTextRecords(before);
+    for (const id of records) this.forwardText(this.textKey(id));
+    return this.mergeRetiredText(records);
+  }
+
+  mergeRetiredText(records: Iterable<BlockId> = this.textKeysByBlock.keys()): DocChange[] {
+    const before = this.structure.frontiers();
+    const merged = this.reconcileDraftText(records, []);
+    const typed = merged.flatMap(({ key }) => (key === STRUCTURE_KEY ? [] : [key]));
+    return [
+      ...merged,
+      ...this.answer(
+        before,
+        merged.map(({ key }) => key),
+        typed,
+      ),
+    ];
+  }
+
+  private reconcileDraftText(records: Iterable<BlockId>, written: Iterable<DocKey>): DocChange[] {
+    const live = this.live;
+    if (!live || !isServerPeer(this.peer)) return [];
+    const candidates = new Set<TextDocKey>();
+    for (const id of records)
+      for (const key of this.textKeysByBlock.get(id) ?? []) candidates.add(key);
+    for (const key of written) if (key !== STRUCTURE_KEY) candidates.add(key);
+    const merged: (DocChange & { key: TextDocKey })[] = [];
+    for (const key of candidates) {
+      const id = blockOfText(key);
+      const current = this.textKey(id);
+      if (current === key) continue;
+      const record = draftTextOf(this.structure, id);
+      const own = this.texts.get(current);
+      if (!this.hasUnreadDraftText(key, record?.seen, own && docVersion(own))) continue;
+      const change = this.mergeText(key);
+      if (change) merged.push(change);
+    }
+    this.discarded ??= new DiscardedChanges();
+    return [
+      ...merged,
+      ...this.discarded.reopen(this, [...candidates, ...merged.map(({ key }) => key)], (key) =>
+        this.mergeText(key),
+      ),
+    ];
+  }
+
+  hasUnreadDraftText(key: TextDocKey, seen?: DocVersion, merged?: DocVersion): boolean {
+    const doc = this.texts.get(key);
+    if (!doc) return false;
+    const base = this.live?.textOf(blockOfText(key));
+    const live = base && docVersion(base);
+    for (const [peer, end] of docVersion(doc))
+      if (
+        isDraftTextPeer(peer) &&
+        end > Math.max(seen?.get(peer) ?? 0, merged?.get(peer) ?? 0, live?.get(peer) ?? 0)
+      )
+        return true;
+    return false;
+  }
+
+  private mergeText(key: TextDocKey): (DocChange & { key: TextDocKey }) | undefined {
+    const current = this.textKey(blockOfText(key));
+    const old = this.texts.get(key);
+    if (!old || current === key) return undefined;
+    const doc = this.textForImport(current);
+    const before = doc.frontiers();
+    return pullOps(old, doc) ? { key: current, doc, before, after: doc.frontiers() } : undefined;
   }
 
   private alive() {
@@ -479,8 +642,14 @@ export class RoomDocs {
   }
 }
 
-const peerBeside = (peer: PeerId): PeerId =>
-  isServerPeer(peer) ? freshServerPeerId() : freshPeerId();
+function pullOps(from: LoroDoc, into: LoroDoc): boolean {
+  const at = into.oplogFrontiers();
+  const update = withVector(docVersion(into), (version) =>
+    from.export({ mode: "update", from: version }),
+  );
+  into.import(update);
+  return !sameFrontiers(into.oplogFrontiers(), at);
+}
 
 function sameFrontiers(a: Frontiers, b: Frontiers): boolean {
   return (

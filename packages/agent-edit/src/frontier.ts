@@ -91,10 +91,6 @@ function decodeFrontierMap(bytes: Uint8Array): Map<DocKey, Frontiers> | null {
   }
 }
 
-function shownDoc(docs: RoomDocs, key: DocKey): LoroDoc | undefined {
-  return key === STRUCTURE_KEY ? docs.structure : docs.textOf(key);
-}
-
 type Vector = Map<PeerID, number>;
 
 const vectorOf = (doc: LoroDoc, at: Frontiers): Vector =>
@@ -130,7 +126,7 @@ export function planningFrontiers(
 ): Map<DocKey, Frontiers> | null {
   const vectors = new Map<DocKey, Vector>();
   for (const [key, at] of recorded) {
-    const doc = shownDoc(docs, key);
+    const doc = docs.docAtRead(key, at);
     if (!doc || !usableIn(doc, at)) return null;
     vectors.set(key, vectorOf(doc, at));
   }
@@ -140,7 +136,8 @@ export function planningFrontiers(
     }
   const out = new Map<DocKey, Frontiers>();
   for (const [key, vector] of vectors) {
-    const doc = shownDoc(docs, key);
+    const heads = [...vector].map(([peer, end]) => ({ peer, counter: end - 1 }));
+    const doc = docs.docAtRead(key, heads);
     if (!doc) return null;
     out.set(
       key,

@@ -418,7 +418,7 @@ function run(seed: number): string | null {
 
   const words = (e: Editor) => {
     let all = "";
-    for (const doc of e.docs.texts.values()) all += ` ${inText(doc, (text) => text.toString())} `;
+    for (const [, doc] of e.docs.ownedTexts()) all += ` ${inText(doc, (text) => text.toString())} `;
     return all;
   };
   const stepHistory = (e: Editor, direction: "undo" | "redo") => {
@@ -620,7 +620,7 @@ function run(seed: number): string | null {
       }
       const part = () => {
         if (rand() < 0.7) return undefined;
-        const keys = [STRUCTURE_KEY, ...a.docs.texts.keys(), ...b.docs.texts.keys()];
+        const keys = [STRUCTURE_KEY, ...[...a.docs.ownedTexts(), ...b.docs.ownedTexts()].map(([key]) => key)];
         return [pick(keys)];
       };
       if (rand() < 0.4) sync(a, b, part());

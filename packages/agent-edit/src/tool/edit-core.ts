@@ -1,4 +1,5 @@
 import {
+  canRestoreDraftBlock,
   decodeEnvelope,
   editSince,
   encodeEnvelope,
@@ -637,7 +638,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     const identity = await nextWriteIdentity(docId, threadId, context, command.tool_use_id);
     const planned = snapshotProjected(planDoc.project(), edit.links.codec);
     const textBefore = blocksOf(copy);
-    const since = read.docs.shownVersion();
+    const since = read.docs.writeVersion();
     planDoc.write = actor.kind === "agent" ? { by: { turn: actor.turnId } } : {};
     let changed: string[] = [];
     let deleted: string[] = [];
@@ -777,7 +778,12 @@ export function createEditCore<C extends WriteContext = WriteContext>(
   function missingTarget(edits: readonly ResolvedEdit[], current: LoroDocument): boolean {
     return edits.some((edit) => {
       if (edit.kind === "insert" || !edit.block) return false;
-      return current.shape(edit.block.id) === undefined;
+      if (current.shape(edit.block.id) !== undefined) return false;
+      return !(
+        edit.kind === "ops" &&
+        edit.ops.some(({ kind }) => kind === "text") &&
+        canRestoreDraftBlock(current.docs, edit.block.id)
+      );
     });
   }
 

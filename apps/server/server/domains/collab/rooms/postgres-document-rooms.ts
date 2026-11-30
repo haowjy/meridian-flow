@@ -15,6 +15,7 @@ import {
   type StoredFrontiers,
 } from "@meridian/database/schema";
 import {
+  blockOfText,
   changedBlocks,
   type DocKey,
   type DocVersion,
@@ -130,7 +131,7 @@ interface Loaded {
   unloading: Promise<void> | null;
 }
 
-type Row = { docKey: string; snapshot: Uint8Array; frontiers: StoredFrontiers };
+type Row = { docKey: DocKey; snapshot: Uint8Array; frontiers: StoredFrontiers };
 type Written = { bytes: number; docs: number; stored: RoomVersion };
 const NOTHING_WRITTEN: Written = { bytes: 0, docs: 0, stored: new Map() };
 type ForkRoom = Extract<DocumentRoom, { kind: "fork" }>;
@@ -222,7 +223,7 @@ export function createPostgresDocumentRooms(input: {
     const where = keys
       ? and(eq(documentSnapshots.roomKey, name), inArray(documentSnapshots.docKey, [...keys]))
       : eq(documentSnapshots.roomKey, name);
-    return tx
+    const rows = await tx
       .select({
         docKey: documentSnapshots.docKey,
         snapshot: documentSnapshots.snapshot,
@@ -230,13 +231,15 @@ export function createPostgresDocumentRooms(input: {
       })
       .from(documentSnapshots)
       .where(where);
+    return rows.map((row) => ({ ...row, docKey: row.docKey as DocKey }));
   }
 
   async function readFrontiers(tx: DrizzleDb, name: string) {
-    return tx
+    const rows = await tx
       .select({ docKey: documentSnapshots.docKey, frontiers: documentSnapshots.frontiers })
       .from(documentSnapshots)
       .where(eq(documentSnapshots.roomKey, name));
+    return rows.map((row) => ({ ...row, docKey: row.docKey as DocKey }));
   }
 
   async function build(
@@ -309,7 +312,10 @@ export function createPostgresDocumentRooms(input: {
           live?.saved ?? null,
         ),
         inheritsStructure: live !== null && !rows.some((row) => row.docKey === STRUCTURE_KEY),
-        dirty: new Set(docs.forward().changed),
+        dirty: new Set([
+          ...docs.forward().changed,
+          ...docs.mergeRetiredText().map(({ key }) => key),
+        ]),
         firstDirtyAt: 0,
         saveTimer: null,
         settleSave: null,
@@ -696,7 +702,7 @@ export function createPostgresDocumentRooms(input: {
             ),
           );
         if (ripe.length === 0) return null;
-        const marks = new Map(ripe.map((row) => [row.docKey, row.mark]));
+        const marks = new Map(ripe.map((row) => [row.docKey as DocKey, row.mark]));
         const liveDocs = await build(tx, live, null, freshServerPeerId());
         let after = before;
         let cut = 0;
@@ -706,31 +712,22 @@ export function createPostgresDocumentRooms(input: {
             .select({ draftId: documentForks.draftId })
             .from(documentForks)
             .where(eq(documentForks.documentId, live.documentId));
-          // Live's text docs a fork holds ops of that Live lacks: Apply imports those ops into
-          // Live, which throws once Live's history is cut past what they depend on (design §4).
-          // The structure is never held: Apply writes Live's structure with ops of its own.
+          // A fork can still Apply, Undo, or accept offline ops even when Live covers every
+          // saved op. Keep the whole paragraph's text history at its existing cutoff while
+          // any fork owns part of that history. Structure never merges back into Live.
           const held = new Set<DocKey>();
           for (const { draftId } of forks) {
             const fork = { kind: "fork", draftId, documentId: live.documentId } as const;
             const forkName = loroRoomName(fork);
             const stored = await readFrontiers(tx, forkName);
-            if (stored.length === 0) continue;
+            for (const { docKey } of stored)
+              if (docKey !== STRUCTURE_KEY) held.add(liveDocs.textKey(blockOfText(docKey)));
+            const mark = marks.get(STRUCTURE_KEY);
+            if (!mark || !stored.some(({ docKey }) => docKey === STRUCTURE_KEY)) continue;
             const docs = await build(tx, fork, liveDocs, freshServerPeerId());
             try {
-              for (const [key, doc] of docs.texts) {
-                const base = liveDocs.texts.get(key);
-                if (!base || !docCovers(docVersion(base), docVersion(doc))) held.add(key);
-              }
-              for (const { docKey } of stored) {
-                const saved = await cutRow(
-                  tx,
-                  forkName,
-                  docKey,
-                  docs.doc(docKey),
-                  marks.get(docKey),
-                );
-                if (saved > 0) forksCut++;
-              }
+              const saved = await cutRow(tx, forkName, STRUCTURE_KEY, docs.structure, mark);
+              if (saved > 0) forksCut++;
             } finally {
               docs.free();
             }

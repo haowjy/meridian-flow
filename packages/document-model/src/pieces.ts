@@ -1,7 +1,6 @@
 import { Groups } from "./groups.js";
-import { inMap } from "./handles.js";
-import type { RoomDocs } from "./room-docs.js";
-import { type BlockId, overrideMap, pieceEnds } from "./shape.js";
+import { type BlockId, pieceEnds } from "./shape.js";
+import type { StructureView } from "./structure.js";
 
 export function linkedPieces(keys: Iterable<string>): Groups {
   const linked = new Groups([]);
@@ -14,9 +13,9 @@ export function linkedPieces(keys: Iterable<string>): Groups {
   return linked;
 }
 
-export function piecesOf(docs: RoomDocs, blocks: Iterable<BlockId>): Map<string, BlockId> {
+export function piecesOf(view: StructureView, blocks: Iterable<BlockId>): Map<string, BlockId> {
   const out = new Map<string, BlockId>();
-  const keys = inMap(docs.structure, overrideMap("pieces"), (map) => map.keys());
+  const keys = view.overrideKeys("pieces");
   if (keys.length === 0) return out;
   const linked = linkedPieces(keys);
   const owner = new Map<BlockId, BlockId>();

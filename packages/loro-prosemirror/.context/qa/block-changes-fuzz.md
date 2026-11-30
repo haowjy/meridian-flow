@@ -24,7 +24,8 @@ every block where Live (L), the fork (F) and the Draft tab (T) differ, and the f
 Live and its Live tab (a writer typing in Live, synced at random, so a press can meet Live typing
 the pressing tab never saw), the fork (the draft's room copy, with its own Live copy) and the Draft
 tab (its own copies of both, synced at random; a stale Draft tab goes on typing after a Discard
-all). Every Live write in a press goes through the product's own import and restore rule; the
+all). The stale tab can also deliver its fork text batch before its own Live text batch.
+Every Live write in a press goes through the product's own import and restore rule; the
 probe never writes a removal or a restore itself. Each press, Discard and Undo runs on a command's own
 copy of the fork room, as the server runs them, so its writes have fresh peers. Only the changes it
 returns reach the rooms, encoded as the server commits them (`encodeChanges`), Live's first and the
@@ -62,7 +63,9 @@ stored as JSON and read back.
   all.
 - At the end of every script, after the seeded steps so earlier seeds read as before: one way of
   moving text between clean paragraphs, then an Apply or a Discard that names one of the blocks,
-  and half the time its Undo (`halves`). The ways: Enter inside a paragraph (`split`), a join
+  and half the time its Undo (`halves`). After a discarded split or join, a stale
+  tab can type in a shown half, either sending before it receives the Discard
+  or receiving the Discard first. The ways: Enter inside a paragraph (`split`), a join
   (`join`), a delete from inside one paragraph to inside the next (`crossDelete`), typing over
   such a selection (`typeOver`), an insert and then that delete in one transaction (`multi`), a
   paste of two paragraphs into the middle of one (`paste`), and a join followed by Enter at the
@@ -105,10 +108,9 @@ stored as JSON and read back.
 
 ## Accepted, and counted rather than failed
 
-Text or marks that a Discard, an Undo or a restore puts back are new operations by the fork, since
-Loro has no undelete. A later Live delete or unmark inside that span leaves the fork's copy, which
-then shows as a pending change the writer can Discard again (design §1). The summary
-counts these as `resetCopyObserved`. Text both drafts deleted comes back into the second draft: the
+Text or marks that an Undo or a restore puts back are new operations, since Loro has no
+undelete. A later Live delete or unmark can leave a fork's copy behind. Discard writes no text
+and does not make that copy. Text both drafts deleted comes back into the second draft: the
 first press's Undo puts it back into Live as new characters that draft never deleted
 (`twoDraftsGained`, design §2, open). The check fails if a draft gains any other text. Such a
 character can come back without a mark it had (`twoDraftsMarks`); Live's text must be back.

@@ -39,7 +39,7 @@ export function decodeEnvelope(bytes: Uint8Array): Map<DocKey, Uint8Array> {
   const count = readVarint(reader);
   const out = new Map<DocKey, Uint8Array>();
   for (let i = 0; i < count; i++) {
-    const key = decoder.decode(readChunk(reader));
+    const key = decoder.decode(readChunk(reader)) as DocKey;
     if (out.has(key)) throw new EnvelopeError(`duplicate doc key ${key}`);
     out.set(key, readChunk(reader));
   }

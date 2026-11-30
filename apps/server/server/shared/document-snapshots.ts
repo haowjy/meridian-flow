@@ -4,15 +4,15 @@ import { sql } from "drizzle-orm";
 import type { LoroDoc, PeerID } from "loro-crdt";
 import type { DrizzleDb } from "./drizzle-transaction.js";
 
-export type SnapshotRow = { roomKey: string; docKey: string; doc: LoroDoc };
+type SnapshotRow<Key extends string> = { roomKey: string; docKey: Key; doc: LoroDoc };
 
 // Each doc's version is read at its export: a room imports into its docs without a lock, so a
 // version read after the insert's awaits can cover a batch the row lacks.
-export async function writeSnapshots(
+export async function writeSnapshots<Key extends string>(
   tx: DrizzleDb,
-  rows: readonly SnapshotRow[],
-): Promise<{ bytes: number; stored: Map<string, DocVersion> }> {
-  const stored = new Map<string, DocVersion>();
+  rows: readonly SnapshotRow<Key>[],
+): Promise<{ bytes: number; stored: Map<Key, DocVersion> }> {
+  const stored = new Map<Key, DocVersion>();
   if (rows.length === 0) return { bytes: 0, stored };
   const values = rows.map(({ roomKey, docKey, doc }) => {
     stored.set(docKey, docVersion(doc));

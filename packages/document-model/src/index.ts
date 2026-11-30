@@ -60,6 +60,7 @@ export {
   unitEditors,
 } from "./read.js";
 export {
+  canRestoreDraftBlock,
   removedOnPath,
   restore,
   UNTRACKED_ORIGIN,
@@ -74,6 +75,8 @@ export {
 export {
   type Attrs,
   type BlockId,
+  baseTextKey,
+  blockOfText,
   COMMENT_MARK,
   COMMENT_STYLE_PREFIX,
   configureDoc,
@@ -92,6 +95,7 @@ export {
   sameValue,
   storedAttrs,
   TEXT_KEY,
+  type TextDocKey,
 } from "./shape.js";
 export {
   type Removal,
