@@ -60,31 +60,19 @@ carries two tool results, the first with two entries and the second with one, ea
 own questions, and one continuation starts. Stop with the merged ask open: both calls end
 `{cancelled: true}` and no continuation starts.
 
+## A writer message settles the ask
+
+While an ask is open, send a writer message. The ask turns `answered` with resolution
+`{kind:"replied"}`, the asking turn completes with one tool result per call
+(`{answered:false, note:...}`), and one continuation's model request carries those results and
+the message. Submit a message and an answer together, in both orders: one wins (the ask is
+`replied` or `answers`), the other is queued behind the continuation or gets `ask_not_open`,
+and one continuation starts.
+
 ## Queue barrier
 
-While an ask is open, send a writer message with `--no-wait`. Its durable turn
-and pending run-state item exist, the browser shows a queued bubble, and no
-model request adopts it. Answer the ask: one continuation adopts the ask result
-and queued message, then produces one reply.
-
-Repeat with `--ref 'manuscript://Chapter 1'`. Text and reference blocks remain
-separate before and after adoption, including document identity. Hand back a
-queued referenced message with `./mf thread queue hand-back "$chat" --all
---full --json`; it disappears from the queue and is not adopted by the answer.
-
-In a draft-mode ask, queue a direct-mode control, then send a message. Answer
-the ask: the continuation starts before the later message, and the next run
-applies the mode switch before adopting it. The assistant turn records direct
-mode.
-
-Queue the control through the existing route so its ordering is reproducible:
-
-```bash
-switch_id=$(node -p 'crypto.randomUUID()')
-./mf api POST "/api/threads/$chat/controls" \
-  --data "{\"id\":\"$switch_id\",\"control\":{\"kind\":\"write_mode\",\"mode\":\"direct\"}}"
-./mf thread send "$chat" 'Use this chapter' --ref 'manuscript://Chapter 1' --no-wait --json
-```
+A subagent's report delivered while an ask is open stays queued and is not adopted. Answer the
+ask: one continuation adopts the ask result and the report, then produces one reply.
 
 ## Restart and crash windows
 

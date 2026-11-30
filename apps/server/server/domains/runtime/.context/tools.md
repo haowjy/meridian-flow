@@ -69,13 +69,14 @@ says in its report what is missing (`SUBAGENT_GUIDANCE`). The parent carries on
 from the report: it does the work itself, sends the child what it needs, or asks
 the writer with its own `ask_user` (the spawn description says so).
 
-An open ask never expires. It stays open until the writer answers it, Stop, archive or
-delete cancels it, or the thread is deleted. Anything delivered to the chat meanwhile (a
-writer's message, a subagent's report) waits behind the ask (`eligiblePending` in
-`delivery-service.ts` holds the inbox while an ask is open) and is adopted with the answer.
-Expiry used to exist to bound that wait and to keep the answer inside the prompt cache's
-life; now a late answer's continuation pays for a cold cache, and an abandoned ask is
-released by Stop.
+An open ask never expires. It stays open until the writer answers it, sends a chat message,
+Stop, archive or delete cancels it, or the thread is deleted. A writer's message settles it
+(`AskService.repliedInChat`, called under the thread lock before the message is enqueued): the
+ask resolves `replied`, each call's tool result says the writer did not answer and sent a
+message instead, and the one continuation adopts that message with the results. A subagent's
+report waits behind the ask (`eligiblePending` in `delivery-service.ts` holds the inbox while
+an ask is open) and is adopted with the continuation. A late answer's continuation pays for a
+cold cache.
 
 A tool asks through its handler's `request` capability (`RequestToolHandlerContext`):
 `AskService.request` opens the question it names and returns the deferred disposition, which

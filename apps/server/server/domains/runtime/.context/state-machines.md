@@ -86,7 +86,7 @@ stateDiagram-v2
   [*] --> pending: the model asks (ask-service)
   pending --> open: the asking turn settles awaiting_answer
   pending --> cancelled: the turn ends another way, or the thread is unavailable
-  open --> answered: the writer answers
+  open --> answered: the writer answers, or sends a chat message (resolution `replied`)
   open --> cancelled: Stop or delete
   answered --> [*]
   cancelled --> [*]
@@ -105,7 +105,7 @@ stateDiagram-v2
   races a settlement.
 - A resolved ask also carries `continuation`: `pending` while the run that continues from the
   answer is owed, `done` once that turn exists, `cancelled` when it never will. An open ask has no
-  deadline: nothing resolves it but the writer's answer or a cancel.
+  deadline: nothing resolves it but the writer's answer, a writer message in the chat, or a cancel.
 
 ## User-turn admission
 

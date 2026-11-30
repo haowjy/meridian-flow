@@ -130,6 +130,8 @@ function answerText({ resolution }: AskReceiptFacts): string {
   switch (resolution.kind) {
     case "answers":
       return questionAnswerText(resolution.answers[0]);
+    case "replied":
+      return t`Replied in chat`;
     case "cancelled":
       return t`Withdrawn`;
   }

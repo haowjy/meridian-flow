@@ -1077,6 +1077,7 @@ export function composeAppServices(ports: ProductionAppPorts): AppServices {
     runner: { getRunningTurn: (id) => runner.getRunningTurn(id) },
     turns: ports.threadRepos.turns,
     delivery,
+    asks,
     records: admissionRecords,
     requireWritableThread: (threadId) => requireWritableThread(ports.db, threadId),
     attachDocument: (threadId, documentId, relationship) =>

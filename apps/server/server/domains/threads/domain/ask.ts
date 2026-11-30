@@ -38,6 +38,14 @@ export function askToolResults(
   if (!resolution) throw new Error("Resolved ask has no resolution");
   if (resolution.kind === "cancelled")
     return ask.toolCalls.map(({ toolCallId }) => ({ toolCallId, result: { cancelled: true } }));
+  if (resolution.kind === "replied")
+    return ask.toolCalls.map(({ toolCallId }) => ({
+      toolCallId,
+      result: {
+        answered: false,
+        note: "The writer did not answer these questions and sent a message instead.",
+      },
+    }));
   const { questions } = ask.payload;
   let offset = 0;
   return ask.toolCalls.map(({ toolCallId, questions: count }) => {

@@ -62,6 +62,11 @@ export interface AskService {
     submissionId: string;
     answer: AskAnswer;
   }): Promise<AskAnswerResult>;
+  /**
+   * A writer message about to be enqueued settles the thread's open ask, so the continuation
+   * adopts the message with the tool results. Call it under the thread lock.
+   */
+  repliedInChat(threadId: ThreadId, producer: DeliveryTransaction): Promise<void>;
   recordCancelled(claimed: ClaimedAsk): Promise<void>;
 }
 
@@ -259,6 +264,19 @@ export function createAskService(deps: {
       );
       if (result.ok) await testHook("ask.answer.afterCommit");
       return result;
+    },
+    async repliedInChat(threadId, producer) {
+      const open = await deps.repos.asks.findOpenByThread(threadId);
+      if (!open) return;
+      const settled = await deps.repos.asks.resolveOpen({
+        id: open.id,
+        status: "answered",
+        resolution: { kind: "replied" },
+        resolvedAt: new Date(),
+      });
+      if (!settled) return;
+      await writeToolResults({ ask: settled, threadId, plan: resolutionPlan(settled) });
+      await continueResolution(producer, settled);
     },
     async recordCancelled({ ask, wasLive }) {
       if (wasLive) {

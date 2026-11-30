@@ -182,6 +182,7 @@ export function createRuntimeHarness(
     runner: { getRunningTurn: (id) => orchestrator().getRunningTurn(id) },
     turns: repos.turns,
     delivery: deps.delivery,
+    asks: createAskService({ repos, eventWriter, delivery: deps.delivery }),
     inbox: deps.delivery,
     records: {
       async lookup() {

@@ -4720,6 +4720,10 @@ msgstr "Replace image"
 msgid "Replaced by this project's own {0}"
 msgstr "Replaced by this project's own {0}"
 
+#: src/features/chat/ask/AskReceipt.tsx
+msgid "Replied in chat"
+msgstr "Replied in chat"
+
 #: src/features/chat/mcp-renderers.tsx
 msgid "Reply"
 msgstr "Reply"

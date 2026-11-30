@@ -54,15 +54,18 @@ export const askAnswerSchema = z.strictObject({
 });
 
 const cancelledResolutionSchema = z.strictObject({ kind: z.literal("cancelled") });
+// The writer sent a chat message instead of answering; the ask is settled and resumes like an answered one
+const repliedResolutionSchema = z.strictObject({ kind: z.literal("replied") });
+const answeredResolutionSchema = z.union([askAnswerSchema, repliedResolutionSchema]);
 
-export const askResolutionSchema = z.union([askAnswerSchema, cancelledResolutionSchema]);
+export const askResolutionSchema = z.union([answeredResolutionSchema, cancelledResolutionSchema]);
 
 export const askLifecycleSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("pending"), resolution: z.null(), resolvedAt: z.null() }),
   z.object({ status: z.literal("open"), resolution: z.null(), resolvedAt: z.null() }),
   z.object({
     status: z.literal("answered"),
-    resolution: askAnswerSchema,
+    resolution: answeredResolutionSchema,
     resolvedAt: z.string().datetime(),
   }),
   z.object({

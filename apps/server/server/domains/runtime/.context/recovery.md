@@ -74,7 +74,7 @@ Recovery tests use the Postgres lease and session lock. Paid response rows held
 only in memory at process death are lost and cannot be debited.
 
 Open questions have no recovery lane: an ask stays open across a restart until the writer
-answers it. The ask row's conditional update makes answer and cancellation one
+answers it or sends a message. The ask row's conditional update makes answer, reply and cancellation one
 multi-process-safe race. Stale execution repair cancels pending asks instead of
 publishing them.
 

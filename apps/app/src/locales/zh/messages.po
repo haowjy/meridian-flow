@@ -4720,6 +4720,10 @@ msgstr ""
 msgid "Replaced by this project's own {0}"
 msgstr ""
 
+#: src/features/chat/ask/AskReceipt.tsx
+msgid "Replied in chat"
+msgstr "已在聊天中回复"
+
 #: src/features/chat/mcp-renderers.tsx
 msgid "Reply"
 msgstr ""
