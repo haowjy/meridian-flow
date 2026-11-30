@@ -121,6 +121,7 @@ Provider-conditioned model variables:
 |---|---|
 | `FLOW_ANTHROPIC_API_KEY` | Anthropic model provider |
 | `FLOW_OPENAI_API_KEY` | OpenAI model provider |
+| `FLOW_DEEPINFRA_API_KEY` | **Required** once [#1990](https://github.com/haowjy/meridian-flow/pull/1990) merges: DeepInfra then serves the default model `deepseek-flash` and the compaction summarizer; without it both show as unavailable |
 | `FLOW_DEEPSEEK_API_KEY` | DeepSeek provider (Anthropic-compatible endpoint) |
 | `FLOW_GEMINI_API_KEY` | Google Gemini provider |
 

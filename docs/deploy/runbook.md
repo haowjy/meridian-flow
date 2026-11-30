@@ -70,7 +70,8 @@ may be IPv6-only).
 | | `LOCAL_OBJECT_STORE_DIR` | `/data/objects` |
 | | `OBJECT_STORE_SIGNING_SECRET` | `openssl rand -base64 32` |
 | | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLAN_FREE`, `STRIPE_PRICE_PLAN_STANDARD`, `STRIPE_PRICE_PLAN_PREMIUM` | Stripe **test mode** (step 5) |
-| | `FLOW_DEEPSEEK_API_KEY` (and any other `FLOW_*_API_KEY`) | model provider keys; optional `LIVE_TEST_MODEL=deepseek-flash` sends every call to that model |
+| | `FLOW_DEEPINFRA_API_KEY` | **required** once [#1990](https://github.com/haowjy/meridian-flow/pull/1990) (models config) merges: DeepInfra then serves the default model `deepseek-flash`, and without the key the default model and the compaction summarizer show as unavailable. Set it now regardless |
+| | `FLOW_DEEPSEEK_API_KEY` (and any other `FLOW_*_API_KEY`) | other model provider keys; optional `LIVE_TEST_MODEL=deepseek-flash` sends every call to that model |
 | `app` | `APP_ENV` | `staging` |
 | | `PORT` | `3000` |
 | | `MERIDIAN_API_ORIGIN` | `http://server.railway.internal:4000` |
