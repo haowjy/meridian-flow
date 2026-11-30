@@ -40,7 +40,11 @@ export function createAgentEditRuntime<Tx>(input: {
   links: DocumentLinkScopes;
   aheadRefs: AheadRefRegistrar;
   rooms: DocumentRooms<Tx>;
-  transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T>;
+  transaction<T>(
+    label: string,
+    documentIds: DocumentId | readonly DocumentId[],
+    work: (tx: Tx) => Promise<T>,
+  ): Promise<T>;
   inTransaction(): boolean;
 }) {
   const schema = buildDocumentSchema();

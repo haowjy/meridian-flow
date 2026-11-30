@@ -26,9 +26,7 @@ export type ContextCommandContext = {
   draft: ContextCommandActiveDraft | null;
 };
 
-export type ContextCommandScopes =
-  | readonly ContextCommandScope[]
-  | (() => Promise<readonly ContextCommandScope[]>);
+export type ContextCommandScopes = readonly ContextCommandScope[];
 
 export interface ContextCommandTransaction {
   run<T>(

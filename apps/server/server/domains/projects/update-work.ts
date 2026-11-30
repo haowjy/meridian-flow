@@ -81,7 +81,7 @@ export async function updateWorkTransition(
     };
     if (result.contextChanged) await deps.workContextNotices.workChanged(work.id, origin);
     return result;
-  });
+  }, workId);
   return { before: result.before, after: result.after, changed: result.changed };
 }
 
@@ -104,5 +104,5 @@ export async function setWorkArchived(
     const result = { before, after, changed: before.archivedAt !== after.archivedAt };
     if (result.changed) await deps.workContextNotices.workChanged(after.id, origin);
     return result;
-  });
+  }, workId);
 }

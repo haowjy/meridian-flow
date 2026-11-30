@@ -101,7 +101,8 @@ export async function createThreadForProject(
     const { revision, configuration } = resolved;
 
     thread = await createBoundConversation({
-      transaction: deps.transaction,
+      transaction: (operation) =>
+        deps.transaction(operation, { projectId: args.projectId, label: "thread.create" }),
       agentRevisions: deps.agentRevisions,
       revision,
       configuration,

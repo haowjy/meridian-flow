@@ -48,7 +48,11 @@ import type { PermissionGrantStore } from "../../domains/runtime/index.js";
 import { SKILLS_URI_ROOT, type SkillFilesDeps } from "../../domains/runtime/index.js";
 import type { ThreadControls } from "../../domains/runtime/loop/delivery/runtime-delivery.js";
 import type { ObjectRelease, ObjectStorePort } from "../../domains/storage/index.js";
-import type { ThreadRepository, ThreadWorksRepository } from "../../domains/threads/index.js";
+import type {
+  ThreadRepositories,
+  ThreadRepository,
+  ThreadWorksRepository,
+} from "../../domains/threads/index.js";
 import { threadExecutionContext } from "../../domains/threads/index.js";
 import { agentPrincipal } from "./file-access.js";
 
@@ -63,7 +67,7 @@ export interface ToolWiringDeps {
   workContextNotices: Pick<WorkContextNotices, "workChanged" | "threadChanged">;
   notices: Pick<NoticePort, "record">;
   controls: Pick<ThreadControls, "enqueueControl">;
-  transaction<T>(operation: () => Promise<T>): Promise<T>;
+  transaction: ThreadRepositories["transaction"];
   // `threadIds` must be parents first (`parentsFirst`), or a Stop deadlocks against cancellation
   stopThreads(threadIds: readonly ThreadId[]): Promise<void>;
   drafts: Pick<CollabDrafts, "draftReview">;

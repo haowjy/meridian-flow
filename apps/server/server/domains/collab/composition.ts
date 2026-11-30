@@ -15,7 +15,6 @@ import { lockDocumentMutation } from "../../shared/document-mutation-lock.js";
 import {
   currentDrizzleDb,
   isInDrizzleTransaction,
-  runInDrizzleTransaction,
   runOutsideDrizzleTransaction,
 } from "../../shared/drizzle-transaction.js";
 import { requireAgentWriteGrant } from "../../shared/edit-confirmation.js";
@@ -58,6 +57,7 @@ import {
   createDrizzleDraftStore,
   createDrizzleDraftWriteBoundary,
 } from "./adapters/drizzle-drafts.js";
+import { createDrizzleMarkdownTransaction } from "./adapters/drizzle-markdown-transaction.js";
 import { createDrizzleModelEdits } from "./adapters/drizzle-model-edits.js";
 import { createDrizzleModelEvidence } from "./adapters/drizzle-model-evidence.js";
 import { createDrizzlePress } from "./adapters/drizzle-press.js";
@@ -152,7 +152,10 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     new LoroDocument(await rooms.read({ kind: "live", documentId }), schema);
   const roomsEnded = new Set<(documentIds: readonly DocumentId[]) => void>();
   const documentCreation = createDocumentCreationAggregate({
-    atomic: (operation) => runInDrizzleTransaction(deps.db, operation),
+    atomic: (operation) => {
+      if (!isInDrizzleTransaction()) throw new Error("Document creation requires a transaction");
+      return operation();
+    },
     onArrivals: (ids) => deps.arrivals?.settle(ids) ?? Promise.resolve(0),
   });
   const ordinals = createDrizzleWriteOrdinals(deps.db);
@@ -234,7 +237,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     },
     lockDocument: (documentId) => lockDocumentMutation(currentDrizzleDb(deps.db), documentId),
     rooms,
-    transaction: (work) => runInDrizzleTransaction(deps.db, () => work(currentDrizzleDb(deps.db))),
+    transaction: createDrizzleMarkdownTransaction(deps.db),
     runDocumentWriteHook,
     resolveDocumentFiletype: lookups.resolveDocumentFiletype,
     observability,

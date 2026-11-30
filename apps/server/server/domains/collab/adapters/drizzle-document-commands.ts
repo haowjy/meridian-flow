@@ -25,10 +25,12 @@ export function runDocumentCommand<R extends StoredDocumentCommandResult>(
   envelope: CommandEnvelope,
   effect: () => Promise<R>,
   refusal?: (cause: unknown) => R | undefined,
+  writeAccounts?: readonly string[],
 ): Promise<R> {
   return runCommand<R>(db, envelope, effect, {
     outcomeOf: documentOutcomeOf,
     refusal,
     beforeClaim: () => bindEditsToCommand(envelope.commandId),
+    writeAccounts,
   });
 }

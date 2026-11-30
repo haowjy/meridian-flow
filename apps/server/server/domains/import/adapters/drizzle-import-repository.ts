@@ -95,35 +95,47 @@ export function createDrizzleImportRepository(db: Database): ImportRepository {
   };
   return {
     async organizeTransaction(fence, run) {
-      return runInDrizzleTransaction(db, async () => {
-        const database = currentDrizzleDb(db);
-        const [record] = await database
-          .select()
-          .from(imports)
-          .where(eq(imports.id, fence.importId))
-          .for("update");
-        if (
-          record?.state !== "organizing" ||
-          record.leaseToken !== fence.token ||
-          record.leaseUntil === null
-        )
-          return { kind: "stale_owner" as const };
-        const [lease] = await database
-          .select({ current: sql<boolean>`${imports.leaseUntil} > clock_timestamp()` })
-          .from(imports)
-          .where(eq(imports.id, fence.importId));
-        if (!lease?.current) return { kind: "stale_owner" as const };
-        if (!record.projectId) return { kind: "project_unavailable" as const };
-        await lockProjectLifecycleShared(db, record.projectId);
-        const [project] = await database
-          .select({ id: projects.id })
-          .from(projects)
-          .where(and(eq(projects.id, record.projectId), isNull(projects.deletedAt)));
-        if (!project) return { kind: "project_unavailable" as const };
-        return { kind: "committed" as const, value: await run(record as ImportRecord) };
-      });
+      return runInDrizzleTransaction(
+        db,
+        { label: "import.organize", writeKeys: { projects: [fence.projectId] } },
+        async () => {
+          const database = currentDrizzleDb(db);
+          const [record] = await database
+            .select()
+            .from(imports)
+            .where(eq(imports.id, fence.importId))
+            .for("update");
+          if (
+            record?.state !== "organizing" ||
+            record.leaseToken !== fence.token ||
+            record.leaseUntil === null
+          )
+            return { kind: "stale_owner" as const };
+          const [lease] = await database
+            .select({ current: sql<boolean>`${imports.leaseUntil} > clock_timestamp()` })
+            .from(imports)
+            .where(eq(imports.id, fence.importId));
+          if (!lease?.current) return { kind: "stale_owner" as const };
+          if (!record.projectId) return { kind: "project_unavailable" as const };
+          await lockProjectLifecycleShared(db, record.projectId);
+          const [project] = await database
+            .select({ id: projects.id })
+            .from(projects)
+            .where(and(eq(projects.id, record.projectId), isNull(projects.deletedAt)));
+          if (!project) return { kind: "project_unavailable" as const };
+          return { kind: "committed" as const, value: await run(record as ImportRecord) };
+        },
+      );
     },
-    transaction: (run) => runInDrizzleTransaction(db, run),
+    transaction: (run, projectId, label = "import.read") =>
+      runInDrizzleTransaction(
+        db,
+        {
+          label,
+          writeKeys: projectId ? { projects: [projectId] } : undefined,
+        },
+        run,
+      ),
     async lockUser(userId) {
       await tx().execute(
         sql`SELECT pg_advisory_xact_lock(hashtextextended(${`import-user:${userId}`}, 0))`,

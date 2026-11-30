@@ -409,8 +409,9 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     };
   },
   async switch(deps, thread, { work }) {
-    const rebound = await deps.transaction(() =>
-      switchThreadWork(deps, { threadId: thread.id as ThreadId, workId: work.id }, "model"),
+    const rebound = await deps.transaction(
+      () => switchThreadWork(deps, { threadId: thread.id as ThreadId, workId: work.id }, "model"),
+      { projectId: thread.projectId, label: "thread.rebind_work" },
     );
     return { handle: rebound.after.handle, name: rebound.after.name };
   },

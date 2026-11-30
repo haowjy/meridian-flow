@@ -1,4 +1,5 @@
 import type { ProjectId, UserId } from "@meridian/contracts";
+import { parseContextUri } from "@meridian/contracts/context-uri";
 import type { CopyCommandResult } from "@meridian/contracts/drafts";
 import type {
   ContextOperationCommand,
@@ -61,6 +62,9 @@ export function createCopyCommands(db: Database, owner: { userId: string; projec
     ): Promise<ContextOperationResult> {
       const replay = await stored(operationId, command, address);
       if (replay) return replay;
+      const destination = parseContextUri(address);
+      const writeAccounts =
+        destination.ok && destination.value.scheme === "user" ? [accountId] : undefined;
       try {
         const settled = await runDocumentCommand<CopyCommandResult>(
           db,
@@ -81,7 +85,8 @@ export function createCopyCommands(db: Database, owner: { userId: string; projec
               ...(result.value.settled ? { settled: result.value.settled } : {}),
             };
           },
-          () => undefined,
+          undefined,
+          writeAccounts,
         );
         return settled.receipt.result as ContextOperationResult;
       } catch (cause) {

@@ -10,13 +10,17 @@ import { draftOwnerSql, mergeOwnerLocks, type OwnerLocks } from "../../../shared
 import {
   currentDrizzleDb,
   type DrizzleDb,
+  isInDrizzleTransaction,
   runAfterDrizzleCommit,
   runInDrizzleSavepoint,
+  runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
 import { testHook } from "../../../shared/test-hooks.js";
 import { TreeOwnersMoved } from "../../../shared/tree-owners.js";
+import { documentWriteKeys } from "../../../shared/write-key-owners.js";
+import { writeKeysEnabled } from "../../../shared/write-keys.js";
 import type { DocumentRemovals } from "../../context/ports/document-removal.js";
-import type { TreeListStore } from "../../context/ports/tree-list-store.js";
+import { type TreeListStore, writeKeysForLists } from "../../context/ports/tree-list-store.js";
 import {
   type FileAccess,
   FileEditRefusedError,
@@ -259,6 +263,11 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
         for (const documentId of wrote) deliveries.push(() => settle(documentId, kind, query));
         result = { value: selection.value, committed };
       };
+      const joined = isInDrizzleTransaction();
+      const writeKeys =
+        writeKeysEnabled && !joined
+          ? await inverseWriteKeys(admitting.steps, tree.lists)
+          : undefined;
       let outcome: Awaited<ReturnType<typeof runEditAdmission>>;
       try {
         outcome = await runEditAdmission({
@@ -266,7 +275,14 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
           grants,
           workProjection: input.workProjection,
           works,
-          commitScope: (operation) => runInDrizzleSavepoint(input.db, operation),
+          commitScope: (operation) =>
+            joined
+              ? runInDrizzleSavepoint(input.db, operation)
+              : runInDrizzleTransaction(
+                  input.db,
+                  { label: "document.inverse", writeKeys },
+                  operation,
+                ),
           acquireMutationScope: async () => {
             // The lists' keys come before every document key (the order in collab's CONTEXT.md).
             if (tree.lists.length) await input.treeLists.lock(tree.lists);
@@ -322,6 +338,37 @@ export function createDrizzleTurnInverseService(input: Dependencies) {
     },
     readHistory: (documentId, threadId) => history([documentId], threadId),
   };
+
+  async function inverseWriteKeys(
+    sequence: readonly { step: InverseStep }[],
+    lists: Parameters<typeof writeKeysForLists>[0],
+  ) {
+    const live = new Set<DocumentId>();
+    const forks = new Set<DraftId>();
+    for (const { step } of sequence)
+      for (const { room } of step.parts) {
+        if (room.kind === "live") live.add(room.documentId);
+        else forks.add(room.draftId);
+      }
+    const [liveKeys, forkOwners] = await Promise.all([
+      documentWriteKeys(input.db, [...live]),
+      forks.size
+        ? db()
+            .selectDistinct({ projectId: drafts.projectId })
+            .from(drafts)
+            .where(inArray(drafts.id, [...forks]))
+        : [],
+    ]);
+    const keys = writeKeysForLists(lists);
+    return {
+      projects: [
+        ...keys.projects,
+        ...(liveKeys.projects ?? []),
+        ...forkOwners.map((owner) => owner.projectId),
+      ],
+      accounts: [...keys.accounts, ...(liveKeys.accounts ?? [])],
+    };
+  }
 
   async function admitInverse(
     sequence: readonly { step: InverseStep }[],

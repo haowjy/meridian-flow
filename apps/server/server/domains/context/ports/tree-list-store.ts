@@ -6,6 +6,13 @@ import type { TreeWriter } from "@meridian/project-tree";
  */
 export type TreeList = { kind: "project"; projectId: string } | { kind: "account"; userId: string };
 
+export function writeKeysForLists(lists: readonly TreeList[]) {
+  return {
+    projects: lists.flatMap((list) => (list.kind === "project" ? [list.projectId] : [])),
+    accounts: lists.flatMap((list) => (list.kind === "account" ? [list.userId] : [])),
+  };
+}
+
 export type ListWriter = { writer: TreeWriter; list: string };
 
 export type ServerChange<T> = (lists: readonly ListWriter[]) => T;

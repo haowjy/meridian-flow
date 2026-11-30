@@ -50,61 +50,67 @@ export function createImportUploadService(deps: {
     async create(projectId: string, userId: string, raw: unknown) {
       const selection = validateSelection(raw);
       const fingerprint = selectionFingerprint(selection);
-      await repo.transaction(async () => {
-        await repo.lockUser(userId);
-        await repo.lockIdentity(selection.importId);
-        const existing = await repo.read(selection.importId);
-        if (existing) {
-          if (existing.projectId !== projectId || existing.userId !== userId)
-            throw new ImportError(409, "import_exists");
-          if (existing.fingerprint !== fingerprint)
-            throw new ImportError(409, "selection_mismatch");
-          return;
-        }
-        if ((await repo.countOpen(userId)) >= IMPORT_LIMITS.openPerUser)
-          throw new ImportError(409, "too_many_open_imports", { limit: IMPORT_LIMITS.openPerUser });
-        const { folderId } = await deps.tree.destination(selection.destination.folderUri);
-        const { roots, entries } = selectionRows(selection, projectId);
-        const now = await repo.now();
-        await repo.insert(
-          {
-            id: selection.importId,
-            projectId,
-            userId,
-            destinationUri: selection.destination.folderUri,
-            folderId,
-            roots,
-            placement: null,
-            fingerprint,
-            state: entries.some((e) => e.state === "awaiting") ? "uploading" : "organizing",
-            counts: {
-              files: 0,
-              bytes: 0,
-              received: 0,
-              receivedBytes: 0,
-              prepared: 0,
-              organized: 0,
-              skipped: 0,
-              failed: 0,
-              needsLook: 0,
+      await repo.transaction(
+        async () => {
+          await repo.lockUser(userId);
+          await repo.lockIdentity(selection.importId);
+          const existing = await repo.read(selection.importId);
+          if (existing) {
+            if (existing.projectId !== projectId || existing.userId !== userId)
+              throw new ImportError(409, "import_exists");
+            if (existing.fingerprint !== fingerprint)
+              throw new ImportError(409, "selection_mismatch");
+            return;
+          }
+          if ((await repo.countOpen(userId)) >= IMPORT_LIMITS.openPerUser)
+            throw new ImportError(409, "too_many_open_imports", {
+              limit: IMPORT_LIMITS.openPerUser,
+            });
+          const { folderId } = await deps.tree.destination(selection.destination.folderUri);
+          const { roots, entries } = selectionRows(selection, projectId);
+          const now = await repo.now();
+          await repo.insert(
+            {
+              id: selection.importId,
+              projectId,
+              userId,
+              destinationUri: selection.destination.folderUri,
+              folderId,
+              roots,
+              placement: null,
+              fingerprint,
+              state: entries.some((e) => e.state === "awaiting") ? "uploading" : "organizing",
+              counts: {
+                files: 0,
+                bytes: 0,
+                received: 0,
+                receivedBytes: 0,
+                prepared: 0,
+                organized: 0,
+                skipped: 0,
+                failed: 0,
+                needsLook: 0,
+              },
+              createdAt: now,
+              lastActivityAt: now,
+              leaseToken: null,
+              leaseUntil: null,
+              claimsWithoutProgress: 0,
+              fellBack: false,
+              reason: null,
+              revealedAt: null,
+              finishedAt: null,
+              acknowledgedAt: null,
+              objectsSweptAt: null,
+              finalSweepAt: null,
             },
-            createdAt: now,
-            lastActivityAt: now,
-            leaseToken: null,
-            leaseUntil: null,
-            claimsWithoutProgress: 0,
-            fellBack: false,
-            reason: null,
-            revealedAt: null,
-            finishedAt: null,
-            acknowledgedAt: null,
-            objectsSweptAt: null,
-            finalSweepAt: null,
-          },
-          entries,
-        );
-        await repo.refreshCounts(selection.importId);
-      });
+            entries,
+          );
+          await repo.refreshCounts(selection.importId);
+        },
+        projectId,
+        "import.create",
+      );
       return after(selection.importId, projectId);
     },
     async receive(
@@ -118,11 +124,15 @@ export function createImportUploadService(deps: {
           admission: deps.admission,
           authorize: () => requireRecord(id, projectId),
           pulse: () =>
-            repo.transaction(async () => {
-              const row = await repo.lock(id);
-              if (row?.state === "uploading")
-                await repo.update(id, { lastActivityAt: await repo.now() });
-            }),
+            repo.transaction(
+              async () => {
+                const row = await repo.lock(id);
+                if (row?.state === "uploading")
+                  await repo.update(id, { lastActivityAt: await repo.now() });
+              },
+              projectId,
+              "import.receive_pulse",
+            ),
           reportError: deps.reportError,
         },
         async (record, signal) => {
@@ -136,22 +146,26 @@ export function createImportUploadService(deps: {
             signal,
           );
           const entryIds = parts.map((part) => part.entryId);
-          await repo.transaction(async () => {
-            const current = await requireRecord(id, projectId, true);
-            signal.throwIfAborted();
-            if (current.state !== "uploading") return;
-            const entries = await repo.fileEntries(id, entryIds);
-            const patches = receiptPatches(
-              candidates,
-              entries,
-              await repo.now(),
-              current.counts.receivedBytes,
-            );
-            signal.throwIfAborted();
-            await repo.updateEntries(id, patches);
-            await complete(current);
-            signal.throwIfAborted();
-          });
+          await repo.transaction(
+            async () => {
+              const current = await requireRecord(id, projectId, true);
+              signal.throwIfAborted();
+              if (current.state !== "uploading") return;
+              const entries = await repo.fileEntries(id, entryIds);
+              const patches = receiptPatches(
+                candidates,
+                entries,
+                await repo.now(),
+                current.counts.receivedBytes,
+              );
+              signal.throwIfAborted();
+              await repo.updateEntries(id, patches);
+              await complete(current);
+              signal.throwIfAborted();
+            },
+            projectId,
+            "import.receive",
+          );
           const summary = await after(id, projectId);
           const answered = new Map(
             (await repo.fileEntries(id, entryIds)).map((entry) => [entry.entryId, entry]),
@@ -167,96 +181,116 @@ export function createImportUploadService(deps: {
       );
     },
     async skips(id: string, projectId: string, input: ImportSkipsInput) {
-      await repo.transaction(async () => {
-        const record = await requireRecord(id, projectId, true);
-        uploading(record);
-        const entries = new Map(
-          (
-            await repo.fileEntries(
-              id,
-              input.entries.map((item) => item.entryId),
-            )
-          ).map((e) => [e.entryId, e]),
-        );
-        for (const item of input.entries)
-          if (!entries.has(item.entryId)) throw new ImportError(404, "entry_not_found");
-        const skips = new Map(input.entries.map((item) => [item.entryId, item]));
-        for (const reason of ["unreadable", "not_found"] as const) {
-          const ids = [...skips.values()]
-            .filter((item) => item.reason === reason)
-            .map((item) => (entries.get(item.entryId) as ImportEntry).id);
-          if (ids.length)
-            await repo.transitionEntries(id, ["awaiting"], { state: "skipped", reason }, ids);
-        }
-        await complete(record);
-      });
+      await repo.transaction(
+        async () => {
+          const record = await requireRecord(id, projectId, true);
+          uploading(record);
+          const entries = new Map(
+            (
+              await repo.fileEntries(
+                id,
+                input.entries.map((item) => item.entryId),
+              )
+            ).map((e) => [e.entryId, e]),
+          );
+          for (const item of input.entries)
+            if (!entries.has(item.entryId)) throw new ImportError(404, "entry_not_found");
+          const skips = new Map(input.entries.map((item) => [item.entryId, item]));
+          for (const reason of ["unreadable", "not_found"] as const) {
+            const ids = [...skips.values()]
+              .filter((item) => item.reason === reason)
+              .map((item) => (entries.get(item.entryId) as ImportEntry).id);
+            if (ids.length)
+              await repo.transitionEntries(id, ["awaiting"], { state: "skipped", reason }, ids);
+          }
+          await complete(record);
+        },
+        projectId,
+        "import.skips",
+      );
       return after(id, projectId);
     },
     async picked(id: string, projectId: string, input: ImportPickedInput) {
-      await repo.transaction(async () => {
-        const record = await requireRecord(id, projectId, true);
-        uploading(record);
-        const entries = await repo.fileEntries(
-          id,
-          input.entries.map((item) => item.entryId),
-        );
-        const known = new Set(entries.map((entry) => entry.entryId));
-        for (const item of input.entries)
-          if (!known.has(item.entryId)) throw new ImportError(404, "entry_not_found");
-        const patches = pickedPatches(
-          entries,
-          new Map(input.entries.map((item) => [item.entryId, item])),
-        );
-        if (patches.length) await repo.updateEntries(id, patches);
-        await complete(record);
-      });
+      await repo.transaction(
+        async () => {
+          const record = await requireRecord(id, projectId, true);
+          uploading(record);
+          const entries = await repo.fileEntries(
+            id,
+            input.entries.map((item) => item.entryId),
+          );
+          const known = new Set(entries.map((entry) => entry.entryId));
+          for (const item of input.entries)
+            if (!known.has(item.entryId)) throw new ImportError(404, "entry_not_found");
+          const patches = pickedPatches(
+            entries,
+            new Map(input.entries.map((item) => [item.entryId, item])),
+          );
+          if (patches.length) await repo.updateEntries(id, patches);
+          await complete(record);
+        },
+        projectId,
+        "import.picked",
+      );
       return after(id, projectId);
     },
     async stop(id: string, projectId: string) {
-      await repo.transaction(async () => {
-        const record = await requireRecord(id, projectId, true);
-        if (record.revealedAt || record.state === "finished")
-          throw new ImportError(409, "import_finished");
-        if (record.state === "cancelled") return;
-        const now = await repo.now();
-        await repo.update(id, {
-          state: "cancelled",
-          acknowledgedAt: now,
-          finishedAt: now,
-          lastActivityAt: now,
-          objectsSweptAt: null,
-          finalSweepAt: null,
-          leaseToken: null,
-          leaseUntil: null,
-        });
-      });
+      await repo.transaction(
+        async () => {
+          const record = await requireRecord(id, projectId, true);
+          if (record.revealedAt || record.state === "finished")
+            throw new ImportError(409, "import_finished");
+          if (record.state === "cancelled") return;
+          const now = await repo.now();
+          await repo.update(id, {
+            state: "cancelled",
+            acknowledgedAt: now,
+            finishedAt: now,
+            lastActivityAt: now,
+            objectsSweptAt: null,
+            finalSweepAt: null,
+            leaseToken: null,
+            leaseUntil: null,
+          });
+        },
+        projectId,
+        "import.stop",
+      );
       return after(id, projectId);
     },
     async retry(id: string, projectId: string) {
-      await repo.transaction(async () => {
-        const record = await requireRecord(id, projectId, true);
-        if (record.state !== "failed") throw new ImportError(409, "import_not_failed");
-        await repo.update(id, {
-          state: "organizing",
-          claimsWithoutProgress: 0,
-          reason: null,
-          leaseToken: null,
-          leaseUntil: null,
-          acknowledgedAt: null,
-          lastActivityAt: await repo.now(),
-        });
-      });
+      await repo.transaction(
+        async () => {
+          const record = await requireRecord(id, projectId, true);
+          if (record.state !== "failed") throw new ImportError(409, "import_not_failed");
+          await repo.update(id, {
+            state: "organizing",
+            claimsWithoutProgress: 0,
+            reason: null,
+            leaseToken: null,
+            leaseUntil: null,
+            acknowledgedAt: null,
+            lastActivityAt: await repo.now(),
+          });
+        },
+        projectId,
+        "import.retry",
+      );
       return after(id, projectId);
     },
     async acknowledge(id: string, projectId: string) {
-      await repo.transaction(async () => {
-        const record = await requireRecord(id, projectId, true);
-        if (!["finished", "cancelled"].includes(record.state))
-          throw new ImportError(409, "import_not_finished");
-        const now = await repo.now();
-        if (!record.acknowledgedAt)
-          await repo.update(id, { acknowledgedAt: now, lastActivityAt: now });
-      });
+      await repo.transaction(
+        async () => {
+          const record = await requireRecord(id, projectId, true);
+          if (!["finished", "cancelled"].includes(record.state))
+            throw new ImportError(409, "import_not_finished");
+          const now = await repo.now();
+          if (!record.acknowledgedAt)
+            await repo.update(id, { acknowledgedAt: now, lastActivityAt: now });
+        },
+        projectId,
+        "import.acknowledge",
+      );
       await after(id, projectId);
     },
     async detail(id: string, projectId: string): Promise<ImportDetail> {

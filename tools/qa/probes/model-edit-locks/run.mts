@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { writeKeysEnabled } from "../../../../apps/server/server/shared/write-keys.ts";
 import {
   type Child,
   insertCall,
@@ -99,8 +100,24 @@ const cases: ModelEditCase[] = [
       await child.arm("inverse.afterCaptureRead", "hold");
       const undo = child.call(undoOf(h, thread, await lastTurn(h, thread)));
       await child.at("inverse.afterCaptureRead");
-      await h.writerTypes(documentId, 1, " Writer keeps this.");
-      await child.release("inverse.afterCaptureRead");
+      try {
+        const batch = await h.writerBatch(documentId, 1, " Writer keeps this.");
+        if (writeKeysEnabled) {
+          await child.call({
+            op: "writer-batch",
+            documentId,
+            batch: Buffer.from(batch).toString("base64"),
+          });
+        } else {
+          await h.saveWriterBatch(documentId, batch);
+        }
+      } finally {
+        await child.release("inverse.afterCaptureRead");
+      }
+      if (writeKeysEnabled) {
+        await undo;
+        await child.call({ op: "writer-flush", documentId });
+      }
       const answer = (await undo) as {
         status: string;
         documents: { status: string }[];

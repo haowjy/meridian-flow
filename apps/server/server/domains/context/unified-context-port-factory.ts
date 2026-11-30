@@ -86,7 +86,11 @@ interface ContextStoreResolvers {
     userId: string,
     scheme: ProjectContextFsScheme,
   ): ContextDocumentStore;
-  resolveWorkStore(workId: string, scheme: WorkScopedContextFsScheme): ContextDocumentStore;
+  resolveWorkStore(
+    projectId: string,
+    workId: string,
+    scheme: WorkScopedContextFsScheme,
+  ): ContextDocumentStore;
   resolveNoWorkId(projectId: string): Promise<string>;
 }
 
@@ -122,10 +126,16 @@ function placementFor(assembly: AdapterAssembly, scheme: ContextScheme): Context
 
 function contextFsAdapter(
   assembly: AdapterAssembly,
-  deps: Pick<ContextFSDeps, "store" | "commandTransaction" | "scheme" | "holder">,
+  deps: Pick<ContextFSDeps, "store" | "scheme" | "holder">,
+  workId: string | null = null,
 ): ContextSchemeAdapter {
+  const { commandTransaction } = assembly;
   return new ContextFS({
     ...deps,
+    commandTransaction: commandTransaction && {
+      run: (operation, _scopes, options) =>
+        commandTransaction.run(operation, [{ scheme: deps.scheme, workId }], options),
+    },
     writes: createSourceTree({
       store: assembly.treeLists,
       db: assembly.db,
@@ -146,17 +156,13 @@ function buildProjectContextFsAdapters(
   projectId: string,
   userId: string,
 ): Map<ContextScheme, ContextSchemeAdapter> {
-  const { storeResolvers, commandTransaction } = assembly;
+  const { storeResolvers } = assembly;
   const adapters = new Map<ContextScheme, ContextSchemeAdapter>();
   for (const scheme of PROJECT_CONTEXTFS_SCHEMES) {
     adapters.set(
       scheme,
       contextFsAdapter(assembly, {
         store: storeResolvers.resolveProjectStore(projectId, userId, scheme),
-        commandTransaction: commandTransaction && {
-          run: (operation, _scopes, options) =>
-            commandTransaction.run(operation, [{ scheme, workId: null }], options),
-        },
         scheme,
         holder: { projectId },
       }),
@@ -171,20 +177,20 @@ function buildWorkScopedContextFsAdapters(
   projectId: string,
   authority: CanonicalContextAuthority,
 ): Map<ContextScheme, ContextSchemeAdapter> {
-  const { storeResolvers, commandTransaction } = assembly;
+  const { storeResolvers } = assembly;
   const adapters = new Map<ContextScheme, ContextSchemeAdapter>();
   for (const scheme of WORK_SCOPED_CONTEXTFS_SCHEMES) {
     adapters.set(
       scheme,
-      contextFsAdapter(assembly, {
-        store: storeResolvers.resolveWorkStore(workId, scheme),
-        commandTransaction: commandTransaction && {
-          run: (operation, _scopes, options) =>
-            commandTransaction.run(operation, [{ scheme, workId: workId }], options),
+      contextFsAdapter(
+        assembly,
+        {
+          store: storeResolvers.resolveWorkStore(projectId, workId, scheme),
+          scheme,
+          holder: { projectId, authority },
         },
-        scheme,
-        holder: { projectId, authority },
-      }),
+        workId,
+      ),
     );
   }
   return adapters;
@@ -222,7 +228,7 @@ function buildUnifiedContextPort(input: {
   copyCommands?: CopyCommands;
   copy?: ContextCopyCommandDeps;
 }): ContextPort {
-  const { scope, storeResolvers, commandTransaction } = input;
+  const { scope, storeResolvers } = input;
   const assembly: AdapterAssembly = {
     storeResolvers,
     documentSync: input.documentSync,
@@ -251,7 +257,6 @@ function buildUnifiedContextPort(input: {
   const lineageSource = (lineage: ScratchLineage): ContextSourceBinding => ({
     adapter: contextFsAdapter(assembly, {
       store: storeResolvers.resolveLineageStore(scope.projectId, lineage.rootThreadId),
-      commandTransaction: input.commandTransaction,
       scheme: "scratch",
       holder: {
         projectId: scope.projectId,
@@ -267,10 +272,6 @@ function buildUnifiedContextPort(input: {
     return {
       adapter: contextFsAdapter(assembly, {
         store: storeResolvers.resolveChatStore(scope.projectId, owner.chatId, "uploads"),
-        commandTransaction: commandTransaction && {
-          run: (operation, _scopes, options) =>
-            commandTransaction.run(operation, [{ scheme: "uploads", workId: null }], options),
-        },
         scheme: "uploads",
         holder: { projectId: scope.projectId, authority },
       }),
@@ -357,8 +358,8 @@ function createProductionStoreResolvers(
     resolveProjectStore(projectId, userId, scheme) {
       return createProjectContextDocumentStore(db, projectId, scheme, userId);
     },
-    resolveWorkStore(workId, scheme) {
-      return createWorkContextDocumentStore(db, workId, scheme);
+    resolveWorkStore(projectId, workId, scheme) {
+      return createWorkContextDocumentStore(db, projectId, workId, scheme);
     },
     async resolveNoWorkId(projectId) {
       const workId = await findNoWorkId(db, projectId);
@@ -401,32 +402,40 @@ export function createProductionUnifiedContextPortFactory(options: {
    * draft row; nothing above it holds a Work row. The tree writes inside it take the list's
    * lock, which sorts before any document or namespace key.
    */
-  function commandTransaction(): ContextCommandTransaction {
+  function commandTransaction(projectId: string, userId: string): ContextCommandTransaction {
     return {
-      run: (operation, scopes = [], commandOptions = {}) =>
-        runInDrizzleTransaction(options.db, async () => {
-          const draftWrite = commandOptions.draft;
-          const command: ContextCommandContext = { draft: null };
-          const lockedScopes = typeof scopes === "function" ? await scopes() : scopes;
-          await lockContextNamespaces(options.db, lockedScopes, {
-            workIds: draftWrite?.owner.kind === "work" ? [draftWrite.owner.workId] : [],
-            lineageRootIds:
-              draftWrite?.owner.kind === "lineage" ? [draftWrite.owner.rootThreadId] : [],
-            sourceIds: commandOptions.sourceIds ?? [],
-            afterWorkLocks: async () => {
-              if (!draftWrite) return;
-              approveDraftWriteJoin();
-              command.draft = await options.drafts.lockForWrite(
-                draftWrite.owner,
-                draftWrite.draftId,
-              );
-            },
-          });
-          const draft = command.draft;
-          return draft
-            ? options.pendingDraft.mutate({ drafts: [draft.id] }, () => operation(command))
-            : operation(command);
-        }),
+      run: (operation, scopes = [], commandOptions = {}) => {
+        const draftWrite = commandOptions.draft;
+        const writeKeys = {
+          projects: draftWrite || scopes.some(({ scheme }) => scheme !== "user") ? [projectId] : [],
+          accounts: scopes.some(({ scheme }) => scheme === "user") ? [userId] : [],
+        };
+        return runInDrizzleTransaction(
+          options.db,
+          { label: "context.command", writeKeys },
+          async () => {
+            const command: ContextCommandContext = { draft: null };
+            await lockContextNamespaces(options.db, scopes, {
+              workIds: draftWrite?.owner.kind === "work" ? [draftWrite.owner.workId] : [],
+              lineageRootIds:
+                draftWrite?.owner.kind === "lineage" ? [draftWrite.owner.rootThreadId] : [],
+              sourceIds: commandOptions.sourceIds ?? [],
+              afterWorkLocks: async () => {
+                if (!draftWrite) return;
+                approveDraftWriteJoin();
+                command.draft = await options.drafts.lockForWrite(
+                  draftWrite.owner,
+                  draftWrite.draftId,
+                );
+              },
+            });
+            const draft = command.draft;
+            return draft
+              ? options.pendingDraft.mutate({ drafts: [draft.id] }, () => operation(command))
+              : operation(command);
+          },
+        );
+      },
     };
   }
 
@@ -451,7 +460,7 @@ export function createProductionUnifiedContextPortFactory(options: {
             view?.kind === "draft" ? { kind: "draft" as const, draftId: view.draft } : undefined,
           ),
         copyCommands: createCopyCommands(options.db, { userId, projectId }),
-        commandTransaction: commandTransaction(),
+        commandTransaction: commandTransaction(projectId, userId),
         treeLists: options.treeLists,
         db: options.db,
         ...(options.arrivals ? { arrivals: options.arrivals } : {}),
@@ -474,7 +483,7 @@ export function createProductionUnifiedContextPortFactory(options: {
             view?.kind === "draft" ? { kind: "draft" as const, draftId: view.draft } : undefined,
           ),
         copyCommands: createCopyCommands(options.db, { userId, projectId }),
-        commandTransaction: commandTransaction(),
+        commandTransaction: commandTransaction(projectId, userId),
         treeLists: options.treeLists,
         db: options.db,
         ...(options.arrivals ? { arrivals: options.arrivals } : {}),

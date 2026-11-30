@@ -28,7 +28,10 @@ export async function deleteWorkTransition(
   deps: DeleteDeps,
   workId: WorkId,
 ): Promise<DeleteWorkTransition> {
-  return runWorkLifecycleCommand(deps.works.transaction, () => softDeleteWork(deps, workId));
+  return runWorkLifecycleCommand(
+    (operation) => deps.works.transaction(operation, workId),
+    () => softDeleteWork(deps, workId),
+  );
 }
 
 export async function restoreWork(deps: LifecycleDeps, workId: WorkId): Promise<WorkRestoration> {
@@ -38,5 +41,5 @@ export async function restoreWork(deps: LifecycleDeps, workId: WorkId): Promise<
       await deps.workContextNotices.workChanged(restoration.after.id);
     }
     return restoration;
-  });
+  }, workId);
 }

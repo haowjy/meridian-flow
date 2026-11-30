@@ -9,6 +9,7 @@ import {
 } from "../../../../shared/drizzle-transaction.js";
 import { lockProjectLifecycleExclusive } from "../../../../shared/project-lifecycle-lock.js";
 import { isUuid } from "../../../../shared/uuid.js";
+import { writeKeysEnabled } from "../../../../shared/write-keys.js";
 import { provisionProjectSources } from "../../../context/index.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
 import type {
@@ -50,33 +51,37 @@ export function createDrizzleProjectRepository(
   const { db } = deps;
   return {
     async create(input: CreateProjectInput): Promise<Project> {
-      return runInDrizzleTransaction(db, async () => {
-        const id = input.id ?? crypto.randomUUID();
-        const title = input.title?.trim() || DEFAULT_PROJECT_TITLE;
-        const tx = currentDrizzleDb(db);
-        await lockUserProjects(db, input.userId);
-        const reserved = await tx
-          .select({ slug: projects.slug })
-          .from(projects)
-          .where(eq(projects.userId, input.userId));
-        const [row] = await tx
-          .insert(projects)
-          .values({
-            id,
-            userId: input.userId,
-            name: title,
-            slug: nextProjectSlug(
-              title,
-              reserved.map((row) => row.slug),
-            ),
-            systemPrompt: input.description ?? null,
-          })
-          .returning();
-        if (!row) throw new Error("Failed to create project");
-        await provisionProjectSources(db, row.id);
-        await deps.ensureNoWork(row.id);
-        return mapProject(row);
-      });
+      const id = input.id ?? crypto.randomUUID();
+      return runInDrizzleTransaction(
+        db,
+        { label: "project.create", writeKeys: { accounts: [input.userId], projects: [id] } },
+        async () => {
+          const title = input.title?.trim() || DEFAULT_PROJECT_TITLE;
+          const tx = currentDrizzleDb(db);
+          await lockUserProjects(db, input.userId);
+          const reserved = await tx
+            .select({ slug: projects.slug })
+            .from(projects)
+            .where(eq(projects.userId, input.userId));
+          const [row] = await tx
+            .insert(projects)
+            .values({
+              id,
+              userId: input.userId,
+              name: title,
+              slug: nextProjectSlug(
+                title,
+                reserved.map((row) => row.slug),
+              ),
+              systemPrompt: input.description ?? null,
+            })
+            .returning();
+          if (!row) throw new Error("Failed to create project");
+          await provisionProjectSources(db, row.id);
+          await deps.ensureNoWork(row.id);
+          return mapProject(row);
+        },
+      );
     },
     async findById(id: ProjectId): Promise<Project | null> {
       if (!isUuid(id)) return null;
@@ -124,47 +129,59 @@ export function createDrizzleProjectRepository(
       return rows.map(mapProject);
     },
     async rename(id: ProjectId, title: string): Promise<Project> {
-      const [row] = await currentDrizzleDb(db)
-        .update(projects)
-        .set({ name: title, updatedAt: new Date() })
-        .where(eq(projects.id, id))
-        .returning();
-      if (!row) throw new Error(`Project not found: ${id}`);
-      return mapProject(row);
-    },
-    async softDelete(id: ProjectId): Promise<Project> {
-      return runInDrizzleTransaction(db, async () => {
-        const activeDb = currentDrizzleDb(db);
-        await lockProjectLifecycleExclusive(db, id);
-        const [existing] = await activeDb
-          .select()
-          .from(projects)
-          .where(eq(projects.id, id))
-          .limit(1);
-        if (!existing) throw new Error(`Project not found: ${id}`);
-        if (existing.deletedAt) return mapProject(existing);
-        const now = new Date();
-        const [row] = await activeDb
-          .update(projects)
-          .set({ deletedAt: now, updatedAt: now, lastActivityAt: now })
-          .where(eq(projects.id, id))
-          .returning();
-        if (!row) throw new Error(`Project not found: ${id}`);
-        await deps.fileAccessChanges.publish({ projectId: row.id });
-        return mapProject(row);
-      });
-    },
-    async restore(id: ProjectId): Promise<Project> {
-      return runInDrizzleTransaction(db, async () => {
-        await lockProjectLifecycleExclusive(db, id);
+      const rename = async () => {
         const [row] = await currentDrizzleDb(db)
           .update(projects)
-          .set({ deletedAt: null, updatedAt: new Date() })
+          .set({ name: title, updatedAt: new Date() })
           .where(eq(projects.id, id))
           .returning();
         if (!row) throw new Error(`Project not found: ${id}`);
         return mapProject(row);
-      });
+      };
+      const scope = { label: "project.rename", writeKeys: { projects: [id] } };
+      return writeKeysEnabled ? runInDrizzleTransaction(db, scope, rename) : rename();
+    },
+    async softDelete(id: ProjectId): Promise<Project> {
+      return runInDrizzleTransaction(
+        db,
+        { label: "project.delete", writeKeys: { projects: [id] } },
+        async () => {
+          const activeDb = currentDrizzleDb(db);
+          await lockProjectLifecycleExclusive(db, id);
+          const [existing] = await activeDb
+            .select()
+            .from(projects)
+            .where(eq(projects.id, id))
+            .limit(1);
+          if (!existing) throw new Error(`Project not found: ${id}`);
+          if (existing.deletedAt) return mapProject(existing);
+          const now = new Date();
+          const [row] = await activeDb
+            .update(projects)
+            .set({ deletedAt: now, updatedAt: now, lastActivityAt: now })
+            .where(eq(projects.id, id))
+            .returning();
+          if (!row) throw new Error(`Project not found: ${id}`);
+          await deps.fileAccessChanges.publish({ projectId: row.id });
+          return mapProject(row);
+        },
+      );
+    },
+    async restore(id: ProjectId): Promise<Project> {
+      return runInDrizzleTransaction(
+        db,
+        { label: "project.restore", writeKeys: { projects: [id] } },
+        async () => {
+          await lockProjectLifecycleExclusive(db, id);
+          const [row] = await currentDrizzleDb(db)
+            .update(projects)
+            .set({ deletedAt: null, updatedAt: new Date() })
+            .where(eq(projects.id, id))
+            .returning();
+          if (!row) throw new Error(`Project not found: ${id}`);
+          return mapProject(row);
+        },
+      );
     },
   };
 }

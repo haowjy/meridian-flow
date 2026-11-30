@@ -27,6 +27,7 @@ export type ModelEdits = {
     key: ModelEditKey;
     owner: { threadId: string; turnId: string };
     signal: AbortSignal;
+    writesAccountFiles?: boolean;
     effect(): Promise<{
       toolResult: ModelEditToolResult;
       evidence?: ResultEvidence;

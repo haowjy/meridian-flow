@@ -20,6 +20,13 @@ probe makes and drops its own `lfd_probe_*` database and runs in under a minute.
 | `model-edit-locks` | The lock order (`../CONTEXT.md`): a writer typing while an Undo captures, and a card Undo's Work receipt waiting on a Work whose holder then wants the document. The probe holds a lock on its own connection to line the racers up. |
 | `model-edit-evidence` | What the model was shown: an edit's frontier survives a kill after commit, a read's is lost between its block and `resultStored`. |
 
+With `WRITE_KEYS=1`, the typing/Undo probe sends the writer batch to the same
+server's live room while Undo is paused, then flushes the room after Undo commits.
+That is the one-server deployment: typing reaches the room before its save takes a
+key. With the flag off, the probe keeps the older race: the second process saves
+the writer's batch before Undo commits. Both cases assert that Undo removes only
+the model's text.
+
 ## The harness
 
 `tools/qa/probes/model-edit-harness/`:

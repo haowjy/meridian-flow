@@ -147,67 +147,70 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
     }
     const { revision, configuration, resolvedSlug, defaultTitle, invocationOverlay } = resolution;
 
-    const child = await deps.repos.transaction(async () => {
-      // Write parent journal rows before taking child membership's Work locks
-      const lockedParent = await deps.repos.threads.lockByIdIncludingDeleted(
-        input.parentThread.id as ThreadId,
-      );
-      const refusal = await deps.wakes.wakeRefusal({
-        sender: {
-          threadId: input.parentThread.id as ThreadId,
-          executionId: input.parentExecutionId,
-        },
-        receiver: null,
-      });
-      if (refusal) throw new WakeRefusedError(refusal, null);
-      const created = await createBoundConversation({
-        transaction: deps.repos.transaction,
-        agentRevisions: deps.agentRevisions,
-        revision,
-        configuration,
-        invocationOverlay,
-        createThread: () =>
-          deps.repos.subagentThreads.createSubagent({
-            id: crypto.randomUUID() as ThreadId,
-            userId: input.parentThread.userId,
-            projectId: input.parentThread.projectId,
-            aiWriteMode: (lockedParent ?? input.parentThread).aiWriteMode,
-            parentThreadId: input.parentThread.id as ThreadId,
-            rootThreadId: input.parentThread.rootThreadId as ThreadId,
-            originTurnId: input.parentTurnId,
-            spawnDepth: input.parentThread.spawnDepth + 1,
-            title: input.name ?? defaultTitle,
-            spawnStatus: "running",
-          }),
-        resolveWork: (created) =>
-          deps.resolveWorkMembership({
-            threadId: created.id as ThreadId,
-            projectId: input.parentThread.projectId,
-            parentThreadId: input.parentThread.id as ThreadId,
-          }),
-      });
+    const child = await deps.repos.transaction(
+      async () => {
+        // Write parent journal rows before taking child membership's Work locks
+        const lockedParent = await deps.repos.threads.lockByIdIncludingDeleted(
+          input.parentThread.id as ThreadId,
+        );
+        const refusal = await deps.wakes.wakeRefusal({
+          sender: {
+            threadId: input.parentThread.id as ThreadId,
+            executionId: input.parentExecutionId,
+          },
+          receiver: null,
+        });
+        if (refusal) throw new WakeRefusedError(refusal, null);
+        const created = await createBoundConversation({
+          transaction: deps.repos.transaction,
+          agentRevisions: deps.agentRevisions,
+          revision,
+          configuration,
+          invocationOverlay,
+          createThread: () =>
+            deps.repos.subagentThreads.createSubagent({
+              id: crypto.randomUUID() as ThreadId,
+              userId: input.parentThread.userId,
+              projectId: input.parentThread.projectId,
+              aiWriteMode: (lockedParent ?? input.parentThread).aiWriteMode,
+              parentThreadId: input.parentThread.id as ThreadId,
+              rootThreadId: input.parentThread.rootThreadId as ThreadId,
+              originTurnId: input.parentTurnId,
+              spawnDepth: input.parentThread.spawnDepth + 1,
+              title: input.name ?? defaultTitle,
+              spawnStatus: "running",
+            }),
+          resolveWork: (created) =>
+            deps.resolveWorkMembership({
+              threadId: created.id as ThreadId,
+              projectId: input.parentThread.projectId,
+              parentThreadId: input.parentThread.id as ThreadId,
+            }),
+        });
 
-      await deps.eventWriter.appendEvent(input.parentThread.id as ThreadId, {
-        type: "agent.spawn",
-        parentThreadId: input.parentThread.id,
-        parentTurnId: input.parentTurnId as string,
-        childThreadId: created.id,
-        agentSlug: resolvedSlug,
-        prompt: input.prompt,
-        ...(source ? { fromThreadId: source.id } : {}),
-      });
-      if (background) {
         await deps.eventWriter.appendEvent(input.parentThread.id as ThreadId, {
-          type: "background.started",
+          type: "agent.spawn",
           parentThreadId: input.parentThread.id,
           parentTurnId: input.parentTurnId as string,
           childThreadId: created.id,
           agentSlug: resolvedSlug,
-          name: input.name,
+          prompt: input.prompt,
+          ...(source ? { fromThreadId: source.id } : {}),
         });
-      }
-      return created;
-    });
+        if (background) {
+          await deps.eventWriter.appendEvent(input.parentThread.id as ThreadId, {
+            type: "background.started",
+            parentThreadId: input.parentThread.id,
+            parentTurnId: input.parentTurnId as string,
+            childThreadId: created.id,
+            agentSlug: resolvedSlug,
+            name: input.name,
+          });
+        }
+        return created;
+      },
+      { label: "thread.spawn", projectId: input.parentThread.projectId },
+    );
 
     try {
       const prepared = await driver.register(child, resolvedSlug, {

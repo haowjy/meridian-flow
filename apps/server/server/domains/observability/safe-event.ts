@@ -193,7 +193,18 @@ export function safeMeridianErrorCode(value: unknown): string | undefined {
     : undefined;
 }
 
-function payloadStringIsApproved(key: string, value: string): boolean {
+function payloadStringIsApproved(key: string, value: string, writeKeyAttempt: boolean): boolean {
+  if (writeKeyAttempt) {
+    if (key === "transactionLabel")
+      return (
+        value.length <= MAX_IDENTIFIER_LENGTH && /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/.test(value)
+      );
+    if (key === "writeKeys")
+      return /^(account|project):[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
+    if (key === "outcome")
+      return value === "commit" || value === "rollback" || value === "missing_keys";
+    if (key === "errorCode") return /^[A-Z0-9]{5}$/.test(value);
+  }
   const enumValues = SAFE_PAYLOAD_ENUM_VALUES[key];
   if (enumValues) return enumValues.has(value);
   return (
@@ -354,7 +365,12 @@ function boundedOwnEntries(value: Record<string, unknown>): Array<[string, unkno
   return entries;
 }
 
-function sanitizeValue(key: string, value: unknown, depth: number): unknown {
+function sanitizeValue(
+  key: string,
+  value: unknown,
+  depth: number,
+  writeKeyAttempt = false,
+): unknown {
   if (key === "error") return safeErrorEnvelope(value);
   const isSafeMetric =
     SAFE_METRIC_KEYS.has(key) && typeof value === "number" && Number.isFinite(value);
@@ -366,7 +382,9 @@ function sanitizeValue(key: string, value: unknown, depth: number): unknown {
   if (value == null) return value;
   if (typeof value === "string") {
     if (key === "errorMessage") return redactString(value.slice(0, MAX_ERROR_MESSAGE_LENGTH));
-    return payloadStringIsApproved(key, value) ? redactString(value) : "[redacted]";
+    return payloadStringIsApproved(key, value, writeKeyAttempt)
+      ? redactString(value)
+      : "[redacted]";
   }
   if (typeof value === "number" || typeof value === "boolean") return value;
   if (typeof value === "bigint") return "[redacted]";
@@ -378,7 +396,7 @@ function sanitizeValue(key: string, value: unknown, depth: number): unknown {
       for (let index = 0; index < length; index += 1) {
         const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
         const item = descriptor && "value" in descriptor ? descriptor.value : "[redacted]";
-        items.push(sanitizeValue(key, item, depth + 1));
+        items.push(sanitizeValue(key, item, depth + 1, writeKeyAttempt && key === "writeKeys"));
       }
     } catch {
       return Object.freeze([]);
@@ -391,7 +409,7 @@ function sanitizeValue(key: string, value: unknown, depth: number): unknown {
       Object.fromEntries(
         boundedOwnEntries(value as Record<string, unknown>).map(([childKey, childValue]) => [
           childKey,
-          sanitizeValue(childKey, childValue, depth + 1),
+          sanitizeValue(childKey, childValue, depth + 1, writeKeyAttempt && depth === 0),
         ]),
       ),
     );
@@ -414,8 +432,8 @@ function eventSensitivity(value: unknown): EventRecord["sensitivity"] {
   return value === "protected_reference" ? value : "safe";
 }
 
-function sanitizePayload(value: unknown): Record<string, unknown> {
-  const sanitized = sanitizeValue("payload", value, 0);
+function sanitizePayload(value: unknown, writeKeyAttempt: boolean): Record<string, unknown> {
+  const sanitized = sanitizeValue("payload", value, 0, writeKeyAttempt);
   return sanitized && typeof sanitized === "object" && !Array.isArray(sanitized)
     ? (sanitized as Record<string, unknown>)
     : Object.freeze({ redacted: true });
@@ -429,7 +447,10 @@ export function sanitizeEventRecord(event: EventRecord): EventRecord {
     source: boundedIdentifier(event.source),
     name: boundedIdentifier(event.name),
     sensitivity: eventSensitivity(event.sensitivity),
-    payload: sanitizePayload(event.payload),
+    payload: sanitizePayload(
+      event.payload,
+      event.source === "drizzle.transaction" && event.name === "write_keys.attempt",
+    ),
     ...(event.correlation !== undefined && {
       correlation: sanitizeIdentifierRecord(event.correlation),
     }),

@@ -25,6 +25,7 @@ import {
   createDrizzleDraftStore,
   createDrizzleDraftWriteBoundary,
 } from "../adapters/drizzle-drafts.js";
+import { createDrizzleMarkdownTransaction } from "../adapters/drizzle-markdown-transaction.js";
 import { createDrizzleModelEdits } from "../adapters/drizzle-model-edits.js";
 import { createDrizzleModelEvidence } from "../adapters/drizzle-model-evidence.js";
 import { createDrizzleReversalLocks } from "../adapters/drizzle-reversal-locks.js";
@@ -59,7 +60,6 @@ export const {
   deferUntilDrizzleRollback,
   runAfterDrizzleCommit,
   runInDrizzleSavepoint,
-  runInDrizzleTransaction,
   runInRootDrizzleTransaction,
   runOutsideDrizzleTransaction,
   runOutsideWrite,
@@ -286,7 +286,7 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
     aheadRefs: UNSUPPORTED_AHEAD_REFS,
     lockDocument: (documentId) => lockDocumentMutation(currentDrizzleDb(db), documentId),
     rooms,
-    transaction: (work) => runInDrizzleTransaction(db, () => work(currentDrizzleDb(db))),
+    transaction: createDrizzleMarkdownTransaction(db),
     runDocumentWriteHook,
     resolveDocumentFiletype: async () => null,
     observability,

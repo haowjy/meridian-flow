@@ -1,6 +1,6 @@
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { waitForPostgresLock } from "../../../../test-support/lock-interleave.js";
+import { waitForPostgresLock, waitForWrite } from "../../../../test-support/lock-interleave.js";
 import { createTestWorkProjectionMutation } from "../../../../test-support/work-projection.js";
 import { createDrizzleLineageScratchLifecycle } from "../../../context/adapters/lineage-scratch-lifecycle.js";
 import { createLocalFileAccessChanges } from "../../../file-policy/index.js";
@@ -12,7 +12,12 @@ import {
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
 const DATABASE_URL = process.env.DATABASE_URL;
 
-const { threadId: THREAD_ID, workId: WORK_ID, targetWorkId: TARGET_WORK_ID } = THREAD_WORK_RACE;
+const {
+  projectId: PROJECT_ID,
+  threadId: THREAD_ID,
+  workId: WORK_ID,
+  targetWorkId: TARGET_WORK_ID,
+} = THREAD_WORK_RACE;
 const ADVISORY_KEY = 748_210_471;
 
 if (!RUN_DB_TESTS || !DATABASE_URL) {
@@ -98,7 +103,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           () => ({ status: "fulfilled" as const }),
           (reason: unknown) => ({ status: "rejected" as const, reason }),
         );
-        await waitForLock("transactionid");
+        await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("transactionid"));
 
         await control`SELECT pg_advisory_unlock(${ADVISORY_KEY})`;
         advisoryLockHeld = false;
@@ -144,7 +149,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const add = threads.threadWorks.addMembership(THREAD_ID, TARGET_WORK_ID, true);
         await waitForLock("advisory");
         const rebind = threads.threadWorks.rebindPrimary(THREAD_ID, WORK_ID);
-        await waitForLock("transactionid");
+        await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("transactionid"));
         await control`SELECT pg_advisory_unlock(${ADVISORY_KEY})`;
         advisoryLockHeld = false;
         await Promise.all([add, rebind]);
@@ -196,7 +201,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           () => ({ status: "fulfilled" as const }),
           (reason: unknown) => ({ status: "rejected" as const, reason }),
         );
-        await waitForLock("transactionid");
+        await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("transactionid"));
 
         await control`SELECT pg_advisory_unlock(${ADVISORY_KEY})`;
         advisoryLockHeld = false;

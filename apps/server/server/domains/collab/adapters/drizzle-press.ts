@@ -360,81 +360,86 @@ export function createDrizzlePress(
     });
 
     const run = (owners: TreeOwners) =>
-      runDocumentCommand(db, envelope, () =>
-        deps.workProjection.mutate(
-          { drafts: draftIds, works: owners.works, lineages: owners.lineages },
-          async (locked): Promise<PressResult> => {
-            const living: DraftPart[] = [];
-            for (const part of parts) if (await deps.drafts.lock(part.draft)) living.push(part);
-            const judge = await owners.judge(locked);
-            await deps.treeLists.lock(lists);
-            const plan = [];
-            // A restore reads the ledger here, under the drafts' and their Works' keys, which an
-            // Undo of the same writes also holds: a second tab's restore finds them taken.
-            for (const part of living) {
-              const restore = part.turn
-                ? await restorePlan(tx(), deps.treeLists, part.turn, part.draft)
-                : null;
-              plan.push({
-                part,
-                restore,
-                nodes: restore ? restore.nodes : await treeNodes(lists, part),
-                texts: restore
-                  ? [...new Set(restore.parts.map((one) => one.documentId))]
-                  : await textDocuments(part),
-              });
-            }
-            await lockDocuments(plan.flatMap(({ nodes, texts }) => [...nodes, ...texts]));
-            const documents = new Set<string>();
-            const tree = new Set<string>();
-            const trashed: string[] = [];
-            for (const { part, restore, nodes, texts } of plan) {
-              const selection: ChangeSelection = part.change ? [part.change] : "all";
-              if (restore)
-                for (const documentId of await takeBack(envelope, restore.parts, null))
-                  documents.add(documentId);
-              else
-                for (const documentId of texts)
-                  if (await pressText(envelope, request, part.draft, documentId, selection))
-                    documents.add(documentId);
-              if (nodes.length === 0) continue;
-              if (request.verdict === "apply") {
-                const listOf = await treeHalf.lockItems(nodes);
-                const landed = await treeHalf.apply({
-                  draftId: part.draft,
-                  userId: envelope.accountId as UserId,
-                  commandId: envelope.commandId as CommandId,
-                  treeCommand: treeCommand(envelope.commandId, part.draft),
-                  saw: request.saw,
-                  items: nodes.map((node) => ({
-                    node,
-                    list: listOf.get(node) ?? null,
-                    tree: true,
-                  })),
-                  judge,
+      runDocumentCommand(
+        db,
+        envelope,
+        () =>
+          deps.workProjection.mutate(
+            { drafts: draftIds, works: owners.works, lineages: owners.lineages },
+            async (locked): Promise<PressResult> => {
+              const living: DraftPart[] = [];
+              for (const part of parts) if (await deps.drafts.lock(part.draft)) living.push(part);
+              const judge = await owners.judge(locked);
+              await deps.treeLists.lock(lists);
+              const plan = [];
+              // A restore reads the ledger here, under the drafts' and their Works' keys, which an
+              // Undo of the same writes also holds: a second tab's restore finds them taken.
+              for (const part of living) {
+                const restore = part.turn
+                  ? await restorePlan(tx(), deps.treeLists, part.turn, part.draft)
+                  : null;
+                plan.push({
+                  part,
+                  restore,
+                  nodes: restore ? restore.nodes : await treeNodes(lists, part),
+                  texts: restore
+                    ? [...new Set(restore.parts.map((one) => one.documentId))]
+                    : await textDocuments(part),
                 });
-                for (const node of landed) tree.add(node);
-              } else {
-                const discarded = await discardTreeRecords(db, deps, {
-                  draftId: part.draft,
-                  userId: envelope.accountId as UserId,
-                  commandId: treeCommand(envelope.commandId, part.draft),
-                  trash: true,
-                  ...(restore
-                    ? { records: restore.records }
-                    : part.tree === "all"
-                      ? {}
-                      : { documents: nodes as DocumentId[] }),
-                });
-                for (const node of discarded.had) tree.add(node);
-                trashed.push(...discarded.trashed);
-                if (part.tree === "all") await deps.treeLists.resync(lists);
               }
-            }
-            judge.assertLocked();
-            return answer(documents, tree, trashed);
-          },
-        ),
+              await lockDocuments(plan.flatMap(({ nodes, texts }) => [...nodes, ...texts]));
+              const documents = new Set<string>();
+              const tree = new Set<string>();
+              const trashed: string[] = [];
+              for (const { part, restore, nodes, texts } of plan) {
+                const selection: ChangeSelection = part.change ? [part.change] : "all";
+                if (restore)
+                  for (const documentId of await takeBack(envelope, restore.parts, null))
+                    documents.add(documentId);
+                else
+                  for (const documentId of texts)
+                    if (await pressText(envelope, request, part.draft, documentId, selection))
+                      documents.add(documentId);
+                if (nodes.length === 0) continue;
+                if (request.verdict === "apply") {
+                  const listOf = await treeHalf.lockItems(nodes);
+                  const landed = await treeHalf.apply({
+                    draftId: part.draft,
+                    userId: envelope.accountId as UserId,
+                    commandId: envelope.commandId as CommandId,
+                    treeCommand: treeCommand(envelope.commandId, part.draft),
+                    saw: request.saw,
+                    items: nodes.map((node) => ({
+                      node,
+                      list: listOf.get(node) ?? null,
+                      tree: true,
+                    })),
+                    judge,
+                  });
+                  for (const node of landed) tree.add(node);
+                } else {
+                  const discarded = await discardTreeRecords(db, deps, {
+                    draftId: part.draft,
+                    userId: envelope.accountId as UserId,
+                    commandId: treeCommand(envelope.commandId, part.draft),
+                    trash: true,
+                    ...(restore
+                      ? { records: restore.records }
+                      : part.tree === "all"
+                        ? {}
+                        : { documents: nodes as DocumentId[] }),
+                  });
+                  for (const node of discarded.had) tree.add(node);
+                  trashed.push(...discarded.trashed);
+                  if (part.tree === "all") await deps.treeLists.resync(lists);
+                }
+              }
+              judge.assertLocked();
+              return answer(documents, tree, trashed);
+            },
+          ),
+        undefined,
+        [envelope.accountId],
       );
 
     if (request.verdict !== "apply") return run(NO_OWNERS);
@@ -507,96 +512,101 @@ export function createDrizzlePress(
       .reverse();
 
     const run = (owners: TreeOwners) =>
-      runDocumentCommand(db, envelope, () =>
-        deps.workProjection.mutate(
-          { drafts: draftIds, works: owners.works, lineages: owners.lineages },
-          async (locked): Promise<PressUndoResult> => {
-            const judge = await owners.judge(locked);
-            const by = userActor(envelope.accountId);
-            const author = { press: envelope.commandId };
-            const living = new Set<DraftId>();
-            for (const draft of [...draftIds].sort())
-              if (await deps.drafts.lock(draft)) living.add(draft);
-            await deps.treeLists.lock(lists);
-            // A restore's text is in the ledger, read under the draft's key: a second Undo of it
-            // finds its parts brought back already.
-            const { scope } = pressed;
-            const restored =
-              scope.kind === "turn" && living.has(scope.draft)
-                ? await restoredParts(tx(), pressId)
-                : [];
-            await lockDocuments([
-              ...pressed.items.filter((item) => item.tree).map((item) => item.node),
-              ...texts.map((row) => row.documentId),
-              ...restored.map((part) => part.documentId),
-            ]);
-            const documents = new Set<string>();
-            const tree = new Set<string>();
-            if (scope.kind === "turn")
-              for (const documentId of await takeBack(envelope, restored, scope.turn))
-                documents.add(documentId);
-            for (const draft of draftIds) {
-              if (living.has(draft))
-                for (const row of texts.filter((one) => one.draftId === draft)) {
-                  const documentId = row.documentId as DocumentId;
-                  const room = { kind: "fork" as const, draftId: draft, documentId };
-                  const copy = await deps.rooms.read(room);
-                  try {
-                    const changes = row.changes as PressedChange[];
-                    if (await commitCopy(room, undoPress(copy, changes, { by: author })))
-                      documents.add(documentId);
-                    await markFork(tx(), room, copy);
-                  } finally {
-                    copy.free();
-                  }
-                }
-              const treeTouched =
-                pressed.verdict !== "apply"
-                  ? pressed.items.some((item) => item.tree) && living.has(draft)
-                  : trees.some((one) => one.draftId === draft);
-              if (!treeTouched) continue;
-              await deps.treeLists.submit({
-                lists,
-                make: (ends) => {
-                  const pressedHere = treeCommand(pressId, draft);
-                  const undoHere = treeCommand(envelope.commandId, draft);
-                  for (const [at, { writer }] of ends.entries()) {
-                    if (pressed.verdict !== "apply") {
-                      const restored = restoreDiscard(
-                        writer,
-                        pressedHere,
-                        by,
-                        draft,
-                        undoHere,
-                        trashedBy(writer.doc, pressedHere, pressed.trashed ?? []),
-                      );
-                      if (restored !== "already")
-                        for (const record of [...restored.copies, ...restored.back])
-                          tree.add(record.node);
-                      continue;
+      runDocumentCommand(
+        db,
+        envelope,
+        () =>
+          deps.workProjection.mutate(
+            { drafts: draftIds, works: owners.works, lineages: owners.lineages },
+            async (locked): Promise<PressUndoResult> => {
+              const judge = await owners.judge(locked);
+              const by = userActor(envelope.accountId);
+              const author = { press: envelope.commandId };
+              const living = new Set<DraftId>();
+              for (const draft of [...draftIds].sort())
+                if (await deps.drafts.lock(draft)) living.add(draft);
+              await deps.treeLists.lock(lists);
+              // A restore's text is in the ledger, read under the draft's key: a second Undo of it
+              // finds its parts brought back already.
+              const { scope } = pressed;
+              const restored =
+                scope.kind === "turn" && living.has(scope.draft)
+                  ? await restoredParts(tx(), pressId)
+                  : [];
+              await lockDocuments([
+                ...pressed.items.filter((item) => item.tree).map((item) => item.node),
+                ...texts.map((row) => row.documentId),
+                ...restored.map((part) => part.documentId),
+              ]);
+              const documents = new Set<string>();
+              const tree = new Set<string>();
+              if (scope.kind === "turn")
+                for (const documentId of await takeBack(envelope, restored, scope.turn))
+                  documents.add(documentId);
+              for (const draft of draftIds) {
+                if (living.has(draft))
+                  for (const row of texts.filter((one) => one.draftId === draft)) {
+                    const documentId = row.documentId as DocumentId;
+                    const room = { kind: "fork" as const, draftId: draft, documentId };
+                    const copy = await deps.rooms.read(room);
+                    try {
+                      const changes = row.changes as PressedChange[];
+                      if (await commitCopy(room, undoPress(copy, changes, { by: author })))
+                        documents.add(documentId);
+                      await markFork(tx(), room, copy);
+                    } finally {
+                      copy.free();
                     }
-                    const scope = lists[at]?.kind;
-                    if (!trees.some((one) => one.draftId === draft && one.scope === scope))
-                      continue;
-                    const result = undoApply(writer, pressedHere, by, undoHere, {
-                      closed: judge.closed,
-                    });
-                    for (const record of result.undone) tree.add(record.node);
                   }
-                },
+                const treeTouched =
+                  pressed.verdict !== "apply"
+                    ? pressed.items.some((item) => item.tree) && living.has(draft)
+                    : trees.some((one) => one.draftId === draft);
+                if (!treeTouched) continue;
+                await deps.treeLists.submit({
+                  lists,
+                  make: (ends) => {
+                    const pressedHere = treeCommand(pressId, draft);
+                    const undoHere = treeCommand(envelope.commandId, draft);
+                    for (const [at, { writer }] of ends.entries()) {
+                      if (pressed.verdict !== "apply") {
+                        const restored = restoreDiscard(
+                          writer,
+                          pressedHere,
+                          by,
+                          draft,
+                          undoHere,
+                          trashedBy(writer.doc, pressedHere, pressed.trashed ?? []),
+                        );
+                        if (restored !== "already")
+                          for (const record of [...restored.copies, ...restored.back])
+                            tree.add(record.node);
+                        continue;
+                      }
+                      const scope = lists[at]?.kind;
+                      if (!trees.some((one) => one.draftId === draft && one.scope === scope))
+                        continue;
+                      const result = undoApply(writer, pressedHere, by, undoHere, {
+                        closed: judge.closed,
+                      });
+                      for (const record of result.undone) tree.add(record.node);
+                    }
+                  },
+                });
+              }
+              judge.assertLocked();
+              deps.usage?.pressUndone({
+                projectId: envelope.projectId,
+                verdict: pressed.verdict,
+                pressedAt: stored.pressedAt,
+                documentIds: [...documents] as DocumentId[],
               });
-            }
-            judge.assertLocked();
-            deps.usage?.pressUndone({
-              projectId: envelope.projectId,
-              verdict: pressed.verdict,
-              pressedAt: stored.pressedAt,
-              documentIds: [...documents] as DocumentId[],
-            });
-            return answer(documents, tree);
-          },
-          { requireActive: false },
-        ),
+              return answer(documents, tree);
+            },
+            { requireActive: false },
+          ),
+        undefined,
+        [envelope.accountId],
       );
 
     if (pressed.verdict !== "apply") return run(NO_OWNERS);

@@ -34,7 +34,7 @@ export function createDrizzleModelEdits(
   return {
     ...seams,
 
-    async run({ key, owner, signal, effect }) {
+    async run({ key, owner, signal, effect, writesAccountFiles }) {
       const ids = modelEditIds(key);
       let refusedEvidence: Awaited<ReturnType<typeof effect>>["evidence"];
       try {
@@ -74,6 +74,7 @@ export function createDrizzleModelEdits(
             refusedEvidence = cause.evidence;
             return { status: "refused" as const, toolResult: cause.toolResult };
           },
+          writesAccountFiles ? [key.accountId] : undefined,
         );
         return {
           outcome: { status: documentOutcomeOf(result), result },

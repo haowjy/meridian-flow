@@ -10,7 +10,7 @@ import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createCommandStore } from "../../shared/commands/drizzle-commands.js";
 import { setTestHook } from "../../shared/test-hooks.js";
-import { waitForPostgresLock } from "../../test-support/lock-interleave.js";
+import { waitForPostgresLock, waitForWrite } from "../../test-support/lock-interleave.js";
 import { treeListOfSource, treeSeeder } from "../../test-support/tree-seed.js";
 import { createDrizzleWorkDraftPendingStore } from "../collab/adapters/drizzle-work-draft-pending.js";
 import { createPostgresWorkDraftDisposal } from "../collab/test-support/work-draft-disposal.js";
@@ -294,14 +294,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         updateLocked();
         await updateGate;
         await works.update(work.id, { name: "B" });
-      });
+      }, work.id);
       await updateHasLock;
       const commandUpdate = updateWorkTransition(
         { works, workContextNotices: { async workChanged() {} } },
         work.id,
         { name: "C" },
       );
-      await waitForLock("transactionid");
+      await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("transactionid"));
       releaseUpdate();
       await concurrentUpdate;
       await expect(commandUpdate).resolves.toMatchObject({
@@ -323,10 +323,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         deleteLocked();
         await deleteGate;
         await works.softDelete(work.id);
-      });
+      }, work.id);
       await deleteHasLock;
       const commandDelete = deleteWorkTransition({ works, stopThreads: async () => {} }, work.id);
-      await waitForLock("transactionid");
+      await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("transactionid"));
       releaseDelete();
       await concurrentDelete;
       await expect(commandDelete).resolves.toMatchObject({ changed: false });
@@ -1340,6 +1340,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       );
       const sourceId = await createWorkContextDocumentStore(
         db,
+        work.projectId,
         work.id,
         "scratch",
       ).contextSourceId();
@@ -1369,7 +1370,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           () => ({ status: "fulfilled" as const }),
           (reason: unknown) => ({ status: "rejected" as const, reason }),
         );
-        await waitForLock("advisory", 2);
+        await waitForWrite(db, { projects: [PROJECT_ID] }, () => waitForLock("advisory", 2));
 
         await control`SELECT pg_advisory_unlock(${insertBarrier})`;
         barrierHeld = false;
