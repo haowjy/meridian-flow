@@ -4,7 +4,13 @@ import { readSegment, type UploadIntakeResult } from "@meridian/contracts/protoc
 import { imageCapable } from "@meridian/thread-client";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
-import { type Editor, EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
+import {
+  type Editor,
+  EditorContent,
+  ReactNodeViewRenderer,
+  useEditor,
+  useEditorState,
+} from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { ArrowUp, Paperclip } from "lucide-react";
 import {
@@ -330,6 +336,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         onDraftChange?.({ text: envelope.text, snapshot: envelope.draft });
     },
   });
+  const editorEmpty = useEditorState({
+    editor,
+    selector: ({ editor }) => editor?.isEmpty ?? false,
+  });
   useLiveReferences(editor, initialDraft, referenceCatalog);
   const inMain = useOptionalPanePlace() === "main";
   useEffect(() => {
@@ -651,7 +661,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       >
         <EditorContent
           editor={editor}
-          data-placeholder={takeover ? t`Reply in chat` : (placeholder ?? rotatingPlaceholder)}
+          data-placeholder={
+            editorEmpty
+              ? takeover
+                ? t`Reply in chat`
+                : (placeholder ?? rotatingPlaceholder)
+              : undefined
+          }
+          className="relative before:pointer-events-none before:absolute before:inset-x-[var(--chat-space-inline)] before:top-[var(--chat-space-inline)] before:truncate before:text-muted-foreground before:content-[attr(data-placeholder)]"
           onKeyDownCapture={keyDown}
         />
         {editor ? <AtReferenceMenu editor={editor} /> : null}
