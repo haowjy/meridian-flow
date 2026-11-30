@@ -26,9 +26,6 @@ function setup() {
   const deps = {
     schema,
     codec: mdxCodec({ schema }),
-    currentBlocks: async () => {
-      throw new Error("fresh binding never reads a room");
-    },
     links: createStaticDocumentLinkScopes({
       projectId: "binding",
       documents: [
