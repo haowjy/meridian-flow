@@ -85,9 +85,13 @@ bodies and never searches outside the selected object. Opaque block objects
 (`body: "block-drag"`: rules, figures, rendered diagrams) and `GapCursor` selections
 have no visible editable position of their own, so `ObjectPhysicsExtension` renders a
 view-only absolutely positioned `<span contenteditable="true"><br></span>` widget
-(`side: 1`, `ignoreSelection: true`, editable views only) at the object's end or the
-gap cursor's position, and `compositionstart` prepares a paragraph at a `GapCursor`
-before `prosemirror-gapcursor`'s late `beforeinput` handler can run. The model still
+(`ignoreSelection: true`, editable views only) at the object's end (`side: 1`) or ahead
+of a `GapCursor` (`side: -1`). Putting the gap-cursor widget at `side: -1` places it
+immediately before `prosemirror-gapcursor`'s `side: 0` widget so `prosemirror-view`'s
+`domFromPos` stops between them and `isEquivalentPosition` cannot fold the browser caret
+back into an adjacent table cell when the gap cursor is reached by ArrowDown or ArrowUp;
+`compositionstart` then prepares a paragraph at the `GapCursor` before
+`prosemirror-gapcursor`'s late `beforeinput` handler can run. The model still
 holds the NodeSelection, full CellSelection, or GapCursor, so commands, clipboard
 contents and rings stay intact.
 

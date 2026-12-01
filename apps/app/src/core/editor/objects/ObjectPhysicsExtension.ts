@@ -51,20 +51,23 @@ function createTypingTarget(): HTMLSpanElement {
   return span;
 }
 
-function typingTargetPos(state: EditorState): number | null {
+function typingTarget(state: EditorState): { pos: number; side: -1 | 1 } | null {
   const selected = selectedObject(state);
   if (selected) {
     return objectBody(selected.node) === "block-drag"
-      ? selected.pos + selected.node.nodeSize
+      ? { pos: selected.pos + selected.node.nodeSize, side: 1 }
       : null;
   }
-  if (state.selection instanceof GapCursor) return state.selection.head;
+  // side: -1 places the typing target ahead of prosemirror-gapcursor's side-0 widget so
+  // domFromPos stops between them and isEquivalentPosition cannot fold the caret back into
+  // an adjacent table cell when the gap cursor is reached by ArrowDown or ArrowUp.
+  if (state.selection instanceof GapCursor) return { pos: state.selection.head, side: -1 };
   return null;
 }
 
-function typingTargetWidget(pos: number): Decoration {
+function typingTargetWidget(pos: number, side: -1 | 1): Decoration {
   return Decoration.widget(pos, createTypingTarget, {
-    side: 1,
+    side,
     ignoreSelection: true,
     key: TYPING_TARGET_KEY,
   });
@@ -292,8 +295,8 @@ export const ObjectPhysicsExtension = Extension.create({
               );
             }
             if (editor.isEditable) {
-              const targetPos = typingTargetPos(state);
-              if (targetPos !== null) decorations.push(typingTargetWidget(targetPos));
+              const target = typingTarget(state);
+              if (target) decorations.push(typingTargetWidget(target.pos, target.side));
             }
             return decorations.length > 0 ? DecorationSet.create(state.doc, decorations) : null;
           },
