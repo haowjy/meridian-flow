@@ -26,16 +26,16 @@ export function ImageIngressRuntime({
     () => (projectId && scheme ? pictureUploadPort(projectId, scheme) : null),
     [projectId, scheme],
   );
-  const checkStatus = useMemo<ImageUploadStatusPort | undefined>(
+  const checkStatus = useMemo<ImageUploadStatusPort | null>(
     () =>
       projectId
         ? ({ id, signal }) => getContextUploadStatus({ projectId, intakeId: id, signal })
-        : undefined,
+        : null,
     [projectId],
   );
 
   useEffect(() => {
-    if (!editor || !upload) return;
+    if (!editor || (!upload && !checkStatus)) return;
     return registerImageIngressHost(editor, {
       upload,
       fetchBytes: fetchImageBytes,

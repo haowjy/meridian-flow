@@ -116,10 +116,7 @@ export function uploadTokensIn(doc: PMNode): ReadonlySet<string> {
   return tokens;
 }
 
-export type RemoteUploadStatus =
-  | { kind: "uploading" }
-  | { kind: "finalized"; documentId: string }
-  | { kind: "abandoned" };
+export type RemoteUploadStatus = { kind: "finalized"; documentId: string } | { kind: "abandoned" };
 
 export type RemoteUploadState = ReadonlyMap<string, RemoteUploadStatus>;
 
@@ -135,6 +132,7 @@ export function pendingImageDecorations(
   remoteStatus: RemoteUploadState,
   state: EditorState,
   slots: boolean,
+  canCheckStatus = true,
 ): DecorationSet | null {
   const decorations: Decoration[] = [];
 
@@ -155,7 +153,9 @@ export function pendingImageDecorations(
               ? null
               : remote?.kind === "finalized"
                 ? { owner: "finalized", documentId: remote.documentId }
-                : { owner: "elsewhere", frame: null };
+                : canCheckStatus
+                  ? { owner: "elsewhere", frame: null }
+                  : null;
       if (owner) decorations.push(uploadDecoration(pos, pos + node.nodeSize, owner));
       return true;
     });

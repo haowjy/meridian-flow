@@ -36,7 +36,7 @@ export type ImageUploadStatusPort = (input: {
 }) => Promise<UploadIntakeStatus>;
 
 export type ImageIngressHost = {
-  upload: ImageUploadPort;
+  upload: ImageUploadPort | null;
   fetchBytes: ImageBytesPort;
-  checkStatus?: ImageUploadStatusPort;
+  checkStatus?: ImageUploadStatusPort | null;
 };

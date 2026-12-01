@@ -48,6 +48,9 @@ export interface UploadSourceDestination {
 }
 
 const ABANDONED_AFTER_MS = 24 * 60 * 60 * 1000;
+// A live sender refreshes updatedAt every 10s while uploading; an open intake untouched past this
+// window is treated as inactive/expired for peer status checks, while its row stays 24h for Retry/sweep.
+const UPLOAD_STALE_MS = 25_000;
 const SWEEP_BATCH = 50;
 
 type StartUploadOutcome =
@@ -127,6 +130,7 @@ export interface UploadIntakeRepository {
     actorUserId: string,
   ): Promise<UploadReservation | null>;
   readByProject(projectId: string, intakeId: string): Promise<UploadReservation | null>;
+  touch(projectId: string, intakeId: string, actorUserId: string): Promise<boolean>;
   claim(input: {
     projectId: string;
     intakeId: string;
@@ -171,6 +175,7 @@ export interface UploadIntake {
     source?: UploadSourceDestination;
   }): Promise<UploadIntakeOutcome>;
   status(input: { projectId: string; intakeId: string; now?: Date }): Promise<UploadIntakeStatus>;
+  heartbeat(input: { projectId: string; intakeId: string; actorUserId: string }): Promise<boolean>;
   sweepAbandoned(now?: Date): Promise<number>;
 }
 
@@ -496,10 +501,14 @@ export function createUploadIntake(deps: {
         return { state: "finalized", documentId: reservation.documentId };
       }
       const now = input.now ?? new Date();
-      if (reservation.updatedAt.getTime() < now.getTime() - ABANDONED_AFTER_MS) {
+      if (reservation.updatedAt.getTime() < now.getTime() - UPLOAD_STALE_MS) {
         return { state: "expired" };
       }
       return { state: "uploading" };
+    },
+
+    heartbeat(input) {
+      return deps.repository.touch(input.projectId, input.intakeId, input.actorUserId);
     },
 
     async sweepAbandoned(now = new Date()) {

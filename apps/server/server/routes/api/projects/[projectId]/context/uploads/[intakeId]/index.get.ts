@@ -1,8 +1,8 @@
 import { serializeTransport } from "@meridian/contracts/protocol";
 import { defineEventHandler, getRouterParam } from "nitro/h3";
-import { requireProjectOwner } from "../../../../../../domains/projects/index.js";
-import { requireAppUser } from "../../../../../../lib/auth-gate.js";
-import { parseRequestId } from "../../../../../../shared/uuid.js";
+import { requireProjectOwner } from "../../../../../../../domains/projects/index.js";
+import { requireAppUser } from "../../../../../../../lib/auth-gate.js";
+import { parseRequestId } from "../../../../../../../shared/uuid.js";
 
 export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);

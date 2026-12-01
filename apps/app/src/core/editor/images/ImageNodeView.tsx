@@ -34,7 +34,7 @@ export function ImageNodeView(props: NodeViewProps) {
   const pending = pendingUploadFromDecorations(props.decorations);
   const mine = pending?.owner === "mine" ? pending : null;
   const elsewhere = pending?.owner === "elsewhere" ? pending : null;
-  const effectiveSrc = src || (pending?.owner === "finalized" ? `asset:${pending.documentId}` : "");
+  const effectiveSrc = pending?.owner === "finalized" ? `asset:${pending.documentId}` : src;
   const [state, actions] = useAssetImageRenderState({
     projectId,
     owner,

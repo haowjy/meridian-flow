@@ -26,7 +26,8 @@ export function startImageImport(
   at: AnchorRange,
 ): void {
   const storage = imageIngressStorage(editor);
-  if (!storage?.host) return;
+  const upload = storage?.host?.upload;
+  if (!storage?.host || !upload) return;
   const link = pastedImageLinkRange(editor.state.doc, at, pending.url);
   if (!link) return;
 
@@ -54,7 +55,7 @@ export function startImageImport(
         sendIngressMessage(editor, { drop: id });
         return;
       }
-      const uploaded = await host.upload({
+      const uploaded = await upload({
         id: crypto.randomUUID(),
         file,
         alt: pending.alt ?? imageAltFromFilename(filename),

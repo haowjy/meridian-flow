@@ -192,6 +192,21 @@ export function createDrizzleUploadIntakeRepository(
         : null;
     },
     readByProject: (projectId, intakeId) => readReservation(db, projectId, intakeId),
+    async touch(projectId, intakeId, actorUserId) {
+      const updated = await currentDrizzleDb(db)
+        .update(uploadIntakes)
+        .set({ updatedAt: new Date() })
+        .where(
+          and(
+            eq(uploadIntakes.projectId, projectId as never),
+            eq(uploadIntakes.intakeId, intakeId),
+            eq(uploadIntakes.actorUserId, actorUserId as never),
+            sql`${uploadIntakes.state} IN ('reserved', 'object_stored')`,
+          ),
+        )
+        .returning({ intakeId: uploadIntakes.intakeId });
+      return updated.length > 0;
+    },
     async claim(input) {
       return runInDrizzleTransaction(
         db,

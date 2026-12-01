@@ -55,14 +55,16 @@ function pickImageFile(onFile: (file: File) => void): void {
   input.click();
 }
 
-function ingressHost(editor: Editor | null): ImageIngressHost | null {
+function ingressHost(
+  editor: Editor | null,
+): (ImageIngressHost & { upload: NonNullable<ImageIngressHost["upload"]> }) | null {
   const storage = imageIngressStorage(editor);
   if (!editor || !storage || !editor.isEditable) return null;
-  if (!storage.host) {
+  if (!storage.host?.upload) {
     storage.status.refuse(t`Couldn't upload`);
     return null;
   }
-  return storage.host;
+  return storage.host as ImageIngressHost & { upload: NonNullable<ImageIngressHost["upload"]> };
 }
 
 export type ImagePickerTarget =
@@ -287,7 +289,12 @@ function openUpload(
   return id;
 }
 
-function sendUpload(editor: Editor, host: ImageIngressHost, id: string, file: File): void {
+function sendUpload(
+  editor: Editor,
+  host: ImageIngressHost & { upload: NonNullable<ImageIngressHost["upload"]> },
+  id: string,
+  file: File,
+): void {
   const storage = imageIngressStorage(editor);
   if (!storage) return;
   uploads.begin(id, storage.holder, async (signal, onProgress) => {
