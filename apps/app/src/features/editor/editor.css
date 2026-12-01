@@ -28,6 +28,15 @@
   outline: none;
 }
 
+.meridian-editor .ProseMirror .meridian-typing-target {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .meridian-editor .ProseMirror p.is-empty::before {
   float: left;
   height: 0;

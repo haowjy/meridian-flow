@@ -1,5 +1,7 @@
 import { type Editor, Extension, isMacOS } from "@tiptap/core";
+import { GapCursor } from "@tiptap/pm/gapcursor";
 import {
+  type EditorState,
   NodeSelection,
   Plugin,
   PluginKey,
@@ -25,6 +27,7 @@ import {
   objectTextSelectionTransaction,
   selectedObject,
   selectObjectTransaction,
+  typeAtGapCursorTransaction,
   typeBesideObjectTransaction,
   verticalStepFrom,
 } from "./object-selection";
@@ -36,6 +39,36 @@ const OBJECT_PHYSICS_NAME = "meridianObjectPhysics";
 export const objectPhysicsPluginKey = new PluginKey(OBJECT_PHYSICS_NAME);
 
 export const SELECTED_OBJECT_CLASS = "meridian-object-selected";
+const TYPING_TARGET_CLASS = "meridian-typing-target";
+const TYPING_TARGET_KEY = "meridian-typing-target";
+
+function createTypingTarget(): HTMLSpanElement {
+  const span = document.createElement("span");
+  span.className = TYPING_TARGET_CLASS;
+  span.setAttribute("contenteditable", "true");
+  span.setAttribute("aria-hidden", "true");
+  span.appendChild(document.createElement("br"));
+  return span;
+}
+
+function typingTargetPos(state: EditorState): number | null {
+  const selected = selectedObject(state);
+  if (selected) {
+    return objectBody(selected.node) === "block-drag"
+      ? selected.pos + selected.node.nodeSize
+      : null;
+  }
+  if (state.selection instanceof GapCursor) return state.selection.head;
+  return null;
+}
+
+function typingTargetWidget(pos: number): Decoration {
+  return Decoration.widget(pos, createTypingTarget, {
+    side: 1,
+    ignoreSelection: true,
+    key: TYPING_TARGET_KEY,
+  });
+}
 
 export function objectSelectedInDecorations(decorations: readonly { spec?: unknown }[]): boolean {
   return decorations.some(
@@ -246,16 +279,23 @@ export const ObjectPhysicsExtension = Extension.create({
 
         props: {
           decorations(state) {
+            const decorations: Decoration[] = [];
             const range = selectedObjectRange(state);
-            if (!range) return null;
-            return DecorationSet.create(state.doc, [
-              Decoration.node(
-                range.from,
-                range.to,
-                { class: SELECTED_OBJECT_CLASS },
-                { selectedObject: true },
-              ),
-            ]);
+            if (range) {
+              decorations.push(
+                Decoration.node(
+                  range.from,
+                  range.to,
+                  { class: SELECTED_OBJECT_CLASS },
+                  { selectedObject: true },
+                ),
+              );
+            }
+            if (editor.isEditable) {
+              const targetPos = typingTargetPos(state);
+              if (targetPos !== null) decorations.push(typingTargetWidget(targetPos));
+            }
+            return decorations.length > 0 ? DecorationSet.create(state.doc, decorations) : null;
           },
 
           // Chromium adopts a nonempty native range before compositionstart.
@@ -332,10 +372,12 @@ export const ObjectPhysicsExtension = Extension.create({
             compositionstart(view) {
               if (!view.editable) return false;
               const selected = selectedObject(view.state);
-              if (!selected) return false;
-              // PM's compositionstart deletes a selected block (or a table's cells).
-              // Establish the typing destination before it runs, not at beforeinput.
-              const transaction = typeBesideObjectTransaction(view.state, selected.pos);
+              const transaction = selected
+                ? typeBesideObjectTransaction(view.state, selected.pos)
+                : typeAtGapCursorTransaction(view.state);
+              // PM's compositionstart deletes a selected block (or a table's cells), and
+              // prosemirror-gapcursor's beforeinput hack runs too late for composition.
+              // Establish the typing destination before PM's compositionstart runs.
               if (transaction) view.dispatch(transaction);
               return false;
             },
