@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
-import { Selection, TextSelection } from "@tiptap/pm/state";
+import { Selection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { CellSelection } from "@tiptap/pm/tables";
 import { uploads } from "@/core/uploads/upload-store";
 import {
@@ -120,20 +120,20 @@ function replaceImageFile(editor: Editor | null, target: NodeHold, file: File): 
     alt: existing || imageAltFromFilename(file.name),
     landing: "replace",
   });
-  writeSlot(editor, at.from, { [UPLOAD_TOKEN_ATTR]: id }, { history: false });
   sendUpload(editor, host, id, file);
+  writeSlot(editor, at.from, { [UPLOAD_TOKEN_ATTR]: id }, { history: false });
 }
 
 export function insertImageFile(editor: Editor | null, file: File, at: Landing): void {
   openImageFileUpload(editor, file, (target, alt, token) =>
-    insertPendingImageNode(target, alt, token, at),
+    buildPendingImageInsert(target, alt, token, at),
   );
 }
 
 export function pasteImageFile(editor: Editor | null, file: File): void {
   if (!editor || editor.isDestroyed) return;
   if (editor.state.selection instanceof CellSelection) {
-    openImageFileUpload(editor, file, insertPendingImageInSweep);
+    openImageFileUpload(editor, file, buildPendingImageSweepInsert);
     return;
   }
   const { from } = editor.state.selection;
@@ -146,7 +146,7 @@ export function pasteImageFile(editor: Editor | null, file: File): void {
 function openImageFileUpload(
   editor: Editor | null,
   file: File,
-  place: (editor: Editor, alt: string, token: string) => number | null,
+  buildInsert: (editor: Editor, alt: string, token: string) => Transaction | null,
 ): void {
   const storage = imageIngressStorage(editor);
   if (!editor || !storage || !editor.isEditable) return;
@@ -161,13 +161,16 @@ function openImageFileUpload(
   // A picture is its own undo step, apart from the typing before it. The upload's meta-only
   // message above does not close the capture window.
   endUndoStep(editor.state);
-  const at = place(editor, alt, id);
-  if (at === null) {
+  const transaction = buildInsert(editor, alt, id);
+  if (!transaction) {
     sendIngressMessage(editor, { drop: id });
     storage.status.refuse(t`Can’t drop here`);
     return;
   }
+  // Start the upload before dispatching the document insert so presence announces this token
+  // before the new slot reaches peers.
   sendUpload(editor, host, id, file);
+  editor.view.dispatch(transaction);
 }
 
 export function retryPendingImage(editor: Editor | null, pos: number): void {
@@ -183,12 +186,12 @@ export function removePendingImage(editor: Editor | null, pos: number): void {
   editor.view.dispatch(editor.state.tr.delete(pos, pos + 1));
 }
 
-function insertPendingImageNode(
+function buildPendingImageInsert(
   editor: Editor,
   alt: string,
   token: string,
   at: Landing,
-): number | null {
+): Transaction | null {
   const { state } = editor;
   const imageType = state.schema.nodes.image;
   const paragraphType = state.schema.nodes.paragraph;
@@ -219,12 +222,14 @@ function insertPendingImageNode(
   }
 
   transaction.setSelection(TextSelection.near(transaction.doc.resolve(imagePos + 1)));
-  transaction.scrollIntoView();
-  editor.view.dispatch(transaction);
-  return imagePos;
+  return transaction.scrollIntoView();
 }
 
-function insertPendingImageInSweep(editor: Editor, alt: string, token: string): number | null {
+function buildPendingImageSweepInsert(
+  editor: Editor,
+  alt: string,
+  token: string,
+): Transaction | null {
   const { state } = editor;
   const imageType = state.schema.nodes.image;
   const paragraphType = state.schema.nodes.paragraph;
@@ -236,9 +241,7 @@ function insertPendingImageInSweep(editor: Editor, alt: string, token: string): 
     [UPLOAD_TOKEN_ATTR]: token,
   });
   const landed = sweepReplaceLanding(state, () => Fragment.from(paragraphType.create(null, image)));
-  if (!landed) return null;
-  editor.view.dispatch(landed.transaction.scrollIntoView());
-  return landed.from + 1;
+  return landed ? landed.transaction.scrollIntoView() : null;
 }
 
 function writeSlot(

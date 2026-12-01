@@ -6,6 +6,7 @@ import type {
   StartUploadInput,
   UploadIntakeError,
   UploadIntakeResult,
+  UploadIntakeStatus,
   UploadOwner,
   UploadStart,
 } from "@meridian/contracts/protocol";
@@ -72,6 +73,7 @@ export interface UploadReservation {
   fileType: Filetype | null;
   finalPath: string | null;
   canonicalUri: string | null;
+  updatedAt: Date;
   owner: { kind: "chat"; chatId: string; chatRef: string | null } | { kind: "source" };
 }
 
@@ -124,6 +126,7 @@ export interface UploadIntakeRepository {
     intakeId: string,
     actorUserId: string,
   ): Promise<UploadReservation | null>;
+  readByProject(projectId: string, intakeId: string): Promise<UploadReservation | null>;
   claim(input: {
     projectId: string;
     intakeId: string;
@@ -167,6 +170,7 @@ export interface UploadIntake {
     owner: UploadOwner;
     source?: UploadSourceDestination;
   }): Promise<UploadIntakeOutcome>;
+  status(input: { projectId: string; intakeId: string; now?: Date }): Promise<UploadIntakeStatus>;
   sweepAbandoned(now?: Date): Promise<number>;
 }
 
@@ -483,6 +487,19 @@ export function createUploadIntake(deps: {
         });
         return storageFailed;
       }
+    },
+
+    async status(input) {
+      const reservation = await deps.repository.readByProject(input.projectId, input.intakeId);
+      if (!reservation) return { state: "missing" };
+      if (reservation.state === "finalized") {
+        return { state: "finalized", documentId: reservation.documentId };
+      }
+      const now = input.now ?? new Date();
+      if (reservation.updatedAt.getTime() < now.getTime() - ABANDONED_AFTER_MS) {
+        return { state: "expired" };
+      }
+      return { state: "uploading" };
     },
 
     async sweepAbandoned(now = new Date()) {

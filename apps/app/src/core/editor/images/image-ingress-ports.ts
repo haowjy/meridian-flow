@@ -1,3 +1,5 @@
+import type { UploadIntakeStatus } from "@meridian/contracts/protocol";
+
 export type UploadedImage = {
   /**
    * The document's `src`, always a stable `asset:<documentId>`. A signed URL
@@ -28,7 +30,13 @@ export type ImageBytesPort = (input: {
   signal: AbortSignal;
 }) => Promise<File | null>;
 
+export type ImageUploadStatusPort = (input: {
+  id: string;
+  signal: AbortSignal;
+}) => Promise<UploadIntakeStatus>;
+
 export type ImageIngressHost = {
   upload: ImageUploadPort;
   fetchBytes: ImageBytesPort;
+  checkStatus?: ImageUploadStatusPort;
 };

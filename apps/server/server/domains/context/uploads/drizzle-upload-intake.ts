@@ -40,6 +40,7 @@ function mapRow(row: IntakeRow, chatRef: string | null): UploadReservation {
     canonicalUri: row.finalPath && row.ownerThreadId ? uploadUri(chatRef, row.finalPath) : null,
     fileType: row.fileType as Filetype | null,
     state: row.state as UploadReservation["state"],
+    updatedAt: row.updatedAt,
     owner: row.ownerThreadId
       ? { kind: "chat", chatId: row.ownerThreadId, chatRef }
       : { kind: "source" },
@@ -190,6 +191,7 @@ export function createDrizzleUploadIntakeRepository(
         ? reservation
         : null;
     },
+    readByProject: (projectId, intakeId) => readReservation(db, projectId, intakeId),
     async claim(input) {
       return runInDrizzleTransaction(
         db,

@@ -29,9 +29,9 @@ slot aborts it.
   reintroduce a mid-sentence-only decoration, class or cap.
 - Selected state comes from object-selection decoration, not a node-view lifecycle
   prop.
-- An empty-`src` slot with no live owner (a reload or redo left it) offers Remove,
-  never Retry; a token with a live owner is a collaborator's upload and never offers
-  Remove.
+- An empty-`src` slot with no `uploadToken`, or whose token the server reports expired
+  or missing past its grace window, offers Remove, never Retry; a token with a live
+  owner or an in-flight/finalized server intake never offers Remove.
 - Report upload ownership through the session presence port. Never write raw
   Awareness, progress, filenames or byte counts to the wire.
 

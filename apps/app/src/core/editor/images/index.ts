@@ -3,6 +3,7 @@ export type {
   ImageBytesPort,
   ImageIngressHost,
   ImageUploadPort,
+  ImageUploadStatusPort,
   UploadedImage,
 } from "./image-ingress-ports";
 export { imageIngressStatus, registerImageIngressHost } from "./image-ingress-runtime";

@@ -2,6 +2,7 @@ import {
   MAX_UPLOAD_BYTES,
   type StartUploadInput,
   type UploadIntakeResult,
+  type UploadIntakeStatus,
   type UploadStart,
 } from "@meridian/contracts/protocol";
 
@@ -39,6 +40,15 @@ export function startContextUpload(
     mimeType: file.type || "application/octet-stream",
   };
   return uploadResponse<UploadStart>(apiFetch(url(target), { ...jsonPost(body), signal }));
+}
+
+export function getContextUploadStatus(input: {
+  projectId: string;
+  intakeId: string;
+  signal?: AbortSignal;
+}): Promise<UploadIntakeStatus> {
+  const path = `/api/projects/${encodeURIComponent(input.projectId)}/context/uploads/${encodeURIComponent(input.intakeId)}`;
+  return uploadResponse<UploadIntakeStatus>(apiFetch(path, { signal: input.signal }));
 }
 
 export function uploadContextFile(

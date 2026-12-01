@@ -19,6 +19,7 @@ import {
   imageIngressPluginKey,
   imageIngressStorage,
   ingressState,
+  pruneRemoteStatus,
   sendIngressMessage,
 } from "./image-ingress-runtime";
 import { createImageIngressStore } from "./image-ingress-store";
@@ -51,6 +52,9 @@ function settlePendingImages(editor: Editor): void {
   const at = resolveAnchorIn(editor.state, { ...range, cursors: null });
   if (at) for (const pending of imports) startImageImport(editor, pending, at);
 }
+const MISSING_GRACE_MS = 2_000;
+const STATUS_ERROR_RETRY_MS = 5_000;
+
 export const ImageIngressExtension = Extension.create({
   name: IMAGE_INGRESS_NAME,
 
@@ -91,14 +95,22 @@ export const ImageIngressExtension = Extension.create({
         key: imageIngressPluginKey,
 
         state: {
-          init: () => EMPTY_INGRESS_STATE,
-          apply(transaction, current) {
+          init: (_config, state) => ({
+            ...EMPTY_INGRESS_STATE,
+            tokens: uploadTokensIn(state.doc),
+          }),
+          apply(transaction, current, _oldState, newState) {
             const message = transaction.getMeta(imageIngressPluginKey) as
               | ImageIngressMessage
               | undefined;
+            const tokens = transaction.docChanged ? uploadTokensIn(newState.doc) : current.tokens;
             const carried: ImageIngressPluginState = {
               pending: carryPendingImages(current.pending, transaction.mapping),
               landing: carryLanding(current.landing, transaction.mapping),
+              tokens,
+              remoteStatus: transaction.docChanged
+                ? pruneRemoteStatus(current.remoteStatus, tokens)
+                : current.remoteStatus,
             };
             return message ? applyIngressMessage(carried, message) : carried;
           },
@@ -129,8 +141,9 @@ export const ImageIngressExtension = Extension.create({
             return ingress
               ? pendingImageDecorations(
                   ingress.pending,
+                  ingress.remoteStatus,
                   state,
-                  ingress.pending.size > 0 || uploads.anyPeerSending(),
+                  ingress.pending.size > 0 || ingress.tokens.size > 0,
                 )
               : null;
           },
@@ -172,6 +185,99 @@ export const ImageIngressExtension = Extension.create({
          */
         view: () => {
           let redraw = false;
+          const remoteChecks = new Map<
+            string,
+            { controller: AbortController; timer: ReturnType<typeof setTimeout> | null }
+          >();
+
+          const stopRemoteCheck = (token: string) => {
+            const active = remoteChecks.get(token);
+            if (!active) return;
+            remoteChecks.delete(token);
+            if (active.timer !== null) clearTimeout(active.timer);
+            active.controller.abort();
+          };
+
+          const runRemoteCheck = (token: string, attempt: number) => {
+            if (editor.isDestroyed) return;
+            const checkStatus = imageIngressStorage(editor)?.host?.checkStatus;
+            if (!checkStatus) {
+              stopRemoteCheck(token);
+              return;
+            }
+            const controller = new AbortController();
+            const entry = { controller, timer: null as ReturnType<typeof setTimeout> | null };
+            remoteChecks.set(token, entry);
+
+            void checkStatus({ id: token, signal: controller.signal })
+              .then((answer) => {
+                if (editor.isDestroyed || remoteChecks.get(token) !== entry) return;
+                if (answer.state === "uploading") {
+                  remoteChecks.delete(token);
+                  sendIngressMessage(editor, {
+                    remote: { id: token, status: { kind: "uploading" } },
+                  });
+                  return;
+                }
+                if (answer.state === "finalized") {
+                  remoteChecks.delete(token);
+                  sendIngressMessage(editor, {
+                    remote: {
+                      id: token,
+                      status: { kind: "finalized", documentId: answer.documentId },
+                    },
+                  });
+                  return;
+                }
+                if (answer.state === "expired" || attempt >= 1) {
+                  remoteChecks.delete(token);
+                  sendIngressMessage(editor, {
+                    remote: { id: token, status: { kind: "abandoned" } },
+                  });
+                  return;
+                }
+                // A freshly inserted slot can arrive before the sender's start request creates
+                // the intake row. Re-check once after a brief grace window before declaring it gone.
+                entry.timer = setTimeout(() => {
+                  if (remoteChecks.get(token) === entry) runRemoteCheck(token, attempt + 1);
+                }, MISSING_GRACE_MS);
+              })
+              .catch(() => {
+                if (editor.isDestroyed || remoteChecks.get(token) !== entry) return;
+                if (controller.signal.aborted) return;
+                entry.timer = setTimeout(() => {
+                  if (remoteChecks.get(token) === entry) runRemoteCheck(token, 0);
+                }, STATUS_ERROR_RETRY_MS);
+              });
+          };
+
+          const syncRemoteChecks = () => {
+            if (editor.isDestroyed) return;
+            const { pending, tokens, remoteStatus } = ingressState(editor);
+            for (const token of [...remoteChecks.keys()]) {
+              if (
+                !tokens.has(token) ||
+                pending.has(token) ||
+                uploads.peerSending(token) !== undefined ||
+                remoteStatus.has(token)
+              ) {
+                stopRemoteCheck(token);
+              }
+            }
+            if (!imageIngressStorage(editor)?.host?.checkStatus) return;
+            for (const token of tokens) {
+              if (
+                pending.has(token) ||
+                uploads.peerSending(token) !== undefined ||
+                remoteStatus.has(token) ||
+                remoteChecks.has(token)
+              ) {
+                continue;
+              }
+              runRemoteCheck(token, 0);
+            }
+          };
+
           const scheduleSettle = () => {
             if (settleScheduled) return;
             settleScheduled = true;
@@ -190,13 +296,18 @@ export const ImageIngressExtension = Extension.create({
             redraw = true;
             scheduleSettle();
           });
+          syncRemoteChecks();
           return {
             update(view, previous) {
               if (view.state.doc !== previous.doc) imageIngressStorage(editor)?.watch?.changed();
               const { pending, landing } = ingressState(editor);
               if (pending.size > 0 || landing) scheduleSettle();
+              syncRemoteChecks();
             },
-            destroy: unsubscribe,
+            destroy() {
+              unsubscribe();
+              for (const token of [...remoteChecks.keys()]) stopRemoteCheck(token);
+            },
           };
         },
       }),

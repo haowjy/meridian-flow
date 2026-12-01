@@ -6,6 +6,13 @@ destruction all entries abort and presence is released. A fenced session turns a
 live entry into a retryable failure rather than writing. An insert refusal drops
 the entry and presence field.
 
+A peer slot that holds an `uploadToken` never infers abandonment from missing
+ephemeral presence: it renders "Uploading elsewhere…" while presence is active or
+while the server reports the intake in flight, renders `asset:<documentId>` if the
+server already finalized it before the document update arrived, and shows
+"This image never finished uploading." with Remove only when the slot has no token
+or the server confirms the intake expired or stayed missing past a short grace window.
+
 `ImageBytesPort` may return null for an ordinary CORS refusal, and that answer
 creates no document write. Hosts register at runtime and absent hosts refuse
 visibly.
