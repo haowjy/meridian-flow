@@ -26,6 +26,7 @@ import {
   useTreeDropTarget,
 } from "@/features/project/context/tree-drop/tree-drop";
 import { useDeleteContextEntries } from "@/features/project/context/use-delete-context-entries";
+import { tabChipClass } from "@/features/project/shell/tab-chip";
 import { useClock } from "@/hooks/use-clock";
 import { cn } from "@/lib/utils";
 import { attachedAgo, uploadTypeLabel } from "./chat-upload-display";
@@ -104,7 +105,10 @@ function FilesDropdown({
           aria-label={t`Files`}
           aria-expanded={open}
           aria-haspopup="dialog"
-          className="focus-ring inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground popup-open:bg-ink-fill-strong popup-open:text-foreground coarse:min-h-11"
+          className={cn(
+            "focus-ring shrink-0 gap-1.5 whitespace-nowrap px-2.5 text-xs coarse:min-h-11",
+            tabChipClass(false),
+          )}
         >
           <Paperclip className="size-3.5" aria-hidden />
           <span aria-hidden="true">
@@ -149,7 +153,7 @@ function FilesDropdown({
               label={schemeLabel("uploads")}
               state={
                 uploads.length === 0 ? (
-                  <ListLine density="menu" iconSlot>
+                  <ListLine density="menu">
                     <Trans>No files attached in this chat yet.</Trans>
                   </ListLine>
                 ) : null

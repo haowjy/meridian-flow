@@ -668,7 +668,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                 : (placeholder ?? rotatingPlaceholder)
               : undefined
           }
-          className="relative before:pointer-events-none before:absolute before:inset-x-[var(--chat-space-inline)] before:top-[var(--chat-space-inline)] before:truncate before:text-muted-foreground before:content-[attr(data-placeholder)]"
+          className="relative before:pointer-events-none before:absolute before:inset-x-[var(--chat-space-inline)] before:top-[var(--chat-space-inline)] before:truncate before:text-base before:leading-relaxed before:text-muted-foreground before:content-[attr(data-placeholder)] md:before:text-[calc(1rem*var(--text-scale-chat))]"
           onKeyDownCapture={keyDown}
         />
         {editor ? <AtReferenceMenu editor={editor} /> : null}

@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
-import { Pin } from "lucide-react";
+import { MessageCircleQuestion, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { announce, announceError } from "@/client/announcements";
 import { usePinChat, useRenameChat } from "@/client/query/chat-commands";
@@ -555,15 +555,18 @@ const ChatRow = memo(function ChatRow({
                         })
                       }
                     >
+                      <Pencil aria-hidden />
                       <span>{t`Rename`}</span>
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => dispatch(() => onPin(!pinned))}>
+                      {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
                       <span>{pinned ? t`Unpin` : t`Pin`}</span>
                     </DropdownMenuItem>
                   </>
                 ) : null}
                 <DropdownMenuItem variant="destructive" onSelect={() => dispatch(onDelete)}>
-                  <span>{t`Delete chat`}</span>
+                  <Trash2 aria-hidden />
+                  <span>{t`Delete`}</span>
                 </DropdownMenuItem>
               </OverflowMenu>
             }
@@ -603,10 +606,10 @@ function StateMark({ state }: { state: Exclude<RowState, "idle"> }) {
       />
     );
   return (
-    <span
+    <MessageCircleQuestion
       role="img"
       aria-label={t`Waiting on you`}
-      className="size-2 shrink-0 rounded-full bg-primary"
+      className="size-3.5 shrink-0 text-muted-foreground"
     />
   );
 }

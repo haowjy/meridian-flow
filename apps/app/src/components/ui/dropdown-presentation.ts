@@ -4,7 +4,7 @@ import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 
 const dropdownRow = cva(
-  "flex w-full min-w-0 items-center justify-start gap-2 rounded-md px-2 text-left text-sm font-normal outline-none select-none active:scale-100 has-[>svg]:px-2 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 disabled:pointer-events-none disabled:opacity-50 h-8 py-1.5 coarse:h-11",
+  "flex w-full min-w-0 items-center justify-start gap-2 rounded-md px-2 text-left text-sm font-normal outline-none select-none active:scale-100 has-[>svg]:px-2 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 disabled:pointer-events-none disabled:opacity-50 min-h-7 py-1 coarse:h-11",
   {
     variants: {
       interactive: {
@@ -44,7 +44,7 @@ export const dropdownSurfaceVariants = cva(
         compact: "[--dropdown-preferred-width:14rem]",
         identity: "[--dropdown-preferred-width:18rem]",
         catalog: "[--dropdown-preferred-width:20rem]",
-        split: "[--dropdown-preferred-width:38rem]",
+        split: "[--dropdown-preferred-width:min(44rem,calc(100vw-2rem))]",
       },
     },
     defaultVariants: { measure: "compact" },

@@ -476,7 +476,7 @@ export function SourcesBody({
           >
             <SourceView key={source} source={source} />
           </div>
-          <div className="shrink-0 px-2 pt-1">
+          <div className="shrink-0 border-t border-border-subtle px-2 py-1">
             {foot.map((key) => (
               <FootSource
                 key={key}

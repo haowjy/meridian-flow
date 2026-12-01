@@ -134,7 +134,7 @@ export function ListRow({
           <span className="truncate text-xs font-normal text-muted-foreground">{detail}</span>
         ) : null}
       </span>
-      {notice ? null : trailing}
+      {notice || (revealActions && (actions || menu)) ? null : trailing}
     </>
   );
   // A disabled row is a button: a link cannot be disabled.
@@ -174,15 +174,22 @@ export function ListRow({
       {control}
       {notice}
       {actions || menu ? (
-        <span
-          className={cn(
-            "flex shrink-0 items-center font-normal",
-            revealActions &&
-              "opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-[[aria-expanded=true]]:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100 coarse:opacity-100",
-          )}
-        >
-          {actions}
-          {menu ? <RowMenuButton menu={menu} label={t`Actions for ${name}`} /> : null}
+        <span className="relative flex shrink-0 items-center font-normal">
+          {revealActions && trailing && !notice ? (
+            <span className="pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity group-focus-within/row:opacity-0 group-hover/row:opacity-0 has-[[aria-expanded=true]]:opacity-0 motion-reduce:transition-none [@media(hover:none)]:hidden coarse:hidden">
+              {trailing}
+            </span>
+          ) : null}
+          <span
+            className={cn(
+              "flex shrink-0 items-center font-normal",
+              revealActions &&
+                "opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-[[aria-expanded=true]]:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100 coarse:opacity-100",
+            )}
+          >
+            {actions}
+            {menu ? <RowMenuButton menu={menu} label={t`Actions for ${name}`} /> : null}
+          </span>
         </span>
       ) : null}
     </div>

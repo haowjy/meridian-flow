@@ -65,7 +65,7 @@ const ENTRY_ACTIONS: readonly EntryActionSpec[] = [
   { action: "copy", label: <Trans>Copy to…</Trans>, icon: Copy, group: "manage" },
   {
     action: "delete",
-    label: <Trans>Delete</Trans>,
+    label: <Trans>Trash</Trans>,
     icon: Trash2,
     group: "manage",
     destructive: true,
@@ -115,10 +115,10 @@ function selectionActions(group: SelectionGroup): EntryActionSpec[] {
       destructive: true,
       label:
         noun === "file"
-          ? plural(n, { one: "Delete # file", other: "Delete # files" })
+          ? plural(n, { one: "Trash # file", other: "Trash # files" })
           : noun === "folder"
-            ? plural(n, { one: "Delete # folder", other: "Delete # folders" })
-            : plural(n, { one: "Delete # item", other: "Delete # items" }),
+            ? plural(n, { one: "Trash # folder", other: "Trash # folders" })
+            : plural(n, { one: "Trash # item", other: "Trash # items" }),
     });
   if (group.grants.includes("restore"))
     specs.push({

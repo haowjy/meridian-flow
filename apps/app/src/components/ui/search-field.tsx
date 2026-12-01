@@ -26,7 +26,7 @@ export function SearchField({
   return (
     <div
       className={cn(
-        "relative min-w-0 rounded-md text-muted-foreground transition-colors hover:bg-ink-fill focus-within:bg-ink-fill focus-within:ring-1 focus-within:ring-focus focus-within:ring-inset",
+        "relative min-w-0 rounded-md bg-ink-fill text-muted-foreground transition-colors hover:bg-ink-fill-strong/70 focus-within:bg-ink-fill focus-within:ring-1 focus-within:ring-focus focus-within:ring-inset",
         className,
       )}
     >

@@ -8,6 +8,7 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
+  ChevronDown,
   Code,
   Heading,
   ImageUp,
@@ -20,7 +21,6 @@ import {
 } from "lucide-react";
 import { type ComponentProps, memo, type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ChooserMark } from "@/components/ui/marks";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { openLinkForm } from "@/core/editor/links";
 import { EditorMenu, EditorMenuRadioGroup, EditorMenuRadioItem } from "@/features/editor/chrome";
@@ -296,7 +296,7 @@ function MenuTrigger({
         )}
       >
         <Icon aria-hidden />
-        <ChooserMark />
+        <ChevronDown className="size-3 text-muted-foreground" aria-hidden />
       </Button>
     </ToolbarControlTooltip>
   );

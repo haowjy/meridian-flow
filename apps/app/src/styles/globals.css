@@ -376,7 +376,7 @@
 }
 
 @utility composer-input {
-  @apply text-base leading-relaxed md:text-body;
+  @apply text-base leading-relaxed md:text-[calc(1rem*var(--text-scale-chat))];
 }
 
 @utility user-turn {
@@ -592,7 +592,7 @@
   position: relative;
   z-index: 1;
   height: var(--band-height);
-  padding-inline-start: --spacing(3.5);
+  padding-inline-start: --spacing(1.5);
   margin-bottom: -2px;
 }
 @utility tab-chip-active {
@@ -625,7 +625,7 @@
   &::before {
     content: "";
     position: absolute;
-    inset: --spacing(1) --spacing(0.5);
+    inset: --spacing(1) --spacing(1);
     z-index: -1;
     border-radius: var(--radius-md);
     transition: background-color var(--default-transition-duration)

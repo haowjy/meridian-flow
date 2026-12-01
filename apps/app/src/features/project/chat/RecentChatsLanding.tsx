@@ -58,7 +58,7 @@ function ChatsLanding({ projectId }: { projectId: string }) {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className={cn(editorColumnChrome, "pt-16 pb-24")}>
+      <div className={cn(editorColumnChrome, "pt-8 pb-16")}>
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
           <h2 className={role.sectionHeading}>
             <Trans>Recent chats</Trans>
@@ -70,7 +70,7 @@ function ChatsLanding({ projectId }: { projectId: string }) {
             className="w-full sm:w-64"
           />
         </div>
-        <div className="mt-7" aria-busy={feed.isFetching || undefined}>
+        <div className="mt-5" aria-busy={feed.isFetching || undefined}>
           <RecentChats
             projectId={projectId}
             feed={feed}
@@ -184,7 +184,14 @@ function RecentChatRow({
         detail={
           item.work ? <WorkName work={{ ...item.work, name: item.work.title, projectId }} /> : null
         }
-        meta={<span aria-hidden>{relativeTime(item.lastActivityAt, now)}</span>}
+        trailing={
+          <span
+            aria-hidden
+            className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground"
+          >
+            {relativeTime(item.lastActivityAt, now)}
+          </span>
+        }
       />
     </div>
   );

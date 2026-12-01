@@ -18,7 +18,6 @@ import { cn } from "@/lib/utils";
 import { useChatGroups } from "../shell/sidebar/use-chat-groups";
 import { titleChipClass } from "../shell/tab-chip";
 import { useWorkScope } from "../use-work-scope";
-import { useMainItem } from "../views";
 import { DocumentChoices } from "./DocumentChoices";
 import { type PlacedItem, useMainForSide, usePlace, useSideItem } from "./SideView";
 import { mainMode } from "./side-item";
@@ -43,17 +42,13 @@ export function SidePicker({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={
-            name === null ? t`Choose what sits beside` : t`Choose what sits beside, now ${name}`
-          }
+          aria-label={name === null ? t`Open in side panel` : t`Side panel, ${name}`}
           aria-expanded={open}
           aria-haspopup="dialog"
-          className={cn("focus-ring min-w-0 text-left", titleChipClass("quiet"))}
+          className={cn("focus-ring min-w-0 text-left", titleChipClass(name ? "tab" : "quiet"))}
         >
           {icon}
-          <span className="min-w-0 truncate text-xs font-medium">
-            {name ?? t`Choose what sits beside`}
-          </span>
+          <span className="min-w-0 truncate text-xs font-medium">{name ?? t`Files`}</span>
           <ChooserMark />
         </button>
       </PopoverTrigger>
@@ -121,7 +116,6 @@ function ChatChoices({
   choose: (item: PlacedItem) => void;
 }) {
   const [query, setQuery] = useState("");
-  const mainName = useMainItem().document.document?.name ?? null;
   const shown = useSideItem().item;
   const { workId } = useWorkScope(projectId);
   const { noWork } = useWorks(projectId);
@@ -196,10 +190,11 @@ function ChatChoices({
                   current={shown?.kind === "chat" && shown.chatId === null}
                   onOpen={() => choose({ kind: "chat", chatId: null })}
                   leading={<Plus className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
-                  title={mainName ? t`New chat about ${mainName}` : t`New chat`}
+                  title={t`New chat`}
                 />
               </li>
             </PickerSection>
+            <div aria-hidden className="my-1 h-px bg-border-subtle" />
             <PickerSection state={state}>
               <PagedChats pinned={groups.pinned} chats={groups.scoped} row={row} />
             </PickerSection>
