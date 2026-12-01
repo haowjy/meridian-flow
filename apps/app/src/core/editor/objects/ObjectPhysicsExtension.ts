@@ -15,7 +15,6 @@ import { selectedSourceBlock } from "../chrome/chrome-context";
 import type { KeymapBinding } from "../chrome/keymap";
 import { EXTENSION_PRIORITY } from "../extension-priority";
 import {
-  caretBesideObjectTransaction,
   caretInsideObjectTransaction,
   deleteObjectTransaction,
   documentEndTransaction,
@@ -27,6 +26,7 @@ import {
   objectTextSelectionTransaction,
   selectedObject,
   selectObjectTransaction,
+  stepBesideObjectTransaction,
   typeAtGapCursorTransaction,
   typeBesideObjectTransaction,
   verticalStepFrom,
@@ -517,14 +517,7 @@ function walk(
       return dispatchIfAny(enterCellTransaction(state, step.into, direction), dispatch);
     }
     const { beside } = step;
-    const endsDocument =
-      direction === 1 && beside.pos + beside.node.nodeSize === state.doc.content.size;
-    return dispatchIfAny(
-      endsDocument
-        ? documentEndTransaction(state)
-        : caretBesideObjectTransaction(state, beside.pos, direction),
-      dispatch,
-    );
+    return dispatchIfAny(stepBesideObjectTransaction(state, beside.pos, direction), dispatch);
   }
 
   const inText = state.selection.$head.parent.isTextblock;

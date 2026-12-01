@@ -12,11 +12,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
 import { getEditorChrome } from "./chrome/ChromeKernelExtension";
 import type { KeymapBinding } from "./chrome/keymap";
-import {
-  caretBesideObjectTransaction,
-  documentEndTransaction,
-  documentStartTransaction,
-} from "./objects/object-selection";
+import { stepBesideObjectTransaction } from "./objects/object-selection";
 
 const tableCellSelectionPluginKey = new PluginKey<number | null>("meridianTableCellSelection");
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -33,9 +29,7 @@ type Box = { left: number; right: number; top: number; bottom: number };
 
 type ActiveCellMeta = { activeCellPos: number };
 
-export function isPartialCellSelection(
-  selection: EditorState["selection"],
-): selection is CellSelection {
+function isPartialCellSelection(selection: EditorState["selection"]): selection is CellSelection {
   return (
     selection instanceof CellSelection &&
     !(selection.isColSelection() && selection.isRowSelection())
@@ -54,35 +48,18 @@ function selectedRangeGeometry(selection: CellSelection) {
   return { table, tablePos, tableStart, map, rect };
 }
 
-function uniqueCellsInOrder(
+function rangeCellsInOrder(
   map: TableMap,
   rect: { left: number; right: number; top: number; bottom: number },
   order: "row" | "col",
 ): number[] {
-  const seen = new Set<number>();
-  const cells: number[] = [];
-  if (order === "row") {
-    for (let row = rect.top; row < rect.bottom; row += 1) {
-      for (let col = rect.left; col < rect.right; col += 1) {
-        const offset = map.map[row * map.width + col];
-        if (!seen.has(offset)) {
-          seen.add(offset);
-          cells.push(offset);
-        }
-      }
-    }
-    return cells;
-  }
-  for (let col = rect.left; col < rect.right; col += 1) {
-    for (let row = rect.top; row < rect.bottom; row += 1) {
-      const offset = map.map[row * map.width + col];
-      if (!seen.has(offset)) {
-        seen.add(offset);
-        cells.push(offset);
-      }
-    }
-  }
-  return cells;
+  const cells = map.cellsInRect(rect);
+  if (order === "row") return cells;
+  return [...cells].sort((a, b) => {
+    const boxA = map.findCell(a);
+    const boxB = map.findCell(b);
+    return boxA.left - boxB.left || boxA.top - boxB.top;
+  });
 }
 
 function cellPosInSelection(selection: CellSelection, pos: number): boolean {
@@ -100,7 +77,7 @@ export function activeCellPos(state: EditorState): number | null {
   return state.selection.$anchorCell.pos;
 }
 
-function emptiedCell(cell: PMNode): Fragment {
+export function emptiedCell(cell: PMNode): Fragment {
   return Fragment.from(cell.type.contentMatch.fillBefore(Fragment.empty, true));
 }
 
@@ -150,12 +127,12 @@ function cycleActiveCellInRange(
   order: "row" | "col",
   dir: 1 | -1,
 ): boolean {
-  if (!isPartialCellSelection(state.selection)) return false;
+  const currentPos = activeCellPos(state);
+  if (currentPos === null || !(state.selection instanceof CellSelection)) return false;
   const { tableStart, map, rect } = selectedRangeGeometry(state.selection);
-  const cells = uniqueCellsInOrder(map, rect, order);
+  const cells = rangeCellsInOrder(map, rect, order);
   if (cells.length <= 1) return false;
 
-  const currentPos = activeCellPos(state) ?? state.selection.$anchorCell.pos;
   const currentIndex = cells.indexOf(currentPos - tableStart);
   const nextIndex = (Math.max(0, currentIndex) + dir + cells.length) % cells.length;
   const nextPos = tableStart + cells[nextIndex];
@@ -185,11 +162,11 @@ export function stepCellSelectionTab(
   dir: 1 | -1,
   editor: Editor,
 ): boolean {
-  if (!isPartialCellSelection(state.selection)) return false;
+  const currentPos = activeCellPos(state);
+  if (currentPos === null || !(state.selection instanceof CellSelection)) return false;
   if (cycleActiveCellInRange(state, dispatch, "row", dir)) return true;
 
   const { tableStart, map } = selectedRangeGeometry(state.selection);
-  const currentPos = activeCellPos(state) ?? state.selection.$anchorCell.pos;
   const allCells = uniqueTableCells(map);
   const index = allCells.indexOf(currentPos - tableStart);
   const nextIndex = index + dir;
@@ -223,30 +200,15 @@ export function stepCellSelectionTab(
   return true;
 }
 
-function leaveTableTransaction(
-  state: EditorState,
-  tablePos: number,
-  tableSize: number,
-  dir: 1 | -1,
-): Transaction | null {
-  if (dir === 1 && tablePos + tableSize === state.doc.content.size) {
-    return documentEndTransaction(state);
-  }
-  if (dir === -1 && tablePos === 0) {
-    return documentStartTransaction(state);
-  }
-  return caretBesideObjectTransaction(state, tablePos, dir);
-}
-
 function moveFromCellSelection(
   state: EditorState,
   dispatch: Parameters<KeymapBinding>[1],
   axis: "horiz" | "vert",
   dir: 1 | -1,
 ): boolean {
-  if (!isPartialCellSelection(state.selection)) return false;
-  const { table, tablePos, tableStart, map } = selectedRangeGeometry(state.selection);
-  const currentPos = activeCellPos(state) ?? state.selection.$anchorCell.pos;
+  const currentPos = activeCellPos(state);
+  if (currentPos === null || !(state.selection instanceof CellSelection)) return false;
+  const { tablePos, tableStart, map } = selectedRangeGeometry(state.selection);
   const currentOffset = currentPos - tableStart;
   const nextOffset = map.nextCell(currentOffset, axis, dir);
 
@@ -260,7 +222,7 @@ function moveFromCellSelection(
   }
 
   if (axis === "vert") {
-    const exit = leaveTableTransaction(state, tablePos, table.nodeSize, dir);
+    const exit = stepBesideObjectTransaction(state, tablePos, dir);
     if (exit) dispatch?.(exit);
     return true;
   }
@@ -268,7 +230,7 @@ function moveFromCellSelection(
   const atCorner =
     dir === -1 ? currentOffset === map.map[0] : currentOffset === map.map[map.map.length - 1];
   if (atCorner) {
-    const exit = leaveTableTransaction(state, tablePos, table.nodeSize, dir);
+    const exit = stepBesideObjectTransaction(state, tablePos, dir);
     if (exit) dispatch?.(exit);
   }
   return true;
@@ -308,19 +270,15 @@ function leaveFinalOrInitialTableVertically(
   const tableStart = $cell.start(-1);
   if (TableMap.get(table).nextCell(cellPos - tableStart, "vert", dir) !== null) return false;
 
-  if (dir === 1 && tablePos + table.nodeSize === state.doc.content.size) {
-    const exit = documentEndTransaction(state);
-    if (!exit) return false;
-    dispatch?.(exit);
-    return true;
-  }
-  if (dir === -1 && tablePos === 0) {
-    const exit = documentStartTransaction(state);
-    if (!exit) return false;
-    dispatch?.(exit);
-    return true;
-  }
-  return false;
+  const atDocumentEdge =
+    (dir === 1 && tablePos + table.nodeSize === state.doc.content.size) ||
+    (dir === -1 && tablePos === 0);
+  if (!atDocumentEdge) return false;
+
+  const exit = stepBesideObjectTransaction(state, tablePos, dir);
+  if (!exit) return false;
+  dispatch?.(exit);
+  return true;
 }
 
 function enterFromCellSelection(
@@ -328,11 +286,11 @@ function enterFromCellSelection(
   dispatch: Parameters<KeymapBinding>[1],
   dir: 1 | -1,
 ): boolean {
-  if (!isPartialCellSelection(state.selection)) return false;
+  const currentPos = activeCellPos(state);
+  if (currentPos === null || !(state.selection instanceof CellSelection)) return false;
   if (cycleActiveCellInRange(state, dispatch, "col", dir)) return true;
 
   const { tableStart, map } = selectedRangeGeometry(state.selection);
-  const currentPos = activeCellPos(state) ?? state.selection.$anchorCell.pos;
   const nextOffset = map.nextCell(currentPos - tableStart, "vert", dir);
   if (nextOffset !== null) {
     dispatch?.(

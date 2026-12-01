@@ -74,7 +74,8 @@ and commit to the browser. It must run before ProseMirror's own compositionstart
 handler, which calls `endComposition` with `restarting` set for a nonempty
 selection. That path deletes a non-inline selection, removing a selected block or
 emptying a selected table's cells. Waiting for `beforeinput` is too late. Ordinary
-text and partial cell selections keep their existing input paths.
+text keeps its existing input path; partial cell selections have their own active-cell
+preparation in `table-cell-selection.ts`.
 
 Before input starts, a selected object or `GapCursor` gets a native caret at visible
 text when one exists inside or after it (projection), otherwise a view-only input

@@ -5,7 +5,7 @@
  * swept cell (`clipCells` repeats it to fill the rectangle). Meridian's rule
  * is the one paste means everywhere else: the sweep is a selection, and paste
  * replaces the selection — the swept cells are emptied and the clipboard lands
- * whole in the rectangle's top-left cell, in one transaction so one undo takes
+ * whole in the active cell (or the top-left cell on a whole-table sweep), in one transaction so one undo takes
  * all of it back. The single exception is prosemirror-tables' own, kept
  * deliberately: table content over a sweep stays the rectangle overwrite,
  * because cells map onto cells. This plugin declines that case and the stock
@@ -32,6 +32,8 @@ import {
 import { __insertCells, __pastedCells, CellSelection, selectedRect } from "@tiptap/pm/tables";
 import { Transform } from "@tiptap/pm/transform";
 import type { EditorView } from "@tiptap/pm/view";
+
+import { activeCellPos, emptiedCell } from "./table-cell-selection";
 
 const TABLE_SWEEP_PASTE_NAME = "meridianTableSweepPaste";
 
@@ -75,19 +77,26 @@ export function sweepReplaceLanding(
   if (!(state.selection instanceof CellSelection)) return null;
 
   const rect = selectedRect(state);
-  // Row-major, so the first entry is the rectangle's top-left cell — the
-  // landing, whichever corner the writer dragged from.
   const cells = rect.map.cellsInRect(rect);
+  const active = activeCellPos(state);
+  const targetOffset =
+    active !== null && cells.includes(active - rect.tableStart)
+      ? active - rect.tableStart
+      : cells[0];
   const transaction = state.tr;
   let landed: { from: number; to: number } | null = null;
 
   for (let index = cells.length - 1; index >= 0; index -= 1) {
-    const cell = rect.table.nodeAt(cells[index]);
+    const offset = cells[index];
+    const cell = rect.table.nodeAt(offset);
     if (!cell) continue;
-    const from = rect.tableStart + cells[index] + 1;
-    const content = index === 0 ? landing(cell) : emptiedCell(cell);
+    const from = rect.tableStart + offset + 1;
+    const isTarget = offset === targetOffset;
+    const content = isTarget ? landing(cell) : emptiedCell(cell);
+    const delta = content.size - cell.content.size;
     transaction.replaceWith(from, from + cell.content.size, content);
-    if (index === 0) landed = { from, to: from + content.size };
+    if (isTarget) landed = { from, to: from + content.size };
+    else if (landed) landed = { from: landed.from + delta, to: landed.to + delta };
   }
 
   if (!landed) return null;
@@ -99,8 +108,4 @@ function fitIntoCell(cell: PMNode, slice: Slice): Fragment {
   const seed = cell.type.createAndFill();
   if (!seed) return Fragment.empty;
   return new Transform(seed).replace(0, seed.content.size, slice).doc.content;
-}
-
-function emptiedCell(cell: PMNode): Fragment {
-  return Fragment.from(cell.type.contentMatch.fillBefore(Fragment.empty, true));
 }
