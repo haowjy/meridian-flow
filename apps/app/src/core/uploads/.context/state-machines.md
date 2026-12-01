@@ -32,8 +32,9 @@ stateDiagram-v2
 
 ## Foreign token server check
 
-One foreign `uploadToken` watched by a holder that registered a `UploadStatusCheck`
-(`registerStatusCheck`), while neither owned locally nor announced by peer presence (`reportPeers`).
+One foreign upload ID (an `uploadToken` in the editor) watched by a holder that registered an
+`UploadStatusCheck` (`registerStatusCheck`), while neither owned locally nor announced by peer
+presence (`reportPeers`).
 
 ```mermaid
 stateDiagram-v2
@@ -51,8 +52,8 @@ stateDiagram-v2
 ```
 
 - **Document is the source of truth on `finalized`:** when the server reports `finalized`, an
-  editable editor writes `{ src: "asset:<documentId>", uploadToken: null }` out of history so
-  all clients converge and the token leaves the document. A read-only viewer keeps showing
+  editable editor writes `{ src: "asset:<documentId>", uploadToken: null }` without adding an undo
+  step so all clients converge and the token leaves the document. A read-only viewer keeps showing
   "Uploading elsewhere…" until an editable client lands the write.
 - **401/403/404** (e.g. a deleted or unowned project) stops polling without marking the token
   abandoned.

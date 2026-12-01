@@ -11,7 +11,7 @@ ephemeral presence: `upload-store` owns liveness (local entry, peer presence, th
 server status via `registerImageUploadStatusCheck`). While presence or server polling
 says the intake is live, the slot renders "Uploading elsewhere…". When the server
 reports `finalized`, an editable client writes `{ src: "asset:<documentId>", uploadToken: null }`
-out of history (`landFinalizedUpload`) so the document converges even if the original
+without adding an undo step (`landFinalizedUpload`) so the document converges even if the original
 sender closed before landing. The slot shows "This image never finished uploading."
 with Remove only when it has no token, when no status checker is expected (standalone
 views), or when `upload-store` confirms `abandoned` (expired past `UPLOAD_STALE_MS`
