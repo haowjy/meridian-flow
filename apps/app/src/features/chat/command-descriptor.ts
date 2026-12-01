@@ -13,6 +13,7 @@ import {
   type ToolCommand,
   toolCommand,
   toolInputObject,
+  webFetchResult,
   workReceipt,
 } from "@meridian/thread-client";
 import {
@@ -22,6 +23,7 @@ import {
   FilePlus2,
   FolderInput,
   FolderTree,
+  Globe,
   Layers,
   List,
   type LucideIcon,
@@ -295,6 +297,54 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
     pathlessTitle: null,
     expand: "none",
   },
+  "web-search": {
+    Icon: Search,
+    phrases: (tool) => {
+      const input = toolInputObject(tool);
+      const query = stringInput(input, "query");
+      if (!query) return tenses(t`Searching the web…`, t`Searched the web`);
+      const site = stringInput(input, "site");
+      const quoted = `“${truncatePattern(query)}”`;
+      if (site) {
+        return {
+          active: { verb: t`Searching ${site}`, parameter: `${quoted}…` },
+          complete: { verb: t`Searched ${site}`, parameter: quoted },
+        };
+      }
+      return {
+        active: { verb: t`Searching the web`, parameter: `${quoted}…` },
+        complete: { verb: t`Searched the web`, parameter: quoted },
+      };
+    },
+    failureVerb: () => t`Couldn't search the web`,
+    pathlessTitle: null,
+    expand: "renderer",
+  },
+  "web-fetch": {
+    Icon: Globe,
+    phrases: (tool) => {
+      const url = stringInput(toolInputObject(tool), "url");
+      const result = webFetchResult(tool.result);
+      const activeTarget = url ? webUrlHostAndPath(url) : undefined;
+      const completeTarget =
+        result?.kind === "page"
+          ? result.title || webUrlHostAndPath(result.finalUrl)
+          : result?.kind === "file"
+            ? result.name
+            : activeTarget;
+      return {
+        active: activeTarget
+          ? { verb: t`Reading`, parameter: `${activeTarget}…` }
+          : { verb: t`Reading page…` },
+        complete: completeTarget
+          ? { verb: t`Read`, parameter: completeTarget }
+          : { verb: t`Read page` },
+      };
+    },
+    failureVerb: () => t`Couldn't read`,
+    pathlessTitle: null,
+    expand: "renderer",
+  },
   unknown: {
     Icon: Wrench,
     phrases: (tool) => {
@@ -405,6 +455,62 @@ export function failureOrReturnedVerb(tool: ToolView): string {
 
 export function descriptorFor(tool: ToolView): CommandDescriptor {
   return COMMAND_DESCRIPTORS[toolCommand(tool)];
+}
+
+export function safeHttpUrl(raw: string): string | null {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export function webUrlHost(raw: string): string {
+  try {
+    return new URL(raw).hostname.replace(/^www\./, "");
+  } catch {
+    return truncatePattern(raw);
+  }
+}
+
+export function webUrlHostAndPath(raw: string): string {
+  try {
+    const parsed = new URL(raw);
+    const host = parsed.hostname.replace(/^www\./, "");
+    const path =
+      parsed.pathname.length > 1 && parsed.pathname.endsWith("/")
+        ? parsed.pathname.slice(0, -1)
+        : parsed.pathname;
+    if (!path || path === "/") return host;
+    return truncatePattern(`${host}${path}`);
+  } catch {
+    return truncatePattern(raw);
+  }
+}
+
+function truncateShort(value: string, max: number): string {
+  return value.length <= max ? value : `${value.slice(0, max - 1).trimEnd()}…`;
+}
+
+export function webFetchSelectorLabel(input: Record<string, JsonValue>): string | null {
+  const section = stringInput(input, "section");
+  if (section) return t`Section: ${truncateShort(section, 28)}`;
+  const find = stringInput(input, "find");
+  if (find) return t`Find “${truncateShort(find, 24)}”`;
+  const range = input.range;
+  if (typeof range === "number" && Number.isInteger(range) && range > 0) {
+    return t`Block ${range}`;
+  }
+  if (
+    Array.isArray(range) &&
+    range.length === 2 &&
+    typeof range[0] === "number" &&
+    typeof range[1] === "number"
+  ) {
+    return range[0] === range[1] ? t`Block ${range[0]}` : t`Blocks ${range[0]}–${range[1]}`;
+  }
+  return null;
 }
 
 export function mcpToolLabel(connection: string, tool: string): string {

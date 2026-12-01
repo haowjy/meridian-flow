@@ -11,6 +11,8 @@ import {
   stringInput,
   toolCommand,
   toolInputObject,
+  webFetchFailed,
+  webSearchFailed,
 } from "@meridian/thread-client";
 import { FileText, Folder } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -64,6 +66,7 @@ import {
   type ToolResultRow,
   type ToolResultRows,
 } from "./tool-result-preview";
+import { WEB_FETCH_RENDERER, WEB_SEARCH_RENDERER } from "./web-renderers";
 
 export type ToolExpand = () => ReactNode;
 
@@ -244,6 +247,8 @@ function documentFailureDocumentName(tool: ToolView): string | null {
 export function toolRowFailed(tool: ToolView): boolean {
   if (tool.toolName === "mcp_call") return mcpCallFailed(tool);
   if (tool.toolName === "mcp_run") return mcpRunFailed(tool);
+  if (tool.toolName === "web_search") return webSearchFailed(tool);
+  if (tool.toolName === "web_fetch") return webFetchFailed(tool);
   return documentToolFailed(tool);
 }
 
@@ -541,6 +546,8 @@ const RENDERERS: Record<string, ToolRenderer> = {
   mcp_call: MCP_CALL_RENDERER,
   mcp_describe: MCP_DESCRIBE_RENDERER,
   mcp_run: MCP_RUN_RENDERER,
+  web_search: WEB_SEARCH_RENDERER,
+  web_fetch: WEB_FETCH_RENDERER,
 };
 
 export function rendererFor(toolName: string): ToolRenderer {
