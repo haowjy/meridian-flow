@@ -1,6 +1,8 @@
 import { t } from "@lingui/core/macro";
+import { UPLOAD_HEARTBEAT_MS, type UploadIntakeStatus } from "@meridian/contracts/protocol";
 
 import { UploadRefusedError } from "@/client/api/direct-upload";
+import { httpErrorStatus } from "@/client/api/http-client";
 
 export type UploadState =
   | { kind: "uploading"; percent: number | null }
@@ -13,8 +15,20 @@ export type UploadRun = (
 
 export type UploadFrame = { width: number; height: number };
 
+export type UploadStatusCheck = (input: {
+  id: string;
+  signal: AbortSignal;
+}) => Promise<UploadIntakeStatus>;
+
+export type RemoteUploadOutcome =
+  | { kind: "uploading" }
+  | { kind: "finalized"; documentId: string }
+  | { kind: "abandoned" };
+
 const GRACE_MS = 10_000;
 const KEPT_MS = 10 * 60_000;
+const MISSING_GRACE_MS = 2_000;
+const STATUS_ERROR_RETRY_MS = 5_000;
 
 type Waiting = "grace" | "kept";
 
@@ -40,11 +54,116 @@ export type UploadWatch = {
 
 type Listener = (changed: ReadonlySet<string>) => void;
 
+type RemoteCheck = {
+  controller: AbortController;
+  timer: ReturnType<typeof setTimeout> | null;
+};
+
 const entries = new Map<string, Entry>();
 const watchers = new Set<Watcher>();
 const NOTHING: ReadonlySet<string> = new Set();
 const peers = new Map<object, ReadonlyMap<string, UploadFrame | null>>();
+const statusCheckers = new Map<string, UploadStatusCheck>();
+const remoteChecks = new Map<string, RemoteCheck>();
+const remoteStatus = new Map<string, Exclude<RemoteUploadOutcome, { kind: "uploading" }>>();
 const listeners = new Set<Listener>();
+
+function stopRemoteCheck(id: string): void {
+  const active = remoteChecks.get(id);
+  if (!active) return;
+  remoteChecks.delete(id);
+  if (active.timer !== null) clearTimeout(active.timer);
+  active.controller.abort();
+}
+
+function runRemoteCheck(id: string, check: UploadStatusCheck, attempt: number): void {
+  const controller = new AbortController();
+  const entry: RemoteCheck = { controller, timer: null };
+  remoteChecks.set(id, entry);
+
+  void check({ id, signal: controller.signal })
+    .then((answer) => {
+      if (remoteChecks.get(id) !== entry) return;
+      if (answer.state === "uploading") {
+        entry.timer = setTimeout(() => {
+          if (remoteChecks.get(id) === entry) runRemoteCheck(id, check, 0);
+        }, UPLOAD_HEARTBEAT_MS);
+        return;
+      }
+      if (answer.state === "finalized") {
+        remoteChecks.delete(id);
+        remoteStatus.set(id, { kind: "finalized", documentId: answer.documentId });
+        publish(id);
+        return;
+      }
+      if (answer.state === "expired" || attempt >= 1) {
+        remoteChecks.delete(id);
+        remoteStatus.set(id, { kind: "abandoned" });
+        publish(id);
+        return;
+      }
+      // A freshly inserted slot can arrive before the sender's start request creates the
+      // intake row. Re-check once after a brief grace window before declaring it gone.
+      entry.timer = setTimeout(() => {
+        if (remoteChecks.get(id) === entry) runRemoteCheck(id, check, attempt + 1);
+      }, MISSING_GRACE_MS);
+    })
+    .catch((error: unknown) => {
+      if (remoteChecks.get(id) !== entry || controller.signal.aborted) return;
+      const status = httpErrorStatus(error);
+      if (status === 401 || status === 403 || status === 404) return;
+      entry.timer = setTimeout(() => {
+        if (remoteChecks.get(id) === entry) runRemoteCheck(id, check, 0);
+      }, STATUS_ERROR_RETRY_MS);
+    });
+}
+
+function syncRemoteChecks(): void {
+  const needed = new Map<string, UploadStatusCheck>();
+  for (const watcher of watchers) {
+    const check = statusCheckers.get(watcher.holder);
+    if (!check) continue;
+    for (const id of watcher.last) {
+      if (!needed.has(id)) needed.set(id, check);
+    }
+  }
+
+  const changed: string[] = [];
+
+  for (const id of [...remoteStatus.keys()]) {
+    if (!needed.has(id) || entries.has(id) || uploads.peerSending(id) !== undefined) {
+      remoteStatus.delete(id);
+      changed.push(id);
+    }
+  }
+
+  for (const id of [...remoteChecks.keys()]) {
+    if (
+      !needed.has(id) ||
+      entries.has(id) ||
+      uploads.peerSending(id) !== undefined ||
+      remoteStatus.has(id)
+    ) {
+      stopRemoteCheck(id);
+      changed.push(id);
+    }
+  }
+
+  for (const [id, check] of needed) {
+    if (
+      entries.has(id) ||
+      uploads.peerSending(id) !== undefined ||
+      remoteStatus.has(id) ||
+      remoteChecks.has(id)
+    ) {
+      continue;
+    }
+    runRemoteCheck(id, check, 0);
+    changed.push(id);
+  }
+
+  publish(...changed);
+}
 
 function publish(...ids: string[]): void {
   if (ids.length === 0) return;
@@ -123,6 +242,7 @@ async function send(id: string, entry: Entry, run: UploadRun): Promise<void> {
     if (!current()) return;
     if (entry.timer !== null) clearTimeout(entry.timer);
     entries.delete(id);
+    syncRemoteChecks();
     publish(id);
   } catch (error) {
     if (controller.signal.aborted || !current()) return;
@@ -136,7 +256,7 @@ async function send(id: string, entry: Entry, run: UploadRun): Promise<void> {
 }
 
 function settle(watcher: Watcher): void {
-  if (entries.size === 0) {
+  if (entries.size === 0 && !statusCheckers.has(watcher.holder)) {
     watcher.last = NOTHING;
     return;
   }
@@ -150,6 +270,7 @@ function settle(watcher: Watcher): void {
     if (entry.holder === watcher.holder) entry.held = held.has(id);
     arm(id);
   }
+  syncRemoteChecks();
 }
 
 export const uploads = {
@@ -160,14 +281,32 @@ export const uploads = {
     return undefined;
   },
 
+  remote(id: string): RemoteUploadOutcome | null {
+    const decided = remoteStatus.get(id);
+    if (decided) return decided;
+    return remoteChecks.has(id) ? { kind: "uploading" } : null;
+  },
+
   of(id: string): UploadState | null {
     return (
       uploads.read(id) ??
-      (uploads.peerSending(id) === undefined ? null : { kind: "uploading", percent: null })
+      (uploads.peerSending(id) !== undefined || remoteChecks.has(id)
+        ? { kind: "uploading", percent: null }
+        : null)
     );
   },
 
   anyPeerSending: (): boolean => peers.size > 0,
+
+  registerStatusCheck(holder: string, check: UploadStatusCheck): () => void {
+    statusCheckers.set(holder, check);
+    for (const watcher of watchers) if (watcher.holder === holder) settle(watcher);
+    return () => {
+      if (statusCheckers.get(holder) !== check) return;
+      statusCheckers.delete(holder);
+      syncRemoteChecks();
+    };
+  },
 
   subscribe(listener: Listener): () => void {
     listeners.add(listener);
@@ -187,6 +326,7 @@ export const uploads = {
       timer: null,
     };
     entries.set(id, entry);
+    syncRemoteChecks();
     publish(id);
     arm(id);
     void send(id, entry, run);
@@ -222,6 +362,7 @@ export const uploads = {
     entries.delete(id);
     if (entry.timer !== null) clearTimeout(entry.timer);
     entry.controller.abort();
+    syncRemoteChecks();
     publish(id);
   },
 
@@ -246,6 +387,7 @@ export const uploads = {
       release() {
         if (!watchers.delete(watcher)) return;
         for (const id of entries.keys()) arm(id);
+        syncRemoteChecks();
       },
     };
   },
@@ -254,6 +396,7 @@ export const uploads = {
     const before = peers.get(room);
     if (announced && announced.size > 0) peers.set(room, announced);
     else peers.delete(room);
+    syncRemoteChecks();
     publish(...new Set([...(before?.keys() ?? []), ...(announced?.keys() ?? [])]));
   },
 };

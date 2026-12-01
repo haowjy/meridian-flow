@@ -34,11 +34,10 @@ export function ImageNodeView(props: NodeViewProps) {
   const pending = pendingUploadFromDecorations(props.decorations);
   const mine = pending?.owner === "mine" ? pending : null;
   const elsewhere = pending?.owner === "elsewhere" ? pending : null;
-  const effectiveSrc = pending?.owner === "finalized" ? `asset:${pending.documentId}` : src;
   const [state, actions] = useAssetImageRenderState({
     projectId,
     owner,
-    src: effectiveSrc,
+    src,
     ref: props.node.attrs.ref,
     links: mountedLinks(props.editor),
   });
@@ -93,7 +92,7 @@ export function ImageNodeView(props: NodeViewProps) {
         />
       ) : elsewhere ? (
         <UploadingElsewhere />
-      ) : effectiveSrc === "" ? (
+      ) : src === "" ? (
         <AbandonedImage editor={props.editor} getPos={props.getPos} />
       ) : state.kind === "file" ? (
         <FileCard

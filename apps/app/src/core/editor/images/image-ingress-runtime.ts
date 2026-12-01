@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import type { Mappable } from "@tiptap/pm/transform";
 
-import { type UploadWatch, uploads } from "@/core/uploads/upload-store";
+import { type UploadStatusCheck, type UploadWatch, uploads } from "@/core/uploads/upload-store";
 
 import { type AnchorRange, carryAnchor } from "../anchors";
 import type { ImageIngressHost } from "./image-ingress-ports";
@@ -10,13 +10,10 @@ import type { ImageIngressStore } from "./image-ingress-store";
 import type { PastedImageImport } from "./image-workflow";
 import {
   NO_PENDING_IMAGES,
-  NO_REMOTE_UPLOADS,
   type PendingImage,
   type PendingImageFrame,
   type PendingImageState,
   type PendingImageUpload,
-  type RemoteUploadState,
-  type RemoteUploadStatus,
 } from "./pending-images";
 
 export const IMAGE_INGRESS_NAME = "meridianImageIngress";
@@ -44,20 +41,16 @@ declare module "@tiptap/core" {
  */
 export type LandingImports = { imports: readonly PastedImageImport[]; range: AnchorRange };
 
-const NO_TOKENS: ReadonlySet<string> = new Set();
-
 export type ImageIngressPluginState = {
   pending: PendingImageState;
   landing: LandingImports | null;
-  tokens: ReadonlySet<string>;
-  remoteStatus: RemoteUploadState;
+  hasTokens: boolean;
 };
 
 export type ImageIngressMessage =
   | { set: PendingImage }
   | { drop: string }
   | { landing: LandingImports | null }
-  | { remote: { id: string; status: RemoteUploadStatus } }
   | { redraw: true };
 
 export const imageIngressPluginKey = new PluginKey<ImageIngressPluginState>(IMAGE_INGRESS_NAME);
@@ -65,8 +58,7 @@ export const imageIngressPluginKey = new PluginKey<ImageIngressPluginState>(IMAG
 export const EMPTY_INGRESS_STATE: ImageIngressPluginState = {
   pending: NO_PENDING_IMAGES,
   landing: null,
-  tokens: NO_TOKENS,
-  remoteStatus: NO_REMOTE_UPLOADS,
+  hasTokens: false,
 };
 
 export type AnnouncedUpload = { token: string; frame: PendingImageFrame | null };
@@ -92,10 +84,18 @@ export function registerImageIngressHost(
   const storage = imageIngressStorage(editor);
   if (!editor || !storage) return () => {};
   storage.host = host;
-  if (ingressState(editor).tokens.size > 0) sendIngressMessage(editor, { redraw: true });
   return () => {
     if (storage.host === host) storage.host = null;
   };
+}
+
+export function registerImageUploadStatusCheck(
+  editor: Editor | null,
+  check: UploadStatusCheck,
+): () => void {
+  const storage = imageIngressStorage(editor);
+  if (!editor || !storage) return () => {};
+  return uploads.registerStatusCheck(storage.holder, check);
 }
 
 export function uploadsOwnedHere(editor: Editor | null): readonly AnnouncedUpload[] {
@@ -140,32 +140,12 @@ export function carryLanding(
     : null;
 }
 
-export function pruneRemoteStatus(
-  remoteStatus: RemoteUploadState,
-  tokens: ReadonlySet<string>,
-): RemoteUploadState {
-  if (remoteStatus.size === 0) return remoteStatus;
-  let pruned: Map<string, RemoteUploadStatus> | null = null;
-  for (const id of remoteStatus.keys()) {
-    if (tokens.has(id)) continue;
-    pruned ??= new Map(remoteStatus);
-    pruned.delete(id);
-  }
-  return pruned ?? remoteStatus;
-}
-
 export function applyIngressMessage(
   current: ImageIngressPluginState,
   message: ImageIngressMessage,
 ): ImageIngressPluginState {
   if ("redraw" in message) return current;
   if ("landing" in message) return { ...current, landing: message.landing };
-  if ("remote" in message) {
-    if (!current.tokens.has(message.remote.id)) return current;
-    const remoteStatus = new Map(current.remoteStatus);
-    remoteStatus.set(message.remote.id, message.remote.status);
-    return { ...current, remoteStatus };
-  }
   const pending = new Map(current.pending);
   if ("drop" in message) pending.delete(message.drop);
   else pending.set(message.set.id, message.set);

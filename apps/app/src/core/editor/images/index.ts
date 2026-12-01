@@ -3,10 +3,13 @@ export type {
   ImageBytesPort,
   ImageIngressHost,
   ImageUploadPort,
-  ImageUploadStatusPort,
   UploadedImage,
 } from "./image-ingress-ports";
-export { imageIngressStatus, registerImageIngressHost } from "./image-ingress-runtime";
+export {
+  imageIngressStatus,
+  registerImageIngressHost,
+  registerImageUploadStatusCheck,
+} from "./image-ingress-runtime";
 export type { ImageIngressStatus } from "./image-ingress-store";
 export { imageWidthAttr, setImageWidth } from "./image-resize";
 export {

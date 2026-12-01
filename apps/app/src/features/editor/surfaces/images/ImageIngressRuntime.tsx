@@ -1,15 +1,16 @@
 import { parseContextUri } from "@meridian/contracts/context-uri";
 import type { Editor } from "@tiptap/core";
-import { useEffect, useMemo } from "react";
+import { useLayoutEffect, useMemo } from "react";
 
 import { getContextUploadStatus, uploadContextFile } from "@/client/api/context-upload-api";
 import { apiFetch } from "@/client/api/http-client";
 import {
   type ImageBytesPort,
   type ImageUploadPort,
-  type ImageUploadStatusPort,
   registerImageIngressHost,
+  registerImageUploadStatusCheck,
 } from "@/core/editor/images";
+import type { UploadStatusCheck } from "@/core/uploads/upload-store";
 
 export function ImageIngressRuntime({
   editor,
@@ -26,7 +27,7 @@ export function ImageIngressRuntime({
     () => (projectId && scheme ? pictureUploadPort(projectId, scheme) : null),
     [projectId, scheme],
   );
-  const checkStatus = useMemo<ImageUploadStatusPort | null>(
+  const checkStatus = useMemo<UploadStatusCheck | null>(
     () =>
       projectId
         ? ({ id, signal }) => getContextUploadStatus({ projectId, intakeId: id, signal })
@@ -34,14 +35,15 @@ export function ImageIngressRuntime({
     [projectId],
   );
 
-  useEffect(() => {
-    if (!editor || (!upload && !checkStatus)) return;
-    return registerImageIngressHost(editor, {
-      upload,
-      fetchBytes: fetchImageBytes,
-      checkStatus,
-    });
-  }, [editor, upload, checkStatus]);
+  useLayoutEffect(() => {
+    if (!editor || !upload) return;
+    return registerImageIngressHost(editor, { upload, fetchBytes: fetchImageBytes });
+  }, [editor, upload]);
+
+  useLayoutEffect(() => {
+    if (!editor || !checkStatus) return;
+    return registerImageUploadStatusCheck(editor, checkStatus);
+  }, [editor, checkStatus]);
 
   return null;
 }

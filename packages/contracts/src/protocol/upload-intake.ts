@@ -10,6 +10,10 @@ export const MAX_UPLOAD_BYTES = 100_000_000;
 
 export const ASSETS_FOLDER = "assets";
 
+/** Active upload senders heartbeat at this cadence; the server treats an open intake untouched past `UPLOAD_STALE_MS` as expired. */
+export const UPLOAD_HEARTBEAT_MS = 10_000;
+export const UPLOAD_STALE_MS = 25_000;
+
 export interface StartUploadInput {
   intakeId: string;
   filename: string;
