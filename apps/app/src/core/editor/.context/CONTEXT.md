@@ -216,7 +216,10 @@ identity in anchors or holds.
   as positions moved through every edit since and records only this peer's commits, so a chain
   of dependent steps (Enter, Backspace, paste; bold, unbold) undoes and redoes exactly, and
   Ctrl+Z takes back the writer's change and leaves a peer's or the model's alone. Writes closer
-  than `GROUP_MS` join one step. A step closes on `endUndoStep(state)` (image upload, link
+  than `GROUP_MS` join one step, and every write in one IME composition stays in the same step
+  however long the writer pauses (keyed on ProseMirror's `composition` meta, plus a 50 ms
+  post-`compositionend` window for WebKit's delayed final DOM mutation). A step closes on
+  `endUndoStep(state)` (image upload, link
   actions, `@` references, reference drops, a block drop call it before their edit) and on any
   document-changing transaction marked `addToHistory: false`, which commits under
   `UNTRACKED_ORIGIN`, as `session.writeDocument` does; meta-only transactions are not

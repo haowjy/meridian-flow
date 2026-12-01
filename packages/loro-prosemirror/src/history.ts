@@ -30,6 +30,7 @@ type Step = {
   edit: Edit;
   selection: SelectionCursors;
   at: number;
+  composition: number | null;
   outside?: OutsideStep;
 };
 export type OutsideStep = { undo: () => void; redo: () => void };
@@ -59,6 +60,7 @@ export interface HistoryRun {
  */
 export class UndoHistory {
   private readonly watched = new Map<TextDocKey, Watched>();
+  private readonly grouped = new Set<TextDocKey>();
   private readonly undoSteps: Step[] = [];
   private readonly redoSteps: Step[] = [];
   private open: Step | null = null;
@@ -78,19 +80,27 @@ export class UndoHistory {
     this.stopWatching = docs.beforeTextWrite((id, doc) => this.watch(id, doc));
   }
 
-  beforeWrite(state: EditorState, { joins }: { joins: boolean }): void {
+  beforeWrite(
+    state: EditorState,
+    { joins, composition = null }: { joins: boolean; composition?: number | null },
+  ): void {
     this.joining = joins;
     const now = this.now();
     let step = this.open;
-    if (!step || !joins || now - step.at >= GROUP_MS) {
+    const sameComposition =
+      composition !== null && step !== null && step.composition === composition;
+    if (!step || (!sameComposition && (!joins || now - step.at >= GROUP_MS))) {
       this.endStep();
       step = {
         id: ++this.ids,
         edit: { values: new Map(), texts: new Map(), read: new Map() },
         selection: selectionCursors(this.docs, state),
         at: now,
+        composition,
       };
       this.open = step;
+    } else {
+      step.composition = composition;
     }
     this.tag = { step: step.id, selection: step.selection };
   }
@@ -102,6 +112,7 @@ export class UndoHistory {
       edit: { values: new Map(), texts: new Map(), read: new Map() },
       selection: { anchor: null, head: null },
       at: this.now(),
+      composition: null,
       outside,
     });
     if (this.undoSteps.length > DEPTH) this.forget(this.undoSteps.shift() as Step);
@@ -139,10 +150,7 @@ export class UndoHistory {
       }
       const span = edit.texts.get(key);
       if (span) span.after = after;
-      else {
-        edit.texts.set(key, { before, after });
-        this.watched.get(key)?.manager.groupStart();
-      }
+      else edit.texts.set(key, { before, after });
     }
     readOf(this.docs, edit, edit.read);
     step.at = this.now();
@@ -153,7 +161,8 @@ export class UndoHistory {
     const step = this.open;
     if (!step) return;
     this.open = null;
-    for (const key of step.edit.texts.keys()) this.watched.get(key)?.manager.groupEnd();
+    for (const key of this.grouped) this.watched.get(key)?.manager.groupEnd();
+    this.grouped.clear();
   }
 
   canUndo(): boolean {
@@ -175,6 +184,7 @@ export class UndoHistory {
   destroy(): void {
     this.stopWatching();
     this.freePushed();
+    this.grouped.clear();
     for (const { manager } of this.watched.values()) manager.free();
     this.watched.clear();
     this.undoSteps.length = 0;
@@ -240,6 +250,7 @@ export class UndoHistory {
   private restart(key: TextDocKey): void {
     const watched = this.watched.get(key);
     if (!watched) return;
+    this.grouped.delete(key);
     watched.manager.free();
     watched.manager = this.manager(key, watched.doc);
   }
@@ -265,8 +276,17 @@ export class UndoHistory {
   }
 
   private watch(key: TextDocKey, doc: LoroDoc): void {
-    if (this.watched.has(key)) return;
-    this.watched.set(key, { manager: this.manager(key, doc), doc });
+    let watched = this.watched.get(key);
+    if (!watched) {
+      watched = { manager: this.manager(key, doc), doc };
+      this.watched.set(key, watched);
+    }
+    // Start the Loro group before the step's first commit so every commit in the step (including a
+    // composition that is later cancelled back to empty) merges into one undo item.
+    if (this.tag && this.open && !this.grouped.has(key)) {
+      watched.manager.groupStart();
+      this.grouped.add(key);
+    }
   }
 
   private manager(key: TextDocKey, doc: LoroDoc): UndoManager {

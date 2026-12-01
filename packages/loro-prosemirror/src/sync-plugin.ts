@@ -53,6 +53,7 @@ export const REMOTE_META = "remote";
 const KEPT_META = "loro-kept";
 const AUTHORS_META = "loro-authors";
 const STORED_META = "loro-stored";
+const COMPOSITION_END_GRACE_MS = 50;
 const NONE: ReadonlySet<BlockId> = new Set();
 
 /**
@@ -90,6 +91,8 @@ const NONE: ReadonlySet<BlockId> = new Set();
 export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> {
   const { docs, history } = options;
   const tracked = options.origin ?? "editor";
+  let activeComposition: number | null = null;
+  let endedComposition: { id: number; at: number } | null = null;
   return new Plugin<LoroSyncState>({
     key: loroSyncKey,
     filterTransaction(tr) {
@@ -113,8 +116,22 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
           }
           const recorded = tr.getMeta("addToHistory") !== false;
           const typing = typingOf(docs, oldState, newState, tr);
+          const rawComposition = tr.getMeta("composition");
+          let composition =
+            typeof rawComposition === "number" && rawComposition > 0 ? rawComposition : null;
+          if (composition !== null) {
+            activeComposition = composition;
+            endedComposition = null;
+          } else if (endedComposition !== null) {
+            // WebKit can deliver the final DOM mutation right after `compositionend` with no
+            // pending records at the end event, leaving `composition` unset on that transaction.
+            if (typing !== null && Date.now() - endedComposition.at < COMPOSITION_END_GRACE_MS) {
+              composition = endedComposition.id;
+            }
+            endedComposition = null;
+          }
           const fast = typing && !typing.stores ? typing : null;
-          if (recorded) history?.beforeWrite(oldState, { joins: typing !== null });
+          if (recorded) history?.beforeWrite(oldState, { joins: typing !== null, composition });
           else history?.endStep();
           const origin = recorded ? tracked : UNTRACKED_ORIGIN;
           const changes = fast
@@ -143,6 +160,17 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
     },
     view(view) {
       const hold = attachCompositionHold(docs, view);
+      const onCompositionStart = () => {
+        endedComposition = null;
+      };
+      const onCompositionEnd = () => {
+        if (activeComposition !== null) {
+          endedComposition = { id: activeComposition, at: Date.now() };
+          activeComposition = null;
+        }
+      };
+      view.dom.addEventListener("compositionstart", onCompositionStart);
+      view.dom.addEventListener("compositionend", onCompositionEnd);
       let cursors: SelectionCursors | null = null;
       let head: BlockId | null = null;
       const unlisten = listenToImports(docs, {
@@ -174,6 +202,11 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
       return {
         update: () => hold.update(),
         destroy: () => {
+          view.dom.removeEventListener("compositionstart", onCompositionStart);
+          view.dom.removeEventListener("compositionend", onCompositionEnd);
+          activeComposition = null;
+          endedComposition = null;
+          history?.endStep();
           unlisten();
           hold.destroy();
         },
