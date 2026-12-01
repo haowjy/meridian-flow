@@ -38,6 +38,8 @@ import {
   uploadTokensIn,
 } from "./pending-images";
 
+const NO_TOKENS: ReadonlySet<string> = new Set();
+
 type ImageIngressOptions = {
   expectStatusCheck: boolean;
 };
@@ -214,7 +216,9 @@ export const ImageIngressExtension = Extension.create<ImageIngressOptions>({
           const storage = this.storage;
           storage.watch?.release();
           storage.watch = uploads.watch(storage.holder, () =>
-            editor.isDestroyed ? new Set() : uploadTokensIn(editor.state.doc),
+            editor.isDestroyed || !ingressState(editor).hasTokens
+              ? NO_TOKENS
+              : uploadTokensIn(editor.state.doc),
           );
           let redraw = false;
           const scheduleSettle = () => {

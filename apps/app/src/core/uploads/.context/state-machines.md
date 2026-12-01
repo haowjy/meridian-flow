@@ -29,11 +29,31 @@ stateDiagram-v2
   retry it; a stopped or failed entry that stays out of sight is let go after `KEPT_MS` (10 min).
 - The store is module memory. A reload forgets every unfinished upload; the abandoned sweep on
   the server cleans up what they reserved.
-- **Foreign tokens (not owned by this tab):** `uploads.of(id)` checks local entries, then peer
-  presence (`reportPeers`), then server status when the surface's holder registered a
-  `UploadStatusCheck` (`registerStatusCheck`). While presence is absent, the store polls the server
-  (`uploading` re-checks every `UPLOAD_HEARTBEAT_MS`, `missing` retries once after 2 s, transient
-  errors retry after 5 s, 401/403 stops polling without marking abandoned). `expired` or a second
-  `missing` resolves to `abandoned`; `finalized` resolves to `{ kind: "finalized", documentId }`
-  so an editable surface writes `asset:<documentId>` and clears `uploadToken` in the document.
-  Peer presence arriving clears any cached server outcome and stops polling.
+
+## Foreign token server check
+
+One foreign `uploadToken` watched by a holder that registered a `UploadStatusCheck`
+(`registerStatusCheck`), while neither owned locally nor announced by peer presence (`reportPeers`).
+
+```mermaid
+stateDiagram-v2
+  [*] --> polling: watched foreign token, no local entry or peer presence
+  polling --> polling: server says uploading (re-check in UPLOAD_HEARTBEAT_MS)
+  polling --> polling: server says missing once (re-check in 2 s)
+  polling --> polling: transient error (re-check in 5 s)
+  polling --> stopped: 401, 403, or 404 (stays uploading, stops polling)
+  polling --> finalized: server says finalized (editable client writes src and clears token)
+  polling --> abandoned: server says expired (>UPLOAD_STALE_MS) or missing twice
+  polling --> [*]: peer presence arrives, token leaves doc, or check unregistered
+  stopped --> [*]: peer presence arrives, token leaves doc, or check unregistered
+  finalized --> [*]: peer presence arrives, token leaves doc, or check unregistered
+  abandoned --> [*]: peer presence arrives, token leaves doc, or check unregistered
+```
+
+- **Document is the source of truth on `finalized`:** when the server reports `finalized`, an
+  editable editor writes `{ src: "asset:<documentId>", uploadToken: null }` out of history so
+  all clients converge and the token leaves the document. A read-only viewer keeps showing
+  "Uploading elsewhere…" until an editable client lands the write.
+- **401/403/404** (e.g. a deleted or unowned project) stops polling without marking the token
+  abandoned.
+- **Peer presence arriving** clears any cached outcome and stops polling.

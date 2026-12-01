@@ -111,7 +111,7 @@ function runRemoteCheck(id: string, check: UploadStatusCheck, attempt: number): 
     .catch((error: unknown) => {
       if (remoteChecks.get(id) !== entry || controller.signal.aborted) return;
       const status = httpErrorStatus(error);
-      if (status === 401 || status === 403) return;
+      if (status === 401 || status === 403 || status === 404) return;
       entry.timer = setTimeout(() => {
         if (remoteChecks.get(id) === entry) runRemoteCheck(id, check, 0);
       }, STATUS_ERROR_RETRY_MS);
