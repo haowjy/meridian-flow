@@ -65,9 +65,10 @@ Our binding of ProseMirror to the document shape in `@meridian/document-model`. 
   so a peer's typing in the joined block must bring that block back and a
   Ctrl+Z after a Redo of a table must keep a peer's paragraph in it. The history keeps steps (500), not manager items: a manager has no
   item limit, since one typing step split by a peer's batches is an item per key, and a limit
-  would drop part of it. Typing joins the open step within `GROUP_MS`; writes from the same IME
-  composition (`tr.getMeta("composition")`, plus a 50 ms post-`compositionend` window for WebKit's
-  delayed final DOM mutation) stay in that step however long the writer pauses. `groupStart()` runs
+  would drop part of it. Typing joins the open step within `GROUP_MS`; writes from the same view's
+  IME composition (`tr.getMeta("composition")` scoped per plugin instance, plus a 50 ms
+  post-`compositionend` window for a final typing mutation that arrives after the end event with
+  no composition tag) stay in that step however long the writer pauses. `groupStart()` runs
   in `beforeTextWrite` before the step's first commit so every commit in the step (including a
   cancelled composition) merges into one manager item. Any other write starts a step, and a write
   that sets structure ends it. Undo and Redo commits carry no message: attribution reads them as the

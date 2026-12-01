@@ -55,6 +55,7 @@ const AUTHORS_META = "loro-authors";
 const STORED_META = "loro-stored";
 const COMPOSITION_END_GRACE_MS = 50;
 const NONE: ReadonlySet<BlockId> = new Set();
+let nextPluginId = 0;
 
 /**
  * The binding's ProseMirror plugin (design §6). The editor's state must start as the docs read
@@ -91,8 +92,11 @@ const NONE: ReadonlySet<BlockId> = new Set();
 export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> {
   const { docs, history } = options;
   const tracked = options.origin ?? "editor";
-  let activeComposition: number | null = null;
-  let endedComposition: { id: number; at: number } | null = null;
+  // ProseMirror numbers compositions from 1 per view; qualify with a plugin id so two views
+  // sharing one UndoHistory never collide.
+  const pluginId = ++nextPluginId;
+  let activeComposition: string | null = null;
+  let endedComposition: { id: string; at: number } | null = null;
   return new Plugin<LoroSyncState>({
     key: loroSyncKey,
     filterTransaction(tr) {
@@ -118,13 +122,15 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
           const typing = typingOf(docs, oldState, newState, tr);
           const rawComposition = tr.getMeta("composition");
           let composition =
-            typeof rawComposition === "number" && rawComposition > 0 ? rawComposition : null;
+            typeof rawComposition === "number" && rawComposition > 0
+              ? `${pluginId}:${rawComposition}`
+              : null;
           if (composition !== null) {
             activeComposition = composition;
             endedComposition = null;
           } else if (endedComposition !== null) {
-            // WebKit can deliver the final DOM mutation right after `compositionend` with no
-            // pending records at the end event, leaving `composition` unset on that transaction.
+            // Catch a final typing mutation that arrives right after `compositionend` without
+            // `composition` metadata (e.g. if no DOM records were pending at the end event).
             if (typing !== null && Date.now() - endedComposition.at < COMPOSITION_END_GRACE_MS) {
               composition = endedComposition.id;
             }
@@ -206,7 +212,6 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
           view.dom.removeEventListener("compositionend", onCompositionEnd);
           activeComposition = null;
           endedComposition = null;
-          history?.endStep();
           unlisten();
           hold.destroy();
         },

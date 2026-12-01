@@ -30,7 +30,7 @@ type Step = {
   edit: Edit;
   selection: SelectionCursors;
   at: number;
-  composition: number | null;
+  composition: string | null;
   outside?: OutsideStep;
 };
 export type OutsideStep = { undo: () => void; redo: () => void };
@@ -82,7 +82,7 @@ export class UndoHistory {
 
   beforeWrite(
     state: EditorState,
-    { joins, composition = null }: { joins: boolean; composition?: number | null },
+    { joins, composition = null }: { joins: boolean; composition?: string | null },
   ): void {
     this.joining = joins;
     const now = this.now();
@@ -138,11 +138,7 @@ export class UndoHistory {
     this.tag = null;
     if (!step || changes.length === 0) return;
     const { edit } = step;
-    if (edit.texts.size === 0 && edit.values.size === 0) {
-      this.undoSteps.push(step);
-      this.clearRedo();
-      if (this.undoSteps.length > DEPTH) this.forget(this.undoSteps.shift() as Step);
-    }
+    const fresh = edit.texts.size === 0 && edit.values.size === 0;
     for (const { key, doc, before, after } of changes) {
       if (key === STRUCTURE_KEY) {
         valuesOf(doc, before, after, edit.values);
@@ -151,6 +147,11 @@ export class UndoHistory {
       const span = edit.texts.get(key);
       if (span) span.after = after;
       else edit.texts.set(key, { before, after });
+    }
+    if (fresh) {
+      this.undoSteps.push(step);
+      this.clearRedo();
+      if (this.undoSteps.length > DEPTH) this.forget(this.undoSteps.shift() as Step);
     }
     readOf(this.docs, edit, edit.read);
     step.at = this.now();
