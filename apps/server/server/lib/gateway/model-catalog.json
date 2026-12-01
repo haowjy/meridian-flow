@@ -240,17 +240,17 @@
     "gemini-4-hydrogen": {
       "family": "hydrogen",
       "price": {
-        "input": 1.5,
-        "output": 7.5,
-        "cache_read": 0.075
+        "input": 3,
+        "output": 15,
+        "cache_read": 0.15
       }
     },
     "gemini-4-neon": {
       "family": "neon",
       "price": {
-        "input": 3,
-        "output": 15,
-        "cache_read": 0.15
+        "input": 6,
+        "output": 30,
+        "cache_read": 0.3
       }
     },
     "claude-haiku-5-5": {
@@ -279,9 +279,9 @@
     "gemini-3.5-flash-lite": {
       "family": "flash-lite",
       "price": {
-        "input": 0.3,
-        "output": 2.5,
-        "cache_read": 0.03
+        "input": 0.6,
+        "output": 5,
+        "cache_read": 0.06
       }
     },
     "hy4-flash": {
