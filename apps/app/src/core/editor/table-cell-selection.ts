@@ -105,11 +105,25 @@ export function emptiedCell(cell: PMNode): Fragment {
   return Fragment.from(cell.type.contentMatch.fillBefore(Fragment.empty, true));
 }
 
-function replaceActiveCellTransaction(state: EditorState, text?: string): Transaction | null {
+export type ActiveCellReplacement = { transaction: Transaction; from: number; to: number };
+
+export function replaceActiveCell(
+  state: EditorState,
+  content?: string | ((cell: PMNode) => Fragment),
+): ActiveCellReplacement | null {
   const cellPos = activeCellPos(state);
   if (cellPos === null) return null;
   const cell = state.doc.nodeAt(cellPos);
   if (!cell) return null;
+
+  if (typeof content === "function") {
+    const from = cellPos + 1;
+    const fragment = content(cell);
+    const transaction = state.tr.replaceWith(from, from + cell.content.size, fragment);
+    const to = from + fragment.size;
+    transaction.setSelection(TextSelection.near(transaction.doc.resolve(to), -1));
+    return { transaction: transaction.scrollIntoView(), from, to };
+  }
 
   const first = cell.firstChild;
   if (cell.childCount === 1 && first && first.type === state.schema.nodes.paragraph) {
@@ -117,19 +131,22 @@ function replaceActiveCellTransaction(state: EditorState, text?: string): Transa
     // and subsequent characters typed in the same burst stay in one Undo step.
     const textFrom = cellPos + 2;
     const textTo = textFrom + first.content.size;
-    const tr =
-      text !== undefined
-        ? state.tr.insertText(text, textFrom, textTo)
+    const transaction =
+      content !== undefined
+        ? state.tr.insertText(content, textFrom, textTo)
         : state.tr.delete(textFrom, textTo);
-    tr.setSelection(TextSelection.create(tr.doc, textFrom + (text?.length ?? 0)));
-    return tr.scrollIntoView();
+    const to = textFrom + (content?.length ?? 0);
+    transaction.setSelection(TextSelection.create(transaction.doc, to));
+    return { transaction: transaction.scrollIntoView(), from: textFrom, to };
   }
 
-  const content = emptiedCell(cell);
-  const tr = state.tr.replaceWith(cellPos + 1, cellPos + 1 + cell.content.size, content);
-  tr.setSelection(TextSelection.near(tr.doc.resolve(cellPos + 1), 1));
-  if (text !== undefined) tr.insertText(text);
-  return tr.scrollIntoView();
+  const fragment = emptiedCell(cell);
+  const from = cellPos + 1;
+  const transaction = state.tr.replaceWith(from, from + cell.content.size, fragment);
+  transaction.setSelection(TextSelection.near(transaction.doc.resolve(from), 1));
+  if (content !== undefined) transaction.insertText(content);
+  const to = from + fragment.size + (content?.length ?? 0);
+  return { transaction: transaction.scrollIntoView(), from, to };
 }
 
 function activeCellSelectionForDOM(state: EditorState): TextSelection | null {
@@ -499,9 +516,9 @@ export function tableCellSelectionPlugin(editor: Editor): Plugin<number | null> 
 
       handleTextInput(view, _from, _to, text) {
         if (!isPartialCellSelection(view.state.selection)) return false;
-        const tr = replaceActiveCellTransaction(view.state, text);
-        if (!tr) return false;
-        view.dispatch(tr);
+        const replaced = replaceActiveCell(view.state, text);
+        if (!replaced) return false;
+        view.dispatch(replaced.transaction);
         return true;
       },
 
@@ -510,8 +527,8 @@ export function tableCellSelectionPlugin(editor: Editor): Plugin<number | null> 
           if (!view.editable || !isPartialCellSelection(view.state.selection)) return false;
           // Empty only the active cell before ProseMirror's compositionstart runs,
           // which would otherwise delete every selected cell in the range.
-          const tr = replaceActiveCellTransaction(view.state);
-          if (tr) view.dispatch(tr);
+          const replaced = replaceActiveCell(view.state);
+          if (replaced) view.dispatch(replaced.transaction);
           return false;
         },
       },
@@ -638,7 +655,15 @@ export function tableCellSelectionPlugin(editor: Editor): Plugin<number | null> 
       sync(editorView);
 
       return {
-        update(view) {
+        update(view, prevState) {
+          if (
+            view.state.doc === prevState.doc &&
+            view.state.selection.eq(prevState.selection) &&
+            tableCellSelectionPluginKey.getState(view.state) ===
+              tableCellSelectionPluginKey.getState(prevState)
+          ) {
+            return;
+          }
           sync(view);
         },
         destroy() {

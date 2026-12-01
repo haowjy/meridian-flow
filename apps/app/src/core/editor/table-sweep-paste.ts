@@ -1,25 +1,18 @@
 /**
- * Paste over a swept rectangle of cells is a replace of the sweep.
+ * Paste rules for a table `CellSelection` (sits in front of `tableEditing`'s
+ * `handlePaste` because `MeridianTable` mounts it before its parent's plugins):
  *
- * prosemirror-tables' own `handlePaste` fans a non-table clipboard into every
- * swept cell (`clipCells` repeats it to fill the rectangle). For a partial
- * Excel-style cell range, non-grid paste replaces only the active cell and
- * leaves the other selected cells intact (matching typing and IME). For a
- * whole-table selection, the cells are emptied and the clipboard lands in the
- * top-left cell, in one transaction so one undo takes all of it back. The single
- * exception is prosemirror-tables' own, kept
- * deliberately: table content over a sweep stays the rectangle overwrite,
- * because cells map onto cells. This plugin declines that case and the stock
- * handler behind it answers.
+ * - **Grid paste (table cells onto cells):** pasting a multi-cell grid onto a
+ *   1×1 cell selection expands into neighbouring cells like Excel (`__insertCells`);
+ *   otherwise `prosemirror-tables`' stock handler maps cells onto the selection.
+ * - **Non-grid paste on a partial cell range:** replaces only the active cell via
+ *   `replaceActiveCell`, leaving the rest of the selected range intact (matching
+ *   typing and IME).
+ * - **Non-grid paste on a whole-table selection:** empties every cell and lands
+ *   the pasted content in the top-left cell in one transaction.
  *
- * A plugin rather than an editor prop so its `handlePaste` sits in front of
- * `tableEditing`'s on the same ladder: `MeridianTable` mounts it before its
- * parent's plugins.
- *
- * A pasted image FILE never reaches this ladder: it carries no slice, so
- * `ImageIngressExtension` claims it at the clipboard. That door still lands
- * through `sweepReplaceLanding` below, so what "paste replaces a sweep" means
- * is decided here once, whichever kind of clipboard arrives.
+ * Pasted image files carry no slice and enter through `ImageIngressExtension`,
+ * which calls `sweepReplaceLanding` below so both doors follow the same rule.
  */
 
 import { Fragment, type Node as PMNode, type Slice } from "@tiptap/pm/model";
@@ -34,7 +27,7 @@ import { __insertCells, __pastedCells, CellSelection, selectedRect } from "@tipt
 import { Transform } from "@tiptap/pm/transform";
 import type { EditorView } from "@tiptap/pm/view";
 
-import { activeCellPos, emptiedCell } from "./table-cell-selection";
+import { emptiedCell, replaceActiveCell } from "./table-cell-selection";
 
 const TABLE_SWEEP_PASTE_NAME = "meridianTableSweepPaste";
 
@@ -77,19 +70,8 @@ export function sweepReplaceLanding(
 ): SweepLanding | null {
   if (!(state.selection instanceof CellSelection)) return null;
 
-  const active = activeCellPos(state);
-  if (active !== null) {
-    // On a partial Excel-style range, non-grid paste replaces only the active cell,
-    // leaving the rest of the selected range intact (matching typing and IME).
-    const cell = state.doc.nodeAt(active);
-    if (!cell) return null;
-    const from = active + 1;
-    const content = landing(cell);
-    const transaction = state.tr.replaceWith(from, from + cell.content.size, content);
-    const to = from + content.size;
-    transaction.setSelection(TextSelection.near(transaction.doc.resolve(to), -1));
-    return { transaction, from, to };
-  }
+  const active = replaceActiveCell(state, landing);
+  if (active) return active;
 
   const rect = selectedRect(state);
   const cells = rect.map.cellsInRect(rect);
