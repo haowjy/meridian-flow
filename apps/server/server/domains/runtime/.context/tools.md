@@ -186,8 +186,13 @@ A fetch can only dial a canonical URL the chat was given. The set is keyed by
 the durable thread root, so subagents and forks share it, and a handoff starts
 a new set. A writer admission records its text in the admission transaction;
 search hits, links and images in successful web reads, and raw MCP replies
-record addresses at their own source. No code rebuilds the set from what the
-model saw. In particular an address written to Scratch and read back through
+record addresses at their own source. These sources all use WHATWG URL
+serialization for the lookup key: bare origins gain a slash, Unicode in paths
+is percent-encoded, and fragments are dropped. Only HTTP and HTTPS URLs without
+credentials, whitespace, backslashes or control characters are accepted. In
+text, quotes and CJK punctuation end the URL, and trailing sentence punctuation
+and unmatched closing brackets are removed. No code rebuilds the set from what
+the model saw. In particular an address written to Scratch and read back through
 `read` still isn't given. A miss returns `not_given` without repeating the
 address or dialing it. The public-address check remains independent.
 

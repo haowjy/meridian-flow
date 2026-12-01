@@ -895,26 +895,6 @@ export async function createProductionApp(input: {
     content: createWebContent(objectStore),
     threads: threadRepos.threads,
     billing: billingUsage,
-    searched(provider, resultCount, threadId) {
-      const estimateMicroUsd = {
-        tinysearch: 0,
-        deepseek: 750,
-        parallel: 1000,
-        exa: 4000,
-        "fake-search": 0,
-      };
-      emitEvent(eventSink, {
-        source: "web.billing",
-        name: "web.search_served",
-        level: "info",
-        correlation: { threadId },
-        payload: {
-          provider,
-          resultCount,
-          estimateMicroUsd: estimateMicroUsd[provider as keyof typeof estimateMicroUsd] ?? null,
-        },
-      });
-    },
   })) {
     toolRegistry.register(registration);
   }

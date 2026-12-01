@@ -1,40 +1,45 @@
 import type { JsonValue } from "@meridian/contracts/threads";
 
 export function canonicalWebAddress(address: string): string | null {
-  const clean = address.split("#", 1)[0];
-  const parts = /^(https?):\/\/([^/?]+)(.*)$/i.exec(clean);
-  if (!parts || /[\s\\]/u.test(clean)) return null;
-  for (let index = 0; index < clean.length; index++) {
-    const code = clean.charCodeAt(index);
-    if (code < 32 || code === 127) return null;
+  if (/[\s\\\p{Cc}]/u.test(address)) return null;
+  const url = URL.parse(address);
+  if (
+    !url ||
+    (url.protocol !== "http:" && url.protocol !== "https:") ||
+    url.username ||
+    url.password
+  )
+    return null;
+  url.hash = "";
+  return url.href;
+}
+
+const closingBracket = new Map([
+  ["(", ")"],
+  ["[", "]"],
+  ["{", "}"],
+]);
+
+function trimTextAddress(candidate: string): string {
+  const expectedClosers: string[] = [];
+  let end = 0;
+  for (let i = 0; i < candidate.length; i++) {
+    const char = candidate[i];
+    const closer = closingBracket.get(char);
+    if (closer) expectedClosers.push(closer);
+    else if (char === expectedClosers.at(-1)) expectedClosers.pop();
+    else if (".,;:!?)]}".includes(char)) continue;
+    end = i + 1;
   }
-  const [, scheme, authority, suffix] = parts;
-  if (authority.includes("@") || !URL.canParse(clean)) return null;
-  return `${scheme.toLowerCase()}://${authority.toLowerCase()}${suffix}`;
+  return candidate.slice(0, end);
 }
 
 export function addressesInText(text: string): string[] {
   const urls: string[] = [];
-  for (const { 0: candidate, index } of text.matchAll(/https?:\/\/[^\s<>"`]+/gi)) {
-    let address = candidate;
-    const opener = text[index - 1];
-    if (opener === "(") {
-      let parens = 0;
-      for (let i = 0; i < address.length; i++) {
-        if (address[i] === "\\") {
-          i++;
-          continue;
-        }
-        if (address[i] === "(") parens++;
-        if (address[i] === ")" && --parens < 0) {
-          address = address.slice(0, i).replace(/\\([()])/g, "$1");
-          break;
-        }
-      }
-    } else if (opener === "'") {
-      address = address.split("'", 1)[0];
-    }
-    const canonical = canonicalWebAddress(address);
+  for (const [candidate] of text.matchAll(
+    /https?:\/\/[^\s<>"'`。，、；：！？（）【】「」『』《》“”‘’]+/giu,
+  )) {
+    const canonical = canonicalWebAddress(trimTextAddress(candidate));
     if (canonical) urls.push(canonical);
   }
   return urls;

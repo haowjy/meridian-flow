@@ -66,7 +66,6 @@ export function createWebToolRegistrations(deps: {
   content: WebContentPort;
   threads: Pick<ThreadRepository, "findById">;
   billing: Pick<BillingUsagePolicy, "reserve">;
-  searched(provider: string, resultCount: number, threadId: string): void;
 }): ToolRegistration[] {
   return [
     {
@@ -122,7 +121,6 @@ export function createWebToolRegistrations(deps: {
                 kind: "unavailable",
                 message: "Web search is unavailable.",
               });
-            charge = WEB_SEARCH_MILLICREDITS;
             const results = outcome.results
               .slice(0, 10)
               .map(({ title, url, snippet, published }) => ({
@@ -131,11 +129,11 @@ export function createWebToolRegistrations(deps: {
                 snippet,
                 ...(published === undefined ? {} : { published }),
               }));
-            deps.searched(outcome.provider, results.length, thread.id);
             await deps.given.add(
               thread.id,
               results.map(({ url }) => url),
             );
+            charge = WEB_SEARCH_MILLICREDITS;
             return { kind: "found", query: request.query, results } satisfies WebSearchResult;
           } finally {
             await settle(charge);

@@ -13,9 +13,13 @@ provider fallback, cooldowns, robots.txt and extraction.
   same public-address dispatcher and HTTP/1.1 settings as MCP and the image
   proxy. Direct reads come before hosted fetches. Logs record attempt timings
   and failure classes without queries, addresses or provider response bodies.
-- A found search costs 200 millicredits even if it has no hits. It reserves
-  against the same balance as a model call and settles by response and tool
-  call ID. An unavailable search settles at zero; fetch adds no tool charge.
+  For a found search, the adapter also logs the provider, result count and
+  estimated provider cost, independent of the writer's charge.
+- Search reserves against the same balance as a model call and settles by
+  response and tool call ID. A found search costs 200 millicredits once its
+  result addresses are recorded, even if there are no hits. An unavailable
+  search or one whose addresses could not be recorded settles at zero; fetch
+  adds no tool charge.
 - `content.ts` stores a snapshot per thread, canonical address and view. The
   metadata and Markdown share one object under `chat-media/<threadId>/web/`;
   a selector reuses it, and a full fetch refreshes it. The Work purge removes

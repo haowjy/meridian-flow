@@ -12,11 +12,22 @@ import { createToolExecutor } from "./tool-executor.js";
 import { createToolRegistry } from "./tool-registry.js";
 import { createWebToolRegistrations } from "./web-tools.js";
 
-it("lowers scheme and host, drops fragments, and keeps exact path and query spelling", () => {
+it("normalizes given addresses with WHATWG URL serialization and drops fragments", () => {
   expect(canonicalWebAddress("HTTPS://EXAMPLE.NET/A_(B)?Q=%3a&a=1#different")).toBe(
     "https://example.net/A_(B)?Q=%3a&a=1",
   );
-  expect(canonicalWebAddress("https://user@example.net/a")).toBeNull();
+  expect(canonicalWebAddress("https://example.com")).toBe("https://example.com/");
+  expect(canonicalWebAddress("https://example.com/")).toBe("https://example.com/");
+  expect(canonicalWebAddress("https://example.com/wiki/Café")).toBe(
+    "https://example.com/wiki/Caf%C3%A9",
+  );
+  expect(canonicalWebAddress("https://example.com/wiki/Caf%C3%A9")).toBe(
+    "https://example.com/wiki/Caf%C3%A9",
+  );
+  expect(canonicalWebAddress("https://user:pass@example.net/a")).toBeNull();
+  expect(canonicalWebAddress("https://example.net/a#with space")).toBeNull();
+  expect(canonicalWebAddress("https://example.net/a\\b")).toBeNull();
+  expect(canonicalWebAddress("https://example.net/a\u0000")).toBeNull();
   expect(canonicalWebAddress("file:///tmp/a")).toBeNull();
   expect(addressesInText("[Link](https://example.net/A_(B)?Q=%3a&a=1#writer)")).toEqual([
     "https://example.net/A_(B)?Q=%3a&a=1",
@@ -24,6 +35,23 @@ it("lowers scheme and host, drops fragments, and keeps exact path and query spel
   expect(
     addressesInReply({ content: [{ text: 'Reply: "HTTPS://EXAMPLE.NET/A_(B)?Q=%3a&a=1#reply"' }] }),
   ).toEqual(["https://example.net/A_(B)?Q=%3a&a=1"]);
+});
+
+it.each([
+  ["Read https://example.com/a, then summarize.", "https://example.com/a"],
+  ["Is it https://example.com?", "https://example.com/"],
+  ["See https://example.com/a.", "https://example.com/a"],
+  ["请读https://example.com/a。谢谢", "https://example.com/a"],
+  ["“https://example.com/f”", "https://example.com/f"],
+  [
+    "https://en.wikipedia.org/wiki/Sword_(disambiguation)",
+    "https://en.wikipedia.org/wiki/Sword_(disambiguation)",
+  ],
+  ["(https://example.com/a)", "https://example.com/a"],
+  ["[https://example.com/a]", "https://example.com/a"],
+  ["{https://example.com/a}", "https://example.com/a"],
+])("finds the given address in %s", (input, expected) => {
+  expect(addressesInText(input)).toEqual([expected]);
 });
 
 it("charges found searches once, including empty results, but does not charge unavailable searches", async () => {
@@ -81,7 +109,6 @@ it("charges found searches once, including empty results, but does not charge un
     },
     threads: { findById: async () => thread },
     billing: createBillingUsagePolicy(ledger),
-    searched: () => {},
   }))
     executor.register(registration);
   const tools = createToolExecutor(executor);

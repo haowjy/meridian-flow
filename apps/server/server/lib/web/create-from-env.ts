@@ -26,6 +26,14 @@ const SEARCH = {
   exa: ["FLOW_EXA_API_KEY", createExaSearchProvider],
 } as const;
 
+const SEARCH_ESTIMATES_MICRO_USD = new Map([
+  ["tinysearch", 0],
+  ["deepseek", 750],
+  ["parallel", 1000],
+  ["exa", 4000],
+  ["fake-search", 0],
+]);
+
 const FALLBACKS = {
   tinyfetch: ["FLOW_TINYFISH_API_KEY", createTinyFetchProvider],
   exa: ["FLOW_EXA_API_KEY", createExaContentsProvider],
@@ -77,8 +85,25 @@ export function createWebFromEnv(env: NodeJS.ProcessEnv, events: EventSink): Web
   ) {
     search.push(createFakeSearchProvider());
   }
+  const searchChain = createSearchChain(search, { onAttempt: onAttempt("search") });
   return {
-    ...createSearchChain(search, { onAttempt: onAttempt("search") }),
+    async search(input, signal) {
+      const outcome = await searchChain.search(input, signal);
+      if (outcome.kind === "found") {
+        const { provider, results } = outcome;
+        emitEvent(events, {
+          source: "web.billing",
+          name: "web.search_served",
+          level: "info",
+          payload: {
+            provider,
+            resultCount: results.length,
+            estimateMicroUsd: SEARCH_ESTIMATES_MICRO_USD.get(provider) ?? null,
+          },
+        });
+      }
+      return outcome;
+    },
     ...createWebReader({
       fallbacks: providers("FLOW_WEB_FETCH_FALLBACKS", "tinyfetch,exa", FALLBACKS),
       userAgent: "MeridianFlow/1.0 (+https://github.com/haowjy/meridian-flow)",
