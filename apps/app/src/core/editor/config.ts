@@ -43,7 +43,6 @@ import { type ReferenceDropOptions, referenceDropDoor } from "./extensions/refer
 import { ReviewChangesExtension } from "./extensions/review-changes/ReviewChangesExtension";
 import { SlashCommandExtension, type SlashCommandExtensionOptions } from "./extensions/slash";
 import { TabKeymapExtension } from "./extensions/TabKeymapExtension";
-import { TableEnterKeymapExtension } from "./extensions/TableEnterKeymapExtension";
 import { UndoRedoKeymapExtension } from "./extensions/UndoRedoKeymapExtension";
 import { FileDropExtension, fileDropDoor } from "./file-drop";
 import { ImageIngressExtension } from "./images";
@@ -135,7 +134,6 @@ const EDITOR_CHROME_EXTENSIONS: Extensions = [
   ChromeKernelExtension,
   ObjectPhysicsExtension,
   TabKeymapExtension,
-  TableEnterKeymapExtension,
   BlockDragExtension,
   LinkSurfaceExtension,
 ];

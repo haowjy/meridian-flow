@@ -365,6 +365,24 @@
   stroke-linecap: square;
 }
 
+.meridian-editor .ProseMirror td.selectedCell {
+  background-color: color-mix(in oklab, var(--color-primary) 12%, transparent);
+}
+
+.meridian-editor .ProseMirror th.selectedCell {
+  background-color: color-mix(in oklab, var(--color-primary) 16%, var(--color-ink-fill));
+}
+
+.meridian-editor .ProseMirror td.meridian-active-cell.meridian-cell-range-multi {
+  background-color: var(--color-paper);
+  box-shadow: inset 0 0 0 1.5px var(--color-primary);
+}
+
+.meridian-editor .ProseMirror th.meridian-active-cell.meridian-cell-range-multi {
+  background-color: var(--color-ink-fill);
+  box-shadow: inset 0 0 0 1.5px var(--color-primary);
+}
+
 .meridian-peer-carets {
   position: absolute;
   top: 0;

@@ -29,7 +29,7 @@ import {
   TextSelection,
   type Transaction,
 } from "@tiptap/pm/state";
-import { __pastedCells, CellSelection, selectedRect } from "@tiptap/pm/tables";
+import { __insertCells, __pastedCells, CellSelection, selectedRect } from "@tiptap/pm/tables";
 import { Transform } from "@tiptap/pm/transform";
 import type { EditorView } from "@tiptap/pm/view";
 
@@ -48,7 +48,17 @@ function sweepPasteReplace(view: EditorView, slice: Slice): boolean {
   const { state } = view;
   if (!(state.selection instanceof CellSelection)) return false;
   if (slice.size === 0) return false;
-  if (__pastedCells(slice)) return false;
+  const pasted = __pastedCells(slice);
+  if (pasted) {
+    const rect = selectedRect(state);
+    // prosemirror-tables' handlePaste clips a pasted grid to the selected rectangle;
+    // pasting a multi-cell grid onto a single selected cell should expand like Excel.
+    if (rect.map.cellsInRect(rect).length === 1 && (pasted.width > 1 || pasted.height > 1)) {
+      __insertCells(state, view.dispatch, rect.tableStart, rect, pasted);
+      return true;
+    }
+    return false;
+  }
 
   const landed = sweepReplaceLanding(state, (cell) => fitIntoCell(cell, slice));
   if (!landed) return false;

@@ -46,6 +46,7 @@ import {
 import { getEditorChrome } from "../chrome/ChromeKernelExtension";
 import type { KeymapBinding } from "../chrome/keymap";
 import { isSourceBlock } from "../objects/object-types";
+import { stepCellSelectionTab } from "../table-cell-selection";
 
 const TAB_KEYMAP_NAME = "meridianTabKeymap";
 
@@ -62,20 +63,24 @@ function consuming(
   };
 }
 
-const walking = (verb: (editor: Editor) => void): ((editor: Editor) => KeymapBinding) => {
-  return (editor) => (state) => {
+const walking = (
+  dir: 1 | -1,
+  verb: (editor: Editor) => void,
+): ((editor: Editor) => KeymapBinding) => {
+  return (editor) => (state, dispatch) => {
+    if (stepCellSelectionTab(state, dispatch, dir, editor)) return true;
     if (cellInteriorOwnsIndent(state)) return false;
     verb(editor);
     return true;
   };
 };
 
-const nextCell = walking((editor) => {
+const nextCell = walking(1, (editor) => {
   if (editor.commands.goToNextCell()) return;
   if (editor.can().addRowAfter()) editor.chain().addRowAfter().goToNextCell().run();
 });
 
-const previousCell = walking((editor) => {
+const previousCell = walking(-1, (editor) => {
   editor.commands.goToPreviousCell();
 });
 

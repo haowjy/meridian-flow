@@ -1,16 +1,359 @@
-import { Plugin, PluginKey } from "@tiptap/pm/state";
-import { CellSelection } from "@tiptap/pm/tables";
-import type { EditorView } from "@tiptap/pm/view";
+import type { Editor } from "@tiptap/core";
+import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
+import {
+  type EditorState,
+  Plugin,
+  PluginKey,
+  TextSelection,
+  type Transaction,
+} from "@tiptap/pm/state";
+import { CellSelection, cellAround, TableMap } from "@tiptap/pm/tables";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
-const tableCellSelectionPluginKey = new PluginKey("meridianTableCellSelection");
+import { getEditorChrome } from "./chrome/ChromeKernelExtension";
+import type { KeymapBinding } from "./chrome/keymap";
+import {
+  caretBesideObjectTransaction,
+  documentEndTransaction,
+  documentStartTransaction,
+} from "./objects/object-selection";
+
+const tableCellSelectionPluginKey = new PluginKey<number | null>("meridianTableCellSelection");
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const DIRECT_SELECTED_CELL_SELECTOR =
   ":scope > tbody > tr > .selectedCell, :scope > thead > tr > .selectedCell, :scope > tfoot > tr > .selectedCell, :scope > tr > .selectedCell";
 
+const ACTIVE_CELL_CLASS = "meridian-active-cell";
+const MULTI_CELL_CLASS = "meridian-cell-range-multi";
+
 let nextOverlayId = 0;
 
 type Box = { left: number; right: number; top: number; bottom: number };
+
+type ActiveCellMeta = { activeCellPos: number };
+
+export function isPartialCellSelection(
+  selection: EditorState["selection"],
+): selection is CellSelection {
+  return (
+    selection instanceof CellSelection &&
+    !(selection.isColSelection() && selection.isRowSelection())
+  );
+}
+
+function selectedRangeGeometry(selection: CellSelection) {
+  const table = selection.$anchorCell.node(-1);
+  const tablePos = selection.$anchorCell.before(-1);
+  const tableStart = selection.$anchorCell.start(-1);
+  const map = TableMap.get(table);
+  const rect = map.rectBetween(
+    selection.$anchorCell.pos - tableStart,
+    selection.$headCell.pos - tableStart,
+  );
+  return { table, tablePos, tableStart, map, rect };
+}
+
+function uniqueCellsInOrder(
+  map: TableMap,
+  rect: { left: number; right: number; top: number; bottom: number },
+  order: "row" | "col",
+): number[] {
+  const seen = new Set<number>();
+  const cells: number[] = [];
+  if (order === "row") {
+    for (let row = rect.top; row < rect.bottom; row += 1) {
+      for (let col = rect.left; col < rect.right; col += 1) {
+        const offset = map.map[row * map.width + col];
+        if (!seen.has(offset)) {
+          seen.add(offset);
+          cells.push(offset);
+        }
+      }
+    }
+    return cells;
+  }
+  for (let col = rect.left; col < rect.right; col += 1) {
+    for (let row = rect.top; row < rect.bottom; row += 1) {
+      const offset = map.map[row * map.width + col];
+      if (!seen.has(offset)) {
+        seen.add(offset);
+        cells.push(offset);
+      }
+    }
+  }
+  return cells;
+}
+
+function cellPosInSelection(selection: CellSelection, pos: number): boolean {
+  const { tableStart, map, rect } = selectedRangeGeometry(selection);
+  const offset = pos - tableStart;
+  return map.cellsInRect(rect).includes(offset);
+}
+
+export function activeCellPos(state: EditorState): number | null {
+  if (!isPartialCellSelection(state.selection)) return null;
+  const stored = tableCellSelectionPluginKey.getState(state);
+  if (stored !== null && stored !== undefined && cellPosInSelection(state.selection, stored)) {
+    return stored;
+  }
+  return state.selection.$anchorCell.pos;
+}
+
+function emptiedCell(cell: PMNode): Fragment {
+  return Fragment.from(cell.type.contentMatch.fillBefore(Fragment.empty, true));
+}
+
+function replaceActiveCellTransaction(state: EditorState, text?: string): Transaction | null {
+  const cellPos = activeCellPos(state);
+  if (cellPos === null) return null;
+  const cell = state.doc.nodeAt(cellPos);
+  if (!cell) return null;
+
+  const first = cell.firstChild;
+  if (cell.childCount === 1 && first && first.type === state.schema.nodes.paragraph) {
+    // Replace text inside the existing paragraph when possible so the block keeps its id
+    // and subsequent characters typed in the same burst stay in one Undo step.
+    const textFrom = cellPos + 2;
+    const textTo = textFrom + first.content.size;
+    const tr =
+      text !== undefined
+        ? state.tr.insertText(text, textFrom, textTo)
+        : state.tr.delete(textFrom, textTo);
+    tr.setSelection(TextSelection.create(tr.doc, textFrom + (text?.length ?? 0)));
+    return tr.scrollIntoView();
+  }
+
+  const content = emptiedCell(cell);
+  const tr = state.tr.replaceWith(cellPos + 1, cellPos + 1 + cell.content.size, content);
+  tr.setSelection(TextSelection.near(tr.doc.resolve(cellPos + 1), 1));
+  if (text !== undefined) tr.insertText(text);
+  return tr.scrollIntoView();
+}
+
+function activeCellSelectionForDOM(state: EditorState): TextSelection | null {
+  const cellPos = activeCellPos(state);
+  if (cellPos === null) return null;
+  const cell = state.doc.nodeAt(cellPos);
+  if (!cell) return null;
+  // Place the projected caret at offset 0 of the active cell: when compositionstart
+  // clears the cell's text, Chromium's insertion point stays before the trailing <br>
+  // instead of landing after it and forcing a composition restart.
+  const found = TextSelection.near(state.doc.resolve(cellPos + 1), 1);
+  if (found.head <= cellPos || found.head >= cellPos + cell.nodeSize) return null;
+  return TextSelection.create(state.doc, found.head);
+}
+
+function cycleActiveCellInRange(
+  state: EditorState,
+  dispatch: Parameters<KeymapBinding>[1],
+  order: "row" | "col",
+  dir: 1 | -1,
+): boolean {
+  if (!isPartialCellSelection(state.selection)) return false;
+  const { tableStart, map, rect } = selectedRangeGeometry(state.selection);
+  const cells = uniqueCellsInOrder(map, rect, order);
+  if (cells.length <= 1) return false;
+
+  const currentPos = activeCellPos(state) ?? state.selection.$anchorCell.pos;
+  const currentIndex = cells.indexOf(currentPos - tableStart);
+  const nextIndex = (Math.max(0, currentIndex) + dir + cells.length) % cells.length;
+  const nextPos = tableStart + cells[nextIndex];
+  dispatch?.(
+    state.tr
+      .setMeta(tableCellSelectionPluginKey, { activeCellPos: nextPos } satisfies ActiveCellMeta)
+      .scrollIntoView(),
+  );
+  return true;
+}
+
+function uniqueTableCells(map: TableMap): number[] {
+  const seen = new Set<number>();
+  const cells: number[] = [];
+  for (const offset of map.map) {
+    if (!seen.has(offset)) {
+      seen.add(offset);
+      cells.push(offset);
+    }
+  }
+  return cells;
+}
+
+export function stepCellSelectionTab(
+  state: EditorState,
+  dispatch: Parameters<KeymapBinding>[1],
+  dir: 1 | -1,
+  editor: Editor,
+): boolean {
+  if (!isPartialCellSelection(state.selection)) return false;
+  if (cycleActiveCellInRange(state, dispatch, "row", dir)) return true;
+
+  const { tableStart, map } = selectedRangeGeometry(state.selection);
+  const currentPos = activeCellPos(state) ?? state.selection.$anchorCell.pos;
+  const allCells = uniqueTableCells(map);
+  const index = allCells.indexOf(currentPos - tableStart);
+  const nextIndex = index + dir;
+
+  if (nextIndex >= 0 && nextIndex < allCells.length) {
+    const nextPos = tableStart + allCells[nextIndex];
+    dispatch?.(
+      state.tr.setSelection(new CellSelection(state.doc.resolve(nextPos))).scrollIntoView(),
+    );
+    return true;
+  }
+
+  if (dir === 1 && dispatch && editor.can().addRowAfter()) {
+    editor.commands.addRowAfter();
+    const afterState = editor.state;
+    const $cell = cellAround(afterState.selection.$head);
+    if ($cell) {
+      const table = $cell.node(-1);
+      const start = $cell.start(-1);
+      const nextMap = TableMap.get(table);
+      const lastRowFirst = nextMap.map[(nextMap.height - 1) * nextMap.width];
+      if (lastRowFirst !== undefined) {
+        editor.view.dispatch(
+          afterState.tr
+            .setSelection(new CellSelection(afterState.doc.resolve(start + lastRowFirst)))
+            .scrollIntoView(),
+        );
+      }
+    }
+  }
+  return true;
+}
+
+function leaveTableTransaction(
+  state: EditorState,
+  tablePos: number,
+  tableSize: number,
+  dir: 1 | -1,
+): Transaction | null {
+  if (dir === 1 && tablePos + tableSize === state.doc.content.size) {
+    return documentEndTransaction(state);
+  }
+  if (dir === -1 && tablePos === 0) {
+    return documentStartTransaction(state);
+  }
+  return caretBesideObjectTransaction(state, tablePos, dir);
+}
+
+function moveFromCellSelection(
+  state: EditorState,
+  dispatch: Parameters<KeymapBinding>[1],
+  axis: "horiz" | "vert",
+  dir: 1 | -1,
+): boolean {
+  if (!isPartialCellSelection(state.selection)) return false;
+  const { table, tablePos, tableStart, map } = selectedRangeGeometry(state.selection);
+  const currentPos = activeCellPos(state) ?? state.selection.$anchorCell.pos;
+  const currentOffset = currentPos - tableStart;
+  const nextOffset = map.nextCell(currentOffset, axis, dir);
+
+  if (nextOffset !== null) {
+    dispatch?.(
+      state.tr
+        .setSelection(new CellSelection(state.doc.resolve(tableStart + nextOffset)))
+        .scrollIntoView(),
+    );
+    return true;
+  }
+
+  if (axis === "vert") {
+    const exit = leaveTableTransaction(state, tablePos, table.nodeSize, dir);
+    if (exit) dispatch?.(exit);
+    return true;
+  }
+
+  const atCorner =
+    dir === -1 ? currentOffset === map.map[0] : currentOffset === map.map[map.map.length - 1];
+  if (atCorner) {
+    const exit = leaveTableTransaction(state, tablePos, table.nodeSize, dir);
+    if (exit) dispatch?.(exit);
+  }
+  return true;
+}
+
+function atVerticalCellEdge(
+  view: EditorView | undefined,
+  state: EditorState,
+  dir: 1 | -1,
+): number | null {
+  if (!view || !(state.selection instanceof TextSelection) || !state.selection.empty) return null;
+  const { $head } = state.selection;
+  for (let depth = $head.depth - 1; depth >= 0; depth -= 1) {
+    const parent = $head.node(depth);
+    const atBoundary =
+      dir < 0 ? $head.index(depth) === 0 : $head.indexAfter(depth) === parent.childCount;
+    if (!atBoundary) return null;
+    const role = parent.type.spec.tableRole;
+    if (role === "cell" || role === "header_cell") {
+      return view.endOfTextblock(dir > 0 ? "down" : "up") ? $head.before(depth) : null;
+    }
+  }
+  return null;
+}
+
+function leaveFinalOrInitialTableVertically(
+  state: EditorState,
+  dispatch: Parameters<KeymapBinding>[1],
+  view: EditorView | undefined,
+  dir: 1 | -1,
+): boolean {
+  const cellPos = atVerticalCellEdge(view, state, dir);
+  if (cellPos === null) return false;
+  const $cell = state.doc.resolve(cellPos);
+  const table = $cell.node(-1);
+  const tablePos = $cell.before(-1);
+  const tableStart = $cell.start(-1);
+  if (TableMap.get(table).nextCell(cellPos - tableStart, "vert", dir) !== null) return false;
+
+  if (dir === 1 && tablePos + table.nodeSize === state.doc.content.size) {
+    const exit = documentEndTransaction(state);
+    if (!exit) return false;
+    dispatch?.(exit);
+    return true;
+  }
+  if (dir === -1 && tablePos === 0) {
+    const exit = documentStartTransaction(state);
+    if (!exit) return false;
+    dispatch?.(exit);
+    return true;
+  }
+  return false;
+}
+
+function enterFromCellSelection(
+  state: EditorState,
+  dispatch: Parameters<KeymapBinding>[1],
+  dir: 1 | -1,
+): boolean {
+  if (!isPartialCellSelection(state.selection)) return false;
+  if (cycleActiveCellInRange(state, dispatch, "col", dir)) return true;
+
+  const { tableStart, map } = selectedRangeGeometry(state.selection);
+  const currentPos = activeCellPos(state) ?? state.selection.$anchorCell.pos;
+  const nextOffset = map.nextCell(currentPos - tableStart, "vert", dir);
+  if (nextOffset !== null) {
+    dispatch?.(
+      state.tr
+        .setSelection(new CellSelection(state.doc.resolve(tableStart + nextOffset)))
+        .scrollIntoView(),
+    );
+  }
+  return true;
+}
+
+function editActiveCell(state: EditorState, dispatch: Parameters<KeymapBinding>[1]): boolean {
+  const cellPos = activeCellPos(state);
+  if (cellPos === null) return false;
+  const cell = state.doc.nodeAt(cellPos);
+  if (!cell) return false;
+  const caret = TextSelection.near(state.doc.resolve(cellPos + cell.nodeSize - 1), -1);
+  if (caret.head <= cellPos || caret.head >= cellPos + cell.nodeSize) return false;
+  dispatch?.(state.tr.setSelection(TextSelection.create(state.doc, caret.head)).scrollIntoView());
+  return true;
+}
 
 function uniqueCoords(values: readonly number[]): number[] {
   const sorted = [...values].sort((a, b) => a - b);
@@ -79,8 +422,7 @@ function selectedTableTarget(
   view: EditorView,
 ): { wrapper: HTMLElement; table: HTMLTableElement } | null {
   const { selection } = view.state;
-  if (!(selection instanceof CellSelection)) return null;
-  if (selection.isColSelection() && selection.isRowSelection()) return null;
+  if (!isPartialCellSelection(selection)) return null;
 
   const wrapper = view.nodeDOM(selection.$anchorCell.before(-1));
   if (!(wrapper instanceof HTMLElement)) return null;
@@ -89,9 +431,69 @@ function selectedTableTarget(
   return { wrapper, table };
 }
 
-export function tableCellSelectionPlugin(): Plugin {
-  return new Plugin({
+export function tableCellSelectionPlugin(editor: Editor): Plugin<number | null> {
+  return new Plugin<number | null>({
     key: tableCellSelectionPluginKey,
+
+    state: {
+      init: (_, state) =>
+        isPartialCellSelection(state.selection) ? state.selection.$anchorCell.pos : null,
+      apply(tr, prev, oldState, newState) {
+        if (!isPartialCellSelection(newState.selection)) return null;
+        const meta = tr.getMeta(tableCellSelectionPluginKey) as ActiveCellMeta | undefined;
+        if (meta && cellPosInSelection(newState.selection, meta.activeCellPos)) {
+          return meta.activeCellPos;
+        }
+        if (
+          prev !== null &&
+          isPartialCellSelection(oldState.selection) &&
+          tr.mapping.map(oldState.selection.$anchorCell.pos) === newState.selection.$anchorCell.pos
+        ) {
+          const mapped = tr.mapping.map(prev);
+          if (cellPosInSelection(newState.selection, mapped)) return mapped;
+        }
+        return newState.selection.$anchorCell.pos;
+      },
+    },
+
+    props: {
+      decorations(state) {
+        if (!isPartialCellSelection(state.selection)) return null;
+        const active = activeCellPos(state);
+        if (active === null) return null;
+        const cell = state.doc.nodeAt(active);
+        if (!cell) return null;
+        const { map, rect } = selectedRangeGeometry(state.selection);
+        const multi = map.cellsInRect(rect).length > 1;
+        return DecorationSet.create(state.doc, [
+          Decoration.node(active, active + cell.nodeSize, {
+            class: multi ? `${ACTIVE_CELL_CLASS} ${MULTI_CELL_CLASS}` : ACTIVE_CELL_CLASS,
+          }),
+        ]);
+      },
+
+      selectionForDOM: (view) => (view.editable ? activeCellSelectionForDOM(view.state) : null),
+
+      handleTextInput(view, _from, _to, text) {
+        if (!isPartialCellSelection(view.state.selection)) return false;
+        const tr = replaceActiveCellTransaction(view.state, text);
+        if (!tr) return false;
+        view.dispatch(tr);
+        return true;
+      },
+
+      handleDOMEvents: {
+        compositionstart(view) {
+          if (!view.editable || !isPartialCellSelection(view.state.selection)) return false;
+          // Empty only the active cell before ProseMirror's compositionstart runs,
+          // which would otherwise delete every selected cell in the range.
+          const tr = replaceActiveCellTransaction(view.state);
+          if (tr) view.dispatch(tr);
+          return false;
+        },
+      },
+    },
+
     view(editorView) {
       let overlay: SVGSVGElement | null = null;
       let clipPath: SVGClipPathElement | null = null;
@@ -99,6 +501,24 @@ export function tableCellSelectionPlugin(): Plugin {
       let activeWrapper: HTMLElement | null = null;
       let activeTable: HTMLTableElement | null = null;
       let resizeObserver: ResizeObserver | null = null;
+
+      const releaseKeymap = getEditorChrome(editor)?.registerKeymap({
+        id: "table-cells",
+        scope: "table",
+        bindings: {
+          ArrowLeft: (state, dispatch) => moveFromCellSelection(state, dispatch, "horiz", -1),
+          ArrowRight: (state, dispatch) => moveFromCellSelection(state, dispatch, "horiz", 1),
+          ArrowUp: (state, dispatch, view) =>
+            moveFromCellSelection(state, dispatch, "vert", -1) ||
+            leaveFinalOrInitialTableVertically(state, dispatch, view, -1),
+          ArrowDown: (state, dispatch, view) =>
+            moveFromCellSelection(state, dispatch, "vert", 1) ||
+            leaveFinalOrInitialTableVertically(state, dispatch, view, 1),
+          Enter: (state, dispatch) => enterFromCellSelection(state, dispatch, 1),
+          "Shift-Enter": (state, dispatch) => enterFromCellSelection(state, dispatch, -1),
+          F2: editActiveCell,
+        },
+      });
 
       const clear = () => {
         resizeObserver?.disconnect();
@@ -199,6 +619,7 @@ export function tableCellSelectionPlugin(): Plugin {
           sync(view);
         },
         destroy() {
+          releaseKeymap?.();
           clear();
           overlay = null;
           clipPath = null;
