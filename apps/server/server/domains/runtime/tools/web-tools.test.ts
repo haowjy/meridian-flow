@@ -33,6 +33,9 @@ it("normalizes given addresses with WHATWG URL serialization and drops fragments
     "https://example.net/A_(B)?Q=%3a&a=1",
   ]);
   expect(
+    addressesInText("See https://en.wikipedia.org/wiki/Ender's_Game and 'https://example.com/a'."),
+  ).toEqual(["https://en.wikipedia.org/wiki/Ender's_Game", "https://example.com/a"]);
+  expect(
     addressesInReply({ content: [{ text: 'Reply: "HTTPS://EXAMPLE.NET/A_(B)?Q=%3a&a=1#reply"' }] }),
   ).toEqual(["https://example.net/A_(B)?Q=%3a&a=1"]);
 });

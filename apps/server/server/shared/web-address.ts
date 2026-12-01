@@ -28,7 +28,7 @@ function trimTextAddress(candidate: string): string {
     const closer = closingBracket.get(char);
     if (closer) expectedClosers.push(closer);
     else if (char === expectedClosers.at(-1)) expectedClosers.pop();
-    else if (".,;:!?)]}".includes(char)) continue;
+    else if (".,;:!?)]}'".includes(char)) continue;
     end = i + 1;
   }
   return candidate.slice(0, end);
@@ -37,7 +37,7 @@ function trimTextAddress(candidate: string): string {
 export function addressesInText(text: string): string[] {
   const urls: string[] = [];
   for (const [candidate] of text.matchAll(
-    /https?:\/\/[^\s<>"'`。，、；：！？（）【】「」『』《》“”‘’]+/giu,
+    /https?:\/\/[^\s<>"`。，、；：！？（）【】「」『』《》“”‘’]+/giu,
   )) {
     const canonical = canonicalWebAddress(trimTextAddress(candidate));
     if (canonical) urls.push(canonical);
