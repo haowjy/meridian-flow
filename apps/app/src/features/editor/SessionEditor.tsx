@@ -390,14 +390,6 @@ function ActiveSessionEditorView({
       rootThreadId={scope.rootThreadId}
     >
       <section className="meridian-editor-shell relative flex h-full min-h-0 flex-col">
-        <div className="pointer-events-none absolute right-3 bottom-3 z-10 flex items-center gap-3 rounded-full border border-border-subtle bg-card px-2.5 py-1 text-xs text-muted-foreground shadow-float empty:hidden">
-          {projectId && documentInTrash ? (
-            <InTrashStatus documentId={documentId} />
-          ) : (
-            <SyncStatus session={session} />
-          )}
-          {editor ? <WordCount editor={editor} /> : null}
-        </div>
         <EditorCanvas
           editor={editor}
           active={active}
@@ -415,6 +407,14 @@ function ActiveSessionEditorView({
           }
           scrollRef={scrollContainerRef}
         />
+        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-border-subtle bg-paper px-4 py-1 text-xs text-muted-foreground empty:hidden">
+          {projectId && documentInTrash ? (
+            <InTrashStatus documentId={documentId} />
+          ) : (
+            <SyncStatus session={session} />
+          )}
+          {editor ? <WordCount editor={editor} /> : null}
+        </div>
         <EditorChromeHost editor={editor} active={active} />
         <span id={leaveHintId} hidden>
           <Trans>Tab types a tab. To leave the document, press Escape, then Tab.</Trans>

@@ -140,12 +140,14 @@ export function useChatFollowScroll({
           return;
         }
 
-        if (max - currentTop <= BOTTOM_THRESHOLD_PX) {
-          commitMode("follow");
+        if (movedUp) {
+          commitMode("free");
           return;
         }
 
-        if (movedUp) commitMode("free");
+        if (max - currentTop <= BOTTOM_THRESHOLD_PX) {
+          commitMode("follow");
+        }
       }, 1);
     };
 

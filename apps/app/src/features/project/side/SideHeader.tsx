@@ -1,6 +1,8 @@
 import { t } from "@lingui/core/macro";
-import { ArrowLeftRight, MessageSquare } from "lucide-react";
+import { ArrowLeftRight, Home, MessageSquare } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { useAccountId } from "@/client/account/account-context";
+import { writeLastShownDocument } from "@/client/project-shell/store";
 import type { OpenDocument } from "@/client/stores";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
@@ -9,21 +11,16 @@ import { useChatTitle } from "@/features/chat/ChatThreadTitle";
 import { SubagentHeader } from "@/features/chat/SubagentHeader";
 import { useThreadActivity } from "@/features/chat/useThreadActivity";
 import { fileKindIcon } from "../context/context-file-icon";
+import { BandIconButton } from "../shell/BandIconButton";
 import { PaneHeader } from "../shell/PaneHeader";
 import { PanelToggleSpacer } from "../shell/PanelToggleButton";
-import { useMainItem } from "../views";
 import { SidePicker } from "./SidePicker";
-import { useNewChatAbout, useSideItem } from "./SideView";
+import { useSideItem } from "./SideView";
 import type { SideFailure } from "./side-item";
 
 export function useSideChatName(projectId: string, chatId: string | null): string {
   const title = useChatTitle(projectId, chatId);
-  const about = useNewChatAbout().about;
-  const mainName = useMainItem().document.document?.name ?? null;
-  if (chatId === null) {
-    const aboutName = about === "follows" ? mainName : (about?.label ?? null);
-    return aboutName ? t`New chat about ${aboutName}` : t`New chat`;
-  }
+  if (chatId === null) return t`New chat`;
   return title;
 }
 
@@ -31,12 +28,14 @@ function SideBand({
   projectId,
   name,
   icon,
+  leading,
   actions,
   onOpenInMain,
 }: {
   projectId: string;
   name: string | null;
   icon: ReactNode;
+  leading?: ReactNode;
   actions?: ReactNode;
   onOpenInMain?: () => void;
 }) {
@@ -45,6 +44,7 @@ function SideBand({
   const failed = side.failed !== dismissed ? side.failed : null;
   return (
     <PaneHeader
+      leading={leading}
       title={<SidePicker projectId={projectId} name={name} icon={icon} />}
       actions={
         <div className="flex items-center gap-0.5">
@@ -79,12 +79,21 @@ export function SideDocumentHeader({
   document: OpenDocument;
   onOpenInMain: () => void;
 }) {
+  const accountId = useAccountId();
   const Icon = fileKindIcon(document.name);
   return (
     <SideBand
       projectId={projectId}
       name={document.name}
       icon={<Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
+      leading={
+        <BandIconButton
+          label={t`Browse files`}
+          onClick={() => writeLastShownDocument(accountId, projectId, null)}
+        >
+          <Home aria-hidden />
+        </BandIconButton>
+      }
       onOpenInMain={onOpenInMain}
     />
   );
@@ -119,13 +128,25 @@ export function SideChatHeader({
   );
 }
 
-export function SideEmptyHeader({ projectId }: { projectId: string }) {
+export function SideEmptyHeader({ projectId: _projectId }: { projectId: string }) {
   const side = useSideItem();
   return (
-    <SideBand
-      projectId={projectId}
-      name={side.pending ? t`Finding a document…` : null}
-      icon={null}
+    <PaneHeader
+      leading={
+        <BandIconButton label={t`Browse files`} active>
+          <Home aria-hidden />
+        </BandIconButton>
+      }
+      title={
+        side.pending ? (
+          <span className="px-2 text-xs text-muted-foreground">{t`Finding a document…`}</span>
+        ) : null
+      }
+      actions={
+        <div className="flex items-center gap-0.5">
+          <PanelToggleSpacer />
+        </div>
+      }
     />
   );
 }

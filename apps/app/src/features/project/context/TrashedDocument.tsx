@@ -242,7 +242,7 @@ function retentionSentence(retention: TrashRetention, locale: string): string {
   }
   const days = daysUntilPurge(retention.purgeAt, Date.now());
   return plural(days, {
-    one: "Gone for good in # day.",
-    other: "Gone for good in # days.",
+    one: "Deleted forever in # day.",
+    other: "Deleted forever in # days.",
   });
 }

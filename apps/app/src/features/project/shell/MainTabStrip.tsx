@@ -200,7 +200,7 @@ export function MainTabStrip({
           {tabs.length > 0 && !lastActive ? (
             <span
               aria-hidden
-              className="absolute top-1/2 -left-1 h-3.5 w-px -translate-y-1/2 bg-border"
+              className="absolute top-1/2 left-0 h-3.5 w-px -translate-y-1/2 bg-border"
             />
           ) : null}
           <Plus aria-hidden />
@@ -391,7 +391,7 @@ function DocumentTabChip({
           if (event.button === 1) closeByPointer(event.currentTarget);
         },
       }}
-      className={cn("@container/tab w-60 shrink", active ? "min-w-16" : "min-w-12")}
+      className={cn("@container/tab w-44 max-w-52 shrink", active ? "min-w-24" : "min-w-16")}
     >
       <button
         type="button"
@@ -454,7 +454,7 @@ function ChatTabChip({
           if (event.button === 1) closeByPointer(event.currentTarget);
         },
       }}
-      className={cn("@container/tab w-60 shrink", active ? "min-w-16" : "min-w-12")}
+      className={cn("@container/tab w-44 max-w-52 shrink", active ? "min-w-24" : "min-w-16")}
     >
       <button
         type="button"

@@ -5,7 +5,7 @@ import { agentsRootOf } from "@meridian/contracts/agents";
 import type { ModelOption } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import { resolveReasoning } from "@meridian-flow/runtime/gateway";
-import { Settings2 } from "lucide-react";
+import { AlertTriangle, Settings2 } from "lucide-react";
 import {
   type CSSProperties,
   type RefObject,
@@ -260,7 +260,7 @@ export function AgentPickerPanel({
               }
               handleListKeys(event);
             }}
-            className="flex min-h-0 flex-1 flex-col @[28rem]/agents:w-60 @[28rem]/agents:flex-none"
+            className="flex min-h-0 flex-1 flex-col @[28rem]/agents:w-72 @[28rem]/agents:flex-none"
           >
             <div className="shrink-0 pb-1">
               <PickerSearch
@@ -580,7 +580,18 @@ function ModelChoices({
               ref={toggleRef}
               density="menu"
               leading={<DisclosureMark open={open} />}
-              title={<span className="text-muted-foreground">{t`Experimental models`}</span>}
+              title={<span className="text-muted-foreground">{t`Experimental`}</span>}
+              trailing={
+                open ? (
+                  <span
+                    id={noteId}
+                    className="flex shrink-0 items-center gap-1 rounded bg-warning-tint px-1.5 py-0.5 text-[11px] text-warning-ink"
+                  >
+                    <AlertTriangle aria-hidden className="size-3 shrink-0" />
+                    <span>{t`Less tested, less reliable`}</span>
+                  </span>
+                ) : undefined
+              }
               controlProps={{ "aria-expanded": open }}
               describedBy={open ? noteId : undefined}
               onOpen={() => {
@@ -596,14 +607,7 @@ function ModelChoices({
               }}
             />
           </div>
-          {open ? (
-            <>
-              <p id={noteId} className="px-2 pb-1 text-xs text-muted-foreground">
-                {t`Less tested in Meridian Flow, so replies may be less reliable.`}
-              </p>
-              <ul className="flex flex-col">{experimental.map(row)}</ul>
-            </>
-          ) : null}
+          {open ? <ul className="flex flex-col">{experimental.map(row)}</ul> : null}
         </>
       ) : null}
     </section>
@@ -626,6 +630,7 @@ function ReasoningChoices({
   return (
     <section aria-label={t`Reasoning on ${model.name}`} className="shrink-0">
       <div aria-hidden className={dropdownMenuSeparatorClass} />
+      <p className={cn(dropdownGroupLabelClass, "pt-0.5 pb-1")}>{t`Thinking`}</p>
       <ul data-list-row className="flex flex-wrap gap-1">
         {levels.map((level) => (
           <li key={level ?? "default"}>

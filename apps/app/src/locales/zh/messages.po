@@ -305,8 +305,12 @@ msgid "{days, plural, one {# day ago} other {# days ago}}"
 msgstr ""
 
 #: src/features/project/context/TrashedDocument.tsx
-msgid "{days, plural, one {Gone for good in # day.} other {Gone for good in # days.}}"
+msgid "{days, plural, one {Deleted forever in # day.} other {Deleted forever in # days.}}"
 msgstr ""
+
+#: src/features/project/context/TrashedDocument.tsx
+#~ msgid "{days, plural, one {Gone for good in # day.} other {Gone for good in # days.}}"
+#~ msgstr ""
 
 #: src/lib/date-groups.ts
 msgid "{days}d"
@@ -410,16 +414,16 @@ msgid "{n, plural, one {Copy # item to…} other {Copy # items to…}}"
 msgstr ""
 
 #: src/features/project/context/ContextEntryActions.tsx
-msgid "{n, plural, one {Delete # file} other {Delete # files}}"
-msgstr ""
+#~ msgid "{n, plural, one {Delete # file} other {Delete # files}}"
+#~ msgstr ""
 
 #: src/features/project/context/ContextEntryActions.tsx
-msgid "{n, plural, one {Delete # folder} other {Delete # folders}}"
-msgstr ""
+#~ msgid "{n, plural, one {Delete # folder} other {Delete # folders}}"
+#~ msgstr ""
 
 #: src/features/project/context/ContextEntryActions.tsx
-msgid "{n, plural, one {Delete # item} other {Delete # items}}"
-msgstr ""
+#~ msgid "{n, plural, one {Delete # item} other {Delete # items}}"
+#~ msgstr ""
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Move # file…} other {Move # files…}}"
@@ -439,6 +443,18 @@ msgstr ""
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Restore # item} other {Restore # items}}"
+msgstr ""
+
+#: src/features/project/context/ContextEntryActions.tsx
+msgid "{n, plural, one {Trash # file} other {Trash # files}}"
+msgstr ""
+
+#: src/features/project/context/ContextEntryActions.tsx
+msgid "{n, plural, one {Trash # folder} other {Trash # folders}}"
+msgstr ""
+
+#: src/features/project/context/ContextEntryActions.tsx
+msgid "{n, plural, one {Trash # item} other {Trash # items}}"
 msgstr ""
 
 #: src/features/chat/document-display-name.ts
@@ -1073,6 +1089,10 @@ msgstr "一起头脑风暴吧"
 msgid "Breadcrumb"
 msgstr ""
 
+#: src/features/project/side/SideHeader.tsx
+msgid "Browse files"
+msgstr ""
+
 #: src/features/agents/AgentFileState.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Built-in"
@@ -1444,12 +1464,12 @@ msgid "Choose tools"
 msgstr ""
 
 #: src/features/project/side/SidePicker.tsx
-msgid "Choose what sits beside"
-msgstr ""
+#~ msgid "Choose what sits beside"
+#~ msgstr ""
 
 #: src/features/project/side/SidePicker.tsx
-msgid "Choose what sits beside, now {name}"
-msgstr ""
+#~ msgid "Choose what sits beside, now {name}"
+#~ msgstr ""
 
 #: src/features/project/work/WorkDetail.tsx
 msgid "Choose what to do before continuing."
@@ -2320,7 +2340,6 @@ msgstr ""
 #: src/features/editor/surfaces/blocks/block-copy.ts
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
-#: src/features/project/context/ContextEntryActions.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Delete"
 msgstr ""
@@ -2330,8 +2349,8 @@ msgid "Delete {name}"
 msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
-msgid "Delete chat"
-msgstr ""
+#~ msgid "Delete chat"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Delete column"
@@ -2742,8 +2761,12 @@ msgid "epigraph"
 msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
-msgid "Experimental models"
+msgid "Experimental"
 msgstr ""
+
+#: src/features/agents/AgentPicker.tsx
+#~ msgid "Experimental models"
+#~ msgstr ""
 
 #: src/features/import/import-presentation.ts
 msgid "Expired"
@@ -2853,6 +2876,7 @@ msgid "File too large (limit: {limit})"
 msgstr "文件过大（上限：{limit}）"
 
 #: src/features/chat/ChatFilesMenu.tsx
+#: src/features/project/side/SidePicker.tsx
 msgid "Files"
 msgstr ""
 
@@ -3296,7 +3320,11 @@ msgid "Left out:"
 msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
-msgid "Less tested in Meridian Flow, so replies may be less reliable."
+#~ msgid "Less tested in Meridian Flow, so replies may be less reliable."
+#~ msgstr ""
+
+#: src/features/agents/AgentPicker.tsx
+msgid "Less tested, less reliable"
 msgstr ""
 
 #: src/features/chat/composer/placeholders.ts
@@ -3795,6 +3823,7 @@ msgstr ""
 #: src/features/chat/ThreadSwitcherPopover.tsx
 #: src/features/project/chat/ChatScreen.tsx
 #: src/features/project/chat/RecentChatsLanding.tsx
+#: src/features/project/ChatPaneController.tsx
 #: src/features/project/shell/MainTabStrip.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/SideHeader.tsx
@@ -3803,12 +3832,12 @@ msgid "New chat"
 msgstr "新对话"
 
 #: src/features/project/side/SideHeader.tsx
-msgid "New chat about {aboutName}"
-msgstr ""
+#~ msgid "New chat about {aboutName}"
+#~ msgstr ""
 
 #: src/features/project/side/SidePicker.tsx
-msgid "New chat about {mainName}"
-msgstr ""
+#~ msgid "New chat about {mainName}"
+#~ msgstr ""
 
 #: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/shell/MainTabStrip.tsx
@@ -4258,6 +4287,10 @@ msgstr ""
 
 #: src/features/project/mobile/MobileProject.tsx
 msgid "Open in main"
+msgstr ""
+
+#: src/features/project/side/SidePicker.tsx
+msgid "Open in side panel"
 msgstr ""
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
@@ -5298,6 +5331,10 @@ msgstr ""
 msgid "Show Work"
 msgstr ""
 
+#: src/features/project/side/SidePicker.tsx
+msgid "Side panel, {name}"
+msgstr ""
+
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Sidebar version"
 msgstr ""
@@ -5746,6 +5783,7 @@ msgstr ""
 msgid "There are no files to import here."
 msgstr ""
 
+#: src/features/agents/AgentPicker.tsx
 #: src/features/chat/AssistantTurn.tsx
 msgid "Thinking"
 msgstr "思考"
@@ -6028,6 +6066,7 @@ msgstr ""
 msgid "Tools the AI can use"
 msgstr ""
 
+#: src/features/project/context/ContextEntryActions.tsx
 #: src/features/project/DesktopProject.tsx
 #: src/features/project/mobile/MobileProject.tsx
 #: src/features/project/shell/sidebar/SourcesBody.tsx

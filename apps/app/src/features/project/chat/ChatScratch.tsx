@@ -129,11 +129,7 @@ function ChatScratchStatus({ scratch }: { scratch: ChatScratch }) {
   if (scratch.isError) return <InlineErrorRow message={t`Scratch couldn’t load`} />;
   if (scratch.hasRows) return null;
   if (!scratch.ready) return <div aria-busy className="min-h-8" />;
-  return (
-    <ListLine depth={1} iconSlot>
-      {t`No scratch notes yet.`}
-    </ListLine>
-  );
+  return <ListLine density="menu">{t`No scratch notes yet.`}</ListLine>;
 }
 
 function ChatScratchTree({
