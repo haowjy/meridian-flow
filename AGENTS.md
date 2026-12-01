@@ -23,6 +23,10 @@ brings it back. Nobody resends anything, and an agent is never told to re-read a
 design that needs a refusal is a design to replace. The server still checks who is signed in,
 and runs everything that costs money.
 
+**Minimize refusals and friction for writers and agents.** Don't drop input, break a selection,
+block an action, or flash a false error while someone is working. Accept the work immediately
+and keep it moving; only surface a failure when something actually failed and needs attention.
+
 ## Engineering
 
 **Choose the simpler system, not the smaller change.** When a case doesn't fit, change the
