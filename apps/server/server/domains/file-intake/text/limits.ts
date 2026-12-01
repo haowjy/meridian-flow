@@ -1,9 +1,9 @@
 export class ConversionRefused extends Error {
-  constructor(
-    readonly reason: "hostile" | "too_large" | "timeout" | "no_text" | "unreadable",
-    message: string,
-  ) {
+  readonly reason: "hostile" | "too_large" | "timeout" | "no_text" | "unreadable";
+
+  constructor(reason: ConversionRefused["reason"], message: string) {
     super(message);
+    this.reason = reason;
   }
 }
 

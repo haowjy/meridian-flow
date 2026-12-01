@@ -22,6 +22,7 @@ export {
 } from "./helpers.js";
 export { markdownCodec } from "./markdown/index.js";
 export { formatMarkdownLink } from "./markdown/marks/link.js";
+export { markdownSourceBlocks } from "./markdown-parse.js";
 export { mdxCodec } from "./mdx/index.js";
 export { presentationTextRange } from "./presentation-source-map.js";
 export type {

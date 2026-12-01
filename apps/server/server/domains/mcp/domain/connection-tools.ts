@@ -7,7 +7,7 @@ import type {
   McpDescribeResult,
   McpFailureCode,
 } from "@meridian/contracts/mcp";
-import type { JsonObject, StoredMediaPart } from "@meridian/contracts/threads";
+import type { JsonObject, StoredDocumentMediaPart } from "@meridian/contracts/threads";
 import {
   type CallOutcome,
   describeTool,
@@ -41,6 +41,7 @@ export interface ConnectionToolsDeps {
   client: McpClient;
   service: Pick<McpConnections, "serverFor" | "checks">;
   replies: ReplyStore;
+  observeReply?(threadId: string, reply: JsonObject): Promise<void>;
   warn(what: string, cause: unknown): void;
   now?: () => Date;
 }
@@ -143,6 +144,11 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
       outcome.kind === "answered" || outcome.kind === "rejected"
         ? await keepReply(request.thread.id, recordId, outcome.reply)
         : null;
+    if ((outcome.kind === "answered" || outcome.kind === "rejected") && deps.observeReply)
+      await bestEffort(
+        "keep the reply addresses",
+        () => deps.observeReply?.(request.thread.id, outcome.reply) ?? Promise.resolve(),
+      );
     await bestEffort("complete the call record", () =>
       deps.calls.complete(recordId, {
         outcomeKind: outcomeOf(outcome),
@@ -285,7 +291,7 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
     const parts = toContent(reply);
     const text = parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
     const cut = text.length > REPLY_CHARACTER_LIMIT;
-    const media: StoredMediaPart[] = [];
+    const media: StoredDocumentMediaPart[] = [];
     let lost = 0;
     for (const part of parts) {
       if (part.type !== "media") continue;

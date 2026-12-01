@@ -1,10 +1,15 @@
 import { createWorkerPool, WorkerPoolError } from "../worker-pool.js";
 import { CONVERSION_LIMITS, ConversionRefused } from "./limits.js";
+import type { PdfReference } from "./pdf-markdown.js";
 
-export type ConversionJob = { kind: "epub" | "pdf" | "pdf-pages"; bytes: Uint8Array };
+export type ConversionJob = {
+  kind: "epub" | "pdf" | "pdf-pages" | "pdf-reference";
+  bytes: Uint8Array;
+};
 export type ConversionReply =
   | { markdown: string }
   | { pages: number }
+  | { reference: PdfReference }
   | { refused: { reason: ConversionRefused["reason"]; message: string } }
   | { failed: string };
 
@@ -40,4 +45,11 @@ export async function convertToMarkdown(
 
 export async function countPdfPages(bytes: Uint8Array): Promise<number> {
   return unwrap<{ pages: number }>(await run({ kind: "pdf-pages", bytes }), "pages");
+}
+
+export async function extractPdfReference(bytes: Uint8Array): Promise<PdfReference> {
+  return unwrap<{ reference: PdfReference }>(
+    await run({ kind: "pdf-reference", bytes }),
+    "reference",
+  );
 }

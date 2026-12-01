@@ -17,6 +17,8 @@ export const TOOL_CATALOG = [
   "mcp_describe",
   "mcp_call",
   "mcp_run",
+  "web_search",
+  "web_fetch",
 ] as const;
 
 export const OPT_IN_TOOLS = ["save_agents"] as const;

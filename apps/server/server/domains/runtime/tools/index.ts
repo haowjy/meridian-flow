@@ -62,4 +62,5 @@ export type {
   ToolRegistration,
   ToolRegistry,
 } from "./types.js";
+export { createWebToolRegistrations } from "./web-tools.js";
 export type { ModelWork, WorkShowResult } from "./work-result.js";

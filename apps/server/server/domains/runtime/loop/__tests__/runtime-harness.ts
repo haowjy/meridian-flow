@@ -23,6 +23,7 @@ import {
   type SequencedEventInternal,
   type ThreadRepositories,
 } from "../../../threads/index.js";
+import { createDrizzleGivenAddresses } from "../../adapters/drizzle-given-addresses.js";
 import { createDrizzleRunClaim } from "../../adapters/drizzle-run-claim.js";
 import { createWriterTurnProducer } from "../../admission/writer-turn-producer.js";
 import { createAskService } from "../../asks/ask-service.js";
@@ -214,6 +215,7 @@ export function createRuntimeHarness(
     shutdown,
   });
   const producer = createWriterTurnProducer({
+    givenAddresses: createDrizzleGivenAddresses(db),
     async threadHasLiveWork() {
       return true;
     },

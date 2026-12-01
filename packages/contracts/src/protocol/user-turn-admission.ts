@@ -71,7 +71,7 @@ export function userMessageBlocksFromTurn(
   return ordered.flatMap((block): UserMessageBlock[] => {
     if (block.blockType === "media") {
       const content = block.content as Partial<StoredMediaPart> | null;
-      return content?.type === "media" && content.ref
+      return content?.type === "media" && content.ref && "documentId" in content.ref
         ? [
             {
               type: "image",

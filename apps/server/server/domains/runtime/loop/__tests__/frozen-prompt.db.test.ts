@@ -320,6 +320,7 @@ describe("frozen prompt provider requests", () => {
     );
     const rig = await fixture(undefined, undefined, gateway, {
       async resolve(_context, { ref: reference }) {
+        if (!("documentId" in reference)) return null;
         return bytesMedia({ data: reference.uri, sizeBytes: 5 });
       },
     });

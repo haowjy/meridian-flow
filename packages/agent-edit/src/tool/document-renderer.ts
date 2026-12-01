@@ -71,7 +71,7 @@ export function selectReadBlocks(
 
 export function renderRead(
   { selected, projected }: Extract<ReadBlockSelection, { ok: true }>,
-  codec: AgentEditCodec,
+  codec: Pick<AgentEditCodec, "serializeSelection">,
   format: "full" | "outline",
 ): RenderedRead {
   const headingBlocks =

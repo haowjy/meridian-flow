@@ -216,8 +216,9 @@ stateDiagram-v2
   and tells the model; any other copy fault throws `MediaResolutionError`, which fails the send
   with nothing stored, or the turn, and both are sent again. Nothing reads the file in the copy's
   place. A store fault on read (anything but a missing object) fails the turn; it is
-  never saved as the file being excluded. Tool-result media have no copy: the model's own `read`
-  of a file reads it as it is now.
+  never saved as the file being excluded. A document read by the model has no copy: it
+  reads the file as it is now. Web tool-result media always has a chat copy, with the
+  source URL for diagnostics; no request resolves it back to the source site.
 - **Access is checked on every request** for those other kinds, by the host's resolver, on the
   file's identity and the read grant, so a moved or renamed file stays visible. A file the thread
   can no longer read, or whose stored object is gone, becomes a first-sight or `asset_unavailable`

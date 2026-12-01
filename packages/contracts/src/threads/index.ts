@@ -255,8 +255,14 @@ export type {
 } from "./run-state.js";
 export type { TurnStatus } from "./status.js";
 export { isTerminalTurnStatus } from "./status.js";
-export type { StoredMediaPart, StoredTextPart, ToolContentPart } from "./tool-result-content.js";
-export { toolContentPartText, toolContentText } from "./tool-result-content.js";
+export type {
+  StoredDocumentMediaPart,
+  StoredMediaPart,
+  StoredTextPart,
+  StoredWebMediaPart,
+  ToolContentPart,
+} from "./tool-result-content.js";
+export { mediaRefAddress, toolContentPartText, toolContentText } from "./tool-result-content.js";
 export type {
   TurnContextPreview,
   TurnContextPreviewFunctionTool,
@@ -272,3 +278,9 @@ export interface ThreadAvailabilityDetails {
 }
 
 export * from "./asks.js";
+export type {
+  WebFetchResult,
+  WebPageSource,
+  WebSearchHit,
+  WebSearchResult,
+} from "./web-results.js";

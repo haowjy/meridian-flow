@@ -174,3 +174,22 @@ Tool policy does not gate model-call cost. The [model-call service](state-machin
 holds credits before dispatch and charges reported usage after each call. Spawning
 does not keep a separate tree budget. `Usage` is the shared runtime DTO; pricing
 rejects a negative uncached remainder rather than clamping it.
+
+
+## Web tools
+
+`web_search` and `web_fetch` are available to read and edit Agents. The tool set
+still freezes with the prompt bake. An existing chat gains the tools when it
+refreshes the bake.
+
+A fetch can only dial a canonical URL the chat was given. The set is keyed by
+the durable thread root, so subagents and forks share it, and a handoff starts
+a new set. A writer admission records its text in the admission transaction;
+search hits, links and images in successful web reads, and raw MCP replies
+record addresses at their own source. No code rebuilds the set from what the
+model saw. In particular an address written to Scratch and read back through
+`read` still isn't given. A miss returns `not_given` without repeating the
+address or dialing it. The public-address check remains independent.
+
+[Web wiring](../../../lib/web/.context/CONTEXT.md) covers providers, credits,
+snapshots and media.

@@ -159,6 +159,13 @@ CREATE TABLE "thread_execution_reports" (
 	CONSTRAINT "thread_execution_reports_publication_timestamp_coherent" CHECK (("thread_execution_reports"."publication" IN ('none','pending') AND "thread_execution_reports"."published_at" IS NULL) OR ("thread_execution_reports"."publication" = 'published' AND "thread_execution_reports"."published_at" IS NOT NULL))
 );
 --> statement-breakpoint
+CREATE TABLE "thread_given_addresses" (
+	"root_thread_id" uuid NOT NULL,
+	"address_hash" text NOT NULL,
+	"url" text NOT NULL,
+	CONSTRAINT "thread_given_addresses_root_thread_id_address_hash_pk" PRIMARY KEY("root_thread_id","address_hash")
+);
+--> statement-breakpoint
 CREATE TABLE "thread_hand_backs" (
 	"request_id" uuid PRIMARY KEY NOT NULL,
 	"thread_id" uuid NOT NULL,
@@ -969,6 +976,7 @@ ALTER TABLE "thread_execution_reports" ADD CONSTRAINT "thread_execution_reports_
 ALTER TABLE "thread_execution_reports" ADD CONSTRAINT "thread_execution_reports_caller_turn_id_turns_id_fk" FOREIGN KEY ("caller_turn_id") REFERENCES "public"."turns"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "thread_execution_reports" ADD CONSTRAINT "thread_execution_reports_card_block_id_turn_blocks_id_fk" FOREIGN KEY ("card_block_id") REFERENCES "public"."turn_blocks"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "thread_execution_reports" ADD CONSTRAINT "thread_execution_reports_child_turn_fk" FOREIGN KEY ("child_thread_id","execution_turn_id") REFERENCES "public"."turns"("thread_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "thread_given_addresses" ADD CONSTRAINT "thread_given_addresses_root_thread_id_threads_id_fk" FOREIGN KEY ("root_thread_id") REFERENCES "public"."threads"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "thread_hand_backs" ADD CONSTRAINT "thread_hand_backs_thread_id_threads_id_fk" FOREIGN KEY ("thread_id") REFERENCES "public"."threads"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "thread_inbox_messages" ADD CONSTRAINT "thread_inbox_messages_thread_id_threads_id_fk" FOREIGN KEY ("thread_id") REFERENCES "public"."threads"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "thread_inbox_messages" ADD CONSTRAINT "thread_inbox_messages_handed_back_by_fk" FOREIGN KEY ("handed_back_by") REFERENCES "public"."thread_hand_backs"("request_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint

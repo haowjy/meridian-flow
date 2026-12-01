@@ -1,5 +1,6 @@
 import type { AcceptedAdmission, UserTurnAdmissionResult } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import { addressesInText } from "../../../shared/web-address.js";
 import {
   type TurnRepository,
   TurnStartConflictError,
@@ -13,6 +14,7 @@ import type { PersistenceDeps } from "../loop/persistence.js";
 import type { InboxReader } from "../loop/ports.js";
 import type { RunningTurnView } from "../loop/run-session.js";
 import { persistWriterTurn } from "../loop/writer-enqueue.js";
+import type { GivenAddresses } from "../ports/web.js";
 import {
   type AdmissionPersistencePort,
   type AdmissionWriterProducer,
@@ -28,6 +30,7 @@ export function createWriterTurnProducer(deps: {
   asks: Pick<AskService, "repliedInChat">;
   inbox: Pick<InboxReader, "selectPending">;
   records: AdmissionPersistencePort;
+  givenAddresses: Pick<GivenAddresses, "add">;
   threadHasLiveWork(threadId: ThreadId): Promise<boolean>;
   attachDocument(
     threadId: string,
@@ -71,6 +74,12 @@ export function createWriterTurnProducer(deps: {
               const joined =
                 replyId && !queuedWriteModeSwitch(await deps.inbox.selectPending(threadId));
 
+              await deps.givenAddresses.add(
+                threadId,
+                input.blocks.flatMap((block) =>
+                  block.type === "text" ? addressesInText(block.text) : [],
+                ),
+              );
               await persistWriterTurn({
                 persistence: deps.persistence,
                 threadId,

@@ -1,8 +1,15 @@
 import { getDocumentProxy } from "unpdf";
-import { CONVERSION_LIMITS, ConversionRefused, createTextBuilder } from "./limits.js";
+import { addressesInText, canonicalWebAddress } from "../../../shared/web-address.ts";
+import { CONVERSION_LIMITS, ConversionRefused, createTextBuilder } from "./limits.ts";
 
 type Line = { text: string; size: number; y: number };
 type Page = { lines: Line[] };
+
+export interface PdfReference {
+  pages: number;
+  markdown: string;
+  addresses: string[];
+}
 
 const MAX_HEADING_CHARS = 120;
 const HEADING_RATIOS = [1.6, 1.3, 1.12] as const;
@@ -93,14 +100,27 @@ export async function pdfPageCount(bytes: Uint8Array): Promise<number> {
   }
 }
 
-export async function pdfToMarkdown(bytes: Uint8Array): Promise<string> {
+async function readPdf(bytes: Uint8Array, includeAddresses: boolean): Promise<PdfReference> {
   const pdf = await openPdf(bytes);
   try {
     if (pdf.numPages > CONVERSION_LIMITS.pdf.pages)
       throw new ConversionRefused("too_large", "The PDF has too many pages.");
     const pages: Page[] = [];
-    for (let number = 1; number <= pdf.numPages; number++)
-      pages.push(await readPage(await pdf.getPage(number)));
+    const addresses = new Set<string>();
+    for (let number = 1; number <= pdf.numPages; number++) {
+      const page = await pdf.getPage(number);
+      const text = await readPage(page);
+      pages.push(text);
+      if (includeAddresses) {
+        for (const line of text.lines)
+          for (const address of addressesInText(line.text)) addresses.add(address);
+        for (const link of await page.getAnnotations({ intent: "display" })) {
+          if (link.subtype !== "Link" || typeof link.url !== "string") continue;
+          const address = canonicalWebAddress(link.url);
+          if (address) addresses.add(address);
+        }
+      }
+    }
     const body = bodySize(pages);
     const converted = pages.map((page) => pageToMarkdown(page, body));
     const headings = converted.some((blocks) => blocks.some((block) => block.startsWith("#")));
@@ -111,10 +131,18 @@ export async function pdfToMarkdown(bytes: Uint8Array): Promise<string> {
         headings || pages.length === 1 ? blocks : [`## Page ${index + 1}`, ...blocks];
       if (!out.add(withPage.join("\n\n"))) break;
     }
-    const text = out.text();
-    if (!text) throw new ConversionRefused("no_text", "The PDF has no text to extract.");
-    return text;
+    return { pages: pdf.numPages, markdown: out.text(), addresses: [...addresses] };
   } finally {
     await pdf.loadingTask.destroy();
   }
+}
+
+export async function pdfToMarkdown(bytes: Uint8Array): Promise<string> {
+  const { markdown } = await readPdf(bytes, false);
+  if (!markdown) throw new ConversionRefused("no_text", "The PDF has no text to extract.");
+  return markdown;
+}
+
+export function pdfReference(bytes: Uint8Array): Promise<PdfReference> {
+  return readPdf(bytes, true);
 }

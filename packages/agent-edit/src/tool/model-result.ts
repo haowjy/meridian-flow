@@ -16,6 +16,7 @@ export interface AgentEditBlockItem {
   body: string;
   gapLine?: string;
   section?: string;
+  number?: number;
 }
 
 export type AgentEditBlockGroup =

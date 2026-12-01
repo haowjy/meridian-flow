@@ -75,8 +75,9 @@ model is given, and the typed result's `file.given` says which: an image, or a P
 model takes (`placeMedia`, with the model on `ToolHandlerContext.model`), as a media part
 (`renderReadResult` in `core-tools.ts` adds it after the text); a PDF the model can't take, or an
 EPUB, as its extracted Markdown (`given: "text"`); any other file as a description. Extracted text
-is read through agent-edit's `readStaticMarkdown`: the same renderer as a document, in a throwaway
-in-memory document with block ids by position so block hashes stay the same between reads. So outline,
+is read through agent-edit's `readStaticMarkdown`: the same selectors as documents, with block ids
+by position so hashes stay the same between reads. It returns the source Markdown rather than
+serializing it into Flow's document dialect. So outline,
 `#heading` sections, `in` ranges and `around` searches all work on it; nothing is recorded as seen
 and nothing can be written. A
 read returns what was asked, however long the text is. A

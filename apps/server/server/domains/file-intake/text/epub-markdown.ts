@@ -1,8 +1,8 @@
 import path from "node:path";
 import { type Unzipped, unzipSync } from "fflate";
 import { Parser } from "htmlparser2";
-import { createHtmlToMarkdown } from "../html-markdown.js";
-import { CONVERSION_LIMITS, ConversionRefused, createTextBuilder } from "./limits.js";
+import { createHtmlToMarkdown } from "../html-markdown.ts";
+import { CONVERSION_LIMITS, ConversionRefused, createTextBuilder } from "./limits.ts";
 
 const { epub: LIMITS } = CONVERSION_LIMITS;
 const ENTITY_DECLARATION = /<!ENTITY/i;

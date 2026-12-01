@@ -1,5 +1,6 @@
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { createDrizzleGivenAddresses } from "../../../runtime/index.js";
 import {
   resetThreadWorkRaceFixture,
   THREAD_WORK_RACE,
@@ -106,5 +107,13 @@ else
       });
       expect(handoff.parentThreadId).toBe(subagent.parentThreadId);
       expect(await persistedRoot(handoff.id)).toBe(handoff.id);
+
+      const address = "https://example.net/A?x=%3a";
+      await createDrizzleGivenAddresses(db).add(subagent.id, ["HTTPS://EXAMPLE.NET/A?x=%3a#given"]);
+      const reopened = createDrizzleGivenAddresses(db);
+      expect(await reopened.find(ids.threadId, address)).toBe(address);
+      expect(await reopened.find(fork.id, address)).toBe(address);
+      expect(await reopened.find(handoff.id, address)).toBeNull();
+      expect(await reopened.find(fork.id, "https://example.net/A?x=%3A")).toBeNull();
     });
   });
