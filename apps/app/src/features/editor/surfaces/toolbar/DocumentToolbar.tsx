@@ -295,8 +295,8 @@ function MenuTrigger({
           toolbarControlClass({ active, blocked }),
         )}
       >
-        <Icon aria-hidden />
-        <ChevronDown className="size-3 text-muted-foreground" aria-hidden />
+        <Icon className="size-3.5" aria-hidden />
+        <ChevronDown className="size-2.5 text-muted-foreground" aria-hidden />
       </Button>
     </ToolbarControlTooltip>
   );
