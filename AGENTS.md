@@ -124,23 +124,22 @@ those tests.
 
 Documentation-only and comment-only changes need no PR: push them straight to `main`.
 
-Any model may merge into `main` or an integration branch without asking the owner, features and
-big refactors included; what turns out broken is fixed by a new PR. A feature built
-in several pieces gets one integration branch: each finished piece bases on it and merges into
-it, instead of PRs stacked on each other, and the piece's worktree, stack and processes go as
-soon as it's in. One PR carries the integration branch into `main`.
+Standalone fixes, cleanups, and pieces going into an integration branch merge without asking once
+green and approved. A multi-piece feature or big round uses one integration branch: each piece
+bases on it and merges in (dropping its worktree, stack and processes at once), and one integration
+PR carries the round into `main`. Hold that integration PR for the owner's go-ahead — reviewed
+with `/thermo-nuclear-review`, probed, and hosted with `pnpm dev --tailscale` when there is UI to
+try.
 
-Once a PR is complete and a reviewer (another model, or the owner) has approved it, its author
-merges it at once. Before the merge, `pnpm check` is green on the final commit, the prober's
-browser run is done where "Debug with `./mf`" asks for one, the regressions the change could
-cause are exercised on the real system (`/testing`), and the PR body is reread against the final
-diff, with evidence from the commit being merged. Changes to the database, to prompt text that
-DB tests pin, or to the boot path also run `pnpm test:db`, `pnpm test:probes` and the relevant
-`pnpm smoke:*` command; `pnpm check` covers only the DB tests related to the change. The CI
-workflow is manual: dispatch it for a release or when the full net is wanted. When a check is added, removed or renamed,
-update this paragraph and the PR template's Verification section in the same change. Don't hold a
-finished PR for the owner to try first: he uses the app, and what he finds wrong becomes a
-follow-up PR.
+Before any merge, `pnpm check` is green on the final commit, a reviewer (another model or the owner)
+has approved it, the prober's browser run is done where "Debug with `./mf`" asks for one, the
+regressions the change could cause are exercised on the real system (`/testing`), and the PR body
+is reread against the final diff with evidence from that commit. Changes to the database, to prompt
+text that DB tests pin, or to the boot path also run `pnpm test:db`, `pnpm test:probes` and the
+relevant `pnpm smoke:*` command; `pnpm check` covers only the DB tests related to the change. The CI
+workflow is manual: dispatch it for a release or when the full net is wanted. When a check is added,
+removed or renamed, update this paragraph and the PR template's Verification section in the same
+change.
 
 Open a draft PR as soon as a branch has its first commit, and update its body with each push,
 so anyone can see the work's state from the PR. Run `pnpm check` on the draft as you work and
