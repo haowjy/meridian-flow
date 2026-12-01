@@ -2,11 +2,12 @@
  * Paste over a swept rectangle of cells is a replace of the sweep.
  *
  * prosemirror-tables' own `handlePaste` fans a non-table clipboard into every
- * swept cell (`clipCells` repeats it to fill the rectangle). Meridian's rule
- * is the one paste means everywhere else: the sweep is a selection, and paste
- * replaces the selection — the swept cells are emptied and the clipboard lands
- * whole in the active cell (or the top-left cell on a whole-table sweep), in one transaction so one undo takes
- * all of it back. The single exception is prosemirror-tables' own, kept
+ * swept cell (`clipCells` repeats it to fill the rectangle). For a partial
+ * Excel-style cell range, non-grid paste replaces only the active cell and
+ * leaves the other selected cells intact (matching typing and IME). For a
+ * whole-table selection, the cells are emptied and the clipboard lands in the
+ * top-left cell, in one transaction so one undo takes all of it back. The single
+ * exception is prosemirror-tables' own, kept
  * deliberately: table content over a sweep stays the rectangle overwrite,
  * because cells map onto cells. This plugin declines that case and the stock
  * handler behind it answers.
@@ -76,13 +77,22 @@ export function sweepReplaceLanding(
 ): SweepLanding | null {
   if (!(state.selection instanceof CellSelection)) return null;
 
+  const active = activeCellPos(state);
+  if (active !== null) {
+    // On a partial Excel-style range, non-grid paste replaces only the active cell,
+    // leaving the rest of the selected range intact (matching typing and IME).
+    const cell = state.doc.nodeAt(active);
+    if (!cell) return null;
+    const from = active + 1;
+    const content = landing(cell);
+    const transaction = state.tr.replaceWith(from, from + cell.content.size, content);
+    const to = from + content.size;
+    transaction.setSelection(TextSelection.near(transaction.doc.resolve(to), -1));
+    return { transaction, from, to };
+  }
+
   const rect = selectedRect(state);
   const cells = rect.map.cellsInRect(rect);
-  const active = activeCellPos(state);
-  const targetOffset =
-    active !== null && cells.includes(active - rect.tableStart)
-      ? active - rect.tableStart
-      : cells[0];
   const transaction = state.tr;
   let landed: { from: number; to: number } | null = null;
 
@@ -91,12 +101,9 @@ export function sweepReplaceLanding(
     const cell = rect.table.nodeAt(offset);
     if (!cell) continue;
     const from = rect.tableStart + offset + 1;
-    const isTarget = offset === targetOffset;
-    const content = isTarget ? landing(cell) : emptiedCell(cell);
-    const delta = content.size - cell.content.size;
+    const content = index === 0 ? landing(cell) : emptiedCell(cell);
     transaction.replaceWith(from, from + cell.content.size, content);
-    if (isTarget) landed = { from, to: from + content.size };
-    else if (landed) landed = { from: landed.from + delta, to: landed.to + delta };
+    if (index === 0) landed = { from, to: from + content.size };
   }
 
   if (!landed) return null;

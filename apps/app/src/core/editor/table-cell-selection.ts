@@ -4,15 +4,21 @@ import {
   type EditorState,
   Plugin,
   PluginKey,
+  Selection,
   TextSelection,
   type Transaction,
 } from "@tiptap/pm/state";
 import { CellSelection, cellAround, TableMap } from "@tiptap/pm/tables";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
+import { isBindingReread } from "./anchors";
 import { getEditorChrome } from "./chrome/ChromeKernelExtension";
 import type { KeymapBinding } from "./chrome/keymap";
-import { stepBesideObjectTransaction } from "./objects/object-selection";
+import { findBlock } from "./loro-points";
+import {
+  documentEdgeExitTransaction,
+  stepBesideObjectTransaction,
+} from "./objects/object-selection";
 
 const tableCellSelectionPluginKey = new PluginKey<number | null>("meridianTableCellSelection");
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -77,6 +83,24 @@ export function activeCellPos(state: EditorState): number | null {
   return state.selection.$anchorCell.pos;
 }
 
+function activeRange(state: EditorState) {
+  const activePos = activeCellPos(state);
+  if (activePos === null || !(state.selection instanceof CellSelection)) return null;
+  return { activePos, ...selectedRangeGeometry(state.selection) };
+}
+
+function cellIdAt(doc: PMNode, pos: number): string | null {
+  const id = doc.nodeAt(pos)?.attrs.id;
+  return typeof id === "string" && id.length > 0 ? id : null;
+}
+
+function findCellPos(doc: PMNode, id: string | null): number | null {
+  if (id === null) return null;
+  const found = findBlock(doc, id);
+  const role = found?.node.type.spec.tableRole;
+  return found && (role === "cell" || role === "header_cell") ? found.pos : null;
+}
+
 export function emptiedCell(cell: PMNode): Fragment {
   return Fragment.from(cell.type.contentMatch.fillBefore(Fragment.empty, true));
 }
@@ -127,13 +151,13 @@ function cycleActiveCellInRange(
   order: "row" | "col",
   dir: 1 | -1,
 ): boolean {
-  const currentPos = activeCellPos(state);
-  if (currentPos === null || !(state.selection instanceof CellSelection)) return false;
-  const { tableStart, map, rect } = selectedRangeGeometry(state.selection);
+  const range = activeRange(state);
+  if (!range) return false;
+  const { activePos, tableStart, map, rect } = range;
   const cells = rangeCellsInOrder(map, rect, order);
   if (cells.length <= 1) return false;
 
-  const currentIndex = cells.indexOf(currentPos - tableStart);
+  const currentIndex = cells.indexOf(activePos - tableStart);
   const nextIndex = (Math.max(0, currentIndex) + dir + cells.length) % cells.length;
   const nextPos = tableStart + cells[nextIndex];
   dispatch?.(
@@ -162,13 +186,13 @@ export function stepCellSelectionTab(
   dir: 1 | -1,
   editor: Editor,
 ): boolean {
-  const currentPos = activeCellPos(state);
-  if (currentPos === null || !(state.selection instanceof CellSelection)) return false;
+  const range = activeRange(state);
+  if (!range) return false;
   if (cycleActiveCellInRange(state, dispatch, "row", dir)) return true;
 
-  const { tableStart, map } = selectedRangeGeometry(state.selection);
+  const { activePos, tableStart, map } = range;
   const allCells = uniqueTableCells(map);
-  const index = allCells.indexOf(currentPos - tableStart);
+  const index = allCells.indexOf(activePos - tableStart);
   const nextIndex = index + dir;
 
   if (nextIndex >= 0 && nextIndex < allCells.length) {
@@ -206,10 +230,10 @@ function moveFromCellSelection(
   axis: "horiz" | "vert",
   dir: 1 | -1,
 ): boolean {
-  const currentPos = activeCellPos(state);
-  if (currentPos === null || !(state.selection instanceof CellSelection)) return false;
-  const { tablePos, tableStart, map } = selectedRangeGeometry(state.selection);
-  const currentOffset = currentPos - tableStart;
+  const range = activeRange(state);
+  if (!range) return false;
+  const { activePos, tablePos, tableStart, map } = range;
+  const currentOffset = activePos - tableStart;
   const nextOffset = map.nextCell(currentOffset, axis, dir);
 
   if (nextOffset !== null) {
@@ -270,12 +294,7 @@ function leaveFinalOrInitialTableVertically(
   const tableStart = $cell.start(-1);
   if (TableMap.get(table).nextCell(cellPos - tableStart, "vert", dir) !== null) return false;
 
-  const atDocumentEdge =
-    (dir === 1 && tablePos + table.nodeSize === state.doc.content.size) ||
-    (dir === -1 && tablePos === 0);
-  if (!atDocumentEdge) return false;
-
-  const exit = stepBesideObjectTransaction(state, tablePos, dir);
+  const exit = documentEdgeExitTransaction(state, tablePos, dir);
   if (!exit) return false;
   dispatch?.(exit);
   return true;
@@ -286,12 +305,12 @@ function enterFromCellSelection(
   dispatch: Parameters<KeymapBinding>[1],
   dir: 1 | -1,
 ): boolean {
-  const currentPos = activeCellPos(state);
-  if (currentPos === null || !(state.selection instanceof CellSelection)) return false;
+  const range = activeRange(state);
+  if (!range) return false;
   if (cycleActiveCellInRange(state, dispatch, "col", dir)) return true;
 
-  const { tableStart, map } = selectedRangeGeometry(state.selection);
-  const nextOffset = map.nextCell(currentPos - tableStart, "vert", dir);
+  const { activePos, tableStart, map } = range;
+  const nextOffset = map.nextCell(activePos - tableStart, "vert", dir);
   if (nextOffset !== null) {
     dispatch?.(
       state.tr
@@ -392,6 +411,52 @@ function selectedTableTarget(
 export function tableCellSelectionPlugin(editor: Editor): Plugin<number | null> {
   return new Plugin<number | null>({
     key: tableCellSelectionPluginKey,
+
+    // Loro remote re-reads emit one replace step spanning the first and last diff, which
+    // drops any CellSelection caught inside the span into a cross-cell TextSelection.
+    // Restore CellSelection and its active cell by stable cell id instead.
+    appendTransaction(transactions, oldState, newState) {
+      if (!(oldState.selection instanceof CellSelection)) return null;
+      if (!transactions.some(isBindingReread)) return null;
+
+      const anchorId = cellIdAt(oldState.doc, oldState.selection.$anchorCell.pos);
+      const headId = cellIdAt(oldState.doc, oldState.selection.$headCell.pos);
+      const prevActivePos = activeCellPos(oldState);
+      const activeId = prevActivePos !== null ? cellIdAt(oldState.doc, prevActivePos) : null;
+
+      const anchorPos = findCellPos(newState.doc, anchorId);
+      const headPos = findCellPos(newState.doc, headId);
+      if (anchorPos !== null && headPos !== null) {
+        const $anchor = newState.doc.resolve(anchorPos);
+        const $head = newState.doc.resolve(headPos);
+        if ($anchor.before(-1) === $head.before(-1)) {
+          const restored = CellSelection.create(newState.doc, anchorPos, headPos);
+          const activePos = findCellPos(newState.doc, activeId);
+          const nextActive =
+            activePos !== null && cellPosInSelection(restored, activePos) ? activePos : anchorPos;
+          const unchanged =
+            newState.selection instanceof CellSelection &&
+            newState.selection.$anchorCell.pos === restored.$anchorCell.pos &&
+            newState.selection.$headCell.pos === restored.$headCell.pos &&
+            (!isPartialCellSelection(restored) || activeCellPos(newState) === nextActive);
+          if (unchanged) return null;
+          const tr = newState.tr.setSelection(restored).setMeta("addToHistory", false);
+          if (isPartialCellSelection(restored)) {
+            tr.setMeta(tableCellSelectionPluginKey, {
+              activeCellPos: nextActive,
+            } satisfies ActiveCellMeta);
+          }
+          return tr;
+        }
+      }
+
+      if (!newState.selection.empty && !(newState.selection instanceof CellSelection)) {
+        return newState.tr
+          .setSelection(Selection.near(newState.selection.$from))
+          .setMeta("addToHistory", false);
+      }
+      return null;
+    },
 
     state: {
       init: (_, state) =>

@@ -175,7 +175,7 @@ export function caretBesideObjectTransaction(
   return state.tr.setSelection(selection).scrollIntoView();
 }
 
-export function stepBesideObjectTransaction(
+export function documentEdgeExitTransaction(
   state: EditorState,
   pos: number,
   direction: 1 | -1,
@@ -188,7 +188,18 @@ export function stepBesideObjectTransaction(
   if (direction === -1 && pos === 0) {
     return documentStartTransaction(state);
   }
-  return caretBesideObjectTransaction(state, pos, direction);
+  return null;
+}
+
+export function stepBesideObjectTransaction(
+  state: EditorState,
+  pos: number,
+  direction: 1 | -1,
+): Transaction | null {
+  return (
+    documentEdgeExitTransaction(state, pos, direction) ??
+    caretBesideObjectTransaction(state, pos, direction)
+  );
 }
 
 export function caretHomeFromObjectTransaction(
