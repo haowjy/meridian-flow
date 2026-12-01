@@ -31,18 +31,20 @@ export function ImageNodeView(props: NodeViewProps) {
     projectId?: string;
     owner?: string;
   };
+  const pending = pendingUploadFromDecorations(props.decorations);
+  const mine = pending?.owner === "mine" ? pending : null;
+  const elsewhere = pending?.owner === "elsewhere" ? pending : null;
+  const effectiveSrc = pending?.owner === "finalized" ? `asset:${pending.documentId}` : src;
   const [state, actions] = useAssetImageRenderState({
     projectId,
     owner,
-    src,
+    src: effectiveSrc,
     ref: props.node.attrs.ref,
     links: mountedLinks(props.editor),
   });
-  const pending = pendingUploadFromDecorations(props.decorations);
-  const mine = pending?.owner === "mine" ? pending : null;
 
   const [shape, setShape] = useState<PendingImageFrame | null>(null);
-  const announcedFrame = pending?.owner === "mine" ? pending.entry.frame : (pending?.frame ?? null);
+  const announcedFrame = mine ? mine.entry.frame : (elsewhere?.frame ?? null);
   if (announcedFrame && !sameShape(announcedFrame, shape)) setShape(announcedFrame);
   const pictureDrawn = (event: SyntheticEvent<HTMLImageElement>) => {
     const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
@@ -54,7 +56,8 @@ export function ImageNodeView(props: NodeViewProps) {
   };
 
   const asking =
-    mine?.status.kind === "failed" || (!pending && !state.url && state.kind !== "loading");
+    mine?.status.kind === "failed" ||
+    (!mine && !elsewhere && !state.url && state.kind !== "loading");
   const frame = asking ? null : shape;
   const drawnWidth = asking ? null : width;
 
@@ -88,9 +91,9 @@ export function ImageNodeView(props: NodeViewProps) {
           editor={props.editor}
           getPos={props.getPos}
         />
-      ) : pending ? (
+      ) : elsewhere ? (
         <UploadingElsewhere />
-      ) : src === "" ? (
+      ) : effectiveSrc === "" ? (
         <AbandonedImage editor={props.editor} getPos={props.getPos} />
       ) : state.kind === "file" ? (
         <FileCard

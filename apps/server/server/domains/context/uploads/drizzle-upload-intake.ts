@@ -40,6 +40,7 @@ function mapRow(row: IntakeRow, chatRef: string | null): UploadReservation {
     canonicalUri: row.finalPath && row.ownerThreadId ? uploadUri(chatRef, row.finalPath) : null,
     fileType: row.fileType as Filetype | null,
     state: row.state as UploadReservation["state"],
+    updatedAt: row.updatedAt,
     owner: row.ownerThreadId
       ? { kind: "chat", chatId: row.ownerThreadId, chatRef }
       : { kind: "source" },
@@ -189,6 +190,22 @@ export function createDrizzleUploadIntakeRepository(
         (held.kind === "source" || (owner.kind === "chat" && held.chatId === owner.chatId))
         ? reservation
         : null;
+    },
+    readByProject: (projectId, intakeId) => readReservation(db, projectId, intakeId),
+    async touch(projectId, intakeId, actorUserId) {
+      const updated = await currentDrizzleDb(db)
+        .update(uploadIntakes)
+        .set({ updatedAt: new Date() })
+        .where(
+          and(
+            eq(uploadIntakes.projectId, projectId as never),
+            eq(uploadIntakes.intakeId, intakeId),
+            eq(uploadIntakes.actorUserId, actorUserId as never),
+            sql`${uploadIntakes.state} IN ('reserved', 'object_stored')`,
+          ),
+        )
+        .returning({ intakeId: uploadIntakes.intakeId });
+      return updated.length > 0;
     },
     async claim(input) {
       return runInDrizzleTransaction(

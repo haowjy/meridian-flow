@@ -109,9 +109,13 @@ cap kept as a file) can differ. The label is never rewritten after the file land
 writer's once it stands (see the link identity design). `assets/` is created by that write wherever it has gone missing. The chat-only
 `lookupUpload` skips these rows.
 
-The server does not say whether a source upload is still being sent: a `doc:` ref that names
-nothing yet resolves `gone`. The sending tab announces it over presence, and other tabs' chips
-read "Uploading" from that (`apps/app/src/core/uploads/upload-store.ts`).
+`GET /api/projects/:projectId/context/uploads/:intakeId` (`UploadIntake.status`) reports a
+project intake's state by its id: `uploading` (`reserved` or `object_stored` touched within 25 s
+by `start`, `claim`, or `POST .../heartbeat`), `finalized` (with `documentId`), `expired` (open
+intake with no heartbeat for >25 s, while the row itself still stays 24 h for Retry and sweep), or
+`missing`. Peer picture slots poll this when presence is absent instead of inferring abandonment
+from missing presence. A `doc:` ref on a file chip still resolves `gone` until finalized, and other
+tabs' chips read "Uploading" from presence (`apps/app/src/core/uploads/upload-store.ts`).
 
 A writer's undo mid-upload aborts the PUT and leaves the row `reserved` for the sweep; once
 finalized the file is an ordinary document, in `assets/` or a chat's uploads, and is deleted as one. A name `start` refuses (`invalid_filename`) is final, on the client too

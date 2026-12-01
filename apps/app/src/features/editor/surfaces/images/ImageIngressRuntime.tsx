@@ -2,11 +2,12 @@ import { parseContextUri } from "@meridian/contracts/context-uri";
 import type { Editor } from "@tiptap/core";
 import { useEffect, useMemo } from "react";
 
-import { uploadContextFile } from "@/client/api/context-upload-api";
+import { getContextUploadStatus, uploadContextFile } from "@/client/api/context-upload-api";
 import { apiFetch } from "@/client/api/http-client";
 import {
   type ImageBytesPort,
   type ImageUploadPort,
+  type ImageUploadStatusPort,
   registerImageIngressHost,
 } from "@/core/editor/images";
 
@@ -25,11 +26,22 @@ export function ImageIngressRuntime({
     () => (projectId && scheme ? pictureUploadPort(projectId, scheme) : null),
     [projectId, scheme],
   );
+  const checkStatus = useMemo<ImageUploadStatusPort | null>(
+    () =>
+      projectId
+        ? ({ id, signal }) => getContextUploadStatus({ projectId, intakeId: id, signal })
+        : null,
+    [projectId],
+  );
 
   useEffect(() => {
-    if (!editor || !upload) return;
-    return registerImageIngressHost(editor, { upload, fetchBytes: fetchImageBytes });
-  }, [editor, upload]);
+    if (!editor || (!upload && !checkStatus)) return;
+    return registerImageIngressHost(editor, {
+      upload,
+      fetchBytes: fetchImageBytes,
+      checkStatus,
+    });
+  }, [editor, upload, checkStatus]);
 
   return null;
 }

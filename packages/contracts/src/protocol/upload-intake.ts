@@ -41,6 +41,12 @@ export type UploadIntakeError =
   | { code: "not_uploaded" }
   | { code: "invalid_filename"; reason: ContextEntryValidationReason };
 
+export type UploadIntakeStatus =
+  | { state: "uploading" }
+  | { state: "finalized"; documentId: string }
+  | { state: "expired" }
+  | { state: "missing" };
+
 export type ChatUploadsResult = {
   uploads: readonly { documentId: string; attachedAt: string }[];
 };

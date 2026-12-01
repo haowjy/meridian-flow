@@ -2,13 +2,14 @@ import {
   MAX_UPLOAD_BYTES,
   type StartUploadInput,
   type UploadIntakeResult,
+  type UploadIntakeStatus,
   type UploadStart,
 } from "@meridian/contracts/protocol";
 
 import { fileTooLargeMessage } from "@/lib/upload-limit";
 
 import { UploadRefusedError, uploadFileDirect } from "./direct-upload";
-import { apiFetch } from "./http-client";
+import { apiFetch, getJson } from "./http-client";
 import { jsonPost, uploadResponse } from "./upload-request";
 
 type ContextUploadTarget = {
@@ -41,20 +42,60 @@ export function startContextUpload(
   return uploadResponse<UploadStart>(apiFetch(url(target), { ...jsonPost(body), signal }));
 }
 
-export function uploadContextFile(
+const UPLOAD_HEARTBEAT_MS = 10_000;
+
+export function getContextUploadStatus(input: {
+  projectId: string;
+  intakeId: string;
+  signal?: AbortSignal;
+}): Promise<UploadIntakeStatus> {
+  const path = `/api/projects/${encodeURIComponent(input.projectId)}/context/uploads/${encodeURIComponent(input.intakeId)}`;
+  return getJson<UploadIntakeStatus>(path, { signal: input.signal });
+}
+
+function sendContextUploadHeartbeat(input: {
+  projectId: string;
+  intakeId: string;
+  signal: AbortSignal;
+}): void {
+  const path = `/api/projects/${encodeURIComponent(input.projectId)}/context/uploads/${encodeURIComponent(input.intakeId)}/heartbeat`;
+  void apiFetch(path, { method: "POST", signal: input.signal }).catch(() => {});
+}
+
+export async function uploadContextFile(
   target: ContextUploadTarget & {
     signal: AbortSignal;
     onProgress?: (percent: number | null) => void;
   },
 ): Promise<UploadIntakeResult> {
-  return uploadFileDirect({
-    file: target.file,
-    signal: target.signal,
-    onProgress: target.onProgress,
-    start: (signal) => startContextUpload(target, signal),
-    finish: (signal) =>
-      uploadResponse<UploadIntakeResult>(
-        apiFetch(url(target, "/finish"), { ...jsonPost({ intakeId: target.intakeId }), signal }),
-      ),
-  });
+  const heartbeat = new AbortController();
+  const stop = () => {
+    clearInterval(timer);
+    heartbeat.abort();
+  };
+  target.signal.addEventListener("abort", stop, { once: true });
+  const timer = setInterval(
+    () =>
+      sendContextUploadHeartbeat({
+        projectId: target.projectId,
+        intakeId: target.intakeId,
+        signal: heartbeat.signal,
+      }),
+    UPLOAD_HEARTBEAT_MS,
+  );
+  try {
+    return await uploadFileDirect({
+      file: target.file,
+      signal: target.signal,
+      onProgress: target.onProgress,
+      start: (signal) => startContextUpload(target, signal),
+      finish: (signal) =>
+        uploadResponse<UploadIntakeResult>(
+          apiFetch(url(target, "/finish"), { ...jsonPost({ intakeId: target.intakeId }), signal }),
+        ),
+    });
+  } finally {
+    target.signal.removeEventListener("abort", stop);
+    stop();
+  }
 }
