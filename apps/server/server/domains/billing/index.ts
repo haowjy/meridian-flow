@@ -1,7 +1,7 @@
 export { createDrizzleCreditLedger } from "./adapters/drizzle/credit-ledger.js";
 export { createStripeCustomerProvisioner } from "./adapters/drizzle/stripe-customer-provisioner.js";
 export { createInMemoryCreditLedger } from "./adapters/in-memory/credit-ledger.js";
-export { BILLING_MARGIN } from "./domain/billing-config.js";
+export { BILLING_MARGIN, WEB_SEARCH_MILLICREDITS } from "./domain/billing-config.js";
 export type {
   BillingCatalogServerEntry,
   BillingPlanCatalogEntry,
