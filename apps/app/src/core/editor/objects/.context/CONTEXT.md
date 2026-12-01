@@ -65,10 +65,9 @@ Physical keypresses and the extension's cancelable, non-composing `beforeinput`
 `insertText` handler use the same ProseMirror `handleTextInput` chain, for every
 selection that is not a text caret (a selected object, a gap cursor, a cell
 selection). Text input with no keypress (IME commits, dictation, mobile keyboards,
-CDP `insertText`) otherwise goes to the browser's own caret, which can disagree
-with the model: after a click below a final table, Chrome's caret stays inside
-the table's wrapper, which ProseMirror counts as the gap cursor's position, and
-the text went into the last cell. The
+programmatic text insertion) otherwise goes to the browser's own caret, which can
+disagree with the model or sit inside a view-only typing target that ProseMirror
+never reads back. The
 `compositionstart` handler prepares the destination, then leaves provisional text
 and commit to the browser. It must run before ProseMirror's own compositionstart
 handler, which calls `endComposition` with `restarting` set for a nonempty
@@ -76,26 +75,41 @@ selection. That path deletes a non-inline selection, removing a selected block o
 emptying a selected table's cells. Waiting for `beforeinput` is too late. Ordinary
 text and partial cell selections keep their existing input paths.
 
-Before input starts, `objectSelectionForDOM` gives an editable view a collapsed
-native caret: after an inline object, or at the last visible text position inside
-a text-body object. It skips opaque bodies and never searches outside the selected
-object. Registration `body: "text"` means editable object content (tables);
-`body: "block-drag"` means an opaque block (rules, figures and rendered diagrams).
-Inline images use `body: "inline-drag"` and the trailing-caret rule. The model still
-holds the NodeSelection or full CellSelection, so commands,
-clipboard contents and rings keep selecting the object. Chromium otherwise adopts
-the nonempty native range before `compositionstart` and can restart composition,
-leaving provisional text beside the committed text.
+Before input starts, a selected object or `GapCursor` gets a native caret at visible
+text when one exists inside or after it (projection), otherwise a view-only input
+target widget. Specifically, `objectSelectionForDOM` gives an editable view a collapsed
+native caret after an inline object (`body: "inline-drag"`) or at the last visible
+text position inside a text-body object (`body: "text"`, tables). It skips opaque
+bodies and never searches outside the selected object. Opaque block objects
+(`body: "block-drag"`: rules, figures, rendered diagrams) and `GapCursor` selections
+have no visible editable position of their own, so `ObjectPhysicsExtension` renders a
+view-only absolutely positioned `<span contenteditable="true"><br></span>` widget
+(`ignoreSelection: true`, editable views only) at the object's end (`side: 1`) or ahead
+of a `GapCursor` (`side: -1`). Putting the gap-cursor widget at `side: -1` places it
+immediately before `prosemirror-gapcursor`'s `side: 0` widget so `prosemirror-view`'s
+`domFromPos` stops between them and `isEquivalentPosition` cannot fold the browser caret
+back into an adjacent table cell when the gap cursor is reached by ArrowDown or ArrowUp.
+`compositionstart` then prepares a paragraph at the `GapCursor` before
+`prosemirror-gapcursor`'s late `beforeinput` handler can run. The model still
+holds the NodeSelection, full CellSelection, or GapCursor, so commands, clipboard
+contents and rings stay intact.
 
-The native caret and the `compositionstart` preparation are both needed. The
-latter finds following prose or creates a paragraph; without it, typing on a
-selected table would land inside its last cell. The rich-document schema permits
+The native caret projection and the view-only widget have opposite readback rules:
+`selectionForDOM`'s projection must always be a valid editing position because browser
+selection changes can read it back into the model, whereas the view-only widget is an
+input target and never a selection position, so it sets `ignoreSelection: true`
+(`prosemirror-view` ignores selection mutations inside it rather than reading a caret
+back into hidden diagram source or dropping the selection). Read-only views get
+neither the projection nor the widget; partial cell selections keep their normal
+native range here.
+
+The native target and the `compositionstart` preparation are both needed.
+`compositionstart` preparation finds following prose or creates a paragraph; without it,
+typing on a selected table would land inside its last cell and composing at a
+trailing-table gap cursor would duplicate committed text. The rich-document schema permits
 that paragraph. Under a constrained schema whose document can contain only a
 table, the helper cannot prepare prose after it; ProseMirror can then read back
-the projected caret and input lands inside the table instead. Browser selection
-changes can also read that caret into the model, so the projection must always be
-a valid editing position. Read-only views, opaque block objects and partial cell
-selections keep their normal native range.
+the projected caret and input lands inside the table instead.
 
 Shift-extension is a range operation, not typing. The object-scoped keymap prepares
 a directed TextSelection that includes the selected inline object, then leaves the

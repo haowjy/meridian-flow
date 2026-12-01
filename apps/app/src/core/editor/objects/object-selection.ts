@@ -219,6 +219,11 @@ function paragraphAfterTransaction(state: EditorState, $after: ResolvedPos): Tra
   return transaction.setSelection(TextSelection.near(transaction.doc.resolve($after.pos), 1));
 }
 
+export function typeAtGapCursorTransaction(state: EditorState): Transaction | null {
+  if (!(state.selection instanceof GapCursor)) return null;
+  return paragraphAfterTransaction(state, state.selection.$from)?.scrollIntoView() ?? null;
+}
+
 export function typeBesideObjectTransaction(state: EditorState, pos: number): Transaction | null {
   const node = state.doc.nodeAt(pos);
   if (!node) return null;

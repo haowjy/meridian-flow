@@ -1,5 +1,7 @@
 import { type Editor, Extension, isMacOS } from "@tiptap/core";
+import { GapCursor } from "@tiptap/pm/gapcursor";
 import {
+  type EditorState,
   NodeSelection,
   Plugin,
   PluginKey,
@@ -25,6 +27,7 @@ import {
   objectTextSelectionTransaction,
   selectedObject,
   selectObjectTransaction,
+  typeAtGapCursorTransaction,
   typeBesideObjectTransaction,
   verticalStepFrom,
 } from "./object-selection";
@@ -36,6 +39,39 @@ const OBJECT_PHYSICS_NAME = "meridianObjectPhysics";
 export const objectPhysicsPluginKey = new PluginKey(OBJECT_PHYSICS_NAME);
 
 export const SELECTED_OBJECT_CLASS = "meridian-object-selected";
+const TYPING_TARGET_CLASS = "meridian-typing-target";
+const TYPING_TARGET_KEY = "meridian-typing-target";
+
+function createTypingTarget(): HTMLSpanElement {
+  const span = document.createElement("span");
+  span.className = TYPING_TARGET_CLASS;
+  span.setAttribute("contenteditable", "true");
+  span.setAttribute("aria-hidden", "true");
+  span.appendChild(document.createElement("br"));
+  return span;
+}
+
+function typingTarget(state: EditorState): { pos: number; side: -1 | 1 } | null {
+  const selected = selectedObject(state);
+  if (selected) {
+    return objectBody(selected.node) === "block-drag"
+      ? { pos: selected.pos + selected.node.nodeSize, side: 1 }
+      : null;
+  }
+  // side: -1 places the typing target ahead of prosemirror-gapcursor's side-0 widget so
+  // domFromPos stops between them and isEquivalentPosition cannot fold the caret back into
+  // an adjacent table cell when the gap cursor is reached by ArrowDown or ArrowUp.
+  if (state.selection instanceof GapCursor) return { pos: state.selection.head, side: -1 };
+  return null;
+}
+
+function typingTargetWidget(pos: number, side: -1 | 1): Decoration {
+  return Decoration.widget(pos, createTypingTarget, {
+    side,
+    ignoreSelection: true,
+    key: TYPING_TARGET_KEY,
+  });
+}
 
 export function objectSelectedInDecorations(decorations: readonly { spec?: unknown }[]): boolean {
   return decorations.some(
@@ -246,16 +282,23 @@ export const ObjectPhysicsExtension = Extension.create({
 
         props: {
           decorations(state) {
+            const decorations: Decoration[] = [];
             const range = selectedObjectRange(state);
-            if (!range) return null;
-            return DecorationSet.create(state.doc, [
-              Decoration.node(
-                range.from,
-                range.to,
-                { class: SELECTED_OBJECT_CLASS },
-                { selectedObject: true },
-              ),
-            ]);
+            if (range) {
+              decorations.push(
+                Decoration.node(
+                  range.from,
+                  range.to,
+                  { class: SELECTED_OBJECT_CLASS },
+                  { selectedObject: true },
+                ),
+              );
+            }
+            if (editor.isEditable) {
+              const target = typingTarget(state);
+              if (target) decorations.push(typingTargetWidget(target.pos, target.side));
+            }
+            return decorations.length > 0 ? DecorationSet.create(state.doc, decorations) : null;
           },
 
           // Chromium adopts a nonempty native range before compositionstart.
@@ -314,8 +357,9 @@ export const ObjectPhysicsExtension = Extension.create({
 
               // Native text input can have no keypress, which is where PM normally
               // routes a non-text selection through the text-input handlers. Left to
-              // the browser, the text goes to its own caret, which for a gap cursor
-              // a click made is still inside the table above it.
+              // the browser, text for a selected object or gap cursor would land in
+              // a view-only target (never read back) or a projected caret instead of
+              // going through the model.
               const { from, to } = view.state.selection;
               const text = event.data;
               const insert = () => view.state.tr.insertText(text).scrollIntoView();
@@ -332,10 +376,12 @@ export const ObjectPhysicsExtension = Extension.create({
             compositionstart(view) {
               if (!view.editable) return false;
               const selected = selectedObject(view.state);
-              if (!selected) return false;
-              // PM's compositionstart deletes a selected block (or a table's cells).
-              // Establish the typing destination before it runs, not at beforeinput.
-              const transaction = typeBesideObjectTransaction(view.state, selected.pos);
+              const transaction = selected
+                ? typeBesideObjectTransaction(view.state, selected.pos)
+                : typeAtGapCursorTransaction(view.state);
+              // PM's compositionstart deletes a selected block (or a table's cells), and
+              // prosemirror-gapcursor's beforeinput hack runs too late for composition.
+              // Establish the typing destination before PM's compositionstart runs.
               if (transaction) view.dispatch(transaction);
               return false;
             },
