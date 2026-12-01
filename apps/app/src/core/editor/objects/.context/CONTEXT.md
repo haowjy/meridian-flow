@@ -54,6 +54,11 @@ A press or drop beside a plain code fence takes its facing text edge when there
 is no prose on the other side. The [landing helpers](../../landing/press.ts) own
 that choice; object selection must not turn this editable edge into a dead end.
 
+Pasting a closed block (such as a table) directly before another closed block or at
+document end lands on a `GapCursor` at the insertion end instead of ProseMirror's
+default `Selection.near(end, 1)`, which would otherwise jump into the following
+table's first cell or back into the pasted table's last cell.
+
 ## Typing
 
 `typeBesideObjectTransaction` prepares writable text after the selected object,
