@@ -8,9 +8,11 @@ resolved by `ImageIngressExtension` and `pendingImageDecorations` (`ImageIngress
 ```mermaid
 stateDiagram-v2
   [*] --> elsewhere_presence: peer presence announces token
-  [*] --> checking: token in doc, no peer presence
+  [*] --> checking: token in doc, no peer presence, host has checkStatus
+  [*] --> abandoned: token in doc, no peer presence, no checkStatus port
   elsewhere_presence --> checking: peer presence drops before src lands
   checking --> elsewhere_presence: peer presence arrives
+  abandoned --> elsewhere_presence: peer presence arrives
   checking --> checking: server says uploading (re-check in 10s)
   checking --> checking: server says missing once (re-check in 2s)
   checking --> checking: transient error (re-check in 5s)
@@ -28,9 +30,11 @@ stateDiagram-v2
   before a freshly inserted slot's `POST /upload` reaches the server).
 - **Live uploads stay fresh via heartbeat.** `uploadContextFile` sends a heartbeat every 10 s while
   uploading; a closed, reloaded, or crashed tab stops heartbeating, so peers (and the reloaded tab
-  itself) see `expired` and show Remove within ~25–35 s without leaving the slot stuck for 24 h.
+  itself) see `expired` and show Remove within ~25–35 s (while the server retains the intake row
+  for 24 h so manual Retry stays available).
 - **No check port:** an editor whose registered host has no `checkStatus` port (standalone/test
-  views) falls back to abandoned when presence is absent instead of spinning indefinitely.
-- **Non-retryable HTTP errors (401/403/404):** stop polling without marking the slot abandoned.
+  views) falls back to `abandoned` when presence is absent instead of spinning indefinitely.
+- **Non-retryable HTTP errors (401/403/404):** stop polling while staying in `checking`
+  ("Uploading elsewhere…") until peer presence arrives or the document updates.
 - **Tokenless empty slot (`src === ""` and `uploadToken === null`):** immediately abandoned with no
   server call.
