@@ -116,23 +116,15 @@ export function uploadTokensIn(doc: PMNode): ReadonlySet<string> {
   return tokens;
 }
 
-export type RemoteUploadStatus = { kind: "finalized"; documentId: string } | { kind: "abandoned" };
-
-export type RemoteUploadState = ReadonlyMap<string, RemoteUploadStatus>;
-
-export const NO_REMOTE_UPLOADS: RemoteUploadState = new Map();
-
 export type PendingUploadOwner =
   | { owner: "mine"; entry: PendingImageUpload; status: UploadState }
-  | { owner: "elsewhere"; frame: PendingImageFrame | null }
-  | { owner: "finalized"; documentId: string };
+  | { owner: "elsewhere"; frame: PendingImageFrame | null };
 
 export function pendingImageDecorations(
   pending: PendingImageState,
-  remoteStatus: RemoteUploadState,
   state: EditorState,
   slots: boolean,
-  canCheckStatus = true,
+  expectStatusCheck = false,
 ): DecorationSet | null {
   const decorations: Decoration[] = [];
 
@@ -143,7 +135,7 @@ export function pendingImageDecorations(
       const mine = pending.get(token);
       const status = mine?.kind === "upload" ? uploads.read(token) : null;
       const elsewhere = status ? undefined : uploads.peerSending(token);
-      const remote = status || elsewhere !== undefined ? undefined : remoteStatus.get(token);
+      const remote = status || elsewhere !== undefined ? null : uploads.remote(token);
       const owner: PendingUploadOwner | null =
         mine?.kind === "upload" && status
           ? { owner: "mine", entry: mine, status }
@@ -151,11 +143,9 @@ export function pendingImageDecorations(
             ? { owner: "elsewhere", frame: elsewhere }
             : remote?.kind === "abandoned"
               ? null
-              : remote?.kind === "finalized"
-                ? { owner: "finalized", documentId: remote.documentId }
-                : canCheckStatus
-                  ? { owner: "elsewhere", frame: null }
-                  : null;
+              : remote !== null || expectStatusCheck
+                ? { owner: "elsewhere", frame: null }
+                : null;
       if (owner) decorations.push(uploadDecoration(pos, pos + node.nodeSize, owner));
       return true;
     });
@@ -171,9 +161,6 @@ export function pendingImageDecorations(
 }
 
 function uploadDecoration(from: number, to: number, pending: PendingUploadOwner): Decoration {
-  if (pending.owner === "finalized") {
-    return Decoration.node(from, to, {}, { pendingUpload: pending });
-  }
   const status = pending.owner === "mine" ? pending.status : null;
   const percent = status?.kind === "uploading" ? status.percent : null;
   const frame = pending.owner === "mine" ? pending.entry.frame : pending.frame;
@@ -205,7 +192,6 @@ export function pendingUploadFromDecorations(
 export function pendingImageSignature(decorations: readonly { spec?: unknown }[]): string {
   const pending = pendingUploadFromDecorations(decorations);
   if (!pending) return "";
-  if (pending.owner === "finalized") return `finalized|${pending.documentId}`;
   if (pending.owner === "elsewhere") return `elsewhere|${frameSignature(pending.frame)}`;
   const { entry, status } = pending;
   const progress = status.kind === "uploading" ? (status.percent ?? "") : "";

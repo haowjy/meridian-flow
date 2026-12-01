@@ -63,8 +63,7 @@ have it:
 | Account lifetime | Whether the signed-in account's features, its document sessions among them, take new work: open, closing, closed | [client/account](../../apps/app/src/client/account/.context/state-machines.md) |
 | Tree list connection | One tab's view of its list's connection: waiting, synced, offline, denied, unauthenticated or broken | [core/tree-list](../../apps/app/src/core/tree-list/.context/state-machines.md) |
 | Sync pill outage phase | Whether the pill is awaiting or confirming an outage | [features/editor](../../apps/app/src/features/editor/.context/state-machines.md) |
-| Upload store | One file being sent from the editor or composer | [core/uploads](../../apps/app/src/core/uploads/.context/state-machines.md) |
-| Peer pending-image slot | One foreign `uploadToken` image slot: presence, server check, finalized, or abandoned | [core/editor/images](../../apps/app/src/core/editor/images/.context/state-machines.md) |
+| Upload store | One file being sent from the editor or composer, plus server-status checks for foreign tokens | [core/uploads](../../apps/app/src/core/uploads/.context/state-machines.md) |
 | Chat submission | One sent message, from the journal to the server's answer | [client/chat-submissions](../../apps/app/src/client/chat-submissions/.context/state-machines.md) |
 | Composer toolbar | Which toolbar surface is open, and whether it is locked | [composer-toolbar](../../apps/app/src/features/chat/composer/toolbar/.context/state-machines.md) |
 | Composer Work binding | The Work picker while a chat changes Work | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |

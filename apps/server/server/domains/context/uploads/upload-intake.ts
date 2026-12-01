@@ -16,6 +16,7 @@ import {
   MAX_UPLOAD_BYTES,
   renderFilename,
   splitExtension,
+  UPLOAD_STALE_MS,
 } from "@meridian/contracts/protocol";
 import {
   classifyUpload,
@@ -50,7 +51,6 @@ export interface UploadSourceDestination {
 const ABANDONED_AFTER_MS = 24 * 60 * 60 * 1000;
 // A live sender refreshes updatedAt every 10s while uploading; an open intake untouched past this
 // window is treated as inactive/expired for peer status checks, while its row stays 24h for Retry/sweep.
-const UPLOAD_STALE_MS = 25_000;
 const SWEEP_BATCH = 50;
 
 type StartUploadOutcome =

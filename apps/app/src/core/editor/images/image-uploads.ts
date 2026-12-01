@@ -35,6 +35,7 @@ import {
   type PendingImageUpload,
   pendingImageAt,
   resolvePendingImage,
+  slotForUploadToken,
   UPLOAD_TOKEN_ATTR,
 } from "./pending-images";
 
@@ -55,16 +56,14 @@ function pickImageFile(onFile: (file: File) => void): void {
   input.click();
 }
 
-function ingressHost(
-  editor: Editor | null,
-): (ImageIngressHost & { upload: NonNullable<ImageIngressHost["upload"]> }) | null {
+function ingressHost(editor: Editor | null): ImageIngressHost | null {
   const storage = imageIngressStorage(editor);
   if (!editor || !storage || !editor.isEditable) return null;
-  if (!storage.host?.upload) {
+  if (!storage.host) {
     storage.status.refuse(t`Couldn't upload`);
     return null;
   }
-  return storage.host as ImageIngressHost & { upload: NonNullable<ImageIngressHost["upload"]> };
+  return storage.host;
 }
 
 export type ImagePickerTarget =
@@ -289,12 +288,7 @@ function openUpload(
   return id;
 }
 
-function sendUpload(
-  editor: Editor,
-  host: ImageIngressHost & { upload: NonNullable<ImageIngressHost["upload"]> },
-  id: string,
-  file: File,
-): void {
+function sendUpload(editor: Editor, host: ImageIngressHost, id: string, file: File): void {
   const storage = imageIngressStorage(editor);
   if (!storage) return;
   uploads.begin(id, storage.holder, async (signal, onProgress) => {
@@ -302,6 +296,18 @@ function sendUpload(
     const uploaded = await host.upload({ id, file, alt: entry?.alt ?? "", signal, onProgress });
     landUpload(editor, id, uploaded);
   });
+}
+
+export function landFinalizedUpload(editor: Editor, token: string, documentId: string): void {
+  if (editor.isDestroyed || !editor.isEditable) return;
+  const at = slotForUploadToken(editor.state.doc, token);
+  if (!at) return;
+  writeSlot(
+    editor,
+    at.from,
+    { src: `asset:${documentId}`, [UPLOAD_TOKEN_ATTR]: null },
+    { history: false },
+  );
 }
 
 function landUpload(editor: Editor, id: string, uploaded: UploadedImage): void {

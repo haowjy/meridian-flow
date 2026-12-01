@@ -7,14 +7,16 @@ live entry into a retryable failure rather than writing. An insert refusal drops
 the entry and presence field.
 
 A peer slot that holds an `uploadToken` never infers abandonment from missing
-ephemeral presence: it renders "Uploading elsewhere…" while presence is active or
-while the server reports the intake actively heartbeating (re-checking every 10 s),
-renders `asset:<documentId>` if the server already finalized it (for both inserts
-and replacements) before the document update arrived, and shows "This image never
-finished uploading." with Remove when the slot has no token, when a registered host
-has no status checker, or when the server confirms the intake expired (>25 s without
-a sender heartbeat) or stayed missing past a 2 s grace window. See
-[state-machines.md](state-machines.md).
+ephemeral presence: `upload-store` owns liveness (local entry, peer presence, then
+server status via `registerImageUploadStatusCheck`). While presence or server polling
+says the intake is live, the slot renders "Uploading elsewhere…". When the server
+reports `finalized`, an editable client writes `{ src: "asset:<documentId>", uploadToken: null }`
+out of history (`landFinalizedUpload`) so the document converges even if the original
+sender closed before landing. The slot shows "This image never finished uploading."
+with Remove only when it has no token, when no status checker is expected (standalone
+views), or when `upload-store` confirms `abandoned` (expired past `UPLOAD_STALE_MS`
+without a sender heartbeat, or missing past the 2 s grace window). See
+[upload store](../../uploads/.context/state-machines.md).
 
 `ImageBytesPort` may return null for an ordinary CORS refusal, and that answer
 creates no document write. Hosts register at runtime and absent hosts refuse

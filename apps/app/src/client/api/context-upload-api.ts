@@ -1,6 +1,7 @@
 import {
   MAX_UPLOAD_BYTES,
   type StartUploadInput,
+  UPLOAD_HEARTBEAT_MS,
   type UploadIntakeResult,
   type UploadIntakeStatus,
   type UploadStart,
@@ -41,8 +42,6 @@ export function startContextUpload(
   };
   return uploadResponse<UploadStart>(apiFetch(url(target), { ...jsonPost(body), signal }));
 }
-
-const UPLOAD_HEARTBEAT_MS = 10_000;
 
 export function getContextUploadStatus(input: {
   projectId: string;

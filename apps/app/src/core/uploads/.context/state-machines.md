@@ -29,3 +29,11 @@ stateDiagram-v2
   retry it; a stopped or failed entry that stays out of sight is let go after `KEPT_MS` (10 min).
 - The store is module memory. A reload forgets every unfinished upload; the abandoned sweep on
   the server cleans up what they reserved.
+- **Foreign tokens (not owned by this tab):** `uploads.of(id)` checks local entries, then peer
+  presence (`reportPeers`), then server status when the surface's holder registered a
+  `UploadStatusCheck` (`registerStatusCheck`). While presence is absent, the store polls the server
+  (`uploading` re-checks every `UPLOAD_HEARTBEAT_MS`, `missing` retries once after 2 s, transient
+  errors retry after 5 s, 401/403 stops polling without marking abandoned). `expired` or a second
+  `missing` resolves to `abandoned`; `finalized` resolves to `{ kind: "finalized", documentId }`
+  so an editable surface writes `asset:<documentId>` and clears `uploadToken` in the document.
+  Peer presence arriving clears any cached server outcome and stops polling.

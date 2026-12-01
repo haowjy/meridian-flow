@@ -361,7 +361,9 @@ export function createStandaloneEditorExtensions({
     // pasted address — and the owner of the clipboard's asset translation,
     // which is why the markdown text parser is its prop rather than a
     // view-level default here (a view prop would shadow the plugin's).
-    ImageIngressExtension,
+    ImageIngressExtension.configure({
+      expectStatusCheck: Boolean(assetRenderContext?.projectId),
+    }),
     FileDropExtension,
     LandingExtension.configure({
       entries: referenceDrop && referenceDropDoor(referenceDrop),
