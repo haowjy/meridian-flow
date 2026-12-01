@@ -73,6 +73,7 @@ may be IPv6-only).
 | | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLAN_STANDARD`, `STRIPE_PRICE_PLAN_PREMIUM` | Stripe **test mode** (step 5) |
 | | `FLOW_DEEPINFRA_API_KEY` | **required**: DeepInfra serves the default model `deepseek-flash`, and the production server **refuses to start** without the default model's host key (no mock fallback) |
 | | `FLOW_DEEPSEEK_API_KEY` (and any other `FLOW_*_API_KEY`) | other model provider keys; optional `LIVE_TEST_MODEL=deepseek-flash` sends every call to that model |
+| | `FLOW_TINYFISH_API_KEY`, `FLOW_PARALLEL_API_KEY`, `FLOW_EXA_API_KEY` | web search & fetch fallback keys (`FLOW_DEEPSEEK_API_KEY` also enables DeepSeek search); optional `FLOW_WEB_SEARCH_PROVIDERS` and `FLOW_WEB_FETCH_FALLBACKS` override provider order |
 | `app` | `APP_ENV` | `staging` |
 | | `PORT` | `3000` |
 | | `MERIDIAN_API_ORIGIN` | `http://server.railway.internal:4000` |
