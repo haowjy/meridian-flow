@@ -1,12 +1,26 @@
-export type StoredMediaPart = {
+type MediaFacts = {
   type: "media";
-  ref: { documentId: string; uri: string };
   mediaType: string;
   sizeBytes: number;
   pageCount?: number;
   name: string;
+};
+
+export type StoredDocumentMediaPart = MediaFacts & {
+  ref: { documentId: string; uri: string };
   chatCopy?: { key: string };
 };
+
+export type StoredWebMediaPart = MediaFacts & {
+  ref: { kind: "web"; url: string };
+  chatCopy: { key: string };
+};
+
+export type StoredMediaPart = StoredDocumentMediaPart | StoredWebMediaPart;
+
+export function mediaRefAddress(ref: StoredMediaPart["ref"]): string {
+  return "url" in ref ? ref.url : ref.uri;
+}
 
 export type StoredTextPart = { type: "text"; text: string };
 

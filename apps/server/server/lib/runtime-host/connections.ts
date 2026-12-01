@@ -31,6 +31,7 @@ export function createConnections(deps: {
   objectStore: Pick<ObjectStorePort, "put" | "get">;
   repos: Pick<ThreadRepositories, "threads" | "turns" | "promptBakes">;
   eventSink: EventSink;
+  observeReply?: Parameters<typeof createConnectionTools>[0]["observeReply"];
 }): ConnectionsPort {
   const baker = createConnectionBake(deps);
   const tools = createConnectionTools({
@@ -41,6 +42,7 @@ export function createConnections(deps: {
         name: "McpCallAfterAnswerFailed",
         payload: { what, ...unknownToEventPayload(cause) },
       }),
+    observeReply: deps.observeReply,
     store: deps.store,
     calls: deps.calls,
     client: deps.client,

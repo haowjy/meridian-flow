@@ -1465,6 +1465,59 @@
       },
       "isRLSEnabled": false
     },
+    "public.thread_given_addresses": {
+      "name": "thread_given_addresses",
+      "schema": "",
+      "columns": {
+        "root_thread_id": {
+          "name": "root_thread_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address_hash": {
+          "name": "address_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "thread_given_addresses_root_thread_id_threads_id_fk": {
+          "name": "thread_given_addresses_root_thread_id_threads_id_fk",
+          "tableFrom": "thread_given_addresses",
+          "tableTo": "threads",
+          "columnsFrom": [
+            "root_thread_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "thread_given_addresses_root_thread_id_address_hash_pk": {
+          "name": "thread_given_addresses_root_thread_id_address_hash_pk",
+          "columns": [
+            "root_thread_id",
+            "address_hash"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.thread_hand_backs": {
       "name": "thread_hand_backs",
       "schema": "",

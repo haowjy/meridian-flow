@@ -103,6 +103,10 @@ export {
   toolCommand,
   toolInputObject,
   type WorkReceipt,
+  webFetchFailed,
+  webFetchResult,
+  webSearchFailed,
+  webSearchResult,
   workReceipt,
 } from "./view/tool-command";
 export { isToolViewVisible } from "./view/tool-view-visibility";

@@ -14,6 +14,8 @@ export const PREVIEW_MIME_TYPE = "image/webp";
 export const PREVIEW_MAX_DIMENSION = 2048;
 
 const CONVERTIBLE = new Set([
+  "image/avif",
+  "image/bmp",
   "image/heic",
   "image/heif",
   "image/heic-sequence",

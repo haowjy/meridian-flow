@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue, StoredMediaPart } from "../threads/index.js";
+import type { JsonObject, JsonValue, StoredDocumentMediaPart } from "../threads/index.js";
 
 export type McpCallOutcome =
   | "answered"
@@ -23,7 +23,7 @@ export interface McpCallResult {
   code?: McpFailureCode;
   message?: string;
   ms?: number;
-  reply?: { text: string; cut: boolean; media?: StoredMediaPart[] };
+  reply?: { text: string; cut: boolean; media?: StoredDocumentMediaPart[] };
   schema?: string;
 }
 

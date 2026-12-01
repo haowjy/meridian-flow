@@ -1,4 +1,4 @@
-import type { StoredMediaPart } from "@meridian/contracts/threads";
+import type { StoredDocumentMediaPart, StoredWebMediaPart } from "@meridian/contracts/threads";
 
 export interface LinkWindow {
   startMs: number;
@@ -33,7 +33,7 @@ export interface MediaResolverPort {
   }): void;
   resolve(
     context: { projectId: string; threadId: string; actorUserId: string },
-    part: Pick<StoredMediaPart, "ref" | "mediaType" | "sizeBytes" | "name" | "chatCopy">,
+    part: Omit<StoredDocumentMediaPart, "type"> | Omit<StoredWebMediaPart, "type">,
     window: LinkWindow,
   ): Promise<ResolvedMedia | null>;
 }

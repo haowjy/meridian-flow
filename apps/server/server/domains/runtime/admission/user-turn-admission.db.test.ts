@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { createDrizzleGivenAddresses } from "../adapters/drizzle-given-addresses.js";
 
 const RUN = process.env.RUN_DB_TESTS === "1" && process.env.DATABASE_URL;
 if (!RUN) {
@@ -179,6 +180,7 @@ if (!RUN) {
           return true;
         },
         producer: createWriterTurnProducer({
+          givenAddresses: createDrizzleGivenAddresses(db),
           threadHasLiveWork: (threadId) => threadHasLiveWork(db, threadId),
           inbox: createDrizzleInbox(db),
           persistence: { repos, eventWriter: hub },

@@ -415,6 +415,7 @@ describe("inbox drain", () => {
       rig = await setup({
         mediaResolver: {
           async resolve(_context, { ref: reference }) {
+            if (!("documentId" in reference)) return null;
             if (blockFirstResolution) {
               blockFirstResolution = false;
               entered.resolve();
@@ -548,6 +549,7 @@ describe("inbox drain", () => {
         notices,
         mediaResolver: {
           async resolve(_context, { ref: reference }) {
+            if (!("documentId" in reference)) return null;
             if (blockFirstResolution) {
               blockFirstResolution = false;
               entered.resolve();

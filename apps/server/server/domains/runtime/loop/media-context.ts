@@ -1,6 +1,12 @@
 import { referenceOccurrenceContent } from "@meridian/contracts/protocol";
 import type { TurnId } from "@meridian/contracts/runtime";
-import type { Block, StoredMediaPart, Thread, ToolContentPart } from "@meridian/contracts/threads";
+import {
+  type Block,
+  mediaRefAddress,
+  type StoredMediaPart,
+  type Thread,
+  type ToolContentPart,
+} from "@meridian/contracts/threads";
 import {
   fitMedia,
   type MediaCandidate,
@@ -174,7 +180,8 @@ export async function projectMediaBlocksForModel(input: {
         continue;
       }
 
-      const readKey = `${unit.part.chatCopy?.key ?? ""}\0${unit.part.ref.documentId}\0${unit.part.ref.uri}`;
+      const ref = unit.part.ref;
+      const readKey = unit.part.chatCopy?.key ?? ("documentId" in ref ? ref.documentId : ref.url);
       let file = reads.get(readKey);
       if (file === undefined) {
         try {
@@ -197,7 +204,7 @@ export async function projectMediaBlocksForModel(input: {
         descriptions.set(key, describeMedia(unit.part, "No longer available."));
         breaks.push({
           blockId: block.id,
-          uri: unit.part.ref.uri,
+          uri: mediaRefAddress(unit.part.ref),
           mediaType: unit.part.mediaType,
           reason: unavailableReason(includedDecision),
         });
@@ -294,7 +301,7 @@ export async function projectMediaBlocksForModel(input: {
     descriptions.set(entryOf(entry), describeMedia(entry.unit.part, REMOVED_FOR_LIMITS));
     breaks.push({
       blockId: entry.block.id,
-      uri: entry.unit.part.ref.uri,
+      uri: mediaRefAddress(entry.unit.part.ref),
       mediaType: entry.unit.part.mediaType,
       reason: "budget_eviction",
     });
@@ -372,7 +379,7 @@ export async function projectMediaBlocksForModel(input: {
         descriptions.set(entryOf(entry), describeMedia(entry.unit.part, "No longer available."));
         breaks.push({
           blockId: entry.block.id,
-          uri: entry.unit.part.ref.uri,
+          uri: mediaRefAddress(entry.unit.part.ref),
           mediaType: entry.unit.part.mediaType,
           reason: unavailableReason(input.inclusions?.get(entryOf(entry))),
         });

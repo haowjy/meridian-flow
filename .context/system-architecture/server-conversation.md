@@ -9,6 +9,7 @@ flowchart LR
   notices["notices<br/><small>messages queued for the model</small>"]:::domain
   packages["packages<br/><small>which Agent and skills a chat uses</small>"]:::domain
   browser["browser<br/><small>the writer's tab</small>"]:::context
+  web["public web and search services"]:::context
   models["models<br/><small>the AI providers</small>"]:::context
   postgres["postgres<br/><small>the one database</small>"]:::context
   documents["documents<br/><small>the writer's documents</small>"]:::context
@@ -26,7 +27,9 @@ flowchart LR
   runtime -->|"reads pending notices"| notices
   threads -->|"queues a notice when a chat changes Work"| notices
   runtime -->|"reads the chat's Work"| workspace
-  runtime -->|"charges credits for the turn"| account
+  runtime -->|"charges credits for model calls and found searches"| account
+  runtime -->|"searches and fetches given addresses through lib/web"| web
+  runtime -->|"records given addresses by chat root"| postgres
   runtime -->|"signs links to the pictures and PDFs the model reads, and loads extracted text"| files
   note1["A notice is a message for the model, not the writer. runtime reads the queued ones at each model call and adds them to the thread as one trailing system turn."]:::note
   note1 -.- notices
@@ -92,6 +95,10 @@ Called through the model gateway `lib/gateway/` builds and hands the runtime (`L
 
 - Kind: context
 - See: [models](system.md#models)
+
+## public web and search services
+
+Used by the web tools through the shared runtime package. See [web wiring](../../apps/server/server/lib/web/.context/CONTEXT.md).
 
 ## postgres
 

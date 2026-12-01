@@ -734,3 +734,16 @@ export const userTurnAdmissions = pgTable(
     ),
   ],
 );
+
+export const threadGivenAddresses = pgTable(
+  "thread_given_addresses",
+  {
+    rootThreadId: uuid("root_thread_id")
+      .$type<ThreadId>()
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    addressHash: text("address_hash").notNull(),
+    url: text("url").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.rootThreadId, table.addressHash] })],
+);

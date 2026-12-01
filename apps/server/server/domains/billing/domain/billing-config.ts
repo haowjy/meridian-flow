@@ -32,6 +32,7 @@ const extraUsage = z.strictObject({
 
 const config = z
   .strictObject({
+    webSearchMillicredits: millicredits,
     margin: z.string().regex(/^\d+(?:\.\d+)?$/, "a decimal"),
     freeGrant: plan,
     plans: z.array(plan).min(1),
@@ -45,11 +46,14 @@ const config = z
     const envs = rows.map((row) => row.stripePriceEnv);
     if (new Set(envs).size !== envs.length) issue("Stripe price env names must be unique");
     if (!/[1-9]/.test(value.margin)) issue("margin must be positive");
-    for (const row of rows) {
+    for (const [id, amount] of [
+      ["webSearchMillicredits", value.webSearchMillicredits] as const,
+      ...rows.map((row) => [row.id, row.grantMillicredits] as const),
+    ]) {
       try {
-        assertPositiveMillicredits(row.grantMillicredits);
+        assertPositiveMillicredits(amount);
       } catch (error) {
-        issue(`${row.id}: ${(error as Error).message}`);
+        issue(`${id}: ${(error as Error).message}`);
       }
     }
     const { minUsd, maxUsd, defaultUsd, presetsUsd } = value.extraUsage.amountOptions;
@@ -68,6 +72,7 @@ const config = z
 
 const parsed = config.parse(configJson);
 
+export const WEB_SEARCH_MILLICREDITS = parsed.webSearchMillicredits;
 export const FREE_GRANT = parsed.freeGrant;
 export const PLANS = parsed.plans;
 export const EXTRA_USAGE_CONFIG = parsed.extraUsage;

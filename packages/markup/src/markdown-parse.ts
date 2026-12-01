@@ -21,3 +21,40 @@ function positionedGfm(this: Processor): void {
   };
   extensions.forEach(removeLegacyAutolinks);
 }
+
+const sourceParser = markdownParser().freeze();
+
+export function markdownSourceBlocks(source: string): {
+  start: number;
+  end: number;
+  heading?: { level: number; label: string };
+}[] {
+  const tree = sourceParser.parse(source);
+  return tree.children.flatMap((block) => {
+    const start = block.position?.start.offset;
+    const end = block.position?.end.offset;
+    if (start === undefined || end === undefined) return [];
+    return [
+      {
+        start,
+        end,
+        ...(block.type === "heading"
+          ? {
+              heading: { level: block.depth, label: block.children.map(labelOf).join("") },
+            }
+          : {}),
+      },
+    ];
+  });
+}
+
+type LabelNode = {
+  type: string;
+  value?: string;
+  alt?: string | null;
+  children?: readonly LabelNode[];
+};
+
+function labelOf(node: LabelNode): string {
+  return node.value ?? node.alt ?? node.children?.map(labelOf).join("") ?? "";
+}

@@ -133,6 +133,16 @@ msgstr "{0, plural, one {# not in use} other {# not in use}}"
 msgid "{0, plural, one {# note} other {# notes}}"
 msgstr "{0, plural, one {# note} other {# notes}}"
 
+#. placeholder {0}: file.pageCount
+#: src/features/chat/web-renderers.tsx
+msgid "{0, plural, one {# page} other {# pages}}"
+msgstr "{0, plural, one {# page} other {# pages}}"
+
+#. placeholder {0}: result.results.length
+#: src/features/chat/web-renderers.tsx
+msgid "{0, plural, one {# result} other {# results}}"
+msgstr "{0, plural, one {# result} other {# results}}"
+
 #. placeholder {0}: card.count
 #: src/features/chat/chat-card-copy.ts
 msgid "{0, plural, one {Couldn't move your queued message.} other {Couldn't move your queued messages.}}"
@@ -1068,6 +1078,15 @@ msgstr "Between {0} and {1}."
 msgid "Billing"
 msgstr "Billing"
 
+#. placeholder {0}: range[0]
+#: src/features/chat/command-descriptor.ts
+msgid "Block {0}"
+msgstr "Block {0}"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Block {range}"
+msgstr "Block {range}"
+
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Block alignment"
 msgstr "Block alignment"
@@ -1075,6 +1094,12 @@ msgstr "Block alignment"
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "blockquote"
 msgstr "blockquote"
+
+#. placeholder {0}: range[0]
+#. placeholder {1}: range[1]
+#: src/features/chat/command-descriptor.ts
+msgid "Blocks {0}–{1}"
+msgstr "Blocks {0}–{1}"
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
@@ -2055,6 +2080,10 @@ msgstr "Couldn't queue the compaction."
 msgid "Couldn't reach Meridian to check it."
 msgstr "Couldn't reach Meridian to check it."
 
+#: src/features/chat/web-renderers.tsx
+msgid "Couldn't reach that site."
+msgstr "Couldn't reach that site."
+
 #: src/client/api/upload-request.ts
 msgid "Couldn't reach the server"
 msgstr "Couldn't reach the server"
@@ -2079,6 +2108,10 @@ msgstr "Couldn't read properties"
 #: src/features/chat/thread-report-renderer.tsx
 msgid "Couldn't read report from {line}"
 msgstr "Couldn't read report from {line}"
+
+#: src/features/chat/web-renderers.tsx
+msgid "Couldn't read that page."
+msgstr "Couldn't read that page."
 
 #: src/features/project/context/RecentDocumentsLanding.tsx
 msgid "Couldn't refresh recent documents."
@@ -2159,6 +2192,10 @@ msgstr "Couldn’t save this preference."
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't search"
 msgstr "Couldn't search"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Couldn't search the web"
+msgstr "Couldn't search the web"
 
 #: src/features/chat/thread-message-renderer.tsx
 msgid "Couldn't send a message to {line}"
@@ -2897,6 +2934,11 @@ msgstr "Files…"
 msgid "Filter subagents"
 msgstr "Filter subagents"
 
+#. placeholder {0}: truncateShort(find, 24)
+#: src/features/chat/command-descriptor.ts
+msgid "Find “{0}”"
+msgstr "Find “{0}”"
+
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/SidePicker.tsx
@@ -3084,6 +3126,7 @@ msgid "Id"
 msgstr "Id"
 
 #: src/features/chat/chat-upload-display.ts
+#: src/features/chat/web-renderers.tsx
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
@@ -4007,6 +4050,10 @@ msgstr "No projects yet"
 msgid "No report text was returned."
 msgstr "No report text was returned."
 
+#: src/features/chat/web-renderers.tsx
+msgid "No results"
+msgstr "No results"
+
 #: src/features/project/chat/ChatScratch.tsx
 msgid "No scratch notes yet."
 msgstr "No scratch notes yet."
@@ -4236,8 +4283,10 @@ msgstr "Only on this device"
 msgid "Open \"{name}\""
 msgstr "Open \"{name}\""
 
+#. placeholder {0}: file.name
 #. placeholder {0}: fileName(agent)
 #: src/features/agents/AgentPicker.tsx
+#: src/features/chat/web-renderers.tsx
 msgid "Open {0}"
 msgstr "Open {0}"
 
@@ -4246,6 +4295,10 @@ msgstr "Open {0}"
 #: src/features/chat/PassageDoor.tsx
 msgid "Open {0} at this passage. {1}"
 msgstr "Open {0} at this passage. {1}"
+
+#: src/features/chat/web-renderers.tsx
+msgid "Open {host}"
+msgstr "Open {host}"
 
 #: src/features/project/work/WorkRow.tsx
 msgid "Open {named}"
@@ -4382,6 +4435,10 @@ msgstr "Out of credits"
 #~ msgid "Out of usage"
 #~ msgstr "Out of usage"
 
+#: src/features/chat/web-renderers.tsx
+msgid "Outline"
+msgstr "Outline"
+
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Output speed"
 msgstr "Output speed"
@@ -4435,6 +4492,7 @@ msgid "Payment failed. Update your card to keep this plan."
 msgstr "Payment failed. Update your card to keep this plan."
 
 #: src/features/chat/chat-upload-display.ts
+#: src/features/chat/web-renderers.tsx
 msgid "PDF"
 msgstr "PDF"
 
@@ -4579,6 +4637,7 @@ msgstr "Ran a script:"
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/chat/compaction/CompactionDivider.tsx
+#: src/features/chat/web-renderers.tsx
 msgid "Read"
 msgstr "Read"
 
@@ -4593,6 +4652,10 @@ msgstr "Read file"
 #: src/features/chat/command-descriptor.ts
 msgid "Read how to use"
 msgstr "Read how to use"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Read page"
+msgstr "Read page"
 
 #: src/features/chat/thread-report-renderer.tsx
 msgid "Read report from {line}"
@@ -4621,6 +4684,10 @@ msgstr "Reading connection tools…"
 #: src/features/chat/command-descriptor.ts
 msgid "Reading how to use"
 msgstr "Reading how to use"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Reading page…"
+msgstr "Reading page…"
 
 #: src/features/chat/thread-report-renderer.tsx
 msgid "Reading report from {line}"
@@ -4769,6 +4836,10 @@ msgstr "Renamed from {name} just now"
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Renamed to {confirmed}"
 msgstr "Renamed to {confirmed}"
+
+#: src/features/chat/web-renderers.tsx
+msgid "Rendered"
+msgstr "Rendered"
 
 #: src/core/editor/diagrams/DiagramBody.tsx
 msgid "Rendering diagram…"
@@ -5173,12 +5244,32 @@ msgid "Searched"
 msgstr "Searched"
 
 #: src/features/chat/command-descriptor.ts
+msgid "Searched {site}"
+msgstr "Searched {site}"
+
+#: src/features/chat/command-descriptor.ts
 msgid "Searched context"
 msgstr "Searched context"
 
 #: src/features/chat/command-descriptor.ts
+msgid "Searched the web"
+msgstr "Searched the web"
+
+#: src/features/chat/command-descriptor.ts
 msgid "Searching"
 msgstr "Searching"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Searching {site}"
+msgstr "Searching {site}"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Searching the web"
+msgstr "Searching the web"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Searching the web…"
+msgstr "Searching the web…"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Searching…"
@@ -5187,6 +5278,11 @@ msgstr "Searching…"
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "section"
 msgstr "section"
+
+#. placeholder {0}: truncateShort(section, 28)
+#: src/features/chat/command-descriptor.ts
+msgid "Section: {0}"
+msgstr "Section: {0}"
 
 #: src/features/import/ImportPanel.tsx
 msgid "See files"
@@ -5491,6 +5587,10 @@ msgstr "stopped"
 msgid "Stopped"
 msgstr "Stopped"
 
+#: src/features/chat/web-renderers.tsx
+msgid "Stopped reading before the page finished loading."
+msgstr "Stopped reading before the page finished loading."
+
 #: src/features/chat/tool-renderers.tsx
 msgid "Stopped: {label}"
 msgstr "Stopped: {label}"
@@ -5667,6 +5767,14 @@ msgstr "Text alignment"
 msgid "Text size"
 msgstr "Text size"
 
+#: src/features/chat/web-renderers.tsx
+msgid "That address isn't public, so it can't be fetched."
+msgstr "That address isn't public, so it can't be fetched."
+
+#: src/features/chat/web-renderers.tsx
+msgid "That address wasn't shared in this chat, so it wasn't fetched."
+msgstr "That address wasn't shared in this chat, so it wasn't fetched."
+
 #: src/features/chat/tool-renderers.tsx
 msgid "That change couldn't be made in {name}."
 msgstr "That change couldn't be made in {name}."
@@ -5703,9 +5811,25 @@ msgstr "That folder has no files to import."
 msgid "That link could not be checked"
 msgstr "That link could not be checked"
 
+#: src/features/chat/web-renderers.tsx
+msgid "That page couldn't be found."
+msgstr "That page couldn't be found."
+
+#: src/features/chat/web-renderers.tsx
+msgid "That page didn't have readable text."
+msgstr "That page didn't have readable text."
+
+#: src/features/chat/web-renderers.tsx
+msgid "That page or file is too large to read."
+msgstr "That page or file is too large to read."
+
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "That place is no longer available"
 msgstr "That place is no longer available"
+
+#: src/features/chat/web-renderers.tsx
+msgid "That section or range wasn't found on the page."
+msgstr "That section or range wasn't found on the page."
 
 #: src/features/import/selection-limits.ts
 msgid "That's {count} files. Import up to {limit} at a time."
@@ -5720,14 +5844,17 @@ msgid "The Agent definition this chat runs, read-only."
 msgstr "The Agent definition this chat runs, read-only."
 
 #: src/features/chat/tool-renderers.tsx
+#: src/features/chat/web-renderers.tsx
 msgid "The AI can't view this file."
 msgstr "The AI can't view this file."
 
 #: src/features/chat/tool-renderers.tsx
+#: src/features/chat/web-renderers.tsx
 msgid "The AI read the text extracted from this file."
 msgstr "The AI read the text extracted from this file."
 
 #: src/features/chat/tool-renderers.tsx
+#: src/features/chat/web-renderers.tsx
 msgid "The AI saw this file."
 msgstr "The AI saw this file."
 
@@ -5754,6 +5881,14 @@ msgstr "The header row stays first."
 #: src/features/chat/script-copy.ts
 msgid "the script runner failed"
 msgstr "the script runner failed"
+
+#: src/features/chat/web-renderers.tsx
+msgid "The site asked for a human check, so it couldn't be read."
+msgstr "The site asked for a human check, so it couldn't be read."
+
+#: src/features/chat/web-renderers.tsx
+msgid "The site refused access to this page."
+msgstr "The site refused access to this page."
 
 #: src/features/chat/ChatFilesMenu.tsx
 #: src/features/chat/derivation/HandoffBriefCard.tsx
@@ -5901,6 +6036,10 @@ msgstr "This figure needs a project to render"
 msgid "This file holds code only."
 msgstr "This file holds code only."
 
+#: src/features/chat/web-renderers.tsx
+msgid "This file type can't be read."
+msgstr "This file type can't be read."
+
 #: src/features/project/context/FolderMenu.tsx
 msgid "This folder is no longer available."
 msgstr "This folder is no longer available."
@@ -5964,6 +6103,10 @@ msgstr "This selection holds blocks that keep their own block type."
 #: src/features/connections/ToolChooser.tsx
 msgid "This server lists no tools."
 msgstr "This server lists no tools."
+
+#: src/features/chat/web-renderers.tsx
+msgid "This site doesn't allow automated reading."
+msgstr "This site doesn't allow automated reading."
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "This switch already happened."
@@ -6471,6 +6614,14 @@ msgstr "Was {moved}"
 msgid "Was {was}"
 msgstr "Was {was}"
 
+#: src/features/chat/web-renderers.tsx
+msgid "Web search failed."
+msgstr "Web search failed."
+
+#: src/features/chat/web-renderers.tsx
+msgid "Web search isn't available right now."
+msgstr "Web search isn't available right now."
+
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "What are you working on?"
 msgstr "What are you working on?"
@@ -6502,6 +6653,10 @@ msgstr "What's on your mind?"
 #: src/features/chat/composer/placeholders.ts
 msgid "Where were we?"
 msgstr "Where were we?"
+
+#: src/features/chat/web-renderers.tsx
+msgid "Whole page"
+msgstr "Whole page"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "With {keptWith}"
@@ -6638,6 +6793,10 @@ msgstr "You can't open these files."
 #: src/features/chat/script-copy.ts
 msgid "you stopped it"
 msgstr "you stopped it"
+
+#: src/features/chat/web-renderers.tsx
+msgid "You're out of credits for web search."
+msgstr "You're out of credits for web search."
 
 #: src/features/agents/AgentFileState.tsx
 msgid "your {slug}"

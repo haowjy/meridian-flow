@@ -2,6 +2,7 @@ import { type SaveOutcome, saveOutcomeSchema } from "@meridian/contracts/agents"
 import { CLOSED_OWNER_WHYS, type ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { McpCallResult, McpDescribeResult, McpRunResult } from "@meridian/contracts/mcp";
 import { isDoneWriteStatus, type JsonValue } from "@meridian/contracts/protocol";
+import type { WebFetchResult, WebSearchResult } from "@meridian/contracts/threads";
 import { parseWorkReceipt, type WorkReceipt } from "@meridian/contracts/works";
 import type { ToolView } from "./group-delivery-segments";
 
@@ -26,6 +27,8 @@ export type ToolCommand =
   | "mcp-describe"
   | "mcp-call"
   | "mcp-run"
+  | "web-search"
+  | "web-fetch"
   | "unknown";
 
 export function toolCommand(tool: ToolView): ToolCommand {
@@ -50,6 +53,10 @@ export function toolCommand(tool: ToolView): ToolCommand {
       return "mcp-call";
     case "mcp_run":
       return "mcp-run";
+    case "web_search":
+      return "web-search";
+    case "web_fetch":
+      return "web-fetch";
     default:
       return "unknown";
   }
@@ -305,6 +312,72 @@ export function documentToolReturned(tool: ToolView): boolean {
   return (
     !!result && typeof result === "object" && !Array.isArray(result) && result.status === "returned"
   );
+}
+
+const WEB_FETCH_FAILURE_KINDS = new Set([
+  "refused",
+  "unsupported",
+  "not_given",
+  "not_found",
+  "too_large",
+  "unreachable",
+  "bot_check",
+  "no_text",
+  "aborted",
+  "invalid_selection",
+]);
+
+export function webSearchResult(value: JsonValue | null): WebSearchResult | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  if (value.kind === "found" && typeof value.query === "string" && Array.isArray(value.results)) {
+    return value as unknown as WebSearchResult;
+  }
+  if (
+    (value.kind === "unavailable" || value.kind === "credits_exhausted") &&
+    typeof value.message === "string"
+  ) {
+    return value as unknown as WebSearchResult;
+  }
+  return null;
+}
+
+export function webSearchFailed(tool: ToolView): boolean {
+  if (tool.isError) return true;
+  const result = webSearchResult(tool.result);
+  return result !== null && result.kind !== "found";
+}
+
+export function webFetchResult(value: JsonValue | null): WebFetchResult | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  if (
+    value.kind === "page" &&
+    typeof value.finalUrl === "string" &&
+    typeof value.text === "string"
+  ) {
+    return value as unknown as WebFetchResult;
+  }
+  if (
+    value.kind === "file" &&
+    typeof value.finalUrl === "string" &&
+    typeof value.name === "string" &&
+    typeof value.mediaType === "string"
+  ) {
+    return value as unknown as WebFetchResult;
+  }
+  if (
+    typeof value.kind === "string" &&
+    WEB_FETCH_FAILURE_KINDS.has(value.kind) &&
+    typeof value.message === "string"
+  ) {
+    return value as unknown as WebFetchResult;
+  }
+  return null;
+}
+
+export function webFetchFailed(tool: ToolView): boolean {
+  if (tool.isError) return true;
+  const result = webFetchResult(tool.result);
+  return result !== null && result.kind !== "page" && result.kind !== "file";
 }
 
 export type ReturnedWriteNotice = { why: ClosedOwnerWhy | "purged"; review: boolean };

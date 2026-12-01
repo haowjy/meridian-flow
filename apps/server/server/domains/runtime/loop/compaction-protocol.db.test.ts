@@ -148,6 +148,7 @@ else
       const resolutionCounts = new Map<string, number>();
       rig.deps.mediaResolver = {
         async resolve(_context, { ref: reference }) {
+          if (!("documentId" in reference)) return null;
           resolutionCounts.set(
             reference.documentId,
             (resolutionCounts.get(reference.documentId) ?? 0) + 1,

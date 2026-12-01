@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "declaration": false,
+    "allowImportingTsExtensions": true,
     "paths": {
       "@meridian/contracts/components": ["../../packages/contracts/src/components/index.ts"],
       "@meridian/contracts/protocol": ["../../packages/contracts/src/protocol/index.ts"],

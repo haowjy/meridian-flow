@@ -124,6 +124,8 @@ __mergedSuite("tool-policy.test.ts", () => {
     "thread_ls",
     "thread_message",
     "thread_report",
+    "web_fetch",
+    "web_search",
     "work",
     "write",
   ];

@@ -145,6 +145,7 @@ import {
   createCommandRecovery,
   createConversationSummarizer,
   createDrizzleAdmissionRecords,
+  createDrizzleGivenAddresses,
   createDrizzleHandoffStatusReader,
   createDrizzleRunClaim,
   createDrizzleRuntimeDelivery,
@@ -164,6 +165,7 @@ import {
   createToolExecutor,
   createToolRegistry,
   createUserTurnAdmission,
+  createWebToolRegistrations,
   createWorkContextReader,
   createWriteModeSwitchPort,
   createWriterTurnProducer,
@@ -233,6 +235,7 @@ import {
 import { type CommandStore, createCommandStore } from "../shared/commands/drizzle-commands.js";
 import { processDetachedWork } from "../shared/detached-work.js";
 import { runAfterDrizzleCommit, runInDrizzleSavepoint } from "../shared/drizzle-transaction.js";
+import { addressesInReply } from "../shared/web-address.js";
 import { createAgentPresence } from "./agent-presence.js";
 import { resolveDebugPathsEnabled, resolveObsVerbose } from "./env.js";
 import { createGatewayFromEnv } from "./gateway/create-from-env.js";
@@ -260,6 +263,8 @@ import { createChatMedia } from "./runtime-host/chat-media.js";
 import { createConnections } from "./runtime-host/connections.js";
 import { createContextMediaResolver } from "./runtime-host/media-resolver.js";
 import { APP_DRAIN_DEADLINE_MS } from "./shutdown-deadlines.js";
+import { createWebContent } from "./web/content.js";
+import { createWebFromEnv } from "./web/create-from-env.js";
 import { resolveWorkMembership } from "./work-attachment.js";
 
 export type AppServices = {
@@ -406,7 +411,9 @@ export async function createProductionApp(input: {
       obsVerbose: environment.OBS_VERBOSE,
     }),
   });
+  const web = createWebFromEnv(environment, eventSink);
   const db = input.db;
+  const givenAddresses = createDrizzleGivenAddresses(db);
   const backgroundTasks = processDetachedWork;
   const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(db);
   const projectWakeHub = createProjectWakeHub();
@@ -495,6 +502,7 @@ export async function createProductionApp(input: {
     service: mcpConnections,
     store: mcpStore,
     calls: createDrizzleCallStore({ db }),
+    observeReply: (threadId, reply) => givenAddresses.add(threadId, addressesInReply(reply)),
     client: mcpClient,
     runner: scriptRunner,
     objectStore,
@@ -881,6 +889,15 @@ export async function createProductionApp(input: {
   for (const registration of createMcpToolRegistrations(connections)) {
     toolRegistry.register(registration);
   }
+  for (const registration of createWebToolRegistrations({
+    web,
+    given: givenAddresses,
+    content: createWebContent(objectStore),
+    threads: threadRepos.threads,
+    billing: billingUsage,
+  })) {
+    toolRegistry.register(registration);
+  }
   const toolExecutor = createToolExecutor(toolRegistry, commandResolver);
   const readActivity = (threadId: ThreadId) =>
     readThreadActivity(
@@ -971,6 +988,7 @@ export async function createProductionApp(input: {
     delivery,
     asks,
     records: admissionRecords,
+    givenAddresses,
     threadHasLiveWork: (threadId) => threadHasLiveWork(db, threadId),
     attachDocument: (threadId, documentId, relationship) =>
       threadRepos.threadDocuments.attach(threadId as never, documentId, relationship),

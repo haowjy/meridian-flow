@@ -153,6 +153,7 @@ export function createContextMediaResolver(deps: {
             window,
           });
         }
+        if (!("documentId" in reference)) return null;
         const placed = await deps.availability.placed(
           { projectId: context.projectId as never, documentIds: [reference.documentId] },
           { userId: context.actorUserId },

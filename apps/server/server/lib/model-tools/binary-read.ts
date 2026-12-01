@@ -1,13 +1,11 @@
 import {
   type AgentEditResultV1,
-  createAgentEditCodecFactory,
   formatDocumentFile,
   modelResult,
   type ReadToolInput,
   readStaticMarkdown,
   splitDocumentFile,
 } from "@meridian/agent-edit/integration";
-import { mdxCodec, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 import { type ModelInfo, placeMedia } from "@meridian-flow/runtime/gateway";
 import type { BinaryFileRef } from "../../domains/context/index.js";
@@ -27,12 +25,7 @@ import {
 
 export type ReadPlacement = "tool-result" | "user-message";
 
-const schema = buildDocumentSchema();
-const staticReader = {
-  schema,
-  codec: createAgentEditCodecFactory(mdxCodec({ schema })),
-  links: UNSCOPED_DOCUMENT_LINKS,
-};
+const staticReader = { schema: buildDocumentSchema() };
 
 type FileFacts = Omit<NonNullable<AgentEditResultV1["file"]>, "given">;
 type Given = NonNullable<AgentEditResultV1["file"]>["given"];
