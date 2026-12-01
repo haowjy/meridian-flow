@@ -215,8 +215,12 @@ identity in anchors or holds.
   is another step's, and publishes what they wrote as one local batch. Loro keeps each inverse
   as positions moved through every edit since and records only this peer's commits, so a chain
   of dependent steps (Enter, Backspace, paste; bold, unbold) undoes and redoes exactly, and
-  Ctrl+Z takes back the writer's change and leaves a peer's or the model's alone. Writes closer
-  than `GROUP_MS` join one step. A step closes on `endUndoStep(state)` (image upload, link
+  Ctrl+Z takes back the writer's change and leaves a peer's or an agent's alone. Typing writes
+  closer than `GROUP_MS` (500 ms, in `packages/loro-prosemirror/src/history.ts`) join one step,
+  and every write in one view's IME composition stays in the same step however long the writer
+  pauses (keyed on ProseMirror's `composition` meta qualified per plugin instance, plus a 50 ms
+  post-`compositionend` window for a late typing transaction without the `composition` meta). A
+  step closes on `endUndoStep(state)` (image upload, link
   actions, `@` references, reference drops, a block drop call it before their edit) and on any
   document-changing transaction marked `addToHistory: false`, which commits under
   `UNTRACKED_ORIGIN`, as `session.writeDocument` does; meta-only transactions are not
