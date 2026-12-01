@@ -357,8 +357,9 @@ export const ObjectPhysicsExtension = Extension.create({
 
               // Native text input can have no keypress, which is where PM normally
               // routes a non-text selection through the text-input handlers. Left to
-              // the browser, the text goes to its own caret, which for a gap cursor
-              // a click made is still inside the table above it.
+              // the browser, text for a selected object or gap cursor would land in
+              // a view-only target (never read back) or a projected caret instead of
+              // going through the model.
               const { from, to } = view.state.selection;
               const text = event.data;
               const insert = () => view.state.tr.insertText(text).scrollIntoView();
