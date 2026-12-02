@@ -22,7 +22,6 @@ export function PackageChanges({
   const [opened, setOpened] = useState<AgentFileChange | null>(null);
   const documentOf = useAgentFileDocument(projectId);
   const { changes } = status;
-  if (changes.length === 0) return null;
   const count = !status.saveId
     ? plural(changes.length, {
         one: "# new file, never saved",

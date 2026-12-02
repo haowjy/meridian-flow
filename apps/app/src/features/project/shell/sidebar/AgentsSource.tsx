@@ -199,10 +199,17 @@ function levelFileMark(
 ): { word: string; gone: boolean } | null {
   const at = agentsLocationOf(scheme, treePath.replace(/^\//, ""));
   if (!at || !files) return null;
-  const status = statusOf(files.packages, { level: at.level, folder: packageFolderOf(at.path) });
+  const folder = packageFolderOf(at.path);
+  const status = statusOf(files.packages, { level: at.level, folder });
   const verdict = agentFileAt(files.files, scheme, treePath);
-  if (status?.changes.some((change) => change.path === at.path && change.change !== "deleted"))
+  if (
+    status?.changes.some((change) => change.path === at.path && change.change !== "deleted") ||
+    status?.findings.some(
+      (finding) => finding.severity === "error" && folder + finding.file === at.path,
+    )
+  ) {
     return { word: t`Unsaved`, gone: false };
+  }
   if (verdict?.unavailableReasons.length) return { word: t`Unavailable`, gone: true };
   return verdict?.hiddenBy ? { word: t`Hidden`, gone: false } : null;
 }

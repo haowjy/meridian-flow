@@ -49,7 +49,8 @@ revisions.
 
 - `PackageChanges` is the one list of a package's files added, changed and deleted since its last
   save (`AgentPackageStatus.changes`): an open file's `Unsaved` opens it, and elsewhere a count
-  before the state does. Each file opens
+  does. If only Errors keep the package Unsaved, the label has no diff to open; the editor's
+  error chip shows the findings. Each file in the list opens
   `SavedDiffDialog`: the saved text (`GET /api/agents/saved-file`, keyed by the package's latest
   Save, which never changes) against the document's text now (the context read), two columns
   from `sm` up and stacked below it. An added file shows only the new side, a deleted one only

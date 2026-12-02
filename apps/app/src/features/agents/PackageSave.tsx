@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { RowWord } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
+import { LabelNote } from "@/components/ui/marks";
 import { FindingsChip } from "./FindingsChip";
 import { PackageChanges } from "./PackageChanges";
 import {
@@ -45,12 +46,18 @@ export function PackageSave({
     <span className="flex min-w-0 shrink-0 items-center gap-1" data-package-save>
       {before}
       {unsaved && word?.kind !== "answered" ? (
-        <PackageChanges
-          projectId={projectId}
-          pkg={pkg}
-          status={status}
-          word={look === "file" ? <Trans>Unsaved</Trans> : undefined}
-        />
+        status.changes.length ? (
+          <PackageChanges
+            projectId={projectId}
+            pkg={pkg}
+            status={status}
+            word={look === "file" ? <Trans>Unsaved</Trans> : undefined}
+          />
+        ) : (
+          <LabelNote className="shrink-0 px-1">
+            <Trans>Unsaved</Trans>
+          </LabelNote>
+        )
       ) : null}
       {word?.kind === "saving" ? (
         <span role="status" className="px-1 text-muted-foreground text-xs">
