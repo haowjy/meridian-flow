@@ -14,8 +14,9 @@ without a handler so it cannot fall through and split a selected object.
 
 `selectObjectTransaction` may request a NodeSelection for a table because the table
 plugin normalizes it to a full-table CellSelection. A partial CellSelection means
-the writer is editing cells, not selecting the table as an object; typing replaces
-those cells.
+the writer is selecting table cells, not the table as an object; `table-cell-selection.ts`
+owns its Excel-style active cell, range outline, cell tint, typing/IME replacement of the
+active cell only, and keyboard navigation.
 
 The mousedown listener sits beside, not inside, ProseMirror's click machinery so
 click-to-select does not break double-click-to-open. Selection rings come from
@@ -53,6 +54,11 @@ A press or drop beside a plain code fence takes its facing text edge when there
 is no prose on the other side. The [landing helpers](../../landing/press.ts) own
 that choice; object selection must not turn this editable edge into a dead end.
 
+Pasting a closed block (such as a table) directly before another closed block or at
+document end lands on a `GapCursor` at the insertion end instead of ProseMirror's
+default `Selection.near(end, 1)`, which would otherwise jump into the following
+table's first cell or back into the pasted table's last cell.
+
 ## Typing
 
 `typeBesideObjectTransaction` prepares writable text after the selected object,
@@ -73,7 +79,8 @@ and commit to the browser. It must run before ProseMirror's own compositionstart
 handler, which calls `endComposition` with `restarting` set for a nonempty
 selection. That path deletes a non-inline selection, removing a selected block or
 emptying a selected table's cells. Waiting for `beforeinput` is too late. Ordinary
-text and partial cell selections keep their existing input paths.
+text keeps its existing input path; partial cell selections have their own active-cell
+preparation in `table-cell-selection.ts`.
 
 Before input starts, a selected object or `GapCursor` gets a native caret at visible
 text when one exists inside or after it (projection), otherwise a view-only input
@@ -100,8 +107,9 @@ selection changes can read it back into the model, whereas the view-only widget 
 input target and never a selection position, so it sets `ignoreSelection: true`
 (`prosemirror-view` ignores selection mutations inside it rather than reading a caret
 back into hidden diagram source or dropping the selection). Read-only views get
-neither the projection nor the widget; partial cell selections keep their normal
-native range here.
+neither the projection nor the widget; partial cell selections project a collapsed
+caret at offset 0 of the active cell (`table-cell-selection.ts`) so `compositionstart`
+clears the active cell's text without landing after the trailing `<br>`.
 
 The native target and the `compositionstart` preparation are both needed.
 `compositionstart` preparation finds following prose or creates a paragraph; without it,

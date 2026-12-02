@@ -106,7 +106,11 @@ export const markdownClipboardSerializer: NonNullable<EditorProps["clipboardText
   // A cell selection's slice is open around its table. The text codec needs the enclosing
   // blocks too; throwing here also prevents ProseMirror from copying the parallel HTML slice.
   if (content.firstChild?.type.spec.tableRole === "row") {
-    content = Fragment.from(schema.nodes.table.create(null, content));
+    if (content.childCount === 1 && content.firstChild.childCount === 1) {
+      content = content.firstChild.firstChild?.content ?? Fragment.empty;
+    } else {
+      content = Fragment.from(schema.nodes.table.create(null, content));
+    }
   }
   const blocks: PMNode[] = [];
   if (content.firstChild?.isInline) {

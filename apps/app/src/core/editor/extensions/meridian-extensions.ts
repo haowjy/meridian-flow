@@ -470,7 +470,7 @@ export const MeridianTable = Table.extend({
     return [
       tableSweepPastePlugin(),
       ...(this.parent?.() ?? []),
-      tableCellSelectionPlugin(),
+      tableCellSelectionPlugin(this.editor),
       tablePressPlugin(this.editor),
     ];
   },

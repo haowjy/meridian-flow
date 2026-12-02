@@ -31,7 +31,7 @@ import {
   TableColumnMenuItems,
   TableMenuItems,
   TableRowMenuItems,
-  tableMenuProps,
+  tableMenuPropsFromState,
 } from "./TableVerbMenu";
 import {
   cellDocPosition,
@@ -48,8 +48,10 @@ import {
   appendTableAxis,
   claimedSweptCells,
   selectTableAxis,
+  sweptMenuShape,
   TABLE_VERB_COMMANDS,
   type TableMenuTarget,
+  tableTargetState,
 } from "./table-commands";
 import { tableChromeCopy } from "./table-copy";
 import "./table-chrome.css";
@@ -394,12 +396,15 @@ function TableMenuContent({
   shape: TableMenuShape;
   target: TableMenuTarget;
 }) {
-  const props = tableMenuProps(editor, target);
-  if (!props) return null;
+  const state = tableTargetState(editor, target);
+  if (!state) return null;
 
-  if (shape === "row") return <TableRowMenuItems {...props} />;
-  if (shape === "column") return <TableColumnMenuItems {...props} />;
-  if (shape === "cells") return <TableCellMenuItems {...props} />;
+  const props = tableMenuPropsFromState(editor, state, target);
+  const resolved = shape === "cells" ? sweptMenuShape(state) : shape;
+
+  if (resolved === "row") return <TableRowMenuItems {...props} />;
+  if (resolved === "column") return <TableColumnMenuItems {...props} />;
+  if (resolved === "cells") return <TableCellMenuItems {...props} />;
   return <TableMenuItems {...props} />;
 }
 

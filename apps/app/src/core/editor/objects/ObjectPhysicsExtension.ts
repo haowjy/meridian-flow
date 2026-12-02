@@ -8,6 +8,7 @@ import {
   TextSelection,
   type Transaction,
 } from "@tiptap/pm/state";
+import { ReplaceAroundStep, ReplaceStep } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { isBindingReread } from "../anchors";
 import { getEditorChrome } from "../chrome/ChromeKernelExtension";
@@ -15,18 +16,19 @@ import { selectedSourceBlock } from "../chrome/chrome-context";
 import type { KeymapBinding } from "../chrome/keymap";
 import { EXTENSION_PRIORITY } from "../extension-priority";
 import {
-  caretBesideObjectTransaction,
   caretInsideObjectTransaction,
   deleteObjectTransaction,
   documentEndTransaction,
   documentStartTransaction,
   enterCellTransaction,
+  gapCursorFits,
   type ObjectAt,
   objectBeside,
   objectSelectionForDOM,
   objectTextSelectionTransaction,
   selectedObject,
   selectObjectTransaction,
+  stepBesideObjectTransaction,
   typeAtGapCursorTransaction,
   typeBesideObjectTransaction,
   verticalStepFrom,
@@ -180,6 +182,34 @@ function selectObjectUnderPress(view: EditorView, event: MouseEvent): void {
   view.focus();
 }
 
+function pasteInsertionEnd(
+  transactions: readonly Transaction[],
+  pasteIndex: number,
+): number | null {
+  const paste = transactions[pasteIndex];
+  // BlockIdExtension appends AttrSteps to the paste transaction in filterTransaction,
+  // so the insertion's ReplaceStep is not the last step.
+  let end: number | null = null;
+  for (let i = paste.steps.length - 1; i >= 0; i -= 1) {
+    const step = paste.steps[i];
+    if (!(step instanceof ReplaceStep || step instanceof ReplaceAroundStep)) continue;
+    paste.mapping.maps[i].forEach((_from, _to, _newFrom, newTo) => {
+      if (end === null) end = newTo;
+    });
+    if (end !== null) {
+      for (let j = i + 1; j < paste.mapping.maps.length; j += 1) {
+        end = paste.mapping.maps[j].map(end, 1);
+      }
+      break;
+    }
+  }
+  if (end === null) return null;
+  for (let t = pasteIndex + 1; t < transactions.length; t += 1) {
+    end = transactions[t].mapping.map(end, 1);
+  }
+  return end;
+}
+
 export const ObjectPhysicsExtension = Extension.create({
   name: OBJECT_PHYSICS_NAME,
   priority: EXTENSION_PRIORITY.objectPhysics,
@@ -196,18 +226,38 @@ export const ObjectPhysicsExtension = Extension.create({
       new Plugin({
         key: objectPhysicsPluginKey,
 
-        /**
-         * A binding re-read restores a node selection by position alone, so when the
-         * selected object goes (undo, a peer, an AI write) it lands on whatever
-         * followed, and the next keystroke would replace that text.
-         */
         appendTransaction(transactions, oldState, newState) {
+          // A binding re-read restores a node selection by position alone, so when the
+          // selected object goes (undo, a peer, an AI write) it lands on whatever
+          // followed, and the next keystroke would replace that text.
           const before = oldState.selection;
           const after = newState.selection;
-          if (!(before instanceof NodeSelection) || !(after instanceof NodeSelection)) return null;
-          if (after.node.type === before.node.type) return null;
-          if (!transactions.some(isBindingReread)) return null;
-          return newState.tr.setSelection(TextSelection.near(after.$from));
+          if (
+            before instanceof NodeSelection &&
+            after instanceof NodeSelection &&
+            after.node.type !== before.node.type &&
+            transactions.some(isBindingReread)
+          ) {
+            return newState.tr.setSelection(TextSelection.near(after.$from));
+          }
+
+          // ProseMirror's paste places the caret with Selection.near(end, 1), which skips a
+          // valid gap after a pasted table/block and jumps into the next table's first cell
+          // (or back into the pasted table's last cell at doc end). Land on the GapCursor.
+          const pasteIndex = transactions.findIndex(
+            (tr) => tr.docChanged && (tr.getMeta("paste") || tr.getMeta("uiEvent") === "paste"),
+          );
+          if (pasteIndex !== -1 && after instanceof TextSelection && after.empty) {
+            const end = pasteInsertionEnd(transactions, pasteIndex);
+            if (end !== null) {
+              const $end = newState.doc.resolve(end);
+              if ($end.nodeBefore !== null && gapCursorFits($end)) {
+                return newState.tr.setSelection(new GapCursor($end)).scrollIntoView();
+              }
+            }
+          }
+
+          return null;
         },
 
         /** Registration rides the view's lifetime rather than TipTap's `create` event, which is emitted a macrotask late — long enough for a first keystroke to miss it. */
@@ -517,14 +567,7 @@ function walk(
       return dispatchIfAny(enterCellTransaction(state, step.into, direction), dispatch);
     }
     const { beside } = step;
-    const endsDocument =
-      direction === 1 && beside.pos + beside.node.nodeSize === state.doc.content.size;
-    return dispatchIfAny(
-      endsDocument
-        ? documentEndTransaction(state)
-        : caretBesideObjectTransaction(state, beside.pos, direction),
-      dispatch,
-    );
+    return dispatchIfAny(stepBesideObjectTransaction(state, beside.pos, direction), dispatch);
   }
 
   const inText = state.selection.$head.parent.isTextblock;

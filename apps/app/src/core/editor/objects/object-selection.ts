@@ -175,6 +175,33 @@ export function caretBesideObjectTransaction(
   return state.tr.setSelection(selection).scrollIntoView();
 }
 
+export function documentEdgeExitTransaction(
+  state: EditorState,
+  pos: number,
+  direction: 1 | -1,
+): Transaction | null {
+  const node = state.doc.nodeAt(pos);
+  if (!node) return null;
+  if (direction === 1 && pos + node.nodeSize === state.doc.content.size) {
+    return documentEndTransaction(state);
+  }
+  if (direction === -1 && pos === 0) {
+    return documentStartTransaction(state);
+  }
+  return null;
+}
+
+export function stepBesideObjectTransaction(
+  state: EditorState,
+  pos: number,
+  direction: 1 | -1,
+): Transaction | null {
+  return (
+    documentEdgeExitTransaction(state, pos, direction) ??
+    caretBesideObjectTransaction(state, pos, direction)
+  );
+}
+
 export function caretHomeFromObjectTransaction(
   state: EditorState,
   pos: number,

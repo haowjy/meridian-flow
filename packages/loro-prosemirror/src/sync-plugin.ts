@@ -15,7 +15,6 @@ import {
 import type { Fragment, Node, Slice } from "prosemirror-model";
 import {
   type EditorState,
-  NodeSelection,
   Plugin,
   PluginKey,
   Selection,
@@ -368,7 +367,7 @@ function remoteTransaction(
   if (!tr.doc.eq(next)) tr = state.tr.replaceWith(0, state.doc.content.size, next.content);
   tr.setMeta(loroSyncKey, REMOTE_META).setMeta("addToHistory", false);
   const { selection } = state;
-  if (selection instanceof NodeSelection && tr.selection instanceof NodeSelection) return tr;
+  if (!(selection instanceof TextSelection)) return tr;
   const anchor = cursors?.anchor ? resolveCursor(docs, tr.doc, cursors.anchor) : null;
   const head = cursors?.head ? resolveCursor(docs, tr.doc, cursors.head) : null;
   if (anchor !== null && head !== null) {

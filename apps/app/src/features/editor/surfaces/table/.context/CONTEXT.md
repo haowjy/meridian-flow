@@ -14,8 +14,11 @@ target into a `CellSelection` only for evaluation or the command call, and don't
 selection across peer transactions.
 
 The cell-menu claim is the last context rung. `claimedSweptCells` answers the actual cells covered by a
-rectangle, not its `from..to` range, so a link, object or grip keeps priority. Nested-table reconcile lets a
-held inner cell keep reveal while the pointer stays in its zone; a fresh unrelated cell wins.
+rectangle, not its `from..to` range, so a link, object or grip keeps priority. Multi-cell selections
+spanning whole rows, whole columns, or the whole table open their matching row, column, or table menu;
+a single cell or partial rectangle opens the cell menu with `Row` and `Column` submenus. Nested-table
+reconcile lets a held inner cell keep reveal while the pointer stays in its zone; a fresh unrelated cell
+wins.
 
 ## Geometry
 

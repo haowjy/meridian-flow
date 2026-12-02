@@ -1,24 +1,18 @@
 /**
- * Paste over a swept rectangle of cells is a replace of the sweep.
+ * Paste rules for a table `CellSelection` (sits in front of `tableEditing`'s
+ * `handlePaste` because `MeridianTable` mounts it before its parent's plugins):
  *
- * prosemirror-tables' own `handlePaste` fans a non-table clipboard into every
- * swept cell (`clipCells` repeats it to fill the rectangle). Meridian's rule
- * is the one paste means everywhere else: the sweep is a selection, and paste
- * replaces the selection — the swept cells are emptied and the clipboard lands
- * whole in the rectangle's top-left cell, in one transaction so one undo takes
- * all of it back. The single exception is prosemirror-tables' own, kept
- * deliberately: table content over a sweep stays the rectangle overwrite,
- * because cells map onto cells. This plugin declines that case and the stock
- * handler behind it answers.
+ * - **Grid paste (table cells onto cells):** pasting a multi-cell grid onto a
+ *   1×1 cell selection expands into neighbouring cells like Excel (`__insertCells`);
+ *   otherwise `prosemirror-tables`' stock handler maps cells onto the selection.
+ * - **Non-grid paste on a partial cell range:** replaces only the active cell via
+ *   `replaceActiveCell`, leaving the rest of the selected range intact (matching
+ *   typing and IME).
+ * - **Non-grid paste on a whole-table selection:** empties every cell and lands
+ *   the pasted content in the top-left cell in one transaction.
  *
- * A plugin rather than an editor prop so its `handlePaste` sits in front of
- * `tableEditing`'s on the same ladder: `MeridianTable` mounts it before its
- * parent's plugins.
- *
- * A pasted image FILE never reaches this ladder: it carries no slice, so
- * `ImageIngressExtension` claims it at the clipboard. That door still lands
- * through `sweepReplaceLanding` below, so what "paste replaces a sweep" means
- * is decided here once, whichever kind of clipboard arrives.
+ * Pasted image files carry no slice and enter through `ImageIngressExtension`,
+ * which calls `sweepReplaceLanding` below so both doors follow the same rule.
  */
 
 import { Fragment, type Node as PMNode, type Slice } from "@tiptap/pm/model";
@@ -29,9 +23,11 @@ import {
   TextSelection,
   type Transaction,
 } from "@tiptap/pm/state";
-import { __pastedCells, CellSelection, selectedRect } from "@tiptap/pm/tables";
+import { __insertCells, __pastedCells, CellSelection, selectedRect } from "@tiptap/pm/tables";
 import { Transform } from "@tiptap/pm/transform";
 import type { EditorView } from "@tiptap/pm/view";
+
+import { emptiedCell, replaceActiveCell } from "./table-cell-selection";
 
 const TABLE_SWEEP_PASTE_NAME = "meridianTableSweepPaste";
 
@@ -48,7 +44,17 @@ function sweepPasteReplace(view: EditorView, slice: Slice): boolean {
   const { state } = view;
   if (!(state.selection instanceof CellSelection)) return false;
   if (slice.size === 0) return false;
-  if (__pastedCells(slice)) return false;
+  const pasted = __pastedCells(slice);
+  if (pasted) {
+    const rect = selectedRect(state);
+    // prosemirror-tables' handlePaste clips a pasted grid to the selected rectangle;
+    // pasting a multi-cell grid onto a single selected cell should expand like Excel.
+    if (rect.map.cellsInRect(rect).length === 1 && (pasted.width > 1 || pasted.height > 1)) {
+      __insertCells(state, view.dispatch, rect.tableStart, rect, pasted);
+      return true;
+    }
+    return false;
+  }
 
   const landed = sweepReplaceLanding(state, (cell) => fitIntoCell(cell, slice));
   if (!landed) return false;
@@ -64,17 +70,19 @@ export function sweepReplaceLanding(
 ): SweepLanding | null {
   if (!(state.selection instanceof CellSelection)) return null;
 
+  const active = replaceActiveCell(state, landing);
+  if (active) return active;
+
   const rect = selectedRect(state);
-  // Row-major, so the first entry is the rectangle's top-left cell — the
-  // landing, whichever corner the writer dragged from.
   const cells = rect.map.cellsInRect(rect);
   const transaction = state.tr;
   let landed: { from: number; to: number } | null = null;
 
   for (let index = cells.length - 1; index >= 0; index -= 1) {
-    const cell = rect.table.nodeAt(cells[index]);
+    const offset = cells[index];
+    const cell = rect.table.nodeAt(offset);
     if (!cell) continue;
-    const from = rect.tableStart + cells[index] + 1;
+    const from = rect.tableStart + offset + 1;
     const content = index === 0 ? landing(cell) : emptiedCell(cell);
     transaction.replaceWith(from, from + cell.content.size, content);
     if (index === 0) landed = { from, to: from + content.size };
@@ -89,8 +97,4 @@ function fitIntoCell(cell: PMNode, slice: Slice): Fragment {
   const seed = cell.type.createAndFill();
   if (!seed) return Fragment.empty;
   return new Transform(seed).replace(0, seed.content.size, slice).doc.content;
-}
-
-function emptiedCell(cell: PMNode): Fragment {
-  return Fragment.from(cell.type.contentMatch.fillBefore(Fragment.empty, true));
 }

@@ -1,4 +1,5 @@
 import type { Editor } from "@tiptap/core";
+import type { EditorState } from "@tiptap/pm/state";
 import {
   AlignCenter,
   AlignLeft,
@@ -33,6 +34,7 @@ import {
   EditorMenuSubTrigger,
 } from "../../chrome";
 import {
+  isFirstRowSelected,
   runTableVerbOn,
   selectedColumnAlignment,
   selectedTablePlacement,
@@ -53,7 +55,20 @@ export type VerbProps = {
   states: TableVerbStates;
   alignment: TableAlignment | null;
   placement: TablePlacement;
+  onFirstRow: boolean;
 };
+
+function HeaderRowMenuItem({ run, states }: Pick<VerbProps, "run" | "states">) {
+  return (
+    <EditorMenuCheckboxItem
+      data-table-verb="headerRow"
+      checked={states.headerRow.active}
+      onCheckedChange={() => run("headerRow")}
+    >
+      {tableVerbLabel("headerRow")}
+    </EditorMenuCheckboxItem>
+  );
+}
 
 function TableVerbItem({
   run,
@@ -87,22 +102,9 @@ function TableVerbItem({
   );
 }
 
-export function TableRowMenuItems({ run, states, ...table }: VerbProps) {
+function MergeSplitItems({ run, states }: Pick<VerbProps, "run" | "states">) {
   return (
     <>
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="insertRowAbove"
-        icon={<ArrowUpFromLine aria-hidden />}
-      />
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="insertRowBelow"
-        icon={<ArrowDownFromLine aria-hidden />}
-      />
-      <EditorMenuSeparator />
       <TableVerbItem
         run={run}
         states={states}
@@ -114,6 +116,35 @@ export function TableRowMenuItems({ run, states, ...table }: VerbProps) {
         states={states}
         verb="splitCell"
         icon={<TableCellsSplit aria-hidden />}
+      />
+    </>
+  );
+}
+
+function RowAxisItems({
+  run,
+  states,
+  onFirstRow,
+}: Pick<VerbProps, "run" | "states" | "onFirstRow">) {
+  return (
+    <>
+      {onFirstRow ? (
+        <>
+          <HeaderRowMenuItem run={run} states={states} />
+          <EditorMenuSeparator />
+        </>
+      ) : null}
+      <TableVerbItem
+        run={run}
+        states={states}
+        verb="insertRowAbove"
+        icon={<ArrowUpFromLine aria-hidden />}
+      />
+      <TableVerbItem
+        run={run}
+        states={states}
+        verb="insertRowBelow"
+        icon={<ArrowDownFromLine aria-hidden />}
       />
       <EditorMenuSeparator />
       <TableVerbItem
@@ -138,13 +169,11 @@ export function TableRowMenuItems({ run, states, ...table }: VerbProps) {
         icon={<Trash2 aria-hidden />}
         destructive
       />
-      <EditorMenuSeparator />
-      <TableSubmenu run={run} states={states} {...table} />
     </>
   );
 }
 
-export function TableColumnMenuItems({ run, states, ...table }: VerbProps) {
+function ColumnAxisItems({ run, states }: Pick<VerbProps, "run" | "states">) {
   return (
     <>
       <TableVerbItem
@@ -158,21 +187,6 @@ export function TableColumnMenuItems({ run, states, ...table }: VerbProps) {
         states={states}
         verb="insertColumnRight"
         icon={<ArrowRightFromLine aria-hidden />}
-      />
-      <EditorMenuSeparator />
-      <TableAlignmentItems run={run} alignment={table.alignment} />
-      <EditorMenuSeparator />
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="mergeCells"
-        icon={<TableCellsMerge aria-hidden />}
-      />
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="splitCell"
-        icon={<TableCellsSplit aria-hidden />}
       />
       <EditorMenuSeparator />
       <TableVerbItem
@@ -197,31 +211,55 @@ export function TableColumnMenuItems({ run, states, ...table }: VerbProps) {
         icon={<Trash2 aria-hidden />}
         destructive
       />
-      <EditorMenuSeparator />
-      <TableSubmenu run={run} states={states} {...table} />
     </>
   );
 }
 
-export function TableCellMenuItems({ run, states, ...table }: VerbProps) {
+export function TableRowMenuItems(props: VerbProps) {
   return (
     <>
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="mergeCells"
-        icon={<TableCellsMerge aria-hidden />}
-      />
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="splitCell"
-        icon={<TableCellsSplit aria-hidden />}
-      />
+      <RowAxisItems {...props} />
       <EditorMenuSeparator />
-      <TableAlignmentItems run={run} alignment={table.alignment} />
+      <MergeSplitItems {...props} />
       <EditorMenuSeparator />
-      <TableSubmenu run={run} states={states} {...table} />
+      <TableSubmenu {...props} />
+    </>
+  );
+}
+
+export function TableColumnMenuItems(props: VerbProps) {
+  return (
+    <>
+      <ColumnAxisItems {...props} />
+      <EditorMenuSeparator />
+      <TableAlignmentItems run={props.run} alignment={props.alignment} />
+      <EditorMenuSeparator />
+      <MergeSplitItems {...props} />
+      <EditorMenuSeparator />
+      <TableSubmenu {...props} />
+    </>
+  );
+}
+
+export function TableCellMenuItems(props: VerbProps) {
+  return (
+    <>
+      <MergeSplitItems {...props} />
+      <EditorMenuSeparator />
+      <TableMenuSub label={tableChromeCopy.rowVerbs()} icon={<Rows3 aria-hidden />} name="row">
+        <RowAxisItems {...props} />
+      </TableMenuSub>
+      <TableMenuSub
+        label={tableChromeCopy.columnVerbs()}
+        icon={<Columns3 aria-hidden />}
+        name="column"
+      >
+        <ColumnAxisItems {...props} />
+      </TableMenuSub>
+      <EditorMenuSeparator />
+      <TableAlignmentItems run={props.run} alignment={props.alignment} />
+      <EditorMenuSeparator />
+      <TableSubmenu {...props} />
     </>
   );
 }
@@ -229,13 +267,7 @@ export function TableCellMenuItems({ run, states, ...table }: VerbProps) {
 export function TableMenuItems({ run, states, alignment, placement }: VerbProps) {
   return (
     <>
-      <EditorMenuCheckboxItem
-        data-table-verb="headerRow"
-        checked={states.headerRow.active}
-        onCheckedChange={() => run("headerRow")}
-      >
-        {tableVerbLabel("headerRow")}
-      </EditorMenuCheckboxItem>
+      <HeaderRowMenuItem run={run} states={states} />
       <EditorMenuSeparator />
       <TableAlignmentItems run={run} alignment={alignment} />
       <EditorMenuSeparator />
@@ -270,6 +302,20 @@ export function TableMenuItems({ run, states, alignment, placement }: VerbProps)
   );
 }
 
+export function tableMenuPropsFromState(
+  editor: Editor,
+  state: EditorState,
+  target: TableMenuTarget = { kind: "selection" },
+): VerbProps {
+  return {
+    run: (id) => runTableVerbOn(editor, target, id),
+    states: tableVerbStates(state, { editable: editor.isEditable }),
+    alignment: selectedColumnAlignment(state),
+    placement: selectedTablePlacement(state),
+    onFirstRow: isFirstRowSelected(state),
+  };
+}
+
 export function tableMenuProps(
   editor: Editor,
   target: TableMenuTarget = { kind: "selection" },
@@ -277,12 +323,7 @@ export function tableMenuProps(
   const state = tableTargetState(editor, target);
   if (!state) return null;
 
-  return {
-    run: (id) => runTableVerbOn(editor, target, id),
-    states: tableVerbStates(state, { editable: editor.isEditable }),
-    alignment: selectedColumnAlignment(state),
-    placement: selectedTablePlacement(state),
-  };
+  return tableMenuPropsFromState(editor, state, target);
 }
 
 export function TableCaretMenuItems({ editor }: { editor: Editor }) {
@@ -291,16 +332,19 @@ export function TableCaretMenuItems({ editor }: { editor: Editor }) {
 
   return (
     <>
+      <MergeSplitItems {...props} />
+      <EditorMenuSeparator />
       <TableMenuSub label={tableChromeCopy.rowVerbs()} icon={<Rows3 aria-hidden />} name="row">
-        <TableRowMenuItems {...props} />
+        <RowAxisItems {...props} />
       </TableMenuSub>
       <TableMenuSub
         label={tableChromeCopy.columnVerbs()}
         icon={<Columns3 aria-hidden />}
         name="column"
       >
-        <TableColumnMenuItems {...props} />
+        <ColumnAxisItems {...props} />
       </TableMenuSub>
+      <TableSubmenu {...props} />
     </>
   );
 }
