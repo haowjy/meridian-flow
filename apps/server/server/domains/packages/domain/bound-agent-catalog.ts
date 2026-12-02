@@ -108,7 +108,6 @@ export function createBoundAgentCatalog(input: {
   levelFiles: AgentLevelFiles;
   builtins: AgentSourceSnapshot[];
   modelFor(named?: string): string | undefined;
-  unavailableReasons(definition: CompiledAgentDefinition, model: string): string[];
   modelUnavailable(model: string): string[];
 }): BoundAgentCatalog {
   const { store } = input;
@@ -144,7 +143,7 @@ export function createBoundAgentCatalog(input: {
     }
     const model = modelOf(definition);
     if (!model) return ["No configured default model is available."];
-    return input.unavailableReasons(definition, model);
+    return input.modelUnavailable(model);
   };
 
   const itemOf = (entry: Combined<AgentEntry>): AgentCatalogItem => {
@@ -402,7 +401,7 @@ export function createBoundAgentCatalog(input: {
             )),
         model: runs.configuration.model,
         effort: runs.configuration.effort ?? null,
-        unavailableReasons: input.unavailableReasons(agent.definition, runs.configuration.model),
+        unavailableReasons: input.modelUnavailable(runs.configuration.model),
       };
     },
 

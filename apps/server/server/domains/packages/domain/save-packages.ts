@@ -1,6 +1,5 @@
 import {
   type AgentFileChange,
-  type AgentFinding,
   type AgentPackageStatus,
   type AgentsLevel,
   type SaveOutcome,
@@ -12,7 +11,7 @@ import type { AgentRevisionStore, PackageSave } from "../ports/agent-revision-st
 import { checkPackage } from "./check-package.js";
 import { type CompiledPackage, isError } from "./compile-package.js";
 import { defaultManifest } from "./level-packages.js";
-import { agentPath, agentSlugOf, MANIFEST_PATH, skillPath, skillSlugOf } from "./mars.js";
+import { agentPath, MANIFEST_PATH, skillPath, skillSlugOf } from "./mars.js";
 import {
   agentsOf,
   filesDigest,
@@ -70,23 +69,12 @@ function changesOf(
   });
 }
 
-const findingOf = (item: AgentFinding): AgentFinding => ({
-  file: item.file,
-  code: item.code,
-  severity: item.severity,
-  path: item.path,
-  message: item.message,
-});
-
 function packagesOf(level: PackageLevel | undefined): Map<string, CompiledPackage> {
   const packages = new Map<string, CompiledPackage>();
   if (level?.root) packages.set("", level.root);
   for (const item of level?.imports ?? []) packages.set(folderOf(item.name), item.package);
   return packages;
 }
-
-const agentSlugOrSkill = (file: string) =>
-  agentSlugOf(file) !== undefined || skillSlugOf(file) !== undefined;
 
 const byFolder = (a: string, b: string) =>
   a === b ? 0 : a === "" ? -1 : b === "" ? 1 : a < b ? -1 : 1;
@@ -105,46 +93,51 @@ export function createPackageSaver(input: {
   const savedFiles = async (save: PackageSave | null | undefined) =>
     (await savedPackageOf(save))?.files;
 
-  function keepLastGood(pkg: CompiledPackage, saved: CompiledPackage | undefined) {
-    let effective = pkg;
-    const kept: string[] = [];
-    if (!saved) return { effective, kept };
+  function prepareSave(pkg: CompiledPackage | undefined, saved: CompiledPackage | undefined) {
+    const raw = pkg && checkPackage(pkg);
+    const blocked = Boolean(raw?.blocking.length);
+    const current = {
+      effective: pkg,
+      kept: [],
+      leftOut: blocked ? [] : (raw?.leftOut ?? []),
+      blocked,
+      findings: raw?.findings ?? [],
+    };
+    if (!pkg || !saved || !current.leftOut.length) return current;
     const usable = new Set<string>([
       ...saved.agents.filter((agent) => agent.definition).map((agent) => agentPath(agent.slug)),
       ...saved.skills
         .filter((skill) => !skill.diagnostics.some(isError))
         .map((skill) => skillPath(skill.slug)),
     ]);
-    const hasOwnError = (path: string) => {
-      const agent = effective.agents.find((item) => agentPath(item.slug) === path);
-      return (
-        !agent || agent.diagnostics.some((d) => isError(d) && !d.code.startsWith("flow.subagent-"))
-      );
-    };
-    for (const ownOnly of [true, false]) {
-      const out = checkPackage(effective).leftOut.filter(
-        (path) => usable.has(path) && !kept.includes(path) && (!ownOnly || hasOwnError(path)),
-      );
-      if (out.length === 0) continue;
-      const files = { ...effective.files };
-      for (const path of out) {
-        const slug = skillSlugOf(path);
-        const own =
-          slug === undefined
-            ? (name: string) => name === path
-            : (name: string) => name.startsWith(`skills/${slug}/`);
-        for (const name of Object.keys(files)) if (own(name)) delete files[name];
-        for (const [name, text] of Object.entries(saved.files)) if (own(name)) files[name] = text;
-      }
-      const problems = Object.fromEntries(
-        Object.entries(pkg.problems).filter(
-          ([path]) => !kept.includes(path) && !out.includes(path),
-        ),
-      );
-      effective = levels.compile({ coordinate: pkg.coordinate, files, problems });
-      kept.push(...out);
+    const kept = current.leftOut.filter((path) => usable.has(path));
+    if (!kept.length) return current;
+
+    const files = { ...pkg.files };
+    for (const path of kept) {
+      const slug = skillSlugOf(path);
+      const owns =
+        slug === undefined
+          ? (name: string) => name === path
+          : (name: string) => name.startsWith(`skills/${slug}/`);
+      for (const name of Object.keys(files)) if (owns(name)) delete files[name];
+      for (const [name, text] of Object.entries(saved.files)) if (owns(name)) files[name] = text;
     }
-    return { effective, kept };
+    const problems = { ...pkg.problems };
+    for (const path of kept) delete problems[path];
+    const effective = levels.compile({ coordinate: pkg.coordinate, files, problems });
+    const { findings, leftOut } = checkPackage(effective);
+    const held = new Set([...kept, ...leftOut]);
+    return {
+      blocked,
+      effective,
+      kept,
+      leftOut,
+      findings: [
+        ...current.findings.filter((item) => held.has(item.file)),
+        ...findings.filter((item) => !held.has(item.file)),
+      ],
+    };
   }
 
   async function statuses(all: PackageLevel[], saves: Saves): Promise<AgentPackageStatus[]> {
@@ -157,9 +150,7 @@ export function createPackageSaver(input: {
         const save = saves[level].find((item) => item.folder === folder);
         const saved = save?.packageRevisionId ? save : undefined;
         const savedPackage = await savedPackageOf(saved);
-        const check = pkg ? checkPackage(pkg) : undefined;
-        const blocked = check !== undefined && check.blocking.length > 0;
-        const effective = pkg && !blocked ? keepLastGood(pkg, savedPackage).effective : pkg;
+        const { effective, blocked, findings } = prepareSave(pkg, savedPackage);
         const state: AgentPackageStatus["state"] = !effective
           ? saved
             ? "removed"
@@ -183,7 +174,7 @@ export function createPackageSaver(input: {
               ? { saveId: save.id, at: save.createdAt.toISOString(), by: save.savedBy }
               : null,
           changes: changesOf(savedPackage?.files, effective?.files, level, folder),
-          findings: (check?.findings ?? []).map(findingOf),
+          findings,
         });
       }
     }
@@ -223,22 +214,7 @@ export function createPackageSaver(input: {
             const saved = latest?.packageRevisionId ? latest : undefined;
             if (!pkg && !saved) return { value: undefined };
             const savedPackage = await savedPackageOf(saved);
-            const check = pkg ? checkPackage(pkg) : undefined;
-            const blocked = check !== undefined && check.blocking.length > 0;
-            const { effective, kept } =
-              pkg && !blocked
-                ? keepLastGood(pkg, savedPackage)
-                : { effective: pkg, kept: [] as string[] };
-            const leftOut = effective && !blocked ? checkPackage(effective).leftOut : [];
-            const shown = shownFindings(check?.findings ?? [])
-              .filter(
-                (item) =>
-                  item.severity !== "error" ||
-                  !agentSlugOrSkill(item.file) ||
-                  kept.includes(item.file) ||
-                  leftOut.includes(item.file),
-              )
-              .map(findingOf);
+            const { effective, kept, leftOut, blocked, findings } = prepareSave(pkg, savedPackage);
             const base = {
               level,
               folder,
@@ -247,22 +223,23 @@ export function createPackageSaver(input: {
               leftOut,
               renamed: [] as string[],
               savedBefore: saved !== undefined,
+              findings: shownFindings(findings),
             };
             if (blocked) {
               return {
                 value: {
                   ...base,
                   outcome: "failed" as const,
-                  findings: shown.filter((item) => item.severity === "error"),
+                  findings: findings.filter(isError),
                 },
               };
             }
             if (effective && saved && filesDigest(effective) === saved.contentDigest) {
-              return { value: { ...base, outcome: "unchanged" as const, findings: shown } };
+              return { value: { ...base, outcome: "unchanged" as const } };
             }
             const revision = effective ? await levels.install(effective) : undefined;
             return {
-              value: { ...base, outcome: "saved" as const, findings: shown },
+              value: { ...base, outcome: "saved" as const },
               publish: { packageRevisionId: revision?.packageRevisionId ?? null, savedBy: by },
             };
           },

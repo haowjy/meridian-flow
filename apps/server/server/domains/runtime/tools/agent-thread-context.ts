@@ -13,7 +13,6 @@ import type {
   BoundAgentCatalog,
 } from "../../packages/index.js";
 import type { ThreadRepository } from "../../threads/index.js";
-import { agentDefinitionUnsupportedReasons } from "../agent-definition-support.js";
 import { bindingNamesSkills } from "../loop/available-skills.js";
 import { readChainPermission } from "../loop/permissions/agent-chain.js";
 import { advertiseTools } from "../loop/permissions/tool-policy.js";
@@ -71,11 +70,6 @@ export async function resolveAgentThreadTurnContext(
   input: ResolveAgentThreadTurnContextInput,
 ): Promise<AgentThreadTurnContext> {
   const binding = await followedThreadBinding(input);
-  if (binding.revision) {
-    const reasons = agentDefinitionUnsupportedReasons(binding.revision.definition);
-    if (reasons.length) throw new Error(reasons.join(" "));
-  }
-
   const policy = withoutSkillToolWhenNoSkills(
     projectToolPolicy(binding.configuration, input.thread.kind),
     binding,
@@ -94,7 +88,7 @@ export async function resolveAgentThreadTurnContext(
     policy,
     agentBody,
     appendPrompt: binding.invocationOverlay?.appendSystemPrompt,
-    subagentGuidance: input.thread.kind === "subagent" ? SUBAGENT_GUIDANCE : undefined,
+    subagentGuidance: policy.has("return_result") ? SUBAGENT_GUIDANCE : undefined,
     permissionGuidance: (await chainIsReadOnly(input, binding.configuration.permission))
       ? READ_PERMISSION_GUIDANCE
       : undefined,

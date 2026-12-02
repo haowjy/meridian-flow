@@ -114,7 +114,9 @@ id adds (`fable 5.1 20261201`): a name once shown never changes when a sibling a
 build fails, naming the models, on two offerings with the same name.
 An Agent file's `model` may be a picker name: `resolveModelName` turns a family alias into its newest available
 model and an "alias version" into that model; an id stays as written. `modelFor(gateway, named?)` is the one port that
-names a model: the default for no name, else `resolveModelName`. It runs when a chat starts
+names a model: the offered model from `resolveModelName`, or the host's default when the file
+omits the name or that model isn't offered. Without a fallback, the unavailable model still
+gets a reason. It runs when a chat starts
 (`resolveAgentConfiguration`), for the catalog's availability check, and on a spawn's `overrides.model`
 (`resolveChildInvocation`), and the binding stores the id. A running chat
 keeps it: each turn reads the binding in `resolveAgentThreadTurnContext`, and a model still offered is never moved. A

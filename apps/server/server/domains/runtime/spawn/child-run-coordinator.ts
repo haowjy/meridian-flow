@@ -5,7 +5,7 @@ import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ExecutionReportCorrelation, SpawnResult } from "@meridian/contracts/spawn";
 import type { Block, Thread, ThreadActivity } from "@meridian/contracts/threads";
 import type { EventSink } from "../../observability/index.js";
-import type { AgentRevisionStore, CompiledAgentDefinition } from "../../packages/index.js";
+import type { AgentRevisionStore } from "../../packages/index.js";
 import type {
   LiveEventWriter,
   SubagentThreadFactory,
@@ -88,7 +88,6 @@ export interface ChildRunCoordinatorDeps {
     "readThreadBinding" | "readRevision" | "readSource" | "readPackageDefinitions" | "bindThread"
   >;
   modelFor: ModelFor;
-  unavailableReasons(definition: CompiledAgentDefinition, model: string): string[];
   modelUnavailable(model: string): string[];
   eventSink: EventSink;
 }

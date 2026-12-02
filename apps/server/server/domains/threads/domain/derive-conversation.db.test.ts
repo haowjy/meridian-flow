@@ -69,7 +69,6 @@ else
         levelFiles: levels,
         builtins: [],
         modelFor: (name) => name ?? "gpt-5.6-luna",
-        unavailableReasons: () => [],
         modelUnavailable: () => [],
       });
       const slug = `fork-agent-${crypto.randomUUID()}`;

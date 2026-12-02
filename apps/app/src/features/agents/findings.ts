@@ -22,8 +22,8 @@ export function findingSentence(finding: AgentFinding): string {
     case "field.unknown":
       if (key) return t`${key} isn't a known key, so it has no effect`;
       break;
-    case "skill-ref.missing": {
-      const skill = /references skill `([^`]+)`/.exec(finding.message)?.[1];
+    case "flow.skill-missing": {
+      const skill = name;
       if (skill) return t`No skill is named ${skill} in this package.`;
       break;
     }

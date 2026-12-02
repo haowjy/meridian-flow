@@ -29,6 +29,7 @@ export {
 export { generalAgentSource, readBuiltinPackages } from "./domain/default-package-seeding.js";
 export { createFetchBudget, FETCH_LIMITS, type FetchLimits } from "./domain/fetch-budget.js";
 export { type SkillListing, skillListingFromMarkdown } from "./domain/skill-listing.js";
+export { projectSpawnDenials } from "./domain/tool-rules.js";
 export type { SkillFiles } from "./domain/types.js";
 export {
   type AgentLevelFiles,

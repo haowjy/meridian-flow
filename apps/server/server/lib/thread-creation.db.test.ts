@@ -34,7 +34,6 @@ async function fixture() {
     store: app.agentRevisions,
     levelFiles: noLevelFiles,
     builtins: [generalAgentSource("fixture-model")],
-    unavailableReasons: () => [],
     modelUnavailable: () => [],
   });
   const general = (await agentCatalog.list(userId, {})).agents.find(

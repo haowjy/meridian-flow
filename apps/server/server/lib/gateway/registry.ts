@@ -1,4 +1,4 @@
-import type { GatewayConfig, ProviderConfig } from "@meridian-flow/runtime/gateway";
+import type { Gateway, GatewayConfig, ProviderConfig } from "@meridian-flow/runtime/gateway";
 import {
   createLayeredTokenRateSource,
   MOCK_FIXTURE_TOKEN_RATES,
@@ -47,11 +47,23 @@ export function modelFor(gateway: {
   function name(named: string): string;
   function name(named?: string): string | undefined;
   function name(named?: string): string | undefined {
-    return named === undefined
-      ? gateway.getDefaultModel()
-      : resolveModelName(named, gateway.listModels());
+    const fallback = gateway.getDefaultModel();
+    if (named === undefined) return fallback;
+    const models = gateway.listModels();
+    const resolved = resolveModelName(named, models);
+    return models.some((model) => model.id === resolved) ? resolved : (fallback ?? resolved);
   }
   return name;
+}
+
+export function agentModelUnavailableReasons(
+  gateway: Pick<Gateway, "listModels">,
+  model: string,
+): string[] {
+  if (!gateway.listModels().some((item) => item.id === model)) {
+    return [`The model ${model} isn't available.`];
+  }
+  return [];
 }
 
 export function hasRealApiKey(key: string | undefined): boolean {

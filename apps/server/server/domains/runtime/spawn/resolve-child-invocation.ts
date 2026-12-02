@@ -10,7 +10,6 @@ import {
   type AgentRevision,
   type AgentRevisionBinding,
   type AgentRevisionStore,
-  type CompiledAgentDefinition,
   resolveAgentConfiguration,
 } from "../../packages/index.js";
 import {
@@ -31,7 +30,6 @@ export interface ResolveChildInvocationDeps {
     "readRevision" | "readSource" | "readPackageDefinitions"
   >;
   modelFor: ModelFor;
-  unavailableReasons(definition: CompiledAgentDefinition, model: string): string[];
   modelUnavailable(model: string): string[];
 }
 
@@ -84,7 +82,7 @@ export async function resolveChildInvocation(
       };
     }
     const childAgent = await deps.agentRevisions.readRevision(target.definitionRevisionId);
-    if (!childAgent || childAgent.definition.metadata["model-invocable"] === false) {
+    if (!childAgent) {
       return {
         ok: false,
         error: meridianErrorFromSystem(
@@ -144,22 +142,12 @@ export async function resolveChildInvocation(
     };
   }
 
-  if (revision) {
-    const unavailable = deps.unavailableReasons(revision.definition, configuration.model);
-    if (unavailable.length) {
-      return {
-        ok: false,
-        error: meridianErrorFromSystem("spawn_agent_unavailable", unavailable.join(" ")),
-      };
-    }
-  } else {
-    const unavailable = deps.modelUnavailable(configuration.model);
-    if (unavailable.length) {
-      return {
-        ok: false,
-        error: meridianErrorFromSystem("spawn_agent_unavailable", unavailable.join(" ")),
-      };
-    }
+  const unavailable = deps.modelUnavailable(configuration.model);
+  if (unavailable.length) {
+    return {
+      ok: false,
+      error: meridianErrorFromSystem("spawn_agent_unavailable", unavailable.join(" ")),
+    };
   }
 
   const invocationOverlay: InvocationOverlay | null =
