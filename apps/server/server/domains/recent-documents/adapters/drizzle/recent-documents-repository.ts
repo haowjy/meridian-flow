@@ -14,6 +14,7 @@ import {
   currentDrizzleDb,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
+import { spaceAccessFor } from "../../../../shared/space-membership.js";
 import { classifyAuthoritativeIdentity } from "../../../context/index.js";
 import {
   LIVE_TREE,
@@ -35,8 +36,14 @@ const folders = visibleFolders(LIVE_TREE);
 
 function visibleIdentity(userId: UserId): SQL {
   const predicate = and(
-    or(eq(treeLists.userId, userId), and(eq(projects.userId, userId), isNull(projects.deletedAt))),
-    or(isNull(treeLists.rootThreadId), lineageHasLiveMember(treeLists.rootThreadId)),
+    or(eq(treeLists.userId, userId), spaceAccessFor(userId)),
+    or(
+      isNull(treeLists.rootThreadId),
+      and(
+        lineageHasLiveMember(treeLists.rootThreadId),
+        or(eq(threads.visibility, "space"), eq(threads.createdByUserId, userId)),
+      ),
+    ),
     or(isNull(works.id), and(isNull(works.deletedAt), isNull(works.archivedAt))),
   );
   if (!predicate) throw new Error("Recent document visibility predicate is empty");
@@ -134,7 +141,7 @@ export function createDrizzleRecentDocumentsRepository(deps: {
       const [requestProject] = await tx
         .select({ id: projects.id, name: projects.name })
         .from(projects)
-        .where(and(eq(projects.id, projectId as ProjectId), eq(projects.userId, userId)));
+        .where(and(eq(projects.id, projectId as ProjectId), spaceAccessFor(userId)));
       if (!requestProject) return [];
       const rows = await tx
         .select({

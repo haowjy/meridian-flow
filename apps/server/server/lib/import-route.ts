@@ -1,7 +1,7 @@
 import type { H3Event } from "nitro/h3";
 import { createError, getRouterParam } from "nitro/h3";
 import { ImportError } from "../domains/import/index.js";
-import { requireProjectOwner } from "../domains/projects/index.js";
+import { requireSpaceRole } from "../domains/projects/index.js";
 import { requireAppUser } from "./auth-gate.js";
 import { containerTarget, requireFileGrant, withEditGrants } from "./file-access-http.js";
 import type { UserLimit } from "./rate-limit.js";
@@ -9,7 +9,12 @@ import { requireRequestId } from "./request-id.js";
 export async function resolveImportRoute(event: H3Event, limit?: UserLimit) {
   const { app, user } = await requireAppUser(event, limit);
   const projectId = requireRequestId(getRouterParam(event, "projectId"), "projectId");
-  await requireProjectOwner({ projects: app.projectRepo }, projectId, user.userId);
+  await requireSpaceRole(
+    { projects: app.projectRepo },
+    projectId,
+    user.userId,
+    event.req.method === "GET" ? "read" : "edit",
+  );
   const service = app.imports(projectId, user.userId);
   async function execute<T>(run: () => Promise<T>) {
     try {

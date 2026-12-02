@@ -1,9 +1,9 @@
-import type { UserId } from "@meridian/contracts";
 import { matchDocumentPath } from "@meridian/contracts";
 import type { Database } from "@meridian/database";
 import { documentPreviousLocations, documents, projects } from "@meridian/database/schema";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
+import { spaceAccessFor } from "../../../shared/space-membership.js";
 import { createDocumentUriResolver, ownedByRequestSql } from "../../tree/index.js";
 import type { DocumentLinkHistory } from "../ports/document-link-resolver.js";
 
@@ -22,10 +22,7 @@ export function createDrizzleDocumentLinkHistory(db: Database): DocumentLinkHist
             { projectId: sql`${documents.projectId}`, userId: sql`${documents.userId}` },
             { projectId: sql`${input.projectId}::uuid`, accountId: sql`${input.userId}::uuid` },
           ),
-          or(
-            isNull(documents.projectId),
-            and(eq(projects.userId, input.userId as UserId), isNull(projects.deletedAt)),
-          ),
+          or(isNull(documents.projectId), spaceAccessFor(input.userId)),
         ),
       );
     return row ? currentUri(documentId) : null;

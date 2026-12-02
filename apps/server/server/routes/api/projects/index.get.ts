@@ -14,10 +14,11 @@ export default defineEventHandler(async (event) => {
   const projects = await projectRepo.listByUser(userId, { search: q });
 
   return serializeTransport({
-    projects: projects.map(({ documentCount, wordCount, ...project }) => ({
+    projects: projects.map(({ documentCount, wordCount, role, ...project }) => ({
       ...projectDto(project),
       documentCount,
       wordCount,
+      role,
     })),
   } satisfies ListProjectsResponse);
 });

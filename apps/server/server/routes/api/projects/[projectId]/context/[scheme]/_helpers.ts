@@ -10,7 +10,7 @@ import {
   type FileTarget,
   isFileAccessDenied,
 } from "../../../../../../domains/file-policy/index.js";
-import { requireProjectOwner } from "../../../../../../domains/projects/index.js";
+import { requireSpaceRole } from "../../../../../../domains/projects/index.js";
 import { requireAppUser } from "../../../../../../lib/auth-gate.js";
 import type { AppServices } from "../../../../../../lib/compose.js";
 import { throwContextWorkMissingHttpError } from "../../../../../../lib/context-error-http.js";
@@ -46,7 +46,12 @@ export async function resolveContextRoute(
 ): Promise<ResolvedContextRoute> {
   const { app, user } = await requireAppUser(event, limit);
   const projectId = getRouterParam(event, "projectId") ?? "";
-  await requireProjectOwner({ projects: app.projectRepo }, projectId, user.userId);
+  await requireSpaceRole(
+    { projects: app.projectRepo },
+    projectId,
+    user.userId,
+    event.req.method === "GET" ? "read" : "edit",
+  );
   const userId = user.userId;
   const scheme = schemeOverride ?? parseScheme(getRouterParam(event, "scheme") ?? "");
   const query = getQuery(event);

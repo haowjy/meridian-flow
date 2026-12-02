@@ -1,5 +1,6 @@
 import type { ProjectId, UserId } from "../ids.js";
 import type { ProjectSettings } from "../jsonb.js";
+import type { SpaceRole } from "./space-sharing.js";
 
 export interface Project {
   id: ProjectId;
@@ -23,7 +24,7 @@ export type ProjectCounts = {
   wordCount: number;
 };
 
-export type ProjectListItem = ProjectDto & ProjectCounts;
+export type ProjectListItem = ProjectDto & ProjectCounts & { role: SpaceRole };
 
 export type ProjectAvailabilityCode = "project_deleted";
 
@@ -46,3 +47,5 @@ export type ProjectTemplate = keyof typeof PROJECT_TEMPLATES;
 export function isProjectTemplate(input: unknown): input is ProjectTemplate {
   return typeof input === "string" && Object.hasOwn(PROJECT_TEMPLATES, input);
 }
+
+export * from "./space-sharing.js";

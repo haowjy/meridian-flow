@@ -14,7 +14,7 @@ flowchart LR
   lib["lib<br/><small>builds every domain and hands it to the routes</small>"]:::module
   conversation["conversation<br/><small>chat turns and the model</small>"]:::group
   documents["documents<br/><small>live documents, drafts, who may edit</small>"]:::group
-  workspace["workspace<br/><small>projects, Works, what was open</small>"]:::group
+  workspace["workspace<br/><small>Space membership, Works, what was open</small>"]:::group
   files["files<br/><small>import, export, uploads, bytes</small>"]:::group
   account["account<br/><small>credits, settings, safe logging</small>"]:::group
   models["models<br/><small>the AI providers</small>"]:::context
@@ -61,7 +61,7 @@ The writer's documents: live Loro rooms, drafts, the context filesystem and who 
 
 Projects and Works: who owns what, and what the writer had open.
 
-`projects` and `recent-documents`. A Work is a task-scoped editing context in a project; these domains gate writes on it and remember what the writer opened lately.
+`projects` and `recent-documents`. A Work is a task-scoped editing context in a project; these domains check Space membership, gate writes on Works, and remember what each writer opened lately.
 
 - Kind: group
 - Opens: [Workspace](server-workspace.md)

@@ -4,7 +4,7 @@ export {
   createPgFileAccessChanges,
   type PgFileAccessChanges,
 } from "./adapters/file-access-changes.js";
-export { createOwnerFileGrants } from "./adapters/owner-file-grants.js";
+export { createSpaceMemberGrants } from "./adapters/space-member-grants.js";
 export { createAllowAllFileAccess } from "./allow-all-file-access.js";
 export { skillLevel, sourceDestination } from "./domain/policy.js";
 export {
@@ -32,10 +32,12 @@ export {
   type FileAccess,
 } from "./file-access.js";
 export {
+  chatAccessKey,
   documentAccessKey,
   type FileAccessChange,
   type FileAccessChanges,
   fileAccessChangeKey,
+  memberAccessKey,
   ownerAccessKey,
   projectAccessKey,
 } from "./ports/file-access-changes.js";

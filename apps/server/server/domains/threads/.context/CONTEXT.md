@@ -4,6 +4,16 @@ Owns durable threads, turns, blocks, model responses, and the event journal that
 feeds AG-UI clients. Threads use `thread_works` for Work membership: exactly one
 primary membership is active, and No Work is a real Work row.
 
+## Chat visibility
+
+Chats start private. A Space member can read one they created or a chat shared
+with the Space. Only the creator can send turns, and they must still have edit
+access to the Space. A collaborator who forks takes the settled transcript prefix
+into a private chat under their own account, with a new lineage, their own
+Agent binding and a fresh prompt bake. They do not inherit the source chat's
+Scratch, pins, or editing targets. A source chat's journal does not announce
+private derivations to Space members.
+
 ## Creation and derivation
 
 Policy is in [fork and handoff][kb-derivation]. `SubagentThreadFactory` is the only
@@ -17,8 +27,8 @@ subagent creation boundary.
   fork or handoff still inherits.
 - The cutoff owner is the chat a fork's `origin_turn_id` points at
   (`findCutoffOwnerThreadId`), never the spawn parent. The chat the writer acted on is
-  recorded beside it: as the handoff seed turn's `metadata.sourceThreadId`, and on the
-  fork's `agent.fork` event.
+  recorded beside it: as the handoff seed turn's `metadata.sourceThreadId`, and on a private
+  source chat's `agent.fork` event.
 
 ## Prompt lifetime
 

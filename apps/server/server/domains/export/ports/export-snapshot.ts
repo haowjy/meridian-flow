@@ -20,7 +20,10 @@ export type ExportSourceRoot = Pick<
 > & { uri: string };
 export type ExportFolder = ExportSourceRoot & { path: string };
 export interface ExportSnapshotStore {
-  read(projectId: string): Promise<{
+  read(
+    projectId: string,
+    accountId: string,
+  ): Promise<{
     documents: ExportDocument[];
     folders: ExportFolder[];
     sources: ExportSourceRoot[];

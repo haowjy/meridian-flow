@@ -73,6 +73,8 @@ function parseChange(payload: string): FileAccessChange {
     workId?: unknown;
     rootThreadId?: unknown;
     projectId?: unknown;
+    userId?: unknown;
+    threadId?: unknown;
     documentId?: unknown;
     closed?: ClosedOwnerWhy;
   };
@@ -80,7 +82,12 @@ function parseChange(payload: string): FileAccessChange {
     return { workId: value.workId as WorkId, closed: value.closed };
   if (typeof value.rootThreadId === "string")
     return { rootThreadId: value.rootThreadId, closed: value.closed };
-  if (typeof value.projectId === "string") return { projectId: value.projectId };
+  if (typeof value.projectId === "string")
+    return {
+      projectId: value.projectId,
+      ...(typeof value.userId === "string" && { userId: value.userId }),
+    };
+  if (typeof value.threadId === "string") return { threadId: value.threadId };
   if (typeof value.documentId === "string") return { documentId: value.documentId };
   throw new Error("Malformed file access change");
 }

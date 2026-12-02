@@ -21,9 +21,11 @@ export function createDrizzleProjectChatFeedRepository(
         SELECT t.id AS thread_id
         FROM threads t
         JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL
+        JOIN space_members sm ON sm.space_id = p.id AND sm.user_id = ${input.userId}::uuid
         LEFT JOIN thread_user_state tus
           ON tus.thread_id = t.id AND tus.user_id = ${input.userId}::uuid
         WHERE t.project_id = ${input.projectId}::uuid
+          AND (t.visibility = 'space' OR t.created_by_user_id = ${input.userId}::uuid)
           AND t.kind = 'primary'
           AND t.deleted_at IS NULL
           AND (NOT ${input.favorite} OR COALESCE(tus.is_favorite, false))

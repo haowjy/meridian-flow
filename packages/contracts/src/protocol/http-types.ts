@@ -251,6 +251,7 @@ export const forkThreadRequestSchema = z
   .object({
     id: z.string(),
     originTurnId: z.uuid(),
+    agentSelection: agentSelectionSchema.optional(),
   })
   .strict();
 

@@ -1,8 +1,9 @@
 import type { Filetype, UploadOwner } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { projects, threads, uploadIntakes } from "@meridian/database/schema";
-import { and, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
+import { spaceAccessFor } from "../../../shared/space-membership.js";
 import { chatUploadUri, createTreeReader } from "../../tree/index.js";
 import type { ProjectHintPort } from "../ports/project-hints.js";
 import {
@@ -51,17 +52,11 @@ async function readReservation(db: Database, projectId: string, intakeId: string
   return row ? mapRow(row.intake, row.chatRef) : null;
 }
 
-async function projectOwnedBy(db: Database, projectId: string, actorUserId: string) {
+async function canEditProject(db: Database, projectId: string, actorUserId: string) {
   const [project] = await currentDrizzleDb(db)
     .select({ id: projects.id })
     .from(projects)
-    .where(
-      and(
-        eq(projects.id, projectId as never),
-        eq(projects.userId, actorUserId as never),
-        isNull(projects.deletedAt),
-      ),
-    )
+    .where(and(eq(projects.id, projectId as never), spaceAccessFor(actorUserId, "edit")))
     .limit(1);
   return Boolean(project);
 }
@@ -72,13 +67,26 @@ async function resolveOwner(
   actorUserId: string,
 ) {
   const activeDb = currentDrizzleDb(db);
-  if (!(await projectOwnedBy(db, owner.projectId, actorUserId))) return null;
+  if (!(await canEditProject(db, owner.projectId, actorUserId))) return null;
   const [chat] = await activeDb
-    .select({ ref: threads.ref, kind: threads.kind, projectId: threads.projectId })
+    .select({
+      ref: threads.ref,
+      kind: threads.kind,
+      projectId: threads.projectId,
+      createdBy: threads.createdByUserId,
+      deletedAt: threads.deletedAt,
+    })
     .from(threads)
     .where(eq(threads.id, owner.chatId as never))
     .limit(1);
-  if (chat && (chat.kind !== "primary" || chat.projectId !== owner.projectId)) return null;
+  if (
+    chat &&
+    (chat.kind !== "primary" ||
+      chat.projectId !== owner.projectId ||
+      chat.createdBy !== actorUserId ||
+      chat.deletedAt)
+  )
+    return null;
   return { chatRef: chat?.ref ?? null };
 }
 
@@ -139,7 +147,7 @@ export function createDrizzleUploadIntakeRepository(
           const placement =
             requester.kind === "chat"
               ? await resolveOwner(db, requester, input.actorUserId)
-              : (await projectOwnedBy(db, requester.projectId, input.actorUserId))
+              : (await canEditProject(db, requester.projectId, input.actorUserId))
                 ? { chatRef: null }
                 : null;
           if (!placement) return { kind: "owner_unavailable" };
@@ -270,7 +278,20 @@ export function createDrizzleUploadIntakeRepository(
         )
         .returning();
       if (!row) throw new Error("Upload reservation unavailable during finalize");
-      if (row.ownerThreadId) hints.publishChatUploadsHint(projectId);
+      if (row.ownerThreadId) {
+        const [thread] = await currentDrizzleDb(db)
+          .select({
+            visibility: threads.visibility,
+            creator: threads.createdByUserId,
+          })
+          .from(threads)
+          .where(eq(threads.id, row.ownerThreadId));
+        if (thread)
+          hints.publishChatUploadsHint(
+            projectId,
+            thread.visibility === "private" ? thread.creator : undefined,
+          );
+      }
       return placedOf(claimedOf(mapRow(row, await chatRefOf(row.ownerThreadId))));
     },
     async listAbandoned(cutoff, limit) {

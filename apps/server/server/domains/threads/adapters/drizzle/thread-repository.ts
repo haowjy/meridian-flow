@@ -4,7 +4,18 @@ import type { PromptBake, SpawnStatus, Thread, ThreadKind } from "@meridian/cont
 import { formatThreadRef } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import * as schema from "@meridian/database/schema";
-import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import { chatDraftId, rootDraftFor } from "../../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
@@ -13,6 +24,7 @@ import {
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { allocateHandleNumber } from "../../../../shared/handle-counter.js";
+import { memberRoleSql, spaceAccessFor } from "../../../../shared/space-membership.js";
 import { lockThreadForMutation } from "../../../../shared/thread-work-lock.js";
 import type { LineageScratchLifecycle } from "../../../context/index.js";
 import { normalizeThreadCreate } from "../../domain/thread-create.js";
@@ -289,12 +301,16 @@ export function createDrizzleThreadRepository(
         );
       return row ? mapThread(row) : null;
     },
-    async findByIdIncludingDeleted(id: ThreadId) {
+    async findByIdIncludingDeleted(id: ThreadId, actorUserId?: UserId) {
       const [row] = await currentDrizzleDb(db)
         .select({
           ...threadColumns,
           workId: schema.threadWorks.workId,
-          project: { userId: schema.projects.userId, deletedAt: schema.projects.deletedAt },
+          project: {
+            userId: schema.projects.userId,
+            deletedAt: schema.projects.deletedAt,
+            role: actorUserId ? memberRoleSql(schema.projects.id, actorUserId) : sql<null>`null`,
+          },
         })
         .from(schema.threads)
         .innerJoin(schema.projects, eq(schema.threads.projectId, schema.projects.id))
@@ -305,6 +321,7 @@ export function createDrizzleThreadRepository(
             ...mapThread(row),
             project: {
               userId: row.project.userId,
+              role: row.project.role,
               deletedAt: row.project.deletedAt?.toISOString() ?? null,
             },
           }
@@ -370,13 +387,13 @@ export function createDrizzleThreadRepository(
           and(
             eq(schema.threads.createdByUserId, userId),
             isNull(schema.threads.deletedAt),
-            isNull(schema.projects.deletedAt),
+            spaceAccessFor(userId),
           ),
         )
         .orderBy(desc(schema.threads.updatedAt));
       return rows.map(mapThread);
     },
-    async listByProject(projectId: ProjectId) {
+    async listByProject(projectId: ProjectId, actorUserId: UserId) {
       const rows = await currentDrizzleDb(db)
         .select(threadListSelect())
         .from(schema.threads)
@@ -388,7 +405,11 @@ export function createDrizzleThreadRepository(
             eq(schema.threads.projectId, projectId),
             eq(schema.threads.kind, "primary"),
             isNull(schema.threads.deletedAt),
-            isNull(schema.projects.deletedAt),
+            spaceAccessFor(actorUserId),
+            or(
+              eq(schema.threads.visibility, "space"),
+              eq(schema.threads.createdByUserId, actorUserId),
+            ),
           ),
         )
         .orderBy(desc(schema.threads.updatedAt));
@@ -511,7 +532,12 @@ export function createDrizzleThreadRepository(
         }),
       );
     },
-    async listRecentByWork(projectId: ProjectId, workId: WorkId, limit: number) {
+    async listRecentByWork(
+      projectId: ProjectId,
+      workId: WorkId,
+      limit: number,
+      actorUserId: UserId,
+    ) {
       const boundedLimit = Math.max(0, Math.min(Math.trunc(limit), 50));
       if (boundedLimit === 0) return [];
       const rows = await currentDrizzleDb(db).execute(sql`
@@ -522,6 +548,7 @@ export function createDrizzleThreadRepository(
           afterSortAt: null,
           afterThreadId: null,
           limit: boundedLimit,
+          actorUserId,
         })})
         SELECT t.title,
           to_char(t.updated_at AT TIME ZONE 'UTC',

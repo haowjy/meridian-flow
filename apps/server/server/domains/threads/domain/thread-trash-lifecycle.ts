@@ -1,5 +1,6 @@
 import type { ThreadId, UserId, WorkId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
+import { hasSpaceRole } from "../../../shared/space-membership.js";
 import type {
   ProjectRepository,
   ProjectWorkAuthorityResolver,
@@ -25,7 +26,7 @@ export interface ThreadTrashTransition {
 
 interface TransitionThreadTrashDeps {
   repos: Pick<ThreadRepositories, "threads" | "threadWorks" | "transaction">;
-  projects: Pick<ProjectRepository, "findById">;
+  projects: Pick<ProjectRepository, "findForMember">;
   works: Pick<WorkRepository, "findById" | "findNoWork">;
   workContextNotices: Pick<WorkContextNotices, "threadChanged">;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
@@ -47,8 +48,8 @@ export async function transitionThreadTrash(
         if (!before || before.userId !== input.userId) {
           throw new ThreadTrashUnavailableError(input.threadId);
         }
-        const project = await deps.projects.findById(before.projectId);
-        if (!project || project.userId !== input.userId) {
+        const project = await deps.projects.findForMember(before.projectId, input.userId, true);
+        if (!project || !hasSpaceRole(project.role, "edit")) {
           throw new ThreadTrashUnavailableError(input.threadId);
         }
         if (!before.deletedAt) return { thread: before, changed: false };
@@ -81,15 +82,16 @@ export async function transitionThreadTrash(
   }
   return deps.repos.transaction(
     async () => {
+      const found = await deps.repos.threads.findByIdIncludingDeleted(input.threadId, input.userId);
+      if (
+        !found ||
+        found.userId !== input.userId ||
+        !hasSpaceRole(found.project?.role ?? null, "edit")
+      )
+        throw new ThreadTrashUnavailableError(input.threadId);
       await deps.stopThreads([input.threadId]);
       const before = await deps.repos.threads.lockByIdIncludingDeleted(input.threadId);
-      if (!before || before.userId !== input.userId) {
-        throw new ThreadTrashUnavailableError(input.threadId);
-      }
-      const project = await deps.projects.findById(before.projectId);
-      if (!project || project.userId !== input.userId) {
-        throw new ThreadTrashUnavailableError(input.threadId);
-      }
+      if (!before) throw new ThreadTrashUnavailableError(input.threadId);
       if (before.deletedAt) return { thread: before, changed: false };
       const thread = await deps.repos.threads.setTrashState(input.threadId, "deleted");
       return { thread, changed: true };

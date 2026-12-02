@@ -22,7 +22,7 @@ import type { FileAccess, FileTarget } from "../domains/file-policy/index.js";
 import {
   type ProjectRepository,
   type ProjectWorkAuthorityResolver,
-  requireProjectOwner,
+  requireSpaceRole,
 } from "../domains/projects/index.js";
 import { parseDestinationParent, parseSiblingPosition } from "./context-destination.js";
 import { contextErrorToHttp, throwContextWorkMissingHttpError } from "./context-error-http.js";
@@ -282,7 +282,7 @@ export async function handleContextCopyRequest(
   deps: ContextCopyRouteDeps,
   input: { projectId: string; userId: string; body: unknown },
 ): Promise<CopyContextEntriesResult> {
-  await requireProjectOwner({ projects: deps.projectRepo }, input.projectId, input.userId);
+  await requireSpaceRole({ projects: deps.projectRepo }, input.projectId, input.userId, "edit");
   const copy = parseContextCopy({ body: input.body });
 
   const owners = new Map<DraftId, DraftOwner>();

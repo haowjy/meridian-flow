@@ -1,13 +1,13 @@
 import type { EmptyTrashResponse } from "@meridian/contracts/protocol";
 import { createError, defineEventHandler, getRouterParam, readBody } from "nitro/h3";
-import { requireProjectOwner } from "../../../../../domains/projects/index.js";
+import { requireSpaceRole } from "../../../../../domains/projects/index.js";
 import { requireAppUser } from "../../../../../lib/auth-gate.js";
 import { requireRequestId } from "../../../../../lib/request-id.js";
 
 export default defineEventHandler(async (event): Promise<EmptyTrashResponse> => {
   const { app, user } = await requireAppUser(event);
   const projectId = requireRequestId(getRouterParam(event, "projectId"), "projectId");
-  await requireProjectOwner({ projects: app.projectRepo }, projectId, user.userId);
+  await requireSpaceRole({ projects: app.projectRepo }, projectId, user.userId, "edit");
   const body = await readBody<{ entries?: unknown }>(event);
   if (!Array.isArray(body?.entries)) {
     throw createError({ statusCode: 400, message: "Expected confirmed Trash entries" });
@@ -27,5 +27,5 @@ export default defineEventHandler(async (event): Promise<EmptyTrashResponse> => 
       deleteId: entry.deleteId,
     };
   });
-  return app.documentTrash.empty(projectId, entries);
+  return app.documentTrash.empty(projectId, entries, user.userId);
 });

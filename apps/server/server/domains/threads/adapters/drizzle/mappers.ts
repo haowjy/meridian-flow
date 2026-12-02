@@ -44,6 +44,7 @@ export function mapThread(
     aiWriteMode: row.aiWriteMode,
     effectiveAiWriteMode: effectiveAiWriteMode(row.aiWriteMode, row.pendingWriteMode ?? null),
     userId: row.createdByUserId,
+    visibility: row.visibility,
     kind: row.kind as Thread["kind"],
     title: row.title === "" ? null : row.title,
     ref: row.ref,

@@ -38,6 +38,7 @@ import {
   UpdateStatusCode,
 } from "loro-protocol";
 import {
+  chatAccessKey,
   documentAccessKey,
   type FileAccess,
   type FileAccessChanges,
@@ -46,6 +47,7 @@ import {
   fileAccessChangeKey,
   grantOwnerIds,
   isFileAccessDenied,
+  memberAccessKey,
   ownerAccessKey,
   projectAccessKey,
 } from "../domains/file-policy/index.js";
@@ -236,7 +238,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
         ? { readOnlyWhy: found.readOnlyWhy }
         : {}),
       target,
-      accessKeys: accessKeys(found.facts, documentId),
+      accessKeys: accessKeys(found.facts, documentId, userId),
       projectId: found.facts.owner.kind === "project" ? found.facts.owner.projectId : null,
     };
   }
@@ -285,7 +287,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
         return Boolean(
           settled &&
             settled.permission === admission.permission &&
-            accessKeys(settled.facts, room.documentId).join() === keys,
+            accessKeys(settled.facts, room.documentId, userId).join() === keys,
         );
       },
       moved: LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,
@@ -325,7 +327,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
         ...new Set([
           message.roomId,
           ...ownerKeys,
-          ...(projectId ? [projectAccessKey(projectId)] : []),
+          ...(projectId ? [projectAccessKey(projectId), memberAccessKey(projectId, userId)] : []),
         ]),
       ],
       write: (batch) => services.trees.write(list, userId, batch),
@@ -592,12 +594,15 @@ function closedOwnerWhy(facts: FileFacts | null | undefined): ClosedOwnerWhy | u
   return undefined;
 }
 
-function accessKeys(facts: FileFacts, documentId: DocumentId): string[] {
+function accessKeys(facts: FileFacts, documentId: DocumentId, userId: UserId): string[] {
   const { workIds, lineageRootIds } = grantOwnerIds(facts);
   return [
     ...workIds.map((workId) => ownerAccessKey({ workId })),
     ...lineageRootIds.map((rootThreadId) => ownerAccessKey({ rootThreadId })),
-    ...(facts.owner.kind === "project" ? [projectAccessKey(facts.owner.projectId)] : []),
+    ...(facts.owner.kind === "project"
+      ? [projectAccessKey(facts.owner.projectId), memberAccessKey(facts.owner.projectId, userId)]
+      : []),
+    ...(facts.ownerChatThreadId ? [chatAccessKey(facts.ownerChatThreadId)] : []),
     documentAccessKey(documentId),
   ];
 }

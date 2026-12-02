@@ -105,7 +105,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         listAccess: async (_principal, ids) => new Map(ids.map((id) => [id, {} as never])),
       };
       const deps: DocumentLinkRouteDeps = {
-        projectRepo: { findById: async () => ({ userId: u, deletedAt: null }) } as never,
+        projectRepo: {
+          findForMember: async () => ({ role: "owner", userId: u, deletedAt: null }),
+        } as never,
         documentLinks: resolver(),
         fileAccess,
         workAuthorityResolver: createDrizzleProjectWorkAuthorityResolver(db),
@@ -340,7 +342,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         listAccess: async (_principal, ids) => new Map(ids.map((id) => [id, {} as never])),
       };
       const deps: DocumentLinkRouteDeps = {
-        projectRepo: { findById: async () => ({ userId: u, deletedAt: null }) } as never,
+        projectRepo: {
+          findForMember: async () => ({ role: "owner", userId: u, deletedAt: null }),
+        } as never,
         documentLinks: r,
         fileAccess,
         workAuthorityResolver: createDrizzleProjectWorkAuthorityResolver(db),
@@ -411,7 +415,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         throw new Error("Prepared document ownership was discarded");
       };
       const deps: DocumentLinkRouteDeps = {
-        projectRepo: { findById: async () => ({ userId: u, deletedAt: null }) } as never,
+        projectRepo: {
+          findForMember: async () => ({ role: "owner", userId: u, deletedAt: null }),
+        } as never,
         documentLinks: resolver(),
         fileAccess,
         workAuthorityResolver: { ...works, byHandle: unexpectedLookup, noWork: unexpectedLookup },
@@ -462,7 +468,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         listAccess: async (_principal, ids) => new Map(ids.map((id) => [id, {} as never])),
       };
       const deps: DocumentLinkRouteDeps = {
-        projectRepo: { findById: async () => ({ userId: u, deletedAt: null }) } as never,
+        projectRepo: {
+          findForMember: async () => ({ role: "owner", userId: u, deletedAt: null }),
+        } as never,
         documentLinks: resolver(),
         fileAccess,
         workAuthorityResolver: createDrizzleProjectWorkAuthorityResolver(db),
@@ -548,7 +556,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         { aheadId: unsettled, projectId: p, mount: "space", path: "manuscript/later" },
       ]);
       const deps: DocumentLinkRouteDeps = {
-        projectRepo: { findById: async () => ({ userId: u, deletedAt: null }) } as never,
+        projectRepo: {
+          findForMember: async () => ({ role: "owner", userId: u, deletedAt: null }),
+        } as never,
         documentLinks: resolver(),
         linkScopes: createDrizzleDocumentLinkScopes({
           db,

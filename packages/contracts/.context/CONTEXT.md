@@ -21,6 +21,10 @@ refusal for one room is a `loro-protocol` frame, not a close: `LORO_JOIN_ERROR` 
 
 ## Boundary shape
 
+`ProjectListItem.role` describes the signed-in caller, not the project owner.
+Space invitation summaries never include the token or its hash. Chat visibility
+does not confer permission to run the chat.
+
 - `Usage.inputTokens` includes the disjoint cache counters, so each gateway adapter
   normalizes provider output before `assertValidUsage`.
 - An asset reference is the picture's stored `src`: `asset:<documentId>`, a document address, or

@@ -330,3 +330,15 @@ END;
 $$;
 
 CREATE TRIGGER works_mint_default_draft AFTER INSERT ON public.works FOR EACH ROW EXECUTE FUNCTION public.mint_work_default_draft();
+
+CREATE FUNCTION public.create_space_owner() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  INSERT INTO space_members (space_id, user_id, role) VALUES (NEW.id, NEW.user_id, 'owner');
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER create_space_owner AFTER INSERT ON public.projects
+    FOR EACH ROW EXECUTE FUNCTION public.create_space_owner();

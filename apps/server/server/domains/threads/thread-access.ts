@@ -5,6 +5,7 @@ import type {
   ThreadAvailabilityCode,
   ThreadAvailabilityDetails,
 } from "@meridian/contracts/threads";
+import { createError } from "nitro/h3";
 import {
   throwHttpInterrupt,
   throwHttpInterruptForStatus,
@@ -51,7 +52,7 @@ export function throwThreadDeleted(userId: UserId, projectDeleted = false): neve
 export async function findTrashTarget(
   repos: {
     threads: Pick<ThreadRepository, "findByIdIncludingDeleted">;
-    projects: Pick<ProjectRepository, "findById">;
+    projects: Pick<ProjectRepository, "findForMember">;
   },
   threadId: string,
   userId: UserId,
@@ -61,7 +62,7 @@ export async function findTrashTarget(
   if (!parsedThreadId) {
     throwHttpInterruptForStatus(400, "`threadId` must be a canonical UUID");
   }
-  const row = await repos.threads.findByIdIncludingDeleted(parsedThreadId);
+  const row = await repos.threads.findByIdIncludingDeleted(parsedThreadId, userId);
   if (!row) {
     const parsedProjectId = parseRequestId(projectId);
     if (!parsedProjectId) {
@@ -82,14 +83,21 @@ export async function requireThreadOwner(
   repos: { threads: Pick<ThreadRepository, "findByIdIncludingDeleted"> },
   threadId: string,
   userId: UserId,
-  options?: { includeDeleted?: boolean },
+  options?: { includeDeleted?: boolean; read?: boolean; send?: boolean },
 ): Promise<Thread> {
   const parsedThreadId = parseRequestId(threadId);
   if (!parsedThreadId) {
     throwHttpInterruptForStatus(400, "`threadId` must be a canonical UUID");
   }
-  const row = await repos.threads.findByIdIncludingDeleted(parsedThreadId);
-  const code = threadAvailabilityCode(row, row?.project, userId);
+  const row = await repos.threads.findByIdIncludingDeleted(parsedThreadId, userId);
+  if (
+    options?.send &&
+    row &&
+    row.userId !== userId &&
+    !threadAvailabilityCode(row, row.project, userId, "read")
+  )
+    throw createError({ statusCode: 403, message: "Fork this chat to continue it." });
+  const code = threadAvailabilityCode(row, row?.project, userId, options?.read ? "read" : "edit");
   if (code === "thread_deleted" && !options?.includeDeleted)
     throwThreadDeleted(userId, !!row?.project?.deletedAt);
   if (code === "thread_not_found" || !row) throwThreadNotFound(userId);

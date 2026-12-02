@@ -37,6 +37,7 @@ export default defineEventHandler(async (event) => {
         threadId,
         userId: user.userId,
         originTurnId: body.originTurnId,
+        agentSelection: body.agentSelection,
       },
     );
     event.res.status = result.created ? 201 : 200;

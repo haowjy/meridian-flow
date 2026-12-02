@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event, "spend");
   const threadId = requireRequestId(getRouterParam(event, "threadId"), "threadId");
   const turnId = requireRequestId(getRouterParam(event, "turnId"), "turnId");
-  await app.threadRuntime.requireOwnedThread(threadId, user.userId);
+  await app.threadRuntime.requireOwnedThread(threadId, user.userId, { send: true });
   const parsed = replyRetryRequestSchema.safeParse(await readBody(event));
   if (!parsed.success) throw createError({ statusCode: 400, message: "invalid_reply_retry" });
   try {

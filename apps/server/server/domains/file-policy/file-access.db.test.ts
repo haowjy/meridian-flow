@@ -12,7 +12,7 @@ import {
   type AgentChain,
   createDrizzleFileFacts,
   createFileAccess,
-  createOwnerFileGrants,
+  createSpaceMemberGrants,
   type FileGrant,
   type FileTarget,
   isFileAccessDenied,
@@ -71,7 +71,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const access = () =>
       createFileAccess({
         facts: createDrizzleFileFacts(database.current),
-        grants: createOwnerFileGrants(),
+        grants: createSpaceMemberGrants(database.current),
         readAgentChain: async () => chain,
       });
 

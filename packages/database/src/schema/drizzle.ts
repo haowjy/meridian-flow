@@ -11,6 +11,7 @@ export * from "./mcp";
 export * from "./model-evidence";
 export * from "./recent-documents";
 export * from "./results";
+export * from "./space-sharing";
 export * from "./thread-asks";
 export * from "./tree-nodes";
 export * from "./user";

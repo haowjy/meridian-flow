@@ -10,6 +10,7 @@ export * from "./mcp";
 export * from "./model-evidence";
 export * from "./recent-documents";
 export * from "./results";
+export * from "./space-sharing";
 export * from "./thread-asks";
 export * from "./tree-nodes";
 export * from "./user";
@@ -28,6 +29,7 @@ import * as mcp from "./mcp";
 import * as modelEvidence from "./model-evidence";
 import * as recentDocuments from "./recent-documents";
 import * as results from "./results";
+import * as spaceSharing from "./space-sharing";
 import * as threadAsks from "./thread-asks";
 import * as treeNodes from "./tree-nodes";
 import * as user from "./user";
@@ -46,6 +48,7 @@ export const schema = {
   ...agentDefinitionRevisions,
   ...recentDocuments,
   ...results,
+  ...spaceSharing,
   ...user,
   ...collab,
   ...loro,

@@ -163,14 +163,16 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         }),
       });
 
-      const listed = (await repo.listByProject(PROJECT_ID)).find((row) => row.id === THREAD_ID);
+      const listed = (await repo.listByProject(PROJECT_ID, USER_ID)).find(
+        (row) => row.id === THREAD_ID,
+      );
       const live = await runtime.liveState(THREAD_ID, USER_ID);
       expect(listed?.runningTurnId).toBe(TURN_ID);
       expect(live.status).toEqual({ kind: "awake", phase: "generating", cancelRequested: false });
 
       await releaseLeaseUnderLock(db, authority, lease);
 
-      const afterRelease = (await repo.listByProject(PROJECT_ID)).find(
+      const afterRelease = (await repo.listByProject(PROJECT_ID, USER_ID)).find(
         (row) => row.id === THREAD_ID,
       );
       const liveAfterRelease = await runtime.liveState(THREAD_ID, USER_ID);

@@ -152,8 +152,9 @@ export function createDrizzleDocumentLinkScopes(deps: {
       owner: string;
       thread_user: string | null;
     }>(sql`
-      SELECT p.id::text AS project_id, p.user_id::text AS owner, ${threadUser} AS thread_user
-      FROM projects p WHERE p.id = ${project}`);
+      SELECT p.id::text AS project_id, sm.user_id::text AS owner, ${threadUser} AS thread_user
+      FROM projects p JOIN space_members sm ON sm.space_id = p.id AND sm.role = 'owner'
+      WHERE p.id = ${project} AND p.deleted_at IS NULL`);
     return row ? { projectId: row.project_id, viewer: row.thread_user ?? row.owner } : null;
   }
 

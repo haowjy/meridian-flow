@@ -104,9 +104,9 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("retention (postgres)", (
         writer.delete(LIVE, "system", id);
       },
     });
-    expect((await trash.list(PROJECT as never)).map((entry) => entry.retention.kind)).toEqual([
-      "held",
-    ]);
+    expect((await trash.list(PROJECT as never, USER)).map((entry) => entry.retention.kind)).toEqual(
+      ["held"],
+    );
 
     await backdate("tree_nodes", id);
     expect(await trash.purge()).toBe(0);

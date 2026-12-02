@@ -233,7 +233,7 @@ describe("thread WS handler request ids", () => {
     const { session, frames } = createRequestHarness({
       liveState: async () => LIVE_STATE,
       projectRepo: {
-        findById: async () => {
+        findForMember: async () => {
           throw new Error("db down");
         },
       },
@@ -290,7 +290,7 @@ it.each(["close", "unsubscribe"])(
     let listeners = 0;
     const { session } = createRequestHarness({
       liveState: async () => LIVE_STATE,
-      projectRepo: { findById: () => ownership },
+      projectRepo: { findForMember: () => ownership },
       projectWakeHub: {
         subscribe: () => {
           listeners++;

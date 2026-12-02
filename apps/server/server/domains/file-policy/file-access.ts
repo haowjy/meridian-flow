@@ -57,7 +57,7 @@ export interface FileAccess {
 
 export function createFileAccess(deps: FileAccessDeps): FileAccess {
   async function decision(principal: Principal, facts: FileFacts): Promise<FileDecision> {
-    return decide(principal, facts, await deps.grants.personGrants(principal.accountId, facts));
+    return decide(principal, facts, await deps.grants.forPerson(principal.accountId)(facts));
   }
 
   return {
@@ -88,7 +88,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
         ...(destination.kind === "draft" ? { draftOwner: destination.draftId } : {}),
       });
       if (!facts || !atDestination(facts, destination)) return notFound(target);
-      const grants = await deps.grants.personGrants(principal.accountId, facts);
+      const grants = await deps.grants.forPerson(principal.accountId)(facts);
       const result = levelAt(principal, facts, grants, destination);
       const asked: FileNeed = need ?? "edit";
       if (!allows(result, asked)) return denied(facts, result);
@@ -118,6 +118,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
         }
         return chain;
       };
+      const grantsFor = new Map<Principal["accountId"], ReturnType<FileGrantsPort["forPerson"]>>();
       const refused: FileAccessDenied[] = [];
       for (const [index, grant] of grants.entries()) {
         const facts = fresh[index];
@@ -130,7 +131,12 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
           continue;
         }
         const principal = await refreshPrincipal(grant.principal, freshChain);
-        const personGrants = await deps.grants.personGrants(principal.accountId, facts);
+        let readGrants = grantsFor.get(principal.accountId);
+        if (!readGrants) {
+          readGrants = deps.grants.forPerson(principal.accountId);
+          grantsFor.set(principal.accountId, readGrants);
+        }
+        const personGrants = await readGrants(facts);
         const at = levelAt(principal, facts, personGrants, grant.destination);
         if (!allows(at, grant.need)) refused.push(denied(facts, at));
       }
@@ -140,7 +146,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
     async historyAccess(principal, documentId) {
       const facts = await deps.facts.load({ target: { kind: "document", documentId } });
       if (!facts || facts.projectDeleted) return null;
-      const grants = await deps.grants.personGrants(principal.accountId, facts);
+      const grants = await deps.grants.forPerson(principal.accountId)(facts);
       if (!atLeast(personLevel(facts, grants), "read")) return null;
       return facts.deleted || facts.sourceHidden ? "deleted" : "available";
     },
@@ -155,11 +161,11 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
           )
         : await loadListFor(principal, documentIds, options?.draftViews);
       const out = new Map<DocumentId, FileDecision>();
+      const readGrants = deps.grants.forPerson(principal.accountId);
       for (const [documentId, fact] of facts) {
         if (at && !atDestination(fact, at)) continue;
-        const result = at
-          ? levelAt(principal, fact, await deps.grants.personGrants(principal.accountId, fact), at)
-          : await decision(principal, fact);
+        const grants = await readGrants(fact);
+        const result = at ? levelAt(principal, fact, grants, at) : decide(principal, fact, grants);
         if (atLeast(result.level, "read")) out.set(documentId, result);
       }
       return out;

@@ -1,7 +1,12 @@
-import { PROJECT_TEMPLATES, type Project, type ProjectCounts } from "@meridian/contracts/projects";
+import {
+  PROJECT_TEMPLATES,
+  type Project,
+  type ProjectCounts,
+  type SpaceRole,
+} from "@meridian/contracts/projects";
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { documentBlockRooms, projects } from "@meridian/database/schema";
+import { documentBlockRooms, projects, spaceMembers } from "@meridian/database/schema";
 import { LIVE, ROOT, SYSTEM_ACTOR } from "@meridian/project-tree";
 import { and, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import {
@@ -93,18 +98,34 @@ export function createDrizzleProjectRepository(
         .limit(1);
       return row ? mapProject(row) : null;
     },
+    async findForMember(id, userId, includeDeleted) {
+      if (!isUuid(id) || !isUuid(userId)) return null;
+      const [row] = await currentDrizzleDb(db)
+        .select({ project: projects, role: spaceMembers.role })
+        .from(projects)
+        .innerJoin(spaceMembers, eq(spaceMembers.spaceId, projects.id))
+        .where(
+          and(
+            eq(projects.id, id),
+            eq(spaceMembers.userId, userId),
+            includeDeleted ? undefined : isNull(projects.deletedAt),
+          ),
+        );
+      return row ? { ...mapProject(row.project), role: row.role } : null;
+    },
     async listByUser(
       userId: UserId,
       opts?: ListProjectsOptions,
-    ): Promise<Array<Project & ProjectCounts>> {
+    ): Promise<Array<Project & ProjectCounts & { role: SpaceRole }>> {
       const tx = currentDrizzleDb(db);
       const pattern = opts?.search ? `%${opts.search}%` : null;
       const rows = await tx
-        .select()
+        .select({ project: projects, role: spaceMembers.role })
         .from(projects)
+        .innerJoin(spaceMembers, eq(spaceMembers.spaceId, projects.id))
         .where(
           and(
-            eq(projects.userId, userId),
+            eq(spaceMembers.userId, userId),
             isNull(projects.deletedAt),
             pattern
               ? or(ilike(projects.name, pattern), ilike(projects.systemPrompt, pattern))
@@ -114,7 +135,7 @@ export function createDrizzleProjectRepository(
         .orderBy(desc(projects.lastActivityAt));
       if (rows.length === 0) return [];
 
-      const projectIds = rows.map(({ id }) => id);
+      const projectIds = rows.map(({ project }) => project.id);
       const live = visibleDocuments(LIVE_TREE);
       const totals = await tx
         .select({
@@ -145,9 +166,10 @@ export function createDrizzleProjectRepository(
         )
         .groupBy(projects.id);
       const counts = new Map(totals.map(({ projectId, ...total }) => [projectId, total]));
-      return rows.map((row) => ({
-        ...mapProject(row),
-        ...(counts.get(row.id) ?? { documentCount: 0, wordCount: 0 }),
+      return rows.map(({ project, role }) => ({
+        ...mapProject(project),
+        role,
+        ...(counts.get(project.id) ?? { documentCount: 0, wordCount: 0 }),
       }));
     },
     async rename(id: ProjectId, title: string): Promise<Project> {

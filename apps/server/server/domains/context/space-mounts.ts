@@ -26,7 +26,7 @@ export function createSpaceMounts(db: Database, tree: Pick<TreeListStore, "submi
       if (!isUuid(input.targetSpaceId) || input.targetSpaceId === scope.spaceId) return null;
       return change(scope, [input.targetSpaceId], async () => {
         const [space, target] = await Promise.all([
-          accessibleSpace(db, scope.userId, scope.spaceId),
+          accessibleSpace(db, scope.userId, scope.spaceId, "edit"),
           accessibleSpace(db, scope.userId, input.targetSpaceId),
         ]);
         if (!space || !target) return null;
@@ -61,7 +61,7 @@ export function createSpaceMounts(db: Database, tree: Pick<TreeListStore, "submi
           eq(spaceMounts.spaceId, scope.spaceId as ProjectId),
         );
         const [space, [mount]] = await Promise.all([
-          accessibleSpace(db, scope.userId, scope.spaceId),
+          accessibleSpace(db, scope.userId, scope.spaceId, "edit"),
           tx.select({ nodeId: spaceMounts.nodeId }).from(spaceMounts).where(where),
         ]);
         if (!space || !mount) return false;

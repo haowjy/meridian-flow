@@ -1,10 +1,13 @@
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
+import type { SpaceRole } from "@meridian/contracts/projects";
 import type { TreeListRef } from "@meridian/contracts/protocol";
-import { treeLists } from "@meridian/database/schema";
+import type { ThreadVisibility } from "@meridian/contracts/threads";
+import { projects, treeLists } from "@meridian/database/schema";
 import type { Connection } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
 import { lineageHasLiveMember } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
+import { hasSpaceRole, memberRoleSql } from "../../../shared/space-membership.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { TreeList } from "../ports/tree-list-store.js";
 import { listOwnerJoins, listProjectIdSql, ownerFrom } from "../source-owner.js";
@@ -80,32 +83,47 @@ export async function listAccess(
   db: DrizzleDb,
   ref: TreeListRef,
   accountId: string,
-): Promise<"unknown" | "denied" | { list: TreeList; readOnlyWhy?: ClosedOwnerWhy }> {
+): Promise<
+  | "unknown"
+  | "denied"
+  | { list: TreeList; permission: "read" | "write"; readOnlyWhy?: ClosedOwnerWhy }
+> {
   const { id } = listOwner(ref);
   if (!isUuid(id)) return "denied";
-  if (ref.kind === "account") return ref.userId === accountId ? { list: ref } : "denied";
+  if (ref.kind === "account")
+    return ref.userId === accountId ? { list: ref, permission: "write" } : "denied";
   const owner =
     ref.kind === "project"
-      ? sql`SELECT ${id}::uuid AS project_id, NULL::text AS closed`
+      ? sql`SELECT ${id}::uuid AS project_id, NULL::text AS closed, NULL::text AS creator, NULL::text AS visibility`
       : ref.kind === "work-scratch"
         ? sql`SELECT w.project_id, CASE
           WHEN w.deleted_at IS NOT NULL THEN 'work_deleted'
-          WHEN w.archived_at IS NOT NULL THEN 'work_archived' END AS closed
+          WHEN w.archived_at IS NOT NULL THEN 'work_archived' END AS closed, NULL::text AS creator, NULL::text AS visibility
         FROM works w WHERE w.id = ${id}::uuid AND NOT w.is_no_work`
-        : sql`SELECT t.project_id, CASE WHEN NOT ${lineageHasLiveMember(id)} THEN 'chat_frozen' END AS closed
-        FROM threads t WHERE t.root_thread_id = ${id}::uuid LIMIT 1`;
+        : sql`SELECT t.project_id, CASE WHEN NOT ${lineageHasLiveMember(id)} THEN 'chat_frozen' END AS closed, t.created_by_user_id::text AS creator, t.visibility
+        FROM threads t WHERE t.id = ${id}::uuid AND t.root_thread_id = t.id`;
   const [row] = await currentDrizzleDb(db).execute<{
     project_id: string;
-    owner: string;
+    role: SpaceRole | null;
+    creator: string | null;
+    visibility: ThreadVisibility | null;
     live: boolean;
     closed: ClosedOwnerWhy | null;
   }>(sql`
-    SELECT p.id::text AS project_id, p.user_id::text AS owner, p.deleted_at IS NULL AS live, o.closed
-    FROM (${owner}) o JOIN projects p ON p.id = o.project_id
+    SELECT projects.id::text AS project_id, ${memberRoleSql(projects.id, accountId)} AS role,
+      projects.deleted_at IS NULL AS live, o.closed, o.creator, o.visibility
+    FROM (${owner}) o JOIN projects ON projects.id = o.project_id
   `);
   if (!row) return ref.kind === "lineage-scratch" ? "denied" : "unknown";
-  if (!row.live || row.owner !== accountId) return "denied";
-  return { list: { ...ref, projectId: row.project_id }, readOnlyWhy: row.closed ?? undefined };
+  if (!row.live || !row.role || (row.visibility === "private" && row.creator !== accountId))
+    return "denied";
+  const canWrite =
+    hasSpaceRole(row.role, "edit") && (row.creator === null || row.creator === accountId);
+  return {
+    list: { ...ref, projectId: row.project_id },
+    permission: canWrite ? "write" : "read",
+    readOnlyWhy: row.closed ?? undefined,
+  };
 }
 
 export async function readConnection(db: DrizzleDb, list: TreeList): Promise<Connection> {

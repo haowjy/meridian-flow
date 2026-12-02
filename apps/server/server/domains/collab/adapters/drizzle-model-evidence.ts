@@ -14,6 +14,7 @@ import {
   linkViewKey,
   shownLinkLineage,
 } from "../../../shared/model-evidence.js";
+import { spaceAccessFor } from "../../../shared/space-membership.js";
 import type { ModelEvidence } from "../domain/model-evidence.js";
 
 export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
@@ -193,7 +194,7 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
       const accountProjects = db_()
         .select({ id: schema.projects.id })
         .from(schema.projects)
-        .where(eq(schema.projects.userId, rooms.accountId));
+        .where(spaceAccessFor(rooms.accountId));
       await db_()
         .delete(frontiers)
         .where(and(inArray(frontiers.projectId, accountProjects), ofDocuments(rooms.documentIds)));

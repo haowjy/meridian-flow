@@ -20,7 +20,7 @@ import type { DocumentLinkResolver } from "../domains/context/index.js";
 import type { UploadIdentityPort } from "../domains/context/uploads/index.js";
 import type { FileAccess } from "../domains/file-policy/index.js";
 import type { ProjectWorkAuthorityResolver } from "../domains/projects/domain/work-authority.js";
-import { requireProjectOwner } from "../domains/projects/index.js";
+import { requireSpaceRole } from "../domains/projects/index.js";
 import type { ProjectRepository } from "../domains/projects/ports/project-repository.js";
 import type { DocumentTrash } from "../domains/tree/ports/document-trash.js";
 import { throwContextWorkMissingHttpError } from "./context-error-http.js";
@@ -43,7 +43,7 @@ export async function handleDocumentLinkResolveRequest(
   input: { projectId: string; userId: UserId; request: ResolveDocumentLinksRequest },
 ): Promise<ResolveDocumentLinksResponse> {
   const { projectId, userId, request } = input;
-  await requireProjectOwner({ projects: deps.projectRepo }, projectId, userId);
+  await requireSpaceRole({ projects: deps.projectRepo }, projectId, userId, "read");
   const workId = request.rootThreadId ? null : (request.workId ?? null);
   if (
     workId &&
@@ -124,6 +124,7 @@ export async function handleDocumentLinkResolveRequest(
   const retainedIds = await deps.documentTrash.retained(
     projectId as ProjectId,
     refResolutions.flatMap(({ candidateId }) => (candidateId ? [candidateId] : [])),
+    userId,
   );
   for (const { index, resolution, candidateId } of refResolutions) {
     answers[index] = answerOf(

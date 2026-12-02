@@ -52,7 +52,7 @@ const ZIP_HEADROOM_BYTES = 64 * 1024 ** 2;
 
 export function createProjectExport(deps: {
   snapshot: ExportSnapshotStore;
-  pendingDocuments: { count(projectId: string): Promise<number> };
+  pendingDocuments: { count(projectId: string, accountId: string): Promise<number> };
   documents: ExportDocumentReader;
   files: Pick<FileAccess, "listAccess">;
   objects: Pick<ObjectStorePort, "getStream">;
@@ -63,7 +63,7 @@ export function createProjectExport(deps: {
       folders,
       sources,
       settlements,
-    } = await deps.snapshot.read(projectId);
+    } = await deps.snapshot.read(projectId, accountId);
     const access = await deps.files.listAccess(
       { accountId: accountId as UserId },
       inventory.map((doc) => doc.id as DocumentId),
@@ -269,7 +269,7 @@ export function createProjectExport(deps: {
       signal?.throwIfAborted();
       const [outsideLinks, pendingDocuments] = await Promise.all([
         scope.summarize(signal),
-        deps.pendingDocuments.count(projectId),
+        deps.pendingDocuments.count(projectId, accountId),
       ]);
       return { outsideLinks, pendingDocuments, refusal: scope.refusal() };
     },

@@ -2,6 +2,7 @@ export {
   createDrizzleProjectBootstrapRepository,
   type ProjectBootstrapRepository,
 } from "./adapters/drizzle-project-bootstrap.js";
+export { createDrizzleSpaceSharing } from "./adapters/drizzle-space-sharing.js";
 export { createDrizzleProjectWorkAuthorityResolver } from "./adapters/drizzle-work-authority.js";
 export { createDrizzleWorkPurger } from "./adapters/drizzle-work-purge.js";
 export { createDrizzleProjectRepository } from "./adapters/project-repository/drizzle.js";
@@ -43,7 +44,13 @@ export {
   type WorkRepository,
   type WorkRestoration,
 } from "./ports/work-repository.js";
-export { type RequireProjectOwnerOptions, requireProjectOwner } from "./project-access.js";
+export {
+  getSpaceRole,
+  type RequireProjectOwnerOptions,
+  requireProjectOwner,
+  requireSpaceRole,
+} from "./project-access.js";
+export { hasSpaceRole } from "./space-role.js";
 export {
   normalizeWorkUpdateInput,
   setWorkArchived,

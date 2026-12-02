@@ -276,7 +276,7 @@ export function createDrizzleTreeListStore(deps: {
       if (!listId) return "unknown";
       return {
         listId,
-        permission: access.readOnlyWhy ? "read" : "write",
+        permission: access.readOnlyWhy ? "read" : access.permission,
         readOnlyWhy: access.readOnlyWhy,
         projectId: resolved.kind === "account" ? undefined : resolved.projectId,
       };
@@ -301,10 +301,12 @@ export function createDrizzleTreeListStore(deps: {
 
     admit: async ({ list, accountId, update }) => {
       const access = await listAccess(db, list, accountId);
-      if (typeof access === "string") throw new Error("The account cannot write this list");
+      if (typeof access === "string" || access.permission !== "write")
+        throw new Error("The account cannot write this list");
       return withLists([access.list], async (tx, [held], owner) => {
         const { copy, listId } = held as Held;
-        if (typeof (await listAccess(tx, list, accountId)) === "string")
+        const current = await listAccess(tx, list, accountId);
+        if (typeof current === "string" || current.permission !== "write")
           throw new Error("The account cannot write this list");
         const connection = await readConnection(tx, access.list);
         const before = docVersion(copy.doc);

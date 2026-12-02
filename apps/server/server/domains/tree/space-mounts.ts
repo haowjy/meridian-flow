@@ -1,7 +1,9 @@
 import type { Database } from "@meridian/database";
 import { projects, spaceMounts, treeNodes } from "@meridian/database/schema";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { alias as tableAlias } from "drizzle-orm/pg-core";
 import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
+import { memberRoleSql } from "../../shared/space-membership.js";
 import { spaceAccessFor } from "./space-access.js";
 
 export async function activeSpaceMounts(
@@ -10,6 +12,7 @@ export async function activeSpaceMounts(
   userId: string,
   alias?: string,
 ) {
+  const consuming = tableAlias(projects, "consuming");
   const rows = await currentDrizzleDb(db)
     .select({
       nodeId: spaceMounts.nodeId,
@@ -21,6 +24,7 @@ export async function activeSpaceMounts(
     })
     .from(spaceMounts)
     .innerJoin(treeNodes, eq(treeNodes.id, spaceMounts.nodeId))
+    .innerJoin(consuming, eq(consuming.id, spaceMounts.spaceId))
     .innerJoin(projects, eq(projects.id, spaceMounts.targetSpaceId))
     .where(
       and(
@@ -28,6 +32,8 @@ export async function activeSpaceMounts(
         eq(treeNodes.kind, "mount"),
         isNull(treeNodes.trashRecord),
         spaceAccessFor(userId),
+        isNull(consuming.deletedAt),
+        sql`${memberRoleSql(consuming.id, userId)} is not null`,
         alias === undefined ? undefined : eq(treeNodes.segment, alias),
       ),
     )

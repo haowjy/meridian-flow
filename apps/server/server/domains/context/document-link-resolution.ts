@@ -8,6 +8,7 @@ import {
   sourcePathOf,
 } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
+import { readSpaceRole } from "../../shared/space-membership.js";
 import type { ProjectWorkAuthorityResolver } from "../projects/index.js";
 import {
   type ChatUploadRow,
@@ -124,7 +125,8 @@ export function createDocumentLinkResolver({
         row.hidden ||
         row.contentPurgedAt ||
         row.projectDeletedAt ||
-        row.accountId !== input.userId
+        (row.visibility === "private" && row.createdByUserId !== input.userId) ||
+        !(await readSpaceRole(db, input.projectId, input.userId))
       )
         return null;
       const canonical = chatUploadUri(row.chatRef, row.path);
