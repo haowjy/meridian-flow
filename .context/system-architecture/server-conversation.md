@@ -72,7 +72,7 @@ Runtime delivers pending notices at call boundaries, and the bytes stay identica
 
 Agent definitions and skills, loaded from packages.
 
-Resolves which Agent and skills a thread uses, from the saved version of each package (the writer's Save, or the AI's `save_agents`, checks a package's files and publishes them; a package is used only once saved), compiled into revisions that never change. Bad references and unknown tool rules warn and drop out without stopping the Agent. An Agent or skill whose file has an error keeps its last saved version in use; a new chat binds the newest saved Agent of the picked name.
+Resolves which Agent and skills a thread uses, from the saved version of each package (the writer's Save, or the AI's `save_agents`, checks a package's files and publishes them; a package is used only once saved), compiled into revisions that never change. A chat pins named skills and subagents from the project catalog in its binding, including names from other saved packages. Bad references and unknown tool rules warn and drop out without stopping the Agent. An Agent or skill whose file has an error keeps its last saved version in use; a new chat binds the newest saved Agent of the picked name.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/packages`

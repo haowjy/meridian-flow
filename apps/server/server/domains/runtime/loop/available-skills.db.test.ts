@@ -6,7 +6,6 @@ import {
   createBoundAgentCatalog,
   createDrizzleAgentRevisionStore,
   noLevelFiles,
-  resolveAgentConfiguration,
 } from "../../packages/index.js";
 import {
   resolveThreadModelAvailableSkills,
@@ -62,15 +61,6 @@ You are Writer.
         }),
       },
     };
-    const installed = await agentRevisions.installSource(launch);
-    const writerRow = installed.definitions.find((definition) => definition.slug === "writer");
-    const writer = writerRow && (await agentRevisions.readRevision(writerRow.id));
-    if (!writer) throw new Error("Writer definition missing");
-    const configuration = await resolveAgentConfiguration({
-      revision: writer,
-      store: agentRevisions,
-      modelFor: (name) => name ?? "fixture-model",
-    });
     const agentCatalog = createBoundAgentCatalog({
       store: agentRevisions,
       levelFiles: noLevelFiles,
@@ -78,13 +68,19 @@ You are Writer.
       modelFor: (name) => name ?? "fixture-model",
       modelUnavailable: () => [],
     });
+    const selection = (await agentCatalog.list(project.userId, {})).agents.find(
+      (agent) => agent.slug === "writer",
+    )?.selection;
+    if (!selection) throw new Error("Writer not listed");
+    const bound = await agentCatalog.resolvePrimary(project.userId, selection);
+    if (!bound.ok) throw new Error("Writer definition missing");
     const thread = await repos.threads.create({
       aiWriteMode: "direct",
       userId: project.userId,
       projectId: project.id,
       title: "Writer chat",
     });
-    await agentRevisions.bindThread(thread.id, writer.id, configuration, null);
+    await agentRevisions.bindThread(thread.id, bound.revision.id, bound.configuration, null);
 
     const userCatalog = await resolveThreadUserInvocableSkills({
       thread,

@@ -31,6 +31,7 @@ export function createTestAgentBinding(
           model,
           skills: { load: [], available: [] },
           namedTargets: [],
+          agents: {},
           permission: "edit",
         },
         invocationOverlay: null,

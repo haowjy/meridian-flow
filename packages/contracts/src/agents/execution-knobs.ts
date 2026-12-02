@@ -12,19 +12,26 @@ export const agentPermissionSchema = z.enum(AGENT_PERMISSION_VALUES, {
 });
 
 export const retainedSkillReferenceSchema = z.object({
+  name: z.string(),
   packageRevisionId: z.string(),
   path: z.string(),
   contentDigest: z.string(),
 });
 export type RetainedSkillReference = z.infer<typeof retainedSkillReferenceSchema>;
 
-export const resolvedAgentConfigurationSchema = z.object({
-  model: z.string(),
+const agentNamesSchema = z.object({
   skills: z.object({
     load: z.array(retainedSkillReferenceSchema),
     available: z.array(retainedSkillReferenceSchema),
   }),
   namedTargets: z.array(z.object({ name: z.string(), definitionRevisionId: z.string() })),
+});
+export type ResolvedAgentNames = z.infer<typeof agentNamesSchema>;
+
+export const resolvedAgentConfigurationSchema = agentNamesSchema.extend({
+  model: z.string(),
+  catalogSlug: z.string().optional(),
+  agents: z.record(z.string(), agentNamesSchema),
   tools: z.array(z.string()).optional(),
   "disallowed-tools": z.array(z.string()).optional(),
   effort: reasoningLevelSchema.optional(),

@@ -89,6 +89,7 @@ async function handle(message: Op): Promise<unknown> {
             model: "mock-llm-v1",
             skills: { load: [], available: [] },
             namedTargets: [],
+            agents: {},
             permission: "edit",
             ...(message.disallowedTools ? { "disallowed-tools": message.disallowedTools } : {}),
           },

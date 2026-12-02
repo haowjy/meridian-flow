@@ -195,11 +195,6 @@ export function createInMemoryAgentRevisionStore(input: {
           .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)),
       );
     },
-    async readPackageDefinitions(id, grammarVersion) {
-      return (await store.readPackageCatalogRevisions(id, grammarVersion)).flatMap(
-        (row) => available(row) ?? [],
-      );
-    },
     bindThread(threadId, revisionId, configuration, invocationOverlay) {
       return store.transaction(async () => {
         if (
@@ -250,12 +245,12 @@ export function createInMemoryAgentRevisionStore(input: {
         invokedSkills: binding.invokedSkills,
       });
     },
-    async recordInvokedSkill(threadId, slug, reference) {
+    async recordInvokedSkill(threadId, reference) {
       const binding = state().bindings.get(threadId);
       if (!binding) return false;
       state().bindings.set(threadId, {
         ...binding,
-        invokedSkills: { ...binding.invokedSkills, [slug]: copy(reference) },
+        invokedSkills: { ...binding.invokedSkills, [reference.name]: copy(reference) },
       });
       return true;
     },

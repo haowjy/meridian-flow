@@ -143,6 +143,7 @@ async function setup(
       return {
         skill: { ...skill, userInvocable: true, modelInvocable: true, level: "user" as const },
         reference: {
+          name: skill.slug,
           packageRevisionId: "fixture-source",
           path: `skills/${skill.slug}/SKILL.md`,
           contentDigest: "fixture",

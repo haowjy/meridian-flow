@@ -37,6 +37,7 @@ export async function bindEditAgent(runtime: ComposedRuntime, threadId: string):
       model: "mock-model",
       skills: { load: [], available: [] },
       namedTargets: [],
+      agents: {},
       permission: "edit",
     },
     null,

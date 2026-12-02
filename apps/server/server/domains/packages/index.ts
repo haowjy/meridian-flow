@@ -4,12 +4,7 @@ export {
   createInMemoryAgentRevisionStore,
   type InMemoryAgentRevisionStore,
 } from "./adapters/in-memory-agent-revision-store.js";
-export {
-  AgentConfigurationError,
-  buildRetainedSkillResolver,
-  type RetainedSkillResolver,
-  resolveAgentConfiguration,
-} from "./domain/agent-configuration.js";
+export { resolveAgentConfiguration } from "./domain/agent-configuration.js";
 export {
   type AgentSelection,
   AgentSelectionError,

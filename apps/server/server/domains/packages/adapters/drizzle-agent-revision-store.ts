@@ -146,11 +146,6 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
         .orderBy(asc(agentDefinitionRevisions.slug));
       return rows.map(catalogRevision);
     },
-    async readPackageDefinitions(packageRevisionId, grammarVersion) {
-      return (await store.readPackageCatalogRevisions(packageRevisionId, grammarVersion)).flatMap(
-        available,
-      );
-    },
     async settleSave(owner, folder, decide) {
       return runInDrizzleTransaction(
         database,
@@ -345,11 +340,11 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
         invokedSkills: row.invokedSkills,
       };
     },
-    async recordInvokedSkill(threadId, slug, reference) {
+    async recordInvokedSkill(threadId, reference) {
       const rows = await db()
         .update(threadAgentBindings)
         .set({
-          invokedSkills: sql`${threadAgentBindings.invokedSkills} || jsonb_build_object(${slug}::text, ${JSON.stringify(reference)}::jsonb)`,
+          invokedSkills: sql`${threadAgentBindings.invokedSkills} || jsonb_build_object(${reference.name}::text, ${JSON.stringify(reference)}::jsonb)`,
         })
         .where(eq(threadAgentBindings.threadId, threadId))
         .returning({ threadId: threadAgentBindings.threadId });

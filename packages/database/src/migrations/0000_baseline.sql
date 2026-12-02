@@ -43,7 +43,8 @@ CREATE TABLE "thread_agent_bindings" (
 	"configuration" jsonb NOT NULL,
 	"invocation_overlay" jsonb,
 	"invoked_skills" jsonb DEFAULT '{}'::jsonb NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "thread_agent_bindings_configuration_has_agent_graph" CHECK (("thread_agent_bindings"."configuration" ? 'agents') AND jsonb_typeof("thread_agent_bindings"."configuration" -> 'agents') = 'object')
 );
 --> statement-breakpoint
 CREATE TABLE "event_journal" (
