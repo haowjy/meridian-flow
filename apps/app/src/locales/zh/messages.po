@@ -2698,6 +2698,10 @@ msgid "epigraph"
 msgstr ""
 
 #: src/features/chat/ask/AskTakeover.tsx
+msgid "Expand"
+msgstr ""
+
+#: src/features/chat/ask/AskTakeover.tsx
 msgid "Expand question"
 msgstr ""
 
@@ -3510,11 +3514,11 @@ msgid "Minimal"
 msgstr "极低"
 
 #: src/features/chat/ask/AskTakeover.tsx
-msgid "Minimize question"
+msgid "Minimize"
 msgstr ""
 
 #: src/features/chat/ask/AskTakeover.tsx
-msgid "Minimized question"
+msgid "Minimize question"
 msgstr ""
 
 #. placeholder {0}: formatUsd(amountOptions.minUsd)

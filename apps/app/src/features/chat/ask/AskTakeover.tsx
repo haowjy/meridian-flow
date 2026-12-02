@@ -198,39 +198,33 @@ function QuestionTakeover({
     setOtherStep(step);
     requestAnimationFrame(() => otherInputRef.current?.focus());
   };
-  const headerControls = (
-    <div className="ml-auto flex shrink-0 items-center">
-      <IconButton
-        type="button"
-        variant="quiet"
-        size="xs"
-        label={t`Minimize question`}
-        onClick={onMinimize}
-      >
-        <ChevronDown className="size-3.5" />
-      </IconButton>
-    </div>
-  );
   return (
     <TakeoverFrame labelledBy={titleId}>
-      {several ? (
-        <>
-          <div className="-mb-[var(--chat-space-inline)] flex items-center gap-[var(--chat-space-block)] pl-[var(--chat-space-inline)]">
-            <p id={positionId} className="text-xs text-muted-foreground tabular-nums">
+      <button
+        type="button"
+        onClick={onMinimize}
+        aria-label={t`Minimize question`}
+        className="focus-ring -mx-1.5 -mt-1 flex w-[calc(100%+0.75rem)] cursor-pointer items-start gap-[var(--chat-space-block)] rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-ink-fill"
+      >
+        <div className="min-w-0 flex-1">
+          {several ? (
+            <p
+              id={positionId}
+              className="mb-0.5 px-[var(--chat-space-inline)] text-xs text-muted-foreground tabular-nums"
+            >
               {t`${position} of ${count}`}
             </p>
-            {headerControls}
-          </div>
+          ) : null}
           <TakeoverTitle id={titleId}>{question}</TakeoverTitle>
-        </>
-      ) : (
-        <div className="flex items-start gap-[var(--chat-space-block)]">
-          <div className="min-w-0 flex-1">
-            <TakeoverTitle id={titleId}>{question}</TakeoverTitle>
-          </div>
-          {headerControls}
         </div>
-      )}
+        <span
+          aria-hidden
+          className="mt-0.5 flex shrink-0 items-center gap-1 pr-1 text-xs text-muted-foreground"
+        >
+          {t`Minimize`}
+          <ChevronDown className="size-3.5" />
+        </span>
+      </button>
       <fieldset
         ref={optionList}
         data-ask-place=""
@@ -431,11 +425,14 @@ export function AskBar({
   }
 
   return (
-    <section
+    <button
+      ref={expandRef}
+      type="button"
       data-ask-takeover="minimized"
-      aria-label={t`Minimized question`}
+      aria-label={t`Expand question`}
+      onClick={onExpand}
       className={cn(
-        "flex items-center gap-[var(--chat-space-inline)] rounded-xl border bg-card px-3 py-2 shadow-xs",
+        "focus-ring flex w-full cursor-pointer items-center gap-[var(--chat-space-inline)] rounded-xl border bg-card px-3 py-2.5 text-left shadow-xs transition-colors hover:bg-ink-fill",
         hasError ? "border-destructive/50" : "border-border",
       )}
     >
@@ -444,16 +441,10 @@ export function AskBar({
         aria-hidden
       />
       {content}
-      <IconButton
-        ref={expandRef}
-        type="button"
-        variant="quiet"
-        size="xs"
-        label={t`Expand question`}
-        onClick={onExpand}
-      >
+      <span aria-hidden className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+        {t`Expand`}
         <ChevronUp className="size-3.5" />
-      </IconButton>
-    </section>
+      </span>
+    </button>
   );
 }
