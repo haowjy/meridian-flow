@@ -1023,6 +1023,10 @@ msgstr ""
 msgid "Back to all Works"
 msgstr ""
 
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Back to question"
+msgstr ""
+
 #: src/features/billing/BillingPage.tsx
 msgid "Back to workspace"
 msgstr ""
@@ -2693,6 +2697,10 @@ msgstr ""
 msgid "epigraph"
 msgstr ""
 
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Expand question"
+msgstr ""
+
 #: src/features/agents/AgentPicker.tsx
 msgid "Experimental"
 msgstr ""
@@ -3500,6 +3508,14 @@ msgstr ""
 #: src/features/agents/AgentPicker.tsx
 msgid "Minimal"
 msgstr "极低"
+
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Minimize question"
+msgstr ""
+
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Minimized question"
+msgstr ""
 
 #. placeholder {0}: formatUsd(amountOptions.minUsd)
 #: src/features/billing/ExtraUsagePicker.tsx
@@ -4705,9 +4721,13 @@ msgstr ""
 msgid "Reply failed"
 msgstr ""
 
-#: src/features/chat/composer/Composer.tsx
+#: src/features/chat/ask/AskTakeover.tsx
 msgid "Reply in chat"
 msgstr "在聊天中回复"
+
+#: src/features/chat/composer/Composer.tsx
+msgid "Reply in chat instead"
+msgstr ""
 
 #: src/features/chat/tool-failure.tsx
 msgid "Reply too large"

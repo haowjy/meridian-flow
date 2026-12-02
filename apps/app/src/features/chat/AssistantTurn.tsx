@@ -1,7 +1,7 @@
 import { Trans } from "@lingui/react/macro";
 import { isTerminalTurnStatus, type Turn } from "@meridian/contracts/protocol";
 import type { AssistantView, ViewItem, ViewRow, ViewRun } from "@meridian/thread-client";
-import { memo, type ReactNode, useMemo } from "react";
+import { memo, useMemo } from "react";
 import { useTurnLiveLineage } from "@/client/query/useTurnLiveLineage";
 import { Button } from "@/components/ui/button";
 import { AgentSavesReceipt } from "@/features/agents/AgentSavesReceipt";
@@ -40,7 +40,6 @@ export type AssistantTurnProps = {
   movedPast?: boolean;
   continuesResponse?: boolean;
   standIn?: boolean;
-  openAsk?: ReactNode;
 };
 
 function AssistantTurnComponent({
@@ -54,7 +53,6 @@ function AssistantTurnComponent({
   movedPast = false,
   continuesResponse = false,
   standIn = false,
-  openAsk = null,
 }: AssistantTurnProps) {
   const isSettled = isTerminalTurnStatus(turn.status);
   const { items } = view;
@@ -99,7 +97,6 @@ function AssistantTurnComponent({
         {isLive || standIn ? null : <AgentSavesReceipt outcomes={view.agentsSaved} />}
 
         <AnchoredCards anchor={{ turn: turn.id }} />
-        {openAsk}
       </div>
       {isSettled && !continuesResponse && !standIn && !showsOnlyCards && !stoppedEmpty ? (
         <AssistantTurnActions

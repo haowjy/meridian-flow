@@ -3,23 +3,36 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useStat
 import { browserRecord, isRecord } from "@/client/storage/browser-record";
 import { useOpenAsk, useThreadStore } from "@/client/stores";
 import type { ComposerHandle } from "@/features/chat/composer";
-import { AskTakeover, type QuestionDraft } from "./AskTakeover";
+import { AskReturnStrip, AskTakeover, MinimizedAskBar, type QuestionDraft } from "./AskTakeover";
 import { useAnswerAsk } from "./useAnswerAsk";
 
 type HeldDraft = QuestionDraft & { askId: string | null };
 
 const NONE: HeldDraft = { askId: null, step: 0, entries: [] };
 
-export type InlineAsk = { turnId: string; card: ReactNode };
+export type AskTakeoverView =
+  | { kind: "replace"; node: ReactNode }
+  | { kind: "composer"; returnStrip: ReactNode };
+
+type AskMode = "expanded" | "minimized" | "composer";
 
 export function useAskTakeover(
   accountId: string,
   threadId: string,
   composer: RefObject<ComposerHandle | null>,
-): InlineAsk | null {
+): AskTakeoverView | null {
   const open = useOpenAsk(threadId);
   const commands = useAnswerAsk(threadId);
   const openId = open?.ask.id ?? null;
+  const [modeState, setModeState] = useState<{ askId: string | null; mode: AskMode }>({
+    askId: null,
+    mode: "expanded",
+  });
+  const mode: AskMode = modeState.askId === openId ? modeState.mode : "expanded";
+  const setMode = useCallback(
+    (next: AskMode) => setModeState({ askId: openId, mode: next }),
+    [openId],
+  );
   const [stored] = useState(() => heldRecord(accountId, threadId));
   const [held, setHeld] = useState<HeldDraft>(() => stored.read() ?? NONE);
   const heldRef = useRef(held);
@@ -47,9 +60,43 @@ export function useAskTakeover(
 
   if (!open) return null;
   const draft = held.askId === open.ask.id ? held : seedDraft(open.ask);
+  const questions = open.ask.payload.questions;
+  const currentQuestion = questions[draft.step]?.question ?? questions[0]?.question ?? "";
+  const position = draft.step + 1;
+  const count = questions.length;
+
+  if (mode === "composer") {
+    return {
+      kind: "composer",
+      returnStrip: (
+        <AskReturnStrip
+          question={currentQuestion}
+          position={position}
+          count={count}
+          onReturn={() => setMode("expanded")}
+        />
+      ),
+    };
+  }
+
+  if (mode === "minimized") {
+    return {
+      kind: "replace",
+      node: (
+        <MinimizedAskBar
+          question={currentQuestion}
+          position={position}
+          count={count}
+          onExpand={() => setMode("expanded")}
+          onReplyInChat={() => setMode("composer")}
+        />
+      ),
+    };
+  }
+
   return {
-    turnId: open.ask.turnId,
-    card: (
+    kind: "replace",
+    node: (
       <AskTakeover
         open={open}
         draft={draft}
@@ -59,6 +106,8 @@ export function useAskTakeover(
           write({ askId: open.ask.id, ...next });
         }}
         onSettle={() => commands.settle(open.ask.id)}
+        onMinimize={() => setMode("minimized")}
+        onReplyInChat={() => setMode("composer")}
         onAnswer={(answer, sent) => {
           setRefusedAsk(null);
           const askId = open.ask.id;

@@ -678,30 +678,43 @@ export function ChatView({
               title={pageTitle}
               surfaceRef={chatSurfaceRef}
               footer={
-                <ChatComposer
-                  ref={composerRef}
-                  threadId={threadId}
-                  projectId={projectId}
-                  accountId={accountId}
-                  chatId={topChat.chatId}
-                  active={active}
-                  activeWork={activeWork}
-                  agent={composerAgent}
-                  running={running}
-                  stopStatus={chatStop.status}
-                  generating={generating}
-                  writeMode={controls.writeMode}
-                  onWriteModeChange={handleWriteModeChange}
-                  composerStrip={composerStrip}
-                  fileDropActive={fileDrop.over}
-                  availableSkills={availableSkills.skills}
-                  referenceCatalog={referenceCatalog}
-                  chatCommands={chatCommands}
-                  hasComposerCards={composerCards.length > 0}
-                  askOpen={openAsk !== null}
-                  onSubmit={handleSubmit}
-                  onStop={handleStop}
-                />
+                openAsk?.kind === "replace" ? (
+                  openAsk.node
+                ) : (
+                  <ChatComposer
+                    ref={composerRef}
+                    threadId={threadId}
+                    projectId={projectId}
+                    accountId={accountId}
+                    chatId={topChat.chatId}
+                    active={active}
+                    activeWork={activeWork}
+                    agent={composerAgent}
+                    running={running}
+                    stopStatus={chatStop.status}
+                    generating={generating}
+                    writeMode={controls.writeMode}
+                    onWriteModeChange={handleWriteModeChange}
+                    composerStrip={
+                      openAsk?.kind === "composer" ? (
+                        <>
+                          {openAsk.returnStrip}
+                          {composerStrip}
+                        </>
+                      ) : (
+                        composerStrip
+                      )
+                    }
+                    fileDropActive={fileDrop.over}
+                    availableSkills={availableSkills.skills}
+                    referenceCatalog={referenceCatalog}
+                    chatCommands={chatCommands}
+                    hasComposerCards={composerCards.length > 0}
+                    askOpen={openAsk !== null}
+                    onSubmit={handleSubmit}
+                    onStop={handleStop}
+                  />
+                )
               }
             >
               <TurnDerivationProvider value={turnDerivation}>
@@ -729,7 +742,6 @@ export function ChatView({
                           inherited={inheritedView}
                           onRetryInherited={inherited.failed ? inherited.retry : null}
                           threadUsage={snapshotThreadUsage}
-                          openAsk={openAsk}
                         />
                       </div>
                     </SubagentStopScope>

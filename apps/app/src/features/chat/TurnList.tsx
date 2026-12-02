@@ -23,7 +23,6 @@ import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
 import { AssistantTurn } from "./AssistantTurn";
-import type { InlineAsk } from "./ask/useAskTakeover";
 import { ChatColumn } from "./ChatColumn";
 import { useChatSurfaceBottomInset } from "./ChatSurface";
 import { readChatViewRecord, writeChatViewRecord } from "./chat-view-record";
@@ -75,19 +74,16 @@ export type TurnListProps = {
     outputTokens: number;
     cacheResets: number;
   } | null;
-  openAsk?: InlineAsk | null;
 };
 
 type ListRow =
   | ViewRow
   | { kind: "inherited-failed" }
-  | { kind: "queued-controls"; key: string; controls: readonly QueuedControl[] }
-  | { kind: "open-ask"; key: string };
+  | { kind: "queued-controls"; key: string; controls: readonly QueuedControl[] };
 
 const QUEUED_CONTROLS_KEY = "queued-controls";
 const SWITCHES_BEFORE_REPLY_KEY = "queued-controls-before-reply";
 const INHERITED_FAILED_KEY = "inherited-failed";
-const OPEN_ASK_KEY = "open-ask";
 const NO_CONTROLS: readonly QueuedControl[] = [];
 
 const ESTIMATED_TURN_HEIGHT = 160;
@@ -110,7 +106,6 @@ export function TurnList({
   inherited = null,
   onRetryInherited = null,
   threadUsage = null,
-  openAsk = null,
 }: TurnListProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const bottomInset = useChatSurfaceBottomInset();
@@ -133,12 +128,6 @@ export function TurnList({
   const rowOffset = onRetryInherited ? 1 : 0;
   const { controlSlot } = view;
   const noticeAt = beforeReply.length ? rowOffset + controlSlot : -1;
-  const askAttachedToRow = useMemo(
-    () =>
-      openAsk !== null &&
-      rows.some((row) => !row.inherited && Boolean(row.response) && row.turn.id === openAsk.turnId),
-    [openAsk, rows],
-  );
   const listRows = useMemo<ListRow[]>(
     () => [
       ...(onRetryInherited ? [{ kind: "inherited-failed" as const }] : []),
@@ -156,9 +145,8 @@ export function TurnList({
       ...(tailControls.length
         ? [{ kind: "queued-controls" as const, key: QUEUED_CONTROLS_KEY, controls: tailControls }]
         : []),
-      ...(openAsk && !askAttachedToRow ? [{ kind: "open-ask" as const, key: OPEN_ASK_KEY }] : []),
     ],
-    [onRetryInherited, beforeReply, tailControls, rows, controlSlot, openAsk, askAttachedToRow],
+    [onRetryInherited, beforeReply, tailControls, rows, controlSlot],
   );
   const listIndexOf = useCallback(
     (rowIdx: number) => rowIdx + rowOffset + (noticeAt >= 0 && rowIdx >= controlSlot ? 1 : 0),
@@ -177,7 +165,6 @@ export function TurnList({
       const row = listRows[index];
       if (!row) return index;
       if (row.kind === "inherited-failed") return INHERITED_FAILED_KEY;
-      if (row.kind === "open-ask") return row.key;
       return row.kind === "queued-controls" ? row.key : row.renderKey;
     },
     overscan: 8,
@@ -242,9 +229,6 @@ export function TurnList({
           </div>
         );
       }
-      if (row.kind === "open-ask") {
-        return openAsk ? <div className="pb-[var(--chat-space-turn)]">{openAsk.card}</div> : null;
-      }
       if (row.kind === "queued-controls") {
         const withdraw = controls?.withdraw;
         return (
@@ -297,7 +281,6 @@ export function TurnList({
               ? threadUsage
               : null
           }
-          openAsk={local && openAsk?.turnId === row.turn.id ? openAsk.card : null}
         />
       );
     },
@@ -312,7 +295,6 @@ export function TurnList({
       lastQueuedTurnId,
       onEditStopped,
       onRetryInherited,
-      openAsk,
       queue,
       queuedCount,
       rowIndexOf,
@@ -349,11 +331,7 @@ export function TurnList({
                 const row = listRows[virtualItem.index];
                 if (!row) return null;
                 const transcriptRow =
-                  row.kind === "queued-controls" ||
-                  row.kind === "inherited-failed" ||
-                  row.kind === "open-ask"
-                    ? null
-                    : row;
+                  row.kind === "queued-controls" || row.kind === "inherited-failed" ? null : row;
                 return (
                   <li
                     key={virtualItem.key}
@@ -438,7 +416,6 @@ const TranscriptRow = memo(function TranscriptRow({
   briefQueued,
   owners,
   threadUsage,
-  openAsk,
 }: {
   row: ViewRow;
   items?: AssistantView;
@@ -457,7 +434,6 @@ const TranscriptRow = memo(function TranscriptRow({
   briefQueued: boolean;
   owners: InheritedView["owners"] | null;
   threadUsage: TurnListProps["threadUsage"];
-  openAsk?: ReactNode;
 }) {
   const { turn } = row;
   let content: ReactNode;
@@ -512,7 +488,6 @@ const TranscriptRow = memo(function TranscriptRow({
         movedPast={row.movedPast}
         continuesResponse={row.continuing}
         standIn={standIn}
-        openAsk={openAsk}
       />
     );
   } else {

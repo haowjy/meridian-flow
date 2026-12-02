@@ -1023,6 +1023,10 @@ msgstr "Back online (all changes saved)"
 msgid "Back to all Works"
 msgstr "Back to all Works"
 
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Back to question"
+msgstr "Back to question"
+
 #: src/features/billing/BillingPage.tsx
 msgid "Back to workspace"
 msgstr "Back to workspace"
@@ -2693,6 +2697,10 @@ msgstr "Enter an amount in USD."
 msgid "epigraph"
 msgstr "epigraph"
 
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Expand question"
+msgstr "Expand question"
+
 #: src/features/agents/AgentPicker.tsx
 msgid "Experimental"
 msgstr "Experimental"
@@ -3500,6 +3508,14 @@ msgstr "Message"
 #: src/features/agents/AgentPicker.tsx
 msgid "Minimal"
 msgstr "Minimal"
+
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Minimize question"
+msgstr "Minimize question"
+
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Minimized question"
+msgstr "Minimized question"
 
 #. placeholder {0}: formatUsd(amountOptions.minUsd)
 #: src/features/billing/ExtraUsagePicker.tsx
@@ -4705,9 +4721,13 @@ msgstr "Reply details"
 msgid "Reply failed"
 msgstr "Reply failed"
 
-#: src/features/chat/composer/Composer.tsx
+#: src/features/chat/ask/AskTakeover.tsx
 msgid "Reply in chat"
 msgstr "Reply in chat"
+
+#: src/features/chat/composer/Composer.tsx
+msgid "Reply in chat instead"
+msgstr "Reply in chat instead"
 
 #: src/features/chat/tool-failure.tsx
 msgid "Reply too large"

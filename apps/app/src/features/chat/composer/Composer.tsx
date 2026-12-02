@@ -663,7 +663,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           data-placeholder={
             editorEmpty
               ? askOpen
-                ? t`Reply in chat`
+                ? t`Reply in chat instead`
                 : (placeholder ?? rotatingPlaceholder)
               : undefined
           }
