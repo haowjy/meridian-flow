@@ -38,7 +38,10 @@ export type HandoffRetryErrorCode =
 
 export class HandoffRetryError extends Error {
   readonly statusCode = 409;
-  constructor(readonly code: HandoffRetryErrorCode) {
+  constructor(
+    readonly code: HandoffRetryErrorCode,
+    readonly waiting = false,
+  ) {
     super(code);
   }
 }
@@ -400,7 +403,11 @@ export function createHandoffBriefs(deps: HandoffBriefServiceDeps): HandoffBrief
       throw new HandoffRetryError("seed_id_conflict");
     }
     const claim = await holdDestination(input.threadId);
-    if (!claim) throw new HandoffRetryError("handoff_retry_unavailable");
+    if (!claim) {
+      const latest = await deps.repos.turns.findLatestHandoffSeed(input.threadId);
+      const waiting = latest?.status === "error" || latest?.status === "cancelled";
+      throw new HandoffRetryError("handoff_retry_unavailable", waiting);
+    }
     try {
       const result = await deps.threadLock.withThreadLock(input.threadId, async () => {
         const duplicate = await deps.repos.turns.findById(input.seedId);

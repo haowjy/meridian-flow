@@ -1,4 +1,3 @@
-import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { Block } from "@meridian/contracts/protocol";
 import type { DirectInvocationResult } from "@meridian/thread-client";
@@ -15,14 +14,13 @@ export function CustomBlockRenderer({ block, threadId, directResult }: CustomBlo
   const content = componentBlockContent(block.content);
   const kind = content?.kind ?? null;
   const Component = kind ? COMPONENT_REGISTRY[kind] : undefined;
-  if (!content || !Component) return <UnknownComponentFallback block={block} kind={kind} />;
+  if (!content || !Component) return <UnknownComponentFallback block={block} />;
   return (
     <Component content={content} invocationResult={directResult ?? null} threadId={threadId} />
   );
 }
 
-function UnknownComponentFallback({ block, kind }: { block: Block; kind: string | null }) {
-  const kindLabel = kind ?? t`missing kind`;
+function UnknownComponentFallback({ block }: { block: Block }) {
   return (
     <div
       className="chat-card [--chat-card-radius:var(--radius-lg)] [--chat-card-border:var(--color-border-subtle)] bg-ink-fill text-xs text-muted-foreground"
@@ -31,7 +29,7 @@ function UnknownComponentFallback({ block, kind }: { block: Block; kind: string 
       data-block-seq={block.sequence}
       role="note"
     >
-      <Trans>Unknown component: {kindLabel}</Trans>
+      <Trans>Can't display this item</Trans>
     </div>
   );
 }

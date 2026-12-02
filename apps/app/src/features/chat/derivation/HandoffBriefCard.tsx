@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { Turn } from "@meridian/contracts/protocol";
 import { readHandoffSeed } from "@meridian/contracts/threads";
 import { Forward } from "lucide-react";
-import { useId, useRef } from "react";
+import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Markdown } from "@/rich-content/Markdown";
 import { AnchoredCards, useCardsAt } from "../ChatCards";
@@ -16,7 +16,7 @@ export type HandoffBriefCardProps = {
   turn: Turn;
   latest: boolean;
   stopping: boolean;
-  destinationBusy?: boolean;
+  queued: boolean;
   onStop?: (turnId: string) => void;
   onRetry?: (turn: Turn) => void;
 };
@@ -37,18 +37,20 @@ export function HandoffBriefCard({
   turn,
   latest,
   stopping,
-  destinationBusy = false,
+  queued,
   onStop,
   onRetry,
 }: HandoffBriefCardProps) {
   const seed = readHandoffSeed(turn);
   const view = briefCardView({ turn, latest, stopping });
-  const retryWaitId = useId();
   const source = useSourceThread(seed?.sourceThreadId ?? "", seed?.sourceTitle ?? null);
   const sectionRef = useRef<HTMLElement>(null);
   const focusWithin = useFocusWithinRow(sectionRef);
-  const title =
-    stopping && view.state === "generating" ? t`Stopping the handoff brief` : stateTitle(view);
+  const title = queued
+    ? t`Handoff brief queued`
+    : stopping && view.state === "generating"
+      ? t`Stopping the handoff brief`
+      : stateTitle(view);
   const failures = useCardsAt({ turn: turn.id });
   const canRetry =
     view.state === "stopped"
@@ -72,7 +74,9 @@ export function HandoffBriefCard({
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-[var(--chat-space-inline)]">
           <div className="flex min-w-0 flex-wrap items-center gap-x-[var(--chat-space-block)]">
-            {view.state === "generating" ? <span aria-hidden className="streaming-dot" /> : null}
+            {view.state === "generating" && !queued ? (
+              <span aria-hidden className="streaming-dot" />
+            ) : null}
             <p className="min-w-0 text-sm font-medium text-foreground">{title}</p>
             {view.state === "generating" && onStop ? (
               <Button
@@ -97,16 +101,8 @@ export function HandoffBriefCard({
                 variant="quiet"
                 size="meta"
                 aria-label={t`Retry the handoff brief`}
-                // aria-disabled, not disabled: Stop gives way to Retry and
-                // keyboard focus follows it there even while the chat is busy,
-                // where the wait note it is described by is read with it.
-                aria-disabled={destinationBusy || undefined}
-                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:text-muted-foreground"
-                aria-describedby={destinationBusy ? retryWaitId : undefined}
                 data-focus-landing
-                onClick={() => {
-                  if (!destinationBusy) onRetry(turn);
-                }}
+                onClick={() => onRetry(turn)}
               >
                 <Trans>Retry</Trans>
               </Button>
@@ -129,11 +125,6 @@ export function HandoffBriefCard({
           {view.state === "stopped" && !view.superseded ? (
             <p className="text-xs text-muted-foreground">
               <Trans>This chat continues without a brief.</Trans>
-            </p>
-          ) : null}
-          {canRetry && onRetry && destinationBusy ? (
-            <p id={retryWaitId} className="text-xs text-muted-foreground">
-              <Trans>You can retry when this chat is free.</Trans>
             </p>
           ) : null}
           {view.brief ? <BriefText brief={view.brief} /> : null}

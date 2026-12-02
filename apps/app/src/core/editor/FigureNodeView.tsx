@@ -105,7 +105,7 @@ export function FigureNodeView(props: NodeViewProps) {
         {renderState.kind === "loading" ? (
           <div className="meridian-figure-node__status" role="status">
             <Loader2 className="size-3 animate-spin" aria-hidden />
-            <Trans>Loading signed image URL…</Trans>
+            <Trans>Loading image…</Trans>
           </div>
         ) : null}
         {renderState.kind === "unavailable" ? (

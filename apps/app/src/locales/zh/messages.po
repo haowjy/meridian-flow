@@ -25,11 +25,11 @@ msgstr "已停止"
 
 #. js-lingui-explicit-id
 #: src/features/chat/subagent/display.ts
-msgid "Subagent"
-msgstr ""
+msgid "Background task"
+msgstr "后台任务"
 
 #. js-lingui-explicit-id
-#. placeholder {0}: agent || i18n._("Subagent")
+#. placeholder {0}: subagentMarkName(agent)
 #: src/features/chat/subagent/display.ts
 msgid "Waiting on {0}"
 msgstr "正在等待 {0}"
@@ -38,6 +38,11 @@ msgstr "正在等待 {0}"
 #: src/features/chat/subagent/display.ts
 msgid "Reporting back…"
 msgstr "正在汇报…"
+
+#. js-lingui-explicit-id
+#: src/features/chat/subagent/display.ts
+#~ msgid "Subagent"
+#~ msgstr ""
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid ", "
@@ -62,6 +67,11 @@ msgstr ""
 #: src/features/connections/AddConnectionForm.tsx
 msgid "(if the server asks for one)"
 msgstr ""
+
+#. placeholder {0}: nodes.length
+#: src/features/chat/SubagentHeader.tsx
+msgid "{0, plural, one {# background task} other {# background tasks}}"
+msgstr "{0, plural, other {# 个后台任务}}"
 
 #. placeholder {0}: stats.callCount
 #: src/features/chat/AssistantTurnActions.tsx
@@ -183,6 +193,17 @@ msgstr "{0}"
 #~ msgid "{0} additional balance"
 #~ msgstr ""
 
+#. placeholder {0}: names.length
+#: src/features/chat/subagent/DeliveryEventRows.tsx
+msgid "{0} background tasks finished"
+msgstr "{0} 个后台任务已完成"
+
+#. placeholder {0}: names.length
+#. placeholder {1}: stopped.length
+#: src/features/chat/subagent/DeliveryEventRows.tsx
+msgid "{0} background tasks finished ({1} stopped)"
+msgstr "{0} 个后台任务已完成（{1} 个已停止）"
+
 #. placeholder {0}: list(names)
 #: src/features/chat/subagent/DeliveryEventRows.tsx
 msgid "{0} finished"
@@ -216,14 +237,14 @@ msgstr "{0} 已停止"
 
 #. placeholder {0}: names.length
 #: src/features/chat/subagent/DeliveryEventRows.tsx
-msgid "{0} subagents finished"
-msgstr "{0} 个子代理已完成"
+#~ msgid "{0} subagents finished"
+#~ msgstr "{0} 个子代理已完成"
 
 #. placeholder {0}: names.length
 #. placeholder {1}: stopped.length
 #: src/features/chat/subagent/DeliveryEventRows.tsx
-msgid "{0} subagents finished ({1} stopped)"
-msgstr "{0} 个子代理已完成（{1} 个已停止）"
+#~ msgid "{0} subagents finished ({1} stopped)"
+#~ msgstr "{0} 个子代理已完成（{1} 个已停止）"
 
 #. placeholder {0}: compactCount(stats.outputTokensPerSecond)
 #: src/features/chat/AssistantTurnActions.tsx
@@ -298,13 +319,21 @@ msgstr "{count, plural, other {# 个问题：}}"
 msgid "{count, plural, one {# tool} other {# tools}}"
 msgstr ""
 
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{count, plural, one {Change applied. ({trashed} trashed)} other {# changes applied. ({trashed} trashed)}}"
+msgstr ""
+
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "{count} changes"
 msgstr ""
 
 #: src/features/import/import-presentation.ts
-msgid "{count} uploaded. Pick {name} again to continue."
+msgid "{count} uploaded. Choose {name} again so your browser can finish reading it."
 msgstr ""
+
+#: src/features/import/import-presentation.ts
+#~ msgid "{count} uploaded. Pick {name} again to continue."
+#~ msgstr ""
 
 #: src/features/billing/BillingPage.tsx
 msgid "{credits} monthly credits"
@@ -476,7 +505,15 @@ msgid "{name} (in the trash)"
 msgstr ""
 
 #: src/features/draft-review/CommandNotice.tsx
-msgid "{name} applied to Live."
+#~ msgid "{name} applied to Live."
+#~ msgstr ""
+
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{name} applied."
+msgstr ""
+
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{name} applied. ({trashed} trashed)"
 msgstr ""
 
 #: src/features/chat/tool-renderers.tsx
@@ -504,8 +541,8 @@ msgid "{name} is unavailable"
 msgstr ""
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
-msgid "{name} matches Live. What you or the AI change in it shows here."
-msgstr ""
+#~ msgid "{name} matches Live. What you or the AI change in it shows here."
+#~ msgstr ""
 
 #: src/features/chat/tool-failure.tsx
 msgid "{name} needs sign-in"
@@ -553,7 +590,11 @@ msgid "{named} and {more} more"
 msgstr ""
 
 #: src/features/import/import-presentation.ts
-msgid "{needsLook, plural, one {# needs a look} other {# need a look}}"
+#~ msgid "{needsLook, plural, one {# needs a look} other {# need a look}}"
+#~ msgstr ""
+
+#: src/features/import/import-presentation.ts
+msgid "{needsLook, plural, one {# needs review} other {# need review}}"
 msgstr ""
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
@@ -663,7 +704,11 @@ msgid "<0>{name}</0>: {0}"
 msgstr ""
 
 #: src/features/chat/DeletedChatCard.tsx
-msgid "<0>{title}</0> is back with these words. A copy stays below."
+#~ msgid "<0>{title}</0> is back with these words. A copy stays below."
+#~ msgstr ""
+
+#: src/features/chat/DeletedChatCard.tsx
+msgid "<0>{title}</0> is back with your message. A copy stays below."
 msgstr ""
 
 #: src/features/chat/DeletedChatCard.tsx
@@ -775,11 +820,15 @@ msgstr "其实…"
 msgid "Add {name} to your message"
 msgstr ""
 
+#: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
+msgid "Add a caption"
+msgstr ""
+
 #: src/features/connections/AddConnectionForm.tsx
 msgid "Add a connection"
 msgstr ""
 
-#: src/features/project/work/WorkMetadata.tsx
+#: src/features/project/work/WorkGoal.tsx
 msgid "Add a goal for this Work"
 msgstr ""
 
@@ -961,14 +1010,12 @@ msgstr ""
 msgid "Applied {what}"
 msgstr ""
 
-#: src/features/chat/DraftDock.tsx
 #: src/features/draft-review/ReviewActions.tsx
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
 msgid "Apply"
 msgstr ""
 
 #: src/features/draft-review/ReviewActions.tsx
-#: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Apply all"
 msgstr ""
 
@@ -993,8 +1040,8 @@ msgid "Applying"
 msgstr ""
 
 #: src/features/draft-review/CommandNotice.tsx
-msgid "Applying deletes {deletes}."
-msgstr ""
+#~ msgid "Applying deletes {deletes}."
+#~ msgstr ""
 
 #: src/features/project/work/WorkActionsMenu.tsx
 msgid "Archive"
@@ -1052,12 +1099,20 @@ msgid "Back online (all changes saved)"
 msgstr ""
 
 #: src/features/project/work/ManageWorksDialog.tsx
-msgid "Back to all Work"
+#~ msgid "Back to all Work"
+#~ msgstr ""
+
+#: src/features/project/work/ManageWorksDialog.tsx
+msgid "Back to all Works"
 msgstr ""
 
 #: src/features/billing/BillingPage.tsx
 msgid "Back to workspace"
 msgstr ""
+
+#: src/features/chat/SubagentHeader.tsx
+msgid "Background tasks"
+msgstr "后台任务"
 
 #: src/features/project/mobile/MobileProject.tsx
 #: src/features/project/side/SidePicker.tsx
@@ -1132,8 +1187,8 @@ msgid "Built-in skill, read-only"
 msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
-msgid "Bullet list"
-msgstr ""
+#~ msgid "Bullet list"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
@@ -1161,12 +1216,28 @@ msgstr "缓存重置"
 msgid "Calls"
 msgstr "调用"
 
+#: src/features/editor/surfaces/toolbar/toolbar-copy.ts
+msgid "Can't add links in code."
+msgstr ""
+
+#: src/features/editor/surfaces/toolbar/toolbar-copy.ts
+msgid "Can't add links in this block."
+msgstr ""
+
 #: src/features/agents/AgentPicker.tsx
 msgid "Can't be used right now."
 msgstr ""
 
+#: src/features/editor/surfaces/toolbar/toolbar-copy.ts
+msgid "Can't change this block's type."
+msgstr ""
+
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Can't copy these"
+msgstr ""
+
+#: src/features/chat/CustomBlockRenderer.tsx
+msgid "Can't display this item"
 msgstr ""
 
 #: src/core/editor/file-drop/file-drop-door.ts
@@ -1176,6 +1247,18 @@ msgstr ""
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Can't edit link"
+msgstr ""
+
+#: src/features/editor/surfaces/toolbar/toolbar-copy.ts
+msgid "Can't format code blocks."
+msgstr ""
+
+#: src/features/editor/surfaces/toolbar/toolbar-copy.ts
+msgid "Can't format inline code."
+msgstr ""
+
+#: src/features/editor/surfaces/toolbar/toolbar-copy.ts
+msgid "Can't format this block."
 msgstr ""
 
 #: src/features/project/context/entry-drag/drop-choice.ts
@@ -1247,12 +1330,10 @@ msgstr ""
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/connections/ToolChooser.tsx
 #: src/features/creation/CreationDialog.tsx
-#: src/features/draft-review/CommandNotice.tsx
 #: src/features/editor/surfaces/link/LinkForm.tsx
 #: src/features/export/ExportProjectDialog.tsx
 #: src/features/links/FollowOutcomeContent.tsx
 #: src/features/project/context/entry-drag/DropChoiceMenu.tsx
-#: src/features/project/work/WorkMetadata.tsx
 msgid "Cancel"
 msgstr ""
 
@@ -1281,7 +1362,11 @@ msgid "Change"
 msgstr ""
 
 #: src/features/draft-review/CommandNotice.tsx
-msgid "Change applied to Live."
+#~ msgid "Change applied to Live."
+#~ msgstr ""
+
+#: src/features/draft-review/CommandNotice.tsx
+msgid "Change applied."
 msgstr ""
 
 #: src/features/draft-review/CommandNotice.tsx
@@ -1319,7 +1404,11 @@ msgid "Changed"
 msgstr ""
 
 #: src/features/chat/TurnEditsReceipt.tsx
-msgid "Changed {count} Work"
+#~ msgid "Changed {count} Work"
+#~ msgstr ""
+
+#: src/features/chat/TurnEditsReceipt.tsx
+msgid "Changed {count} Works"
 msgstr ""
 
 #: src/features/chat/TurnEditsReceipt.tsx
@@ -1476,8 +1565,8 @@ msgid "Choose agent, currently {value}"
 msgstr ""
 
 #: src/features/project/shell/sidebar/SourcesBody.tsx
-msgid "Choose tabs"
-msgstr ""
+#~ msgid "Choose tabs"
+#~ msgstr ""
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Choose the tools the AI can use"
@@ -1497,8 +1586,8 @@ msgstr ""
 #~ msgstr ""
 
 #: src/features/project/work/WorkDetail.tsx
-msgid "Choose what to do before continuing."
-msgstr ""
+#~ msgid "Choose what to do before continuing."
+#~ msgstr ""
 
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
 msgid "Choose Work for new chat"
@@ -1548,12 +1637,20 @@ msgid "Close settings"
 msgstr ""
 
 #: src/features/project/shell/ProjectShell.tsx
-msgid "Close side panel  ]"
+msgid "Close side panel"
 msgstr ""
 
 #: src/features/project/shell/ProjectShell.tsx
-msgid "Close sidebar  ["
+#~ msgid "Close side panel  ]"
+#~ msgstr ""
+
+#: src/features/project/shell/ProjectShell.tsx
+msgid "Close sidebar"
 msgstr ""
+
+#: src/features/project/shell/ProjectShell.tsx
+#~ msgid "Close sidebar  ["
+#~ msgstr ""
 
 #: src/features/editor/SyncStatus.tsx
 msgid "Closed"
@@ -1569,16 +1666,16 @@ msgid "Code block"
 msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
-msgid "Code blocks keep their own block type."
-msgstr ""
+#~ msgid "Code blocks keep their own block type."
+#~ msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
-msgid "Code blocks take no formatting."
-msgstr ""
+#~ msgid "Code blocks take no formatting."
+#~ msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
-msgid "Code blocks take no links."
-msgstr ""
+#~ msgid "Code blocks take no links."
+#~ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "codeblock"
@@ -1609,39 +1706,39 @@ msgid "Commands"
 msgstr ""
 
 #: src/features/chat/ChatView.tsx
-msgid "Compact conversation"
-msgstr ""
+#~ msgid "Compact conversation"
+#~ msgstr ""
 
 #: src/features/chat/compaction/CompactionDivider.tsx
-msgid "Compacted"
-msgstr ""
+#~ msgid "Compacted"
+#~ msgstr ""
 
 #: src/features/chat/compaction/CompactionDivider.tsx
-msgid "Compacting"
-msgstr ""
-
-#: src/features/chat/compaction/CompactionDivider.tsx
-#: src/features/chat/compaction/useControlTurnAnnouncements.ts
-msgid "Compacting conversation"
-msgstr ""
-
-#: src/features/chat/compaction/CompactionDivider.tsx
-msgid "Compaction"
-msgstr ""
-
-#: src/features/chat/compaction/CompactionDivider.tsx
-msgid "Compaction information"
-msgstr ""
-
-#: src/features/chat/thread-controls/control-copy.ts
-msgid "Compaction queued"
-msgstr ""
+#~ msgid "Compacting"
+#~ msgstr ""
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
+#~ msgid "Compacting conversation"
+#~ msgstr ""
+
+#: src/features/chat/compaction/CompactionDivider.tsx
+#~ msgid "Compaction"
+#~ msgstr ""
+
+#: src/features/chat/compaction/CompactionDivider.tsx
+#~ msgid "Compaction information"
+#~ msgstr ""
+
 #: src/features/chat/thread-controls/control-copy.ts
-msgid "Compaction stopped"
-msgstr ""
+#~ msgid "Compaction queued"
+#~ msgstr ""
+
+#: src/features/chat/compaction/CompactionDivider.tsx
+#: src/features/chat/compaction/useControlTurnAnnouncements.ts
+#: src/features/chat/thread-controls/control-copy.ts
+#~ msgid "Compaction stopped"
+#~ msgstr ""
 
 #: src/features/draft-review/ReviewTargetPicker.tsx
 msgid "Compare with"
@@ -1690,12 +1787,12 @@ msgstr ""
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
-msgid "Conversation compacted"
-msgstr ""
+#~ msgid "Conversation compacted"
+#~ msgstr ""
 
 #: src/features/chat/compaction/CompactionDivider.tsx
-msgid "Conversation compacted automatically"
-msgstr ""
+#~ msgid "Conversation compacted automatically"
+#~ msgstr ""
 
 #: src/components/app/CopyTextButton.tsx
 #: src/features/chat/AssistantTurnActions.tsx
@@ -1829,8 +1926,8 @@ msgid "Couldn't check Work"
 msgstr ""
 
 #: src/features/chat/chat-card-copy.ts
-msgid "Couldn't compact"
-msgstr ""
+#~ msgid "Couldn't compact"
+#~ msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Couldn’t confirm this preference saved."
@@ -2006,7 +2103,11 @@ msgid "Couldn't load what this chat runs."
 msgstr ""
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "Couldn't load Work."
+#~ msgid "Couldn't load Work."
+#~ msgstr ""
+
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
+msgid "Couldn't load Works."
 msgstr ""
 
 #: src/features/connections/ConnectionsSection.tsx
@@ -2069,7 +2170,11 @@ msgid "Couldn’t pin {title}"
 msgstr ""
 
 #: src/features/chat/thread-controls/control-copy.ts
-msgid "Couldn't queue the compaction."
+#~ msgid "Couldn't queue the compaction."
+#~ msgstr ""
+
+#: src/features/chat/thread-controls/control-copy.ts
+msgid "Couldn't queue the summary."
 msgstr ""
 
 #: src/features/connections/ConnectionRow.tsx
@@ -2173,7 +2278,7 @@ msgstr ""
 msgid "Couldn't save Agents"
 msgstr ""
 
-#: src/features/project/work/WorkMetadata.tsx
+#: src/features/project/work/WorkGoal.tsx
 msgid "Couldn't save the goal"
 msgstr ""
 
@@ -2235,11 +2340,19 @@ msgid "Couldn't stop the brief."
 msgstr ""
 
 #: src/features/chat/thread-controls/control-copy.ts
-msgid "Couldn't stop the compaction"
-msgstr ""
+#~ msgid "Couldn't stop the compaction"
+#~ msgstr ""
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Couldn't stop the reply."
+msgstr ""
+
+#: src/features/chat/thread-controls/control-copy.ts
+msgid "Couldn't stop the summary"
+msgstr ""
+
+#: src/features/chat/chat-card-copy.ts
+msgid "Couldn't summarize earlier messages"
 msgstr ""
 
 #: src/features/chat/thread-controls/control-copy.ts
@@ -2514,7 +2627,11 @@ msgid "Deleting a Work…"
 msgstr ""
 
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
-msgid "Describe the picture for a reader who cannot see it"
+#~ msgid "Describe the picture for a reader who cannot see it"
+#~ msgstr ""
+
+#: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
+msgid "Describe this image for screen readers"
 msgstr ""
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
@@ -2550,8 +2667,8 @@ msgid "Discard all"
 msgstr ""
 
 #: src/features/project/work/WorkDetail.tsx
-msgid "Discard changes"
-msgstr ""
+#~ msgid "Discard changes"
+#~ msgstr ""
 
 #: src/features/draft-review/ReviewActions.tsx
 msgid "Discard draft"
@@ -2637,6 +2754,7 @@ msgstr ""
 msgid "Downloaded"
 msgstr ""
 
+#: src/features/chat/ChatDraftControl.tsx
 #: src/features/chat/composer/work-controls/WriteModeControl.tsx
 #: src/features/chat/turn-card-drafts.tsx
 #: src/features/draft-review/DraftSwitcher.tsx
@@ -2656,12 +2774,12 @@ msgid "Draft gone. Change not saved."
 msgstr ""
 
 #: src/features/chat/ChatDraftControl.tsx
-msgid "Draft this chat writes into"
-msgstr ""
+#~ msgid "Draft this chat writes into"
+#~ msgstr ""
 
 #: src/features/chat/ChatDraftControl.tsx
-msgid "Draft this chat writes into: {name}"
-msgstr ""
+#~ msgid "Draft this chat writes into: {name}"
+#~ msgstr ""
 
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Draft: {owner}"
@@ -2681,8 +2799,21 @@ msgstr "拖放以插入"
 msgid "Duplicate"
 msgstr ""
 
+#: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
+msgid "e.g. world-map"
+msgstr ""
+
 #: src/features/project/RecencyGroupedList.tsx
 msgid "Earlier"
+msgstr ""
+
+#: src/features/chat/compaction/CompactionDivider.tsx
+#: src/features/chat/compaction/useControlTurnAnnouncements.ts
+msgid "Earlier messages summarized"
+msgstr ""
+
+#: src/features/chat/compaction/CompactionDivider.tsx
+msgid "Earlier messages summarized automatically"
 msgstr ""
 
 #: src/features/project/chat/ChatScratch.tsx
@@ -2698,7 +2829,7 @@ msgstr ""
 msgid "Edit display text"
 msgstr ""
 
-#: src/features/project/work/WorkMetadata.tsx
+#: src/features/project/work/WorkGoal.tsx
 msgid "Edit goal"
 msgstr ""
 
@@ -2758,16 +2889,16 @@ msgid "Email"
 msgstr "邮箱"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
-msgid "Embedded blocks keep their own block type."
-msgstr ""
+#~ msgid "Embedded blocks keep their own block type."
+#~ msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
-msgid "Embedded blocks take no formatting."
-msgstr ""
+#~ msgid "Embedded blocks take no formatting."
+#~ msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
-msgid "Embedded blocks take no links."
-msgstr ""
+#~ msgid "Embedded blocks take no links."
+#~ msgstr ""
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Emptied from Trash"
@@ -2881,12 +3012,12 @@ msgid "fence"
 msgstr ""
 
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
-msgid "fig:terrace"
-msgstr ""
+#~ msgid "fig:terrace"
+#~ msgstr ""
 
 #: src/core/editor/asset-image-render-state.ts
-msgid "Figure could not be loaded."
-msgstr ""
+#~ msgid "Figure could not be loaded."
+#~ msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
 msgid "File"
@@ -2931,8 +3062,12 @@ msgid "Files…"
 msgstr ""
 
 #: src/features/chat/SubagentHeader.tsx
-msgid "Filter subagents"
-msgstr "筛选子代理"
+#~ msgid "Filter subagents"
+#~ msgstr "筛选子代理"
+
+#: src/features/chat/SubagentHeader.tsx
+msgid "Filter tasks"
+msgstr "筛选任务"
 
 #. placeholder {0}: truncateShort(find, 24)
 #: src/features/chat/command-descriptor.ts
@@ -3020,17 +3155,17 @@ msgstr "来自 {senderName}："
 msgid "Go ahead"
 msgstr "说吧"
 
-#: src/features/project/work/WorkMetadata.tsx
+#: src/features/project/work/WorkGoal.tsx
 msgid "Goal"
 msgstr ""
 
 #: src/features/project/work/WorkMetadata.tsx
-msgid "Goal edit canceled"
-msgstr ""
+#~ msgid "Goal edit canceled"
+#~ msgstr ""
 
 #: src/features/project/work/WorkMetadata.tsx
-msgid "Goal saved"
-msgstr ""
+#~ msgid "Goal saved"
+#~ msgstr ""
 
 #. placeholder {0}: work.goal
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
@@ -3065,6 +3200,10 @@ msgstr ""
 
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "Handoff brief"
+msgstr ""
+
+#: src/features/chat/derivation/HandoffBriefCard.tsx
+msgid "Handoff brief queued"
 msgstr ""
 
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
@@ -3122,8 +3261,8 @@ msgid "hr"
 msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
-msgid "Id"
-msgstr "ID"
+#~ msgid "Id"
+#~ msgstr "ID"
 
 #: src/features/chat/chat-upload-display.ts
 #: src/features/chat/web-renderers.tsx
@@ -3138,7 +3277,11 @@ msgid "Image artifact"
 msgstr ""
 
 #: src/core/editor/asset-image-render-state.ts
-msgid "Image could not be displayed."
+#~ msgid "Image could not be displayed."
+#~ msgstr ""
+
+#: src/core/editor/asset-image-render-state.ts
+msgid "Image couldn't be loaded."
 msgstr ""
 
 #: src/features/import/ImportPanel.tsx
@@ -3209,12 +3352,12 @@ msgid "Inline code"
 msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
-msgid "Inline code takes no links."
-msgstr ""
+#~ msgid "Inline code takes no links."
+#~ msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
-msgid "Inline code takes no other formatting."
-msgstr ""
+#~ msgid "Inline code takes no other formatting."
+#~ msgstr ""
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Input tokens"
@@ -3313,9 +3456,13 @@ msgstr ""
 msgid "Keep"
 msgstr ""
 
-#: src/features/project/work/WorkDetail.tsx
-msgid "Keep editing"
+#: src/features/chat/ChatView.tsx
+msgid "Keep a summary of the conversation so far"
 msgstr ""
+
+#: src/features/project/work/WorkDetail.tsx
+#~ msgid "Keep editing"
+#~ msgstr ""
 
 #: src/features/import/ImportPanel.tsx
 msgid "Keep going"
@@ -3404,8 +3551,13 @@ msgstr ""
 
 #. placeholder {0}: row.label
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
-msgid "Link to “{0}” (not written yet)"
+msgid "Link to “{0}” (doesn't exist yet)"
 msgstr ""
+
+#. placeholder {0}: row.label
+#: src/features/editor/surfaces/link/AtReferenceMenu.tsx
+#~ msgid "Link to “{0}” (not written yet)"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "list"
@@ -3465,6 +3617,10 @@ msgstr ""
 msgid "Loading image"
 msgstr "正在加载图片"
 
+#: src/core/editor/FigureNodeView.tsx
+msgid "Loading image…"
+msgstr ""
+
 #: src/features/agents/AgentPicker.tsx
 msgid "Loading models…"
 msgstr ""
@@ -3503,23 +3659,25 @@ msgid "Loading report…"
 msgstr ""
 
 #: src/core/editor/FigureNodeView.tsx
-msgid "Loading signed image URL…"
-msgstr ""
+#~ msgid "Loading signed image URL…"
+#~ msgstr ""
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Loading Trash…"
 msgstr ""
 
 #: src/features/chat/CreationComposer.tsx
-#: src/features/project/work/WorkCollection.tsx
-msgid "Loading Work"
-msgstr ""
+#~ msgid "Loading Work"
+#~ msgstr ""
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "Loading Work…"
-msgstr ""
+#~ msgid "Loading Work…"
+#~ msgstr ""
 
+#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
+#: src/features/chat/CreationComposer.tsx
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
+#: src/features/project/work/WorkCollection.tsx
 msgid "Loading Works…"
 msgstr ""
 
@@ -3656,12 +3814,12 @@ msgid "Minimum is {0}."
 msgstr ""
 
 #: src/core/editor/asset-image-render-state.ts
-msgid "Missing figure source"
-msgstr ""
+#~ msgid "Missing figure source"
+#~ msgstr ""
 
 #: src/features/chat/CustomBlockRenderer.tsx
-msgid "missing kind"
-msgstr ""
+#~ msgid "missing kind"
+#~ msgstr ""
 
 #: src/features/chat/AssistantTurnActions.tsx
 #: src/features/chat/compaction/CompactionDivider.tsx
@@ -3961,7 +4119,11 @@ msgid "No Agents or skills in this project yet."
 msgstr ""
 
 #: src/features/project/work/WorkCollection.tsx
-msgid "No archived Work."
+#~ msgid "No archived Work."
+#~ msgstr ""
+
+#: src/features/project/work/WorkCollection.tsx
+msgid "No archived Works."
 msgstr ""
 
 #: src/features/billing/BillingPage.tsx
@@ -4037,6 +4199,10 @@ msgstr ""
 msgid "No newline at end of file"
 msgstr ""
 
+#: src/features/project/shell/sidebar/ChangesSource.tsx
+msgid "No pending changes."
+msgstr ""
+
 #: src/features/billing/BillingPage.tsx
 msgid "No plans available."
 msgstr ""
@@ -4063,8 +4229,12 @@ msgid "No skill is named {skill} in this package."
 msgstr ""
 
 #: src/features/chat/SubagentHeader.tsx
-msgid "No subagents match “{search}”."
-msgstr "没有匹配“{search}”的子代理。"
+#~ msgid "No subagents match “{search}”."
+#~ msgstr "没有匹配“{search}”的子代理。"
+
+#: src/features/chat/SubagentHeader.tsx
+msgid "No tasks match “{search}”."
+msgstr "没有匹配“{search}”的任务。"
 
 #: src/features/connections/ConnectionRow.tsx
 msgid "No tools chosen"
@@ -4157,8 +4327,8 @@ msgid "Not renamed"
 msgstr ""
 
 #: src/features/project/context/use-tree-notice-words.tsx
-msgid "Not renamed: {explanation} Copy takes the name you typed."
-msgstr ""
+#~ msgid "Not renamed: {explanation} Copy takes the name you typed."
+#~ msgstr ""
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Not reported"
@@ -4170,7 +4340,11 @@ msgid "Not restored"
 msgstr ""
 
 #: src/features/chat/ToolRow.tsx
-msgid "Not run before compaction"
+#~ msgid "Not run before compaction"
+#~ msgstr ""
+
+#: src/features/chat/ToolRow.tsx
+msgid "Not run before the summary"
 msgstr ""
 
 #: src/features/agents/PackageSave.tsx
@@ -4243,8 +4417,12 @@ msgid "Nothing to undo yet."
 msgstr ""
 
 #: src/features/import/import-presentation.ts
-msgid "Nothing uploaded yet. Pick {name} again to continue."
+msgid "Nothing uploaded yet. Choose {name} again so your browser can finish reading it."
 msgstr ""
+
+#: src/features/import/import-presentation.ts
+#~ msgid "Nothing uploaded yet. Pick {name} again to continue."
+#~ msgstr ""
 
 #: src/lib/date-groups.ts
 msgid "now"
@@ -4319,8 +4497,8 @@ msgid "Open a document or start a new one"
 msgstr ""
 
 #: src/features/project/shell/MainTabStrip.tsx
-msgid "Open a Work to create an Untitled document"
-msgstr ""
+#~ msgid "Open a Work to create an Untitled document"
+#~ msgstr ""
 
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "Open chats"
@@ -4361,20 +4539,28 @@ msgid "Open original"
 msgstr ""
 
 #: src/features/project/shell/ProjectShell.tsx
-msgid "Open side panel  ]"
+msgid "Open side panel"
 msgstr ""
 
 #: src/features/project/shell/ProjectShell.tsx
-msgid "Open sidebar  ["
+#~ msgid "Open side panel  ]"
+#~ msgstr ""
+
+#: src/features/project/shell/ProjectShell.tsx
+msgid "Open sidebar"
 msgstr ""
+
+#: src/features/project/shell/ProjectShell.tsx
+#~ msgid "Open sidebar  ["
+#~ msgstr ""
 
 #: src/features/chat/derivation/SourceChatLink.tsx
 msgid "Open source chat {name}"
 msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
-msgid "Open this document in a project to upload figures."
-msgstr ""
+#~ msgid "Open this document in a project to upload figures."
+#~ msgstr ""
 
 #. placeholder {0}: document.name
 #: src/features/project/context/DocumentHost.tsx
@@ -4886,6 +5072,10 @@ msgstr ""
 msgid "Reply declined"
 msgstr ""
 
+#: src/features/account/SettingsDialog.tsx
+msgid "Reply details"
+msgstr ""
+
 #: src/features/chat/chat-card-copy.ts
 msgid "Reply failed"
 msgstr ""
@@ -5017,6 +5207,10 @@ msgid "Retry loading"
 msgstr ""
 
 #: src/features/project/work/WorkCollection.tsx
+msgid "Retry loading Works"
+msgstr ""
+
+#: src/features/project/work/WorkCollection.tsx
 msgid "Retry restoring {name}"
 msgstr ""
 
@@ -5025,8 +5219,8 @@ msgid "Retry restoring {title}"
 msgstr ""
 
 #: src/features/project/work/WorkMetadata.tsx
-msgid "Retry save"
-msgstr ""
+#~ msgid "Retry save"
+#~ msgstr ""
 
 #: src/features/agents/PackageSave.tsx
 msgid "Retry saving {label}"
@@ -5037,8 +5231,8 @@ msgid "Retry the handoff brief"
 msgstr ""
 
 #: src/features/project/work/WorkCollection.tsx
-msgid "Retry Work"
-msgstr ""
+#~ msgid "Retry Work"
+#~ msgstr ""
 
 #: src/features/chat/script-copy.ts
 msgid "returned more than the AI can read ({kilobytes} KB)"
@@ -5080,7 +5274,6 @@ msgstr ""
 
 #: src/features/agents/PackageSave.tsx
 #: src/features/connections/ConnectionPanel.tsx
-#: src/features/project/work/WorkMetadata.tsx
 msgid "Save"
 msgstr ""
 
@@ -5093,13 +5286,12 @@ msgid "Save all"
 msgstr ""
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
-#: src/features/project/work/WorkDetail.tsx
 msgid "Save changes"
 msgstr ""
 
 #: src/features/project/work/WorkDetail.tsx
-msgid "Save goal changes?"
-msgstr ""
+#~ msgid "Save goal changes?"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Save link"
@@ -5107,6 +5299,11 @@ msgstr ""
 
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Save name and location"
+msgstr ""
+
+#: src/core/editor/asset-image-render-state.ts
+#: src/features/editor/surfaces/toolbar/toolbar-copy.ts
+msgid "Save this document to a project to add images."
 msgstr ""
 
 #: src/features/agents/PackageSave.tsx
@@ -5284,8 +5481,16 @@ msgstr ""
 msgid "Section: {0}"
 msgstr ""
 
+#: src/features/project/shell/sidebar/SourcesBody.tsx
+msgid "Sections"
+msgstr ""
+
 #: src/features/import/ImportPanel.tsx
 msgid "See files"
+msgstr ""
+
+#: src/features/project/shell/MainTabStrip.tsx
+msgid "Select a Work to create a document"
 msgstr ""
 
 #: src/features/editor/surfaces/table/table-copy.ts
@@ -5387,7 +5592,7 @@ msgid "Show inline"
 msgstr ""
 
 #: src/features/chat/ClippedExpand.tsx
-#: src/features/project/work/WorkMetadata.tsx
+#: src/features/project/work/WorkGoal.tsx
 msgid "Show less"
 msgstr ""
 
@@ -5395,8 +5600,12 @@ msgstr ""
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/SidePicker.tsx
-#: src/features/project/work/WorkMetadata.tsx
+#: src/features/project/work/WorkGoal.tsx
 msgid "Show more"
+msgstr ""
+
+#: src/features/project/shell/sidebar/SourcesBody.tsx
+msgid "Show sections"
 msgstr ""
 
 #: src/features/draft-review/ReviewBar.tsx
@@ -5424,7 +5633,11 @@ msgid "Show token counts and the model on each reply"
 msgstr ""
 
 #: src/features/project/work/WorkCollection.tsx
-msgid "Show Work"
+#~ msgid "Show Work"
+#~ msgstr ""
+
+#: src/features/project/work/WorkCollection.tsx
+msgid "Show Works"
 msgstr ""
 
 #: src/features/project/side/SidePicker.tsx
@@ -5432,8 +5645,16 @@ msgid "Side panel, {name}"
 msgstr ""
 
 #: src/features/project/shell/sidebar/SourcesBody.tsx
-msgid "Sidebar version"
+msgid "Sidebar draft"
 msgstr ""
+
+#: src/features/project/shell/sidebar/SourcesBody.tsx
+msgid "Sidebar sections"
+msgstr ""
+
+#: src/features/project/shell/sidebar/SourcesBody.tsx
+#~ msgid "Sidebar version"
+#~ msgstr ""
 
 #: src/features/project/context/ProjectContextRemovalController.tsx
 msgid "Sign-in expired"
@@ -5504,8 +5725,8 @@ msgid "Something went wrong while reading that document."
 msgstr ""
 
 #: src/features/project/shell/sidebar/SourcesBody.tsx
-msgid "Sources"
-msgstr ""
+#~ msgid "Sources"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Split cell"
@@ -5528,8 +5749,8 @@ msgid "stat block"
 msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
-msgid "Stats for nerds"
-msgstr ""
+#~ msgid "Stats for nerds"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "status"
@@ -5565,7 +5786,12 @@ msgstr ""
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/thread-controls/control-copy.ts
-msgid "Stop compaction"
+#~ msgid "Stop compaction"
+#~ msgstr ""
+
+#: src/features/chat/compaction/CompactionDivider.tsx
+#: src/features/chat/thread-controls/control-copy.ts
+msgid "Stop summarizing"
 msgstr ""
 
 #: src/features/chat/derivation/HandoffBriefCard.tsx
@@ -5615,12 +5841,16 @@ msgid "Stopping \"{name}\""
 msgstr "正在停止“{name}”"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
-msgid "Stopping compaction"
-msgstr ""
+#~ msgid "Stopping compaction"
+#~ msgstr ""
 
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 #: src/features/chat/derivation/useHandoffBrief.ts
 msgid "Stopping the handoff brief"
+msgstr ""
+
+#: src/features/chat/compaction/CompactionDivider.tsx
+msgid "Stopping the summary"
 msgstr ""
 
 #: src/client/commands/submit.ts
@@ -5640,13 +5870,13 @@ msgid "Subagent chat path"
 msgstr "子代理对话路径"
 
 #: src/features/chat/SubagentHeader.tsx
-msgid "Subagents"
-msgstr "子代理"
+#~ msgid "Subagents"
+#~ msgstr "子代理"
 
 #. placeholder {0}: nodes.length
 #: src/features/chat/SubagentHeader.tsx
-msgid "Subagents, {0}"
-msgstr "子代理，{0}"
+#~ msgid "Subagents, {0}"
+#~ msgstr "子代理，{0}"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Subscribe"
@@ -5658,6 +5888,37 @@ msgstr ""
 
 #: src/features/chat/ChatView.tsx
 msgid "Summarize earlier messages"
+msgstr ""
+
+#: src/features/chat/compaction/CompactionDivider.tsx
+msgid "Summarized"
+msgstr ""
+
+#: src/features/chat/compaction/CompactionDivider.tsx
+#: src/features/chat/compaction/useControlTurnAnnouncements.ts
+msgid "Summarizing earlier messages…"
+msgstr ""
+
+#: src/features/chat/compaction/CompactionDivider.tsx
+msgid "Summarizing…"
+msgstr ""
+
+#: src/features/chat/compaction/CompactionDivider.tsx
+msgid "Summary"
+msgstr ""
+
+#: src/features/chat/compaction/CompactionDivider.tsx
+msgid "Summary details"
+msgstr ""
+
+#: src/features/chat/thread-controls/control-copy.ts
+msgid "Summary queued"
+msgstr ""
+
+#: src/features/chat/compaction/CompactionDivider.tsx
+#: src/features/chat/compaction/useControlTurnAnnouncements.ts
+#: src/features/chat/thread-controls/control-copy.ts
+msgid "Summary stopped"
 msgstr ""
 
 #: src/features/project/side/SideHeader.tsx
@@ -5739,8 +6000,8 @@ msgid "Table placement"
 msgstr ""
 
 #: src/features/project/shell/sidebar/SourcesBody.tsx
-msgid "Tabs"
-msgstr ""
+#~ msgid "Tabs"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
 msgid "Take"
@@ -5807,6 +6068,14 @@ msgstr ""
 msgid "That folder has no files to import."
 msgstr ""
 
+#: src/features/project/context/use-tree-notice-words.tsx
+msgid "That folder no longer exists."
+msgstr ""
+
+#: src/features/project/context/use-tree-notice-words.tsx
+msgid "That folder no longer exists. Use Copy to save the name you typed."
+msgstr ""
+
 #: src/features/links/FollowOutcomeContent.tsx
 msgid "That link could not be checked"
 msgstr ""
@@ -5863,7 +6132,11 @@ msgid "the built-in {slug}"
 msgstr ""
 
 #: src/features/chat/DeletedChatCard.tsx
-msgid "The chat is back with these words. A copy stays below."
+#~ msgid "The chat is back with these words. A copy stays below."
+#~ msgstr ""
+
+#: src/features/chat/DeletedChatCard.tsx
+msgid "The chat is back with your message. A copy stays below."
 msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
@@ -5978,8 +6251,8 @@ msgid "This chat's Agent"
 msgstr ""
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
-msgid "This chat's draft matches Live. What you or the AI change in it shows here."
-msgstr ""
+#~ msgid "This chat's draft matches Live. What you or the AI change in it shows here."
+#~ msgstr ""
 
 #. placeholder {0}: naming.current(outcome.currentWork)
 #. placeholder {0}: naming.current(work)
@@ -5992,8 +6265,8 @@ msgid "This column is already at the edge."
 msgstr ""
 
 #: src/features/chat/thread-controls/control-copy.ts
-msgid "This compaction already started."
-msgstr ""
+#~ msgid "This compaction already started."
+#~ msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "This destination is unavailable."
@@ -6029,8 +6302,8 @@ msgid "This document is still opening."
 msgstr ""
 
 #: src/core/editor/asset-image-render-state.ts
-msgid "This figure needs a project to render"
-msgstr ""
+#~ msgid "This figure needs a project to render"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "This file holds code only."
@@ -6069,8 +6342,8 @@ msgid "This part of the message can’t hold mentions"
 msgstr ""
 
 #: src/features/project/context/use-tree-notice-words.tsx
-msgid "This place no longer exists."
-msgstr ""
+#~ msgid "This place no longer exists."
+#~ msgstr ""
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "This project"
@@ -6097,8 +6370,8 @@ msgid "This row is already at the edge."
 msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
-msgid "This selection holds blocks that keep their own block type."
-msgstr ""
+#~ msgid "This selection holds blocks that keep their own block type."
+#~ msgstr ""
 
 #: src/features/connections/ToolChooser.tsx
 msgid "This server lists no tools."
@@ -6106,6 +6379,10 @@ msgstr ""
 
 #: src/features/chat/web-renderers.tsx
 msgid "This site doesn't allow automated reading."
+msgstr ""
+
+#: src/features/chat/thread-controls/control-copy.ts
+msgid "This summary already started."
 msgstr ""
 
 #: src/features/chat/thread-controls/control-copy.ts
@@ -6389,8 +6666,8 @@ msgid "Unknown"
 msgstr "未知"
 
 #: src/features/chat/CustomBlockRenderer.tsx
-msgid "Unknown component: {kindLabel}"
-msgstr ""
+#~ msgid "Unknown component: {kindLabel}"
+#~ msgstr ""
 
 #: src/features/chat/tool-failure.tsx
 msgid "Unknown tool"
@@ -6424,7 +6701,6 @@ msgid "Untitled chat"
 msgstr ""
 
 #: src/features/chat/document-display-name.ts
-#: src/features/draft-review/CommandNotice.tsx
 #: src/features/draft-review/DraftFileRow.tsx
 #: src/features/draft-review/tree-line.ts
 #: src/features/project/shell/sidebar/ChangesSource.tsx
@@ -6473,7 +6749,11 @@ msgid "Upload failed. Click to retry"
 msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
-msgid "Upload figure"
+#~ msgid "Upload figure"
+#~ msgstr ""
+
+#: src/features/editor/surfaces/toolbar/toolbar-copy.ts
+msgid "Upload image"
 msgstr ""
 
 #: src/features/import/reason-copy.ts
@@ -6639,8 +6919,8 @@ msgid "What is your goal?"
 msgstr ""
 
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
-msgid "What this figure shows"
-msgstr ""
+#~ msgid "What this figure shows"
+#~ msgstr ""
 
 #: src/features/chat/composer/placeholders.ts
 msgid "What's next?"
@@ -6701,7 +6981,6 @@ msgid "Work couldn’t be unarchived"
 msgstr ""
 
 #: src/features/chat/CreationComposer.tsx
-#: src/features/project/work/WorkCollection.tsx
 msgid "Work couldn’t load"
 msgstr ""
 
@@ -6725,6 +7004,10 @@ msgstr ""
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Working"
 msgstr "处理中"
+
+#: src/features/project/work/WorkCollection.tsx
+msgid "Works couldn’t load"
+msgstr ""
 
 #: src/features/project/mobile/NavigationDrawer.tsx
 #: src/features/project/shell/LeftSidebar.tsx
@@ -6753,8 +7036,8 @@ msgid "Write or chat"
 msgstr ""
 
 #: src/features/chat/ChatDraftControl.tsx
-msgid "Writes into"
-msgstr ""
+#~ msgid "Writes into"
+#~ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Writing"
@@ -6767,6 +7050,10 @@ msgstr ""
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "Writing the handoff brief"
+msgstr ""
+
+#: src/features/chat/ChatDraftControl.tsx
+msgid "Writing to: {name}"
 msgstr ""
 
 #: src/features/project/context/DocumentPropertyValue.tsx
@@ -6783,8 +7070,8 @@ msgid "You"
 msgstr ""
 
 #: src/features/chat/derivation/HandoffBriefCard.tsx
-msgid "You can retry when this chat is free."
-msgstr ""
+#~ msgid "You can retry when this chat is free."
+#~ msgstr ""
 
 #: src/features/project/context/ContextTreePanel.tsx
 msgid "You can't open these files."
@@ -6800,6 +7087,10 @@ msgstr ""
 
 #: src/features/agents/AgentFileState.tsx
 msgid "your {slug}"
+msgstr ""
+
+#: src/features/account/SettingsDialog.tsx
+msgid "Your account profile."
 msgstr ""
 
 #: src/features/import/ImportProvider.tsx
@@ -6851,16 +7142,24 @@ msgid "Your projects"
 msgstr ""
 
 #: src/features/chat/DeletedChatCard.tsx
-msgid "Your unsent words from <0>{title}</0> are below."
+msgid "Your unsent message from <0>{title}</0> are below."
 msgstr ""
 
 #: src/features/chat/DeletedChatCard.tsx
-msgid "Your unsent words from the chat you deleted are below."
+msgid "Your unsent message from the chat you deleted are below."
 msgstr ""
 
+#: src/features/chat/DeletedChatCard.tsx
+#~ msgid "Your unsent words from <0>{title}</0> are below."
+#~ msgstr ""
+
+#: src/features/chat/DeletedChatCard.tsx
+#~ msgid "Your unsent words from the chat you deleted are below."
+#~ msgstr ""
+
 #: src/features/account/SettingsDialog.tsx
-msgid "Your WorkOS profile, as seen by Meridian."
-msgstr ""
+#~ msgid "Your WorkOS profile, as seen by Meridian."
+#~ msgstr ""
 
 #: src/features/agents/AgentFileState.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx

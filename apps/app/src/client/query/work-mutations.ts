@@ -105,7 +105,8 @@ async function runWorkCommand<Op extends WorkOperation>(
     return new WorkReturnedError(failed.returned);
   }
   if (settled.state !== "never") return null;
-  if (!workCommandSpecs[operation].keepsFailure) void driver.dismiss(id);
+  const autosavedGoal = failed?.operation === "update" && failed.variables.data.goal !== undefined;
+  if (!autosavedGoal && !workCommandSpecs[operation].keepsFailure) void driver.dismiss(id);
   return refusedBy(failed);
 }
 

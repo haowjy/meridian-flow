@@ -92,10 +92,10 @@ the writer already is.
 
 ## Projections, not machines
 
-These read like states but have no transitions of their own; each is computed from a turn's
-status every render:
+These read like states but have no transitions of their own; the view computes them every render:
 
 - `BriefCardState`, the card for a handoff's brief (`derivation/handoff-seed.ts`): `generating` for `pending` or `streaming`,
-  `ready` for `complete`, `stopped` for `cancelled`, `failed` otherwise.
+  `ready` for `complete`, `stopped` for `cancelled`, `failed` otherwise. A pending local Retry
+  reads "Handoff brief queued" until the chat is free or the seed reaches the server.
 - `DividerState`, the line that marks a compaction in the transcript (`compaction/compaction-model.ts`): `pending`, `complete`, `failed`,
   `cancelled`, from the compaction turn.

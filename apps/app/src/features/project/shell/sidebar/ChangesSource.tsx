@@ -3,7 +3,7 @@ import { Plural, Trans } from "@lingui/react/macro";
 import type { Work } from "@meridian/contracts/works";
 import { isWorkArchived } from "@meridian/contracts/works";
 import { Folder as FolderIcon, Layers, Loader2 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HeldNoticeRow, HeldNoticeRows } from "@/client/draft-commands/draft-command-owner";
 import { type DraftNotice, workNoticeKey } from "@/client/draft-commands/draft-notices";
 import { useDisplayedThread } from "@/client/query/useDisplayedThread";
@@ -22,9 +22,8 @@ import { DisclosureMark } from "@/components/ui/marks";
 import { draftTreeVersion } from "@/core/project-tree/tree-version";
 import { AgentFileSave } from "@/features/agents/PackageSave";
 import {
-  CommandNotice,
+  DraftNoticeLine,
   noticeAction,
-  useApplyAllQuestion,
   useDraftNoticeWords,
   useSurfaceNotice,
 } from "@/features/draft-review/CommandNotice";
@@ -57,7 +56,6 @@ export type ChangesScope = {
   draftId: string;
   drafts: readonly { id: string; name: string | null }[];
   heading: string;
-  empty: string;
   count: number;
   offered: boolean;
   elsewhere: { work: Work; count: number } | null;
@@ -95,7 +93,6 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
         draftId,
         drafts,
         heading: t`Changes in ${name}`,
-        empty: t`${name} matches Live. What you or the AI change in it shows here.`,
         count,
         offered: Boolean(picked) || count > 0,
         elsewhere,
@@ -106,7 +103,6 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
       draftId,
       drafts,
       heading: t`Changes in this chat`,
-      empty: t`This chat's draft matches Live. What you or the AI change in it shows here.`,
       count,
       offered: Boolean(draftId) && count > 0,
       elsewhere,
@@ -240,21 +236,6 @@ export function ChangesSource({
     new Map(
       (only ? [only] : sections).map((section) => [section.draftId, snapshotSection(section)]),
     );
-  const {
-    question,
-    start: startApply,
-    cancel,
-  } = useApplyAllQuestion({
-    deleting: files.filter((file) => file.item.tree?.deleted === true),
-    apply: () => {
-      void controller.pressDraft("apply", null, snapshots());
-    },
-    confirm: <Trans>Apply all</Trans>,
-    disabled: controller.dispositionLocked,
-  });
-  useEffect(() => {
-    if (!hasFiles) cancel();
-  }, [hasFiles, cancel]);
   const undone = useRef<string | null>(null);
   if (notice?.kind === "discarded" && notice.documentIds[0]) undone.current = notice.documentIds[0];
   const listRef = useRef<HTMLDivElement>(null);
@@ -280,15 +261,12 @@ export function ChangesSource({
         label={scope.heading}
         notice={treeWords.header}
         bar={
-          question ? (
-            <div className="min-w-0 flex-1">
-              <CommandNotice notice={null} question={question} />
-            </div>
-          ) : hasFiles ? (
+          hasFiles ? (
             <ReviewActions
               scope="all"
               density="full"
               touch={touch}
+              disabled={controller.dispositionLocked}
               onDiscard={() => {
                 void controller.pressDraft(
                   "discard",
@@ -298,7 +276,11 @@ export function ChangesSource({
                   snapshots(),
                 );
               }}
-              onApply={files.every((file) => hasApply(file.item)) ? startApply : undefined}
+              onApply={
+                files.every((file) => hasApply(file.item))
+                  ? () => void controller.pressDraft("apply", null, snapshots())
+                  : undefined
+              }
             />
           ) : goneRows ? (
             <ReviewActions
@@ -312,6 +294,9 @@ export function ChangesSource({
           ) : null
         }
       >
+        {notice?.kind === "applied" && notice.surface.kind === "changes" && notice.trashed > 0 ? (
+          <DraftNoticeLine notice={notice} />
+        ) : null}
         {sections.map((section) => (
           <DraftChangesSection
             key={section.draftId}
@@ -343,7 +328,9 @@ export function ChangesSource({
           />
         ) : sections.length < scope.drafts.length ? null : (
           <div className="px-2">
-            <ListLine iconSlot>{scope.empty}</ListLine>
+            <ListLine iconSlot>
+              <Trans>No pending changes.</Trans>
+            </ListLine>
             {scope.elsewhere ? <ElsewhereLink projectId={projectId} {...scope.elsewhere} /> : null}
           </div>
         )}

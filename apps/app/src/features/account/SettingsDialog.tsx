@@ -291,14 +291,13 @@ function ProfileSection({ presentation = "desktop" }: { presentation?: SectionPr
     [t`First name`, user?.firstName ?? ""],
     [t`Last name`, user?.lastName ?? ""],
     [t`Email`, user?.email ?? ""],
-    [t`Id`, user?.id ?? ""],
   ];
 
   return (
     <div>
       <SectionHeading
         title={<Trans>Profile</Trans>}
-        description={<Trans>Your WorkOS profile, as seen by Meridian.</Trans>}
+        description={<Trans>Your account profile.</Trans>}
       />
       <div className="flex flex-col gap-4">
         {fields.map(([label, value]) => (
@@ -430,7 +429,7 @@ function StatsForNerdsRow() {
       <div className="flex items-center justify-between gap-6">
         <div className="min-w-0">
           <div className="text-sm font-medium text-foreground">
-            <Trans>Stats for nerds</Trans>
+            <Trans>Reply details</Trans>
           </div>
           <p className="mt-0.5 text-sm text-muted-foreground">
             <Trans>Show token counts and the model on each reply</Trans>
@@ -440,7 +439,7 @@ function StatsForNerdsRow() {
           checked={enabled}
           onCheckedChange={preference.change}
           aria-busy={preference.pending || undefined}
-          aria-label={t`Stats for nerds`}
+          aria-label={t`Reply details`}
         />
       </div>
       <PreferenceError preference={preference} />

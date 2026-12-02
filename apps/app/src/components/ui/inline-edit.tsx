@@ -49,7 +49,6 @@ export function InlineEditTextarea({
   }, [value]);
   return (
     <textarea
-      data-handles-escape=""
       rows={1}
       value={value}
       {...props}

@@ -85,7 +85,7 @@ function usePictureTarget(
         ? { kind: "literal", url: apiImageProxyPath(remote) }
         : { kind: "remote", address: remote };
     }
-    return { kind: "unavailable", message: t`Image could not be displayed.` };
+    return { kind: "unavailable", message: t`Image couldn't be loaded.` };
   }
   if (!cache) return { kind: "unanswered" };
   if (entry === UNASKED || entry?.state === "pending") return { kind: "resolving" };
@@ -230,7 +230,7 @@ export function useAssetImageRenderState(input: {
   const imageLoadFailed = useCallback(() => {
     const setState = showFor(setShown, picture);
     if (!assetDocumentId) {
-      setState({ kind: "unavailable", url: null, message: t`Image could not be displayed.` });
+      setState({ kind: "unavailable", url: null, message: t`Image couldn't be loaded.` });
       return;
     }
     const transition = reduceAssetImageLoadFailure(
@@ -249,7 +249,7 @@ export function useAssetImageRenderState(input: {
     setState(
       file
         ? { kind: "file", url: null, file }
-        : { kind: "unavailable", url: null, message: t`Image could not be displayed.` },
+        : { kind: "unavailable", url: null, message: t`Image couldn't be loaded.` },
     );
   }, [assetDocumentId, picture]);
 
@@ -259,7 +259,7 @@ export function useAssetImageRenderState(input: {
       setState({
         kind: "error",
         url: null,
-        message: t`This figure needs a project to render`,
+        message: t`Save this document to a project to add images.`,
       });
       return;
     }
@@ -322,7 +322,7 @@ export function useAssetImageRenderState(input: {
         setState({
           kind: "error",
           url: null,
-          message: error instanceof Error ? error.message : t`Figure could not be loaded.`,
+          message: t`Image couldn't be loaded.`,
         });
       } finally {
         loadInFlightRef.current = false;
@@ -360,7 +360,7 @@ function showFor(
 function initialState(target: PictureTarget): AssetImageRenderState {
   switch (target.kind) {
     case "empty":
-      return { kind: "idle", url: null, message: t`Missing figure source` };
+      return { kind: "idle", url: null, message: t`Image couldn't be loaded.` };
     case "literal":
       return { kind: "ready", url: target.url };
     case "remote":
@@ -369,7 +369,7 @@ function initialState(target: PictureTarget): AssetImageRenderState {
     case "resolving":
       return { kind: "loading", url: null };
     case "unanswered":
-      return { kind: "error", url: null, message: t`Image could not be displayed.` };
+      return { kind: "error", url: null, message: t`Image couldn't be loaded.` };
     case "unavailable":
       return { kind: "unavailable", url: null, message: target.message };
   }

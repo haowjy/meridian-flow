@@ -25,13 +25,13 @@ export function toolbarControlLabel(control: ToolbarControlId): string {
     case "codeBlock":
       return t`Code block`;
     case "bulletList":
-      return t`Bullet list`;
+      return t`Bulleted list`;
     case "link":
       return t`Link`;
     case "alignment":
       return t`Block alignment`;
     case "uploadFigure":
-      return t`Upload figure`;
+      return t`Upload image`;
   }
 }
 
@@ -68,11 +68,9 @@ export function blockTypeReasonMessage(reason: BlockTypeRefusalReason): string {
     case "object-selection":
       return t`Select text to change the block type.`;
     case "code-block":
-      return t`Code blocks keep their own block type.`;
     case "embedded-block":
-      return t`Embedded blocks keep their own block type.`;
     case "mixed-selection":
-      return t`This selection holds blocks that keep their own block type.`;
+      return t`Can't change this block's type.`;
   }
 }
 
@@ -92,18 +90,16 @@ export function blockedReasonMessage(
       return t`Select text to format it.`;
     case "code-block":
       if (isBlockTypeControl(control)) return blockTypeReasonMessage(reason);
-      if (control === "link") return t`Code blocks take no links.`;
-      return t`Code blocks take no formatting.`;
+      if (control === "link") return t`Can't add links in code.`;
+      return t`Can't format code blocks.`;
     case "embedded-block":
       if (isBlockTypeControl(control)) return blockTypeReasonMessage(reason);
-      if (control === "link") return t`Embedded blocks take no links.`;
-      return t`Embedded blocks take no formatting.`;
+      if (control === "link") return t`Can't add links in this block.`;
+      return t`Can't format this block.`;
     case "mixed-selection":
       return blockTypeReasonMessage(reason);
     case "inline-code":
-      return control === "link"
-        ? t`Inline code takes no links.`
-        : t`Inline code takes no other formatting.`;
+      return control === "link" ? t`Can't add links in code.` : t`Can't format inline code.`;
     case "no-alignable-block":
       return t`Alignment applies to paragraphs, headings, and tables.`;
     case "empty-history":
@@ -111,6 +107,6 @@ export function blockedReasonMessage(
     case "code-document":
       return t`This file holds code only.`;
     case "no-project":
-      return t`Open this document in a project to upload figures.`;
+      return t`Save this document to a project to add images.`;
   }
 }

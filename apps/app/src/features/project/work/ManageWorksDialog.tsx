@@ -5,7 +5,6 @@ import { ArrowLeft } from "lucide-react";
 import {
   createContext,
   type ReactNode,
-  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -29,7 +28,7 @@ import { useCreateWork, useWorkCreationRecovery } from "./useWorkCreation";
 import { useWorkDeletion } from "./useWorkDeletion";
 import { WorkCollection, type WorksListTab } from "./WorkCollection";
 import { WorkCreationDestination } from "./WorkCreationDestination";
-import { type LeaveGuard, WorkDetail } from "./WorkDetail";
+import { WorkDetail } from "./WorkDetail";
 
 const ManageWorksContext = createContext<{
   open: () => void;
@@ -55,10 +54,6 @@ export function ManageWorksProvider({ children }: { children: ReactNode }) {
   return <ManageWorksContext.Provider value={value}>{children}</ManageWorksContext.Provider>;
 }
 
-type HistoryAction =
-  | { type: "PUSH" | "REPLACE" | "BACK" | "FORWARD" }
-  | { type: "GO"; index: number };
-
 type View = { kind: "list" } | { kind: "work"; workId: string };
 
 function ManageWorksDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
@@ -68,41 +63,17 @@ function ManageWorksDialog({ projectId, onClose }: { projectId: string; onClose:
   const deletion = useWorkDeletion(projectId);
   const createWork = useCreateWork(projectId);
   const scope = useWorkScope(projectId);
-  const guard = useRef<LeaveGuard | null>(null);
-  const setGuard = useCallback((next: LeaveGuard | null) => {
-    guard.current = next;
-  }, []);
-  const leaveVia = (leave: () => void, cancel: () => void = () => undefined) =>
-    guard.current ? guard.current(leave, cancel) : leave();
   const close = () => {
     deletion.dismissAll();
     onClose();
   };
   const router = useRouter();
-  const leave = useRef((_: HistoryAction) => leaveVia(close));
-  leave.current = (action) => leaveVia(close, () => undoTraversal(action));
-  const undoing = useRef(false);
-  const undoTraversal = (action: HistoryAction) => {
-    const delta =
-      action.type === "BACK"
-        ? 1
-        : action.type === "FORWARD"
-          ? -1
-          : action.type === "GO"
-            ? -action.index
-            : 0;
-    if (delta === 0) return;
-    undoing.current = true;
-    router.history.go(delta);
-  };
+  const closing = useRef(close);
+  closing.current = close;
   useEffect(
     () =>
       router.history.subscribe(({ action }) => {
-        if (undoing.current) {
-          undoing.current = false;
-          return;
-        }
-        if (action.type !== "REPLACE") leave.current(action);
+        if (action.type !== "REPLACE") closing.current();
       }),
     [router],
   );
@@ -131,16 +102,12 @@ function ManageWorksDialog({ projectId, onClose }: { projectId: string; onClose:
   }, [shown]);
 
   return (
-    <Dialog open onOpenChange={(open) => (open ? undefined : leaveVia(close))}>
+    <Dialog open onOpenChange={(open) => (open ? undefined : close())}>
       <DialogContent className="flex h-[80svh] max-w-3xl flex-col gap-3">
         <DialogHeader>
           <div className="flex items-center gap-2">
             {view.kind === "work" ? (
-              <IconButton
-                variant="ghost"
-                label={t`Back to all Work`}
-                onClick={() => leaveVia(toList)}
-              >
+              <IconButton variant="ghost" label={t`Back to all Works`} onClick={toList}>
                 <ArrowLeft aria-hidden />
               </IconButton>
             ) : null}
@@ -171,7 +138,6 @@ function ManageWorksDialog({ projectId, onClose }: { projectId: string; onClose:
               workId={view.workId}
               deletion={deletion}
               onBack={toList}
-              onGuard={setGuard}
               onShowWork={(workId) => {
                 scope.setWorkId(workId);
                 close();
@@ -208,14 +174,12 @@ function OpenedWork({
   workId,
   deletion,
   onBack,
-  onGuard,
   onShowWork,
 }: {
   projectId: string;
   workId: string;
   deletion: ReturnType<typeof useWorkDeletion>;
   onBack: () => void;
-  onGuard: (guard: LeaveGuard | null) => void;
   onShowWork: (workId: string) => void;
 }) {
   const { works, creations, noWork } = useWorks(projectId);
@@ -230,7 +194,6 @@ function OpenedWork({
         work={work}
         deletion={deletion}
         onDeleted={onBack}
-        onGuard={onGuard}
         onShowWork={onShowWork}
       />
     );

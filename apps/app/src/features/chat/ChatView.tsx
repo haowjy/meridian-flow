@@ -297,8 +297,8 @@ export function ChatView({
     () => [
       {
         slug: "compact",
-        name: t`Compact conversation`,
-        description: t`Summarize earlier messages`,
+        name: t`Summarize earlier messages`,
+        description: t`Keep a summary of the conversation so far`,
         run: (instructions) => {
           requestTailFollow();
           enqueueControl(instructions ? { kind: "compact", instructions } : { kind: "compact" });

@@ -1,4 +1,4 @@
-import { t } from "@lingui/core/macro";
+import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ThreadActivityNode } from "@meridian/contracts/threads";
 import { Network } from "lucide-react";
@@ -110,7 +110,10 @@ export function SubagentHeader({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={t`Subagents, ${nodes.length}`}
+          aria-label={plural(nodes.length, {
+            one: "# background task",
+            other: "# background tasks",
+          })}
           aria-expanded={open}
           aria-haspopup="dialog"
           className="focus-ring inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground popup-open:bg-ink-fill-strong popup-open:text-foreground coarse:min-h-11"
@@ -135,12 +138,12 @@ export function SubagentHeader({
           contentRef.current?.querySelector<HTMLElement>("input, [data-list-item]")?.focus();
         }}
       >
-        <Picker label={t`Subagents`}>
-          <PickerSearch value={filter} onChange={setFilter} label={t`Filter subagents`} />
+        <Picker label={t`Background tasks`}>
+          <PickerSearch value={filter} onChange={setFilter} label={t`Filter tasks`} />
           <PickerResults>
             {visible.length === 0 ? (
               <ListLine density="menu">
-                <Trans>No subagents match “{search}”.</Trans>
+                <Trans>No tasks match “{search}”.</Trans>
               </ListLine>
             ) : null}
             {running.length ? (

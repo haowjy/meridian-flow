@@ -526,7 +526,7 @@ function SourceTabs({
     <div className="flex shrink-0 items-center px-2 py-1 coarse:px-1">
       <div
         role="tablist"
-        aria-label={t`Sources`}
+        aria-label={t`Sidebar sections`}
         onKeyDown={keys.onKeyDown}
         className="-m-1 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto p-1 coarse:gap-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
@@ -537,7 +537,7 @@ function SourceTabs({
           <DropdownMenuTrigger asChild>
             <IconButton
               size="sm"
-              label={t`Choose tabs`}
+              label={t`Show sections`}
               tooltipSide="bottom"
               className="size-7 shrink-0 coarse:size-11"
             >
@@ -545,7 +545,7 @@ function SourceTabs({
             </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-52">
-            <DropdownMenuLabel>{t`Tabs`}</DropdownMenuLabel>
+            <DropdownMenuLabel>{t`Sections`}</DropdownMenuLabel>
             {TREE_TABS.map((key) => {
               const Icon = SOURCES[key].icon;
               return (
@@ -582,7 +582,7 @@ function TreeVersionChip({ projectId }: { projectId: string }) {
   if (!shell?.offered) return null;
   return (
     <DraftSwitcher
-      label={t`Sidebar version`}
+      label={t`Sidebar draft`}
       showing={shell.showing}
       owner={menu?.owner}
       drafts={
