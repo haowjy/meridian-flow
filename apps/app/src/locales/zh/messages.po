@@ -4739,6 +4739,10 @@ msgstr ""
 msgid "Open a document or start a new one"
 msgstr ""
 
+#: src/features/project/context/RecentDocumentsLanding.tsx
+msgid "Open a document to read"
+msgstr "打开一个文档以阅读"
+
 #: src/features/public-outputs/VideoExportView.tsx
 msgid "Open asset"
 msgstr "打开素材"

@@ -46,14 +46,14 @@ export function ChatScreen({
   visible = true,
 }: ChatScreenProps) {
   const { threads: projectThreads } = useProjectThreads(projectId);
-  const { canEditSpace } = useSpaceRole(projectId);
+  const { role, canEditSpace } = useSpaceRole(projectId);
   const { openChat, newChatFocusRequestId, consumeNewChatFocusRequest } = useChatNavigation();
   const derivationDeps = useDerivationDeps();
   const resumingDerivation = useDerivationResume(threadId, derivationDeps);
   const restoring = useIsChatRestoring(threadId);
 
   if (threadId === null) {
-    if (!canEditSpace) {
+    if (role !== null && !canEditSpace) {
       return (
         <ChatFrame title={t`Chat`}>
           <div className="grid h-full place-items-center px-6 text-center text-sm text-muted-foreground">

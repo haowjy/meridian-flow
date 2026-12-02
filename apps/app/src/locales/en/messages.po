@@ -4739,6 +4739,10 @@ msgstr "Open {title}"
 msgid "Open a document or start a new one"
 msgstr "Open a document or start a new one"
 
+#: src/features/project/context/RecentDocumentsLanding.tsx
+msgid "Open a document to read"
+msgstr "Open a document to read"
+
 #: src/features/public-outputs/VideoExportView.tsx
 msgid "Open asset"
 msgstr "Open asset"

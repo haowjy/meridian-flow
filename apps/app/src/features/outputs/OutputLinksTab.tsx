@@ -324,7 +324,8 @@ export function OutputLinksTab({
                     </span>
                   ) : undefined
                 }
-                trailing={
+                revealActions={false}
+                actions={
                   <Button
                     type="button"
                     size="xs"

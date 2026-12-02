@@ -277,12 +277,18 @@ function LandingEmpty({ onNewDocument }: { onNewDocument?: () => void }) {
         <Trans>Nothing opened yet</Trans>
       </p>
       <p className="mt-1 text-xs text-muted-foreground">
-        <Trans>Open a document or start a new one</Trans>
+        {onNewDocument ? (
+          <Trans>Open a document or start a new one</Trans>
+        ) : (
+          <Trans>Open a document to read</Trans>
+        )}
       </p>
-      <Button size="sm" className="mt-5" onClick={onNewDocument} disabled={!onNewDocument}>
-        <FilePlus aria-hidden />
-        <Trans>New document</Trans>
-      </Button>
+      {onNewDocument ? (
+        <Button size="sm" className="mt-5" onClick={onNewDocument}>
+          <FilePlus aria-hidden />
+          <Trans>New document</Trans>
+        </Button>
+      ) : null}
     </>
   );
 }
