@@ -258,26 +258,32 @@ request is an in-run tool continuation; no in-memory continuation state machine 
 ```mermaid
 stateDiagram-v2
   [*] --> ordinary
-  ordinary --> wrap_up: tokens >= warnThreshold AND eligible AND candidateWithMarker <= compactThreshold
-  ordinary --> compacting: tokens >= warnThreshold AND (ineligible OR candidateWithMarker > compactThreshold)
-  ordinary --> compacting: manual /compact OR provider context_overflow
-  wrap_up --> wrap_up: in-run tool continuation AND tokens <= compactThreshold
-  wrap_up --> compacting: in-run tool continuation AND tokens > compactThreshold
+  ordinary --> ordinary: tokens >= warnThresholdTokens AND minimalTail >= autoTarget AND tokens < hardFitLimitTokens
+  ordinary --> wrap_up: tokens >= warnThresholdTokens AND canCompact AND hasAssistantReply AND requestWithMarker <= compactThresholdTokens
+  ordinary --> compacting: tokens >= warnThresholdTokens AND canCompact AND (noAssistantReply OR requestWithMarker > compactThresholdTokens)
+  ordinary --> compacting: tokens >= hardFitLimitTokens OR manual /compact OR provider context_overflow
+  wrap_up --> wrap_up: in-run tool continuation AND tokens <= compactThresholdTokens
+  wrap_up --> compacting: in-run tool continuation AND tokens > compactThresholdTokens
   wrap_up --> run_ended: tool-free reply, ask_user, spawn, Stop, or crash
   run_ended --> compacting: next run starts (persisted marker present)
   compacting --> ordinary: summary succeeded (new prompt epoch)
   compacting --> failed: provider error / credits exhausted / context_too_large
 ```
 
-- **Eligibility:** At least one assistant response exists since the latest complete compaction,
-  no wrap-up marker exists since that compaction, and automatic compaction leaves a full
-  wrap-up room below `warnThresholdTokens`.
-- **Unrestricted tools:** All normal tools stay enabled during `wrap_up`; a tool-free reply
-  ends the run cleanly instead of compacting inline, and the next run compacts first because
-  the marker is already persisted.
+- **Terms:** `autoTarget = warnThresholdTokens - wrapUpRoom` (where
+  `wrapUpRoom = compactThresholdTokens - warnThresholdTokens`), `canCompact` means
+  `minimalTail < autoTarget`, and `requestWithMarker` is the request estimate after appending
+  the wrap-up marker.
+- **Wrap-up eligibility:** At least one assistant response exists since the latest complete
+  compaction, no wrap-up marker exists since that compaction, `canCompact` holds, and
+  `requestWithMarker <= compactThresholdTokens`.
+- **Unrestricted tools and run end:** All normal tools stay enabled during `wrap_up`. A
+  tool-free reply, `ask_user`, or `spawn` (which hands off to a child run and settles the
+  parent turn) ends the run cleanly instead of compacting inline; the next run compacts first
+  because the wrap-up marker is persisted. If compaction later lands in `failed`, the marker
+  stays persisted until a compaction succeeds.
 - **No repeated-compaction loop:** Automatic compaction plans optional tail retention and
-  checks the minimal tail against `warnThresholdTokens - wrapUpRoom` (where
-  `wrapUpRoom = compactThresholdTokens - warnThresholdTokens`), leaving room for the summary
-  and follow-up turns before `warnThresholdTokens`. If un-cuttable context (system prompt,
-  pinned turns, and minimal tail) cannot leave that room, automatic compaction is skipped
-  and generation continues up to `hardFitLimitTokens`.
+  checks the minimal tail against `autoTarget`, leaving room for the summary and follow-up
+  turns before `warnThresholdTokens`. If un-cuttable context (system prompt, pinned turns,
+  and minimal tail) meets or exceeds `autoTarget`, automatic compaction is skipped and
+  generation stays in `ordinary` up to `hardFitLimitTokens`.

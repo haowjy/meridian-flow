@@ -12,7 +12,7 @@ Reservation, summary preparation, and successor completion are separate
 transitions around the unlocked provider call:
 
 1. The boundary's preparation commit reserves C with its trigger and consumes
-   the selected compact command. If the pinned requests plus minimal suffix
+   the selected compact command. If the pinned requests plus minimal tail
    cannot fit, no C is persistable and preparation fails.
 2. The summary phase prepares a provisional completed C, then prepares late
    arrivals. Reference reads belong to C; B does not exist until successor
@@ -32,11 +32,14 @@ as stored, inside the usual system-update wrapper.
 
 Policy numbers live in `apps/server/server/lib/gateway/model-catalog.json` (validated in
 `model-catalog.ts` and injected via `compactionPolicyFor`), never hardcoded in
-`domains/runtime/`. `resolveCompactionTrigger` computes `warnThresholdTokens`,
-`compactThresholdTokens`, and `hardFitLimitTokens` from the model's `contextWindow`,
-`maxOutputTokens`, and policy (`budgetTokens`, `outputReserveCeilingTokens`,
-`wrapUpRoomFraction`). Request preparation uses one baseline-anchored token estimate
-(`estimateRequestTokens`) for warn, compact, and fit checks.
+`domains/runtime/`. `resolveCompactionTrigger` (`loop/compaction/trigger.ts`) computes
+`warnThresholdTokens`, `compactThresholdTokens`, and `hardFitLimitTokens` from the model's
+`contextWindow`, `maxOutputTokens`, and policy (`budgetTokens`, `outputReserveCeilingTokens`,
+`wrapUpRoomFraction`). Request preparation (`loop/request-preparation.ts`) uses one
+baseline-anchored token estimate (`estimateRequestTokens` in `loop/compaction/estimate.ts`)
+for warn, compact, and fit checks; `loop/compaction/decision.ts` and `plan.ts` plan the cut,
+`notes-step.ts` builds the wrap-up marker, and `loop/compaction-successor.ts` prepares C's
+successor.
 
 Wrap-up state is derived from persisted history (`isCompactionNotesTurn` since the latest
 complete compaction) rather than in-memory continuation state; see
@@ -60,7 +63,8 @@ arrivals. Prepared `elisions` and settled summarizer telemetry both reach
 
 ## Important files
 
-Selection, budget and evidence rules are in [ranked re-show][kb-reshow]. Each
+Post-compaction re-show (`loop/compaction/important-files.ts`) re-reads priority documents
+into the new epoch; selection, budget and evidence rules are in [ranked re-show][kb-reshow]. Each
 admitted read persists on C as a reference snapshot, and the projector keeps those
 block ids, so completion hands the document side the shown links and observation frontiers of
 the exact blocks the model receives, in its transaction. Only the winning completion
