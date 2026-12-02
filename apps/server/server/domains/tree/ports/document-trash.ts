@@ -3,6 +3,7 @@ import type {
   DocumentTrashEntry,
   EmptyTrashResponse,
   TrashEntryFacts,
+  TrashPurgeTarget,
 } from "@meridian/contracts/protocol";
 
 export type DocumentPurgeDisposal = {
@@ -22,6 +23,6 @@ export type DocumentTrash = {
   list(projectId: ProjectId): Promise<readonly TrashEntryFacts[]>;
   read(projectId: ProjectId, documentId: DocumentId): Promise<DocumentTrashEntry | null>;
   wasPurged(projectId: ProjectId, documentId: DocumentId): Promise<boolean>;
-  empty(projectId: ProjectId): Promise<EmptyTrashResponse>;
+  empty(projectId: ProjectId, entries: readonly TrashPurgeTarget[]): Promise<EmptyTrashResponse>;
   purge(): Promise<number>;
 };

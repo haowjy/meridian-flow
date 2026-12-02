@@ -44,8 +44,8 @@ folders carry no affordance.
 
 A failed document tool shows why it failed in place of its usual expand. A refused `move`
 or `delete` is worded from its typed `refusal`. A tool the Agent lacks reports
-`error: permission_denied` rather than a document status; the expand shows the server's
-plain-language reason, not internal policy codes. A failed `grep` or `ls` opens onto
+`error: permission_denied` rather than a document status. Its structured `refusal` selects
+localized copy; the model's `reason` is never shown to the writer. A failed `grep` or `ls` opens onto
 nothing. Whether every failure deserves an expand is an open design question.
 
 `read-payload.ts` reads the typed `meridian.agent-edit.v1` result and never parses the

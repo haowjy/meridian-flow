@@ -16,19 +16,28 @@ export function errorMessageExpand(tool: ToolView): ToolExpand | null {
 
 const INVALID_ARGUMENTS = () => t`Invalid arguments`;
 
-export function permissionReason(value: unknown): string | null {
-  const reason = typeof value === "string" ? value.trim() : "";
-  return reason && !/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(reason) ? reason : null;
+export function toolPolicyFailureText(result: ToolView["result"]): string | null {
+  if (!result || typeof result !== "object" || Array.isArray(result)) return null;
+  if (result.error !== "permission_denied") return null;
+  const refusal = result.refusal;
+  if (
+    refusal &&
+    typeof refusal === "object" &&
+    !Array.isArray(refusal) &&
+    refusal.kind === "missing_tool"
+  ) {
+    if (refusal.tool === "read") return t`This agent doesn't have the read tool.`;
+    if (refusal.tool === "write") return t`This agent doesn't have the write tool.`;
+    return t`This agent doesn't have that tool.`;
+  }
+  return t`Not allowed`;
 }
 
 export function failureText(result: NonNullable<ToolView["result"]>): string {
-  const record =
-    typeof result === "object" && !Array.isArray(result)
-      ? (result as { error?: unknown; reason?: unknown })
-      : null;
+  const refusal = toolPolicyFailureText(result);
+  if (refusal !== null) return refusal;
+  const record = typeof result === "object" && !Array.isArray(result) ? result : null;
   if (record?.error === "invalid_arguments") return INVALID_ARGUMENTS();
-  if (record?.error === "permission_denied")
-    return permissionReason(record.reason) ?? t`Not allowed`;
   const nested = record?.error && typeof record.error === "object" ? record.error : null;
   const error = meridianErrorFromStructuredToolOutput((nested ?? result) as typeof result);
   const mcp = mcpFailureText(error.code, record);
@@ -42,16 +51,8 @@ export function failureText(result: NonNullable<ToolView["result"]>): string {
       return t`Timed out`;
     case "thread_stopped":
       return t`Chat stopped`;
-    case "permission_denied": {
-      const details = error.details;
-      const reason =
-        typeof details === "object" && details !== null && "reason" in details
-          ? details.reason
-          : null;
-      return (
-        permissionReason(reason) ?? (reason === "action_denied" ? t`Not allowed` : error.message)
-      );
-    }
+    case "permission_denied":
+      return t`Not allowed`;
     default:
       return error.message;
   }

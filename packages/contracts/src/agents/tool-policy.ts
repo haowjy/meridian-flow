@@ -28,6 +28,8 @@ export const isAgentTool = (name: string): boolean => publishedTools.has(name);
 
 export type ToolPolicy = ReadonlySet<string>;
 
+export type ToolPolicyRefusal = { kind: "missing_tool"; tool: string } | { kind: "action_denied" };
+
 const SUBAGENT_REPORT = "return_result";
 
 export function projectToolPolicy(

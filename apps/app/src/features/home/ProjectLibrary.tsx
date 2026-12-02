@@ -121,31 +121,30 @@ export function ProjectLibrary() {
                         >
                           {title}
                         </h3>
-                        {documents !== undefined ? (
-                          <p
-                            suppressHydrationWarning
-                            className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground"
-                          >
-                            {documents === 0 ? (
-                              <Trans>Empty</Trans>
-                            ) : (
-                              <>
-                                <span>
-                                  {plural(documents, {
-                                    one: "# document",
-                                    other: "# documents",
-                                  })}
-                                </span>
-                                <span>
-                                  {plural(words, {
-                                    one: "# word",
-                                    other: "# words",
-                                  })}
-                                </span>
-                              </>
-                            )}
-                          </p>
-                        ) : null}
+                        <p
+                          suppressHydrationWarning
+                          className="mt-0.5 text-xs text-muted-foreground"
+                        >
+                          {documents === 0 ? (
+                            <Trans>Empty</Trans>
+                          ) : (
+                            <>
+                              <span>
+                                {plural(documents, {
+                                  one: "# document",
+                                  other: "# documents",
+                                })}
+                              </span>
+                              {" · "}
+                              <span>
+                                {plural(words, {
+                                  one: "# word",
+                                  other: "# words",
+                                })}
+                              </span>
+                            </>
+                          )}
+                        </p>
                         {/* The account locale reconciles while streamed route chunks hydrate.
                             This timestamp can differ from the server's English snapshot. */}
                         <p

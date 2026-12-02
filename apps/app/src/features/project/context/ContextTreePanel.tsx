@@ -6,7 +6,6 @@ import { FilePlus, Folder, FolderPlus } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
-import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { SettledSearchField } from "@/components/ui/search-field";
@@ -24,7 +23,6 @@ import type { ContextCreateKind } from "./context-create-kind";
 import { parentContextEntryPath } from "./context-entry-name";
 import { fileKindIcon } from "./context-file-icon";
 import { schemeAllowsCreation, schemeLabel } from "./context-schemes";
-import { dragEntry } from "./entry-drag/entry";
 import { matchFileSuggestions, treeFileSuggestions } from "./file-suggestions/file-suggestions";
 import { ImportHeaderAction } from "./ImportHeaderAction";
 import { useOptionalTreeCreation } from "./TreeCreationProvider";
@@ -356,47 +354,33 @@ export function ContextTreeBody({
 
 export function ContextTreePanel({
   drop,
+  extraActions,
   ...input
 }: Omit<ContextTreeInput, "rootPath" | "meta" | "folderEnd" | "crossedOut"> & {
   drop: SourceDrop;
+  extraActions?: ReactNode;
 }) {
   const tree = useContextTree(input);
   const { scheme, here, requestCreate, importScheme, pickImport, creating } = tree;
-  const roots =
-    scheme === "unfiled" && input.writable && tree.tree
-      ? tree.tree.children(tree.tree.root.entryId)
-      : [];
-  const shell = useShellTreeVersion();
-  const draft = shell?.showing === "draft" ? shell.draftId : undefined;
-  const env = tree.env;
-  const actions =
-    roots.length > 0 && env ? (
-      <Button
-        variant="quiet"
-        size="xs"
-        onClick={() => env.onRequestDelete(roots.map((node) => dragEntry(node, draft)))}
-      >
-        <Trans>Trash all</Trans>
-      </Button>
-    ) : tree.creates ? (
-      <>
-        <IconButton label={t`New file`} onClick={() => requestCreate("file", here)}>
-          <FilePlus aria-hidden />
-        </IconButton>
-        <IconButton label={t`New folder`} onClick={() => requestCreate("folder", here)}>
-          <FolderPlus aria-hidden />
-        </IconButton>
-        {importScheme ? (
-          <ImportHeaderAction
-            scheme={importScheme}
-            onPick={(kind: PickKind) => {
-              const destination = destinationOf(scheme, null);
-              if (destination) pickImport?.(destination, kind);
-            }}
-          />
-        ) : null}
-      </>
-    ) : undefined;
+  const creationActions = tree.creates ? (
+    <>
+      <IconButton label={t`New file`} onClick={() => requestCreate("file", here)}>
+        <FilePlus aria-hidden />
+      </IconButton>
+      <IconButton label={t`New folder`} onClick={() => requestCreate("folder", here)}>
+        <FolderPlus aria-hidden />
+      </IconButton>
+      {importScheme ? (
+        <ImportHeaderAction
+          scheme={importScheme}
+          onPick={(kind: PickKind) => {
+            const destination = destinationOf(scheme, null);
+            if (destination) pickImport?.(destination, kind);
+          }}
+        />
+      ) : null}
+    </>
+  ) : undefined;
 
   const [search, setSearch] = useState<string | null>(null);
   useEffect(() => {
@@ -405,7 +389,12 @@ export function ContextTreePanel({
   return (
     <SourcePane
       label={schemeLabel(scheme)}
-      actions={actions}
+      actions={
+        <>
+          {extraActions}
+          {creationActions}
+        </>
+      }
       notice={tree.notices.header}
       drop={drop}
       search={

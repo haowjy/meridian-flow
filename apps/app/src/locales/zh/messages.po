@@ -238,6 +238,10 @@ msgstr "{answered, plural, other {# 个已回答}}"
 msgid "{binary} is a binary file."
 msgstr ""
 
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "{confirmedCount, plural, one {Permanently delete # item?} other {Permanently delete # items?}}"
+msgstr "{confirmedCount, plural, other {要永久删除 # 个项目吗？}}"
+
 #: src/features/chat/command-descriptor.ts
 msgid "{count, plural, =0 {Read connection tools} one {Read how to use # connection tool} other {Read how to use # connection tools}}"
 msgstr ""
@@ -360,10 +364,6 @@ msgstr ""
 
 #: src/features/agents/PackageSave.tsx
 msgid "{head} and {last}"
-msgstr ""
-
-#: src/features/project/shell/sidebar/TrashSource.tsx
-msgid "{held, plural, one {Kept # item because of pending Work changes.} other {Kept # items because of pending Work changes.}}"
 msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
@@ -1797,13 +1797,17 @@ msgstr ""
 msgid "Couldn't delete {title}"
 msgstr ""
 
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "Couldn't delete some Trash items"
+msgstr "无法删除回收站中的部分项目"
+
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't delete that Work"
 msgstr ""
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Couldn't delete Trash items"
-msgstr ""
+msgstr "无法删除回收站中的项目"
 
 #: src/client/draft-commands/draft-command-owner.ts
 msgid "Couldn't discard"
@@ -2316,11 +2320,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Delete all"
-msgstr ""
-
-#: src/features/project/shell/sidebar/TrashSource.tsx
-msgid "Delete all items in Trash?"
-msgstr ""
+msgstr "全部删除"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Delete column"
@@ -2329,6 +2329,10 @@ msgstr ""
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Delete draft"
 msgstr ""
+
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "Delete permanently"
+msgstr "永久删除"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Delete row"
@@ -2448,7 +2452,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Deleting…"
-msgstr ""
+msgstr "正在删除…"
 
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
 msgid "Describe this image for screen readers"
@@ -2999,6 +3003,10 @@ msgstr ""
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Heading {level}"
 msgstr ""
+
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "Held by pending Work changes"
+msgstr "有待处理的 Work 更改，暂时保留"
 
 #: src/features/agents/AgentFileState.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -3972,7 +3980,7 @@ msgstr ""
 
 #: src/features/chat/tool-failure.tsx
 msgid "Not allowed"
-msgstr ""
+msgstr "不允许"
 
 #: src/core/editor/images/image-uploads.ts
 msgid "Not an image"
@@ -5820,6 +5828,18 @@ msgstr "思考"
 msgid "Thinking out loud?"
 msgstr "边想边说？"
 
+#: src/features/chat/tool-failure.tsx
+msgid "This agent doesn't have that tool."
+msgstr "这个智能体没有该工具。"
+
+#: src/features/chat/tool-failure.tsx
+msgid "This agent doesn't have the read tool."
+msgstr "这个智能体没有读取工具。"
+
+#: src/features/chat/tool-failure.tsx
+msgid "This agent doesn't have the write tool."
+msgstr "这个智能体没有写入工具。"
+
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "This answer couldn't be used. Choose again."
 msgstr ""
@@ -5827,6 +5847,10 @@ msgstr ""
 #: src/features/chat/mcp-renderers.tsx
 msgid "This call failed."
 msgstr ""
+
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "This can't be undone."
+msgstr "此操作无法撤销。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "This cell is not merged."
@@ -5938,8 +5962,8 @@ msgid "This image never finished uploading."
 msgstr ""
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
-msgid "This includes deleted items from Your files, which are shared across projects."
-msgstr ""
+msgid "This includes items from Your files, which are shared across projects."
+msgstr "其中包括“你的文件”中的项目，这些文件在各项目之间共享。"
 
 #: src/features/project/context/EntryDestinationPicker.tsx
 msgid "This location is unavailable"
@@ -5951,10 +5975,6 @@ msgstr "无法使用这个名称，请换一个。"
 
 #: src/features/chat/composer/Composer.tsx
 msgid "This part of the message can’t hold mentions"
-msgstr ""
-
-#: src/features/project/shell/sidebar/TrashSource.tsx
-msgid "This permanently deletes them and can't be undone."
 msgstr ""
 
 #: src/features/connections/AddConnectionForm.tsx
@@ -6098,9 +6118,9 @@ msgstr ""
 msgid "Trash"
 msgstr ""
 
-#: src/features/project/context/ContextTreePanel.tsx
+#: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Trash all"
-msgstr ""
+msgstr "全部移到回收站"
 
 #: src/features/chat/ChatCards.tsx
 #: src/features/chat/subagent/SubagentStop.tsx

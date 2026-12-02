@@ -1,7 +1,7 @@
 import type { Project, ProjectCounts } from "@meridian/contracts/projects";
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { contextSources, documentBlockRooms, documents, projects } from "@meridian/database/schema";
+import { contextSources, documentBlockRooms, projects } from "@meridian/database/schema";
 import { and, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
@@ -106,7 +106,7 @@ export function createDrizzleProjectRepository(
         .where(
           and(
             eq(projects.userId, userId),
-            opts?.includeDeleted ? undefined : isNull(projects.deletedAt),
+            isNull(projects.deletedAt),
             pattern
               ? or(ilike(projects.name, pattern), ilike(projects.systemPrompt, pattern))
               : undefined,
@@ -124,7 +124,6 @@ export function createDrizzleProjectRepository(
         })
         .from(contextSources)
         .innerJoin(live, eq(live.contextSourceId, contextSources.id))
-        .innerJoin(documents, eq(documents.id, live.id))
         .leftJoin(documentBlockRooms, eq(documentBlockRooms.documentId, live.id))
         .where(
           and(
@@ -134,7 +133,6 @@ export function createDrizzleProjectRepository(
             ),
             inArray(contextSources.slug, ["manuscript", "kb", "unfiled"]),
             isNull(contextSources.deletedAt),
-            isNull(documents.contentPurgedAt),
           ),
         )
         .groupBy(contextSources.projectId);

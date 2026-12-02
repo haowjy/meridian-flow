@@ -2,11 +2,11 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Folder } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   useAccountEpochSignal,
   useAccountId,
-  useOptionalTreeLists,
+  useTreeLists,
 } from "@/client/account/account-context";
 import { emptyTrash } from "@/client/api/projects-api";
 import { projectQueryKeys } from "@/client/query/project-query-keys";
@@ -55,10 +55,10 @@ export function TrashSource({
   const client = useQueryClient();
   const accountId = useAccountId();
   const epoch = useAccountEpochSignal();
-  const lists = useOptionalTreeLists();
+  const lists = useTreeLists();
+  const [confirmed, setConfirmed] = useState<readonly TrashEntry[] | null>(null);
   const deletion = useMutation({
-    mutationFn: async () => {
-      if (!lists) throw new Error("Trash requires the tree lists");
+    mutationFn: async (entries: readonly TrashEntry[]) => {
       const project = lists.acquire({ kind: "project", projectId });
       const account = lists.acquire({ kind: "account", userId: accountId });
       try {
@@ -69,7 +69,11 @@ export function TrashSource({
           account.session.whenSaved(signal),
         ]);
         if (saved.some((done) => !done)) throw new Error("The tree lists didn't sync");
-        return await emptyTrash(projectId, epoch);
+        return await emptyTrash(
+          projectId,
+          { entries: entries.map(({ nodeId, deleteId }) => ({ nodeId, deleteId })) },
+          epoch,
+        );
       } finally {
         project.release();
         account.release();
@@ -79,9 +83,14 @@ export function TrashSource({
       if (!epoch.aborted)
         notifyFailure({ key: `trash:${projectId}`, title: t`Couldn't delete Trash items`, detail });
     },
+    onSuccess({ failed }) {
+      if (failed > 0 && !epoch.aborted) {
+        notifyFailure({ key: `trash:${projectId}`, title: t`Couldn't delete some Trash items` });
+      }
+    },
     onSettled() {
       if (!epoch.aborted)
-        void client.invalidateQueries({ queryKey: projectQueryKeys.trash(projectId) });
+        return client.invalidateQueries({ queryKey: projectQueryKeys.trash(projectId) });
     },
   });
   const { restored, restore } = useDocumentTrashRestore();
@@ -94,35 +103,56 @@ export function TrashSource({
   }, [listed, restored]);
   const notices = useTreeNoticeWords(projectId, place);
   const entries = listed ?? [];
-  const held = deletion.data?.held ?? 0;
+  const purged = new Set(deletion.data?.purgedNodeIds);
+  const purging = new Map(
+    (deletion.variables ?? [])
+      .filter(({ nodeId }) => deletion.isPending || purged.has(nodeId))
+      .map(({ nodeId, deleteId }) => [nodeId, deleteId]),
+  );
   const rows = withGone(
     entries,
     trashKey,
     restored.filter(({ key }) => notices.restored(key)),
+  ).map((item) =>
+    !item.gone && purging.get(item.key) === item.row.deleteId ? { ...item, gone: true } : item,
   );
+  const eligible = rows.flatMap(({ row, gone }) => (gone || isHeld(row) ? [] : [row]));
+  const confirmedCount = confirmed?.length ?? 0;
   return (
     <SourcePane
       label={t`Trash`}
       drop={drop}
       notice={notices.header}
       actions={
-        entries.length > 0 || deletion.isPending ? (
-          <Dialog>
+        eligible.length > 0 || confirmed || deletion.isPending ? (
+          <Dialog
+            open={confirmed !== null}
+            onOpenChange={(open) => setConfirmed(open ? eligible : null)}
+          >
             <DialogTrigger asChild>
-              <Button variant="quiet" size="xs" disabled={deletion.isPending}>
+              <Button
+                variant="quiet"
+                size="xs"
+                disabled={deletion.isPending || eligible.length === 0}
+              >
                 {deletion.isPending ? <Trans>Deleting…</Trans> : <Trans>Delete all</Trans>}
               </Button>
             </DialogTrigger>
             <DialogContent showCloseButton={false}>
               <DialogHeader>
                 <DialogTitle>
-                  <Trans>Delete all items in Trash?</Trans>
+                  {plural(confirmedCount, {
+                    one: "Permanently delete # item?",
+                    other: "Permanently delete # items?",
+                  })}
                 </DialogTitle>
                 <DialogDescription>
-                  <Trans>This permanently deletes them and can't be undone.</Trans>{" "}
-                  <Trans>
-                    This includes deleted items from Your files, which are shared across projects.
-                  </Trans>
+                  <Trans>This can't be undone.</Trans>{" "}
+                  {confirmed?.some((entry) => entry.scheme === "user") ? (
+                    <Trans>
+                      This includes items from Your files, which are shared across projects.
+                    </Trans>
+                  ) : null}
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>
@@ -132,8 +162,12 @@ export function TrashSource({
                   </Button>
                 </DialogClose>
                 <DialogClose asChild>
-                  <Button variant="destructive" onClick={() => deletion.mutate()}>
-                    <Trans>Delete all</Trans>
+                  <Button
+                    variant="destructive"
+                    disabled={!confirmedCount}
+                    onClick={() => confirmed && deletion.mutate(confirmed)}
+                  >
+                    <Trans>Delete permanently</Trans>
                   </Button>
                 </DialogClose>
               </DialogFooter>
@@ -142,16 +176,6 @@ export function TrashSource({
         ) : null
       }
     >
-      {held > 0 ? (
-        <div className="px-2">
-          <ListLine status>
-            {plural(held, {
-              one: "Kept # item because of pending Work changes.",
-              other: "Kept # items because of pending Work changes.",
-            })}
-          </ListLine>
-        </div>
-      ) : null}
       {rows.length > 0 ? (
         <div className="px-2">
           {rows.map(({ row: entry, gone }) =>
@@ -208,6 +232,8 @@ export function TrashSource({
   );
 }
 
+const isHeld = (entry: TrashEntry) => entry.kept?.retention.kind === "held";
+
 const trashKey = (entry: TrashEntry) => entry.nodeId;
 
 function TrashRow({
@@ -239,7 +265,13 @@ function TrashRow({
       icon={entry.kind === "folder" ? Folder : fileKindIcon(entry.name)}
       title={entry.name}
       meta={entry.kept ? relativeTime(entry.kept.removal.time, now) : undefined}
-      detail={<span title={location}>{deletedFrom(entry, location)}</span>}
+      detail={
+        isHeld(entry) ? (
+          <span title={deletedFrom(entry, location)}>{t`Held by pending Work changes`}</span>
+        ) : (
+          <span title={location}>{deletedFrom(entry, location)}</span>
+        )
+      }
       onOpen={onOpen}
       current={active && "page"}
       selected={row.selected}

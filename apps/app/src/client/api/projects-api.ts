@@ -3,6 +3,7 @@ import type { ProjectDto as Project, ProjectListItem } from "@meridian/contracts
 import type {
   ContextSourcesResult,
   DocumentTrashEntry,
+  EmptyTrashRequest,
   EmptyTrashResponse,
   ListTrashResponse,
   ProjectChatFeedPage,
@@ -175,8 +176,15 @@ export function getTrash(projectId: string, init?: RequestInitOptions): Promise<
   });
 }
 
-export function emptyTrash(projectId: string, signal: AbortSignal): Promise<EmptyTrashResponse> {
-  return deleteJson(`/api/projects/${encodeURIComponent(projectId)}/context/trash`, { signal });
+export function emptyTrash(
+  projectId: string,
+  body: EmptyTrashRequest,
+  signal: AbortSignal,
+): Promise<EmptyTrashResponse> {
+  return deleteJson(`/api/projects/${encodeURIComponent(projectId)}/context/trash`, {
+    body,
+    signal,
+  });
 }
 
 export function getTrashedDocument(

@@ -9,7 +9,6 @@ export interface CreateProjectInput {
 }
 
 export interface ListProjectsOptions {
-  includeDeleted?: boolean;
   search?: string;
 }
 

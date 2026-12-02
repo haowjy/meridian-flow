@@ -107,7 +107,9 @@ export type ListTrashResponse = {
   entries: TrashEntryFacts[];
 };
 
-export type EmptyTrashResponse = { purged: number; held: number };
+export type TrashPurgeTarget = { nodeId: string; deleteId: string };
+export type EmptyTrashRequest = { entries: readonly TrashPurgeTarget[] };
+export type EmptyTrashResponse = { purgedNodeIds: string[]; failed: number };
 
 export type ContextDestinationParent = {
   createFolders?: string[];

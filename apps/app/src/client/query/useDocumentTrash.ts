@@ -11,6 +11,7 @@ import { useTreeList } from "./useProjectTree";
 
 export type TrashEntry = {
   nodeId: string;
+  deleteId: string;
   kind: "document" | "folder";
   name: string;
   scheme: ProjectContextTreeScheme;
@@ -46,6 +47,7 @@ export function useTrashRows(projectId: string): readonly TrashEntry[] | null {
         return [
           {
             nodeId: node.id,
+            deleteId: entry.id,
             kind: node.kind === "folder" ? "folder" : "document",
             name: node.name,
             scheme,

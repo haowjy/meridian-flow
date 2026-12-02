@@ -1,3 +1,4 @@
+import type { ToolPolicyRefusal } from "@meridian/contracts/agents";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type {
   Block,
@@ -213,32 +214,34 @@ export async function persistToolOutcome(input: {
   threadId: ThreadId;
   turn: Turn;
   call: ReturnType<typeof collectToolCalls>[number];
-  outcome: { kind: "permission_denied"; reason: string } | { kind: "notes_held" };
+  outcome:
+    | { kind: "permission_denied"; reason: string; refusal: ToolPolicyRefusal }
+    | { kind: "notes_held" };
   blockSeq: number;
 }): Promise<{ block: Block; nextBlockSeq: number }> {
   let blockSeq = input.blockSeq;
-  const denied = input.outcome.kind === "permission_denied";
-  const result: JsonObject =
-    input.outcome.kind === "permission_denied"
-      ? { error: "permission_denied", reason: input.outcome.reason }
-      : { refusal: "notes_step" };
-  const content = denied
-    ? jsonContent(result)
+  const { outcome } = input;
+  const denied = outcome.kind === "permission_denied";
+  const modelResult = denied ? { error: "permission_denied", reason: outcome.reason } : null;
+  const result: JsonObject = denied
+    ? { ...modelResult, refusal: outcome.refusal }
+    : { refusal: "notes_step" };
+  const content = modelResult
+    ? jsonContent(modelResult)
     : textContent(
         "Not run: before compaction only Scratch operations execute. This call will not be replayed. Finish this step without tools to start the summary.",
       );
-  const extraEvents: OrchestratorEvent[] =
-    input.outcome.kind === "permission_denied"
-      ? [
-          {
-            type: "permission.denied",
-            toolCallId: input.call.id,
-            toolName: input.call.name,
-            category: "tool_denied",
-            reason: input.outcome.reason,
-          },
-        ]
-      : [];
+  const extraEvents: OrchestratorEvent[] = denied
+    ? [
+        {
+          type: "permission.denied",
+          toolCallId: input.call.id,
+          toolName: input.call.name,
+          category: "tool_denied",
+          reason: outcome.reason,
+        },
+      ]
+    : [];
   const persistedRejection = await input.deps.delivery.storeUnderLease(input.lease, () =>
     persistAndAppendEvents(input.deps, input.threadId, async () => {
       const block = contentForBlockInput({

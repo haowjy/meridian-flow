@@ -37,7 +37,7 @@ import {
   parsePartialToolActivityInput,
   showsPartialToolActivityBeforeTarget,
 } from "./partial-tool-activity.js";
-import { missingToolRefusal } from "./permissions/index.js";
+import { toolPolicyDenial } from "./permissions/index.js";
 import type { ThreadPhase } from "./ports.js";
 import {
   createPrefixCacheStateService,
@@ -781,10 +781,7 @@ export async function executeLoop({
                   threadId: input.threadId,
                   turn: currentTurn,
                   call,
-                  outcome: {
-                    kind: "permission_denied",
-                    reason: ownName ?? missingToolRefusal(call.name),
-                  },
+                  outcome: toolPolicyDenial(call.name, ownName),
                   blockSeq,
                 });
                 blockSeq = persistedRejection.nextBlockSeq;

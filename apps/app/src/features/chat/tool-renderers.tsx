@@ -51,7 +51,7 @@ import {
 } from "./read-payload";
 import { THREAD_MESSAGE_RENDERER } from "./thread-message-renderer";
 import { THREAD_REPORT_RENDERER } from "./thread-report-renderer";
-import { permissionReason } from "./tool-failure";
+import { toolPolicyFailureText } from "./tool-failure";
 import {
   boundLabel,
   type CappedList,
@@ -253,6 +253,8 @@ export function toolRowFailed(tool: ToolView): boolean {
 }
 
 export function documentToolFailureCopy(tool: ToolView): string {
+  const refusal = toolPolicyFailureText(tool.result);
+  if (refusal !== null) return refusal;
   const notice = returnedWriteNotice(tool);
   if (notice) return returnedWriteNoticeCopy(notice);
   const name = documentFailureDocumentName(tool);
@@ -271,12 +273,6 @@ export function documentToolFailureCopy(tool: ToolView): string {
     case "ambiguous_match":
       return name ? t`Couldn't match a passage in ${name}` : t`Couldn't match a passage`;
     case "permission_denied": {
-      const result = tool.result;
-      const reason =
-        result && typeof result === "object" && !Array.isArray(result)
-          ? permissionReason(result.reason)
-          : null;
-      if (reason) return reason;
       if (tool.toolName === "read")
         return name ? t`${name} can't be read.` : t`That document can't be read.`;
       return name ? t`${name} can't be changed.` : t`That document can't be changed.`;
