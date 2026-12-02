@@ -80,7 +80,7 @@ export function useProjectTreeViews<S extends ProjectContextTreeScheme>(
   options: { enabled?: boolean; version?: TreeVersion } & TreeOwner,
 ): Record<S, TreeViewResult> {
   const { workId, rootThreadId, chatThreadId } = options;
-  const { view } = options.version ?? LIVE_VERSION;
+  const version = options.version ?? LIVE_VERSION;
   const enabled = (options.enabled ?? true) && Boolean(projectId);
   const accountId = useAccountId();
   const wantsAccount = schemes.includes("user" as S);
@@ -100,6 +100,7 @@ export function useProjectTreeViews<S extends ProjectContextTreeScheme>(
   return useMemo(() => {
     const results = {} as Record<S, TreeViewResult>;
     for (const scheme of schemes) {
+      const { view } = scheme === "user" ? LIVE_VERSION : version;
       const list = scheme === "user" ? account : project;
       const sources = scheme === "user" ? accountSources : projectSources;
       const source = sources ? sourceFor(sources, scheme, owner) : null;
@@ -130,7 +131,7 @@ export function useProjectTreeViews<S extends ProjectContextTreeScheme>(
     accountSources,
     projectSources,
     owner,
-    view,
+    version,
   ]);
 }
 

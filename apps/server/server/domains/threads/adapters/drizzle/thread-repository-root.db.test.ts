@@ -1,5 +1,7 @@
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { runInDrizzleTransaction } from "../../../../shared/drizzle-transaction.js";
+import { createProjectRepositoryForTest } from "../../../projects/test-support/project-repository.js";
 import { createDrizzleGivenAddresses } from "../../../runtime/index.js";
 import {
   resetThreadWorkRaceFixture,
@@ -43,6 +45,68 @@ else
         .where(eq(schema.threads.id, threadId));
       return row?.rootThreadId ?? null;
     }
+
+    it("assigns sequential cN refs and resolves only live same-project chats", async () => {
+      const userId = "93b1f764-1234-f678-0712-123456789ae0";
+      await db
+        .insert(schema.users)
+        .values({ id: userId, externalId: "chat-handles", email: "chat-handles@example.com" });
+      const repo = createProjectRepositoryForTest({ db });
+      const project = await repo.create({ userId, title: "Chat handles" });
+      const another = await repo.create({ userId, title: "Another" });
+      const chats = repos.threads;
+      const first = await chats.create({ aiWriteMode: "direct", projectId: project.id, userId });
+      const second = await chats.create({ aiWriteMode: "direct", projectId: project.id, userId });
+      expect(first.ref).toBe("c1");
+      expect(second.ref).toBe("c2");
+      expect(await chats.findLiveByProjectRef(project.id, "c1")).toMatchObject({
+        id: first.id,
+      });
+      expect(await chats.findLiveByProjectRef(another.id, "c1")).toBeNull();
+      await runInDrizzleTransaction(
+        db,
+        { label: "thread.trash", writeKeys: { projects: [project.id] } },
+        () => chats.setTrashState(first.id, "deleted"),
+      );
+      expect(await chats.findLiveByProjectRef(project.id, "c1")).toBeNull();
+      expect(
+        (await chats.create({ aiWriteMode: "direct", projectId: project.id, userId })).ref,
+      ).toBe("c3");
+      await runInDrizzleTransaction(
+        db,
+        { label: "thread.restore", writeKeys: { projects: [project.id] } },
+        () => chats.setTrashState(first.id, "visible"),
+      );
+      expect(await chats.findLiveByProjectRef(project.id, "c1")).toMatchObject({
+        id: first.id,
+      });
+      const spawnTurn = await db
+        .insert(schema.turns)
+        .values({
+          threadId: first.id,
+          position: 1,
+          role: "assistant",
+          origin: "assistant",
+          status: "complete",
+        })
+        .returning({ id: schema.turns.id });
+      const child = await chats.createSubagent({
+        aiWriteMode: "direct",
+        userId,
+        projectId: project.id,
+        parentThreadId: first.id,
+        rootThreadId: first.id,
+        originTurnId: spawnTurn[0].id,
+        spawnDepth: 1,
+      });
+      expect(child.ref).toBe("p4");
+      expect(await chats.findLiveByProjectRef(project.id, "p4")).toMatchObject({
+        id: child.id,
+      });
+      await repo.softDelete(project.id);
+      expect(await chats.findLiveByProjectRef(project.id, "c1")).toBeNull();
+      expect(await chats.findLiveByProjectRef(project.id, "p4")).toBeNull();
+    });
 
     it("roots an organic primary at itself", async () => {
       const created = await repos.threads.create({

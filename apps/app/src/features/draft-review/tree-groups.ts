@@ -47,24 +47,9 @@ type ListChanges = {
   pending: readonly TreeRecord[];
 };
 
-export function workTreeChanges(lists: readonly ListChanges[]): WorkTreeChanges {
-  const faults = new Map<string, LandingFault>();
-  const folders = new Set<string>();
-  for (const { live, work, pending } of lists) {
-    const found = landingFaults(work, pending);
-    for (const [node, fault] of found) faults.set(node, fault);
-    for (const folder of changedFolders(live, work, pending, found)) folders.add(folder);
-  }
-  return {
-    work: {
-      nodes: new Map(lists.flatMap(({ work }) => [...work.nodes])),
-      skipped: lists.flatMap(({ work }) => work.skipped),
-    },
-    live: { nodes: new Map(lists.flatMap(({ live }) => [...live.nodes])) },
-    pending: lists.flatMap(({ pending }) => pending),
-    faults,
-    folders,
-  };
+export function workTreeChanges({ live, work, pending }: ListChanges): WorkTreeChanges {
+  const faults = landingFaults(work, pending);
+  return { live, work, pending, faults, folders: changedFolders(live, work, pending, faults) };
 }
 
 function folderChange(

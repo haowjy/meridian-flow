@@ -4,7 +4,6 @@ import type { DraftItem } from "@meridian/contracts/drafts";
 import { pendingCreates, pendingRecords, replayView } from "@meridian/project-tree";
 import type { LoroDoc } from "loro-crdt";
 import { useMemo } from "react";
-import { useAccountId } from "@/client/account/account-context";
 import { draftTreeVersion } from "@/core/project-tree/tree-version";
 import { parseContextUri } from "@/lib/context-uri";
 import { useTreeList } from "./useProjectTree";
@@ -14,18 +13,15 @@ export function useCreatedDrafts(
   projectId: string,
   listed: ReadonlyMap<string, readonly DraftItem[]>,
 ): ReadonlyMap<string, readonly DraftItem[]> {
-  const accountId = useAccountId();
-  const project = useTreeList(projectId ? { kind: "project", projectId } : null);
-  const account = useTreeList(projectId ? { kind: "account", userId: accountId } : null);
+  const { snapshot } = useTreeList(projectId ? { kind: "project", projectId } : null);
   const treesAt = useProjectTreesAt(projectId);
   return useMemo(() => {
     const created = new Map<string, readonly DraftItem[]>();
+    if (!snapshot) return created;
     for (const [draftId, rows] of listed) {
       const known = new Set(rows.map((row) => row.documentId));
-      const candidates = [project.snapshot, account.snapshot].flatMap((snapshot) =>
-        snapshot
-          ? createdDocuments(snapshot.doc, draftId).filter((documentId) => !known.has(documentId))
-          : [],
+      const candidates = createdDocuments(snapshot.doc, draftId).filter(
+        (documentId) => !known.has(documentId),
       );
       if (candidates.length === 0) continue;
       const trees = treesAt(draftTreeVersion(draftId).view);
@@ -56,7 +52,7 @@ export function useCreatedDrafts(
       );
     }
     return created;
-  }, [listed, project.snapshot, account.snapshot, treesAt]);
+  }, [listed, snapshot, treesAt]);
 }
 
 function createdDocuments(doc: LoroDoc, draftId: string): string[] {

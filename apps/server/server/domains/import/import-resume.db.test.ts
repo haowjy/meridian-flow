@@ -55,7 +55,7 @@ describe.runIf(enabled)("import resume", () => {
     const userId = randomUUID();
     const projectId = randomUUID();
     await db.insert(users).values(conformanceUserValues(userId, "import-resume"));
-    await db.insert(projects).values({ id: projectId, userId, name: "Resume", slug: "resume" });
+    await db.insert(projects).values({ id: projectId, userId, name: "Resume" });
     await provisionProjectSources(db, projectId);
     const objects = createInMemoryObjectStore();
     const repository = createDrizzleImportRepository(db);
@@ -184,7 +184,7 @@ describe.runIf(enabled)("import resume", () => {
     const userId = randomUUID();
     const projectId = randomUUID();
     await db.insert(users).values(conformanceUserValues(userId, "import-stop"));
-    await db.insert(projects).values({ id: projectId, userId, name: "Stop", slug: "stop" });
+    await db.insert(projects).values({ id: projectId, userId, name: "Stop" });
     const objects = createInMemoryObjectStore();
     const repository = createDrizzleImportRepository(db);
     const service = createImportUploadService({

@@ -69,7 +69,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       sourceOf.clear();
       const db = database.current;
       await db.insert(users).values(conformanceUserValues(u, "canonical-links"));
-      await db.insert(projects).values([{ id: p, userId: u, name: "Project", slug: "project" }]);
+      await db.insert(projects).values([{ id: p, userId: u, name: "Project" }]);
       await db.insert(works).values([
         {
           id: noWork,
@@ -503,9 +503,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const otherProject = crypto.randomUUID();
       const otherSource = crypto.randomUUID();
       const foreign = crypto.randomUUID();
-      await db
-        .insert(projects)
-        .values({ id: otherProject, userId: u, name: "Other", slug: "other-project" });
+      await db.insert(projects).values({ id: otherProject, userId: u, name: "Other" });
       await db.insert(contextSources).values({
         id: otherSource,
         projectId: otherProject,

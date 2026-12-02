@@ -347,7 +347,6 @@ function staticRoute(route: string, path: string): [number, unknown, boolean?] {
         projects: [
           {
             id: PROJECT_ID,
-            slug: "my-serial",
             title: "My Serial",
             createdAt: "2026-01-01T00:00:00.000Z",
             deletedAt: null,

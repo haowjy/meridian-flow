@@ -146,11 +146,11 @@ export function TurnEditsReceipt({
       {expanded ? (
         <div id={panelId} className="border-border-subtle border-t">
           {restores.groups.map((group) => (
-            <div key={group.draft ?? "live"}>
-              {group.draft ? (
+            <div key={group.draft ?? group.kind}>
+              {group.name ? (
                 <div className="flex min-h-6 items-center px-[var(--chat-card-pad-x)] text-foreground">
                   <span className="min-w-0 flex-1 truncate font-medium">{group.name}</span>
-                  {restores.slot(group.draft, true)}
+                  {group.draft ? restores.slot(group.draft, true) : null}
                 </div>
               ) : null}
               <ul className="flex flex-col">
@@ -212,19 +212,29 @@ function useTurnRestores(
   const written = (draft: string) =>
     documents.filter((doc) => doc.scope === "draft" && doc.draft === draft);
   const several = drafts.length > 1;
-  const groups: { draft: DraftId | null; name: string | null; documents: TurnEditDocument[] }[] =
-    several
-      ? [
-          {
-            draft: null,
-            name: null,
-            documents: documents.filter(
-              (doc) => doc.scope !== "draft" || !drafts.includes(doc.draft),
-            ),
-          },
-          ...drafts.map((draft) => ({ draft, name: nameOf(draft), documents: written(draft) })),
-        ]
-      : [{ draft: null, name: null, documents: [...documents] }];
+  const home = new Set(
+    turn.writeMode === "draft"
+      ? documents.filter((doc) => {
+          const location = parseContextUri(doc.uri);
+          return doc.scope === "live" && location.ok && location.value.scheme === "user";
+        })
+      : [],
+  );
+  const other = documents.filter(
+    (doc) => !home.has(doc) && (!several || doc.scope !== "draft" || !drafts.includes(doc.draft)),
+  );
+  const groups = [
+    { kind: "live", draft: null, name: null, documents: other },
+    ...(several
+      ? drafts.map((draft) => ({
+          kind: "draft",
+          draft,
+          name: nameOf(draft),
+          documents: written(draft),
+        }))
+      : []),
+    { kind: "home", draft: null, name: t`Landed live in Your files`, documents: [...home] },
+  ];
   return {
     drafts,
     groups: groups.filter((group) => group.draft || group.documents.length > 0),
@@ -239,7 +249,7 @@ function useTurnRestores(
             .filter((doc) => !doc.folder)
             .map((doc) => doc.documentId)}
           name={named ? nameOf(draft) : null}
-          offered={offered.includes(draft)}
+          offered={offered.includes(draft) && !(home.size && receipt?.control === "undo")}
           named={
             receipt
               ? (receipt.restored?.find((each) => each.draft === draft)?.press ?? null)

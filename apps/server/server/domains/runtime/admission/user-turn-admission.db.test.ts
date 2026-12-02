@@ -51,7 +51,7 @@ if (!RUN) {
       await firstDb.insert(schema.users).values(conformanceUserValues(USER, "admission"));
       await firstDb
         .insert(schema.projects)
-        .values({ id: PROJECT, userId: USER, name: "Admission", slug: "admission" });
+        .values({ id: PROJECT, userId: USER, name: "Admission" });
       await firstDb.insert(schema.threads).values({
         rootThreadId: THREAD,
         id: THREAD,

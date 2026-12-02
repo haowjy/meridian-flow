@@ -78,7 +78,7 @@ export function useEntryInteraction({
   const entry = useMemo(
     () => ({
       ...dragEntry(node),
-      ...(shell?.showing === "draft"
+      ...(scheme !== "user" && shell?.showing === "draft"
         ? {
             view: {
               kind: "draft" as const,
@@ -87,7 +87,7 @@ export function useEntryInteraction({
           }
         : {}),
     }),
-    [node, shell],
+    [node, scheme, shell],
   );
   const id = node.entryId;
   const kind: "file" | "folder" = node.kind === "file" ? "file" : "folder";

@@ -46,7 +46,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Draft-mode tools",
-        slug: "draft-mode-tools",
       });
       await db.insert(schema.works).values({
         id: WORK_ID,

@@ -9,6 +9,6 @@ export async function seedThreadProject(
   id = crypto.randomUUID() as ProjectId,
 ) {
   await db.insert(users).values(conformanceUserValues(userId, userId));
-  await db.insert(projects).values({ id, userId, name: "Thread fixture", slug: "thread-fixture" });
+  await db.insert(projects).values({ id, userId, name: "Thread fixture" });
   return { id, userId };
 }

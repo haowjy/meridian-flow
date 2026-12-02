@@ -41,7 +41,7 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
   beforeEach(async () => {
     const db = database.current;
     await db.insert(users).values(conformanceUserValues(u, "lineage-arrivals"));
-    await db.insert(projects).values({ id: p, userId: u, name: "Project", slug: "project" });
+    await db.insert(projects).values({ id: p, userId: u, name: "Project" });
     await db
       .insert(works)
       .values({ id: work, projectId: p, createdByUserId: u, name: "A", handle: "w1" });

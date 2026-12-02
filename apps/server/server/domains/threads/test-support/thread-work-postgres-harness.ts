@@ -25,7 +25,6 @@ export async function resetThreadWorkRaceFixture(db: Database): Promise<void> {
     id: ids.projectId,
     userId: ids.userId,
     name: "Work Lifecycle Race",
-    slug: "work-lifecycle-race",
   });
   await insertWorks(db, [
     {

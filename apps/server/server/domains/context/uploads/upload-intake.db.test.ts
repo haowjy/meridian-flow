@@ -57,9 +57,7 @@ if (!RUN) {
 
     async function seed(db: Database = database.current) {
       await db.insert(users).values(conformanceUserValues(USER, "upload-intake"));
-      await db
-        .insert(projects)
-        .values({ id: PROJECT, userId: USER, name: "Project", slug: "project" });
+      await db.insert(projects).values({ id: PROJECT, userId: USER, name: "Project" });
       await db.insert(threads).values({
         id: CHAT,
         projectId: PROJECT,

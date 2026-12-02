@@ -1,7 +1,13 @@
 import type { CommandId, DraftId, ThreadId, TurnId, UserId } from "@meridian/contracts";
 import type { TurnDraftState } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import { documents, treeEditReceipts, treeNodes } from "@meridian/database/schema";
+import {
+  commands,
+  documents,
+  threads,
+  treeEditReceipts,
+  treeNodes,
+} from "@meridian/database/schema";
 import {
   changeUndone,
   draftedFates,
@@ -20,6 +26,7 @@ import {
 } from "@meridian/project-tree";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
+import { isUuid } from "../../../shared/uuid.js";
 import {
   answerOf,
   closedAnswer,
@@ -69,8 +76,9 @@ export function createTurnTreeInverse(deps: {
   ): Promise<Record<string, TurnDraftState>> {
     const restores = new Set(restored.map(({ draft, press }) => treeCommand(press, draft)));
     const receipts = await db()
-      .select({ records: treeEditReceipts.records })
+      .select({ records: treeEditReceipts.records, projectId: threads.projectId })
       .from(treeEditReceipts)
+      .innerJoin(threads, eq(threads.id, treeEditReceipts.threadId))
       .where(
         and(
           eq(treeEditReceipts.threadId, threadId),
@@ -79,51 +87,56 @@ export function createTurnTreeInverse(deps: {
           isNotNull(treeEditReceipts.draftId),
         ),
       );
-    const entries = receipts.flatMap((receipt) => receipt.records);
-    const listOf = await treeListsOfNodes(deps.db, [...new Set(entries.map((e) => e.node))]);
-    const byList = new Map<
-      string,
-      { list: TreeList; records: { record: string; node: string }[] }
-    >();
-    for (const entry of entries) {
-      const list = listOf.get(entry.node);
-      if (!list) continue;
-      const key = JSON.stringify(list);
-      const known = byList.get(key) ?? { list, records: [] };
-      known.records.push(entry);
-      byList.set(key, known);
-    }
+    const projectId = receipts[0]?.projectId;
+    if (!projectId) return {};
+    const entries = receipts.flatMap(({ records }) => records);
+    const entriesWithFate = await deps.treeLists.read({
+      lists: [{ kind: "project", projectId }],
+      view: ([
+        {
+          writer: { doc },
+        },
+      ]) => {
+        const ids = entries.map(({ record }) => record);
+        const settled = settledRecords(doc);
+        const newest = newestDrafted(doc, ids);
+        const fates = draftedFates(doc, ids);
+        return entries.map(({ record, node }) => ({
+          node,
+          fate: fates.get(record),
+          command: settled.get(newest.get(record)?.id ?? record)?.command,
+        }));
+      },
+    });
+    const reversalIds = [
+      ...new Set(
+        entriesWithFate.flatMap(({ fate, command }) => {
+          if (fate === "pending" || fate === "applied" || !command || restores.has(command))
+            return [];
+          const [commandId] = command.split("_", 1);
+          return isUuid(commandId) ? [commandId as CommandId] : [];
+        }),
+      ),
+    ];
+    const reversals = new Set(
+      reversalIds.length
+        ? (
+            await db()
+              .select({ id: commands.id })
+              .from(commands)
+              .where(and(inArray(commands.id, reversalIds), eq(commands.kind, "reverse_turn")))
+          ).map(({ id }) => id)
+        : [],
+    );
     const states: Record<string, TurnDraftState> = {};
     const rank = { discarded: 0, undone: 1, applied: 2, pending: 3 } as const;
-    for (const { list, records } of byList.values()) {
-      const ids = records.map((entry) => entry.record);
-      const fates = await deps.treeLists.read<Map<string, TurnDraftState>>({
-        lists: [list],
-        view: ([end]) => {
-          if (!end) return new Map();
-          const { doc } = end.writer;
-          const settled = settledRecords(doc);
-          const newest = newestDrafted(doc, ids);
-          const states = new Map<string, TurnDraftState>();
-          for (const [id, fate] of draftedFates(doc, ids)) {
-            const by = settled.get(newest.get(id)?.id ?? id)?.command;
-            states.set(
-              id,
-              fate === "applied" || fate === "pending"
-                ? fate
-                : by && restores.has(by)
-                  ? "undone"
-                  : "discarded",
-            );
-          }
-          return states;
-        },
-      });
-      for (const { record, node } of records) {
-        const state = fates.get(record) ?? "discarded";
-        const was = states[node] as keyof typeof rank | undefined;
-        if (!was || rank[state] > rank[was]) states[node] = state;
-      }
+    for (const { node, fate, command } of entriesWithFate) {
+      const undone =
+        command && (restores.has(command) || reversals.has(command.split("_")[0] as CommandId));
+      const state =
+        fate === "applied" || fate === "pending" ? fate : undone ? "undone" : "discarded";
+      const was = states[node];
+      if (!was || rank[state] > rank[was as keyof typeof rank]) states[node] = state;
     }
     return states;
   }

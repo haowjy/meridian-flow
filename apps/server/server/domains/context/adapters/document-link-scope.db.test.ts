@@ -109,8 +109,8 @@ if (!RUN) {
       await deleteDrizzleRows(db, [users]);
       await db.insert(users).values(conformanceUserValues(USER, "document-link-scope"));
       await db.insert(projects).values([
-        { id: PROJECT, userId: USER, name: "Serial", slug: "serial" },
-        { id: OTHER_PROJECT, userId: USER, name: "Other", slug: "other" },
+        { id: PROJECT, userId: USER, name: "Serial" },
+        { id: OTHER_PROJECT, userId: USER, name: "Other" },
       ]);
       await db.insert(contextSources).values([
         { id: SOURCE, projectId: PROJECT, slug: "manuscript" },

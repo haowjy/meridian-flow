@@ -57,7 +57,6 @@ export function pendingProject(
     id,
     userId,
     title,
-    slug: "",
     description: null,
     settings: {},
     lastActivityAt: now,

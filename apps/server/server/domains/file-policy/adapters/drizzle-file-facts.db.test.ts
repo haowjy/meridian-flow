@@ -34,7 +34,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     beforeEach(async () => {
       const db = database.current;
       await db.insert(users).values(conformanceUserValues(u, "file-facts"));
-      await db.insert(projects).values({ id: p, userId: u, name: "Serial", slug: "serial" });
+      await db.insert(projects).values({ id: p, userId: u, name: "Serial" });
       await insertWorks(db, [
         { id: noWork, projectId: p, createdByUserId: u, name: "No Work", isNoWork: true },
         {

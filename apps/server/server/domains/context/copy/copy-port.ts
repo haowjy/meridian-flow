@@ -73,18 +73,17 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
     folder: { folderId: string; createFolders?: readonly string[] } | null,
     draft?: ContextCopyRequest["destinationDraft"],
   ): CopyDestinationHandoff | null => {
-    const copy = end.adapter.copy;
+    const { name, copy } = end.adapter;
+    const scheme = name as ContextScheme;
     return copy
       ? {
           uri: end.canonical,
           copy,
-          scheme: end.adapter.name as ContextScheme,
+          scheme,
           dir: end.path.split("/").filter(Boolean),
-          workScopeId: isWorkScopedScheme(end.adapter.name as ContextScheme)
-            ? end.workScopeId
-            : null,
+          workScopeId: isWorkScopedScheme(scheme) ? end.workScopeId : null,
           ...(end.scratchOwner ? { scratchOwner: end.scratchOwner } : {}),
-          draft: isDraftedScheme(end.adapter.name as ContextScheme) ? (draft ?? null) : null,
+          draft: isDraftedScheme(scheme) ? (draft ?? null) : null,
           ...(folder
             ? { parent: { folderId: folder.folderId, createFolders: folder.createFolders ?? [] } }
             : {}),

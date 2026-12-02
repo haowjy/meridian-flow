@@ -67,8 +67,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           conformanceUserValues(OTHER, "recent-documents-other"),
         ]);
       await db.insert(projects).values([
-        { id: PROJECT, userId: USER, name: "Serial", slug: "serial" },
-        { id: FOREIGN_PROJECT, userId: OTHER, name: "Foreign", slug: "foreign" },
+        { id: PROJECT, userId: USER, name: "Serial" },
+        { id: FOREIGN_PROJECT, userId: OTHER, name: "Foreign" },
       ]);
       await db.insert(works).values([
         {

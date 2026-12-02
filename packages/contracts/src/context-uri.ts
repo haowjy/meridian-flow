@@ -26,13 +26,7 @@ export const CONTEXT_URI_SCHEME_NAMES = {
 } as const satisfies Record<(typeof CONTEXT_URI_SCHEMES)[number], string>;
 
 export function isDraftedScheme(scheme: ContextUriScheme): boolean {
-  return (
-    scheme === "manuscript" ||
-    scheme === "kb" ||
-    scheme === "user" ||
-    scheme === "unfiled" ||
-    scheme === "agents"
-  );
+  return scheme === "manuscript" || scheme === "kb" || scheme === "unfiled" || scheme === "agents";
 }
 
 export const PROJECT_SCOPED_CONTEXT_URI_SCHEMES = [

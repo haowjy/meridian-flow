@@ -65,7 +65,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Figure Asset Identity",
-        slug: "figure-asset-identity",
       });
       await db.insert(contextSources).values({
         id: SOURCE_ID,

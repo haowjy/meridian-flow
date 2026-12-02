@@ -226,7 +226,7 @@ export function useOpenCreatedDocument(): (
   const shown = shell?.version.view.draft ?? null;
   return useCallback(
     async (document, live, opened) => {
-      if (!shown) return live();
+      if (!shown || document.contextLocation.scheme === "user") return live();
       openDraft({
         draftId: shown,
         documentId: document.documentId,

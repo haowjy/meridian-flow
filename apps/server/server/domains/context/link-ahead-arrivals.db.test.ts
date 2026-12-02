@@ -39,7 +39,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("ahead-ref arrivals (post
     const projectId = randomUUID();
     const workId = randomUUID();
     await db.insert(users).values(conformanceUserValues(userId, "ahead-arrivals"));
-    await db.insert(projects).values({ id: projectId, userId, name: "Arrivals", slug: "arrivals" });
+    await db.insert(projects).values({ id: projectId, userId, name: "Arrivals" });
     await db.insert(works).values([
       { projectId, createdByUserId: userId, name: "No Work", isNoWork: true },
       { id: workId, projectId, createdByUserId: userId, name: "Draft", handle: "w1" },

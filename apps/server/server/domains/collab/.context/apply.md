@@ -7,18 +7,16 @@ for Discard, and `undoApply` / `restoreDiscard` for their Undo. The text half is
 ## The tree cut
 
 A press's tree half is the package's `applyDraft` (`adapters/drizzle-apply-tree.ts`), run with
-`treeListStore.submit` in the list that holds the document (`tree_node_ids.list_id`: the
-project's, or the account's for `user://`), in the press's own transaction. Its `only` is the
+`treeListStore.submit` on the project's list in the press's own transaction. Its `only` is the
 document's item: the pending records made on it, and a drafted delete of a folder above it that
 took it along; the package adds what they stand on (`prerequisites`): the drafted creates of
 the nodes they need, and, for each Work-created folder above where a record acts, that folder's
 last drafted delete or restore before the record, so the folder lands as it stood when the record
 was drafted (a card Undo of its restore then finds it in live). A folder's delete drafted after
 the document left it, or after the record, stays pending. Earlier records on the same facts come
-too. The press carries `saw`: the cut the draft list read its rows at (each list's id and
+too. The press carries `saw`: the cut the draft list read its rows at (the project list's id and
 version vector, read before the rows; `treeCutOf`). A record admitted after it stays pending
-(`after_press`); a cut naming another list (one rebuilt under a new id) is no cut, and a scope left
-out is the server's own cut. A record in the cut that the server's list does not hold yet stays
+(`after_press`); a cut naming another list (one rebuilt under a new id) is no cut, and an omitted cut uses the server's own. A record in the cut that the server's list does not hold yet stays
 pending too: no cut refuses the press.
 
 ## Owners
@@ -26,19 +24,18 @@ pending too: no cut refuses the press.
 **A tree command is judged by every owner its effect touches.** A press's Apply and its Undo change
 notes that may be another Work's or a chat lineage's, not the draft's. One thing says which
 sources a record changes: the replay that places it (`Change.sources`, `packages/project-tree`).
-The server never works it out from parent chains. Under the write keys, the command reads the sources named by the affected lists'
+The server never works it out from parent chains. Under the project key, the command reads the sources named by the list's
 records and those sources' owner lifecycles (`readTreeJudge`).
 It can judge any source the replay reaches, including one that holds a folder
-moved since Apply. A missing account key restarts the transaction before it
-settles text or tree records.
+moved since Apply. There is no account list in a draft press.
 
 | Source | Judge | Apply's item | Undo |
 |---|---|---|---|
 | No row (a Work or chat purged) | `gone` | `left_out purged`, the record stays pending | `left_out purged` for the node |
 | Work archived or deleted; chat lineage with no live member | `closed` with `why` | stays pending, out of the press's items | held |
-| Anything else: an open Work or chat, a project source, the account's files | open | lands | taken back |
+| Anything else: an open Work or chat, or a project source | open | lands | taken back |
 
-Every source has a row while it exists, the account's files included. To the
+Every source has a row while it exists. To the
 tree replay both `gone` and `closed` mean the record stays out. The server
 uses the same judge to tell a closed source from one that was purged.
 

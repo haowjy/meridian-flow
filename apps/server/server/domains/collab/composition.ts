@@ -349,9 +349,20 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     resolveDocumentUri: documentUriResolver,
     resolveLastDocumentUri,
   });
+  const presses = createDrizzlePress(deps.db, {
+    workProjection: deps.workProjectionMutation,
+    drafts: workDrafts,
+    rooms,
+    treeLists: deps.treeLists,
+    onCommitted: async (documentId) => {
+      await runDocumentWriteHook({ documentId }, "collab.press");
+    },
+    usage,
+  });
   const turnReversal = createTurnReversalService({
     turnInverse,
     lockChats: createDrizzleReversalLocks(deps.db),
+    reverseTurnDrafts: presses.reverseTurnDrafts,
     resolveDocumentUri: documentUriResolver,
     listTurnTargets: lineageStore.listEditedDocumentIdsForTurn,
     commands,
@@ -422,20 +433,11 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     drafts: {
       ...drafts,
       workDrafts: ownDrafts,
-      presses: createDrizzlePress(deps.db, {
-        workProjection: deps.workProjectionMutation,
-        drafts: workDrafts,
-        rooms,
-        treeLists: deps.treeLists,
-        onCommitted: async (documentId) => {
-          await runDocumentWriteHook({ documentId }, "collab.press");
-        },
-        usage,
-      }),
+      presses,
     },
     draftResolver: {
       drafts: workDrafts,
-      workDraftDisposal: createDrizzleWorkDraftDisposal(deps.db, {
+      workDraftDisposal: createDrizzleWorkDraftDisposal({
         drafts: workDrafts,
         treeLists: deps.treeLists,
       }),

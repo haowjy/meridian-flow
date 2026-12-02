@@ -95,7 +95,7 @@ function OpenPicker({
             ref: { kind: entry.kind, id: entry.id },
             name: entry.name,
             view:
-              shell?.showing === "draft"
+              scheme !== "user" && shell?.showing === "draft"
                 ? {
                     kind: "draft",
                     draft: shell.draftId,
@@ -110,7 +110,7 @@ function OpenPicker({
       }),
     );
     return rows.filter((row) => !inside.has(row.ref.id));
-  }, [several, picked, entry.kind, entry.id, entry.name, source, shell]);
+  }, [several, picked, entry.kind, entry.id, entry.name, scheme, source, shell]);
   const placed = subjects.map((row) => ({ row, at: source.locate(row.ref.id) }));
 
   const refusalAt = (destination: NonNullable<ReturnType<typeof source.folderFor>>) => {
@@ -237,7 +237,7 @@ function OpenPicker({
         owner: destination.owner,
         tree: destination.tree,
         writable: destination.writable,
-        ...(shell?.showing === "draft"
+        ...(destination.scheme !== "user" && shell?.showing === "draft"
           ? {
               view: {
                 kind: "draft" as const,

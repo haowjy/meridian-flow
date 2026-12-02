@@ -6,9 +6,9 @@ import type { ReversalOutcome } from "../protocol/write-reversal.js";
 import type { JsonObject, JsonValue, ToolContentPart } from "../threads/index.js";
 
 export type TreeSaw = {
-  project?: { list: string; vector: string };
-  account?: { list: string; vector: string };
-};
+  list: string;
+  vector: string;
+} | null;
 
 export type StoredDocumentCommandResult =
   | ModelEditCommandResult

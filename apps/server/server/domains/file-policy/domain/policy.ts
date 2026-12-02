@@ -27,11 +27,8 @@ export function isDrafted(scheme: ContextUriScheme): boolean {
   return isDraftedScheme(scheme);
 }
 
-const FIXED_AI_ACCESS: Readonly<Partial<Record<ContextUriScheme, AiAccess>>> = {};
-
 export function placeAccess(facts: FileFacts): AiAccess {
-  const access =
-    facts.aiAccessSettings?.[0]?.access ?? FIXED_AI_ACCESS[facts.contentScheme] ?? "auto-apply";
+  const access = facts.aiAccessSettings?.[0]?.access ?? "auto-apply";
   return access === "ask" && !isDrafted(facts.contentScheme) ? "deny" : access;
 }
 
@@ -52,7 +49,7 @@ export function sourceDestination(
   scheme: ContextUriScheme,
   owner: DraftOwnerRef,
 ): FileDestination {
-  return destinationAt(writeMode, FIXED_AI_ACCESS[scheme] ?? "auto-apply", scheme, owner);
+  return destinationAt(writeMode, "auto-apply", scheme, owner);
 }
 
 export interface NodeGrant {

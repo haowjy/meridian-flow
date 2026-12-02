@@ -58,7 +58,7 @@ describe.runIf(enabled)("durable upload", () => {
   beforeEach(async () => {
     await deleteDrizzleRows(db, [imports, users]);
     await db.insert(users).values(conformanceUserValues(userId, "upload-first"));
-    await db.insert(projects).values({ id: projectId, userId, name: "Upload", slug: "upload" });
+    await db.insert(projects).values({ id: projectId, userId, name: "Upload" });
     objects = createInMemoryObjectStore();
   });
   afterAll(() => db.$client.end());

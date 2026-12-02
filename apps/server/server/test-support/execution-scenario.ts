@@ -30,9 +30,7 @@ function executionIds(): ExecutionIds {
 export async function executionScenario(db: Database, ids = executionIds()) {
   const repos = createDrizzleRepositoriesForTest(db);
   await db.insert(schema.users).values(conformanceUserValues(ids.user, "execution"));
-  await db
-    .insert(schema.projects)
-    .values({ id: ids.project, userId: ids.user, name: "Reports", slug: "reports" });
+  await db.insert(schema.projects).values({ id: ids.project, userId: ids.user, name: "Reports" });
   if (ids.root) {
     await db.insert(schema.threads).values({
       rootThreadId: ids.root,

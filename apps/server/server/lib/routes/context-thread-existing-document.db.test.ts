@@ -97,9 +97,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     beforeEach(async () => {
       await deleteDrizzleRows(db, DOCUMENT_RUNTIME_RESET_TABLES);
       await db.insert(schema.users).values(conformanceUserValues(USER_ID, "thread-existing"));
-      await db
-        .insert(schema.projects)
-        .values({ id: PROJECT_ID, userId: USER_ID, name: "Project", slug: "thread-existing" });
+      await db.insert(schema.projects).values({ id: PROJECT_ID, userId: USER_ID, name: "Project" });
       await db.insert(schema.contextSources).values({
         projectId: PROJECT_ID,
         slug: "manuscript",

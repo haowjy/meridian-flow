@@ -116,3 +116,11 @@ With more than one file, the dock's Apply asks the same question in its footer
    an empty `create`. Each turn card counts its created document, and the dock and Work Files list
    both. Undo each card: its row disappears from both lists, while the same active draft and
    document identity remain hidden by the draft delete fact.
+
+14. **Your files are live in Draft mode.** Use a Draft chat to edit a chapter and
+   `user://notes` in one reply, then move the chapter to `user://copy`. The move
+   copies the draft's text to a live file without moving the original. Only the chapter
+   appears in Changes. The receipt groups the home rows under “Landed live in Your
+   files.” Switch the sidebar between Live and Draft: Your files does not change.
+   Press the receipt's Undo: the chapter's draft text and the notes' live text go back,
+   and the copy goes to Trash.

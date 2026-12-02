@@ -53,9 +53,7 @@ if (!RUN_DB_TESTS || !url) {
       const userId = crypto.randomUUID() as UserId;
       const projectId = crypto.randomUUID() as ProjectId;
       await db.insert(schema.users).values(conformanceUserValues(userId, "shown-links"));
-      await db
-        .insert(schema.projects)
-        .values({ id: projectId, userId, name: "Shown", slug: "shown" });
+      await db.insert(schema.projects).values({ id: projectId, userId, name: "Shown" });
       const repos = createDrizzleRepositoriesForTest(db);
       const documentId = await seedDocument(projectId);
       const thread = await repos.threads.create({ aiWriteMode: "direct", userId, projectId });

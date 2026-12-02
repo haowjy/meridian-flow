@@ -76,11 +76,7 @@ const VectorBody = z.base64().transform((value, context) => {
     return z.NEVER;
   }
 });
-const ScopeCutBody = z.strictObject({ list: z.string().min(1).max(128), vector: VectorBody });
-const SawBody = z.strictObject({
-  project: ScopeCutBody.optional(),
-  account: ScopeCutBody.optional(),
-});
+const SawBody = z.strictObject({ list: z.string().min(1).max(128), vector: VectorBody }).nullable();
 const RoomVersionBody = z.base64().transform((value, context) => {
   try {
     return decodeRoomVersion(new Uint8Array(Buffer.from(value, "base64")));
@@ -141,7 +137,7 @@ export async function handleDraftListRequest(
   input: { projectId: ProjectId; draft: string; userId: UserId },
 ): Promise<DraftItemsResponse> {
   const { draft, stored } = await draftOfProject(deps, input);
-  if (!stored) return { items: [], folders: [], saw: {} };
+  if (!stored) return { items: [], folders: [], saw: null };
   const listed = await deps.documentSync.draftReview.listItems({ draft });
   const readable = await deps.fileAccess.listAccess(
     { accountId: input.userId },

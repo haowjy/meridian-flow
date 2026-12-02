@@ -1,8 +1,8 @@
 # Sidebar version: the Live/Draft chip
 
 The shell's one version state above a single document (`features/project/tree-version.tsx`).
-It decides which tree every sidebar source shows and acts on, and which version every page
-shows. Change the code and this page together.
+It decides which project tree the sidebar shows and acts on, and which version a project
+page shows. Your files always shows and changes Live. Change the code and this page together.
 
 The sidebar shows it as the page's version chip (`DraftSwitcher`, drawn by `TreeVersionChip`
 beside Changes, outside the tab strip so it never scrolls away): it names the version showing,
@@ -25,6 +25,7 @@ Work's draft. "The toggle" below means this state, whichever chip sets it.
 ```mermaid
 stateDiagram-v2
     [*] --> Live
+    note right of Live: Toggle affects only the project list; Your files stays Live
     Live --> Draft: the Work's draft picked in a chip, or one of its drafts opened
     Live --> Draft: scope's draft owner changes (Work pick, chat switch, new chat), it has pending changes, the chat is not Auto-apply
     Live --> ShownLive: scope's draft owner changes, nothing pending in the new scope
@@ -39,7 +40,8 @@ stateDiagram-v2
 
 - On **Draft** the sidebar's trees are the Work's view, replayed in the browser
   (`TreeListSession.replay(view)`), and every `TreeActions` record carries the
-  Work's draft as `draft`. On **Live** they are live. Trash restore stays live: Trash lists
+  Work's draft as `draft` on the project list. On **Live** they are live. Your files reads and
+  writes its account list's Live view in both states. Trash restore stays live: Trash lists
   live's Trash.
 - **One rule for a page's version** (`shownDraft`, `features/project/views.ts`), read by the
   paint, the address (`use-draft-address-sync.ts`) and a tab's activation (`useOpenInMain`):
@@ -89,7 +91,7 @@ stateDiagram-v2
   a lifecycle change made elsewhere at once: the
   server wakes the Works list with the Work's `draft-hint`.
 - Copy uses the destination tree shown by the toggle: on Draft it creates the copy in the
-  Work's draft, and on Live it creates the copy live. A source in Draft reads its draft content
+  Work's draft if the destination is on the project list. Copies into Your files always land live. A source in Draft reads its draft content
   where it has any, otherwise live content.
 - The sidebar's **Ctrl+Z** takes back the latest step of the source on screen made in the view
   showing (`core/project-tree/tree-undo.ts`). It hears the press anywhere in the sidebar, which
@@ -103,7 +105,7 @@ stateDiagram-v2
   notice and an open editor's Ctrl+Z send (`PressEntry`), and is spent once the
   server answered, so it never falls through to an older step; one that didn't reach the server
   toasts and stays. On the Changes tab a press takes the latest step of any source; in a source's
-  list (the project's or the account's), a step whose documents or folders showed there in the
+  list on the project, a step whose documents or folders showed there in the
   Work's tree when it was pressed. It leaves the stack once the press is taken back in this tab,
   and an editor's Redo of an Apply puts it back where the new press landed. One taken back in
   another tab stays, and its Ctrl+Z takes nothing.

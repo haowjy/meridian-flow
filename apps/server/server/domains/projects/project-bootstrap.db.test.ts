@@ -6,7 +6,10 @@ import { NO_AGENT_CARETS } from "../collab/test-support/agent-carets.js";
 import { testCollabDeps } from "../collab/test-support/document-link-scopes.js";
 import { createDrizzleWorkContextRefreshPublisher } from "../runtime/adapters/drizzle-inbox.js";
 import { createTreeReader, LIVE_TREE } from "../tree/tree-view.js";
-import { createProjectBootstrapRepositoryForTest as createDrizzleProjectBootstrapRepository } from "./test-support/project-repository.js";
+import {
+  createProjectBootstrapRepositoryForTest as createDrizzleProjectBootstrapRepository,
+  createProjectRepositoryForTest,
+} from "./test-support/project-repository.js";
 
 const RUN = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -43,6 +46,14 @@ else
       });
       return domain;
     }
+    it("looks up a project by a canonical UUID regardless of version or variant bits", async () => {
+      const id = "93b1f764-1234-f678-0712-123456789ab1";
+      const projects = createProjectRepositoryForTest({ db });
+      const first = await projects.create({ id, userId: USER_ID, title: "UUID grammar" });
+      await expect(projects.create({ id, userId: USER_ID, title: first.name })).rejects.toThrow();
+      await expect(projects.findById(id.toUpperCase() as never)).resolves.toEqual(first);
+    });
+
     it("converges project, manuscript and locked No Work, with no uploads source and no thread", async () => {
       const repository = createDrizzleProjectBootstrapRepository({
         db,
@@ -52,12 +63,6 @@ else
       const first = await repository.ensureDefaultBootstrap(USER_ID as never);
       if (!first) throw new Error("The first bootstrap made no project");
       expect(await repository.ensureDefaultBootstrap(USER_ID as never)).toBeNull();
-      expect(
-        await db
-          .select({ slug: schema.projects.slug })
-          .from(schema.projects)
-          .where(eq(schema.projects.id, first.projectId)),
-      ).toEqual([{ slug: "untitled-project" }]);
       expect(Object.keys(first).sort()).toEqual([
         "documentId",
         "manuscriptSourceId",

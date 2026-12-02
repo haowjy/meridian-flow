@@ -45,8 +45,8 @@ export function DocumentIdentityBar({
   onOpenExisting,
 }: DocumentIdentityBarProps) {
   const workEnded = useTreeVersion().ended !== undefined;
-  const readOnly = readOnlyDocument || workEnded;
   const location = tabLocation(document);
+  const readOnly = readOnlyDocument || (location.scheme !== "user" && workEnded);
   const [fieldOpen, setFieldOpen] = useState(false);
   const commit = useIdentityCommit({
     projectId,

@@ -11,7 +11,6 @@ import { refreshChangedChatDrafts } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
 import type { TreeListStore } from "../../tree/index.js";
-import { planDraftDisposal } from "./drizzle-draft-tree-lists.js";
 import { discardTreeRecords } from "./drizzle-work-tree-discard.js";
 
 const DRAFT_PURGE_BATCH = 100;
@@ -246,7 +245,6 @@ export function createDrizzleWorkDrafts(
           {
             label: "draft.purge",
             writeKeys: { projects: [projectId] },
-            retryMissingWriteKeys: true,
           },
           () =>
             withWork(projectId, workId as WorkId, async () => {
@@ -257,10 +255,9 @@ export function createDrizzleWorkDrafts(
                   and(eq(drafts.id, id), isNotNull(drafts.deletedAt), ne(drafts.isDefault, true)),
                 );
               if (!locked) return null;
-              const plan = await planDraftDisposal(db, deps.treeLists, [id]);
               await discardTreeRecords(deps, {
                 draftId: id,
-                lists: plan.get(id) ?? [],
+                list: { kind: "project", projectId },
                 commandId: newId(),
               });
               const rooms = await tx()

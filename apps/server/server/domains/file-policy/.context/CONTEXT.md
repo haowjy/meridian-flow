@@ -26,30 +26,30 @@ when its owner closes.
 
 `placeAccess(facts)` is what a place does with an AI write: `auto-apply`, `ask` or `deny`. It takes
 the nearest stored setting on the file's *live* folder chain (`FileFacts.aiAccessSettings`, nearest
-first, never from a draft's view, or a draft move of a file out of a `deny` folder escapes it), then
-the source's fixed rule (`FIXED_AI_ACCESS`, empty), then `auto-apply`. `ask` on a source that can't
+first, never from a draft's view, or a draft move of a file out of a `deny` folder escapes it), defaulting to `auto-apply`. `ask` on a source that can't
 hold a draft (`isDrafted`) reads as `deny`, since landing it live would skip the review it asks for.
 
 - **Destination.** `Principal.agent` always has `draftOwner` and `writeMode`. A write goes to the
   chat's draft (its fork of the document) when the chat's mode is draft or the place asks, and the
   source is drafted; otherwise live.
   `destinationFor` decides it per document from facts; `sourceDestination` decides it per source for
-  creates and tree views, from the fixed rule alone. Everything that has a document (revisions,
+  creates and tree views, from the chat mode and whether the source can hold a draft. Everything that has a document (revisions,
   reads, lists) reads the destination from its decision or grant, never from the chat's mode. A stored per-folder setting needs creates to ask per path, and `placementFor`
   (context) must change before then.
 - **Facts follow the destination.** An auto-apply chat loads live facts. Only a place whose
   destination is a draft loads the draft's view, `draftOwner` lifecycle (`loadFor`,
   `loadListFor` in `file-access.ts`), and a document only the draft holds is found there. Once live facts say draft, the draft's
-  facts are the answer, null included: a document the draft dropped is `not_found`. Draft mode
-  loads the draft's view for every document, as before.
+  facts are the answer, null included: a document the draft dropped is `not_found`. In Draft mode
+  the view still includes live account files, but their facts have no draft owner: Your files
+  belongs to the acting account and always lands live. A grant explicitly addressed to a
+  draft cannot act on an account file.
 - **Deny.** A `deny` place caps an agent at `read` with `ai_access_denied`, a `permission_denied`
   refusal that no retry or re-read helps. A person never meets it. Production
-  doesn't fill `aiAccessSettings` or set a fixed rule yet, so no model tool
+  doesn't fill `aiAccessSettings` yet, so no model tool
   currently returns this reason.
 - **Agents levels (`agents://`, `user://.agents/`)** are ordinary places: no term in the policy
   names them. With no stored setting an AI's edit to an Agent or skill file lands live, and is
-  used by no chat until a Save; a writer who wants review sets the folder to `ask` through the
-  general setting. Undo is the normal receipt Undo.
+  used by no chat until a Save; a project folder can be drafted but Your files cannot. Undo is the normal receipt Undo.
 - **Not built yet.** Stored settings (written only by the writer's tree command, never a model tool);
   a rule for another Work's Scratch; a setting that changes
   between authorize and confirm (`confirmEdit` re-checks the level at the grant's destination, not the

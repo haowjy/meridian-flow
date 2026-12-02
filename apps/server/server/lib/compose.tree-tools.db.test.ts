@@ -65,7 +65,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Namespace tools",
-        slug: "namespace-tools",
       });
       await db.insert(schema.works).values([
         { projectId: PROJECT_ID, createdByUserId: USER_ID, name: "No Work", isNoWork: true },
@@ -705,7 +704,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           id: other.project,
           userId: other.user,
           name: "B",
-          slug: "copy-b",
         });
         const mine = createCopyCommands(db, { userId: USER_ID, projectId: PROJECT_ID });
         const theirs = createCopyCommands(db, { userId: other.user, projectId: other.project });
@@ -737,8 +735,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(ran).toBe(1);
       });
 
-      it("a move to the account's files copies under the path's name, and Undo takes the copy", async () => {
-        const call = await live(await start());
+      it("a Draft turn copies into Your files live and its card Undo also reverses the draft", async () => {
+        const script = await start();
+        const drafting = runtimes.script(script.runtime, OTHER);
+        const { call } = await drafting.begin();
+        const replaced = await call("write", {
+          command: "replace",
+          path: "ch1",
+          find: "one",
+          content: "ONE",
+        });
+        expect(replaced.isError, text(replaced)).toBeFalsy();
         const moved = await call("write", {
           command: "move",
           from: { path: "ch1" },
@@ -746,12 +753,41 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         });
         expect(moved.isError, text(moved)).toBeFalsy();
         expect(text(moved)).toContain("the original is still at");
-        expect(await ls(call, "user://")).toContain("mine");
+        const { call: liveCall } = await script.begin();
+        expect(await ls(liveCall, "user://")).toContain("mine");
         expect(await ls(call, "manuscript://")).toContain("ch1");
-        const undone = await call("write", { command: "undo", path: "user://mine" });
-        expect(undone.isError, text(undone)).toBeFalsy();
-        expect(await ls(call, "user://")).not.toContain("mine");
-        expect(await ls(call, "manuscript://")).toContain("ch1");
+        expect(await drafting.text("user://mine")).toContain("Chapter ONE.");
+        expect(await script.text("ch1")).toContain("Chapter one.");
+        const draftedMove = await call("write", {
+          command: "move",
+          from: { path: "ch1" },
+          path: "part1/ch1",
+        });
+        expect(draftedMove.isError, text(draftedMove)).toBeFalsy();
+        const sync = script.runtime.app.documentSync;
+        expect(
+          await sync.listEditedDocumentsForTurn(OTHER.threadId as never, OTHER.turnId as never),
+        ).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ documentId: CH1, scope: "draft" }),
+            expect.objectContaining({ uri: "user://mine", scope: "live" }),
+          ]),
+        );
+        expect(
+          await sync.getDocumentAndTreeChip(OTHER.threadId as never, OTHER.turnId as never),
+        ).toMatchObject({ control: "undo" });
+        const undone = await reverseTurnCard(script.runtime.app, {
+          threadId: OTHER.threadId as never,
+          turnId: OTHER.turnId as never,
+          userId: USER_ID as never,
+          commandId: randomUUID() as never,
+        });
+        expect(undone.status, JSON.stringify(undone)).toBe("reversed");
+        expect(await ls(liveCall, "user://")).not.toContain("mine");
+        expect(await drafting.text("ch1")).toContain("Chapter one.");
+        expect(
+          await sync.getDocumentAndTreeChip(OTHER.threadId as never, OTHER.turnId as never),
+        ).toMatchObject({ drafts: { [CH1]: "undone" }, undone: true });
       });
     });
 

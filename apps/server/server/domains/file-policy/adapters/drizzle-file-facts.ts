@@ -23,11 +23,8 @@ import type { TreeList } from "../../tree/index.js";
 import {
   createTreeReader,
   type DocumentLineage,
-  type DraftHolder,
-  draftMayHold,
   loadDocumentPlacements,
   ownerFrom,
-  type SourceOwner,
   sourceOwnerProjectId,
   type TreeView,
 } from "../../tree/index.js";
@@ -54,12 +51,12 @@ type WorkRow = {
 type FolderRow = { id: FolderId; deleted: boolean };
 
 export function createDrizzleFileFacts(db: Database): FileFactsPort {
-  const viewForOwner = async (draftId?: DraftId): Promise<TreeView> =>
+  const viewForOwner = (draftId?: DraftId): TreeView =>
     draftId ? { kind: "draft", draftId: draftId } : { kind: "live" };
   async function load(request: FileFactsRequest): Promise<FileFacts | null> {
     const target = request.target;
     const draftOwnerId = target.kind === "draft" ? target.draftId : request.draftOwner;
-    const view = await viewForOwner(draftOwnerId);
+    const view = viewForOwner(draftOwnerId);
     let base: BaseFacts | null;
     let survivingDraft = false;
     if (target.kind === "container") {
@@ -80,8 +77,9 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
         : (await loadPhysicalOwnership(db, [target.documentId])).get(target.documentId);
     const facts: FileFacts = { ...base, ...physical, target };
     if (draftOwnerId === undefined) return facts;
+    if (facts.owner.kind === "account") return target.kind === "draft" ? null : facts;
     const draftOwner = await readDraftOwner(db, draftOwnerId);
-    if (draftOwner && !draftMayHold(draftOwner.holder, ownerOf(facts))) return null;
+    if (draftOwner && facts.owner.projectId !== draftOwner.projectId) return null;
     return {
       ...facts,
       draftOwner: draftOwner?.facts ?? missingOwner(draftOwnerId),
@@ -95,7 +93,7 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
       const ids = [...new Set(documentIds)].filter(isUuid);
       const out = new Map<DocumentId, FileFacts>();
       if (ids.length === 0) return out;
-      const defaultView = await viewForOwner(draftOwnerId);
+      const defaultView = viewForOwner(draftOwnerId);
       const groups = new Map<string, { view: TreeView; ids: DocumentId[] }>();
       for (const id of ids) {
         const view = draftViews?.get(id) ?? defaultView;
@@ -112,11 +110,11 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
         })) {
           const target = { kind: "document", documentId } as const;
           const facts: FileFacts = { ...base, target };
-          if (draftOwnerId === undefined) {
+          if (draftOwnerId === undefined || facts.owner.kind === "account") {
             out.set(documentId, facts);
             continue;
           }
-          if (draftOwner && !draftMayHold(draftOwner.holder, ownerOf(base))) continue;
+          if (draftOwner && facts.owner.projectId !== draftOwner.projectId) continue;
           out.set(documentId, {
             ...facts,
             draftOwner: draftOwner?.facts ?? missingOwner(draftOwnerId),
@@ -132,10 +130,6 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
 }
 
 type BaseFacts = Omit<FileFacts, "target" | "draftOwner">;
-
-function ownerOf(facts: BaseFacts): SourceOwner {
-  return { owner: facts.owner, accountId: facts.ownerAccountId, scheme: facts.scheme };
-}
 
 type SourceRow = {
   sourceId: ContextSourceId;
@@ -450,27 +444,25 @@ function workFacts(
 async function readDraftOwner(
   db: Database,
   draftId: DraftId,
-): Promise<{ holder: DraftHolder; facts: FileDraftOwnerFacts } | null> {
+): Promise<{ projectId: ProjectId; facts: FileDraftOwnerFacts } | null> {
   const named = draftOwnerSql();
   const [draft] = await currentDrizzleDb(db)
     .select({
       projectId: drafts.projectId,
-      accountId: projects.userId,
       workId: named.workId,
       rootThreadId: named.rootThreadId,
     })
     .from(drafts)
-    .innerJoin(projects, eq(projects.id, drafts.projectId))
     .where(eq(drafts.id, draftId))
     .limit(1);
   if (!draft) return null;
-  const holder = { projectId: draft.projectId, accountId: draft.accountId };
+  const { projectId } = draft;
   const owner = ownerOfColumns(draft);
   if (owner?.kind === "work") {
     const work = await readWork(db, owner.workId);
     if (work)
       return {
-        holder,
+        projectId,
         facts: { draftId, owner, ...workFacts(work), purged: false, frozen: false },
       };
   }
@@ -482,7 +474,7 @@ async function readDraftOwner(
       .limit(1);
     if (root)
       return {
-        holder,
+        projectId,
         facts: {
           draftId,
           owner,
@@ -496,7 +488,7 @@ async function readDraftOwner(
       };
   }
   return {
-    holder,
+    projectId,
     facts: {
       draftId,
       owner: null,

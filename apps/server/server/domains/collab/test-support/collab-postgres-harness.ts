@@ -162,7 +162,6 @@ export async function seedDatabase(
     id: PROJECT_ID,
     userId: USER_ID,
     name: "Atomicity",
-    slug: `atomicity-${PROJECT_ID}`,
   });
   await insertWorks(db, {
     id: WORK_ID,
@@ -345,7 +344,7 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
     purgeDiscards: async () => 0,
     reviewItems,
     folderIds: (draftId) => draftFolderIds(db, draftId),
-    treeCut: async () => ({}),
+    treeCut: async () => null,
     pending: durableWorkDraftPendingStore,
     identity,
     commands: createDrizzleDocumentCommands(db),

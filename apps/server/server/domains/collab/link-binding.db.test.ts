@@ -63,7 +63,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
       const projectId = randomUUID();
       const threadId = randomUUID();
       await db.insert(users).values(conformanceUserValues(userId, "link-binding"));
-      await db.insert(projects).values({ id: projectId, userId, name: "Binding", slug: "binding" });
+      await db.insert(projects).values({ id: projectId, userId, name: "Binding" });
       const [noWork] = await db
         .insert(works)
         .values({ projectId, createdByUserId: userId, name: "No Work", isNoWork: true })

@@ -1,4 +1,3 @@
-import type { DraftId } from "@meridian/contracts";
 import type { Database } from "@meridian/database";
 import { documentSnapshots, drafts, type StoredFrontiers } from "@meridian/database/schema";
 import {
@@ -23,7 +22,6 @@ import {
   deferUntilDrizzleRollback,
   enlistDrizzleTransactionParticipant,
   isInDrizzleTransaction,
-  requireWriteKeys,
   runAfterDrizzleCommit,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
@@ -62,15 +60,6 @@ const CHANNEL = "tree_list_advanced";
 
 const isCreate = (record: TreeRecord): record is Extract<TreeRecord, { type: "create" }> =>
   record.type === "create";
-
-function namedDrafts(records: readonly TreeRecord[]): DraftId[] {
-  const ids = new Set<DraftId>();
-  for (const { draft, fromDraft } of records) {
-    if (draft !== null) ids.add(draft as DraftId);
-    if (fromDraft !== undefined) ids.add(fromDraft as DraftId);
-  }
-  return [...ids];
-}
 
 function inOneTransaction<T>(
   lists: readonly ListWriter[],
@@ -241,28 +230,17 @@ export function createDrizzleTreeListStore(deps: {
     await testHook("treeList.afterAppend");
     const { changedDrafts, draftLinkChanges, liveChangedUnder, reassigned, arrivals } =
       await syncRows(tx, list, listId, copy.doc, created);
-    const recount = new Set(changedDrafts);
-    const affectedDrafts = new Set(recount);
-    if (list.kind === "account")
-      for (const { draftId } of draftLinkChanges) affectedDrafts.add(draftId);
-    if (affectedDrafts.size > 0) {
+    if (list.kind === "project" && changedDrafts.length > 0) {
       const named = draftOwnerSql();
       const owners = await tx
-        .select({
-          id: drafts.id,
-          project: drafts.projectId,
-          work: named.workId,
-          root: named.rootThreadId,
-        })
+        .select({ work: named.workId, root: named.rootThreadId })
         .from(drafts)
-        .where(inArray(drafts.id, [...affectedDrafts]));
-      requireWriteKeys({ projects: owners.map(({ project }) => project) });
-      for (const { id, project, work, root } of owners)
-        if (recount.has(id))
-          deps.recountAtCommit?.(project, {
-            workIds: work ? [work] : [],
-            lineageRootIds: root ? [root] : [],
-          });
+        .where(inArray(drafts.id, changedDrafts));
+      for (const { work, root } of owners)
+        deps.recountAtCommit?.(list.projectId, {
+          workIds: work ? [work] : [],
+          lineageRootIds: root ? [root] : [],
+        });
     }
     if (draftLinkChanges.length)
       await deps.arrivals.settleDraftChanges(list, draftLinkChanges, arrivals);
@@ -323,13 +301,6 @@ export function createDrizzleTreeListStore(deps: {
         const admitted = admit(copy.writer, update, connection);
         if (unchanged(copy.doc, before)) return { committed: null };
         copy.pending = owner;
-        if (list.kind === "account") {
-          const projects = namedDrafts(admitted.records).flatMap((id) => {
-            const project = connection.draftProjects.get(id);
-            return project ? [project] : [];
-          });
-          requireWriteKeys({ projects });
-        }
         const dropped = new Set(admitted.dropped);
         const live = admitted.records.filter((record) => !dropped.has(record.id));
         const failed = await claimNodeIds(tx, listId, live);
@@ -363,16 +334,6 @@ export function createDrizzleTreeListStore(deps: {
         for (const { held: each } of changes) each.copy.pending = owner;
         const done = new Map<Held, CommittedTreeUpdate>();
         for (const { held: each, before, added, earlier } of changes) {
-          if (each.list.kind === "account") {
-            const named = namedDrafts(added);
-            if (named.length) {
-              const owners = await tx
-                .select({ project: drafts.projectId })
-                .from(drafts)
-                .where(inArray(drafts.id, named));
-              requireWriteKeys({ projects: owners.map(({ project }) => project) });
-            }
-          }
           const known = new Set(earlier.filter(isCreate).map((record) => record.node));
           const claimed = added.filter(isCreate).filter((record) => {
             const first = !known.has(record.node);

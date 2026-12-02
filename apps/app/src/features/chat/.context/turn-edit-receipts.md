@@ -40,13 +40,13 @@ the turn's start is left out (server [press](../../../../../server/server/domain
 Its `restored` names the restore in force in each draft (its press id), so every tab and a
 reload show the same `Undone` and its Undo.
 
-**One reply, one action.** What the turn did in a draft, its text and its tree changes (renames,
-moves, deletes, creates), is the turn's restore, labelled `Undo turn`. The card's Undo
-(`reverse_turn`) takes back only the rest: the turn's Live writes and Live tree changes, and its
-Work receipts. So a Draft chat's card shows `Undo turn` alone and a Live chat's card its Undo; a
-reply that wrote in both shows both. While a restore is in force, each tree row it took
-reads `Undone` (`TurnDraftState`). "restore" is the name in the code and on the wire
-(`verdict: "restore"`); `Undo turn` is only the label.
+What the turn did in a draft, its text and its tree changes (renames, moves, deletes,
+creates), is the turn's restore, labelled `Undo turn`. The card's Undo (`reverse_turn`)
+takes back the turn's live writes, live tree changes and Work receipts. When a Draft reply
+landed edits in Your files, that Undo also restores the reply's pending draft changes, in
+one command. Otherwise a reply that wrote in both shows both actions. A tree row taken by
+either kind of draft restore reads `Undone` (`TurnDraftState`). “Restore” is the name in the code
+and on the wire (`verdict: "restore"`); “Undo turn” is the label.
 
 Every Undo on the card is one cell (`UndoCell`): its action, `Undoing…` while the command is out,
 then `Undone`, with its own Undo where one brings it back (a restore's). Its width holds through
@@ -82,7 +82,8 @@ handle (#914): the project shell supplies `OwnerNames` (`owner-names.tsx`,
 `ProjectOwnerNamesProvider`), and outside it a location reads "Scratch". The
 row is a record: it keeps its words after Undo, as text rows do. A write into
 another Work’s Scratch or Your files uses the same destination label in its tool
-row and edit card. A deleted
+row and edit card. In a Draft reply, live Your files rows sit under “Landed live in
+Your files.” A deleted
 document's row is not a door, because its old address may hold another document
 now. The single Undo action calls the turn-scoped reverse endpoint. There is no Redo: to put an
 undone reply back, the writer asks the model to write it again. The card has one slot in its

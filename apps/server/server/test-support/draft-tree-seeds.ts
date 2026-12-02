@@ -93,7 +93,6 @@ export async function draftTreeWorld(
     id: projectId,
     userId,
     name: "Serial",
-    slug: `serial-${projectId.slice(0, 8)}`,
   });
   await db.insert(works).values({
     projectId,

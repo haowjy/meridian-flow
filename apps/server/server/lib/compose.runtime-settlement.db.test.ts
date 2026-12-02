@@ -45,7 +45,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Runtime settlement",
-        slug: "runtime-settlement",
       });
       await db.insert(schema.works).values({
         id: WORK_ID,

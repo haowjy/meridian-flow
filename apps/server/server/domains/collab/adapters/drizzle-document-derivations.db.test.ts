@@ -115,9 +115,7 @@ describe("durable document derivations", () => {
     await deleteDrizzleRows(db, [users]);
     fail = false;
     await db.insert(users).values(conformanceUserValues(userId, "derivations"));
-    await db
-      .insert(projects)
-      .values({ id: projectId, userId, name: "Derivations", slug: "derivations" });
+    await db.insert(projects).values({ id: projectId, userId, name: "Derivations" });
     await db.insert(contextSources).values({
       id: sourceId,
       projectId,

@@ -3341,6 +3341,10 @@ msgstr ""
 msgid "Label"
 msgstr ""
 
+#: src/features/chat/TurnEditsReceipt.tsx
+msgid "Landed live in Your files"
+msgstr ""
+
 #: src/features/account/SettingsDialog.tsx
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 msgid "Language"

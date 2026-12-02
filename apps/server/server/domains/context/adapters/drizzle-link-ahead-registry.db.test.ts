@@ -61,9 +61,7 @@ if (!RUN) {
     async function seed() {
       await deleteDrizzleRows(database, [users]);
       await database.insert(users).values(conformanceUserValues(USER, "ahead-registry"));
-      await database
-        .insert(projects)
-        .values({ id: PROJECT, userId: USER, name: "Ahead Project", slug: "ahead-project" });
+      await database.insert(projects).values({ id: PROJECT, userId: USER, name: "Ahead Project" });
       await database.insert(works).values({
         id: NO_WORK,
         projectId: PROJECT,

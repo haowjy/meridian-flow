@@ -76,7 +76,7 @@ export async function openHarness(url: string) {
     source: randomUUID(),
   };
   await raw`insert into users(id,external_id,email) values (${ids.user},${`probe-${ids.user}`},${`probe-${ids.user}@example.invalid`})`;
-  await raw`insert into projects(id,user_id,name,slug) values (${ids.project},${ids.user},'probe','probe')`;
+  await raw`insert into projects(id,user_id,name) values (${ids.project},${ids.user},'probe')`;
   await raw`insert into context_sources(id,project_id,slug,scope) values (${ids.source},${ids.project},'probe','project')`;
 
   const seeds = treeSeeder(db);

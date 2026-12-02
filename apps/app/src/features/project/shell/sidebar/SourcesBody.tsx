@@ -360,7 +360,7 @@ export function SourcesBody({
   const { openDraftFile } = useItemLauncher();
   const selectFile = useCallback<WriteSources["onSelectFile"]>(
     (scheme, file, options) => {
-      const draft = drafting && shell ? shell.draftOf(file.documentId) : null;
+      const draft = scheme !== "user" && drafting && shell ? shell.draftOf(file.documentId) : null;
       if (!draft || !shell) return onSelectFile(scheme, file, options);
       openDraftFile(draft, shell.draftId);
       onPicked?.();
@@ -371,7 +371,10 @@ export function SourcesBody({
   const writable = useMemo(
     () =>
       Object.fromEntries(
-        TREE_SCHEMES.map((scheme) => [scheme, !ended && (scheme !== "scratch" || scratchWritable)]),
+        TREE_SCHEMES.map((scheme) => [
+          scheme,
+          scheme === "user" || (!ended && (scheme !== "scratch" || scratchWritable)),
+        ]),
       ) as Record<TreeKey, boolean>,
     [scratchWritable, ended],
   );
@@ -386,7 +389,7 @@ export function SourcesBody({
                 owner: { workId: editorWorkId },
                 tree,
                 writable: writable[scheme],
-                ...(drafting && shell
+                ...(scheme !== "user" && drafting && shell
                   ? {
                       view: {
                         kind: "draft" as const,

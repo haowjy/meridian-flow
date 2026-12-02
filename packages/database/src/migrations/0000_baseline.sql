@@ -422,8 +422,7 @@ CREATE TABLE "agent_edit_wid_counters" (
 CREATE TABLE "apply_command_trees" (
 	"command_id" uuid NOT NULL,
 	"draft_id" text NOT NULL,
-	"scope" text NOT NULL,
-	CONSTRAINT "apply_command_trees_command_id_draft_id_scope_pk" PRIMARY KEY("command_id","draft_id","scope")
+	CONSTRAINT "apply_command_trees_command_id_draft_id_pk" PRIMARY KEY("command_id","draft_id")
 );
 --> statement-breakpoint
 CREATE TABLE "commands" (
@@ -551,7 +550,6 @@ CREATE TABLE "projects" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"user_id" uuid NOT NULL,
 	"name" text NOT NULL,
-	"slug" text NOT NULL,
 	"tree_list_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"system_prompt" text,
 	"settings" jsonb DEFAULT '{}'::jsonb NOT NULL,
@@ -1142,7 +1140,6 @@ CREATE INDEX "documents_user" ON "documents" USING btree ("user_id");--> stateme
 CREATE INDEX "documents_in_no_view" ON "documents" USING btree ("in_no_view_since") WHERE "documents"."in_no_view_since" IS NOT NULL AND "documents"."content_purged_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "link_ahead_refs_owner_unsettled" ON "link_ahead_refs" USING btree ("project_id","user_id","scheme","work_id","root_thread_id","chat_thread_id",md5("path")) WHERE "link_ahead_refs"."settled_document_id" IS NULL;--> statement-breakpoint
 CREATE INDEX "link_ahead_refs_settled_document" ON "link_ahead_refs" USING btree ("settled_document_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "projects_user_slug" ON "projects" USING btree ("user_id","slug");--> statement-breakpoint
 CREATE INDEX "projects_user_last_activity_active" ON "projects" USING btree ("user_id","last_activity_at" DESC NULLS LAST) WHERE "projects"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "upload_intakes_owner_thread" ON "upload_intakes" USING btree ("owner_thread_id") WHERE "upload_intakes"."owner_thread_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "upload_intakes_open_updated" ON "upload_intakes" USING btree ("updated_at") WHERE "upload_intakes"."state" IN ('reserved', 'object_stored');--> statement-breakpoint

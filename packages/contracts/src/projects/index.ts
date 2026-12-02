@@ -5,7 +5,6 @@ export interface Project {
   id: ProjectId;
   userId: UserId;
   name: string;
-  slug: string;
   systemPrompt: string | null;
   settings: ProjectSettings;
   lastActivityAt: string;
