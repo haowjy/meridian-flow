@@ -24,8 +24,11 @@ import {
 import {
   blockOf,
   inlineOf,
+  isCodeSchema,
   type ProseMirrorSince,
   readProseMirror,
+  storedCodeBlockId,
+  writeCodeBlock,
   writeProseMirror,
 } from "./codec.js";
 import { resolveCursor, type SelectionCursors, selectionCursors, textblockOf } from "./cursors.js";
@@ -99,8 +102,17 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
   return new Plugin<LoroSyncState>({
     key: loroSyncKey,
     filterTransaction(tr) {
-      if (tr.docChanged && tr.getMeta(loroSyncKey) !== REMOTE_META)
-        storePlaceholders(tr, options.newBlockId);
+      if (tr.docChanged && tr.getMeta(loroSyncKey) !== REMOTE_META) {
+        if (isCodeSchema(tr.doc.type.schema)) {
+          const before = tr.before.firstChild as Node;
+          const after = tr.doc.firstChild as Node;
+          const id = storedCodeBlockId(before);
+          if (after.attrs.id !== id) tr.setNodeAttribute(0, "id", id);
+          if (id !== before.attrs.id) tr.setMeta(STORED_META, new Map([[before.attrs.id, id]]));
+          if (after.attrs.language !== before.attrs.language)
+            tr.setNodeAttribute(0, "language", before.attrs.language);
+        } else storePlaceholders(tr, options.newBlockId);
+      }
       return true;
     },
     state: {
@@ -135,19 +147,29 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
             }
             endedComposition = null;
           }
+          const code = isCodeSchema(newState.schema);
           const fast = typing && !typing.stores ? typing : null;
           if (recorded) history?.beforeWrite(oldState, { joins: typing !== null, composition });
           else history?.endStep();
           const origin = recorded ? tracked : UNTRACKED_ORIGIN;
           const changes = fast
             ? writeTyping(docs, fast, origin)
-            : writeProseMirror(docs, newState.doc, {
-                origin,
-                previous: oldState.doc,
-                kept,
-                pieces: movedPieces(tr),
-              });
-          if (recorded) history?.record(changes);
+            : code
+              ? writeCodeBlock(
+                  docs,
+                  newState.doc.textContent,
+                  newState.doc.firstChild?.attrs.language,
+                  { origin },
+                )
+              : writeProseMirror(docs, newState.doc, {
+                  origin,
+                  previous: oldState.doc,
+                  kept,
+                  pieces: movedPieces(tr),
+                });
+          // The code block is the file itself, not something typing adds or Undo removes.
+          if (recorded)
+            history?.record(code ? changes.filter(({ key }) => key !== STRUCTURE_KEY) : changes);
           if (changes.length > 0) options.onLocalWrite?.(changes);
         }
         if (kept.size > 0) kept = holding(newState, kept);
@@ -188,7 +210,7 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
           const since = { doc: view.state.doc, changed };
           const was = loroSyncKey.getState(view.state)?.kept ?? NONE;
           let kept = was;
-          if (changed.has(STRUCTURE_KEY)) {
+          if (!isCodeSchema(view.state.schema) && changed.has(STRUCTURE_KEY)) {
             const path = head === null ? [] : removedOnPath(docs, head, { keepForCaret: true });
             const now = remote ? path : path.filter((id) => was.has(id));
             if (now.length !== was.size || now.some((id) => !was.has(id)))

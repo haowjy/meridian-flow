@@ -88,6 +88,7 @@ import {
   createDocumentWriteHookRunner,
   createProjectionEffectsDocumentWriteHook,
 } from "./domain/document-projection-refresher.js";
+import { codeFiletypeOf } from "./domain/document-schema-type.js";
 import { createDraftReviewIdentity } from "./domain/draft-review-identity.js";
 import { createDraftReviewItems } from "./domain/draft-review-items.js";
 import { createDrafts } from "./domain/drafts.js";
@@ -166,8 +167,11 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     onForkDeleted: (room) => modelEvidence.forgetFrontiers({ room: loroRoomName(room) }),
     bounds: deps.roomBounds,
   });
-  const readLive = async (documentId: DocumentId) =>
-    new LoroDocument(await rooms.read({ kind: "live", documentId }), schema);
+  const lookups = createDrizzleCollabLookups(deps.db);
+  const readLive = async (documentId: DocumentId) => {
+    const filetype = await codeFiletypeOf(lookups.resolveDocumentFiletype, documentId);
+    return new LoroDocument(await rooms.read({ kind: "live", documentId }), schema, {}, filetype);
+  };
   const roomsEnded = new Set<(documentIds: readonly DocumentId[]) => void>();
   const documentCreation = createDocumentCreationAggregate({
     assertTransaction: () => {
@@ -183,7 +187,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const documentUriResolver = createDocumentUriResolver(deps.db);
   const resolveLastDocumentUri = async (documentId: string, draftId?: DraftId) =>
     (await documentLastAddress(documentId as DocumentId, draftId))?.uri ?? null;
-  const lookups = createDrizzleCollabLookups(deps.db);
   const projectionEffects = createDrizzleDocumentProjectionEffects(
     deps.db,
     deps.workProjectionMutation,
@@ -203,10 +206,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   );
   const derivations = createDocumentDerivationService({
     store: derivationStore,
-    readCut: createCutReader({
-      codec: () => runtime.codec,
-      resolveFiletype: lookups.resolveDocumentFiletype,
-    }),
+    readCut: createCutReader({ codec: () => runtime.codec }),
     outsideTransaction: runOutsideDrizzleTransaction,
     deferred: (documentId) => {
       if (!deps.eventSink) return;
@@ -333,10 +333,8 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     createEffectiveDocumentReader({
       blockText: createDrizzleBlockText(deps.db),
       documents: runtime.markdownDocuments,
-      schema,
       codec: runtime.codec,
       links: deps.links,
-      resolveFiletype: lookups.resolveDocumentFiletype,
     }),
     deps.links,
     createWorkCreates({ documents: runtime.markdownDocuments }),

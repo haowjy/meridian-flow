@@ -1,8 +1,8 @@
 import { agentsFileOf } from "@meridian/contracts/agents";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
-import { newBlockId } from "@meridian/prosemirror-schema";
+import { readCodeBlock } from "@meridian/loro-prosemirror";
 import type { DocumentSessionRegistryPort } from "@/core/editor/document-session-registry";
-import { roomContent, roomSchema } from "@/core/editor/room-content";
+import { roomSchema } from "@/core/editor/room-content";
 import { loadMars } from "@/lib/mars-schema";
 
 export async function agentFileTemplate(levelPath: string): Promise<string | null> {
@@ -41,13 +41,8 @@ export async function writeFirstText(
   try {
     const session = registry.get(lease);
     await session.whenLocalPersistenceSynced();
-    if (roomContent(session.docs).textContent.length > 0) return;
-    const schema = roomSchema();
-    session.writeDocument(
-      schema.nodes.doc.create(null, [
-        schema.nodes.code_block.create({ id: newBlockId(), language: "source" }, schema.text(text)),
-      ]),
-    );
+    if (readCodeBlock(session.docs, roomSchema())?.textContent) return;
+    session.writeCodeText(text, "source");
   } finally {
     registry.release(owner);
   }

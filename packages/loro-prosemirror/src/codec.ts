@@ -128,9 +128,9 @@ export function blockOf(node: Node): ShapeBlock {
     throw new Error(`a ${node.type.name} block has no id`);
   const attrs = storedAttrs(node.attrs);
   let block: ShapeBlock;
-  if (node.isTextblock)
+  if (node.isTextblock) {
     block = { kind: "text", id, node: node.type.name, attrs, inline: inlineOf(node) };
-  else {
+  } else {
     const children: ShapeBlock[] = [];
     node.forEach((child) => {
       children.push(blockOf(child));
@@ -185,12 +185,76 @@ export interface ProseMirrorSince {
   changed: ReadonlySet<DocKey>;
 }
 
+// Reserved in each room; a new code file has the same text key on every copy,
+// even before the creator's first batch arrives.
+const CODE_BLOCK_ID = "code";
+const UNSTORED_CODE_BLOCK_ID = "code/empty";
+
+export const isUnstoredCodeBlock = (node: Node) => node.attrs.id === UNSTORED_CODE_BLOCK_ID;
+export const storedCodeBlockId = (node: Node): BlockId =>
+  isUnstoredCodeBlock(node) ? CODE_BLOCK_ID : (node.attrs.id as BlockId);
+
+export function isCodeSchema(schema: Schema): boolean {
+  return schema.topNodeType.spec.content === "code_block";
+}
+
+export function readCodeBlock(
+  docs: RoomDocs,
+  schema: Schema,
+  since?: ProseMirrorSince,
+): Node | undefined {
+  const block = readCodeShape(docs, since);
+  return block && nodeOf(schema, block);
+}
+
+export function readCodeShape(docs: RoomDocs, since?: ProseMirrorSince) {
+  const blocks = readDocument(
+    docs,
+    since && {
+      blocks:
+        since.doc.firstChild && isUnstoredCodeBlock(since.doc.firstChild)
+          ? []
+          : blocksOf(since.doc),
+      changed: since.changed,
+    },
+  );
+  return blocks.find((block) => block.node === "code_block");
+}
+
+export function writeCodeBlock(
+  docs: RoomDocs,
+  text: string,
+  language: string | null,
+  options: WriteOptions = {},
+) {
+  const previous = readCodeShape(docs);
+  return writeDocument(
+    docs,
+    [
+      {
+        kind: "text",
+        id: previous?.id ?? CODE_BLOCK_ID,
+        node: "code_block",
+        attrs: previous?.attrs ?? { language },
+        inline: text ? [{ kind: "text", text, marks: {} }] : [],
+      },
+    ],
+    { ...options, previous: previous ? [previous] : [] },
+  );
+}
+
 export function readProseMirror(
   docs: RoomDocs,
   schema: Schema,
   since?: ProseMirrorSince,
   kept?: ReadonlySet<BlockId>,
 ): Node {
+  if (isCodeSchema(schema)) {
+    const stored = readCodeBlock(docs, schema, since);
+    if (stored) return schema.topNodeType.create(null, stored);
+    const empty = schema.nodes.code_block.create({ id: UNSTORED_CODE_BLOCK_ID });
+    return schema.topNodeType.create(null, empty);
+  }
   const blocks = readDocument(
     docs,
     since && { blocks: blocksOf(since.doc), changed: since.changed },

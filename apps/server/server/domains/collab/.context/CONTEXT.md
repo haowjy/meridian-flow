@@ -230,6 +230,9 @@ adds bodies and links. That shared path is why the stored and room-copy texts ag
 a formatting-only edit still counts as an edit. A block's `text` is the destination-free
 markdown decoded to the text view; a code file's block is its code node's text with no
 fence (`grepBlockText` in agent-edit). Sizes are therefore destination-free byte counts.
+Code derivations, the Markdown engine and the model's room reads all use the binding's
+single-block rule (`readCodeShape`), so extra stored blocks never appear in grep, a package
+Save or an editor reload.
 
 Stored text is never substituted for the Live room when serving document content, with one
 exception: `grep` matches a document's stored text (the blocks' `text` joined with `\n`

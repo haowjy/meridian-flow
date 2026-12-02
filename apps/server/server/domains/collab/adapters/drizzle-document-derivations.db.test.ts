@@ -96,7 +96,6 @@ describe("durable document derivations", () => {
   }
   const cutReader = createCutReader({
     codec: () => createAgentEditCodecFactory(mdxCodec({ schema })),
-    resolveFiletype: async () => null,
   });
   const readCut: ReadCut = async (id, doc) => {
     if (fail) throw new Error("deriver unavailable");

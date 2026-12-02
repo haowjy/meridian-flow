@@ -40,8 +40,8 @@ export const docReadCommand: CommandSpec = {
     );
     const draft = stringOption(ctx, "draft");
     if (draft) {
-      const room = await resolveDocumentRoom(session, projectId, target, draft);
-      const content = await readMarkdown(session, room);
+      const { room, filetype } = await resolveDocumentRoom(session, projectId, target, draft);
+      const content = await readMarkdown(session, room, filetype);
       ctx.out.result({ uri: target.uri, draft, content }, (value) => value.content);
       return undefined;
     }

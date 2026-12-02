@@ -147,10 +147,8 @@ export function createInMemoryCollabDomain(
       ...createEffectiveDocumentReader({
         blockText: { grepTexts: async () => new Map(), wordCounts: async () => new Map() },
         documents: runtime.markdownDocuments,
-        schema,
         codec: runtime.codec,
         links,
-        resolveFiletype: resolveDocumentFiletype,
       }),
       async writeWorkCreatedContent() {
         throw new Error("Work creates need Postgres; the in-memory collab domain has no drafts");

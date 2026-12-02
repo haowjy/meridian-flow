@@ -76,19 +76,18 @@ export function documentFilenameAt(
   const leaf = readSegment(path.slice(path.lastIndexOf("/") + 1)).name;
   const location = agentsLocationOf(address);
   if (!location || location.path === "") return parseDocumentFilename(leaf, options);
+  return sourceFilename(leaf);
+}
+
+function sourceFilename(leaf: string): DocumentFilenameResult {
   const input = leaf.trim();
-  const dot = input.lastIndexOf(".");
-  const name = dot > 0 ? input.slice(0, dot) : input;
-  if (!name || name === "." || name === "..") {
+  if (!input || input === "." || input === "..") {
     return {
       ok: false,
       error: { code: "invalid_name", message: "A document name must have a nonempty stem" },
     };
   }
-  return {
-    ok: true,
-    value: { name, extension: dot > 0 ? input.slice(dot + 1) : "", filetype: "source" },
-  };
+  return { ok: true, value: { ...splitExtension(input), filetype: "source" } };
 }
 
 export function filenameForBinary<
@@ -167,7 +166,13 @@ function invalidName(message: string): StoredFilenameResult {
 }
 
 export function storedFilename(typed: string, row?: NamedRow): StoredFilenameResult {
-  if (row && (!row.editable || row.filetype === "source")) return fileName(typed, row);
+  if (row?.filetype === "source") {
+    const parsed = sourceFilename(typed);
+    return parsed.ok
+      ? { ok: true, name: typed.trim(), filename: { ...parsed.value, filetype: null } }
+      : invalidName(parsed.error.message);
+  }
+  if (row && !row.editable) return fileName(typed, row);
   const parsed = parseDocumentFilename(typed, { sourceExtension: row?.extension });
   return parsed.ok
     ? {
