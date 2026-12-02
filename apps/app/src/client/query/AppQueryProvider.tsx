@@ -1,11 +1,11 @@
-import type { ProjectDto as Project } from "@meridian/contracts/projects";
+import type { ProjectListItem } from "@meridian/contracts/projects";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
 
 export type AppQueryProviderProps = {
-  initialProjects: Project[] | null;
+  initialProjects: ProjectListItem[] | null;
   children: ReactNode;
 };
 

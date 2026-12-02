@@ -1,3 +1,4 @@
+import type { ToolPolicyRefusal } from "@meridian/contracts/agents";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type {
   Block,
@@ -213,12 +214,13 @@ export async function persistToolOutcome(input: {
   threadId: ThreadId;
   turn: Turn;
   call: ReturnType<typeof collectToolCalls>[number];
-  outcome: { kind: "permission_denied"; reason: string };
+  outcome: { kind: "permission_denied"; reason: string; refusal: ToolPolicyRefusal };
   blockSeq: number;
 }): Promise<{ block: Block; nextBlockSeq: number }> {
   let blockSeq = input.blockSeq;
-  const result: JsonObject = { error: "permission_denied", reason: input.outcome.reason };
-  const content = jsonContent(result);
+  const modelResult = { error: "permission_denied", reason: input.outcome.reason };
+  const result: JsonObject = { ...modelResult, refusal: input.outcome.refusal };
+  const content = jsonContent(modelResult);
   const persistedRejection = await input.deps.delivery.storeUnderLease(input.lease, () =>
     persistAndAppendEvents(input.deps, input.threadId, async () => {
       const block = contentForBlockInput({

@@ -184,6 +184,11 @@ export class TreeListSession {
     for (const listener of this.listeners) listener();
   }
 
+  async whenSaved(signal: AbortSignal): Promise<boolean> {
+    await this.loaded;
+    return this.transport?.whenSentAcknowledged(signal, this.listDocs().version()) ?? false;
+  }
+
   getSnapshot = (): TreeListSnapshot => this.current;
 
   private readonly replayed = new Map<

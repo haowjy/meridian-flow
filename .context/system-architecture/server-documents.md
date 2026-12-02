@@ -71,7 +71,7 @@ Answers who may read or write a document, and why not. A route asks `requireFile
 
 The project tree on the server.
 
-The project tree's list of records is a Loro document stored as one `document_snapshots` row, its rows written in the same transaction (the tree list store), and synced to clients in its room on `/ws/loro`. The store settles waiting links against the new Live paths, under the same owner key that covers a link's registration. The readers (`TreeView`, addresses, pending documents, retention holds) compose those rows; Trash entries for a view are read from the same list, and retention releases their content after the window.
+The project tree's list of records is a Loro document stored as one `document_snapshots` row, its rows written in the same transaction (the tree list store), and synced to clients in its room on `/ws/loro`. The store settles waiting links against the new Live paths, under the same owner key that covers a link's registration. The readers (`TreeView`, addresses, pending documents, retention holds) compose those rows; Trash entries for a view are read from the same list. Retention releases their content after the window, or earlier for the Trash entries the writer confirmed with Delete all. Pending Work changes hold the affected entries in either case.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/tree`

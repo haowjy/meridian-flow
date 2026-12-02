@@ -2,7 +2,7 @@ import { z } from "zod";
 import { type AgentSelection, agentSelectionSchema } from "../agents/index.js";
 import type { StoredResult } from "../commands/index.js";
 import { type DraftId, isDraftId, type UserId, type WorkId } from "../ids.js";
-import type { ProjectDto } from "../projects/index.js";
+import type { ProjectDto, ProjectListItem } from "../projects/index.js";
 import type {
   Block,
   BlockType,
@@ -64,7 +64,7 @@ export type CreateProjectRequest = {
 export type CreateProjectResponse = ProjectDto;
 
 export type ListProjectsResponse = {
-  projects: ProjectDto[];
+  projects: ProjectListItem[];
 };
 
 export type ListProjectThreadsResponse = {
@@ -113,6 +113,10 @@ export type TrashEntryFacts = {
 export type ListTrashResponse = {
   entries: TrashEntryFacts[];
 };
+
+export type TrashPurgeTarget = { nodeId: string; deleteId: string };
+export type EmptyTrashRequest = { entries: readonly TrashPurgeTarget[] };
+export type EmptyTrashResponse = { purgedNodeIds: string[]; failed: number };
 
 export type ContextDestinationParent = {
   createFolders?: string[];

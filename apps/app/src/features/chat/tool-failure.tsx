@@ -16,11 +16,28 @@ export function errorMessageExpand(tool: ToolView): ToolExpand | null {
 
 const INVALID_ARGUMENTS = () => t`Invalid arguments`;
 
+export function toolPolicyFailureText(result: ToolView["result"]): string | null {
+  if (!result || typeof result !== "object" || Array.isArray(result)) return null;
+  if (result.error !== "permission_denied") return null;
+  const refusal = result.refusal;
+  if (
+    refusal &&
+    typeof refusal === "object" &&
+    !Array.isArray(refusal) &&
+    refusal.kind === "missing_tool"
+  ) {
+    if (refusal.tool === "read") return t`This agent doesn't have the read tool.`;
+    if (refusal.tool === "write") return t`This agent doesn't have the write tool.`;
+    return t`This agent doesn't have that tool.`;
+  }
+  return t`Not allowed`;
+}
+
 export function failureText(result: NonNullable<ToolView["result"]>): string {
-  const record =
-    typeof result === "object" && !Array.isArray(result) ? (result as { error?: unknown }) : null;
+  const refusal = toolPolicyFailureText(result);
+  if (refusal !== null) return refusal;
+  const record = typeof result === "object" && !Array.isArray(result) ? result : null;
   if (record?.error === "invalid_arguments") return INVALID_ARGUMENTS();
-  if (record?.error === "permission_denied") return t`Not allowed`;
   const nested = record?.error && typeof record.error === "object" ? record.error : null;
   const error = meridianErrorFromStructuredToolOutput((nested ?? result) as typeof result);
   const mcp = mcpFailureText(error.code, record);
@@ -35,7 +52,7 @@ export function failureText(result: NonNullable<ToolView["result"]>): string {
     case "thread_stopped":
       return t`Chat stopped`;
     case "permission_denied":
-      return isActionDenied(error.details) ? t`Not allowed` : error.message;
+      return t`Not allowed`;
     default:
       return error.message;
   }
@@ -64,12 +81,4 @@ function mcpFailureText(code: string, record: object | null): string | null {
     default:
       return null;
   }
-}
-
-function isActionDenied(details: unknown): boolean {
-  return (
-    typeof details === "object" &&
-    details !== null &&
-    (details as { reason?: unknown }).reason === "action_denied"
-  );
 }
