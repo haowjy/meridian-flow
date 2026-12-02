@@ -13,11 +13,12 @@ rows don't attach across a divider. A reply never spans the fork point or two
 owners.
 
 A `compaction-notes` turn renders through the shared inline notice (`TranscriptNotice`,
-no horizontal rule, same primitive as `WriteModeNotice`) telling the writer the chat is
-nearing its limit and will summarize earlier messages next. Only actual compaction
-boundaries (`CompactionDivider` and queued `/compact`) carry a horizontal divider rule.
-Like `write-mode`, `compaction-notes` is streamed live as a system divider
-(`meridian.compaction.notes`) and is not a closing row for failed-reply retry.
+no horizontal rule, same primitive as `WriteModeNotice`) reusing the `Summary queued`
+label. Only actual compaction boundaries (`CompactionDivider` and queued `/compact`) carry
+a horizontal divider rule, and a completed divider uses one label (`Earlier messages
+summarized`) regardless of trigger. Like `write-mode`, `compaction-notes` is streamed live
+as a system divider (`meridian.compaction.notes`) and is not a closing row for failed-reply
+retry.
 
 The empty, complete assistant turn directly before a compaction is the reply a
 context overflow completed before recovering; it draws no row.

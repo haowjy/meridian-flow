@@ -37,9 +37,7 @@ function stateLabel(view: DividerView, stopping: boolean): StateLabel {
       if (stopping) return { full: t`Stopping the summary`, short: t`Stopping` };
       return { full: t`Summarizing earlier messages…`, short: t`Summarizing…` };
     case "complete":
-      return view.trigger === "manual"
-        ? { full: t`Earlier messages summarized`, short: t`Summarized` }
-        : { full: t`Earlier messages summarized automatically`, short: t`Summarized` };
+      return { full: t`Earlier messages summarized`, short: t`Summarized` };
     case "failed":
       return same(t`Summary`);
     case "cancelled":

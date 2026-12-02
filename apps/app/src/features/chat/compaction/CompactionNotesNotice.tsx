@@ -7,7 +7,7 @@ export function CompactionNotesNotice() {
     <TranscriptNotice
       data-compaction-notes-notice
       mark={<FoldVertical aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
-      label={<Trans>Nearing chat limit. Summarizing earlier messages next.</Trans>}
+      label={<Trans>Summary queued</Trans>}
     />
   );
 }
