@@ -195,14 +195,8 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
         tokenizer,
         tokensBefore: requestTokens,
       });
-      const automaticCompactionCannotFit =
-        compaction.kind === "too_large" ||
-        (compaction.kind === "compact" && compaction.trigger === "auto" && !!compaction.refusal);
-      if (automaticCompactionCannotFit) {
-        if (!isAutomatic || requestTokens >= trigger.hardFitLimitTokens) {
-          throw new CompactionPreparationError("context_too_large");
-        }
-        compaction = { kind: "generate" };
+      if (compaction.kind === "too_large") {
+        throw new CompactionPreparationError("context_too_large");
       } else if (isAutomatic && compaction.kind === "compact" && !hasWrapUpMarker) {
         const answeredTurns = new Set(
           input.blocks.filter((block) => block.responseId !== null).map((block) => block.turnId),

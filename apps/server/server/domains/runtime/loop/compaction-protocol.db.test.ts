@@ -1068,8 +1068,59 @@ else
       expect((await rig.repos.turns.findById(run.executionTurnId))?.status).toBe("error");
     });
 
-    it("lands a pinned request above the model window as a failed reply without C", async () => {
-      const rig = await fixture();
+    it("compacts prior history and lets the model decide even when our estimate exceeds hardFit, billing at provider usage", async () => {
+      const gateway = scriptedGateway({
+        onStream: async () => undefined,
+      });
+      const originalStream = gateway.stream;
+      gateway.stream = async function* (request) {
+        for await (const event of originalStream(request)) {
+          if (event.type === "end") {
+            yield {
+              type: "end",
+              result: {
+                ...event.result,
+                usage: { inputTokens: 300_000, outputTokens: 1_000 },
+              },
+            };
+          } else {
+            yield event;
+          }
+        }
+      };
+      const rig = await fixture({ gateway });
+      const run = await rig.orchestrator.prepare({
+        threadId: rig.threadId,
+        tools: [],
+        userText: "too big ".repeat(50_000),
+      });
+      const result = await run.execute();
+      expect(result.status).toBe("complete");
+      const turns = await rig.repos.turns.listByThread(rig.threadId);
+      expect(turns.some((turn) => turn.role === "compaction" && turn.status === "complete")).toBe(
+        true,
+      );
+      const replyTurn = turns.at(-1);
+      expect(replyTurn?.role).toBe("assistant");
+      const responses = await rig.repos.modelResponses.listByTurn(replyTurn?.id as never);
+      expect(responses).toHaveLength(1);
+      expect(responses[0].inputTokens).toBe(300_000);
+      expect(responses[0].outputTokens).toBe(1_000);
+      expect(BigInt(responses[0].millicredits ?? "0")).toBeGreaterThan(0n);
+      expect(await rig.inbox.selectPending(rig.threadId)).toEqual([]);
+    });
+
+    it("lands an un-compactable pinned request rejected by the provider as a failed reply without C", async () => {
+      const gateway = scriptedGateway();
+      gateway.stream = async function* () {
+        yield {
+          type: "error",
+          code: "context_overflow",
+          message: "Provider window exceeded",
+          retryable: false,
+        };
+      };
+      const rig = await fixture({ empty: true, gateway });
       const run = await rig.orchestrator.prepare({
         threadId: rig.threadId,
         tools: [],
@@ -1229,6 +1280,15 @@ else
 
     it("keeps C complete when late messages exceed the model window", async () => {
       let rig: Awaited<ReturnType<typeof fixture>>;
+      const gateway = scriptedGateway();
+      gateway.stream = async function* () {
+        yield {
+          type: "error",
+          code: "context_overflow",
+          message: "Provider window exceeded",
+          retryable: false,
+        };
+      };
       const summarizer = scriptedSummarizer(async ({ owner: { turnId } }) => {
         await rig.send(rig.threadId, "Late long paste. ".repeat(50_000));
         await rig.send(rig.threadId, "A second late direction.");
@@ -1253,18 +1313,19 @@ else
           ],
         };
       });
-      rig = await fixture({ summarizer });
+      rig = await fixture({ summarizer, gateway });
       const run = await rig.orchestrator.prepare({
         threadId: rig.threadId,
         tools: [],
         userText: "Continue.",
       });
       expect((await run.execute()).status).toBe("error");
-      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-4);
+      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-5);
       expect(tail.map((turn) => [turn.role, turn.status])).toEqual([
         ["compaction", "complete"],
         ["user", "complete"],
         ["user", "complete"],
+        ["assistant", "complete"],
         ["assistant", "error"],
       ]);
       expect(tail[0]).toMatchObject({
@@ -1276,8 +1337,9 @@ else
       expect(tail[0].metadata).not.toHaveProperty("phase");
       expect(tail[0].metadata).not.toHaveProperty("reason");
       expect(CompactionMetadataCodec.safeParse(tail[0].metadata).success).toBe(true);
-      expect(tail[3].error).toBe("This response failed.");
-      expect(tail[3].prevTurnId).toBe(tail[2].id);
+      expect(await rig.repos.blocks.listByTurn(tail[3].id)).toEqual([]);
+      expect(tail[4].error).toBe("This response failed.");
+      expect(tail[4].prevTurnId).toBe(tail[3].id);
       expect(await rig.inbox.selectPending(rig.threadId)).toEqual([]);
       const rows = await rig.repos.modelResponses.listByTurn(tail[0].id);
       expect(rows).toHaveLength(1);
@@ -1285,7 +1347,7 @@ else
       const events = await db
         .select({ payload: schema.eventJournal.payload })
         .from(schema.eventJournal);
-      expect(JSON.stringify(events)).toContain('"code":"context_too_large"');
+      expect(JSON.stringify(events)).toContain('"reason":"context_too_large"');
     });
 
     it("compacts at close with a pending writer message, completing A before C and B", async () => {

@@ -26,8 +26,11 @@ warm branch fails with calls-only `tool_use`, `request_too_large` (`context_over
 `max_tokens`, the summarizer keeps its billed `SummaryResponse` row in `modelResponses`,
 emits `summary.branch_fallback_to_rolling`, and falls back once to the rolling path.
 `credits_exhausted`, `provider_error`, and rolling failures fail the summary cleanly.
-The rolling path bounds each segment against `hardFitLimitTokens` (using the injected
-`compactionPolicyFor` output-reserve ceiling).
+The rolling path targets `hardFitLimitTokens` (using the injected
+`compactionPolicyFor` output-reserve ceiling) when sizing segments and splits
+oversized single blocks across segments rather than refusing locally on an
+estimate; if a provider still rejects a segment with `context_overflow`, the
+summary fails with `request_too_large`.
 
 Before either path, one settled-authority revision query over the source projection
 supplies changed document URIs.

@@ -7,6 +7,7 @@ import {
   type CompactionFailurePhase,
   type CompactionFailureReason,
   compactionFailedCopy,
+  isCompactionSummaryTurn,
 } from "../../../threads/index.js";
 import { estimateRequestTokens } from "./estimate.js";
 import { type CompactionPlan, planCompaction } from "./plan.js";
@@ -25,7 +26,7 @@ export type CompactionDecision =
       plan: CompactionPlan;
       controlMessageId?: string;
       instructions?: string;
-      refusal?: "context_too_large" | "compaction_failed";
+      refusal?: "compaction_failed";
       requestInHand: GenerateRequest;
       trigger: "auto" | "manual";
       fitLimitTokens: number;
@@ -135,6 +136,11 @@ export function decideCompaction(input: {
     }),
     tokenizer: input.tokenizer,
   } satisfies Parameters<typeof planCompaction>[0];
+  const canCompact = (candidate: CompactionPlan): boolean =>
+    candidate.outcome === "planned" &&
+    projectCompactedHistory(input.activeHistory, candidate).turns.some(
+      (turn) => !isCompactionSummaryTurn(turn),
+    );
   let plan = planCompaction(planInput);
   if (
     input.forcedDecision?.trigger === "manual" &&
@@ -153,15 +159,11 @@ export function decideCompaction(input: {
       tokensBefore,
       ...(input.controlMessageId ? { controlMessageId: input.controlMessageId } : {}),
       ...(input.instructions ? { instructions: input.instructions } : {}),
-      ...(plan.outcome === "no_compaction"
-        ? { refusal: "compaction_failed" as const }
-        : !plan.minimalTailFits
-          ? { refusal: "context_too_large" as const }
-          : {}),
+      ...(plan.outcome === "no_compaction" ? { refusal: "compaction_failed" as const } : {}),
     };
   }
-  if (plan.outcome !== "planned" || !plan.minimalTailFits) {
-    return { kind: "too_large", plan };
+  if (!canCompact(plan)) {
+    return input.forcedDecision ? { kind: "too_large", plan } : { kind: "generate" };
   }
   if (autoBelowHardFit && plan.minimalTailTokens >= autoTargetTokens) {
     return { kind: "generate" };

@@ -385,12 +385,8 @@ export function createConversationSummarizer(
             segmentTokens += turnTokens[end];
             end++;
           }
+          if (end === offset && offset < turns.length) end = offset + 1;
           const request = requestFor(turns.slice(offset, end));
-          if (
-            estimateRequestTokens({ request, baseline: null, tokenizer: model.tokenizer }) >=
-            fitLimit
-          )
-            throw new Error("Summary prompt exceeds the summarizer's usable window");
           summarizer.segments++;
           const result = await call(request, {
             state: "cold",

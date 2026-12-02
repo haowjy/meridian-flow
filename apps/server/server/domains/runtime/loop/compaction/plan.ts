@@ -32,7 +32,6 @@ export interface PlanCompactionInput {
 interface CompactionPlanBase {
   pinnedRequests: Turn[];
   retainedSuffix: RetainedTurnSlice[];
-  minimalTailFits: boolean;
   tailBudgetTokens: number;
   minimalTailTokens: number;
   retainedSuffixTokens: number;
@@ -347,7 +346,6 @@ function noCompactionPlan(input: {
     pinnedRequests: input.pinnedRequests,
     retainedSuffix: [],
     compactedThrough: null,
-    minimalTailFits: false,
     tailBudgetTokens: input.tailBudgetTokens,
     minimalTailTokens: input.minimalTailTokens,
     retainedSuffixTokens: 0,
@@ -403,6 +401,10 @@ export function planCompaction(input: PlanCompactionInput): CompactionPlan {
   }
 
   const groupsByIndex = toolGroupsByTurn(classifiedTurns, blocksByTurn);
+  const activeCut = activeCompactionCut(classifiedTurns);
+  const activeCutTurnIndex = activeCut
+    ? turns.findIndex((turn) => turn.id === activeCut.turnId)
+    : -1;
   const candidates = candidatesAfterCut(
     candidatesFor(classifiedTurns, groupsByIndex, blocksByTurn).filter(
       (candidate) =>
@@ -410,7 +412,7 @@ export function planCompaction(input: PlanCompactionInput): CompactionPlan {
         (input.minimalTail && classifiedTurns[candidate.turnIndex]?.kind === "compaction"),
     ),
     classifiedTurns,
-    activeCompactionCut(classifiedTurns),
+    activeCut,
   );
   if (candidates.length === 0) {
     const minimalTailTokens = fixedOverheadTokens + pinnedCost;
@@ -446,14 +448,42 @@ export function planCompaction(input: PlanCompactionInput): CompactionPlan {
   const minimumRetainedTokens = retainedSlicesCost(minimumTail, costsById);
   const minimalTailTokens = fixedOverheadTokens + minimumRetainedTokens;
 
+  const compactsAnyBlock = (candidate: CutCandidate): boolean => {
+    for (let i = Math.max(0, activeCutTurnIndex); i <= candidate.turnIndex; i++) {
+      const item = classifiedTurns[i];
+      if (!item?.retainable || pinnedIds.has(item.turn.id)) continue;
+      const turnBlocks = blocksByTurn.get(item.turn.id) ?? [];
+      for (const block of turnBlocks) {
+        if (
+          i === activeCutTurnIndex &&
+          (activeCut?.blockSequence === undefined || block.sequence <= activeCut.blockSequence)
+        ) {
+          continue;
+        }
+        if (
+          i === candidate.turnIndex &&
+          candidate.blockSequence !== undefined &&
+          block.sequence > candidate.blockSequence
+        ) {
+          continue;
+        }
+        return true;
+      }
+    }
+    return false;
+  };
+
   let selectedIndex = minimumIndex;
   while (selectedIndex > 0) {
     const earlierIndex = selectedIndex - 1;
+    const earlierCandidate = candidates[earlierIndex];
     const earlierCost = candidateCosts[earlierIndex];
     if (
+      !earlierCandidate ||
       earlierCost === undefined ||
       earlierCost > tailBudgetTokens ||
-      fixedOverheadTokens + pinnedCost + earlierCost >= tailLimitTokens
+      fixedOverheadTokens + pinnedCost + earlierCost >= tailLimitTokens ||
+      !compactsAnyBlock(earlierCandidate)
     )
       break;
     selectedIndex = earlierIndex;
@@ -484,7 +514,6 @@ export function planCompaction(input: PlanCompactionInput): CompactionPlan {
     pinnedRequests,
     retainedSuffix,
     compactedThrough,
-    minimalTailFits: minimalTailTokens < fitLimitTokens,
     tailBudgetTokens,
     minimalTailTokens,
     retainedSuffixTokens,

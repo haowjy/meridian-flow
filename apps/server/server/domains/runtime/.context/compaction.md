@@ -12,8 +12,13 @@ Reservation, summary preparation, and successor completion are separate
 transitions around the unlocked provider call:
 
 1. The boundary's preparation commit reserves C with its trigger and consumes
-   the selected compact command. If the pinned requests plus minimal tail
-   cannot fit, no C is persistable and preparation fails.
+   the selected compact command. Estimation never refuses a turn or a compaction
+   locally: even when the request or minimal tail is estimated above
+   `hardFitLimitTokens`, Flow still compacts cuttable history (or dispatches
+   directly if nothing compactable exists) and lets the provider report
+   `context_overflow`, billing at the provider's reported usage. Preparation
+   fails with `context_too_large` only after a provider `context_overflow` when
+   no non-summary turns remain to compact.
 2. The summary phase prepares a provisional completed C, then prepares late
    arrivals. Reference reads belong to C; B does not exist until successor
    commit.
@@ -82,9 +87,9 @@ the blocks it summarizes are intersected with the kept turns.
 
 ## Failure, cancellation, and images
 
-Late arrivals get their own preflight: they may trigger another compaction,
-proceed when over the trigger but within the usable window, or fail B with
-`context_too_large`. C still commits.
+Late arrivals get their own preflight and are dispatched on the new prompt
+epoch; if the provider reports `context_overflow` and no non-summary turns
+remain to compact, B fails with `context_too_large`. C still commits.
 
 A live unexpected error closes C, settles its rows, fails B below late arrivals,
 acknowledges the receipt and releases the lease in one transaction. If that

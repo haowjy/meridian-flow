@@ -295,7 +295,7 @@ describe("decideCompaction repeated-compaction guard", () => {
     });
     expect(skippedNearWarn).toEqual({ kind: "generate" });
 
-    // Once tokensBefore reaches hardFit, compaction runs even when minimalTail sits near warn
+    // Once tokensBefore reaches hardFit, compaction runs even when minimalTail exceeds hardFit
     const forcedAtHardFit = decideCompaction({
       request: generateRequest,
       turns,
@@ -303,11 +303,61 @@ describe("decideCompaction repeated-compaction guard", () => {
       blocks,
       triggerTokens: 2_000,
       tailBudgetBaseTokens: 2_400,
-      fitLimitTokens: 2_200,
+      fitLimitTokens: 1_500,
       tokenizer: "anthropic",
       tokensBefore: 2_500,
     });
     expect(forcedAtHardFit).toMatchObject({ kind: "compact", trigger: "auto" });
+
+    // When nothing prior can be compacted, automatic turns still generate (never self-block on estimate)
+    const singleTurnGenerate = decideCompaction({
+      request: generateRequest,
+      turns: [pinned],
+      activeHistory: { turns: [pinned], blocks: [blocks[2]] },
+      blocks: [blocks[2]],
+      triggerTokens: 1_000,
+      tailBudgetBaseTokens: 1_200,
+      fitLimitTokens: 1_500,
+      tokenizer: "anthropic",
+      tokensBefore: 2_500,
+    });
+    expect(singleTurnGenerate).toEqual({ kind: "generate" });
+
+    // Only when the provider itself already returned context_overflow and nothing remains to compact do we return too_large
+    const providerOverflowUncompactable = decideCompaction({
+      request: generateRequest,
+      turns: [pinned],
+      activeHistory: { turns: [pinned], blocks: [blocks[2]] },
+      blocks: [blocks[2]],
+      triggerTokens: 1_000,
+      tailBudgetBaseTokens: 1_200,
+      fitLimitTokens: 1_500,
+      forcedDecision: {
+        kind: "compact",
+        trigger: "auto",
+        fitLimitTokens: 1_500,
+        knownTooLarge: true,
+      },
+      tokenizer: "anthropic",
+      tokensBefore: 2_500,
+    });
+    expect(providerOverflowUncompactable).toMatchObject({ kind: "too_large" });
+
+    // Manual /compact is never refused with context_too_large just because minimalTail exceeds fitLimit
+    const manualAboveFit = decideCompaction({
+      request: generateRequest,
+      turns,
+      activeHistory: { turns, blocks },
+      blocks,
+      triggerTokens: 2_000,
+      tailBudgetBaseTokens: 2_400,
+      fitLimitTokens: 1_500,
+      forcedDecision: { kind: "compact", trigger: "manual", fitLimitTokens: 1_500 },
+      tokenizer: "anthropic",
+      tokensBefore: 2_500,
+    });
+    expect(manualAboveFit).toMatchObject({ kind: "compact", trigger: "manual" });
+    expect("refusal" in manualAboveFit ? manualAboveFit.refusal : undefined).toBeUndefined();
   });
 });
 
@@ -390,10 +440,10 @@ describe("planCompaction", () => {
       [],
       ["tool-use-2", "tool-result-2", "new-text"],
     ]);
-    expect(plan.minimalTailFits).toBe(true);
+    expect(plan.minimalTailTokens).toBeLessThan(100);
   });
 
-  it("includes system prompt and tool-schema overhead in the minimal fit guarantee", () => {
+  it("includes system prompt and tool-schema overhead in minimalTailTokens", () => {
     const request = turn("request", 1, "user");
     const answer = turn("answer", 2, "assistant");
     const blocks = [
@@ -411,7 +461,6 @@ describe("planCompaction", () => {
     });
 
     expect(plan.minimalTailTokens).toBeGreaterThanOrEqual(30);
-    expect(plan.minimalTailFits).toBe(false);
   });
 
   it("does not let an old tool group make forty later chat exchanges too large", async () => {
@@ -475,7 +524,7 @@ describe("planCompaction", () => {
       fixedOverheadTokens: 500,
       tokenizer: "anthropic",
     });
-    expect(plan.minimalTailFits).toBe(true);
+    expect(plan.minimalTailTokens).toBeLessThan(20_000);
 
     const compaction = compactionTurn(
       "old-tool-compaction",

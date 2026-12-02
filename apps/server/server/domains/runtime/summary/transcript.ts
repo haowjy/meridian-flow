@@ -5,7 +5,7 @@ import {
   ToolCallPairing,
   type ToolUsePart,
 } from "@meridian-flow/runtime/gateway";
-import { SystemUpdateMetadataCodec } from "../../threads/index.js";
+import { isCompactionSummaryTurn } from "../../threads/index.js";
 import { estimateModelJsonTokens } from "../loop/compaction/estimate.js";
 import type { ProjectedActiveHistory } from "../loop/compaction/index.js";
 import { turnContextMessages } from "../loop/context-builder.js";
@@ -27,6 +27,44 @@ ${rendered.slice(0, EXCERPT_CHARACTERS)}`
     : rendered;
 }
 
+function splitOversizedPart(
+  part: string,
+  fits: (value: string) => boolean,
+  wrap: (parts: string[]) => string,
+): string[] {
+  const pieces: string[] = [];
+  let start = 0;
+  while (start < part.length) {
+    let lo = 1;
+    let hi = part.length - start;
+    let best = 0;
+    while (lo <= hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (fits(wrap([part.slice(start, start + mid)]))) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    if (best === 0) {
+      pieces.push(part.slice(start));
+      break;
+    }
+    let end = start + best;
+    if (end < part.length) {
+      const code = part.charCodeAt(end - 1);
+      if (code >= 0xd800 && code <= 0xdbff && end - start > 1) end--;
+      const floor = start + Math.floor((end - start) * 0.8);
+      const newline = part.lastIndexOf("\n", end - 1);
+      if (newline >= floor) end = newline + 1;
+    }
+    pieces.push(part.slice(start, end));
+    start = end;
+  }
+  return pieces;
+}
+
 export function transcriptSegments(
   projection: ProjectedActiveHistory,
   budget: number,
@@ -42,11 +80,9 @@ export function transcriptSegments(
   for (const turn of projection.turns) {
     if (turn.role === "compaction") continue;
     const blocks = byTurn.get(turn.id) ?? [];
-    const metadata = SystemUpdateMetadataCodec.safeParse(turn.metadata);
-    const label =
-      metadata.success && metadata.data.section === "compaction_summary"
-        ? "Prior context (previous conversation summary)"
-        : turn.role;
+    const label = isCompactionSummaryTurn(turn)
+      ? "Prior context (previous conversation summary)"
+      : turn.role;
     const wrap = (parts: string[]) => `[${label}]\n${parts.join("\n")}`;
     const fits = (value: string) => estimateModelJsonTokens(`\n\n${value}`, tokenizer) < budget;
     let content = turnContextMessages(turn, blocks)
@@ -82,8 +118,17 @@ export function transcriptSegments(
     const headerTokens = estimateModelJsonTokens(`\n\n${wrap([])}`, tokenizer);
     let chunkTokens = headerTokens;
     for (const part of parts.filter(Boolean)) {
-      if (!fits(wrap([part])))
-        throw new Error("A single conversation block exceeds the summarizer's usable window");
+      if (!fits(wrap([part]))) {
+        if (chunk.length) {
+          result.push(wrap(chunk));
+          chunk = [];
+          chunkTokens = headerTokens;
+        }
+        for (const piece of splitOversizedPart(part, fits, wrap)) {
+          result.push(wrap([piece]));
+        }
+        continue;
+      }
       const partTokens = estimateModelJsonTokens(`\n${part}`, tokenizer);
       if (chunk.length && chunkTokens + partTokens >= budget) {
         result.push(wrap(chunk));

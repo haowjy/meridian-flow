@@ -321,12 +321,20 @@ describe("conversation summarizer", () => {
     });
   });
 
-  it("preflights every turn before any paid segment", async () => {
-    const rig = setup();
+  it("splits an oversized single block across rolling segments instead of refusing locally", async () => {
+    const rig = setup({
+      async *events(_request, call) {
+        yield { type: "end", result: reply(`Summary ${call}`) };
+      },
+    });
     rig.input.projection = projection(["Small turn", "huge ".repeat(5000)]);
     const outcome = await rig.service.summarize(rig.input);
-    expect(outcome.kind).toBe("failed");
-    expect(outcome.modelResponses).toHaveLength(0);
+    expect(outcome).toMatchObject({
+      kind: "complete",
+      summarizer: { path: "rolling" },
+    });
+    expect(outcome.summarizer.segments).toBeGreaterThan(2);
+    expect(outcome.modelResponses.length).toBe(outcome.summarizer.segments);
   });
 
   it("keeps text and logs a warning when a warm branch summary also emits stray tool calls", async () => {

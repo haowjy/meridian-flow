@@ -267,7 +267,7 @@ stateDiagram-v2
   wrap_up --> run_ended: tool-free reply, ask_user, spawn, Stop, or crash
   run_ended --> compacting: next run starts (persisted marker present)
   compacting --> ordinary: summary succeeded (new prompt epoch)
-  compacting --> failed: provider error / credits exhausted / context_too_large
+  compacting --> failed: provider error / credits exhausted / provider context_overflow with nothing left to compact
 ```
 
 - **Terms:** `autoTarget = warnThresholdTokens - wrapUpRoom` (where

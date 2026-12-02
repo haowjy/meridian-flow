@@ -311,6 +311,11 @@ export function compactionSummaryMetadata(): JsonObject {
   return systemUpdateMetadata("compaction_summary");
 }
 
+export function isCompactionSummaryTurn(turn: Pick<Turn, "metadata">): boolean {
+  const parsed = SystemUpdateMetadataCodec.safeParse(turn.metadata);
+  return parsed.success && parsed.data.section === "compaction_summary";
+}
+
 export function savedSubagentReportMetadata(): JsonObject {
   return systemUpdateMetadata("saved_subagent_report");
 }

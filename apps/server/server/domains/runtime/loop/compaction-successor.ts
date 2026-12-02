@@ -84,25 +84,15 @@ const NO_RESHOWN: ReshownDocuments = {
   labels: [],
 };
 
-function fittingEstimate(context: AssembledNextTurnContext) {
+function estimateContextTokens(context: AssembledNextTurnContext) {
   const tokenizer = context.resolvedModel?.tokenizer;
   if (!tokenizer)
-    throw new CompactionFailureError({ reason: "compaction_failed", phase: "initial_prepare" });
-  const fitLimitTokens = context.compactionTrigger?.hardFitLimitTokens ?? null;
-  if (fitLimitTokens === null)
     throw new CompactionFailureError({ reason: "compaction_failed", phase: "initial_prepare" });
   const tokens = estimateRequestTokens({
     request: context.generateRequest,
     baseline: null,
     tokenizer,
   });
-  if (tokens >= fitLimitTokens)
-    throw new CompactionFailureError({
-      reason: "context_too_large",
-      phase: "initial_prepare",
-      estimatedTokens: tokens,
-      fitLimitTokens,
-    });
   return { tokens, tokenizer };
 }
 
@@ -233,12 +223,6 @@ export async function prepareCompactionSuccessor(args: {
       failure: {
         reason: decision.refusal,
         phase: "initial_prepare",
-        ...(decision.refusal === "context_too_large"
-          ? {
-              estimatedTokens: decision.tokensBefore,
-              fitLimitTokens: decision.fitLimitTokens,
-            }
-          : {}),
       },
     };
   if (outcome.kind !== "complete")
@@ -389,7 +373,7 @@ export async function prepareCompactionSuccessor(args: {
     };
     let staged = stage(NO_RESHOWN);
     const base = await staged.assemble([], []);
-    const baseEstimate = fittingEstimate(base.assembled);
+    const baseEstimate = estimateContextTokens(base.assembled);
     let tokensAfter = baseEstimate.tokens;
     const reshown = await reshowImportantFiles({
       ...args,
@@ -403,7 +387,7 @@ export async function prepareCompactionSuccessor(args: {
     });
     if (reshown.blocks.length > 0) {
       staged = stage(reshown);
-      tokensAfter = fittingEstimate((await staged.assemble([], [])).assembled).tokens;
+      tokensAfter = estimateContextTokens((await staged.assemble([], [])).assembled).tokens;
     }
     const summaryBlock = contentForBlockInput({
       ...blockInput,
