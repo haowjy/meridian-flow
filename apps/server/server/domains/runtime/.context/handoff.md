@@ -10,8 +10,10 @@ brief is not a run or inbox item. Creation and HTTP contracts live in the
 Handoff first performs an idempotent destination lookup. If absent, it holds
 the destination `RunClaim` before creating the thread, S, and source event in
 one transaction. The held claim has no lease. A competing holder creates
-neither seed nor thread and returns `handoff_in_progress`; Retry uses the same
-sequence and returns `handoff_retry_unavailable` when unavailable.
+neither seed nor thread and returns `handoff_in_progress`. Retry uses the same claim. When a
+reply is holding it and the latest seed can be retried, the route answers `handoff_retry_waiting`
+so the client can keep the same id until it can append safely. A seed that is not retryable
+returns `handoff_retry_unavailable`.
 
 After commit the claim transfers to detached brief work. The brief keeps it
 through its ending transaction; a destination wake cannot start while S is

@@ -15,6 +15,7 @@ import { fileKindIcon } from "../context/context-file-icon";
 import { DocumentHost, MainDocumentStatus } from "../context/DocumentHost";
 import { RecentDocumentsLanding } from "../context/RecentDocumentsLanding";
 import { TrashedDocument } from "../context/TrashedDocument";
+import { subscribeTreeReveal } from "../context/tree-reveal";
 import { useDocumentStanding } from "../context/use-document-standing";
 import { useNewDocument } from "../context/use-new-document";
 import type { ReviewScopedProjectProps } from "../ProjectView";
@@ -56,6 +57,13 @@ export function MobileProject(props: MobileProjectProps) {
     setSheetOpen(true);
   }, [revealed]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(
+    () =>
+      subscribeTreeReveal(({ openSidebar }) => {
+        if (openSidebar) setDrawerOpen(true);
+      }),
+    [],
+  );
   const asked = useSidebarTabs((state) => state.asked);
   useEffect(() => {
     if (asked) setDrawerOpen(true);

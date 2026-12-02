@@ -272,7 +272,9 @@ export function TurnList({
           }
           onStop={compaction ? chatStop?.stop : undefined}
           brief={handoff ? brief : null}
-          destinationBusy={handoff && busy}
+          briefQueued={
+            handoff && busy && row.turn.status === "pending" && !brief?.canStop(row.turn)
+          }
           owners={row.inherited ? (inherited?.owners ?? null) : null}
           threadUsage={
             assistant && local && usageAssistantIdx !== null && rowIndex === usageAssistantIdx
@@ -411,7 +413,7 @@ const TranscriptRow = memo(function TranscriptRow({
   stopping,
   onStop,
   brief,
-  destinationBusy,
+  briefQueued,
   owners,
   threadUsage,
 }: {
@@ -429,7 +431,7 @@ const TranscriptRow = memo(function TranscriptRow({
   stopping: boolean;
   onStop?: () => void;
   brief?: HandoffBrief | null;
-  destinationBusy: boolean;
+  briefQueued: boolean;
   owners: InheritedView["owners"] | null;
   threadUsage: TurnListProps["threadUsage"];
 }) {
@@ -453,7 +455,7 @@ const TranscriptRow = memo(function TranscriptRow({
         turn={turn}
         latest={row.latest}
         stopping={brief?.stopping.has(turn.id) ?? false}
-        destinationBusy={destinationBusy}
+        queued={briefQueued}
         onStop={brief?.canStop(turn) ? brief.stop : undefined}
         onRetry={brief?.retry}
       />

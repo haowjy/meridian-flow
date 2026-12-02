@@ -115,7 +115,9 @@ reload still says so.
 
 In the Changes tab a draft's notice speaks only on its own section's rows: two drafts can hold one
 chapter, and applying one draft's leaves the other's row pending, without the first one's Undo. A
-Work's notice (`workNoticeKey`) speaks on every section.
+Work's notice (`workNoticeKey`) speaks on every section. Apply all sends once on press; if it moves
+items to Trash, the Changes tab and chat strip report how many with the same press's Undo. The
+count comes from the server's tree replay, not from the rows that were pending at click time.
 
 A press's Undo always runs, whatever was written since: every row it pressed comes
 back pending.

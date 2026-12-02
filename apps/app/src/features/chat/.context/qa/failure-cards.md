@@ -53,7 +53,7 @@ and press Enter twice:
 ./mf mock script '[{"error":{"status":500,"message":"summary boom"}}]' --match 'Conversation transcript'
 ```
 
-The divider keeps its neutral "Compaction" label and fold icon; only its card says "Couldn't compact" with a Try again button. Clear both scripts (`./mf mock clear --id`) and press Try again: a new
+The divider keeps its neutral "Summary" label and fold icon; only its card says "Couldn't summarize earlier messages" with a Try again button. Clear both scripts (`./mf mock clear --id`) and press Try again: a new
 compaction runs and completes, the failed one and its card go. An autocompaction's failure shows no
 card (the failed reply under the newest message carries it).
 
@@ -62,9 +62,10 @@ card (the failed reply under the newest message carries it).
 Hand off from a reply with the same two scripts queued. The brief card shows "Handoff brief"
 with Retry in its header and a card with the server's words ("This handoff brief couldn't be
 generated. Try again."). Keep this case free of later replies: once a later
-reply completes, the old brief's failure card and Retry disappear. Test that
-separately by queueing a message during a delayed failing brief and confirming
-that it runs after failure. For the Retry/Stop case, replace the scripts with a
+reply completes, the old brief's failure card and Retry disappear. For a busy
+Retry, queue a message during a delayed failing brief and let the reply start.
+Press Retry during the reply: the new brief reads "Handoff brief queued", and
+generates without a second press when the reply finishes. For the Retry/Stop case, replace the scripts with a
 delayed brief (`"delayMs":60000`), wrap `fetch` to throw on `/cancel`, press Retry
 then Stop: "Couldn't stop the brief." with Try again sits on the
 generating brief. Restore `fetch` and press Try again: the brief stops and the card goes.

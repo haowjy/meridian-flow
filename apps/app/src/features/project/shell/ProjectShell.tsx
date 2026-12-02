@@ -116,13 +116,13 @@ export function ProjectShell({
       <CornerToggle
         side="left"
         open={railOpen}
-        label={railOpen ? t`Close sidebar  [` : t`Open sidebar  [`}
+        label={railOpen ? t`Close sidebar` : t`Open sidebar`}
         onClick={() => onSetSlotOpen("rail-l", !railOpen)}
       />
       <CornerToggle
         side="right"
         open={sideOpen}
-        label={sideOpen ? t`Close side panel  ]` : t`Open side panel  ]`}
+        label={sideOpen ? t`Close side panel` : t`Open side panel`}
         onClick={() => onSetSlotOpen("side", !sideOpen)}
       />
     </SlotGrid>
@@ -141,11 +141,21 @@ function CornerToggle({
   onClick: () => void;
 }) {
   const Icon = side === "left" ? PanelLeft : PanelRight;
+  const shortcut = side === "left" ? "[" : "]";
   return (
     <IconButton
       size="sm"
       label={label}
       aria-expanded={open}
+      aria-keyshortcuts={shortcut}
+      tooltip={
+        <span className="inline-flex items-center gap-2">
+          {label}
+          <kbd className="rounded-sm border border-current px-1 font-mono text-[0.7rem] leading-tight">
+            {shortcut}
+          </kbd>
+        </span>
+      }
       onClick={onClick}
       data-panel-toggle={side}
       className={cn(

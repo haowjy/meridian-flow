@@ -3,9 +3,8 @@ import { Plural, Trans } from "@lingui/react/macro";
 import { useRef, useState } from "react";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import {
-  CommandNotice,
+  DraftNoticeLine,
   noticeAction,
-  useApplyAllQuestion,
   useDraftNotice,
   useDraftNoticeWords,
 } from "@/features/draft-review/CommandNotice";
@@ -24,14 +23,6 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
   const root = useRef<HTMLDivElement>(null);
   useFocusSuccession(root, dock.mounted, noticeAction);
   const count = dock.files.length;
-  const { question, start: startApply } = useApplyAllQuestion({
-    deleting: count > 1 ? dock.deletingToApply : [],
-    apply: dock.apply,
-    confirm: <Trans>Apply</Trans>,
-    disabled: !dock.canCommand,
-  });
-  const asking = question !== null;
-
   if (!dock.mounted) return null;
 
   return (
@@ -44,7 +35,7 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
         // biome-ignore lint/a11y/useKeyWithClickEvents: the FoldToggle inside is the keyboard toggle; the row's click is a mouse convenience.
         // biome-ignore lint/a11y/noStaticElementInteractions: same: a mouse convenience over the FoldToggle.
         <div
-          onClick={asking ? undefined : () => setExpanded((value) => !value)}
+          onClick={() => setExpanded((value) => !value)}
           className="flex cursor-pointer flex-wrap items-center gap-x-[var(--chat-space-inline)] gap-y-0.5 min-h-(--strip-row) py-1 pr-2 pl-[var(--chat-card-pad-x)] text-xs text-foreground @max-[25rem]/dock:gap-x-1 @max-[25rem]/dock:pl-1"
         >
           <FoldToggle
@@ -61,26 +52,24 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
               <Plural value={count} one="# document changed" other="# documents changed" />
             </span>
           </FoldToggle>
-          {asking ? null : (
-            // biome-ignore lint/a11y/useKeyWithClickEvents: pure click fence so verb buttons don't also toggle the row.
-            // biome-ignore lint/a11y/noStaticElementInteractions: same — stopPropagation fence only, no interaction of its own.
-            <div
-              className="ml-auto flex max-w-full shrink-0 items-center justify-end"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <ReviewActions
-                scope="document"
-                labels={{
-                  apply: t`Apply this chat's draft`,
-                  discard: t`Discard this chat's draft`,
-                }}
-                density="full"
-                disabled={!dock.canCommand}
-                onDiscard={dock.discard}
-                onApply={dock.canApply ? startApply : undefined}
-              />
-            </div>
-          )}
+          {/* biome-ignore lint/a11y/useKeyWithClickEvents: Stops the verb buttons from also toggling this row. */}
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: As above. */}
+          <div
+            className="ml-auto flex max-w-full shrink-0 items-center justify-end"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <ReviewActions
+              scope="document"
+              labels={{
+                apply: t`Apply this chat's draft`,
+                discard: t`Discard this chat's draft`,
+              }}
+              density="full"
+              disabled={!dock.canCommand}
+              onDiscard={dock.discard}
+              onApply={dock.canApply ? dock.apply : undefined}
+            />
+          </div>
         </div>
       ) : null}
       {expanded && count > 0 ? (
@@ -113,7 +102,7 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
           </button>
         </div>
       ) : null}
-      <CommandNotice notice={dock.notice} question={question} />
+      {dock.notice ? <DraftNoticeLine notice={dock.notice} /> : null}
     </div>
   );
 }

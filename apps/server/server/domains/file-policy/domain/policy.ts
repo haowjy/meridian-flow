@@ -124,13 +124,7 @@ function agentTerms(chain: AgentChain, facts: FileFacts): Term[] {
   const sourceLimit = SOURCE_AGENT_LIMITS[facts.contentScheme];
   const terms: Term[] = sourceLimit ? [sourceLimit] : [];
   for (const link of chain) {
-    const ownScratch =
-      facts.contentScheme === "scratch" &&
-      (link.scratchOwner.scope === "lineage"
-        ? facts.ownerRootThreadId === link.scratchOwner.rootThreadId
-        : facts.ownerWork?.id === link.scratchOwner.workId);
-    const cap = link.permission === "edit" || ownScratch ? "edit" : "read";
-    terms.push({ cap, limit: "agent_read_only" });
+    terms.push({ cap: link.permission, limit: "agent_read_only" });
   }
   if (placeAccess(facts) === "deny") terms.push({ cap: "read", limit: "ai_access_denied" });
   return terms;

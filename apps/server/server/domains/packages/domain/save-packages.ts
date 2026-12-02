@@ -8,6 +8,7 @@ import {
 } from "@meridian/contracts/agents";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
 import type { AgentRevisionStore, PackageSave } from "../ports/agent-revision-store.js";
+import { type OfferedModel, unofferedEntries } from "./agent-model.js";
 import {
   type CompiledPackage,
   isError,
@@ -15,7 +16,7 @@ import {
   type PackageDiagnostic,
 } from "./compile-package.js";
 import { defaultManifest } from "./level-packages.js";
-import { MANIFEST_PATH, skillSlugOf } from "./mars.js";
+import { agentPath, MANIFEST_PATH, skillSlugOf } from "./mars.js";
 import {
   agentsOf,
   folderOf,
@@ -88,18 +89,6 @@ function orderedFindings(findings: readonly PackageDiagnostic[]): PackageDiagnos
   ];
 }
 
-function findingsOf(pkg: CompiledPackage | undefined): PackageDiagnostic[] {
-  if (!pkg) return [];
-  return [
-    ...pkg.findings,
-    ...Object.entries(pkg.problems).flatMap(([file, message]): PackageDiagnostic[] =>
-      pkg.findings.some((item) => item.file === file && isError(item))
-        ? []
-        : [{ file, severity: "error", code: "flow.file-unreadable", path: [], message }],
-    ),
-  ];
-}
-
 function packagesOf(level: PackageLevel | undefined): Map<string, CompiledPackage> {
   const packages = new Map<string, CompiledPackage>();
   if (level?.root) packages.set("", level.root);
@@ -114,6 +103,7 @@ export function createPackageSaver(input: {
   store: AgentRevisionStore;
   levels: PackageLevels;
   levelFiles: AgentLevelFiles;
+  offeredModels: readonly OfferedModel[];
   onSaved?: (userId: string, projectId: string | undefined, level: AgentsLevel) => void;
 }) {
   const { store, levels, levelFiles } = input;
@@ -123,6 +113,31 @@ export function createPackageSaver(input: {
     save?.packageRevisionId ? levels.savedPackage(save.packageRevisionId) : undefined;
   const savedFiles = async (save: PackageSave | null | undefined) =>
     (await savedPackageOf(save))?.files;
+
+  function findingsOf(pkg: CompiledPackage | undefined): PackageDiagnostic[] {
+    if (!pkg) return [];
+    return [
+      ...pkg.findings,
+      ...Object.entries(pkg.problems).flatMap(([file, message]): PackageDiagnostic[] =>
+        pkg.findings.some((item) => item.file === file && isError(item))
+          ? []
+          : [{ file, severity: "error", code: "flow.file-unreadable", path: [], message }],
+      ),
+      ...pkg.agents.flatMap(({ slug, definition }) =>
+        definition
+          ? unofferedEntries(definition.metadata, input.offeredModels).map(
+              (name): PackageDiagnostic => ({
+                file: agentPath(slug),
+                code: "flow.model-unoffered",
+                severity: "warning",
+                path: ["models"],
+                message: `Model ${name} isn't offered.`,
+              }),
+            )
+          : [],
+      ),
+    ];
+  }
 
   function keepLastGood(
     pkg: CompiledPackage | undefined,
@@ -212,17 +227,18 @@ export function createPackageSaver(input: {
       };
     }
 
-    const errors = findingsOf(effective).filter(isError);
-    if (errors.length) hold(errors);
+    let findings = findingsOf(effective);
+    const errors = findings.filter(isError);
+    if (errors.length) {
+      hold(errors);
+      findings = findingsOf(effective);
+    }
     const rejected = new Set([...kept, ...leftOut]);
     return {
       effective,
       kept,
       leftOut,
-      findings: orderedFindings([
-        ...held,
-        ...effective.findings.filter((item) => !rejected.has(item.file)),
-      ]),
+      findings: orderedFindings([...held, ...findings.filter((item) => !rejected.has(item.file))]),
     };
   }
 

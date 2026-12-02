@@ -24,6 +24,5 @@ use, persists every side effect through the threads repositories, and emits
 Deferred work: [TODO](TODO) and [FUTURE](FUTURE).
 
 Runtime reaches `domains/collab` and `domains/context` through ports the composition
-root fills. The one value import from `domains/context` is `scratchOwnerFor`
-(`loop/permissions/agent-chain.ts`); the other eight are type-only, which the
-[dependency map](../../../../../../.context/system-architecture/dependencies.md) counts as ties.
+root fills. The [dependency map](../../../../../../.context/system-architecture/dependencies.md)
+counts type-only imports as ties too.

@@ -16,7 +16,7 @@ module resolves and follows. Link meaning and per-editor cache rules belong to
 - One follower per surface. A follow that needs its own destination or its own answer to
   "nothing there" passes a `FollowPolicy` to that follower. Chat doors do this, so doors
   and transcript links share one latest click.
-- A folder answer opens nothing here: the surface draws the folder menu instead.
+- A folder answer calls the workspace's `openFolder` by ID.
 
 Scope, follow, creation and document-index contracts:
 [`.context/CONTEXT.md`](.context/CONTEXT.md).

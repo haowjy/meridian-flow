@@ -19,8 +19,9 @@ Does: presses Save on the package's heading or on the open file, or Save all.
 
 Sees: which files saved and what stopped the others. An edit with an Error stays Unsaved with
 its error in the editor; an earlier saved version still runs, if there was one. This also applies
-to `mars.toml`. Warnings don't stop a file from saving. Undo is offered when Save published
-a revision. An Agent can name skills or subagents from any saved package in the project catalog.
+to `mars.toml`. Warnings, such as a model Flow doesn't offer or an Agent that grants
+`save_agents` without `write`, appear in the editor and the result without stopping the Save.
+Undo is offered when Save published a revision. An Agent can name skills or subagents from any saved package in the project catalog.
 A name the catalog cannot resolve is a warning.
 
 - Map: [agents](../app-conversation.md#agents), [packages](../server-conversation.md#packages)
@@ -30,7 +31,7 @@ A name the catalog cannot resolve is a warning.
 
 Does: picks the Agent and sends a message.
 
-Sees: the chat starts on the newest saved version of that Agent, even from a picker that was open before the Save. A running chat keeps its pinned Agent and skill files until compaction, when newer versions can take over. A name still in the Agent file keeps its pin if the package is no longer saved.
+Sees: the chat starts on the newest saved version of that Agent, even from a picker that was open before the Save. A running chat keeps its pinned Agent and skill files until compaction, when newer versions and their model settings can take over. A name still in the Agent file keeps its pin if the package is no longer saved.
 
 - Map: [chat](../app-conversation.md#chat), [packages](../server-conversation.md#packages), [runtime](../server-conversation.md#runtime)
 - Machines: [Chat submissions](../../../apps/app/src/client/chat-submissions/.context/state-machines.md)

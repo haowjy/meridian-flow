@@ -2,12 +2,14 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { entrySegment } from "@meridian/contracts/protocol";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useProject } from "@/client/query/useProjectList";
 import { type DrillNode, useDrill } from "@/components/app/DrillInMenu";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { PickerSection } from "@/components/ui/picker";
 import { useOnScreenChatScratchSource } from "../chat/use-chat-scratch-source";
 import { useProjectMenuSource } from "../context/use-project-menu-source";
+import type { BrowseFolderTarget } from "./SideView";
 
 const NO_TRAIL: readonly DrillNode[] = [];
 
@@ -15,10 +17,14 @@ export function SideExplorer({
   projectId,
   current,
   onPick,
+  targetFolder,
+  onFolderChange,
 }: {
   projectId: string;
   current: string | null;
   onPick: (documentId: string) => void;
+  targetFolder?: BrowseFolderTarget | null;
+  onFolderChange?: (inFolder: boolean) => void;
 }) {
   const project = useProject(projectId);
   const scratch = useOnScreenChatScratchSource(projectId);
@@ -28,13 +34,27 @@ export function SideExplorer({
     scratch,
     own: null,
   });
-  const { scopeRef, trail, folder, entries, enter, back } = useDrill({
+  const { scopeRef, trail, folder, entries, enter, back, jump } = useDrill({
     tree,
     hereIds: [],
     openAt: NO_TRAIL,
     isDisabled: (node) => !node.folder && node.editable === false,
     rowSelector: "[data-list-item]:not(:disabled)",
   });
+  const lastSeq = useRef(0);
+  useEffect(() => {
+    if (targetFolder && targetFolder.seq !== lastSeq.current) {
+      lastSeq.current = targetFolder.seq;
+      jump(targetFolder.folderId);
+    } else if (!targetFolder && lastSeq.current !== 0) {
+      lastSeq.current = 0;
+      jump(null);
+    }
+  }, [targetFolder, jump]);
+  const inFolder = folder !== null;
+  useEffect(() => {
+    onFolderChange?.(inFolder);
+  }, [inFolder, onFolderChange]);
   const listState = loadState(trail);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only catches ArrowLeft bubbling from the rows, which are the focusable controls.

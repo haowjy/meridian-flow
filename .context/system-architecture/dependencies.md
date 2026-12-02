@@ -50,8 +50,6 @@ The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the 
 | `loop/orchestrator.ts` | `packages` |
 | `loop/permissions/agent-chain.ts` | `file-policy` |
 | `loop/permissions/agent-chain.ts` | `packages` |
-| `loop/permissions/agent-chain.ts` | `projects` |
-| `loop/permissions/agent-chain.ts` | `tree` |
 | `loop/reference-context.ts` | `@meridian/agent-edit` |
 | `loop/run-state.ts` | `@meridian/contracts/works` |
 | `loop/skill-files.ts` | `file-policy` |

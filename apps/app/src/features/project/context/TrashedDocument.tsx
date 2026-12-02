@@ -7,7 +7,7 @@ import type {
   TrashRetention,
 } from "@meridian/contracts/protocol";
 import { ArchiveRestore } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useCachedChatTitles } from "@/client/query/project-thread-cache";
 import {
@@ -15,6 +15,7 @@ import {
   useProjectContextSources,
 } from "@/client/query/useContextSources";
 import { useDocumentTrash, useTrashedDocument } from "@/client/query/useDocumentTrash";
+import { useProjectTreeView } from "@/client/query/useProjectTree";
 import { DocumentNotice } from "@/components/app/DocumentNotice";
 import { FileCard } from "@/components/app/FileCard";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
@@ -22,12 +23,15 @@ import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
 import type { DocumentSession } from "@/core/editor/document-session";
 import { roomContent } from "@/core/editor/room-content";
+import type { TreeView } from "@/core/project-tree/tree-view";
 import { MainSurface } from "@/features/editor/MainSurface";
 import { cn } from "@/lib/utils";
 import { daysUntilPurge } from "../deletion-retention";
+import { useChatNavigation } from "../routing/chat-navigation";
 import { schemeLocation } from "./context-schemes";
 import { useDocumentTrashRestore } from "./DocumentTrashRestoreProvider";
 import { useOpenProjectDocument } from "./open-project-document";
+import { revealFolderInSidebar } from "./tree-reveal";
 import { useDocumentStanding } from "./use-document-standing";
 import { useLiveDocumentBinding } from "./use-live-document-binding";
 import { ReadOnlyViewerFrame } from "./viewers/ReadOnlyViewerFrame";
@@ -47,6 +51,12 @@ export function TrashedDocument({
   const trashed = standing.kind === "in-trash";
   const file = trashed && standing.node.kind === "file" ? standing.node : null;
   const details = useTrashedDetails(projectId, documentId, standing);
+  const { tree: originTree } = useProjectTreeView(projectId, details?.scheme ?? "manuscript", {
+    workId: null,
+    enabled: details !== null,
+  });
+  const folderId = details ? resolveOriginFolderId(originTree, details.folders) : null;
+  const { openChat } = useChatNavigation();
   const binding = useLiveDocumentBinding({
     projectId,
     documentId: trashed && !file ? documentId : null,
@@ -105,7 +115,13 @@ export function TrashedDocument({
                 </Button>
               }
             >
-              {details ? trashSentence(details, i18n.locale, accountId, chats) : null}
+              {details
+                ? trashSentence(details, i18n.locale, accountId, chats, {
+                    folderId,
+                    onOpenFolder: revealFolderInSidebar,
+                    onOpenChat: (chatId) => void openChat(chatId),
+                  })
+                : null}
             </DocumentNotice>
           </div>
           {file ? (
@@ -183,14 +199,43 @@ function useTrashedDetails(
   };
 }
 
+function resolveOriginFolderId(tree: TreeView | null, folders: readonly string[]): string | null {
+  if (!tree) return null;
+  for (let depth = folders.length; depth > 0; depth -= 1) {
+    const found = tree.findFolder(folders.slice(0, depth).join("/"));
+    if (found) return found.entryId;
+  }
+  return tree.root.entryId;
+}
+
+const INLINE_LINK_CLASS =
+  "focus-ring cursor-pointer rounded-xs font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground";
+
 function trashSentence(
   details: TrashedDetails,
   locale: string,
   accountId: string,
   chats: (chatId: string) => string | null,
-): string {
-  const place = schemeLocation(details.scheme, details.folders);
-  if (!details.kept) return deletedSentence(details.actor, place, null, accountId, chats);
+  links: {
+    folderId: string | null;
+    onOpenFolder: (folderId: string) => void;
+    onOpenChat: (chatId: string) => void;
+  },
+): ReactNode {
+  const placeText = schemeLocation(details.scheme, details.folders);
+  const place: ReactNode = links.folderId ? (
+    <button
+      type="button"
+      className={INLINE_LINK_CLASS}
+      onClick={() => links.folderId && links.onOpenFolder(links.folderId)}
+    >
+      {placeText}
+    </button>
+  ) : (
+    placeText
+  );
+  if (!details.kept)
+    return deletedSentence(details.actor, place, null, accountId, chats, links.onOpenChat);
   const time = new Date(details.kept.time);
   const deleted = new Intl.DateTimeFormat(
     locale,
@@ -198,37 +243,81 @@ function trashSentence(
       ? { month: "short", day: "numeric" }
       : { dateStyle: "medium" },
   ).format(time);
-  return `${deletedSentence(details.actor, place, deleted, accountId, chats)} ${retentionSentence(details.kept.retention, locale)}`;
+  return (
+    <>
+      {deletedSentence(details.actor, place, deleted, accountId, chats, links.onOpenChat)}{" "}
+      {retentionSentence(details.kept.retention, locale)}
+    </>
+  );
 }
 
 function deletedSentence(
   actor: DocumentRemovalRecord["actor"],
-  place: string,
+  place: ReactNode,
   deleted: string | null,
   accountId: string,
   chats: (chatId: string) => string | null,
-): string {
+  onOpenChat: (chatId: string) => void,
+): ReactNode {
   if (actor?.kind === "user" && actor.userId === accountId)
-    return deleted
-      ? t`Deleted from ${place} by you on ${deleted}.`
-      : t`Deleted from ${place} by you.`;
+    return deleted ? (
+      <Trans>
+        Deleted from {place} by you on {deleted}.
+      </Trans>
+    ) : (
+      <Trans>Deleted from {place} by you.</Trans>
+    );
   if (actor?.kind === "user" && actor.displayName) {
     const name = actor.displayName;
-    return deleted
-      ? t`Deleted from ${place} by ${name} on ${deleted}.`
-      : t`Deleted from ${place} by ${name}.`;
+    return deleted ? (
+      <Trans>
+        Deleted from {place} by {name} on {deleted}.
+      </Trans>
+    ) : (
+      <Trans>
+        Deleted from {place} by {name}.
+      </Trans>
+    );
   }
   if (actor?.kind === "agent") {
-    const chat = actor.chatTitle ?? (actor.chatId ? chats(actor.chatId) : null);
-    if (chat)
-      return deleted
-        ? t`Deleted from ${place} by the AI in ${chat} on ${deleted}.`
-        : t`Deleted from ${place} by the AI in ${chat}.`;
-    return deleted
-      ? t`Deleted from ${place} by the AI in a chat on ${deleted}.`
-      : t`Deleted from ${place} by the AI in a chat.`;
+    const chatTitle = actor.chatTitle ?? (actor.chatId ? chats(actor.chatId) : null);
+    if (chatTitle) {
+      const chat: ReactNode = actor.chatId ? (
+        <button
+          type="button"
+          className={INLINE_LINK_CLASS}
+          onClick={() => actor.chatId && onOpenChat(actor.chatId)}
+        >
+          {chatTitle}
+        </button>
+      ) : (
+        chatTitle
+      );
+      return deleted ? (
+        <Trans>
+          Deleted from {place} by the AI in {chat} on {deleted}.
+        </Trans>
+      ) : (
+        <Trans>
+          Deleted from {place} by the AI in {chat}.
+        </Trans>
+      );
+    }
+    return deleted ? (
+      <Trans>
+        Deleted from {place} by the AI in a chat on {deleted}.
+      </Trans>
+    ) : (
+      <Trans>Deleted from {place} by the AI in a chat.</Trans>
+    );
   }
-  return deleted ? t`Deleted from ${place} on ${deleted}.` : t`Deleted from ${place}.`;
+  return deleted ? (
+    <Trans>
+      Deleted from {place} on {deleted}.
+    </Trans>
+  ) : (
+    <Trans>Deleted from {place}.</Trans>
+  );
 }
 
 function retentionSentence(retention: TrashRetention, locale: string): string {

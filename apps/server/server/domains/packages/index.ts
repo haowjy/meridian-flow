@@ -4,11 +4,8 @@ export {
   createInMemoryAgentRevisionStore,
   type InMemoryAgentRevisionStore,
 } from "./adapters/in-memory-agent-revision-store.js";
-export {
-  limitChildConfiguration,
-  resolveAgentConfiguration,
-} from "./domain/agent-configuration.js";
-export { applyInvocationPatch } from "./domain/apply-invocation-patch.js";
+export type { AgentModels, OfferedModel } from "./domain/agent-model.js";
+export { resolveInvocationConfiguration } from "./domain/apply-invocation-patch.js";
 export {
   type AgentSelection,
   AgentSelectionError,

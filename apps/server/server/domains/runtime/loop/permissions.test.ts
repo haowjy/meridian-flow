@@ -4,7 +4,7 @@ import {
   type ResolvedAgentConfiguration,
   toolsBeyond,
 } from "@meridian/contracts/agents";
-import type { ThreadId, WorkId } from "@meridian/contracts/runtime";
+import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
 import { describe as __mergedSuite, expect, it } from "vitest";
 import type { AgentRevisionBinding } from "../../packages/index.js";
@@ -16,8 +16,6 @@ __mergedSuite("action-policy.test.ts", () => {
     return permissions.map((permission, index) => ({
       threadId: `thread-${index}` as ThreadId,
       permission,
-      threadWorkId: "work" as WorkId,
-      scratchOwner: { scope: "work", workId: "work" },
     }));
   }
 
@@ -46,7 +44,7 @@ __mergedSuite("agent-chain.test.ts", () => {
   }
 
   __mergedSuite("readAgentChain", () => {
-    it("returns each link's own permission and Work up to the root, read fresh per call", async () => {
+    it("returns each link's own permission up to the root, read fresh per call", async () => {
       const threads = new Map([
         [
           "parent",
@@ -57,16 +55,11 @@ __mergedSuite("agent-chain.test.ts", () => {
           { id: "child", projectId: "project", rootThreadId: "parent", parentThreadId: "parent" },
         ],
       ]);
-      const permissions = new Map([
+      const permissions = new Map<string, AgentPermission>([
         ["parent", "read"],
         ["child", "edit"],
-      ] as const);
-      const primaries = new Map([
-        ["parent", "no-work"],
-        ["child", "work-x"],
       ]);
       const deps = {
-        works: { findById: async (id: string) => ({ id, isNoWork: id === "no-work" }) as never },
         threads: {
           findByIdIncludingDeleted: async (id: ThreadId) => {
             const thread = threads.get(id) as Thread | undefined;
@@ -75,16 +68,10 @@ __mergedSuite("agent-chain.test.ts", () => {
         },
         agentRevisions: {
           readThreadBinding: async (id: string) => {
-            const permission = permissions.get(id as "parent" | "child");
+            const permission = permissions.get(id);
             return permission
               ? ({ configuration: config({ permission }) } as AgentRevisionBinding)
               : undefined;
-          },
-        },
-        threadWorks: {
-          findPrimary: async (id: ThreadId) => {
-            const workId = primaries.get(id);
-            return workId ? { workId: workId as WorkId } : null;
           },
         },
       };
@@ -92,20 +79,14 @@ __mergedSuite("agent-chain.test.ts", () => {
         {
           threadId: "child",
           permission: "edit",
-          threadWorkId: "work-x",
-          scratchOwner: { scope: "work", workId: "work-x" },
         },
         {
           threadId: "parent",
           permission: "read",
-          threadWorkId: "no-work",
-          scratchOwner: { scope: "lineage", projectId: "project", rootThreadId: "parent" },
         },
       ]);
-      primaries.set("parent", "work-y");
-      expect((await readAgentChain(deps, "child" as ThreadId))[1]).toMatchObject({
-        threadWorkId: "work-y",
-      });
+      permissions.set("parent", "edit");
+      expect((await readAgentChain(deps, "child" as ThreadId))[1]?.permission).toBe("edit");
     });
   });
 });

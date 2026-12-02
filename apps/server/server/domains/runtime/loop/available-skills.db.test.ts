@@ -62,6 +62,7 @@ You are Writer.
       },
     };
     const agentCatalog = createBoundAgentCatalog({
+      offeredModels: [],
       store: agentRevisions,
       levelFiles: noLevelFiles,
       builtins: [launch],

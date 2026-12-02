@@ -31,7 +31,7 @@ export function WorkspaceNavBody({
         className="shrink-0 border-t border-border-subtle px-2 pt-2"
         style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}
       >
-        <AccountMenu />
+        <AccountMenu variant="row" />
         <Link
           to="/"
           className={cn(

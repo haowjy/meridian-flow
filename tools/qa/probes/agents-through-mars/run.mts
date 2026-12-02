@@ -61,6 +61,7 @@ const store = createDrizzleAgentRevisionStore(db);
 const levels = createInMemoryLevelFiles();
 const builtins = await readBuiltinPackages("fixture-model");
 const catalog = createBoundAgentCatalog({
+  offeredModels: [],
   store,
   levelFiles: levels,
   builtins,
@@ -165,7 +166,7 @@ try {
       for (const target of museConfiguration.namedTargets) {
         const revision = await store.readRevision(target.definitionRevisionId);
         assert.ok(revision, `${target.name} is not readable`);
-        const configuration = await resolveAgentConfiguration({
+        const configuration = resolveAgentConfiguration({
           revision,
           names: museConfiguration.agents,
           model: "fixture-model",
@@ -214,14 +215,6 @@ try {
     {
       name: "Flow namespace misspelled (Mars warning)",
       files: fm("harness-overrides: {meridian_flow: {permission: read}}\n"),
-    },
-    {
-      name: "Flow key misspelled (no Mars diagnostic)",
-      files: fm("harness-overrides: {meridian-flow: {permision: read}}\n"),
-    },
-    {
-      name: "Flow value invalid (no Mars diagnostic)",
-      files: fm("harness-overrides: {meridian-flow: {permission: admin}}\n"),
     },
     { name: "scoped rule on a Flow tool", files: fm('tools: {"write(kb/**)": deny}\n') },
     { name: "no mars.toml", files: (slug) => ({ [`agents/${slug}.md`]: agent("A") }) },
@@ -279,8 +272,6 @@ try {
     ["retired key disallowed-tools (Mars warning)", true],
     ["Flow block is a scalar (Mars warning)", true],
     ["Flow block value is null (Mars warning)", true],
-    ["Flow key misspelled (no Mars diagnostic)", true],
-    ["Flow value invalid (no Mars diagnostic)", true],
     ["scoped rule on a Flow tool", true],
     ["missing skill", true],
     ["unavailable subagent", true],
@@ -329,12 +320,6 @@ try {
         assert.ok(item.selection, "no selection");
         const bound = await catalog.resolvePrimary(USER, item.selection);
         assert.ok(bound.ok);
-        if (
-          entry.name === "Flow value invalid (no Mars diagnostic)" ||
-          entry.name === "Flow block value is null (Mars warning)"
-        ) {
-          assert.equal(bound.configuration.permission, "read");
-        }
         return;
       }
       assert.ok(file, "the files don't list it");
@@ -378,14 +363,9 @@ try {
 
   const never: Array<{ name: string; frontmatter: string; expect: Record<string, unknown> }> = [
     {
-      name: "sandbox: read-only",
+      name: "sandbox does not set Flow permission",
       frontmatter: "sandbox: read-only\n",
-      expect: { permission: "read" },
-    },
-    {
-      name: "an unapplied read-only model policy caps Agent permission",
-      frontmatter: "model-policies:\n  - match: {model: m}\n    override: {sandbox: read-only}\n",
-      expect: { permission: "read" },
+      expect: { permission: "edit" },
     },
     {
       name: "tools: write deny",
@@ -395,28 +375,32 @@ try {
     {
       name: "tools: * deny, read allow",
       frontmatter: 'tools: {"*": deny, read: allow}\n',
-      expect: { tools: ["read"] },
+      expect: { tools: ["read"], "disallowed-tools": ["write"] },
     },
-    { name: "tools: * deny", frontmatter: 'tools: {"*": deny}\n', expect: { tools: [] } },
+    {
+      name: "tools: * deny",
+      frontmatter: 'tools: {"*": deny}\n',
+      expect: { tools: [], "disallowed-tools": ["write"] },
+    },
     {
       name: "tools: * deny, glob allow (Flow has no glob: met)",
       frontmatter: 'tools: {"*": deny, glob: allow}\n',
-      expect: { tools: [] },
+      expect: { tools: [], "disallowed-tools": ["write"] },
     },
     {
       name: "tools: * deny, bash allow (Flow has no bash: met)",
       frontmatter: 'tools: {"*": deny, bash: allow}\n',
-      expect: { tools: [] },
+      expect: { tools: [], "disallowed-tools": ["write"] },
     },
     {
       name: "tools: mcp(github) allow (Flow has no MCP: met, no allow-list)",
       frontmatter: 'tools: {"mcp(github)": allow}\n',
-      expect: {},
+      expect: { permission: "read", "disallowed-tools": ["write"] },
     },
     {
       name: "tools: * deny, read allow, grep ask (ask runs as allow)",
       frontmatter: 'tools: {"*": deny, read: allow, grep: ask}\n',
-      expect: { tools: ["read", "grep"] },
+      expect: { tools: ["read", "grep"], "disallowed-tools": ["write"] },
     },
     {
       name: "tools: scoped denies win over both a projected write grant and an opt-in grant",
@@ -425,9 +409,9 @@ try {
       expect: { tools: ["read"], "disallowed-tools": ["write", "save_agents"] },
     },
     {
-      name: "tools: read allow beside no allow-list",
+      name: "tools: read allow does not grant edit",
       frontmatter: "tools: {read: allow}\n",
-      expect: {},
+      expect: { permission: "read", "disallowed-tools": ["write"] },
     },
     {
       name: "tools: write allow, edit deny",
@@ -449,6 +433,17 @@ try {
         assert.equal(configuration["disallowed-tools"], undefined);
     });
   }
+
+  await check("a model entry sandbox does not set Flow permission", async () => {
+    const restricted = "{model: fixture-model, sandbox: read-only}";
+    await publishSaved({
+      "mars.toml": MANIFEST,
+      "agents/model-match.md": agent("Match", `models: [${restricted}]\n`),
+      "agents/model-miss.md": agent("Miss", `models: [other-model, ${restricted}]\n`),
+    });
+    assert.equal((await resolved("model-match")).permission, "edit");
+    assert.equal((await resolved("model-miss")).permission, "edit");
+  });
 
   await check(
     "never wider: [package.tools] reaches each Agent, an Agent's own key wins",
@@ -582,11 +577,7 @@ try {
   await check(
     "a saved Agent of a level hides the built-in of its name, and a later edit with an error leaves its saved version in use",
     async () => {
-      levels.write(
-        "user",
-        "agents/critic.md",
-        agent("Critic", "harness-overrides: {meridian-flow: {permission: read}}\n"),
-      );
+      levels.write("user", "agents/critic.md", agent("Critic", "tools: {edit: deny}\n"));
       assert.equal((await savePackage("")).outcome, "saved");
       const item = await listed("critic");
       assert.equal(item.level, "user");

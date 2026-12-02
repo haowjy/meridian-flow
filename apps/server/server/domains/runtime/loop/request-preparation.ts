@@ -51,6 +51,7 @@ export type PrepareRequestInput = {
   turns: Turn[];
   blocks: Block[];
   baseTools?: Tool[];
+  agentContext?: AssembleNextTurnContextInput["agentContext"];
   readReferences?: boolean;
   skipCompaction?: boolean;
   forcedDecision?: ForcedCompactionDecision;
@@ -114,6 +115,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     blocks,
     agentRevisions: input.deps.agentRevisions,
     agentCatalog: input.deps.agentCatalog,
+    agentContext: input.agentContext,
     threads: input.deps.repos.threads,
     toolRegistry: input.deps.toolRegistry,
     gateway: input.deps.gateway,
