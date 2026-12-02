@@ -5,15 +5,12 @@ import type { AiWriteMode } from "@meridian/contracts/works";
 import { works } from "@meridian/database/schema";
 import { describe, expect, it, vi } from "vitest";
 import { processDetachedWork } from "../../../shared/detached-work.js";
+import { agentFixture } from "../../../test-support/agent-fixture.js";
 import { useCommittedThreadDatabase } from "../../../test-support/drizzle-reset.js";
 import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
 import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
 import { createInMemoryEventSink } from "../../observability/index.js";
-import {
-  type AgentRevision,
-  createDrizzleAgentRevisionStore,
-  generalAgentSource,
-} from "../../packages/index.js";
+import { createDrizzleAgentRevisionStore, generalAgentSource } from "../../packages/index.js";
 import {
   type LiveEventWriter,
   readThreadActivity,
@@ -133,22 +130,17 @@ async function fixture(
 
   await revisions.installSource(generalAgentSource("general-model"));
 
+  const source = agentFixture();
   const installed = await revisions.installSource({
-    coordinate: "test/agents",
+    ...source,
     files: {
-      "mars.toml": '[package]\nname = "test-agents"\nversion = "0.1.0"\nschema = 1\n',
-      "agents/critic.md":
-        "---\nname: Critic\nmodel: critic-model\nmode: primary\ntools: {edit: deny}\n---\nYou are Critic.",
+      ...source.files,
       "agents/hidden.md": "---\nname: Hidden\nmodel: hidden-model\nmodel-invocable: false\n---\n",
-      "skills/continuity/SKILL.md":
-        "---\nname: continuity\ndescription: Check facts against canon.\n---\n\ncontinuity body.\n",
-      "skills/story-review/SKILL.md":
-        "---\nname: story-review\ndescription: Review drafts after prose exists.\n---\n\nstory-review body.\n",
     },
   });
-  const critic = installed.definitions.find((entry) => entry.slug === "critic");
+  const reviewer = installed.definitions.find((entry) => entry.slug === "fixture-reviewer");
   const hidden = installed.definitions.find((entry) => entry.slug === "hidden");
-  if (!critic || !hidden) throw new Error("Missing installed test agents");
+  if (!reviewer || !hidden) throw new Error("Missing installed test agents");
 
   const parentInstalled = await revisions.installSource({
     coordinate: "test/parent",
@@ -167,7 +159,7 @@ async function fixture(
     projectId: project.id,
   });
   const namedTargets = [
-    { name: "critic", definitionRevisionId: critic.id },
+    { name: "fixture-reviewer", definitionRevisionId: reviewer.id },
     { name: "hidden", definitionRevisionId: hidden.id },
   ];
   const parentConfiguration = {
@@ -239,7 +231,7 @@ async function fixture(
     agentCatalog: { resolveAgentSkills: async () => new Map() },
     modelFor: (name) => name ?? "parent-model",
     modelUnavailable: (model) =>
-      ["parent-model", "critic-model", "hidden-model"].includes(model)
+      ["parent-model", "hidden-model"].includes(model)
         ? []
         : ["The Agent's configured model is unavailable."],
     eventSink,
@@ -296,7 +288,6 @@ async function fixture(
     repos,
     parent,
     parentConfiguration,
-    critic: critic as AgentRevision,
     journal,
     eventWriter,
     eventSink,
@@ -453,7 +444,7 @@ describe("ChildRunCoordinator invocation overlay", () => {
       null,
     );
     const underReadParent = await spawn(readParent, "", "edit");
-    const overReadProfile = await spawn(parent, "critic", "edit");
+    const overReadProfile = await spawn(parent, "fixture-reviewer", "edit");
     expect([underReadParent, overReadProfile]).toEqual([
       {
         error: "invalid_arguments",
@@ -469,7 +460,7 @@ describe("ChildRunCoordinator invocation overlay", () => {
         issues: [
           {
             path: "overrides.permission",
-            message: 'can only lower permission, and critic\'s is "read"',
+            message: 'can only lower permission, and fixture-reviewer\'s is "read"',
           },
         ],
       },

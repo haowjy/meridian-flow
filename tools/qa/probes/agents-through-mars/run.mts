@@ -9,8 +9,9 @@ import postgres from "postgres";
 import { createDrizzleAgentRevisionStore } from "../../../../apps/server/server/domains/packages/adapters/drizzle-agent-revision-store.ts";
 import { resolveAgentConfiguration } from "../../../../apps/server/server/domains/packages/domain/agent-configuration.ts";
 import { createBoundAgentCatalog } from "../../../../apps/server/server/domains/packages/domain/bound-agent-catalog.ts";
-import { readBuiltinPackages } from "../../../../apps/server/server/domains/packages/domain/default-package-seeding.ts";
+import { generalAgentSource } from "../../../../apps/server/server/domains/packages/domain/default-package-seeding.ts";
 import { GRAMMAR_VERSION } from "../../../../apps/server/server/domains/packages/domain/mars.ts";
+import { agentFixture } from "../../../../apps/server/server/test-support/agent-fixture.ts";
 import { createInMemoryLevelFiles } from "../../../../apps/server/server/test-support/in-memory-level-files.ts";
 import {
   dropDatabaseForUrl,
@@ -59,12 +60,12 @@ const db = createDb(scratch.url, { max: 4 });
 const raw = postgres(scratch.url, { max: 1 });
 const store = createDrizzleAgentRevisionStore(db);
 const levels = createInMemoryLevelFiles();
-const builtins = await readBuiltinPackages("fixture-model");
+const general = generalAgentSource("fixture-model");
 const catalog = createBoundAgentCatalog({
   offeredModels: [],
   store,
   levelFiles: levels,
-  builtins,
+  builtins: [general],
   modelFor: (name) => name ?? "fixture-model",
   modelUnavailable: () => [],
 });
@@ -130,51 +131,38 @@ try {
   });
 
   await check(
-    "the built-in package: nine Agents at the built-in level, no errors or warnings, read-only stays read-only",
+    "General is built in; the saved fixture's writer and read-only reviewer can bind",
     async () => {
-      const slugs = [
-        "general",
-        "critic",
-        "muse",
-        "setup",
-        "spark",
-        "writer",
-        "continuity-checker",
-        "reader-sim",
-        "writer-helper",
-      ];
-      for (const source of builtins) await store.installSource(source);
-      for (const slug of slugs) {
+      await store.installSource(general);
+      await publishSaved(agentFixture().files);
+      for (const [slug, level] of [
+        ["general", "builtin"],
+        ["fixture-reviewer", "user"],
+        ["fixture-writer", "user"],
+      ] as const) {
         const item = await listed(slug);
-        assert.equal(item.level, "builtin");
+        assert.equal(item.level, level);
         assert.ok(item.selection, `${slug} has no selection`);
         const row = await store.readCatalogRevision(item.selection.definitionRevisionId);
         assert.ok(row?.definition, `${slug} has no definition`);
         assert.deepEqual(shownFindings(row.diagnostics), [], `${slug} has diagnostics`);
         assert.ok(await store.readRevision(row.id));
       }
-      for (const slug of ["general", "critic", "muse", "setup", "spark", "writer"])
-        await resolved(slug);
-      assert.equal((await resolved("critic")).permission, "read");
-      const museConfiguration = await resolved("muse");
-      assert.deepEqual(museConfiguration.namedTargets.map((target) => target.name).sort(), [
-        "continuity-checker",
-        "critic",
-        "reader-sim",
-        "writer-helper",
-      ]);
-      for (const target of museConfiguration.namedTargets) {
-        const revision = await store.readRevision(target.definitionRevisionId);
-        assert.ok(revision, `${target.name} is not readable`);
-        const configuration = resolveAgentConfiguration({
-          revision,
-          names: museConfiguration.agents,
-          model: "fixture-model",
-        });
-        if (["continuity-checker", "reader-sim", "critic"].includes(target.name)) {
-          assert.equal(configuration.permission, "read", `${target.name} is not read-only`);
-        }
-      }
+      await resolved("general");
+      assert.equal((await resolved("fixture-reviewer")).permission, "read");
+      const writer = await resolved("fixture-writer");
+      assert.deepEqual(
+        writer.namedTargets.map((target) => target.name),
+        ["fixture-reviewer"],
+      );
+      const revision = await store.readRevision(writer.namedTargets[0].definitionRevisionId);
+      assert.ok(revision, "the named reviewer is not readable");
+      const configuration = resolveAgentConfiguration({
+        revision,
+        names: writer.agents,
+        model: "fixture-model",
+      });
+      assert.equal(configuration.permission, "read");
     },
   );
 
@@ -577,14 +565,14 @@ try {
   await check(
     "a saved Agent of a level hides the built-in of its name, and a later edit with an error leaves its saved version in use",
     async () => {
-      levels.write("user", "agents/critic.md", agent("Critic", "tools: {edit: deny}\n"));
+      levels.write("user", "agents/general.md", agent("General", "tools: {edit: deny}\n"));
       assert.equal((await savePackage("")).outcome, "saved");
-      const item = await listed("critic");
+      const item = await listed("general");
       assert.equal(item.level, "user");
       assert.deepEqual(item.shadows, ["builtin"]);
-      levels.write("user", "agents/critic.md", "---\nname: [x\n---\n");
+      levels.write("user", "agents/general.md", "---\nname: [x\n---\n");
       const kept = await savePackage("");
-      assert.deepEqual(kept.kept, ["agents/critic.md"]);
+      assert.deepEqual(kept.kept, ["agents/general.md"]);
       assert.deepEqual(kept.leftOut, []);
       assert.equal(kept.outcome, "unchanged");
       const edited = await catalog.files(USER, {});
@@ -593,16 +581,16 @@ try {
         "unsaved",
       );
       assert.equal(
-        edited.files.find((item) => item.level === "user" && item.path === "agents/critic.md")
+        edited.files.find((item) => item.level === "user" && item.path === "agents/general.md")
           ?.change,
         "changed",
       );
-      const out = await listed("critic");
+      const out = await listed("general");
       assert.equal(out.level, "user");
       assert.deepEqual(out.unavailableReasons, []);
-      levels.remove("user", "agents/critic.md");
+      levels.remove("user", "agents/general.md");
       assert.equal((await savePackage("")).outcome, "saved");
-      assert.equal((await listed("critic")).level, "builtin");
+      assert.equal((await listed("general")).level, "builtin");
     },
   );
 

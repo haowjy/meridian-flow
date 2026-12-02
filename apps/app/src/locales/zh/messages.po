@@ -143,6 +143,11 @@ msgstr ""
 msgid "{0, plural, one {Couldn't move your queued message.} other {Couldn't move your queued messages.}}"
 msgstr ""
 
+#. placeholder {0}: files.length
+#: src/features/agents/SaveResult.tsx
+msgid "{0, plural, one {In # file} other {In # files}}"
+msgstr "{0, plural, other {涉及 # 个文件}}"
+
 #. placeholder {0}: digest.readDocuments
 #: src/features/chat/thinking-digest.ts
 msgid "{0, plural, one {read # document} other {read # documents}}"
