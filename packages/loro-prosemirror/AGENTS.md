@@ -6,10 +6,13 @@ Our binding of ProseMirror to the document shape in `@meridian/document-model`. 
 - Between transactions the editor's document is the docs' read plus the removed blocks it keeps
   for its caret (`readProseMirror` with `LoroSyncState.kept`, almost always empty). Start an
   editor's state from the read, and keep it true: every local write is computed against it, and
-  every read or write the binding makes while blocks are kept passes them (`kept`). Read it with
-  the editor's schema at mount. Shared rooms derive an empty paragraph; the codec shows it as
-  the code editor's required empty block with the same placeholder id and translates it back
-  before a write. Typing stores a real block; Undo of that first edit shows the placeholder again.
+  every read or write the binding makes while prose blocks are kept passes them (`kept`). Read
+  with the editor's schema at mount.
+- Code readers use `readCodeShape` (or `readCodeBlock` for the ProseMirror node). It picks the
+  first visible root code block, without deleting other stored blocks. An empty code file
+  initially has no stored block. Its first writer uses the same reserved block and text key
+  as every other first writer (`writeCodeBlock`), so a peer can type before seeing the
+  creator's write. Once stored, the block is the file itself: Undo takes back text, not the block.
 - Import a peer's batch with `importRemoteUpdate` (`room-imports.ts`, the room's one import door), never `RoomDocs.importBatch` or `doc.import`.
   It holds the batch while an editor on the room is composing (an import mid-composition doubles
   or drops the composed text), and forwards a Live batch into every draft its holder registered
@@ -26,7 +29,7 @@ Our binding of ProseMirror to the document shape in `@meridian/document-model`. 
   draft that moves text between blocks passes `pieces` too.
 - Every block the editor hands the binding has a unique `id`. The app's block-id fixer gives a
   split or a paste its ids inside the same transaction; the binding throws on a missing or
-  duplicate id rather than inventing one. The one id the binding changes is an empty container's
+  duplicate id rather than inventing one. In prose, the one id the binding changes is an empty container's
   placeholder `<container>/empty`: its `filterTransaction` gives a node holding one a fresh id
   (`newBlockId`, from the caller) once it is anything but that container's one empty paragraph,
   so the docs never store a placeholder id (`writeDocument` throws if one would be). It runs

@@ -122,10 +122,13 @@ export async function resolveDocumentRoom(
   projectId: string,
   target: ResolvedUri,
   draft?: string,
-): Promise<DocumentRoom> {
+): Promise<{ room: DocumentRoom; filetype: string | null }> {
   if (!draft) {
-    const { documentId } = await resolveDocument(session, projectId, target);
-    return { kind: "live", documentId };
+    const { documentId, entry } = await resolveDocument(session, projectId, target);
+    return {
+      room: { kind: "live", documentId },
+      filetype: "filetype" in entry ? entry.filetype : null,
+    };
   }
   const trees = new Trees(session, projectId);
   try {
@@ -133,9 +136,12 @@ export async function resolveDocumentRoom(
     const { node } = lookupPath(list.replay({ draft }), source, target.path);
     if (node?.kind !== "document")
       throw new CliError("not_found", `No document at ${target.uri} in draft ${draft}`);
-    return list.onlyInDraft(node.id, draft)
-      ? { kind: "live", documentId: node.id }
-      : { kind: "fork", draftId: draft, documentId: node.id };
+    return {
+      room: list.onlyInDraft(node.id, draft)
+        ? { kind: "live", documentId: node.id }
+        : { kind: "fork", draftId: draft, documentId: node.id },
+      filetype: node.filetype ?? null,
+    };
   } finally {
     await trees.close();
   }

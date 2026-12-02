@@ -3,7 +3,12 @@ import {
   LoroDocument,
   overwriteWithAssigned,
 } from "@meridian/agent-edit/integration";
-import { type DocumentRoom, liveRoomOf, loroRoomName } from "@meridian/contracts/protocol";
+import {
+  classifyFiletype,
+  type DocumentRoom,
+  liveRoomOf,
+  loroRoomName,
+} from "@meridian/contracts/protocol";
 import {
   decodeEnvelope,
   decodeRoomVersion,
@@ -16,7 +21,13 @@ import {
   type ShapeBlock,
   versionCovers,
 } from "@meridian/document-model";
-import { nodeOf, shapeSchemaOf } from "@meridian/loro-prosemirror";
+import {
+  nodeOf,
+  readCodeBlock,
+  readCodeShape,
+  shapeSchemaOf,
+  writeCodeBlock,
+} from "@meridian/loro-prosemirror";
 import { mdxCodec, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
 import {
   buildDocumentSchema,
@@ -32,6 +43,10 @@ const SCHEMA = formatCollabSchemaVersion(COLLAB_SCHEMA_VERSION);
 
 const schema = buildDocumentSchema();
 const codec = createAgentEditCodecFactory(mdxCodec({ schema }));
+const isCode = (filetype: string | null) => {
+  const kind = classifyFiletype(filetype);
+  return kind.kind === "tracked" && kind.schemaType === "code";
+};
 
 async function openDocument(session: Session, documentRoom: DocumentRoom) {
   const live = RoomDocs.create(shapeSchemaOf(schema), freshPeerId());
@@ -76,9 +91,14 @@ async function openDocument(session: Session, documentRoom: DocumentRoom) {
   }
 }
 
-export async function readMarkdown(session: Session, room: DocumentRoom): Promise<string> {
+export async function readMarkdown(
+  session: Session,
+  room: DocumentRoom,
+  filetype: string | null,
+): Promise<string> {
   const opened = await openDocument(session, room);
   try {
+    if (isCode(filetype)) return readCodeBlock(opened.docs, schema)?.textContent ?? "";
     return codec
       .forScope(UNSCOPED_DOCUMENT_LINKS)
       .serialize(readDocument(opened.docs).map((block) => nodeOf(schema, block)));
@@ -98,28 +118,29 @@ export async function writeMarkdown(
     documentId,
   });
   try {
+    const code = isCode(filetype ?? null);
+    const scoped = codec.forScope(UNSCOPED_DOCUMENT_LINKS);
     const text =
       typeof markdown === "string"
         ? markdown
         : markdown(
-            codec
-              .forScope(UNSCOPED_DOCUMENT_LINKS)
-              .serialize(readDocument(docs).map((block) => nodeOf(schema, block))),
+            code
+              ? (readCodeBlock(docs, schema)?.textContent ?? "")
+              : scoped.serialize(readDocument(docs).map((block) => nodeOf(schema, block))),
           );
-    const blocks =
-      filetype === "source"
-        ? [schema.nodes.code_block.create({ language: filetype }, schema.text(text))]
-        : codec.parse(text).blocks;
     const before = docs.shownVersion();
-    const written = overwriteWithAssigned({
-      doc: new LoroDocument(docs, schema),
-      codec: codec.forScope(UNSCOPED_DOCUMENT_LINKS),
-      documentId,
-      content: text,
-      blocks,
-    });
-    if (!written.ok)
-      throw new CliError("http_error", `The document refused its text: ${written.message}`);
+    if (code) writeCodeBlock(docs, text, filetype ?? null);
+    else {
+      const written = overwriteWithAssigned({
+        doc: new LoroDocument(docs, schema),
+        codec: scoped,
+        documentId,
+        content: text,
+        blocks: codec.parse(text).blocks,
+      });
+      if (!written.ok)
+        throw new CliError("http_error", `The document refused its text: ${written.message}`);
+    }
     const update = docs.exportSince(before);
     if (update.size > 0) await socket.send(room, encodeEnvelope(update));
   } finally {
@@ -130,6 +151,7 @@ export async function writeMarkdown(
 export async function typeOver(
   session: Session,
   documentRoom: DocumentRoom,
+  filetype: string | null,
   find: string,
   replace: string,
 ): Promise<void> {
@@ -148,7 +170,10 @@ export async function typeOver(
         }
       }
     };
-    visit(readDocument(docs));
+    if (isCode(filetype)) {
+      const block = readCodeShape(docs);
+      if (block) visit([block]);
+    } else visit(readDocument(docs));
     const [hit] = hits;
     if (!hit || hits.length > 1)
       throw new CliError("not_found", `"${find}" does not occur exactly once in one paragraph`);

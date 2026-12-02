@@ -25,8 +25,9 @@ stay chat resources, not documents main opens.
   not a second scope. A refused drop is not an error: no fill, no red; the pointer hint
   names the reason.
 - Inline create and rename use `useInlineEdit`/`EntryNameField`; don't fork a form protocol.
-  A file made in an Agents location is a `source` document with the literal name the writer
-  types. A rename of a `source` document changes the name, never its kind. At an Agent or skill
+  `documentFilenameAt` classifies a new file from its destination. In an Agents location it
+  is a `source` document with the literal name the writer types. A rename uses the tree row's
+  filetype and extension; a `source` rename changes the name, never its kind. At an Agent or skill
   path a new file starts with the Agent template.
 - A source's pane states are distinct: rows; an error row when the account can't read the
   list; "Loading files…" until the list has synced (`isComplete` false);

@@ -48,7 +48,7 @@ export function DocumentIdentityBar({
   const readOnly = readOnlyDocument || workEnded;
   const location = tabLocation(document);
   const [fieldOpen, setFieldOpen] = useState(false);
-  const commit = useIdentityCommit({
+  const { file, commit } = useIdentityCommit({
     projectId,
     document,
     editorWorkId: editorWorkId,
@@ -81,6 +81,7 @@ export function DocumentIdentityBar({
               editorWorkId={editorWorkId}
               document={document}
               location={location}
+              file={file}
               commit={commit}
               onExit={(reason) => {
                 setFieldOpen(false);

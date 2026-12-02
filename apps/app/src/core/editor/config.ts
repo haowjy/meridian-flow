@@ -51,7 +51,6 @@ import { LandingExtension } from "./landing/LandingExtension";
 import { LinkSurfaceExtension, WikilinkPasteExtension, type WikilinkPasteOptions } from "./links";
 import type { LocalPresenceFields, Peers } from "./local-presence";
 import { ObjectPhysicsExtension } from "./objects";
-
 import { sanitizePastedHTML } from "./sanitize-paste";
 import { editorSuggestionHost } from "./suggestion-host";
 import { UploadPresenceExtension } from "./upload-presence";

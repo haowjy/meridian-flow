@@ -9,7 +9,6 @@ export interface CommandLinks {
 
 export interface CommandLinksDeps {
   codec: AgentEditCodecFactory;
-  codecFor?(documentId: string): Promise<AgentEditCodecFactory>;
   links: Pick<DocumentLinksPort, "prepare" | "scopeFor">;
 }
 
@@ -20,6 +19,5 @@ export async function openCommandLinks(
 ): Promise<CommandLinks> {
   await deps.links.prepare(request);
   const scope = deps.links.scopeFor(request.documentId, request.context);
-  const codecs = (await deps.codecFor?.(request.documentId)) ?? deps.codec;
-  return { scope, codec: codecs.forScope(scope) };
+  return { scope, codec: deps.codec.forScope(scope) };
 }

@@ -1,5 +1,9 @@
 import { t } from "@lingui/core/macro";
-import { type ProjectContextTreeScheme, storedFilename } from "@meridian/contracts/protocol";
+import {
+  type NamedRow,
+  type ProjectContextTreeScheme,
+  storedFilename,
+} from "@meridian/contracts/protocol";
 import {
   type ContextRouteRequest,
   contextRouteRequest,
@@ -8,8 +12,8 @@ import { useProjectTreeViews } from "@/client/query/useProjectTree";
 import { useTreeActions } from "@/client/query/useTreeActions";
 import { type OpenDocument, type OpenDocumentOwner, replaceOwner } from "@/client/stores";
 import { useTreeVersion } from "@/core/project-tree/tree-version";
+import type { TreeFile } from "@/core/project-tree/tree-view";
 import type { OpenContextOptions } from "../routing/ProjectNavigationContext";
-import { documentRow } from "./context-entry-name";
 import { type DesiredIdentity, identityDestination, tabLocation } from "./identity-location";
 
 const EDITOR_SCHEMES = ["manuscript", "kb", "user", "unfiled", "agents", "scratch"] as const;
@@ -54,17 +58,10 @@ export function deriveIdentityCommitPlan(
   tab: OpenDocument,
   target: DesiredIdentity,
   editorWorkId: string | null,
+  row?: NamedRow,
 ): IdentityCommitPlan {
   const location = tabLocation(tab);
-  const stored = storedFilename(
-    target.name,
-    tab.kind === "new"
-      ? undefined
-      : {
-          ...documentRow(location.leaf),
-          ...(tab.kind === "tracked" ? { filetype: tab.filetype } : {}),
-        },
-  );
+  const stored = storedFilename(target.name, row);
   const desired = {
     destination: identityDestination(location, editorWorkId, target.destination),
     name: stored.ok ? stored.name : target.name.trim(),
@@ -97,7 +94,10 @@ export function useIdentityCommit({
     next: IdentityCommitted,
     ownership: IdentityCommitOwnership,
   ) => void;
-}): (target: DesiredIdentity) => Promise<IdentityCommitOutcome> {
+}): {
+  file: TreeFile | null;
+  commit: (target: DesiredIdentity) => Promise<IdentityCommitOutcome>;
+} {
   const projectActions = useTreeActions({ kind: "project", projectId });
   const accountActions = useTreeActions({ kind: "account" });
   const location = tabLocation(document);
@@ -106,18 +106,16 @@ export function useIdentityCommit({
     rootThreadId: location.rootThreadId,
     version: useTreeVersion(),
   });
-  return async (target) => {
-    const plan = deriveIdentityCommitPlan(document, target, editorWorkId);
-    if (plan.kind === "no-op") return { status: "committed" };
-
+  const from = trees[location.scheme as (typeof EDITOR_SCHEMES)[number]]?.tree;
+  const file = from?.findDocument(document.documentId) ?? null;
+  async function commit(target: DesiredIdentity): Promise<IdentityCommitOutcome> {
     try {
+      const plan = deriveIdentityCommitPlan(document, target, editorWorkId, file ?? undefined);
+      if (plan.kind === "no-op") return { status: "committed" };
       const destination = plan.desired.destination;
-      const current = location.scheme;
       const actions = destination.scheme === "user" ? accountActions : projectActions;
-      const from = trees[current as (typeof EDITOR_SCHEMES)[number]].tree;
       const into = trees[destination.scheme as (typeof EDITOR_SCHEMES)[number]].tree;
-      const file = from?.findDocument(document.documentId);
-      if (!from || !into || !file) throw new Error("Document is not in the list");
+      if (!into || !file) throw new Error("Document is not in the list");
       const parentId = destination.parentId ?? into.findFolder(destination.folderPath)?.entryId;
       if (!parentId) throw new Error("Destination folder is unavailable");
 
@@ -148,5 +146,6 @@ export function useIdentityCommit({
     } catch {
       return { status: "error", message: t`Couldn't save this document's home` };
     }
-  };
+  }
+  return { file, commit };
 }

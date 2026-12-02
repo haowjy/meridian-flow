@@ -226,6 +226,8 @@ const uriOfPath = (cx: Context, path: string) => {
 };
 
 const nameOf = (segment: string) => readSegment(segment).name;
+const leafName = (node: TreeNode, segment: string) =>
+  nameOf(node.kind === "document" && node.filetype !== "source" ? canonicalLeaf(segment) : segment);
 
 function noteChanges(
   cx: Context,
@@ -236,9 +238,7 @@ function noteChanges(
 ) {
   const writtenLeaf = written.segments[written.segments.length - 1] ?? "";
   const history = projection.history.get(node.id);
-  const sameName =
-    node.name === nameOf(writtenLeaf) ||
-    node.name === nameOf(written.folder ? writtenLeaf : canonicalLeaf(writtenLeaf));
+  const sameName = node.name === nameOf(writtenLeaf) || node.name === leafName(node, writtenLeaf);
   if (!sameName)
     noteConcurrent(
       cx,
@@ -484,10 +484,7 @@ function decideMove(
 
   const toLeaf = to.segments.at(-1);
   const typedFrom = source.segments.at(-1) ?? "";
-  const keepsName =
-    toLeaf === undefined ||
-    nameOf(source.folder ? typedFrom : canonicalLeaf(typedFrom)) ===
-      nameOf(to.folder ? toLeaf : canonicalLeaf(toLeaf));
+  const keepsName = toLeaf === undefined || leafName(node, typedFrom) === leafName(node, toLeaf);
   let name: string | undefined;
   let filetype: Filetype | null = null;
   if (!keepsName && toLeaf !== undefined) {

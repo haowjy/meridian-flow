@@ -3,9 +3,7 @@ import {
   COMMENT_MARK,
   COMMENT_STYLE_PREFIX,
   type DocKey,
-  emptyParagraphOf,
   type InlineItem,
-  isDerivedEmpty,
   type Marks,
   markNameOf,
   type NodeRule,
@@ -122,15 +120,6 @@ export function blocksOf(doc: Node): ShapeBlock[] {
   return blocks;
 }
 
-// Rooms read a canonical empty paragraph, but a code editor needs an empty code block.
-function projectedEmptyType(schema: Schema) {
-  const match = schema.topNodeType.contentMatch;
-  const paragraph = schema.nodes.paragraph;
-  if (paragraph && match.matchType(paragraph)) return null;
-  const type = match.defaultType;
-  return type?.isTextblock ? type : null;
-}
-
 export function blockOf(node: Node): ShapeBlock {
   const known = blockOfNode.get(node);
   if (known) return known;
@@ -140,14 +129,7 @@ export function blockOf(node: Node): ShapeBlock {
   const attrs = storedAttrs(node.attrs);
   let block: ShapeBlock;
   if (node.isTextblock) {
-    const projectedEmpty =
-      emptyParagraphOf(id) === null &&
-      node.content.size === 0 &&
-      node.type === projectedEmptyType(node.type.schema) &&
-      node.sameMarkup(node.type.create({ id }));
-    block = projectedEmpty
-      ? { kind: "text", id, node: "paragraph", attrs: {}, inline: [] }
-      : { kind: "text", id, node: node.type.name, attrs, inline: inlineOf(node) };
+    block = { kind: "text", id, node: node.type.name, attrs, inline: inlineOf(node) };
   } else {
     const children: ShapeBlock[] = [];
     node.forEach((child) => {
@@ -174,8 +156,7 @@ export function docOf(schema: Schema, blocks: readonly ShapeBlock[]): Node {
 export function nodeOf(schema: Schema, block: ShapeBlock): Node {
   const known = nodeOfBlock.get(block);
   if (known?.type.schema === schema) return known;
-  const type =
-    (isDerivedEmpty(block, null) && projectedEmptyType(schema)) || schema.nodes[block.node];
+  const type = schema.nodes[block.node];
   const attrs = { ...block.attrs, id: block.id };
   const node =
     block.kind === "container"
@@ -204,12 +185,76 @@ export interface ProseMirrorSince {
   changed: ReadonlySet<DocKey>;
 }
 
+// Reserved in each room; a new code file has the same text key on every copy,
+// even before the creator's first batch arrives.
+const CODE_BLOCK_ID = "code";
+const UNSTORED_CODE_BLOCK_ID = "code/empty";
+
+export const isUnstoredCodeBlock = (node: Node) => node.attrs.id === UNSTORED_CODE_BLOCK_ID;
+export const storedCodeBlockId = (node: Node): BlockId =>
+  isUnstoredCodeBlock(node) ? CODE_BLOCK_ID : (node.attrs.id as BlockId);
+
+export function isCodeSchema(schema: Schema): boolean {
+  return schema.topNodeType.spec.content === "code_block";
+}
+
+export function readCodeBlock(
+  docs: RoomDocs,
+  schema: Schema,
+  since?: ProseMirrorSince,
+): Node | undefined {
+  const block = readCodeShape(docs, since);
+  return block && nodeOf(schema, block);
+}
+
+export function readCodeShape(docs: RoomDocs, since?: ProseMirrorSince) {
+  const blocks = readDocument(
+    docs,
+    since && {
+      blocks:
+        since.doc.firstChild && isUnstoredCodeBlock(since.doc.firstChild)
+          ? []
+          : blocksOf(since.doc),
+      changed: since.changed,
+    },
+  );
+  return blocks.find((block) => block.node === "code_block");
+}
+
+export function writeCodeBlock(
+  docs: RoomDocs,
+  text: string,
+  language: string | null,
+  options: WriteOptions = {},
+) {
+  const previous = readCodeShape(docs);
+  return writeDocument(
+    docs,
+    [
+      {
+        kind: "text",
+        id: previous?.id ?? CODE_BLOCK_ID,
+        node: "code_block",
+        attrs: previous?.attrs ?? { language },
+        inline: text ? [{ kind: "text", text, marks: {} }] : [],
+      },
+    ],
+    { ...options, previous: previous ? [previous] : [] },
+  );
+}
+
 export function readProseMirror(
   docs: RoomDocs,
   schema: Schema,
   since?: ProseMirrorSince,
   kept?: ReadonlySet<BlockId>,
 ): Node {
+  if (isCodeSchema(schema)) {
+    const stored = readCodeBlock(docs, schema, since);
+    if (stored) return schema.topNodeType.create(null, stored);
+    const empty = schema.nodes.code_block.create({ id: UNSTORED_CODE_BLOCK_ID });
+    return schema.topNodeType.create(null, empty);
+  }
   const blocks = readDocument(
     docs,
     since && { blocks: blocksOf(since.doc), changed: since.changed },

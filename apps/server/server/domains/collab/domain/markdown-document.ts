@@ -19,7 +19,7 @@ import {
   type WriteOptions,
 } from "@meridian/document-model";
 import type { DocumentRooms, RoomOrigin } from "@meridian/document-model/rooms";
-import { shapeSchemaOf } from "@meridian/loro-prosemirror";
+import { shapeSchemaOf, writeCodeBlock } from "@meridian/loro-prosemirror";
 import type { DocumentLinkScope, MarkupCodec, PMNode } from "@meridian/markup";
 import { isEmptyDocument } from "@meridian/prosemirror-schema";
 import type { Schema } from "prosemirror-model";
@@ -172,24 +172,30 @@ export function createMarkdownDocumentEngine<Tx>(
     room: DocumentRoom,
     read: (doc: LoroDocument) => Promise<T>,
   ): Promise<T> {
+    const format = await documentFormat(room.documentId);
+    if (!format.ok) throwSyncError(format.error);
+    const code = format.value.schemaType === "code" ? format.value.filetype : null;
+    return readFormattedRoom(room, code, read);
+  }
+
+  async function readFormattedRoom<T>(
+    room: DocumentRoom,
+    code: string | null,
+    read: (doc: LoroDocument) => Promise<T>,
+  ): Promise<T> {
     const docs = await deps.rooms.read(room);
     try {
-      return await read(new LoroDocument(docs, deps.schema));
+      return await read(new LoroDocument(docs, deps.schema, {}, code));
     } finally {
       docs.free();
     }
   }
 
-  async function versionedRead(
-    documentId: DocumentId,
-    doc: LoroDocument,
-    view: LinkView,
-    schemaType: TrackedSchemaType,
-  ) {
+  async function versionedRead(documentId: DocumentId, doc: LoroDocument, view: LinkView) {
     const blocks = blocksOf(doc);
     const links = await spelling(documentId, blocks, view);
     return {
-      content: serializeForSchema(blocks, schemaType, links),
+      content: serializeForSchema(blocks, doc.codeFiletype === null ? "document" : "code", links),
       revision: cutRevision({ version: encodeRoomVersion(doc.docs.shownVersion()), blocks }, links),
     };
   }
@@ -213,9 +219,13 @@ export function createMarkdownDocumentEngine<Tx>(
   async function overwrite(
     documentId: DocumentId,
     doc: LoroDocument,
-    content: Pick<BoundWrite, "blocks" | "markdown">,
+    content: Pick<BoundWrite, "blocks" | "markdown" | "schemaType">,
     view: LinkView = LIVE_VIEW,
   ): Promise<Result<void, SyncError>> {
+    if (content.schemaType === "code") {
+      doc.overwriteCodeText(content.markdown);
+      return Ok(undefined);
+    }
     const current = blocksOf(doc);
     const links = await spelling(documentId, current, view, content.blocks);
     const written = overwriteWithAssigned({
@@ -238,7 +248,7 @@ export function createMarkdownDocumentEngine<Tx>(
   async function changeDocument(
     input: { documentId: DocumentId; origin: RuntimeOrigin; threadId?: ThreadId; view?: LinkView },
     change: DocumentChange,
-    format: { schemaType: TrackedSchemaType },
+    format: { schemaType: TrackedSchemaType; filetype: string | null },
   ): Promise<Result<{ markdown: string }, SyncError>> {
     const view = input.view ?? LIVE_VIEW;
     const result = await deps.transaction("markdown.write", input.documentId, async (tx) => {
@@ -249,7 +259,8 @@ export function createMarkdownDocumentEngine<Tx>(
       const docs = await deps.rooms.read(room);
       try {
         const before = docs.version();
-        const doc = new LoroDocument(docs, deps.schema, writeOptionsOf(input.origin));
+        const code = format.schemaType === "code" ? format.filetype : null;
+        const doc = new LoroDocument(docs, deps.schema, writeOptionsOf(input.origin), code);
         const changed = await change(doc);
         if (!changed.ok) return changed;
         const update = docs.exportSince(before);
@@ -274,8 +285,10 @@ export function createMarkdownDocumentEngine<Tx>(
     const format = await documentFormat(id);
     if (!format.ok) return format;
     return Ok(
-      await readRoom(liveRoom(id), (doc) =>
-        versionedRead(id, doc, LIVE_VIEW, format.value.schemaType),
+      await readFormattedRoom(
+        liveRoom(id),
+        format.value.schemaType === "code" ? format.value.filetype : null,
+        (doc) => versionedRead(id, doc, LIVE_VIEW),
       ),
     );
   }
@@ -283,8 +296,14 @@ export function createMarkdownDocumentEngine<Tx>(
   function seedOf(content: BoundWrite, origin: DocumentSeedOrigin): Uint8Array {
     const docs = RoomDocs.create(shape, freshServerPeerId());
     try {
-      const doc = new LoroDocument(docs, deps.schema, writeOptionsOf(origin));
-      if (content.blocks.length > 0) doc.insertBlocks(null, { blocks: [...content.blocks] });
+      const write = writeOptionsOf(origin);
+      if (content.schemaType === "code") {
+        writeCodeBlock(docs, content.markdown, content.blocks[0]?.attrs.language ?? null, write);
+      } else if (content.blocks.length > 0) {
+        new LoroDocument(docs, deps.schema, write).insertBlocks(null, {
+          blocks: [...content.blocks],
+        });
+      }
       return encodeEnvelope(docs.snapshots());
     } finally {
       docs.free();
@@ -294,27 +313,27 @@ export function createMarkdownDocumentEngine<Tx>(
   return {
     readRoom,
 
-    async serializeVersionedDocument(documentId, doc, view) {
-      const format = await documentFormat(documentId);
-      if (!format.ok) throwSyncError(format.error);
-      return versionedRead(documentId, doc, view, format.value.schemaType);
-    },
+    serializeVersionedDocument: versionedRead,
 
     async readForExport(documentId, scope) {
       const id = documentId as DocumentId;
       const format = await documentFormat(id);
       if (!format.ok) return format;
       return Ok(
-        await readRoom(liveRoom(id), async (doc) => {
-          const blocks = blocksOf(doc);
-          const links = await spelling(id, blocks);
-          return serializeForSchema(
-            blocks,
-            format.value.schemaType,
-            scope(links),
-            deps.exportCodec,
-          );
-        }),
+        await readFormattedRoom(
+          liveRoom(id),
+          format.value.schemaType === "code" ? format.value.filetype : null,
+          async (doc) => {
+            const blocks = blocksOf(doc);
+            const links = await spelling(id, blocks);
+            return serializeForSchema(
+              blocks,
+              format.value.schemaType,
+              scope(links),
+              deps.exportCodec,
+            );
+          },
+        ),
       );
     },
 
@@ -385,11 +404,7 @@ export function createMarkdownDocumentEngine<Tx>(
       if (!format.ok) throwSyncError(format.error);
       const written = await changeDocument(
         input,
-        (doc) =>
-          overwrite(input.documentId, doc, {
-            blocks: input.content.blocks,
-            markdown: input.content.markdown,
-          }),
+        (doc) => overwrite(input.documentId, doc, input.content),
         format.value,
       );
       if (!written.ok) throwSyncError(written.error);
@@ -406,18 +421,12 @@ export function createMarkdownDocumentEngine<Tx>(
         const written = await changeDocument(
           { documentId, origin },
           async (doc) => {
-            const [block] = blocksOf(doc);
-            const live = block?.textContent ?? "";
+            const live = doc.blocks()[0]?.text() ?? "";
             result = mergeCodeText({ base, live, target });
             const merged = result.text;
             if (merged === live) throw new MergeChangesNothing();
-            const next = block
-              ? block.type.create(block.attrs, merged ? block.type.schema.text(merged) : undefined)
-              : undefined;
-            return overwrite(documentId, doc, {
-              blocks: next ? [next] : [],
-              markdown: merged,
-            });
+            doc.overwriteCodeText(merged);
+            return Ok(undefined);
           },
           format.value,
         );

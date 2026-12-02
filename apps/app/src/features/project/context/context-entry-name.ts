@@ -2,17 +2,11 @@ import { t } from "@lingui/core/macro";
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import {
   type NamedRow,
-  parseDocumentFilename,
   type StoredFilenameResult,
   splitRendered,
   storedFilename,
 } from "@meridian/contracts/protocol";
 import type { ContextCreateKind } from "./context-create-kind";
-
-export function documentRow(name: string): NamedRow {
-  const parsed = parseDocumentFilename(name);
-  return { extension: parsed.ok ? parsed.value.extension : "", editable: true };
-}
 
 export function entryNameStemEnd(name: string, row?: NamedRow): number {
   return splitRendered(name, row?.extension ?? "").name.length;

@@ -1,7 +1,13 @@
 import { t } from "@lingui/core/macro";
 import { agentsLocationOf } from "@meridian/contracts/agents";
-import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { classifyFiletype } from "@meridian/contracts/protocol";
+import { normalEntryName } from "@meridian/contracts/context-entry-validation";
+import {
+  classifyFiletype,
+  documentFilenameAt,
+  type ProjectContextTreeScheme,
+  renderFilename,
+  type StoredFilenameResult,
+} from "@meridian/contracts/protocol";
 import type { LucideIcon } from "lucide-react";
 import { FileCode, Folder } from "lucide-react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
@@ -45,12 +51,13 @@ export function useCreateEntryForm({
   const actions = useEntryActions(projectId);
   const registry = useDocumentSessionRegistry();
 
-  const inAgents = agentsLocationOf(scheme, parent.replace(/^\//, "")) !== null;
-  const storeName = (typed: string) =>
-    storedDocumentName(
-      typed,
-      inAgents ? { editable: true, extension: "", filetype: "source" } : undefined,
-    );
+  const storeName = (typed: string): StoredFilenameResult => {
+    const leaf = normalEntryName("folder", typed);
+    const parsed = documentFilenameAt(scheme, joinContextEntryPath(parent, leaf).slice(1));
+    if (!parsed.ok) return storedDocumentName(typed);
+    const { name, extension } = parsed.value;
+    return { ok: true, name: renderFilename(name, extension), filename: parsed.value };
+  };
 
   const form = useInlineEdit({
     initial: "",
@@ -58,7 +65,7 @@ export function useCreateEntryForm({
     onCommit: (typed) => {
       const stored = kind === "file" ? storeName(typed) : null;
       if (stored && !stored.ok) throw new Error(stored.message);
-      const filetype = inAgents ? "source" : (stored?.filename.filetype ?? "markdown");
+      const filetype = stored?.filename.filetype ?? "markdown";
       if (stored && classifyFiletype(filetype).kind !== "tracked")
         throw new Error(t`This name can't be used. Try a different one.`);
       const made = (scheme === "user" ? actions.account : actions.project).create({
@@ -69,7 +76,7 @@ export function useCreateEntryForm({
           : { kind: "document" as const, filetype }),
       });
       const path = joinContextEntryPath(parent, made.name);
-      const location = kind === "file" ? agentsLocationOf(scheme, path.slice(1)) : null;
+      const location = filetype === "source" ? agentsLocationOf(scheme, path.slice(1)) : null;
       if (location) void writeFirstAgentText(registry, projectId, made.node, location.path);
       onCreated?.(made.node);
       onDone();
@@ -83,7 +90,7 @@ export function useCreateEntryForm({
     icon:
       kind === "folder"
         ? Folder
-        : inAgents
+        : stored?.ok && stored.filename.filetype === "source"
           ? FileCode
           : fileKindIcon(stored?.ok ? stored.name : form.draft),
     placeholder: kind === "folder" ? t`Folder name` : t`File name`,
