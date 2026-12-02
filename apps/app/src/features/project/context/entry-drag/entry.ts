@@ -27,14 +27,14 @@ export function trashRef(entry: Pick<TrashEntry, "nodeId" | "kind">): EntryRef {
 
 export const LIVE_VIEW: CopyContextEntryView = { kind: "live" };
 
-export function dragEntry(node: TreeEntry): DragEntry {
+export function dragEntry(node: TreeEntry, draft?: string): DragEntry {
   return {
     ref:
       node.kind === "file"
         ? { kind: "file", id: node.documentId }
         : { kind: "folder", id: node.entryId },
     name: node.name,
-    view: LIVE_VIEW,
+    view: draft === undefined ? LIVE_VIEW : { kind: "draft", draft },
   };
 }
 

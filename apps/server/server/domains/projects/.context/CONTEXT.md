@@ -18,6 +18,13 @@ without a project for a later attempt and doesn't fail the request that found it
 --project default` reads the oldest live project from `GET /api/projects` and has no route that
 re-enters the bootstrap.
 
+## Project library counts
+
+The list counts Live documents in Manuscript, Knowledge and Unfiled. It leaves out Trash,
+Work-only versions, Scratch, uploads, Agent files and the account's Your files. It adds the word
+counts from the existing block index, not a read of each document room, so a count follows the
+index when typing is still being saved.
+
 ## Work operations
 
 Archive only changes `archivedAt`; it never changes the AI-owned status text.

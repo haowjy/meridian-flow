@@ -1,8 +1,9 @@
 import type { CommandBody } from "@meridian/contracts/commands";
-import type { ProjectDto as Project } from "@meridian/contracts/projects";
+import type { ProjectDto as Project, ProjectListItem } from "@meridian/contracts/projects";
 import type {
   ContextSourcesResult,
   DocumentTrashEntry,
+  EmptyTrashResponse,
   ListTrashResponse,
   ProjectChatFeedPage,
 } from "@meridian/contracts/protocol";
@@ -33,7 +34,7 @@ import { threadSchema } from "@meridian/contracts/threads";
 import type { UpdateWorkRequest, WorkAnswer } from "@meridian/contracts/works";
 import { workAnswerSchema, workSchema, worksSnapshotSchema } from "@meridian/contracts/works";
 
-import { getJson, patchJson, postJson } from "./http-client";
+import { deleteJson, getJson, patchJson, postJson } from "./http-client";
 
 type RequestInitOptions = {
   origin?: string;
@@ -64,7 +65,7 @@ export function getProjectChatFeed(
   );
 }
 
-export async function listProjects(init?: RequestInitOptions): Promise<Project[]> {
+export async function listProjects(init?: RequestInitOptions): Promise<ProjectListItem[]> {
   const response = await getJson<ListProjectsResponse>(urlFor(API_PROJECTS_PATH, init), {
     headers: init?.headers,
   });
@@ -172,6 +173,10 @@ export function getTrash(projectId: string, init?: RequestInitOptions): Promise<
     headers: init?.headers,
     signal: init?.signal,
   });
+}
+
+export function emptyTrash(projectId: string, signal: AbortSignal): Promise<EmptyTrashResponse> {
+  return deleteJson(`/api/projects/${encodeURIComponent(projectId)}/context/trash`, { signal });
 }
 
 export function getTrashedDocument(

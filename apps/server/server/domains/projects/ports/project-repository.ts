@@ -1,4 +1,4 @@
-import type { Project } from "@meridian/contracts/projects";
+import type { Project, ProjectCounts } from "@meridian/contracts/projects";
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
 
 export interface CreateProjectInput {
@@ -10,14 +10,14 @@ export interface CreateProjectInput {
 
 export interface ListProjectsOptions {
   includeDeleted?: boolean;
+  search?: string;
 }
 
 export interface ProjectRepository {
   create(input: CreateProjectInput): Promise<Project>;
   findById(id: ProjectId): Promise<Project | null>;
   findLiveByOwnerSlug(userId: UserId, slug: string): Promise<Project | null>;
-  listByUser(userId: UserId, opts?: ListProjectsOptions): Promise<Project[]>;
-  search(userId: UserId, query: string): Promise<Project[]>;
+  listByUser(userId: UserId, opts?: ListProjectsOptions): Promise<Array<Project & ProjectCounts>>;
   rename(id: ProjectId, title: string): Promise<Project>;
   softDelete(id: ProjectId): Promise<Project>;
   restore(id: ProjectId): Promise<Project>;

@@ -16,11 +16,19 @@ export function errorMessageExpand(tool: ToolView): ToolExpand | null {
 
 const INVALID_ARGUMENTS = () => t`Invalid arguments`;
 
+export function permissionReason(value: unknown): string | null {
+  const reason = typeof value === "string" ? value.trim() : "";
+  return reason && !/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(reason) ? reason : null;
+}
+
 export function failureText(result: NonNullable<ToolView["result"]>): string {
   const record =
-    typeof result === "object" && !Array.isArray(result) ? (result as { error?: unknown }) : null;
+    typeof result === "object" && !Array.isArray(result)
+      ? (result as { error?: unknown; reason?: unknown })
+      : null;
   if (record?.error === "invalid_arguments") return INVALID_ARGUMENTS();
-  if (record?.error === "permission_denied") return t`Not allowed`;
+  if (record?.error === "permission_denied")
+    return permissionReason(record.reason) ?? t`Not allowed`;
   const nested = record?.error && typeof record.error === "object" ? record.error : null;
   const error = meridianErrorFromStructuredToolOutput((nested ?? result) as typeof result);
   const mcp = mcpFailureText(error.code, record);
@@ -34,8 +42,16 @@ export function failureText(result: NonNullable<ToolView["result"]>): string {
       return t`Timed out`;
     case "thread_stopped":
       return t`Chat stopped`;
-    case "permission_denied":
-      return isActionDenied(error.details) ? t`Not allowed` : error.message;
+    case "permission_denied": {
+      const details = error.details;
+      const reason =
+        typeof details === "object" && details !== null && "reason" in details
+          ? details.reason
+          : null;
+      return (
+        permissionReason(reason) ?? (reason === "action_denied" ? t`Not allowed` : error.message)
+      );
+    }
     default:
       return error.message;
   }
@@ -64,12 +80,4 @@ function mcpFailureText(code: string, record: object | null): string | null {
     default:
       return null;
   }
-}
-
-function isActionDenied(details: unknown): boolean {
-  return (
-    typeof details === "object" &&
-    details !== null &&
-    (details as { reason?: unknown }).reason === "action_denied"
-  );
 }

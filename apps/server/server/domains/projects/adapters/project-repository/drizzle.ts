@@ -1,8 +1,8 @@
-import type { Project } from "@meridian/contracts/projects";
+import type { Project, ProjectCounts } from "@meridian/contracts/projects";
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { projects } from "@meridian/database/schema";
-import { and, desc, eq, ilike, isNull, or } from "drizzle-orm";
+import { contextSources, documentBlockRooms, documents, projects } from "@meridian/database/schema";
+import { and, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   runInDrizzleTransaction,
@@ -10,6 +10,7 @@ import {
 import { isUuid } from "../../../../shared/uuid.js";
 import { provisionProjectSources } from "../../../context/index.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
+import { LIVE_TREE, visibleDocuments } from "../../../tree/index.js";
 import type {
   CreateProjectInput,
   ListProjectsOptions,
@@ -93,31 +94,55 @@ export function createDrizzleProjectRepository(
         .limit(1);
       return row ? mapProject(row) : null;
     },
-    async listByUser(userId: UserId, opts?: ListProjectsOptions): Promise<Project[]> {
-      const where = opts?.includeDeleted
-        ? eq(projects.userId, userId)
-        : and(eq(projects.userId, userId), isNull(projects.deletedAt));
-      const rows = await currentDrizzleDb(db)
-        .select()
-        .from(projects)
-        .where(where)
-        .orderBy(desc(projects.lastActivityAt));
-      return rows.map(mapProject);
-    },
-    async search(userId: UserId, query: string): Promise<Project[]> {
-      const pattern = `%${query}%`;
-      const rows = await currentDrizzleDb(db)
+    async listByUser(
+      userId: UserId,
+      opts?: ListProjectsOptions,
+    ): Promise<Array<Project & ProjectCounts>> {
+      const tx = currentDrizzleDb(db);
+      const pattern = opts?.search ? `%${opts.search}%` : null;
+      const rows = await tx
         .select()
         .from(projects)
         .where(
           and(
             eq(projects.userId, userId),
-            isNull(projects.deletedAt),
-            or(ilike(projects.name, pattern), ilike(projects.systemPrompt, pattern)),
+            opts?.includeDeleted ? undefined : isNull(projects.deletedAt),
+            pattern
+              ? or(ilike(projects.name, pattern), ilike(projects.systemPrompt, pattern))
+              : undefined,
           ),
         )
         .orderBy(desc(projects.lastActivityAt));
-      return rows.map(mapProject);
+      if (rows.length === 0) return [];
+
+      const live = visibleDocuments(LIVE_TREE);
+      const totals = await tx
+        .select({
+          projectId: contextSources.projectId,
+          documentCount: count(),
+          wordCount: sql<number>`coalesce(sum(${documentBlockRooms.wordCount}), 0)`.mapWith(Number),
+        })
+        .from(contextSources)
+        .innerJoin(live, eq(live.contextSourceId, contextSources.id))
+        .innerJoin(documents, eq(documents.id, live.id))
+        .leftJoin(documentBlockRooms, eq(documentBlockRooms.documentId, live.id))
+        .where(
+          and(
+            inArray(
+              contextSources.projectId,
+              rows.map(({ id }) => id),
+            ),
+            inArray(contextSources.slug, ["manuscript", "kb", "unfiled"]),
+            isNull(contextSources.deletedAt),
+            isNull(documents.contentPurgedAt),
+          ),
+        )
+        .groupBy(contextSources.projectId);
+      const counts = new Map(totals.map(({ projectId, ...total }) => [projectId, total]));
+      return rows.map((row) => ({
+        ...mapProject(row),
+        ...(counts.get(row.id) ?? { documentCount: 0, wordCount: 0 }),
+      }));
     },
     async rename(id: ProjectId, title: string): Promise<Project> {
       const rename = async () => {

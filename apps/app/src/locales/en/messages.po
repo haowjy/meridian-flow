@@ -317,6 +317,7 @@ msgid "{days}d ago"
 msgstr "{days}d ago"
 
 #: src/features/chat/tool-result-preview.ts
+#: src/features/home/ProjectLibrary.tsx
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, one {# document} other {# documents}}"
 
@@ -360,6 +361,10 @@ msgstr "{full}, summary"
 #: src/features/agents/PackageSave.tsx
 msgid "{head} and {last}"
 msgstr "{head} and {last}"
+
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "{held, plural, one {Kept # item because of pending Work changes.} other {Kept # items because of pending Work changes.}}"
+msgstr "{held, plural, one {Kept # item because of pending Work changes.} other {Kept # items because of pending Work changes.}}"
 
 #: src/features/chat/chat-upload-display.ts
 msgid "{hours, plural, one {# hour ago} other {# hours ago}}"
@@ -464,6 +469,10 @@ msgstr "{name} applied. ({trashed} trashed)"
 #: src/features/chat/tool-renderers.tsx
 msgid "{name} can't be changed."
 msgstr "{name} can't be changed."
+
+#: src/features/chat/tool-renderers.tsx
+msgid "{name} can't be read."
+msgstr "{name} can't be read."
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "{name} connected"
@@ -600,6 +609,7 @@ msgid "{usd} → {credits} extra credits"
 msgstr "{usd} → {credits} extra credits"
 
 #: src/features/editor/WordCount.tsx
+#: src/features/home/ProjectLibrary.tsx
 msgid "{words, plural, one {# word} other {# words}}"
 msgstr "{words, plural, one {# word} other {# words}}"
 
@@ -1247,6 +1257,7 @@ msgstr "Can't start:"
 #: src/features/export/ExportProjectDialog.tsx
 #: src/features/links/FollowOutcomeContent.tsx
 #: src/features/project/context/entry-drag/DropChoiceMenu.tsx
+#: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -1790,6 +1801,10 @@ msgstr "Couldn't delete {title}"
 msgid "Couldn't delete that Work"
 msgstr "Couldn't delete that Work"
 
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "Couldn't delete Trash items"
+msgstr "Couldn't delete Trash items"
+
 #: src/client/draft-commands/draft-command-owner.ts
 msgid "Couldn't discard"
 msgstr "Couldn't discard"
@@ -2299,6 +2314,14 @@ msgstr "Delete"
 msgid "Delete {name}"
 msgstr "Delete {name}"
 
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "Delete all"
+msgstr "Delete all"
+
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "Delete all items in Trash?"
+msgstr "Delete all items in Trash?"
+
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Delete column"
 msgstr "Delete column"
@@ -2422,6 +2445,10 @@ msgstr "Deleting"
 #: src/features/chat/command-descriptor.ts
 msgid "Deleting a Work…"
 msgstr "Deleting a Work…"
+
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "Deleting…"
+msgstr "Deleting…"
 
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
 msgid "Describe this image for screen readers"
@@ -2673,6 +2700,7 @@ msgstr "Email"
 msgid "Emptied from Trash"
 msgstr "Emptied from Trash"
 
+#: src/features/home/ProjectLibrary.tsx
 #: src/features/project/context/DocumentPropertyValue.tsx
 msgid "Empty"
 msgstr "Empty"
@@ -5649,6 +5677,10 @@ msgid "That document can't be changed."
 msgstr "That document can't be changed."
 
 #: src/features/chat/tool-renderers.tsx
+msgid "That document can't be read."
+msgstr "That document can't be read."
+
+#: src/features/chat/tool-renderers.tsx
 msgid "That document couldn't be found."
 msgstr "That document couldn't be found."
 
@@ -5905,6 +5937,10 @@ msgstr "This image is no longer available."
 msgid "This image never finished uploading."
 msgstr "This image never finished uploading."
 
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "This includes deleted items from Your files, which are shared across projects."
+msgstr "This includes deleted items from Your files, which are shared across projects."
+
 #: src/features/project/context/EntryDestinationPicker.tsx
 msgid "This location is unavailable"
 msgstr "This location is unavailable"
@@ -5916,6 +5952,10 @@ msgstr "This name can't be used. Try a different one."
 #: src/features/chat/composer/Composer.tsx
 msgid "This part of the message can’t hold mentions"
 msgstr "This part of the message can’t hold mentions"
+
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "This permanently deletes them and can't be undone."
+msgstr "This permanently deletes them and can't be undone."
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "This project"
@@ -6057,6 +6097,10 @@ msgstr "Tools the AI can use"
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Trash"
 msgstr "Trash"
+
+#: src/features/project/context/ContextTreePanel.tsx
+msgid "Trash all"
+msgstr "Trash all"
 
 #: src/features/chat/ChatCards.tsx
 #: src/features/chat/subagent/SubagentStop.tsx

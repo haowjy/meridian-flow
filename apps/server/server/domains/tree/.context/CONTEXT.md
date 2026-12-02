@@ -45,6 +45,9 @@ One window (`deletionPurgeCutoff`) for both kinds.
   deferred foreign key. It waits (nothing appended) while a node outside the entry stands inside
   it, a Work has a pending record on one of its nodes, or a Work has a reviewable change on one of
   its documents (`pending-documents.ts`, checked under the project or account write key).
+  **Delete all** uses the same purge, without waiting for the window. Its scope matches the
+  pane: the current project's entries and the account's Your files entries, not other projects'
+  entries. A folder blocked by a separately deleted child can go once that entry does.
 - **A document in no view** past the window: no record exists to append. The job takes the
   lists that could reshow it, rechecks, and releases it.
 - **A Work's purge** ends the nodes of the Work's sources the same way, in one submission with the

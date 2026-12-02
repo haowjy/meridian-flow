@@ -51,6 +51,7 @@ import {
 } from "./read-payload";
 import { THREAD_MESSAGE_RENDERER } from "./thread-message-renderer";
 import { THREAD_REPORT_RENDERER } from "./thread-report-renderer";
+import { permissionReason } from "./tool-failure";
 import {
   boundLabel,
   type CappedList,
@@ -222,7 +223,7 @@ function ListingRows({ results }: { results: ToolResultRows }) {
 function documentFailureStatus(tool: ToolView): string | null {
   const result = tool.result;
   if (result === null || typeof result !== "object" || Array.isArray(result)) return null;
-  return asString(result.status) ?? null;
+  return asString(result.status) ?? asString(result.error) ?? null;
 }
 
 function copySource(tool: ToolView): string | null {
@@ -269,6 +270,17 @@ export function documentToolFailureCopy(tool: ToolView): string {
     }
     case "ambiguous_match":
       return name ? t`Couldn't match a passage in ${name}` : t`Couldn't match a passage`;
+    case "permission_denied": {
+      const result = tool.result;
+      const reason =
+        result && typeof result === "object" && !Array.isArray(result)
+          ? permissionReason(result.reason)
+          : null;
+      if (reason) return reason;
+      if (tool.toolName === "read")
+        return name ? t`${name} can't be read.` : t`That document can't be read.`;
+      return name ? t`${name} can't be changed.` : t`That document can't be changed.`;
+    }
   }
   if (tool.toolName === "read") {
     return name
@@ -286,8 +298,6 @@ export function documentToolFailureCopy(tool: ToolView): string {
       return t`Couldn't revert`;
     case "work_archived":
       return returnedWriteCopy(status, name);
-    case "permission_denied":
-      return name ? t`${name} can't be changed.` : t`That document can't be changed.`;
     case "partial_failure":
       return name
         ? t`Some changes to ${name} couldn't be completed.`
