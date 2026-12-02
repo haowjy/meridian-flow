@@ -1322,10 +1322,6 @@ msgstr ""
 msgid "Changed 1 Work"
 msgstr ""
 
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Changed in the draft"
-msgstr "已在草稿中修改"
-
 #: src/features/chat/command-descriptor.ts
 msgid "Changed the position of {source}"
 msgstr ""
@@ -3203,10 +3199,6 @@ msgstr ""
 msgid "Label"
 msgstr ""
 
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Landed live in Your files"
-msgstr ""
-
 #: src/features/account/SettingsDialog.tsx
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 msgid "Language"
@@ -3449,10 +3441,6 @@ msgid "Markdown"
 msgstr ""
 
 #: src/features/agents/findings.ts
-#~ msgid "mars.toml needs schema = 1 under [package]."
-#~ msgstr ""
-
-#: src/features/agents/findings.ts
 msgid "mars.toml: invalid TOML"
 msgstr ""
 
@@ -3528,10 +3516,6 @@ msgstr "模型"
 #: src/features/agents/AgentPicker.tsx
 msgid "Model for {0}"
 msgstr ""
-
-#: src/features/agents/findings.ts
-#~ msgid "model must be a model's name, like model: sonnet."
-#~ msgstr ""
 
 #: src/features/editor/chrome/OverlayIconRow.tsx
 #: src/features/editor/surfaces/objects/CodeBlockChips.tsx

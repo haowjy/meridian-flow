@@ -1322,10 +1322,6 @@ msgstr "Changed {what}"
 msgid "Changed 1 Work"
 msgstr "Changed 1 Work"
 
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Changed in the draft"
-msgstr "Changed in the draft"
-
 #: src/features/chat/command-descriptor.ts
 msgid "Changed the position of {source}"
 msgstr "Changed the position of {source}"
@@ -3203,10 +3199,6 @@ msgstr "Knowledge"
 msgid "Label"
 msgstr "Label"
 
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Landed live in Your files"
-msgstr "Landed live in Your files"
-
 #: src/features/account/SettingsDialog.tsx
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 msgid "Language"
@@ -3449,10 +3441,6 @@ msgid "Markdown"
 msgstr "Markdown"
 
 #: src/features/agents/findings.ts
-#~ msgid "mars.toml needs schema = 1 under [package]."
-#~ msgstr "mars.toml needs schema = 1 under [package]."
-
-#: src/features/agents/findings.ts
 msgid "mars.toml: invalid TOML"
 msgstr "mars.toml: invalid TOML"
 
@@ -3528,10 +3516,6 @@ msgstr "Model"
 #: src/features/agents/AgentPicker.tsx
 msgid "Model for {0}"
 msgstr "Model for {0}"
-
-#: src/features/agents/findings.ts
-#~ msgid "model must be a model's name, like model: sonnet."
-#~ msgstr "model must be a model's name, like model: sonnet."
 
 #: src/features/editor/chrome/OverlayIconRow.tsx
 #: src/features/editor/surfaces/objects/CodeBlockChips.tsx

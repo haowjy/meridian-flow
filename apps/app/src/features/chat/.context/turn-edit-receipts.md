@@ -78,8 +78,7 @@ rather than sending move and copy actions. Moves and copies show their destinati
 path, such as “Shelved/ch4”. A copy names the new file, not its source. A deleted
 file shows its last path with “(deleted)” and is not a door: that address can
 belong to another file now. Owners are named by the Work name or chat title,
-not by handle. In a Draft reply, live Your files rows sit under “Landed live in
-Your files”, separate from “Changed in the draft”. The single Undo action calls the turn-scoped reverse endpoint. There is no Redo: to put an
+not by handle. The single Undo action calls the turn-scoped reverse endpoint. There is no Redo: to put an
 undone reply back, the writer asks the model to write it again. The card has one slot in its
 header with a fixed width: Undo (`control: "undo"`) while a press would take something back,
 "Undoing…" while it runs, "Undone" once the card's Undo ran and nothing is left for it
