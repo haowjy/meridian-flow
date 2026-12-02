@@ -39,8 +39,10 @@ catalog saves alone do not change a retained binding. A top-level chat checks fo
 a newer saved Agent at compaction: the successor's bake and first request read
 the refreshed binding (`agentCatalog.refreshBinding`, computed in preparation),
 and the compaction replaces the binding just before `beginPromptEpoch` without a
-notice line. A child does not follow new Agent revisions. If its model is removed,
-it rebuilds from its retained revision and spawn overrides before its next turn;
+notice line. A child keeps its own Agent revision. If its model is removed, it
+rebuilds from that revision and its spawn overrides before its next turn; its
+subagent and skill names re-resolve against the saved catalog, keeping pins that
+no longer resolve;
 the frozen prompt is not rebaked just for a model change. An
 automatic compaction in the middle of a long reply continues that reply as the
 successor (`continuingTask`), so the rest of the reply runs on the new
