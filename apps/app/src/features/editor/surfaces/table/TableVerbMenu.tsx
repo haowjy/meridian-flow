@@ -102,7 +102,30 @@ function TableVerbItem({
   );
 }
 
-export function TableRowMenuItems({ run, states, onFirstRow, ...table }: VerbProps) {
+function MergeSplitItems({ run, states }: Pick<VerbProps, "run" | "states">) {
+  return (
+    <>
+      <TableVerbItem
+        run={run}
+        states={states}
+        verb="mergeCells"
+        icon={<TableCellsMerge aria-hidden />}
+      />
+      <TableVerbItem
+        run={run}
+        states={states}
+        verb="splitCell"
+        icon={<TableCellsSplit aria-hidden />}
+      />
+    </>
+  );
+}
+
+function RowAxisItems({
+  run,
+  states,
+  onFirstRow,
+}: Pick<VerbProps, "run" | "states" | "onFirstRow">) {
   return (
     <>
       {onFirstRow ? (
@@ -127,19 +150,6 @@ export function TableRowMenuItems({ run, states, onFirstRow, ...table }: VerbPro
       <TableVerbItem
         run={run}
         states={states}
-        verb="mergeCells"
-        icon={<TableCellsMerge aria-hidden />}
-      />
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="splitCell"
-        icon={<TableCellsSplit aria-hidden />}
-      />
-      <EditorMenuSeparator />
-      <TableVerbItem
-        run={run}
-        states={states}
         verb="moveRowUp"
         icon={<MoveUp aria-hidden />}
         shortcut="Alt+↑"
@@ -159,13 +169,11 @@ export function TableRowMenuItems({ run, states, onFirstRow, ...table }: VerbPro
         icon={<Trash2 aria-hidden />}
         destructive
       />
-      <EditorMenuSeparator />
-      <TableSubmenu run={run} states={states} onFirstRow={onFirstRow} {...table} />
     </>
   );
 }
 
-export function TableColumnMenuItems({ run, states, ...table }: VerbProps) {
+function ColumnAxisItems({ run, states }: Pick<VerbProps, "run" | "states">) {
   return (
     <>
       <TableVerbItem
@@ -179,21 +187,6 @@ export function TableColumnMenuItems({ run, states, ...table }: VerbProps) {
         states={states}
         verb="insertColumnRight"
         icon={<ArrowRightFromLine aria-hidden />}
-      />
-      <EditorMenuSeparator />
-      <TableAlignmentItems run={run} alignment={table.alignment} />
-      <EditorMenuSeparator />
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="mergeCells"
-        icon={<TableCellsMerge aria-hidden />}
-      />
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="splitCell"
-        icon={<TableCellsSplit aria-hidden />}
       />
       <EditorMenuSeparator />
       <TableVerbItem
@@ -218,42 +211,55 @@ export function TableColumnMenuItems({ run, states, ...table }: VerbProps) {
         icon={<Trash2 aria-hidden />}
         destructive
       />
-      <EditorMenuSeparator />
-      <TableSubmenu run={run} states={states} {...table} />
     </>
   );
 }
 
-export function TableCellMenuItems({ run, states, ...table }: VerbProps) {
+export function TableRowMenuItems(props: VerbProps) {
   return (
     <>
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="mergeCells"
-        icon={<TableCellsMerge aria-hidden />}
-      />
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="splitCell"
-        icon={<TableCellsSplit aria-hidden />}
-      />
+      <RowAxisItems {...props} />
+      <EditorMenuSeparator />
+      <MergeSplitItems {...props} />
+      <EditorMenuSeparator />
+      <TableSubmenu {...props} />
+    </>
+  );
+}
+
+export function TableColumnMenuItems(props: VerbProps) {
+  return (
+    <>
+      <ColumnAxisItems {...props} />
+      <EditorMenuSeparator />
+      <TableAlignmentItems run={props.run} alignment={props.alignment} />
+      <EditorMenuSeparator />
+      <MergeSplitItems {...props} />
+      <EditorMenuSeparator />
+      <TableSubmenu {...props} />
+    </>
+  );
+}
+
+export function TableCellMenuItems(props: VerbProps) {
+  return (
+    <>
+      <MergeSplitItems {...props} />
       <EditorMenuSeparator />
       <TableMenuSub label={tableChromeCopy.rowVerbs()} icon={<Rows3 aria-hidden />} name="row">
-        <TableRowMenuItems run={run} states={states} {...table} />
+        <RowAxisItems {...props} />
       </TableMenuSub>
       <TableMenuSub
         label={tableChromeCopy.columnVerbs()}
         icon={<Columns3 aria-hidden />}
         name="column"
       >
-        <TableColumnMenuItems run={run} states={states} {...table} />
+        <ColumnAxisItems {...props} />
       </TableMenuSub>
       <EditorMenuSeparator />
-      <TableAlignmentItems run={run} alignment={table.alignment} />
+      <TableAlignmentItems run={props.run} alignment={props.alignment} />
       <EditorMenuSeparator />
-      <TableSubmenu run={run} states={states} {...table} />
+      <TableSubmenu {...props} />
     </>
   );
 }
@@ -327,15 +333,16 @@ export function TableCaretMenuItems({ editor }: { editor: Editor }) {
   return (
     <>
       <TableMenuSub label={tableChromeCopy.rowVerbs()} icon={<Rows3 aria-hidden />} name="row">
-        <TableRowMenuItems {...props} />
+        <RowAxisItems {...props} />
       </TableMenuSub>
       <TableMenuSub
         label={tableChromeCopy.columnVerbs()}
         icon={<Columns3 aria-hidden />}
         name="column"
       >
-        <TableColumnMenuItems {...props} />
+        <ColumnAxisItems {...props} />
       </TableMenuSub>
+      <TableSubmenu {...props} />
     </>
   );
 }
