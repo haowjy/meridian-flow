@@ -23,13 +23,13 @@ model.
 
 1. **Rename.** Script `move` `{ from: { path: "manuscript/ch1" }, path:
    "manuscript/ch1-awakening" }`. The tree shows ch1-awakening, the row reads "Moved ch1 to
-   ch1-awakening", and the card "Changed 1 document" lists "Moved ch1 to ch1-awakening". Open
+   ch1-awakening", and the card "Changed 1 document" lists one row, "ch1-awakening". Open
    ch3 and activate its link (Enter on the focused chip): ch1-awakening opens. A move into
    another owner's Scratch names that owner, never its handle: `move` ch8 to
    `.meridian/works/w1/scratch/ideas/ch8` reads "Moved ch8 to Scratch for Ascension/ideas/ch8".
 2. **Delete, then Undo.** With ch2 open in main, script `delete` ch2. Main becomes "The AI
    in Chapter cleanup deleted ch2.", the row reads "Deleted ch2" with no door, the card lists
-   "Deleted ch2". The card's Undo brings ch2 back into the tree. The other
+   "ch2 (deleted)" with no link. The card's Undo brings ch2 back into the tree. The other
    Work's chat still docks "ch2 1 change Discard Apply".
 3. **Name taken.** Delete ch2, create a document at `manuscript/ch2` (`./mf doc put`),
    then press Undo: the original returns as it stood and the two read as twins (the later

@@ -21,11 +21,3 @@ bounded to actionable rows rather than settled history.
 Measure current statement counts for a model write and a room Join before narrowing access
 confirmation or snapshot reads. Optimize only after identifying which persistence or lock
 boundary dominates.
-
-## Turn tree lines: a move out and back reads as a position change
-
-`turn-live-lineage.ts` keeps a tree line whose `to` equals `from` so a rank-only
-model move reads "Changed the position of X". A turn that moves a document to
-another folder and back lands on the same path, so it reads the same way
-although the model never reordered anything. Telling the two apart needs the
-entry's rank or sibling neighbours in the turn's tree entries, not only paths.
