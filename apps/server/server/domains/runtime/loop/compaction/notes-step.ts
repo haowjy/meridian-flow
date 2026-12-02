@@ -1,8 +1,20 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Block, OrchestratorEvent, Turn } from "@meridian/contracts/threads";
-import { compactionNotesMetadata, nextTurnPosition } from "../../../threads/index.js";
+import {
+  activeCompaction,
+  compactionNotesMetadata,
+  isCompactionNotesTurn,
+  nextTurnPosition,
+} from "../../../threads/index.js";
 import { contentForBlockInput, localBlockFromEvent } from "../block-helpers.js";
 import { createLocalTurn } from "../local-turn.js";
+
+export function hasUncompactedCompactionNotes(turns: readonly Turn[]): boolean {
+  const latest = activeCompaction(turns);
+  return turns.some(
+    (turn) => (!latest || turn.position > latest.position) && isCompactionNotesTurn(turn),
+  );
+}
 
 export function prepareCompactionNotes(input: { threadId: ThreadId; turns: Turn[] }): {
   turns: Turn[];
@@ -26,7 +38,7 @@ export function prepareCompactionNotes(input: { threadId: ThreadId; turns: Turn[
     blockType: "text",
     sequence: 0,
     textContent:
-      "This conversation is nearing its context limit and will be summarized next. Finish your current step, save any durable canon or world state to `kb/` or working notes to `.meridian/scratch/`, and wrap up. The summary carries this conversation forward, so no handoff file is needed.",
+      "This conversation is nearing its context limit and will be summarized soon. Keep working normally, and save any durable canon or world state to `kb/` or working notes to `.meridian/scratch/` as you go.",
     status: "complete",
   });
   return {

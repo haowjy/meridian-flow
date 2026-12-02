@@ -1,12 +1,10 @@
 import {
   type AGUIEvent,
-  COMPACTION_NOTES_EVENT,
   compareSeq,
   EventType,
   MESSAGES_HANDED_BACK_EVENT,
   parseSeq,
   RUN_STATE_EVENT,
-  readCompactionNotes,
   readRunState,
   readWriteModeSwitched,
   type SequencedEvent,
@@ -208,16 +206,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
               flush();
               reducer.applyEvent(threadId, event, seq);
               dispatchRunState({ type: "switched", seq, ...switched });
-              delivered(seq);
-              if (missing(state.get())) schedule(expected, true);
-            }
-            return;
-          }
-          if (event.type === EventType.CUSTOM && event.name === COMPACTION_NOTES_EVENT) {
-            const notes = readCompactionNotes(event.value);
-            if (notes && parseSeq(seq) !== null) {
-              flush();
-              reducer.applyEvent(threadId, event, seq);
               delivered(seq);
               if (missing(state.get())) schedule(expected, true);
             }

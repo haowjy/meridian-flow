@@ -27,7 +27,6 @@ import { ChatColumn } from "./ChatColumn";
 import { useChatSurfaceBottomInset } from "./ChatSurface";
 import { readChatViewRecord, writeChatViewRecord } from "./chat-view-record";
 import { CompactionDivider } from "./compaction/CompactionDivider";
-import { CompactionNotesNotice } from "./compaction/CompactionNotesNotice";
 import { HandoffBriefCard } from "./derivation/HandoffBriefCard";
 import { ForkPointRule, InheritedSourceHeader } from "./derivation/InheritedMarks";
 import type { InheritedView } from "./derivation/inherited-view";
@@ -440,8 +439,6 @@ const TranscriptRow = memo(function TranscriptRow({
   let content: ReactNode;
   if (row.kind === "compaction") {
     content = <CompactionDivider turn={turn} stopping={stopping} onStop={onStop} />;
-  } else if (row.kind === "compaction-notes") {
-    content = <CompactionNotesNotice />;
   } else if (row.kind === "write-mode") {
     content = <AppliedWriteModeNotice turn={turn} />;
   } else if (row.kind === "thread-reference") {

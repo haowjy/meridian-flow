@@ -249,22 +249,23 @@ stays failed even when partial output was captured.
 
 ## Compaction wrap-up
 
-How a chat moves between ordinary generation, the pre-compaction wrap-up room (notes step),
-and compaction (`loop/request-preparation.ts`, `loop/compaction/decision.ts`,
-and `@meridian-flow/runtime/gateway`'s `resolveCompactionTrigger`). Wrap-up state is derived from persisted history
-(`isCompactionNotesTurn` after the latest complete compaction) and whether the current
+How a chat moves between ordinary generation, the pre-compaction warn window (notes step),
+and compaction (`loop/request-preparation.ts`, `loop/execute-loop.ts`, `loop/compaction/decision.ts`,
+and `@meridian-flow/runtime/gateway`'s `resolveCompactionTrigger`). Warn state is derived from persisted history
+(`hasUncompactedCompactionNotes` after the latest complete compaction) and whether the current
 request is an in-run tool continuation; no in-memory continuation state machine exists.
 
 ```mermaid
 stateDiagram-v2
   [*] --> ordinary
   ordinary --> ordinary: tokens >= warnThresholdTokens AND minimalTail >= autoTarget AND tokens < hardFitLimitTokens
-  ordinary --> wrap_up: tokens >= warnThresholdTokens AND canCompact AND hasAssistantReply AND requestWithMarker <= compactThresholdTokens
+  ordinary --> warned: tokens >= warnThresholdTokens AND canCompact AND hasAssistantReply AND requestWithMarker <= compactThresholdTokens
   ordinary --> compacting: tokens >= warnThresholdTokens AND canCompact AND (noAssistantReply OR requestWithMarker > compactThresholdTokens)
   ordinary --> compacting: tokens >= hardFitLimitTokens OR manual /compact OR provider context_overflow
-  wrap_up --> wrap_up: in-run tool continuation AND tokens <= compactThresholdTokens
-  wrap_up --> compacting: in-run tool continuation AND tokens > compactThresholdTokens
-  wrap_up --> run_ended: tool-free reply, ask_user, spawn, Stop, or crash
+  warned --> warned: in-run tool continuation AND tokens <= compactThresholdTokens
+  warned --> compacting: in-run tool continuation AND tokens > compactThresholdTokens
+  warned --> compacting: reply finishes (end_turn on a non-subagent chat; compacts eagerly while cache is hot)
+  warned --> run_ended: ask_user, subagent completion, Stop, or crash
   run_ended --> compacting: next run starts (persisted marker present)
   compacting --> ordinary: summary succeeded (new prompt epoch)
   compacting --> failed: provider error / credits exhausted / provider context_overflow with nothing left to compact
@@ -273,15 +274,20 @@ stateDiagram-v2
 - **Terms:** `autoTarget = warnThresholdTokens - wrapUpRoom` (where
   `wrapUpRoom = compactThresholdTokens - warnThresholdTokens`), `canCompact` means
   `minimalTail < autoTarget`, and `requestWithMarker` is the request estimate after appending
-  the wrap-up marker.
-- **Wrap-up eligibility:** At least one assistant response exists since the latest complete
-  compaction, no wrap-up marker exists since that compaction, `canCompact` holds, and
+  the warn marker.
+- **Warn eligibility:** At least one assistant response exists since the latest complete
+  compaction, no warn marker exists since that compaction, `canCompact` holds, and
   `requestWithMarker <= compactThresholdTokens`.
-- **Unrestricted tools and run end:** All normal tools stay enabled during `wrap_up`. A
-  tool-free reply, `ask_user`, or `spawn` (which hands off to a child run and settles the
-  parent turn) ends the run cleanly instead of compacting inline; the next run compacts first
-  because the wrap-up marker is persisted. If compaction later lands in `failed`, the marker
-  stays persisted until a compaction succeeds.
+- **Unrestricted tools and eager warm compaction:** All normal tools stay enabled during `warned`,
+  and the hint tells the model to keep working normally while saving durable canon to `kb/` or
+  working notes to `.meridian/scratch/`. On a writer chat, once a tool-free reply finishes
+  (`end_turn`), the loop compacts immediately while the prompt cache is still hot (ending cleanly
+  after compaction if no new writer message arrived, or continuing straight into any message
+  that arrived meanwhile). Tool continuations past `compactThresholdTokens` compact mid-run and
+  continue the task directly. If `ask_user`, subagent completion, Stop, or a crash ends the run
+  first, the persisted marker triggers compaction at the start of the next run. If compaction
+  later lands in `failed`, the marker stays persisted until a compaction succeeds. The warn
+  marker itself is excluded from post-compaction retained tails (`isRetainableAfterCompaction`).
 - **No repeated-compaction loop:** Automatic compaction plans optional tail retention and
   checks the minimal tail against `autoTarget`, leaving room for the summary and follow-up
   turns before `warnThresholdTokens`. If un-cuttable context (system prompt, pinned turns,

@@ -6,19 +6,17 @@ What the writer sees of compaction. The data contract is the runtime's
 ## Rows and replies
 
 Response grouping, `continuesResponse` and the delivery walk switch on row kind,
-not role: `compaction` and `compaction-notes` rows are looked past, any other non-`turn` row ends a reply,
-and the delivery walk stops at the next rendered row. A mid-response wrap-up warning or autocompaction
+not role: `compaction` rows are looked past, any other non-`turn` row ends a reply,
+and the delivery walk stops at the next rendered row. A mid-response autocompaction
 therefore keeps one action row and one Info scope across both parts, while delivery
 rows don't attach across a divider. A reply never spans the fork point or two
 owners.
 
-A `compaction-notes` turn renders through the shared inline notice (`TranscriptNotice`,
-no horizontal rule, same primitive as `WriteModeNotice`) reusing the `Summary queued`
-label. Only actual compaction boundaries (`CompactionDivider` and queued `/compact`) carry
-a horizontal divider rule, and a completed divider uses one label (`Earlier messages
-summarized`) regardless of trigger. Like `write-mode`, `compaction-notes` is streamed live
-as a system divider (`meridian.compaction.notes`) and is not a closing row for failed-reply
-retry.
+Only actual compaction boundaries (`CompactionDivider` and queued `/compact`) carry
+a horizontal divider rule (`DividerRule`), and a completed divider uses one label
+(`Earlier messages summarized`) regardless of trigger. Regular inline notices such as
+`WriteModeNotice` share `TranscriptNotice` with no horizontal rule. Pre-compaction
+`compaction_notes` turns are model-only plumbing and draw no transcript row.
 
 The empty, complete assistant turn directly before a compaction is the reply a
 context overflow completed before recovering; it draws no row.

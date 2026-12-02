@@ -2126,7 +2126,7 @@ else
       },
     );
 
-    it("runs unrestricted tools during wrap-up, finishes cleanly on a tool-free reply, and compacts first on the next run", async () => {
+    it("runs unrestricted tools after the warn hint and compacts eagerly after the reply finishes", async () => {
       const executed: Array<{ name: string; input: unknown }> = [];
       const gateway = scriptedGateway({
         results: [
@@ -2158,7 +2158,7 @@ else
             toolCalls: [],
             finishReason: "end_turn",
             // Provider reports real inputTokens below warn (3,000) after conservative estimate opened wrap-up;
-            // the next run must still compact first because the wrap-up marker is persisted.
+            // eager post-reply compaction must still run while the prompt cache is hot.
             usage: { inputTokens: 2_400, outputTokens: 20 },
             model: "gpt-5.6-luna",
             provider: "openai",
@@ -2224,17 +2224,22 @@ else
       const run2 = await rig.orchestrator.prepare({
         threadId: rig.threadId,
         tools: [writeTool],
-        userText: "Update canon and wrap up.",
+        userText: "Update canon and finish the scene.",
       });
       expect((await run2.execute()).status).toBe("complete");
       expect(executed).toEqual([
         { name: "write", input: { path: "kb/canon", content: "The tower fell." } },
       ]);
-      expect(rig.summarizer.calls).toHaveLength(0);
+      expect(rig.summarizer.calls).toHaveLength(1);
+      expect(rig.gateway.requests).toHaveLength(3);
       const turnsAfterRun2 = await rig.repos.turns.listByThread(rig.threadId);
-      expect(turnsAfterRun2.some((turn) => turn.role === "compaction")).toBe(false);
+      expect(turnsAfterRun2.slice(-3).map((turn) => [turn.role, turn.status])).toEqual([
+        ["system", "complete"],
+        ["assistant", "complete"],
+        ["compaction", "complete"],
+      ]);
       expect(JSON.stringify(rig.gateway.requests[1].messages)).toContain(
-        "nearing its context limit and will be summarized next",
+        "nearing its context limit and will be summarized soon",
       );
 
       const run3 = await rig.orchestrator.prepare({
@@ -2246,9 +2251,12 @@ else
       expect(rig.summarizer.calls).toHaveLength(1);
       const turnsAfterRun3 = await rig.repos.turns.listByThread(rig.threadId);
       expect(turnsAfterRun3.slice(-2).map((turn) => [turn.role, turn.status])).toEqual([
-        ["compaction", "complete"],
+        ["user", "complete"],
         ["assistant", "complete"],
       ]);
+      const freshEpochRequest = JSON.stringify(rig.gateway.requests[3].messages);
+      expect(freshEpochRequest).toContain("Saved canon and wrapped up.");
+      expect(freshEpochRequest).not.toContain("nearing its context limit");
     });
 
     it("compacts mid-run when wrap-up tool calls push past compactThresholdTokens", async () => {

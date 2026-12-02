@@ -1,6 +1,5 @@
 import { isTerminalTurnStatus, type Turn } from "@meridian/contracts/protocol";
 import {
-  isCompactionNotesTurn,
   isHandoffSeed,
   isOverflowShell,
   readCompactionFacts,
@@ -18,13 +17,7 @@ import {
 
 export type { PersistedContractFailure } from "./subagent-facts";
 
-export type TurnClass =
-  | "bubble"
-  | "delivery"
-  | "context"
-  | "write-mode"
-  | "compaction-notes"
-  | "plumbing";
+export type TurnClass = "bubble" | "delivery" | "context" | "write-mode" | "plumbing";
 const emptyEvents: DeliveryEvent[] = [];
 export type DeliveryEvent = {
   turn: Turn;
@@ -76,7 +69,6 @@ export type TranscriptRow =
   | { kind: "turn"; turn: Turn; inherited: InheritedMark | null }
   | { kind: "delivery"; turn: Turn; event: DeliveryEvent; inherited: InheritedMark | null }
   | { kind: "compaction"; turn: Turn; inherited: InheritedMark | null }
-  | { kind: "compaction-notes"; turn: Turn; inherited: InheritedMark | null }
   | { kind: "write-mode"; turn: Turn; inherited: InheritedMark | null }
   | { kind: "handoff-seed"; turn: Turn; latest: boolean; inherited: InheritedMark | null }
   | {
@@ -94,7 +86,6 @@ export function classifyTurn(turn: Turn): TurnClass {
   if (turn.role === "compaction") return "plumbing";
   if (turn.role === "assistant") return "bubble";
   if (turn.role === "system" && readWriteModeSwitch(turn)) return "write-mode";
-  if (isCompactionNotesTurn(turn)) return "compaction-notes";
   if (metadata?.kind === "inbox_message" || metadata?.kind === "subagent_update") return "delivery";
   if (
     turn.role === "user" &&
@@ -121,7 +112,7 @@ function inboxMessageSender(
 }
 
 export type RowShape =
-  | { kind: "compaction" | "compaction-notes" | "write-mode" | "turn" | "handoff-seed" }
+  | { kind: "compaction" | "write-mode" | "turn" | "handoff-seed" }
   | { kind: "thread-reference"; references: readonly ThreadReference[] };
 
 export function rowOf(turn: Turn, successor: Turn | undefined): RowShape | null {
@@ -130,7 +121,6 @@ export function rowOf(turn: Turn, successor: Turn | undefined): RowShape | null 
   if (isOverflowShell(turn, successor)) return null;
   const kind = classifyTurn(turn);
   if (kind === "write-mode") return { kind: "write-mode" };
-  if (kind === "compaction-notes") return { kind: "compaction-notes" };
   if (kind === "bubble") return { kind: "turn" };
   const references = readThreadReferences(turn.blocks ?? []);
   return references.length ? { kind: "thread-reference", references } : null;
@@ -342,7 +332,6 @@ function responseGroups(rows: readonly TranscriptRow[], awaitingSubagents: boole
     if (index > 0 && ownerOf(rows[index - 1]) !== ownerOf(row)) finish();
     switch (row.kind) {
       case "compaction":
-      case "compaction-notes":
         continue;
       case "handoff-seed":
       case "delivery":
@@ -374,13 +363,8 @@ export function continuesResponse(
     return false;
   let nextIndex = index + 1;
   let autocompacting = false;
-  for (
-    let next = rows[nextIndex];
-    next?.kind === "compaction" || next?.kind === "compaction-notes";
-    next = rows[++nextIndex]
-  ) {
+  for (let next = rows[nextIndex]; next?.kind === "compaction"; next = rows[++nextIndex]) {
     if (
-      next.kind === "compaction" &&
       !isTerminalTurnStatus(next.turn.status) &&
       readCompactionFacts(next.turn).trigger === "auto"
     )

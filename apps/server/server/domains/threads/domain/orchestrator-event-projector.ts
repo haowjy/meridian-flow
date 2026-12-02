@@ -1,7 +1,5 @@
 import {
   type AGUIEvent,
-  COMPACTION_NOTES_EVENT,
-  type CompactionNotesValue,
   EventSchemas,
   EventType,
   MESSAGES_HANDED_BACK_EVENT,
@@ -16,7 +14,6 @@ import {
 import {
   ASK_UPDATED_EVENT,
   type BlockUpsertedRow,
-  isCompactionNotesTurn,
   type OrchestratorEvent,
   toolContentText,
 } from "@meridian/contracts/threads";
@@ -153,20 +150,6 @@ export function createOrchestratorEventProjector() {
                   prevTurnId: event.turn.prevTurnId ?? null,
                   position: event.turn.position,
                 } satisfies WriteModeSwitchedValue,
-              }),
-            ];
-          }
-          if (isCompactionNotesTurn(event.turn)) {
-            return [
-              parseAguiEvent({
-                type: EventType.CUSTOM,
-                name: COMPACTION_NOTES_EVENT,
-                value: {
-                  threadId: event.turn.threadId,
-                  turnId: event.turn.id,
-                  prevTurnId: event.turn.prevTurnId ?? null,
-                  position: event.turn.position,
-                } satisfies CompactionNotesValue,
               }),
             ];
           }

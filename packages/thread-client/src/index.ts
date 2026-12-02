@@ -42,8 +42,6 @@ export { baseTurnFields } from "./turns/state-helpers";
 export {
   type AwaitingDivider,
   applySnapshotTo,
-  type CompactionNotesTurnFacts,
-  compactionNotesDividerTurn,
   createAssistantTurn,
   dividersAwaitingAnchorIn,
   type EnsureAssistantTurnOptions,

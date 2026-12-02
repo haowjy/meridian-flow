@@ -5456,7 +5456,6 @@ msgstr ""
 msgid "Summary details"
 msgstr ""
 
-#: src/features/chat/compaction/CompactionNotesNotice.tsx
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Summary queued"
 msgstr ""

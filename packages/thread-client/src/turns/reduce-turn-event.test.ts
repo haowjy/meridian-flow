@@ -1,10 +1,6 @@
 import type { AGUIEvent, Turn } from "@meridian/contracts/protocol";
 import { EventType } from "@meridian/contracts/protocol";
-import {
-  answeredControlIds,
-  isCompactionNotesTurn,
-  readWriteModeSwitch,
-} from "@meridian/contracts/threads";
+import { answeredControlIds, readWriteModeSwitch } from "@meridian/contracts/threads";
 import { describe, expect, it } from "vitest";
 import { EMPTY_SYNCED_THREAD, type SyncedThread, syncedTurnStore } from "../sync/synced-thread";
 import {
@@ -186,30 +182,6 @@ describe("turn reducer", () => {
     ]);
     store.hydrate(THREAD, replies, "8000");
     expect(ids(store)).toEqual(["r1", "r2a", "r2b", "r3"]);
-    expect(store.dividersAwaitingAnchor(THREAD)).toEqual([]);
-  });
-
-  it("places live compaction_notes dividers after their anchor and holds missing anchors", () => {
-    const { store, reducer } = instance();
-    const t = (id: string, prevTurnId: string | null) =>
-      ({ id, role: "assistant", prevTurnId, blocks: [] }) as unknown as Turn;
-    const replies = [t("r1", null), t("r2", "r1")];
-    store.hydrate(THREAD, replies, "5000");
-    const frame = (turnId: string, prevTurnId: string | null, position: number) =>
-      ({
-        type: EventType.CUSTOM,
-        name: "meridian.compaction.notes",
-        value: { threadId: THREAD, turnId, prevTurnId, position },
-      }) as unknown as AGUIEvent;
-
-    reducer.applyEvent(THREAD, frame("n1", "r1", 1), "7000");
-    expect(store.turns(THREAD)?.map((turn) => turn.id)).toEqual(["r1", "n1", "r2"]);
-    expect(isCompactionNotesTurn(store.turns(THREAD)?.[1] as Turn)).toBe(true);
-
-    reducer.applyEvent(THREAD, frame("n2", "u9", 9), "7200");
-    expect(store.dividersAwaitingAnchor(THREAD)).toEqual([{ turnId: "n2", seq: "7200" }]);
-    store.hydrate(THREAD, [...replies, t("u9", "r2")], "6500");
-    expect(store.turns(THREAD)?.map((turn) => turn.id)).toEqual(["r1", "n1", "r2", "u9", "n2"]);
     expect(store.dividersAwaitingAnchor(THREAD)).toEqual([]);
   });
 });

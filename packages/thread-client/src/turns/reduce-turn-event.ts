@@ -1,11 +1,9 @@
 import type { AGUIEvent, Block, BlockType, JsonValue, Turn } from "@meridian/contracts/protocol";
 import {
   blockContentRecord,
-  COMPACTION_NOTES_EVENT,
   EventType,
   MESSAGES_HANDED_BACK_EVENT,
   RUN_STATE_EVENT,
-  readCompactionNotes,
   readMessagesHandedBack,
   readRunStartedMeta,
   readTurnsForgotten,
@@ -22,7 +20,7 @@ import {
 import { WORK_CONTEXT_PROJECTION_EVENT } from "@meridian/contracts/works";
 import { askingTurnStatus } from "../asks/asks";
 import { eventH, nextBlockSequence, readString, toBlockContent } from "./state-helpers";
-import { compactionNotesDividerTurn, switchDividerTurn } from "./turn-ops";
+import { switchDividerTurn } from "./turn-ops";
 
 type CustomBlockUpsertPayload = {
   block: {
@@ -962,16 +960,6 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
             store.ensureDividerTurn(
               threadId,
               switchDividerTurn(threadId, switched, now()),
-              seq ?? "0",
-            );
-          return;
-        }
-        if (event.name === COMPACTION_NOTES_EVENT) {
-          const notes = readCompactionNotes(event.value);
-          if (notes)
-            store.ensureDividerTurn(
-              threadId,
-              compactionNotesDividerTurn(threadId, notes, now()),
               seq ?? "0",
             );
           return;

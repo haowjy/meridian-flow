@@ -29,11 +29,11 @@ transitions around the unlocked provider call:
    notice consumption, and B's reservation. A moved leaf repeats successor
    preparation only, never the summary call.
 
-The stored wrap-up marker (notes step) carries the finish-turn facts: the conversation is
-nearing its context limit and will be summarized next, the model may finish its current step
-and save durable canon or world state to `kb/` or working notes to `.meridian/scratch/`, and the
-summary carries the conversation forward without a handoff file. History replays the marker
-as stored, inside the usual system-update wrapper.
+The stored warn marker (notes step) tells the model the conversation is nearing its context
+limit and will be summarized soon, so it can keep working normally while saving durable canon
+or world state to `kb/` or working notes to `.meridian/scratch/`. History replays the marker as
+stored inside the usual system-update wrapper during that epoch, and `isRetainableAfterCompaction`
+drops it from post-compaction retained tails.
 
 Policy numbers live in `apps/server/server/lib/gateway/model-catalog.json` (validated in
 `model-catalog.ts` and injected via `compactionPolicyFor`), never hardcoded in
@@ -48,12 +48,14 @@ Policy numbers live in `apps/server/server/lib/gateway/model-catalog.json` (vali
 and `plan.ts` plan the cut, `notes-step.ts` builds the wrap-up marker, and
 `loop/compaction-successor.ts` prepares C's successor.
 
-Wrap-up state is derived from persisted history (`isCompactionNotesTurn` since the latest
+Warn state is derived from persisted history (`hasUncompactedCompactionNotes` since the latest
 complete compaction) rather than in-memory continuation state; see
 [Compaction wrap-up](state-machines.md#compaction-wrap-up). All normal tools remain enabled
-during the wrap-up room (`tokens <= compactThresholdTokens`). A tool-free reply ends the run
-cleanly and the next run compacts first; tool continuations past `compactThresholdTokens`
-compact mid-run. Automatic compaction reserves a full wrap-up room below
+during the warn room (`tokens <= compactThresholdTokens`). On a writer chat, a finished reply
+(`end_turn`) compacts eagerly right after the reply completes while the prompt cache is still
+hot; tool continuations past `compactThresholdTokens` compact mid-run and continue the task
+directly, while an interrupted run (`ask_user`, subagent completion, Stop, or crash) compacts
+first on the next run. Automatic compaction reserves a full wrap-up room below
 `warnThresholdTokens` (`warnThresholdTokens - (compactThresholdTokens - warnThresholdTokens)`)
 for both optional tail retention and the minimal-tail check: if un-cuttable context (system
 prompt, pinned turns, and minimal tail) cannot leave that room, automatic compaction is

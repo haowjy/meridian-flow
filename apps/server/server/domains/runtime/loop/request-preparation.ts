@@ -4,7 +4,6 @@ import { estimateRequestTokens, mediaKind, type Tool } from "@meridian-flow/runt
 import {
   activeCompaction,
   encodeMediaInclusionMetadata,
-  isCompactionNotesTurn,
   type MediaContextBreak,
   nextTurnPosition,
 } from "../../threads/index.js";
@@ -16,7 +15,7 @@ import {
   decideCompaction,
 } from "./compaction/decision.js";
 import { projectActiveHistoryWithBakes } from "./compaction/index.js";
-import { prepareCompactionNotes } from "./compaction/notes-step.js";
+import { hasUncompactedCompactionNotes, prepareCompactionNotes } from "./compaction/notes-step.js";
 import { frontierLookup } from "./frontier-recording.js";
 import { createLocalTurn } from "./local-turn.js";
 import type { CompactionMediaProjectionMode, MediaInclusionDecision } from "./media-context.js";
@@ -162,7 +161,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     const requestTokens = measure(assembled);
     const latest = activeCompaction(input.turns);
     const since = input.turns.filter((turn) => !latest || turn.position > latest.position);
-    const hasWrapUpMarker = since.some(isCompactionNotesTurn);
+    const hasWrapUpMarker = hasUncompactedCompactionNotes(input.turns);
     const mode: CompactionMode = input.controlMessageId
       ? {
           kind: "manual",

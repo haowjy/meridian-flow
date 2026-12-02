@@ -13,6 +13,7 @@ import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity
 import { admitRun } from "../spawn/run-admission.js";
 import { prepareAdoptedWriterTurn, prepareBoundaryRequest } from "./boundary-preparation.js";
 import type { CompactionDecision } from "./compaction/decision.js";
+import { hasUncompactedCompactionNotes } from "./compaction/notes-step.js";
 import {
   CompactionCancelledError,
   executeCompaction,
@@ -171,11 +172,15 @@ export async function executeLoop({
   let yieldRequested = false;
   let continuingTask = false;
   let iteration = 0;
-  let pendingCompletion: TerminalCause | undefined;
+  let pendingCompletion: { cause: TerminalCause; compactIfWarned: boolean } | undefined;
   let compactionOverflow = false;
   let retriedContextOverflow = false;
 
-  function boundaryInput(overflow = false, inRunContinuation = false): DeliveryBoundary {
+  function boundaryInput(
+    overflow = false,
+    inRunContinuation = false,
+    completingReply = false,
+  ): DeliveryBoundary {
     return {
       lease: input.lease,
       currentTurn: currentTurn,
@@ -185,7 +190,8 @@ export async function executeLoop({
         : {}),
       current: { kind: "assistant" },
       continueTask:
-        continuingTask || currentTurn.role === "assistant" || !!preferredSuccessorTurnId,
+        !completingReply &&
+        (continuingTask || currentTurn.role === "assistant" || !!preferredSuccessorTurnId),
       admit: async (turn, adopted) => {
         if (
           thread.kind === "subagent" &&
@@ -237,7 +243,11 @@ export async function executeLoop({
           threadId: input.threadId,
           referenceTurnId: latestUserTurn?.id ?? currentTurn.id,
           currentTurnId: currentTurn.id,
-          turns: allTurns,
+          turns: completingReply
+            ? allTurns.map((turn) =>
+                turn.id === currentTurn.id ? { ...turn, status: "complete" as const } : turn,
+              )
+            : allTurns,
           blocks: allBlocks,
           drain,
           baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
@@ -261,6 +271,7 @@ export async function executeLoop({
   }
   async function acceptBoundary(
     result: AdoptedBatch<unknown>,
+    completingReply = false,
   ): Promise<Awaited<ReturnType<typeof drainInbox>>> {
     if (result.split && result.next.id === preferredSuccessorTurnId)
       preferredSuccessorTurnId = undefined;
@@ -302,12 +313,16 @@ export async function executeLoop({
       yieldRequested = true;
       return result.drain;
     }
-    if (result.compaction && currentTurn.role === "assistant") continuingTask = true;
+    if (result.compaction && currentTurn.role === "assistant" && !completingReply)
+      continuingTask = true;
     if (result.split) {
       const next = result.next;
       allTurns.push(next);
       currentTurn = next;
-      if (next.role === "assistant") carriedReservedFor = [];
+      if (next.role === "assistant") {
+        carriedReservedFor = [];
+        continuingTask = false;
+      }
       input.onCurrentTurnChanged?.({
         id: next.id,
         kind: currentTurnKind(next),
@@ -346,9 +361,13 @@ export async function executeLoop({
     return acceptBoundary(result.successor);
   }
 
-  async function exitRun(continueOnPending: boolean, cause: TerminalCause): Promise<boolean> {
+  async function exitRun(
+    continueOnPending: boolean,
+    cause: TerminalCause,
+    compactIfWarned = false,
+  ): Promise<boolean> {
     if (continueOnPending && cause.kind === "success") {
-      pendingCompletion = cause;
+      pendingCompletion = { cause, compactIfWarned };
       return true;
     }
     const outcome = await deps.delivery.close({
@@ -407,11 +426,16 @@ export async function executeLoop({
 
         const completion = pendingCompletion;
         pendingCompletion = undefined;
-        if (completion) {
+        const postReplyCompaction =
+          !!completion &&
+          completion.compactIfWarned &&
+          thread.kind !== "subagent" &&
+          hasUncompactedCompactionNotes(allTurns);
+        if (completion && !postReplyCompaction) {
           const closed = await deps.delivery.close({
             lease: input.lease,
             turnId: currentTurn.id,
-            cause: completion,
+            cause: completion.cause,
             localCancellation: () => (isCancelled() ? abortTerminal() : null),
             settleSummaryResponses: () => settlePendingSummary(),
             continueOnPending: true,
@@ -435,11 +459,11 @@ export async function executeLoop({
         let drain = queuedDrain;
         if (!drain) {
           const adopted = await deps.delivery.advanceBoundary(
-            boundaryInput(compactionOverflow, iteration > 0 && !completion),
+            boundaryInput(compactionOverflow, iteration > 0 && !completion, postReplyCompaction),
           );
           compactionOverflow = false;
-          if (completion && !adopted.split) return exitRun(false, completion);
-          drain = await acceptBoundary(adopted);
+          if (completion && !adopted.split) return exitRun(false, completion.cause);
+          drain = await acceptBoundary(adopted, postReplyCompaction);
         }
 
         queuedDrain = undefined;
@@ -817,7 +841,7 @@ export async function executeLoop({
           }
         }
 
-        return exitRun(true, completeTerminal(result));
+        return exitRun(true, completeTerminal(result), true);
       }
       while (await iterate()) {
         /* The next request starts only after its boundary commits. */

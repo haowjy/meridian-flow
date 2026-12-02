@@ -98,12 +98,6 @@ export type SwitchTurnFacts = {
   position: number;
 };
 
-export type CompactionNotesTurnFacts = {
-  turnId: string;
-  prevTurnId: string | null;
-  position: number;
-};
-
 export type HeldDividers = ReadonlyMap<string, { turn: Turn; seq: string }>;
 
 function placedAfterAnchor(turns: readonly Turn[], turn: Turn): Turn[] | null {
@@ -156,40 +150,6 @@ export function switchDividerTurn(
       kind: "write_mode_switch",
       mode: facts.mode,
       controlMessageId: facts.controlId,
-    },
-    executionId: null,
-    reservedForUserTurnIds: [],
-    delivery: null,
-    forgottenBy: null,
-    siblingIds: [],
-    responses: [],
-  };
-}
-
-export function compactionNotesDividerTurn(
-  threadId: string,
-  facts: CompactionNotesTurnFacts,
-  createdAt: string,
-): Turn {
-  return {
-    id: facts.turnId,
-    threadId,
-    position: facts.position,
-    prevTurnId: facts.prevTurnId,
-    role: "system",
-    origin: "system",
-    writeMode: null,
-    status: "complete",
-    promptBakeId: null,
-    finishReason: null,
-    ...baseTurnFields(),
-    error: null,
-    createdAt,
-    completedAt: createdAt,
-    blocks: [],
-    metadata: {
-      kind: "system_update",
-      section: "compaction_notes",
     },
     executionId: null,
     reservedForUserTurnIds: [],
