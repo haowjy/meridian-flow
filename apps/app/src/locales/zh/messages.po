@@ -1330,6 +1330,10 @@ msgstr ""
 msgid "Changed 1 Work"
 msgstr ""
 
+#: src/features/chat/TurnEditsReceipt.tsx
+msgid "Changed in the draft"
+msgstr "已在草稿中修改"
+
 #: src/features/chat/command-descriptor.ts
 #: src/features/chat/TurnEditsReceipt.tsx
 msgid "Changed the position of {source}"

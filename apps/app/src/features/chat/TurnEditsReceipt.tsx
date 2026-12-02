@@ -225,7 +225,12 @@ function useTurnRestores(
     (doc) => !home.has(doc) && (!several || doc.scope !== "draft" || !drafts.includes(doc.draft)),
   );
   const groups = [
-    { kind: "live", draft: null, name: null, documents: other },
+    {
+      kind: "live",
+      draft: null,
+      name: null,
+      documents: home.size ? other.filter((doc) => doc.scope !== "draft") : other,
+    },
     ...(several
       ? drafts.map((draft) => ({
           kind: "draft",
@@ -234,6 +239,12 @@ function useTurnRestores(
           documents: written(draft),
         }))
       : []),
+    {
+      kind: "draft",
+      draft: null,
+      name: t`Changed in the draft`,
+      documents: home.size ? other.filter((doc) => doc.scope === "draft") : [],
+    },
     { kind: "home", draft: null, name: t`Landed live in Your files`, documents: [...home] },
   ];
   return {
