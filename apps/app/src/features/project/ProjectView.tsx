@@ -347,7 +347,7 @@ function HydratedReviewControllers({
     draftOwner: props.draftOwner ?? null,
     address: {
       itemKey: props.draftItemKey,
-      documentId: main,
+      documentId: props.activeContextMountAlias == null ? main : undefined,
       admission: props.draftAddressAdmission,
     },
     writeItemKey: props.onSetEditorDraftItemKey,

@@ -156,12 +156,13 @@ the lane's empty page (Recently opened; a new chat); the side then shows what ma
 rule. The pressed side shows until main's item agrees.
 
 Under it, the sidebar's sources (`shell/sidebar/SourcesBody.tsx`, also the phone drawer's) are one
-strip: Chats, Space files, Your files, Agents, and Changes while it has something to offer.
-Space files pins the collapsible Attached spaces drawer above the footer, with its own scroll
-area inside the same drag-and-drop scope as the Space tree. Scratch, Unfiled (with its count)
-and Trash are quiet rows at the foot. Scratch is the picked named Work's
+strip: Chats, Space files, Attached spaces, Your files, Agents, and Changes while it has
+something to offer. Attached spaces has its own full-height pane. Hover its tab while dragging a
+file to reveal the mounts, then drop on an editable mount to copy there. Hovering Space files
+brings the home Space's tree back for a copy in the other direction. Scratch, Unfiled (with its
+count) and Trash are quiet rows at the foot. Scratch is the picked named Work's
 notes, one more tree source over that Work's tree; under No Work there is none, and a chat's
-notes stay in its Files menu. The shown pane follows main's item: a document's tree, Unfiled,
+notes stay in its Files menu. The shown pane follows main's item: a document's tree (Attached spaces for a mounted document), Unfiled,
 Scratch for a note of the picked Work, Trash for a deleted one, the Chat list for a chat, unless
 Changes is on show. A document the sidebar doesn't list (another Work's note, a chat's) leaves the
 pane where it is. Widths are per slot; the sidebar and the side panel each have one open/closed

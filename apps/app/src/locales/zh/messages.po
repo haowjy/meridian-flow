@@ -892,7 +892,7 @@ msgstr ""
 msgid "All your devices"
 msgstr "所有设备"
 
-#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Allow editing"
 msgstr ""
 
@@ -1004,9 +1004,9 @@ msgstr ""
 msgid "Attach space"
 msgstr ""
 
-#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Attach space…"
-msgstr ""
+msgstr "附加空间…"
 
 #: src/features/chat/composer/use-file-drop.ts
 msgid "Attach to this chat"
@@ -1016,9 +1016,10 @@ msgstr ""
 msgid "Attached space access"
 msgstr ""
 
-#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
+#: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Attached spaces"
-msgstr ""
+msgstr "已附加的空间"
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Attaching…"
@@ -1830,7 +1831,7 @@ msgstr ""
 msgid "Couldn't delete Trash items"
 msgstr "无法删除回收站中的项目"
 
-#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Couldn't detach"
 msgstr ""
 
@@ -1897,7 +1898,7 @@ msgstr ""
 msgid "Couldn't load Agents."
 msgstr ""
 
-#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Couldn't load attached spaces."
 msgstr ""
 
@@ -2234,7 +2235,7 @@ msgstr ""
 msgid "Couldn’t unpin {title}"
 msgstr ""
 
-#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Couldn't update"
 msgstr ""
 
@@ -2495,7 +2496,7 @@ msgstr ""
 msgid "Destination deleted"
 msgstr ""
 
-#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Detach"
 msgstr ""
 
@@ -2681,7 +2682,7 @@ msgstr ""
 
 #: src/features/project/context/DocumentIdentityBar.tsx
 #: src/features/project/context/ExtractToSpaceDialog.tsx
-#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Editable"
 msgstr ""
@@ -3398,7 +3399,7 @@ msgid "Loading document…"
 msgstr ""
 
 #: src/features/project/context/ContextTreePanel.tsx
-#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Loading files…"
 msgstr ""
 
@@ -3464,7 +3465,7 @@ msgstr ""
 #: src/features/agents/SavedDiffDialog.tsx
 #: src/features/billing/UsageCard.tsx
 #: src/features/project/context/FolderMenu.tsx
-#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/DocumentChoices.tsx
 #: src/features/project/side/SideExplorer.tsx
@@ -3497,7 +3498,7 @@ msgstr ""
 msgid "Main draft"
 msgstr ""
 
-#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Make read-only"
 msgstr ""
 
@@ -3938,7 +3939,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 #: src/features/project/context/ContextTreePanel.tsx
-#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "No files yet."
 msgstr ""
 
@@ -3991,6 +3992,10 @@ msgstr ""
 #: src/features/project/chat/ChatScratch.tsx
 msgid "No scratch notes yet."
 msgstr ""
+
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
+msgid "No spaces attached"
+msgstr "尚未附加空间"
 
 #: src/features/home/ProjectLibrary.tsx
 msgid "No spaces yet"
@@ -4527,7 +4532,7 @@ msgstr "已读取来自 {line} 的报告"
 
 #: src/features/project/context/DocumentIdentityBar.tsx
 #: src/features/project/context/ExtractToSpaceDialog.tsx
-#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Read-only"
 msgstr ""
@@ -6724,7 +6729,7 @@ msgid "You"
 msgstr ""
 
 #: src/features/project/context/ContextTreePanel.tsx
-#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "You can't open these files."
 msgstr ""
 

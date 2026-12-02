@@ -81,7 +81,14 @@ export function useEntryInteraction({
   const shell = useShellTreeVersion();
   const mount = parseToolAddress(node.uri)?.mount;
   const draft = mount?.kind === "space" && shell?.showing === "draft" ? shell.draftId : undefined;
-  const entry = useMemo(() => dragEntry(node, draft), [node, draft]);
+  const mountAlias = mount?.kind === "mount" ? mount.alias : undefined;
+  const entry = useMemo<DragEntry>(
+    () => ({
+      ...dragEntry(node, draft),
+      ...(mountAlias ? { copyFrom: { scheme, mountAlias, owner, path: node.path } } : {}),
+    }),
+    [node, draft, mountAlias, scheme, owner],
+  );
   const id = node.entryId;
   const kind: "file" | "folder" = node.kind === "file" ? "file" : "folder";
   let resolvedOwner: OpenDocumentOwner = { workId: owner.workId ?? undefined };

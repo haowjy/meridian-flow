@@ -468,7 +468,10 @@ several trees (Scratch and its earlier notes) resolves the right one. The
 scope counts hovered elements per target and the innermost target claims each
 event; `DropRegion` lights the folder row and everything open under it as one
 block. Hovering a
-closed folder or area for 600 ms reveals it; what a drop places, its route shows (`revealPlaced`). The phone shell has no drag.
+closed folder or area for 600 ms reveals it. The Attached spaces tab uses the same spring,
+but doesn't accept a drop: the writer drops on a mounted tree after it appears. Mounted rows
+carry their copy address in the drag so a copy out still works after their tab closes. What a drop
+places, its route shows (`revealPlaced`). The phone shell has no drag.
 
 A scope holds two routes: `entries` (rows dragged inside the app) and `files` (desktop files, imported
 into the target's folder; see the [import feature](../../../import/AGENTS.md)). The routes share the

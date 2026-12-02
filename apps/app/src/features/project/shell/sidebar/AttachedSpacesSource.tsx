@@ -11,9 +11,9 @@ import {
 } from "@/client/query/useSpaceMounts";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
+import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
-import { ListSectionHeader } from "@/components/ui/list-section";
 import type { RowMenu } from "@/components/ui/row-menu";
 import type { TreeFile } from "@/core/project-tree/tree-view";
 import {
@@ -31,17 +31,18 @@ import type { EntryCapabilities } from "../../context/use-entry-interaction";
 import { useTreeExpansion } from "../../context/use-tree-expansion";
 import { NOWHERE, treePlace, useTreeNoticeWords } from "../../context/use-tree-notice-words";
 import { AttachSpaceDialog } from "./AttachSpaceDialog";
-import { SidebarScroll } from "./SourcePane";
+import { type SourceDrop, SourcePane } from "./SourcePane";
 
 const MOUNTED_CAPABILITIES: EntryCapabilities = ["copy"];
 const EMPTY_OWNER = { workId: null } as const;
 
-export function AttachedSpacesSection({
+export function AttachedSpacesSource({
   projectId,
   activeDocumentId,
   activeMountAlias,
   onSelectFile,
   onMountedArea,
+  drop,
 }: {
   projectId: string;
   activeDocumentId: string | null;
@@ -52,57 +53,39 @@ export function AttachedSpacesSection({
     options?: { focus?: true },
   ) => void;
   onMountedArea: (nodeId: string, area: MoveArea | null) => void;
+  drop: SourceDrop;
 }) {
   const { mounts, isLoading, isError } = useSpaceMounts(projectId);
   const [attachOpen, setAttachOpen] = useState(false);
-  const count = mounts.length;
-  const mountedDocumentId = activeMountAlias === null ? null : activeDocumentId;
-  const [open, setOpen] = useState(count > 0 || activeMountAlias !== null || isError);
-  const [previous, setPrevious] = useState({ count, activeMountAlias, mountedDocumentId, isError });
-  const navigationChanged =
-    previous.activeMountAlias !== activeMountAlias ||
-    previous.mountedDocumentId !== mountedDocumentId;
-  if (count !== previous.count || navigationChanged || isError !== previous.isError) {
-    setPrevious({ count, activeMountAlias, mountedDocumentId, isError });
-    if (count > previous.count || (navigationChanged && activeMountAlias !== null) || isError) {
-      setOpen(true);
-    } else if (previous.count > 0 && count === 0 && activeMountAlias === null) {
-      setOpen(false);
-    }
-  }
+  const openAttach = () => setAttachOpen(true);
 
   return (
     <>
-      <section className="flex max-h-[40%] shrink-0 flex-col border-t border-border-subtle">
-        <ListSectionHeader
-          label={t`Attached spaces`}
-          level={2}
-          fold={{ open, onToggle: setOpen }}
-          foldedMark={
-            count > 0 ? (
-              <span className="font-normal text-muted-foreground text-xs tabular-nums">
-                {count}
-              </span>
-            ) : null
-          }
-          actions={
-            <IconButton
-              size="sm"
-              label={t`Attach space…`}
-              tooltipSide="bottom"
-              onClick={() => setAttachOpen(true)}
-            >
-              <Plus aria-hidden />
-            </IconButton>
-          }
-        />
-        <SidebarScroll className="px-2" hidden={!open}>
+      <SourcePane
+        label={t`Attached spaces`}
+        drop={drop}
+        actions={
+          <IconButton size="sm" label={t`Attach space…`} tooltipSide="bottom" onClick={openAttach}>
+            <Plus aria-hidden />
+          </IconButton>
+        }
+      >
+        <div className="px-2">
           {isError ? (
             <InlineErrorRow message={t`Couldn't load attached spaces.`} />
           ) : isLoading ? (
             <ListLine iconSlot status>
               <Trans>Loading…</Trans>
             </ListLine>
+          ) : mounts.length === 0 ? (
+            <div className="px-1">
+              <ListLine>
+                <Trans>No spaces attached</Trans>
+              </ListLine>
+              <Button variant="quiet" size="xs" onClick={openAttach}>
+                <Trans>Attach space…</Trans>
+              </Button>
+            </div>
           ) : (
             mounts.map((mount) => (
               <AttachedSpaceRow
@@ -115,8 +98,8 @@ export function AttachedSpacesSection({
               />
             ))
           )}
-        </SidebarScroll>
-      </section>
+        </div>
+      </SourcePane>
       <AttachSpaceDialog
         projectId={projectId}
         attached={mounts}

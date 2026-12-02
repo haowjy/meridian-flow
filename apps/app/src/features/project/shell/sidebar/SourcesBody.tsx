@@ -2,7 +2,15 @@ import { t } from "@lingui/core/macro";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { sourceAddress, UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
-import { Bot, Inbox, ListChecks, type LucideIcon, MessageSquare, Trash2 } from "lucide-react";
+import {
+  Bot,
+  Inbox,
+  Link2,
+  ListChecks,
+  type LucideIcon,
+  MessageSquare,
+  Trash2,
+} from "lucide-react";
 import {
   type ComponentType,
   createContext,
@@ -53,7 +61,7 @@ import { useTrashNavigation } from "../../routing/ProjectNavigationContext";
 import { useShellTreeVersion } from "../../tree-version";
 import { useOptionalMainItem, useShownDraft } from "../../views";
 import { AgentsSource } from "./AgentsSource";
-import { AttachedSpacesSection } from "./AttachedSpacesSection";
+import { AttachedSpacesSource } from "./AttachedSpacesSource";
 import { type ChangesScope, ChangesSource, useChangesScope } from "./ChangesSource";
 import { ChatsBody } from "./ChatsBody";
 import type { SourceDrop } from "./SourcePane";
@@ -74,7 +82,6 @@ type WriteSources = {
   scopeWorkId: string | null;
   chatThreadId: string | null;
   editorWorkId: string | null;
-  activeScheme: ProjectContextTreeScheme | null;
   activeDocumentId: string | null;
   activeMountAlias: string | null;
   onSelectFile: (
@@ -83,6 +90,7 @@ type WriteSources = {
     options?: { focus?: true },
   ) => void;
   onPicked?: () => void;
+  onMountedArea: (nodeId: string, area: MoveArea | null) => void;
   catalogs: Record<TreeKey, TreeViewResult>;
   writable: Record<TreeKey, boolean>;
   changes: ChangesScope;
@@ -144,7 +152,7 @@ function treeSource(
           writable={sources.writable[scheme]}
           projectId={sources.projectId}
           editorWorkId={sources.editorWorkId}
-          activeDocumentId={sources.activeMountAlias ? null : sources.activeDocumentId}
+          activeDocumentId={sources.activeMountAlias !== null ? null : sources.activeDocumentId}
           onSelectFile={sources.onSelectFile}
           onPicked={sources.onPicked}
           drop={drop}
@@ -198,6 +206,25 @@ const SOURCES: Record<SourceKey, Source> = {
     },
   },
   space: treeSource("space"),
+  attached: {
+    label: () => t`Attached spaces`,
+    icon: Link2,
+    useDrop: (reveal) => useTreeDropTarget({ revealKey: "attached-tab" }, { reveal }),
+    Body: ({ drop }) => {
+      const { projectId, activeDocumentId, activeMountAlias, onSelectFile, onMountedArea } =
+        useWriteSources();
+      return (
+        <AttachedSpacesSource
+          projectId={projectId}
+          activeDocumentId={activeDocumentId}
+          activeMountAlias={activeMountAlias}
+          onSelectFile={onSelectFile}
+          onMountedArea={onMountedArea}
+          drop={drop}
+        />
+      );
+    },
+  },
   home: treeSource("home"),
   agents: {
     label: () => t`Agents`,
@@ -209,7 +236,7 @@ const SOURCES: Record<SourceKey, Source> = {
         <AgentsSource
           projectId={sources.projectId}
           editorWorkId={sources.editorWorkId}
-          activeDocumentId={sources.activeDocumentId}
+          activeDocumentId={sources.activeMountAlias !== null ? null : sources.activeDocumentId}
           onSelectFile={sources.onSelectFile}
           onPicked={sources.onPicked}
           trees={{ agents: sources.catalogs.space, user: sources.catalogs.home }}
@@ -294,9 +321,16 @@ export function SourcesBody({
   onPicked,
 }: Omit<
   WriteSources,
-  "catalogs" | "writable" | "changes" | "changesCommands" | "activeDocumentId" | "activeMountAlias"
+  | "catalogs"
+  | "writable"
+  | "changes"
+  | "changesCommands"
+  | "activeDocumentId"
+  | "activeMountAlias"
+  | "onMountedArea"
 > & {
   contextLive: boolean;
+  activeScheme: ProjectContextTreeScheme | null;
   activeWorkId: string | null;
 }) {
   const scratchWorkId = useScopeScratchSource(projectId)?.owner.workId ?? null;
@@ -328,7 +362,9 @@ export function SourcesBody({
       ? mainChat.threadId
       : mainChat.kind
     : null;
-  const [picked, setPicked] = useState<SourceKey>(mainChat ? "chat" : "space");
+  const [picked, setPicked] = useState<SourceKey>(
+    activeMountAlias !== null ? "attached" : mainChat ? "chat" : "space",
+  );
   const shownRef = useRef(picked);
   shownRef.current = picked;
   const follow = useCallback((source: SourceKey) => {
@@ -367,7 +403,9 @@ export function SourcesBody({
     picked === "scratch" && !scratchWorkId
       ? mainChat
         ? "chat"
-        : (tabs.find((key) => key === activeScheme) ?? "space")
+        : activeMountAlias !== null
+          ? "attached"
+          : (tabs.find((key) => key === activeScheme) ?? "space")
       : picked;
   if (source !== picked) setPicked(source);
   const changesDrafts = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
@@ -391,13 +429,15 @@ export function SourcesBody({
     mainTree && activeDocumentId
       ? (catalogs[mainTree].tree?.findDocument(activeDocumentId)?.path ?? null)
       : null;
-  const placed =
-    (mainTree !== "home" && mainTree !== "space") ||
-    activePath !== null ||
-    activeMountAlias !== null;
+  const mountedDocumentId = activeMountAlias !== null ? activeDocumentId : null;
   useEffect(() => {
-    if (mainTree && placed) follow(sourceShowing(mainTree, activePath ?? "", shownRef.current));
-  }, [mainTree, placed, activePath, follow]);
+    if (activeMountAlias !== null) follow("attached");
+  }, [activeMountAlias, mountedDocumentId, follow]);
+  useEffect(() => {
+    if (activeMountAlias !== null || !mainTree) return;
+    if (activePath === null && (mainTree === "home" || mainTree === "space")) return;
+    follow(sourceShowing(mainTree, activePath ?? "", shownRef.current));
+  }, [activeMountAlias, mainTree, activePath, follow]);
   const [revealedFolder, setRevealedFolder] = useState<TreeReveal | null>(null);
   useEffect(() => subscribeTreeReveal(setRevealedFolder), []);
   useEffect(() => {
@@ -494,11 +534,11 @@ export function SourcesBody({
       scopeWorkId,
       chatThreadId,
       editorWorkId,
-      activeScheme,
       activeDocumentId,
       activeMountAlias,
       onSelectFile: selectFile,
       onPicked,
+      onMountedArea,
       catalogs,
       writable,
       changes,
@@ -509,11 +549,11 @@ export function SourcesBody({
       scopeWorkId,
       chatThreadId,
       editorWorkId,
-      activeScheme,
       activeDocumentId,
       activeMountAlias,
       selectFile,
       onPicked,
+      onMountedArea,
       catalogs,
       writable,
       changes,
@@ -556,16 +596,6 @@ export function SourcesBody({
           >
             <SourceView key={source} source={source} />
           </div>
-          {source === "space" ? (
-            <AttachedSpacesSection
-              key={projectId}
-              projectId={projectId}
-              activeDocumentId={activeDocumentId}
-              activeMountAlias={activeMountAlias}
-              onSelectFile={selectFile}
-              onMountedArea={onMountedArea}
-            />
-          ) : null}
           <div className="shrink-0 border-t border-border-subtle px-2 py-1">
             {foot.map((key) => (
               <FootSource
@@ -693,7 +723,7 @@ function FootSource({
 }
 
 const TAB_BUTTON =
-  "focus-ring grid size-7 shrink-0 place-items-center rounded-md transition-colors coarse:size-11";
+  "focus-ring grid h-7 w-6 shrink-0 place-items-center rounded-md transition-colors coarse:size-11";
 
 function SourceTab({
   source,
@@ -738,9 +768,9 @@ function SourceTab({
                 : cn(role.secondary, role.hover, "hover:text-foreground"),
           )}
         >
-          <Icon className="size-4" aria-hidden />
+          <Icon className="pointer-events-none size-4" aria-hidden />
           {count > 0 ? (
-            <Chip kind="badge" aria-hidden className="-top-1 -right-1 absolute">
+            <Chip kind="badge" aria-hidden className="-top-1 -right-1 pointer-events-none absolute">
               {count}
             </Chip>
           ) : null}
