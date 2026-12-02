@@ -16,6 +16,8 @@ import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAuthCheckRouteImport } from './routes/_authenticated/auth-check'
 import { Route as AuthenticatedBillingRouteImport } from './routes/_authenticated/billing'
+import { Route as OSlugOrTokenRouteImport } from './routes/o/$slugOrToken'
+import { Route as RTokenRouteImport } from './routes/r/$token'
 import { Route as AuthenticatedInvitesTokenRouteImport } from './routes/_authenticated/invites/$token'
 import { Route as AuthenticatedPProjectIdRouteImport } from './routes/_authenticated/p/$projectId'
 import { Route as AuthenticatedProjectsNewRouteImport } from './routes/_authenticated/projects/new'
@@ -24,6 +26,7 @@ import { Route as AuthenticatedSpacesNewRouteImport } from './routes/_authentica
 import { Route as ApiAuthCallbackRouteImport } from './routes/api/auth/callback'
 import { Route as AuthenticatedPProjectIdSplatRouteImport } from './routes/_authenticated/p/$projectId/$'
 import { Route as AuthenticatedSpacesProjectIdSplatRouteImport } from './routes/_authenticated/spaces/$projectId/$'
+import { Route as AuthenticatedSpacesProjectIdOutputsRouteImport } from './routes/_authenticated/spaces/$projectId_.outputs'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
@@ -68,6 +71,16 @@ const AuthenticatedBillingRoute = AuthenticatedBillingRouteImport.update({
   id: '/billing',
   path: '/billing',
   getParentRoute: () => AuthenticatedRoute,
+} as any)
+const OSlugOrTokenRoute = OSlugOrTokenRouteImport.update({
+  id: '/o/$slugOrToken',
+  path: '/o/$slugOrToken',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RTokenRoute = RTokenRouteImport.update({
+  id: '/r/$token',
+  path: '/r/$token',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedInvitesTokenRoute =
   AuthenticatedInvitesTokenRouteImport.update({
@@ -114,6 +127,12 @@ const AuthenticatedSpacesProjectIdSplatRoute =
     path: '/$',
     getParentRoute: () => AuthenticatedSpacesProjectIdRoute,
   } as any)
+const AuthenticatedSpacesProjectIdOutputsRoute =
+  AuthenticatedSpacesProjectIdOutputsRouteImport.update({
+    id: '/spaces/$projectId_/outputs',
+    path: '/spaces/$projectId/outputs',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -124,6 +143,8 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/auth-check': typeof AuthenticatedAuthCheckRoute
   '/billing': typeof AuthenticatedBillingRoute
+  '/o/$slugOrToken': typeof OSlugOrTokenRoute
+  '/r/$token': typeof RTokenRoute
   '/invites/$token': typeof AuthenticatedInvitesTokenRoute
   '/p/$projectId': typeof AuthenticatedPProjectIdRouteWithChildren
   '/projects/new': typeof AuthenticatedProjectsNewRoute
@@ -132,6 +153,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/callback': typeof ApiAuthCallbackRoute
   '/p/$projectId/$': typeof AuthenticatedPProjectIdSplatRoute
   '/spaces/$projectId/$': typeof AuthenticatedSpacesProjectIdSplatRoute
+  '/spaces/$projectId/outputs': typeof AuthenticatedSpacesProjectIdOutputsRoute
 }
 export interface FileRoutesByTo {
   '/end-session': typeof EndSessionRoute
@@ -141,6 +163,8 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/auth-check': typeof AuthenticatedAuthCheckRoute
   '/billing': typeof AuthenticatedBillingRoute
+  '/o/$slugOrToken': typeof OSlugOrTokenRoute
+  '/r/$token': typeof RTokenRoute
   '/': typeof AuthenticatedIndexRoute
   '/invites/$token': typeof AuthenticatedInvitesTokenRoute
   '/p/$projectId': typeof AuthenticatedPProjectIdRouteWithChildren
@@ -150,6 +174,7 @@ export interface FileRoutesByTo {
   '/api/auth/callback': typeof ApiAuthCallbackRoute
   '/p/$projectId/$': typeof AuthenticatedPProjectIdSplatRoute
   '/spaces/$projectId/$': typeof AuthenticatedSpacesProjectIdSplatRoute
+  '/spaces/$projectId/outputs': typeof AuthenticatedSpacesProjectIdOutputsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -161,6 +186,8 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/_authenticated/auth-check': typeof AuthenticatedAuthCheckRoute
   '/_authenticated/billing': typeof AuthenticatedBillingRoute
+  '/o/$slugOrToken': typeof OSlugOrTokenRoute
+  '/r/$token': typeof RTokenRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/invites/$token': typeof AuthenticatedInvitesTokenRoute
   '/_authenticated/p/$projectId': typeof AuthenticatedPProjectIdRouteWithChildren
@@ -170,6 +197,7 @@ export interface FileRoutesById {
   '/api/auth/callback': typeof ApiAuthCallbackRoute
   '/_authenticated/p/$projectId/$': typeof AuthenticatedPProjectIdSplatRoute
   '/_authenticated/spaces/$projectId/$': typeof AuthenticatedSpacesProjectIdSplatRoute
+  '/_authenticated/spaces/$projectId_/outputs': typeof AuthenticatedSpacesProjectIdOutputsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -182,6 +210,8 @@ export interface FileRouteTypes {
     | '/signup'
     | '/auth-check'
     | '/billing'
+    | '/o/$slugOrToken'
+    | '/r/$token'
     | '/invites/$token'
     | '/p/$projectId'
     | '/projects/new'
@@ -190,6 +220,7 @@ export interface FileRouteTypes {
     | '/api/auth/callback'
     | '/p/$projectId/$'
     | '/spaces/$projectId/$'
+    | '/spaces/$projectId/outputs'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/end-session'
@@ -199,6 +230,8 @@ export interface FileRouteTypes {
     | '/signup'
     | '/auth-check'
     | '/billing'
+    | '/o/$slugOrToken'
+    | '/r/$token'
     | '/'
     | '/invites/$token'
     | '/p/$projectId'
@@ -208,6 +241,7 @@ export interface FileRouteTypes {
     | '/api/auth/callback'
     | '/p/$projectId/$'
     | '/spaces/$projectId/$'
+    | '/spaces/$projectId/outputs'
   id:
     | '__root__'
     | '/_authenticated'
@@ -218,6 +252,8 @@ export interface FileRouteTypes {
     | '/signup'
     | '/_authenticated/auth-check'
     | '/_authenticated/billing'
+    | '/o/$slugOrToken'
+    | '/r/$token'
     | '/_authenticated/'
     | '/_authenticated/invites/$token'
     | '/_authenticated/p/$projectId'
@@ -227,6 +263,7 @@ export interface FileRouteTypes {
     | '/api/auth/callback'
     | '/_authenticated/p/$projectId/$'
     | '/_authenticated/spaces/$projectId/$'
+    | '/_authenticated/spaces/$projectId_/outputs'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -236,6 +273,8 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   LogoutRoute: typeof LogoutRoute
   SignupRoute: typeof SignupRoute
+  OSlugOrTokenRoute: typeof OSlugOrTokenRoute
+  RTokenRoute: typeof RTokenRoute
   ApiAuthCallbackRoute: typeof ApiAuthCallbackRoute
 }
 
@@ -304,6 +343,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedBillingRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/o/$slugOrToken': {
+      id: '/o/$slugOrToken'
+      path: '/o/$slugOrToken'
+      fullPath: '/o/$slugOrToken'
+      preLoaderRoute: typeof OSlugOrTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/r/$token': {
+      id: '/r/$token'
+      path: '/r/$token'
+      fullPath: '/r/$token'
+      preLoaderRoute: typeof RTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/invites/$token': {
       id: '/_authenticated/invites/$token'
       path: '/invites/$token'
@@ -360,6 +413,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSpacesProjectIdSplatRouteImport
       parentRoute: typeof AuthenticatedSpacesProjectIdRoute
     }
+    '/_authenticated/spaces/$projectId_/outputs': {
+      id: '/_authenticated/spaces/$projectId_/outputs'
+      path: '/spaces/$projectId/outputs'
+      fullPath: '/spaces/$projectId/outputs'
+      preLoaderRoute: typeof AuthenticatedSpacesProjectIdOutputsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
   }
 }
 
@@ -401,6 +461,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedProjectsNewRoute: typeof AuthenticatedProjectsNewRoute
   AuthenticatedSpacesProjectIdRoute: typeof AuthenticatedSpacesProjectIdRouteWithChildren
   AuthenticatedSpacesNewRoute: typeof AuthenticatedSpacesNewRoute
+  AuthenticatedSpacesProjectIdOutputsRoute: typeof AuthenticatedSpacesProjectIdOutputsRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
@@ -413,6 +474,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedSpacesProjectIdRoute:
     AuthenticatedSpacesProjectIdRouteWithChildren,
   AuthenticatedSpacesNewRoute: AuthenticatedSpacesNewRoute,
+  AuthenticatedSpacesProjectIdOutputsRoute:
+    AuthenticatedSpacesProjectIdOutputsRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
@@ -426,6 +489,8 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   LogoutRoute: LogoutRoute,
   SignupRoute: SignupRoute,
+  OSlugOrTokenRoute: OSlugOrTokenRoute,
+  RTokenRoute: RTokenRoute,
   ApiAuthCallbackRoute: ApiAuthCallbackRoute,
 }
 export const routeTree = rootRouteImport

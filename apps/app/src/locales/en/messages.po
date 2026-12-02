@@ -63,6 +63,11 @@ msgstr "“{name}” doesn't exist yet"
 msgid "(if the server asks for one)"
 msgstr "(if the server asks for one)"
 
+#. placeholder {0}: draftNodeIds.length
+#: src/features/outputs/OutputContentTab.tsx
+msgid "{0, plural, =0 {No items selected} one {# item selected} other {# items selected}}"
+msgstr "{0, plural, =0 {No items selected} one {# item selected} other {# items selected}}"
+
 #. placeholder {0}: nodes.length
 #: src/features/chat/SubagentHeader.tsx
 msgid "{0, plural, one {# background task} other {# background tasks}}"
@@ -117,6 +122,16 @@ msgstr "{0, plural, one {# item deleted.} other {# items deleted.}}"
 #: src/features/export/ExportProjectDialog.tsx
 msgid "{0, plural, one {# link points to {where}, which won't be included.} other {# links point to {where}, which won't be included.}}"
 msgstr "{0, plural, one {# link points to {where}, which won't be included.} other {# links point to {where}, which won't be included.}}"
+
+#. placeholder {0}: snapshot.manifest.excludedLinkCount
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "{0, plural, one {# link removed} other {# links removed}}"
+msgstr "{0, plural, one {# link removed} other {# links removed}}"
+
+#. placeholder {0}: currentSnapshot.manifest.excludedLinkCount
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "{0, plural, one {# link to excluded files removed} other {# links to excluded files removed}}"
+msgstr "{0, plural, one {# link to excluded files removed} other {# links to excluded files removed}}"
 
 #. placeholder {0}: changes.length
 #: src/features/agents/PackageChanges.tsx
@@ -653,6 +668,14 @@ msgstr "1 change"
 msgid "3 by 3, header row"
 msgstr "3 by 3, header row"
 
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "30 days"
+msgstr "30 days"
+
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "7 days"
+msgstr "7 days"
+
 #: src/features/draft-review/tree-line.ts
 msgid "A chat is deleting this."
 msgstr "A chat is deleting this."
@@ -701,6 +724,8 @@ msgstr "A ZIP of Markdown files and folders from this space."
 msgid "Accept invite"
 msgstr "Accept invite"
 
+#: src/features/outputs/CreateOutputDialog.tsx
+#: src/features/outputs/OutputPublishTab.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Access"
 msgstr "Access"
@@ -745,6 +770,10 @@ msgstr "Actions for {title}"
 msgid "Active"
 msgstr "Active"
 
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Active links"
+msgstr "Active links"
+
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Active Work"
 msgstr "Active Work"
@@ -777,6 +806,10 @@ msgstr "Add a token"
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Add column"
 msgstr "Add column"
+
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+msgid "Add comment…"
+msgstr "Add comment…"
 
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Add connection"
@@ -861,6 +894,10 @@ msgstr "AI write mode"
 msgid "AI write mode: {localizedValue}"
 msgstr "AI write mode: {localizedValue}"
 
+#: src/features/outputs/output-labels.ts
+msgid "AI-guided play over published canon"
+msgstr "AI-guided play over published canon"
+
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Alias (optional)"
 msgstr "Alias (optional)"
@@ -880,6 +917,14 @@ msgstr "Align right"
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Alignment applies to paragraphs, headings, and tables."
 msgstr "Alignment applies to paragraphs, headings, and tables."
+
+#: src/features/outputs/OutputCommentsTab.tsx
+msgid "All"
+msgstr "All"
+
+#: src/features/outputs/OutputCommentsTab.tsx
+msgid "All chapters"
+msgstr "All chapters"
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "All my spaces"
@@ -904,6 +949,11 @@ msgstr "All your devices"
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Allow editing"
 msgstr "Allow editing"
+
+#: src/features/outputs/CreateOutputDialog.tsx
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Allow reader comments"
+msgstr "Allow reader comments"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Already finished"
@@ -1025,10 +1075,15 @@ msgstr "Attach space…"
 msgid "Attach to this chat"
 msgstr "Attach to this chat"
 
+#: src/features/outputs/OutputContentTab.tsx
+msgid "Attached space"
+msgstr "Attached space"
+
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Attached space access"
 msgstr "Attached space access"
 
+#: src/features/outputs/OutputPublishTab.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Attached spaces"
@@ -1080,6 +1135,14 @@ msgstr "Beside"
 msgid "Beside your current screen"
 msgstr "Beside your current screen"
 
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Beta group A"
+msgstr "Beta group A"
+
+#: src/features/outputs/CreateOutputDialog.tsx
+msgid "Beta Readers (Ch 1-5)"
+msgstr "Beta Readers (Ch 1-5)"
+
 #. placeholder {0}: formatUsd(amountOptions.minUsd)
 #. placeholder {1}: formatUsd(amountOptions.maxUsd)
 #: src/features/billing/ExtraUsagePicker.tsx
@@ -1087,6 +1150,7 @@ msgid "Between {0} and {1}."
 msgstr "Between {0} and {1}."
 
 #: src/features/billing/BillingPage.tsx
+#: src/features/public-outputs/RoleplayPlayer.tsx
 msgid "Billing"
 msgstr "Billing"
 
@@ -1118,6 +1182,7 @@ msgid "Blocks {0}–{1}"
 msgstr "Blocks {0}–{1}"
 
 #: src/features/home/NewProjectView.tsx
+#: src/features/outputs/output-labels.ts
 msgid "Blog"
 msgstr "Blog"
 
@@ -1159,6 +1224,10 @@ msgstr "Built-in skill, read-only"
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Bulleted list"
 msgstr "Bulleted list"
+
+#: src/features/public-outputs/VideoExportView.tsx
+msgid "Bundle files"
+msgstr "Bundle files"
 
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Buy extra credits"
@@ -1286,11 +1355,14 @@ msgstr "Can't restore into {destinationName}"
 #: src/features/editor/surfaces/link/LinkForm.tsx
 #: src/features/export/ExportProjectDialog.tsx
 #: src/features/links/FollowOutcomeContent.tsx
+#: src/features/outputs/CreateOutputDialog.tsx
+#: src/features/outputs/OutputPublishTab.tsx
 #: src/features/project/context/entry-drag/DropChoiceMenu.tsx
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 #: src/features/project/shell/sidebar/TrashSource.tsx
+#: src/features/public-outputs/PublicOutputRoute.tsx
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -1301,6 +1373,15 @@ msgstr "Cancel editing"
 #: src/features/chat/UserTurn.tsx
 msgid "Cancel queue"
 msgstr "Cancel queue"
+
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+msgid "Cancel reply"
+msgstr "Cancel reply"
+
+#: src/features/public-outputs/PublicOutputRoute.tsx
+#: src/features/public-outputs/RoleplayPlayer.tsx
+msgid "Canon"
+msgstr "Canon"
 
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Caption"
@@ -1412,6 +1493,18 @@ msgstr "Changing work"
 #: src/features/chat/useComposerWorkBinding.ts
 msgid "Changing work to {0}"
 msgstr "Changing work to {0}"
+
+#: src/features/public-outputs/EditorialReader.tsx
+msgid "Chapter navigation"
+msgstr "Chapter navigation"
+
+#: src/features/outputs/output-labels.ts
+msgid "Chaptered reading site with RSS"
+msgstr "Chaptered reading site with RSS"
+
+#: src/features/public-outputs/EditorialReader.tsx
+msgid "Chapters"
+msgstr "Chapters"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "chart"
@@ -1565,6 +1658,10 @@ msgstr "Close all"
 msgid "Close artifact preview"
 msgstr "Close artifact preview"
 
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+msgid "Close comments"
+msgstr "Close comments"
+
 #: src/features/account/PhoneSettings.tsx
 msgid "Close settings"
 msgstr "Close settings"
@@ -1598,6 +1695,11 @@ msgstr "codeblock"
 msgid "Collaborative document editor"
 msgstr "Collaborative document editor"
 
+#. placeholder {0}: entry.name
+#: src/features/outputs/OutputContentTab.tsx
+msgid "Collapse {0}"
+msgstr "Collapse {0}"
+
 #: src/features/chat/composer/Composer.tsx
 msgid "Collapse message box"
 msgstr "Collapse message box"
@@ -1622,6 +1724,10 @@ msgstr "Comes back when {keptWith} is restored"
 msgid "Commands"
 msgstr "Commands"
 
+#: src/features/public-outputs/EditorialReader.tsx
+msgid "Comment"
+msgstr "Comment"
+
 #: src/features/project/context/DocumentIdentityBar.tsx
 msgid "Comment only"
 msgstr "Comment only"
@@ -1629,6 +1735,12 @@ msgstr "Comment only"
 #: src/lib/space-role.ts
 msgid "Commenter"
 msgstr "Commenter"
+
+#: src/features/outputs/OutputDetailPane.tsx
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+#: src/features/public-outputs/PublicOutputRoute.tsx
+msgid "Comments"
+msgstr "Comments"
 
 #: src/features/draft-review/ReviewTargetPicker.tsx
 msgid "Compare with"
@@ -1667,6 +1779,15 @@ msgstr "Connection removed"
 msgid "Connections"
 msgstr "Connections"
 
+#: src/features/outputs/OutputDetailPane.tsx
+msgid "Content"
+msgstr "Content"
+
+#: src/features/public-outputs/PublicOutputRoute.tsx
+#: src/features/public-outputs/SnapshotNavTree.tsx
+msgid "Contents"
+msgstr "Contents"
+
 #: src/features/import/ImportPanel.tsx
 msgid "Continue…"
 msgstr "Continue…"
@@ -1679,6 +1800,7 @@ msgstr "Continues from <0/>"
 #: src/features/chat/AssistantTurnActions.tsx
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
+#: src/features/outputs/OutputLinksTab.tsx
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 #: src/rich-content/DocumentCodeBlock.tsx
 msgid "Copied"
@@ -1730,6 +1852,7 @@ msgstr "Copy here"
 msgid "Copy image"
 msgstr "Copy image"
 
+#: src/features/outputs/OutputLinksTab.tsx
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Copy link"
 msgstr "Copy link"
@@ -1746,9 +1869,17 @@ msgstr "Copy message"
 msgid "Copy reference"
 msgstr "Copy reference"
 
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Copy RSS"
+msgstr "Copy RSS"
+
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Copy the name you typed"
 msgstr "Copy the name you typed"
+
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Copy this link now. It won't be shown again."
+msgstr "Copy this link now. It won't be shown again."
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Copy this link now. It won’t be shown again."
@@ -1825,6 +1956,7 @@ msgstr "Couldn’t confirm this preference saved."
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
+#: src/features/outputs/OutputLinksTab.tsx
 #: src/features/project/context/CopyRows.tsx
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Couldn't copy"
@@ -1842,6 +1974,18 @@ msgstr "Couldn't create a Work"
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Couldn't create invite"
 msgstr "Couldn't create invite"
+
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Couldn't create link"
+msgstr "Couldn't create link"
+
+#: src/features/outputs/CreateOutputDialog.tsx
+msgid "Couldn't create output"
+msgstr "Couldn't create output"
+
+#: src/features/outputs/CreateOutputDialog.tsx
+msgid "Couldn't create output."
+msgstr "Couldn't create output."
 
 #: src/features/chat/derivation/derive-conversation.ts
 msgid "Couldn't create this fork."
@@ -1943,6 +2087,7 @@ msgstr "Couldn't load agents."
 msgid "Couldn't load Agents."
 msgstr "Couldn't load Agents."
 
+#: src/features/outputs/OutputContentTab.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Couldn't load attached spaces."
 msgstr "Couldn't load attached spaces."
@@ -1953,6 +2098,11 @@ msgstr "Couldn't load attached spaces."
 msgid "Couldn't load chats."
 msgstr "Couldn't load chats."
 
+#: src/features/outputs/OutputCommentsTab.tsx
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+msgid "Couldn't load comments."
+msgstr "Couldn't load comments."
+
 #: src/features/billing/UsageCard.tsx
 msgid "Couldn’t load credits."
 msgstr "Couldn’t load credits."
@@ -1961,9 +2111,21 @@ msgstr "Couldn’t load credits."
 msgid "Couldn't load documents."
 msgstr "Couldn't load documents."
 
+#: src/features/public-outputs/VideoExportView.tsx
+msgid "Couldn't load file."
+msgstr "Couldn't load file."
+
+#: src/features/public-outputs/WebGamePlayer.tsx
+msgid "Couldn't load game."
+msgstr "Couldn't load game."
+
 #: src/core/editor/images/RemoteImagePlaceholder.tsx
 msgid "Couldn't load image"
 msgstr "Couldn't load image"
+
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Couldn't load links."
+msgstr "Couldn't load links."
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Couldn’t load members."
@@ -1976,6 +2138,10 @@ msgstr "Couldn't load models."
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "Couldn't load more chats."
 msgstr "Couldn't load more chats."
+
+#: src/features/outputs/OutputsPage.tsx
+msgid "Couldn't load outputs."
+msgstr "Couldn't load outputs."
 
 #: src/features/billing/BillingPage.tsx
 msgid "Couldn’t load plans."
@@ -1994,6 +2160,14 @@ msgstr "Couldn't load recent documents."
 msgid "Couldn't load references."
 msgstr "Couldn't load references."
 
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Couldn't load snapshots."
+msgstr "Couldn't load snapshots."
+
+#: src/features/outputs/OutputContentTab.tsx
+msgid "Couldn't load space files."
+msgstr "Couldn't load space files."
+
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Couldn't load spaces."
 msgstr "Couldn't load spaces."
@@ -2005,6 +2179,10 @@ msgstr "Couldn't load the conversation this fork continues."
 #: src/features/export/ExportProjectDialog.tsx
 msgid "Couldn't load the preview."
 msgstr "Couldn't load the preview."
+
+#: src/features/public-outputs/EditorialReader.tsx
+msgid "Couldn't load this chapter."
+msgstr "Couldn't load this chapter."
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Couldn't load this document."
@@ -2076,6 +2254,10 @@ msgstr "Couldn't open this folder."
 msgid "Couldn’t open this page"
 msgstr "Couldn’t open this page"
 
+#: src/features/public-outputs/PublicOutputRoute.tsx
+msgid "Couldn't open this page."
+msgstr "Couldn't open this page."
+
 #: src/routes/_authenticated/spaces/$projectId.tsx
 msgid "Couldn’t open this space"
 msgstr "Couldn’t open this space"
@@ -2087,6 +2269,14 @@ msgstr "Couldn’t open this."
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn’t pin {title}"
 msgstr "Couldn’t pin {title}"
+
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+msgid "Couldn't post comment."
+msgstr "Couldn't post comment."
+
+#: src/features/outputs/OutputDetailPane.tsx
+msgid "Couldn't publish"
+msgstr "Couldn't publish"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Couldn't queue the summary."
@@ -2170,6 +2360,11 @@ msgstr "Couldn't retry"
 msgid "Couldn't revert"
 msgstr "Couldn't revert"
 
+#: src/features/outputs/OutputLinksTab.tsx
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Couldn't revoke"
+msgstr "Couldn't revoke"
+
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Couldn't revoke invite"
 msgstr "Couldn't revoke invite"
@@ -2185,7 +2380,10 @@ msgstr "Couldn't run that skill"
 #: src/client/account/account-lifetime.ts
 #: src/client/commands/submit.ts
 #: src/features/agents/PackageSave.tsx
+#: src/features/outputs/OutputDetailPane.tsx
+#: src/features/outputs/OutputPublishTab.tsx
 #: src/features/project/shell/InlineProjectTitle.tsx
+#: src/features/public-outputs/PublicOutputRoute.tsx
 msgid "Couldn't save"
 msgstr "Couldn't save"
 
@@ -2225,6 +2423,10 @@ msgstr "Couldn't send a message to {line}"
 msgid "Couldn't send now."
 msgstr "Couldn't send now."
 
+#: src/features/public-outputs/RoleplayPlayer.tsx
+msgid "Couldn't send turn."
+msgstr "Couldn't send turn."
+
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Couldn't send your answer."
 msgstr "Couldn't send your answer."
@@ -2237,6 +2439,10 @@ msgstr "Couldn't send."
 #: src/features/chat/chat-card-copy.ts
 msgid "Couldn't start a new brief."
 msgstr "Couldn't start a new brief."
+
+#: src/features/public-outputs/RoleplayPlayer.tsx
+msgid "Couldn't start a new session."
+msgstr "Couldn't start a new session."
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Couldn't start the retry."
@@ -2297,6 +2503,7 @@ msgid "Couldn’t unpin {title}"
 msgstr "Couldn’t unpin {title}"
 
 #: src/features/chat/ThreadVisibilityToggle.tsx
+#: src/features/outputs/OutputCommentsTab.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Couldn't update"
 msgstr "Couldn't update"
@@ -2339,9 +2546,21 @@ msgstr "Create a space"
 msgid "Create a Work"
 msgstr "Create a Work"
 
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Create access link"
+msgstr "Create access link"
+
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Create invite link"
 msgstr "Create invite link"
+
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Create link"
+msgstr "Create link"
+
+#: src/features/outputs/CreateOutputDialog.tsx
+msgid "Create output"
+msgstr "Create output"
 
 #: src/features/home/NewProjectView.tsx
 #: src/features/home/ProjectLibrary.tsx
@@ -2377,6 +2596,11 @@ msgstr "Creating a Work…"
 #: src/features/project/ProjectCreationNotice.tsx
 msgid "Creating space…"
 msgstr "Creating space…"
+
+#: src/features/outputs/CreateOutputDialog.tsx
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Creating…"
+msgstr "Creating…"
 
 #: src/features/account/SettingsDialog.tsx
 #: src/features/billing/UsageCard.tsx
@@ -2558,6 +2782,11 @@ msgstr "Deleting…"
 msgid "Describe this image for screen readers"
 msgstr "Describe this image for screen readers"
 
+#: src/features/outputs/CreateOutputDialog.tsx
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Description"
+msgstr "Description"
+
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Destination"
 msgstr "Destination"
@@ -2664,10 +2893,23 @@ msgstr "Doesn't exist yet"
 msgid "Download"
 msgstr "Download"
 
+#: src/features/public-outputs/VideoExportView.tsx
+msgid "Download bundle (.zip)"
+msgstr "Download bundle (.zip)"
+
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "Download image"
 msgstr "Download image"
+
+#: src/features/outputs/OutputDetailPane.tsx
+#: src/features/public-outputs/PublicOutputRoute.tsx
+msgid "Download ZIP"
+msgstr "Download ZIP"
+
+#: src/features/outputs/output-labels.ts
+msgid "Downloadable script, storyboard, and asset ZIP"
+msgstr "Downloadable script, storyboard, and asset ZIP"
 
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
 msgid "Downloaded"
@@ -2792,6 +3034,7 @@ msgid "Editor formatting toolbar"
 msgstr "Editor formatting toolbar"
 
 #: src/features/account/SettingsDialog.tsx
+#: src/features/outputs/OutputLinksTab.tsx
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Email"
 msgstr "Email"
@@ -2818,13 +3061,28 @@ msgstr "Enclosing folder"
 msgid "Ends on {date}"
 msgstr "Ends on {date}"
 
+#: src/features/outputs/CreateOutputDialog.tsx
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Enter a title."
+msgstr "Enter a title."
+
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Enter an amount in USD."
 msgstr "Enter an amount in USD."
 
+#: src/features/outputs/CreateOutputDialog.tsx
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Entry file path"
+msgstr "Entry file path"
+
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "epigraph"
 msgstr "epigraph"
+
+#. placeholder {0}: entry.name
+#: src/features/outputs/OutputContentTab.tsx
+msgid "Expand {0}"
+msgstr "Expand {0}"
 
 #: src/features/chat/composer/Composer.tsx
 msgid "Expand message box"
@@ -2842,10 +3100,19 @@ msgstr "Experimental"
 msgid "Expired"
 msgstr "Expired"
 
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Expires"
+msgstr "Expires"
+
 #. placeholder {0}: artifact.expiresAt
 #: src/features/chat/ArtifactGrid.tsx
 msgid "expires {0}"
 msgstr "expires {0}"
+
+#. placeholder {0}: formatRelativeTime(token.expiresAt, now)
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Expires {0}"
+msgstr "Expires {0}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Explored"
@@ -2955,6 +3222,8 @@ msgstr "File too large (limit: {limit})"
 
 #: src/features/chat/ChatFilesMenu.tsx
 #: src/features/project/side/SidePicker.tsx
+#: src/features/public-outputs/PublicOutputRoute.tsx
+#: src/features/public-outputs/WebGamePlayer.tsx
 msgid "Files"
 msgstr "Files"
 
@@ -2970,6 +3239,10 @@ msgstr "Files can't be dropped into Uploads"
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Files…"
 msgstr "Files…"
+
+#: src/features/outputs/OutputCommentsTab.tsx
+msgid "Filter comments"
+msgstr "Filter comments"
 
 #: src/features/chat/SubagentHeader.tsx
 msgid "Filter tasks"
@@ -3248,6 +3521,10 @@ msgstr "Include Scratch"
 msgid "Include Uploads"
 msgstr "Include Uploads"
 
+#: src/features/outputs/OutputContentTab.tsx
+msgid "Included content"
+msgstr "Included content"
+
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Inline code"
 msgstr "Inline code"
@@ -3303,6 +3580,10 @@ msgstr "Invalid name"
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Invite link"
 msgstr "Invite link"
+
+#: src/features/outputs/output-labels.ts
+msgid "Invite-only"
+msgstr "Invite-only"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Invoked {skill}"
@@ -3378,7 +3659,12 @@ msgstr "Kept while {works} has changes to it."
 msgid "Kept while {works} have changes to it."
 msgstr "Kept while {works} have changes to it."
 
+#: src/features/outputs/CreateOutputDialog.tsx
+msgid "Kind"
+msgstr "Kind"
+
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
+#: src/features/outputs/OutputLinksTab.tsx
 msgid "Label"
 msgstr "Label"
 
@@ -3452,6 +3738,10 @@ msgstr "Link text"
 msgid "Link to “{0}” (doesn't exist yet)"
 msgstr "Link to “{0}” (doesn't exist yet)"
 
+#: src/features/outputs/OutputDetailPane.tsx
+msgid "Links & access"
+msgstr "Links & access"
+
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "list"
 msgstr "list"
@@ -3462,6 +3752,7 @@ msgstr "litrpg"
 
 #: src/features/draft-review/DraftSwitcher.tsx
 #: src/features/draft-review/ReviewTargetPicker.tsx
+#: src/features/outputs/OutputPublishTab.tsx
 msgid "Live"
 msgstr "Live"
 
@@ -3494,6 +3785,11 @@ msgstr "Loading Agents…"
 msgid "Loading changes…"
 msgstr "Loading changes…"
 
+#: src/features/outputs/OutputCommentsTab.tsx
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+msgid "Loading comments…"
+msgstr "Loading comments…"
+
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Loading connections…"
 msgstr "Loading connections…"
@@ -3502,10 +3798,15 @@ msgstr "Loading connections…"
 msgid "Loading document…"
 msgstr "Loading document…"
 
+#: src/features/outputs/OutputContentTab.tsx
 #: src/features/project/context/ContextTreePanel.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Loading files…"
 msgstr "Loading files…"
+
+#: src/features/public-outputs/WebGamePlayer.tsx
+msgid "Loading game…"
+msgstr "Loading game…"
 
 #: src/core/editor/images/ImageNodeView.tsx
 msgid "Loading image"
@@ -3514,6 +3815,10 @@ msgstr "Loading image"
 #: src/core/editor/FigureNodeView.tsx
 msgid "Loading image…"
 msgstr "Loading image…"
+
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Loading links…"
+msgstr "Loading links…"
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Loading members…"
@@ -3527,6 +3832,10 @@ msgstr "Loading models…"
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Loading more…"
 msgstr "Loading more…"
+
+#: src/features/outputs/OutputsPage.tsx
+msgid "Loading outputs…"
+msgstr "Loading outputs…"
 
 #: src/features/project/context/viewers/TextViewer.tsx
 msgid "Loading preview…"
@@ -3547,6 +3856,14 @@ msgstr "Loading references…"
 #: src/features/chat/SpawnReportCard.tsx
 msgid "Loading report…"
 msgstr "Loading report…"
+
+#: src/features/public-outputs/RoleplayPlayer.tsx
+msgid "Loading session…"
+msgstr "Loading session…"
+
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Loading snapshots…"
+msgstr "Loading snapshots…"
 
 #: src/routes/_authenticated/spaces/$projectId.tsx
 msgid "Loading space…"
@@ -3578,6 +3895,9 @@ msgstr "Loading Works…"
 #: src/features/project/side/DocumentChoices.tsx
 #: src/features/project/side/SideExplorer.tsx
 #: src/features/project/side/SidePicker.tsx
+#: src/features/public-outputs/EditorialReader.tsx
+#: src/features/public-outputs/PublicOutputRoute.tsx
+#: src/features/public-outputs/VideoExportView.tsx
 msgid "Loading…"
 msgstr "Loading…"
 
@@ -3857,6 +4177,10 @@ msgstr "Moving to {0}"
 msgid "Moving to the top"
 msgstr "Moving to the top"
 
+#: src/features/outputs/CreateOutputDialog.tsx
+msgid "my-story"
+msgstr "my-story"
+
 #: src/features/connections/AddConnectionForm.tsx
 msgid "Name"
 msgstr "Name"
@@ -3889,6 +4213,10 @@ msgstr "Needs port 443"
 #: src/features/connections/connection-status.ts
 msgid "Needs sign-in"
 msgstr "Needs sign-in"
+
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Never"
+msgstr "Never"
 
 #: src/features/draft-review/DraftFileRow.tsx
 #: src/features/project/shell/sidebar/ChangesSource.tsx
@@ -3933,6 +4261,10 @@ msgstr "New file"
 msgid "New folder"
 msgstr "New folder"
 
+#: src/features/public-outputs/PublicOutputRoute.tsx
+msgid "New game"
+msgstr "New game"
+
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "New in {address}"
 msgstr "New in {address}"
@@ -3944,6 +4276,15 @@ msgstr "New in {place}"
 #: src/features/draft-review/ReviewTreeRow.tsx
 msgid "New in this draft"
 msgstr "New in this draft"
+
+#: src/features/outputs/CreateOutputDialog.tsx
+#: src/features/outputs/OutputsPage.tsx
+msgid "New output"
+msgstr "New output"
+
+#: src/features/public-outputs/PublicOutputRoute.tsx
+msgid "New session"
+msgstr "New session"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "New skill"
@@ -3976,6 +4317,10 @@ msgstr "No"
 #: src/features/project/context/CopyRows.tsx
 msgid "No access"
 msgstr "No access"
+
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "No active links yet."
+msgstr "No active links yet."
 
 #: src/features/chat/command-descriptor.ts
 msgid "No Agent changes to save"
@@ -4033,6 +4378,10 @@ msgstr "No chats yet."
 msgid "No column has been resized yet."
 msgstr "No column has been resized yet."
 
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+msgid "No comments on this chapter yet."
+msgstr "No comments on this chapter yet."
+
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "No differences from the saved version"
 msgstr "No differences from the saved version"
@@ -4048,6 +4397,10 @@ msgstr "No files attached in this chat yet."
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "No files in {containerLabel}."
 msgstr "No files in {containerLabel}."
+
+#: src/features/outputs/OutputContentTab.tsx
+msgid "No files in this space yet."
+msgstr "No files in this space yet."
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "No files match “{query}”."
@@ -4080,6 +4433,10 @@ msgstr "No longer available"
 msgid "No matches found before the search stopped"
 msgstr "No matches found before the search stopped"
 
+#: src/features/outputs/OutputCommentsTab.tsx
+msgid "No matching comments."
+msgstr "No matching comments."
+
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "No newline at end of file"
 msgstr "No newline at end of file"
@@ -4088,6 +4445,14 @@ msgstr "No newline at end of file"
 msgid "No other spaces available."
 msgstr "No other spaces available."
 
+#: src/features/outputs/OutputsPage.tsx
+msgid "No outputs yet"
+msgstr "No outputs yet"
+
+#: src/features/outputs/OutputsPage.tsx
+msgid "No outputs yet."
+msgstr "No outputs yet."
+
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "No pending changes."
 msgstr "No pending changes."
@@ -4095,6 +4460,10 @@ msgstr "No pending changes."
 #: src/features/billing/BillingPage.tsx
 msgid "No plans available."
 msgstr "No plans available."
+
+#: src/features/outputs/OutputCommentsTab.tsx
+msgid "No reader comments yet."
+msgstr "No reader comments yet."
 
 #: src/features/chat/SpawnReportCard.tsx
 #: src/features/chat/thread-report-renderer.tsx
@@ -4108,6 +4477,10 @@ msgstr "No results"
 #: src/features/project/chat/ChatScratch.tsx
 msgid "No scratch notes yet."
 msgstr "No scratch notes yet."
+
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "No snapshots published yet."
+msgstr "No snapshots published yet."
 
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "No spaces attached"
@@ -4197,6 +4570,10 @@ msgstr "Not imported: {0}"
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Not moved"
 msgstr "Not moved"
+
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Not published yet"
+msgstr "Not published yet"
 
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Not renamed"
@@ -4321,6 +4698,12 @@ msgstr "Only on this device"
 msgid "Only you can see this chat"
 msgstr "Only you can see this chat"
 
+#: src/features/outputs/output-labels.ts
+#: src/features/outputs/OutputCommentsTab.tsx
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Open"
+msgstr "Open"
+
 #: src/features/chat/OpenSubagentChatButton.tsx
 msgid "Open \"{name}\""
 msgstr "Open \"{name}\""
@@ -4359,6 +4742,10 @@ msgstr "Open {title}"
 #: src/features/project/context/RecentDocumentsLanding.tsx
 msgid "Open a document or start a new one"
 msgstr "Open a document or start a new one"
+
+#: src/features/public-outputs/VideoExportView.tsx
+msgid "Open asset"
+msgstr "Open asset"
 
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "Open chats"
@@ -4444,6 +4831,14 @@ msgstr "Opening Stripe…"
 msgid "Opening the link"
 msgstr "Opening the link"
 
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Optional email"
+msgstr "Optional email"
+
+#: src/features/outputs/CreateOutputDialog.tsx
+msgid "Optional summary for readers"
+msgstr "Optional summary for readers"
+
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "ordered"
 msgstr "ordered"
@@ -4469,6 +4864,10 @@ msgstr "Other…"
 msgid "Out of credits"
 msgstr "Out of credits"
 
+#: src/features/public-outputs/RoleplayPlayer.tsx
+msgid "Out of credits."
+msgstr "Out of credits."
+
 #: src/features/chat/web-renderers.tsx
 msgid "Outline"
 msgstr "Outline"
@@ -4477,9 +4876,18 @@ msgstr "Outline"
 msgid "Output speed"
 msgstr "Output speed"
 
+#: src/features/outputs/OutputDetailPane.tsx
+msgid "Output title"
+msgstr "Output title"
+
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Output tokens"
 msgstr "Output tokens"
+
+#: src/features/outputs/OutputsPage.tsx
+#: src/features/project/shell/ProjectMenu.tsx
+msgid "Outputs"
+msgstr "Outputs"
 
 #: src/features/billing/UsageCard.tsx
 msgid "Over your monthly credits"
@@ -4586,6 +4994,22 @@ msgstr "Plain text"
 msgid "Plans"
 msgstr "Plans"
 
+#: src/features/outputs/output-labels.ts
+msgid "Playable sandboxed bundle"
+msgstr "Playable sandboxed bundle"
+
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+msgid "Post comment"
+msgstr "Post comment"
+
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+msgid "Posting…"
+msgstr "Posting…"
+
+#: src/features/outputs/output-labels.ts
+msgid "Posts site with RSS"
+msgstr "Posts site with RSS"
+
 #: src/features/account/SettingsDialog.tsx
 msgid "Preferences"
 msgstr "Preferences"
@@ -4602,6 +5026,10 @@ msgstr "Printed"
 msgid "Private"
 msgstr "Private"
 
+#: src/features/outputs/output-labels.ts
+msgid "Private snapshot with reader comments"
+msgstr "Private snapshot with reader comments"
+
 #: src/features/account/AccountMenu.tsx
 #: src/features/account/SettingsDialog.tsx
 msgid "Profile"
@@ -4610,6 +5038,38 @@ msgstr "Profile"
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Properties"
 msgstr "Properties"
+
+#: src/features/outputs/output-labels.ts
+msgid "Public"
+msgstr "Public"
+
+#: src/features/outputs/CreateOutputDialog.tsx
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Public address"
+msgstr "Public address"
+
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Public link"
+msgstr "Public link"
+
+#: src/features/outputs/OutputDetailPane.tsx
+msgid "Publish"
+msgstr "Publish"
+
+#: src/features/outputs/OutputDetailPane.tsx
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Publish snapshot"
+msgstr "Publish snapshot"
+
+#. placeholder {0}: currentSnapshot.versionNumber
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Published snapshot v{0}"
+msgstr "Published snapshot v{0}"
+
+#: src/features/outputs/OutputDetailPane.tsx
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Publishing…"
+msgstr "Publishing…"
 
 #: src/features/billing/CheckoutReturnNotice.tsx
 msgid "Purchase confirmed"
@@ -4799,6 +5259,7 @@ msgid "Reload to update"
 msgstr "Reload to update"
 
 #: src/core/editor/images/ImageNodeView.tsx
+#: src/features/outputs/OutputContentTab.tsx
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Remove"
 msgstr "Remove"
@@ -4811,6 +5272,10 @@ msgstr "Remove connection"
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 msgid "Remove link"
 msgstr "Remove link"
+
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+msgid "Remove quote"
+msgstr "Remove quote"
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Remove reference"
@@ -4878,6 +5343,10 @@ msgstr "Renews on {date}"
 msgid "Renews yearly until you cancel."
 msgstr "Renews yearly until you cancel."
 
+#: src/features/outputs/OutputCommentsTab.tsx
+msgid "Reopen"
+msgstr "Reopen"
+
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Replace"
 msgstr "Replace"
@@ -4896,6 +5365,7 @@ msgid "Replied in chat"
 msgstr "Replied in chat"
 
 #: src/features/chat/mcp-renderers.tsx
+#: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "Reply"
 msgstr "Reply"
 
@@ -4923,9 +5393,18 @@ msgstr "Reply in chat instead"
 msgid "Reply too large"
 msgstr "Reply too large"
 
+#. placeholder {0}: replyTo.authorName
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+msgid "Replying to {0}"
+msgstr "Replying to {0}"
+
 #: src/features/chat/SpawnReportCard.tsx
 msgid "Report is unavailable"
 msgstr "Report is unavailable"
+
+#: src/features/public-outputs/PublicOutputRoute.tsx
+msgid "Reset"
+msgstr "Reset"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Reset column widths"
@@ -4942,6 +5421,15 @@ msgstr "Resize side panel"
 #: src/features/project/shell/ProjectShell.tsx
 msgid "Resize sidebar"
 msgstr "Resize sidebar"
+
+#: src/features/outputs/OutputCommentsTab.tsx
+msgid "Resolve"
+msgstr "Resolve"
+
+#: src/features/outputs/output-labels.ts
+#: src/features/outputs/OutputCommentsTab.tsx
+msgid "Resolved"
+msgstr "Resolved"
 
 #: src/features/chat/useLiveTurnAnnouncements.ts
 msgid "Response complete"
@@ -5069,9 +5557,30 @@ msgstr "Retry the handoff brief"
 msgid "returned more than the AI can read ({kilobytes} KB)"
 msgstr "returned more than the AI can read ({kilobytes} KB)"
 
+#: src/features/outputs/output-labels.ts
+msgid "Review"
+msgstr "Review"
+
+#: src/features/outputs/output-labels.ts
+msgid "Review link"
+msgstr "Review link"
+
+#: src/features/outputs/OutputLinksTab.tsx
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Revoke"
 msgstr "Revoke"
+
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Revoke output"
+msgstr "Revoke output"
+
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Revoke this output? All public and reviewer links will stop working immediately."
+msgstr "Revoke this output? All public and reviewer links will stop working immediately."
+
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Revoking…"
+msgstr "Revoking…"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 #: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
@@ -5088,6 +5597,7 @@ msgid "Role for {0}"
 msgstr "Role for {0}"
 
 #: src/features/home/NewProjectView.tsx
+#: src/features/outputs/output-labels.ts
 msgid "Roleplay"
 msgstr "Roleplay"
 
@@ -5098,6 +5608,11 @@ msgstr "Row"
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Row options"
 msgstr "Row options"
+
+#: src/features/outputs/OutputLinksTab.tsx
+#: src/features/public-outputs/PublicOutputRoute.tsx
+msgid "RSS feed"
+msgstr "RSS feed"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "rule"
@@ -5134,6 +5649,7 @@ msgid "Save all"
 msgstr "Save all"
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
+#: src/features/outputs/OutputPublishTab.tsx
 msgid "Save changes"
 msgstr "Save changes"
 
@@ -5145,6 +5661,10 @@ msgstr "Save link"
 msgid "Save name and location"
 msgstr "Save name and location"
 
+#: src/features/outputs/OutputContentTab.tsx
+msgid "Save selection"
+msgstr "Save selection"
+
 #: src/core/editor/asset-image-render-state.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Save this document to a space to add images."
@@ -5152,6 +5672,7 @@ msgstr "Save this document to a space to add images."
 
 #: src/features/agents/PackageSave.tsx
 #: src/features/agents/SavedDiffDialog.tsx
+#: src/features/public-outputs/PublicOutputRoute.tsx
 msgid "Saved"
 msgstr "Saved"
 
@@ -5202,6 +5723,9 @@ msgstr "Saving Agents…"
 
 #: src/features/agents/PackageSave.tsx
 #: src/features/connections/ToolChooser.tsx
+#: src/features/outputs/OutputContentTab.tsx
+#: src/features/outputs/OutputPublishTab.tsx
+#: src/features/public-outputs/PublicOutputRoute.tsx
 msgid "Saving…"
 msgstr "Saving…"
 
@@ -5318,9 +5842,17 @@ msgstr "Section: {0}"
 msgid "See files"
 msgstr "See files"
 
+#: src/features/public-outputs/VideoExportView.tsx
+msgid "Select a file to preview."
+msgstr "Select a file to preview."
+
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "Select a Work to create a document"
 msgstr "Select a Work to create a document"
+
+#: src/features/outputs/OutputDetailPane.tsx
+msgid "Select at least one file"
+msgstr "Select at least one file"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Select more than one cell to merge them."
@@ -5349,6 +5881,10 @@ msgstr "Selected Agent unavailable"
 #: src/features/chat/CreationComposer.tsx
 msgid "Selected Work unavailable"
 msgstr "Selected Work unavailable"
+
+#: src/features/public-outputs/RoleplayPlayer.tsx
+msgid "Send"
+msgstr "Send"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Send answer"
@@ -5383,14 +5919,23 @@ msgstr "Sent"
 msgid "Sent a message to {line}"
 msgstr "Sent a message to {line}"
 
+#: src/features/outputs/output-labels.ts
+msgid "Serial"
+msgstr "Serial"
+
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Set"
 msgstr "Set"
+
+#: src/features/outputs/OutputLinksTab.tsx
+msgid "Set a public address in Publish settings."
+msgstr "Set a public address in Publish settings."
 
 #: src/features/account/AccountMenu.tsx
 #: src/features/account/PhoneSettings.tsx
 #: src/features/account/SettingsDialog.tsx
 #: src/features/billing/BillingPage.tsx
+#: src/features/outputs/OutputPublishTab.tsx
 #: src/features/project/shell/ProjectMenu.tsx
 msgid "Settings"
 msgstr "Settings"
@@ -5407,6 +5952,10 @@ msgstr "Share “{project}”"
 #: src/features/project/shell/ProjectMenu.tsx
 msgid "Share & members…"
 msgstr "Share & members…"
+
+#: src/features/outputs/OutputsPage.tsx
+msgid "Share chapters for review, publish a serial or blog, or export a bundle."
+msgstr "Share chapters for review, publish a serial or blog, or export a bundle."
 
 #: src/features/chat/ThreadVisibilityToggle.tsx
 msgid "Shared"
@@ -5501,6 +6050,10 @@ msgstr "Sidebar draft"
 msgid "Sidebar sections"
 msgstr "Sidebar sections"
 
+#: src/features/public-outputs/RoleplayPlayer.tsx
+msgid "Sign in to play"
+msgstr "Sign in to play"
+
 #: src/features/project/context/ProjectContextRemovalController.tsx
 msgid "Sign-in expired"
 msgstr "Sign-in expired"
@@ -5574,6 +6127,7 @@ msgid "Something went wrong while reading that document."
 msgstr "Something went wrong while reading that document."
 
 #: src/features/agents/AgentFileState.tsx
+#: src/features/outputs/OutputsPage.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Space"
@@ -5628,6 +6182,10 @@ msgstr "Spreadsheet data"
 #: src/features/project/work/WorkCollection.tsx
 msgid "Start a Work"
 msgstr "Start a Work"
+
+#: src/features/public-outputs/PublicOutputRoute.tsx
+msgid "Start new"
+msgstr "Start new"
 
 #: src/features/editor/SessionEditor.tsx
 msgid "Start writing…"
@@ -6071,6 +6629,10 @@ msgstr "Thinking"
 msgid "Thinking out loud?"
 msgstr "Thinking out loud?"
 
+#: src/features/public-outputs/RoleplayPlayer.tsx
+msgid "Thinking…"
+msgstr "Thinking…"
+
 #: src/features/chat/tool-failure.tsx
 msgid "This agent doesn't have that tool."
 msgstr "This agent doesn't have that tool."
@@ -6216,6 +6778,10 @@ msgstr "This invite link is no longer valid."
 msgid "This invite was sent to a different email address."
 msgstr "This invite was sent to a different email address."
 
+#: src/features/public-outputs/PublicOutputRoute.tsx
+msgid "This link isn't available."
+msgstr "This link isn't available."
+
 #: src/features/project/context/EntryDestinationPicker.tsx
 msgid "This location is unavailable"
 msgstr "This location is unavailable"
@@ -6227,6 +6793,10 @@ msgstr "This name can't be used. Try a different one."
 #: src/features/chat/composer/Composer.tsx
 msgid "This part of the message can’t hold mentions"
 msgstr "This part of the message can’t hold mentions"
+
+#: src/features/public-outputs/EditorialReader.tsx
+msgid "This release has no readable documents."
+msgstr "This release has no readable documents."
 
 #: src/features/chat/AssistantTurn.tsx
 msgid "This reply’s edits couldn’t load."
@@ -6312,6 +6882,11 @@ msgstr "Timed out"
 msgid "title"
 msgstr "title"
 
+#: src/features/outputs/CreateOutputDialog.tsx
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Title"
+msgstr "Title"
+
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "To-do list"
 msgstr "To-do list"
@@ -6340,6 +6915,10 @@ msgstr "Too large"
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Too large to show"
 msgstr "Too large to show"
+
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+msgid "Too many comments. Try again in a moment."
+msgstr "Too many comments. Try again in a moment."
 
 #: src/features/import/reason-copy.ts
 msgid "Too many files"
@@ -6449,6 +7028,10 @@ msgstr "Unarchived Work {name}"
 msgid "Unavailable"
 msgstr "Unavailable"
 
+#: src/features/outputs/OutputContentTab.tsx
+msgid "Unavailable items in selection"
+msgstr "Unavailable items in selection"
+
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
 msgid "Unavailable Work"
 msgstr "Unavailable Work"
@@ -6555,6 +7138,10 @@ msgstr "Unknown"
 msgid "Unknown tool"
 msgstr "Unknown tool"
 
+#: src/features/outputs/output-labels.ts
+msgid "Unlisted"
+msgstr "Unlisted"
+
 #: src/features/editor/DocumentVersionMenu.tsx
 msgid "Unnamed draft"
 msgstr "Unnamed draft"
@@ -6566,6 +7153,10 @@ msgstr "Unpin"
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Unpinned {title}"
 msgstr "Unpinned {title}"
+
+#: src/features/outputs/OutputDetailPane.tsx
+msgid "Unpublished"
+msgstr "Unpublished"
 
 #: src/features/chat/tool-failure.tsx
 #: src/features/connections/connection-status.ts
@@ -6699,6 +7290,11 @@ msgstr "Use {0}"
 msgid "Use in"
 msgstr "Use in"
 
+#: src/features/outputs/CreateOutputDialog.tsx
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Use lowercase letters, numbers, and hyphens for the address."
+msgstr "Use lowercase letters, numbers, and hyphens for the address."
+
 #: src/features/connections/ToolChooser.tsx
 msgid "Use these tools"
 msgstr "Use these tools"
@@ -6715,9 +7311,17 @@ msgstr "used more than {seconds} seconds of its own running time"
 msgid "Using a connection…"
 msgstr "Using a connection…"
 
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "Version history"
+msgstr "Version history"
+
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Versions"
 msgstr "Versions"
+
+#: src/features/outputs/output-labels.ts
+msgid "Video export"
+msgstr "Video export"
 
 #: src/features/home/NewProjectView.tsx
 msgid "Video Series"
@@ -6780,6 +7384,10 @@ msgstr "Was {moved}"
 msgid "Was {was}"
 msgstr "Was {was}"
 
+#: src/features/outputs/output-labels.ts
+msgid "Web game"
+msgstr "Web game"
+
 #: src/features/home/NewProjectView.tsx
 msgid "Web Game"
 msgstr "Web Game"
@@ -6791,6 +7399,10 @@ msgstr "Web search failed."
 #: src/features/chat/web-renderers.tsx
 msgid "Web search isn't available right now."
 msgstr "Web search isn't available right now."
+
+#: src/features/outputs/output-labels.ts
+msgid "Web serial"
+msgstr "Web serial"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "What are you working on?"
@@ -6921,6 +7533,10 @@ msgstr "Write mode"
 msgid "Write or chat"
 msgstr "Write or chat"
 
+#: src/features/public-outputs/RoleplayPlayer.tsx
+msgid "Write your action…"
+msgstr "Write your action…"
+
 #: src/features/chat/command-descriptor.ts
 msgid "Writing"
 msgstr "Writing"
@@ -6959,6 +7575,10 @@ msgstr "You"
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "You can't open these files."
 msgstr "You can't open these files."
+
+#: src/features/outputs/OutputsPage.tsx
+msgid "You don't have access to outputs in this space."
+msgstr "You don't have access to outputs in this space."
 
 #: src/features/chat/script-copy.ts
 msgid "you stopped it"
@@ -7007,6 +7627,10 @@ msgstr "Your message, queued"
 #: src/features/chat/DeletedChatCard.tsx
 msgid "Your messages are below."
 msgstr "Your messages are below."
+
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+msgid "Your name (optional)"
+msgstr "Your name (optional)"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Your own answer"
