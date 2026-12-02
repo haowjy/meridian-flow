@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { OutputTargetSummary } from "@meridian/contracts/outputs";
+import type { OutputTargetSummary, SnapshotNavNode } from "@meridian/contracts/outputs";
 import { Download } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { authorOutputBundleUrl } from "@/client/api/outputs-api";
@@ -71,6 +71,24 @@ export function OutputDetailPane({
 
   const publishedSnapshot =
     snapshots.find((snap) => snap.id === output.publishedSnapshotId) ?? null;
+
+  const itemTitles = useMemo(() => {
+    const map = new Map<string, string>();
+    const ordered = [...snapshots].sort((a, b) => a.versionNumber - b.versionNumber);
+    const walk = (nodes: readonly SnapshotNavNode[]) => {
+      for (const node of nodes) {
+        if ("children" in node) {
+          walk(node.children);
+        } else {
+          map.set(node.itemKey, node.title);
+        }
+      }
+    };
+    for (const snap of ordered) {
+      walk(snap.manifest.navTree);
+    }
+    return map;
+  }, [snapshots]);
 
   const commitTitle = () => {
     if (!canEdit) return;
@@ -221,7 +239,6 @@ export function OutputDetailPane({
         <TabsContent value="content">
           <OutputContentTab
             projectId={projectId}
-            output={output}
             canEdit={canEdit}
             draftNodeIds={draftNodeIds}
             isDirty={selectionDirty}
@@ -258,7 +275,7 @@ export function OutputDetailPane({
 
         {showCommentsTab ? (
           <TabsContent value="comments">
-            <OutputCommentsTab projectId={projectId} output={output} />
+            <OutputCommentsTab projectId={projectId} output={output} itemTitles={itemTitles} />
           </TabsContent>
         ) : null}
       </Tabs>

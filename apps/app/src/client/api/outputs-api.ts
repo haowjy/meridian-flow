@@ -48,17 +48,6 @@ export async function createOutput(
   return response.output;
 }
 
-export async function getOutput(
-  projectId: string,
-  outputId: string,
-  options?: RequestOptions,
-): Promise<OutputTargetSummary> {
-  const response = await getJson<{ output: OutputTargetSummary }>(outputBase(projectId, outputId), {
-    signal: options?.signal,
-  });
-  return response.output;
-}
-
 export async function updateOutput(
   projectId: string,
   outputId: string,

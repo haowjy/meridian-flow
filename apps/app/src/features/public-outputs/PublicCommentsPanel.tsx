@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { ListLine } from "@/components/ui/list-row";
 import { role } from "@/components/ui/roles";
 import { Textarea } from "@/components/ui/textarea";
+import { useClock } from "@/hooks/use-clock";
+import { groupCommentThreads } from "@/lib/comment-threads";
 import { formatRelativeTime } from "@/lib/date-groups";
 
 const AUTHOR_NAME_STORAGE_KEY = "meridian:public-reader:author-name";
@@ -43,6 +45,7 @@ export function PublicCommentsPanel({
   isError,
   onRetry,
   isSignedIn,
+  requireAuthorName,
   draftAnchor,
   onClearAnchor,
   onCommentCreated,
@@ -55,6 +58,7 @@ export function PublicCommentsPanel({
   isError: boolean;
   onRetry: () => void;
   isSignedIn: boolean;
+  requireAuthorName: boolean;
   draftAnchor: OutputCommentAnchor | null;
   onClearAnchor: () => void;
   onCommentCreated: (comment: PublicOutputComment) => void;
@@ -75,19 +79,7 @@ export function PublicCommentsPanel({
     const itemComments = currentItemKey
       ? comments.filter((comment) => comment.itemKey === currentItemKey)
       : comments;
-    const byId = new Map(itemComments.map((comment) => [comment.id, comment]));
-    const replies = new Map<string, PublicOutputComment[]>();
-    const topLevel: PublicOutputComment[] = [];
-    for (const comment of itemComments) {
-      if (comment.parentId && byId.has(comment.parentId)) {
-        const list = replies.get(comment.parentId) ?? [];
-        list.push(comment);
-        replies.set(comment.parentId, list);
-      } else {
-        topLevel.push(comment);
-      }
-    }
-    return { roots: topLevel, repliesByParent: replies };
+    return groupCommentThreads(itemComments);
   }, [comments, currentItemKey]);
 
   const handleSubmit = (event: React.FormEvent) => {
@@ -96,6 +88,7 @@ export function PublicCommentsPanel({
     const trimmedBody = body.trim();
     if (!trimmedBody) return;
     const trimmedName = authorName.trim();
+    if (requireAuthorName && !trimmedName) return;
     if (!isSignedIn) {
       writeStoredAuthorName(trimmedName);
     }
@@ -128,7 +121,7 @@ export function PublicCommentsPanel({
       });
   };
 
-  const now = Date.now();
+  const now = useClock(30_000);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-chrome">
@@ -172,7 +165,7 @@ export function PublicCommentsPanel({
                     <span className="truncate text-xs font-medium text-foreground">
                       {comment.authorName}
                     </span>
-                    <span className={role.rowSecondary}>
+                    <span suppressHydrationWarning className={role.rowSecondary}>
                       {formatRelativeTime(comment.createdAt, now)}
                     </span>
                   </div>
@@ -198,7 +191,7 @@ export function PublicCommentsPanel({
                             <span className="truncate text-xs font-medium text-foreground">
                               {reply.authorName}
                             </span>
-                            <span className={role.rowSecondary}>
+                            <span suppressHydrationWarning className={role.rowSecondary}>
                               {formatRelativeTime(reply.createdAt, now)}
                             </span>
                           </div>
@@ -247,8 +240,9 @@ export function PublicCommentsPanel({
             <Input
               value={authorName}
               onChange={(event) => setAuthorName(event.target.value)}
-              placeholder={t`Your name (optional)`}
+              placeholder={requireAuthorName ? t`Your name` : t`Your name (optional)`}
               maxLength={200}
+              required={requireAuthorName}
             />
           ) : null}
 
@@ -262,7 +256,11 @@ export function PublicCommentsPanel({
           {errorMessage ? <InlineErrorRow message={errorMessage} /> : null}
 
           <div className="flex justify-end">
-            <Button type="submit" size="sm" disabled={!body.trim() || submitting}>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={!body.trim() || (requireAuthorName && !authorName.trim()) || submitting}
+            >
               {submitting ? <Trans>Posting…</Trans> : <Trans>Post comment</Trans>}
             </Button>
           </div>

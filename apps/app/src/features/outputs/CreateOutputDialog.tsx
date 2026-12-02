@@ -1,9 +1,9 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { OutputAccess, OutputKind, OutputTargetSummary } from "@meridian/contracts/outputs";
-import { useId, useState } from "react";
+import { useState } from "react";
+import { httpErrorStatus } from "@/client/api/http-client";
 import { useCreateOutput } from "@/client/query/useOutputs";
-import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,21 +14,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { role } from "@/components/ui/roles";
-import { SegmentedTabs } from "@/components/ui/segmented-tabs";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { buildOutputConfig, OutputSettingsFields } from "./OutputSettingsFields";
 import {
   defaultAccessForKind,
   OUTPUT_KINDS,
   OUTPUT_SLUG_PATTERN,
-  outputAccessLabel,
   outputKindDescription,
   outputKindLabel,
   slugifyTitle,
-  supportsComments,
 } from "./output-labels";
 
 export function CreateOutputDialog({
@@ -41,10 +36,6 @@ export function CreateOutputDialog({
   onCreated: (output: OutputTargetSummary) => void;
 }) {
   const createOutput = useCreateOutput(projectId);
-  const titleId = useId();
-  const slugId = useId();
-  const entryPathId = useId();
-  const descriptionId = useId();
   const [kind, setKind] = useState<OutputKind>("review");
   const [title, setTitle] = useState("");
   const [access, setAccess] = useState<OutputAccess>(() => defaultAccessForKind("review"));
@@ -88,20 +79,7 @@ export function CreateOutputDialog({
       return;
     }
     setErrorMessage(null);
-    const config: {
-      allowComments?: boolean;
-      description?: string;
-      entryPath?: string;
-    } = {};
-    if (supportsComments(kind)) {
-      config.allowComments = allowComments;
-    }
-    if (description.trim()) {
-      config.description = description.trim();
-    }
-    if (kind === "web-game" && entryPath.trim()) {
-      config.entryPath = entryPath.trim();
-    }
+    const config = buildOutputConfig({ kind, allowComments, description, entryPath });
 
     void createOutput
       .mutateAsync({
@@ -117,12 +95,11 @@ export function CreateOutputDialog({
           onCreated(created);
         },
         (error) => {
-          notifyFailure({
-            key: `output-create:${projectId}`,
-            title: t`Couldn't create output`,
-            detail: error,
-          });
-          setErrorMessage(t`Couldn't create output.`);
+          if (httpErrorStatus(error) === 409) {
+            setErrorMessage(t`That public address is already in use.`);
+          } else {
+            setErrorMessage(t`Couldn't create output.`);
+          }
         },
       );
   };
@@ -169,104 +146,33 @@ export function CreateOutputDialog({
               </div>
             </fieldset>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={titleId} className={role.subgroupLabel}>
-                <Trans>Title</Trans>
-              </label>
-              <Input
-                id={titleId}
-                value={title}
-                onChange={(event) => handleTitleChange(event.target.value)}
-                placeholder={t`Beta Readers (Ch 1-5)`}
-                maxLength={200}
-                autoFocus
-                required
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <span className={role.subgroupLabel}>
-                <Trans>Access</Trans>
-              </span>
-              <SegmentedTabs
-                label={t`Access`}
-                value={access}
-                fill
-                onChange={(next) => {
-                  setAccess(next);
-                  setAccessTouched(true);
-                }}
-                options={[
-                  { value: "public", label: outputAccessLabel("public") },
-                  { value: "unlisted", label: outputAccessLabel("unlisted") },
-                  { value: "invite-only", label: outputAccessLabel("invite-only") },
-                ]}
-              />
-            </div>
-
-            {access === "public" ? (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor={slugId} className={role.subgroupLabel}>
-                  <Trans>Public address</Trans>
-                </label>
-                <Input
-                  id={slugId}
-                  value={slug}
-                  onChange={(event) => {
-                    setSlug(event.target.value);
-                    setSlugTouched(true);
-                  }}
-                  placeholder={t`my-story`}
-                  maxLength={100}
-                  aria-invalid={slug.length > 0 && slugInvalid}
-                />
-                <span className="text-xs text-muted-foreground">
-                  {normalizedSlug ? `/o/${normalizedSlug}` : "/o/my-story"}
-                </span>
-              </div>
-            ) : null}
-
-            {supportsComments(kind) ? (
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-paper px-3 py-2.5">
-                <span className="text-sm text-foreground">
-                  <Trans>Allow reader comments</Trans>
-                </span>
-                <Switch
-                  checked={allowComments}
-                  onCheckedChange={setAllowComments}
-                  aria-label={t`Allow reader comments`}
-                />
-              </div>
-            ) : null}
-
-            {kind === "web-game" ? (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor={entryPathId} className={role.subgroupLabel}>
-                  <Trans>Entry file path</Trans>
-                </label>
-                <Input
-                  id={entryPathId}
-                  value={entryPath}
-                  onChange={(event) => setEntryPath(event.target.value)}
-                  placeholder="app/index.html"
-                  maxLength={1024}
-                />
-              </div>
-            ) : null}
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={descriptionId} className={role.subgroupLabel}>
-                <Trans>Description</Trans>
-              </label>
-              <Textarea
-                id={descriptionId}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder={t`Optional summary for readers`}
-                rows={2}
-                maxLength={4000}
-              />
-            </div>
+            <OutputSettingsFields
+              kind={kind}
+              title={title}
+              onTitleChange={handleTitleChange}
+              access={access}
+              onAccessChange={(next) => {
+                setAccess(next);
+                setAccessTouched(true);
+              }}
+              slug={slug}
+              onSlugChange={(next) => {
+                setSlug(next);
+                setSlugTouched(true);
+              }}
+              slugInvalid={slugInvalid}
+              allowComments={allowComments}
+              onAllowCommentsChange={setAllowComments}
+              entryPath={entryPath}
+              onEntryPathChange={setEntryPath}
+              description={description}
+              onDescriptionChange={setDescription}
+              autoFocusTitle
+              titleRequired
+              titlePlaceholder={t`Beta Readers (Ch 1-5)`}
+              descriptionPlaceholder={t`Optional summary for readers`}
+              framedCommentsSwitch
+            />
 
             {errorMessage ? <InlineErrorRow message={errorMessage} /> : null}
           </DialogBody>

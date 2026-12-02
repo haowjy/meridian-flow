@@ -67,7 +67,7 @@ export function resolveSnapshotHref(
   currentItemKey: string,
 ): ResolvedSnapshotHref {
   const trimmed = rawHref.trim();
-  if (!trimmed) return { kind: "blocked" };
+  if (!trimmed || trimmed === "#") return { kind: "blocked" };
   if (trimmed.startsWith("#")) return { kind: "hash", hash: trimmed };
 
   const encodedCred = encodeURIComponent(slugOrToken);

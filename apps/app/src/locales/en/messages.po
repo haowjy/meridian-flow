@@ -724,8 +724,7 @@ msgstr "A ZIP of Markdown files and folders from this space."
 msgid "Accept invite"
 msgstr "Accept invite"
 
-#: src/features/outputs/CreateOutputDialog.tsx
-#: src/features/outputs/OutputPublishTab.tsx
+#: src/features/outputs/OutputSettingsFields.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Access"
 msgstr "Access"
@@ -950,8 +949,7 @@ msgstr "All your devices"
 msgid "Allow editing"
 msgstr "Allow editing"
 
-#: src/features/outputs/CreateOutputDialog.tsx
-#: src/features/outputs/OutputPublishTab.tsx
+#: src/features/outputs/OutputSettingsFields.tsx
 msgid "Allow reader comments"
 msgstr "Allow reader comments"
 
@@ -1980,8 +1978,8 @@ msgid "Couldn't create link"
 msgstr "Couldn't create link"
 
 #: src/features/outputs/CreateOutputDialog.tsx
-msgid "Couldn't create output"
-msgstr "Couldn't create output"
+#~ msgid "Couldn't create output"
+#~ msgstr "Couldn't create output"
 
 #: src/features/outputs/CreateOutputDialog.tsx
 msgid "Couldn't create output."
@@ -2782,8 +2780,7 @@ msgstr "Deleting…"
 msgid "Describe this image for screen readers"
 msgstr "Describe this image for screen readers"
 
-#: src/features/outputs/CreateOutputDialog.tsx
-#: src/features/outputs/OutputPublishTab.tsx
+#: src/features/outputs/OutputSettingsFields.tsx
 msgid "Description"
 msgstr "Description"
 
@@ -3070,8 +3067,7 @@ msgstr "Enter a title."
 msgid "Enter an amount in USD."
 msgstr "Enter an amount in USD."
 
-#: src/features/outputs/CreateOutputDialog.tsx
-#: src/features/outputs/OutputPublishTab.tsx
+#: src/features/outputs/OutputSettingsFields.tsx
 msgid "Entry file path"
 msgstr "Entry file path"
 
@@ -4177,7 +4173,7 @@ msgstr "Moving to {0}"
 msgid "Moving to the top"
 msgstr "Moving to the top"
 
-#: src/features/outputs/CreateOutputDialog.tsx
+#: src/features/outputs/OutputSettingsFields.tsx
 msgid "my-story"
 msgstr "my-story"
 
@@ -5043,8 +5039,7 @@ msgstr "Properties"
 msgid "Public"
 msgstr "Public"
 
-#: src/features/outputs/CreateOutputDialog.tsx
-#: src/features/outputs/OutputPublishTab.tsx
+#: src/features/outputs/OutputSettingsFields.tsx
 msgid "Public address"
 msgstr "Public address"
 
@@ -6525,6 +6520,11 @@ msgstr "That page or file is too large to read."
 msgid "That place is no longer available"
 msgstr "That place is no longer available"
 
+#: src/features/outputs/CreateOutputDialog.tsx
+#: src/features/outputs/OutputPublishTab.tsx
+msgid "That public address is already in use."
+msgstr "That public address is already in use."
+
 #: src/features/chat/web-renderers.tsx
 msgid "That section or range wasn't found on the page."
 msgstr "That section or range wasn't found on the page."
@@ -6882,8 +6882,7 @@ msgstr "Timed out"
 msgid "title"
 msgstr "title"
 
-#: src/features/outputs/CreateOutputDialog.tsx
-#: src/features/outputs/OutputPublishTab.tsx
+#: src/features/outputs/OutputSettingsFields.tsx
 msgid "Title"
 msgstr "Title"
 
@@ -7627,6 +7626,10 @@ msgstr "Your message, queued"
 #: src/features/chat/DeletedChatCard.tsx
 msgid "Your messages are below."
 msgstr "Your messages are below."
+
+#: src/features/public-outputs/PublicCommentsPanel.tsx
+msgid "Your name"
+msgstr "Your name"
 
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "Your name (optional)"

@@ -10,9 +10,8 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
-import { useProjectListStatus } from "@/client/query/useProjectList";
 import { useTreeList } from "@/client/query/useProjectTree";
-import { canEditSpaceRole, useSpaceRole } from "@/client/query/useSpaceSharing";
+import { useMountEditable, useSpaceRole } from "@/client/query/useSpaceSharing";
 import type { OpenDocument } from "@/client/stores";
 import { Chip } from "@/components/ui/chip";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -60,17 +59,9 @@ export function DocumentIdentityBar({
   onOpenExisting,
 }: DocumentIdentityBarProps) {
   const workEnded = useTreeVersion().ended !== undefined;
-  const { role: spaceRole, canEditSpace } = useSpaceRole(projectId);
-  const { projects } = useProjectListStatus();
+  const { role: spaceRole } = useSpaceRole(projectId);
+  const { editable: mountedEditable } = useMountEditable(projectId, mounted);
   const location = tabLocation(document);
-  const mountedTargetRole = mounted
-    ? (projects?.find((entry) => entry.id === mounted.targetSpaceId)?.role ?? null)
-    : null;
-  const mountedEditable =
-    mounted !== null &&
-    canEditSpace &&
-    mounted.mode === "edit" &&
-    canEditSpaceRole(mountedTargetRole);
   const readOnly = readOnlyDocument || (!mounted && location.scheme !== "home" && workEnded);
   const [fieldOpen, setFieldOpen] = useState(false);
   const { file, commit } = useIdentityCommit({

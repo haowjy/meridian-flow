@@ -124,6 +124,9 @@ export function useUpdateOutput(projectId: string, outputId: string) {
         prev?.map((item) => (item.id === updated.id ? updated : item)),
       );
       void queryClient.invalidateQueries({ queryKey: projectQueryKeys.outputs(projectId) });
+      void queryClient.invalidateQueries({
+        queryKey: projectQueryKeys.outputTokens(projectId, outputId),
+      });
     },
   });
 }

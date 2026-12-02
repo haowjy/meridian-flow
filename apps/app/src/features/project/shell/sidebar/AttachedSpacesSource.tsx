@@ -3,14 +3,13 @@ import { Trans } from "@lingui/react/macro";
 import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { Link2, Lock, Pencil, Plus, Unlink } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useProjectListStatus } from "@/client/query/useProjectList";
 import {
   useDetachSpaceMount,
   useMountedTreeView,
   useSpaceMounts,
   useUpdateSpaceMount,
 } from "@/client/query/useSpaceMounts";
-import { canEditSpaceRole, useSpaceRole } from "@/client/query/useSpaceSharing";
+import { useMountEditable, useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
@@ -59,7 +58,6 @@ export function AttachedSpacesSource({
 }) {
   const { mounts, isLoading, isError } = useSpaceMounts(projectId);
   const { canEditSpace } = useSpaceRole(projectId);
-  const { projects } = useProjectListStatus();
   const [attachOpen, setAttachOpen] = useState(false);
   const openAttach = () => setAttachOpen(true);
 
@@ -100,22 +98,16 @@ export function AttachedSpacesSource({
               ) : null}
             </div>
           ) : (
-            mounts.map((mount) => {
-              const targetRole =
-                projects?.find((entry) => entry.id === mount.targetSpaceId)?.role ?? null;
-              return (
-                <AttachedSpaceRow
-                  key={mount.nodeId}
-                  projectId={projectId}
-                  mount={mount}
-                  canEditSpace={canEditSpace}
-                  canEditTarget={canEditSpaceRole(targetRole)}
-                  activeDocumentId={activeMountAlias === mount.alias ? activeDocumentId : null}
-                  onSelectFile={onSelectFile}
-                  onMountedArea={onMountedArea}
-                />
-              );
-            })
+            mounts.map((mount) => (
+              <AttachedSpaceRow
+                key={mount.nodeId}
+                projectId={projectId}
+                mount={mount}
+                activeDocumentId={activeMountAlias === mount.alias ? activeDocumentId : null}
+                onSelectFile={onSelectFile}
+                onMountedArea={onMountedArea}
+              />
+            ))
           )}
         </div>
       </SourcePane>
@@ -134,16 +126,12 @@ export function AttachedSpacesSource({
 function AttachedSpaceRow({
   projectId,
   mount,
-  canEditSpace,
-  canEditTarget,
   activeDocumentId,
   onSelectFile,
   onMountedArea,
 }: {
   projectId: string;
   mount: SpaceMountSummary;
-  canEditSpace: boolean;
-  canEditTarget: boolean;
   activeDocumentId: string | null;
   onSelectFile: (
     scheme: ProjectContextTreeScheme,
@@ -152,7 +140,11 @@ function AttachedSpaceRow({
   ) => void;
   onMountedArea: (nodeId: string, area: MoveArea | null) => void;
 }) {
-  const effectiveEditable = canEditSpace && mount.mode === "edit" && canEditTarget;
+  const {
+    editable: effectiveEditable,
+    canEditSpace,
+    canEditTarget,
+  } = useMountEditable(projectId, mount);
   const [open, setOpen] = useState(activeDocumentId !== null);
   const treeState = useMountedTreeView(mount);
   const { tree, isComplete, isError } = treeState;

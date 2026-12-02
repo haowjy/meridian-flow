@@ -11,15 +11,12 @@ import {
   createWebGameSession,
   fetchPublicItemByUrl,
   getPublicGameManifest,
-  getPublicOutputItem,
   getWebGameSession,
   saveWebGameSession,
 } from "@/client/api/public-outputs-api";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { ListLine } from "@/components/ui/list-row";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { PublicMarkdown } from "./PublicMarkdown";
-import { SnapshotNavTree } from "./SnapshotNavTree";
+import { SnapshotFilesSheet } from "./SnapshotFilesSheet";
 
 export type GameSaveStatus = "idle" | "saving" | "saved" | "error";
 
@@ -88,25 +85,28 @@ function assembleGameHtml(
     manifest.assets.map((asset) => [asset.path, `${origin}${asset.url}`]),
   );
 
-  // Inline local <link rel="stylesheet" href="..."> referencing snapshot code files.
-  let html = entryHtml.replace(
-    /<link\b[^>]*rel=["']stylesheet["'][^>]*href=["']([^"']+)["'][^>]*\/?>/gi,
-    (match, href: string) => {
-      const target = resolveRelativePath(entryFile.path, href);
-      const css = target ? codeContents.get(target) : undefined;
-      return css !== undefined ? `<style>${css}</style>` : match;
-    },
-  );
+  // Inline local <link rel="stylesheet" href="..."> referencing snapshot code files regardless of attribute order.
+  let html = entryHtml.replace(/<link\b([^>]*)\/?>/gi, (match, attrs: string) => {
+    if (!/\brel=["']stylesheet["']/i.test(attrs)) return match;
+    const hrefMatch = /\bhref=["']([^"']+)["']/i.exec(attrs);
+    if (!hrefMatch) return match;
+    const target = resolveRelativePath(entryFile.path, hrefMatch[1]);
+    const css = target ? codeContents.get(target) : undefined;
+    return css !== undefined ? `<style>${css}</style>` : match;
+  });
 
-  // Inline local <script src="..."></script> referencing snapshot code files.
-  html = html.replace(
-    /<script\b[^>]*src=["']([^"']+)["'][^>]*>\s*<\/script>/gi,
-    (match, src: string) => {
-      const target = resolveRelativePath(entryFile.path, src);
-      const js = target ? codeContents.get(target) : undefined;
-      return js !== undefined ? `<script>${escapeInlineScript(js)}</script>` : match;
-    },
-  );
+  // Inline local <script src="..."></script> referencing snapshot code files, preserving type="module".
+  html = html.replace(/<script\b([^>]*)>\s*<\/script>/gi, (match, attrs: string) => {
+    const srcMatch = /\bsrc=["']([^"']+)["']/i.exec(attrs);
+    if (!srcMatch) return match;
+    const target = resolveRelativePath(entryFile.path, srcMatch[1]);
+    const js = target ? codeContents.get(target) : undefined;
+    if (js === undefined) return match;
+    const isModule = /\btype=["']module["']/i.test(attrs);
+    return isModule
+      ? `<script type="module">${escapeInlineScript(js)}</script>`
+      : `<script>${escapeInlineScript(js)}</script>`;
+  });
 
   // Rewrite relative asset src/href attributes to absolute public asset URLs.
   html = html.replace(/\b(src|href)=["']([^"']+)["']/gi, (match, attr: string, rawUrl: string) => {
@@ -147,11 +147,19 @@ export function WebGamePlayer({
   const [reloadSeq, setReloadSeq] = useState(0);
   const [iframeKey, setIframeKey] = useState(0);
 
-  const [selectedDocKey, setSelectedDocKey] = useState<string | null>(null);
-  const [docMarkdown, setDocMarkdown] = useState<string | null>(null);
-  const [docTitle, setDocTitle] = useState<string | null>(null);
-
   const sessionRef = useRef<StoredWebGameSession | null>(null);
+
+  const createFreshSession = useCallback(async () => {
+    const created = await createWebGameSession(slugOrToken);
+    const stored: StoredWebGameSession = {
+      sessionId: created.session.id,
+      snapshotId: created.session.snapshotId,
+      ...(created.playerToken ? { playerToken: created.playerToken } : {}),
+    };
+    sessionRef.current = stored;
+    writeStoredSession(slugOrToken, stored);
+    return { stored, state: created.session.state };
+  }, [slugOrToken]);
 
   const ensureSession = useCallback(
     async (snapshotId: string): Promise<StoredWebGameSession> => {
@@ -160,17 +168,10 @@ export function WebGamePlayer({
         sessionRef.current = current;
         return current;
       }
-      const created = await createWebGameSession(slugOrToken);
-      const fresh: StoredWebGameSession = {
-        sessionId: created.session.id,
-        snapshotId: created.session.snapshotId,
-        ...(created.playerToken ? { playerToken: created.playerToken } : {}),
-      };
-      sessionRef.current = fresh;
-      writeStoredSession(slugOrToken, fresh);
-      return fresh;
+      const { stored } = await createFreshSession();
+      return stored;
     },
-    [slugOrToken],
+    [slugOrToken, createFreshSession],
   );
 
   useEffect(() => {
@@ -207,16 +208,9 @@ export function WebGamePlayer({
     if (resetSignal === 0 || !manifest) return;
     let cancelled = false;
     onSaveStatusChange("saving");
-    void createWebGameSession(slugOrToken)
-      .then((created) => {
+    void createFreshSession()
+      .then(() => {
         if (cancelled) return;
-        const fresh: StoredWebGameSession = {
-          sessionId: created.session.id,
-          snapshotId: created.session.snapshotId,
-          ...(created.playerToken ? { playerToken: created.playerToken } : {}),
-        };
-        sessionRef.current = fresh;
-        writeStoredSession(slugOrToken, fresh);
         onSaveStatusChange("saved");
         setIframeKey((k) => k + 1);
       })
@@ -226,7 +220,7 @@ export function WebGamePlayer({
     return () => {
       cancelled = true;
     };
-  }, [resetSignal, manifest, slugOrToken, onSaveStatusChange]);
+  }, [resetSignal, manifest, createFreshSession, onSaveStatusChange]);
 
   // Validated postMessage bridge between sandboxed iframe and host.
   useEffect(() => {
@@ -263,15 +257,8 @@ export function WebGamePlayer({
                 // Fall through to create a fresh session if stored session is missing or mismatched.
               }
             }
-            const created = await createWebGameSession(slugOrToken);
-            const fresh: StoredWebGameSession = {
-              sessionId: created.session.id,
-              snapshotId: created.session.snapshotId,
-              ...(created.playerToken ? { playerToken: created.playerToken } : {}),
-            };
-            sessionRef.current = fresh;
-            writeStoredSession(slugOrToken, fresh);
-            reply({ type: "meridian:loaded", requestId, state: created.session.state });
+            const { state } = await createFreshSession();
+            reply({ type: "meridian:loaded", requestId, state });
           } catch {
             reply({ type: "meridian:loaded", requestId, state: {}, error: "load_failed" });
           }
@@ -312,16 +299,9 @@ export function WebGamePlayer({
         onSaveStatusChange("saving");
         void (async () => {
           try {
-            const created = await createWebGameSession(slugOrToken);
-            const fresh: StoredWebGameSession = {
-              sessionId: created.session.id,
-              snapshotId: created.session.snapshotId,
-              ...(created.playerToken ? { playerToken: created.playerToken } : {}),
-            };
-            sessionRef.current = fresh;
-            writeStoredSession(slugOrToken, fresh);
+            const { state } = await createFreshSession();
             onSaveStatusChange("saved");
-            reply({ type: "meridian:reset", requestId, ok: true, state: created.session.state });
+            reply({ type: "meridian:reset", requestId, ok: true, state });
           } catch {
             onSaveStatusChange("error");
             reply({ type: "meridian:reset", requestId, ok: false });
@@ -332,31 +312,7 @@ export function WebGamePlayer({
 
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, [manifest, slugOrToken, ensureSession, onSaveStatusChange]);
-
-  useEffect(() => {
-    if (!selectedDocKey) {
-      setDocMarkdown(null);
-      setDocTitle(null);
-      return;
-    }
-    const controller = new AbortController();
-    void getPublicOutputItem(slugOrToken, selectedDocKey, {
-      snapshotId: publicOutput.snapshot.id,
-      signal: controller.signal,
-    })
-      .then((res) => {
-        setDocTitle(res.item.title);
-        setDocMarkdown(res.item.markdown);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setDocTitle(null);
-          setDocMarkdown(null);
-        }
-      });
-    return () => controller.abort();
-  }, [slugOrToken, selectedDocKey, publicOutput.snapshot.id]);
+  }, [manifest, slugOrToken, createFreshSession, ensureSession, onSaveStatusChange]);
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-background">
@@ -385,35 +341,14 @@ export function WebGamePlayer({
         />
       )}
 
-      <Sheet open={filesOpen} onOpenChange={onFilesOpenChange}>
-        <SheetContent side="right" className="w-80 gap-0 bg-chrome p-0 sm:max-w-md">
-          <SheetHeader className="border-b border-border-subtle px-4 py-3">
-            <SheetTitle>
-              <Trans>Files</Trans>
-            </SheetTitle>
-          </SheetHeader>
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <SnapshotNavTree
-              nodes={publicOutput.snapshot.navTree}
-              selectedItemKey={selectedDocKey}
-              onSelectDocument={setSelectedDocKey}
-            />
-            {docMarkdown !== null && selectedDocKey ? (
-              <div className="border-t border-border-subtle bg-paper p-4">
-                {docTitle ? (
-                  <h3 className="mb-3 text-base font-semibold text-foreground">{docTitle}</h3>
-                ) : null}
-                <PublicMarkdown
-                  markdown={docMarkdown}
-                  slugOrToken={slugOrToken}
-                  currentItemKey={selectedDocKey}
-                  onNavigateItem={setSelectedDocKey}
-                />
-              </div>
-            ) : null}
-          </div>
-        </SheetContent>
-      </Sheet>
+      <SnapshotFilesSheet
+        open={filesOpen}
+        onOpenChange={onFilesOpenChange}
+        title={<Trans>Files</Trans>}
+        slugOrToken={slugOrToken}
+        snapshotId={publicOutput.snapshot.id}
+        navTree={publicOutput.snapshot.navTree}
+      />
     </div>
   );
 }

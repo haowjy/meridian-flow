@@ -3,7 +3,7 @@ import type {
   SpaceMemberSummary,
   SpaceRole,
 } from "@meridian/contracts/projects";
-import type { ThreadListItem } from "@meridian/contracts/protocol";
+import type { SpaceMountSummary, ThreadListItem } from "@meridian/contracts/protocol";
 import type { ThreadVisibility } from "@meridian/contracts/threads";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -49,6 +49,22 @@ export function useSpaceRole(projectId: string) {
       canCommentSpace: canCommentSpaceRole(role),
     };
   }, [projects, projectId]);
+}
+
+export function useMountEditable(
+  projectId: string,
+  mount: Pick<SpaceMountSummary, "targetSpaceId" | "mode"> | null | undefined,
+) {
+  const { canEditSpace } = useSpaceRole(projectId);
+  const { projects } = useProjectListStatus();
+  return useMemo(() => {
+    const targetRole = mount
+      ? (projects?.find((entry) => entry.id === mount.targetSpaceId)?.role ?? null)
+      : null;
+    const canEditTarget = canEditSpaceRole(targetRole);
+    const editable = Boolean(mount && canEditSpace && mount.mode === "edit" && canEditTarget);
+    return { editable, canEditSpace, canEditTarget };
+  }, [canEditSpace, mount, projects]);
 }
 
 export function useSpaceMembers(projectId: string, options?: { enabled?: boolean }) {

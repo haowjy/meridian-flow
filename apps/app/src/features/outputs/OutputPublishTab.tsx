@@ -6,21 +6,20 @@ import type {
   SpaceSnapshotSummary,
 } from "@meridian/contracts/outputs";
 import { AlertTriangle, History, Trash2 } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
+import { httpErrorStatus } from "@/client/api/http-client";
 import { useRevokeOutput, useUpdateOutput } from "@/client/query/useOutputs";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
-import { Input } from "@/components/ui/input";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { ListSection } from "@/components/ui/list-section";
 import { role } from "@/components/ui/roles";
-import { SegmentedTabs } from "@/components/ui/segmented-tabs";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
+import { useClock } from "@/hooks/use-clock";
 import { formatRelativeTime } from "@/lib/date-groups";
-import { OUTPUT_SLUG_PATTERN, outputAccessLabel, supportsComments } from "./output-labels";
+import { buildOutputConfig, OutputSettingsFields } from "./OutputSettingsFields";
+import { OUTPUT_SLUG_PATTERN, supportsComments } from "./output-labels";
 
 export function OutputPublishTab({
   projectId,
@@ -51,15 +50,11 @@ export function OutputPublishTab({
 }) {
   const updateOutput = useUpdateOutput(projectId, output.id);
   const revokeOutput = useRevokeOutput(projectId);
-  const titleId = useId();
-  const slugId = useId();
-  const entryPathId = useId();
-  const descriptionId = useId();
 
   const [title, setTitle] = useState(output.title);
   const [access, setAccess] = useState<OutputAccess>(output.access);
   const [slug, setSlug] = useState(output.slug ?? "");
-  const [allowComments, setAllowComments] = useState(output.config.allowComments ?? false);
+  const [allowComments, setAllowComments] = useState(output.config.allowComments ?? true);
   const [description, setDescription] = useState(output.config.description ?? "");
   const [entryPath, setEntryPath] = useState(output.config.entryPath ?? "");
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -69,7 +64,7 @@ export function OutputPublishTab({
     setTitle(output.title);
     setAccess(output.access);
     setSlug(output.slug ?? "");
-    setAllowComments(output.config.allowComments ?? false);
+    setAllowComments(output.config.allowComments ?? true);
     setDescription(output.config.description ?? "");
     setEntryPath(output.config.entryPath ?? "");
     setSettingsError(null);
@@ -79,7 +74,7 @@ export function OutputPublishTab({
   const currentSnapshot =
     snapshots.find((snap) => snap.id === output.publishedSnapshotId) ?? snapshots[0] ?? null;
 
-  const now = Date.now();
+  const now = useClock(30_000);
 
   const normalizedSlug = slug.trim().toLowerCase();
   const slugInvalid = access === "public" && !OUTPUT_SLUG_PATTERN.test(normalizedSlug);
@@ -88,7 +83,7 @@ export function OutputPublishTab({
     title.trim() !== output.title ||
     access !== output.access ||
     (access === "public" ? normalizedSlug : null) !== output.slug ||
-    (supportsComments(output.kind) && allowComments !== (output.config.allowComments ?? false)) ||
+    (supportsComments(output.kind) && allowComments !== (output.config.allowComments ?? true)) ||
     (description.trim() || undefined) !== (output.config.description?.trim() || undefined) ||
     (output.kind === "web-game" &&
       (entryPath.trim() || undefined) !== (output.config.entryPath?.trim() || undefined));
@@ -104,14 +99,12 @@ export function OutputPublishTab({
       return;
     }
     setSettingsError(null);
-    const config: {
-      allowComments?: boolean;
-      description?: string;
-      entryPath?: string;
-    } = {};
-    if (supportsComments(output.kind)) config.allowComments = allowComments;
-    if (description.trim()) config.description = description.trim();
-    if (output.kind === "web-game" && entryPath.trim()) config.entryPath = entryPath.trim();
+    const config = buildOutputConfig({
+      kind: output.kind,
+      allowComments,
+      description,
+      entryPath,
+    });
 
     void updateOutput
       .mutateAsync({
@@ -121,6 +114,10 @@ export function OutputPublishTab({
         config,
       })
       .catch((error) => {
+        if (httpErrorStatus(error) === 409) {
+          setSettingsError(t`That public address is already in use.`);
+          return;
+        }
         notifyFailure({
           key: `output-update:${output.id}`,
           title: t`Couldn't save`,
@@ -157,7 +154,7 @@ export function OutputPublishTab({
               )}
             </h3>
             {currentSnapshot ? (
-              <span className={role.rowSecondary}>
+              <span suppressHydrationWarning className={role.rowSecondary}>
                 {formatRelativeTime(currentSnapshot.createdAt, now)}
               </span>
             ) : null}
@@ -219,7 +216,11 @@ export function OutputPublishTab({
                 key={snapshot.id}
                 icon={History}
                 title={`v${snapshot.versionNumber}`}
-                meta={formatRelativeTime(snapshot.createdAt, now)}
+                meta={
+                  <span suppressHydrationWarning>
+                    {formatRelativeTime(snapshot.createdAt, now)}
+                  </span>
+                }
                 trailing={
                   <div className="flex items-center gap-1.5">
                     {snapshot.manifest.excludedLinkCount > 0 ? (
@@ -254,93 +255,22 @@ export function OutputPublishTab({
               <Trans>Settings</Trans>
             </h3>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={titleId} className={role.subgroupLabel}>
-                <Trans>Title</Trans>
-              </label>
-              <Input
-                id={titleId}
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                maxLength={200}
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <span className={role.subgroupLabel}>
-                <Trans>Access</Trans>
-              </span>
-              <SegmentedTabs
-                label={t`Access`}
-                value={access}
-                fill
-                onChange={setAccess}
-                options={[
-                  { value: "public", label: outputAccessLabel("public") },
-                  { value: "unlisted", label: outputAccessLabel("unlisted") },
-                  { value: "invite-only", label: outputAccessLabel("invite-only") },
-                ]}
-              />
-            </div>
-
-            {access === "public" ? (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor={slugId} className={role.subgroupLabel}>
-                  <Trans>Public address</Trans>
-                </label>
-                <Input
-                  id={slugId}
-                  value={slug}
-                  onChange={(event) => setSlug(event.target.value)}
-                  placeholder="my-story"
-                  maxLength={100}
-                />
-                <span className="text-xs text-muted-foreground">
-                  {normalizedSlug ? `/o/${normalizedSlug}` : "/o/my-story"}
-                </span>
-              </div>
-            ) : null}
-
-            {supportsComments(output.kind) ? (
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm text-foreground">
-                  <Trans>Allow reader comments</Trans>
-                </span>
-                <Switch
-                  checked={allowComments}
-                  onCheckedChange={setAllowComments}
-                  aria-label={t`Allow reader comments`}
-                />
-              </div>
-            ) : null}
-
-            {output.kind === "web-game" ? (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor={entryPathId} className={role.subgroupLabel}>
-                  <Trans>Entry file path</Trans>
-                </label>
-                <Input
-                  id={entryPathId}
-                  value={entryPath}
-                  onChange={(event) => setEntryPath(event.target.value)}
-                  placeholder="app/index.html"
-                  maxLength={1024}
-                />
-              </div>
-            ) : null}
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={descriptionId} className={role.subgroupLabel}>
-                <Trans>Description</Trans>
-              </label>
-              <Textarea
-                id={descriptionId}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                rows={2}
-                maxLength={4000}
-              />
-            </div>
+            <OutputSettingsFields
+              kind={output.kind}
+              title={title}
+              onTitleChange={setTitle}
+              access={access}
+              onAccessChange={setAccess}
+              slug={slug}
+              onSlugChange={setSlug}
+              slugInvalid={slugInvalid}
+              allowComments={allowComments}
+              onAllowCommentsChange={setAllowComments}
+              entryPath={entryPath}
+              onEntryPathChange={setEntryPath}
+              description={description}
+              onDescriptionChange={setDescription}
+            />
 
             {settingsError ? <InlineErrorRow message={settingsError} /> : null}
 

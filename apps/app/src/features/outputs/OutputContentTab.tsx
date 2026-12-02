@@ -1,6 +1,5 @@
 import { t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
-import type { OutputTargetSummary } from "@meridian/contracts/outputs";
 import type { SpaceMountSummary } from "@meridian/contracts/protocol";
 import {
   AlertTriangle,
@@ -122,7 +121,6 @@ function CheckboxGlyph({ state }: { state: CheckState }) {
 
 export function OutputContentTab({
   projectId,
-  output,
   canEdit,
   draftNodeIds,
   isDirty,
@@ -131,7 +129,6 @@ export function OutputContentTab({
   onSave,
 }: {
   projectId: string;
-  output: OutputTargetSummary;
   canEdit: boolean;
   draftNodeIds: readonly string[];
   isDirty: boolean;
@@ -202,7 +199,7 @@ export function OutputContentTab({
       const hasChildren = isDir && spaceTree.children(entry.entryId).length > 0;
 
       return (
-        <div key={entry.entryId}>
+        <li key={entry.entryId}>
           <div
             className="flex min-h-8 items-center gap-1.5 rounded-md pr-2 transition-colors hover:bg-ink-fill"
             style={{ paddingLeft: `${8 + depth * 18}px` }}
@@ -249,8 +246,10 @@ export function OutputContentTab({
               <span className="truncate">{entry.name}</span>
             </button>
           </div>
-          {isDir && isOpen ? renderTreeNodes(entry.entryId, depth + 1) : null}
-        </div>
+          {isDir && isOpen && hasChildren ? (
+            <ul className="flex flex-col gap-0.5">{renderTreeNodes(entry.entryId, depth + 1)}</ul>
+          ) : null}
+        </li>
       );
     });
   };
@@ -305,8 +304,7 @@ export function OutputContentTab({
           <Trans>No files in this space yet.</Trans>
         </ListLine>
       ) : (
-        <div
-          role="tree"
+        <ul
           aria-label={t`Included content`}
           className="flex flex-col gap-0.5 rounded-lg border border-border-subtle bg-background p-2"
         >
@@ -314,7 +312,7 @@ export function OutputContentTab({
           {mounts.map((mount) => {
             const checked = selectedSet.has(mount.nodeId);
             return (
-              <div
+              <li
                 key={mount.nodeId}
                 className="flex min-h-8 items-center gap-1.5 rounded-md px-2 transition-colors hover:bg-ink-fill"
               >
@@ -336,10 +334,10 @@ export function OutputContentTab({
                     <Trans>Attached space</Trans>
                   </Chip>
                 </button>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3">
@@ -350,7 +348,6 @@ export function OutputContentTab({
             one="# item selected"
             other="# items selected"
           />
-          {!canEdit && output.publishedSnapshotId === null ? null : null}
         </span>
         {canEdit ? (
           <Button type="button" size="sm" disabled={!isDirty || isSaving} onClick={onSave}>

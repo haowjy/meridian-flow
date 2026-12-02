@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useClock } from "@/hooks/use-clock";
 import { formatRelativeTime } from "@/lib/date-groups";
 import { publicOutputAbsoluteUrl, supportsRss } from "./output-labels";
 
@@ -55,6 +56,7 @@ export function OutputLinksTab({
   const [expiry, setExpiry] = useState<ExpiryOption>("never");
   const [createdUrl, setCreatedUrl] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const now = useClock(30_000);
 
   useEffect(() => {
     setLabel("");
@@ -202,7 +204,6 @@ export function OutputLinksTab({
   };
 
   const activeTokens = tokens.filter((token) => token.revokedAt === null);
-  const now = Date.now();
 
   return (
     <div className="flex flex-col gap-5">
@@ -317,9 +318,11 @@ export function OutputLinksTab({
                 title={token.label}
                 detail={token.email ?? undefined}
                 meta={
-                  token.expiresAt
-                    ? t`Expires ${formatRelativeTime(token.expiresAt, now)}`
-                    : undefined
+                  token.expiresAt ? (
+                    <span suppressHydrationWarning>
+                      {t`Expires ${formatRelativeTime(token.expiresAt, now)}`}
+                    </span>
+                  ) : undefined
                 }
                 trailing={
                   <Button

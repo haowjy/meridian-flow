@@ -190,8 +190,20 @@ export function EditorialReader({
 
   useEffect(() => {
     if (!publicOutput.capabilities.comments) return;
-    document.addEventListener("selectionchange", handleSelectionUpdate);
-    return () => document.removeEventListener("selectionchange", handleSelectionUpdate);
+    const handleSelectionChange = () => {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed) {
+        setSelectionPopup(null);
+      }
+    };
+    document.addEventListener("pointerup", handleSelectionUpdate);
+    document.addEventListener("keyup", handleSelectionUpdate);
+    document.addEventListener("selectionchange", handleSelectionChange);
+    return () => {
+      document.removeEventListener("pointerup", handleSelectionUpdate);
+      document.removeEventListener("keyup", handleSelectionUpdate);
+      document.removeEventListener("selectionchange", handleSelectionChange);
+    };
   }, [publicOutput.capabilities.comments, handleSelectionUpdate]);
 
   const handleCommentCreated = useCallback(
@@ -237,6 +249,7 @@ export function EditorialReader({
       isError={commentsError}
       onRetry={() => setCommentsReloadSeq((n) => n + 1)}
       isSignedIn={isSignedIn}
+      requireAuthorName={!isSignedIn && publicOutput.output.access === "public"}
       draftAnchor={draftAnchor}
       onClearAnchor={() => setDraftAnchor(null)}
       onCommentCreated={handleCommentCreated}

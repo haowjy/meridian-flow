@@ -21,6 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useClock } from "@/hooks/use-clock";
+import { groupCommentThreads } from "@/lib/comment-threads";
 import { formatRelativeTime } from "@/lib/date-groups";
 import { outputCommentStatusLabel } from "./output-labels";
 
@@ -30,9 +32,11 @@ const ALL_ITEMS = "__all__";
 export function OutputCommentsTab({
   projectId,
   output,
+  itemTitles,
 }: {
   projectId: string;
   output: OutputTargetSummary;
+  itemTitles: ReadonlyMap<string, string>;
 }) {
   const { comments, isLoading, isError, refetch } = useOutputComments(projectId, output.id);
   const updateComment = useUpdateOutputComment(projectId, output.id);
@@ -44,30 +48,16 @@ export function OutputCommentsTab({
     for (const comment of comments) {
       keys.add(comment.itemKey);
     }
-    return [...keys].sort();
-  }, [comments]);
+    return [...keys].sort((a, b) => (itemTitles.get(a) ?? a).localeCompare(itemTitles.get(b) ?? b));
+  }, [comments, itemTitles]);
 
   const { roots, repliesByParent } = useMemo(() => {
-    const byId = new Map(comments.map((comment) => [comment.id, comment]));
-    const replies = new Map<string, OutputCommentSummary[]>();
-    const topLevel: OutputCommentSummary[] = [];
-
-    for (const comment of comments) {
-      if (comment.parentId && byId.has(comment.parentId)) {
-        const list = replies.get(comment.parentId) ?? [];
-        list.push(comment);
-        replies.set(comment.parentId, list);
-      } else {
-        topLevel.push(comment);
-      }
-    }
-
+    const { roots: topLevel, repliesByParent: replies } = groupCommentThreads(comments);
     const filtered = topLevel.filter((comment) => {
       if (statusFilter !== "all" && comment.status !== statusFilter) return false;
       if (itemFilter !== ALL_ITEMS && comment.itemKey !== itemFilter) return false;
       return true;
     });
-
     return { roots: filtered, repliesByParent: replies };
   }, [comments, statusFilter, itemFilter]);
 
@@ -82,7 +72,7 @@ export function OutputCommentsTab({
     });
   };
 
-  const now = Date.now();
+  const now = useClock(30_000);
 
   return (
     <div className="flex flex-col gap-4">
@@ -108,7 +98,7 @@ export function OutputCommentsTab({
               </SelectItem>
               {itemKeys.map((key) => (
                 <SelectItem key={key} value={key}>
-                  {key}
+                  {itemTitles.get(key) ?? key}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -144,8 +134,10 @@ export function OutputCommentsTab({
                     <span className="truncate text-sm font-medium text-foreground">
                       {comment.authorName}
                     </span>
-                    <span className={role.rowSecondary}>{comment.itemKey}</span>
                     <span className={role.rowSecondary}>
+                      {itemTitles.get(comment.itemKey) ?? comment.itemKey}
+                    </span>
+                    <span suppressHydrationWarning className={role.rowSecondary}>
                       {formatRelativeTime(comment.createdAt, now)}
                     </span>
                     <Chip kind="state" tone={comment.status === "open" ? "jade" : "neutral"}>
@@ -179,7 +171,7 @@ export function OutputCommentsTab({
                           <span className="text-xs font-medium text-foreground">
                             {reply.authorName}
                           </span>
-                          <span className={role.rowSecondary}>
+                          <span suppressHydrationWarning className={role.rowSecondary}>
                             {formatRelativeTime(reply.createdAt, now)}
                           </span>
                         </div>

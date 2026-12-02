@@ -8,10 +8,9 @@ import { useOptionalPresentedDocuments } from "@/client/account/account-context"
 import { placeTab } from "@/client/project-shell/open-document-from-file";
 import type { MountedPlace } from "@/client/project-shell/presented-documents";
 import { contextRouteRequest } from "@/client/project-shell/project-route";
-import { useProjectListStatus } from "@/client/query/useProjectList";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
 import { useSpaceMounts } from "@/client/query/useSpaceMounts";
-import { canEditSpaceRole, useSpaceRole } from "@/client/query/useSpaceSharing";
+import { useMountEditable } from "@/client/query/useSpaceSharing";
 import { useWorkState } from "@/client/query/work-state";
 import type { OpenDocument } from "@/client/stores";
 import { PaintCapture, PaintHold, PaintScope } from "@/components/app/PaintHold";
@@ -407,13 +406,9 @@ function useDocumentReadOnly(
   document: OpenDocument,
   mounted: SpaceMountSummary | null,
 ): boolean {
-  const { canEditSpace } = useSpaceRole(projectId);
-  const { projects } = useProjectListStatus();
+  const { editable: mountEditable, canEditSpace } = useMountEditable(projectId, mounted);
   if (document.kind !== "new" && document.scheme === "home") return false;
-  if (mounted) {
-    const targetRole = projects?.find((entry) => entry.id === mounted.targetSpaceId)?.role ?? null;
-    return !canEditSpace || mounted.mode === "read" || !canEditSpaceRole(targetRole);
-  }
+  if (mounted) return !mountEditable;
   return !canEditSpace;
 }
 

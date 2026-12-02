@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import { httpErrorStatus } from "@/client/api/http-client";
 import {
   createRoleplaySession,
-  getPublicOutputItem,
   getRoleplaySession,
   runRoleplayTurn,
 } from "@/client/api/public-outputs-api";
@@ -14,10 +13,9 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { ListLine } from "@/components/ui/list-row";
 import { role } from "@/components/ui/roles";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { PublicMarkdown } from "./PublicMarkdown";
-import { SnapshotNavTree } from "./SnapshotNavTree";
+import { SnapshotFilesSheet } from "./SnapshotFilesSheet";
 
 type Turn = {
   role: "user" | "assistant";
@@ -101,8 +99,6 @@ export function RoleplayPlayer({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [selectedCanonKey, setSelectedCanonKey] = useState<string | null>(null);
-  const [canonTitle, setCanonTitle] = useState<string | null>(null);
-  const [canonMarkdown, setCanonMarkdown] = useState<string | null>(null);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -158,30 +154,6 @@ export function RoleplayPlayer({
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [turns.length, sending]);
 
-  useEffect(() => {
-    if (!selectedCanonKey) {
-      setCanonTitle(null);
-      setCanonMarkdown(null);
-      return;
-    }
-    const controller = new AbortController();
-    void getPublicOutputItem(slugOrToken, selectedCanonKey, {
-      snapshotId: publicOutput.snapshot.id,
-      signal: controller.signal,
-    })
-      .then((res) => {
-        setCanonTitle(res.item.title);
-        setCanonMarkdown(res.item.markdown);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setCanonTitle(null);
-          setCanonMarkdown(null);
-        }
-      });
-    return () => controller.abort();
-  }, [slugOrToken, selectedCanonKey, publicOutput.snapshot.id]);
-
   if (!isSignedIn) {
     const redirectPath =
       typeof window === "undefined" ? `/o/${slugOrToken}` : window.location.pathname;
@@ -230,7 +202,7 @@ export function RoleplayPlayer({
         });
       }
       const response = await runRoleplayTurn(slugOrToken, activeSessionId, { message: trimmed });
-      setTurns((prev) => [...prev, ...response.turns.filter((turn) => turn.role === "assistant")]);
+      setTurns(response.turns);
     } catch (error) {
       setTurns(turns);
       const status = httpErrorStatus(error);
@@ -348,35 +320,16 @@ export function RoleplayPlayer({
         </div>
       </form>
 
-      <Sheet open={canonOpen} onOpenChange={onCanonOpenChange}>
-        <SheetContent side="right" className="w-80 gap-0 bg-chrome p-0 sm:max-w-md">
-          <SheetHeader className="border-b border-border-subtle px-4 py-3">
-            <SheetTitle>
-              <Trans>Canon</Trans>
-            </SheetTitle>
-          </SheetHeader>
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <SnapshotNavTree
-              nodes={publicOutput.snapshot.navTree}
-              selectedItemKey={selectedCanonKey}
-              onSelectDocument={setSelectedCanonKey}
-            />
-            {canonMarkdown !== null && selectedCanonKey ? (
-              <div className="border-t border-border-subtle bg-paper p-4">
-                {canonTitle ? (
-                  <h3 className="mb-3 text-base font-semibold text-foreground">{canonTitle}</h3>
-                ) : null}
-                <PublicMarkdown
-                  markdown={canonMarkdown}
-                  slugOrToken={slugOrToken}
-                  currentItemKey={selectedCanonKey}
-                  onNavigateItem={setSelectedCanonKey}
-                />
-              </div>
-            ) : null}
-          </div>
-        </SheetContent>
-      </Sheet>
+      <SnapshotFilesSheet
+        open={canonOpen}
+        onOpenChange={onCanonOpenChange}
+        title={<Trans>Canon</Trans>}
+        slugOrToken={slugOrToken}
+        snapshotId={publicOutput.snapshot.id}
+        navTree={publicOutput.snapshot.navTree}
+        selectedItemKey={selectedCanonKey}
+        onSelectItemKey={setSelectedCanonKey}
+      />
     </div>
   );
 }
