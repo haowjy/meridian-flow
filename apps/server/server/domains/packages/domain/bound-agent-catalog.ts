@@ -533,12 +533,13 @@ export function createBoundAgentCatalog(
             },
           )
         : choice;
+    const { effort: _effort, modelName: _modelName, ...base } = configuration;
     return {
       retained,
       metadata,
       choice,
       settings: {
-        ...configuration,
+        ...base,
         ...modelSettings(metadata, selected, thread.overrides?.effort),
       },
     };

@@ -93,8 +93,8 @@ function settingsOf(
   const requested = effort ?? policy?.override?.effort ?? meta.effort;
   return {
     model: choice.model,
-    modelName: choice.modelName,
-    effort: requested === "auto" ? undefined : requested,
+    ...(choice.modelName !== undefined ? { modelName: choice.modelName } : {}),
+    ...(requested !== undefined && requested !== "auto" ? { effort: requested } : {}),
     permission:
       policy?.override?.sandbox === "read-only"
         ? "read"

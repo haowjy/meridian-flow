@@ -442,7 +442,7 @@ describe("ChildRunCoordinator invocation overlay", () => {
       coordinator.runChildOrRefusal(
         {
           kind: "spawn",
-          parentPermission: "edit",
+          parentPermission: parentThread.id === parent.id ? "edit" : "read",
           parentThread,
           parentTurnId: parentThread.id === parent.id ? PARENT_TURN_ID : RESTRICTED_PARENT_TURN_ID,
           parentExecutionId: "parent-execution",
