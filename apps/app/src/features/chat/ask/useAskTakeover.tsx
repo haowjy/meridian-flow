@@ -30,7 +30,19 @@ export function useAskTakeover(
     askId: null,
     mode: "expanded",
   });
-  const mode: AskMode = modeState.askId === openId ? modeState.mode : "expanded";
+  const mode: AskMode =
+    modeState.askId === openId
+      ? modeState.mode
+      : openId !== null && isTypingInComposer()
+        ? "composer"
+        : "expanded";
+  useEffect(() => {
+    if (openId === null || modeState.askId === openId) return;
+    setModeState({
+      askId: openId,
+      mode: isTypingInComposer() ? "composer" : "expanded",
+    });
+  }, [openId, modeState.askId]);
   const setMode = useCallback(
     (next: AskMode) => setModeState({ askId: openId, mode: next }),
     [openId],
@@ -142,6 +154,12 @@ export function useAskTakeover(
     askStrip: null,
     showComposer,
   };
+}
+
+function isTypingInComposer(): boolean {
+  return (
+    typeof document !== "undefined" && Boolean(document.activeElement?.closest("[data-composer]"))
+  );
 }
 
 function heldRecord(accountId: string, threadId: string) {

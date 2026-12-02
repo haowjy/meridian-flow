@@ -408,12 +408,18 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       },
       insertReference: (reference, fileKind) => {
         if (!editor || editor.isDestroyed) return;
+        const revealing = Boolean(onRevealRef.current);
         onRevealRef.current?.();
         editor
           .chain()
           .focus()
           .insertContent(composerReferenceContent(pickedReferenceAttrs(reference, fileKind)))
           .run();
+        if (revealing) {
+          requestAnimationFrame(() => {
+            if (!editor.isDestroyed) editor.commands.focus();
+          });
+        }
       },
       startWith: (reference, fileKind, replaces) => {
         if (!editor || editor.isDestroyed) return false;
