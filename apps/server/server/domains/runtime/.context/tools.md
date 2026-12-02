@@ -59,10 +59,9 @@ Three checks are independent: the agent must have the tool, the file policy must
 allow the target, and the action policy must allow the operation.
 
 - `projectToolPolicy` computes the per-turn tool set from the catalog, explicit
-  allow-list and denials, adding `return_result` and dropping `ask_user` for a
-  subagent (a turn also drops `skill` when the binding names no skills).
-  Unknown allow-list names refuse; unknown deny-list names deny nothing. Child
-  tools must be a subset of the parent.
+  allow-list and denials, adding `return_result` unless explicitly denied and dropping
+  `ask_user` for a subagent (a turn also drops `skill` when the binding names no skills).
+  Unknown names never grant or deny a tool. Child tools must be a subset of the parent.
 - Agent `permission` (`read` or `edit`) is monotone through the delegation
   chain and feeds file-policy per call. A read chain cannot write files except
   its own scratch where the file-policy contract allows it.
@@ -85,8 +84,7 @@ answers all of them in one submission, and each call gets the answers to its own
 as its tool result. The answers' tool results are written onto the asking turn before an
 internal continuation starts through ordinary request assembly. The tool and the Mars
 capability share one name. Subagents never get `ask_user`
-(`projectToolPolicy`): a child finishes with `return_result`
-(`SUBAGENT_GUIDANCE`).
+(`projectToolPolicy`): a child can finish with `return_result` unless the file or spawn denies it.
 
 An open ask never expires. A structured answer, an ordinary chat message, Stop or
 thread deletion can close it. Archive leaves the ask alone. When a writer message

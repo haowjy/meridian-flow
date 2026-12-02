@@ -9,6 +9,21 @@ Create and terminal/wake paths append neutral `subagent.activity` facts to the
 direct parent's journal. Create is strict; terminal and wake activity is best-effort
 and can't gate the run.
 
+## Invocation
+
+A named spawn resolves only the parent's retained roster, including names
+explicitly listed with `model-invocable: false`. An unnamed spawn uses the
+generic child, not another saved Agent. Spawn overrides use the same deny
+projection as Agent files: Mars capabilities and Flow tool names both work,
+and denies Flow cannot scope cover the whole tool. Unknown names add nothing.
+An effort off the Mars ladder leaves the child's own effort alone.
+The child runs with the intersection of its own tools and the parent's, and cannot raise
+permission. A `subagents` override selects names from the caller's roster. If the child's
+roster also contains that name, its target wins. An unknown name is skipped with a warning in
+the spawn result. Skill overrides check
+the caller's effective lists and reachable graph before the project's saved catalog. They pin
+their result on the child without changing the caller.
+
 ## Lineage cancellation
 
 A background child lives on after the call that started it, so lifetime follows

@@ -23,6 +23,9 @@ export const TOOL_CATALOG = [
 
 export const OPT_IN_TOOLS = ["save_agents"] as const;
 
+const publishedTools = new Set<string>([...TOOL_CATALOG, ...OPT_IN_TOOLS]);
+export const isAgentTool = (name: string): boolean => publishedTools.has(name);
+
 export type ToolPolicy = ReadonlySet<string>;
 
 const SUBAGENT_REPORT = "return_result";
@@ -34,12 +37,12 @@ export function projectToolPolicy(
   const denied = new Set(configuration["disallowed-tools"] ?? []);
   const tools = new Set(
     (configuration.tools ?? TOOL_CATALOG).filter(
-      (name) => !denied.has(name) && name !== SUBAGENT_REPORT,
+      (name) => isAgentTool(name) && !denied.has(name) && name !== SUBAGENT_REPORT,
     ),
   );
   if (kind === "subagent") {
     tools.delete("ask_user");
-    tools.add(SUBAGENT_REPORT);
+    if (!denied.has(SUBAGENT_REPORT)) tools.add(SUBAGENT_REPORT);
   }
   return tools;
 }

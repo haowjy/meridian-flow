@@ -472,7 +472,7 @@ export async function completeCompactionCurrent(input: {
     if (prepared.refreshedBinding)
       await deps.agentRevisions.replaceThreadBinding(
         threadId,
-        prepared.refreshedBinding.revision.id,
+        prepared.refreshedBinding.revision?.id ?? null,
         prepared.refreshedBinding.configuration,
         prepared.refreshedBinding.invokedSkills,
       );

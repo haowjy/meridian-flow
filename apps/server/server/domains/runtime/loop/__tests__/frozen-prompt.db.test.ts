@@ -60,7 +60,6 @@ async function fixture(
     levelFiles: levels,
     builtins: [],
     modelFor: (name) => name ?? "gpt-5.6-luna",
-    unavailableReasons: () => [],
     modelUnavailable: () => [],
   });
   levels.write(
@@ -691,6 +690,7 @@ describe("frozen prompt provider requests", () => {
         model: "gpt-5.6-luna",
         skills: { load: [], available: [] },
         namedTargets: [],
+        agents: {},
         permission: "edit",
       },
       null,

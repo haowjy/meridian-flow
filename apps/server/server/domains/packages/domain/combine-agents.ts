@@ -12,9 +12,10 @@ export interface Combined<T> {
   shadows: AgentLevel[];
   value: T | null;
   clash?: string;
+  contenders?: T[];
 }
 
-type Entry<T> = { value: T | null; clash?: string };
+type Entry<T> = Pick<Combined<T>, "value" | "clash" | "contenders">;
 
 function withinLevel<T>(level: LevelItems<T>): Map<string, Entry<T>> {
   const names = new Map<string, Entry<T>>();
@@ -36,6 +37,7 @@ function withinLevel<T>(level: LevelItems<T>): Map<string, Entry<T>> {
     const choices = list.map((item) => `${name}__${item.package}`);
     names.set(name, {
       value: null,
+      contenders: list.map(({ value }) => value),
       clash: `Two packages bring ${name}: choose ${choices.join(" or ")}`,
     });
   }
@@ -69,8 +71,7 @@ export function layerByName<T>(levels: LevelItems<T>[]): Layered<T>[] {
         slug,
         level: level.level,
         shadows: below ? [below.level, ...below.shadows] : [],
-        value: entry.value,
-        ...(entry.clash ? { clash: entry.clash } : {}),
+        ...entry,
         hiddenBy: null,
       };
       top.set(slug, layered);

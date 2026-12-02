@@ -174,6 +174,12 @@ async function fixture(
     model: "parent-model",
     skills: { load: [], available: [] },
     namedTargets,
+    agents: Object.fromEntries(
+      namedTargets.map(({ definitionRevisionId }) => [
+        definitionRevisionId,
+        { skills: { load: [], available: [] }, namedTargets: [] },
+      ]),
+    ),
     permission: "edit" as const,
     "disallowed-tools": ["ask_user"],
     effort: "high" as const,
@@ -230,10 +236,12 @@ async function fixture(
     eventWriter,
     readActivity,
     agentRevisions: revisions,
+    agentCatalog: { resolveAgentSkills: async () => new Map() },
     modelFor: (name) => name ?? "parent-model",
-    unavailableReasons: () => [],
     modelUnavailable: (model) =>
-      model === "parent-model" ? [] : ["The Agent's configured model is unavailable."],
+      ["parent-model", "critic-model", "hidden-model"].includes(model)
+        ? []
+        : ["The Agent's configured model is unavailable."],
     eventSink,
   });
   let invocation = 0;
@@ -354,7 +362,7 @@ describe("ChildRunCoordinator spawn selection", () => {
     expect((await repos.threads.findById(childId as ThreadId))?.aiWriteMode).toBe("draft");
   });
 
-  it("refuses a rostered target that is not model-invocable", async () => {
+  it("runs an explicitly rostered target that is not model-invocable", async () => {
     const { coordinator, parent } = await fixture();
     const result = await coordinator.runChild(
       {
@@ -367,14 +375,13 @@ describe("ChildRunCoordinator spawn selection", () => {
       },
       { mode: "foreground" },
     );
-    expect(result.status).toBe("error");
-    if (result.status === "error") expect(result.error.code).toBe("spawn_agent_not_found");
+    expect(result.status).toBe("completed");
   });
 });
 
 describe("ChildRunCoordinator invocation overlay", () => {
-  it("refuses a named child with a tool its parent lacks until the spawn denies it", async () => {
-    const { coordinator, revisions, repos, critic, journal, parent } = await fixture();
+  it("limits a named child to the tools its parent has", async () => {
+    const { coordinator, revisions, repos, critic, parent } = await fixture();
     const restrictedParent = await repos.threads.create({
       aiWriteMode: "direct",
       userId: parent.userId,
@@ -387,6 +394,7 @@ describe("ChildRunCoordinator invocation overlay", () => {
         model: "parent-model",
         skills: { load: [], available: [] },
         namedTargets: [{ name: "critic", definitionRevisionId: critic.id }],
+        agents: { [critic.id]: { skills: { load: [], available: [] }, namedTargets: [] } },
         permission: "edit" as const,
         "disallowed-tools": ["write"],
       },
@@ -405,19 +413,7 @@ describe("ChildRunCoordinator invocation overlay", () => {
         },
         { mode: "foreground" },
       );
-    const refused = await spawn();
-    expect(refused).toEqual({
-      error: "invalid_arguments",
-      issues: [
-        {
-          path: "overrides.disallowed_tools",
-          message: 'critic has "write" and you don\'t; add it here',
-        },
-      ],
-    });
-    expect(journal.some((event) => event.type === "agent.spawn")).toBe(false);
-
-    const narrowed = await spawn({ "disallowed-tools": ["write"] });
+    const narrowed = await spawn();
     if (!("status" in narrowed) || narrowed.status !== "completed")
       throw new Error("Expected a run");
     const binding = await revisions.readThreadBinding(narrowed.report.threadId);

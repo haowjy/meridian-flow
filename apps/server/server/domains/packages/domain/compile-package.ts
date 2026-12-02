@@ -1,4 +1,4 @@
-import { OPT_IN_TOOLS, type ReasoningLevel, TOOL_CATALOG } from "@meridian/contracts/agents";
+import type { ReasoningLevel } from "@meridian/contracts/agents";
 import { canonicalizeJsonObject } from "../../../shared/canonical-json.js";
 import { sha256 } from "./helpers.js";
 import {
@@ -11,11 +11,10 @@ import {
   GRAMMAR_VERSION,
   MANIFEST_PATH,
   type Prepared,
-  projectRules,
   readPackage,
   skillSlugOf,
-  type ToolProjection,
 } from "./mars.js";
+import { projectTools, type ToolMetadata } from "./tool-rules.js";
 import type { SkillFiles } from "./types.js";
 
 export class AgentSourceError extends Error {}
@@ -84,7 +83,7 @@ export function compilePackage(
   const verdict = checkFiles(files, Object.keys(problems));
   const manifest = manifestFindings(prepared, verdict, files, problems);
   const packageErrors = manifest.filter(isError);
-  const skills = readSkills(prepared, verdict, problems);
+  const skills = readSkills(prepared, verdict, problems, packageErrors);
 
   const drafts = new Map<string, Draft>();
   for (const path of [...Object.keys(files), ...Object.keys(problems)].sort()) {
@@ -97,18 +96,20 @@ export function compilePackage(
             ...packageErrors,
             flow(path, "file-unreadable", problems[path]),
           ])
-        : draftAgent(slug, path, prepared, verdict, packageErrors, skills),
+        : draftAgent(slug, path, prepared, verdict, packageErrors),
     );
   }
-  rejectBrokenSubagents(drafts);
 
-  const agents = [...drafts.values()].map((draft) => ({
-    slug: draft.slug,
-    name: draft.fields?.name ?? draft.slug,
-    description: draft.fields?.description ?? "",
-    diagnostics: [...draft.errors, ...draft.warnings],
-    definition: draft.errors.length === 0 ? definitionOf(draft) : null,
-  }));
+  const agents = [...drafts.values()].map((draft) => {
+    const definition = draft.errors.length === 0 ? definitionOf(draft) : null;
+    return {
+      slug: draft.slug,
+      name: draft.fields?.name ?? draft.slug,
+      description: draft.fields?.description ?? "",
+      diagnostics: [...draft.errors, ...draft.warnings],
+      definition,
+    };
+  });
   return {
     coordinate: input.coordinate,
     grammarVersion,
@@ -185,7 +186,6 @@ function validatedFiles(input: AgentSourceSnapshot): SkillFiles {
 const RESTRICTING_KEYS = new Set(["permission", "disallowed-tools"]);
 
 export const losesRestriction = (item: PackageDiagnostic): boolean =>
-  item.code === "flow.tools-ask" ||
   item.code === "field.restriction-lost" ||
   (item.code === "field.retired" && RESTRICTING_KEYS.has(String(item.path[0])));
 
@@ -231,7 +231,9 @@ const flow = (
 ): PackageDiagnostic => ({ file, code: `flow.${code}`, severity, path, message });
 
 const foundIn = (verdict: Check, file: string): PackageDiagnostic[] =>
-  (verdict.diagnostics[file] ?? []).map((item) => fromMars(file, item));
+  (verdict.diagnostics[file] ?? [])
+    .filter((item) => !item.code.startsWith("skill-ref."))
+    .map((item) => fromMars(file, item));
 
 function manifestFindings(
   prepared: Prepared,
@@ -252,17 +254,20 @@ function manifestFindings(
         MANIFEST_PATH,
         "dependency-missing",
         `Dependency "${name}" isn't in this package, and Flow can't fetch it`,
-        "error",
+        "warning",
         ["dependencies", name],
       ),
     );
   }
   for (const { name } of verdict.unreadable_dependencies) {
     findings.push(
-      flow(MANIFEST_PATH, "dependency-unreadable", `Dependency "${name}" can't be read`, "error", [
-        "dependencies",
-        name,
-      ]),
+      flow(
+        MANIFEST_PATH,
+        "dependency-unreadable",
+        `Dependency "${name}" can't be read`,
+        "warning",
+        ["dependencies", name],
+      ),
     );
   }
   const { classification } = prepared;
@@ -286,15 +291,16 @@ function readSkills(
   prepared: Prepared,
   verdict: Check,
   problems: Record<string, string>,
+  packageErrors: PackageDiagnostic[],
 ): Map<string, PackageDiagnostic[]> {
   const skills = new Map<string, PackageDiagnostic[]>();
+  for (const definition of prepared.definitions) {
+    if (definition.kind !== "skill") continue;
+    skills.set(definition.slug, [...packageErrors, ...foundIn(verdict, definition.source_path)]);
+  }
   for (const [path, message] of Object.entries(problems)) {
     const slug = skillSlugOf(path);
     if (slug !== undefined) skills.set(slug, [flow(path, "file-unreadable", message)]);
-  }
-  for (const definition of prepared.definitions) {
-    if (definition.kind !== "skill") continue;
-    skills.set(definition.slug, foundIn(verdict, definition.source_path));
   }
   return skills;
 }
@@ -307,8 +313,7 @@ interface Draft {
   errors: PackageDiagnostic[];
   warnings: PackageDiagnostic[];
   permission: "read" | "edit" | undefined;
-  tools: ToolProjection | undefined;
-  optIn: Set<string>;
+  tools: ToolMetadata;
 }
 
 function problemAgent(slug: string, file: string, errors: PackageDiagnostic[]): Draft {
@@ -320,8 +325,7 @@ function problemAgent(slug: string, file: string, errors: PackageDiagnostic[]): 
     errors,
     warnings: [],
     permission: undefined,
-    tools: undefined,
-    optIn: new Set(),
+    tools: {},
   };
 }
 
@@ -331,7 +335,6 @@ function draftAgent(
   prepared: Prepared,
   verdict: Check,
   packageErrors: PackageDiagnostic[],
-  skills: Map<string, PackageDiagnostic[]>,
 ): Draft {
   const definition = prepared.definitions.find((item) => item.source_path === file);
   if (definition?.kind !== "agent") {
@@ -352,8 +355,7 @@ function draftAgent(
     errors: [...packageErrors],
     warnings: [],
     permission: undefined,
-    tools: undefined,
-    optIn: new Set(),
+    tools: {},
   };
   for (const item of foundIn(verdict, file)) {
     (isError(item) ? draft.errors : draft.warnings).push(item);
@@ -361,78 +363,24 @@ function draftAgent(
   const { fields } = reading;
   if (!fields) return draft;
 
-  draft.permission = flowPermission(reading.frontmatter, file, draft.errors);
+  draft.permission = flowPermission(reading.frontmatter, file, draft.warnings);
   if (
     fields.sandbox === "read-only" ||
     fields["model-policies"].some((rule) => rule.override?.sandbox === "read-only")
   ) {
     draft.permission = "read";
   }
-  if (fields.tools.length) draft.tools = projectTools(fields.tools, file, draft);
+  if (fields.tools.length) {
+    draft.tools = projectTools(fields.tools, (code, message, index) => {
+      draft.warnings.push(flow(file, code, message, "warning", ["tools", index]));
+    });
+  }
   if (fields["model-policies"].length) {
     draft.warnings.push(
       flow(file, "model-policies-ignored", "model-policies are read, not applied", "warning"),
     );
   }
-  if (fields.approval === "confirm") {
-    draft.warnings.push(
-      flow(file, "approval-confirm", "approval: confirm runs as allow", "warning"),
-    );
-  }
-  for (const name of [...fields.skills.load, ...fields.skills.available]) {
-    const skill = skills.get(name);
-    if (skill?.some(isError)) {
-      draft.errors.push(
-        flow(
-          file,
-          "skill-unavailable",
-          `Skill "${name}" has a problem: ${skill.find(isError)?.message}`,
-        ),
-      );
-    }
-  }
   return draft;
-}
-
-function projectTools(rules: AgentFields["tools"], file: string, draft: Draft): ToolProjection {
-  const isOptIn = (rule: AgentFields["tools"][number]) =>
-    (OPT_IN_TOOLS as readonly string[]).includes(rule.capability);
-  rules.forEach((rule, index) => {
-    if (!isOptIn(rule)) return;
-    if (rule.pattern !== null) {
-      draft.errors.push(
-        flow(
-          file,
-          "tools-unscopable",
-          `Tool rule ${rule.capability}(${rule.pattern}) takes no pattern`,
-          "error",
-          ["tools", index],
-        ),
-      );
-    } else if (rule.action === "deny") draft.optIn.delete(rule.capability);
-    else draft.optIn.add(rule.capability);
-  });
-  const sent = rules.flatMap((rule, index) => (isOptIn(rule) ? [] : [{ rule, index }]));
-  const projection = projectRules(
-    sent.map((item) => item.rule),
-    "meridian-flow",
-  );
-  projection.rules.forEach((projected, position) => {
-    const { capability, pattern, action } = projected.rule;
-    const named = `${capability}${pattern === null ? "" : `(${pattern})`}: ${action}`;
-    const message = `Tool rule ${named}: ${projected.note ?? projected.status}`;
-    const at = ["tools", sent[position].index];
-    if (projected.status === "unscopable" || projected.status === "unknown")
-      draft.errors.push(flow(file, `tools-${projected.status}`, message, "error", at));
-    else if (projected.status === "known" && projected.note)
-      draft.warnings.push(flow(file, "tools-narrowed", message, "warning", at));
-  });
-  if (projection.ask.length || projection.default === "ask") {
-    const named = projection.default === "ask" ? ["*", ...projection.ask] : projection.ask;
-    const message = `ask runs as allow: ${named.join(", ")}`;
-    draft.warnings.push(flow(file, "tools-ask", message, "warning", ["tools"]));
-  }
-  return projection;
 }
 
 type Frontmatter = [string, unknown][];
@@ -442,28 +390,17 @@ const isMap = (value: unknown): value is Record<string, unknown> =>
 function flowPermission(
   frontmatter: Frontmatter,
   file: string,
-  errors: PackageDiagnostic[],
+  warnings: PackageDiagnostic[],
 ): "read" | "edit" | undefined {
   const overrides = frontmatter.find(([key]) => key === "harness-overrides")?.[1];
-  if (overrides === undefined) return undefined;
-  const path = ["harness-overrides"];
-  if (!isMap(overrides)) {
-    errors.push(flow(file, "key-unknown", "harness-overrides must be a map", "error", path));
-    return undefined;
-  }
+  if (!isMap(overrides)) return undefined;
   const block = overrides["meridian-flow"];
-  if (block === undefined) return undefined;
-  path.push("meridian-flow");
-  if (!isMap(block)) {
-    errors.push(
-      flow(file, "key-unknown", "harness-overrides.meridian-flow must be a map", "error", path),
-    );
-    return undefined;
-  }
+  if (!isMap(block)) return undefined;
+  const path = ["harness-overrides", "meridian-flow"];
   for (const key of Object.keys(block)) {
     if (key !== "permission") {
-      errors.push(
-        flow(file, "key-unknown", `Unknown key "${key}"; only permission is read`, "error", [
+      warnings.push(
+        flow(file, "key-unknown", `Unknown key "${key}"; only permission is read`, "warning", [
           ...path,
           key,
         ]),
@@ -473,38 +410,18 @@ function flowPermission(
   if (!Object.hasOwn(block, "permission")) return undefined;
   const value = block.permission;
   if (value !== "read" && value !== "edit") {
-    errors.push(
-      flow(file, "permission-invalid", 'permission must be "read" or "edit"', "error", [
-        ...path,
-        "permission",
-      ]),
+    warnings.push(
+      flow(
+        file,
+        "permission-invalid",
+        'Invalid permission; this Agent runs with "read" permission',
+        "warning",
+        [...path, "permission"],
+      ),
     );
-    return undefined;
+    return "read";
   }
   return value;
-}
-
-function rejectBrokenSubagents(drafts: Map<string, Draft>): void {
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const draft of drafts.values()) {
-      if (draft.errors.length || !draft.fields) continue;
-      for (const name of draft.fields.subagents) {
-        const target = drafts.get(name);
-        const [code, message] = !target
-          ? ["subagent-missing", `Subagent "${name}" is not in this package`]
-          : target.errors.length
-            ? ["subagent-unavailable", `Subagent "${name}" is unavailable`]
-            : target.fields?.["model-invocable"] === false
-              ? ["subagent-not-invocable", `Subagent "${name}" is not model-invocable`]
-              : [];
-        if (code && message) {
-          draft.errors.push(flow(draft.file, code, message));
-          changed = true;
-        }
-      }
-    }
-  }
 }
 
 function definitionOf(draft: Draft): CompiledAgentDefinition {
@@ -518,29 +435,10 @@ function definitionOf(draft: Draft): CompiledAgentDefinition {
     "model-invocable": fields["model-invocable"],
     "user-invocable": fields["user-invocable"],
     ...(effort !== null ? { effort } : {}),
-    skills: { load: fields.skills.load, available: fields.skills.available },
+    skills: fields.skills,
     subagents: fields.subagents,
     ...(draft.permission !== undefined ? { permission: draft.permission } : {}),
-    ...toolsOf(draft.tools, draft.optIn),
+    ...draft.tools,
   };
   return { schemaVersion: 1, systemPrompt: draft.body, metadata };
-}
-
-function toolsOf(
-  projection: ToolProjection | undefined,
-  optIn: ReadonlySet<string>,
-): Pick<NormalizedAgentMetadata, "tools" | "disallowed-tools"> {
-  if (!projection) return {};
-  const on = [...optIn];
-  const published = new Set<string>(TOOL_CATALOG);
-  const tools =
-    projection.default === "deny"
-      ? [...[...projection.allow, ...projection.ask].filter((name) => published.has(name)), ...on]
-      : on.length
-        ? [...TOOL_CATALOG, ...on]
-        : undefined;
-  return {
-    ...(tools ? { tools } : {}),
-    ...(projection.deny.length ? { "disallowed-tools": projection.deny } : {}),
-  };
 }

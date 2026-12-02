@@ -1,8 +1,4 @@
-import {
-  type InvocationPatch,
-  invocationPatchSchema,
-  TOOL_CATALOG,
-} from "@meridian/contracts/agents";
+import { type InvocationPatch, invocationPatchSchema } from "@meridian/contracts/agents";
 import {
   type ReturnResultCapture,
   returnResultCaptureSchema,
@@ -30,39 +26,22 @@ const SPAWN_DESCRIPTION =
 const { "disallowed-tools": _authoringToolList, ...invocationPatchShape } =
   invocationPatchSchema.shape;
 
-const catalog = new Set<string>(TOOL_CATALOG);
-const UNKNOWN_TOOL = `isn't a tool; the tools are ${TOOL_CATALOG.join(", ")}`;
-
-const DisallowedToolsSchema = z
-  .array(z.string())
-  .superRefine((names, context) => {
-    for (const [index, name] of names.entries()) {
-      if (!catalog.has(name)) {
-        context.addIssue({
-          code: "custom",
-          path: [index],
-          message: `${JSON.stringify(name)} ${UNKNOWN_TOOL}`,
-        });
-      }
-    }
-  })
-  .transform((names) => [...new Set(names)]);
-
 const SpawnOverridesSchema = z
   .object({
     ...invocationPatchShape,
     effort: z
-      .enum(effortLevels() as [string, ...string[]])
+      .string()
       .describe(
-        `How hard the child thinks, least to most: ${effortLevels().join(", ")}. "none" turns thinking off where the model can; a level the child's model doesn't offer runs at the nearest one it does. Omitted keeps the child's own.`,
+        `How hard the child thinks, least to most: ${effortLevels().join(", ")}. "none" turns thinking off where the model can; a level the child's model doesn't offer runs at the nearest one it does. Omitted or unknown keeps the child's own.`,
       )
       .optional(),
     permission: invocationPatchShape.permission.describe(
       'Lower to "read" so this run edits only scratch://; it can\'t raise a read agent to "edit".',
     ),
-    disallowed_tools: DisallowedToolsSchema.describe(
-      "Tools this run can't use, on top of the child's own.",
-    ).optional(),
+    disallowed_tools: z
+      .array(z.string())
+      .describe("Tools this run can't use, on top of the child's own.")
+      .optional(),
   })
   .strict()
   .transform(

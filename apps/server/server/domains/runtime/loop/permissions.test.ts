@@ -39,6 +39,7 @@ __mergedSuite("agent-chain.test.ts", () => {
       model: "m",
       skills: { load: [], available: [] },
       namedTargets: [],
+      agents: {},
       permission: "edit",
       ...input,
     };
@@ -138,13 +139,10 @@ __mergedSuite("tool-policy.test.ts", () => {
       ["an empty allow-list", { tools: [] }, "primary", []],
       ["return_result on a primary", { tools: ["read", "return_result"] }, "primary", ["read"]],
       [
-        "denials",
+        "a child honors an explicit denial of return_result",
         { "disallowed-tools": ["write", "spawn", "return_result"] },
         "subagent",
-        [
-          ...PRIMARY_DEFAULT.filter((n) => n !== "write" && n !== "spawn" && n !== "ask_user"),
-          "return_result",
-        ].sort(),
+        PRIMARY_DEFAULT.filter((n) => n !== "write" && n !== "spawn" && n !== "ask_user").sort(),
       ],
       [
         "a denial inside the allow-list",
@@ -167,6 +165,7 @@ __mergedSuite("tool-policy.test.ts", () => {
       model: "m",
       skills: { load: [], available: [] },
       namedTargets: [],
+      agents: {},
       permission: "edit",
       ...input,
     };

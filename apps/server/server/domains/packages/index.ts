@@ -5,11 +5,10 @@ export {
   type InMemoryAgentRevisionStore,
 } from "./adapters/in-memory-agent-revision-store.js";
 export {
-  AgentConfigurationError,
-  buildRetainedSkillResolver,
-  type RetainedSkillResolver,
+  limitChildConfiguration,
   resolveAgentConfiguration,
 } from "./domain/agent-configuration.js";
+export { applyInvocationPatch } from "./domain/apply-invocation-patch.js";
 export {
   type AgentSelection,
   AgentSelectionError,

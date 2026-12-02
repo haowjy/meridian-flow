@@ -3165,10 +3165,6 @@ msgstr "Italic"
 msgid "its code didn't parse"
 msgstr "its code didn't parse"
 
-#: src/features/agents/findings.ts
-msgid "Its subagent {name} is unavailable."
-msgstr "Its subagent {name} is unavailable."
-
 #: src/features/chat/thread-report-renderer.tsx
 msgid "Jump to in chat"
 msgstr "Jump to in chat"
@@ -3794,10 +3790,6 @@ msgstr "No"
 msgid "No access"
 msgstr "No access"
 
-#: src/features/agents/findings.ts
-msgid "No Agent named {name} is in this package."
-msgstr "No Agent named {name} is in this package."
-
 #: src/features/agents/AgentPicker.tsx
 msgid "No Agents available."
 msgstr "No Agents available."
@@ -3916,10 +3908,6 @@ msgstr "No results"
 #: src/features/project/chat/ChatScratch.tsx
 msgid "No scratch notes yet."
 msgstr "No scratch notes yet."
-
-#: src/features/agents/findings.ts
-msgid "No skill is named {skill} in this package."
-msgstr "No skill is named {skill} in this package."
 
 #: src/features/chat/SubagentHeader.tsx
 msgid "No tasks match “{search}”."
@@ -4992,6 +4980,11 @@ msgstr "Saved on this device only"
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved to your account"
 msgstr "Saved to your account"
+
+#. placeholder {0}: findingSentence(finding)
+#: src/features/agents/findings.ts
+msgid "Saved version: {0}"
+msgstr "Saved version: {0}"
 
 #: src/features/agents/PackageSave.tsx
 msgid "Saving"

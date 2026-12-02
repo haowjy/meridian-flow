@@ -69,7 +69,6 @@ else
         levelFiles: levels,
         builtins: [],
         modelFor: (name) => name ?? "gpt-5.6-luna",
-        unavailableReasons: () => [],
         modelUnavailable: () => [],
       });
       const slug = `fork-agent-${crypto.randomUUID()}`;
@@ -192,8 +191,13 @@ else
       await fixture.deps.agentCatalog.savePackages(ids.userId, {
         packages: [{ level: "user", folder: "" }],
       });
-      const invoked = { packageRevisionId: "p", path: "skills/story-review", contentDigest: "d" };
-      await revisions.recordInvokedSkill(fixture.source.id, "story-review", invoked);
+      const invoked = {
+        name: "story-review",
+        packageRevisionId: "p",
+        path: "skills/story-review",
+        contentDigest: "d",
+      };
+      await revisions.recordInvokedSkill(fixture.source.id, invoked);
       await fixture.runtime.delivery.enqueueControl({
         projectId: ids.projectId,
         threadId: fixture.source.id as never,
