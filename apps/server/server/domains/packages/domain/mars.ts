@@ -4,14 +4,20 @@ import {
   check,
   type DefinitionRead,
   type Diagnostic,
+  type Dialect,
+  type Hint,
+  type Inspection,
+  inspect,
   type ManifestRead,
   type ModelEntry,
+  normalize,
   type Prepared,
   prepare,
   project,
   read,
   rewriteBlock,
   type SkillFields,
+  type SourceInfo,
   version,
 } from "@meridian-flow/mars-schema";
 
@@ -28,7 +34,7 @@ export const skillPath = (slug: string): `skills/${string}/SKILL.md` => `skills/
 export const agentSlugOf = (path: string): string | undefined => AGENT_PATH.exec(path)?.[1];
 export const skillSlugOf = (path: string): string | undefined => SKILL_PATH.exec(path)?.[1];
 
-export type { AgentFields, Check, Diagnostic, Prepared, SkillFields };
+export type { AgentFields, Check, Diagnostic, Dialect, Hint, Inspection, Prepared, SkillFields };
 export { project as projectRules };
 
 export type AgentModelEntry = Pick<
@@ -76,6 +82,19 @@ export function modelEntries(fields: AgentFields): AgentModelEntry[] {
 const encoder = new TextEncoder();
 const treeOf = (files: Record<string, string>) =>
   new Map(Object.entries(files).map(([path, text]) => [path, encoder.encode(text)]));
+export const inspectTree = (tree: Record<string, Uint8Array>, hint?: Hint): Inspection =>
+  inspect({ tree: new Map(Object.entries(tree)), ...(hint && { hint }) });
+
+export const normalizeTree = (
+  tree: Record<string, Uint8Array>,
+  { hint, source }: { hint?: Hint; source?: SourceInfo } = {},
+) =>
+  normalize({
+    tree: new Map(Object.entries(tree)),
+    ...(hint && { hint }),
+    ...(source && { source }),
+  });
+
 export const readPackage = (files: Record<string, string>): Prepared =>
   prepare({ files: treeOf(files), context: "package" });
 export const checkFiles = (files: Record<string, string>, unreadable: string[]): Check => {
