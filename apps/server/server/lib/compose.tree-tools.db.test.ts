@@ -776,6 +776,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(
           await sync.getDocumentAndTreeChip(OTHER.threadId as never, OTHER.turnId as never),
         ).toMatchObject({ control: "undo" });
+        await reverseTurnCard(script.runtime.app, {
+          threadId: THREAD.threadId as never,
+          turnId: OTHER.turnId as never,
+          userId: USER_ID as never,
+          commandId: randomUUID() as never,
+        });
+        expect(await drafting.text("part1/ch1")).toContain("Chapter ONE.");
         const undone = await reverseTurnCard(script.runtime.app, {
           threadId: OTHER.threadId as never,
           turnId: OTHER.turnId as never,

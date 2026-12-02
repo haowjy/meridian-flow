@@ -4,11 +4,12 @@ import { createTestRemovalDeps } from "../../test-support/document-removal.js";
 import { createTestWorkProjectionMutation } from "../../test-support/work-projection.js";
 import { NO_AGENT_CARETS } from "../collab/test-support/agent-carets.js";
 import { testCollabDeps } from "../collab/test-support/document-link-scopes.js";
+import { createDrizzleContextSources } from "../context/index.js";
 import { createDrizzleWorkContextRefreshPublisher } from "../runtime/adapters/drizzle-inbox.js";
 import { createTreeReader, LIVE_TREE } from "../tree/tree-view.js";
 import {
   createProjectBootstrapRepositoryForTest as createDrizzleProjectBootstrapRepository,
-  createProjectRepositoryForTest,
+  createProjectWorkRepositoriesForTest,
 } from "./test-support/project-repository.js";
 
 const RUN = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
@@ -46,10 +47,27 @@ else
       });
       return domain;
     }
-    it("looks up a project by a canonical UUID regardless of version or variant bits", async () => {
+    it("looks up a project and Work by a canonical UUID regardless of version or variant bits", async () => {
       const id = "93b1f764-1234-f678-0712-123456789ab1";
-      const projects = createProjectRepositoryForTest({ db });
+      const { projects, works } = createProjectWorkRepositoriesForTest(db);
       const first = await projects.create({ id, userId: USER_ID, title: "UUID grammar" });
+      expect(
+        (await createDrizzleContextSources(db).inProject(first.id)).some(
+          ({ scheme }) => scheme === "manuscript",
+        ),
+      ).toBe(true);
+      await expect(works.findNoWork(first.id)).resolves.toMatchObject({
+        projectId: id,
+        isNoWork: true,
+      });
+      const workId = "93b1f764-1234-9678-f712-123456789ab2";
+      await works.create({
+        id: workId,
+        projectId: first.id,
+        createdByUserId: USER_ID,
+        name: "Work",
+      });
+      await expect(works.findById(workId as never)).resolves.toMatchObject({ id: workId });
       await expect(projects.create({ id, userId: USER_ID, title: first.name })).rejects.toThrow();
       await expect(projects.findById(id.toUpperCase() as never)).resolves.toEqual(first);
     });

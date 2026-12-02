@@ -29,7 +29,7 @@ export type TurnReversalServiceDeps = {
   commands: DocumentCommands;
   reverseTurnDrafts?: (
     envelope: CommandEnvelope,
-    turn: ReverseThreadContextInput["turnId"],
+    turn: Pick<ReverseThreadContextInput, "threadId" | "turnId">,
   ) => Promise<{
     documents: { documentId: string; draftId: string }[];
     tree: number;
@@ -86,7 +86,7 @@ export function createTurnReversalService(input: TurnReversalServiceDeps): TurnR
     const live = await reverseDocuments(query, targets);
     const draft =
       live.status !== "permission_denied"
-        ? await input.reverseTurnDrafts?.(envelope, command.turnId)
+        ? await input.reverseTurnDrafts?.(envelope, command)
         : undefined;
     const documents: ReversalOutcome =
       draft && (draft.documents.length || draft.tree)

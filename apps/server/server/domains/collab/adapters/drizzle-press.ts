@@ -15,6 +15,7 @@ import type {
   DocumentId,
   DraftId,
   ProjectId,
+  ThreadId,
   TurnId,
   UserId,
   WorkId,
@@ -333,17 +334,20 @@ export function createDrizzlePress(
     return { documents, ...discarded };
   }
 
-  async function reverseTurnDrafts(envelope: CommandEnvelope, turn: TurnId) {
+  async function reverseTurnDrafts(
+    envelope: CommandEnvelope,
+    turn: { threadId: ThreadId; turnId: TurnId },
+  ) {
     const list: DraftTreeList = { kind: "project", projectId: envelope.projectId };
     const documents: { documentId: DocumentId; draftId: DraftId }[] = [];
     let tree = 0;
     if (!(await turnHasHomeEdits(tx(), turn, envelope.accountId))) return { documents, tree };
-    const drafts = await draftsTouchedByTurn(tx(), turn);
+    const drafts = await draftsTouchedByTurn(tx(), turn.turnId);
     if (!drafts.length) return { documents, tree };
     return deps.workProjection.mutate({ projects: [envelope.projectId], drafts }, async () => {
       for (const draftId of drafts) {
         if ((await deps.drafts.readForWrite(draftId))?.projectId !== list.projectId) continue;
-        const plan = await restorePlan(tx(), deps.treeLists, turn, draftId);
+        const plan = await restorePlan(tx(), deps.treeLists, turn.turnId, draftId);
         const result = await restoreDraft(envelope, list, draftId, plan);
         for (const documentId of result.documents) documents.push({ documentId, draftId });
         tree += result.had.size;

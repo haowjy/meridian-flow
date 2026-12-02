@@ -1,5 +1,12 @@
 import type { RoomPart } from "@meridian/agent-edit/integration";
-import type { CommandId, DocumentId, DraftId, EditOrigin, TurnId } from "@meridian/contracts";
+import type {
+  CommandId,
+  DocumentId,
+  DraftId,
+  EditOrigin,
+  ThreadId,
+  TurnId,
+} from "@meridian/contracts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import {
@@ -157,17 +164,18 @@ export async function readRooms(
 
 export async function turnHasHomeEdits(
   tx: DrizzleDb,
-  turn: TurnId,
+  { threadId, turnId }: { threadId: ThreadId; turnId: TurnId },
   userId: string,
 ): Promise<boolean> {
   const [row] = await tx.execute<{ found: boolean }>(sql`
     SELECT EXISTS (
       SELECT 1 FROM document_edits e JOIN documents d ON d.id = e.document_id
-      WHERE e.turn_id = ${turn} AND d.user_id = ${userId}
+      WHERE e.thread_id = ${threadId} AND e.turn_id = ${turnId} AND d.user_id = ${userId}
       UNION ALL
       SELECT 1 FROM tree_edit_receipts r JOIN tree_node_ids n ON n.id = r.node_id
         JOIN users u ON u.tree_list_id = n.list_id
-      WHERE r.turn_id = ${turn} AND r.kind = 'write' AND u.id = ${userId}
+      WHERE r.thread_id = ${threadId} AND r.turn_id = ${turnId}
+        AND r.kind = 'write' AND u.id = ${userId}
     ) AS found`);
   return row?.found === true;
 }
