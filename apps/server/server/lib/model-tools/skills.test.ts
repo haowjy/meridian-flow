@@ -6,8 +6,9 @@ import { describe, expect, it } from "vitest";
 import { createAllowAllFileAccess } from "../../domains/file-policy/index.js";
 import {
   type AgentSourceSnapshot,
+  createBoundAgentCatalog,
   createInMemoryAgentRevisionStore,
-  resolveAgentConfiguration,
+  noLevelFiles,
 } from "../../domains/packages/index.js";
 import { createToolExecutor, createToolRegistry } from "../../domains/runtime/index.js";
 import { createModelToolRegistrations, type ToolWiringDeps } from "./index.js";
@@ -30,17 +31,21 @@ async function launchAgentsSource(): Promise<AgentSourceSnapshot> {
 
 async function criticTools() {
   const agentRevisions = createInMemoryAgentRevisionStore({ threadExists: async () => true });
-  const installed = await agentRevisions.installSource(await launchAgentsSource());
-  const criticRow = installed.definitions.find((definition) => definition.slug === "critic");
-  const critic = criticRow && (await agentRevisions.readRevision(criticRow.id));
-  if (!critic) throw new Error("Critic definition missing");
-  const configuration = await resolveAgentConfiguration({
-    modelUnavailable: () => [],
-    revision: critic,
+  const catalog = createBoundAgentCatalog({
+    offeredModels: [],
     store: agentRevisions,
+    levelFiles: noLevelFiles,
+    builtins: [await launchAgentsSource()],
     modelFor: (name) => name ?? "fixture-model",
+    modelUnavailable: () => [],
   });
-  await agentRevisions.bindThread(THREAD_ID, critic.id, configuration, null);
+  const selection = (await catalog.list("user-1", {})).agents.find(
+    (agent) => agent.slug === "critic",
+  )?.selection;
+  if (!selection) throw new Error("Critic not listed");
+  const bound = await catalog.resolvePrimary("user-1", selection);
+  if (!bound.ok) throw new Error("Critic definition missing");
+  await agentRevisions.bindThread(THREAD_ID, bound.revision.id, bound.configuration, null);
   const deps = {
     threads: { findById: async (id: string) => ({ id, userId: "user-1" }) },
     readAgentChain: async (threadId: string) => [

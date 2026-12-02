@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import type { RetainedSkillReference } from "@meridian/contracts/agents";
 import type { Thread } from "@meridian/contracts/threads";
 import type { SkillFacts } from "../../file-policy/index.js";
@@ -8,8 +9,6 @@ import {
   type SkillListing,
   skillListingFromMarkdown,
 } from "../../packages/index.js";
-
-const SKILL_MD_PATH = /^skills\/([^/]+)\/SKILL\.md$/;
 
 interface LoadedSkill extends SkillListing {
   readable: boolean;
@@ -42,11 +41,10 @@ export async function resolveThreadUserInvocableSkills(input: {
     skills.map(({ slug, name, description }) => [slug, { slug, name, description }]),
   );
   const binding = await input.agentRevisions.readThreadBinding(input.thread.id);
-  for (const [slug, reference] of Object.entries(binding?.invokedSkills ?? {})) {
-    const { name, description } = await listingFromBoundReference(
+  for (const reference of Object.values(binding?.invokedSkills ?? {})) {
+    const { slug, name, description } = await listingFromBoundReference(
       input.agentRevisions,
       reference,
-      slug,
     );
     offered.set(slug, { slug, name, description });
   }
@@ -86,11 +84,11 @@ export async function readThreadSkills(
   if (!binding) return { facts: { load: [], available: [], invoked: [] }, bound };
   const { load, available } = binding.configuration.skills;
   for (const reference of [...load, ...available]) {
-    const slug = skillSlugFromPath(reference.path);
+    const slug = reference.name;
     if (!bound.has(slug)) bound.set(slug, reference);
   }
-  for (const [slug, reference] of Object.entries(binding.invokedSkills)) {
-    if (!bound.has(slug)) bound.set(slug, reference);
+  for (const reference of Object.values(binding.invokedSkills)) {
+    if (!bound.has(reference.name)) bound.set(reference.name, reference);
   }
   const offered = [];
   for (const reference of available) {
@@ -99,9 +97,9 @@ export async function readThreadSkills(
   }
   return {
     facts: {
-      load: load.map((reference) => skillSlugFromPath(reference.path)),
+      load: load.map((reference) => reference.name),
       available: offered,
-      invoked: Object.keys(binding.invokedSkills),
+      invoked: Object.values(binding.invokedSkills).map((reference) => reference.name),
     },
     bound,
   };
@@ -153,7 +151,7 @@ export async function loadUserSkillBody(input: {
     ];
     if (pinned) {
       return {
-        ...(await listingFromBoundReference(input.agentRevisions, pinned, input.slug)),
+        ...(await listingFromBoundReference(input.agentRevisions, pinned)),
         readable: true,
       };
     }
@@ -164,7 +162,6 @@ export async function loadUserSkillBody(input: {
     if (found) {
       const readable = await input.agentRevisions.recordInvokedSkill(
         input.thread.id,
-        input.slug,
         found.reference,
       );
       return { ...found.skill, readable };
@@ -176,21 +173,15 @@ export async function loadUserSkillBody(input: {
 async function listingFromBoundReference(
   store: Pick<AgentRevisionStore, "readSource">,
   reference: RetainedSkillReference,
-  slug = skillSlugFromPath(reference.path),
 ): Promise<SkillListing> {
   const source = await store.readSource(reference.packageRevisionId);
   const entry = source?.files[reference.path];
   if (!source || typeof entry !== "string") {
-    throw new Error(`Retained skill "${slug}" is missing from package source`);
+    throw new Error(`Retained skill "${reference.name}" is missing from package source`);
   }
-  return skillListingFromMarkdown(entry, slug);
-}
-
-function skillSlugFromPath(path: string): string {
-  const match = SKILL_MD_PATH.exec(path);
-  const slug = match?.[1];
-  if (!slug) {
-    throw new Error(`Retained skill path is not a skill definition: ${path}`);
-  }
-  return slug;
+  return skillListingFromMarkdown(
+    entry,
+    posix.basename(posix.dirname(reference.path)),
+    reference.name,
+  );
 }

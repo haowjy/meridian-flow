@@ -39,6 +39,7 @@ export function chooseAgentModel(
   meta: ModelMetadata,
   models: ModelLookup,
   override?: string | null,
+  inherited?: ModelChoice,
 ): ModelChoice | undefined {
   const requested = override == null ? undefined : namedChoice(models, override);
   if (requested && models.modelUnavailable(requested.model).length === 0) return requested;
@@ -49,6 +50,7 @@ export function chooseAgentModel(
     if (models.modelUnavailable(choice.model).length === 0) return choice;
     first ??= choice;
   }
+  if (inherited && models.modelUnavailable(inherited.model).length === 0) return inherited;
   const fallback = models.modelFor();
   return fallback === undefined ? first : { model: fallback };
 }

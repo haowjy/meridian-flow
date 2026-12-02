@@ -9,8 +9,12 @@ export interface SkillListing {
   modelInvocable: boolean;
 }
 
-export function skillListingFromMarkdown(raw: string, slug: string): SkillListing {
-  const reading = readSkill(slug, raw);
+export function skillListingFromMarkdown(
+  raw: string,
+  fileSlug: string,
+  slug = fileSlug,
+): SkillListing {
+  const reading = readSkill(fileSlug, raw);
   const { fields } = reading;
   if (!fields) {
     return {

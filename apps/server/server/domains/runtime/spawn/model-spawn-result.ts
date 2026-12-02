@@ -27,6 +27,11 @@ export function renderSpawnOutput(value: JsonValue): string {
   if (isInvalidArgumentsResult(value)) return renderInvalidArguments("spawn", value.issues);
   if (!isSpawnResult(value)) return renderRefusal(value);
   const result = value as SpawnResult;
+  const warnings = result.warnings?.map((warning) => `Warning: ${warning}`) ?? [];
+  return [...warnings, renderResult(result, value)].join("\n");
+}
+
+function renderResult(result: SpawnResult, value: JsonValue): string {
   if (result.status === "background") {
     if (result.execution !== undefined) return backgroundRunCopy(result.handle);
     return result.notifiesCaller ? queuedNotifyCopy(result.handle) : queuedNoReplyCopy;

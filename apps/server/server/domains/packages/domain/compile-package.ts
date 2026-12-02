@@ -85,7 +85,7 @@ export function compilePackage(
   const verdict = checkFiles(files, Object.keys(problems));
   const manifest = manifestFindings(verdict, files, problems);
   const packageErrors = manifest.filter(isError);
-  const skills = readSkills(prepared, verdict, problems);
+  const skills = readSkills(prepared, verdict, problems, packageErrors);
 
   const drafts = new Map<string, Draft>();
   for (const path of [...Object.keys(files), ...Object.keys(problems)].sort()) {
@@ -103,7 +103,7 @@ export function compilePackage(
   }
 
   const agents = [...drafts.values()].map((draft) => {
-    const definition = draft.errors.length === 0 ? definitionOf(draft, drafts, skills) : null;
+    const definition = draft.errors.length === 0 ? definitionOf(draft) : null;
     return {
       slug: draft.slug,
       name: draft.fields?.name ?? draft.slug,
@@ -234,7 +234,7 @@ const flow = (
 
 const foundIn = (verdict: Check, file: string): PackageDiagnostic[] =>
   (verdict.diagnostics[file] ?? [])
-    .filter((item) => item.code !== "skill-ref.missing" && item.code !== "skill-ref.provider")
+    .filter((item) => !item.code.startsWith("skill-ref."))
     .map((item) => fromMars(file, item));
 
 function manifestFindings(
@@ -278,11 +278,12 @@ function readSkills(
   prepared: Prepared,
   verdict: Check,
   problems: Record<string, string>,
+  packageErrors: PackageDiagnostic[],
 ): Map<string, PackageDiagnostic[]> {
   const skills = new Map<string, PackageDiagnostic[]>();
   for (const definition of prepared.definitions) {
     if (definition.kind !== "skill") continue;
-    skills.set(definition.slug, foundIn(verdict, definition.source_path));
+    skills.set(definition.slug, [...packageErrors, ...foundIn(verdict, definition.source_path)]);
   }
   for (const [path, message] of Object.entries(problems)) {
     const slug = skillSlugOf(path);
@@ -299,7 +300,6 @@ interface Draft {
   errors: PackageDiagnostic[];
   warnings: PackageDiagnostic[];
   tools: ToolMetadata;
-  skillsInList: boolean;
 }
 
 function problemAgent(slug: string, file: string, errors: PackageDiagnostic[]): Draft {
@@ -311,7 +311,6 @@ function problemAgent(slug: string, file: string, errors: PackageDiagnostic[]): 
     errors,
     warnings: [],
     tools: {},
-    skillsInList: false,
   };
 }
 
@@ -341,7 +340,6 @@ function draftAgent(
     errors: [...packageErrors],
     warnings: [],
     tools: {},
-    skillsInList: Array.isArray(reading.frontmatter.find(([key]) => key === "skills")?.[1]),
   };
   for (const item of foundIn(verdict, file)) {
     (isError(item) ? draft.errors : draft.warnings).push(item);
@@ -357,44 +355,8 @@ function draftAgent(
   return draft;
 }
 
-function definitionOf(
-  draft: Draft,
-  drafts: ReadonlyMap<string, Draft>,
-  skills: ReadonlyMap<string, PackageDiagnostic[]>,
-): CompiledAgentDefinition {
+function definitionOf(draft: Draft): CompiledAgentDefinition {
   const fields = draft.fields as AgentFields;
-  const subagents = fields.subagents.filter((name, index) => {
-    const target = drafts.get(name);
-    if (target && target.errors.length === 0) return true;
-    draft.warnings.push(
-      flow(
-        draft.file,
-        target ? "subagent-unavailable" : "subagent-missing",
-        target ? `Subagent "${name}" is unavailable` : `Subagent "${name}" is not in this package`,
-        "warning",
-        ["subagents", index],
-      ),
-    );
-    return false;
-  });
-  const filterSkills = (key: "load" | "available") =>
-    fields.skills[key].filter((name, index) => {
-      const skill = skills.get(name);
-      const error = skill?.find(isError);
-      if (skill && !error) return true;
-      draft.warnings.push(
-        flow(
-          draft.file,
-          error ? "skill-unavailable" : "skill-missing",
-          error
-            ? `Skill "${name}" has a problem: ${error.message}`
-            : `Skill "${name}" is not in this package`,
-          "warning",
-          draft.skillsInList ? ["skills", index] : ["skills", key, index],
-        ),
-      );
-      return false;
-    });
   const effort = fields.effort === "auto" ? null : fields.effort;
   const models = modelEntries(fields);
   const metadata: NormalizedAgentMetadata = {
@@ -405,8 +367,8 @@ function definitionOf(
     "user-invocable": fields["user-invocable"],
     ...(effort !== null ? { effort } : {}),
     ...(models.length ? { models } : {}),
-    skills: { load: filterSkills("load"), available: filterSkills("available") },
-    subagents,
+    skills: fields.skills,
+    subagents: fields.subagents,
     ...(fields.sandbox !== null ? { sandbox: fields.sandbox } : {}),
     ...draft.tools,
   };

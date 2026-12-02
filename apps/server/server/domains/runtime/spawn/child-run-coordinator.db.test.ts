@@ -13,7 +13,6 @@ import {
   type AgentRevision,
   createDrizzleAgentRevisionStore,
   generalAgentSource,
-  resolveAgentConfiguration,
 } from "../../packages/index.js";
 import {
   type LiveEventWriter,
@@ -175,6 +174,12 @@ async function fixture(
     model: "parent-model",
     skills: { load: [], available: [] },
     namedTargets,
+    agents: Object.fromEntries(
+      namedTargets.map(({ definitionRevisionId }) => [
+        definitionRevisionId,
+        { skills: { load: [], available: [] }, namedTargets: [] },
+      ]),
+    ),
     permission: "edit" as const,
     "disallowed-tools": ["ask_user"],
     effort: "high" as const,
@@ -231,15 +236,8 @@ async function fixture(
     eventWriter,
     readActivity,
     agentRevisions: revisions,
+    agentCatalog: { resolveAgentSkills: async () => new Map() },
     modelFor: (name) => name ?? "parent-model",
-    configurationFor: (revision, overrides) =>
-      resolveAgentConfiguration({
-        revision,
-        overrides,
-        store: revisions,
-        modelFor: (name) => name ?? "parent-model",
-        modelUnavailable: () => [],
-      }),
     modelUnavailable: (model) =>
       ["parent-model", "critic-model", "hidden-model"].includes(model)
         ? []
@@ -382,8 +380,8 @@ describe("ChildRunCoordinator spawn selection", () => {
 });
 
 describe("ChildRunCoordinator invocation overlay", () => {
-  it("refuses a named child with a tool its parent lacks until the spawn denies it", async () => {
-    const { coordinator, revisions, repos, parentConfiguration, journal, parent } = await fixture();
+  it("limits a named child to the tools its parent has", async () => {
+    const { coordinator, revisions, repos, parentConfiguration, parent } = await fixture();
     const restrictedParent = await repos.threads.create({
       aiWriteMode: "direct",
       userId: parent.userId,
@@ -396,37 +394,23 @@ describe("ChildRunCoordinator invocation overlay", () => {
         model: "parent-model",
         skills: { load: [], available: [] },
         namedTargets: parentConfiguration.namedTargets.filter(({ name }) => name === "hidden"),
+        agents: parentConfiguration.agents,
         permission: "read" as const,
         "disallowed-tools": ["write"],
       },
       null,
     );
-    const spawn = (overrides?: { "disallowed-tools": string[] }) =>
-      coordinator.runChildOrRefusal(
-        {
-          kind: "spawn",
-          parentThread: restrictedParent,
-          parentTurnId: RESTRICTED_PARENT_TURN_ID,
-          parentExecutionId: "parent-execution",
-          agentSlug: "hidden",
-          prompt,
-          ...(overrides ? { overrides } : {}),
-        },
-        { mode: "foreground" },
-      );
-    const refused = await spawn();
-    expect(refused).toEqual({
-      error: "invalid_arguments",
-      issues: [
-        {
-          path: "overrides.disallowed_tools",
-          message: 'hidden has "write" and you don\'t; add it here',
-        },
-      ],
-    });
-    expect(journal.some((event) => event.type === "agent.spawn")).toBe(false);
-
-    const narrowed = await spawn({ "disallowed-tools": ["write"] });
+    const narrowed = await coordinator.runChildOrRefusal(
+      {
+        kind: "spawn",
+        parentThread: restrictedParent,
+        parentTurnId: RESTRICTED_PARENT_TURN_ID,
+        parentExecutionId: "parent-execution",
+        agentSlug: "hidden",
+        prompt,
+      },
+      { mode: "foreground" },
+    );
     if (!("status" in narrowed) || narrowed.status !== "completed")
       throw new Error("Expected a run");
     const binding = await revisions.readThreadBinding(narrowed.report.threadId);
@@ -465,7 +449,7 @@ describe("ChildRunCoordinator invocation overlay", () => {
     await revisions.bindThread(
       readParent.id,
       null,
-      { ...parentBinding.configuration, permission: "read" },
+      { ...parentBinding.configuration, "disallowed-tools": ["write"], permission: "read" },
       null,
     );
     const underReadParent = await spawn(readParent, "", "edit");

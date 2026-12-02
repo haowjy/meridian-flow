@@ -9,25 +9,11 @@ import {
 } from "@meridian/contracts/agents";
 import { errorsOf, failsSave, type PackageRef, packageFolderOf, statusOf } from "./package-save";
 
-const quoted = (message: string) => /"([^"]+)"|`([^`]+)`/.exec(message)?.slice(1).find(Boolean);
-
 export function findingSentence(finding: AgentFinding): string {
   const key = finding.path.map(String).join(".");
-  const name = quoted(finding.message);
   switch (finding.code) {
     case "field.unknown":
       if (key) return t`${key} isn't a known key, so it has no effect`;
-      break;
-    case "flow.skill-missing": {
-      const skill = name;
-      if (skill) return t`No skill is named ${skill} in this package.`;
-      break;
-    }
-    case "flow.subagent-missing":
-      if (name) return t`No Agent named ${name} is in this package.`;
-      break;
-    case "flow.subagent-unavailable":
-      if (name) return t`Its subagent ${name} is unavailable.`;
       break;
     case "toml.invalid": {
       const at = /line (\d+), column (\d+)/.exec(finding.message);
@@ -63,8 +49,16 @@ export function fileTrouble(
     };
   }
   if (file.hiddenBy) return { kind: "hidden", by: file.hiddenBy };
-  const warnings = findings.filter((finding) => finding.severity !== "error");
-  return warnings.length ? { kind: "notes", notes: warnings.map(findingSentence) } : null;
+  const warnings = [
+    ...findings.filter((finding) => finding.severity !== "error").map(findingSentence),
+    ...file.nameWarnings.map(findingSentence),
+    ...file.savedNameWarnings
+      .filter(
+        (finding) => !file.nameWarnings.some((current) => current.message === finding.message),
+      )
+      .map((finding) => t`Saved version: ${findingSentence(finding)}`),
+  ];
+  return warnings.length ? { kind: "notes", notes: warnings } : null;
 }
 
 export function troubleAfterSave(

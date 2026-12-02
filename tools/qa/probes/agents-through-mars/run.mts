@@ -166,11 +166,10 @@ try {
       for (const target of museConfiguration.namedTargets) {
         const revision = await store.readRevision(target.definitionRevisionId);
         assert.ok(revision, `${target.name} is not readable`);
-        const configuration = await resolveAgentConfiguration({
-          modelUnavailable: () => [],
+        const configuration = resolveAgentConfiguration({
           revision,
-          store,
-          modelFor: (name) => name ?? "fixture-model",
+          names: museConfiguration.agents,
+          model: "fixture-model",
         });
         if (["continuity-checker", "reader-sim", "critic"].includes(target.name)) {
           assert.equal(configuration.permission, "read", `${target.name} is not read-only`);

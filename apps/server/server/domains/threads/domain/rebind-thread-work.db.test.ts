@@ -201,5 +201,6 @@ const bindingConfiguration = {
   model: "mock-model",
   skills: { load: [], available: [] },
   namedTargets: [],
+  agents: {},
   permission: "edit" as const,
 };

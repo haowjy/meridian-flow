@@ -35,13 +35,15 @@ The immutable thread binding supplies the retained Agent body, resolved model,
 tools, base effort, and invocation overlay. Settings from the latest saved model list for the same primary
 Agent are live; they do not replace the retained prompt, selected model or base settings. A spawn-time `appendSystemPrompt` is
 additive, never a replacement. Missing binding fails before gateway dispatch;
-catalog removal or advancement cannot change a retained binding, except at a compaction:
-there the successor's bake and first request read the newest saved Agent
-(`agentCatalog.refreshBinding`, computed in preparation), and the binding row is
-replaced in the compaction's transaction just before `beginPromptEpoch`. No
-other boundary refreshes it, and compaction writes no notice line. Only a
-top-level chat refreshes (no parent): a subagent's
-configuration was built with its parent's overrides and is never rebuilt. An
+catalog saves alone do not change a retained binding. A top-level chat checks for
+a newer saved Agent at compaction: the successor's bake and first request read
+the refreshed binding (`agentCatalog.refreshBinding`, computed in preparation),
+and the compaction replaces the binding just before `beginPromptEpoch` without a
+notice line. A child keeps its own Agent revision. If its model is removed, it
+selects from that revision’s model list and reapplies its spawn overrides before its next turn; its
+subagent and skill names re-resolve against the saved catalog, keeping pins that
+no longer resolve;
+the frozen prompt is not rebaked just for a model change. An
 automatic compaction in the middle of a long reply continues that reply as the
 successor (`continuingTask`), so the rest of the reply runs on the new
 definition: prompt, tools, permission and model can change partway through

@@ -5,7 +5,7 @@ import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ExecutionReportCorrelation, SpawnResult } from "@meridian/contracts/spawn";
 import type { Block, Thread, ThreadActivity } from "@meridian/contracts/threads";
 import type { EventSink } from "../../observability/index.js";
-import type { AgentRevisionStore } from "../../packages/index.js";
+import type { AgentRevisionStore, BoundAgentCatalog } from "../../packages/index.js";
 import type {
   LiveEventWriter,
   SubagentThreadFactory,
@@ -66,7 +66,7 @@ export interface ChildRunOptions {
 }
 
 export interface ChildRunCoordinatorDeps
-  extends Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable" | "configurationFor"> {
+  extends Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable"> {
   driver: ChildRunDriver;
   repos: {
     threads: Pick<
@@ -87,10 +87,8 @@ export interface ChildRunCoordinatorDeps
   readActivity: (threadId: ThreadId) => Promise<ThreadActivity>;
   delivery: Pick<DeliveryProducer, "enqueue">;
   wakes: Pick<RunClaim, "wakeRefusal">;
-  agentRevisions: Pick<
-    AgentRevisionStore,
-    "readThreadBinding" | "readRevision" | "readSource" | "bindThread"
-  >;
+  agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readRevision" | "bindThread">;
+  agentCatalog: Pick<BoundAgentCatalog, "resolveAgentSkills">;
   eventSink: EventSink;
 }
 
@@ -129,6 +127,11 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
     const resolution = await resolveChildInvocation(
       {
         parentAgent,
+        resolveSkills: (names) =>
+          deps.agentCatalog.resolveAgentSkills(input.parentThread.userId, {
+            projectId: input.parentThread.projectId,
+            names,
+          }),
         requestedSlug: input.agentSlug?.trim() ?? "",
         ...(input.overrides !== undefined ? { overrides: input.overrides } : {}),
         ...(input.appendSystemPrompt !== undefined
@@ -142,7 +145,8 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
         ? resolution.invalidArguments
         : { status: "error", error: resolution.error };
     }
-    const { revision, configuration, resolvedSlug, defaultTitle, invocationOverlay } = resolution;
+    const { revision, configuration, resolvedSlug, defaultTitle, invocationOverlay, warnings } =
+      resolution;
 
     const child = await deps.repos.transaction(
       async () => {
@@ -223,6 +227,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       });
       return {
         ...prepared,
+        ...(warnings.length ? { warnings } : {}),
         name: input.name,
         seedBlocks,
         ...(source
@@ -459,6 +464,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
           handle: prepared.handle,
           threadId: prepared.child.id,
           agentSlug: prepared.resolvedSlug,
+          ...(prepared.warnings ? { warnings: prepared.warnings } : {}),
           ...(prepared.name !== undefined ? { name: prepared.name } : {}),
         };
       } catch (error) {
@@ -487,7 +493,8 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       }
       const childRun = await driver.admit(prepared, request);
       await onAdmitted(childRun.handle.executionTurnId, childRun.admittedAt);
-      return await driver.execute(childRun);
+      const result = await driver.execute(childRun);
+      return prepared.warnings ? { ...result, warnings: prepared.warnings } : result;
     } catch (error) {
       if (!admitted) {
         await persistInvocationCard(

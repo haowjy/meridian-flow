@@ -76,6 +76,8 @@ revisions.
   its file; then "Undone" (inside the changes count’s popover on package rows to keep
   the name readable), or Retry when the request got no answer. The word is shown at once
   from what the files query holds and replaced by the server's outcome.
+- Name warnings come from the project catalog, even for an Agent under `~/.agents/`.
+  The file's notes show warnings for its edits and label any separate warning for the saved version.
 - **Words** (`findings.ts`): "Unavailable" only for an item with no saved version that runs; an
   edit with an Error, or one that can't run (such as a model the account can't use), over a saved
   version that runs is "Not in use". The server keeps the two apart: an item's Errors are its package's

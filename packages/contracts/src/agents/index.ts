@@ -6,7 +6,12 @@ import {
   type ReasoningLevel,
   reasoningLevelSchema,
 } from "./execution-knobs.js";
-import { type AgentPackageStatus, agentPackageStatusSchema } from "./save.js";
+import {
+  type AgentFinding,
+  type AgentPackageStatus,
+  agentFindingSchema,
+  agentPackageStatusSchema,
+} from "./save.js";
 
 export * from "./execution-knobs.js";
 export * from "./location.js";
@@ -73,6 +78,8 @@ export interface AgentFileStatus {
   level: AgentLevel;
   path: string;
   unavailableReasons: string[];
+  nameWarnings: AgentFinding[];
+  savedNameWarnings: AgentFinding[];
   saved: boolean;
   savedVersionInUse: boolean;
   pickable: boolean;
@@ -92,6 +99,8 @@ export const agentFilesSchema = z.object({
       level: agentLevelSchema,
       path: z.string().min(1),
       unavailableReasons: z.array(z.string()),
+      nameWarnings: z.array(agentFindingSchema),
+      savedNameWarnings: z.array(agentFindingSchema),
       saved: z.boolean(),
       savedVersionInUse: z.boolean(),
       pickable: z.boolean(),

@@ -1025,7 +1025,6 @@ export async function createProductionApp(input: {
     wakes: runClaim,
     modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model),
     modelFor: modelFor(gateway),
-    configurationFor: agentCatalog.configurationFor,
     repos: {
       threads: threadRepos.threads,
       turns: threadRepos.turns,
@@ -1037,6 +1036,7 @@ export async function createProductionApp(input: {
     eventWriter: threadEventHub,
     readActivity,
     agentRevisions,
+    agentCatalog,
     eventSink,
   });
   let handoffBriefs!: HandoffBriefs;

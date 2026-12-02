@@ -3,7 +3,6 @@ import type {
   RetainedSkillReference,
 } from "@meridian/contracts/agents";
 import { describe, expect, it } from "vitest";
-import { createInMemoryAgentRevisionStore } from "../../packages/index.js";
 import { applyInvocationPatch } from "./apply-invocation-patch.js";
 
 function config(input: Partial<ResolvedAgentConfiguration> = {}): ResolvedAgentConfiguration {
@@ -11,74 +10,60 @@ function config(input: Partial<ResolvedAgentConfiguration> = {}): ResolvedAgentC
     model: "base-model",
     skills: { load: [], available: [] },
     namedTargets: [],
+    agents: {},
     permission: "edit",
     ...input,
   };
 }
 
 const critic = { name: "critic", definitionRevisionId: "critic-rev" };
-const noSkills = { readSource: async () => undefined };
+const noSkills = async () => new Map();
 
 function dummyRef(slug: string): RetainedSkillReference {
   return {
+    name: slug,
     packageRevisionId: "pkg",
     path: `skills/${slug}/SKILL.md`,
     contentDigest: `digest-${slug}`,
   };
 }
 
-async function installSkills(coordinate: string, slugs: string[]) {
-  const revisions = createInMemoryAgentRevisionStore({ threadExists: async () => true });
-  const files: Record<string, string> = {};
-  for (const slug of slugs) {
-    files[`skills/${slug}/SKILL.md`] =
-      `---\nname: ${slug}\ndescription: ${slug} skill.\n---\n${slug} body.\n`;
-  }
-  const installed = await revisions.installSource({ coordinate, files });
-  return { revisions, packageRevisionId: installed.packageRevisionId };
-}
-
 describe("applyInvocationPatch", () => {
   it("adds disallowed tools to the child's own denials and never lifts one", async () => {
-    const result = await applyInvocationPatch({
+    const { configuration: result } = await applyInvocationPatch({
       baseline: config({ "disallowed-tools": ["spawn"], namedTargets: [critic] }),
       patch: { "disallowed-tools": ["write", "spawn"], subagents: [] },
       caller: config(),
-      store: noSkills,
-      packageRevisionId: null,
+      resolveSkills: noSkills,
     });
     expect(result["disallowed-tools"]).toEqual(["spawn", "write"]);
     expect(result.namedTargets).toEqual([]);
   });
 
   it("patches each skills list independently without disturbing the other", async () => {
-    const { revisions, packageRevisionId } = await installSkills("t/skills", [
-      "proofread",
-      "outline",
-    ]);
+    const proofread = dummyRef("proofread");
+    const resolveSkills = async () => new Map([["proofread", proofread]]);
     const baseline = config({
       skills: { load: [dummyRef("load-a")], available: [dummyRef("avail-a")] },
     });
     const caller = config();
 
-    const added = await applyInvocationPatch({
+    const { configuration: added } = await applyInvocationPatch({
       baseline,
       patch: { skills: { load: ["proofread"] } },
       caller,
-      store: revisions,
-      packageRevisionId,
+      resolveSkills,
     });
     expect(added.skills.available).toEqual(baseline.skills.available);
     expect(added.skills.load).toHaveLength(1);
     expect(added.skills.load[0]?.path).toBe("skills/proofread/SKILL.md");
-    expect(added.skills.load[0]?.packageRevisionId).toBe(packageRevisionId);
+    expect(added.skills.load[0]?.packageRevisionId).toBe(proofread.packageRevisionId);
 
-    const cleared = await applyInvocationPatch({
+    const { configuration: cleared } = await applyInvocationPatch({
       baseline,
       patch: { skills: { load: [] } },
       caller,
-      store: revisions,
-      packageRevisionId,
+      resolveSkills,
     });
     expect(cleared.skills.load).toEqual([]);
     expect(cleared.skills.available).toEqual(baseline.skills.available);

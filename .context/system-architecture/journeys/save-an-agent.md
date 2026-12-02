@@ -17,7 +17,7 @@ Sees: the file autosaves like any document. Beside the Agent's name a chip reads
 
 Does: presses Save on the package's heading or on the open file, or Save all.
 
-Sees: "Saved" at once, with Undo. A missing subagent or skill, or a tool name Flow does not know, appears as a note without stopping the Agent. An Agent or skill whose file has an error is not saved with that edit: its last saved version stays in use, or it is out if it never had one, and the error is listed with it ("Your latest edit isn't in use"). A broken `mars.toml` fails the Save and keeps the previous version.
+Sees: "Saved" at once, with Undo. The Agent can name skills or subagents from any saved package in the project catalog. A name the catalog cannot resolve, or a tool name Flow does not know, appears as a note without stopping the Agent. An Agent or skill whose file has an error is not saved with that edit: its last saved version stays in use, or it is out if it never had one, and the error is listed with it ("Your latest edit isn't in use"). A broken `mars.toml` fails the Save and keeps the previous version.
 
 - Map: [agents](../app-conversation.md#agents), [packages](../server-conversation.md#packages)
 - Machines: [Package Save word](../../../apps/app/src/features/agents/.context/state-machines.md)
@@ -26,7 +26,7 @@ Sees: "Saved" at once, with Undo. A missing subagent or skill, or a tool name Fl
 
 Does: picks the Agent and sends a message.
 
-Sees: the chat starts on the newest saved version of that Agent, even from a picker that was open before the Save. A chat already running keeps the version it started with.
+Sees: the chat starts on the newest saved version of that Agent, even from a picker that was open before the Save. A running chat keeps its pinned Agent and skill files until compaction, when newer versions can take over. A name still in the Agent file keeps its pin if the package is no longer saved.
 
 - Map: [chat](../app-conversation.md#chat), [packages](../server-conversation.md#packages), [runtime](../server-conversation.md#runtime)
 - Machines: [Chat submissions](../../../apps/app/src/client/chat-submissions/.context/state-machines.md)

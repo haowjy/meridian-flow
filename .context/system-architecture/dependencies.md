@@ -63,7 +63,6 @@ The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the 
 | `loop/work-context.ts` | `@meridian/contracts/works` |
 | `loop/write-mode-switch.ts` | `projects` |
 | `loop/write-mode-switch.ts` | `@meridian/contracts/works` |
-| `spawn/apply-invocation-patch.ts` | `packages` |
 | `spawn/child-run-coordinator.ts` | `packages` |
 | `spawn/resolve-child-invocation.ts` | `packages` |
 | `spawn/resolve-readable-thread.ts` | `context` |

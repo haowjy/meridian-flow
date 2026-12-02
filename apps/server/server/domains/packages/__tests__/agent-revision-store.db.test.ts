@@ -152,6 +152,7 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
         model: "fixture-model",
         skills: { load: [], available: [] },
         namedTargets: [] as Array<{ name: string; definitionRevisionId: string }>,
+        agents: {},
         permission: "edit" as const,
         tools: ["read"],
       };
@@ -187,8 +188,13 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
       const [one, two] = [await first, await second];
       const overlay = { appendSystemPrompt: "Be brief." };
       await store.bindThread(THREAD, one.id, bindingConfiguration, overlay);
-      const pin = { packageRevisionId: "p", path: "skills/voice/SKILL.md", contentDigest: "d" };
-      await store.recordInvokedSkill(THREAD, "voice", pin);
+      const pin = {
+        name: "voice",
+        packageRevisionId: "p",
+        path: "skills/voice/SKILL.md",
+        contentDigest: "d",
+      };
+      await store.recordInvokedSkill(THREAD, pin);
       await expect(
         runInDrizzleTransaction(db, async () => {
           await store.replaceThreadBinding(THREAD, two.id, bindingConfiguration, {});
@@ -272,5 +278,6 @@ const bindingConfiguration = {
   model: "fixture-model",
   skills: { load: [], available: [] },
   namedTargets: [],
+  agents: {},
   permission: "edit" as const,
 };
