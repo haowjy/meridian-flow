@@ -148,6 +148,11 @@ export function selectedTablePlacement(state: EditorState): TablePlacement {
   return align === "center" || align === "right" ? align : "left";
 }
 
+export function isFirstRowSelected(state: EditorState): boolean {
+  const selection = tableSelection(state);
+  return selection !== null && selection.rowFrom === 0 && selection.rowTo === 0;
+}
+
 function mergeRefusal(state: EditorState, cellCount: number): TableBlockedReason {
   if (mergeCrossesHeader(state)) return "header-and-body";
   return cellCount <= 1 ? "one-cell-selected" : "cells-not-rectangular";

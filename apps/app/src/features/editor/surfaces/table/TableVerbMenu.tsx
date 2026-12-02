@@ -34,6 +34,7 @@ import {
   EditorMenuSubTrigger,
 } from "../../chrome";
 import {
+  isFirstRowSelected,
   runTableVerbOn,
   selectedColumnAlignment,
   selectedTablePlacement,
@@ -54,7 +55,20 @@ export type VerbProps = {
   states: TableVerbStates;
   alignment: TableAlignment | null;
   placement: TablePlacement;
+  onFirstRow: boolean;
 };
+
+function HeaderRowMenuItem({ run, states }: Pick<VerbProps, "run" | "states">) {
+  return (
+    <EditorMenuCheckboxItem
+      data-table-verb="headerRow"
+      checked={states.headerRow.active}
+      onCheckedChange={() => run("headerRow")}
+    >
+      {tableVerbLabel("headerRow")}
+    </EditorMenuCheckboxItem>
+  );
+}
 
 function TableVerbItem({
   run,
@@ -88,9 +102,15 @@ function TableVerbItem({
   );
 }
 
-export function TableRowMenuItems({ run, states, ...table }: VerbProps) {
+export function TableRowMenuItems({ run, states, onFirstRow, ...table }: VerbProps) {
   return (
     <>
+      {onFirstRow ? (
+        <>
+          <HeaderRowMenuItem run={run} states={states} />
+          <EditorMenuSeparator />
+        </>
+      ) : null}
       <TableVerbItem
         run={run}
         states={states}
@@ -140,7 +160,7 @@ export function TableRowMenuItems({ run, states, ...table }: VerbProps) {
         destructive
       />
       <EditorMenuSeparator />
-      <TableSubmenu run={run} states={states} {...table} />
+      <TableSubmenu run={run} states={states} onFirstRow={onFirstRow} {...table} />
     </>
   );
 }
@@ -241,13 +261,7 @@ export function TableCellMenuItems({ run, states, ...table }: VerbProps) {
 export function TableMenuItems({ run, states, alignment, placement }: VerbProps) {
   return (
     <>
-      <EditorMenuCheckboxItem
-        data-table-verb="headerRow"
-        checked={states.headerRow.active}
-        onCheckedChange={() => run("headerRow")}
-      >
-        {tableVerbLabel("headerRow")}
-      </EditorMenuCheckboxItem>
+      <HeaderRowMenuItem run={run} states={states} />
       <EditorMenuSeparator />
       <TableAlignmentItems run={run} alignment={alignment} />
       <EditorMenuSeparator />
@@ -292,6 +306,7 @@ export function tableMenuPropsFromState(
     states: tableVerbStates(state, { editable: editor.isEditable }),
     alignment: selectedColumnAlignment(state),
     placement: selectedTablePlacement(state),
+    onFirstRow: isFirstRowSelected(state),
   };
 }
 
