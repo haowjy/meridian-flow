@@ -1,6 +1,6 @@
 import type { DraftId } from "@meridian/contracts";
 import { mountMode } from "@meridian/contracts/address";
-import { isProjectContextTreeScheme, sourceAddress } from "@meridian/contracts/protocol";
+import { isProjectContextTreeScheme, sourceMount } from "@meridian/contracts/protocol";
 import type {
   ContextSourceId,
   DocumentId,
@@ -188,7 +188,7 @@ function documentBase(
 ): BaseFacts {
   if (!isProjectContextTreeScheme(content.scheme))
     throw new Error(`Document ${documentId} has an invalid source`);
-  const { mount } = sourceAddress(content.scheme, "");
+  const mount = sourceMount(content.scheme);
   return {
     owner: row.owner,
     ownerAccountId: row.ownerAccountId as UserId,

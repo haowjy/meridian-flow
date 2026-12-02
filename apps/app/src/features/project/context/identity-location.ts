@@ -1,5 +1,4 @@
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { sourceAddress } from "@meridian/contracts/protocol";
 import { type OpenDocument, type OpenDocumentOwner, replaceOwner } from "@/client/stores";
 import { parentPath as parentFolderPath } from "./file-suggestions";
 
@@ -39,7 +38,7 @@ export function identityDestination(
       ...replaceOwner(location),
     };
   const workId =
-    sourceAddress(scheme, "").mount.kind === "scratch"
+    scheme === "scratch"
       ? ((scheme === location.scheme ? location.workId : undefined) ?? editorWorkId ?? undefined)
       : undefined;
   return {

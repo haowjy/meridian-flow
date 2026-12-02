@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { isUnownedSource, sourceAddress } from "@meridian/contracts/protocol";
+import { isUnownedSource } from "@meridian/contracts/protocol";
 import { FilePlus, Folder, FolderPlus } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
@@ -95,7 +95,7 @@ export function useContextTree({
   }, [importedTree, isComplete]);
   const { isExpanded, toggleEntry, setExpandedEntryIds } = useTreeExpansion(
     projectId,
-    `editor:${scheme}:${sourceAddress(scheme, "").mount.kind === "scratch" ? editorWorkId : "project"}`,
+    `editor:${scheme}:${scheme === "scratch" ? editorWorkId : "project"}`,
     folderIds,
   );
   const shell = useShellTreeVersion();

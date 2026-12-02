@@ -1,7 +1,7 @@
 import type { DraftOwner } from "@meridian/contracts";
 import { mountMode } from "@meridian/contracts/address";
 import type { CopyContextEntriesResult } from "@meridian/contracts/protocol";
-import { sourceAddress } from "@meridian/contracts/protocol";
+import { sourceMount } from "@meridian/contracts/protocol";
 import { Err, Ok, type Result } from "../../../shared/result.js";
 import type { ContextSchemeAdapter } from "../ports/context-adapter.js";
 import type { ContextCommandTransaction } from "../ports/context-command-transaction.js";
@@ -84,8 +84,7 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
           dir: end.path.split("/").filter(Boolean),
           workScopeId: scheme === "scratch" ? end.workScopeId : null,
           ...(end.scratchOwner ? { scratchOwner: end.scratchOwner } : {}),
-          draft:
-            mountMode(sourceAddress(scheme, "").mount) === "draftable" ? (draft ?? null) : null,
+          draft: mountMode(sourceMount(scheme)) === "draftable" ? (draft ?? null) : null,
           ...(folder
             ? { parent: { folderId: folder.folderId, createFolders: folder.createFolders ?? [] } }
             : {}),

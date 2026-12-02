@@ -2,7 +2,7 @@ import { splitDocumentFile } from "@meridian/agent-edit/integration";
 import { mountMode, parseToolAddress } from "@meridian/contracts/address";
 import {
   type ProjectContextTreeScheme,
-  sourceAddress,
+  sourceMount,
   sourcePathOf,
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, ThreadId, UserId, WorkId } from "@meridian/contracts/runtime";
@@ -25,8 +25,8 @@ export async function containerTarget(
     chatId?: string | null;
   },
 ): Promise<FileTarget> {
-  const { mount: sourceMount } = sourceAddress(input.scheme, "");
-  const mount = { kind: sourceMount.kind, mode: mountMode(sourceMount) };
+  const at = sourceMount(input.scheme);
+  const mount = { kind: at.kind, mode: mountMode(at) };
   if (input.scheme === "uploads" && input.chatId) {
     return {
       kind: "container",

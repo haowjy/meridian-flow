@@ -4,7 +4,6 @@ import type {
   ContextOwner,
   ProjectContextTreeScheme,
 } from "@meridian/contracts/protocol";
-import { sourceAddress } from "@meridian/contracts/protocol";
 import type { OpenDocument, OpenDocumentOwner, ServerOpenDocument } from "@/client/stores";
 import type { TreeFile } from "@/core/project-tree/tree-view";
 
@@ -26,17 +25,16 @@ export function openDocumentFromFile(
   file: TreeFile,
   owner: ContextOwner = {},
 ): ServerOpenDocument {
-  const { kind } = sourceAddress(scheme, "").mount;
-  if (kind === "uploads" && !owner.chatThreadId)
+  if (scheme === "uploads" && !owner.chatThreadId)
     throw new Error("A chat's upload tab requires its chat");
-  if (kind === "scratch" && !owner.workId && !owner.rootThreadId)
+  if (scheme === "scratch" && !owner.workId && !owner.rootThreadId)
     throw new Error("Scratch tabs require a Work row id or a lineage");
   const tabOwner: OpenDocumentOwner =
-    kind === "uploads" && owner.chatThreadId
+    scheme === "uploads" && owner.chatThreadId
       ? { chatThreadId: owner.chatThreadId, chatRef: chatRefOf(file) }
-      : kind === "scratch" && owner.rootThreadId
+      : scheme === "scratch" && owner.rootThreadId
         ? { rootThreadId: owner.rootThreadId, rootThreadRef: lineageRefOf(file) }
-        : kind === "scratch" && owner.workId
+        : scheme === "scratch" && owner.workId
           ? { workId: owner.workId }
           : {};
   const base = {

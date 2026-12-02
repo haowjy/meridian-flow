@@ -2,7 +2,7 @@ import type { DraftId } from "@meridian/contracts";
 import { mountMode } from "@meridian/contracts/address";
 import {
   type SourceOwnerHandle,
-  sourceAddress,
+  sourceMount,
   UNOWNED_SOURCE_SCHEMES,
 } from "@meridian/contracts/protocol";
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
@@ -110,11 +110,7 @@ function placementFor(assembly: AdapterAssembly, scheme: ContextScheme): Context
   if (!thread) return { kind: "live" };
   const destination =
     thread.destination ??
-    sourceDestination(
-      thread.writeMode,
-      mountMode(sourceAddress(scheme, "").mount),
-      thread.draftOwner,
-    );
+    sourceDestination(thread.writeMode, mountMode(sourceMount(scheme)), thread.draftOwner);
   const draft = {
     owner: thread.draftOwner.owner,
     draftId: thread.draftOwner.draftId,

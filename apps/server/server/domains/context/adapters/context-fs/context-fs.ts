@@ -7,6 +7,7 @@ import {
   renderFilename,
   type SourceOwnerHandle,
   sourceAddress,
+  sourceMount,
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
 import { compareCatalogSiblings, LIVE } from "@meridian/project-tree";
@@ -472,11 +473,7 @@ export class ContextFS implements ContextSchemeAdapter {
     const at =
       decided ??
       view.destination ??
-      sourceDestination(
-        view.writeMode,
-        mountMode(sourceAddress(this.scheme, "").mount),
-        view.draftOwner,
-      );
+      sourceDestination(view.writeMode, mountMode(sourceMount(this.scheme)), view.draftOwner);
     return (decided || view.version !== "live") && at.kind === "draft"
       ? { ...reader, destination: "draft", draft: at.draftId }
       : { ...reader, destination: "live" };

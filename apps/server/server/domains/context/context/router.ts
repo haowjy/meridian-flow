@@ -5,12 +5,12 @@ import {
   documentFilenameAt,
   entrySegment,
   filenameForBinary,
-  isUnownedSource,
   type ParsedDocumentFilename,
   readSegment,
   renderFilename,
   type SourceOwnerHandle,
   sourceAddress,
+  sourceMount,
   sourcePathOf,
 } from "@meridian/contracts/protocol";
 import type { ResolvedWorkAuthority, WorkHandle } from "@meridian/contracts/works";
@@ -608,7 +608,7 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       let stopped = false;
       for (const [scheme, { adapter, authority }] of await contextualSources()) {
         if (!adapter.capabilities.searchable) continue;
-        if (spaceRoot && (!isUnownedSource(scheme) || scheme === "user")) continue;
+        if (spaceRoot && sourceMount(scheme).kind !== "space") continue;
         const result = await callAdapter(sourceAddress(scheme, "").normalized, () =>
           adapter.grep({ ...search, headLimit: search.headLimit - found.length }),
         );

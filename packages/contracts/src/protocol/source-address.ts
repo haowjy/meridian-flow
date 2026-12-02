@@ -1,6 +1,7 @@
 import {
   type Address,
   type AddressParts,
+  type Mount,
   makeAddress,
   spaceAddress,
   spaceAreaOf,
@@ -41,15 +42,14 @@ export function sourceAddress(
     return makeAddress({ kind: "uploads", chatRef: authority.chatRef }, normalized);
   if (!("kind" in authority) || authority.kind !== "contextual")
     throw new RangeError("Owner does not match source");
-  switch (scheme) {
-    case "user":
-      return makeAddress({ kind: "home" }, normalized);
-    case "scratch":
-    case "uploads":
-      return makeAddress({ kind: scheme }, normalized);
-    default:
-      return spaceAddress(scheme, normalized);
-  }
+  return scheme === "user" || isOwnedSource(scheme)
+    ? makeAddress(sourceMount(scheme), normalized)
+    : spaceAddress(scheme, normalized);
+}
+
+export function sourceMount(scheme: ProjectContextTreeScheme): Mount {
+  if (scheme === "user") return { kind: "home" };
+  return isOwnedSource(scheme) ? { kind: scheme } : { kind: "space" };
 }
 
 export function sourcePathOf({
