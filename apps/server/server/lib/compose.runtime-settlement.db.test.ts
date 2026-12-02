@@ -105,7 +105,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           name: "thread_history",
           arguments: {},
         },
-        { threadId: THREAD_ID, turnId: TURN_ID, agentSlug: null },
+        {
+          threadId: THREAD_ID,
+          turnId: TURN_ID,
+          lineage: [{ threadId: THREAD_ID as never, permission: "edit" }],
+          agentSlug: null,
+        },
       );
       expect(result).toMatchObject({
         isError: true,
@@ -152,6 +157,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         turnId: TURN_ID,
         responseIdentity: { modelResponseId: responseId },
         commandOwner: { accountId: USER_ID, projectId: PROJECT_ID } as never,
+        lineage: [{ threadId: THREAD_ID as never, permission: "edit" }],
         agentSlug: null,
       } as const;
       const read = await runtime.app.toolExecutor.executeTool(

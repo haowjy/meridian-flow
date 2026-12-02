@@ -395,7 +395,7 @@ export function createToolExecutor(
         turnId: ctx.turnId as string,
         responseIdentity: ctx.responseIdentity,
         agentSlug: ctx.agentSlug,
-        readOnly: ctx.readOnly,
+        lineage: ctx.lineage,
         ...(ctx.frontiers ? { frontiers: ctx.frontiers } : {}),
         ...(ctx.shownNames ? { shownNames: ctx.shownNames } : {}),
         ...(ctx.model ? { model: ctx.model } : {}),

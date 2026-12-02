@@ -86,6 +86,7 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
 
     it("lets the thread read a skill its user invoked, and not a spawned child", async () => {
       const agentCatalog = createBoundAgentCatalog({
+        offeredModels: [],
         store: agentRevisions,
         levelFiles: noLevelFiles,
         builtins: [await launchAgentsSource()],
@@ -105,6 +106,7 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
       const general = generalRow && (await agentRevisions.readRevision(generalRow.id));
       if (!general) throw new Error("General definition missing");
       const configuration = await resolveAgentConfiguration({
+        modelUnavailable: () => [],
         revision: general,
         store: agentRevisions,
         modelFor: (name) => name ?? "fixture-model",
@@ -114,15 +116,16 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
 
       const deps = {
         threads: { findById: async (id: string) => ({ id, userId: USER }) },
-        readAgentChain: async (threadId: string) => [
+        readAgentChain: async ([
+          caller,
+        ]: import("../../domains/file-policy/index.js").AgentLineage) => [
           {
-            threadId,
+            threadId: caller.threadId,
             permission: "edit",
             threadWorkId: "work-1",
             scratchOwner: { scope: "work", workId: "work-1" },
           },
         ],
-        readChainPermission: async () => "edit",
         fileAccess: createAllowAllFileAccess(),
         agentRevisions,
       } as unknown as ToolWiringDeps;
@@ -134,6 +137,7 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
           (
             await executor.executeTool({ id: "call-1", name, arguments: input }, {
               threadId,
+              lineage: [{ threadId, permission: "edit" }],
               turnId: "turn-1",
             } as never)
           ).content,

@@ -13,9 +13,14 @@ export interface OfferedModel {
 
 export interface AgentModels {
   modelFor(named?: string): string | undefined;
-  modelUnavailable?(model: string): string[];
-  offeredModels?: readonly OfferedModel[];
+  modelUnavailable(model: string): string[];
+  offeredModels: readonly OfferedModel[];
 }
+
+export type ModelMetadata = Pick<
+  NormalizedAgentMetadata,
+  "model" | "effort" | "permission" | "model-policies"
+>;
 
 export interface ModelChoice {
   model: string;
@@ -27,8 +32,8 @@ type ModelSettings = Pick<
   "model" | "modelName" | "effort" | "permission"
 >;
 
-const offered = (models: AgentModels, model: string) =>
-  (models.modelUnavailable?.(model).length ?? 0) === 0;
+const offered = (models: Pick<AgentModels, "modelFor" | "modelUnavailable">, model: string) =>
+  models.modelUnavailable(model).length === 0;
 
 function matches(rule: ModelPolicyRule, { model, modelName }: ModelChoice): boolean {
   const { match } = rule;
@@ -37,13 +42,16 @@ function matches(rule: ModelPolicyRule, { model, modelName }: ModelChoice): bool
   return picomatch.isMatch(model, match["model-glob"], { dot: true });
 }
 
-function namedChoice(models: AgentModels, name: string): ModelChoice {
+function namedChoice(
+  models: Pick<AgentModels, "modelFor" | "modelUnavailable">,
+  name: string,
+): ModelChoice {
   return { model: models.modelFor(name) ?? name, modelName: name };
 }
 
 export function chooseAgentModel(
-  meta: NormalizedAgentMetadata,
-  models: AgentModels,
+  meta: ModelMetadata,
+  models: Pick<AgentModels, "modelFor" | "modelUnavailable">,
   override?: string | null,
 ): ModelChoice | undefined {
   if (override != null) return namedChoice(models, override);
@@ -65,16 +73,19 @@ export function chooseAgentModel(
 }
 
 export function modelSettings(
-  meta: NormalizedAgentMetadata,
+  meta: ModelMetadata,
   choice: ModelChoice,
   effort?: string | null,
 ): ModelSettings {
-  const policy = meta["model-policies"]?.find((rule) => matches(rule, choice));
-  return settingsOf(meta, choice, policy, effort);
+  return settingsOf(meta, choice, matchingPolicy(meta, choice), effort);
+}
+
+function matchingPolicy(meta: ModelMetadata, choice: ModelChoice) {
+  return meta["model-policies"]?.find((rule) => matches(rule, choice));
 }
 
 function settingsOf(
-  meta: NormalizedAgentMetadata,
+  meta: ModelMetadata,
   choice: ModelChoice,
   policy?: ModelPolicyRule,
   effort?: string | null,
@@ -82,10 +93,8 @@ function settingsOf(
   const requested = effort ?? policy?.override?.effort ?? meta.effort;
   return {
     model: choice.model,
-    ...(meta["model-policies"]?.length && choice.modelName !== undefined
-      ? { modelName: choice.modelName }
-      : {}),
-    ...(requested !== undefined && requested !== "auto" ? { effort: requested } : {}),
+    modelName: choice.modelName,
+    effort: requested === "auto" ? undefined : requested,
     permission:
       policy?.override?.sandbox === "read-only"
         ? "read"
@@ -98,24 +107,27 @@ export function pickerModelChoice({ id, displayName }: OfferedModel): ModelChoic
 }
 
 export function pickerModelDefaults(
-  meta: NormalizedAgentMetadata,
+  meta: ModelMetadata,
+  own: ModelChoice | undefined,
   models: readonly OfferedModel[],
 ) {
-  const rules = meta["model-policies"];
-  if (!rules?.length) return undefined;
-  return models.map((model) => {
-    const choice = pickerModelChoice(model);
-    const ruleIndex = rules.findIndex((rule) => matches(rule, choice));
-    const rule = rules[ruleIndex];
-    return {
-      model: model.id,
-      effort: settingsOf(meta, choice, rule).effort ?? null,
-      mark: rule ? { ruleIndex, when: rule.when ?? null } : null,
-    };
+  if (!meta["model-policies"]?.length) return undefined;
+  return models.flatMap((model) => {
+    const choice = own?.model === model.id ? own : pickerModelChoice(model);
+    const rule = matchingPolicy(meta, choice);
+    return rule
+      ? [
+          {
+            model: model.id,
+            effort: settingsOf(meta, choice, rule).effort ?? null,
+            when: rule.when ?? null,
+          },
+        ]
+      : [];
   });
 }
 
-export function unmatchedPolicies(meta: NormalizedAgentMetadata, models: readonly OfferedModel[]) {
+export function unmatchedPolicies(meta: ModelMetadata, models: readonly OfferedModel[]) {
   return (meta["model-policies"] ?? []).flatMap((rule, index) => {
     if (models.some((model) => matches(rule, pickerModelChoice(model)))) return [];
     const { match } = rule;

@@ -14,7 +14,10 @@ A chat can run on another model and at another reasoning setting than its Agent'
 `threads.model_override` and `threads.effort_override`, set together by the `thread_set_overrides`
 command and never part of the binding, so a compaction's binding refresh keeps them.
 The Agent catalog's `effectiveBinding` supplies the next turn's model,
-effort and permission. A chat override applies while its row is offered; an
+effort and permission. The runtime snapshots those settings and each ancestor’s
+permission at turn start, and reuses them between tool steps. The file policy
+rechecks Work and file state at the write, but uses the same lineage permissions.
+A chat override applies while its row is offered; an
 unavailable override stays stored and the Agent's choice runs. A chat effort
 override beats the policy and the Agent. The picker reads the same result
 from the thread's Agent endpoint. Other readers call `threadModelId` (or

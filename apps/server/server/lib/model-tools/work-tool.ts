@@ -15,6 +15,7 @@ import {
 } from "../../domains/projects/index.js";
 import {
   actionPolicy,
+  chainPermission,
   type ModelWork,
   type ToolHandlerContext,
   type WorkCommand,
@@ -354,9 +355,7 @@ export function createWorkHandler(deps: ToolWiringDeps) {
     if (!resolution.ok) return resolution.result;
     const resolved = resolution.command;
 
-    const permission = ctx.readOnly
-      ? "read"
-      : await deps.readChainPermission(thread.id as ThreadId);
+    const permission = chainPermission(ctx.lineage);
     const decision = actionPolicy(permission, `work.${resolved.command}`);
     if (decision === "deny")
       return toolError({

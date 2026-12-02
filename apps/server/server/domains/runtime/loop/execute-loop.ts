@@ -64,7 +64,7 @@ type BuiltGenerateRequest = {
   thread: Thread;
   resolvedModel: AssembledNextTurnContext["resolvedModel"];
   policy: ToolPolicy;
-  readOnly: boolean;
+  lineage: AssembledNextTurnContext["agentContext"]["lineage"];
 };
 
 function buildGenerateRequestFromAssembled(input: {
@@ -78,7 +78,7 @@ function buildGenerateRequestFromAssembled(input: {
     agentSlug: assembled.agentSlug,
     resolvedModel: assembled.resolvedModel,
     policy: assembled.policy,
-    readOnly: assembled.readOnly,
+    lineage: assembled.agentContext.lineage,
     request: {
       ...assembled.generateRequest,
       signal: input.runInput.signal,
@@ -138,6 +138,7 @@ export async function executeLoop({
       ? requestedReplyTurnId
       : undefined;
   let preparedContext: AssembledNextTurnContext | undefined = initialContext;
+  let activeAgentContext = initialContext?.agentContext;
   let continuation = initialContinuation;
   let pendingSummaryResponses: import("../ports/conversation-summarizer.js").SummaryResponse[] = [];
   let pendingSummary:
@@ -184,6 +185,7 @@ export async function executeLoop({
     return {
       lease: input.lease,
       currentTurn: currentTurn,
+      lineage: activeAgentContext?.lineage,
       ...(preferredSuccessorTurnId ? { preferredSuccessorTurnId } : {}),
       ...(carriedReservedFor.length > 0
         ? { carriedReservedForUserTurnIds: carriedReservedFor }
@@ -253,6 +255,7 @@ export async function executeLoop({
           drain,
           baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
           readReferences: false,
+          agentContext: drain.events.length === 0 ? activeAgentContext : undefined,
           continuation,
           signal: input.signal,
           forcedDecision,
@@ -464,6 +467,7 @@ export async function executeLoop({
         });
         const usableWindowTokens = preparedContext.compactionUsableWindowTokens;
         const requestCreditedIds = preparedContext.creditedBlockIds;
+        activeAgentContext = preparedContext.agentContext;
         preparedContext = undefined;
         credited.reset(requestCreditedIds);
         const planningBlockIds = credited.ids();
@@ -816,7 +820,7 @@ export async function executeLoop({
                   lease: input.lease,
                   agentSlug: built.agentSlug,
                   workBinding: built.workBinding,
-                  readOnly: built.readOnly,
+                  lineage: built.lineage,
                   responseId,
                   threadId: input.threadId,
                   currentTurn,

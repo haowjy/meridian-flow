@@ -30,6 +30,7 @@ async function fixture() {
     eventSink: createNoopEventSink(),
   };
   const agentCatalog = createBoundAgentCatalog({
+    offeredModels: [],
     modelFor: (name) => name ?? "test-model",
     store: app.agentRevisions,
     levelFiles: noLevelFiles,

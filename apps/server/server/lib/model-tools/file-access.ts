@@ -5,9 +5,10 @@ import {
   removedFile,
 } from "@meridian/agent-edit/integration";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
-import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
+import type { ProjectId } from "@meridian/contracts/runtime";
 import type { ThreadExecutionContext } from "@meridian/contracts/works";
 import {
+  type AgentLineage,
   type FileAccessDenied,
   type FileDestination,
   type FileEditRefusedError,
@@ -33,15 +34,14 @@ export async function agentPrincipal(
   deps: Pick<ToolWiringDeps, "readAgentChain">,
   context: ResolvedModelContextPort,
   execution: ThreadExecutionContext,
-  readOnly?: boolean,
+  lineage: AgentLineage,
 ): Promise<Principal> {
   const thread = context.resolution.thread;
   const owner = { id: execution.scope.workId, isNoWork: execution.scope.workHandle === null };
-  const chain = (await deps.readAgentChain(thread.id as ThreadId)).map((link) =>
+  const chain = (await deps.readAgentChain(lineage)).map((link) =>
     link.threadId === thread.id
       ? {
           ...link,
-          permission: readOnly ? ("read" as const) : link.permission,
           threadWorkId: owner.id,
           scratchOwner: scratchOwnerFor(thread, owner),
         }

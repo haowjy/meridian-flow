@@ -87,6 +87,7 @@ async function fixture(
     createWorkCreates({ documents: f.runtime.markdownDocuments }),
   );
   const revisions = createDocumentRevisions({
+    lineageFor: async () => [],
     links,
     threads: createDrizzleThreadRepository(db, {
       lineageScratch: createDrizzleLineageScratchLifecycle(db),

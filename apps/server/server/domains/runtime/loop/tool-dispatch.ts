@@ -13,6 +13,7 @@ import type {
 import type { ThreadWorkBinding } from "@meridian/contracts/works";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import { testHook } from "../../../shared/test-hooks.js";
+import type { AgentLineage } from "../../file-policy/index.js";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { ThreadRepositories } from "../../threads/index.js";
 import { readThreadActivity } from "../../threads/index.js";
@@ -39,6 +40,7 @@ import {
   shownLookup,
   shownNamesLookup,
 } from "./frontier-recording.js";
+import { chainPermission } from "./permissions/agent-chain.js";
 import { type PersistenceDeps, persistAndAppendEvents } from "./persistence.js";
 import type { Lease, RunClaim } from "./ports.js";
 import { toJsonValue } from "./streaming.js";
@@ -56,7 +58,7 @@ export interface ToolDispatchDeps extends FrontierRecordingDeps {
 
 export interface ToolDispatchContext {
   workBinding?: ThreadWorkBinding;
-  readOnly?: boolean;
+  lineage: AgentLineage;
   thread: Thread;
   lease: Lease;
   agentSlug: string | null;
@@ -243,7 +245,7 @@ export async function dispatchToolCall(
             kind: "spawn",
             parentThread: ctx.thread,
             parentWorkId: ctx.workBinding?.workId,
-            parentReadOnly: ctx.readOnly,
+            parentPermission: chainPermission(ctx.lineage),
             parentTurnId: ctx.currentTurn.id,
             parentExecutionId: ctx.lease.executionId,
             agentSlug: spawnInput.agent,
@@ -354,7 +356,7 @@ export async function dispatchToolCall(
       turnId: ctx.currentTurn.id,
       responseIdentity: { modelResponseId: ctx.responseId },
       workBinding: ctx.workBinding,
-      readOnly: ctx.readOnly,
+      lineage: ctx.lineage,
       commandOwner: {
         accountId: ctx.thread.userId as UserId,
         projectId: ctx.thread.projectId as ProjectId,

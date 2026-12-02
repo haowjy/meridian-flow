@@ -136,8 +136,8 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   rules are supported, deleting that manifest drops them.
 - The adapter reads files one by one, so a multi-file Apply can be seen half done; an Agent's
   access comes from its own file and the chain takes the minimum, so this never widens one.
-- `effectiveBinding` supplies model, effort and permission to the next turn, the permission chain, and
-  `GET /api/threads/:id/agent`. `followRemovedModel` only writes a retained replacement binding,
+- `effectiveBinding` supplies model, effort and permission at turn start and to
+  `GET /api/threads/:id/agent`. The turn keeps those settings across its tool calls. `followRemovedModel` only writes a retained replacement binding,
   never the chat override or the effective policy settings it returns to the turn.
 
 - **Fetching a tree** goes through the `PackageFetcher` port (`ports/package-fetcher.ts`): `fetchTree({ url, pin? }, budget)`
@@ -182,19 +182,19 @@ Without either, use the retained Agent effort. `auto` in a policy requests the
 model's own default instead of the Agent's effort. A matching
 `sandbox: read-only` can only lower permission. Policy approval and network
 settings do not affect Flow. A primary chat reads the most recent usable
-policy list for the same Agent in the same saved package; the prompt and
-base settings still come from its binding. A spawned child reads the policies
+policy list for the winning saved Agent of that name, as compaction does. If that Agent is unavailable or gone,
+the chat uses its retained policies. The prompt and base settings still come from its binding. A spawned child reads the policies
 of its retained revision and keeps the parent's invocation overrides.
 
-**Picker contract.** `GET /api/agents` supplies each Agent's default `model`
-and `effort`. `GET /api/threads/:id/agent` supplies the next turn's effective
-`model` and `effort`, the `overrides` that produced them, and
-`defaultModel` / `defaultEffort` for clearing those overrides. It still carries
-the retained text and `stale` state for the definition view. Both endpoints
-offer `modelDefaults` for Agents with policies: one
-`{ model, effort, mark }` entry per offered row. The `model` is the ID from
-`GET /api/models`. The `effort` is the requested default when explicitly
-choosing that row, before the model's effort ladder is applied; `null` uses the
-model's own default. `mark` is `null` or `{ ruleIndex, when }` for the first
-match, with a zero-based rule index and the writer's `when` line (or `null`).
-Join by model ID. This result does not filter, add, or order rows.
+**Picker contract.** `GET /api/agents` gives each Agent's own `model` and
+base `effort`. `GET /api/threads/:id/agent` gives the next turn's effective
+`model` and `effort`, the `overrides` that produced them, and `defaultModel`
+and `defaultEffort` (the base effort) for the picker. It still carries the
+retained text and `stale` state for the definition view. Both endpoints give
+`modelDefaults`: only rows matched by a policy, each with `{ model, effort, when }`.
+Join by the model ID from `GET /api/models`. Each marked row gives the effort
+that picking it requests, before the model's effort ladder is applied. Use the
+base effort for unmarked rows. A null effort uses the model's own default; a
+null `when` means the writer didn't give a reason. Picking the Agent's own row
+clears the model override, so that row matches the name the Agent wrote, not
+the picker label. Policies don't change which models are offered or their order.

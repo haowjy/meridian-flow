@@ -35,6 +35,7 @@ async function criticTools() {
   const critic = criticRow && (await agentRevisions.readRevision(criticRow.id));
   if (!critic) throw new Error("Critic definition missing");
   const configuration = await resolveAgentConfiguration({
+    modelUnavailable: () => [],
     revision: critic,
     store: agentRevisions,
     modelFor: (name) => name ?? "fixture-model",
@@ -42,15 +43,14 @@ async function criticTools() {
   await agentRevisions.bindThread(THREAD_ID, critic.id, configuration, null);
   const deps = {
     threads: { findById: async (id: string) => ({ id, userId: "user-1" }) },
-    readAgentChain: async (threadId: string) => [
+    readAgentChain: async ([caller]: import("../../domains/file-policy/index.js").AgentLineage) => [
       {
-        threadId,
+        threadId: caller.threadId,
         permission: "edit",
         threadWorkId: "work-1",
         scratchOwner: { scope: "work", workId: "work-1" },
       },
     ],
-    readChainPermission: async () => "edit",
     fileAccess: createAllowAllFileAccess(),
     agentRevisions,
   } as unknown as ToolWiringDeps;
@@ -67,6 +67,7 @@ async function criticTools() {
       (
         await executor.executeTool({ id: "call-1", name, arguments: input }, {
           threadId: THREAD_ID,
+          lineage: [{ threadId: THREAD_ID, permission: "edit" }],
           turnId: "turn-1",
           responseIdentity: { modelResponseId: "response-1" },
           commandOwner: { accountId: "user-1", projectId: "project-1" },

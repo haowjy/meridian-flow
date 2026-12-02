@@ -244,18 +244,14 @@ export function AgentPickerPanel({
     : selected?.available
       ? selected
       : option(shown.model);
-  const defaultEffortFor = (model: ModelOption | undefined, isOverride: boolean) => {
-    const row = isOverride && shown.modelDefaults?.find((entry) => entry.model === model?.id);
+  const defaultEffortFor = (model: ModelOption | undefined) => {
+    const row = shown.modelDefaults?.find((entry) => entry.model === model?.id);
     return row ? row.effort : shown.effort;
   };
   const awaitsBinding = shown === own && bound.isPending;
   const bindingFailed = shown === own && bound.isError;
   const levels = options?.reasoningLevels ?? [];
-  const ownLevel = settledReasoning(
-    defaultEffortFor(runsOnOption, overrides.model !== null && selected?.available === true),
-    runsOnOption,
-    levels,
-  );
+  const ownLevel = settledReasoning(defaultEffortFor(runsOnOption), runsOnOption, levels);
   const thinksAt = settled
     ? settledReasoning(settled.effort, runsOnOption, levels)
     : overrides.effort === null
@@ -420,8 +416,7 @@ export function AgentPickerPanel({
                       adjust(shown, {
                         model,
                         effort:
-                          effort ===
-                          settledReasoning(defaultEffortFor(next, model !== null), next, levels)
+                          effort === settledReasoning(defaultEffortFor(next), next, levels)
                             ? null
                             : effort,
                       });

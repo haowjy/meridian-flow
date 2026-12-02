@@ -96,7 +96,7 @@ export function createPackageSaver(input: {
   store: AgentRevisionStore;
   levels: PackageLevels;
   levelFiles: AgentLevelFiles;
-  offeredModels?: readonly OfferedModel[];
+  offeredModels: readonly OfferedModel[];
   onSaved?: (userId: string, projectId: string | undefined, level: AgentsLevel) => void;
 }) {
   const { store, levels, levelFiles } = input;
@@ -124,7 +124,7 @@ export function createPackageSaver(input: {
       );
     };
     for (const ownOnly of [true, false]) {
-      const out = checkPackage(effective).leftOut.filter(
+      const out = checkPackage(effective, input.offeredModels).leftOut.filter(
         (path) => usable.has(path) && !kept.includes(path) && (!ownOnly || hasOwnError(path)),
       );
       if (out.length === 0) continue;
@@ -231,7 +231,8 @@ export function createPackageSaver(input: {
               pkg && !blocked
                 ? keepLastGood(pkg, savedPackage)
                 : { effective: pkg, kept: [] as string[] };
-            const leftOut = effective && !blocked ? checkPackage(effective).leftOut : [];
+            const leftOut =
+              effective && !blocked ? checkPackage(effective, input.offeredModels).leftOut : [];
             const shown = shownFindings(check?.findings ?? [])
               .filter(
                 (item) =>

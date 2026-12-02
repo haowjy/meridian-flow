@@ -5,8 +5,10 @@ import {
   type ResolvedAgentConfiguration,
   type ToolPolicy,
 } from "@meridian/contracts/agents";
+import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
 import type { GenerateRequest, Tool } from "@meridian-flow/runtime/gateway";
+import type { AgentLineage } from "../../file-policy/index.js";
 import type {
   AgentRevisionBinding,
   AgentRevisionStore,
@@ -15,7 +17,7 @@ import type {
 import type { ThreadRepository } from "../../threads/index.js";
 import { agentDefinitionUnsupportedReasons } from "../agent-definition-support.js";
 import { bindingNamesSkills } from "../loop/available-skills.js";
-import { readChainPermission } from "../loop/permissions/agent-chain.js";
+import { chainPermission, readLineage } from "../loop/permissions/agent-chain.js";
 import { advertiseTools } from "../loop/permissions/tool-policy.js";
 import type { ToolRegistry } from "./types.js";
 
@@ -28,14 +30,13 @@ export interface AgentThreadTurnContext {
   subagentGuidance: string | undefined;
   permissionGuidance: string | undefined;
   policy: ToolPolicy;
-  readOnly: boolean;
+  lineage: AgentLineage;
 }
 
 export interface ResolveAgentThreadTurnContextInput {
   thread: Thread;
   agentRevisions: Pick<AgentRevisionStore, "readThreadBinding">;
-  agentCatalog: Pick<BoundAgentCatalog, "followRemovedModel"> &
-    Partial<Pick<BoundAgentCatalog, "effectiveBinding">>;
+  agentCatalog: Pick<BoundAgentCatalog, "followRemovedModel" | "effectiveBinding">;
   threads: Pick<ThreadRepository, "findByIdIncludingDeleted">;
   toolRegistry: ToolRegistry;
   baseTools: Tool[] | undefined;
@@ -86,9 +87,17 @@ export async function resolveAgentThreadTurnContext(
   const report = returnResult?.definition;
   const tools = advertiseTools([...(input.baseTools ?? []), ...(report ? [report] : [])], policy);
   const agentBody = binding.revision?.definition.systemPrompt ?? GENERIC_AGENT_BODY;
-  const readOnly = await chainIsReadOnly(input, binding.configuration.permission);
+  const lineage = await readLineage(
+    {
+      ...input,
+      effectiveBinding: (thread, bound) =>
+        input.agentCatalog.effectiveBinding(thread.userId, thread.projectId, thread, bound),
+    },
+    input.thread.id as ThreadId,
+    { parentThreadId: input.thread.parentThreadId, permission: binding.configuration.permission },
+  );
   return {
-    readOnly,
+    lineage,
     agentSlug: binding.revision?.slug ?? GENERIC_SUBAGENT_SLUG,
     gatewayParams: agentGatewayMetaToGenerateParams({
       model: binding.configuration.model,
@@ -100,7 +109,7 @@ export async function resolveAgentThreadTurnContext(
     appendPrompt: binding.invocationOverlay?.appendSystemPrompt,
     subagentGuidance: input.thread.kind === "subagent" ? SUBAGENT_GUIDANCE : undefined,
     permissionGuidance:
-      readOnly &&
+      chainPermission(lineage) === "read" &&
       (binding.revision?.definition.metadata.permission === "read" ||
         binding.invocationOverlay?.overrides?.permission === "read")
         ? READ_PERMISSION_GUIDANCE
@@ -114,30 +123,4 @@ function withoutSkillToolWhenNoSkills(
 ): ToolPolicy {
   if (!policy.has("skill") || bindingNamesSkills(binding)) return policy;
   return new Set([...policy].filter((tool) => tool !== "skill"));
-}
-
-async function chainIsReadOnly(
-  input: ResolveAgentThreadTurnContextInput,
-  own: ResolvedAgentConfiguration["permission"],
-): Promise<boolean> {
-  if (own === "read") return true;
-  const parentId = input.thread.parentThreadId;
-  return (
-    parentId != null &&
-    (await readChainPermission(
-      {
-        ...input,
-        effectiveBinding: input.agentCatalog.effectiveBinding
-          ? (thread, bound) =>
-              input.agentCatalog.effectiveBinding?.(
-                thread.userId,
-                thread.projectId,
-                thread,
-                bound,
-              ) ?? Promise.resolve(bound)
-          : undefined,
-      },
-      parentId,
-    )) === "read"
-  );
 }

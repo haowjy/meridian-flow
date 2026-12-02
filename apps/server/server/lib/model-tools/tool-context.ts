@@ -5,7 +5,6 @@ import type {
 } from "@meridian/agent-edit/integration";
 import { modelResult, splitDocumentFile } from "@meridian/agent-edit/integration";
 import type { ResponseAuthorship } from "@meridian/contracts";
-import type { AgentPermission } from "@meridian/contracts/agents";
 import {
   CONTEXT_URI_SCHEMES,
   contextRootUri,
@@ -38,7 +37,12 @@ import {
 } from "../../domains/context/context-port-resolution.js";
 import type { ContextError, ContextPort } from "../../domains/context/ports/context-port.js";
 import type { UnifiedContextPortFactory } from "../../domains/context/unified-context-port-factory.js";
-import type { AgentChain, FileAccess, Principal } from "../../domains/file-policy/index.js";
+import type {
+  AgentChain,
+  AgentLineage,
+  FileAccess,
+  Principal,
+} from "../../domains/file-policy/index.js";
 import type { NoticePort } from "../../domains/notices/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
 import type { BoundAgentCatalog } from "../../domains/packages/index.js";
@@ -88,8 +92,7 @@ export interface ToolWiringDeps {
   documentRemovals: DocumentRemovals;
   documentTrash: Pick<DocumentTrash, "retained">;
   agentRevisions: SkillFilesDeps["agentRevisions"];
-  readAgentChain(threadId: ThreadId): Promise<AgentChain>;
-  readChainPermission(threadId: ThreadId): Promise<AgentPermission>;
+  readAgentChain(lineage: AgentLineage): Promise<AgentChain>;
   shownLinks: Pick<ModelEvidence, "forDocument">;
 }
 
@@ -148,7 +151,7 @@ export async function resolveToolCall(
     threadId: string;
     responseIdentity?: ResponseAuthorship;
     workBinding?: ThreadWorkBinding;
-    readOnly?: boolean;
+    lineage: AgentLineage;
   },
   version?: DocumentVersion,
   writeMode?: AiWriteMode,
@@ -184,7 +187,7 @@ export async function resolveToolCall(
   return {
     execution,
     context,
-    principal: await agentPrincipal(deps, context, execution, ctx.readOnly),
+    principal: await agentPrincipal(deps, context, execution, ctx.lineage),
   };
 }
 

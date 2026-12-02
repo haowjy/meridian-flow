@@ -56,6 +56,7 @@ async function fixture(
   const agentRevisions = createDrizzleAgentRevisionStore(db);
   const levels = createInMemoryLevelFiles();
   const agentCatalog = createBoundAgentCatalog({
+    offeredModels: [],
     store: agentRevisions,
     levelFiles: levels,
     builtins: [],

@@ -187,15 +187,6 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
       }));
       return row as PackageSave;
     },
-    async readSavedPackageId(owner, folder) {
-      const [row] = await db()
-        .select({ id: agentPackageSaves.packageRevisionId })
-        .from(agentPackageSaves)
-        .where(and(ownerIs(owner), eq(agentPackageSaves.folder, folder)))
-        .orderBy(desc(agentPackageSaves.seq))
-        .limit(1);
-      return row?.id ?? undefined;
-    },
     async readSaved(owner) {
       const rows = await db()
         .selectDistinctOn([agentPackageSaves.folder], {

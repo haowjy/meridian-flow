@@ -114,6 +114,7 @@ export function useComposedRuntimes(db: () => Database) {
             shownNames,
             responseIdentity: { modelResponseId: responseId },
             commandOwner: owner as never,
+            lineage: [{ threadId: thread.threadId as never, permission: "edit" }],
             agentSlug: null,
             request: async () => {
               throw new Error("No one answers requests here.");

@@ -6,12 +6,12 @@ import {
   toolsBeyond,
 } from "@meridian/contracts/agents";
 import { type MeridianError, meridianErrorFromSystem } from "@meridian/contracts/errors";
-import {
-  type AgentRevision,
-  type AgentRevisionBinding,
-  type AgentRevisionStore,
-  type CompiledAgentDefinition,
-  resolveAgentConfiguration,
+import type {
+  AgentRevision,
+  AgentRevisionBinding,
+  AgentRevisionStore,
+  BoundAgentCatalog,
+  CompiledAgentDefinition,
 } from "../../packages/index.js";
 import {
   type InvalidArgumentIssue,
@@ -31,6 +31,7 @@ export interface ResolveChildInvocationDeps {
     "readRevision" | "readSource" | "readPackageDefinitions"
   >;
   modelFor: ModelFor;
+  configurationFor: BoundAgentCatalog["configurationFor"];
   unavailableReasons(definition: CompiledAgentDefinition, model: string): string[];
   modelUnavailable(model: string): string[];
 }
@@ -94,12 +95,7 @@ export async function resolveChildInvocation(
       };
     }
     revision = childAgent;
-    configuration = await resolveAgentConfiguration({
-      revision: childAgent,
-      store: deps.agentRevisions,
-      ...deps,
-      overrides: input.overrides,
-    });
+    configuration = await deps.configurationFor(childAgent, input.overrides);
     resolvedSlug = requestedSlug;
     defaultTitle = `${requestedSlug} subagent`;
     patchPackageRoot = childAgent.packageRevisionId;

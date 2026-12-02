@@ -13,26 +13,24 @@ export interface PackageCheck {
   leftOut: string[];
 }
 
-export function checkPackage(pkg: CompiledPackage, models?: readonly OfferedModel[]): PackageCheck {
+export function checkPackage(pkg: CompiledPackage, models: readonly OfferedModel[]): PackageCheck {
   const warnings = pkg.findings.filter((item) => item.severity === "warning");
   return {
     findings: [
       ...pkg.findings.filter(isError),
       ...warnings.filter(losesRestriction),
       ...warnings.filter((item) => !losesRestriction(item)),
-      ...(models
-        ? pkg.agents.flatMap(({ slug, definition }) =>
-            definition
-              ? unmatchedPolicies(definition.metadata, models).map(({ index, name }) => ({
-                  file: agentPath(slug),
-                  code: "flow.policy-model-unoffered",
-                  severity: "warning" as const,
-                  path: ["model-policies", index, "match"],
-                  message: `Model ${name} isn't offered.`,
-                }))
-              : [],
-          )
-        : []),
+      ...pkg.agents.flatMap(({ slug, definition }) =>
+        definition
+          ? unmatchedPolicies(definition.metadata, models).map(({ index, name }) => ({
+              file: agentPath(slug),
+              code: "flow.policy-model-unoffered",
+              severity: "warning" as const,
+              path: ["model-policies", index, "match"],
+              message: `Model ${name} isn't offered.`,
+            }))
+          : [],
+      ),
       ...pkg.findings.filter((item) => item.severity === "info"),
     ],
     blocking: pkg.findings.filter((item) => isError(item) && item.file === MANIFEST_PATH),

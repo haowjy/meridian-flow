@@ -76,6 +76,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             turnId: TURN_ID,
             responseIdentity: { modelResponseId: TURN_ID },
             commandOwner: { accountId: USER_ID, projectId: PROJECT_ID } as never,
+            lineage: [{ threadId: THREAD_ID as never, permission: "edit" }],
             agentSlug: null,
             ...(frontiers ? { frontiers } : {}),
           },

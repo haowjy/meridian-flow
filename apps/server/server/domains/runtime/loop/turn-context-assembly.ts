@@ -53,6 +53,7 @@ import {
 } from "./media-context.js";
 import { linkWindowAt } from "./media-link-window.js";
 import { renderPromptHints } from "./model-hints.js";
+import { chainPermission } from "./permissions/agent-chain.js";
 import { linkWindowSeconds, promptCacheRetentionFor } from "./prefix-cache-state.js";
 import type { PromptHintName } from "./prompt-hint-catalog.js";
 import type { WorkContextReader } from "./work-context.js";
@@ -74,6 +75,7 @@ export interface AssembleNextTurnContextInput {
   blocks: Block[];
   agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readSource" | "readRevision">;
   agentCatalog: ResolveAgentThreadTurnContextInput["agentCatalog"];
+  agentContext?: Awaited<ReturnType<typeof resolveAgentThreadTurnContext>>;
   threads: Parameters<typeof resolveAgentThreadTurnContext>[0]["threads"];
   toolRegistry: Parameters<typeof resolveAgentThreadTurnContext>[0]["toolRegistry"];
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
@@ -109,7 +111,7 @@ export interface AssembledNextTurnContext {
   systemPrompt: string;
   tools: Tool[];
   policy: ToolPolicy;
-  readOnly: boolean;
+  agentContext: NonNullable<AssembleNextTurnContextInput["agentContext"]>;
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
   resolvedModel: ModelInfo | null;
   promptHints: readonly PromptHintName[];
@@ -149,6 +151,7 @@ export async function composeLivePromptBake(
   });
   const { text: workContext, current } = await input.workContext.renderForThread(
     thread.id as ThreadId,
+    chainPermission(agentContext.lineage),
   );
   const connections: ConnectionBake =
     agentContext.policy.has("mcp_call") && input.connections
@@ -241,14 +244,16 @@ export async function prepareNextTurnContext(
   input: AssembleNextTurnContextInput,
 ): Promise<PreparedNextTurnContext> {
   let thread = input.thread;
-  const agentContext = await resolveAgentThreadTurnContext({
-    thread,
-    agentRevisions: input.agentRevisions,
-    agentCatalog: input.agentCatalog,
-    threads: input.threads,
-    toolRegistry: input.toolRegistry,
-    baseTools: input.baseTools,
-  });
+  const agentContext =
+    input.agentContext ??
+    (await resolveAgentThreadTurnContext({
+      thread,
+      agentRevisions: input.agentRevisions,
+      agentCatalog: input.agentCatalog,
+      threads: input.threads,
+      toolRegistry: input.toolRegistry,
+      baseTools: input.baseTools,
+    }));
 
   let tools = agentContext.tools;
   let systemPrompt: string;
@@ -297,7 +302,7 @@ export async function prepareNextTurnContext(
   const resolvedModel = modelInfo(input.gateway, gatewayParams.model);
   const promptHints = input.promptHintsFor(resolvedModel?.id);
   const rendered = renderPromptHints(
-    withReadGuidance(systemPrompt, agentContext.readOnly),
+    withReadGuidance(systemPrompt, agentContext.lineage),
     tools,
     promptHints,
   );
@@ -372,7 +377,7 @@ export async function prepareNextTurnContext(
     promptCacheKey: cacheKeyOwner,
     eventSink: input.eventSink,
     policy: agentContext.policy,
-    readOnly: agentContext.readOnly,
+    agentContext,
     gatewayParams,
     resolvedModel: resolvedModel ?? null,
     promptHints,
@@ -387,8 +392,12 @@ export async function prepareNextTurnContext(
   };
 }
 
-function withReadGuidance(prompt: string, readOnly: boolean): string {
-  return readOnly && !prompt.split("\n\n").includes(READ_PERMISSION_GUIDANCE)
+function withReadGuidance(
+  prompt: string,
+  lineage: AssembledNextTurnContext["agentContext"]["lineage"],
+): string {
+  return chainPermission(lineage) === "read" &&
+    !prompt.split("\n\n").includes(READ_PERMISSION_GUIDANCE)
     ? `${prompt}\n\n${READ_PERMISSION_GUIDANCE}`
     : prompt;
 }
@@ -459,7 +468,7 @@ export async function persistPreparedPromptBake(
   const bakedTools = toolsFromBakedJson(result.bake.bakedTools);
   const plainTools = toolsFromBakedJson(pendingBake.content.bakedTools) ?? [];
   const { systemPrompt, tools } = renderPromptHints(
-    withReadGuidance(result.bake.composedSystemPrompt, assembled.readOnly),
+    withReadGuidance(result.bake.composedSystemPrompt, assembled.agentContext.lineage),
     bakedTools ? withInvokedSkillTool(bakedTools, plainTools) : plainTools,
     assembled.promptHints,
   );

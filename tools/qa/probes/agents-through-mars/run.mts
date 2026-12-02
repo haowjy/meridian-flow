@@ -61,6 +61,7 @@ const store = createDrizzleAgentRevisionStore(db);
 const levels = createInMemoryLevelFiles();
 const builtins = await readBuiltinPackages("fixture-model");
 const catalog = createBoundAgentCatalog({
+  offeredModels: [],
   store,
   levelFiles: levels,
   builtins,
@@ -167,6 +168,7 @@ try {
         const revision = await store.readRevision(target.definitionRevisionId);
         assert.ok(revision, `${target.name} is not readable`);
         const configuration = await resolveAgentConfiguration({
+          modelUnavailable: () => [],
           revision,
           store,
           modelFor: (name) => name ?? "fixture-model",
