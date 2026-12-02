@@ -4252,6 +4252,10 @@ msgstr "Open draft"
 msgid "Open full screen"
 msgstr "Open full screen"
 
+#: src/features/project/context/DocumentIdentityBar.tsx
+msgid "Open in {spaceName}"
+msgstr "Open in {spaceName}"
+
 #: src/features/project/mobile/MobileProject.tsx
 msgid "Open in main"
 msgstr "Open in main"

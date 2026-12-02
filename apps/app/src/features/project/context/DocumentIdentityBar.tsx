@@ -1,16 +1,19 @@
 import "./document-identity-row.css";
+import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type {
   ContextOwner,
   ProjectContextTreeScheme,
   SpaceMountSummary,
 } from "@meridian/contracts/protocol";
-import { Link2 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowUpRight, Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useTreeList } from "@/client/query/useProjectTree";
 import type { OpenDocument } from "@/client/stores";
 import { Chip } from "@/components/ui/chip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTreeVersion } from "@/core/project-tree/tree-version";
 import { AgentFileState } from "@/features/agents/AgentFileState";
 import { PageNotice } from "@/features/draft-review/PageNotice";
@@ -21,6 +24,7 @@ import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
 import { DocumentStatePortal, DocumentToolbarPortal } from "@/features/editor/document-state-slot";
 import { ManuscriptStateSlot, useManuscriptState } from "@/features/editor/ManuscriptStateNotice";
 import { escapeCssIdent } from "@/lib/css-selector";
+import { projectAddressHref } from "../routing/project-address";
 import { ChooseHomeChip, DeviceOnlyChip } from "./IdentityChips";
 import { IdentityPlacementField } from "./IdentityPlacementField";
 import { tabLocation } from "./identity-location";
@@ -101,10 +105,7 @@ export function DocumentIdentityBar({
           ) : null}
           {mounted ? (
             <>
-              <Chip kind="state" tone="neutral">
-                <Link2 className="size-3" aria-hidden />
-                {mounted.name}
-              </Chip>
+              <MountedSpaceChip mounted={mounted} path={location.path} />
               <Chip kind="state" tone={mounted.mode === "edit" ? "jade" : "neutral"}>
                 {mounted.mode === "edit" ? <Trans>Editable</Trans> : <Trans>Read-only</Trans>}
               </Chip>
@@ -123,6 +124,38 @@ export function DocumentIdentityBar({
         </div>
       </DocumentStatePortal>
     </>
+  );
+}
+
+function MountedSpaceChip({ mounted, path }: { mounted: SpaceMountSummary; path: string | null }) {
+  const spaceName = mounted.targetName.trim() || mounted.name;
+  const docPath = path?.replace(/^\/+/, "") ?? "";
+  const href = projectAddressHref({
+    projectId: mounted.targetSpaceId,
+    destination: docPath
+      ? { kind: "document", scheme: "space", path: docPath }
+      : { kind: "editor" },
+  });
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Chip
+          kind="state"
+          tone="neutral"
+          asChild
+          className="focus-ring cursor-pointer no-underline hover:border-border hover:bg-ink-fill hover:text-foreground"
+        >
+          <Link to={href} aria-label={t`Open in ${spaceName}`}>
+            <Link2 className="size-3 shrink-0" aria-hidden />
+            <span className="max-w-40 truncate">{spaceName}</span>
+            <ArrowUpRight className="size-3 shrink-0 opacity-70" aria-hidden />
+          </Link>
+        </Chip>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        <Trans>Open in {spaceName}</Trans>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
