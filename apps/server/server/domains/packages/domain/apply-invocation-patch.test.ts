@@ -18,7 +18,6 @@ function config(input: Partial<ResolvedAgentConfiguration> = {}): ResolvedAgentC
 
 const critic = { name: "critic", definitionRevisionId: "critic-rev" };
 const noSkills = async () => new Map();
-const modelFor = (name: string) => name;
 
 function dummyRef(slug: string): RetainedSkillReference {
   return {
@@ -35,7 +34,6 @@ describe("applyInvocationPatch", () => {
       baseline: config({ "disallowed-tools": ["spawn"], namedTargets: [critic] }),
       patch: { "disallowed-tools": ["write", "spawn"], subagents: [] },
       caller: config(),
-      modelFor,
       resolveSkills: noSkills,
     });
     expect(result["disallowed-tools"]).toEqual(["spawn", "write"]);
@@ -54,7 +52,6 @@ describe("applyInvocationPatch", () => {
       baseline,
       patch: { skills: { load: ["proofread"] } },
       caller,
-      modelFor,
       resolveSkills,
     });
     expect(added.skills.available).toEqual(baseline.skills.available);
@@ -66,7 +63,6 @@ describe("applyInvocationPatch", () => {
       baseline,
       patch: { skills: { load: [] } },
       caller,
-      modelFor,
       resolveSkills,
     });
     expect(cleared.skills.load).toEqual([]);

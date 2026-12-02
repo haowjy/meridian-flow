@@ -2,6 +2,7 @@ export const threadQueryKeys = {
   all: ["threads"] as const,
   thread: (threadId: string) => ["threads", threadId] as const,
   snapshot: (threadId: string) => ["threads", threadId, "snapshot"] as const,
+  agent: (threadId: string | null) => ["threads", threadId, "agent"] as const,
   skills: (threadId: string) => ["threads", threadId, "skills"] as const,
   liveLineageRoot: (threadId: string) => ["threads", threadId, "live-lineage"] as const,
   liveLineage: (threadId: string, turnId: string) =>

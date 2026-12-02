@@ -9,10 +9,9 @@ permission][agent-permission].
 The file policy returns denial reasons, not messages. An agent that can't edit
 answers `permission_denied` with `agent_read_only` or `uploads_read_only`; the
 [file-access tool helper](../../../lib/model-tools/file-access.ts) names what the agent
-can do instead. A `read` chain's system prompt states what it can edit
-(`runtime/tools/agent-thread-context.ts`). The built-in Critic,
-Continuity-checker and Reader-sim agents declare `permission: read`; the other
-built-ins take the default `edit`.
+can do instead. A `read` chain cannot edit any file, including Scratch.
+The built-in Critic, Continuity-checker and Reader-sim deny editing in
+their tool rules; the other built-ins can edit.
 
 A room join for an archived or deleted Work or a frozen chat is read-only.
 That restriction lives at admission (`closedOwnerWhy`), not in the file grant.
@@ -65,7 +64,7 @@ A draft move changes the document's presented `scheme`, not its physical
 `contentScheme`. File policy routes content writes from the physical scheme
 until Apply moves the live identity: Scratch content stays live behind a
 proposed project path, while project content stays drafted behind a proposed
-Scratch path. The physical Scratch owner continues to cap delegation.
+Scratch path.
 
 The decision also carries `command`: whether the person may run Apply, Un-Apply,
 Discard, Undo of a Discard or Copy there. It uses the same grants and agent terms

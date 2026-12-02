@@ -1,11 +1,11 @@
 import type { Gateway, GatewayConfig, ProviderConfig } from "@meridian-flow/runtime/gateway";
+import type { AgentModels } from "../../domains/packages/index.js";
 import {
   createLayeredTokenRateSource,
   MOCK_FIXTURE_TOKEN_RATES,
   type ModelTokenRate,
   type ModelTokenRateSource,
 } from "../../domains/runtime/costing/pricing.js";
-import type { ModelFor } from "../../domains/runtime/spawn/resolve-child-invocation.js";
 import snapshotJson from "./models-snapshot.json" with { type: "json" };
 import {
   compileModelRegistry,
@@ -28,12 +28,27 @@ export function compactionSummarizerModel(configured: string | undefined): strin
   return model;
 }
 
-export function resolveModelName(name: string, available: readonly { id: string }[]): string {
-  const ids = new Set(available.map((model) => model.id));
-  const found = MODEL_REGISTRY.providers
-    .flatMap((provider) => provider.offerings)
-    .find(({ model }) => model.displayName === name && ids.has(model.id));
-  return found?.model.id ?? name;
+export const registeredModels = new Map(
+  MODEL_REGISTRY.providers.flatMap((provider) =>
+    provider.offerings.map(({ model }) => [model.id, model] as const),
+  ),
+);
+
+export function offeredModelRows(gateway: {
+  listModels(): readonly { id: string; displayName: string }[];
+}) {
+  return gateway.listModels().map((model) => registeredModels.get(model.id) ?? model);
+}
+
+export function resolveModelName(
+  name: string,
+  available: readonly { id: string; displayName?: string }[],
+): string {
+  return (
+    available.find(
+      (model) => (registeredModels.get(model.id)?.displayName ?? model.displayName) === name,
+    )?.id ?? name
+  );
 }
 
 export function promptHintsFor(modelId: string | undefined) {
@@ -42,18 +57,10 @@ export function promptHintsFor(modelId: string | undefined) {
 
 export function modelFor(gateway: {
   getDefaultModel(): string | undefined;
-  listModels(): readonly { id: string }[];
-}): ModelFor {
-  function name(named: string): string;
-  function name(named?: string): string | undefined;
-  function name(named?: string): string | undefined {
-    const fallback = gateway.getDefaultModel();
-    if (named === undefined) return fallback;
-    const models = gateway.listModels();
-    const resolved = resolveModelName(named, models);
-    return models.some((model) => model.id === resolved) ? resolved : (fallback ?? resolved);
-  }
-  return name;
+  listModels(): readonly { id: string; displayName?: string }[];
+}): AgentModels["modelFor"] {
+  return (named) =>
+    named === undefined ? gateway.getDefaultModel() : resolveModelName(named, gateway.listModels());
 }
 
 export function agentModelUnavailableReasons(

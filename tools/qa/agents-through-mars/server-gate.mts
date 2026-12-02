@@ -99,17 +99,17 @@ try {
     "Critic's write to a manuscript is refused and the document does not exist",
     async () => {
       const id = threadId(mf("thread", "create", "--agent", "critic", "--title", "gate critic"));
-      const sent = mf(
-        "thread",
-        "send",
-        id,
-        "write a scene",
-        "--mock",
-        "@tools/mf/fixtures/mock-write.json",
-      );
+      const path = `manuscript://agent-gate-${randomUUID()}`;
+      const script = JSON.stringify({
+        steps: [
+          { toolCalls: [{ name: "write", args: { command: "create", path, content: "Scene." } }] },
+          { text: "Write attempt complete." },
+        ],
+      });
+      const sent = mf("thread", "send", id, "write a scene", "--mock", script);
       assert.match(sent, /permission_denied/);
-      assert.match(sent, /agent_read_only/);
-      assert.throws(() => mf("doc", "read", "manuscript://Scene"), /No live document/);
+      assert.match(sent, /This agent has no .*write.* tool/);
+      assert.throws(() => mf("doc", "read", path), /No live document/);
     },
   );
 

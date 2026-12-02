@@ -17,8 +17,8 @@ generic child, not another saved Agent. Spawn overrides use the same deny
 projection as Agent files: Mars capabilities and Flow tool names both work,
 and denies Flow cannot scope cover the whole tool. Unknown names add nothing.
 An effort off the Mars ladder leaves the child's own effort alone.
-The child runs with the intersection of its own tools and the parent's, and cannot raise
-permission. A `subagents` override selects names from the caller's roster. If the child's
+The child runs with the intersection of its own tools and the parent's. Document access
+follows that intersection; a spawn permission override of `read` denies `write`. A `subagents` override selects names from the caller's roster. If the child's
 roster also contains that name, its target wins. An unknown name is skipped with a warning in
 the spawn result. Skill overrides check
 the caller's effective lists and reachable graph before the project's saved catalog. They pin
