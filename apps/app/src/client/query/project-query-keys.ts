@@ -28,6 +28,8 @@ export const projectQueryKeys = {
     ["projects", projectId, "chat-uploads", ...(chatId === undefined ? [] : [chatId])] as const,
   agents: (projectId: string) => ["projects", projectId, "agents"] as const,
   mounts: (projectId: string) => ["projects", projectId, "mounts"] as const,
+  members: (projectId: string) => ["projects", projectId, "members"] as const,
+  invites: (projectId: string) => ["projects", projectId, "invites"] as const,
 };
 
 export function projectIdOfQueryKey(queryKey: readonly unknown[]): string | null {

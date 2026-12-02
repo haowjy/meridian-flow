@@ -1,10 +1,12 @@
 import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import type { Thread, Work } from "@meridian/contracts/protocol";
 import { isWorkArchived } from "@meridian/contracts/works";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import type { ContextRouteRequest } from "@/client/project-shell/project-route";
 import { useIsChatRestoring } from "@/client/query/chat-commands";
 import { useProjectThreads } from "@/client/query/useProjectThreads";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useThreadSnapshotSync } from "@/client/query/useThreadSnapshotSync";
 import { topChatOf } from "@/client/query/useTopChat";
 import { useThreadActions } from "@/client/stores";
@@ -44,12 +46,22 @@ export function ChatScreen({
   visible = true,
 }: ChatScreenProps) {
   const { threads: projectThreads } = useProjectThreads(projectId);
+  const { canEditSpace } = useSpaceRole(projectId);
   const { openChat, newChatFocusRequestId, consumeNewChatFocusRequest } = useChatNavigation();
   const derivationDeps = useDerivationDeps();
   const resumingDerivation = useDerivationResume(threadId, derivationDeps);
   const restoring = useIsChatRestoring(threadId);
 
   if (threadId === null) {
+    if (!canEditSpace) {
+      return (
+        <ChatFrame title={t`Chat`}>
+          <div className="grid h-full place-items-center px-6 text-center text-sm text-muted-foreground">
+            <Trans>Read-only space. Select a shared chat to read.</Trans>
+          </div>
+        </ChatFrame>
+      );
+    }
     return (
       <ChatFrame
         title={t`New chat`}

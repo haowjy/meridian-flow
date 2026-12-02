@@ -1,11 +1,14 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
-import { MessageCircleQuestion, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import type { ThreadVisibility } from "@meridian/contracts/threads";
+import { MessageCircleQuestion, Pencil, Pin, PinOff, Trash2, Users } from "lucide-react";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useAccountId } from "@/client/account/account-context";
 import { announce, announceError } from "@/client/announcements";
 import { usePinChat, useRenameChat } from "@/client/query/chat-commands";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
+import { useSpaceMembers, useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useCheckThreadCreated, useIsThreadCreated } from "@/client/stores";
 import { AskOnce } from "@/components/app/AskOnce";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
@@ -44,6 +47,10 @@ const PAGE = 20;
 
 type RowContext = {
   projectId: string;
+  accountId: string;
+  canEditSpace: boolean;
+  isOwner: boolean;
+  multiMember: boolean;
   deletes: ChatDeletes;
   refused: ChatDeleteRefusal | null;
   touch: boolean;
@@ -73,6 +80,10 @@ export function ChatsBody({
     pinnedIds,
     settled: listsSettled,
   } = useChatGroups(projectId, scopeWorkId, noWorkId);
+  const accountId = useAccountId();
+  const { canEditSpace, isOwner } = useSpaceRole(projectId);
+  const { memberCount } = useSpaceMembers(projectId);
+  const multiMember = memberCount > 1;
   const [search, setSearch] = useState<string | null>(null);
   const { deletes, notice, refused } = useChatDeleteState();
   const touch = useCoarsePointer();
@@ -83,6 +94,10 @@ export function ChatsBody({
   const ctx = useMemo<RowContext>(
     () => ({
       projectId,
+      accountId,
+      canEditSpace,
+      isOwner,
+      multiMember,
       deletes,
       refused,
       touch,
@@ -97,7 +112,7 @@ export function ChatsBody({
         }
       },
     }),
-    [projectId, deletes, refused, touch],
+    [projectId, accountId, canEditSpace, isOwner, multiMember, deletes, refused, touch],
   );
   const undo = () => {
     if (!notice) return;
@@ -180,16 +195,18 @@ export function ChatsBody({
         label={t`Chats`}
         search={<SettledSearchField label={t`Find a chat`} value={search} onSettle={setSearch} />}
         actions={
-          <Button
-            variant="quiet"
-            size="xs"
-            onClick={() => {
-              deletes.dismiss();
-              onNewChat();
-            }}
-          >
-            <Trans>New chat</Trans>
-          </Button>
+          canEditSpace ? (
+            <Button
+              variant="quiet"
+              size="xs"
+              onClick={() => {
+                deletes.dismiss();
+                onNewChat();
+              }}
+            >
+              <Trans>New chat</Trans>
+            </Button>
+          ) : undefined
         }
       >
         {search ? (
@@ -464,10 +481,23 @@ type RowChat = {
   title: string | null;
   workId?: string | null;
   work?: { id: string } | null;
+  visibility?: ThreadVisibility;
+  userId?: string;
 };
 
 const ChatRow = memo(function ChatRow({
-  ctx: { projectId, deletes, refused, touch, onOpenChat, onMoved },
+  ctx: {
+    projectId,
+    accountId,
+    canEditSpace,
+    isOwner,
+    multiMember,
+    deletes,
+    refused,
+    touch,
+    onOpenChat,
+    onMoved,
+  },
   chat,
   state,
   replying,
@@ -486,6 +516,8 @@ const ChatRow = memo(function ChatRow({
   const created = useIsThreadCreated(chat.id);
   const isCreated = useCheckThreadCreated();
   const title = displayThreadTitle(chat.title);
+  const canMutateChat = canEditSpace && (!chat.userId || chat.userId === accountId || isOwner);
+  const showSharedMark = multiMember && chat.visibility === "space";
   const [menuOpen, setMenuOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const { dispatch, onCloseAutoFocus } = useMenuActionDispatch();
@@ -526,7 +558,20 @@ const ChatRow = memo(function ChatRow({
             revealActions={!touch && !menuOpen}
             icon={pinned ? Pin : undefined}
             title={title}
-            trailing={state === "idle" ? null : <StateMark state={state} />}
+            trailing={
+              state === "idle" && !showSharedMark ? null : (
+                <span className="inline-flex items-center gap-1.5">
+                  {showSharedMark ? (
+                    <Users
+                      role="img"
+                      aria-label={t`Shared with space`}
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                    />
+                  ) : null}
+                  {state === "idle" ? null : <StateMark state={state} />}
+                </span>
+              )
+            }
             notice={
               refused?.threadId === chat.id ? (
                 <RowWord
@@ -539,15 +584,15 @@ const ChatRow = memo(function ChatRow({
               ) : null
             }
             actions={
-              <OverflowMenu
-                dense
-                open={menuOpen}
-                onOpenChange={setMenuOpen}
-                onCloseAutoFocus={onCloseAutoFocus}
-                label={t`Actions for ${title}`}
-              >
-                {created ? (
-                  <>
+              created || canMutateChat ? (
+                <OverflowMenu
+                  dense
+                  open={menuOpen}
+                  onOpenChange={setMenuOpen}
+                  onCloseAutoFocus={onCloseAutoFocus}
+                  label={t`Actions for ${title}`}
+                >
+                  {created && canMutateChat ? (
                     <DropdownMenuItem
                       onSelect={() =>
                         dispatch(() => {
@@ -558,17 +603,21 @@ const ChatRow = memo(function ChatRow({
                       <Pencil aria-hidden />
                       <span>{t`Rename`}</span>
                     </DropdownMenuItem>
+                  ) : null}
+                  {created ? (
                     <DropdownMenuItem onSelect={() => dispatch(() => onPin(!pinned))}>
                       {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
                       <span>{pinned ? t`Unpin` : t`Pin`}</span>
                     </DropdownMenuItem>
-                  </>
-                ) : null}
-                <DropdownMenuItem variant="destructive" onSelect={() => dispatch(onDelete)}>
-                  <Trash2 aria-hidden />
-                  <span>{t`Delete`}</span>
-                </DropdownMenuItem>
-              </OverflowMenu>
+                  ) : null}
+                  {canMutateChat ? (
+                    <DropdownMenuItem variant="destructive" onSelect={() => dispatch(onDelete)}>
+                      <Trash2 aria-hidden />
+                      <span>{t`Delete`}</span>
+                    </DropdownMenuItem>
+                  ) : null}
+                </OverflowMenu>
+              ) : null
             }
             below={
               asking ? (

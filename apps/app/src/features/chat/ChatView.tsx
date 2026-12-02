@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { newDraftId, type ProjectId, type UserId } from "@meridian/contracts";
 import type { Thread, ThreadLiveState, Turn, Work } from "@meridian/contracts/protocol";
 import {
@@ -29,6 +30,7 @@ import { useMeridianAgent } from "@/client/copilot/MeridianCopilotProvider";
 import { useThreadAvailableSkills } from "@/client/query/useAvailableSkills";
 import { useLineage } from "@/client/query/useLineageTitle";
 import { useSetThreadOverrides, useThreadOverrides } from "@/client/query/useSetThreadOverrides";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useTopChat } from "@/client/query/useTopChat";
 import {
   useIsThreadPendingCreation,
@@ -37,6 +39,8 @@ import {
   useThreadAsks,
   useThreadStore,
 } from "@/client/stores";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import type { AgentChoice } from "@/features/agents/AgentPicker";
 import type { ComposerAgentControlProps } from "@/features/agents/ComposerAgentControl";
@@ -143,8 +147,12 @@ export function ChatView({
   const composerRef = useRef<ComposerHandle>(null);
   useRegisterChatComposer(threadId, composerRef);
   const accountId = useAccountId();
+  const { canEditSpace } = useSpaceRole(projectId);
+  const isSharedReadOnly =
+    activeThread?.visibility === "space" && activeThread.userId !== accountId;
+  const readOnlyChat = isSharedReadOnly || !canEditSpace;
   const fileDrop = useFileDrop({
-    enabled: active,
+    enabled: active && !readOnlyChat,
     onDrop: (entries) => composerRef.current?.attachFiles(entries),
   });
   const chatSurfaceRef = useRef<HTMLDivElement>(null);
@@ -505,11 +513,13 @@ export function ChatView({
     ],
   );
 
-  const canDerive = canDeriveFrom({
-    kind: activeThread?.kind ?? null,
-    pendingCreation,
-    canOpen: openThread !== null,
-  });
+  const canDerive =
+    canEditSpace &&
+    canDeriveFrom({
+      kind: activeThread?.kind ?? null,
+      pendingCreation,
+      canOpen: openThread !== null,
+    });
   const inheritedView = inherited.view;
   const overrides = useThreadOverrides(threadId, activeThread?.overrides ?? NO_OVERRIDES);
   const forkTurn = useCommittedEvent((originTurnId: string) => {
@@ -592,11 +602,13 @@ export function ChatView({
     projectId,
   ]);
 
-  const handoffCutoff = canDerive
-    ? (storedTurns.findLast(
-        (turn) => turn.status === "complete" && !queuedWriterTurnIds.has(turn.id),
-      )?.id ?? null)
-    : null;
+  const latestCompleteTurnId =
+    storedTurns.findLast((turn) => turn.status === "complete" && !queuedWriterTurnIds.has(turn.id))
+      ?.id ?? null;
+  const handoffCutoff = canDerive ? latestCompleteTurnId : null;
+  const forkFromLatest = useCommittedEvent(() => {
+    if (latestCompleteTurnId) forkTurn(latestCompleteTurnId);
+  });
   const handoffFromLatest = useCommittedEvent((choice: AgentChoice) => {
     if (handoffCutoff) handoffTurn(handoffCutoff, choice);
   });
@@ -676,29 +688,41 @@ export function ChatView({
               title={pageTitle}
               surfaceRef={chatSurfaceRef}
               footer={
-                <ChatComposer
-                  ref={composerRef}
-                  threadId={threadId}
-                  projectId={projectId}
-                  accountId={accountId}
-                  chatId={topChat.chatId}
-                  active={active}
-                  activeWork={activeWork}
-                  agent={composerAgent}
-                  running={running}
-                  stopStatus={chatStop.status}
-                  generating={generating}
-                  writeMode={controls.writeMode}
-                  onWriteModeChange={handleWriteModeChange}
-                  composerStrip={composerStrip}
-                  fileDropActive={fileDrop.over}
-                  availableSkills={availableSkills.skills}
-                  referenceCatalog={referenceCatalog}
-                  chatCommands={chatCommands}
-                  hasComposerCards={composerCards.length > 0}
-                  onSubmit={handleSubmit}
-                  onStop={handleStop}
-                />
+                isSharedReadOnly ? (
+                  <SharedChatReadOnlyBar
+                    canEditSpace={canEditSpace}
+                    canFork={Boolean(canDerive && latestCompleteTurnId)}
+                    onFork={forkFromLatest}
+                  />
+                ) : !canEditSpace ? (
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-paper px-4 py-3 text-sm text-muted-foreground">
+                    <Trans>Read-only space.</Trans>
+                  </div>
+                ) : (
+                  <ChatComposer
+                    ref={composerRef}
+                    threadId={threadId}
+                    projectId={projectId}
+                    accountId={accountId}
+                    chatId={topChat.chatId}
+                    active={active}
+                    activeWork={activeWork}
+                    agent={composerAgent}
+                    running={running}
+                    stopStatus={chatStop.status}
+                    generating={generating}
+                    writeMode={controls.writeMode}
+                    onWriteModeChange={handleWriteModeChange}
+                    composerStrip={composerStrip}
+                    fileDropActive={fileDrop.over}
+                    availableSkills={availableSkills.skills}
+                    referenceCatalog={referenceCatalog}
+                    chatCommands={chatCommands}
+                    hasComposerCards={composerCards.length > 0}
+                    onSubmit={handleSubmit}
+                    onStop={handleStop}
+                  />
+                )
               }
             >
               <TurnDerivationProvider value={turnDerivation}>
@@ -707,7 +731,7 @@ export function ChatView({
                     <SubagentStopScope value={subagentStopScope}>
                       <div
                         className="relative flex min-h-0 flex-1 flex-col"
-                        {...fileDrop.dropProps}
+                        {...(readOnlyChat ? {} : fileDrop.dropProps)}
                       >
                         <TurnList
                           threadId={threadId}
@@ -715,12 +739,14 @@ export function ChatView({
                           historySettled={historySettled}
                           tailFollowRevision={tailFollowRevision}
                           ariaLabel={t`Chat`}
-                          submissionRecoveryByTurnId={submissions.presentation}
-                          controls={controls}
-                          chatStop={chatStop}
-                          queue={queue}
-                          brief={brief}
-                          onEditStopped={editStopped}
+                          submissionRecoveryByTurnId={
+                            readOnlyChat ? undefined : submissions.presentation
+                          }
+                          controls={readOnlyChat ? null : controls}
+                          chatStop={readOnlyChat ? null : chatStop}
+                          queue={readOnlyChat ? null : queue}
+                          brief={readOnlyChat ? undefined : brief}
+                          onEditStopped={readOnlyChat ? undefined : editStopped}
                           isStandIn={isStandIn}
                           busy={running}
                           inherited={inheritedView}
@@ -738,6 +764,48 @@ export function ChatView({
         </FolderMenuContext.Provider>
       </TranscriptLinkNavigationContext.Provider>
     </ChatCardsProvider>
+  );
+}
+
+function SharedChatReadOnlyBar({
+  canEditSpace,
+  canFork,
+  onFork,
+}: {
+  canEditSpace: boolean;
+  canFork: boolean;
+  onFork: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-paper px-4 py-3 text-sm">
+      <span className="text-muted-foreground">
+        {canEditSpace ? (
+          <Trans>Shared chat. Fork to continue in your own chat.</Trans>
+        ) : (
+          <Trans>Shared chat. Read-only.</Trans>
+        )}
+      </span>
+      {canEditSpace ? (
+        canFork ? (
+          <Button type="button" size="sm" onClick={onFork}>
+            <Trans>Fork to continue</Trans>
+          </Button>
+        ) : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex">
+                <Button type="button" size="sm" disabled>
+                  <Trans>Fork to continue</Trans>
+                </Button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              <Trans>Nothing to fork yet</Trans>
+            </TooltipContent>
+          </Tooltip>
+        )
+      ) : null}
+    </div>
   );
 }
 

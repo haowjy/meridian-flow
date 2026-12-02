@@ -697,6 +697,10 @@ msgstr ""
 msgid "A ZIP of Markdown files and folders from this space."
 msgstr "包含此空间内 Markdown 文件和文件夹的 ZIP 压缩包。"
 
+#: src/features/project/sharing/AcceptInvitePage.tsx
+msgid "Accept invite"
+msgstr "接受邀请"
+
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Access"
 msgstr ""
@@ -722,6 +726,11 @@ msgstr ""
 #: src/features/account/AccountMenu.tsx
 msgid "Account: {label}"
 msgstr ""
+
+#. placeholder {0}: member.email
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Actions for {0}"
+msgstr "{0} 的操作"
 
 #: src/components/ui/list-row.tsx
 #: src/features/project/work/WorkActionsMenu.tsx
@@ -932,6 +941,10 @@ msgstr ""
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Answer"
 msgstr ""
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Anyone with link"
+msgstr "任何持有链接的人"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Appearance and behavior settings."
@@ -1275,6 +1288,7 @@ msgstr ""
 #: src/features/links/FollowOutcomeContent.tsx
 #: src/features/project/context/entry-drag/DropChoiceMenu.tsx
 #: src/features/project/context/ExtractToSpaceDialog.tsx
+#: src/features/project/sharing/ShareSpaceDialog.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Cancel"
@@ -1405,6 +1419,7 @@ msgstr ""
 
 #: src/features/chat/ChatView.tsx
 #: src/features/chat/composer/Composer.tsx
+#: src/features/project/chat/ChatScreen.tsx
 #: src/features/project/mobile/ChatBreadcrumb.tsx
 #: src/features/project/mobile/MobileTopBar.tsx
 #: src/features/project/shell/MainHeader.tsx
@@ -1607,6 +1622,14 @@ msgstr ""
 msgid "Commands"
 msgstr ""
 
+#: src/features/project/context/DocumentIdentityBar.tsx
+msgid "Comment only"
+msgstr "仅可评论"
+
+#: src/lib/space-role.ts
+msgid "Commenter"
+msgstr "评论者"
+
 #: src/features/draft-review/ReviewTargetPicker.tsx
 msgid "Compare with"
 msgstr ""
@@ -1656,6 +1679,7 @@ msgstr ""
 #: src/features/chat/AssistantTurnActions.tsx
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
+#: src/features/project/sharing/ShareSpaceDialog.tsx
 #: src/rich-content/DocumentCodeBlock.tsx
 msgid "Copied"
 msgstr ""
@@ -1706,6 +1730,10 @@ msgstr "复制到此处"
 msgid "Copy image"
 msgstr ""
 
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Copy link"
+msgstr "复制链接"
+
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 msgid "Copy link address"
 msgstr ""
@@ -1721,6 +1749,10 @@ msgstr ""
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Copy the name you typed"
 msgstr ""
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Copy this link now. It won’t be shown again."
+msgstr "请立即复制此链接，关闭后将不再显示。"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Copy to {destinationName}"
@@ -1745,6 +1777,10 @@ msgstr ""
 #: src/features/project/context/CopyRows.tsx
 msgid "Copying…"
 msgstr "正在复制…"
+
+#: src/features/project/sharing/AcceptInvitePage.tsx
+msgid "Couldn’t accept invite."
+msgstr "无法接受邀请。"
 
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't add the connection."
@@ -1790,6 +1826,7 @@ msgstr ""
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
 #: src/features/project/context/CopyRows.tsx
+#: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Couldn't copy"
 msgstr ""
 
@@ -1801,6 +1838,10 @@ msgstr ""
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't create a Work"
 msgstr ""
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Couldn't create invite"
+msgstr "无法创建邀请"
 
 #: src/features/chat/derivation/derive-conversation.ts
 msgid "Couldn't create this fork."
@@ -1877,6 +1918,10 @@ msgstr "这一步没能完成"
 msgid "Couldn't import"
 msgstr ""
 
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Couldn't leave space"
+msgstr "无法离开空间"
+
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Couldn't list tools"
 msgstr ""
@@ -1919,6 +1964,10 @@ msgstr ""
 #: src/core/editor/images/RemoteImagePlaceholder.tsx
 msgid "Couldn't load image"
 msgstr ""
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Couldn’t load members."
+msgstr "无法加载成员。"
 
 #: src/features/agents/AgentPicker.tsx
 msgid "Couldn't load models."
@@ -2084,6 +2133,10 @@ msgstr ""
 msgid "Couldn't remove it."
 msgstr ""
 
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Couldn't remove member"
+msgstr "无法移除成员"
+
 #: src/features/chat/ChatThreadTitle.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't rename this chat"
@@ -2116,6 +2169,10 @@ msgstr ""
 #: src/features/chat/tool-renderers.tsx
 msgid "Couldn't revert"
 msgstr ""
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Couldn't revoke invite"
+msgstr "无法撤销邀请"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't run a script"
@@ -2221,6 +2278,10 @@ msgstr ""
 msgid "Couldn't switch Work"
 msgstr ""
 
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Couldn't transfer ownership"
+msgstr "无法转让所有权"
+
 #: src/client/draft-commands/draft-command-owner.ts
 #: src/client/draft-commands/press-history.ts
 #: src/features/agents/UndoSave.tsx
@@ -2235,9 +2296,14 @@ msgstr ""
 msgid "Couldn’t unpin {title}"
 msgstr ""
 
+#: src/features/chat/ThreadVisibilityToggle.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Couldn't update"
 msgstr ""
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Couldn't update role"
+msgstr "无法更新角色"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't update that Work"
@@ -2272,6 +2338,10 @@ msgstr ""
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Create a Work"
 msgstr ""
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Create invite link"
+msgstr "创建邀请链接"
 
 #: src/features/home/NewProjectView.tsx
 #: src/features/home/ProjectLibrary.tsx
@@ -2713,6 +2783,7 @@ msgid "Editing paused"
 msgstr ""
 
 #: src/features/project/mobile/MobileTopBar.tsx
+#: src/lib/space-role.ts
 msgid "Editor"
 msgstr ""
 
@@ -2721,6 +2792,7 @@ msgid "Editor formatting toolbar"
 msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
+#: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Email"
 msgstr "邮箱"
 
@@ -2976,6 +3048,10 @@ msgstr ""
 msgid "Fork from here"
 msgstr ""
 
+#: src/features/chat/ChatView.tsx
+msgid "Fork to continue"
+msgstr "分叉以继续"
+
 #: src/features/chat/subagent/DeliveryEventRows.tsx
 msgid "From {senderName}: "
 msgstr "来自 {senderName}："
@@ -2983,6 +3059,10 @@ msgstr "来自 {senderName}："
 #: src/features/chat/composer/placeholders.ts
 msgid "Go ahead"
 msgstr "说吧"
+
+#: src/features/project/sharing/AcceptInvitePage.tsx
+msgid "Go to spaces"
+msgstr "返回空间列表"
 
 #: src/features/project/work/WorkGoal.tsx
 msgid "Goal"
@@ -3220,6 +3300,10 @@ msgstr ""
 msgid "Invalid name"
 msgstr ""
 
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Invite link"
+msgstr "邀请链接"
+
 #: src/features/chat/command-descriptor.ts
 msgid "Invoked {skill}"
 msgstr ""
@@ -3248,6 +3332,14 @@ msgstr ""
 #: src/features/chat/script-copy.ts
 msgid "its code didn't parse"
 msgstr ""
+
+#: src/features/project/sharing/AcceptInvitePage.tsx
+msgid "Join space"
+msgstr "加入空间"
+
+#: src/features/project/sharing/AcceptInvitePage.tsx
+msgid "Joining…"
+msgstr "正在加入…"
 
 #: src/features/chat/thread-report-renderer.tsx
 msgid "Jump to in chat"
@@ -3302,6 +3394,18 @@ msgstr ""
 #: src/features/account/SettingsDialog.tsx
 msgid "Last name"
 msgstr "姓"
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Leave"
+msgstr "离开"
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Leave space"
+msgstr "离开空间"
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Leave this space?"
+msgstr "确定要离开此空间吗？"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Left"
@@ -3411,6 +3515,10 @@ msgstr "正在加载图片"
 msgid "Loading image…"
 msgstr ""
 
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Loading members…"
+msgstr "正在加载成员…"
+
 #: src/features/agents/AgentPicker.tsx
 msgid "Loading models…"
 msgstr ""
@@ -3510,6 +3618,10 @@ msgstr ""
 msgid "Manage billing"
 msgstr ""
 
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Manage members and invite links for this space."
+msgstr "管理此空间的成员和邀请链接。"
+
 #: src/features/billing/BillingPage.tsx
 msgid "Manage or cancel plan"
 msgstr ""
@@ -3553,6 +3665,10 @@ msgstr ""
 #: src/features/agents/AgentPicker.tsx
 msgid "Medium"
 msgstr ""
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Members"
+msgstr "成员"
 
 #: src/features/chat/composer/Composer.tsx
 #: src/features/editor/SessionEditor.tsx
@@ -4156,6 +4272,10 @@ msgstr ""
 msgid "Nothing saved in {label}"
 msgstr "未保存 {label} 中的任何改动"
 
+#: src/features/chat/ChatView.tsx
+msgid "Nothing to fork yet"
+msgstr "暂无可分叉的内容"
+
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Nothing to redo yet."
 msgstr ""
@@ -4196,6 +4316,10 @@ msgstr ""
 #: src/features/project/context/IdentityChips.tsx
 msgid "Only on this device"
 msgstr ""
+
+#: src/features/chat/ThreadVisibilityToggle.tsx
+msgid "Only you can see this chat"
+msgstr "仅你可见此对话"
 
 #: src/features/chat/OpenSubagentChatButton.tsx
 msgid "Open \"{name}\""
@@ -4361,6 +4485,10 @@ msgstr "输出词元"
 msgid "Over your monthly credits"
 msgstr ""
 
+#: src/lib/space-role.ts
+msgid "Owner"
+msgstr "所有者"
+
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Paragraph"
 msgstr ""
@@ -4405,6 +4533,10 @@ msgstr ""
 #: src/features/draft-review/tree-line.ts
 msgid "Pending delete"
 msgstr ""
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Pending invites"
+msgstr "待接受的邀请"
 
 #: src/features/draft-review/tree-line.ts
 msgid "Pending move"
@@ -4465,6 +4597,10 @@ msgstr ""
 #: src/features/chat/mcp-renderers.tsx
 msgid "Printed"
 msgstr ""
+
+#: src/features/chat/ThreadVisibilityToggle.tsx
+msgid "Private"
+msgstr "私密"
 
 #: src/features/account/AccountMenu.tsx
 #: src/features/account/SettingsDialog.tsx
@@ -4544,6 +4680,14 @@ msgstr ""
 #: src/features/project/context/viewers/ImageViewer.tsx
 msgid "Read-only preview"
 msgstr ""
+
+#: src/features/chat/ChatView.tsx
+msgid "Read-only space."
+msgstr "只读空间。"
+
+#: src/features/project/chat/ChatScreen.tsx
+msgid "Read-only space. Select a shared chat to read."
+msgstr "只读空间。请选择一个共享对话以阅读。"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Reading"
@@ -4655,6 +4799,7 @@ msgid "Reload to update"
 msgstr ""
 
 #: src/core/editor/images/ImageNodeView.tsx
+#: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Remove"
 msgstr ""
 
@@ -4853,6 +4998,10 @@ msgstr ""
 msgid "Restoring chat…"
 msgstr ""
 
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Restrict to email (optional)"
+msgstr "限制指定邮箱（可选）"
+
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/DocumentChoices.tsx
 #: src/features/project/side/SidePicker.tsx
@@ -4920,10 +5069,23 @@ msgstr ""
 msgid "returned more than the AI can read ({kilobytes} KB)"
 msgstr ""
 
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Revoke"
+msgstr "撤销"
+
 #: src/features/editor/surfaces/table/table-copy.ts
 #: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 msgid "Right"
 msgstr ""
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Role"
+msgstr "角色"
+
+#. placeholder {0}: member.email
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Role for {0}"
+msgstr "{0} 的角色"
 
 #: src/features/home/NewProjectView.tsx
 msgid "Roleplay"
@@ -5238,9 +5400,37 @@ msgstr ""
 msgid "Settings sections"
 msgstr ""
 
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Share “{project}”"
+msgstr "共享“{project}”"
+
+#: src/features/project/shell/ProjectMenu.tsx
+msgid "Share & members…"
+msgstr "共享与成员…"
+
+#: src/features/chat/ThreadVisibilityToggle.tsx
+msgid "Shared"
+msgstr "已共享"
+
 #: src/features/chat/subagent/DeliveryEventRows.tsx
 msgid "Shared an attachment"
 msgstr "分享了附件"
+
+#: src/features/chat/ChatView.tsx
+msgid "Shared chat. Fork to continue in your own chat."
+msgstr "共享对话。分叉以在自己的对话中继续。"
+
+#: src/features/chat/ChatView.tsx
+msgid "Shared chat. Read-only."
+msgstr "共享对话（只读）。"
+
+#: src/features/home/ProjectLibrary.tsx
+msgid "Shared with me"
+msgstr "与我共享"
+
+#: src/features/project/shell/sidebar/ChatsBody.tsx
+msgid "Shared with space"
+msgstr "与空间共享"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Show"
@@ -6018,6 +6208,14 @@ msgstr ""
 msgid "This includes items from Your files, which are shared across Spaces."
 msgstr "其中包括“你的文件”中的项目，这些文件在各空间之间共享。"
 
+#: src/features/project/sharing/AcceptInvitePage.tsx
+msgid "This invite link is no longer valid."
+msgstr "此邀请链接已失效。"
+
+#: src/features/project/sharing/AcceptInvitePage.tsx
+msgid "This invite was sent to a different email address."
+msgstr "此邀请已发送至其他邮箱地址。"
+
 #: src/features/project/context/EntryDestinationPicker.tsx
 msgid "This location is unavailable"
 msgstr ""
@@ -6162,6 +6360,19 @@ msgstr ""
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Tools the AI can use"
 msgstr ""
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Transfer ownership"
+msgstr "转让所有权"
+
+#. placeholder {0}: transferTarget.email
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Transfer ownership to {0}?"
+msgstr "确定将所有权转让给 {0} 吗？"
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "Transfer ownership…"
+msgstr "转让所有权…"
 
 #: src/features/project/context/ContextEntryActions.tsx
 #: src/features/project/DesktopProject.tsx
@@ -6520,6 +6731,14 @@ msgstr ""
 msgid "View this chat's Agent definition"
 msgstr ""
 
+#: src/lib/space-role.ts
+msgid "Viewer"
+msgstr "查看者"
+
+#: src/features/chat/ThreadVisibilityToggle.tsx
+msgid "Visible to everyone in this space"
+msgstr "此空间的所有成员均可见"
+
 #: src/client/query/owner-fate-copy.ts
 msgid "Waiting for review in the archived Work. Unarchive it to review the change."
 msgstr ""
@@ -6728,6 +6947,10 @@ msgstr ""
 msgid "Yesterday"
 msgstr "昨天"
 
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "you"
+msgstr "你"
+
 #: src/core/editor/extensions/peer-carets.ts
 msgid "You"
 msgstr ""
@@ -6740,6 +6963,10 @@ msgstr ""
 #: src/features/chat/script-copy.ts
 msgid "you stopped it"
 msgstr ""
+
+#: src/features/project/sharing/ShareSpaceDialog.tsx
+msgid "You’ll become an Editor. Only the new owner can transfer it back or delete this space."
+msgstr "你将变为编辑者。只有新所有者可以将所有权转回或删除此空间。"
 
 #: src/features/chat/web-renderers.tsx
 msgid "You're out of credits for web search."
@@ -6798,9 +7025,10 @@ msgid "Your unsent message from the chat you deleted are below."
 msgstr ""
 
 #: src/features/agents/AgentFileState.tsx
+#: src/features/home/ProjectLibrary.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Yours"
-msgstr ""
+msgstr "我的空间"
 
 #: src/features/editor/surfaces/objects/ViewerCanvas.tsx
 msgid "Zoom in"

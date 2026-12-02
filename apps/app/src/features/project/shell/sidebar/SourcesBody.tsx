@@ -26,6 +26,7 @@ import {
   type TreeViewResult,
   useProjectTreeViews,
 } from "@/client/query/useProjectTree";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorks } from "@/client/query/useWorks";
 import { useWorkState } from "@/client/query/work-state";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
@@ -468,6 +469,7 @@ export function SourcesBody({
     },
     [drafting, shell, onSelectFile, openDraftFile, onPicked],
   );
+  const { canEditSpace } = useSpaceRole(projectId);
   const ended = version.ended !== undefined;
   const writable = useMemo(
     () =>
@@ -475,11 +477,11 @@ export function SourcesBody({
         TREE_SCHEMES.map((scheme) => [
           scheme,
           scheme === "scratch"
-            ? scratchWritable && !catalogs.scratch.readOnly
-            : scheme === "home" || !ended,
+            ? canEditSpace && scratchWritable && !catalogs.scratch.readOnly
+            : scheme === "home" || (canEditSpace && !ended),
         ]),
       ) as Record<TreeKey, boolean>,
-    [scratchWritable, catalogs.scratch.readOnly, ended],
+    [canEditSpace, scratchWritable, catalogs.scratch.readOnly, ended],
   );
   const areas = useMemo<MoveArea[]>(
     () => [
@@ -514,19 +516,19 @@ export function SourcesBody({
   const files = useMemo<FilesRoute>(
     () => ({
       verdict: (target) => {
-        if (target.treeRootId !== spaceRootId) return null;
+        if (!canEditSpace || target.treeRootId !== spaceRootId) return null;
         const destination = destinationOf(target.scheme, target.folder);
         return destination ? { kind: "accept", label: t`Import into ${destination.name}` } : null;
       },
       drop: (target, items) => {
-        if (target.treeRootId !== spaceRootId) return;
+        if (!canEditSpace || target.treeRootId !== spaceRootId) return;
         const destination = destinationOf(target.scheme, target.folder);
         if (!destination || !dropImport) return;
         dropImport(destination, items);
         revealPlaced(target.folder?.entryId ?? target.treeRootId, [], null);
       },
     }),
-    [dropImport, spaceRootId],
+    [canEditSpace, dropImport, spaceRootId],
   );
   const value = useMemo<WriteSources>(
     () => ({

@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { useRef } from "react";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import type { OpenDocument } from "@/client/stores";
 import { role } from "@/components/ui/roles";
 import type { TreeFile as ContextFile } from "@/core/project-tree/tree-view";
@@ -40,6 +41,7 @@ export function LeftSidebar({
   const titleEditor = useRef<TitleEditHandle>(null);
   const openDocument = useOpenProjectDocument(projectId);
   const scope = useWorkScope(projectId);
+  const { canEditSpace } = useSpaceRole(projectId);
 
   const handleSelectFile = (
     scheme: ProjectContextTreeScheme,
@@ -69,11 +71,12 @@ export function LeftSidebar({
         <InlineProjectTitle
           editRef={titleEditor}
           title={projectTitle}
+          readOnly={!canEditSpace}
           {...titleEdit}
           className={cn(
             "focus-ring flex h-8 min-w-0 flex-1 cursor-default items-center rounded-md px-2 text-left font-semibold",
             role.row,
-            role.hover,
+            canEditSpace && role.hover,
           )}
           inputClassName={cn("h-8 px-2 font-semibold", role.row)}
         />

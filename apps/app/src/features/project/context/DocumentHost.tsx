@@ -8,8 +8,10 @@ import { useOptionalPresentedDocuments } from "@/client/account/account-context"
 import { placeTab } from "@/client/project-shell/open-document-from-file";
 import type { MountedPlace } from "@/client/project-shell/presented-documents";
 import { contextRouteRequest } from "@/client/project-shell/project-route";
+import { useProjectListStatus } from "@/client/query/useProjectList";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
 import { useSpaceMounts } from "@/client/query/useSpaceMounts";
+import { canEditSpaceRole, useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorkState } from "@/client/query/work-state";
 import type { OpenDocument } from "@/client/stores";
 import { PaintCapture, PaintHold, PaintScope } from "@/components/app/PaintHold";
@@ -212,13 +214,14 @@ function EditableDocument({
   inMain: boolean;
 }) {
   const freeze = useEndedWork(projectId, document);
+  const spaceReadOnly = useDocumentReadOnly(projectId, document, mounted);
   return (
     <ContextDocumentHost
       projectId={projectId}
       sessionProjectId={mounted?.targetSpaceId ?? projectId}
       document={document}
       active={active}
-      readOnly={freeze !== null || mounted?.mode === "read"}
+      readOnly={freeze !== null || spaceReadOnly}
       inMain={inMain}
     />
   );
@@ -238,6 +241,7 @@ function DesktopDocumentChrome({
   editorWorkId: string | null;
 }) {
   const freeze = useEndedWork(projectId, document);
+  const spaceReadOnly = useDocumentReadOnly(projectId, document, mounted);
   const openRoute = useOpenContextRoute();
   const fileInWork =
     document.kind !== "new" && document.scheme === "scratch" && document.rootThreadId === undefined;
@@ -264,7 +268,7 @@ function DesktopDocumentChrome({
         editorWorkId={editorWorkId}
         document={document}
         mounted={mounted}
-        readOnly={Boolean((fileInWork && freeze) || mounted?.mode === "read")}
+        readOnly={Boolean((fileInWork && freeze) || spaceReadOnly)}
         onCommitted={onCommitted}
         onOpenExisting={(scheme, path, owner) => {
           void openRoute?.(
@@ -328,6 +332,7 @@ function PhoneEditor({
   children?: ReactNode;
 }) {
   const freeze = useEndedWork(projectId, document);
+  const spaceReadOnly = useDocumentReadOnly(projectId, document, mounted);
   const review = useReviewMode();
   return (
     <DocumentStateSlotProvider>
@@ -347,7 +352,7 @@ function PhoneEditor({
           sessionProjectId={mounted?.targetSpaceId ?? projectId}
           document={document}
           active
-          readOnly={freeze !== null || mounted?.mode === "read"}
+          readOnly={freeze !== null || spaceReadOnly}
           presentation={PHONE_DOCUMENT_PRESENTATION}
         />
       </div>
@@ -395,6 +400,21 @@ function useEndedWork(projectId: string, document: OpenDocument): Work | null {
     document.kind !== "new" && document.scheme === "scratch" ? document.workId : null,
   );
   return state.kind === "ended" ? state.work : null;
+}
+
+function useDocumentReadOnly(
+  projectId: string,
+  document: OpenDocument,
+  mounted: SpaceMountSummary | null,
+): boolean {
+  const { canEditSpace } = useSpaceRole(projectId);
+  const { projects } = useProjectListStatus();
+  if (document.kind !== "new" && document.scheme === "home") return false;
+  if (mounted) {
+    const targetRole = projects?.find((entry) => entry.id === mounted.targetSpaceId)?.role ?? null;
+    return !canEditSpace || mounted.mode === "read" || !canEditSpaceRole(targetRole);
+  }
+  return !canEditSpace;
 }
 
 function useMountedDocumentSpace(projectId: string, document: OpenDocument) {

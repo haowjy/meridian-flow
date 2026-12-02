@@ -10,7 +10,9 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
+import { useProjectListStatus } from "@/client/query/useProjectList";
 import { useTreeList } from "@/client/query/useProjectTree";
+import { canEditSpaceRole, useSpaceRole } from "@/client/query/useSpaceSharing";
 import type { OpenDocument } from "@/client/stores";
 import { Chip } from "@/components/ui/chip";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -58,7 +60,17 @@ export function DocumentIdentityBar({
   onOpenExisting,
 }: DocumentIdentityBarProps) {
   const workEnded = useTreeVersion().ended !== undefined;
+  const { role: spaceRole, canEditSpace } = useSpaceRole(projectId);
+  const { projects } = useProjectListStatus();
   const location = tabLocation(document);
+  const mountedTargetRole = mounted
+    ? (projects?.find((entry) => entry.id === mounted.targetSpaceId)?.role ?? null)
+    : null;
+  const mountedEditable =
+    mounted !== null &&
+    canEditSpace &&
+    mounted.mode === "edit" &&
+    canEditSpaceRole(mountedTargetRole);
   const readOnly = readOnlyDocument || (!mounted && location.scheme !== "home" && workEnded);
   const [fieldOpen, setFieldOpen] = useState(false);
   const { file, commit } = useIdentityCommit({
@@ -106,10 +118,14 @@ export function DocumentIdentityBar({
           {mounted ? (
             <>
               <MountedSpaceChip mounted={mounted} path={location.path} />
-              <Chip kind="state" tone={mounted.mode === "edit" ? "jade" : "neutral"}>
-                {mounted.mode === "edit" ? <Trans>Editable</Trans> : <Trans>Read-only</Trans>}
+              <Chip kind="state" tone={mountedEditable ? "jade" : "neutral"}>
+                {mountedEditable ? <Trans>Editable</Trans> : <Trans>Read-only</Trans>}
               </Chip>
             </>
+          ) : location.scheme !== "home" && (spaceRole === "read" || spaceRole === "comment") ? (
+            <Chip kind="state" tone="neutral">
+              {spaceRole === "comment" ? <Trans>Comment only</Trans> : <Trans>Read-only</Trans>}
+            </Chip>
           ) : null}
           <ManuscriptStateSlot state={manuscriptState} />
           <IdentityChipSlot

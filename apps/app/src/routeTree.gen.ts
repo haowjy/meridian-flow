@@ -16,6 +16,7 @@ import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAuthCheckRouteImport } from './routes/_authenticated/auth-check'
 import { Route as AuthenticatedBillingRouteImport } from './routes/_authenticated/billing'
+import { Route as AuthenticatedInvitesTokenRouteImport } from './routes/_authenticated/invites/$token'
 import { Route as AuthenticatedPProjectIdRouteImport } from './routes/_authenticated/p/$projectId'
 import { Route as AuthenticatedProjectsNewRouteImport } from './routes/_authenticated/projects/new'
 import { Route as AuthenticatedSpacesProjectIdRouteImport } from './routes/_authenticated/spaces/$projectId'
@@ -68,6 +69,12 @@ const AuthenticatedBillingRoute = AuthenticatedBillingRouteImport.update({
   path: '/billing',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedInvitesTokenRoute =
+  AuthenticatedInvitesTokenRouteImport.update({
+    id: '/invites/$token',
+    path: '/invites/$token',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedPProjectIdRoute = AuthenticatedPProjectIdRouteImport.update({
   id: '/p/$projectId',
   path: '/p/$projectId',
@@ -117,6 +124,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/auth-check': typeof AuthenticatedAuthCheckRoute
   '/billing': typeof AuthenticatedBillingRoute
+  '/invites/$token': typeof AuthenticatedInvitesTokenRoute
   '/p/$projectId': typeof AuthenticatedPProjectIdRouteWithChildren
   '/projects/new': typeof AuthenticatedProjectsNewRoute
   '/spaces/$projectId': typeof AuthenticatedSpacesProjectIdRouteWithChildren
@@ -134,6 +142,7 @@ export interface FileRoutesByTo {
   '/auth-check': typeof AuthenticatedAuthCheckRoute
   '/billing': typeof AuthenticatedBillingRoute
   '/': typeof AuthenticatedIndexRoute
+  '/invites/$token': typeof AuthenticatedInvitesTokenRoute
   '/p/$projectId': typeof AuthenticatedPProjectIdRouteWithChildren
   '/projects/new': typeof AuthenticatedProjectsNewRoute
   '/spaces/$projectId': typeof AuthenticatedSpacesProjectIdRouteWithChildren
@@ -153,6 +162,7 @@ export interface FileRoutesById {
   '/_authenticated/auth-check': typeof AuthenticatedAuthCheckRoute
   '/_authenticated/billing': typeof AuthenticatedBillingRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/invites/$token': typeof AuthenticatedInvitesTokenRoute
   '/_authenticated/p/$projectId': typeof AuthenticatedPProjectIdRouteWithChildren
   '/_authenticated/projects/new': typeof AuthenticatedProjectsNewRoute
   '/_authenticated/spaces/$projectId': typeof AuthenticatedSpacesProjectIdRouteWithChildren
@@ -172,6 +182,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/auth-check'
     | '/billing'
+    | '/invites/$token'
     | '/p/$projectId'
     | '/projects/new'
     | '/spaces/$projectId'
@@ -189,6 +200,7 @@ export interface FileRouteTypes {
     | '/auth-check'
     | '/billing'
     | '/'
+    | '/invites/$token'
     | '/p/$projectId'
     | '/projects/new'
     | '/spaces/$projectId'
@@ -207,6 +219,7 @@ export interface FileRouteTypes {
     | '/_authenticated/auth-check'
     | '/_authenticated/billing'
     | '/_authenticated/'
+    | '/_authenticated/invites/$token'
     | '/_authenticated/p/$projectId'
     | '/_authenticated/projects/new'
     | '/_authenticated/spaces/$projectId'
@@ -289,6 +302,13 @@ declare module '@tanstack/react-router' {
       path: '/billing'
       fullPath: '/billing'
       preLoaderRoute: typeof AuthenticatedBillingRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/invites/$token': {
+      id: '/_authenticated/invites/$token'
+      path: '/invites/$token'
+      fullPath: '/invites/$token'
+      preLoaderRoute: typeof AuthenticatedInvitesTokenRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/p/$projectId': {
@@ -376,6 +396,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedAuthCheckRoute: typeof AuthenticatedAuthCheckRoute
   AuthenticatedBillingRoute: typeof AuthenticatedBillingRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedInvitesTokenRoute: typeof AuthenticatedInvitesTokenRoute
   AuthenticatedPProjectIdRoute: typeof AuthenticatedPProjectIdRouteWithChildren
   AuthenticatedProjectsNewRoute: typeof AuthenticatedProjectsNewRoute
   AuthenticatedSpacesProjectIdRoute: typeof AuthenticatedSpacesProjectIdRouteWithChildren
@@ -386,6 +407,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAuthCheckRoute: AuthenticatedAuthCheckRoute,
   AuthenticatedBillingRoute: AuthenticatedBillingRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedInvitesTokenRoute: AuthenticatedInvitesTokenRoute,
   AuthenticatedPProjectIdRoute: AuthenticatedPProjectIdRouteWithChildren,
   AuthenticatedProjectsNewRoute: AuthenticatedProjectsNewRoute,
   AuthenticatedSpacesProjectIdRoute:

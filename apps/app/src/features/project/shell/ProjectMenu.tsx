@@ -1,9 +1,10 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, MoreHorizontal, Pencil, Settings, Upload } from "lucide-react";
+import { ArrowLeft, MoreHorizontal, Pencil, Settings, Upload, Users } from "lucide-react";
 import { useState } from "react";
 import { useAccountEpochSignal } from "@/client/account/account-context";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,6 +16,8 @@ import {
 import { IconButton } from "@/components/ui/icon-button";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { ExportProjectDialog } from "@/features/export/ExportProjectDialog";
+import { ShareSpaceDialog } from "../sharing/ShareSpaceDialog";
+
 export function ProjectMenu({
   projectId,
   project,
@@ -26,6 +29,8 @@ export function ProjectMenu({
 }) {
   const accountSignal = useAccountEpochSignal();
   const settings = useSettingsNavigation();
+  const { canEditSpace } = useSpaceRole(projectId);
+  const [sharing, setSharing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const { dispatch, onCloseAutoFocus } = useMenuActionDispatch();
   return (
@@ -37,9 +42,15 @@ export function ProjectMenu({
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
-          <DropdownMenuItem onSelect={() => dispatch(onRename)}>
-            <Pencil aria-hidden className="size-3.5" />
-            <Trans>Rename space</Trans>
+          {canEditSpace ? (
+            <DropdownMenuItem onSelect={() => dispatch(onRename)}>
+              <Pencil aria-hidden className="size-3.5" />
+              <Trans>Rename space</Trans>
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuItem onSelect={() => dispatch(() => setSharing(true))}>
+            <Users aria-hidden className="size-3.5" />
+            <Trans>Share & members…</Trans>
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => dispatch(() => setExporting(true))}>
             <Upload aria-hidden className="size-3.5" />
@@ -58,6 +69,14 @@ export function ProjectMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {sharing ? (
+        <ShareSpaceDialog
+          key={projectId}
+          projectId={projectId}
+          project={project}
+          onClose={() => setSharing(false)}
+        />
+      ) : null}
       {exporting ? (
         <ExportProjectDialog
           key={projectId}
