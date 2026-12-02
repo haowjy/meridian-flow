@@ -187,15 +187,22 @@ function pasteInsertionEnd(
   pasteIndex: number,
 ): number | null {
   const paste = transactions[pasteIndex];
-  const lastIndex = paste.steps.length - 1;
-  if (lastIndex < 0) return null;
-  const lastStep = paste.steps[lastIndex];
-  if (!(lastStep instanceof ReplaceStep || lastStep instanceof ReplaceAroundStep)) return null;
-
+  // BlockIdExtension appends AttrSteps to the paste transaction in filterTransaction,
+  // so the insertion's ReplaceStep is not the last step.
   let end: number | null = null;
-  paste.mapping.maps[lastIndex].forEach((_from, _to, _newFrom, newTo) => {
-    if (end === null) end = newTo;
-  });
+  for (let i = paste.steps.length - 1; i >= 0; i -= 1) {
+    const step = paste.steps[i];
+    if (!(step instanceof ReplaceStep || step instanceof ReplaceAroundStep)) continue;
+    paste.mapping.maps[i].forEach((_from, _to, _newFrom, newTo) => {
+      if (end === null) end = newTo;
+    });
+    if (end !== null) {
+      for (let j = i + 1; j < paste.mapping.maps.length; j += 1) {
+        end = paste.mapping.maps[j].map(end, 1);
+      }
+      break;
+    }
+  }
   if (end === null) return null;
   for (let t = pasteIndex + 1; t < transactions.length; t += 1) {
     end = transactions[t].mapping.map(end, 1);

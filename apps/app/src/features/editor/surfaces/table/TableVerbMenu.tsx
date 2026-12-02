@@ -332,6 +332,8 @@ export function TableCaretMenuItems({ editor }: { editor: Editor }) {
 
   return (
     <>
+      <MergeSplitItems {...props} />
+      <EditorMenuSeparator />
       <TableMenuSub label={tableChromeCopy.rowVerbs()} icon={<Rows3 aria-hidden />} name="row">
         <RowAxisItems {...props} />
       </TableMenuSub>
