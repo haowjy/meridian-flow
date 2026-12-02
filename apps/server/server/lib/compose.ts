@@ -40,6 +40,7 @@ import {
   createDrizzleScratchLineages,
   createDrizzleUploadIdentityPort,
   createDrizzleUploadIntakeRepository,
+  createExtractToSpace,
   createFigureAssetService,
   createProductionUnifiedContextPortFactory,
   createProjectHints,
@@ -284,6 +285,7 @@ export type AppServices = {
   commands: CommandStore;
   treeLists: TreeListStore;
   spaceMounts: ReturnType<typeof createSpaceMounts>;
+  extractToSpace: ReturnType<typeof createExtractToSpace>;
   contextPorts: UnifiedContextPortFactory;
   documentTrash: DocumentTrash;
   projectContextAvailability: ProjectContextAvailabilityPort;
@@ -573,6 +575,16 @@ export async function createProductionApp(input: {
     },
   });
   const spaceMounts = createSpaceMounts(db, treeLists);
+  const extractToSpace = createExtractToSpace({
+    db,
+    projects: projectRepo,
+    tree: treeLists,
+    mounts: spaceMounts,
+    fileAccess,
+    documentSync,
+    objectStore,
+    release: objectRelease,
+  });
   const contextPorts = createProductionUnifiedContextPortFactory({
     topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
     links: linkScopes,
@@ -1155,6 +1167,7 @@ export async function createProductionApp(input: {
     commands: createCommandStore(db),
     treeLists,
     spaceMounts,
+    extractToSpace,
     liveDocuments: tree,
     contextPorts,
     openImports: (userId) => listOpenImports(db, userId),

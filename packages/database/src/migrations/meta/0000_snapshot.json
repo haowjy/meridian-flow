@@ -4772,6 +4772,70 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.document_successions": {
+      "name": "document_successions",
+      "schema": "",
+      "columns": {
+        "old_document_id": {
+          "name": "old_document_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "new_document_id": {
+          "name": "new_document_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "document_successions_old_document_id_documents_id_fk": {
+          "name": "document_successions_old_document_id_documents_id_fk",
+          "tableFrom": "document_successions",
+          "tableTo": "documents",
+          "columnsFrom": [
+            "old_document_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "document_successions_new_document_id_documents_id_fk": {
+          "name": "document_successions_new_document_id_documents_id_fk",
+          "tableFrom": "document_successions",
+          "tableTo": "documents",
+          "columnsFrom": [
+            "new_document_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "document_successions_distinct": {
+          "name": "document_successions_distinct",
+          "value": "\"document_successions\".\"old_document_id\" <> \"document_successions\".\"new_document_id\""
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.documents": {
       "name": "documents",
       "schema": "",

@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createLinkSettlements, useOptionalLinkSettlements } from "@/client/link-settlements";
 import {
@@ -6,6 +7,7 @@ import {
   type LinkAnswerCache,
   type LinkTarget,
 } from "@/core/editor/links";
+import { projectAddressHref } from "@/features/project/routing/project-address";
 import {
   type FollowPolicy,
   type FollowReporter,
@@ -50,6 +52,7 @@ export function useLinkFollower({
     providedResolution === undefined ? createLinkAnswerCache() : null,
   );
   const resolution = providedResolution === undefined ? ownedResolution : providedResolution;
+  const router = useRouter({ warn: false });
   const accountSettlements = useOptionalLinkSettlements();
   const [ownedSettlements] = useState(createLinkSettlements);
   const settlements = accountSettlements ?? ownedSettlements;
@@ -198,7 +201,31 @@ export function useLinkFollower({
         target,
         ref,
         resolution,
-        open: (document) => (policy?.open ?? latest.current.open)(document),
+        open: (document) => {
+          const holderProjectId = resolution.assignment?.projectId;
+          if (document.crossSpace && router && holderProjectId) {
+            const target = document.crossSpace;
+            const href =
+              "projectId" in target
+                ? projectAddressHref({
+                    projectId: target.projectId,
+                    destination: { kind: "document", scheme: "space", path: target.path },
+                  })
+                : "/" +
+                  [
+                    "spaces",
+                    holderProjectId,
+                    "editor",
+                    "spaces",
+                    target.alias,
+                    ...target.path.split("/"),
+                  ]
+                    .map(encodeURIComponent)
+                    .join("/");
+            return router.navigate({ href });
+          }
+          return (policy?.open ?? latest.current.open)(document);
+        },
         openFolder: (folderId) => latest.current.openFolder?.(folderId),
         reporter: owned,
         signal: controller.signal,
@@ -208,7 +235,7 @@ export function useLinkFollower({
         if (currentFollow.current === controller) currentFollow.current = null;
       });
     },
-    [abortFollow, active, clearShown, pending, projectId, resolution],
+    [abortFollow, active, clearShown, pending, projectId, resolution, router],
   );
 
   const follow = useCallback(

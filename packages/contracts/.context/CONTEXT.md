@@ -62,6 +62,10 @@ Link identity is in the [Links KB page][links]. In the code:
   `~/notes`). A leading `/` names the active Space even from a home document.
 - `document-ref.ts` preserves malformed present refs so they resolve as gone instead of
   falling back to the link's address.
+- A catalog that supports document succession answers a missing or deleted
+  identity with a successor ID, `null` for no successor, or `undefined` to ask
+  the server. The original live identity wins; never use path history to
+  change the target's identity.
 - `resolveStoredLinkAddress` returns the target's `{ kind, uri, suffix }` once; hosts carry
   that value through lookup instead of parsing the href again.
 - Href classification is shared: raw `%` is a literal manuscript path and protocol-relative

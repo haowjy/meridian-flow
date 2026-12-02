@@ -1,4 +1,5 @@
 import { draftItemKey, resolveStoredLinkAddress } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import {
   type DocumentAnswer as DocumentEntry,
@@ -16,6 +17,7 @@ export type LinkDocumentRef = {
   documentId: string;
   trashed?: true;
   focus?: true;
+  crossSpace?: { alias: string; path: string } | { projectId: string; path: string };
   review?: {
     draftId: string;
     itemKey: string;
@@ -126,7 +128,15 @@ export async function followProjectLink({
 
 function documentRef(found: DocumentEntry): LinkDocumentRef {
   const { document, draft } = found;
-  if (!draft) return { documentId: document.documentId };
+  if (!draft) {
+    const { documentId, path } = document;
+    if (document.unmounted)
+      return { documentId, crossSpace: { projectId: document.unmounted.id, path } };
+    const address = parseToolAddress(document.uri);
+    return address?.mount.kind === "mount"
+      ? { documentId, crossSpace: { alias: address.mount.alias, path } }
+      : { documentId };
+  }
   return {
     documentId: document.documentId,
     review: {

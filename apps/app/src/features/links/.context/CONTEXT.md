@@ -37,6 +37,14 @@ answer teaches its ID whether the caller reads a draft or Live. From then
 on the ref is answered like `doc:<id>`, never by its address, so a renumber that puts another
 document at the old address never draws or opens it.
 
+A bound document absent from the local tree asks the server whether it has a
+successor. `LinkSettlements` keeps the learned identity (or no succession) for
+the current tree revision and resolution epoch. The answer cache keeps a resolved location for
+the holder's scope: the same successor can be mounted from one Space and
+unmounted from another. An original that is live in the tree wins over the memo,
+so Trash Restore changes the target without changing the link. Unmounted
+answers carry a Space ID and title separately from the model's spelling.
+
 An ahead ref not known to be settled asks the server, because settlement is server state.
 
 `baseUri` is the URI of the document holding the link. Without one a relative target isn't

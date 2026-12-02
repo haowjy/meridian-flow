@@ -24,6 +24,7 @@ export interface CatalogDocument {
   owner: ResolvedContextOwner;
   projectId: string | null;
   uri: string;
+  unmounted?: { id: string; title: string; path: string };
   presence: "live" | "draft" | "deleted";
   draft?: { draftId: DraftId };
   readable: boolean;
@@ -40,7 +41,8 @@ export interface CatalogFolder {
 export const UNREGISTERED_AHEAD = Symbol("unregistered ahead ref");
 
 export interface LinkCatalog {
-  document(documentId: string): CatalogDocument | null | undefined;
+  document(documentId: string, viaSuccession?: true): CatalogDocument | null | undefined;
+  successor?(documentId: string): string | null | undefined;
   folder(folderId: string): CatalogFolder | null | undefined;
   folderAt(uri: string): CatalogFolder | null | undefined;
   settlement(aheadId: string): string | null | typeof UNREGISTERED_AHEAD | undefined;
@@ -53,6 +55,7 @@ export type LinkResolution =
   | { kind: "gone"; settled?: true; documentId?: string }
   | { kind: "ahead"; uri: string; suffix: string }
   | { kind: "address" }
+  | { kind: "ask" }
   | { kind: "unknown" };
 
 export function resolveStoredLinkAddress(
@@ -73,14 +76,20 @@ export function resolveStoredLink(
   }
   const ref = parseLinkRef(link.ref);
   if (!ref) return { kind: "gone" };
-  if (ref.kind === "doc") return resolveDocument(catalog.document(ref.documentId));
+  if (ref.kind === "doc") return resolveDocument(ref.documentId, catalog);
   if (ref.kind === "folder") return resolveFolder(catalog.folder(ref.folderId));
 
   const settled = catalog.settlement(ref.aheadId);
   if (settled === undefined) return { kind: "unknown" };
   if (typeof settled === "string") {
-    const resolution = resolveDocument(catalog.document(settled));
-    return resolution.kind === "unknown" ? resolution : { ...resolution, settled: true };
+    const resolution = resolveDocument(settled, catalog);
+    if (
+      resolution.kind === "unknown" ||
+      resolution.kind === "ask" ||
+      (resolution.kind === "document" && resolution.document.documentId !== settled)
+    )
+      return resolution;
+    return { ...resolution, settled: true };
   }
 
   const stored = address;
@@ -114,13 +123,27 @@ function resolveFolder(
 }
 
 function resolveDocument(
-  document: CatalogDocument | null | undefined,
-): Extract<LinkResolution, { kind: "document" | "gone" | "unknown" }> {
-  if (document === undefined) return { kind: "unknown" };
-  if (document && nameableLive(document)) return documentResolution(document);
-  return document?.presence === "deleted"
-    ? { kind: "gone", documentId: document.documentId }
-    : { kind: "gone" };
+  initialId: string,
+  catalog: LinkCatalog,
+): Extract<LinkResolution, { kind: "document" | "gone" | "ask" | "unknown" }> {
+  let id = initialId;
+  let seen: Set<string> | undefined;
+  for (;;) {
+    if (seen?.has(id)) return { kind: "gone", documentId: initialId };
+    const document = catalog.document(id, seen ? true : undefined);
+    if (document && nameableLive(document)) return documentResolution(document);
+    if (document && document.presence !== "deleted") return { kind: "gone" };
+    if (!catalog.successor) {
+      if (document === undefined) return { kind: "unknown" };
+      return document ? { kind: "gone", documentId: id } : { kind: "gone" };
+    }
+    const successor = catalog.successor(id);
+    if (successor === undefined) return { kind: "ask" };
+    if (successor === null) return { kind: "gone", documentId: initialId };
+    seen ??= new Set();
+    seen.add(id);
+    id = successor;
+  }
 }
 
 function nameableLive(document: CatalogDocument): boolean {
@@ -198,7 +221,9 @@ export function spellStoredLink(
     case "document":
       return {
         href:
-          spellDocumentHref(base, { kind: "document", uri: resolution.document.uri }) +
+          (resolution.document.unmounted
+            ? resolution.document.uri
+            : spellDocumentHref(base, { kind: "document", uri: resolution.document.uri })) +
           splitDocumentHrefSuffix(link.href).suffix,
         address: resolution.document.uri,
       };
@@ -217,6 +242,7 @@ export function spellStoredLink(
       };
     case "gone":
     case "unknown":
+    case "ask":
       return {
         href: link.href,
         address: link.ref === null ? null : (resolveDocumentHref(link.href, base)?.uri ?? null),

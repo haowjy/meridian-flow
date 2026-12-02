@@ -65,6 +65,12 @@ A stored object (`documents.storage_url`) requires a MIME type. Text documents
 need neither column; purge clears both. Export chooses the output format rather
 than treating a missing stored MIME type as an imported binary's type.
 
+`document_successions` records a copied document's identity after Extract to Space.
+It is separate from `document_previous_locations`, which records where the same
+document used to sit. Only the live tree decides whether a succession applies:
+restoring the old document makes its identity win again. A hard delete of either
+document removes the row; Trash does not change it.
+
 Drizzle timestamp helpers use JS `Date` mode. The small set of string-mode
 columns is deliberate; do not extend it casually. Never bind a JS `Date` inside
 a raw `sql` fragment: use a typed comparator or an explicit timestamptz cast.

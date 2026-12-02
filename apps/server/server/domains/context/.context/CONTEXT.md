@@ -387,6 +387,17 @@ block rows and byte size from the same cut; ContextFS does not republish a
 returned serialization. Cross-source moves only change tree identity and
 classification metadata allowed by the schema guard.
 
+## Extract to Space
+
+`POST /api/projects/:projectId/extract-to-space` copies a live folder's children
+into the root of a blank Space. It uses Copy's plan and binding, so links
+between copied documents point to the copies. It stages the Copy outside
+the transaction; under the source Space's write key it checks that the
+folder and the children it will put in Trash still match that cut. Space
+creation, Copy insertion, attach, succession rows and the original folder's
+Trash record commit together. If the transaction does not commit, Copy
+releases the staged objects.
+
 ## Links, arrivals, and addresses
 
 Stored links carry stable `doc:`, `folder:`, or `ahead:` refs; image sources use
@@ -436,6 +447,14 @@ comes from authenticated route identity, never from the URI. Moves record each
 vacated path in `document_previous_locations`, so bookmarks and chat history
 reach the document by identity; an alias returns only when that identity is
 currently available to the request owner in the requested project.
+
+A bound ref to an extracted document follows `document_successions` only for
+an original deleted in Live, even when the holder is read in a draft. It stops
+at a restored original. The reader checks access at each Space, stops on a cycle,
+and spells the target through an active mount of the holder's Space if there is
+one. Otherwise it spells `unmounted:<Space Name>/<path>`; that names the target
+for the model, but is not a context filesystem address. Neither extraction nor
+Trash Restore edits the holders' Loro documents.
 
 A link resolver is not a capability. A reader who cannot reach a ref receives
 `gone` without a location. A document that exists only in the reader's Work draft answers `inDraft` with that draft and

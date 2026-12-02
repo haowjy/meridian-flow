@@ -28,6 +28,7 @@ flowchart LR
   file-policy -->|"reads the tree"| tree
   files -->|"writes an imported tree"| context
   context -->|"copies binary bytes"| objectstore
+  context -->|"records document succession on extraction"| postgres
   note1["Every route, tool, live room and write asks file-policy before it touches a document. The built-in Critic, Continuity-checker and Reader-sim Agents may read documents but cannot edit them."]:::note
   note1 -.- file-policy
   note2["Addresses like manuscript/ and .meridian/scratch/ resolve to documents here. A bare path starts at the Space root; /spaces/&lt;alias&gt;/ opens an attached Space live."]:::note
@@ -51,6 +52,8 @@ Holds each document's Live text in a Loro room stored as `document_snapshots` ro
 Address parsing and formatting live in `packages/contracts/src/address.ts`. The context filesystem serves `manuscript/`, `kb/`, `~/`, `.meridian/unfiled/`, `.meridian/scratch/`, `.meridian/uploads/` and `.agents/`.
 
 Attached Spaces use a tree node in the consuming Space and a `space_mounts` row for the target and mode. File policy checks the target before allowing any read or edit through a mount.
+Extract to Space commits the copy, mount, succession and original folder's
+Trash record together. The context link resolver follows succession at read time.
 
 Chat uploads are a flat, read-only mount over finalized intake rows, document content
 and object storage. They have no tree nodes. The context domain also owns Copy, links and

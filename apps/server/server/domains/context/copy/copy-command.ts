@@ -2,6 +2,7 @@ import type { DraftId, DraftOwner } from "@meridian/contracts";
 import type { Settlement } from "@meridian/contracts/commands";
 import type {
   ContextOperationCommand,
+  ContextSiblingPosition,
   CopyContextEntriesResult,
   CopyContextEntryCommandSource,
   CopyContextEntryCreated,
@@ -47,6 +48,7 @@ export interface CopySourceHandoff {
   view: CopySourceView;
   expected: { kind: "file" | "folder"; nodeId: string };
   copyId?: string;
+  contentsOnly?: true;
 }
 
 export interface CopyDestinationHandoff {
@@ -70,7 +72,7 @@ export interface ContextCopyCommandDeps {
 
 export interface ContextCopyInput {
   commandTransaction: ContextCommandTransaction;
-  request: ContextCopyPlanRequest;
+  position?: ContextSiblingPosition;
   sources: readonly CopySourceHandoff[];
   destination: CopyDestinationHandoff;
   resolveDestination?: (uri: string) => Promise<Result<CopyDestinationHandoff, ContextError>>;
@@ -166,9 +168,12 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
         purged.push(source.uri);
         continue;
       }
+      const entry = snapshot.value;
       roots.push({
-        uri: source.uri,
-        snapshot: source.copyId ? { ...snapshot.value, copyId: source.copyId } : snapshot.value,
+        entries:
+          source.contentsOnly && entry.kind === "folder"
+            ? entry.children
+            : [source.copyId ? { ...entry, copyId: source.copyId } : entry],
         documents: documents.value,
       });
     }
@@ -191,7 +196,7 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
         ready,
         documents,
         settled,
-        plan: roots.length ? await planAndBind(input.destination, ready, documents) : null,
+        plan: ready.length ? await planAndBind(input.destination, ready, documents) : null,
       });
     } catch (cause) {
       await deps.release.keys(duplicated.value.putKeys);
@@ -331,7 +336,7 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
         plan: planned.value.plan,
         contents: planned.value.contents,
         draftId,
-        ...(input.request.position ? { position: input.request.position } : {}),
+        ...(input.position ? { position: input.position } : {}),
       });
       if (!inserted.ok) return Err(adapterFaultToContextError(inserted.error, dest.uri));
       if (inserted.value.kind === "copied") {
@@ -371,8 +376,7 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
 }
 
 interface PreparedRoot {
-  uri: string;
-  snapshot: CopySourceEntry;
+  entries: readonly CopySourceEntry[];
   documents: Map<string, PreparedDocument>;
 }
 
@@ -450,13 +454,11 @@ function filesOf(folder: CopySourceFolder): CopySourceFile[] {
 }
 
 function binariesOf(roots: readonly PreparedRoot[]): CopySourceFile[] {
-  return roots.flatMap((root) =>
-    root.snapshot.kind === "folder"
-      ? filesOf(root.snapshot).filter((file) => file.fileType !== null)
-      : root.snapshot.fileType !== null
-        ? [root.snapshot]
-        : [],
-  );
+  return roots
+    .flatMap(({ entries }) =>
+      entries.flatMap((entry) => (entry.kind === "folder" ? filesOf(entry) : [entry])),
+    )
+    .filter((file) => file.fileType !== null);
 }
 
 type DuplicatedBinary = { storageUrl: string; hasPreview: boolean };
@@ -472,7 +474,7 @@ function seededRoots(
     const duplicate = binaries.get(entry.documentId);
     return duplicate ? { ...entry, ...duplicate } : entry;
   };
-  return roots.map((root) => reseed(root.snapshot));
+  return roots.flatMap(({ entries }) => entries.map(reseed));
 }
 
 function toEntry(entry: CopyCreatedEntry): CopyContextEntryCreated {

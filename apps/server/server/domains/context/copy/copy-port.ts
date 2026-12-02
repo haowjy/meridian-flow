@@ -209,7 +209,7 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
 
     return Ok({
       commandTransaction,
-      request,
+      ...(request.position ? { position: request.position } : {}),
       sources,
       destination: destinationHandoff,
       ...(folderParent

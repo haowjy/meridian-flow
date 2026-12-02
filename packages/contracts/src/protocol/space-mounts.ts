@@ -2,16 +2,35 @@ import { z } from "zod";
 import { apiProjectPath } from "./paths.js";
 
 export const spaceMountModeSchema = z.enum(["read", "edit"]);
-export const spaceMountsSchema = z.array(
-  z.object({
-    nodeId: z.string(),
-    alias: z.string(),
-    name: z.string(),
-    targetSpaceId: z.string(),
-    targetName: z.string(),
-    mode: spaceMountModeSchema,
-  }),
-);
+export const spaceMountSummarySchema = z.object({
+  nodeId: z.string(),
+  alias: z.string(),
+  name: z.string(),
+  targetSpaceId: z.string(),
+  targetName: z.string(),
+  mode: spaceMountModeSchema,
+});
+export const spaceMountsSchema = z.array(spaceMountSummarySchema);
+export type SpaceMountSummary = z.infer<typeof spaceMountSummarySchema>;
+
+export const extractToSpaceRequestSchema = z.object({
+  folderPath: z.string().min(1).max(2048),
+  title: z.string().trim().min(1).max(255),
+  alias: z.string().trim().min(1).max(255).optional(),
+  mode: spaceMountModeSchema.optional(),
+});
+export type ExtractToSpaceRequest = z.infer<typeof extractToSpaceRequestSchema>;
+
+export const extractToSpaceResponseSchema = z.object({
+  targetSpace: z.object({ id: z.string(), title: z.string() }),
+  mount: spaceMountSummarySchema,
+  extractedDocumentCount: z.int().nonnegative(),
+});
+export type ExtractToSpaceResponse = z.infer<typeof extractToSpaceResponseSchema>;
+
+export function apiExtractToSpacePath(projectId: string): string {
+  return `${apiProjectPath(projectId)}/extract-to-space`;
+}
 
 export const attachSpaceMountSchema = z.object({
   targetSpaceId: z.uuid(),

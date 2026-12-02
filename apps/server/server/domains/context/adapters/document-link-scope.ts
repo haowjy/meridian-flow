@@ -7,11 +7,12 @@ import {
   parseLinkRef,
   UNREGISTERED_AHEAD,
 } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { makeAddress, parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import {
   contextOwner,
   type ProjectContextTreeScheme,
   type ResolvedContextOwner,
+  type SpaceMountSummary,
   sourcePathOf,
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
@@ -34,6 +35,7 @@ import type {
 import type { FileAccess } from "../../file-policy/index.js";
 import type { AheadHolder, TreeOwner } from "../../tree/index.js";
 import {
+  activeSpaceMounts,
   chatUploadUri,
   createTreeReader,
   type DocumentAddressSelection,
@@ -47,6 +49,7 @@ import {
   presentListId,
   resolveCanonicalAddress,
   resolveCanonicalPath,
+  spaceAccessFor,
   type TreeView,
   UnresolvableAddressError,
 } from "../../tree/index.js";
@@ -90,6 +93,9 @@ type Snapshot = {
   resolved: Map<string, Map<string, DocumentId | null>>;
   meanings: Map<string, { settled: string | null; drafts: Record<string, string> } | null>;
   readable: Map<string, boolean>;
+  successions: Map<string, string | null>;
+  spaceNames: Map<string, string>;
+  spaceMounts: Map<string, readonly SpaceMountSummary[]>;
   views: Map<string, ViewIndex>;
 };
 
@@ -184,18 +190,42 @@ export function createDrizzleDocumentLinkScopes(deps: {
       ...(request.folderAddresses ?? []),
     ]);
     const aheads = new Map<string, string | undefined>();
+    const bound = new Set<string>();
     for (const ref of stored.refs) {
       const parsed = parseLinkRef(ref);
-      if (parsed?.kind === "doc") ids.add(parsed.documentId);
+      if (parsed?.kind === "doc") bound.add(parsed.documentId);
       else if (parsed?.kind === "folder") folderIds.add(parsed.folderId);
       else if (parsed?.kind === "ahead") aheads.set(parsed.aheadId, parsed.targetDocumentId);
     }
-    for (const documentId of await loadMeanings(snapshot, aheads, views)) ids.add(documentId);
+    for (const documentId of await loadMeanings(snapshot, aheads, views)) bound.add(documentId);
+    for (const id of bound) ids.add(id);
 
     const newIds = [...ids].filter((id) => !snapshot.rows.has(id));
     const loadedById = await loadRows({ ids: newIds }, views);
     for (const id of newIds) snapshot.rows.set(id, null);
     for (const row of loadedById) remember(snapshot, row);
+    await loadSuccessions(snapshot, bound, views);
+    const viewer = snapshot.viewer;
+    if (snapshot.spaceNames.size > 0 && viewer) {
+      const projects = new Set([
+        snapshot.projectId,
+        ...request.holders.map(({ documentId }) => {
+          const row = snapshot.rows.get(documentId);
+          return row ? projectOf(row) : null;
+        }),
+      ]);
+      await Promise.all(
+        [...projects].flatMap((id) =>
+          id && !snapshot.spaceMounts.has(id)
+            ? [
+                activeSpaceMounts(db, id, viewer).then((mounts) => {
+                  snapshot.spaceMounts.set(id, mounts);
+                }),
+              ]
+            : [],
+        ),
+      );
+    }
 
     if (holder && request.written?.length) {
       for (const target of writtenAddresses(request.written, holderUri, request.uploadsChat)) {
@@ -215,6 +245,49 @@ export function createDrizzleDocumentLinkScopes(deps: {
     await loadViews(snapshot, views);
     await loadReadability(snapshot);
     await loadFolders(snapshot, views, folderIds, folderAddresses);
+  }
+
+  async function loadSuccessions(
+    snapshot: Snapshot,
+    requested: ReadonlySet<string>,
+    views: readonly LinkView[],
+  ) {
+    if (!snapshot.viewer || !isUuid(snapshot.viewer)) return;
+    const seeds = [...requested].filter((id) => {
+      const row = snapshot.rows.get(id);
+      return row?.space && row.deleted && !snapshot.successions.has(id);
+    });
+    if (!seeds.length) return;
+    for (const id of seeds) snapshot.successions.set(id, null);
+    const edges = await currentDrizzleDb(db).execute<{
+      old_id: string;
+      new_id: string;
+      space_id: string;
+      space_name: string;
+    }>(sql`
+      WITH RECURSIVE chain(old_id, new_id, space_id, space_name) AS (
+        SELECT NULL::uuid, d.id, projects.id, projects.name
+        FROM documents d JOIN projects ON projects.id = d.project_id
+        WHERE d.id IN (${uuidList(seeds)}) AND ${spaceAccessFor(snapshot.viewer)}
+        UNION
+        SELECT s.old_document_id, s.new_document_id, projects.id, projects.name
+        FROM chain
+        JOIN tree_nodes old ON old.id = chain.new_id AND old.trash_record IS NOT NULL
+        JOIN document_successions s ON s.old_document_id = chain.new_id
+        JOIN documents d ON d.id = s.new_document_id
+        JOIN projects ON projects.id = d.project_id
+        WHERE ${spaceAccessFor(snapshot.viewer)}
+      )
+      SELECT old_id, new_id, space_id, space_name FROM chain WHERE old_id IS NOT NULL
+    `);
+    const unloaded = new Set<string>();
+    for (const edge of edges) {
+      snapshot.successions.set(edge.old_id, edge.new_id);
+      snapshot.spaceNames.set(edge.space_id, edge.space_name);
+      if (!snapshot.rows.has(edge.new_id)) unloaded.add(edge.new_id);
+    }
+    for (const id of unloaded) snapshot.rows.set(id, null);
+    for (const row of await loadRows({ ids: [...unloaded] }, views)) remember(snapshot, row);
   }
 
   async function loadFolders(
@@ -594,6 +667,9 @@ export function createDrizzleDocumentLinkScopes(deps: {
         resolved: new Map(),
         meanings: new Map(),
         readable: new Map(),
+        successions: new Map(),
+        spaceNames: new Map(),
+        spaceMounts: new Map(),
         views: new Map(),
       };
       try {
@@ -616,13 +692,11 @@ export function createDrizzleDocumentLinkScopes(deps: {
       const holderRow = snapshot.rows.get(documentId);
       if (holderRow === undefined) miss(`holder:${documentId}`);
       const status = snapshot.views.get(viewKey(view))?.statuses.get(documentId as DocumentId);
+      const uri = status?.kind === "visible" ? status.address.uri : (holderRow?.uri ?? null);
+      const projectId = (holderRow && projectOf(holderRow)) ?? snapshot.projectId ?? "";
       return createHolderLinkScope(
-        {
-          uri: status?.kind === "visible" ? status.address.uri : (holderRow?.uri ?? null),
-          projectId: (holderRow && projectOf(holderRow)) ?? snapshot.projectId ?? "",
-          view,
-        },
-        snapshotCatalog(snapshot, view, miss),
+        { uri, projectId, view },
+        snapshotCatalog(snapshot, view, miss, uri, projectId),
         miss,
       );
     },
@@ -640,7 +714,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
           projectId: snapshot.projectId ?? "",
           view,
         },
-        snapshotCatalog(snapshot, view, miss),
+        snapshotCatalog(snapshot, view, miss, uri),
         miss,
       );
     },
@@ -717,6 +791,8 @@ function snapshotCatalog(
   snapshot: Snapshot,
   view: LinkView,
   miss: (key: string) => void,
+  holderUri: string | null = null,
+  holderProjectId = snapshot.projectId,
 ): HolderCatalog & { draftCreatedAt(uri: string): CatalogDocument | null } {
   const key = viewKey(view);
   const owned = (row: Row) =>
@@ -806,12 +882,42 @@ function snapshotCatalog(
         row && status?.kind === "visible" && status.existsOnlyInDraft ? toDocument(row) : null;
       return document && document !== UNLOADED && reachable(document) ? document : null;
     },
-    document(id) {
+    document(id, viaSuccession) {
       const row = snapshot.rows.get(id);
       if (row === undefined) return undefined;
       if (row === null) return null;
       const document = toDocument(row);
-      return document === UNLOADED ? undefined : document;
+      if (document === UNLOADED) return undefined;
+      const live = snapshot.views.get("live")?.statuses.get(id as DocumentId);
+      if (document && snapshot.successions.get(id) && live?.kind === "deleted")
+        return { ...document, presence: "deleted" };
+      if (!viaSuccession || !document || !row.space || live?.kind !== "visible") return document;
+
+      const targetSpaceId = projectOf(row);
+      const fromHome = holderUri !== null && parseToolAddress(holderUri)?.mount.kind === "home";
+      if (!targetSpaceId || (!fromHome && holderProjectId === targetSpaceId)) return document;
+      const title = snapshot.spaceNames.get(targetSpaceId);
+      if (title === undefined) return document;
+      const { path } = live.address;
+      const mount =
+        !fromHome && holderProjectId && visibleMountedPath(path)
+          ? snapshot.spaceMounts
+              .get(holderProjectId)
+              ?.find(({ targetSpaceId: target }) => target === targetSpaceId)
+          : null;
+      return {
+        ...document,
+        nameable: true,
+        uri: mount
+          ? makeAddress({ kind: "mount", alias: mount.alias }, path).normalized
+          : `unmounted:${title}/${path}`,
+        ...(!mount ? { unmounted: { id: targetSpaceId, title, path } } : {}),
+      };
+    },
+    successor(id) {
+      if (snapshot.rows.has(id)) return snapshot.successions.get(id) ?? null;
+      miss(`doc:${id}`);
+      return undefined;
     },
     folder(id) {
       if (!snapshot.folderIds.has(id)) return undefined;

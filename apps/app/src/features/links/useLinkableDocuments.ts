@@ -1,7 +1,7 @@
 import { useMemo, useRef } from "react";
 import { useLinkResolutionEpoch } from "@/client/query/link-resolution-epoch";
 import { useChatUploads } from "@/client/query/useChatUploads";
-import { useProjectTreeViews } from "@/client/query/useProjectTree";
+import { useProjectTreeViews, useTreeList } from "@/client/query/useProjectTree";
 import type { LinkAssignmentDocument } from "@/core/editor/links";
 import { draftTreeVersion } from "@/core/project-tree/tree-version";
 import type { TreeView } from "@/core/project-tree/tree-view";
@@ -51,6 +51,9 @@ export function useLinkableDocuments({
     rootThreadId: scopedRootThreadId,
   });
 
+  const projectTreeVersion = useTreeList(
+    scopes ? { kind: "project", projectId: scopes.projectId } : null,
+  ).snapshot?.version;
   const { uploads, isLoading } = useChatUploads(scopes?.projectId ?? "", scopes?.chatThreadId);
 
   return useMemo(() => {
@@ -84,7 +87,7 @@ export function useLinkableDocuments({
       documents,
       folders,
       trees,
-      revision: treeRevision(documents, folders),
+      revision: `${projectTreeVersion ?? ""}\n${treeRevision(documents, folders)}`,
       resolutionEpoch,
       complete,
     };
@@ -96,7 +99,16 @@ export function useLinkableDocuments({
       return prior.current;
     prior.current = next;
     return next;
-  }, [views, scopes, scopedWorkId, scopedRootThreadId, resolutionEpoch, uploads, isLoading]);
+  }, [
+    views,
+    scopes,
+    scopedWorkId,
+    scopedRootThreadId,
+    resolutionEpoch,
+    uploads,
+    isLoading,
+    projectTreeVersion,
+  ]);
 }
 
 function treeRevision(

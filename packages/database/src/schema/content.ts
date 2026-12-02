@@ -225,6 +225,24 @@ export const uploadIntakes = pgTable(
   ],
 );
 
+export const documentSuccessions = pgTable(
+  "document_successions",
+  {
+    oldDocumentId: uuid("old_document_id")
+      .$type<DocumentId>()
+      .primaryKey()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    newDocumentId: uuid("new_document_id")
+      .$type<DocumentId>()
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check("document_successions_distinct", sql`${table.oldDocumentId} <> ${table.newDocumentId}`),
+  ],
+);
+
 export const documentPreviousLocations = pgTable(
   "document_previous_locations",
   {
