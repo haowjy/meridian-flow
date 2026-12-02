@@ -9,6 +9,7 @@ only stands in front of it while it holds.
 ```mermaid
 stateDiagram-v2
   [*] --> saving: Save
+  saving --> [*]: no package outcome
   saving --> answered: server names files saved and not saved
   saving --> unreached: no usable answer
   unreached --> saving: Retry

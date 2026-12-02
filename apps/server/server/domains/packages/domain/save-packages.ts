@@ -58,16 +58,16 @@ function changesOf(
   after: Record<string, string> | undefined,
   level: AgentsLevel,
   folder: string,
-  problems: Record<string, string> = {},
+  blocked: ReadonlySet<string> = new Set(),
 ): AgentFileChange[] {
   const was = writtenFiles(before, level, folder);
   const now = writtenFiles(after, level, folder);
-  return [...new Set([...Object.keys(was), ...Object.keys(now), ...Object.keys(problems)])]
+  return [...new Set([...Object.keys(was), ...Object.keys(now), ...blocked])]
     .sort()
     .flatMap((path) => {
       const change = !Object.hasOwn(was, path)
         ? "added"
-        : Object.hasOwn(problems, path)
+        : blocked.has(path)
           ? "changed"
           : !Object.hasOwn(now, path)
             ? "deleted"
@@ -160,9 +160,9 @@ export function createPackageSaver(input: {
           if (path === MANIFEST_PATH && folder === "") files[path] = defaultManifest(level);
         }
         if (slug) {
-          for (const { path: file } of changesOf(files, effective.files, level, "").filter(
-            (change) => change.path !== path && owns(change.path),
-          )) {
+          const companions = new Set([...Object.keys(effective.files), ...Object.keys(files)]);
+          for (const file of companions) {
+            if (file === path || !owns(file) || files[file] === effective.files[file]) continue;
             (Object.hasOwn(files, file) ? kept : leftOut).push(file);
             held.push({
               file,
@@ -184,7 +184,13 @@ export function createPackageSaver(input: {
     const manifest = manifestErrors(effective);
     if (manifest.length) hold(manifest);
     if (manifestErrors(effective).length) {
-      const dependent = changesOf(saved?.files, pkg.files, level, folder, pkg.problems)
+      const dependent = changesOf(
+        saved?.files,
+        pkg.files,
+        level,
+        folder,
+        new Set(Object.keys(pkg.problems)),
+      )
         .map(({ path }) => path.slice(folder.length))
         .filter((path) => path !== MANIFEST_PATH);
       return {
@@ -230,7 +236,9 @@ export function createPackageSaver(input: {
         const save = saves[level].find((item) => item.folder === folder);
         const saved = save?.packageRevisionId ? save : undefined;
         const savedPackage = await savedPackageOf(saved);
-        const changes = changesOf(savedPackage?.files, pkg?.files, level, folder, pkg?.problems);
+        const findings = orderedFindings(findingsOf(pkg));
+        const blocked = new Set(findings.filter(isError).map((item) => item.file));
+        const changes = changesOf(savedPackage?.files, pkg?.files, level, folder, blocked);
         const state = !pkg && saved ? "removed" : changes.length ? "unsaved" : "saved";
         result.push({
           level,
@@ -244,7 +252,7 @@ export function createPackageSaver(input: {
               ? { saveId: save.id, at: save.createdAt.toISOString(), by: save.savedBy }
               : null,
           changes,
-          findings: orderedFindings(findingsOf(pkg)),
+          findings,
           editDigest: pkg?.contentDigest ?? null,
         });
       }
@@ -279,11 +287,12 @@ export function createPackageSaver(input: {
         const owner = levels.ownerOf(level, userId, projectId);
         if (!owner) continue;
         const pkg = packagesOf(all.find((item) => item.level === level)).get(folder);
-        const { value: outcome, row } = await store.settleSave<SaveOutcome>(
+        const { value: outcome, row } = await store.settleSave<SaveOutcome | undefined>(
           owner,
           folder,
           async (latest) => {
             const saved = latest?.packageRevisionId ? latest : undefined;
+            if (!pkg && !saved) return { value: undefined };
             const savedPackage = await savedPackageOf(saved);
             const { effective, kept, leftOut, findings } = keepLastGood(
               pkg,
@@ -291,7 +300,10 @@ export function createPackageSaver(input: {
               level,
               folder,
             );
-            const changes = changesOf(savedPackage?.files, effective?.files, level, folder);
+            const held = new Set([...kept, ...leftOut].map((path) => `${folder}${path}`));
+            const changes = changesOf(savedPackage?.files, effective?.files, level, folder).filter(
+              ({ path }) => !held.has(path),
+            );
             const base = {
               level,
               folder,
@@ -301,7 +313,7 @@ export function createPackageSaver(input: {
               renamed: [] as string[],
               findings: shownFindings(findings),
             };
-            if (changes.length === 0 && (pkg || !saved)) {
+            if (changes.length === 0 && pkg) {
               return { value: { ...base, outcome: "unchanged" as const } };
             }
             const revision = effective ? await levels.install(effective) : undefined;
@@ -311,6 +323,7 @@ export function createPackageSaver(input: {
             };
           },
         );
+        if (!outcome) continue;
         if (!row) {
           outcomes.push(outcome);
           continue;

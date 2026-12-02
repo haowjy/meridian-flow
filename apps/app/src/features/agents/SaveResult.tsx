@@ -58,10 +58,11 @@ export function SaveResult({
           {files.map((file) => {
             const path = `${outcome.folder}${file}`;
             const own = findings.filter((item) => item.file === file);
+            const missing = own.some((item) => item.code === "flow.manifest-missing");
             const rejected = own.some((item) => item.severity === "error");
             return (
               <li key={file} className="px-2 py-1 text-xs">
-                {projectId ? (
+                {projectId && !missing ? (
                   <button
                     type="button"
                     className="focus-ring block max-w-full break-words rounded-sm text-left text-foreground hover:bg-ink-fill"
@@ -75,7 +76,7 @@ export function SaveResult({
                 ) : (
                   <span className="text-foreground">{path}</span>
                 )}
-                {rejected ? (
+                {rejected && !missing ? (
                   <span className="block text-destructive">
                     <Trans>Not saved</Trans>
                   </span>

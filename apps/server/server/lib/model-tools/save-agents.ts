@@ -46,11 +46,16 @@ const line = (finding: SaveOutcome["findings"][number]) => {
   return `  [${finding.code}]${key}: ${finding.message}`;
 };
 
-const byFile = (findings: SaveOutcome["findings"], verdict: (file: string) => string): string[] =>
-  [...new Set(findings.map((finding) => finding.file))].flatMap((file) => [
-    `${file} ${verdict(file)}:`,
-    ...findings.filter((finding) => finding.file === file).map(line),
-  ]);
+function byFile(
+  findings: SaveOutcome["findings"],
+  packagePath: string,
+  verdict: (file: string, own: SaveOutcome["findings"]) => string,
+): string[] {
+  return [...new Set(findings.map((finding) => finding.file))].flatMap((file) => {
+    const own = findings.filter((finding) => finding.file === file);
+    return [`${packagePath}/${file} ${verdict(file, own)}:`, ...own.map(line)];
+  });
+}
 
 export function renderSaveOutcomes(outcomes: SaveOutcome[]): string {
   if (outcomes.length === 0)
@@ -60,21 +65,25 @@ export function renderSaveOutcomes(outcomes: SaveOutcome[]): string {
       const findings = shownFindings(item.findings);
       const errors = findings.filter((finding) => finding.severity === "error");
       const warnings = findings.filter((finding) => finding.severity === "warning");
-      const saved = item.changes.map(({ path, change }) => `${path} (${change})`).join(", ");
+      const packagePath = where(item);
+      const saved = item.changes
+        .map(({ path, change }) => `${packagePath}/${path.slice(item.folder.length)} (${change})`)
+        .join(", ");
       return [
-        `${where(item)}:`,
+        `${packagePath}:`,
         item.outcome === "saved"
           ? `Saved: ${saved}. New chats use the new save; this chat keeps its version.`
           : errors.length
             ? "Nothing saved."
             : "No changes to save.",
-        ...byFile(errors, (file) =>
-          item.kept.includes(file)
-            ? "was not saved; its previous version stays in use"
-            : "was not saved",
-        ),
+        ...byFile(errors, packagePath, (file, own) => {
+          const status = own.some((finding) => finding.code === "flow.manifest-missing")
+            ? "is missing"
+            : "was not saved";
+          return item.kept.includes(file) ? `${status}; its previous version stays in use` : status;
+        }),
         ...(warnings.length
-          ? ["Warnings (they don't stop a Save):", ...byFile(warnings, () => "has")]
+          ? ["Warnings (they don't stop a Save):", ...byFile(warnings, packagePath, () => "has")]
           : []),
         ...(item.renamed.length ? [`Renamed: ${item.renamed.join("; ")}`] : []),
       ].join("\n");

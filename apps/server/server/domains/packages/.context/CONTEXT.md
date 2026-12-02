@@ -98,9 +98,10 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   is `skipped` and keeps its occupant. Results carry each file's outcome, resulting text,
   document identity and clash count.
   The files query compares the raw files to the latest Save, not what `keepLastGood` would
-  publish. Its `changes` include rejected edits until the writer fixes or reverts them. The
-  package is `unsaved` when these differ, `removed` when a published package's files are gone,
-  and `saved` otherwise. `editDigest` identifies the raw cut independently of its changed paths.
+  publish. Its `changes` include every file with an Error, even when the saved text matches.
+  A package with changes is `unsaved`, or `removed` when a published package's files are gone.
+  The Save result lists held paths as errors, not as published changes. `editDigest` identifies
+  the raw cut independently of its changed paths.
 - `list`, `resolvePrimary`, `userSkills` and `resolveSkill` read saved versions. A new chat binds the
   newest saved Agent of the selection's name; the selection's revision id is used only when that
   name is no longer saved, and then only if a Save of the account or the project (the caller has
