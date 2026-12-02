@@ -1,3 +1,4 @@
+import { parseToolAddress, spellHref } from "@meridian/contracts/address";
 import { type ReactNode, useCallback, useMemo } from "react";
 import {
   type ContextRouteRequest,
@@ -144,9 +145,9 @@ export function ProjectChatContextNavigationProvider({
         target.workId === noWorkId
           ? null
           : (availableWorks.find(({ id }) => id === target.workId)?.handle ?? undefined);
-      const catalogUri = canonicalDoorUri(target, { ownerRef, workHandle }) ?? uri;
+      const address = parseToolAddress(canonicalDoorUri(target, { ownerRef, workHandle }) ?? uri);
       passages.retire();
-      const link = classifyLinkTarget(catalogUri);
+      const link = address && classifyLinkTarget(spellHref(null, address));
       if (!link) {
         route(target);
         return null;
