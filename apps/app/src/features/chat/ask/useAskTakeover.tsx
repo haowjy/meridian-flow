@@ -1,5 +1,5 @@
 import { questionAnswerSchema, type ThreadAsk } from "@meridian/contracts/threads";
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { browserRecord, isRecord } from "@/client/storage/browser-record";
 import { useOpenAsk, useThreadStore } from "@/client/stores";
 import type { ComposerHandle } from "@/features/chat/composer";
@@ -10,11 +10,13 @@ type HeldDraft = QuestionDraft & { askId: string | null };
 
 const NONE: HeldDraft = { askId: null, step: 0, entries: [] };
 
+export type InlineAsk = { turnId: string; card: ReactNode };
+
 export function useAskTakeover(
   accountId: string,
   threadId: string,
   composer: RefObject<ComposerHandle | null>,
-) {
+): InlineAsk | null {
   const open = useOpenAsk(threadId);
   const commands = useAnswerAsk(threadId);
   const openId = open?.ask.id ?? null;
@@ -45,29 +47,33 @@ export function useAskTakeover(
 
   if (!open) return null;
   const draft = held.askId === open.ask.id ? held : seedDraft(open.ask);
-  return (
-    <AskTakeover
-      open={open}
-      draft={draft}
-      refused={refusedAsk === open.ask.id}
-      onDraftChange={(next) => {
-        setRefusedAsk(null);
-        write({ askId: open.ask.id, ...next });
-      }}
-      onSettle={() => commands.settle(open.ask.id)}
-      onAnswer={(answer, sent) => {
-        setRefusedAsk(null);
-        const askId = open.ask.id;
-        if (sent) write({ askId, ...sent });
-        void commands.answer(askId, answer).then((result) => {
-          const current = heldRef.current;
-          if (result.kind !== "invalid_answer") return;
-          setRefusedAsk(askId);
-          if (result.questionIndex !== undefined) write({ ...current, step: result.questionIndex });
-        });
-      }}
-    />
-  );
+  return {
+    turnId: open.ask.turnId,
+    card: (
+      <AskTakeover
+        open={open}
+        draft={draft}
+        refused={refusedAsk === open.ask.id}
+        onDraftChange={(next) => {
+          setRefusedAsk(null);
+          write({ askId: open.ask.id, ...next });
+        }}
+        onSettle={() => commands.settle(open.ask.id)}
+        onAnswer={(answer, sent) => {
+          setRefusedAsk(null);
+          const askId = open.ask.id;
+          if (sent) write({ askId, ...sent });
+          void commands.answer(askId, answer).then((result) => {
+            const current = heldRef.current;
+            if (result.kind !== "invalid_answer") return;
+            setRefusedAsk(askId);
+            if (result.questionIndex !== undefined)
+              write({ ...current, step: result.questionIndex });
+          });
+        }}
+      />
+    ),
+  };
 }
 
 function heldRecord(accountId: string, threadId: string) {

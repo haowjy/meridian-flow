@@ -146,7 +146,7 @@ export type ComposerProps = {
   cards?: ReactNode;
   attached?: ReactNode;
   fileDropActive?: boolean;
-  takeover?: ReactNode;
+  askOpen?: boolean;
 };
 export type ComposerHandle = {
   focus: () => void;
@@ -185,7 +185,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     cards,
     attached,
     fileDropActive = false,
-    takeover,
+    askOpen = false,
   } = props;
   const rotatingPlaceholder = useComposerPlaceholder(running);
   const [initialDraft] = useState(props.initialDraft);
@@ -613,7 +613,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     });
   }, [editor]);
 
-  const showStop = !takeover && (running || stopStatus !== "idle") && !hasContent;
+  const showStop = !askOpen && (running || stopStatus !== "idle") && !hasContent;
   const stopInProgress = stopStatus === "pending" || stopStatus === "stopping";
   const keyDown = (event: React.KeyboardEvent) => {
     if (
@@ -648,7 +648,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         </div>
       ) : null}
       {attached}
-      {takeover ? <div className="mb-[var(--chat-space-inline)]">{takeover}</div> : null}
       <div
         data-composer=""
         {...fileDrop.dropProps}
@@ -663,7 +662,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           editor={editor}
           data-placeholder={
             editorEmpty
-              ? takeover
+              ? askOpen
                 ? t`Reply in chat`
                 : (placeholder ?? rotatingPlaceholder)
               : undefined

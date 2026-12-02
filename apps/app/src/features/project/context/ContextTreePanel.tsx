@@ -27,7 +27,7 @@ import { matchFileSuggestions, treeFileSuggestions } from "./file-suggestions/fi
 import { ImportHeaderAction } from "./ImportHeaderAction";
 import { useOptionalTreeCreation } from "./TreeCreationProvider";
 import { treeFolderIds } from "./tree-expansion-state";
-import { revealPlaced, subscribePlacedReveal } from "./tree-reveal";
+import { revealPlaced, subscribeFolderReveal, subscribePlacedReveal } from "./tree-reveal";
 import { useDeleteContextEntries } from "./use-delete-context-entries";
 import type { EntryCapabilities } from "./use-entry-interaction";
 import { useTreeExpansion } from "./use-tree-expansion";
@@ -141,6 +141,14 @@ export function useContextTree({
   const openPlaced = useRef(openFolder);
   openPlaced.current = openFolder;
   useEffect(() => subscribePlacedReveal((folderId) => openPlaced.current(folderId)), []);
+  const focusRevealed = useRef<(folderId: string) => void>(() => undefined);
+  focusRevealed.current = (folderId) => {
+    const entry = tree?.entry(folderId);
+    if (entry?.kind !== "dir") return;
+    openFolder(folderId);
+    requestAnimationFrame(() => focusRow(`folder:${folderId}`));
+  };
+  useEffect(() => subscribeFolderReveal((folderId) => focusRevealed.current(folderId)), []);
 
   useEffect(() => {
     if (!activeLocationPath) {

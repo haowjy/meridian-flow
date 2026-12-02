@@ -17,6 +17,7 @@ import { DocumentHost, MainDocumentStatus } from "./context/DocumentHost";
 import { RecentDocumentsLanding } from "./context/RecentDocumentsLanding";
 import { TrashedDocument } from "./context/TrashedDocument";
 import { TreeCreationProvider } from "./context/TreeCreationProvider";
+import { subscribeFolderReveal } from "./context/tree-reveal";
 import { useDocumentStanding } from "./context/use-document-standing";
 import { useNewDocument } from "./context/use-new-document";
 import {
@@ -43,6 +44,7 @@ import { pageSheetClass } from "./shell/tab-chip";
 import { DocumentChoices } from "./side/DocumentChoices";
 import { SideChatHeader, SideDocumentHeader, SideEmptyHeader } from "./side/SideHeader";
 import {
+  useBrowseFolder,
   useChatOnScreen,
   useHostChatId,
   usePlace,
@@ -81,6 +83,11 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
     seenAsk.current = asked;
     if (asked && !panels["rail-l"].open) setSlotOpenHere("rail-l", true);
   });
+  const openSidebarForReveal = useRef<() => void>(() => undefined);
+  openSidebarForReveal.current = () => {
+    if (!panels["rail-l"].open) setSlotOpenHere("rail-l", true);
+  };
+  useEffect(() => subscribeFolderReveal(() => openSidebarForReveal.current()), []);
   const revealed = useSideRevealed();
   const seenReveal = useRef(revealed);
   useEffect(() => {
@@ -331,6 +338,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
 
 function SideEmpty({ projectId }: { projectId: string }) {
   const { pending, failed } = useSideItem();
+  const browseFolder = useBrowseFolder();
   const place = usePlace();
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -341,6 +349,7 @@ function SideEmpty({ projectId }: { projectId: string }) {
             <DocumentChoices
               projectId={projectId}
               current={null}
+              targetFolder={browseFolder}
               choose={(documentId) => place({ kind: "document", documentId })}
             />
           </div>

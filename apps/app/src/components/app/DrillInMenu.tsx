@@ -123,6 +123,7 @@ export type Drill = {
   entries: readonly DrillEntry[];
   enter: (node: DrillNode) => void;
   back: () => void;
+  jump: (folderId: string | null) => void;
   focusFirstRow: () => void;
 };
 
@@ -164,6 +165,10 @@ export function useDrill({
       (node.documentId !== undefined && hereIds.includes(node.documentId)),
     disabled: isDisabled?.(node) ?? false,
   }));
+  const jump = useCallback((folderId: string | null) => {
+    setExitedId(null);
+    setEntered(folderId ? [folderId] : []);
+  }, []);
   return {
     scopeRef,
     trail,
@@ -171,6 +176,7 @@ export function useDrill({
     entries,
     enter: (node) => drillTo([...trail, node]),
     back: () => drillTo(trail.slice(0, -1)),
+    jump,
     focusFirstRow,
   };
 }

@@ -37,7 +37,7 @@ import {
   skillsForRuns,
 } from "./reference-occurrences";
 import { SkillToken } from "./SkillToken";
-import { TranscriptReference } from "./TranscriptReference";
+import { InlineCodeReference, TranscriptReference } from "./TranscriptReference";
 
 type Presentation = {
   source: string;
@@ -240,7 +240,15 @@ function renderDocumentNode(
     }
     parts.push(<Fragment key="tail">{text((node.text ?? "").slice(cursor))}</Fragment>);
     let content: ReactNode = parts;
+    const codeTarget =
+      node.text && node.marks.some((mark) => mark.type.name === "code")
+        ? classifyLinkTarget(node.text)
+        : null;
     for (const mark of node.marks) {
+      if (mark.type.name === "code" && codeTarget?.kind === "scheme") {
+        content = <InlineCodeReference target={codeTarget}>{content}</InlineCodeReference>;
+        continue;
+      }
       const tags: Record<string, string> = {
         strong: "strong",
         em: "em",

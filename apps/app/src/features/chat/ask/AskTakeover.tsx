@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import type { AskAnswer, QuestionAnswer, ThreadAsk } from "@meridian/contracts/threads";
 import type { OpenAsk } from "@meridian/thread-client";
 import { ArrowUp } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { FailureCard } from "@/components/app/FailureCard";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -180,13 +180,21 @@ function QuestionTakeover({
     } else onDraftChange({ step: step + 1, entries });
   };
   const picked = entry.choice?.kind === "option" ? entry.choice.label : null;
+  const [otherStep, setOtherStep] = useState<number | null>(null);
+  const otherOpen = otherStep === step || entry.words.length > 0 || entry.choice?.kind === "text";
+  const otherInputRef = useRef<HTMLTextAreaElement>(null);
   const optionList = useRef<HTMLFieldSetElement>(null);
   const shownStep = useRef(step);
   useEffect(() => {
     if (shownStep.current === step) return;
     shownStep.current = step;
+    setOtherStep(null);
     focusControls(optionList.current?.closest<HTMLElement>("[data-ask-takeover]") ?? null);
   }, [step]);
+  const openOther = () => {
+    setOtherStep(step);
+    requestAnimationFrame(() => otherInputRef.current?.focus());
+  };
   return (
     <TakeoverFrame labelledBy={titleId}>
       {several ? (
@@ -210,7 +218,10 @@ function QuestionTakeover({
             key={option.label}
             type="button"
             aria-pressed={picked === option.label}
-            onClick={() => choose({ kind: "option", label: option.label })}
+            onClick={() => {
+              setOtherStep(null);
+              choose({ kind: "option", label: option.label });
+            }}
             className="focus-ring interactive flex w-full items-start gap-[var(--chat-space-block)] rounded-lg border border-border-subtle bg-background px-[var(--chat-space-block)] py-[var(--chat-space-inline)] text-left"
           >
             <span className="min-w-0 flex-1">
@@ -220,46 +231,59 @@ function QuestionTakeover({
               ) : null}
             </span>
             {option.recommended ? (
-              <Chip kind="label" className="mt-0.5">
+              <Chip kind="label" className="mt-0.5 shrink-0">
                 {t`Recommended`}
               </Chip>
             ) : null}
           </button>
         ))}
-      </fieldset>
-      <div
-        className={cn(
-          "flex items-end gap-[var(--chat-space-inline)] rounded-lg border border-border-subtle bg-background py-1 pl-[var(--chat-space-block)] focus-within:border-focus",
-          several ? "pr-[var(--chat-space-block)]" : "pr-1",
-        )}
-      >
-        <textarea
-          aria-label={t`Your own answer`}
-          placeholder={t`Or type your own answer`}
-          rows={1}
-          value={entry.words}
-          onChange={(event) => type(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            if (entry.choice?.kind === "text") forward();
-          }}
-          className="field-sizing-content max-h-40 min-h-8 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm outline-none placeholder:text-muted-foreground"
-        />
-        {several ? null : (
-          <IconButton
-            type="button"
-            variant="default"
-            size="sm"
-            className="rounded-lg"
-            label={t`Send answer`}
-            disabled={entry.choice?.kind !== "text"}
-            onClick={forward}
+        {otherOpen ? (
+          <div
+            className={cn(
+              "flex items-end gap-[var(--chat-space-inline)] rounded-lg border border-border-subtle bg-background py-1 pl-[var(--chat-space-block)] focus-within:border-focus",
+              several ? "pr-[var(--chat-space-block)]" : "pr-1",
+            )}
           >
-            <ArrowUp />
-          </IconButton>
+            <textarea
+              ref={otherInputRef}
+              aria-label={t`Your own answer`}
+              placeholder={t`Type your own answer…`}
+              rows={1}
+              value={entry.words}
+              onChange={(event) => type(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
+                  return;
+                event.preventDefault();
+                if (entry.choice?.kind === "text") forward();
+              }}
+              className="field-sizing-content max-h-40 min-h-8 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm outline-none placeholder:text-muted-foreground"
+            />
+            {several ? null : (
+              <IconButton
+                type="button"
+                variant="default"
+                size="sm"
+                className="rounded-lg"
+                label={t`Send answer`}
+                disabled={entry.choice?.kind !== "text"}
+                onClick={forward}
+              >
+                <ArrowUp />
+              </IconButton>
+            )}
+          </div>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={false}
+            onClick={openOther}
+            className="focus-ring interactive flex w-full items-center rounded-lg border border-border-subtle bg-background px-[var(--chat-space-block)] py-[var(--chat-space-inline)] text-left text-sm text-muted-foreground hover:text-foreground"
+          >
+            {t`Other…`}
+          </button>
         )}
-      </div>
+      </fieldset>
       <div className="flex flex-wrap items-center gap-x-[var(--chat-space-block)] gap-y-[var(--chat-space-inline)]">
         <Button
           type="button"
