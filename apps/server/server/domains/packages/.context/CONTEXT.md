@@ -28,7 +28,8 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   Mars's levels are used as it grades them (Error: won't load; Warning: written but won't take
   effect; Info: nothing lost) except `definition.duplicate-name` (two Agents or two skills with one
   `name`, compared case-sensitively as Mars does): a Warning, because both work and the picker tells
-  Agents apart by file; `fromMars` writes Flow's own message for it. A retired restricting key
+  Agents apart by file; `fromMars` writes Flow's own message for it. Missing skill references
+  (`skill-ref.missing`, `skill-ref.provider`) are also Warnings. A retired restricting key
   (`permission`, `disallowed-tools`, `field.retired`) says the Agent "is not limited by it". Warnings
   that lose a restriction (`losesRestriction`) come first in a Save.
   Mars never speaks of a path Flow couldn't read: `checkFiles` gives Mars an empty file there and
@@ -36,11 +37,12 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   Info is kept in the package status and stored rows (the editor marks a key "not in effect" from
   `field.unknown`); `shownFindings` (`@meridian/contracts/agents`) drops it, and every list, chip,
   count, Save result and the `save_agents` text goes through it. Flow adds only what
-  Mars can't judge: its tool and permission rules, subagents, a skill that has an error, unreadable
-  files, and a `[dependencies]` entry (`flow.dependency-missing`, `flow.dependency-unreadable`;
-  Flow vendors none yet, so `dependencies` is passed empty, and a package that declares one fails
-  its Save naming it). `dependency_diagnostics` is therefore always empty and unread until imports
-  vendor dependencies.
+  Mars can't judge: its tool and permission rules, missing or broken roster entries and skills,
+  unreadable files, and missing or unreadable dependencies. Flow vendors no dependencies yet.
+  Their Warnings are on `mars.toml`; only the skill references that don't resolve in this package
+  drop out of the Agent's `load` and `available`. Subagents also resolve only in this package.
+  A roster drops missing and unavailable names in one pass: those omissions never make a
+  parent unavailable, and an explicit name is allowed even with `model-invocable: false`.
   `checkPackage` (`domain/check-package.ts`) is the one place Save asks whether files can be
   published: it orders the package's errors and warnings for Save and says which items are left out.
 - An unavailable Agent is stored with its diagnostics and no definition, so
@@ -48,17 +50,16 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   runtime uses return only those, and `readThreadBinding` throws on a bound row
   with no definition. `CatalogRevision` is the row either way, for the catalog.
 - Flow checks its own `harness-overrides.meridian-flow` block from the file as
-  written (Mars returns it unchecked) and caps `permission` at `read` for
-  `sandbox: read-only` anywhere in the file.
-- `tools` rules come from Mars's `project` for `meridian-flow`; Flow adds no precedence or
-  coverage logic. `allow` and `ask` names become `tools` when the file has an allow-list
-  (`*: deny`), `[]` included; `deny` becomes `disallowed-tools`. A rule Mars calls `unknown` or
-  `unscopable` makes the Agent unavailable with Mars's note; `absent` is met; `ask` runs as
-  `allow` with a warning. Flow's connection tools (`mcp_describe`, `mcp_call`, `mcp_run`) are one set for
-  every connection, so an `mcp(...)` deny of any scope disallows all three, and an `mcp(...)` allow or
-  ask under an allow-list is `known` with no tools and Mars's note, shown as a warning: the Agent
-  stays available with no connection tool. Names in Mars's lists that Flow does not publish
-  are dropped from `tools` (`TOOL_CATALOG` is the list of what it publishes).
+  written. Mars warns on non-map blocks; Flow ignores them. Unknown keys warn but don't run,
+  and an invalid `permission` warns and becomes `read`. Only Agent-level `sandbox: read-only`
+  caps permission at `read`; model policies warn because they aren't applied.
+- Mars projects `tools` for `meridian-flow`; Flow fills the gaps for tools it publishes that
+  Mars doesn't map. A tool neither recognizes is ignored with a Warning. A deny that cannot be
+  scoped is broadened to a whole-tool deny with a Warning; an unscopable grant is not applied.
+  `allow` and `ask` grant tools under an allow-list (`*: deny`); a deny wins either way.
+  Flow's connection tools share one set for every connection, so an `mcp(...)` deny covers
+  all three and a scoped grant under an allow-list grants none. Flow doesn't warn just to
+  describe its normal handling of `ask`, approval, or connection grants.
 - A revision's key includes `GRAMMAR_VERSION` (the Mars version and Flow's
   `flow-N`). Whoever changes the availability table or the tool projection bumps
   `flow-N`. A revision an older reader compiled is read again with the running reader
@@ -74,8 +75,8 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   `save_agents` tool (the AI, `lib/model-tools/save-agents.ts`). Per package, independently:
   `checkPackage`. An error in one Agent's or skill's file stops that edit from being used and the
   rest saves: `keepLastGood` installs, for such an item, the files of its last saved version when
-  that was usable (`kept` on the result; an Agent whose subagent or skill is broken is kept too
-  when that does not fix it), and an item with no usable saved version is out (`leftOut`). The
+  that was usable (`kept` on the result), and an item with no usable saved version is out
+  (`leftOut`). An Agent with a broken reference saves with a Warning, not as a last-good file. The
   errors are listed first on the result. Only an error in `mars.toml`, which leaves nothing
   readable, fails the Save (`failed`, nothing written, the previous version stays). A Save installs
   exactly the cut `AgentLevelFiles.read` returned, which is one repeatable-read snapshot of the

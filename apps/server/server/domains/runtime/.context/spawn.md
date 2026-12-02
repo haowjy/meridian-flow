@@ -9,6 +9,14 @@ Create and terminal/wake paths append neutral `subagent.activity` facts to the
 direct parent's journal. Create is strict; terminal and wake activity is best-effort
 and can't gate the run.
 
+## Invocation
+
+A named spawn resolves only the parent's retained roster, including names
+explicitly listed with `model-invocable: false`. An unnamed spawn uses the
+generic child, not another saved Agent. Spawn overrides add only known tool
+denials; an effort off the Mars ladder leaves the child's own effort alone.
+The child still cannot raise permission or gain a tool the parent lacks.
+
 ## Lineage cancellation
 
 A background child lives on after the call that started it, so lifetime follows

@@ -1,8 +1,10 @@
-import type {
-  InvocationPatch,
-  ResolvedAgentConfiguration,
-  RetainedSkillReference,
+import {
+  type InvocationPatch,
+  isAgentTool,
+  type ResolvedAgentConfiguration,
+  type RetainedSkillReference,
 } from "@meridian/contracts/agents";
+import { effortLevels } from "@meridian-flow/mars-schema";
 import {
   AgentConfigurationError,
   type AgentRevisionStore,
@@ -25,13 +27,22 @@ type PatchMerge<K extends keyof InvocationPatch> = (
   input: ApplyInvocationPatchInput,
 ) => Partial<ResolvedAgentConfiguration> | Promise<Partial<ResolvedAgentConfiguration>>;
 
+const efforts = new Set<string>(effortLevels());
+
 const PATCH_MERGES: { [K in keyof InvocationPatch]-?: PatchMerge<K> } = {
   model: (value) => ({ model: value }),
-  effort: (value) => ({ effort: value }),
+  effort: (value) => (efforts.has(value) ? { effort: value } : {}),
   permission: (value) => ({ permission: value }),
-  "disallowed-tools": (value, input) => ({
-    "disallowed-tools": [...new Set([...(input.baseline["disallowed-tools"] ?? []), ...value])],
-  }),
+  "disallowed-tools": (value, input) => {
+    const known = value.filter(isAgentTool);
+    return known.length
+      ? {
+          "disallowed-tools": [
+            ...new Set([...(input.baseline["disallowed-tools"] ?? []), ...known]),
+          ],
+        }
+      : {};
+  },
   subagents: (_value, input) => ({
     namedTargets: patchSubagents(input.baseline, input.patch, input.caller),
   }),

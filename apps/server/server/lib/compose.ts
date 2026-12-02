@@ -126,10 +126,7 @@ import {
   createDrizzleRecentDocumentsRepository,
   type RecentDocumentsRepository,
 } from "../domains/recent-documents/index.js";
-import {
-  agentExecutionUnavailableReasons,
-  agentModelUnavailableReasons,
-} from "../domains/runtime/agent-definition-support.js";
+import { agentModelUnavailableReasons } from "../domains/runtime/agent-definition-support.js";
 import { type AskService, createAskService } from "../domains/runtime/asks/ask-service.js";
 import { generateHandoffBrief } from "../domains/runtime/handoff/brief-request.js";
 import {
@@ -624,8 +621,6 @@ export async function createProductionApp(input: {
       }),
     builtins,
     modelFor: modelFor(gateway),
-    unavailableReasons: (definition, model) =>
-      agentExecutionUnavailableReasons(definition, gateway, model),
     modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model),
   });
   const users = createDrizzleUserRepository({ db });
@@ -1026,8 +1021,6 @@ export async function createProductionApp(input: {
     driver: childRunDriver,
     delivery,
     wakes: runClaim,
-    unavailableReasons: (definition, model) =>
-      agentExecutionUnavailableReasons(definition, gateway, model),
     modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model),
     modelFor: modelFor(gateway),
     repos: {

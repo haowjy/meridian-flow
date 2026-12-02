@@ -106,45 +106,29 @@ export function createPackageSaver(input: {
     (await savedPackageOf(save))?.files;
 
   function keepLastGood(pkg: CompiledPackage, saved: CompiledPackage | undefined) {
-    let effective = pkg;
-    const kept: string[] = [];
-    if (!saved) return { effective, kept };
+    if (!saved) return { effective: pkg, kept: [] };
     const usable = new Set<string>([
       ...saved.agents.filter((agent) => agent.definition).map((agent) => agentPath(agent.slug)),
       ...saved.skills
         .filter((skill) => !skill.diagnostics.some(isError))
         .map((skill) => skillPath(skill.slug)),
     ]);
-    const hasOwnError = (path: string) => {
-      const agent = effective.agents.find((item) => agentPath(item.slug) === path);
-      return (
-        !agent || agent.diagnostics.some((d) => isError(d) && !d.code.startsWith("flow.subagent-"))
-      );
-    };
-    for (const ownOnly of [true, false]) {
-      const out = checkPackage(effective).leftOut.filter(
-        (path) => usable.has(path) && !kept.includes(path) && (!ownOnly || hasOwnError(path)),
-      );
-      if (out.length === 0) continue;
-      const files = { ...effective.files };
-      for (const path of out) {
-        const slug = skillSlugOf(path);
-        const own =
-          slug === undefined
-            ? (name: string) => name === path
-            : (name: string) => name.startsWith(`skills/${slug}/`);
-        for (const name of Object.keys(files)) if (own(name)) delete files[name];
-        for (const [name, text] of Object.entries(saved.files)) if (own(name)) files[name] = text;
-      }
-      const problems = Object.fromEntries(
-        Object.entries(pkg.problems).filter(
-          ([path]) => !kept.includes(path) && !out.includes(path),
-        ),
-      );
-      effective = levels.compile({ coordinate: pkg.coordinate, files, problems });
-      kept.push(...out);
+    const kept = checkPackage(pkg).leftOut.filter((path) => usable.has(path));
+    if (!kept.length) return { effective: pkg, kept };
+
+    const files = { ...pkg.files };
+    for (const path of kept) {
+      const slug = skillSlugOf(path);
+      const owns =
+        slug === undefined
+          ? (name: string) => name === path
+          : (name: string) => name.startsWith(`skills/${slug}/`);
+      for (const name of Object.keys(files)) if (owns(name)) delete files[name];
+      for (const [name, text] of Object.entries(saved.files)) if (owns(name)) files[name] = text;
     }
-    return { effective, kept };
+    const problems = { ...pkg.problems };
+    for (const path of kept) delete problems[path];
+    return { effective: levels.compile({ coordinate: pkg.coordinate, files, problems }), kept };
   }
 
   async function statuses(all: PackageLevel[], saves: Saves): Promise<AgentPackageStatus[]> {

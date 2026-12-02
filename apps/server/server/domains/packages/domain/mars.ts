@@ -11,13 +11,12 @@ import {
   read,
   rewriteBlock,
   type SkillFields,
-  type ToolProjection,
   version,
 } from "@meridian-flow/mars-schema";
 
 export { rewriteBlock };
 
-export const GRAMMAR_VERSION = `mars-${version()}+flow-11`;
+export const GRAMMAR_VERSION = `mars-${version()}+flow-12`;
 
 const AGENT_PATH = /^agents\/([^/]+)\.md$/;
 const SKILL_PATH = /^skills\/([^/]+)\/SKILL\.md$/;
@@ -28,7 +27,7 @@ export const skillPath = (slug: string): `skills/${string}/SKILL.md` => `skills/
 export const agentSlugOf = (path: string): string | undefined => AGENT_PATH.exec(path)?.[1];
 export const skillSlugOf = (path: string): string | undefined => SKILL_PATH.exec(path)?.[1];
 
-export type { AgentFields, Check, Diagnostic, Prepared, SkillFields, ToolProjection };
+export type { AgentFields, Check, Diagnostic, Prepared, SkillFields };
 export { project as projectRules };
 
 const encoder = new TextEncoder();

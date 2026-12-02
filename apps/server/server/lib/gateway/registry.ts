@@ -47,9 +47,11 @@ export function modelFor(gateway: {
   function name(named: string): string;
   function name(named?: string): string | undefined;
   function name(named?: string): string | undefined {
-    return named === undefined
-      ? gateway.getDefaultModel()
-      : resolveModelName(named, gateway.listModels());
+    const fallback = gateway.getDefaultModel();
+    if (named === undefined) return fallback;
+    const models = gateway.listModels();
+    const resolved = resolveModelName(named, models);
+    return models.some((model) => model.id === resolved) ? resolved : (fallback ?? resolved);
   }
   return name;
 }
