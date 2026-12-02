@@ -33,12 +33,18 @@ export async function agentPrincipal(
   deps: Pick<ToolWiringDeps, "readAgentChain">,
   context: ResolvedModelContextPort,
   execution: ThreadExecutionContext,
+  readOnly?: boolean,
 ): Promise<Principal> {
   const thread = context.resolution.thread;
   const owner = { id: execution.scope.workId, isNoWork: execution.scope.workHandle === null };
   const chain = (await deps.readAgentChain(thread.id as ThreadId)).map((link) =>
     link.threadId === thread.id
-      ? { ...link, threadWorkId: owner.id, scratchOwner: scratchOwnerFor(thread, owner) }
+      ? {
+          ...link,
+          permission: readOnly ? ("read" as const) : link.permission,
+          threadWorkId: owner.id,
+          scratchOwner: scratchOwnerFor(thread, owner),
+        }
       : link,
   );
   return {

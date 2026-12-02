@@ -5,7 +5,11 @@ import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ExecutionReportCorrelation, SpawnResult } from "@meridian/contracts/spawn";
 import type { Block, Thread, ThreadActivity } from "@meridian/contracts/threads";
 import type { EventSink } from "../../observability/index.js";
-import type { AgentRevisionStore, CompiledAgentDefinition } from "../../packages/index.js";
+import type {
+  AgentRevisionBinding,
+  AgentRevisionStore,
+  CompiledAgentDefinition,
+} from "../../packages/index.js";
 import type {
   LiveEventWriter,
   SubagentThreadFactory,
@@ -39,6 +43,7 @@ type ChildRunResult = SpawnResult | InvalidArgumentsResult;
 
 export interface SpawnChildInput extends ChildDriveInput {
   parentWorkId?: WorkId;
+  parentReadOnly?: boolean;
   agentSlug?: string;
   name?: string;
   from?: string;
@@ -78,6 +83,7 @@ export interface ChildRunCoordinatorDeps {
     projectId: string;
     parentThreadId?: string | null;
     parentWorkId?: WorkId;
+    parentReadOnly?: boolean;
   }): Promise<string>;
   eventWriter: LiveEventWriter;
   readActivity: (threadId: ThreadId) => Promise<ThreadActivity>;
@@ -88,6 +94,10 @@ export interface ChildRunCoordinatorDeps {
     "readThreadBinding" | "readRevision" | "readSource" | "readPackageDefinitions" | "bindThread"
   >;
   modelFor: ModelFor;
+  resolveParentBinding?: (
+    thread: Thread,
+    bound: AgentRevisionBinding,
+  ) => Promise<AgentRevisionBinding>;
   unavailableReasons(definition: CompiledAgentDefinition, model: string): string[];
   modelUnavailable(model: string): string[];
   eventSink: EventSink;
@@ -125,9 +135,17 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       };
     }
 
+    const effectiveParent = deps.resolveParentBinding
+      ? await deps.resolveParentBinding(input.parentThread, parentAgent)
+      : parentAgent;
     const resolution = await resolveChildInvocation(
       {
-        parentAgent,
+        parentAgent: input.parentReadOnly
+          ? {
+              ...effectiveParent,
+              configuration: { ...effectiveParent.configuration, permission: "read" },
+            }
+          : effectiveParent,
         requestedSlug: input.agentSlug?.trim() ?? "",
         ...(input.overrides !== undefined ? { overrides: input.overrides } : {}),
         ...(input.appendSystemPrompt !== undefined

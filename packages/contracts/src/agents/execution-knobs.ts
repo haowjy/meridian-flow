@@ -20,6 +20,7 @@ export type RetainedSkillReference = z.infer<typeof retainedSkillReferenceSchema
 
 export const resolvedAgentConfigurationSchema = z.object({
   model: z.string(),
+  modelName: z.string().optional(),
   skills: z.object({
     load: z.array(retainedSkillReferenceSchema),
     available: z.array(retainedSkillReferenceSchema),

@@ -116,10 +116,12 @@ An Agent file's `model` may be a picker name: `resolveModelName` turns a family 
 model and an "alias version" into that model; an id stays as written. `modelFor(gateway, named?)` is the one port that
 names a model: the default for no name, else `resolveModelName`. It runs when a chat starts
 (`resolveAgentConfiguration`), for the catalog's availability check, and on a spawn's `overrides.model`
-(`resolveChildInvocation`), and the binding stores the id. A running chat
+(`resolveChildInvocation`), and the binding stores the id. Policy matching also keeps the written choice name
+when it differs from the ID; picker overrides use the offered row name for the selected ID. A running chat
 keeps it: each turn reads the binding in `resolveAgentThreadTurnContext`, and a model still offered is never moved. A
 binding whose model the host no longer offers moves, at that read and for a child thread too, to the Agent's current
-model (`followRemovedModel`, which stores the new binding). `refreshBinding` at a compaction keeps the bound model while
+model (`followRemovedModel`, which stores the new binding). If the Agent model
+is unavailable, its first offered exact-ID or alias policy candidate can supply it. `refreshBinding` at a compaction keeps the bound model while
 the Agent's `model` line is unchanged and the model is still offered; otherwise the chat follows the Agent's current model.
 
 Provider keys are read only from `FLOW_`-prefixed variables (`FLOW_ANTHROPIC_API_KEY`,

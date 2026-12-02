@@ -49,7 +49,7 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   with no definition. `CatalogRevision` is the row either way, for the catalog.
 - Flow checks its own `harness-overrides.meridian-flow` block from the file as
   written (Mars returns it unchecked) and caps `permission` at `read` for
-  `sandbox: read-only` anywhere in the file.
+  a top-level `sandbox: read-only`. A policy can lower permission only for its matched model.
 - `tools` rules come from Mars's `project` for `meridian-flow`; Flow adds no precedence or
   coverage logic. `allow` and `ask` names become `tools` when the file has an allow-list
   (`*: deny`), `[]` included; `deny` becomes `disallowed-tools`. A rule Mars calls `unknown` or
@@ -130,12 +130,16 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   file's own findings drop the file name. `savedFile` reads a file's text by that path as its package's latest Save holds it, a
   built-in's as shipped.
   Routes: `GET /api/agents/files`, `GET /api/agents/saved-file`.
-- A chat's binding keeps its revision whatever is saved later, until the chat compacts. A skill invoked with `/` pins the files it was first read from; invoking it again reads the pin.
-- `refreshBinding(userId, projectId, thread)` reads the binding a chat moves onto at a compaction (a child only off a removed model, below): the newest save of its Agent's name, only when what the chat would run differs: the compiled definition and configuration compared without package-version ids, so a Save that touched other files of the package moves nothing (an Agent that is gone, or whose newest save can't run, resolves to the bound revision), and each invoked skill pinned again when its own files' digest changed, whether or not the Agent moved (a skill no longer saved keeps its pin). A thread with a parent refreshes only off a model the host no longer offers: its configuration came from `resolveChildInvocation` with the parent's overrides, and `resolvePrimary` would rebuild it without them. So a subagent, and an Agent only ever spawned as one, stays on the version it started with until its model leaves the host. It writes no binding (it can install a package row, which is idempotent); the runtime writes the result with `replaceThreadBinding` inside the compaction's transaction, which leaves the invocation overlay and the chat's per-chat model override alone. A catalog read that fails during a compaction keeps the current binding and logs `binding_refresh.failed`. There is no Reload. `effectiveBinding` is the one rule for what a chat's next turn runs: the stored binding, unless the host no longer offers its model (`modelUnavailable`, model only) and a refresh moves it. `followRemovedModel` writes its result before a turn; `boundAgent` reports it. `boundAgent` backs the chat's read-only definition view and its Agent picker (`GET /api/threads/:id/agent`): the bound text, and, for the next turn's Agent, its selection, name, description, model and reasoning, whether it can run on that model now, and `stale` when a refresh would change the binding, a skill's newer save included. The picker builds the chat's own row from this alone, not from the catalog's newest save, which the chat doesn't run until it compacts.
+- A chat's binding keeps its revision until compaction, unless its model is removed. A Save updates model policies without changing the retained revision. A skill invoked with `/` pins the files it was first read from; invoking it again reads the pin.
+- `refreshBinding(userId, projectId, thread)` reads the binding a chat moves onto at a compaction (a child only off a removed model, below): the newest save of its Agent's name, only when what the chat would run differs: the compiled definition and configuration compared without package-version ids, so a Save that touched other files of the package moves nothing (an Agent that is gone, or whose newest save can't run, resolves to the bound revision), and each invoked skill pinned again when its own files' digest changed, whether or not the Agent moved (a skill no longer saved keeps its pin). A thread with a parent refreshes only off a model the host no longer offers: its configuration came from `resolveChildInvocation` with the parent's overrides, and `resolvePrimary` would rebuild it without them. So a subagent, and an Agent only ever spawned as one, stays on the version it started with until its model leaves the host. It writes no binding (it can install a package row, which is idempotent); the runtime writes the result with `replaceThreadBinding` inside the compaction's transaction, which leaves the invocation overlay and the chat's per-chat model override alone. A catalog read that fails during a compaction keeps the current binding and logs `binding_refresh.failed`. There is no Reload.
 - A level root with no `mars.toml` is a package named for the level. When package-wide tool
   rules are supported, deleting that manifest drops them.
 - The adapter reads files one by one, so a multi-file Apply can be seen half done; an Agent's
   access comes from its own file and the chain takes the minimum, so this never widens one.
+- `effectiveBinding` supplies model, effort and permission to the next turn, the permission chain, and
+  `GET /api/threads/:id/agent`. `followRemovedModel` only writes a retained replacement binding,
+  never the chat override or the effective policy settings it returns to the turn.
+
 - **Fetching a tree** goes through the `PackageFetcher` port (`ports/package-fetcher.ts`): `fetchTree({ url, pin? }, budget)`
   returns the resolved commit SHA, the ref and import root the URL named, and the files as bytes under that root. A
   `pin` (the `commit`, `ref` and `path` an earlier fetch returned) makes the fetch read exactly that commit with no ref call, so import's second call matches inspect's and survives a deleted branch. A returned tree is read-only. `createGithubPackageFetcher`
@@ -161,3 +165,36 @@ Checks: `tools/qa/probes/agents-through-mars/run.mts` (database) and
 
 [definitions]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/definitions.md
 [packages]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/definitions.md#packages-and-availability
+
+### Model policies
+
+`agent-model.ts` matches the first rule, in file order: an exact model ID, the
+name used to choose the model, or a glob over IDs. An Agent's written model
+name and a spawn's written override are kept distinct from the ID they resolve
+to. A chat picker override stores the selected row's ID; the offered row
+supplies its picker name for alias matching. A chat without an override uses
+the Agent's choice, not its model's picker name. If the Agent's model isn't
+offered, only exact ID and alias rules can nominate a fallback; skip rules
+with `no-fallback`. Save warns when a rule matches no offered row.
+
+An explicit chat or spawn effort beats the first matching policy's effort.
+Without either, use the retained Agent effort. `auto` in a policy requests the
+model's own default instead of the Agent's effort. A matching
+`sandbox: read-only` can only lower permission. Policy approval and network
+settings do not affect Flow. A primary chat reads the most recent usable
+policy list for the same Agent in the same saved package; the prompt and
+base settings still come from its binding. A spawned child reads the policies
+of its retained revision and keeps the parent's invocation overrides.
+
+**Picker contract.** `GET /api/agents` supplies each Agent's default `model`
+and `effort`. `GET /api/threads/:id/agent` supplies the next turn's effective
+`model` and `effort`, the `overrides` that produced them, and
+`defaultModel` / `defaultEffort` for clearing those overrides. It still carries
+the retained text and `stale` state for the definition view. Both endpoints
+offer `modelDefaults` for Agents with policies: one
+`{ model, effort, mark }` entry per offered row. The `model` is the ID from
+`GET /api/models`. The `effort` is the requested default when explicitly
+choosing that row, before the model's effort ladder is applied; `null` uses the
+model's own default. `mark` is `null` or `{ ruleIndex, when }` for the first
+match, with a zero-based rule index and the writer's `when` line (or `null`).
+Join by model ID. This result does not filter, add, or order rows.

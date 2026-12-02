@@ -64,6 +64,7 @@ type BuiltGenerateRequest = {
   thread: Thread;
   resolvedModel: AssembledNextTurnContext["resolvedModel"];
   policy: ToolPolicy;
+  readOnly: boolean;
 };
 
 function buildGenerateRequestFromAssembled(input: {
@@ -77,6 +78,7 @@ function buildGenerateRequestFromAssembled(input: {
     agentSlug: assembled.agentSlug,
     resolvedModel: assembled.resolvedModel,
     policy: assembled.policy,
+    readOnly: assembled.readOnly,
     request: {
       ...assembled.generateRequest,
       signal: input.runInput.signal,
@@ -814,6 +816,7 @@ export async function executeLoop({
                   lease: input.lease,
                   agentSlug: built.agentSlug,
                   workBinding: built.workBinding,
+                  readOnly: built.readOnly,
                   responseId,
                   threadId: input.threadId,
                   currentTurn,

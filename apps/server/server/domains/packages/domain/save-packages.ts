@@ -9,6 +9,7 @@ import {
 } from "@meridian/contracts/agents";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
 import type { AgentRevisionStore, PackageSave } from "../ports/agent-revision-store.js";
+import type { OfferedModel } from "./agent-model.js";
 import { checkPackage } from "./check-package.js";
 import { type CompiledPackage, isError } from "./compile-package.js";
 import { defaultManifest } from "./level-packages.js";
@@ -95,6 +96,7 @@ export function createPackageSaver(input: {
   store: AgentRevisionStore;
   levels: PackageLevels;
   levelFiles: AgentLevelFiles;
+  offeredModels?: readonly OfferedModel[];
   onSaved?: (userId: string, projectId: string | undefined, level: AgentsLevel) => void;
 }) {
   const { store, levels, levelFiles } = input;
@@ -157,7 +159,7 @@ export function createPackageSaver(input: {
         const save = saves[level].find((item) => item.folder === folder);
         const saved = save?.packageRevisionId ? save : undefined;
         const savedPackage = await savedPackageOf(saved);
-        const check = pkg ? checkPackage(pkg) : undefined;
+        const check = pkg ? checkPackage(pkg, input.offeredModels) : undefined;
         const blocked = check !== undefined && check.blocking.length > 0;
         const effective = pkg && !blocked ? keepLastGood(pkg, savedPackage).effective : pkg;
         const state: AgentPackageStatus["state"] = !effective
@@ -223,7 +225,7 @@ export function createPackageSaver(input: {
             const saved = latest?.packageRevisionId ? latest : undefined;
             if (!pkg && !saved) return { value: undefined };
             const savedPackage = await savedPackageOf(saved);
-            const check = pkg ? checkPackage(pkg) : undefined;
+            const check = pkg ? checkPackage(pkg, input.offeredModels) : undefined;
             const blocked = check !== undefined && check.blocking.length > 0;
             const { effective, kept } =
               pkg && !blocked

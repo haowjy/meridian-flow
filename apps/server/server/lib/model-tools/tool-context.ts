@@ -144,7 +144,12 @@ export function isToolError(value: unknown): value is ToolErrorOutput | WriteToo
 export async function resolveToolCall(
   deps: ToolWiringDeps,
   operation: string,
-  ctx: { threadId: string; responseIdentity?: ResponseAuthorship; workBinding?: ThreadWorkBinding },
+  ctx: {
+    threadId: string;
+    responseIdentity?: ResponseAuthorship;
+    workBinding?: ThreadWorkBinding;
+    readOnly?: boolean;
+  },
   version?: DocumentVersion,
   writeMode?: AiWriteMode,
 ): Promise<ToolCall | ToolErrorOutput> {
@@ -176,7 +181,11 @@ export async function resolveToolCall(
   };
   const execution = threadExecutionContext(primaryWork, thread);
   if (writeMode) execution.aiWriteMode = writeMode;
-  return { execution, context, principal: await agentPrincipal(deps, context, execution) };
+  return {
+    execution,
+    context,
+    principal: await agentPrincipal(deps, context, execution, ctx.readOnly),
+  };
 }
 
 export function operationFailed(operation: string, reason: string): string {

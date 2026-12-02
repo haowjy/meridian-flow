@@ -28,12 +28,27 @@ export function compactionSummarizerModel(configured: string | undefined): strin
   return model;
 }
 
-export function resolveModelName(name: string, available: readonly { id: string }[]): string {
-  const ids = new Set(available.map((model) => model.id));
-  const found = MODEL_REGISTRY.providers
-    .flatMap((provider) => provider.offerings)
-    .find(({ model }) => model.displayName === name && ids.has(model.id));
-  return found?.model.id ?? name;
+export const registeredModels = new Map(
+  MODEL_REGISTRY.providers.flatMap((provider) =>
+    provider.offerings.map(({ model }) => [model.id, model] as const),
+  ),
+);
+
+export function offeredModelRows(gateway: {
+  listModels(): readonly { id: string; displayName: string }[];
+}) {
+  return gateway.listModels().map((model) => registeredModels.get(model.id) ?? model);
+}
+
+export function resolveModelName(
+  name: string,
+  available: readonly { id: string; displayName?: string }[],
+): string {
+  return (
+    available.find(
+      (model) => (registeredModels.get(model.id)?.displayName ?? model.displayName) === name,
+    )?.id ?? name
+  );
 }
 
 export function promptHintsFor(modelId: string | undefined) {
@@ -42,7 +57,7 @@ export function promptHintsFor(modelId: string | undefined) {
 
 export function modelFor(gateway: {
   getDefaultModel(): string | undefined;
-  listModels(): readonly { id: string }[];
+  listModels(): readonly { id: string; displayName?: string }[];
 }): ModelFor {
   function name(named: string): string;
   function name(named?: string): string | undefined;

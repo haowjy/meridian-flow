@@ -1,13 +1,14 @@
-import {
-  DEFAULT_AGENT_PERMISSION,
-  type ResolvedAgentConfiguration,
-  type RetainedSkillReference,
+import type {
+  InvocationPatch,
+  ResolvedAgentConfiguration,
+  RetainedSkillReference,
 } from "@meridian/contracts/agents";
 import { canonicalizeJsonObject } from "../../../shared/canonical-json.js";
 import type { AgentRevision, AgentRevisionStore } from "../ports/agent-revision-store.js";
-import { isError } from "./compile-package.js";
+import { type AgentModels, chooseAgentModel, modelSettings } from "./agent-model.js";
+import { compilePackage, isError } from "./compile-package.js";
 import { sha256 } from "./helpers.js";
-import { readSkill, skillPath, skillSlugOf } from "./mars.js";
+import { GRAMMAR_VERSION, readSkill, skillPath, skillSlugOf } from "./mars.js";
 import type { SkillFiles } from "./types.js";
 
 export class AgentConfigurationError extends Error {}
@@ -47,19 +48,6 @@ export async function retainedPackageSkillMaps(
   return new Map([[packageRevisionId, skills]]);
 }
 
-export async function resolveAgentConfiguration(input: {
-  revision: AgentRevision;
-  store: Pick<AgentRevisionStore, "readSource" | "readPackageDefinitions">;
-  modelFor(named?: string): string | undefined;
-}): Promise<ResolvedAgentConfiguration> {
-  const { revision, store } = input;
-  const named = revision.definition.metadata.model;
-  const model = input.modelFor(named);
-  if (!model) throw new AgentConfigurationError("No configured default model is available.");
-
-  return { model, ...(await resolveAgentDependencies({ revision, store })) };
-}
-
 export interface RetainedSkillResolver {
   resolve(reference: string): RetainedSkillReference;
 }
@@ -82,10 +70,13 @@ export async function buildRetainedSkillResolver(input: {
   };
 }
 
-export async function resolveAgentDependencies(input: {
-  revision: AgentRevision;
-  store: Pick<AgentRevisionStore, "readSource" | "readPackageDefinitions">;
-}): Promise<Omit<ResolvedAgentConfiguration, "model">> {
+export async function resolveAgentConfiguration(
+  input: AgentModels & {
+    revision: AgentRevision;
+    store: Pick<AgentRevisionStore, "readSource" | "readPackageDefinitions">;
+    overrides?: Pick<InvocationPatch, "model" | "effort">;
+  },
+): Promise<ResolvedAgentConfiguration> {
   const { revision, store } = input;
   const source = await store.readSource(revision.packageRevisionId);
   if (!source) throw new AgentConfigurationError("A retained package source is missing.");
@@ -100,7 +91,15 @@ export async function resolveAgentDependencies(input: {
     return skillReference(revision.packageRevisionId, source.files, slug);
   };
   const meta = revision.definition.metadata;
+  const modelMeta =
+    revision.grammarVersion === GRAMMAR_VERSION
+      ? meta
+      : (compilePackage(source).agents.find((agent) => agent.slug === revision.slug)?.definition
+          ?.metadata ?? meta);
+  const choice = chooseAgentModel(modelMeta, input, input.overrides?.model);
+  if (!choice) throw new AgentConfigurationError("No configured default model is available.");
   return {
+    ...modelSettings(modelMeta, choice, input.overrides?.effort),
     skills: {
       load: (meta.skills?.load ?? []).map(resolveSkill),
       available: (meta.skills?.available ?? []).map(resolveSkill),
@@ -114,7 +113,5 @@ export async function resolveAgentDependencies(input: {
     ...(meta["disallowed-tools"] !== undefined
       ? { "disallowed-tools": meta["disallowed-tools"] }
       : {}),
-    ...(meta.effort !== undefined ? { effort: meta.effort } : {}),
-    permission: meta.permission ?? DEFAULT_AGENT_PERMISSION,
   };
 }

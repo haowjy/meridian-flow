@@ -1,7 +1,8 @@
 import type { AgentPermission } from "@meridian/contracts/agents";
 import type { ThreadId } from "@meridian/contracts/runtime";
+import type { Thread } from "@meridian/contracts/threads";
 import type { AgentChain, AgentLink } from "../../../file-policy/index.js";
-import type { AgentRevisionStore } from "../../../packages/index.js";
+import type { AgentRevisionBinding, AgentRevisionStore } from "../../../packages/index.js";
 import type { WorkRepository } from "../../../projects/index.js";
 import type { ThreadRepository, ThreadWorksRepository } from "../../../threads/index.js";
 import { scratchOwnerFor } from "../../../tree/index.js";
@@ -11,6 +12,7 @@ export type { AgentChain, AgentLink };
 interface AgentChainDeps {
   threads: Pick<ThreadRepository, "findByIdIncludingDeleted">;
   agentRevisions: Pick<AgentRevisionStore, "readThreadBinding">;
+  effectiveBinding?(thread: Thread, bound: AgentRevisionBinding): Promise<AgentRevisionBinding>;
   threadWorks: Pick<ThreadWorksRepository, "findPrimary">;
   works: Pick<WorkRepository, "findById">;
 }
@@ -43,7 +45,7 @@ export function chainPermission(chain: readonly Pick<AgentLink, "permission">[])
 }
 
 export async function readChainPermission(
-  deps: Pick<AgentChainDeps, "threads" | "agentRevisions">,
+  deps: Pick<AgentChainDeps, "threads" | "agentRevisions" | "effectiveBinding">,
   threadId: ThreadId,
 ): Promise<AgentPermission> {
   return chainPermission(await readLineage(deps, threadId));
@@ -52,7 +54,7 @@ export async function readChainPermission(
 type LineageLink = Pick<AgentLink, "threadId" | "permission">;
 
 async function readLineage(
-  deps: Pick<AgentChainDeps, "threads" | "agentRevisions">,
+  deps: Pick<AgentChainDeps, "threads" | "agentRevisions" | "effectiveBinding">,
   threadId: ThreadId,
 ): Promise<LineageLink[]> {
   const links: LineageLink[] = [];
@@ -68,7 +70,10 @@ async function readLineage(
     ]);
     if (!thread) throw new Error(`Agent chain thread is missing: ${id}`);
     if (!binding) throw new Error(`Agent chain thread has no Agent binding: ${id}`);
-    links.push({ threadId: id, permission: binding.configuration.permission });
+    const effective = deps.effectiveBinding
+      ? await deps.effectiveBinding(thread, binding)
+      : binding;
+    links.push({ threadId: id, permission: effective.configuration.permission });
     current = thread.parentThreadId as ThreadId | null;
   }
   return links;

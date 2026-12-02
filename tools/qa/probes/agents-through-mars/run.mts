@@ -358,11 +358,6 @@ try {
       expect: { permission: "read" },
     },
     {
-      name: "model-policies override sandbox read-only",
-      frontmatter: "model-policies:\n  - match: {model: m}\n    override: {sandbox: read-only}\n",
-      expect: { permission: "read" },
-    },
-    {
       name: "tools: write deny",
       frontmatter: "tools: {write: deny}\n",
       expect: { "disallowed-tools": ["write"] },
@@ -423,6 +418,18 @@ try {
         assert.equal(configuration["disallowed-tools"], undefined);
     });
   }
+
+  await check("model-policies sandbox is read-only on the matching model only", async () => {
+    const policy =
+      "model-policies:\n  - match: {model: fixture-model}\n    override: {sandbox: read-only}\n";
+    await publishSaved({
+      "mars.toml": MANIFEST,
+      "agents/policy-match.md": agent("Match", policy),
+      "agents/policy-miss.md": agent("Miss", `model: other-model\n${policy}`),
+    });
+    assert.equal((await resolved("policy-match")).permission, "read");
+    assert.equal((await resolved("policy-miss")).permission, "edit");
+  });
 
   await check(
     "never wider: [package.tools] reaches each Agent, an Agent's own key wins",

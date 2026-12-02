@@ -134,6 +134,13 @@ export function createInMemoryAgentRevisionStore(input: {
       state().saves.set(save.id, { ...save, owner: ownerKey(owner) });
       return copy(save);
     },
+    async readSavedPackageId(owner, folder) {
+      return (
+        [...state().saves.values()].findLast(
+          (save) => save.owner === ownerKey(owner) && save.folder === folder,
+        )?.packageRevisionId ?? undefined
+      );
+    },
     async readSaved(owner) {
       const latest = new Map<string, LatestSave>();
       for (const { owner: by, ...save } of state().saves.values()) {

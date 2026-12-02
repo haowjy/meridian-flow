@@ -354,7 +354,9 @@ export function createWorkHandler(deps: ToolWiringDeps) {
     if (!resolution.ok) return resolution.result;
     const resolved = resolution.command;
 
-    const permission = await deps.readChainPermission(thread.id as ThreadId);
+    const permission = ctx.readOnly
+      ? "read"
+      : await deps.readChainPermission(thread.id as ThreadId);
     const decision = actionPolicy(permission, `work.${resolved.command}`);
     if (decision === "deny")
       return toolError({

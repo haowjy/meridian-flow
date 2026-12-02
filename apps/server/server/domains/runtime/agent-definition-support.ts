@@ -7,6 +7,7 @@ const supported = new Set([
   "description",
   "model",
   "effort",
+  "model-policies",
   "mode",
   "permission",
   "model-invocable",

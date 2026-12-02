@@ -56,6 +56,7 @@ export interface ToolDispatchDeps extends FrontierRecordingDeps {
 
 export interface ToolDispatchContext {
   workBinding?: ThreadWorkBinding;
+  readOnly?: boolean;
   thread: Thread;
   lease: Lease;
   agentSlug: string | null;
@@ -242,6 +243,7 @@ export async function dispatchToolCall(
             kind: "spawn",
             parentThread: ctx.thread,
             parentWorkId: ctx.workBinding?.workId,
+            parentReadOnly: ctx.readOnly,
             parentTurnId: ctx.currentTurn.id,
             parentExecutionId: ctx.lease.executionId,
             agentSlug: spawnInput.agent,
@@ -352,6 +354,7 @@ export async function dispatchToolCall(
       turnId: ctx.currentTurn.id,
       responseIdentity: { modelResponseId: ctx.responseId },
       workBinding: ctx.workBinding,
+      readOnly: ctx.readOnly,
       commandOwner: {
         accountId: ctx.thread.userId as UserId,
         projectId: ctx.thread.projectId as ProjectId,

@@ -243,6 +243,7 @@ import { createInstrumentedGateway } from "./gateway/instrumented-gateway.js";
 import {
   compactionSummarizerModel,
   modelFor,
+  offeredModelRows,
   promptHintsFor as registryPromptHintsFor,
   registryTokenRateSource,
 } from "./gateway/registry.js";
@@ -511,10 +512,12 @@ export async function createProductionApp(input: {
   });
   const recentDocuments = createDrizzleRecentDocumentsRepository({ db });
   const agentRevisions = createDrizzleAgentRevisionStore(db);
-  const chainDeps = {
+  const chainDeps: Parameters<typeof readAgentChain>[0] = {
     threads: threadRepos.threads,
     threadWorks: threadRepos.threadWorks,
     agentRevisions,
+    effectiveBinding: (thread, bound) =>
+      agentCatalog.effectiveBinding(thread.userId, thread.projectId, thread, bound),
     works: { findById: (id: string) => workRepo.findById(id) },
   };
   const readChain = (threadId: ThreadId) => readAgentChain(chainDeps, threadId);
@@ -624,6 +627,7 @@ export async function createProductionApp(input: {
       }),
     builtins,
     modelFor: modelFor(gateway),
+    offeredModels: offeredModelRows(gateway),
     unavailableReasons: (definition, model) =>
       agentExecutionUnavailableReasons(definition, gateway, model),
     modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model),
@@ -1030,6 +1034,8 @@ export async function createProductionApp(input: {
       agentExecutionUnavailableReasons(definition, gateway, model),
     modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model),
     modelFor: modelFor(gateway),
+    resolveParentBinding: (thread, bound) =>
+      agentCatalog.effectiveBinding(thread.userId, thread.projectId, thread, bound),
     repos: {
       threads: threadRepos.threads,
       turns: threadRepos.turns,

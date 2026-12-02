@@ -81,6 +81,15 @@ export function createPackageLevels(input: {
   const ownerOf = (level: AgentsLevel, userId: string, projectId?: string): SaveOwner | null =>
     level === "user" ? { userId } : projectId ? { projectId } : null;
 
+  async function latestPackageOf(coordinate: string, userId: string, projectId?: string) {
+    const [level, ...path] = coordinate.split("/");
+    if (level !== "user" && level !== "project") return undefined;
+    const owner = ownerOf(level, userId, projectId);
+    if (!owner) return undefined;
+    const id = await store.readSavedPackageId(owner, path.length ? `${path.join("/")}/` : "");
+    return id ? savedPackage(id) : undefined;
+  }
+
   const readSaves = async (userId: string, projectId?: string) => {
     const read = async (level: AgentsLevel) => {
       const owner = ownerOf(level, userId, projectId);
@@ -137,6 +146,7 @@ export function createPackageLevels(input: {
     install,
     builtinPackages,
     savedPackage,
+    latestPackageOf,
     ownerOf,
     readSaves,
     fromFiles,

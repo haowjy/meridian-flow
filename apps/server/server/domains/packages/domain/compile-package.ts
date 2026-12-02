@@ -1,4 +1,5 @@
 import { OPT_IN_TOOLS, type ReasoningLevel, TOOL_CATALOG } from "@meridian/contracts/agents";
+import type { ModelPolicyRule } from "@meridian-flow/mars-schema";
 import { canonicalizeJsonObject } from "../../../shared/canonical-json.js";
 import { sha256 } from "./helpers.js";
 import {
@@ -39,6 +40,7 @@ export interface NormalizedAgentMetadata {
   description?: string;
   model?: string;
   effort?: ReasoningLevel;
+  "model-policies"?: ModelPolicyRule[];
   mode?: "primary" | "subagent";
   permission?: "read" | "edit";
   "model-invocable"?: boolean;
@@ -362,18 +364,10 @@ function draftAgent(
   if (!fields) return draft;
 
   draft.permission = flowPermission(reading.frontmatter, file, draft.errors);
-  if (
-    fields.sandbox === "read-only" ||
-    fields["model-policies"].some((rule) => rule.override?.sandbox === "read-only")
-  ) {
+  if (fields.sandbox === "read-only") {
     draft.permission = "read";
   }
   if (fields.tools.length) draft.tools = projectTools(fields.tools, file, draft);
-  if (fields["model-policies"].length) {
-    draft.warnings.push(
-      flow(file, "model-policies-ignored", "model-policies are read, not applied", "warning"),
-    );
-  }
   if (fields.approval === "confirm") {
     draft.warnings.push(
       flow(file, "approval-confirm", "approval: confirm runs as allow", "warning"),
@@ -518,6 +512,7 @@ function definitionOf(draft: Draft): CompiledAgentDefinition {
     "model-invocable": fields["model-invocable"],
     "user-invocable": fields["user-invocable"],
     ...(effort !== null ? { effort } : {}),
+    ...(fields["model-policies"].length ? { "model-policies": fields["model-policies"] } : {}),
     skills: { load: fields.skills.load, available: fields.skills.available },
     subagents: fields.subagents,
     ...(draft.permission !== undefined ? { permission: draft.permission } : {}),

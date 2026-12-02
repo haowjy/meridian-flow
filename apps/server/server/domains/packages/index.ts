@@ -10,6 +10,7 @@ export {
   type RetainedSkillResolver,
   resolveAgentConfiguration,
 } from "./domain/agent-configuration.js";
+export type { OfferedModel } from "./domain/agent-model.js";
 export {
   type AgentSelection,
   AgentSelectionError,

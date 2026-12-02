@@ -45,6 +45,7 @@ export async function applyInvocationPatch(
 
   const result: ResolvedAgentConfiguration = {
     model: baseline.model,
+    ...(baseline.modelName !== undefined ? { modelName: baseline.modelName } : {}),
     skills: copySkills(baseline.skills),
     namedTargets: copyNamedTargets(baseline.namedTargets),
     permission: baseline.permission,

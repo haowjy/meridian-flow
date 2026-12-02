@@ -28,12 +28,14 @@ export interface AgentThreadTurnContext {
   subagentGuidance: string | undefined;
   permissionGuidance: string | undefined;
   policy: ToolPolicy;
+  readOnly: boolean;
 }
 
 export interface ResolveAgentThreadTurnContextInput {
   thread: Thread;
   agentRevisions: Pick<AgentRevisionStore, "readThreadBinding">;
-  agentCatalog: Pick<BoundAgentCatalog, "followRemovedModel">;
+  agentCatalog: Pick<BoundAgentCatalog, "followRemovedModel"> &
+    Partial<Pick<BoundAgentCatalog, "effectiveBinding">>;
   threads: Pick<ThreadRepository, "findByIdIncludingDeleted">;
   toolRegistry: ToolRegistry;
   baseTools: Tool[] | undefined;
@@ -42,7 +44,7 @@ export interface ResolveAgentThreadTurnContextInput {
 export const SUBAGENT_GUIDANCE =
   "You are a subagent. Finish by calling return_result with a report for your parent.";
 
-const READ_PERMISSION_GUIDANCE =
+export const READ_PERMISSION_GUIDANCE =
   "Your permission is read: you can read every file, and edit only scratch://.";
 
 export function agentGatewayMetaToGenerateParams(
@@ -84,7 +86,9 @@ export async function resolveAgentThreadTurnContext(
   const report = returnResult?.definition;
   const tools = advertiseTools([...(input.baseTools ?? []), ...(report ? [report] : [])], policy);
   const agentBody = binding.revision?.definition.systemPrompt ?? GENERIC_AGENT_BODY;
+  const readOnly = await chainIsReadOnly(input, binding.configuration.permission);
   return {
+    readOnly,
     agentSlug: binding.revision?.slug ?? GENERIC_SUBAGENT_SLUG,
     gatewayParams: agentGatewayMetaToGenerateParams({
       model: binding.configuration.model,
@@ -95,9 +99,12 @@ export async function resolveAgentThreadTurnContext(
     agentBody,
     appendPrompt: binding.invocationOverlay?.appendSystemPrompt,
     subagentGuidance: input.thread.kind === "subagent" ? SUBAGENT_GUIDANCE : undefined,
-    permissionGuidance: (await chainIsReadOnly(input, binding.configuration.permission))
-      ? READ_PERMISSION_GUIDANCE
-      : undefined,
+    permissionGuidance:
+      readOnly &&
+      (binding.revision?.definition.metadata.permission === "read" ||
+        binding.invocationOverlay?.overrides?.permission === "read")
+        ? READ_PERMISSION_GUIDANCE
+        : undefined,
   };
 }
 
@@ -115,5 +122,22 @@ async function chainIsReadOnly(
 ): Promise<boolean> {
   if (own === "read") return true;
   const parentId = input.thread.parentThreadId;
-  return parentId != null && (await readChainPermission(input, parentId)) === "read";
+  return (
+    parentId != null &&
+    (await readChainPermission(
+      {
+        ...input,
+        effectiveBinding: input.agentCatalog.effectiveBinding
+          ? (thread, bound) =>
+              input.agentCatalog.effectiveBinding?.(
+                thread.userId,
+                thread.projectId,
+                thread,
+                bound,
+              ) ?? Promise.resolve(bound)
+          : undefined,
+      },
+      parentId,
+    )) === "read"
+  );
 }

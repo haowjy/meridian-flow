@@ -72,6 +72,7 @@ export interface AgentRevisionStore {
       };
     }>,
   ): Promise<{ value: T; row?: PackageSave }>;
+  readSavedPackageId(owner: SaveOwner, folder: string): Promise<string | undefined>;
   readSaved(owner: SaveOwner): Promise<LatestSave[]>;
   undoSave(
     owner: SaveOwner,

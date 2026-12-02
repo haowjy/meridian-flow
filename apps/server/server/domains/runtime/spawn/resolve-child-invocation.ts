@@ -97,7 +97,8 @@ export async function resolveChildInvocation(
     configuration = await resolveAgentConfiguration({
       revision: childAgent,
       store: deps.agentRevisions,
-      modelFor: deps.modelFor,
+      ...deps,
+      overrides: input.overrides,
     });
     resolvedSlug = requestedSlug;
     defaultTitle = `${requestedSlug} subagent`;
@@ -112,11 +113,13 @@ export async function resolveChildInvocation(
       childName: resolvedSlug,
     });
     if (raise) return { ok: false, invalidArguments: invalidArgumentsResult([raise]) };
+    const { model, effort, ...other } = input.overrides;
+    const patch = revision ? other : { ...other, model, effort };
     let patched: ResolvedAgentConfiguration;
     try {
       patched = await applyInvocationPatch({
         baseline: configuration,
-        patch: input.overrides,
+        patch,
         caller: parentAgent.configuration,
         store: deps.agentRevisions,
         packageRevisionId: patchPackageRoot,
@@ -131,9 +134,7 @@ export async function resolveChildInvocation(
       throw error;
     }
     configuration =
-      input.overrides.model === undefined
-        ? patched
-        : { ...patched, model: deps.modelFor(patched.model) };
+      revision || model === undefined ? patched : { ...patched, model: deps.modelFor(model) };
   }
 
   const extra = toolsBeyond(parentAgent.configuration, configuration);

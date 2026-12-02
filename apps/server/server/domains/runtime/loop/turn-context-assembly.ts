@@ -22,6 +22,7 @@ import type { ConnectionBake, ConnectionsPort } from "../ports/connections.js";
 import { type MediaResolverPort, unavailableMediaResolver } from "../ports/media-resolver.js";
 import {
   followedThreadBinding,
+  READ_PERMISSION_GUIDANCE,
   type ResolveAgentThreadTurnContextInput,
   resolveAgentThreadTurnContext,
 } from "../tools/agent-thread-context.js";
@@ -108,6 +109,7 @@ export interface AssembledNextTurnContext {
   systemPrompt: string;
   tools: Tool[];
   policy: ToolPolicy;
+  readOnly: boolean;
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
   resolvedModel: ModelInfo | null;
   promptHints: readonly PromptHintName[];
@@ -204,20 +206,6 @@ interface PreparedNextTurnContext extends Omit<AssembledNextTurnContext, "genera
   eventSink?: EventSink;
 }
 
-function turnGatewayParams(
-  gateway: AssembleNextTurnContextInput["gateway"],
-  thread: Pick<Thread, "overrides">,
-  agentParams: Pick<GenerateRequest, "model" | "reasoning">,
-): Pick<GenerateRequest, "model" | "reasoning"> {
-  const override = thread.overrides.model;
-  const model =
-    override && gateway.listModels().some((model) => model.id === override)
-      ? override
-      : agentParams.model;
-  const effort = thread.overrides.effort;
-  return effort ? { ...agentParams, model, reasoning: effort } : { ...agentParams, model };
-}
-
 export function modelInfo(
   gateway: AssembleNextTurnContextInput["gateway"],
   id: string | undefined,
@@ -233,10 +221,7 @@ export async function threadModelId(
   >,
 ): Promise<string | undefined> {
   const binding = await followedThreadBinding(input);
-  return (
-    turnGatewayParams(input.gateway, input.thread, { model: binding.configuration.model }).model ??
-    input.gateway.getDefaultModel()
-  );
+  return binding.configuration.model ?? input.gateway.getDefaultModel();
 }
 
 export function lazyThreadModel(
@@ -308,10 +293,14 @@ export async function prepareNextTurnContext(
     }
   }
 
-  const gatewayParams = turnGatewayParams(input.gateway, thread, agentContext.gatewayParams);
+  const gatewayParams = agentContext.gatewayParams;
   const resolvedModel = modelInfo(input.gateway, gatewayParams.model);
   const promptHints = input.promptHintsFor(resolvedModel?.id);
-  const rendered = renderPromptHints(systemPrompt, tools, promptHints);
+  const rendered = renderPromptHints(
+    withReadGuidance(systemPrompt, agentContext.readOnly),
+    tools,
+    promptHints,
+  );
   const activeHistory = await projectActiveHistoryWithBakes(
     input.turns,
     input.blocks,
@@ -383,6 +372,7 @@ export async function prepareNextTurnContext(
     promptCacheKey: cacheKeyOwner,
     eventSink: input.eventSink,
     policy: agentContext.policy,
+    readOnly: agentContext.readOnly,
     gatewayParams,
     resolvedModel: resolvedModel ?? null,
     promptHints,
@@ -395,6 +385,12 @@ export async function prepareNextTurnContext(
     creditedBlockIds: activeHistory.creditedBlockIds,
     preparationUpdates,
   };
+}
+
+function withReadGuidance(prompt: string, readOnly: boolean): string {
+  return readOnly && !prompt.split("\n\n").includes(READ_PERMISSION_GUIDANCE)
+    ? `${prompt}\n\n${READ_PERMISSION_GUIDANCE}`
+    : prompt;
 }
 
 function workBindingForRequest(
@@ -463,7 +459,7 @@ export async function persistPreparedPromptBake(
   const bakedTools = toolsFromBakedJson(result.bake.bakedTools);
   const plainTools = toolsFromBakedJson(pendingBake.content.bakedTools) ?? [];
   const { systemPrompt, tools } = renderPromptHints(
-    result.bake.composedSystemPrompt,
+    withReadGuidance(result.bake.composedSystemPrompt, assembled.readOnly),
     bakedTools ? withInvokedSkillTool(bakedTools, plainTools) : plainTools,
     assembled.promptHints,
   );

@@ -110,8 +110,10 @@ export function AgentPickerPanel({
             slug: bound.data.selection.slug,
             name: bound.data.name,
             description: bound.data.description,
-            model: bound.data.model,
-            effort: bound.data.effort,
+            model: bound.data.defaultModel ?? bound.data.model,
+            effort:
+              bound.data.defaultEffort === undefined ? bound.data.effort : bound.data.defaultEffort,
+            modelDefaults: bound.data.modelDefaults,
             primary: true,
             unavailableReasons: bound.data.unavailableReasons,
           }
@@ -232,14 +234,33 @@ export function AgentPickerPanel({
   const runsOn = overrides.model ?? shown.model;
   const option = (id: string | null) =>
     id ? options?.models.find((model) => model.id === id) : undefined;
-  const runsOnOption = option(runsOn);
+  const selected = option(runsOn);
+  const settled =
+    shown === own && bound.data?.overrides && sameOverrides(overrides, bound.data.overrides)
+      ? bound.data
+      : undefined;
+  const runsOnOption = settled
+    ? option(settled.model)
+    : selected?.available
+      ? selected
+      : option(shown.model);
+  const defaultEffortFor = (model: ModelOption | undefined, isOverride: boolean) => {
+    const row = isOverride && shown.modelDefaults?.find((entry) => entry.model === model?.id);
+    return row ? row.effort : shown.effort;
+  };
   const awaitsBinding = shown === own && bound.isPending;
   const bindingFailed = shown === own && bound.isError;
   const levels = options?.reasoningLevels ?? [];
-  const ownLevel = settledReasoning(shown.effort, runsOnOption, levels);
-  const thinksAt = overrides.effort
-    ? settledReasoning(overrides.effort, runsOnOption, levels)
-    : ownLevel;
+  const ownLevel = settledReasoning(
+    defaultEffortFor(runsOnOption, overrides.model !== null && selected?.available === true),
+    runsOnOption,
+    levels,
+  );
+  const thinksAt = settled
+    ? settledReasoning(settled.effort, runsOnOption, levels)
+    : overrides.effort === null
+      ? ownLevel
+      : settledReasoning(overrides.effort, runsOnOption, levels);
 
   return (
     <Picker>
@@ -395,10 +416,14 @@ export function AgentPickerPanel({
                       const next = option(id);
                       const effort =
                         overrides.effort && settledReasoning(overrides.effort, next, levels);
+                      const model = id === shown.model ? null : id;
                       adjust(shown, {
-                        model: id === shown.model ? null : id,
+                        model,
                         effort:
-                          effort === settledReasoning(shown.effort, next, levels) ? null : effort,
+                          effort ===
+                          settledReasoning(defaultEffortFor(next, model !== null), next, levels)
+                            ? null
+                            : effort,
                       });
                     }}
                   />
