@@ -4,15 +4,8 @@ import type { LucideIcon } from "lucide-react";
 
 import { familyIcon } from "@/components/app/link-chip/family-icons";
 import { schemeLabel } from "@/lib/context-area";
-import { isSharedTree, SHARED_TREE_SCHEMES } from "@/lib/tree-address";
 
 export { schemeLabel } from "@/lib/context-area";
-
-export const EDITOR_CONTEXT_SCHEMES = SHARED_TREE_SCHEMES;
-
-export function schemeAllowsCreation(scheme: ProjectContextTreeScheme): boolean {
-  return isSharedTree(scheme);
-}
 
 export function areaOf(
   scheme: ProjectContextTreeScheme,

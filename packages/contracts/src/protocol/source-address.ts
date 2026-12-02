@@ -7,7 +7,7 @@ import {
 } from "../address.js";
 import { decodeWorkHandle } from "../handles.js";
 import type { ResolvedWorkAuthority } from "../works/index.js";
-import type { ProjectContextTreeScheme } from "./http-types.js";
+import { PROJECT_CONTEXT_TREE_SCHEMES, type ProjectContextTreeScheme } from "./http-types.js";
 
 export type SourceOwnerHandle =
   | { kind: "contextual" }
@@ -77,3 +77,5 @@ export function isUnownedSource(
 ): scheme is Exclude<ProjectContextTreeScheme, "scratch" | "uploads"> {
   return !isOwnedSource(scheme);
 }
+
+export const UNOWNED_SOURCE_SCHEMES = PROJECT_CONTEXT_TREE_SCHEMES.filter(isUnownedSource);

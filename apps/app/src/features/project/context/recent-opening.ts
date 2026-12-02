@@ -1,7 +1,7 @@
+import { isUnownedSource } from "@meridian/contracts/protocol";
 import type { RecentAddress, RecentOpening } from "@/client/recents";
 import { readableRecentPath } from "@/client/recents";
 import type { OpenDocument } from "@/client/stores";
-import { isSharedTree } from "@/lib/tree-address";
 
 export function recentOpening(
   projectId: string,
@@ -9,7 +9,7 @@ export function recentOpening(
   openedAt: string,
 ): RecentOpening | null {
   if (tab.kind === "new") return null;
-  if (!isSharedTree(tab.scheme)) return null;
+  if (!isUnownedSource(tab.scheme)) return null;
   const path = readableRecentPath(tab.path);
   if (!path) return null;
   const address: RecentAddress = {

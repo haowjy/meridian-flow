@@ -35,7 +35,11 @@ export function addressTitle(uri: string | null | undefined): string | null {
   if (!uri) return null;
   const at = parseToolAddress(uri);
   if (at && isAddressRoot(at)) return null;
-  const segment = (at?.path ?? uri).split("/").filter(Boolean).at(-1);
+  return titleFromPath(at?.path ?? uri);
+}
+
+export function titleFromPath(path: string): string | null {
+  const segment = path.split("/").filter(Boolean).at(-1);
   return segment ? canonicalLeaf(readSegment(segment).name) : null;
 }
 

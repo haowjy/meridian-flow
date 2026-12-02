@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
+import { titleFromPath } from "@meridian/contracts";
 import type { DocumentDraftHint, DraftItem } from "@meridian/contracts/drafts";
 import { type DisplayLocation, describeMove } from "@/features/chat/document-display-name";
-import { titleFromPath } from "@/lib/document-title";
 
 export type TreeLine =
   | { kind: "rename" | "move" | "reorder"; name: string; place: string }

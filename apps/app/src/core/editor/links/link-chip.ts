@@ -3,9 +3,9 @@ import { parseToolAddress, resolveHref } from "@meridian/contracts/address";
 import {
   PROJECT_CONTEXT_TREE_SCHEMES,
   type ProjectContextTreeScheme,
+  sourcePathOf,
 } from "@meridian/contracts/protocol";
 import type { UploadState } from "@/core/uploads/upload-store";
-import { contextArea } from "@/lib/context-area";
 import { fileTypeLabel } from "@/lib/file-type-label";
 import { formatBytes } from "@/lib/format-size";
 
@@ -43,7 +43,7 @@ export function linkChip(
     const address = parseToolAddress(entry.document.uri);
     return {
       state: entry.draft ? "draft" : "filled",
-      icon: (address && contextArea(address)) ?? "file",
+      icon: (address && sourcePathOf(address)?.scheme) ?? "file",
     };
   }
   if (entry?.state === "folder") return { state: "filled", icon: "folder" };
@@ -64,7 +64,10 @@ export function referenceChip(
   const address = parseToolAddress(reference.uri);
   return {
     state: available ? "filled" : "dashed",
-    icon: reference.kind === "folder" ? "folder" : ((address && contextArea(address)) ?? "file"),
+    icon:
+      reference.kind === "folder"
+        ? "folder"
+        : ((address && sourcePathOf(address)?.scheme) ?? "file"),
   };
 }
 
@@ -77,8 +80,8 @@ export function linkChipAttributes(chip: LinkChip): {
 
 function targetFamily(target: LinkTarget, baseUri: string | null): ProjectContextTreeScheme | null {
   const holder = baseUri ? parseToolAddress(baseUri) : null;
-  const address = resolveHref(linkTargetHref(target), holder);
-  return address ? contextArea(address) : holder && contextArea(holder);
+  const address = resolveHref(linkTargetHref(target), holder) ?? holder;
+  return (address && sourcePathOf(address)?.scheme) ?? null;
 }
 
 function fileFacts(name: string, mimeType: string, sizeBytes: number | null): string | null {

@@ -1,5 +1,8 @@
-import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { isSharedTree } from "@/lib/tree-address";
+import {
+  isProjectContextTreeScheme,
+  isUnownedSource,
+  type ProjectContextTreeScheme,
+} from "@meridian/contracts/protocol";
 
 export const ACCOUNT_RECENTS_CAP = 50;
 export const ACCOUNT_RECENTS_STORAGE_KEY = "meridian:account-recents";
@@ -56,7 +59,8 @@ export function readableRecentPath(path: string): string | null {
 }
 
 function documentAddress(scheme: string, path: string): RecentAddress | null {
-  if (!isSharedTree(scheme) || !readableRecentPath(path)) return null;
+  if (!isProjectContextTreeScheme(scheme) || !isUnownedSource(scheme) || !readableRecentPath(path))
+    return null;
   return {
     kind: "document",
     scheme,

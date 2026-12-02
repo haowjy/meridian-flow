@@ -3,6 +3,7 @@ import {
   parseLinkRef,
   resolveStoredLink,
   resolveStoredLinkAddress,
+  titleFromPath,
 } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { ResolvedDocumentLink } from "@meridian/contracts/protocol";
@@ -16,7 +17,6 @@ import {
   type LocalLinkAnswer,
   linkTargetHref,
 } from "@/core/editor/links";
-import { titleFromPath } from "@/lib/document-title";
 import { createProjectLinkCatalog } from "./project-link-catalog";
 import type { LinkableDocument, LinkableDocumentIndex } from "./useLinkableDocuments";
 

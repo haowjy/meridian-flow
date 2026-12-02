@@ -8,7 +8,6 @@ import {
   sourceAddress,
   sourcePathOf,
 } from "@meridian/contracts/protocol";
-import { contextArea } from "@/lib/context-area";
 
 const CREATABLE_LINK_SCHEMES = ["manuscript", "kb", "user"] as const;
 export type CreatableLinkScheme = (typeof CREATABLE_LINK_SCHEMES)[number];
@@ -18,8 +17,11 @@ export function isCreatableLinkScheme(scheme: string): scheme is CreatableLinkSc
 }
 
 export function isLinkDocumentAddress(address: Address): boolean {
-  const area = contextArea(address);
-  return area !== null && (area === "scratch" || area === "unfiled" || isCreatableLinkScheme(area));
+  const scheme = sourcePathOf(address)?.scheme;
+  return (
+    scheme !== undefined &&
+    (scheme === "scratch" || scheme === "unfiled" || isCreatableLinkScheme(scheme))
+  );
 }
 
 export function linkedDocumentName(name: string): string | null {

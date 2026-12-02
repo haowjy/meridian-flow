@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { splitDocumentHrefSuffix } from "@meridian/contracts";
+import { splitDocumentHrefSuffix, titleFromPath } from "@meridian/contracts";
 import {
   type Address,
   parseToolAddress,
@@ -13,8 +13,6 @@ import {
 } from "@meridian/contracts/protocol";
 import { humanizeSkillSlug, skillFile } from "@meridian/thread-client";
 import { areaOf, schemeLabel } from "@/features/project/context/context-schemes";
-
-import { titleFromPath } from "@/lib/document-title";
 
 type DisplayOwner = ScratchOwner | { kind: "lineage"; rootThreadRef: string };
 

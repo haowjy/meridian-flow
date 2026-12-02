@@ -1,6 +1,5 @@
 import { t } from "@lingui/core/macro";
 import { resolveDocumentHref } from "@meridian/contracts";
-import { parseToolAddress, spaceAreaOf } from "@meridian/contracts/address";
 import { apiImageProxyPath } from "@meridian/contracts/protocol";
 import {
   type Dispatch,
@@ -94,7 +93,7 @@ function usePictureTarget(
     case "document":
       return { kind: "document", documentId: entry.document.documentId };
     case "missing": {
-      const path = displayedAddress(key.href);
+      const path = resolveDocumentHref(key.href, null)?.uri ?? key.href;
       return { kind: "unavailable", message: t`No image has been uploaded to ${path} yet.` };
     }
     case "gone":
@@ -110,13 +109,6 @@ function goneMessage(): string {
 function useLinkGeneration(resolution: LinkAnswerCache | null): unknown {
   const subscribe = useMemo(() => resolution?.subscribe ?? noSubscription, [resolution]);
   return useSyncExternalStore(subscribe, () => resolution?.assignment ?? null);
-}
-
-function displayedAddress(href: string): string {
-  const uri = resolveDocumentHref(href, null)?.uri ?? href;
-  const parsed = parseToolAddress(uri);
-  const area = parsed?.mount.kind === "space" ? spaceAreaOf(parsed.path) : null;
-  return area?.area === "manuscript" ? area.rest : uri;
 }
 
 function pictureTargetIdentity(target: PictureTarget): string {

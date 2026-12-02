@@ -1,7 +1,7 @@
+import { addressTitle } from "@meridian/contracts";
 import type { DraftItem } from "@meridian/contracts/drafts";
 import { readSegment } from "@meridian/contracts/protocol";
 import type { TreeView } from "@/core/project-tree/tree-view";
-import { documentTitleFromAddress } from "@/lib/document-title";
 import type { TreeLocation } from "@/lib/tree-address";
 import { treeRouteLocation } from "@/lib/tree-address";
 
@@ -27,7 +27,7 @@ export function projectWorkDraftFiles(
         documentName: movedFrom
           ? item.documentName
           : live
-            ? (documentTitleFromAddress(live.uri) ?? item.documentName)
+            ? (addressTitle(live.uri) ?? item.documentName)
             : item.documentName,
         contextLocation: location
           ? { scheme: location.scheme, path: location.path }

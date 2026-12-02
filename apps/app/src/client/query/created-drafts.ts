@@ -1,10 +1,9 @@
-import { draftItemKey } from "@meridian/contracts";
+import { addressTitle, draftItemKey } from "@meridian/contracts";
 import type { DraftItem } from "@meridian/contracts/drafts";
 import { pendingCreates, pendingRecords, replayView } from "@meridian/project-tree";
 import type { LoroDoc } from "loro-crdt";
 import { useMemo } from "react";
 import { draftTreeVersion } from "@/core/project-tree/tree-version";
-import { documentTitleFromAddress } from "@/lib/document-title";
 import { treeRouteLocation } from "@/lib/tree-address";
 import { useTreeList } from "./useProjectTree";
 import { useProjectTreesAt } from "./useProjectTrees";
@@ -41,7 +40,7 @@ export function useCreatedDrafts(
             isNew: true,
             binary: false,
             wholeItem: true,
-            documentName: uri ? documentTitleFromAddress(uri) : null,
+            documentName: uri ? addressTitle(uri) : null,
             contextLocation: location ? { scheme: location.scheme, path: location.path } : null,
             tree: null,
             actorThreads: [],

@@ -1,10 +1,9 @@
 import type { DraftId } from "@meridian/contracts";
 import { mountMode } from "@meridian/contracts/address";
 import {
-  isUnownedSource,
-  PROJECT_CONTEXT_TREE_SCHEMES,
   type SourceOwnerHandle,
   sourceAddress,
+  UNOWNED_SOURCE_SCHEMES,
 } from "@meridian/contracts/protocol";
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ResolvedWorkAuthority, WorkHandle } from "@meridian/contracts/works";
@@ -52,8 +51,6 @@ import type {
 } from "./ports/context-port.js";
 import type { ProjectHintPort } from "./ports/project-hints.js";
 
-const PROJECT_CONTEXTFS_SCHEMES: readonly ProjectContextFsScheme[] =
-  PROJECT_CONTEXT_TREE_SCHEMES.filter(isUnownedSource);
 const WORK_SCOPED_CONTEXTFS_SCHEMES: readonly WorkScopedContextFsScheme[] = ["scratch"];
 
 export interface UnifiedContextPortFactory {
@@ -163,7 +160,7 @@ function buildProjectContextFsAdapters(
 ): Map<ContextScheme, ContextSchemeAdapter> {
   const { storeResolvers } = assembly;
   const adapters = new Map<ContextScheme, ContextSchemeAdapter>();
-  for (const scheme of PROJECT_CONTEXTFS_SCHEMES) {
+  for (const scheme of UNOWNED_SOURCE_SCHEMES) {
     adapters.set(
       scheme,
       contextFsAdapter(assembly, {

@@ -102,7 +102,7 @@ explicitly reveals every target ancestor in the stored expansion model before
 the request starts. Clicking any scheme or folder disclosure while the row is
 open cancels creation and then performs the requested toggle; disclosure clicks
 must never feel inert. Sibling-collision
-validation uses the target folder's children. The rail's Files tree lists the project's own areas (Manuscript, KB, Unfiled) and User sits docked below it; creation in either is never Work-scoped: Scratch notes are made only from a Work's Files tab (New note) and by the AI, and Uploads are intake only (`schemeAllowsCreation`). Starting a creation anywhere
+validation uses the target folder's children. The rail's Files tree lists the project's own areas (Manuscript, KB, Unfiled) and User sits docked below it; creation in either is never Work-scoped: Scratch notes are made only from a Work's Files tab (New note) and by the AI, and Uploads are intake only. Starting a creation anywhere
 replaces a pending one; Escape/blur semantics are the shared
 `useInlineEdit` contract.
 

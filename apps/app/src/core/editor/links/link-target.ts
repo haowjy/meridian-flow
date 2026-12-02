@@ -1,6 +1,5 @@
-import { splitDocumentHrefSuffix } from "@meridian/contracts";
+import { addressTitle, splitDocumentHrefSuffix } from "@meridian/contracts";
 import { resolveHref } from "@meridian/contracts/address";
-import { documentTitleFromAddress } from "@/lib/document-title";
 
 export type InternalLinkTarget =
   | { kind: "address"; addressKind: "document" | "folder"; uri: string }
@@ -89,7 +88,7 @@ export function linkTargetLabel(target: LinkTarget): string {
   if (target.kind === "external") return target.url;
   const written = target.kind === "address" ? target.uri : target.path;
   const { path, suffix } = splitDocumentHrefSuffix(written);
-  const name = documentTitleFromAddress(safeDecode(path).replace(/\/+$/, ""));
+  const name = addressTitle(safeDecode(path).replace(/\/+$/, ""));
   return name ? `${name}${suffix}` : written;
 }
 

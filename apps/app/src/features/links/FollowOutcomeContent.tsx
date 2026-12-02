@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { addressTitle } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { ReactNode } from "react";
@@ -14,7 +15,6 @@ import {
   schemeLabel,
 } from "@/features/project/context/context-schemes";
 import { useOpenCreatedDocument } from "@/features/project/review-launch";
-import { documentTitleFromAddress } from "@/lib/document-title";
 import type { LinkDocumentRef } from "./follow-link";
 import { linkCreationTarget, useCreateLinkedDocument } from "./use-create-linked-document";
 
@@ -36,10 +36,7 @@ export function followOutcomeTitle(outcome: LinkFollowOutcome): ReactNode {
 }
 
 function targetName(outcome: LinkFollowOutcome): string {
-  return (
-    (outcome.address && documentTitleFromAddress(outcome.address)) ||
-    linkTargetLabel(outcome.target)
-  );
+  return (outcome.address && addressTitle(outcome.address)) || linkTargetLabel(outcome.target);
 }
 
 function TargetLocation({

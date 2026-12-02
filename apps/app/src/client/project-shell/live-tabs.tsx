@@ -1,7 +1,7 @@
+import { isUnownedSource } from "@meridian/contracts/protocol";
 import { createContext, type ReactNode, useCallback, useContext, useMemo } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { ownerOfSource, type ProjectTrees, useProjectTrees } from "@/client/query/useProjectTrees";
-import { isSharedTree } from "@/lib/tree-address";
 import type { OpenDocument } from "../stores";
 import { type Lane, type MainTabs, mainTabKey, useMainTabs } from "./main-tabs";
 import { serverDocumentFromFile } from "./open-document-from-file";
@@ -51,7 +51,7 @@ function useProjectLiveTabs(projectId: string): LiveTabs {
     () =>
       recorded.flatMap((tab): Lane<"document">["tabs"][number][] => {
         const { document } = tab;
-        if (document.kind === "new" || !isSharedTree(document.scheme)) return [tab];
+        if (document.kind === "new" || !isUnownedSource(document.scheme)) return [tab];
         const current = currentTab(trees, document);
         if (current) return [{ kind: "document", document: current }];
         return trees.isComplete ? [] : [tab];
