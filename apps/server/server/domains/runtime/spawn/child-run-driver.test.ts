@@ -17,7 +17,7 @@ function saved(
     callerTurnId: "parent-turn",
     toolCallId: "spawn-call",
     cardBlockId: "card-id",
-    agentSlug: "critic",
+    agentSlug: "fixture-reviewer",
     name: null,
     capture: null,
     captureToolCallId: null,

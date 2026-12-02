@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import { listAgentFiles, readSavedAgentFile, readThreadAgent } from "@/client/api/agents-api";
 import { projectReadEnabled } from "./project-read-gate";
+import { threadQueryKeys } from "./thread-query-keys";
 import { agentCatalogQueryKey } from "./useAgentCatalog";
 import { useProjectTreeViews } from "./useProjectTree";
 
@@ -48,6 +49,10 @@ export async function invalidateAgentReads(
 ): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: agentFilesKey(projectId) }),
+    queryClient.invalidateQueries({
+      queryKey: threadQueryKeys.all,
+      predicate: ({ queryKey }) => queryKey[2] === "agent" && queryKey[3] === accountId,
+    }),
     queryClient.invalidateQueries({ queryKey: agentCatalogQueryKey(accountId, projectId) }),
     queryClient.invalidateQueries({ queryKey: agentCatalogQueryKey(accountId) }),
   ]);
@@ -83,7 +88,7 @@ export function useThreadAgent(threadId: string | null) {
   const accountSignal = useAccountEpochSignal();
   const accountId = useAccountId();
   return useQuery({
-    queryKey: ["thread-agent", accountId, threadId],
+    queryKey: [...threadQueryKeys.agent(threadId), accountId],
     queryFn: ({ signal }) =>
       readThreadAgent(AbortSignal.any([accountSignal, signal]), threadId ?? ""),
     enabled: threadId !== null,

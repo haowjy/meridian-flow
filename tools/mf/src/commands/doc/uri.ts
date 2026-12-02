@@ -9,8 +9,8 @@ import {
   type ContextOwner,
   type DocumentRoom,
   documentAddressSchema,
+  documentFilenameAt,
   type ProjectContextTreeScheme,
-  parseDocumentFilename,
 } from "@meridian/contracts/protocol";
 import { CliError, usageError } from "../../core/cli-error";
 import type { Session } from "../../core/session";
@@ -87,7 +87,6 @@ export async function resolveUri(
       );
     }
   }
-  const slash = path.lastIndexOf("/");
   if (!path) {
     const uri = formatParsedContextUri(scheme, "", ownerAuthority);
     const chatId = chatRef === null ? null : await resolveThreadId(session, chatRef, projectId);
@@ -95,7 +94,7 @@ export async function resolveUri(
       rootRef === null ? null : await resolveThreadId(session, rootRef, projectId);
     return { scheme, path: "", uri, workId, chatRef, chatId, rootThreadId };
   }
-  const parsedName = parseDocumentFilename(path.slice(slash + 1));
+  const parsedName = documentFilenameAt(scheme, path);
   if (!parsedName.ok) throw usageError(parsedName.error.message);
   const uri = formatParsedContextUri(scheme, path, ownerAuthority);
   const chatId = chatRef === null ? null : await resolveThreadId(session, chatRef, projectId);
@@ -123,10 +122,13 @@ export async function resolveDocumentRoom(
   projectId: string,
   target: ResolvedUri,
   draft?: string,
-): Promise<DocumentRoom> {
+): Promise<{ room: DocumentRoom; filetype: string | null }> {
   if (!draft) {
-    const { documentId } = await resolveDocument(session, projectId, target);
-    return { kind: "live", documentId };
+    const { documentId, entry } = await resolveDocument(session, projectId, target);
+    return {
+      room: { kind: "live", documentId },
+      filetype: "filetype" in entry ? entry.filetype : null,
+    };
   }
   const trees = new Trees(session, projectId);
   try {
@@ -134,9 +136,12 @@ export async function resolveDocumentRoom(
     const { node } = lookupPath(list.replay({ draft }), source, target.path);
     if (node?.kind !== "document")
       throw new CliError("not_found", `No document at ${target.uri} in draft ${draft}`);
-    return list.onlyInDraft(node.id, draft)
-      ? { kind: "live", documentId: node.id }
-      : { kind: "fork", draftId: draft, documentId: node.id };
+    return {
+      room: list.onlyInDraft(node.id, draft)
+        ? { kind: "live", documentId: node.id }
+        : { kind: "fork", draftId: draft, documentId: node.id },
+      filetype: node.filetype ?? null,
+    };
   } finally {
     await trees.close();
   }

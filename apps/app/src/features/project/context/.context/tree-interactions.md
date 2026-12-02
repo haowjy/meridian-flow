@@ -46,13 +46,14 @@ swallowing a same-tick `focus()`.
 | initial | `""` | `entry.name` (or the failed repair name) |
 | unchanged | — | current name |
 | validate | the codec and whitespace; a sibling's name makes a twin | the same |
-| select | — | the part before a visible extension; all of a prose name |
+| select | — | the part before a visible extension; all of a prose or source name |
 
 Names are compared and submitted as the contracts codec stores them
 (`storedFilename` in `context-entry-name.ts`), given the row's own
-facts (`NamedRow`: its stored `extension` and whether it is `editable`, never read from
-the suffix): a prose name has no extension, so `Chapter 13.md` typed on `Chapter 13` is no change; a
-bare name keeps the renamed file's visible extension (`settings` on `config.toml`). No create,
+facts (`NamedRow`: its `filetype`, `extension` and whether it is `editable`, never inferred
+from the suffix): a prose name has no extension, so `Chapter 13.md` typed on `Chapter 13` is no change; a
+bare name keeps the renamed file's visible extension (`settings` on `config.toml`). A `source`
+file keeps exactly the name typed, including the choice to omit, add or change the extension. No create,
 rename or move checks or warns about a sibling's name: one a sibling has makes a twin (the later's
 path carries `~id`). The codec's `invalid_name` message
 shows on the field. A rename sends the stored name (`storedFilename`) and the type it changes to, if any; a canonical name is never fed back into extension inheritance.

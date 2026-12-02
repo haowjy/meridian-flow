@@ -44,6 +44,7 @@ export function threadOverridesDomain(client: QueryClient): CommandDomain {
       },
       onSettled: (record) => {
         const { threadId } = record.body as ThreadSetOverridesBody;
+        void client.invalidateQueries({ queryKey: threadQueryKeys.agent(threadId) });
         const startedAt = Date.now();
         rereadThenObserve(
           client,

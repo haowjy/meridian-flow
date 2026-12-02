@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import postgres from "postgres";
+import { agentFixture } from "../../../apps/server/server/test-support/agent-fixture.ts";
 import { LOCAL_DEV_POSTGRES_PORT } from "../../dev/lib/dev-db.ts";
 import { resolveCurrentRepoRoot } from "../../dev/lib/dev-env.ts";
 import { loopbackOrigin } from "../../dev/lib/dev-ports.ts";
@@ -57,11 +58,42 @@ const check = async (name: string, run: () => Promise<void>) => {
 };
 const threadId = (created: string) => /([0-9a-f-]{36})/.exec(created)?.[1] as string;
 
+const projectId = mf("project", "default").trim();
+const folder = `packages/agent-gate-${randomUUID()}/`;
+const fixturePaths: string[] = [];
+const saveFixture = () => {
+  const saved = http("POST", "/api/agents/save", {
+    projectId,
+    packages: [{ level: "project", folder }],
+  });
+  assert.equal(saved.status, 200, saved.body);
+  const [outcome] = value(saved.body).outcomes;
+  return outcome;
+};
+
 try {
+  await check("General is listed at the built-in level", async () => {
+    const listed = http("GET", `/api/agents?projectId=${projectId}`);
+    assert.equal(listed.status, 200, listed.body);
+    const general = value(listed.body).agents.find(
+      (agent: { slug: string }) => agent.slug === "general",
+    );
+    assert.equal(general?.level, "builtin");
+    assert.ok(general.selection, "General has no selection");
+  });
+
+  for (const [path, text] of Object.entries(agentFixture().files)) {
+    const uri = `agents://${folder}${path}`;
+    mf("doc", "put", uri, `--text=${text}`);
+    fixturePaths.push(uri);
+  }
+  const installed = saveFixture();
+  assert.equal(installed.outcome, "saved", JSON.stringify(installed));
+  assert.deepEqual(installed.leftOut, []);
+
   await check("a file with an Error is left out of the Save and no chat binds it", async () => {
     const slug = `gate-${Date.now().toString(36)}`;
     const path = `agents://agents/${slug}.md`;
-    const projectId = mf("project", "default").trim();
     mf(
       "doc",
       "put",
@@ -76,54 +108,55 @@ try {
       });
       assert.equal(saved.status, 200, "a Save is a result, never an HTTP error");
       const [outcome] = value(saved.body).outcomes;
-      assert.equal(outcome.outcome, "saved");
       assert.ok(outcome.leftOut.includes(`agents/${slug}.md`), `not left out: ${outcome.leftOut}`);
-      assert.equal(outcome.findings[0]?.severity, "error", "its error is first on the result");
+      assert.ok(
+        outcome.findings.some(
+          (finding: { file: string; severity: string }) =>
+            finding.file === `agents/${slug}.md` && finding.severity === "error",
+        ),
+      );
       const listed = value(http("GET", `/api/agents?projectId=${projectId}`).body).agents.find(
         (agent: { slug: string }) => agent.slug === slug,
       );
-      assert.ok(listed?.unavailableReasons.length > 0, "Agent is not listed with reasons");
-      const created = http("POST", "/api/threads", {
-        id: randomUUID(),
-        projectId,
-        agentSelection: listed.selection,
-        overrides: { model: null, effort: null },
-      });
-      assert.ok(created.status >= 400, `thread creation was not refused: ${created.status}`);
+      assert.equal(listed, undefined, "an Agent with no good Save must not enter the catalog");
     } finally {
       mf("doc", "rm", path);
     }
   });
 
   await check(
-    "Critic's write to a manuscript is refused and the document does not exist",
+    "Fixture Reviewer's write to a manuscript is refused and the document does not exist",
     async () => {
-      const id = threadId(mf("thread", "create", "--agent", "critic", "--title", "gate critic"));
-      const sent = mf(
-        "thread",
-        "send",
-        id,
-        "write a scene",
-        "--mock",
-        "@tools/mf/fixtures/mock-write.json",
+      const id = threadId(
+        mf("thread", "create", "--agent", "fixture-reviewer", "--title", "gate reviewer"),
       );
+      const path = `manuscript://agent-gate-${randomUUID()}`;
+      const script = JSON.stringify({
+        steps: [
+          { toolCalls: [{ name: "write", args: { command: "create", path, content: "Scene." } }] },
+          { text: "Write attempt complete." },
+        ],
+      });
+      const sent = mf("thread", "send", id, "write a scene", "--mock", script);
       assert.match(sent, /permission_denied/);
-      assert.match(sent, /agent_read_only/);
-      assert.throws(() => mf("doc", "read", "manuscript://Scene"), /No live document/);
+      assert.match(sent, /This agent has no .*write.* tool/);
+      assert.throws(() => mf("doc", "read", path), /No live document/);
     },
   );
 
-  await check("children Muse spawns that are read-only are bound read", async () => {
-    const id = threadId(mf("thread", "create", "--agent", "muse", "--title", "gate muse"));
-    const spawn = (agent: string) => ({
+  await check("both children Fixture Writer spawns are bound read", async () => {
+    const id = threadId(
+      mf("thread", "create", "--agent", "fixture-writer", "--title", "gate writer"),
+    );
+    const spawn = (name: string) => ({
       name: "spawn",
-      args: { agent, prompt: "Check chapter 1.", name: `${agent} check` },
+      args: { agent: "fixture-reviewer", prompt: "Check chapter 1.", name },
     });
     const script = JSON.stringify({
       steps: [
         {
           text: "Asking for checks.",
-          toolCalls: [spawn("continuity-checker"), spawn("reader-sim")],
+          toolCalls: [spawn("scene check"), spawn("dialogue check")],
         },
         { text: "Done." },
       ],
@@ -137,7 +170,12 @@ try {
     for (const row of rows) assert.equal(row.permission, "read", `${row.name} is not read-only`);
   });
 } finally {
-  await sql.end();
+  try {
+    for (const path of fixturePaths) mf("doc", "rm", path);
+    if (fixturePaths.length) saveFixture();
+  } finally {
+    await sql.end();
+  }
 }
 if (failures.length) {
   console.log(`\n${failures.length} failed: ${failures.join("; ")}`);

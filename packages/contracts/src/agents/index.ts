@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isUuid } from "../request-id.js";
+import { threadOverridesSchema } from "../threads/thread.js";
 import {
   type InvocationPatch,
   type ReasoningLevel,
@@ -26,6 +27,12 @@ export const agentSelectionSchema = z.strictObject({
 });
 export type AgentSelection = z.infer<typeof agentSelectionSchema>;
 export type AgentLevel = "builtin" | "user" | "project";
+const agentModelDefaultSchema = z.object({
+  model: z.string(),
+  effort: reasoningLevelSchema.nullable(),
+});
+export type AgentModelDefault = z.infer<typeof agentModelDefaultSchema>;
+
 export interface AgentCatalogItem {
   selection: AgentSelection | null;
   slug: string;
@@ -34,6 +41,7 @@ export interface AgentCatalogItem {
   description: string;
   model: string | null;
   effort: ReasoningLevel | null;
+  modelDefaults?: AgentModelDefault[];
   primary: boolean;
   level: AgentLevel;
   shadows: AgentLevel[];
@@ -54,6 +62,7 @@ export const agentCatalogSchema = z.object({
       description: z.string(),
       model: z.string().nullable(),
       effort: reasoningLevelSchema.nullable(),
+      modelDefaults: z.array(agentModelDefaultSchema).optional(),
       primary: z.boolean(),
       level: agentLevelSchema,
       shadows: z.array(agentLevelSchema),
@@ -71,7 +80,6 @@ export interface AgentFileStatus {
   nameWarnings: AgentFinding[];
   savedNameWarnings: AgentFinding[];
   saved: boolean;
-  savedVersionInUse: boolean;
   pickable: boolean;
   shadows: AgentLevel[];
   hiddenBy: AgentLevel | null;
@@ -92,7 +100,6 @@ export const agentFilesSchema = z.object({
       nameWarnings: z.array(agentFindingSchema),
       savedNameWarnings: z.array(agentFindingSchema),
       saved: z.boolean(),
-      savedVersionInUse: z.boolean(),
       pickable: z.boolean(),
       shadows: z.array(agentLevelSchema),
       hiddenBy: agentLevelSchema.nullable(),
@@ -112,6 +119,10 @@ export const threadAgentSchema = z.object({
   stale: z.boolean(),
   model: z.string(),
   effort: reasoningLevelSchema.nullable(),
+  overrides: threadOverridesSchema.optional(),
+  defaultModel: z.string().optional(),
+  defaultEffort: reasoningLevelSchema.nullable().optional(),
+  modelDefaults: z.array(agentModelDefaultSchema).optional(),
   unavailableReasons: z.array(z.string()),
 });
 export type ThreadAgent = z.infer<typeof threadAgentSchema>;

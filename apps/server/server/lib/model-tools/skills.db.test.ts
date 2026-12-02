@@ -1,6 +1,3 @@
-import { readdir, readFile } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Thread } from "@meridian/contracts/threads";
 import { toolContentText } from "@meridian/contracts/threads";
 import { createDb } from "@meridian/database";
@@ -12,13 +9,13 @@ import * as schema from "@meridian/database/schema";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createAllowAllFileAccess } from "../../domains/file-policy/index.js";
 import {
-  type AgentSourceSnapshot,
   createBoundAgentCatalog,
   createDrizzleAgentRevisionStore,
   noLevelFiles,
 } from "../../domains/packages/index.js";
 import { createToolExecutor, createToolRegistry } from "../../domains/runtime/index.js";
 import { loadUserSkillBody } from "../../domains/runtime/loop/available-skills.js";
+import { agentFixture } from "../../test-support/agent-fixture.js";
 import { deleteDrizzleRows } from "../../test-support/drizzle-reset.js";
 import { createModelToolRegistrations, type ToolWiringDeps } from "./index.js";
 
@@ -27,22 +24,8 @@ const PROJECT = "00000000-0000-4000-8000-000000000982";
 const PARENT = "00000000-0000-4000-8000-000000000983";
 const CHILD = "00000000-0000-4000-8000-000000000984";
 const SPAWN_TURN = "00000000-0000-4000-8000-000000000985";
-const LAUNCH_AGENTS = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../domains/packages/builtin/launch-agents",
-);
-const RESOURCE = "skills://story-review/resources/line-edit";
+const RESOURCE = "skills://fixture-review/resources/checklist";
 const url = process.env.DATABASE_URL;
-
-async function launchAgentsSource(): Promise<AgentSourceSnapshot> {
-  const files: Record<string, string> = {};
-  for (const entry of await readdir(LAUNCH_AGENTS, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    const absolute = path.join(entry.parentPath, entry.name);
-    files[path.relative(LAUNCH_AGENTS, absolute)] = await readFile(absolute, "utf8");
-  }
-  return { coordinate: "meridian-launch-agents", files };
-}
 
 if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
   describe.skip("user-invoked skills (postgres)", () => {});
@@ -85,9 +68,10 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
 
     it("lets the thread read a skill its user invoked, and not a spawned child", async () => {
       const agentCatalog = createBoundAgentCatalog({
+        offeredModels: [],
         store: agentRevisions,
         levelFiles: noLevelFiles,
-        builtins: [await launchAgentsSource()],
+        builtins: [agentFixture()],
         modelFor: (name) => name ?? "fixture-model",
         modelUnavailable: () => [],
       });
@@ -118,8 +102,6 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
           {
             threadId,
             permission: "edit",
-            threadWorkId: "work-1",
-            scratchOwner: { scope: "work", workId: "work-1" },
           },
         ],
         readChainPermission: async () => "edit",
@@ -142,27 +124,27 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
 
       const body = await loadUserSkillBody({
         thread: { id: PARENT, userId: USER, kind: "primary" } as Thread,
-        slug: "story-review",
+        slug: "fixture-review",
         agentRevisions,
         agentCatalog,
       });
       expect(body.readable).toBe(true);
 
       expect(await call(PARENT, "read", { path: RESOURCE })).toMatch(
-        /^skills:\/\/story-review\/resources\/line-edit\nPaths in this skill are relative to skills:\/\/story-review\/\.\n\n/,
+        /^skills:\/\/fixture-review\/resources\/checklist\nPaths in this skill are relative to skills:\/\/fixture-review\/\.\n\n/,
       );
       expect(await call(PARENT, "ls", { path: "skills://" })).toBe(
-        "skills://\n  story-review/ (read-only)",
+        "skills://\n  fixture-review/ (read-only)",
       );
-      expect(await call(PARENT, "skill", { name: "story-review" })).toMatch(
-        /^skills:\/\/story-review\/SKILL\nPaths in this skill are relative/,
+      expect(await call(PARENT, "skill", { name: "fixture-review" })).toMatch(
+        /^skills:\/\/fixture-review\/SKILL\nPaths in this skill are relative/,
       );
 
       expect(await call(CHILD, "read", { path: RESOURCE })).toBe(
         `status: document_not_found; path: ${RESOURCE}\n\nFile not found.`,
       );
-      expect(await call(CHILD, "skill", { name: "story-review" })).toBe(
-        'Skill "story-review" isn\'t available. This agent has no skills. (not_found)',
+      expect(await call(CHILD, "skill", { name: "fixture-review" })).toBe(
+        'Skill "fixture-review" isn\'t available. This agent has no skills. (not_found)',
       );
     });
   });

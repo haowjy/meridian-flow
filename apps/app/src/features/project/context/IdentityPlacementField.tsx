@@ -8,8 +8,9 @@ import type { OpenDocument } from "@/client/stores";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import type { TreeFile } from "@/core/project-tree/tree-view";
 import { cn } from "@/lib/utils";
-import { documentRow, entryNameStemEnd } from "./context-entry-name";
+import { entryNameStemEnd } from "./context-entry-name";
 import { areaOf, schemeLabel } from "./context-schemes";
 import {
   type AnnotatedFileSuggestion,
@@ -36,6 +37,7 @@ export function IdentityPlacementField({
   editorWorkId,
   document,
   location,
+  file,
   commit,
   onExit,
   onOpenExisting,
@@ -44,6 +46,7 @@ export function IdentityPlacementField({
   editorWorkId: string | null;
   document: OpenDocument;
   location: TabLocation;
+  file: TreeFile | null;
   commit: (target: IdentityCommitTarget) => Promise<IdentityCommitOutcome>;
   onExit: (reason: ExitReason) => void;
   onOpenExisting: (scheme: ProjectContextTreeScheme, path: string, owner: ContextOwner) => void;
@@ -75,8 +78,7 @@ export function IdentityPlacementField({
   useEffect(() => {
     const input = inputRef.current;
     input?.focus();
-    if (input?.value)
-      input.setSelectionRange(0, entryNameStemEnd(input.value, documentRow(location.leaf)));
+    if (input?.value) input.setSelectionRange(0, entryNameStemEnd(input.value, file ?? undefined));
   }, []);
 
   useEffect(() => {
@@ -88,7 +90,7 @@ export function IdentityPlacementField({
       if (suggestionTimer.current !== null) window.clearTimeout(suggestionTimer.current);
       suggestionTimer.current = window.setTimeout(() => {
         suggestionTimer.current = null;
-        setGhost(suggestionForSession(document, session));
+        setGhost(suggestionForSession(file, session));
       }, 300);
     };
     const stop = session.subscribeContent(refresh);
@@ -97,7 +99,7 @@ export function IdentityPlacementField({
       stop();
       if (suggestionTimer.current !== null) window.clearTimeout(suggestionTimer.current);
     };
-  }, [binding.state, provisionalPlacement, document]);
+  }, [binding.state, provisionalPlacement, document.kind, file]);
 
   const { workId: locationWorkId, rootThreadId, rootThreadRef } = location;
   const owner = useMemo<ContextOwner>(
@@ -341,12 +343,12 @@ function treeSegments(path: string): string[] {
 }
 
 function suggestionForSession(
-  tab: OpenDocument,
+  file: TreeFile | null,
   session: import("@/core/editor/document-session").DocumentSession,
 ): string {
   const suggestion = suggestedNameFromDocument(session.docs);
-  if (!suggestion || tab.kind === "new") return suggestion;
-  const extension = tab.name.slice(entryNameStemEnd(tab.name, documentRow(tab.name)));
+  if (!suggestion || !file) return suggestion;
+  const extension = file.name.slice(entryNameStemEnd(file.name, file));
   return extension && !suggestion.endsWith(extension) ? `${suggestion}${extension}` : suggestion;
 }
 

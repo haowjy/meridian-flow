@@ -3,6 +3,7 @@ import { canonicalizeJsonObject } from "../../../shared/canonical-json.js";
 import { sha256 } from "./helpers.js";
 import {
   type AgentFields,
+  type AgentModelEntry,
   agentSlugOf,
   bodyOf,
   type Check,
@@ -10,6 +11,7 @@ import {
   type Diagnostic,
   GRAMMAR_VERSION,
   MANIFEST_PATH,
+  modelEntries,
   type Prepared,
   readPackage,
   skillSlugOf,
@@ -36,10 +38,10 @@ export interface PackageDiagnostic {
 export interface NormalizedAgentMetadata {
   name?: string;
   description?: string;
-  model?: string;
   effort?: ReasoningLevel;
+  models?: AgentModelEntry[];
   mode?: "primary" | "subagent";
-  permission?: "read" | "edit";
+  sandbox?: NonNullable<AgentFields["sandbox"]>;
   "model-invocable"?: boolean;
   "user-invocable"?: boolean;
   tools?: string[];
@@ -81,7 +83,7 @@ export function compilePackage(
   const problems = input.problems ?? {};
   const prepared = readPackage(files);
   const verdict = checkFiles(files, Object.keys(problems));
-  const manifest = manifestFindings(prepared, verdict, files, problems);
+  const manifest = manifestFindings(verdict, files, problems);
   const packageErrors = manifest.filter(isError);
   const skills = readSkills(prepared, verdict, problems, packageErrors);
 
@@ -236,7 +238,6 @@ const foundIn = (verdict: Check, file: string): PackageDiagnostic[] =>
     .map((item) => fromMars(file, item));
 
 function manifestFindings(
-  prepared: Prepared,
   verdict: Check,
   files: SkillFiles,
   problems: Record<string, string>,
@@ -270,20 +271,6 @@ function manifestFindings(
       ),
     );
   }
-  const { classification } = prepared;
-  if (
-    classification.kind !== "schema-1" &&
-    !findings.some((item) => item.code === "toml.invalid")
-  ) {
-    const schema = classification.kind === "schema-newer" ? ` ${classification.schema}` : "";
-    findings.push(
-      flow(
-        MANIFEST_PATH,
-        "package-not-schema-1",
-        `Mars reads this package as ${classification.kind}${schema}, not schema 1; Flow reads only schema 1 packages as written`,
-      ),
-    );
-  }
   return findings;
 }
 
@@ -312,7 +299,6 @@ interface Draft {
   body: string;
   errors: PackageDiagnostic[];
   warnings: PackageDiagnostic[];
-  permission: "read" | "edit" | undefined;
   tools: ToolMetadata;
 }
 
@@ -324,7 +310,6 @@ function problemAgent(slug: string, file: string, errors: PackageDiagnostic[]): 
     body: "",
     errors,
     warnings: [],
-    permission: undefined,
     tools: {},
   };
 }
@@ -354,7 +339,6 @@ function draftAgent(
     body: bodyOf(reading),
     errors: [...packageErrors],
     warnings: [],
-    permission: undefined,
     tools: {},
   };
   for (const item of foundIn(verdict, file)) {
@@ -363,81 +347,30 @@ function draftAgent(
   const { fields } = reading;
   if (!fields) return draft;
 
-  draft.permission = flowPermission(reading.frontmatter, file, draft.warnings);
-  if (
-    fields.sandbox === "read-only" ||
-    fields["model-policies"].some((rule) => rule.override?.sandbox === "read-only")
-  ) {
-    draft.permission = "read";
-  }
-  if (fields.tools.length) {
+  if (fields.tools.length || reading.frontmatter.some(([key]) => key === "tools")) {
     draft.tools = projectTools(fields.tools, (code, message, index) => {
-      draft.warnings.push(flow(file, code, message, "warning", ["tools", index]));
+      const path = index === undefined ? ["tools"] : ["tools", index];
+      draft.warnings.push(flow(file, code, message, "warning", path));
     });
   }
-  if (fields["model-policies"].length) {
-    draft.warnings.push(
-      flow(file, "model-policies-ignored", "model-policies are read, not applied", "warning"),
-    );
-  }
   return draft;
-}
-
-type Frontmatter = [string, unknown][];
-const isMap = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-function flowPermission(
-  frontmatter: Frontmatter,
-  file: string,
-  warnings: PackageDiagnostic[],
-): "read" | "edit" | undefined {
-  const overrides = frontmatter.find(([key]) => key === "harness-overrides")?.[1];
-  if (!isMap(overrides)) return undefined;
-  const block = overrides["meridian-flow"];
-  if (!isMap(block)) return undefined;
-  const path = ["harness-overrides", "meridian-flow"];
-  for (const key of Object.keys(block)) {
-    if (key !== "permission") {
-      warnings.push(
-        flow(file, "key-unknown", `Unknown key "${key}"; only permission is read`, "warning", [
-          ...path,
-          key,
-        ]),
-      );
-    }
-  }
-  if (!Object.hasOwn(block, "permission")) return undefined;
-  const value = block.permission;
-  if (value !== "read" && value !== "edit") {
-    warnings.push(
-      flow(
-        file,
-        "permission-invalid",
-        'Invalid permission; this Agent runs with "read" permission',
-        "warning",
-        [...path, "permission"],
-      ),
-    );
-    return "read";
-  }
-  return value;
 }
 
 function definitionOf(draft: Draft): CompiledAgentDefinition {
   const fields = draft.fields as AgentFields;
   const effort = fields.effort === "auto" ? null : fields.effort;
+  const models = modelEntries(fields);
   const metadata: NormalizedAgentMetadata = {
     ...(fields.name !== null ? { name: fields.name } : {}),
     ...(fields.description !== null ? { description: fields.description } : {}),
-    ...(fields.model !== null ? { model: fields.model } : {}),
     ...(fields.mode !== null ? { mode: fields.mode } : {}),
     "model-invocable": fields["model-invocable"],
     "user-invocable": fields["user-invocable"],
     ...(effort !== null ? { effort } : {}),
+    ...(models.length ? { models } : {}),
     skills: fields.skills,
     subagents: fields.subagents,
-    ...(draft.permission !== undefined ? { permission: draft.permission } : {}),
+    ...(fields.sandbox !== null ? { sandbox: fields.sandbox } : {}),
     ...draft.tools,
   };
   return { schemaVersion: 1, systemPrompt: draft.body, metadata };

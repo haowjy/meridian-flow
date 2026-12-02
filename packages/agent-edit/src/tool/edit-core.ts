@@ -6,10 +6,11 @@ import {
   encodeRoomVersion,
   freshServerPeerId,
   RoomDocs,
+  STRUCTURE_KEY,
   writeDocument,
 } from "@meridian/document-model";
 import { nodeOf, blocksOf as shapeBlocksOf, shapeSchemaOf } from "@meridian/loro-prosemirror";
-import type { PMNode } from "@meridian/markup";
+import { type PMNode, verbatimCodec } from "@meridian/markup";
 import { isEmptyDocument, withoutBlockIds } from "@meridian/prosemirror-schema";
 import type { Schema } from "prosemirror-model";
 import type { z } from "zod";
@@ -17,7 +18,7 @@ import { applyEdits } from "../apply/apply-edits.js";
 import { snapshotProjected } from "../apply/echo.js";
 import { resolveOverwrite } from "../apply/overwrite.js";
 import type { ResolvedEdit } from "../apply/types.js";
-import type { AgentEditCodecFactory } from "../codec-adapter.js";
+import { type AgentEditCodecFactory, createAgentEditCodecFactory } from "../codec-adapter.js";
 import type { Block } from "../codec-types.js";
 import { contentMerge } from "../content-merge/merge.js";
 import type { ShownBlock } from "../frontier.js";
@@ -78,7 +79,7 @@ export interface EditCoreOptions<C extends WriteContext = WriteContext> {
   ordinals: WriteOrdinals;
   schema: Schema;
   codec: AgentEditCodecFactory;
-  codecFor?(documentId: string): Promise<AgentEditCodecFactory>;
+  codeFiletype?(documentId: string): Promise<string | null>;
   links: DocumentLinksPort;
   documentEdits: DocumentEdits<C>;
   authorOfTurn(turnId: string): Promise<string | null>;
@@ -181,12 +182,19 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     context: WriteContext,
     use: (read: AgentRoomRead, copy: LoroDocument) => Promise<InternalWriteResult>,
   ): Promise<InternalWriteResult> {
+    const code = (await options.codeFiletype?.(documentId)) ?? null;
     const read = await rooms.readRoom(documentId, context);
     try {
-      return await use(read, new LoroDocument(read.docs, schema));
+      return await use(read, new LoroDocument(read.docs, schema, {}, code));
     } finally {
       read.docs.free();
     }
+  }
+
+  function codecFor(doc: LoroDocument): AgentEditCodecFactory {
+    return doc.codeFiletype === null
+      ? options.codec
+      : createAgentEditCodecFactory(verbatimCodec(options.codec.markup, schema, doc.codeFiletype));
   }
 
   async function links(
@@ -199,13 +207,16 @@ export function createEditCore<C extends WriteContext = WriteContext>(
       shown?: Awaited<ReturnType<NonNullable<WriteContext["shownLinks"]>>>;
     } = {},
   ): Promise<CommandLinks> {
-    return openCommandLinks(options, {
-      documentId,
-      stored: [...blocksOf(copy), ...(extra.stored ?? [])],
-      ...(extra.written ? { written: extra.written } : {}),
-      ...(extra.shown ? { shown: extra.shown } : {}),
-      context,
-    });
+    return openCommandLinks(
+      { links: options.links, codec: codecFor(copy) },
+      {
+        documentId,
+        stored: [...blocksOf(copy), ...(extra.stored ?? [])],
+        ...(extra.written ? { written: extra.written } : {}),
+        ...(extra.shown ? { shown: extra.shown } : {}),
+        context,
+      },
+    );
   }
 
   function blocksOf(copy: LoroDocument): PMNode[] {
@@ -319,7 +330,11 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     const frontiers = at ?? (created ? new Map([["s", []]]) : null);
     if (!frontiers) return { doc: copy, view: null, ...(recorded ? { uncomparable: true } : {}) };
     const view = read.docs.at(frontiers, freshServerPeerId());
-    return { doc: new LoroDocument(view, schema), view };
+    return { doc: new LoroDocument(view, schema, {}, copy.codeFiletype), view };
+  }
+
+  function emptyDocument(doc: LoroDocument): boolean {
+    return doc.codeFiletype === null ? isEmptyDocument(blocksOf(doc)) : !doc.blocks()[0]?.text();
   }
 
   async function create(
@@ -339,16 +354,16 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         : undefined;
     const content = command.command === "create" ? (command.content ?? "") : "";
     const given = copiedNodes;
-    const parsed: ParseForCommandResult = given
-      ? { ok: true, parsed: { blocks: [...given] } }
-      : parseForCommand((await options.codecFor?.(address.documentId)) ?? options.codec, content);
-    if (!parsed.ok) return status("invalid_write", parsed.message);
     const occupied: InternalWriteResult = {
       ...status("invalid_write", `${address.filePath} holds text; nothing was written.`),
       occupied: true,
     };
     return withRoom(address.documentId, context, async (read, copy) => {
-      const existing = !isEmptyDocument(blocksOf(copy));
+      const parsed: ParseForCommandResult = given
+        ? { ok: true, parsed: { blocks: [...given] } }
+        : parseForCommand(codecFor(copy), content);
+      if (!parsed.ok) return status("invalid_write", parsed.message);
+      const existing = !emptyDocument(copy);
       if (existing && command.overwrite !== true) return occupied;
       const planned = command.overwrite
         ? await planningDoc(read, copy, address.documentId, context, actor)
@@ -361,7 +376,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         });
         const assigner = linkAssigner(address.documentId, commandLinks, shown, context);
         let plan: Plan;
-        if (!isEmptyDocument(blocksOf(planned.doc))) {
+        if (!emptyDocument(planned.doc)) {
           const resolved = resolveOverwrite(
             {
               doc: planned.doc,
@@ -583,7 +598,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     const scratch = RoomDocs.create(shapeSchemaOf(schema), freshServerPeerId());
     try {
       writeDocument(scratch, shapeBlocksOf(schema.topNodeType.create(null, base)));
-      const read = new LoroDocument(scratch, schema);
+      const read = new LoroDocument(scratch, schema, {}, copy.codeFiletype);
       const plan = planWrite({ doc: read, codec: commandLinks.codec }, params);
       const resolved = plan.ok ? plan.assign(assigner) : plan;
       if (!resolved.ok || !applyEdits(read, resolved.edits).ok) return null;
@@ -694,7 +709,11 @@ export function createEditCore<C extends WriteContext = WriteContext>(
       {
         documentId: docId,
         room: read.room,
-        edit: editSince(copy.docs, since, written),
+        edit: editSince(
+          copy.docs,
+          since,
+          copy.codeFiletype === null ? written : written.filter((key) => key !== STRUCTURE_KEY),
+        ),
         wId: identity.ordinal,
         ...(identity.toolCallId ? { toolCallId: identity.toolCallId } : {}),
         threadId,

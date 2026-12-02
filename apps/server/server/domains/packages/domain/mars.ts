@@ -5,6 +5,7 @@ import {
   type DefinitionRead,
   type Diagnostic,
   type ManifestRead,
+  type ModelEntry,
   type Prepared,
   prepare,
   project,
@@ -16,7 +17,7 @@ import {
 
 export { rewriteBlock };
 
-export const GRAMMAR_VERSION = `mars-${version()}+flow-13`;
+export const GRAMMAR_VERSION = `mars-${version()}+flow-17`;
 
 const AGENT_PATH = /^agents\/([^/]+)\.md$/;
 const SKILL_PATH = /^skills\/([^/]+)\/SKILL\.md$/;
@@ -29,6 +30,48 @@ export const skillSlugOf = (path: string): string | undefined => SKILL_PATH.exec
 
 export type { AgentFields, Check, Diagnostic, Prepared, SkillFields };
 export { project as projectRules };
+
+export type AgentModelEntry = Pick<
+  ModelEntry,
+  "model" | "when" | "effort" | "sandbox" | "no-fallback"
+> & {
+  match?: "alias" | "id" | "glob";
+};
+
+export function modelEntries(fields: AgentFields): AgentModelEntry[] {
+  // The WASM reader returns bare names as strings despite the declaration's ModelEntry[].
+  const entries = (fields.models ?? (fields.model === null ? [] : [fields.model])).map(
+    (value): AgentModelEntry => {
+      if (typeof value === "string") return { model: value };
+      const { model, effort, sandbox, when, "no-fallback": noFallback } = value;
+      return {
+        model,
+        ...(effort === undefined ? {} : { effort }),
+        ...(sandbox === undefined ? {} : { sandbox }),
+        ...(when === undefined ? {} : { when }),
+        ...(noFallback === undefined ? {} : { "no-fallback": noFallback }),
+      };
+    },
+  );
+  // Mars reads the old concrete rules as list entries and keeps glob rules for settings only.
+  for (const rule of fields["model-policies"]) {
+    const { match, override, when } = rule;
+    const entry: AgentModelEntry =
+      "alias" in match
+        ? { model: match.alias, match: "alias" }
+        : "model" in match
+          ? { model: match.model, match: "id" }
+          : { model: match["model-glob"], match: "glob" };
+    entries.push({
+      ...entry,
+      ...(override?.effort === undefined ? {} : { effort: override.effort }),
+      ...(override?.sandbox === undefined ? {} : { sandbox: override.sandbox }),
+      ...(when === undefined || entry.match === "glob" ? {} : { when }),
+      ...(rule["no-fallback"] ? { "no-fallback": true } : {}),
+    });
+  }
+  return entries;
+}
 
 const encoder = new TextEncoder();
 const treeOf = (files: Record<string, string>) =>

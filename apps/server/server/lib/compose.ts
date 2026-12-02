@@ -240,6 +240,7 @@ import {
   agentModelUnavailableReasons,
   compactionSummarizerModel,
   modelFor,
+  offeredModelRows,
   promptHintsFor as registryPromptHintsFor,
   registryTokenRateSource,
 } from "./gateway/registry.js";
@@ -510,9 +511,7 @@ export async function createProductionApp(input: {
   const agentRevisions = createDrizzleAgentRevisionStore(db);
   const chainDeps = {
     threads: threadRepos.threads,
-    threadWorks: threadRepos.threadWorks,
     agentRevisions,
-    works: { findById: (id: string) => workRepo.findById(id) },
   };
   const readChain = (threadId: ThreadId) => readAgentChain(chainDeps, threadId);
   const readPermission = (threadId: ThreadId) => readChainPermission(chainDeps, threadId);
@@ -621,6 +620,7 @@ export async function createProductionApp(input: {
       }),
     builtins,
     modelFor: modelFor(gateway),
+    offeredModels: offeredModelRows(gateway),
     modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model),
   });
   const users = createDrizzleUserRepository({ db });

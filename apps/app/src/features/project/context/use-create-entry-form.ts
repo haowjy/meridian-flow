@@ -1,10 +1,15 @@
 import { t } from "@lingui/core/macro";
 import { agentsLocationOf } from "@meridian/contracts/agents";
-import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { classifyFiletype, documentFilenameAt } from "@meridian/contracts/protocol";
+import { normalEntryName } from "@meridian/contracts/context-entry-validation";
+import {
+  classifyFiletype,
+  documentFilenameAt,
+  type ProjectContextTreeScheme,
+  renderFilename,
+  type StoredFilenameResult,
+} from "@meridian/contracts/protocol";
 import type { LucideIcon } from "lucide-react";
-import { Folder } from "lucide-react";
-import { useCallback } from "react";
+import { FileCode, Folder } from "lucide-react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { type InlineEdit, useInlineEdit } from "@/components/ui/use-inline-edit";
 import { writeFirstAgentText } from "@/features/agents/agent-file-template";
@@ -46,12 +51,21 @@ export function useCreateEntryForm({
   const actions = useEntryActions(projectId);
   const registry = useDocumentSessionRegistry();
 
-  const handleSubmit = useCallback(
-    (typed: string) => {
-      const at = joinContextEntryPath(parent, typed.trim()).slice(1);
-      const stored = kind === "file" ? storedNameAt(scheme, at, typed) : null;
+  const storeName = (typed: string): StoredFilenameResult => {
+    const leaf = normalEntryName("folder", typed);
+    const parsed = documentFilenameAt(scheme, joinContextEntryPath(parent, leaf).slice(1));
+    if (!parsed.ok) return storedDocumentName(typed);
+    const { name, extension } = parsed.value;
+    return { ok: true, name: renderFilename(name, extension), filename: parsed.value };
+  };
+
+  const form = useInlineEdit({
+    initial: "",
+    validate: (draft) => validateContextEntryName(draft, kind, storeName),
+    onCommit: (typed) => {
+      const stored = kind === "file" ? storeName(typed) : null;
       if (stored && !stored.ok) throw new Error(stored.message);
-      const filetype = stored?.filetype ?? "markdown";
+      const filetype = stored?.filename.filetype ?? "markdown";
       if (stored && classifyFiletype(filetype).kind !== "tracked")
         throw new Error(t`This name can't be used. Try a different one.`);
       const made = (scheme === "user" ? actions.account : actions.project).create({
@@ -62,52 +76,23 @@ export function useCreateEntryForm({
           : { kind: "document" as const, filetype }),
       });
       const path = joinContextEntryPath(parent, made.name);
-      const location = kind === "file" ? agentsLocationOf(scheme, path.slice(1)) : null;
+      const location = filetype === "source" ? agentsLocationOf(scheme, path.slice(1)) : null;
       if (location) void writeFirstAgentText(registry, projectId, made.node, location.path);
       onCreated?.(made.node);
-    },
-    [actions, registry, projectId, scheme, kind, parentId, parent, onCreated],
-  );
-
-  const form = useInlineEdit({
-    initial: "",
-    validate: (draft) => validateContextEntryName(draft, kind),
-    onCommit: (name) => {
-      handleSubmit(name);
       onDone();
     },
     onCancel,
   });
 
+  const stored = kind === "file" ? storeName(form.draft) : null;
   return {
     ...form,
-    icon: kind === "folder" ? Folder : fileKindIcon(iconName(form.draft)),
+    icon:
+      kind === "folder"
+        ? Folder
+        : stored?.ok && stored.filename.filetype === "source"
+          ? FileCode
+          : fileKindIcon(stored?.ok ? stored.name : form.draft),
     placeholder: kind === "folder" ? t`Folder name` : t`File name`,
   };
-}
-
-/**
- * The name and kind a file typed at `path` is stored with: in an Agents location, the literal
- * name as code text (Mars reads those bytes); anywhere else, the name codec's.
- */
-function storedNameAt(
-  scheme: ProjectContextTreeScheme,
-  path: string,
-  typed: string,
-): { ok: true; name: string; filetype: string } | { ok: false; message: string } {
-  if (agentsLocationOf(scheme, path)) {
-    const parsed = documentFilenameAt(scheme, path);
-    return parsed.ok
-      ? { ok: true, name: typed.trim(), filetype: parsed.value.filetype }
-      : { ok: false, message: parsed.error.message };
-  }
-  const stored = storedDocumentName(typed);
-  return stored.ok
-    ? { ok: true, name: stored.name, filetype: stored.filename.filetype ?? "markdown" }
-    : { ok: false, message: stored.message };
-}
-
-function iconName(draft: string): string {
-  const stored = storedDocumentName(draft);
-  return stored.ok ? stored.name : draft;
 }
