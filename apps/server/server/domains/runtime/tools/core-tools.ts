@@ -262,7 +262,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         description:
           DOCUMENT_NAMES_DESCRIPTION +
           "\n" +
-          "Change documents. In draft mode your changes to a document go to its draft, except `.meridian/scratch/`, which is always edited directly. A list item is a block, and its indentation in the content places it.",
+          "Change documents. In draft mode changes go to the document's draft, except changes under `~/` and `.meridian/scratch/`, which land live. A list item is a block, and its indentation in the content places it.",
         inputSchema: modelToolSchema(WriteToolInputSchema),
       },
       input: WriteToolInputSchema,
