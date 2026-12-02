@@ -19,6 +19,7 @@ import {
 import { unwrapListQuery } from "@/client/query/list-query";
 import { useOwnerDraftList } from "@/client/query/useOwnerDrafts";
 import { type TreeViewResult, useProjectTreeView } from "@/client/query/useProjectTree";
+import { useMountedTreeView, useSpaceMounts } from "@/client/query/useSpaceMounts";
 import type { OpenDocument } from "@/client/stores";
 import { type AddressedDocument, resolveRouteDocumentOwner } from "./context/route-document-owner";
 import type { ProjectRouteIssue } from "./routing/ProjectRouteBoundary";
@@ -146,6 +147,7 @@ export type MainDocument = Readonly<{
 export function resolveMainDocument(input: {
   enabled: boolean;
   scheme: ProjectContextTreeScheme | null;
+  mountAlias?: string | null;
   path: string | null;
   workId: string | null;
   rootThreadId?: string | null;
@@ -176,6 +178,7 @@ export function resolveMainDocument(input: {
   const owner = resolveRouteDocumentOwner({
     locator: contextRouteRequest({
       scheme: input.scheme,
+      mountAlias: input.mountAlias ?? undefined,
       path: input.path,
       workId: input.workId,
       rootThreadId,
@@ -205,6 +208,7 @@ export function useMainDocument(input: {
   enabled: boolean;
   projectId: string;
   scheme: ProjectContextTreeScheme | null;
+  mountAlias?: string | null;
   path: string | null;
   workId: string | null;
   rootThreadId?: string | null;
@@ -213,16 +217,33 @@ export function useMainDocument(input: {
   addressState?: AddressState;
 }): MainDocument {
   const requested = input.enabled && input.scheme !== null && input.path !== null;
-  const tree = useProjectTreeView(input.projectId, input.scheme ?? "space", {
-    enabled: requested,
+  const mountAlias = input.mountAlias ?? null;
+  const spaceMounts = useSpaceMounts(input.projectId, {
+    enabled: requested && mountAlias !== null,
+  });
+  const activeMount = useMemo(
+    () => (mountAlias ? (spaceMounts.mounts.find((m) => m.alias === mountAlias) ?? null) : null),
+    [mountAlias, spaceMounts.mounts],
+  );
+  const mountedTree = useMountedTreeView(activeMount, {
+    enabled: requested && activeMount !== null,
+  });
+  const localTree = useProjectTreeView(input.projectId, input.scheme ?? "space", {
+    enabled: requested && mountAlias === null,
     workId: input.workId,
     rootThreadId: input.rootThreadId,
   });
+  const tree: TreeViewResult = mountAlias
+    ? activeMount
+      ? mountedTree
+      : { tree: null, isComplete: !spaceMounts.isLoading, isError: spaceMounts.isError }
+    : localTree;
   return useMemo(
     () =>
       resolveMainDocument({
         enabled: input.enabled,
         scheme: input.scheme,
+        mountAlias,
         path: input.path,
         workId: input.workId,
         rootThreadId: input.rootThreadId,
@@ -239,6 +260,7 @@ export function useMainDocument(input: {
       input.enabled,
       input.path,
       input.scheme,
+      mountAlias,
       input.workId,
       input.rootThreadId,
     ],

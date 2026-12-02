@@ -66,6 +66,7 @@ import { useTrashNavigation } from "../../routing/ProjectNavigationContext";
 import { useShellTreeVersion } from "../../tree-version";
 import { useOptionalMainItem, useShownDraft } from "../../views";
 import { AgentsSource } from "./AgentsSource";
+import { AttachedSpacesSection } from "./AttachedSpacesSection";
 import { type ChangesScope, ChangesSource, useChangesScope } from "./ChangesSource";
 import { ChatsBody } from "./ChatsBody";
 import type { SourceDrop } from "./SourcePane";
@@ -87,12 +88,14 @@ type WriteSources = {
   editorWorkId: string | null;
   activeScheme: ProjectContextTreeScheme | null;
   activeDocumentId: string | null;
+  activeMountAlias: string | null;
   onSelectFile: (
     scheme: ProjectContextTreeScheme,
     file: ContextFile,
     options?: { focus?: true },
   ) => void;
   onPicked?: () => void;
+  onMountedArea: (nodeId: string, area: MoveArea | null) => void;
   catalogs: Record<TreeKey, TreeViewResult>;
   writable: Record<TreeKey, boolean>;
   changes: ChangesScope;
@@ -131,7 +134,10 @@ function useRootDrop(scheme: TreeKey, reveal?: () => void, rootPath?: string): S
   return useTreeDropTarget(target, { reveal });
 }
 
-function treeSource(scheme: TreeKey, options?: { rootPath?: string; icon?: LucideIcon }): Source {
+function treeSource(
+  scheme: TreeKey,
+  options?: { rootPath?: string; icon?: LucideIcon; withAttachedSpaces?: boolean },
+): Source {
   const rootPath = options?.rootPath;
   return {
     label: () => (rootPath ? t`Unfiled` : schemeLabel(scheme)),
@@ -147,10 +153,21 @@ function treeSource(scheme: TreeKey, options?: { rootPath?: string; icon?: Lucid
           writable={sources.writable[scheme]}
           projectId={sources.projectId}
           editorWorkId={sources.editorWorkId}
-          activeDocumentId={sources.activeDocumentId}
+          activeDocumentId={sources.activeMountAlias ? null : sources.activeDocumentId}
           onSelectFile={sources.onSelectFile}
           onPicked={sources.onPicked}
           drop={drop}
+          afterTree={
+            options?.withAttachedSpaces ? (
+              <AttachedSpacesSection
+                projectId={sources.projectId}
+                activeDocumentId={sources.activeDocumentId}
+                activeMountAlias={sources.activeMountAlias}
+                onSelectFile={sources.onSelectFile}
+                onMountedArea={sources.onMountedArea}
+              />
+            ) : undefined
+          }
         />
       );
     },
@@ -178,7 +195,7 @@ const SOURCES: Record<SourceKey, Source> = {
       );
     },
   },
-  space: treeSource("space"),
+  space: treeSource("space", { withAttachedSpaces: true }),
   home: treeSource("home"),
   agents: {
     label: () => t`Agents`,
@@ -275,7 +292,13 @@ export function SourcesBody({
   onPicked,
 }: Omit<
   WriteSources,
-  "catalogs" | "writable" | "changes" | "changesCommands" | "activeDocumentId"
+  | "catalogs"
+  | "writable"
+  | "changes"
+  | "changesCommands"
+  | "activeDocumentId"
+  | "activeMountAlias"
+  | "onMountedArea"
 > & {
   contextLive: boolean;
   activeWorkId: string | null;
@@ -285,8 +308,24 @@ export function SourcesBody({
   const listed =
     mainScheme !== "scratch" || (scratchWorkId !== null && activeWorkId === scratchWorkId);
   const activeScheme = listed ? mainScheme : null;
-  const main = useOptionalMainItem()?.item;
+  const mainView = useOptionalMainItem();
+  const main = mainView?.item;
   const activeDocumentId = main?.kind === "document" ? main.documentId : null;
+  const mainDocument = mainView?.document.document ?? null;
+  const activeMountAlias =
+    mainDocument && mainDocument.kind !== "new" ? (mainDocument.mountAlias ?? null) : null;
+  const [mountedAreas, setMountedAreas] = useState<Record<string, MoveArea>>({});
+  const onMountedArea = useCallback((nodeId: string, area: MoveArea | null) => {
+    setMountedAreas((current) => {
+      if (area === null) {
+        if (!(nodeId in current)) return current;
+        const { [nodeId]: _, ...rest } = current;
+        return rest;
+      }
+      if (current[nodeId] === area) return current;
+      return { ...current, [nodeId]: area };
+    });
+  }, []);
   const chosen = useSidebarTabs((state) => state.shown);
   useEffect(() => {
     void useSidebarTabs.persist.rehydrate();
@@ -365,7 +404,10 @@ export function SourcesBody({
     mainTree && activeDocumentId
       ? (catalogs[mainTree].tree?.findDocument(activeDocumentId)?.path ?? null)
       : null;
-  const placed = (mainTree !== "home" && mainTree !== "space") || activePath !== null;
+  const placed =
+    (mainTree !== "home" && mainTree !== "space") ||
+    activePath !== null ||
+    activeMountAlias !== null;
   useEffect(() => {
     if (mainTree && placed) follow(sourceShowing(mainTree, activePath ?? "", shownRef.current));
   }, [mainTree, placed, activePath, follow]);
@@ -417,8 +459,8 @@ export function SourcesBody({
     [scratchWritable, catalogs.scratch.readOnly, ended],
   );
   const areas = useMemo<MoveArea[]>(
-    () =>
-      TREE_SCHEMES.flatMap((scheme) => {
+    () => [
+      ...TREE_SCHEMES.flatMap((scheme) => {
         const tree = catalogs[scheme].tree;
         return tree
           ? [
@@ -439,7 +481,9 @@ export function SourcesBody({
             ]
           : [];
       }),
-    [catalogs, editorWorkId, scratchWorkId, writable, drafting, shell],
+      ...Object.values(mountedAreas),
+    ],
+    [catalogs, editorWorkId, scratchWorkId, writable, drafting, shell, mountedAreas],
   );
   const list = useEntryList({ projectId, areas });
   const dropImport = useOptionalImports()?.drop;
@@ -466,8 +510,10 @@ export function SourcesBody({
       editorWorkId,
       activeScheme,
       activeDocumentId,
+      activeMountAlias,
       onSelectFile: selectFile,
       onPicked,
+      onMountedArea,
       catalogs,
       writable,
       changes,
@@ -480,8 +526,10 @@ export function SourcesBody({
       editorWorkId,
       activeScheme,
       activeDocumentId,
+      activeMountAlias,
       selectFile,
       onPicked,
+      onMountedArea,
       catalogs,
       writable,
       changes,

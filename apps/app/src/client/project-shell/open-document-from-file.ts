@@ -37,9 +37,12 @@ export function openDocumentFromFile(
         : scheme === "scratch" && owner.workId
           ? { workId: owner.workId }
           : {};
+  const mount = parseToolAddress(file.uri)?.mount;
+  const mountAlias = mount?.kind === "mount" ? mount.alias : undefined;
   const base = {
     documentId: file.documentId,
     scheme,
+    ...(mountAlias ? { mountAlias } : {}),
     path: file.path,
     name: file.name,
     provisionalName: file.provisionalName,

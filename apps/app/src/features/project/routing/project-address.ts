@@ -9,7 +9,7 @@ import type { ReviewTarget } from "@/features/draft-review/review-mode";
 export type ProjectDestination =
   | { kind: "new-chat" | "chat-recents" | "editor" }
   | { kind: "chat"; chatId: string }
-  | { kind: "document"; scheme: ProjectContextTreeScheme; path: string }
+  | { kind: "document"; scheme: ProjectContextTreeScheme; path: string; mountAlias?: string }
   | { kind: "trashed"; documentId: string };
 
 export type ProjectAddress = {
@@ -89,6 +89,14 @@ function parseDestination(parts: string[]): ProjectDestination | null {
   if (screen !== "editor") return null;
   if (rest.length === 0) return { kind: "editor" };
   const [mount, ...segments] = rest;
+  if (mount === "spaces") {
+    const [alias, ...pathSegments] = segments;
+    if (!alias || alias === "." || alias === ".." || pathSegments.length === 0) return null;
+    const path = pathSegments.join("/");
+    const validated = validateContextEntryPath(path, { allowRoot: false });
+    if (!validated.ok || validated.value !== path) return null;
+    return { kind: "document", scheme: "space", mountAlias: alias, path };
+  }
   const scheme =
     mount === "manuscript" || mount === "kb" || mount === "agents" || mount === "unfiled"
       ? "space"
@@ -174,7 +182,9 @@ export function projectAddressHref(address: ProjectAddress): string {
       push("editor");
       break;
     case "document":
-      push("editor", d.scheme, ...(d.path ? d.path.split("/") : []));
+      if (d.mountAlias)
+        push("editor", "spaces", d.mountAlias, ...(d.path ? d.path.split("/") : []));
+      else push("editor", d.scheme, ...(d.path ? d.path.split("/") : []));
       break;
     case "trashed":
       push("trash", d.documentId);

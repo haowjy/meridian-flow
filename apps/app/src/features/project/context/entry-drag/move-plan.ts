@@ -12,6 +12,8 @@ import { type CopyPlace, type EntryDrag, type EntryRef, entrySystem } from "./en
 
 export type MoveArea = {
   scheme: ProjectContextTreeScheme;
+  mountAlias?: string;
+  name?: string;
   owner: ContextOwner;
   tree: TreeView;
   view?: CopyContextEntryView;
@@ -148,7 +150,12 @@ export function resolveDrop(
         entry: source.ref,
         name: source.name,
         view: source.view,
-        place: { scheme: source.area.scheme, owner: source.area.owner, path: source.entry.path },
+        place: {
+          scheme: source.area.scheme,
+          ...(source.area.mountAlias ? { mountAlias: source.area.mountAlias } : {}),
+          owner: source.area.owner,
+          path: source.entry.path,
+        },
       }),
     ),
     ...mounted,
@@ -161,7 +168,7 @@ export function resolveDrop(
     copies,
     into,
     area,
-    destinationName: folder?.name ?? schemeLabel(area.scheme),
+    destinationName: folder?.name ?? area.name ?? schemeLabel(area.scheme),
     ...(target.position ? { position: target.position } : {}),
     asks:
       crossesLists ||

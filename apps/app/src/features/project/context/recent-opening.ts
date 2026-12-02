@@ -8,7 +8,7 @@ export function recentOpening(
   tab: OpenDocument,
   openedAt: string,
 ): RecentOpening | null {
-  if (tab.kind === "new") return null;
+  if (tab.kind === "new" || tab.mountAlias) return null;
   if (!isUnownedSource(tab.scheme)) return null;
   const path = readableRecentPath(tab.path);
   if (!path) return null;

@@ -147,7 +147,14 @@ export function prepareEditorDestination(
   changeId?: string,
 ) {
   const destination: ProjectDestination = target.path
-    ? { kind: "document", scheme: target.scheme, path: canonicalDocumentPath(target.path) }
+    ? {
+        kind: "document",
+        scheme: target.scheme,
+        ...(target.scheme === "space" && target.mountAlias
+          ? { mountAlias: target.mountAlias }
+          : {}),
+        path: canonicalDocumentPath(target.path),
+      }
     : { kind: "editor" };
   const scratchOwner =
     target.scheme === "scratch" && (target.workId || target.rootThreadId)
@@ -167,11 +174,16 @@ export function prepareEditorDestination(
   } as ProjectAddress;
 }
 function tabAtLocator(tab: OpenDocument, locator: ContextRouteRequest): OpenDocument {
-  if (tab.kind === "new" || (tab.scheme === locator.scheme && tab.path === locator.path))
+  const mountAlias = locator.scheme === "space" ? locator.mountAlias : undefined;
+  if (
+    tab.kind === "new" ||
+    (tab.scheme === locator.scheme && tab.mountAlias === mountAlias && tab.path === locator.path)
+  )
     return tab;
   return {
     ...tab,
     scheme: locator.scheme,
+    mountAlias,
     path: locator.path,
     name: readSegment(locator.path.slice(locator.path.lastIndexOf("/") + 1)).name,
   };
