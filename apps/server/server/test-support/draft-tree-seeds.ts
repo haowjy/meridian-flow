@@ -7,7 +7,8 @@ import type {
   UserId,
   WorkId,
 } from "@meridian/contracts";
-import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import { formatWorkHandle, type WorkHandle } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
@@ -62,10 +63,10 @@ export interface DraftTreeWorld {
 const SOURCES = ["manuscript", "kb", "unfiled"] as const;
 
 export function sourceOf(path: string): { scheme: ScenarioSource; rel: string } {
-  const parsed = parseUnifiedContextUri(path);
-  if (!parsed.ok)
-    throw new Error(`Scenario path ${path} is not an address: ${parsed.error.reason}`);
-  return { scheme: parsed.value.scheme as ScenarioSource, rel: parsed.value.path };
+  const parsed = parseToolAddress(path);
+  const source = parsed && sourcePathOf(parsed);
+  if (!source) throw new Error(`Scenario path ${path} is not an address`);
+  return { scheme: source.scheme as ScenarioSource, rel: source.path };
 }
 
 export async function accountUserSource(db: Database, userId: UserId): Promise<ContextSourceId> {
@@ -93,7 +94,6 @@ export async function draftTreeWorld(
     id: projectId,
     userId,
     name: "Serial",
-    slug: `serial-${projectId.slice(0, 8)}`,
   });
   await db.insert(works).values({
     projectId,

@@ -1,11 +1,11 @@
 import { hasDisplayableProperties } from "@meridian/contracts";
-import {
-  type CanonicalContextAuthority,
-  type ContextUriScheme,
-  canonicalContextUri,
-} from "@meridian/contracts/context-uri";
 import type { CatalogFileEntry, CatalogScope, Filetype } from "@meridian/contracts/protocol";
-import { classifyFiletype } from "@meridian/contracts/protocol";
+import {
+  classifyFiletype,
+  type ProjectContextTreeScheme,
+  type SourceOwnerHandle,
+  sourceAddress,
+} from "@meridian/contracts/protocol";
 import { decodeWorkHandle, type ResolvedWorkAuthority } from "@meridian/contracts/works";
 import { documentAliases } from "../document-metadata.js";
 
@@ -25,12 +25,12 @@ export type CatalogFileRow = {
 };
 
 export function sourceAuthority(
-  scheme: ContextUriScheme,
+  scheme: ProjectContextTreeScheme,
   workId: string | null,
   workHandle: string | null,
   ownerThreadRef?: string | null,
   chatOwned = false,
-): CanonicalContextAuthority {
+): SourceOwnerHandle {
   if (scheme !== "scratch" && scheme !== "uploads") return { kind: "contextual" };
   if (chatOwned)
     return ownerThreadRef ? { kind: "chat", chatRef: ownerThreadRef } : { kind: "contextual" };
@@ -46,7 +46,7 @@ export function sourceAuthority(
 export function mapAuthoritativeFile(input: {
   document: CatalogFileRow;
   scope: CatalogScope;
-  scheme: ContextUriScheme;
+  scheme: ProjectContextTreeScheme;
   workId: string | null;
   workHandle: string | null;
   parentPath: readonly string[];
@@ -92,7 +92,7 @@ export function mapAuthoritativeFile(input: {
     aliases: documentAliases(document.metadata),
     hasProperties: hasDisplayableProperties(document.metadata),
     path,
-    uri: canonicalContextUri(
+    uri: sourceAddress(
       scheme,
       path.join("/"),
       sourceAuthority(
@@ -102,7 +102,7 @@ export function mapAuthoritativeFile(input: {
         input.ownerThreadRef,
         input.chatOwned,
       ),
-    ),
+    ).normalized,
     extension: document.extension,
     ...persistedClassification,
     provisionalName: false,

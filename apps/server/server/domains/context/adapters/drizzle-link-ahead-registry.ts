@@ -1,5 +1,5 @@
 import { type ContextSourceId, parseLinkRef } from "@meridian/contracts";
-import type { ContextUriScheme } from "@meridian/contracts/context-uri";
+import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
@@ -126,7 +126,11 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
     for (const { aheadId, address, draftId, requested, targetDocumentId } of resolved) {
       const row = stored.get(aheadId);
       if (!row) throw new Error(`Ahead ref ${aheadId} has no row after its insert`);
-      const held = { ...row, owner: ownerFrom(row), scheme: row.scheme as ContextUriScheme };
+      const held = {
+        ...row,
+        owner: ownerFrom(row),
+        scheme: row.scheme as ProjectContextTreeScheme,
+      };
       if (!sameCoordinates(address, held)) {
         onInvalid(
           new UnregistrableAheadRefError(

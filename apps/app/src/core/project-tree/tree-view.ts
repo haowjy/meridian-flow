@@ -1,9 +1,4 @@
 import {
-  type CanonicalContextAuthority,
-  CONTEXT_URI_SCHEME_NAMES,
-  canonicalContextUri,
-} from "@meridian/contracts";
-import {
   type ContextSiblingPosition,
   type ContextSource,
   canonicalLeaf,
@@ -15,6 +10,7 @@ import {
   type Filetype,
   type ProjectContextTreeScheme,
   readSegment,
+  sourceAddress,
   type TrackedSchemaType,
 } from "@meridian/contracts/protocol";
 import {
@@ -25,6 +21,8 @@ import {
   type TreeNode,
   type TreeProjection,
 } from "@meridian/project-tree";
+
+import { schemeLabel } from "@/lib/context-area";
 
 export type TreeDestination = Readonly<{
   parentId: string;
@@ -121,7 +119,7 @@ export function buildTreeView(input: {
   liveProjection?: TreeProjection;
   scheme: ProjectContextTreeScheme;
   source: Pick<ContextSource, "id">;
-  authority: CanonicalContextAuthority;
+  authority: ContextSource["authority"];
 }): TreeView {
   const { projection, scheme, source, authority } = input;
   const sourceId = source.id;
@@ -130,12 +128,12 @@ export function buildTreeView(input: {
     const live = input.liveProjection.nodes.get(id);
     return !live || live.trashed || live.purged;
   };
-  const uriOf = (path: string) => canonicalContextUri(scheme, path, authority);
+  const uriOf = (path: string) => sourceAddress(scheme, path, authority).normalized;
   const root: TreeDirectory = {
     kind: "dir",
     entryId: sourceId,
     parentId: null,
-    name: CONTEXT_URI_SCHEME_NAMES[scheme],
+    name: schemeLabel(scheme),
     path: "/",
     uri: uriOf(""),
   };

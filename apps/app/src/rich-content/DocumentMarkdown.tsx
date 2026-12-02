@@ -18,7 +18,7 @@ import {
   remotePictureSource,
   useRemoteImageLoaded,
 } from "@/core/editor/images";
-import { classifyLinkTarget } from "@/core/editor/links";
+import { classifyInlineCodeTarget, classifyLinkTarget } from "@/core/editor/links";
 import { DocumentCodeBlock } from "./DocumentCodeBlock";
 import { nodeAtPath } from "./markdown-parse-session";
 import {
@@ -242,10 +242,10 @@ function renderDocumentNode(
     let content: ReactNode = parts;
     const codeTarget =
       node.text && node.marks.some((mark) => mark.type.name === "code")
-        ? classifyLinkTarget(node.text)
+        ? classifyInlineCodeTarget(node.text)
         : null;
     for (const mark of node.marks) {
-      if (mark.type.name === "code" && codeTarget?.kind === "scheme") {
+      if (mark.type.name === "code" && codeTarget) {
         content = <InlineCodeReference target={codeTarget}>{content}</InlineCodeReference>;
         continue;
       }

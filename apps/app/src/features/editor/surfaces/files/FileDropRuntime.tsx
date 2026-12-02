@@ -1,4 +1,5 @@
-import { parseContextUri } from "@meridian/contracts/context-uri";
+import { mountMode, parseToolAddress } from "@meridian/contracts/address";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
 import { useEffect } from "react";
 
@@ -17,11 +18,11 @@ export function FileDropRuntime({
   holderUri: string | null;
 }) {
   const { projectId, workId, rootThreadId } = useEditorScope();
-  const parsed = holderUri ? parseContextUri(holderUri) : null;
-  const scheme = parsed?.ok ? parsed.value.scheme : null;
+  const parsed = holderUri ? parseToolAddress(holderUri) : null;
+  const scheme = parsed && mountMode(parsed.mount) !== "read" && sourcePathOf(parsed)?.scheme;
 
   useEffect(() => {
-    if (!editor || !projectId || !scheme || scheme === "uploads" || rootThreadId) return;
+    if (!editor || !projectId || !scheme || rootThreadId) return;
     const query: Record<string, string> = workId ? { workId } : {};
     const target = (intakeId: string, file: File) => ({ projectId, scheme, query, intakeId, file });
     return registerFileDropHost(editor, {

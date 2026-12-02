@@ -4015,12 +4015,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "scope": {
-          "name": "scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
         }
       },
       "indexes": {},
@@ -4053,12 +4047,11 @@
         }
       },
       "compositePrimaryKeys": {
-        "apply_command_trees_command_id_draft_id_scope_pk": {
-          "name": "apply_command_trees_command_id_draft_id_scope_pk",
+        "apply_command_trees_command_id_draft_id_pk": {
+          "name": "apply_command_trees_command_id_draft_id_pk",
           "columns": [
             "command_id",
-            "draft_id",
-            "scope"
+            "draft_id"
           ]
         }
       },
@@ -5409,12 +5402,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "slug": {
-          "name": "slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "tree_list_id": {
           "name": "tree_list_id",
           "type": "uuid",
@@ -5464,27 +5451,6 @@
         }
       },
       "indexes": {
-        "projects_user_slug": {
-          "name": "projects_user_slug",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "projects_user_last_activity_active": {
           "name": "projects_user_last_activity_active",
           "columns": [

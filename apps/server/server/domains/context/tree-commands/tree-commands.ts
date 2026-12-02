@@ -1,4 +1,3 @@
-import { modelAddress } from "@meridian/contracts/context-uri";
 import {
   canonicalLeaf,
   entryExtension,
@@ -32,6 +31,7 @@ import {
   type UndoAnswer,
 } from "@meridian/project-tree";
 import { type ClosedSource, closedAnswer, type TreeJudge } from "../../tree/index.js";
+import { joinPath } from "../context/paths.js";
 import type { TreeScope } from "../ports/context-adapter.js";
 import {
   candidates,
@@ -112,7 +112,7 @@ function labelOf(actor: Actor | undefined): string {
 export type Places = {
   area: string;
   roots: ReadonlyMap<string, string>;
-  locate(path: string): { area: string; rest: string } | null;
+  locate(path: string): { area: string; rest: string; uri: string } | null;
 };
 
 type Context = {
@@ -126,7 +126,7 @@ type Context = {
 };
 
 const uriOf = (area: string, names: readonly string[], folder: boolean) =>
-  `${area}${names.join("/")}${folder && names.length > 0 ? "/" : ""}`;
+  `${joinPath(area, ...names)}${folder && names.length > 0 ? "/" : ""}`;
 
 function areaOfNode(cx: Context, node: TreeNode): string {
   for (const [area, root] of cx.places.roots) if (root === sourceRoot(node.source)) return area;
@@ -190,7 +190,7 @@ function unresolved(
       return refuse(
         "document_not_found",
         path,
-        `${modelAddress(uriOf(cx.area, pathNames(projection, resolution.node.id), false))} is a document, not a folder.`,
+        `${uriOf(cx.area, pathNames(projection, resolution.node.id), false)} is a document, not a folder.`,
       );
     case "missing":
     case "other_version":
@@ -221,8 +221,7 @@ function pathFrom(cx: Context, path: string): Located {
 }
 
 const uriOfPath = (cx: Context, path: string) => {
-  const at = cx.places.locate(path);
-  return at ? `${at.area}${at.rest}` : path;
+  return cx.places.locate(path)?.uri ?? path;
 };
 
 const nameOf = (segment: string) => readSegment(segment).name;
@@ -243,7 +242,7 @@ function noteChanges(
     noteConcurrent(
       cx,
       actorOfRecord(cx, history?.label.at(-1)?.id),
-      `renamed: ${modelAddress(writtenUri)} → ${segmentOf(node)}`,
+      `renamed: ${writtenUri} → ${segmentOf(node)}`,
     );
   const writtenParent = written.segments.slice(0, -1).map(nameOf);
   const nowParent = pathNames(projection, node.id).slice(0, -1);
@@ -251,7 +250,7 @@ function noteChanges(
     noteConcurrent(
       cx,
       actorOfRecord(cx, history?.place.at(-1)?.id),
-      `moved: ${modelAddress(writtenUri)} → ${modelAddress(uriOf(areaOfNode(cx, node), nowParent, true))}`,
+      `moved: ${writtenUri} → ${uriOf(areaOfNode(cx, node), nowParent, true)}`,
     );
 }
 
@@ -310,7 +309,7 @@ function destinationParent(
         refused: refuse(
           "invalid_write",
           uriOf(to.area, folders, true),
-          `${modelAddress(nodeUri(cx, projection, found.node))} is a document, not a folder.`,
+          `${nodeUri(cx, projection, found.node)} is a document, not a folder.`,
         ),
       };
     return {
@@ -352,7 +351,7 @@ function keptTrashed(cx: Context, projection: TreeProjection, trashed: readonly 
   return trashed
     .map(
       (folder) =>
-        `${modelAddress(nodeUri(cx, projection, folder))}, deleted by ${labelOf(deleterOf(cx, projection, folder))} after you last listed it`,
+        `${nodeUri(cx, projection, folder)}, deleted by ${labelOf(deleterOf(cx, projection, folder))} after you last listed it`,
     )
     .join("; ");
 }
@@ -375,9 +374,9 @@ function placeFor(
   const anchor = sibling?.kind === "node" ? sibling.node : undefined;
   const uri = uriOfPath(cx, position.sibling);
   if (!anchor || anchor.parent !== parent || anchor.trashed)
-    return { place: { kind: "end" }, atEnd: `${modelAddress(uri)} is no longer in this folder` };
+    return { place: { kind: "end" }, atEnd: `${uri} is no longer in this folder` };
   if (moving.includes(anchor.id))
-    return { place: { kind: "end" }, atEnd: `${modelAddress(uri)} is itself being moved` };
+    return { place: { kind: "end" }, atEnd: `${uri} is itself being moved` };
   return { place: { kind: position.kind, siblingId: anchor.id } };
 }
 
@@ -418,7 +417,7 @@ function noteLoopCause(
   noteConcurrent(
     cx,
     actorOfRecord(cx, projection.history.get(inside.id)?.place.at(-1)?.id),
-    `moved: ${modelAddress(named)} into ${modelAddress(nodeUri(cx, projection, node))}`,
+    `moved: ${named} into ${nodeUri(cx, projection, node)}`,
   );
 }
 
@@ -464,9 +463,7 @@ function decideMove(
     };
   if (found.kind !== "node") {
     const refused = unresolved(cx, projection, from, found);
-    return viaMany
-      ? { skip: { notMoved: `${modelAddress(fromUri)} (not found)` } }
-      : { fail: refused };
+    return viaMany ? { skip: { notMoved: `${fromUri} (not found)` } } : { fail: refused };
   }
   const node = found.node;
   const parent = destinationParent(cx, to, to.segments.slice(0, -1));
@@ -474,7 +471,7 @@ function decideMove(
     return { skip: { node: node.id, leftOut: { path: fromUri, why: "purged" } } };
   if (parent.kind === "refused")
     return viaMany
-      ? { skip: { notMoved: `${modelAddress(fromUri)} (${parent.refused.status})` } }
+      ? { skip: { notMoved: `${fromUri} (${parent.refused.status})` } }
       : { fail: parent.refused };
   const destination = parent.destination;
   if (loops(projection, node, destination.parent)) {
@@ -497,7 +494,7 @@ function decideMove(
       });
       if (!parsed.ok)
         return viaMany
-          ? { skip: { notMoved: `${modelAddress(fromUri)} (${parsed.message})` } }
+          ? { skip: { notMoved: `${fromUri} (${parsed.message})` } }
           : { fail: refuse("invalid_write", toUri, parsed.message) };
       name = parsed.name;
       filetype = parsed.filename.filetype;
@@ -509,7 +506,7 @@ function decideMove(
       skip: {
         node: node.id,
         already: "at_destination",
-        notMoved: `${modelAddress(fromUri)} (already there)`,
+        notMoved: `${fromUri} (already there)`,
       },
     };
 
@@ -518,7 +515,7 @@ function decideMove(
     noteConcurrent(
       cx,
       deleterOf(cx, projection, node),
-      `deleted: ${modelAddress(fromUri)}; this move brought it back`,
+      `deleted: ${fromUri}; this move brought it back`,
     );
   const folder = makeDestination(cx, destination, filled);
   const kept = keptTrashed(cx, projection, destination.trashed);
@@ -661,8 +658,8 @@ function keptStanding(
   const placer =
     actorOfRecord(cx, after.history.get(first)?.place.at(-1)?.id) ??
     after.nodes.get(first)?.createdBy;
-  return `${modelAddress(nodeUri(cx, after, holder))} with ${kept
-    .map((id) => modelAddress(nodeUri(cx, after, after.nodes.get(id) as TreeNode)))
+  return `${nodeUri(cx, after, holder)} with ${kept
+    .map((id) => nodeUri(cx, after, after.nodes.get(id) as TreeNode))
     .join(", ")}, added by ${labelOf(placer)} after you last listed it`;
 }
 
@@ -842,7 +839,7 @@ export function runTreeCommand(
         } else if (result.go) {
           going.push(result.go);
           if (!named.has(result.go.node.id)) named.set(result.go.node.id, { from, goes: true });
-        } else notMoved.push(`${modelAddress(uriOfPath(cx, from))} (${result.fail?.status})`);
+        } else notMoved.push(`${uriOfPath(cx, from)} (${result.fail?.status})`);
       }
       // As the sidebar's `outermost`: a node named twice, or inside a folder also named, moves once,
       // with that folder; it counts as moved when the folder does.
@@ -851,9 +848,7 @@ export function runTreeCommand(
       for (const item of going) {
         const carrier = carrierOf(projection, item.node.id, named);
         if (carrier && !carrier.goes) {
-          notMoved.push(
-            `${modelAddress(uriOfPath(cx, item.shownAt))} (inside ${modelAddress(uriOfPath(cx, carrier.from))})`,
-          );
+          notMoved.push(`${uriOfPath(cx, item.shownAt)} (inside ${uriOfPath(cx, carrier.from)})`);
           continue;
         }
         made += 1;
@@ -1023,9 +1018,7 @@ export function runTreeCommand(
         ...(landedAt !== uriOfPath(cx, command.path) ? { landed: landedAt } : {}),
         ...(keptFolders.length > 0
           ? {
-              kept: keptFolders
-                .map((folder) => modelAddress(nodeUri(cx, after, folder)))
-                .join(", "),
+              kept: keptFolders.map((folder) => nodeUri(cx, after, folder)).join(", "),
             }
           : {}),
         notMoved: [],

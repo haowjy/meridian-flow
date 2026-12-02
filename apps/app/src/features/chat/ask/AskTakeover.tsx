@@ -434,7 +434,6 @@ export function AskBar({
 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the FoldToggle inside is the keyboard toggle; the row click is a mouse convenience.
-    // biome-ignore lint/a11y/noStaticElementInteractions: same: a mouse convenience over the FoldToggle.
     <section
       data-ask-takeover="minimized"
       aria-label={t`Minimized question`}

@@ -42,15 +42,11 @@ keep their [local order](../../domains/runtime/.context/spawn.md#lineage-cancell
 answer and the action still commit together. Withdrawing a control takes the
 project key before it reads the control: a concurrent enqueue may have just
 admitted a write-mode switch that needs to update the Work.
-A press or purge adds the account key if it finds home-file changes. The
-tree-list store requires the project keys of the kept drafts an account-list
-write names, even when their rows do not change. Draft purge can therefore
-look for pending records under the project key alone. A fork save for a home file takes both keys because it can
-change account-file retention and must serialize with Live compaction.
+A press or purge takes only the project key: a draft holds only its own
+project's documents, since edits to the account's files always land live.
 
 ContextFS declares the destination's owner before it provisions a source or
-creates a document. A draft write to the account's files also takes the
-draft's project key. Room commits and seeds join their caller's transaction;
+creates a document. Room commits and seeds join their caller's transaction;
 the Markdown adapter can still open a keyed transaction for a standalone
 write. Work write sets check the held keys against the Work, draft, and lineage
 root rows. Thread mutations check the thread row in the same way. Turn inverses

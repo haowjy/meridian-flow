@@ -40,7 +40,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Thread Liveness",
-        slug: "thread-liveness",
       });
       await db.insert(schema.threads).values({
         rootThreadId: THREAD_ID,

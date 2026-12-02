@@ -1,9 +1,5 @@
-import {
-  type CanonicalContextAuthority,
-  isWorkScopedScheme,
-} from "@meridian/contracts/context-uri";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { isProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { isProjectContextTreeScheme, type SourceOwnerHandle } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { H3Event } from "nitro/h3";
 import { createError, getQuery, getRouterParam } from "nitro/h3";
@@ -32,7 +28,7 @@ export type ResolvedContextRoute = {
   projectId: string;
   scheme: ProjectContextTreeScheme;
   workId: string | null;
-  authority: CanonicalContextAuthority;
+  authority: SourceOwnerHandle;
   port: ContextPort;
   container: FileTarget;
   edit<T>(targets: readonly FileTarget[], operation: () => Promise<T>): Promise<T>;
@@ -69,7 +65,7 @@ export async function resolveContextRoute(
     chatId,
   });
   if (!port) throwContextWorkMissingHttpError();
-  let authority: CanonicalContextAuthority = { kind: "contextual" };
+  let authority: SourceOwnerHandle = { kind: "contextual" };
   if (rootThreadId) {
     const lineage = await app.contextPorts.lineages.byId(projectId, rootThreadId);
     if (!lineage) throw createError({ statusCode: 404, message: "Chat not found" });
@@ -79,7 +75,7 @@ export async function resolveContextRoute(
     authority = chat ? { kind: "chat", chatRef: chat.chatRef } : { kind: "contextual" };
   } else if (scheme === "uploads") {
     throw createError({ statusCode: 400, message: "Uploads belong to a chat" });
-  } else if (isWorkScopedScheme(scheme)) {
+  } else if (scheme === "scratch") {
     if (!workId)
       throw createError({ statusCode: 400, message: "Scratch belongs to a Work or a chat" });
     else {
@@ -97,7 +93,11 @@ export async function resolveContextRoute(
   )
     throw createError({ statusCode: 400, message: "Scratch requires a chat or named Work" });
   const container: FileTarget = rootThreadId
-    ? { kind: "container", scheme, owner: { scope: "lineage", projectId, rootThreadId } }
+    ? {
+        kind: "container",
+        mount: { kind: "scratch", mode: "edit" },
+        owner: { scope: "lineage", projectId, rootThreadId },
+      }
     : await containerTarget(app.workRepo, { projectId, userId, scheme, workId, chatId });
   const edit = async <T>(targets: readonly FileTarget[], operation: () => Promise<T>) => {
     const grants = [];

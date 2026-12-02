@@ -1,5 +1,4 @@
-import type { ContextUriScheme } from "@meridian/contracts/context-uri";
-import type { UploadIntakeResult } from "@meridian/contracts/protocol";
+import type { ProjectContextTreeScheme, UploadIntakeResult } from "@meridian/contracts/protocol";
 import { type Editor, Extension } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -10,7 +9,7 @@ export const FILE_DROP_NAME = "meridianFileDrop";
 
 export type FileDropHost = {
   hostDocumentId: string;
-  scheme: ContextUriScheme;
+  scheme: ProjectContextTreeScheme;
   /**
    * Reserves the upload on the server. It resolves before the chip is inserted, so no tab can ask
    * about a file the server has not heard of, with the name the file would take in `assets/` now

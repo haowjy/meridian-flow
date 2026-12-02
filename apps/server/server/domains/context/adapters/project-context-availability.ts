@@ -1,10 +1,10 @@
 import type { DocumentId, ProjectId } from "@meridian/contracts";
-import {
-  type ContextUriScheme,
-  canonicalContextUri,
-  isContextUriScheme,
-} from "@meridian/contracts/context-uri";
 import type { CatalogScope, ProjectContextAuthority } from "@meridian/contracts/protocol";
+import {
+  isProjectContextTreeScheme,
+  type ProjectContextTreeScheme,
+  sourceAddress,
+} from "@meridian/contracts/protocol";
 import { decodeWorkHandle } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
 import {
@@ -49,7 +49,7 @@ type AvailabilityRow = {
 type AvailabilityIdentity = {
   scope: CatalogScope;
   authority: ProjectContextAuthority;
-  scheme: ContextUriScheme;
+  scheme: ProjectContextTreeScheme;
   parentPath: string[];
 };
 type IdentityClassification =
@@ -57,7 +57,7 @@ type IdentityClassification =
   | { kind: "inconsistent" }
   | { kind: "valid"; identity: AvailabilityIdentity };
 
-const WORK_SCHEMES = new Set<ContextUriScheme>(["scratch", "uploads"]);
+const WORK_SCHEMES = new Set<ProjectContextTreeScheme>(["scratch", "uploads"]);
 
 type IdentityFolder = FolderLink;
 
@@ -103,7 +103,7 @@ function classifySourceIdentity(input: {
   if (!rawProjectIsRequested && !rawWorkIsRequested && !isActorUserSource) {
     return { kind: "not-visible" };
   }
-  if (!source || !isContextUriScheme(source.slug)) {
+  if (!source || !isProjectContextTreeScheme(source.slug)) {
     return { kind: "inconsistent" };
   }
   const scheme = source.slug;
@@ -456,7 +456,7 @@ async function readPlacedNodes(
             scope,
             name: row.name,
             path,
-            uri: canonicalContextUri(
+            uri: sourceAddress(
               scheme,
               path.join("/"),
               sourceAuthority(
@@ -466,7 +466,7 @@ async function readPlacedNodes(
                 source.ownerThreadRef,
                 source.source.scope === "chat",
               ),
-            ),
+            ).normalized,
             hasChildren: true,
           },
         });
@@ -581,7 +581,7 @@ async function resolveHeldContextNode(input: {
       path,
       name: found.name,
       workId: found.work?.id ?? null,
-      uri: canonicalContextUri(
+      uri: sourceAddress(
         scheme,
         path,
         sourceAuthority(
@@ -591,7 +591,7 @@ async function resolveHeldContextNode(input: {
           found.ownerThreadRef,
           found.source.scope === "chat",
         ),
-      ),
+      ).normalized,
     },
   };
 }

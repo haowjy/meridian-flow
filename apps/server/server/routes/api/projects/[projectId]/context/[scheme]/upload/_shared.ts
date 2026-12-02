@@ -18,7 +18,7 @@ export function uploadSubject(projectId: string, chatId: unknown) {
     throw createError({ statusCode: 400, message: "chatId is required" });
   const container: FileTarget = {
     kind: "container",
-    scheme: "uploads",
+    mount: { kind: "uploads", mode: "read" },
     owner: { scope: "chat", projectId: projectId as ProjectId, threadId: chatId as ThreadId },
   };
   return { chatId, container };

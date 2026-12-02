@@ -50,7 +50,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("retention (postgres)", (
   beforeEach(async () => {
     await deleteDrizzleRows(db, [users]);
     await db.insert(users).values(conformanceUserValues(USER, "retention"));
-    await db.insert(projects).values({ id: PROJECT, userId: USER, name: "P", slug: "p" });
+    await db.insert(projects).values({ id: PROJECT, userId: USER, name: "P" });
     await db.insert(contextSources).values({
       id: SOURCE,
       projectId: PROJECT,
@@ -131,13 +131,13 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("retention (postgres)", (
 
     await runInDrizzleTransaction(
       db,
-      { label: "draft.discard", writeKeys: { projects: [PROJECT], accounts: [USER] } },
+      { label: "draft.discard", writeKeys: { projects: [PROJECT] } },
       () =>
         discardTreeRecords(
           { treeLists },
           {
             draftId,
-            lists: [{ kind: "project", projectId: PROJECT }],
+            list: { kind: "project", projectId: PROJECT },
             userId: USER,
             commandId: randomUUID(),
           },

@@ -63,9 +63,9 @@ describe("thread socket frames", () => {
   const occurrence = {
     type: "reference",
     kind: "document",
-    text: "[Gate Map](uploads://@c1/gate-map.png)",
+    text: "[Gate Map](/.meridian/chats/c1/uploads/gate-map.png)",
     documentId: "33333333-3333-4333-8333-333333333333",
-    uri: "uploads://@c1/gate-map.png",
+    uri: ".meridian/chats/c1/uploads/gate-map.png",
   };
 
   describe("referenceOccurrenceContent", () => {
@@ -85,9 +85,9 @@ describe("thread socket frames", () => {
       const folder = {
         type: "reference",
         kind: "folder",
-        text: "[Maps](kb://Maps/)",
+        text: "[Maps](/kb/Maps/)",
         folderId: "44444444-4444-4444-8444-444444444444",
-        uri: "kb://Maps",
+        uri: "kb/Maps",
       };
       expect(referenceOccurrenceContent({ blockType: "text", content: folder })).toEqual(folder);
       expect(
@@ -111,7 +111,7 @@ describe("thread socket frames", () => {
       expect(
         referenceOccurrenceContent({
           blockType: "text",
-          content: { ...occurrence, uri: "uploads://@c1//gate-map.png" },
+          content: { ...occurrence, uri: ".meridian/chats/c1/uploads//gate-map.png" },
         }),
       ).toBeNull();
     });

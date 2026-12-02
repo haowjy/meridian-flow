@@ -17,7 +17,7 @@ const resolve = chatReferenceResolver(scope);
 const reference = (name: string, imageCapable: boolean): RestorableReference => ({
   kind: "document",
   documentId: `doc-${name}`,
-  uri: `scratch://@c1/${name}` as never,
+  uri: `.meridian/chats/c1/scratch/${name}` as never,
   fileType: name.endsWith(".png") ? "png" : "markdown",
   authority: { kind: "lineage", projectId: "p1", rootThreadId: "t1", rootThreadRef: "c1" } as never,
   label: `the [${name}]`,
@@ -37,7 +37,7 @@ describe("hand-back composer content", () => {
           {
             kind: "folder",
             folderId: "01900000-0000-7000-8000-000000000003",
-            uri: "scratch://@c1/World" as never,
+            uri: ".meridian/chats/c1/scratch/World" as never,
             label: "World",
           },
         ],
@@ -49,7 +49,7 @@ describe("hand-back composer content", () => {
     const chips = JSON.stringify(returned).match(/"authority":\{"kind":"lineage"[^}]*\}/g);
     expect(chips).toHaveLength(2);
     expect(JSON.stringify(returned)).toContain('"fileType":"png"');
-    expect(resolve({ documentId: "doc-m", uri: "manuscript://Chapter 1" as never })).toMatchObject({
+    expect(resolve({ documentId: "doc-m", uri: "manuscript/Chapter 1" as never })).toMatchObject({
       fileType: "markdown",
       authority: { kind: "project", projectId: "p1" },
     });
@@ -57,46 +57,46 @@ describe("hand-back composer content", () => {
       {
         type: "reference",
         kind: "document",
-        text: "[x](manuscript://@other/x.md)",
+        text: "[x](/manuscript/@other/x.md)",
         documentId: "doc-f",
-        uri: "manuscript://@other/x.md" as never,
+        uri: "manuscript/@other/x.md" as never,
       },
     ];
     expect(
       serializeMessageDoc(
         composerDocFromHandedBack([{ userTurnId: "f", blocks: foreign }], resolve),
       ),
-    ).toMatchObject({ text: "[x](manuscript://@other/x.md)", references: [] });
+    ).toMatchObject({ text: "[x](/manuscript/@other/x.md)", references: [] });
 
     const other: UserMessageBlock[] = [
       {
         type: "reference",
         kind: "document",
-        text: "[x](scratch://@c9/x.md)",
+        text: "[x](/.meridian/chats/c9/scratch/x.md)",
         documentId: "doc-o",
-        uri: "scratch://@c9/x.md" as never,
+        uri: ".meridian/chats/c9/scratch/x.md" as never,
       },
     ];
     expect(
       serializeMessageDoc(composerDocFromHandedBack([{ userTurnId: "o", blocks: other }], resolve)),
-    ).toMatchObject({ text: "[x](scratch://@c9/x.md)", references: [] });
+    ).toMatchObject({ text: "[x](/.meridian/chats/c9/scratch/x.md)", references: [] });
 
     const plain: UserMessageBlock[] = [
       {
         type: "reference",
         kind: "document",
-        text: "[sketch](scratch://@c1/sketch)",
+        text: "[sketch](/.meridian/chats/c1/scratch/sketch)",
         documentId: "doc-s",
-        uri: "scratch://@c1/sketch" as never,
+        uri: ".meridian/chats/c1/scratch/sketch" as never,
       },
-      { type: "image", documentId: "doc-s", uri: "scratch://@c1/sketch" as never },
+      { type: "image", documentId: "doc-s", uri: ".meridian/chats/c1/scratch/sketch" as never },
     ];
     const kept = composerDocFromHandedBack([{ userTurnId: "s", blocks: plain }], resolve);
     expect(serializeMessageDoc(kept).blocks).toEqual(plain);
     expect(JSON.stringify(kept)).toContain('"fileType":"image"');
 
     const bare: UserMessageBlock[] = [
-      { type: "image", documentId: "doc-x", uri: "scratch://@c1/x.png" as never },
+      { type: "image", documentId: "doc-x", uri: ".meridian/chats/c1/scratch/x.png" as never },
     ];
     const alone = serializeMessageDoc(
       composerDocFromHandedBack([{ userTurnId: "m", blocks: bare }], resolve),

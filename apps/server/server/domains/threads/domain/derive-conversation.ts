@@ -1,6 +1,6 @@
 import type { DraftId } from "@meridian/contracts";
+import { formatAddress } from "@meridian/contracts/address";
 import type { AgentSelection } from "@meridian/contracts/agents";
-import { formatParsedContextUri } from "@meridian/contracts/context-uri";
 import type { Thread } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
@@ -488,7 +488,7 @@ async function inheritEditingDocuments(
 }
 
 export function continuesFromLine(sourceRef: string): string {
-  const uploads = formatParsedContextUri("uploads", "", { kind: "chat", chatRef: sourceRef });
+  const uploads = formatAddress({ mount: { kind: "uploads", chatRef: sourceRef }, path: "" });
   return `Continues from ${sourceRef}. Source uploads: ${uploads}.`;
 }
 

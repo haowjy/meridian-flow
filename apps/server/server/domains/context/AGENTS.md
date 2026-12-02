@@ -1,12 +1,11 @@
 # domains/context — context filesystem
 
-Agent-readable and writable content behind context URIs: URI routing, tree
+Agent-readable and writable content behind mount addresses: routing, tree
 views, sources, arrivals and the storage seam. File access stays with
-[file policy](../file-policy/.context/CONTEXT.md). Owners, schemes and the
-rest of the contracts: [context contracts](.context/CONTEXT.md).
+[file policy](../file-policy/.context/CONTEXT.md). Address and source contracts: [context contracts](.context/CONTEXT.md).
 
 - `scratchOwnerFor(thread, work)` is the one owner rule for bare Scratch, in
-  resolution and in file policy. `skills://` is model-only, not a context scheme.
+  resolution and in file policy. `skills://` is model-only, not a context mount.
 - Routes and tools ask file policy before calling this domain. Storage
   transactions declare the destination's write keys; `confirmScopedEdits` rechecks edit grants.
 - Capabilities are declared in `ports/context-adapter.ts`. Uploads authority stays

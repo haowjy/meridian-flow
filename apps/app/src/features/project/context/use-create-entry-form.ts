@@ -7,6 +7,7 @@ import {
   type ProjectContextTreeScheme,
   renderFilename,
   type StoredFilenameResult,
+  sourceAddress,
 } from "@meridian/contracts/protocol";
 import type { LucideIcon } from "lucide-react";
 import { FileCode, Folder } from "lucide-react";
@@ -53,7 +54,7 @@ export function useCreateEntryForm({
 
   const storeName = (typed: string): StoredFilenameResult => {
     const leaf = normalEntryName("folder", typed);
-    const parsed = documentFilenameAt(scheme, joinContextEntryPath(parent, leaf).slice(1));
+    const parsed = documentFilenameAt(sourceAddress(scheme, joinContextEntryPath(parent, leaf)));
     if (!parsed.ok) return storedDocumentName(typed);
     const { name, extension } = parsed.value;
     return { ok: true, name: renderFilename(name, extension), filename: parsed.value };
@@ -76,7 +77,7 @@ export function useCreateEntryForm({
           : { kind: "document" as const, filetype }),
       });
       const path = joinContextEntryPath(parent, made.name);
-      const location = filetype === "source" ? agentsLocationOf(scheme, path.slice(1)) : null;
+      const location = filetype === "source" ? agentsLocationOf(sourceAddress(scheme, path)) : null;
       if (location) void writeFirstAgentText(registry, projectId, made.node, location.path);
       onCreated?.(made.node);
       onDone();

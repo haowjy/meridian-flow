@@ -8,7 +8,7 @@ const OPEN_PROJECT = "00000000-0000-4000-8000-00000000a11a" as ProjectId;
 function openFacts(request: FileFactsRequest): FileFacts {
   const { target } = request;
   const draftId = target.kind === "draft" ? target.draftId : request.draftOwner;
-  const scheme = target.kind === "container" ? target.scheme : "manuscript";
+
   return {
     target,
     owner: { kind: "project", projectId: OPEN_PROJECT },
@@ -16,8 +16,7 @@ function openFacts(request: FileFactsRequest): FileFacts {
     projectDeleted: false,
     ownerWork: null,
     deleted: false,
-    scheme,
-    contentScheme: scheme,
+    mount: target.kind === "container" ? target.mount : { kind: "space", mode: "draftable" },
     self: target.kind === "container" ? null : { kind: "document", id: target.documentId },
     ancestors: [{ kind: "project", id: OPEN_PROJECT }],
     ...(draftId

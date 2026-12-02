@@ -1,10 +1,12 @@
-import { PROJECT_SCOPED_CONTEXT_URI_SCHEMES } from "@meridian/contracts/context-uri";
-import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import {
+  isProjectContextTreeScheme,
+  isUnownedSource,
+  type ProjectContextTreeScheme,
+} from "@meridian/contracts/protocol";
 
 export const ACCOUNT_RECENTS_CAP = 50;
 export const ACCOUNT_RECENTS_STORAGE_KEY = "meridian:account-recents";
 const SCHEMA_VERSION = 2;
-const EDITOR_SCHEMES = new Set<string>(PROJECT_SCOPED_CONTEXT_URI_SCHEMES);
 
 export type RecentsStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -51,17 +53,14 @@ function emptyRecord(userId: string): PersistedRecents {
   return { schemaVersion: SCHEMA_VERSION, userId, items: [], removed: [] };
 }
 
-function isEditorScheme(scheme: string): scheme is ProjectContextTreeScheme {
-  return EDITOR_SCHEMES.has(scheme);
-}
-
 export function readableRecentPath(path: string): string | null {
   const trimmed = path.replace(/^\/+|\/+$/g, "");
   return trimmed.length > 0 ? trimmed : null;
 }
 
 function documentAddress(scheme: string, path: string): RecentAddress | null {
-  if (!isEditorScheme(scheme) || !readableRecentPath(path)) return null;
+  if (!isProjectContextTreeScheme(scheme) || !isUnownedSource(scheme) || !readableRecentPath(path))
+    return null;
   return {
     kind: "document",
     scheme,

@@ -40,7 +40,7 @@ describe.runIf(enabled)("durable upload", () => {
     });
   const selection = (count = 2): ImportSelection => ({
     importId: randomUUID(),
-    destination: { folderUri: "kb://" },
+    destination: { folderUri: "kb" },
     roots: [{ rootId: 0, kind: "folder", name: "Vault" }],
     folders: [],
     entries: Array.from({ length: count }, (_, entryId) => ({
@@ -58,7 +58,7 @@ describe.runIf(enabled)("durable upload", () => {
   beforeEach(async () => {
     await deleteDrizzleRows(db, [imports, users]);
     await db.insert(users).values(conformanceUserValues(userId, "upload-first"));
-    await db.insert(projects).values({ id: projectId, userId, name: "Upload", slug: "upload" });
+    await db.insert(projects).values({ id: projectId, userId, name: "Upload" });
     objects = createInMemoryObjectStore();
   });
   afterAll(() => db.$client.end());
@@ -158,7 +158,7 @@ describe.runIf(enabled)("durable upload", () => {
     await expect(
       service().create(projectId, userId, {
         ...input,
-        destination: { folderUri: "manuscript://" },
+        destination: { folderUri: "manuscript" },
       }),
     ).rejects.toMatchObject({ code: "selection_mismatch" });
     await expect(service().create(randomUUID(), userId, input)).rejects.toMatchObject({
@@ -308,7 +308,7 @@ describe.runIf(enabled)("durable upload", () => {
     ]);
     await repository.update(input.importId, {
       placement: {
-        destinations: [{ area: "kb", folderId: null, uri: "kb://", fellBack: false }],
+        destinations: [{ area: "kb", folderId: null, uri: "kb/", fellBack: false }],
         topLevelSegments: {},
       },
     });
@@ -320,7 +320,7 @@ describe.runIf(enabled)("durable upload", () => {
     });
     expect(await repository.read(input.importId)).toMatchObject({
       placement: {
-        destinations: [{ area: "kb", folderId: null, uri: "kb://", fellBack: false }],
+        destinations: [{ area: "kb", folderId: null, uri: "kb/", fellBack: false }],
         topLevelSegments: {},
       },
     });

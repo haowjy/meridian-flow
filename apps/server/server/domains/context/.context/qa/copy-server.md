@@ -16,18 +16,18 @@ server only). The browser's Copy has its own recipe, [Copy in the tree](../../..
    `MF_APP_URL` to the two URLs, and pass `--project <id>` when running several
    `./mf` at once: the default-project bootstrap races.
 2. Seed with `./mf doc put` (angle brackets around any address with a space):
-   `manuscript://Book/Chapter 1` linking `<Chapter 2>` (not yet written, so it mints
-   an ahead ref), `<manuscript://Outside/Sheet>`, an external URL and an image of
-   `manuscript://Book/Art/cover.png`; `Chapter 2` linking back to `Chapter 1`, to
+   `manuscript/Book/Chapter 1` linking `<Chapter 2>` (not yet written, so it mints
+   an ahead ref), `</manuscript/Outside/Sheet>`, an external URL and an image of
+   `/manuscript/Book/Art/cover.png`; `Chapter 2` linking back to `Chapter 1`, to
    `Part/Inner`, and to `<Empty/Deep>` (also before that folder exists). Make the image with
-   `./mf doc copy "uploads://@c1/cover.png" --to "manuscript://Book/Art"`, and the
+   `./mf doc copy ".meridian/chats/c1/uploads/cover.png" --to "manuscript/Book/Art"`, and the
    empty folders with `./mf api POST
    .../context/manuscript/create --data '{"type":"folder","path":"Book/Empty/Deep"}'`.
 3. A Work in draft mode with a chat bound to it (`./mf thread create --work w1`).
 
 ## Steps
 
-1. **Rich folder.** `./mf doc copy "manuscript://Book" --to "kb://Dest"`. Every
+1. **Rich folder.** `./mf doc copy "manuscript/Book" --to "kb/Dest"`. Every
    created identity prints, empty folders included. In the copy, `Chapter 1` links
    to the copy of `Chapter 2` (the settled ahead ref) and still to the original
    `Outside/Sheet`, and the image to the copy of `cover.png` (`document_links`:
@@ -35,10 +35,10 @@ server only). The browser's Copy has its own recipe, [Copy in the tree](../../..
    `Inner`, and its `<Empty/Deep>` — an ahead ref minted before that folder existed —
    reads as the copy's folder ref `Empty/Deep/` (folder refs have no `document_links`
    row). The source's links are unchanged.
-2. **Hidden occupant.** A draft-mode chat creates `kb://Hidden/Sheet` and
-   `kb://Hidden/Vault/Note` (`./mf thread send <chat> go --mock @script.json`, a
+2. **Hidden occupant.** A draft-mode chat creates `kb/Hidden/Sheet` and
+   `kb/Hidden/Vault/Note` (`./mf thread send <chat> go --mock @script.json`, a
    `write` create each). Copy a live `Sheet` and a live `Vault` folder into
-   `kb://Hidden`: the copies take the names `Sheet` and `Vault` (a hidden node never
+   `kb/Hidden`: the copies take the names `Sheet` and `Vault` (a hidden node never
    vetoes a visible one), and the hidden rows stay hidden; in the draft both keep their
    names as twins (`Sheet~…`, `Vault~…`), still holding the draft's text. The same copy where
    the name is held by a live document lands as its twin, `Sheet~…`, and the entry says so.
@@ -88,8 +88,8 @@ server only). The browser's Copy has its own recipe, [Copy in the tree](../../..
     that holds an empty document fills it.
 12. **Arrival.** Write a link to an address that does not exist yet, then copy a
     document to that address: `link_ahead_refs.settled_document_id` is the copy.
-13. **Nested selection.** `./mf doc copy "manuscript://Book" "manuscript://Book/Ch1"
-    --to kb://Nested` (and the child first, and a root named twice): one `Book` copy
+13. **Nested selection.** `./mf doc copy "manuscript/Book" "manuscript/Book/Ch1"
+    --to kb/Nested` (and the child first, and a root named twice): one `Book` copy
     holds `Ch1`, no stray `Nested/Ch1` exists, and a sibling's link to `Ch1` names the
     copy inside the folder. Two roots that do not nest still copy separately.
 14. **The model's excerpt.** Send `write` `{command: "copy", path: "…/Excerpt", from:

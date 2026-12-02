@@ -37,9 +37,7 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
     beforeEach(async () => {
       await deleteDrizzleRows(db, [schema.users, schema.agentPackageRevisions]);
       await db.insert(schema.users).values(conformanceUserValues(USER, "skill-invoker"));
-      await db
-        .insert(schema.projects)
-        .values({ id: PROJECT, userId: USER, name: "Skills", slug: "skills" });
+      await db.insert(schema.projects).values({ id: PROJECT, userId: USER, name: "Skills" });
       await db
         .insert(schema.threads)
         .values({ id: PARENT, rootThreadId: PARENT, projectId: PROJECT, createdByUserId: USER });

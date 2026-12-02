@@ -1,5 +1,4 @@
-import type { CanonicalContextAuthority } from "@meridian/contracts/context-uri";
-import { canonicalContextUri } from "@meridian/contracts/context-uri";
+import { type SourceOwnerHandle, sourceAddress } from "@meridian/contracts/protocol";
 import { restartsTransaction } from "../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../shared/result.js";
 import { NodeIdRefusedError } from "../../tree/index.js";
@@ -20,20 +19,20 @@ import { adapterFaultToContextError } from "./adapter-fault.js";
 
 export function toGrepFile(
   scheme: ContextScheme,
-  authority: CanonicalContextAuthority,
+  authority: SourceOwnerHandle,
   { path, ...file }: AdapterGrepFile,
 ): GrepFile {
-  return { uri: canonicalContextUri(scheme, path, authority), ...file };
+  return { uri: sourceAddress(scheme, path, authority).normalized, ...file };
 }
 
 export function toFileRef(
   scheme: ContextScheme,
-  authority: CanonicalContextAuthority,
+  authority: SourceOwnerHandle,
   ref: AdapterFileRef,
   readonly: boolean,
 ): FileRef {
   const base = {
-    uri: canonicalContextUri(scheme, ref.path, authority),
+    uri: sourceAddress(scheme, ref.path, authority).normalized,
     documentId: ref.documentId,
     sizeBytes: ref.sizeBytes,
     updatedAt: ref.updatedAt,
@@ -56,12 +55,12 @@ export function toFileRef(
 
 export function toFileEntry(
   scheme: ContextScheme,
-  authority: CanonicalContextAuthority,
+  authority: SourceOwnerHandle,
   entry: AdapterFileEntry,
   readonly: boolean,
 ): FileEntry {
   const { path, ...metadata } = entry;
-  return { ...metadata, uri: canonicalContextUri(scheme, path, authority), readonly };
+  return { ...metadata, uri: sourceAddress(scheme, path, authority).normalized, readonly };
 }
 
 export async function callAdapter<T>(

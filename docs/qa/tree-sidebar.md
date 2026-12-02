@@ -110,7 +110,7 @@ with two folders and a note. Open a chat bound to that Work (for example Beats).
 ## Folder deletion and Scratch lineage
 
 1. Create a `zz-probe` No Work chat with `./mf thread create`, and script an AI
-   `write create` to `scratch://zz-probe-note.md` on an owned mock-provider stack.
+   `write create` to `.meridian/scratch/zz-probe-note.md` on an owned mock-provider stack.
    Open the note beside the chat.
 2. Trash the last live chat with `./mf api DELETE /api/threads/$THREAD --data '{"commandId":"<uuid>"}'`. While
    hidden, follow a link to the note: expect "not available", never a Trash entry.

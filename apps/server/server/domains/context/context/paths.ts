@@ -1,7 +1,9 @@
 import { renderFilename } from "@meridian/contracts/protocol";
 
-export function joinPath(prefix: string, segment: string): string {
-  return prefix ? `${prefix}/${segment}` : segment;
+export function joinPath(base: string, ...segments: readonly string[]): string {
+  if (segments.length === 0) return base;
+  const suffix = segments.join("/");
+  return base ? `${base.replace(/\/$/, "")}/${suffix}` : suffix;
 }
 
 export function splitPath(path: string): { dir: string[]; filename: string } {

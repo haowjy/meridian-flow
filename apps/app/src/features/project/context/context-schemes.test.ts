@@ -1,12 +1,18 @@
-import { CONTEXT_URI_SCHEME_NAMES, CONTEXT_URI_SCHEMES } from "@meridian/contracts/context-uri";
+import { PROJECT_CONTEXT_TREE_SCHEMES } from "@meridian/contracts/protocol";
 import { describe, expect, it } from "vitest";
 
 import { schemeLabel } from "./context-schemes";
 
 describe("schemeLabel", () => {
-  it("names each area as the shared map does", () => {
-    for (const scheme of CONTEXT_URI_SCHEMES) {
-      expect(schemeLabel(scheme)).toBe(CONTEXT_URI_SCHEME_NAMES[scheme]);
-    }
+  it("names each area with its writer-facing label", () => {
+    expect(PROJECT_CONTEXT_TREE_SCHEMES.map(schemeLabel)).toEqual([
+      "Manuscript",
+      "Knowledge",
+      "Your files",
+      "Unfiled",
+      "Scratch",
+      "Uploads",
+      ".agents",
+    ]);
   });
 });

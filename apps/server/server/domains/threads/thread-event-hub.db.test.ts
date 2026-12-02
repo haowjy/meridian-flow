@@ -45,7 +45,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Thread event hub transaction test",
-        slug: "thread-event-hub-transaction-test",
       });
       await db.insert(schema.threads).values({
         rootThreadId: THREAD_ID,

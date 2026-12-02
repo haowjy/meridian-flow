@@ -24,6 +24,12 @@ An occurrence is keyed `kind:id` (`referenceKey`) in the answers
 `useReferenceAvailability` reads from the replay. A document chip follows only while its current URI equals the authored one; a
 folder chip has no such gate, because it follows the folder by ID.
 
+## Inline code paths
+
+An explicit file or folder address in inline code becomes a transcript reference
+only when it resolves. Plain tool paths such as `manuscript/Chapter 1` become
+rooted hrefs before resolution; bare names and unresolved paths stay code.
+
 ## Shared Editor pieces
 
 The walker handles the Markdown codec's nodes, not MDX figure or JSX editing views.

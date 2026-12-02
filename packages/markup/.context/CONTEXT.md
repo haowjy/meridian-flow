@@ -141,7 +141,7 @@ map back to the caller's source. GFM table hard-break preparation uses canonical
 micromark code regions instead of recognizing fences itself. Only bare GFM autolink
 literals are demoted to prose; links whose
 source opens with `[` remain links even when their words equal their
-destination. Angle autolinks (`<kb://a.md>`) remain links in Markdown only;
+destination. Angle autolinks (`<kb/a.md>`) remain links in Markdown only;
 MDX ingress escapes them to literal text. Links without usable source positions
 are retained, not guessed.
 The GFM legacy text transform is disabled: it invents positionless links from

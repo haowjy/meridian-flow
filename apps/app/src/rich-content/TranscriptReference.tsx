@@ -182,7 +182,7 @@ export function InlineCodeReference({
   target,
   children,
 }: {
-  target: Extract<LinkTarget, { kind: "scheme" }>;
+  target: Extract<LinkTarget, { kind: "address" }>;
   children: ReactNode;
 }) {
   const navigation = useContext(TranscriptLinkNavigationContext);

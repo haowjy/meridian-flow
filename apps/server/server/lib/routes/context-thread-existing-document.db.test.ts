@@ -97,9 +97,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     beforeEach(async () => {
       await deleteDrizzleRows(db, DOCUMENT_RUNTIME_RESET_TABLES);
       await db.insert(schema.users).values(conformanceUserValues(USER_ID, "thread-existing"));
-      await db
-        .insert(schema.projects)
-        .values({ id: PROJECT_ID, userId: USER_ID, name: "Project", slug: "thread-existing" });
+      await db.insert(schema.projects).values({ id: PROJECT_ID, userId: USER_ID, name: "Project" });
       await db.insert(schema.contextSources).values({
         projectId: PROJECT_ID,
         slug: "manuscript",
@@ -174,7 +172,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       const created = await settlesWithin(
         `seed ${path}`,
-        port.createTrackedDocument(`manuscript://${path}`, `Existing ${path}.\n`),
+        port.createTrackedDocument(`manuscript/${path}`, `Existing ${path}.\n`),
       );
       if (!created.ok || !created.value.documentId) throw new Error(`could not seed ${path}`);
       return created.value.documentId;
@@ -202,7 +200,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         planningShown: async () => [],
         reply: createReplyMutations(),
       };
-      const read = await fixture.callTool("read", { path: "manuscript://target.md" }, frontiers);
+      const read = await fixture.callTool("read", { path: "manuscript/target.md" }, frontiers);
       const observed = read.evidence?.frontier;
       if (!observed) throw new Error("Expected a model read frontier");
       const created = await settlesWithin(
@@ -211,7 +209,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           "write",
           {
             command: "create",
-            path: "manuscript://target.md",
+            path: "manuscript/target.md",
             content: "Created over.",
             overwrite: true,
           },
@@ -225,7 +223,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           writeThreadContextDocument(fixture.routeDeps, {
             threadId: THREAD_ID as ThreadId,
             userId: USER_ID as UserId,
-            uri: "manuscript://target.md",
+            uri: "manuscript/target.md",
             markdown: "Writer replaced this.\n",
           }),
         ),
@@ -247,8 +245,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
               expect(
                 await fixture.callWrite({
                   command: "move",
-                  from: { path: "manuscript://target.md" },
-                  path: "manuscript://renamed.md",
+                  from: { path: "manuscript/target.md" },
+                  path: "manuscript/renamed.md",
                 }),
               ).toMatchObject(succeeded);
               replacement = await seedExisting(fixture, "target.md");
@@ -259,11 +257,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         {
           threadId: THREAD_ID as ThreadId,
           userId: USER_ID as UserId,
-          uri: "manuscript://target.md",
+          uri: "manuscript/target.md",
           markdown: "Write for the original.\n",
         },
       );
-      expect(result).toMatchObject({ documentId: original, uri: "manuscript://renamed" });
+      expect(result).toMatchObject({ documentId: original, uri: "manuscript/renamed" });
       if (!result.uri) throw new Error("Missing landed URI");
       await expect(
         readThreadContextDocument(routeDeps, {
@@ -284,7 +282,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     it("refuses an unknown Work or scheme in a read as not found", async () => {
       const fixture = await createFixture();
-      for (const path of ["scratch://@w99/backstory.md", "skill://story-review/x.md"]) {
+      for (const path of [
+        ".meridian/works/w99/scratch/backstory.md",
+        "skill://story-review/x.md",
+      ]) {
         const read = await fixture.callTool("read", { path });
         expect(read.result).toMatchObject({ status: "document_not_found" });
       }

@@ -12,7 +12,7 @@
   }));
   await fake.api.create(projectId, {
     importId,
-    destination: { folderUri: "kb://" },
+    destination: { folderUri: "kb" },
     roots: [{ rootId: 0, kind: "folder", name: "writer-vault" }],
     folders: [],
     entries,

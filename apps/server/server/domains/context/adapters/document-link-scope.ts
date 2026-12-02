@@ -2,14 +2,18 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { CatalogFolder, ContextSourceId, DraftId } from "@meridian/contracts";
 import {
   type CatalogDocument,
-  type ContextUriScheme,
   documentPathCandidateNames,
   type LinkView,
-  parseContextUri,
   parseLinkRef,
   UNREGISTERED_AHEAD,
 } from "@meridian/contracts";
-import { contextOwner, type ResolvedContextOwner } from "@meridian/contracts/protocol";
+import { parseToolAddress } from "@meridian/contracts/address";
+import {
+  contextOwner,
+  type ProjectContextTreeScheme,
+  type ResolvedContextOwner,
+  sourcePathOf,
+} from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import {
@@ -50,7 +54,7 @@ import { createDrizzleProjectContextAvailability } from "./project-context-avail
 type Row = {
   id: string;
   list: TreeList;
-  scheme: ContextUriScheme;
+  scheme: ProjectContextTreeScheme;
   owner: ResolvedContextOwner;
   path: string;
   uri: string;
@@ -322,9 +326,9 @@ export function createDrizzleDocumentLinkScopes(deps: {
     if (uris.length === 0) return;
     const names = new Set<string>();
     for (const uri of uris) {
-      const parsed = parseContextUri(uri);
-      if (!parsed.ok || !parsed.value.path) continue;
-      for (const name of documentPathCandidateNames(parsed.value.path)) names.add(name);
+      const parsed = parseToolAddress(uri);
+      if (!parsed?.path) continue;
+      for (const name of documentPathCandidateNames(parsed.path)) names.add(name);
     }
     const rows = await loadRows(
       {
@@ -388,11 +392,11 @@ export function createDrizzleDocumentLinkScopes(deps: {
     const sources = new Map<string, Promise<ContextSourceId | null>>();
     return Promise.all(
       uris.map(async (uri) => {
-        const parsed = parseContextUri(uri);
-        if (!parsed.ok || parsed.value.normalized !== uri)
-          return { uri, contextSourceId: null, path: "" };
-        const { scheme, authority, path } = parsed.value;
-        const key = JSON.stringify([scheme, authority]);
+        const parsed = parseToolAddress(uri);
+        const at = parsed && sourcePathOf(parsed);
+        if (!at || parsed?.normalized !== uri) return { uri, contextSourceId: null, path: "" };
+        const { scheme, path } = at;
+        const key = JSON.stringify([scheme, parsed.mount]);
         let source = sources.get(key);
         if (!source) {
           source = (async () => {

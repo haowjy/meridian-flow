@@ -1,15 +1,20 @@
-import type { DocumentId, DraftId } from "@meridian/contracts";
-import {
-  type Database,
-  documents,
-  treeEditReceiptNodes,
-  treeEditReceipts,
-} from "@meridian/database";
+import type { DraftId } from "@meridian/contracts";
+import { type Database, treeEditReceiptNodes, treeEditReceipts } from "@meridian/database";
 import { drafts } from "@meridian/database/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { LIVE_TREE, loadFolderAddresses, placedNodesSql, type TreeView } from "../../tree/index.js";
-import type { TreePlace, TurnLiveLineageDocumentStore } from "../domain/turn-live-lineage.js";
+import {
+  LIVE_TREE,
+  loadDocumentAddresses,
+  loadFolderAddresses,
+  placedNodesSql,
+  type TreeView,
+} from "../../tree/index.js";
+import {
+  type TreePlace,
+  type TurnLiveLineageDocumentStore,
+  treePlaceKey,
+} from "../domain/turn-live-lineage.js";
 import {
   readTurnEditTargets,
   readTurnFolderTargets,
@@ -19,10 +24,6 @@ import {
 
 export function createDrizzleTurnLiveLineageStore(db: Database): TurnLiveLineageDocumentStore {
   return {
-    async listLiveDocumentIdsForTurn(threadId, turnId) {
-      const targets = await readTurnEditTargets(currentDrizzleDb(db), { threadId, turnId });
-      return targets.filter((target) => target.scope === "live").map((target) => target.documentId);
-    },
     async listEditedDocumentIdsForTurn(threadId, turnId) {
       const tx = currentDrizzleDb(db);
       return readTurnTreeTargets(
@@ -31,15 +32,19 @@ export function createDrizzleTurnLiveLineageStore(db: Database): TurnLiveLineage
         await readTurnEditTargets(tx, { threadId, turnId }),
       );
     },
-    async placesOf(nodes) {
+    async placesOf(kind, nodes) {
       const out = new Map<string, TreePlace>();
-      const byView = new Map<string | null, string[]>();
-      for (const { nodeId, draftId } of nodes)
-        byView.set(draftId, [...(byView.get(draftId) ?? []), nodeId]);
-      for (const [draftId, ids] of byView) {
-        const view: TreeView = draftId ? { kind: "draft", draftId: draftId as DraftId } : LIVE_TREE;
-        const [rows, folders] = await Promise.all([
-          currentDrizzleDb(db).execute<{ start: string; source: string; path: string[] }>(sql`
+      const byView = new Map<DraftId | null, string[]>();
+      for (const { nodeId, draft } of nodes) {
+        const ids = byView.get(draft);
+        if (ids) ids.push(nodeId);
+        else byView.set(draft, [nodeId]);
+      }
+      await Promise.all(
+        [...byView].map(async ([draft, ids]) => {
+          const view: TreeView = draft ? { kind: "draft", draftId: draft } : LIVE_TREE;
+          const [rows, addresses] = await Promise.all([
+            currentDrizzleDb(db).execute<{ start: string; source: string; path: string[] }>(sql`
             WITH RECURSIVE placed AS ${placedNodesSql(view)},
             chain AS (
               SELECT p.id AS start, p.id, p.parent_id, p.rank, p.context_source_id, 0 AS depth
@@ -55,51 +60,42 @@ export function createDrizzleTurnLiveLineageStore(db: Database): TurnLiveLineage
             SELECT start::text AS start, min(context_source_id::text) AS source,
               array_agg(rank || ' ' || id::text ORDER BY depth DESC) AS path
             FROM chain GROUP BY start`),
-          loadFolderAddresses(db, ids, view),
-        ]);
-        const uris = new Map(folders.map((folder) => [folder.folderId as string, folder.uri]));
-        for (const row of rows) {
-          const uri = uris.get(row.start);
-          out.set(`${row.start}:${draftId}`, {
-            placement: [row.source, ...row.path],
-            ...(uri ? { uri } : {}),
-          });
-        }
-      }
+            kind === "folder"
+              ? loadFolderAddresses(db, ids, view)
+              : loadDocumentAddresses(db, { ids }, view),
+          ]);
+          const byId = new Map<string, { uri: string; deleted: boolean }>(
+            addresses.map((address) => [
+              "folderId" in address ? address.folderId : address.documentId,
+              address,
+            ]),
+          );
+          for (const row of rows) {
+            const address = byId.get(row.start);
+            if (address)
+              out.set(treePlaceKey({ nodeId: row.start, draft }), {
+                placement: [row.source, ...row.path],
+                uri: address.uri,
+                deleted: address.deleted,
+              });
+          }
+        }),
+      );
       return out;
     },
     listFolderTargetsForTurn: (threadId, turnId) =>
       readTurnFolderTargets(currentDrizzleDb(db), { threadId, turnId }),
-    async listTreeEntriesForTurn(threadId, turnId) {
-      const rows = await currentDrizzleDb(db)
+    async listTreeAddressesForTurn(threadId, turnId) {
+      return currentDrizzleDb(db)
         .select({
-          documentId: treeEditReceiptNodes.nodeId,
-          folder: sql<boolean>`${documents.id} is null`,
+          nodeId: treeEditReceiptNodes.nodeId,
           draft: drafts.id,
-          op: treeEditReceipts.op,
-          shownAt: sql<
+          at: sql<
             string | null
-          >`coalesce(${treeEditReceiptNodes.beforeAt}, ${treeEditReceiptNodes.afterAt})`,
-          landedAt: treeEditReceiptNodes.afterAt,
-          copiedFrom: sql<
-            string | null
-          >`coalesce(${treeEditReceiptNodes.copiedFrom}, ${documents.metadata}->'copiedFrom'->>'uri')`,
-          undone: sql<boolean>`coalesce((
-            with recursive chain as (
-              select r.id, r.kind, r.command_id, 1 as depth from tree_edit_receipts r
-                where r.reverses = ${treeEditReceipts.id}
-              union all
-              select r.id, r.kind, r.command_id, chain.depth + 1 from tree_edit_receipts r
-                join chain on r.reverses = chain.id
-            )
-            select chain.kind = 'undo' and c.kind is distinct from 'reverse_turn'
-            from chain left join commands c on c.id = chain.command_id
-            order by chain.depth desc limit 1
-          ), false)`,
+          >`coalesce(${treeEditReceiptNodes.afterAt}, ${treeEditReceiptNodes.beforeAt}, ${treeEditReceipts.shownAt})`,
         })
         .from(treeEditReceipts)
         .innerJoin(treeEditReceiptNodes, eq(treeEditReceiptNodes.receiptId, treeEditReceipts.id))
-        .leftJoin(documents, eq(documents.id, treeEditReceiptNodes.nodeId))
         .leftJoin(drafts, eq(drafts.id, treeEditReceipts.draftId))
         .where(
           and(
@@ -110,7 +106,6 @@ export function createDrizzleTurnLiveLineageStore(db: Database): TurnLiveLineage
           ),
         )
         .orderBy(treeEditReceipts.seq, treeEditReceiptNodes.wId);
-      return rows.map((row) => ({ ...row, documentId: row.documentId as DocumentId }));
     },
   };
 }

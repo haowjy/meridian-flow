@@ -531,7 +531,7 @@ describe("compaction-owned elisions", () => {
         {
           blockId: "read",
           treatment: "stale_read",
-          uris: ["manuscript://chapter"],
+          uris: ["manuscript/chapter"],
           content: replacement,
         },
         { blockId: "late-read", treatment: "stale_read", uris: [], content: replacement },
@@ -540,16 +540,16 @@ describe("compaction-owned elisions", () => {
     const reshown = {
       type: "reference",
       kind: "document",
-      text: "manuscript://chapter",
+      text: "manuscript/chapter",
       documentId: "00000000-0000-4000-8000-000000000001",
-      uri: "manuscript://chapter",
+      uri: "manuscript/chapter",
       read: { result: "CURRENT CHAPTER", revision: "r1" },
     };
     const blocks = [
       block("read", "reply", 0, "tool_result", raw),
       block("late-read", "late", 0, "tool_result", raw),
       compactionBlock("summary", c.id, "Summary"),
-      { ...block("reshown", c.id, 1, "text", reshown), textContent: "manuscript://chapter" },
+      { ...block("reshown", c.id, 1, "text", reshown), textContent: "manuscript/chapter" },
     ];
     const projected = await projectActiveHistoryWithBakes(
       [old, pin, reply, c, late],
@@ -563,7 +563,7 @@ describe("compaction-owned elisions", () => {
     expect(projected.blocks.find((b) => b.id === "reshown")?.turnId).toBe("c:summary");
     expect(JSON.stringify(buildContext({ thread: thread("c1"), ...projected }).messages)).toContain(
       JSON.stringify(
-        'Read result for {"path":"manuscript://chapter"}, re-shown after the summary:\nCURRENT CHAPTER',
+        'Read result for {"path":"manuscript/chapter"}, re-shown after the summary:\nCURRENT CHAPTER',
       ).slice(1, -1),
     );
     for (const status of ["pending", "error", "cancelled"] as const) {

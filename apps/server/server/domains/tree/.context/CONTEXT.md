@@ -7,8 +7,8 @@ them, and the retention job. Its readers and ports sit below `file-policy`, `col
 
 ## Where the tree lives
 
-The project tree is a list of records in one Loro document per project (per account for
-`user://`), stored as one `document_snapshots` row under the list's room (`tree:<list id>`). Its rows are derived from the
+The project tree is a list of records in one Loro document per project (a live-only list per account
+for `~/`), stored as one `document_snapshots` row under the list's room (`tree:<list id>`). Its rows are derived from the
 list in the admitting transaction and written by nothing else:
 
 - `tree_nodes`: one row per node of the live replay (folder or document), with its name,
@@ -22,6 +22,13 @@ list in the admitting transaction and written by nothing else:
 `tree-relations.ts` turns them into the two relations every reader composes. A Work's view is
 `tree_nodes` rows it has no row for, then its own rows; walk a path in it one level at a time
 (the measurements are in the store page).
+
+## Addresses
+
+Keep source slugs on the storage side of the boundary. To resolve a path, find its
+source and source-relative path with `sourcePathOf`, then walk the tree in the requested view.
+To print a placed node, pass its source, owner handle and replayed path to `sourceAddress`.
+A draft can change the placement without changing where the document's content lives.
 
 ## A node in no view
 
@@ -44,7 +51,7 @@ One window (`deletionPurgeCutoff`) for both kinds.
   whole subtree goes in that submission: a folder purged while a child's row stands fails the
   deferred foreign key. It waits (nothing appended) while a node outside the entry stands inside
   it, a Work has a pending record on one of its nodes, or a Work has a reviewable change on one of
-  its documents (`pending-documents.ts`, checked under the project or account write key).
+  its documents (`pending-documents.ts`, checked under the project write key).
 - **A document in no view** past the window: no record exists to append. The job takes the
   lists that could reshow it, rechecks, and releases it.
 - **A Work's purge** ends the nodes of the Work's sources the same way, in one submission with the

@@ -91,33 +91,24 @@ export function useDraftsTreeChanges(
   projectId: string,
   versions: readonly TreeVersion[],
 ): ReadonlyMap<string, WorkTreeChanges> {
-  const accountId = useAccountId();
-  const project = useTreeList({ kind: "project", projectId });
-  const account = useTreeList({ kind: "account", userId: accountId });
+  const { session, snapshot } = useTreeList({ kind: "project", projectId });
   return useMemo(() => {
     const changes = new Map<string, WorkTreeChanges>();
+    if (!session || !snapshot) return changes;
     for (const version of versions) {
       const draft = version.view.draft;
       if (draft === null) continue;
       changes.set(
         draft,
-        workTreeChanges(
-          [project, account].flatMap(({ session, snapshot }) =>
-            session && snapshot
-              ? [
-                  {
-                    live: session.replay(LIVE),
-                    work: session.replay(version.view),
-                    pending: pendingRecords(snapshot.doc, draft),
-                  },
-                ]
-              : [],
-          ),
-        ),
+        workTreeChanges({
+          live: session.replay(LIVE),
+          work: session.replay(version.view),
+          pending: pendingRecords(snapshot.doc, draft),
+        }),
       );
     }
     return changes;
-  }, [versions, project, account]);
+  }, [versions, session, snapshot]);
 }
 
 export function TreeVersionProvider({

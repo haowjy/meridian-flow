@@ -151,7 +151,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           id: projectId,
           userId,
           name: "Reset graph",
-          slug: `reset-graph-${randomUUID()}`,
         });
         await db.insert(threads).values({
           rootThreadId: threadId,

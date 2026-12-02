@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { parseContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { closeHistory } from "@tiptap/pm/history";
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import { type Ref, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -50,9 +50,9 @@ export function ComposerReferenceMenu({
   const [editing, setEditing] = useState<"destination" | "label" | null>(null);
   const changeAfterClose = useRef<"destination" | "label" | null>(null);
   const label = reference.displayText ?? reference.label;
-  const parsed = parseContextUri(reference.uri);
+  const parsed = parseToolAddress(reference.uri);
   const suffix =
-    reference.displayText === undefined && parsed.ok ? twinSuffix(parsed.value.path) : undefined;
+    reference.displayText === undefined && parsed ? twinSuffix(parsed.path) : undefined;
   const spoken = suffix ? `${label}~${suffix}` : label;
   const runtime = readRuntime();
   const follow =

@@ -1,4 +1,4 @@
-import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type {
   CatalogFileEntry,
   CatalogScope,
@@ -69,23 +69,24 @@ function authorityOf(
 ): ProjectContextAuthority | null {
   if (scheme === "user") return { kind: "user", userId: input.accountId };
   if (scheme !== "scratch") return { kind: "project", projectId: input.projectId };
-  const uri = parseUnifiedContextUri(file.uri);
-  if (!uri.ok) return null;
+  const mount = parseToolAddress(file.uri)?.mount;
+  if (mount?.kind !== "scratch" || !mount.owner) return null;
+  const { owner } = mount;
   if (input.rootThreadId) {
-    if (uri.value.authority.kind !== "lineage") return null;
+    if (owner.kind !== "chat") return null;
     return {
       kind: "lineage",
       projectId: input.projectId,
       rootThreadId: input.rootThreadId,
-      rootThreadRef: uri.value.authority.rootThreadRef,
+      rootThreadRef: owner.chatRef,
     };
   }
-  if (!input.workId || uri.value.authority.kind === "contextual") return null;
+  if (!input.workId) return null;
   return {
     kind: "work",
     projectId: input.projectId,
     workId: input.workId,
-    workHandle: uri.value.authority.kind === "work" ? uri.value.authority.workHandle : null,
+    workHandle: owner.kind === "work" ? owner.workHandle : null,
   };
 }
 

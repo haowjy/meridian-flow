@@ -52,7 +52,7 @@ else
         .values(conformanceUserValues(ids.otherUser, "execution-report-other"));
       await db
         .insert(schema.projects)
-        .values({ id: ids.otherProject, userId: ids.otherUser, name: "Other", slug: "other" });
+        .values({ id: ids.otherProject, userId: ids.otherUser, name: "Other" });
       await db.insert(schema.threads).values([
         {
           rootThreadId: ids.otherRoot,

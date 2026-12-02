@@ -28,7 +28,7 @@ const imageBlock: Block = {
   sequence: 0,
   content: {
     type: "media",
-    ref: { documentId: "document-1", uri: "scratch://image.png" },
+    ref: { documentId: "document-1", uri: ".meridian/scratch/image.png" },
     mediaType: "image/png",
     sizeBytes: 5,
     name: "image.png",
@@ -42,7 +42,7 @@ function image(id: string): Block {
     id,
     content: {
       type: "media",
-      ref: { documentId: `document-${id}`, uri: `scratch://${id}.png` },
+      ref: { documentId: `document-${id}`, uri: `.meridian/scratch/${id}.png` },
       mediaType: "image/png",
       sizeBytes: 5,
       name: `${id}.png`,

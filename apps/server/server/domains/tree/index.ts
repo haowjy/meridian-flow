@@ -22,7 +22,6 @@ export {
   createDocumentUriResolver,
   type DocumentLastAddress,
 } from "./document-uri-resolver.js";
-export { type DraftHolder, draftMayHold, type SourceOwner } from "./draft-ownership.js";
 export { createDrizzleDocumentTrash } from "./drizzle-document-trash.js";
 export { livingDocumentSql } from "./living-document.js";
 export { pendingDocuments, pendingFolders } from "./pending-documents.js";

@@ -154,7 +154,7 @@ describe("a peer deleting the selected object", () => {
           type: "paragraph",
           content: [
             { type: "text", text: "Opening" },
-            { type: "image", attrs: { src: "manuscript://assets/a.png" } },
+            { type: "image", attrs: { src: "/manuscript/assets/a.png" } },
             { type: "text", text: " line" },
           ],
         },
@@ -165,7 +165,7 @@ describe("a peer deleting the selected object", () => {
       "figure",
       [
         paragraph("One"),
-        { type: "figure", attrs: { src: "manuscript://assets/a.png" } },
+        { type: "figure", attrs: { src: "/manuscript/assets/a.png" } },
         paragraph("Must survive"),
       ],
       "One\nZMust survive",

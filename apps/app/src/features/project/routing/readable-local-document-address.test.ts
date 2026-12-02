@@ -13,7 +13,7 @@ const file: TreeFile = {
   name: "Cached.md",
   extension: "",
   path: "/Cached.md",
-  uri: "kb://Cached.md",
+  uri: "kb/Cached.md",
   provisionalName: false,
   hasProperties: false,
   editable: true,

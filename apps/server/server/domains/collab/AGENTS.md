@@ -16,7 +16,7 @@ the agent-edit host picks the room from the call's destination (`agentRoomFor`).
 - Schema-aware reads, seeds and writes go through `domain/markdown-document.ts` and
   the scoped link codec.
 - A press's tree half is the project-tree package's `applyDraft` and `discardDraft`, run
-  through `treeListStore.submit` in the press's command transaction (each list the Work spans);
+  through `treeListStore.submit` on the Work's project list in the press's command transaction;
   collab writes no tree row. A press's Discard puts
   what the Work created in live's Trash; its Undo makes it pending in the Work again, and
   Trash's Restore brings it into live instead

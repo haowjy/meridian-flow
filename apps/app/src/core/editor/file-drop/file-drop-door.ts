@@ -13,8 +13,12 @@
  */
 
 import { t } from "@lingui/core/macro";
-import { type ContextUriScheme, canonicalContextUri } from "@meridian/contracts/context-uri";
-import { ASSETS_FOLDER, MAX_UPLOAD_BYTES } from "@meridian/contracts/protocol";
+import {
+  ASSETS_FOLDER,
+  MAX_UPLOAD_BYTES,
+  type ProjectContextTreeScheme,
+  sourceAddress,
+} from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { UploadRefusedError } from "@/client/api/direct-upload";
@@ -87,11 +91,11 @@ function chipFor(
   editor: Editor,
   name: string,
   documentId: string,
-  scheme: ContextUriScheme,
+  scheme: ProjectContextTreeScheme,
 ): PMNode | null {
   let uri: string;
   try {
-    uri = canonicalContextUri(scheme, `${ASSETS_FOLDER}/${name}`);
+    uri = sourceAddress(scheme, `${ASSETS_FOLDER}/${name}`).normalized;
   } catch {
     return null;
   }

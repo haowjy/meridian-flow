@@ -77,9 +77,11 @@ describe("sanitizePastedHTML", () => {
 it("preserves only validated internal metadata through the live paste sanitizer", () => {
   expect(
     sanitizePastedHTML(
-      '<span data-meridian-link="scratch://@c1/notes.md" onclick="bad()">My <b>notes</b></span>',
+      '<span data-meridian-link=".meridian/chats/c1/scratch/notes.md" onclick="bad()">My <b>notes</b></span>',
     ),
-  ).toBe('<a data-meridian-link="scratch://@c1/notes.md">My <strong>notes</strong></a>');
+  ).toBe(
+    '<a data-meridian-link=".meridian/chats/c1/scratch/notes.md">My <strong>notes</strong></a>',
+  );
   expect(
     sanitizePastedHTML(
       '<a data-meridian-link="javascript:alert(1)" href="https://safe.example">safe</a>',
@@ -87,10 +89,10 @@ it("preserves only validated internal metadata through the live paste sanitizer"
   ).toBe('<a href="https://safe.example">safe</a>');
   expect(
     sanitizePastedHTML(
-      '<a data-meridian-link="../a.md" data-meridian-address="manuscript://v/a.md#s">a</a>',
+      '<a data-meridian-link="../a.md" data-meridian-address="/manuscript/v/a.md#s">a</a>',
     ),
-  ).toBe('<a data-meridian-link="../a.md" data-meridian-address="manuscript://v/a.md#s">a</a>');
-  for (const address of ["javascript:alert(1)", "../a.md", "manuscript://v/./a.md"]) {
+  ).toBe('<a data-meridian-link="../a.md" data-meridian-address="/manuscript/v/a.md#s">a</a>');
+  for (const address of ["javascript:alert(1)", "../a.md", "manuscript/v/./a.md"]) {
     expect(
       sanitizePastedHTML(
         `<a data-meridian-link="../a.md" data-meridian-address="${address}">a</a>`,

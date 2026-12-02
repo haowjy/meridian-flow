@@ -54,7 +54,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     beforeEach(async () => {
       const db = database.current;
       await db.insert(users).values(conformanceUserValues(u, "agent-journal-grant"));
-      await db.insert(projects).values({ id: p, userId: u, name: "Probe", slug: "probe" });
+      await db.insert(projects).values({ id: p, userId: u, name: "Probe" });
       await insertWorks(db, {
         id: w,
         projectId: p,
@@ -114,13 +114,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const kb = await containerGrant({
         kind: "container",
-        scheme: "kb",
+        mount: { kind: "space", mode: "draftable" },
         owner: { scope: "project", projectId: p },
       });
       await expect(appendUnder(kb)).rejects.toBeInstanceOf(UngrantedAgentWriteError);
       const scratch = await containerGrant({
         kind: "container",
-        scheme: "scratch",
+        mount: { kind: "scratch", mode: "edit" },
         owner: { scope: "work", workId: w },
       });
       await expect(appendUnder(scratch)).resolves.toMatchObject({ ok: true });

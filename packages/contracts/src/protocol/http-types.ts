@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { type AgentSelection, agentSelectionSchema } from "../agents/index.js";
 import type { StoredResult } from "../commands/index.js";
-import { CONTEXT_URI_SCHEMES, type ContextUriScheme } from "../context-uri.js";
 import { type DraftId, isDraftId, type UserId, type WorkId } from "../ids.js";
 import type { ProjectDto } from "../projects/index.js";
 import type {
@@ -78,9 +77,17 @@ export type { AiWriteMode, Work };
 
 export type ListWorksResponse = WorksSnapshot;
 
-export const PROJECT_CONTEXT_TREE_SCHEMES = CONTEXT_URI_SCHEMES;
+export const PROJECT_CONTEXT_TREE_SCHEMES = [
+  "manuscript",
+  "kb",
+  "user",
+  "unfiled",
+  "scratch",
+  "uploads",
+  "agents",
+] as const;
 
-export type ProjectContextTreeScheme = ContextUriScheme;
+export type ProjectContextTreeScheme = (typeof PROJECT_CONTEXT_TREE_SCHEMES)[number];
 
 export type TrashRetention =
   | { kind: "scheduled"; purgeAt: string }

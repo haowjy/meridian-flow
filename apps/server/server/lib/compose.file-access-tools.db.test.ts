@@ -46,7 +46,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "File access tools",
-        slug: "file-access-tools",
       });
       await db.insert(schema.works).values({
         id: WORK_ID,
@@ -114,27 +113,27 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         .where(eq(schema.works.id, WORK_ID));
       const { call } = await script.begin();
 
-      const scratchCall = await call("ls", { path: "scratch://" });
+      const scratchCall = await call("ls", { path: ".meridian/scratch/" });
       const scratch = listed(scratchCall);
       expect(scratch).toEqual([
-        expect.objectContaining({ uri: "scratch://@w1/notes", readonly: false }),
+        expect.objectContaining({ uri: ".meridian/works/w1/scratch/notes", readonly: false }),
       ]);
       expect(scratch[0]).not.toHaveProperty("editable");
       expect(scratch[0]).not.toHaveProperty("documentId");
-      expect(toolContentText(scratchCall.content)).toBe("scratch://@w1/\n  notes");
+      expect(toolContentText(scratchCall.content)).toBe(".meridian/works/w1/scratch/\n  notes");
       const search = await call("grep", { pattern: "Writer" });
-      expect(toolContentText(search.content)).toContain("manuscript://chapter");
+      expect(toolContentText(search.content)).toContain("manuscript/chapter");
       expect(toolContentText(search.content)).not.toContain(".md");
       const data = crypto.randomUUID();
       await treeSeeder(db).folder(MANUSCRIPT_ID, "scenes");
       await treeSeeder(db).document(MANUSCRIPT_ID, "outline.json", { id: data });
-      const manuscriptCall = await call("ls", { path: "manuscript://" });
+      const manuscriptCall = await call("ls", { path: "manuscript/" });
       expect(toolContentText(manuscriptCall.content)).toBe(
-        "manuscript://\n  chapter\n  scenes/\n  outline.json",
+        "manuscript/\n  chapter\n  scenes/\n  outline.json",
       );
       expect(toolContentText(manuscriptCall.content)).not.toContain(".md");
-      const missing = await call("read", { path: "manuscript://missing.md" });
-      expect(toolContentText(missing.content)).toContain("path: manuscript://missing.md");
+      const missing = await call("read", { path: "manuscript/missing.md" });
+      expect(toolContentText(missing.content)).toContain("path: manuscript/missing.md");
     });
 
     it("resolves a switch's target, then moves the running chat", async () => {
@@ -217,15 +216,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const root = listed(await call("ls", {}));
       expect(root).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ uri: "manuscript://", readonly: true }),
-          expect.objectContaining({ uri: "scratch://", readonly: true }),
+          expect.objectContaining({ uri: "manuscript", readonly: true }),
+          expect.objectContaining({ uri: ".meridian/scratch", readonly: true }),
         ]),
       );
 
-      await call("read", { path: "manuscript://chapter" });
+      await call("read", { path: "manuscript/chapter" });
       const refused = await call("write", {
         command: "replace",
-        path: "manuscript://chapter",
+        path: "manuscript/chapter",
         find: "Writer chapter.",
         content: "Agent chapter.",
       });
@@ -240,7 +239,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const notes = await call("write", {
         command: "create",
-        path: "scratch://ideas",
+        path: ".meridian/scratch/ideas",
         content: "Agent ideas.",
       });
       expect(notes.isError).toBe(true);
@@ -251,8 +250,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const chapter = await script.runtime.app.documentSync.readAsMarkdown(CHAPTER_ID);
       expect(chapter.ok && chapter.value).toContain("Writer chapter.");
-      expect(listed(await call("ls", { path: "scratch://" }))).toEqual([
-        expect.objectContaining({ uri: "scratch://@w1/notes", readonly: true }),
+      expect(listed(await call("ls", { path: ".meridian/scratch/" }))).toEqual([
+        expect.objectContaining({ uri: ".meridian/works/w1/scratch/notes", readonly: true }),
       ]);
     });
   });

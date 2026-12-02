@@ -524,7 +524,7 @@ export async function syncRows(
   );
   await testHook("treeList.afterLiveRows");
 
-  const prev = await loadDrafts(tx, listId);
+  const prev = list.kind === "project" ? await loadDrafts(tx, listId) : new Map();
   // A draft row reads live's rows on its node and its parent (a move's place),
   // so a live change there changes the owner's list even when the draft's own rows don't.
   // `writeLive` names every node under a changed folder, so the parent covers deeper folders.

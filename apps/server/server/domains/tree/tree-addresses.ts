@@ -7,12 +7,12 @@ import type {
   WorkId,
 } from "@meridian/contracts";
 import {
-  type ContextUriScheme,
-  canonicalContextUri,
-  isContextUriScheme,
-  isProjectScopedScheme,
-} from "@meridian/contracts/context-uri";
-import { classifyFiletype } from "@meridian/contracts/protocol";
+  classifyFiletype,
+  isProjectContextTreeScheme,
+  isUnownedSource,
+  type ProjectContextTreeScheme,
+  sourceAddress,
+} from "@meridian/contracts/protocol";
 import { contextSources, projects, works } from "@meridian/database/schema";
 import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../shared/drizzle-transaction.js";
@@ -25,7 +25,7 @@ import { LIVE_TREE, type TreeView } from "./tree-relations.js";
 export type DocumentCoordinates = {
   owner: TreeList;
   userId: string;
-  scheme: ContextUriScheme;
+  scheme: ProjectContextTreeScheme;
   workId: string | null;
   rootThreadId?: string | null;
   chatThreadId?: string | null;
@@ -118,11 +118,11 @@ export async function loadDocumentAddresses(
     LEFT JOIN projects p ON p.id = ${ownerProjectIdSql("cs", "w")}
   `);
   return rows.flatMap((row): DocumentAddress[] => {
-    if (!row.user_id || !isContextUriScheme(row.scheme)) return [];
+    if (!row.user_id || !isProjectContextTreeScheme(row.scheme)) return [];
     const scheme = row.scheme;
     let uri: string;
     try {
-      uri = canonicalContextUri(
+      uri = sourceAddress(
         scheme,
         row.path,
         sourceAuthority(
@@ -132,7 +132,7 @@ export async function loadDocumentAddresses(
           row.root_thread_ref,
           row.chat_thread_id !== null,
         ),
-      );
+      ).normalized;
     } catch {
       return [];
     }
@@ -198,7 +198,7 @@ export async function presentSourceId(
     chatThreadId?: string | null;
   },
 ): Promise<ContextSourceId | null> {
-  const workScoped = !isProjectScopedScheme(input.scheme as ContextUriScheme);
+  const workScoped = !isUnownedSource(input.scheme as ProjectContextTreeScheme);
   const projectId = input.owner.kind === "project" ? input.owner.projectId : null;
   const [source] = await currentDrizzleDb(db)
     .select({ id: contextSources.id })
@@ -365,7 +365,7 @@ export type NodeAddress = {
   documentId: DocumentId;
   owner: TreeList;
   userId: UserId;
-  scheme: ContextUriScheme;
+  scheme: ProjectContextTreeScheme;
   workId: WorkId | null;
   workHandle: string | null;
   rootThreadId: string | null;
@@ -421,7 +421,7 @@ export async function spellNodeAddresses(
   );
   return locations.map((location) => {
     const source = sources.get(location.contextSourceId);
-    if (!source?.user_id || !isContextUriScheme(source.scheme)) return null;
+    if (!source?.user_id || !isProjectContextTreeScheme(source.scheme)) return null;
     const chain = location.folderId === null ? [] : folderChains.get(location.folderId);
     if (!chain || chain.at(-1)?.parentId) return null;
     const path = chainPrefix(chain) + location.segment;
@@ -429,7 +429,7 @@ export async function spellNodeAddresses(
     const workHandle = source.is_no_work ? null : source.work_handle;
     let uri: string;
     try {
-      uri = canonicalContextUri(
+      uri = sourceAddress(
         scheme,
         path,
         sourceAuthority(
@@ -439,7 +439,7 @@ export async function spellNodeAddresses(
           source.root_thread_ref,
           source.chat_thread_id !== null,
         ),
-      );
+      ).normalized;
     } catch {
       return null;
     }

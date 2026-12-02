@@ -11,8 +11,8 @@ import { appendTraceEvent } from "@/client/trace-store";
 import { DEBUG_FEATURE_ALLOWED } from "@/core/debug-gate";
 import { claimDocumentTarget, whenEditorMounted } from "@/core/editor/reading-position-navigation";
 import type { LinkDocumentRef } from "@/features/links";
-import type { ContextUri } from "@/lib/context-uri";
 import { escapeCssIdent } from "@/lib/css-selector";
+import type { TreeLocation } from "@/lib/tree-address";
 import { openDocumentFromDraftGroup } from "./context/open-document-from-draft";
 import { useOpenProjectDocument } from "./context/open-project-document";
 import type { OpenContextRoute } from "./routing/ProjectNavigationContext";
@@ -24,7 +24,7 @@ export type ItemLaunchTarget = {
   draftId: string;
   documentId: string;
   itemKey: string;
-  contextLocation: Pick<ContextUri, "scheme" | "path">;
+  contextLocation: TreeLocation;
   documentName?: string;
   draftOnly?: boolean;
   review?: ReviewTarget;
@@ -212,7 +212,7 @@ export function useItemLauncher() {
 
 export type CreatedDocument = {
   documentId: string;
-  contextLocation: Pick<ContextUri, "scheme" | "path">;
+  contextLocation: TreeLocation;
   documentName?: string;
 };
 
@@ -226,7 +226,7 @@ export function useOpenCreatedDocument(): (
   const shown = shell?.version.view.draft ?? null;
   return useCallback(
     async (document, live, opened) => {
-      if (!shown) return live();
+      if (!shown || document.contextLocation.scheme === "user") return live();
       openDraft({
         draftId: shown,
         documentId: document.documentId,

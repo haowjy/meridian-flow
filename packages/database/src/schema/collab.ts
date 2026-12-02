@@ -119,7 +119,6 @@ export const applyCommandTrees = pgTable(
       .notNull()
       .references(() => commands.id, { onDelete: "cascade" }),
     draftId: draftIdColumn("draft_id").notNull(),
-    scope: text("scope").$type<"project" | "account">().notNull(),
   },
-  (table) => [primaryKey({ columns: [table.commandId, table.draftId, table.scope] })],
+  (table) => [primaryKey({ columns: [table.commandId, table.draftId] })],
 );
