@@ -45,10 +45,10 @@ stateDiagram-v2
   live's Trash.
 - **One rule for a page's version** (`shownDraft`, `features/project/views.ts`), read by the
   paint, the address (`use-draft-address-sync.ts`) and a tab's activation (`useOpenInMain`):
-  a pin to another owner's draft shows it; the choice on Draft, or a page live doesn't have,
-  shows the Work's draft where its list has one; else Live. Flipping writes only the choice; a
-  pin to the Work's own draft carries only the focused change. A review address naming the
-  Work's draft sets the choice to Draft.
+  a pin to another owner's draft shows it. Otherwise the Draft choice opens the scope's draft
+  for the document, even when it has no changes in the draft list: typing there starts a draft
+  edit. The Live choice opens Live. Flipping writes only the choice. A review address naming the
+  scope's draft sets the choice to Draft.
 - **Readers behind an action read the view it writes:** the move menus, the destination picker,
   Scratch's trees, the folder menu, the identity bar's commit and a linked document's create read
   `useTreeVersion()`. The Work's `TreeVersion` is one value per draft (`draftTreeVersion`).
@@ -66,8 +66,7 @@ stateDiagram-v2
   count Changes shows; the pick itself stays None.
 - **A change of the scope's draft owner** (a Work pick, or under None another chat on screen
   whose drafts are another owner's, or a new chat's composer, which has none) puts the toggle on
-  Draft, or on Live when the scope writes Live (below), so every page shows the new scope's own
-  draft where it has one and Live where it has none
+  Draft, or on Live when the scope writes Live (below), so pages follow the new owner's choice
   (`enterScope`). A page pinned to one of the new owner's drafts keeps its pin, and a page only a
   draft holds stays on its draft; every other pin ends, so a pin, and the focused change it
   carries, ends when the owner changes. A Work pick writes the scope in `useWorkScope` without

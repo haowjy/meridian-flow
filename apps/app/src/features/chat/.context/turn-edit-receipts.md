@@ -7,8 +7,9 @@ document edits, moves and deletes. Its header counts documents and never names o
 document names belong to the expanded rows, which navigate. It always reads "Changed N
 documents" (or "N folders"), whatever the drafted documents' outcome: the Changes bar, the
 Undo cell and where a row opens already show it. A row opens the draft while the draft still
-holds its file, and the live file once that draft has been applied or discarded; rows carry no
-state word. The receipt's `drafts` map (one word per drafted document, text and tree halves
+holds its file. Otherwise it follows the live document's address through the same door as the
+other document names in chat. Opening there does not change the shell's Live/Draft choice;
+that choice decides which room the editor paints. Rows carry no state word. The receipt's `drafts` map (one word per drafted document, text and tree halves
 folded into the less settled one) is re-read when the files this chat's draft changes do
 (`useDraftDock`) and when the writer edits an open document (`useRefreshTurnCardsOnEdit`,
 debounced; only the cards whose lineage names that document), so the Undo goes within a moment
