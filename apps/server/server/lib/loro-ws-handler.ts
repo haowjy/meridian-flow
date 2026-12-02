@@ -315,21 +315,33 @@ export function createLoroGateway(services: LoroGatewayServices) {
     // A project made in the browser has its list joined before its create lands: that retries.
     if (opening === "unknown") return refuse(LORO_JOIN_ERROR.DOCUMENT_UNKNOWN);
     if (opening === "denied") return refuse(LORO_JOIN_ERROR.PERMISSION_DENIED);
-    const { listId } = opening;
+    const { listId, permission, readOnlyWhy, projectId } = opening;
+    const ownerKeys =
+      list.kind === "work-scratch" || list.kind === "lineage-scratch" ? [ownerAccessKey(list)] : [];
     return openRoom(connection, message, refuse, {
       documentId: null,
-      permission: "write",
-      accessKeys: [message.roomId],
+      permission,
+      accessKeys: [
+        ...new Set([
+          message.roomId,
+          ...ownerKeys,
+          ...(projectId ? [projectAccessKey(projectId)] : []),
+        ]),
+      ],
       write: (batch) => services.trees.write(list, userId, batch),
       subscribe: (hear) => services.trees.subscribe(listId, hear),
       // A deletion between the open and the registration reached no room: ask once more.
       stillAdmitted: async () => {
         const settled = await services.trees.open(list, userId);
-        return typeof settled === "object" && settled.listId === listId;
+        return (
+          typeof settled === "object" &&
+          settled.listId === listId &&
+          settled.permission === permission
+        );
       },
-      moved: LORO_JOIN_ERROR.PERMISSION_DENIED,
+      moved: LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,
       sync: (version) => services.trees.sync(listId, version),
-      extra: { list: listId },
+      extra: { list: listId, readOnlyWhy },
       event: { room: "tree" },
     });
   }

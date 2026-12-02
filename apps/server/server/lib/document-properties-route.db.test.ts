@@ -1,9 +1,10 @@
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
-import { contextSources, documents, projects, users } from "@meridian/database/schema";
+import { documents, projects, users } from "@meridian/database/schema";
 import { inArray } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createDrizzleDocumentPropertiesReader } from "../domains/context/index.js";
 import { createProjectRepositoryForTest } from "../domains/projects/test-support/project-repository.js";
+import { listIdOf } from "../domains/tree/index.js";
 import { accountUserSource } from "../test-support/draft-tree-seeds.js";
 import { deleteDrizzleRows, useRollbackTestDatabase } from "../test-support/drizzle-reset.js";
 import { drizzleFileAccess } from "../test-support/file-grants.js";
@@ -43,26 +44,15 @@ if (!RUN) {
         { id: OTHER_BOOK, userId: WRITER, name: "Other" },
         { id: STRANGER_BOOK, userId: STRANGER, name: "Theirs" },
       ]);
-      const sources = [
-        { projectId: BOOK, slug: "manuscript" },
-        { projectId: STRANGER_BOOK, slug: "manuscript" },
-      ];
-      const [book, stranger] = await db
-        .insert(contextSources)
-        .values(
-          sources.map(({ projectId, slug }) => ({
-            projectId,
-            name: slug,
-            slug,
-            scope: "project" as const,
-          })),
-        )
-        .returning({ id: contextSources.id });
-      const sourceIds = [book, { id: await accountUserSource(db, WRITER as never) }, stranger];
+      const sourceIds = await Promise.all([
+        listIdOf(db, { kind: "project", projectId: BOOK }),
+        accountUserSource(db, WRITER),
+        listIdOf(db, { kind: "project", projectId: STRANGER_BOOK }),
+      ]);
       const properties = { format: "yaml", text: "aliases: [Gate]\ntags: [a, b]\n" };
       const seeder = treeSeeder(db);
       for (const [index, id] of [BOOK_DOC, USER_DOC, STRANGER_DOC].entries())
-        await seeder.document(sourceIds[index]?.id as string, `doc-${index}`, { id });
+        await seeder.document(sourceIds[index] as string, `doc-${index}`, { id });
       await db
         .update(documents)
         .set({ metadata: { properties } })

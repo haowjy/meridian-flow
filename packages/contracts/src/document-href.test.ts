@@ -68,7 +68,7 @@ it.each([
   expect(resolveDocumentHref(href, holder)).toBeNull();
 });
 
-it.each(["manuscript/"])("never spells non-document %s", (target) => {
+it.each(["./", "~/"])("never spells non-document %s", (target) => {
   expect(() => spellDocumentHref(null, { kind: "document", uri: target })).toThrow(RangeError);
 });
 
@@ -94,5 +94,9 @@ it("canonicalizes only the written path's filename", () => {
   expect(spellDocumentHref(null, { kind: "folder", uri: "kb/World/100%/#draft" })).toBe(
     "/kb/World/100%25/%23draft/",
   );
-  expect(resolveDocumentHref("/manuscript/", null)).toBeNull();
+  expect(resolveDocumentHref("/manuscript/", null)).toEqual({
+    kind: "folder",
+    uri: "manuscript",
+    suffix: "",
+  });
 });

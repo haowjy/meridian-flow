@@ -325,7 +325,7 @@ async function importSummary(repo: ImportRepository, record: ImportRecord): Prom
   const address = parseToolAddress(record.destinationUri);
   const selected = address && sourcePathOf(address);
   const effective = selected
-    ? record.placement?.destinations.find((destination) => destination.area === selected.scheme)
+    ? record.placement?.destinations.find((destination) => destination.area === "space")
     : undefined;
   return {
     importId: record.id,

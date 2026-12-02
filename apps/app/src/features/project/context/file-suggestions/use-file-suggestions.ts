@@ -8,7 +8,7 @@ export function useFileSuggestions(
   schemes: readonly ProjectContextTreeScheme[],
   owner: ContextOwner,
 ): FileSuggestion[] {
-  const { workId, rootThreadId, chatThreadId } = owner;
+  const { workId, rootThreadId } = owner;
   const schemeKey = schemes.join(",");
   const keyedSchemes = useMemo(
     () => schemeKey.split(",") as ProjectContextTreeScheme[],
@@ -17,7 +17,6 @@ export function useFileSuggestions(
   const views = useProjectTreeViews(projectId, keyedSchemes, {
     workId,
     rootThreadId,
-    chatThreadId,
   });
   return useMemo(
     () =>

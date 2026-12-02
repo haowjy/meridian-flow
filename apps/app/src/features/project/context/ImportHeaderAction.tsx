@@ -1,4 +1,3 @@
-import type { ImportScheme } from "@meridian/contracts";
 import { ImportIcon, LoaderCircle } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -11,7 +10,7 @@ export function ImportHeaderAction({
   scheme,
   onPick,
 }: {
-  scheme: ImportScheme;
+  scheme: "space";
   onPick: (kind: PickKind) => void;
 }) {
   const { items, status, open, setOpen } = useImportPanel(scheme);

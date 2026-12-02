@@ -74,17 +74,19 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
     folder: { folderId: string; createFolders?: readonly string[] } | null,
     draft?: ContextCopyRequest["destinationDraft"],
   ): CopyDestinationHandoff | null => {
-    const { name, copy } = end.adapter;
+    const { name, copy, capabilities, mountedMode, projectId } = end.adapter;
     const scheme = name as ContextScheme;
-    return copy
+    return copy && capabilities.writable
       ? {
           uri: end.canonical,
           copy,
           scheme,
+          ...(projectId ? { projectId } : {}),
           dir: end.path.split("/").filter(Boolean),
           workScopeId: scheme === "scratch" ? end.workScopeId : null,
           ...(end.scratchOwner ? { scratchOwner: end.scratchOwner } : {}),
-          draft: mountMode(sourceMount(scheme)) === "draftable" ? (draft ?? null) : null,
+          draft:
+            !mountedMode && mountMode(sourceMount(scheme)) === "draftable" ? (draft ?? null) : null,
           ...(folder
             ? { parent: { folderId: folder.folderId, createFolders: folder.createFolders ?? [] } }
             : {}),
@@ -174,7 +176,7 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
       const resolved = await deps.resolve(source.uri);
       if (!resolved.ok) return resolved;
       const { adapter, canonical, path } = resolved.value;
-      const copy = adapter.copy;
+      const copy = adapter.copySource ?? adapter.copy;
       if (!copy) {
         return Err({
           code: "invalid_operation",
@@ -186,7 +188,7 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
         uri: canonical,
         copy,
         path,
-        view: source.view ?? { kind: "live" },
+        view: adapter.mountedMode ? { kind: "live" } : (source.view ?? { kind: "live" }),
         expected: source.expected,
         ...(source.copyId ? { copyId: source.copyId } : {}),
       });
@@ -207,7 +209,7 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
 
     return Ok({
       commandTransaction,
-      request,
+      ...(request.position ? { position: request.position } : {}),
       sources,
       destination: destinationHandoff,
       ...(folderParent

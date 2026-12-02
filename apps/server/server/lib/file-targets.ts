@@ -1,18 +1,38 @@
 import { splitDocumentFile } from "@meridian/agent-edit/integration";
 import { mountMode, parseToolAddress } from "@meridian/contracts/address";
-import {
-  type ProjectContextTreeScheme,
-  sourceMount,
-  sourcePathOf,
-} from "@meridian/contracts/protocol";
+import { type ProjectContextTreeScheme, sourceMount } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, ThreadId, UserId, WorkId } from "@meridian/contracts/runtime";
 import { createError } from "nitro/h3";
 import type { ThreadContextResolution } from "../domains/context/context-port-resolution.js";
 import type { FileTarget } from "../domains/file-policy/index.js";
 import type { WorkRepository } from "../domains/projects/index.js";
 
-export function documentTarget(documentId: string): FileTarget {
-  return { kind: "document", documentId: documentId as DocumentId };
+function throughSpaceMount(spaceId: string, uri: string) {
+  const address = parseToolAddress(uri);
+  return address?.mount.kind === "mount"
+    ? { spaceId, alias: address.mount.alias, path: address.path }
+    : undefined;
+}
+
+export function documentTarget(
+  documentId: string,
+  address?: { spaceId: string; uri: string },
+): FileTarget {
+  const through = address && throughSpaceMount(address.spaceId, address.uri);
+  return {
+    kind: "document",
+    documentId: documentId as DocumentId,
+    ...(through ? { through } : {}),
+  };
+}
+
+export function mountedContainer(through: NonNullable<FileTarget["through"]>): FileTarget {
+  return {
+    kind: "container",
+    mount: { kind: "mount", mode: "read" },
+    owner: { scope: "project", projectId: through.spaceId as ProjectId },
+    through,
+  };
 }
 
 export async function containerTarget(
@@ -38,7 +58,7 @@ export async function containerTarget(
       },
     };
   }
-  if (input.scheme === "user")
+  if (input.scheme === "home")
     return {
       kind: "container",
       mount,
@@ -74,7 +94,13 @@ export async function threadContainerTarget(
   path: string,
 ): Promise<FileTarget | null> {
   const address = parseToolAddress(splitDocumentFile(path).filePath);
-  if (!address || !sourcePathOf(address)) return null;
+  if (!address) return null;
+  if (address.mount.kind === "mount")
+    return mountedContainer({
+      spaceId: resolution.thread.projectId,
+      alias: address.mount.alias,
+      path: address.path,
+    });
   const { mount: at } = address;
   const mount = { kind: at.kind, mode: mountMode(at) };
   const { thread, primaryWorkId, workAuthorities } = resolution;

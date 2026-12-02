@@ -1,4 +1,4 @@
-export type NodeKind = "folder" | "document" | "file";
+export type NodeKind = "folder" | "document" | "file" | "mount";
 export type DraftId = string;
 export type Actor = string;
 export type BlobRef = { storageKey: string; mime: string; size: number };
@@ -24,15 +24,7 @@ export function readActor(actor: Actor): ActorOf {
   return { kind: "other" };
 }
 
-export function sourceRoot(sourceId: string): string {
-  return `source:${sourceId}`;
-}
-export function isSourceRoot(id: string): boolean {
-  return id.startsWith("source:");
-}
-export function sourceIdOf(root: string): string {
-  return root.slice("source:".length);
-}
+export const ROOT = "ROOT";
 
 export function newId(): string {
   return crypto.randomUUID();
@@ -56,7 +48,6 @@ export type CreateRecord = RecordBase & {
   kind: NodeKind;
   name: string;
   parent: string;
-  source: string;
   rank: string;
   filetype?: string;
   provisional?: true;

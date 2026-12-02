@@ -76,7 +76,7 @@ export const fileDropDoor: DropDoor = {
       };
     }
 
-    const probe = chipFor(editor, "file", crypto.randomUUID(), "unfiled");
+    const probe = chipFor(editor, "file", crypto.randomUUID(), "space");
     const placed = probe && placeNodes(editor.view, at, [probe]);
     if (!placed) return { kind: "refuse", hint: t`Can’t drop here` };
     return {

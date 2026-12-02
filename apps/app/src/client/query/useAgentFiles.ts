@@ -9,7 +9,7 @@ import { threadQueryKeys } from "./thread-query-keys";
 import { agentCatalogQueryKey } from "./useAgentCatalog";
 import { useProjectTreeViews } from "./useProjectTree";
 
-const AGENTS_SCHEMES = ["agents", "user"] as const;
+const AGENTS_SCHEMES = ["space", "home"] as const;
 
 const agentFilesKey = (projectId: string) => ["projects", projectId, "agent-files"] as const;
 
@@ -17,14 +17,14 @@ export function useAgentFiles(projectId: string): AgentFiles | null {
   const accountId = useAccountId();
   const accountSignal = useAccountEpochSignal();
   const trees = useProjectTreeViews(projectId, AGENTS_SCHEMES, {});
-  const project = trees.agents.tree;
-  const user = trees.user.tree;
+  const project = trees.space.tree;
+  const user = trees.home.tree;
   const files = useMemo(
     () =>
       [project, user]
         .flatMap((tree) =>
           (tree?.files() ?? []).flatMap((file) => {
-            const scheme = tree === project ? "agents" : "user";
+            const scheme = tree === project ? "space" : "home";
             const at = agentsLocationOf(sourceAddress(scheme, file.path));
             return at ? [`${at.level}:${at.path}:${file.documentId}`] : [];
           }),

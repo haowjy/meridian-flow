@@ -22,7 +22,7 @@ export function ImageIngressRuntime({
   holderUri: string | null;
 }) {
   const parsed = holderUri ? parseToolAddress(holderUri) : null;
-  const scheme = parsed ? (parsed.mount.kind === "home" ? "user" : "manuscript") : null;
+  const scheme = parsed ? (parsed.mount.kind === "home" ? "home" : "space") : null;
   const upload = useMemo<ImageUploadPort | null>(
     () => (projectId && scheme ? pictureUploadPort(projectId, scheme) : null),
     [projectId, scheme],
@@ -48,7 +48,7 @@ export function ImageIngressRuntime({
   return null;
 }
 
-function pictureUploadPort(projectId: string, scheme: "user" | "manuscript"): ImageUploadPort {
+function pictureUploadPort(projectId: string, scheme: "home" | "space"): ImageUploadPort {
   return async ({ id, file, alt, signal, onProgress }) => {
     const stored = await uploadContextFile({
       projectId,

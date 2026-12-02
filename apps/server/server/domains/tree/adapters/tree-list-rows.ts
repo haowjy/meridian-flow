@@ -1,14 +1,7 @@
 import type { DocumentId, DraftId, ProjectId, UserId } from "@meridian/contracts";
 import { entrySegment, filetypeForStoredFile } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import {
-  contextSources,
-  documents,
-  draftTreeNodes,
-  treeNodeIds,
-  treeNodes,
-  works,
-} from "@meridian/database/schema";
+import { documents, draftTreeNodes, treeNodeIds, treeNodes } from "@meridian/database/schema";
 import {
   type CreateRecord,
   changedFolders,
@@ -34,7 +27,7 @@ import { recordLocationHistory } from "../node-locations.js";
 import { pendingText } from "../pending-documents.js";
 import type { DraftLinkChange } from "../ports/link-ahead-registry.js";
 import type { TreeList } from "../ports/tree-list-store.js";
-import { ownerColumns, sourceOwnerProjectId } from "../source-owner.js";
+import { ownerColumns } from "../source-owner.js";
 import { keptDrafts } from "./tree-list-facts.js";
 
 const BATCH = 500;
@@ -78,16 +71,14 @@ function addressReader(
   rows: ReadonlyMap<string, ProjectedRow>,
   base?: ReadonlyMap<string, ProjectedRow>,
 ) {
-  const memo = new Map<string, { source: string; path: string }>();
-  const addressOf = (row: ProjectedRow): { source: string; path: string } => {
+  const memo = new Map<string, string>();
+  const addressOf = (row: ProjectedRow): string => {
     const known = memo.get(row.id);
     if (known) return known;
     const parent =
       row.parentId === null ? undefined : (rows.get(row.parentId) ?? base?.get(row.parentId));
     const segment = entrySegment(row.name, row.suffix);
-    const address = parent
-      ? { source: addressOf(parent).source, path: `${addressOf(parent).path}/${segment}` }
-      : { source: row.sourceId, path: segment };
+    const address = parent ? `${addressOf(parent)}/${segment}` : segment;
     memo.set(row.id, address);
     return address;
   };
@@ -97,7 +88,6 @@ function addressReader(
 const columnsOf = (row: ProjectedRow) => ({
   id: row.id,
   kind: row.kind,
-  contextSourceId: row.sourceId,
   parentId: row.parentId,
   name: row.name,
   suffix: row.suffix,
@@ -115,7 +105,6 @@ async function loadLive(tx: DrizzleDb, listId: string): Promise<Map<string, Live
         id: row.id,
         kind: row.kind,
         parentId: row.parentId,
-        sourceId: row.contextSourceId,
         name: row.name,
         suffix: row.suffix,
         extension: row.extension,
@@ -142,7 +131,6 @@ async function loadDrafts(
       id: row.id,
       kind: row.kind,
       parentId: row.parentId,
-      sourceId: row.contextSourceId,
       name: row.name,
       suffix: row.suffix,
       extension: row.extension,
@@ -185,8 +173,7 @@ export async function claimNodeIds(
     );
     const used = await tx.execute<{ id: string }>(sql`
       SELECT id::text AS id FROM documents WHERE id IN (${list})
-      UNION ALL SELECT tree_list_id::text FROM projects WHERE tree_list_id IN (${list})
-      UNION ALL SELECT tree_list_id::text FROM users WHERE tree_list_id IN (${list})`);
+      UNION ALL SELECT id::text FROM tree_lists WHERE id IN (${list})`);
     for (const row of used) refused.add(row.id);
     const open = batch.filter((id) => !refused.has(id));
     if (open.length === 0) continue;
@@ -225,7 +212,11 @@ async function insertDocumentRows(
   shown: (id: string) => boolean,
 ): Promise<CreateRecord[]> {
   const created = records.flatMap((record) =>
-    record.type === "create" && record.kind !== "folder" && shown(record.node) ? [record] : [],
+    record.type === "create" &&
+    (record.kind === "document" || record.kind === "file") &&
+    shown(record.node)
+      ? [record]
+      : [],
   );
   for (const batch of chunks(created))
     await tx.insert(documents).values(
@@ -274,9 +265,7 @@ async function writeLive(
     return row ? now(row) : undefined;
   };
   const moved = (id: string) =>
-    oldPath(id)?.path !== newPath(id)?.path ||
-    oldPath(id)?.source !== newPath(id)?.source ||
-    prev.get(id)?.deleted !== next.get(id)?.deleted;
+    oldPath(id) !== newPath(id) || prev.get(id)?.deleted !== next.get(id)?.deleted;
   const bumped = [...next.keys()].filter((id) => prev.has(id) && moved(id));
   const bumpedIds = new Set(bumped);
   const changed = new Map(upserts.map((row) => [row.id, row]));
@@ -310,7 +299,6 @@ async function writeLive(
         target: treeNodes.id,
         set: {
           kind: sql`excluded.kind`,
-          contextSourceId: sql`excluded.context_source_id`,
           parentId: sql`excluded.parent_id`,
           name: sql`excluded.name`,
           suffix: sql`excluded.suffix`,
@@ -329,30 +317,26 @@ async function writeLive(
       .where(and(eq(treeNodes.listId, listId), inArray(treeNodes.id, batch)));
 
   const arrivals: DocumentId[] = [];
-  const vacated: { contextSourceId: string; path: string; documentId: string }[] = [];
-  const claimed: { contextSourceId: string; path: string }[] = [];
+  const vacated: { listId: string; path: string; documentId: string }[] = [];
+  const claimed: { listId: string; path: string }[] = [];
   for (const [id, row] of next) {
     if (row.kind !== "document" || row.deleted) continue;
     const before = prev.get(id);
-    const path = now(row).path;
-    if (before && !before.deleted && oldPath(id)?.path === path && before.sourceId === row.sourceId)
-      continue;
+    const path = now(row);
+    if (before && !before.deleted && oldPath(id) === path) continue;
     arrivals.push(id as DocumentId);
-    claimed.push({ contextSourceId: row.sourceId, path });
+    claimed.push({ listId, path });
     if (before && !before.deleted)
       vacated.push({
-        contextSourceId: before.sourceId,
-        path: (oldPath(id) as { path: string }).path,
+        listId,
+        path: was(before),
         documentId: id,
       });
   }
   if (vacated.length > 0 || claimed.length > 0)
     await recordLocationHistory(tx as unknown as Database, { vacated, claimed });
   const reassigned = [...next].flatMap(([id, row]) =>
-    row.kind === "document" &&
-    (prev.has(id) ? oldPath(id)?.source !== newPath(id)?.source : !made.has(id))
-      ? [id]
-      : [],
+    row.kind === "document" && !prev.has(id) && !made.has(id) ? [id] : [],
   );
   return { changed: [...changed.keys(), ...gone], reassigned, arrivals };
 }
@@ -383,7 +367,6 @@ async function writeDraft(
         target: [draftTreeNodes.draftId, draftTreeNodes.id],
         set: {
           kind: sql`excluded.kind`,
-          contextSourceId: sql`excluded.context_source_id`,
           parentId: sql`excluded.parent_id`,
           name: sql`excluded.name`,
           suffix: sql`excluded.suffix`,
@@ -406,30 +389,6 @@ async function writeDraft(
         ),
       );
   return [...upserts.map((row) => row.id), ...gone];
-}
-
-async function dropForeignSources(
-  tx: DrizzleDb,
-  list: TreeList,
-  views: readonly Map<string, ProjectedRow>[],
-): Promise<void> {
-  const sources = new Set(views.flatMap((rows) => [...rows.values()].map((row) => row.sourceId)));
-  if (sources.size === 0) return;
-  const present = await tx
-    .select({ id: contextSources.id })
-    .from(contextSources)
-    .leftJoin(works, eq(works.id, contextSources.workId))
-    .where(
-      and(
-        inArray(contextSources.id, [...sources]),
-        list.kind === "project"
-          ? sql`${sourceOwnerProjectId} = ${list.projectId}::uuid`
-          : eq(contextSources.userId, list.userId as UserId),
-      ),
-    );
-  const kept = new Set(present.map((row) => row.id as string));
-  for (const rows of views)
-    for (const [id, row] of rows) if (!kept.has(row.sourceId)) rows.delete(id);
 }
 
 async function markUnviewed(tx: DrizzleDb, ids: readonly string[]): Promise<void> {
@@ -490,7 +449,6 @@ export async function syncRows(
       pending,
     });
   }
-  await dropForeignSources(tx, list, [liveRows, ...[...works.values()].map((work) => work.rows)]);
   const next = new Map(
     [...works].map(([draftId, { rows, faulted, pending }]) => {
       const differing = draftRows(liveRows, rows, pending);
@@ -522,6 +480,14 @@ export async function syncRows(
     trashRecords(live, actors),
     new Set(created.map((record) => record.node)),
   );
+  const purgedMounts = [...previousLive.keys()].filter((id) => {
+    const node = live.nodes.get(id);
+    return node?.kind === "mount" && node.purged;
+  });
+  for (const batch of chunks(purgedMounts))
+    await tx
+      .delete(treeNodeIds)
+      .where(and(eq(treeNodeIds.listId, listId), inArray(treeNodeIds.id, batch)));
   await testHook("treeList.afterLiveRows");
 
   const prev = list.kind === "project" ? await loadDrafts(tx, listId) : new Map();
@@ -561,7 +527,7 @@ export async function syncRows(
       if (prior && visibleDraftDocument(prior)) {
         const a = was(prior);
         const b = now(row);
-        if (a.path === b.path && a.source === b.source) continue;
+        if (a === b) continue;
       }
       const id = row.id as DocumentId;
       arrivals.push(id);

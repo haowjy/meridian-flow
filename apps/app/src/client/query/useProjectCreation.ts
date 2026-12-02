@@ -1,4 +1,4 @@
-import type { ProjectDto as Project } from "@meridian/contracts/projects";
+import type { ProjectDto as Project, ProjectTemplate } from "@meridian/contracts/projects";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
@@ -24,13 +24,18 @@ export function useCreateProject() {
 
   const submitting = useRef<Promise<string | null> | null>(null);
   const create = useCallback(
-    (input: { title: string }): Promise<string | null> => {
+    (input: { title: string; template?: ProjectTemplate }): Promise<string | null> => {
       const title = input.title.trim();
-      if (!title) return Promise.reject(new Error("Project title is required"));
+      if (!title) return Promise.reject(new Error("Space title is required"));
       if (!driver) return Promise.reject(new Error("Commands are not available yet"));
       if (submitting.current) return submitting.current;
       const id = crypto.randomUUID();
-      const body: ProjectCreateBody = { id, title, userId };
+      const body: ProjectCreateBody = {
+        id,
+        title,
+        userId,
+        ...(input.template ? { template: input.template } : {}),
+      };
       const submit = submitCommand(driver, {
         kind: PROJECT_CREATE_KIND,
         lanes: [projectLane(id)],
@@ -39,7 +44,7 @@ export function useCreateProject() {
         if (!record) return null;
         client.setQueryData(projectQueryKeys.detail(id), pendingProject(body));
         void router.navigate({
-          to: "/p/$projectId/$",
+          to: "/spaces/$projectId/$",
           params: { projectId: id, _splat: "chats" },
           replace: true,
         });

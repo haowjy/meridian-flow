@@ -2,14 +2,16 @@
 
 This page says what the code decided about the list and what a change to it must keep.
 
-The list (`@meridian/project-tree`: `ops` and `settle` lists in one Loro document per project,
-and per account for `~/`) is stored as one `document_snapshots` row, room key
-`tree:<list id>` and doc key `s`, rewritten whole by every change. The **list id** is the
-`tree_list_id` of its project, or of its account, a column of its own made with the owner, never
-the owner's id and never a node's or a document's. The list's `tree_lists` row (made with the owner by
-trigger) is only the identity `tree_node_ids` hangs from by foreign key, so a list's nodes go with
-its owner. A trigger
-deletes the snapshot row with its project or account.
+Each Space, account, Work Scratch and lineage Scratch has a separate Loro document
+(`ops` and `settle` from `@meridian/project-tree`). The snapshot is stored as
+`tree:<tree_lists.id>`, doc key `s`, and rewritten whole by every change. The database
+id is never the owner's id or a node's. Deleting a list deletes its claims and snapshot.
+
+Project and account list rows are created with the owner. A Scratch list can start empty:
+the first authorized room join or server write creates the row under the project key. A
+Work list follows its Work; there is no thread foreign key on a lineage list.
+Only a Space list replays Work drafts. Chat uploads are finalized intake rows and do not
+have a list.
 
 ## One function
 
@@ -17,8 +19,7 @@ deletes the snapshot row with its project or account.
 `admit` (a client's Loro update for a connection) and `submit` (records the server made, joining the
 caller's transaction) change lists over one transaction skeleton (`withLists`):
 
-- `submit({ lists, make })` works on one list or several. Each list uses the write key of
-  its project or account. The runner takes the whole set before the transaction body or
+- `submit({ lists, make })` works on one list or several. Each list uses its project or account write key. Scratch shares the enclosing project's key, not its list. The runner takes the whole set before the transaction body or
   checks that the caller already holds it. `make` is synchronous and gets a writer per list;
   it returns what the caller reads back. The store derives what was made from the copy's own
   change: the new nodes are the creates in the tail of the records that no earlier create names
@@ -34,10 +35,9 @@ Under the write keys, after confirming any bound edit grants:
 
 1. bring this process's copy to the stored list: when the row's frontiers name ops the copy
    lacks (another process wrote), the copy imports the stored snapshot;
-2. for `admit`: read `Connection` (`tree-list-facts.ts`: every kept draft and every source
-   that still belongs to the list) and import the update as sent. The account list has
+2. for `admit`: read `Connection` (`tree-list-facts.ts`: every kept draft of a Space list) and import the update as sent. The account list has
    no kept drafts and checks no project key for admission. Invalid Loro bytes throw.
-   Only a record that reaches a gone source or a purged draft (or depends on a dropped create)
+   Only a record that names a purged draft (or depends on a dropped create)
    is stamped `dropped`. Closing a Work, freezing a chat, and deleting a draft do not change
    admission. These states prevent new edits in the client; an update already on its way lands.
 3. claim the node ids the admitted creates name, each on its own (`claimNodeIds` returns the refused ones): one insert
@@ -45,9 +45,9 @@ Under the write keys, after confirming any bound edit grants:
    a list or another list's node has, is a failed claim: no row, no claim, and the rest of
    the update commits. A `dropped` record makes no claim or row change either. `syncRows` also drops
    from the rows any node the list holds no claim on (`dropUnowned`) and any node under a
-   source that is not the list's project's, so a forged id can't overwrite another's row;
+   node id that belongs to another list, so a forged id can't overwrite another's row;
 4. write the copy's snapshot to the list's row and `pg_notify('tree_list_advanced', <list id>)`;
-5. `syncRows` (`tree-list-rows.ts`): replay live and every kept Work (a draft that has not
+5. `syncRows` (`tree-list-rows.ts`): replay live and, for a Space list, every kept Work (a draft that has not
    ended: open, archived, or deleted and restorable) with pending tree records or pending text, then the `documents` rows of created documents from the
    replay's rows, compare with the rows last written, write the rows that differ, the
    previous locations and `location_version`. Draft pending counts commit with the rows.
@@ -76,13 +76,12 @@ Test hook points `treeList.*` mark each step; the kill suite stops a real proces
   throws on an update that names a doc's own peer at its next counter. Clients write above it.
 - **A node id belongs to the list that claimed it, for good** (`tree_node_ids`). A row's
   `(id, list_id)` references the claim, and the upsert never writes `list_id`, so no write
-  moves a node between lists, and nothing does: between a project's list and the account's the
-  action is Copy, which makes new nodes.
+  moves a node between lists, and nothing does: across any list boundary the action is Copy, which makes new nodes.
 - **The delete in force is part of a row.** The comparison includes the trash record; a new
   delete in force gets a new `trashed_at`. A node's location version bumps on any change to
-  its address, its source included, and so do its descendants'.
+  its address, and so do its descendants'.
 - **A purged node has no row.** `tree_nodes.parent_id` is a composite foreign key with
-  `context_source_id`, deferred to the commit: a node's folder is in its own source, and a
+  `list_id`, deferred to the commit: a node's folder is in its own list, and a
   folder purged while a child's row stands fails the transaction. Purge a subtree in one
   submission.
 - **Every document create states its type** (the package requires it), so a document's row
@@ -94,7 +93,7 @@ Test hook points `treeList.*` mark each step; the kill suite stops a real proces
 - **A trashed row's `trash_record` is the first delete in force that took it; `trashed_at` is
   when the server admitted it,** not when the record's author made it.
 - **The `documents` row of a created document is inserted by the admission** from the
-  replay's row (its source and name as the tree shows them, not the record's), with the
+  replay's row (its name as the tree shows it, not the record's), with the
   columns `documents` still has for placement. Step 4 narrows `documents`; the insert in
   `insertDocumentRows` narrows with it.
 - **The whole list is written on every change.** The snapshot grows with the list and every change
@@ -116,11 +115,12 @@ readers' walks with the `LATERAL`.
 ## The list's room
 
 `lib/loro-tree-rooms.ts`, joined on `/ws/loro` beside the document rooms (`lib/loro-ws-handler.ts`,
-room `tree:project:<id>` or `tree:account:<id>`), in the same envelope and room version as a
-document's room, with the one doc key `s`. `open` names the list id (null unless the project or
-account is the signed-in account's); `JoinResponseOk.extra` carries it (`list`), so a client whose
-stored copy is of another list drops it and joins again with no version. `sync` sends the stored
-list past the client's version.
+each using one of `tree:project:<id>`, `tree:account:<id>`, `tree:work-scratch:<workId>`
+or `tree:lineage-scratch:<rootThreadId>`), with one doc key `s`. Open checks the owner before
+provisioning an empty list. The join carries the database list id (`extra.list`) so a client
+with another copy drops it and joins without a version. It also carries the permission:
+archived Work Scratch joins read-only. Work lifecycle changes end the socket's room so it
+can join again with the current permission. An update admitted before the change still lands.
 
 What a change must keep:
 

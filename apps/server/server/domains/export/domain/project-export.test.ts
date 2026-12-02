@@ -264,7 +264,7 @@ describe("project exports", () => {
     const other = replica();
     reads.length = 0;
     const first = await entries(await other.download("project", "account", "Serial", options));
-    expect(first["Serial/Knowledge/map.png"]).toBeDefined();
+    expect(first["Serial/kb/map.png"]).toBeDefined();
     expect(first["Serial/Works/Work/Scratch/note.md"]).toBeDefined();
     expect(JSON.parse(strFromU8(first["Serial/meridian-export.json"]!)).excludedLinks).toBe(0);
     expect(reads).toHaveLength(proseEntries(first));
@@ -283,10 +283,10 @@ describe("project exports", () => {
     );
     reads.length = 0;
     const second = await entries(await other.download("project", "account", "Serial", options));
-    expect(second["Serial/Knowledge/map.png"]).toBeUndefined();
+    expect(second["Serial/kb/map.png"]).toBeUndefined();
     expect(Object.keys(second).some((path) => path.startsWith("Serial/Works/Work/"))).toBe(false);
     expect(second["Serial/Works/work/Scratch/note.md"]).toBeDefined();
-    expect(strFromU8(second["Serial/Manuscript/Chapter.md"]!)).toContain("[Later](");
+    expect(strFromU8(second["Serial/manuscript/Chapter.md"]!)).toContain("[Later](");
     expect(JSON.parse(strFromU8(second["Serial/meridian-export.json"]!)).excludedLinks).toBe(3);
     expect(reads).toHaveLength(proseEntries(second));
     checkRelativeLinks(second, [
@@ -336,7 +336,7 @@ describe("project exports", () => {
       ),
     );
     const files = await entries(await service.download("project", "account", "Serial", options));
-    const text = strFromU8(files["Serial/Manuscript/Chapter.md"]!);
+    const text = strFromU8(files["Serial/manuscript/Chapter.md"]!);
     const outside = walkLinkOccurrences(ordinary.parse(splitFrontmatter(text).body).blocks).filter(
       (link) => /^\/\.meridian\/(?:works|chats)\//.test(link.attrs.href),
     );
@@ -357,7 +357,7 @@ describe("project exports", () => {
     expect((await snapshot.read(uuid("x"))).filename).toBe("x (2).md");
     const text = strFromU8(Buffer.concat(chapter.chunks as Uint8Array[]));
     expect(text).toContain("---\naliases: [Gate]\n# kept\n---\n");
-    expect(text).toContain("[lore](../Knowledge/Lore/Sects.md)");
+    expect(text).toContain("[lore](../kb/Lore/Sects.md)");
     expect(text).toContain("[[Not a link]] ![[Not an embed]]");
     expect(text).toContain("\\[ref] [^1] \\[^2]\\(https");
     expect(text).toContain("> [!warning]- A costly breakthrough\n> Not \\[!note]");
@@ -384,9 +384,9 @@ describe("project exports", () => {
     });
     const files = await entries(defaults.stream("Serial"));
     expect(Object.keys(files).some((path) => path.includes("/Works/"))).toBe(false);
-    expect(files["Serial/Knowledge/X.md"]).toBeDefined();
-    expect(files["Serial/Knowledge/x (2).md"]).toBeDefined();
-    expect(createHash("sha256").update(files["Serial/Knowledge/map.png"]!).digest("hex")).toBe(
+    expect(files["Serial/kb/X.md"]).toBeDefined();
+    expect(files["Serial/kb/x (2).md"]).toBeDefined();
+    expect(createHash("sha256").update(files["Serial/kb/map.png"]!).digest("hex")).toBe(
       createHash("sha256").update(bytes).digest("hex"),
     );
     expect(JSON.parse(strFromU8(files["Serial/meridian-export.json"]!)).excludedLinks).toBe(2);
@@ -430,7 +430,7 @@ describe("project exports", () => {
         }
       })(),
     );
-    expect(files["Serial/Knowledge/Lore/Sects.md"]).toBeDefined();
+    expect(files["Serial/kb/Lore/Sects.md"]).toBeDefined();
     checkRelativeLinks(files);
   });
   it("preserves real numbered ZIP and folder names beside case-only twins", () => {
@@ -455,12 +455,12 @@ describe("project exports", () => {
 
     expect(paths).toEqual(
       new Map([
-        [uuid("first"), "Knowledge/Drop.zip"],
-        [uuid("twin"), "Knowledge/drop (3).zip"],
-        [uuid("numbered"), "Knowledge/drop (2).zip"],
-        [uuid("first-folder"), "Knowledge/X/note.md"],
-        [uuid("twin-folder"), "Knowledge/x (3)/note.md"],
-        [uuid("numbered-folder"), "Knowledge/x (2)/note.md"],
+        [uuid("first"), "kb/Drop.zip"],
+        [uuid("twin"), "kb/drop (3).zip"],
+        [uuid("numbered"), "kb/drop (2).zip"],
+        [uuid("first-folder"), "kb/X/note.md"],
+        [uuid("twin-folder"), "kb/x (3)/note.md"],
+        [uuid("numbered-folder"), "kb/x (2)/note.md"],
       ]),
     );
   });
@@ -512,7 +512,7 @@ describe("project exports", () => {
         ref: `ahead:${uuid("future")}`,
       }).href,
     ).toBe("../../Works/Empty%20Work/Scratch/Future.md");
-    expect(paths.get(uuid("two"))).toBe("Knowledge/lore (2)/note.md");
-    expect(paths.get(uuid("bad"))).toBe("Knowledge/_CON.md");
+    expect(paths.get(uuid("two"))).toBe("kb/lore (2)/note.md");
+    expect(paths.get(uuid("bad"))).toBe("kb/_CON.md");
   });
 });

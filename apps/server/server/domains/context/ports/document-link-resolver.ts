@@ -19,6 +19,6 @@ export interface DocumentLinkResolver {
 export interface DocumentLinkHistory {
   previous(
     input: ResolveDocumentLinkInput,
-    address: { sourceId: import("@meridian/contracts").ContextSourceId; path: string },
+    address: { sourceId: import("@meridian/contracts").TreeListId; path: string },
   ): Promise<string | null>;
 }

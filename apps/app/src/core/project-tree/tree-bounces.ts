@@ -1,12 +1,12 @@
+import { loroRoomName } from "@meridian/contracts/protocol";
 import {
   childrenOf,
   type DroppedRecord,
   droppedRecords,
-  isSourceRoot,
   LIVE,
   listOf,
+  ROOT,
   shownName,
-  sourceIdOf,
   type TreeProjection,
 } from "@meridian/project-tree";
 import type { LoroDoc } from "loro-crdt";
@@ -56,7 +56,15 @@ function say(session: TreeListSession, arrived: readonly DroppedRecord[]): void 
       if (record.type === "rename") return { record, typed: record.name };
       if (record.type !== "create") return { record, typed: null };
       const view = record.draft === null ? LIVE : { draft: record.draft };
-      return { record, typed: null, made: madeAt(session.replay(view), record) };
+      return {
+        record,
+        typed: null,
+        made: madeAt(
+          session.replay(view),
+          record,
+          loroRoomName({ kind: "tree", list: session.list }),
+        ),
+      };
     }),
   );
 }
@@ -64,14 +72,15 @@ function say(session: TreeListSession, arrived: readonly DroppedRecord[]): void 
 function madeAt(
   projection: TreeProjection,
   record: Extract<DroppedRecord["record"], { type: "create" }>,
+  rootId: string,
 ): Was {
-  const top = isSourceRoot(record.parent);
+  const top = record.parent === ROOT;
   const before = childrenOf(projection, record.parent).filter((child) => child.rank < record.rank);
   return {
     name: shownName(record.kind, record.name, record.filetype),
     kind: record.kind === "folder" ? "folder" : "document",
     folder: top ? null : (projection.nodes.get(record.parent)?.name ?? null),
-    parent: top ? sourceIdOf(record.parent) : record.parent,
+    parent: top ? rootId : record.parent,
     after: before.map((child) => child.id).reverse(),
   };
 }

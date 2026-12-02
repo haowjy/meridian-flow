@@ -12,8 +12,12 @@ export interface ImportSelection {
   unreadable?: { rootId: number; path: string; reason?: ImportUnreadableReason }[];
   entries: { entryId: number; rootId: number; path: string; size: number; modifiedAt: number }[];
 }
-export const IMPORT_SCHEMES = ["manuscript", "kb", "unfiled"] as const;
-export type ImportScheme = (typeof IMPORT_SCHEMES)[number];
+export const IMPORT_AREAS = ["space", "manuscript", "kb", "unfiled"] as const;
+export type ImportArea = (typeof IMPORT_AREAS)[number];
+
+export function importAreaPath(area: ImportArea): string {
+  return area === "space" ? "" : area === "unfiled" ? ".meridian/unfiled" : area;
+}
 export type ImportState = "uploading" | "organizing" | "finished" | "cancelled" | "failed";
 export type ImportEntryState =
   | "awaiting"

@@ -30,7 +30,7 @@ Sees: the new project opens at once, before the server has answered. A pending n
 
 ## Open the import menu
 
-Does: opens the Manuscript tab in the sidebar (its strip also has Chats and Knowledge) and chooses "Import…" then "Folder…" or "Files…".
+Does: opens Space files in the sidebar and chooses "Import…" then "Folder…" or "Files…".
 
 Sees: the operating system's picker opens at once.
 
@@ -47,7 +47,7 @@ Sees: upload progress. The server converts the files out of sight, and then ever
 
 ## Open a chapter
 
-Does: clicks a chapter in the Manuscript tree.
+Does: clicks a chapter in Space files.
 
 Sees: it opens in a tab in the main area, with a chat beside it in the side pane.
 

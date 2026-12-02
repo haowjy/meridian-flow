@@ -46,24 +46,38 @@ async function grantsCover(
   documentIds: readonly string[],
 ): Promise<boolean> {
   const named = new Set<string>();
-  const containers: Array<Extract<FileTarget, { kind: "container" }>> = [];
-  for (const {
-    facts: { target },
-  } of grants) {
-    if (target.kind === "container") containers.push(target);
+  const containers: Array<FileFacts & { target: Extract<FileTarget, { kind: "container" }> }> = [];
+  for (const { facts } of grants) {
+    const { target } = facts;
+    if (target.kind === "container") containers.push({ ...facts, target });
     else named.add(target.documentId);
   }
   const [grant] = grants;
   for (const documentId of documentIds) {
     if (named.has(documentId)) continue;
     if (!grant || containers.length === 0) return false;
-    const found = await access.authorize(
-      grant.principal,
-      { kind: "document", documentId: documentId as never },
-      "read",
-    );
-    if (isFileAccessDenied(found)) return false;
-    if (!containers.some((container) => holds(container, found.facts))) return false;
+    let covered = false;
+    for (const container of containers) {
+      const found = await access.authorize(
+        grant.principal,
+        {
+          kind: "document",
+          documentId: documentId as never,
+          ...(container.target.through ? { through: container.target.through } : {}),
+        },
+        "read",
+      );
+      if (
+        !isFileAccessDenied(found) &&
+        (container.mountNodeId
+          ? container.mountNodeId === found.facts.mountNodeId
+          : holds(container.target, found.facts))
+      ) {
+        covered = true;
+        break;
+      }
+    }
+    if (!covered) return false;
   }
   return true;
 }

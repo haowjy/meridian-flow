@@ -73,6 +73,7 @@ type SessionEditorProps = {
   session: DocumentSession;
   surfaceOptions: EditorSurfaceOptions;
   holderUri?: string | null;
+  mountAlias?: string;
   focusKey?: string;
   inMain?: boolean;
 };
@@ -157,6 +158,7 @@ function ActiveSessionEditorView({
   focusKey,
   inMain = false,
   holderUri: reviewHolderUri,
+  mountAlias,
   draftId = null,
   snapshot,
 }: ActiveSessionEditorViewProps) {
@@ -188,17 +190,16 @@ function ActiveSessionEditorView({
   const { noWork } = useWorks(projectId ?? "", { enabled: Boolean(projectId) });
   const version = draftId ? draftTreeVersion(draftId) : LIVE_VERSION;
   const holder = useProjectTrees(projectId ?? "", { version }).find(documentId);
-  const holderOwner = holder?.source.owner;
-  const linkRootThreadId = holderOwner?.kind === "lineage" ? holderOwner.rootThreadId : null;
+  const holderOwner = holder?.source.list;
+  const linkRootThreadId =
+    holderOwner?.kind === "lineage-scratch" ? holderOwner.rootThreadId : null;
   const linkWorkId = !holderOwner
     ? null
     : linkRootThreadId
       ? (noWork?.id ?? null)
-      : holderOwner.kind === "work"
+      : holderOwner.kind === "work-scratch"
         ? holderOwner.workId
-        : holderOwner.kind === "chat"
-          ? null
-          : (noWork?.id ?? null);
+        : (noWork?.id ?? null);
   const scope = useMemo<EditorScope>(
     () => ({
       projectId: projectId ?? null,
@@ -385,6 +386,7 @@ function ActiveSessionEditorView({
   return (
     <EditorScopeProvider
       projectId={scope.projectId}
+      mountAlias={mountAlias}
       draftId={draftId}
       workId={scope.workId}
       rootThreadId={scope.rootThreadId}

@@ -278,7 +278,11 @@ type AheadMarks = { settled?: true };
 
 function describeDocument(document: CatalogDocument): DocumentAnswer | null {
   const parsed = parseToolAddress(document.uri);
-  const source = parsed && sourcePathOf(parsed);
+  const source = document.unmounted
+    ? { scheme: "space", path: document.unmounted.path }
+    : parsed?.mount.kind === "mount"
+      ? { scheme: "space", path: parsed.path }
+      : parsed && sourcePathOf(parsed);
   if (!source) return null;
   const { scheme, path } = source;
   return {
@@ -286,7 +290,10 @@ function describeDocument(document: CatalogDocument): DocumentAnswer | null {
     workId: document.owner.workId ?? null,
     ...(document.owner.rootThreadId ? { rootThreadId: document.owner.rootThreadId } : {}),
     ...(document.owner.chatThreadId ? { chatThreadId: document.owner.chatThreadId } : {}),
-    title: addressTitle(document.uri) ?? path,
+    title: addressTitle(document.unmounted ? path : document.uri) ?? path,
+    ...(document.unmounted
+      ? { unmounted: { id: document.unmounted.id, title: document.unmounted.title } }
+      : {}),
     scheme,
     path,
     uri: document.uri,

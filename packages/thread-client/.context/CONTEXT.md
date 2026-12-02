@@ -114,7 +114,7 @@ are in [FUTURE](FUTURE).
   reopening and re-ending a turn cannot launder it). At the first applied read after a stream end the
   turn's status and own text are compared with the read's. `forgottenBy` is neither compared nor a rewrite.
 - **Removal and dividers are fenced by seq.** `removeTurnsIn` keeps a tombstone at the frame's seq;
-  `ensureSwitchTurnIn` holds a divider (`HeldDividers`) at its seq. `applySnapshotTo` applies both with one
+  `ensureDividerTurnIn` holds system dividers (`HeldDividers`) at their seq. `applySnapshotTo` applies both with one
   rule, `seq < nextSeq` is covered: an older snapshot can neither bring back a removed turn nor drop a held
   divider, and a covering snapshot lists the stored turns itself.
 - **A missing anchor is never guessed.** A divider whose `prevTurnId` isn't in the store (user turns aren't
@@ -178,9 +178,9 @@ are the app's chat sends (`chat-submissions/`), queued `/compact` and write-mode
 
 The thread socket's client wire vocabulary is `subscribe`, `unsubscribe`, `pong`, `ask.answer`, `catalog.subscribe`
 and `catalog.unsubscribe`; its server vocabulary is `connected`, `subscribed`, `event`, `gap`, `error`, `ping`,
-`ask.answer.ok`, `ask.answer.error`, and the project channel's `context-sources-hint` (a source began, ended or changed access: ask the sources query again),
+`ask.answer.ok`, `ask.answer.error`, and the project channel's
 `draft-hint`, `agent-files-hint`, `mcp-connections-hint` and `project-chats-hint` (a chat's run, question or status changed, so its project's chat
-list is stale; a delete adds `removedChatIds`, a Work delete or the client's own post-reconnect replay adds `recheckTabs`, which also makes the client read the Works list, draft lists and sources again, since hints sent while the socket was down are lost). Turn cancellation is an HTTP operation through the
+list is stale; a delete adds `removedChatIds`, a Work delete or the client's own post-reconnect replay adds `recheckTabs`, which also makes the client read the Works and draft lists again, since hints sent while the socket was down are lost). Turn cancellation is an HTTP operation through the
 injected `cancelTurn` port. Keep these names aligned with `@meridian/contracts/protocol`.
 
 **Every client message except `pong` carries a `requestId`** (`r1`, `r2`, ..., a counter per `ThreadSocketClient`).

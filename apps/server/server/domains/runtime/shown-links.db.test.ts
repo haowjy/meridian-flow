@@ -2,7 +2,7 @@ import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/ru
 import type { Thread, Turn } from "@meridian/contracts/threads";
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import type { SpelledLinkFact } from "@meridian/markup/links";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   type ShownLinksCheck,
@@ -36,16 +36,15 @@ if (!RUN_DB_TESTS || !url) {
     const compactionFixture = createCompactionFixture(db);
 
     async function seedDocument(projectId: string) {
-      const sourceId = crypto.randomUUID();
+      const [space] = await db
+        .select({ id: schema.projects.treeListId })
+        .from(schema.projects)
+        .where(eq(schema.projects.id, projectId));
+      const sourceId = space.id;
       const documentId = crypto.randomUUID();
-      await db.insert(schema.contextSources).values({
-        id: sourceId,
-        projectId,
-        slug: "kb",
-        scope: "project",
-      });
+
       const { treeSeeder } = await import("../../test-support/tree-seed.js");
-      await treeSeeder(db).document(sourceId, "chapter", { id: documentId });
+      await treeSeeder(db).document(sourceId, "kb/chapter", { id: documentId });
       return documentId;
     }
 

@@ -22,6 +22,7 @@ import { DEFAULT_EDITABLE_FILETYPE } from "./create-target.js";
 
 type ContextFsCopyDeps = CopyTreeDeps & {
   store: ContextDocumentStore;
+  visiblePath?: (path: string) => boolean;
   documentSync: CopyTreeDeps["documentSync"] &
     Pick<EffectiveDocumentReader, "writeWorkCreatedContent">;
 };
@@ -35,6 +36,7 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
     view: TreeView;
   }): Promise<Result<CopySourceEntry, AdapterFault>> {
     const clean = source.path.replace(/\/+$/, "");
+    if (deps.visiblePath && !deps.visiblePath(clean)) return Err({ code: "not_found" });
     if (!clean) {
       return Err({
         code: "invalid_operation",
@@ -46,6 +48,15 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
         ? await store.readSubtree(source.id)
         : await viewSubtree(store, source.view, source.id);
     if (!subtree) return Err({ code: "not_found" });
+    if (deps.visiblePath) {
+      const [folder, document] = await Promise.all([
+        store.resolveFolderAt(source.view, clean),
+        store.resolveDocumentAt(source.view, clean),
+      ]);
+      const current = subtree.root.kind === "folder" ? folder : document;
+      if (current.kind !== "found" || current.node?.id !== source.id)
+        return Err({ code: "not_found" });
+    }
     if (subtree.root.kind === "document") return Ok(fileSnapshot(clean, subtree.root.document));
     const folders = new Map<string | null, ContextFolder[]>();
     for (const child of subtree.folders)
@@ -104,7 +115,6 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
   }
 
   return {
-    sourceId: () => store.existingContextSourceId(),
     snapshotSource,
     planCopy: async (input) => Ok(planCopyTree(deps, input)),
     copyInto: async (input) =>

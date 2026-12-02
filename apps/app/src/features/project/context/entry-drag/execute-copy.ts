@@ -25,17 +25,20 @@ function copyRequest(copy: ReadyCopy) {
   const { area, into, scheme } = copy;
   const { workId, rootThreadId } = ownerFields(area);
   const folder = into === area.tree.root.entryId ? null : area.tree.entry(into);
-  const destination: ContextDestinationParent =
+  const destination: ContextDestinationParent | undefined =
     into !== area.tree.root.entryId
       ? { kind: "folder", folderId: into }
-      : {
-          kind: "root",
-          scheme,
-          owner: { workId, ...(scheme === "scratch" ? { rootThreadId } : {}) },
-        };
+      : area.mountAlias
+        ? undefined
+        : {
+            kind: "root",
+            scheme,
+            owner: { workId, ...(scheme === "scratch" ? { rootThreadId } : {}) },
+          };
   return {
     sources: copy.copies.map((row) => ({
       scheme: row.place.scheme,
+      ...(row.place.mountAlias ? { mountAlias: row.place.mountAlias } : {}),
       path: withoutLeadingSlash(row.place.path),
       expected: { kind: row.entry.kind, nodeId: row.entry.id },
       ...ownerFields(row.place),
@@ -44,9 +47,10 @@ function copyRequest(copy: ReadyCopy) {
     })),
     destinationScheme: copy.scheme,
     destinationFolderPath: folder ? withoutLeadingSlash(folder.path) : "",
+    ...(area.mountAlias ? { destinationMountAlias: area.mountAlias } : {}),
     destinationWorkId: workId,
     destinationRootThreadId: rootThreadId,
-    destinationParent: destination,
+    ...(destination ? { destinationParent: destination } : {}),
     ...(copy.area.view?.kind === "draft" ? { destinationView: copy.area.view } : {}),
     ...(copy.position ? { position: copy.position } : {}),
   } satisfies CopyBody["request"];

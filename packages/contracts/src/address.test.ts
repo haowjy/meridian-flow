@@ -5,7 +5,6 @@ import {
   parseToolAddress,
   resolveHref,
   sameMount,
-  spaceAreaOf,
   spellHref,
 } from "@meridian/contracts/address";
 import { expect, it } from "vitest";
@@ -18,15 +17,15 @@ it.each([
     "manuscript/Arc 1/Ch 2~1e16",
   ],
   ["kb/x", { kind: "space" }, "kb/x", "kb/x"],
-  ["Prologue:Intro", { kind: "space" }, "manuscript/Prologue:Intro", "manuscript/Prologue:Intro"],
+  ["Prologue:Intro", { kind: "space" }, "Prologue:Intro", "Prologue:Intro"],
   ["/kb/x", { kind: "space" }, "kb/x", "kb/x"],
   [".agents/x", { kind: "space" }, ".agents/x", ".agents/x"],
   [".meridian/unfiled/x", { kind: "space" }, ".meridian/unfiled/x", ".meridian/unfiled/x"],
-  [" Arc 1/./Ch 2// ", { kind: "space" }, "manuscript/Arc 1/Ch 2", "manuscript/Arc 1/Ch 2"],
-  ["/x", { kind: "space" }, "x", "/x"],
-  ["/", { kind: "space" }, "", "/"],
-  [".", { kind: "space" }, "", "/"],
-  ["./", { kind: "space" }, "", "/"],
+  [" Arc 1/./Ch 2// ", { kind: "space" }, "Arc 1/Ch 2", "Arc 1/Ch 2"],
+  ["/x", { kind: "space" }, "x", "x"],
+  ["/", { kind: "space" }, "", ""],
+  [".", { kind: "space" }, "", ""],
+  ["./", { kind: "space" }, "", ""],
   ["~/.agents/x", { kind: "home" }, ".agents/x", "~/.agents/x"],
   [".meridian/scratch/x", { kind: "scratch" }, "x", ".meridian/scratch/x"],
   [".meridian/uploads/x", { kind: "uploads" }, "x", ".meridian/uploads/x"],
@@ -82,7 +81,7 @@ it.each([
 ])("parses tool address %s", (raw, mount, path, normalized) => {
   const target = parseToolAddress(raw);
   expect(target).toEqual({ mount, path, normalized });
-  expect(parseToolAddress(normalized)).toEqual(target);
+  if (normalized) expect(parseToolAddress(normalized)).toEqual(target);
   if (target) expect(formatAddress({ mount: target.mount, path: target.path })).toBe(normalized);
 });
 
@@ -104,7 +103,8 @@ it.each([
   ["./Ch%202~1e16/?view=outline#scene", "manuscript/Arc 1/Ch 1", "manuscript/Arc 1/Ch 2~1e16"],
   ["../../kb/x", "manuscript/Arc 1/Ch 1", "kb/x"],
   ["kb/x", "manuscript/Arc 1/Ch 1", "manuscript/Arc 1/kb/x"],
-  ["/kb/x", "~/notes", "kb/x"],
+  ["/kb/x", "~/notes", "~/kb/x"],
+  ["kb/x", "~/notes", "kb/x"],
   ["/kb/x", "scratch://@w3/notes", "kb/x"],
   ["~/x", "uploads://@c15/map.png", "~/x"],
   ["/.meridian/uploads/x", null, ".meridian/uploads/x"],
@@ -160,8 +160,9 @@ it.each([
     ".meridian/chats/c16/uploads/maps/x",
     "/.meridian/chats/c16/uploads/maps/x",
   ],
-  ["~/notes/base", "~/notes/x", "x"],
+  ["~/notes/base", "~/notes/x", "./x"],
   ["~/notes/base", "~/other/x", "~/other/x"],
+  ["~/notes/base", "kb/x", "kb/x"],
   [null, "kb/x", "/kb/x"],
 ])("spells %s → %s as %s", (base, raw, href) => {
   const holder = base === null ? null : parseToolAddress(base);
@@ -179,15 +180,4 @@ it.each<readonly [Mount, string]>([
 ])("uses the mode of %j", (mount, mode) => {
   expect(mountMode(mount)).toBe(mode);
   expect(sameMount(mount, { ...mount })).toBe(true);
-});
-
-it.each([
-  ["manuscript/Arc/Ch", { area: "manuscript", rest: "Arc/Ch" }],
-  ["kb", { area: "kb", rest: "" }],
-  [".agents/x", { area: "agents", rest: "x" }],
-  [".meridian/unfiled/x", { area: "unfiled", rest: "x" }],
-  [".meridian/works", null],
-  ["manuscripted/x", null],
-])("splits the storage area for %s", (path, area) => {
-  expect(spaceAreaOf(path)).toEqual(area);
 });

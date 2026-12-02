@@ -19,7 +19,6 @@ import { useScratchTrees } from "../context/use-scratch-trees";
 import { useTreeExpansion } from "../context/use-tree-expansion";
 import { treePlace, useTreeNoticeWords } from "../context/use-tree-notice-words";
 import { useOpenDocumentInEditor } from "../routing/use-open-document-in-editor";
-import { useShellTreeVersion } from "../tree-version";
 import { useOptionalMainItem } from "../views";
 import { useChatScratchSource } from "./use-chat-scratch-source";
 
@@ -29,10 +28,10 @@ function useOpenDocumentId(): string | undefined {
 }
 
 function useChatScratch(projectId: string, threadId: string | null) {
-  const shell = useShellTreeVersion();
   const source = useChatScratchSource(projectId, threadId);
   const { primary, earlier } = useScratchTrees(projectId, source);
-  const editable = useWorkState(projectId, source?.owner.workId).kind !== "ended";
+  const editable =
+    useWorkState(projectId, source?.owner.workId).kind !== "ended" && !primary.readOnly;
   const areas = useMemo<MoveArea[]>(
     () => [
       ...(primary.tree && source
@@ -42,14 +41,6 @@ function useChatScratch(projectId: string, threadId: string | null) {
               owner: source.owner,
               tree: primary.tree,
               writable: editable,
-              ...(shell?.showing === "draft"
-                ? {
-                    view: {
-                      kind: "draft" as const,
-                      draft: shell.draftId,
-                    },
-                  }
-                : {}),
             },
           ]
         : []),
@@ -59,20 +50,12 @@ function useChatScratch(projectId: string, threadId: string | null) {
               scheme: "scratch" as const,
               owner: { rootThreadId: source.earlierRootThreadId },
               tree: earlier.tree,
-              writable: true,
-              ...(shell?.showing === "draft"
-                ? {
-                    view: {
-                      kind: "draft" as const,
-                      draft: shell.draftId,
-                    },
-                  }
-                : {}),
+              writable: !earlier.readOnly,
             },
           ]
         : []),
     ],
-    [primary.tree, earlier.tree, source, editable, shell],
+    [primary.tree, earlier.tree, earlier.readOnly, source, editable],
   );
   const earlierId = source?.earlierRootThreadId;
   const hasEarlier = Boolean(earlierId && earlier.tree?.files().length);
@@ -186,7 +169,7 @@ function ChatScratchTree({
                 projectId={projectId}
                 tree={earlier.tree}
                 owner={{ rootThreadId: source.earlierRootThreadId }}
-                editable
+                editable={!earlier.readOnly}
                 depth={depth + 1}
                 openId={openId}
                 expansion={expansion}

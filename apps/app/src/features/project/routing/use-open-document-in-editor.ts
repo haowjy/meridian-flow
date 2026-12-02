@@ -23,7 +23,7 @@ export function openDocumentInEditor(
   const tab = "kind" in target && isEditorOpenDocument(target) ? target : undefined;
   if ("kind" in target && target.kind === "new")
     return open(
-      { scheme: "unfiled", path: "", documentId: target.documentId },
+      { scheme: "space", path: "", documentId: target.documentId },
       { replace: false, document: tab, ...routeOptions },
     );
   return open(contextRouteRequest({ ...target, documentId: tab?.documentId }), {

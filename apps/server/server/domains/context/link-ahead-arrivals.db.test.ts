@@ -4,10 +4,10 @@ import type { WorkId } from "@meridian/contracts/runtime";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
-  contextSources,
   linkAheadRefs,
   projects,
   threads,
+  treeLists,
   treeNodes,
   users,
   works,
@@ -44,14 +44,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("ahead-ref arrivals (post
       { projectId, createdByUserId: userId, name: "No Work", isNoWork: true },
       { id: workId, projectId, createdByUserId: userId, name: "Draft", handle: "w1" },
     ]);
-    await db.insert(contextSources).values([
-      {
-        projectId,
-        slug: "manuscript",
-        scope: "project",
-      },
-      { workId, slug: "scratch", scope: "work" },
-    ]);
+    await db.insert(treeLists).values({ workId: workId });
     const chatId = randomUUID();
     await db.insert(threads).values({
       id: chatId,

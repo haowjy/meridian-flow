@@ -42,7 +42,7 @@ export function WorkspaceNavBody({
           )}
         >
           <ArrowLeft className="size-4 shrink-0" aria-hidden />
-          <Trans>View projects</Trans>
+          <Trans>View spaces</Trans>
         </Link>
       </div>
     </>

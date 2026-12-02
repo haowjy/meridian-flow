@@ -144,6 +144,15 @@ export function readWriteModeSwitch(turn: Turn): WriteModeSwitchFacts | null {
   return { mode: metadata.mode, controlId: text(metadata.controlMessageId) };
 }
 
+export function isCompactionNotesTurn(turn: Pick<Turn, "role" | "metadata">): boolean {
+  const metadata = record(turn.metadata);
+  return (
+    turn.role === "system" &&
+    metadata?.kind === "system_update" &&
+    metadata.section === "compaction_notes"
+  );
+}
+
 export function retryTargetOf(turn: Turn): string | null {
   const target = record(turn.metadata)?.retryOf;
   return typeof target === "string" ? target : null;

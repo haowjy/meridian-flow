@@ -1,16 +1,16 @@
-import type { Project, ProjectCounts } from "@meridian/contracts/projects";
+import { PROJECT_TEMPLATES, type Project, type ProjectCounts } from "@meridian/contracts/projects";
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { contextSources, documentBlockRooms, projects } from "@meridian/database/schema";
+import { documentBlockRooms, projects } from "@meridian/database/schema";
+import { LIVE, ROOT, SYSTEM_ACTOR } from "@meridian/project-tree";
 import { and, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../../shared/uuid.js";
-import { provisionProjectSources } from "../../../context/index.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
-import { LIVE_TREE, visibleDocuments } from "../../../tree/index.js";
+import { LIVE_TREE, type TreeListStore, visibleDocuments } from "../../../tree/index.js";
 import type {
   CreateProjectInput,
   ListProjectsOptions,
@@ -35,6 +35,7 @@ function mapProject(row: ProjectRow): Project {
 }
 export interface DrizzleProjectRepositoryDeps {
   db: Database;
+  treeLists: Pick<TreeListStore, "submit">;
   fileAccessChanges: Pick<FileAccessChanges, "publish">;
   ensureNoWork: (projectId: ProjectId) => Promise<unknown>;
 }
@@ -61,7 +62,23 @@ export function createDrizzleProjectRepository(
             })
             .returning();
           if (!row) throw new Error("Failed to create project");
-          await provisionProjectSources(db, row.id);
+          const folders = PROJECT_TEMPLATES[input.template ?? "book"];
+          if (folders.length > 0) {
+            await deps.treeLists.submit({
+              lists: [{ kind: "project", projectId: row.id }],
+              make: ([{ writer }]) => {
+                writer.createAll(
+                  LIVE,
+                  SYSTEM_ACTOR,
+                  folders.map((name) => ({
+                    kind: "folder",
+                    name,
+                    parent: ROOT,
+                  })),
+                );
+              },
+            });
+          }
           await deps.ensureNoWork(row.id);
           return mapProject(row);
         },
@@ -97,27 +114,36 @@ export function createDrizzleProjectRepository(
         .orderBy(desc(projects.lastActivityAt));
       if (rows.length === 0) return [];
 
+      const projectIds = rows.map(({ id }) => id);
       const live = visibleDocuments(LIVE_TREE);
       const totals = await tx
         .select({
-          projectId: contextSources.projectId,
+          projectId: projects.id,
           documentCount: count(),
           wordCount: sql<number>`coalesce(sum(${documentBlockRooms.wordCount}), 0)`.mapWith(Number),
         })
-        .from(contextSources)
-        .innerJoin(live, eq(live.contextSourceId, contextSources.id))
+        .from(projects)
+        .innerJoin(live, eq(live.listId, projects.treeListId))
         .leftJoin(documentBlockRooms, eq(documentBlockRooms.documentId, live.id))
         .where(
           and(
-            inArray(
-              contextSources.projectId,
-              rows.map(({ id }) => id),
-            ),
-            inArray(contextSources.slug, ["manuscript", "kb", "unfiled"]),
-            isNull(contextSources.deletedAt),
+            inArray(projects.id, projectIds),
+            sql`${live.id} NOT IN (
+              WITH RECURSIVE agent_nodes(id, list_id) AS (
+                SELECT t.id, t.list_id FROM tree_nodes t
+                JOIN projects p ON p.tree_list_id = t.list_id
+                WHERE ${inArray(sql`p.id`, projectIds)} AND t.parent_id IS NULL
+                  AND t.segment = '.agents' AND t.kind = 'folder' AND t.trash_record IS NULL
+                UNION ALL
+                SELECT t.id, t.list_id FROM tree_nodes t
+                JOIN agent_nodes a ON t.parent_id = a.id AND t.list_id = a.list_id
+                WHERE t.trash_record IS NULL
+              )
+              SELECT id FROM agent_nodes
+            )`,
           ),
         )
-        .groupBy(contextSources.projectId);
+        .groupBy(projects.id);
       const counts = new Map(totals.map(({ projectId, ...total }) => [projectId, total]));
       return rows.map((row) => ({
         ...mapProject(row),

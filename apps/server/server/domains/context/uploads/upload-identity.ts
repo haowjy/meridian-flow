@@ -1,9 +1,15 @@
-import type { Filetype } from "@meridian/contracts/protocol";
-import { sourceAddress } from "@meridian/contracts/protocol";
+import { type Filetype, readSegment, splitExtension } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import { threads, uploadIntakes } from "@meridian/database/schema";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
-import { LIVE_TREE, visibleDocumentFields, visibleDocuments } from "../../tree/index.js";
+import { inArray } from "drizzle-orm";
+import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
+import { isUuid } from "../../../shared/uuid.js";
+import {
+  chatUploadUri,
+  LIVE_TREE,
+  loadChatUploadRows,
+  visibleDocumentFields,
+  visibleDocuments,
+} from "../../tree/index.js";
 
 export interface UploadIdentity {
   intakeId: string | null;
@@ -27,57 +33,61 @@ export interface UploadIdentityPort {
 }
 
 export function createDrizzleUploadIdentityPort(db: Database): UploadIdentityPort {
-  const query = async (ids: readonly string[], uploadsOnly: boolean) => {
-    if (ids.length === 0) return [];
-    const rows = await db
-      .select({
-        document: visibleDocumentFields(liveDocuments),
-        intake: uploadIntakes,
-        chatRef: threads.ref,
-      })
-      .from(liveDocuments)
-      .leftJoin(uploadIntakes, eq(liveDocuments.id, uploadIntakes.documentId))
-      .leftJoin(threads, eq(threads.id, uploadIntakes.ownerThreadId))
-      .where(
-        and(
-          inArray(liveDocuments.id, [...ids] as never[]),
-          uploadsOnly
-            ? and(eq(uploadIntakes.state, "finalized"), isNotNull(uploadIntakes.ownerThreadId))
-            : undefined,
-        ),
-      );
-    return rows.map(
-      ({ document, intake, chatRef }): UploadIdentity => ({
-        intakeId: intake?.intakeId ?? null,
-        documentId: document.id,
-        name: document.name,
-        extension: document.extension,
-        fileType: document.fileType as Filetype,
-        mimeType: document.mimeType,
-        sizeBytes: document.sizeBytes,
-        storageUrl: document.storageUrl,
-        hasPreview: document.hasPreview,
-        updatedAt: document.updatedAt.toISOString(),
-        uri: intake?.finalPath
-          ? sourceAddress(
-              "uploads",
-              intake.finalPath,
-              chatRef ? { kind: "chat", chatRef } : { kind: "contextual" },
-            ).normalized
-          : "",
-        ownerChatId: intake?.ownerThreadId ?? null,
-      }),
-    );
-  };
+  async function uploads(ids: readonly string[]): Promise<UploadIdentity[]> {
+    return (await loadChatUploadRows(db, { ids }))
+      .filter((row) => !row.hidden && !row.contentPurgedAt && !row.projectDeletedAt)
+      .map((row) => ({
+        intakeId: row.intakeId,
+        documentId: row.documentId,
+        name: readSegment(row.path).name,
+        extension: splitExtension(readSegment(row.path).name).extension,
+        fileType: row.filetype,
+        mimeType: row.mimeType,
+        sizeBytes: row.sizeBytes,
+        storageUrl: row.storageUrl,
+        hasPreview: row.hasPreview,
+        updatedAt: row.updatedAt.toISOString(),
+        uri: chatUploadUri(row.chatRef, row.path),
+        ownerChatId: row.chatId,
+      }));
+  }
+
+  async function documents(ids: readonly string[]): Promise<UploadIdentity[]> {
+    const valid = ids.filter(isUuid);
+    if (valid.length === 0) return [];
+    const placed = visibleDocuments(LIVE_TREE);
+    const rows = await currentDrizzleDb(db)
+      .select(visibleDocumentFields(placed))
+      .from(placed)
+      .where(inArray(placed.id, valid));
+    const found = new Set(rows.map(({ id }) => id));
+    return [
+      ...rows.map(
+        (document): UploadIdentity => ({
+          intakeId: null,
+          documentId: document.id,
+          name: document.name,
+          extension: document.extension,
+          fileType: document.fileType as Filetype,
+          mimeType: document.mimeType,
+          sizeBytes: document.sizeBytes,
+          storageUrl: document.storageUrl,
+          hasPreview: document.hasPreview,
+          updatedAt: document.updatedAt.toISOString(),
+          uri: "",
+          ownerChatId: null,
+        }),
+      ),
+      ...(await uploads(valid.filter((id) => !found.has(id)))),
+    ];
+  }
   return {
     async lookupUpload(documentId) {
-      return (await query([documentId], true))[0] ?? null;
+      return (await uploads([documentId]))[0] ?? null;
     },
     async lookupDocument(documentId) {
-      return (await query([documentId], false))[0] ?? null;
+      return (await documents([documentId]))[0] ?? null;
     },
-    lookupDocuments: (documentIds) => query(documentIds, false),
+    lookupDocuments: documents,
   };
 }
-
-const liveDocuments = visibleDocuments(LIVE_TREE);

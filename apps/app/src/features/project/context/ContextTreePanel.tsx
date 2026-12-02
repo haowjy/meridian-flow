@@ -9,7 +9,8 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { SettledSearchField } from "@/components/ui/search-field";
-import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
+import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
+import { withoutSystemPaths } from "@/core/project-tree/tree-view";
 import { destinationOf, isImportScheme } from "@/features/import/destination";
 import { type PickKind, useOptionalImports } from "@/features/import/ImportProvider";
 import { canPickFolders } from "@/features/import/SelectionPicker";
@@ -23,6 +24,7 @@ import type { ContextCreateKind } from "./context-create-kind";
 import { parentContextEntryPath } from "./context-entry-name";
 import { fileKindIcon } from "./context-file-icon";
 import { schemeLabel } from "./context-schemes";
+import { ExtractToSpaceDialog } from "./ExtractToSpaceDialog";
 import { matchFileSuggestions, treeFileSuggestions } from "./file-suggestions/file-suggestions";
 import { ImportHeaderAction } from "./ImportHeaderAction";
 import { useOptionalTreeCreation } from "./TreeCreationProvider";
@@ -52,6 +54,7 @@ type ContextTreeInput = {
   meta?: TreeEnv["meta"];
   folderEnd?: TreeEnv["folderEnd"];
   crossedOut?: TreeEnv["crossedOut"];
+  onExtractToSpace?: TreeEnv["onExtractToSpace"];
 };
 
 export type ContextTree = ReturnType<typeof useContextTree>;
@@ -69,6 +72,7 @@ export function useContextTree({
   meta,
   folderEnd,
   crossedOut,
+  onExtractToSpace,
 }: ContextTreeInput) {
   const controller = useOptionalTreeCreation();
   if (!controller) throw new Error("ContextTreePanel requires a TreeCreationProvider");
@@ -223,6 +227,7 @@ export function useContextTree({
             },
             notices,
             onRequestDelete: deleteEntries,
+            onExtractToSpace,
             importHere: importable
               ? {
                   folders: canPickFolders(),
@@ -258,6 +263,7 @@ export function useContextTree({
       notices,
       requestCreate,
       deleteEntries,
+      onExtractToSpace,
       onCreateDone,
       isExpanded,
       toggleEntry,
@@ -312,13 +318,17 @@ export function ContextTreeBody({
   emptyLine?: ReactNode;
 }) {
   const { env, rootFolder, rootPath } = tree;
+  const creatingAtMissingRoot =
+    rootPath !== "" && !rootFolder && tree.creating?.parentPath === rootPath;
   return (
     <>
-      {env && tree.tree && (rootPath === "" || rootFolder) ? (
+      {env && tree.tree && (rootPath === "" || rootFolder || creatingAtMissingRoot) ? (
         <TreeEnvProvider value={env}>
           <div className="px-2">
             <TreeChildren
-              parentId={rootFolder?.entryId ?? tree.tree.root.entryId}
+              parentId={
+                rootFolder?.entryId ?? (creatingAtMissingRoot ? "" : tree.tree.root.entryId)
+              }
               parentPath={rootPath}
               depth={0}
               parent={
@@ -356,11 +366,33 @@ export function ContextTreePanel({
   drop,
   extraActions,
   ...input
-}: Omit<ContextTreeInput, "rootPath" | "meta" | "folderEnd" | "crossedOut"> & {
+}: Omit<ContextTreeInput, "meta" | "folderEnd" | "crossedOut" | "onExtractToSpace"> & {
   drop: SourceDrop;
   extraActions?: ReactNode;
 }) {
-  const tree = useContextTree(input);
+  const [extractingFolder, setExtractingFolder] = useState<TreeDirectory | null>(null);
+  const full = input.treeState.tree;
+  const treeForPane = useMemo(() => {
+    if (!full) return full;
+    if (input.rootPath) {
+      const prefix = `${input.rootPath}/`;
+      const inside = ({ path }: { path: string }) => path.startsWith(prefix);
+      return {
+        ...full,
+        files: () => full.files().filter(inside),
+      };
+    }
+    if (input.scheme !== "space" && input.scheme !== "home") return full;
+    return withoutSystemPaths(full);
+  }, [full, input.rootPath, input.scheme]);
+  const paneLabel =
+    input.rootPath === "/.meridian/unfiled" ? t`Unfiled` : schemeLabel(input.scheme);
+  const canExtract = input.writable && input.scheme === "space" && !input.rootPath;
+  const tree = useContextTree({
+    ...input,
+    treeState: { ...input.treeState, tree: treeForPane },
+    onExtractToSpace: canExtract ? setExtractingFolder : undefined,
+  });
   const { scheme, here, requestCreate, importScheme, pickImport, creating } = tree;
   const creationActions = tree.creates ? (
     <>
@@ -388,7 +420,7 @@ export function ContextTreePanel({
   }, [creating]);
   return (
     <SourcePane
-      label={schemeLabel(scheme)}
+      label={paneLabel}
       actions={
         <>
           {extraActions}
@@ -398,17 +430,14 @@ export function ContextTreePanel({
       notice={tree.notices.header}
       drop={drop}
       search={
-        <SettledSearchField
-          label={t`Find in ${schemeLabel(scheme)}`}
-          value={search}
-          onSettle={setSearch}
-        />
+        <SettledSearchField label={t`Find in ${paneLabel}`} value={search} onSettle={setSearch} />
       }
     >
       {search && tree.tree ? (
         <FoundEntries
           tree={tree.tree}
           scheme={scheme}
+          rootPath={input.rootPath}
           search={search}
           activeDocumentId={input.activeDocumentId}
           onOpen={(file) => input.onSelectFile(scheme, file, { focus: true })}
@@ -421,6 +450,11 @@ export function ContextTreePanel({
       ) : (
         <ContextTreeBody tree={tree} />
       )}
+      <ExtractToSpaceDialog
+        projectId={input.projectId}
+        folder={extractingFolder}
+        onClose={() => setExtractingFolder(null)}
+      />
     </SourcePane>
   );
 }
@@ -428,6 +462,7 @@ export function ContextTreePanel({
 function FoundEntries({
   tree,
   scheme,
+  rootPath,
   search,
   activeDocumentId,
   onOpen,
@@ -435,13 +470,17 @@ function FoundEntries({
 }: {
   tree: TreeView;
   scheme: ProjectContextTreeScheme;
+  rootPath?: string;
   search: string;
   activeDocumentId: string | null;
   onOpen: (file: TreeFile) => void;
   onOpenFolder: (folderId: string) => void;
 }) {
+  const prefix = rootPath ? `${rootPath}/` : null;
   const found = matchFileSuggestions(
-    treeFileSuggestions([{ scheme, tree }]).filter((entry) => entry.path !== "/"),
+    treeFileSuggestions([{ scheme, tree }]).filter((entry) =>
+      prefix ? entry.path.startsWith(prefix) : entry.path !== "/",
+    ),
     search,
   );
   if (found.length === 0)

@@ -26,7 +26,7 @@ export function InlineProjectTitle({
       <TitleEditSlot
         editRef={editRef}
         titleKey={`project:${projectId}`}
-        label={t`Project title`}
+        label={t`Space title`}
         failure={() => t`Couldn't save`}
         rename={onSave}
         fieldClassName={cn("flex min-w-0 flex-1 items-center", inputClassName)}
@@ -36,7 +36,7 @@ export function InlineProjectTitle({
           <button
             ref={triggerRef}
             type="button"
-            aria-label={t`Rename project: ${title}`}
+            aria-label={t`Rename space: ${title}`}
             title={title}
             onClick={() => start(title)}
             className={className}

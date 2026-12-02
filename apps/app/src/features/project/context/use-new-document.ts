@@ -1,8 +1,8 @@
 import { newId } from "@meridian/project-tree";
 import { useCallback } from "react";
-import { useProjectContextSources } from "@/client/query/useContextSources";
-import { sourceFor } from "@/client/query/useProjectTree";
+import { useProjectTreeView } from "@/client/query/useProjectTree";
 import { useTreeActions } from "@/client/query/useTreeActions";
+import { makeFolders } from "@/core/project-tree/tree-actions";
 import { useTreeVersion } from "@/core/project-tree/tree-version";
 import { armEditorFocus } from "@/features/editor/focus-on-open";
 import { useOpenCreatedDocument } from "../review-launch";
@@ -23,10 +23,10 @@ export function useNewDocument(
   const actions = useTreeActions({ kind: "project", projectId });
   const version = useTreeVersion();
   const openCreated = useOpenCreatedDocument();
-  const unfiled = useProjectContextSources(projectId);
-  const unfiledId = unfiled ? sourceFor(unfiled, "unfiled", {})?.id : undefined;
+  const { tree } = useProjectTreeView(projectId, "space", { version });
   const create = useCallback(async () => {
-    if (!opener || !unfiledId) return;
+    if (!opener || !tree) return;
+    const unfiledId = makeFolders(tree, actions, ".meridian/unfiled");
     const isCurrent = captureNavigation?.();
     const documentId = newId();
     const made = actions.create({
@@ -40,7 +40,7 @@ export function useNewDocument(
     if (!path) throw new Error("The new document is not in Unfiled");
     const document = {
       documentId,
-      contextLocation: { scheme: "unfiled" as const, path },
+      contextLocation: { scheme: "space" as const, path },
     };
     await openCreated(document, async () => {
       if (typeof opener !== "function") {
@@ -49,7 +49,7 @@ export function useNewDocument(
         return;
       }
       const result = await opener(
-        { scheme: "unfiled", path: path.slice(1), documentId },
+        { scheme: "space", path: path.slice(1), documentId },
         {
           isCurrent,
           focus: true,
@@ -58,8 +58,8 @@ export function useNewDocument(
       );
       if (result.kind === "failed") throw result.error;
     });
-  }, [actions, opener, openCreated, captureNavigation, unfiledId, version]);
-  return opener && unfiledId && version.ended === undefined
+  }, [actions, opener, openCreated, captureNavigation, tree]);
+  return opener && tree && version.ended === undefined
     ? () => void create().catch((error: unknown) => reportError(error))
     : undefined;
 }

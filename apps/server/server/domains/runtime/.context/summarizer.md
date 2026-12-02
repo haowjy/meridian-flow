@@ -1,6 +1,7 @@
 # Summarizer
 
-One `ConversationSummarizer` port serves both paid summaries: compaction C and
+One `ConversationSummarizer` port (`ports/conversation-summarizer.ts`, implemented in
+`summary/conversation-summarizer.ts`) serves both paid summaries: compaction C and
 handoff seed S. The path rule is [branch or rolling once][kb-summarizer]; there is no
 caller-selected path.
 
@@ -18,6 +19,18 @@ cached prefix doesn't change. The warm branch's retained-scope rule exempts
 `## Documents to keep open`, so documents shown only in the retained tail can be
 listed; the rolling path sees only the cut, and the server's recent-document defaults
 cover the tail there.
+
+If a summary returns non-empty text alongside stray `tool_use` blocks, the text is kept, the
+tool calls are discarded, and a `summary.stray_tool_use_ignored` warning is emitted. If the
+warm branch fails with calls-only `tool_use`, `request_too_large` (`context_overflow`), or
+`max_tokens`, the summarizer keeps its billed `SummaryResponse` row in `modelResponses`,
+emits `summary.branch_fallback_to_rolling`, and falls back once to the rolling path.
+`credits_exhausted`, `provider_error`, and rolling failures fail the summary cleanly.
+The rolling path targets `hardFitLimitTokens` (using the injected
+`compactionPolicyFor` output-reserve ceiling) when sizing segments and splits
+oversized single blocks across segments rather than refusing locally on an
+estimate; if a provider still rejects a segment with `context_overflow`, the
+summary fails with `request_too_large`.
 
 Before either path, one settled-authority revision query over the source projection
 supplies changed document URIs.

@@ -44,6 +44,7 @@ export function createProjectLinkCatalog(
     folder: (folderId) => (index.complete ? catalogFolder(foldersById.get(folderId)) : undefined),
     folderAt: (uri) => (index.complete ? catalogFolder(indexedFolderAt(index, uri)) : undefined),
     document: (documentId) => (index.complete ? held(byId.get(documentId)) : undefined),
+    successor: settlements.successor,
     settlement(aheadId) {
       const settled = settlements.get(aheadId);
       if (settled === null) return undefined;

@@ -8,7 +8,7 @@ import {
   type Work,
 } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
-import { contextSources, drafts, projects, treeNodes, works } from "@meridian/database/schema";
+import { drafts, projects, treeLists, treeNodes, works } from "@meridian/database/schema";
 import { and, desc, eq, getTableColumns, isNull, ne, sql } from "drizzle-orm";
 import { workDefaultDraftSql } from "../../../../shared/draft-owner.js";
 import {
@@ -21,7 +21,7 @@ import { allocateHandleNumber } from "../../../../shared/handle-counter.js";
 import { lockWorkChats } from "../../../../shared/thread-work-lock.js";
 import { isUuid } from "../../../../shared/uuid.js";
 import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle.js";
-import { type LineageScratchLifecycle, provisionWorkScratch } from "../../../context/index.js";
+import type { LineageScratchLifecycle } from "../../../context/index.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
 import type { LinkAheadRegistry } from "../../../tree/index.js";
 import { decideWorkRestore } from "../../domain/work-restore.js";
@@ -83,10 +83,10 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
     const rows = await currentDrizzleDb(db)
       .select({ id: treeNodes.id })
       .from(treeNodes)
-      .innerJoin(contextSources, eq(contextSources.id, treeNodes.contextSourceId))
+      .innerJoin(treeLists, eq(treeLists.id, treeNodes.listId))
       .where(
         and(
-          eq(contextSources.workId, workId),
+          eq(treeLists.workId, workId),
           eq(treeNodes.kind, "document"),
           isNull(treeNodes.trashRecord),
         ),
@@ -217,7 +217,6 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
             })
             .returning();
           if (!row) throw new Error("Failed to create work");
-          await provisionWorkScratch(db, row.id);
           return mapWork({ ...row, draftId });
         },
       );

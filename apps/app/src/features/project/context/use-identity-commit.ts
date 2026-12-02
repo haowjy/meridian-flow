@@ -9,14 +9,15 @@ import {
   contextRouteRequest,
 } from "@/client/project-shell/project-route";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
-import { useTreeActions } from "@/client/query/useTreeActions";
 import { type OpenDocument, type OpenDocumentOwner, replaceOwner } from "@/client/stores";
 import { useTreeVersion } from "@/core/project-tree/tree-version";
 import type { TreeFile } from "@/core/project-tree/tree-view";
 import type { OpenContextOptions } from "../routing/ProjectNavigationContext";
+import { useEntryActions } from "./entry-drag/entry-actions";
+import { sameTreeList } from "./entry-drag/move-plan";
 import { type DesiredIdentity, identityDestination, tabLocation } from "./identity-location";
 
-const EDITOR_SCHEMES = ["manuscript", "kb", "user", "unfiled", "agents", "scratch"] as const;
+const EDITOR_SCHEMES = ["space", "space", "home", "space", "space", "scratch"] as const;
 
 export type IdentityCommitTarget = DesiredIdentity;
 export type { DesiredIdentity, IdentityDestination } from "./identity-location";
@@ -98,8 +99,7 @@ export function useIdentityCommit({
   file: TreeFile | null;
   commit: (target: DesiredIdentity) => Promise<IdentityCommitOutcome>;
 } {
-  const projectActions = useTreeActions({ kind: "project", projectId });
-  const accountActions = useTreeActions({ kind: "account" });
+  const lists = useEntryActions(projectId);
   const location = tabLocation(document);
   const trees = useProjectTreeViews(projectId, EDITOR_SCHEMES, {
     workId: location.workId ?? editorWorkId,
@@ -113,9 +113,10 @@ export function useIdentityCommit({
       const plan = deriveIdentityCommitPlan(document, target, editorWorkId, file ?? undefined);
       if (plan.kind === "no-op") return { status: "committed" };
       const destination = plan.desired.destination;
-      const actions = destination.scheme === "user" ? accountActions : projectActions;
       const into = trees[destination.scheme as (typeof EDITOR_SCHEMES)[number]].tree;
-      if (!into || !file) throw new Error("Document is not in the list");
+      if (!from || !into || !file || !sameTreeList(from, into))
+        throw new Error("Document is not in the list");
+      const actions = lists.inList(from.list);
       const parentId = destination.parentId ?? into.findFolder(destination.folderPath)?.entryId;
       if (!parentId) throw new Error("Destination folder is unavailable");
 

@@ -1,27 +1,21 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, OrchestratorEvent, Thread, Turn } from "@meridian/contracts/threads";
-import { mediaKind, type Tool } from "@meridian-flow/runtime/gateway";
+import { estimateRequestTokens, mediaKind, type Tool } from "@meridian-flow/runtime/gateway";
 import {
   activeCompaction,
   encodeMediaInclusionMetadata,
-  isCompactionNotesTurn,
   type MediaContextBreak,
   nextTurnPosition,
 } from "../../threads/index.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
 import {
   type CompactionDecision,
+  type CompactionMode,
   CompactionPreparationError,
   decideCompaction,
-  type ForcedCompactionDecision,
 } from "./compaction/decision.js";
-import { estimateRequestTokens } from "./compaction/estimate.js";
-import {
-  NOTES_STEP_ROOM_TOKENS,
-  outputReserveTokens,
-  projectActiveHistoryWithBakes,
-} from "./compaction/index.js";
-import { type NotesContinuation, prepareCompactionNotes } from "./compaction/notes-step.js";
+import { projectActiveHistoryWithBakes } from "./compaction/index.js";
+import { hasUncompactedCompactionNotes, prepareCompactionNotes } from "./compaction/notes-step.js";
 import { frontierLookup } from "./frontier-recording.js";
 import { createLocalTurn } from "./local-turn.js";
 import type { CompactionMediaProjectionMode, MediaInclusionDecision } from "./media-context.js";
@@ -42,7 +36,7 @@ import {
 } from "./turn-context-assembly.js";
 
 export type PrepareRequestInput = {
-  continuation?: NotesContinuation;
+  inRunContinuation?: boolean;
   deps: OrchestratorDeps;
   thread: Thread;
   threadId: ThreadId;
@@ -54,7 +48,7 @@ export type PrepareRequestInput = {
   agentContext?: AssembleNextTurnContextInput["agentContext"];
   readReferences?: boolean;
   skipCompaction?: boolean;
-  forcedDecision?: ForcedCompactionDecision;
+  compactionOverflow?: boolean;
   mediaProjectionMode?: CompactionMediaProjectionMode;
   controlMessageId?: string;
   instructions?: string;
@@ -63,12 +57,7 @@ export type PrepareRequestInput = {
   promptBakes?: OrchestratorRepositories["promptBakes"];
   signal?: AbortSignal;
 };
-export type PreparedContinuation = {
-  assembled: AssembledNextTurnContext;
-  continuation: NotesContinuation;
-};
 export type PreparedRequest = {
-  continuation: NotesContinuation;
   turns: Turn[];
   blocks: Block[];
   assembled: AssembledNextTurnContext;
@@ -120,6 +109,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     toolRegistry: input.deps.toolRegistry,
     gateway: input.deps.gateway,
     promptHintsFor: input.deps.promptHintsFor,
+    compactionPolicyFor: input.deps.compactionPolicyFor,
     mediaResolver: input.deps.mediaResolver,
     mediaLinkWindowSeconds: input.deps.mediaLinkWindowSeconds,
     mediaInclusions: input.deps.repos.mediaInclusions,
@@ -130,6 +120,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     persistBake: false,
     bakeInitialPrompt: input.deps.repos.threads.bakeInitialPrompt.bind(input.deps.repos.threads),
     workContext: input.deps.workContext,
+    listSpaceMounts: input.deps.listSpaceMounts,
     connections: input.deps.connections,
     eventSink: input.deps.eventSink,
     persistMediaProjection: async (projection) => {
@@ -147,139 +138,93 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
   };
   const prepared = await prepareNextTurnContext(assemblyInput);
   let assembled = renderPreparedTurnContext(prepared);
+  const trigger = assembled.compactionTrigger;
   const baseline =
-    assembled.compactionTriggerTokens === null || input.skipCompaction
+    trigger === null || input.skipCompaction
       ? null
       : await createPrefixCacheStateService({ repos: input.deps.repos }).reusableResponseFor({
           threadId: input.threadId,
           model: assembled.resolvedModel,
           knownLocalTurns: input.turns,
         });
-  const current = input.continuation ?? { kind: "ordinary" };
-  const usable = assembled.compactionUsableWindowTokens;
-  const tokenizer = assembled.resolvedModel?.tokenizer;
-  const measure = (context: AssembledNextTurnContext) => {
-    if (!tokenizer) throw new Error("Scratch update requires the thread tokenizer");
-    return estimateRequestTokens({ request: context.generateRequest, baseline: null, tokenizer });
-  };
-  const updateLimit =
-    usable === null
-      ? null
-      : usable - (assembled.resolvedModel ? outputReserveTokens(assembled.resolvedModel) : 0);
-  const notesLimit =
-    updateLimit !== null && assembled.compactionTriggerTokens !== null
-      ? Math.min(updateLimit, assembled.compactionTriggerTokens + NOTES_STEP_ROOM_TOKENS)
-      : updateLimit;
-  const continuing =
-    current.kind === "notes" && notesLimit !== null && measure(assembled) <= notesLimit;
-  const pendingSummary = current.kind !== "ordinary" && !continuing;
-  const forcedDecision =
-    input.forcedDecision ??
-    (pendingSummary && usable !== null
-      ? {
-          kind: "compact" as const,
-          trigger: "auto" as const,
-          fitLimitTokens: usable,
-          knownTooLarge: measure(assembled) >= usable,
-        }
-      : undefined);
   const compactionNeeded =
     !input.skipCompaction &&
-    (input.controlMessageId !== undefined ||
-      forcedDecision !== undefined ||
-      assembled.compactionTriggerTokens !== null);
-  let compaction: CompactionDecision;
-  if (!compactionNeeded) {
-    compaction = { kind: "generate" };
-  } else {
+    (input.controlMessageId !== undefined || input.compactionOverflow === true || trigger !== null);
+  let compaction: CompactionDecision = { kind: "generate" };
+  if (compactionNeeded) {
     const threadModel = assembled.resolvedModel;
-    if (!threadModel?.tokenizer) {
+    if (!threadModel?.tokenizer || !trigger) {
       throw new Error("Cannot estimate compaction without the resolved thread model tokenizer");
     }
     const tokenizer = threadModel.tokenizer;
-    compaction = decideCompaction({
-      request: assembled.generateRequest,
-      activeHistory: assembled.activeHistory,
-      turns: [...input.turns, ...assembled.preparationUpdates.turns],
-      blocks: [...blocks, ...assembled.preparationUpdates.blocks],
-      thresholdTokens: assembled.compactionTriggerTokens,
-      forcedDecision: input.controlMessageId
-        ? {
-            kind: "compact",
-            trigger: "manual",
-            fitLimitTokens: assembled.compactionUsableWindowTokens as number,
-          }
-        : forcedDecision,
-      controlMessageId: input.controlMessageId,
-      instructions: input.instructions,
-      pinnedRequestTurnIds: input.pinnedRequestTurnIds,
-      baseline,
-      tokenizer,
-    });
-  }
-  const automaticCompactionCannotFit =
-    compaction.kind === "too_large" ||
-    (compaction.kind === "compact" && compaction.trigger === "auto" && !!compaction.refusal);
-  if (automaticCompactionCannotFit) {
-    const usableWindowTokens = assembled.compactionUsableWindowTokens;
-    const tokenizer = assembled.resolvedModel?.tokenizer;
-    if (!tokenizer) throw new Error("Cannot measure request size without a resolved tokenizer");
-    const requestTokens = estimateRequestTokens({
-      request: assembled.generateRequest,
-      baseline,
-      tokenizer,
-    });
-    if (
-      input.controlMessageId !== undefined ||
-      forcedDecision !== undefined ||
-      usableWindowTokens === null ||
-      requestTokens >= usableWindowTokens
-    ) {
-      throw new CompactionPreparationError("context_too_large");
-    }
-    compaction = { kind: "generate" };
-  }
-  let continuation: NotesContinuation = { kind: "ordinary" };
-  if (continuing && !input.forcedDecision && !input.controlMessageId) {
-    continuation = current;
-    compaction = { kind: "generate" };
-  } else if (
-    current.kind === "ordinary" &&
-    compaction.kind === "compact" &&
-    compaction.trigger === "auto" &&
-    !compaction.knownTooLarge &&
-    !input.forcedDecision &&
-    !input.controlMessageId &&
-    !input.skipCompaction &&
-    notesLimit !== null
-  ) {
+    const measure = (context: AssembledNextTurnContext) =>
+      estimateRequestTokens({ request: context.generateRequest, baseline, tokenizer });
+    const requestTokens = measure(assembled);
     const latest = activeCompaction(input.turns);
     const since = input.turns.filter((turn) => !latest || turn.position > latest.position);
-    const answeredTurns = new Set(
-      input.blocks.filter((block) => block.responseId !== null).map((block) => block.turnId),
-    );
-    const responded = since.some((turn) => turn.role === "assistant" && answeredTurns.has(turn.id));
-    if (!since.some(isCompactionNotesTurn) && responded) {
-      const marker = prepareCompactionNotes({
-        threadId: input.threadId,
+    const hasWrapUpMarker = hasUncompactedCompactionNotes(input.turns);
+    const mode: CompactionMode = input.controlMessageId
+      ? {
+          kind: "manual",
+          controlMessageId: input.controlMessageId,
+          ...(input.instructions !== undefined ? { instructions: input.instructions } : {}),
+        }
+      : input.compactionOverflow
+        ? { kind: "overflow" }
+        : { kind: "auto", wrapUpDue: hasWrapUpMarker && !input.inRunContinuation };
+
+    if (
+      mode.kind === "auto" &&
+      hasWrapUpMarker &&
+      input.inRunContinuation &&
+      requestTokens <= trigger.compactThresholdTokens
+    ) {
+      compaction = { kind: "generate" };
+    } else {
+      compaction = decideCompaction({
+        request: assembled.generateRequest,
+        activeHistory: assembled.activeHistory,
         turns: [...input.turns, ...assembled.preparationUpdates.turns],
+        blocks: [...blocks, ...assembled.preparationUpdates.blocks],
+        triggerTokens: trigger.warnThresholdTokens,
+        tailBudgetBaseTokens: trigger.compactThresholdTokens,
+        fitLimitTokens: trigger.hardFitLimitTokens,
+        mode,
+        pinnedRequestTurnIds: input.pinnedRequestTurnIds,
+        tokenizer,
+        tokensBefore: requestTokens,
       });
-      const candidate = renderPreparedTurnContext({
-        ...prepared,
-        activeHistory: {
-          turns: [...prepared.activeHistory.turns, ...marker.turns],
-          blocks: [...prepared.activeHistory.blocks, ...marker.blocks],
-        },
-        preparationUpdates: {
-          turns: [...assembled.preparationUpdates.turns, ...marker.turns],
-          blocks: [...assembled.preparationUpdates.blocks, ...marker.blocks],
-        },
-      });
-      if (measure(candidate) <= notesLimit) {
-        assembled = candidate;
-        events.push(...marker.events);
-        continuation = { kind: "notes" };
-        compaction = { kind: "generate" };
+      if (compaction.kind === "too_large") {
+        throw new CompactionPreparationError("context_too_large");
+      } else if (mode.kind === "auto" && compaction.kind === "compact" && !hasWrapUpMarker) {
+        const answeredTurns = new Set(
+          input.blocks.filter((block) => block.responseId !== null).map((block) => block.turnId),
+        );
+        const responded = since.some(
+          (turn) => turn.role === "assistant" && answeredTurns.has(turn.id),
+        );
+        if (responded) {
+          const marker = prepareCompactionNotes({
+            threadId: input.threadId,
+            turns: [...input.turns, ...assembled.preparationUpdates.turns],
+          });
+          const candidate = renderPreparedTurnContext({
+            ...prepared,
+            activeHistory: {
+              turns: [...prepared.activeHistory.turns, ...marker.turns],
+              blocks: [...prepared.activeHistory.blocks, ...marker.blocks],
+            },
+            preparationUpdates: {
+              turns: [...assembled.preparationUpdates.turns, ...marker.turns],
+              blocks: [...assembled.preparationUpdates.blocks, ...marker.blocks],
+            },
+          });
+          if (measure(candidate) <= trigger.compactThresholdTokens) {
+            assembled = candidate;
+            events.push(...marker.events);
+            compaction = { kind: "generate" };
+          }
+        }
       }
     }
   }
@@ -287,7 +232,6 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
   return {
     ...assembled.preparationUpdates,
     assembled,
-    continuation,
     events,
     compaction,
     evidence,

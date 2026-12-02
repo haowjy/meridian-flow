@@ -30,6 +30,8 @@ import {
   resolveThreadPreloadedSkills,
 } from "./available-skills.js";
 import {
+  type CompactionPolicy,
+  type CompactionTrigger,
   type ProjectedActiveHistory,
   projectActiveHistoryWithBakes,
   resolveCompactionTrigger,
@@ -54,6 +56,7 @@ import { linkWindowAt } from "./media-link-window.js";
 import { renderPromptHints } from "./model-hints.js";
 import { linkWindowSeconds, promptCacheRetentionFor } from "./prefix-cache-state.js";
 import type { PromptHintName } from "./prompt-hint-catalog.js";
+import { attachedSpacesInstruction } from "./system-instructions/runtime-uris.js";
 import type { WorkContextReader } from "./work-context.js";
 
 function toolsFromBakedJson(value: PromptBake["bakedTools"]): Tool[] | null {
@@ -78,6 +81,7 @@ export interface AssembleNextTurnContextInput {
   toolRegistry: Parameters<typeof resolveAgentThreadTurnContext>[0]["toolRegistry"];
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
   promptHintsFor: (modelId: string | undefined) => readonly PromptHintName[];
+  compactionPolicyFor: (modelId: string | undefined) => CompactionPolicy;
   mediaResolver?: MediaResolverPort;
   mediaLinkWindowSeconds?: number;
   mediaInclusions?: Pick<ThreadMediaInclusionRepository, "findByThread">;
@@ -98,6 +102,10 @@ export interface AssembleNextTurnContextInput {
     input: PromptBakeContent,
   ) => Promise<{ thread: Thread; bake: PromptBake }>;
   workContext: WorkContextReader;
+  listSpaceMounts?: (scope: {
+    spaceId: string;
+    userId: string;
+  }) => Promise<readonly { alias: string; mode: "read" | "edit" }[]>;
   connections?: ConnectionsPort;
   eventSink?: EventSink;
 }
@@ -107,6 +115,7 @@ export interface AssembledNextTurnContext {
   workBinding?: ThreadWorkBinding;
   agentSlug: string | null;
   systemPrompt: string;
+  livePaths?: string;
   tools: Tool[];
   policy: ToolPolicy;
   agentContext: NonNullable<AssembleNextTurnContextInput["agentContext"]>;
@@ -115,8 +124,7 @@ export interface AssembledNextTurnContext {
   promptHints: readonly PromptHintName[];
   baked: boolean;
   bakedConnections: McpBakedConnection[];
-  compactionTriggerTokens: number | null;
-  compactionUsableWindowTokens: number | null;
+  compactionTrigger: CompactionTrigger | null;
   pendingBake?: { content: PromptBakeContent; refreshedWorkBinding?: ThreadWorkBinding };
   generateRequest: Pick<
     GenerateRequest,
@@ -298,7 +306,10 @@ export async function prepareNextTurnContext(
   const gatewayParams = agentContext.gatewayParams;
   const resolvedModel = modelInfo(input.gateway, gatewayParams.model);
   const promptHints = input.promptHintsFor(resolvedModel?.id);
-  const rendered = renderPromptHints(systemPrompt, tools, promptHints);
+  const livePaths = attachedSpacesInstruction(
+    (await input.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId })) ?? [],
+  );
+  const rendered = renderPromptHints(withLivePaths(systemPrompt, livePaths), tools, promptHints);
   const activeHistory = await projectActiveHistoryWithBakes(
     input.turns,
     input.blocks,
@@ -357,14 +368,15 @@ export async function prepareNextTurnContext(
   const compactionTrigger = resolvedModel
     ? resolveCompactionTrigger({
         contextWindow: resolvedModel.contextWindow,
-        inputTierTokens: resolvedModel.inputTierTokens,
         maxOutputTokens: resolvedModel.maxOutputTokens,
+        policy: input.compactionPolicyFor(resolvedModel.id),
       })
     : null;
   return {
     thread,
     agentSlug: agentContext.agentSlug,
     ...rendered,
+    ...(livePaths ? { livePaths } : {}),
     workBinding: workBindingForRequest(thread, bakedWorkBinding, refreshedWorkBinding),
     recordedCalls: await recordedConnectionCalls(input.connections, thread.id, modelHistory),
     promptCacheKey: cacheKeyOwner,
@@ -376,13 +388,16 @@ export async function prepareNextTurnContext(
     promptHints,
     baked,
     bakedConnections,
-    compactionTriggerTokens: compactionTrigger?.thresholdTokens ?? null,
-    compactionUsableWindowTokens: compactionTrigger?.usableWindowTokens ?? null,
+    compactionTrigger,
     ...(pendingBake ? { pendingBake: { content: pendingBake, refreshedWorkBinding } } : {}),
     activeHistory: modelHistory,
     creditedBlockIds: activeHistory.creditedBlockIds,
     preparationUpdates,
   };
+}
+
+function withLivePaths(prompt: string, paths?: string): string {
+  return paths ? `${prompt}\n\n${paths}` : prompt;
 }
 
 function workBindingForRequest(
@@ -451,7 +466,7 @@ export async function persistPreparedPromptBake(
   const bakedTools = toolsFromBakedJson(result.bake.bakedTools);
   const plainTools = toolsFromBakedJson(pendingBake.content.bakedTools) ?? [];
   const { systemPrompt, tools } = renderPromptHints(
-    result.bake.composedSystemPrompt,
+    withLivePaths(result.bake.composedSystemPrompt, assembled.livePaths),
     bakedTools ? withInvokedSkillTool(bakedTools, plainTools) : plainTools,
     assembled.promptHints,
   );

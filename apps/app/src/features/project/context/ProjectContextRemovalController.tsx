@@ -6,7 +6,6 @@ import {
   useProjectStandings,
 } from "@/client/account/account-context";
 import type { ContextRemovalRoutePort } from "@/client/project-shell/context-removal-coordinator";
-import { useEndedSources } from "@/client/query/useContextSources";
 import { useRecentDocuments } from "@/client/query/useRecentDocuments";
 import type { AccountRecentItem } from "@/client/recents";
 import { logInAgain } from "@/components/app/AppStatus";
@@ -77,8 +76,7 @@ export function ProjectContextRemovalController({
     [],
   );
 
-  const ended = useEndedSources(projectId);
-  const [observer, setObserver] = useState<ListRemovalObserver | null>(null);
+  const [_observer, setObserver] = useState<ListRemovalObserver | null>(null);
   useEffect(() => {
     const created = observeListRemovals({
       projectId,
@@ -99,7 +97,6 @@ export function ProjectContextRemovalController({
       setObserver(null);
     };
   }, [coordinator, projectId, registry, standings]);
-  useEffect(() => observer?.setEndedSources(ended), [observer, ended]);
 
   useLayoutEffect(() => {
     const registration = coordinator.registerRoutePort(projectId, stableRoute);

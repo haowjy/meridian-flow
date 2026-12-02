@@ -22,6 +22,7 @@ export async function resetThreadWorkRaceFixture(db: Database): Promise<void> {
   await deleteDrizzleRows(db, [schema.users]);
   await db.insert(schema.users).values(conformanceUserValues(ids.userId, "work-lifecycle-race"));
   await db.insert(schema.projects).values({
+    treeListId: ids.contextId,
     id: ids.projectId,
     userId: ids.userId,
     name: "Work Lifecycle Race",
@@ -61,10 +62,6 @@ export async function resetThreadWorkRaceFixture(db: Database): Promise<void> {
     ref: "c900",
     kind: "primary",
   });
-  await db.insert(schema.contextSources).values({
-    id: ids.contextId,
-    projectId: ids.projectId,
-    slug: "project-context",
-  });
+
   await treeSeeder(db).document(ids.contextId, "Draft target", { id: ids.documentId });
 }

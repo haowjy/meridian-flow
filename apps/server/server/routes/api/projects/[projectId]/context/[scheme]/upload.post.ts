@@ -14,7 +14,7 @@ export default defineEventHandler(async (event): Promise<UploadStart> => {
   const destination = uploadDestination(route, getQuery(event).chatId);
   if (typeof sizeBytes !== "number" || !Number.isSafeInteger(sizeBytes) || sizeBytes < 0)
     throw createError({ statusCode: 400, message: "sizeBytes must be a whole number of bytes" });
-  const result = await edit([destination.container], () =>
+  const operation = () =>
     app.uploadIntake.start({
       intakeId,
       actorUserId: userId,
@@ -23,8 +23,10 @@ export default defineEventHandler(async (event): Promise<UploadStart> => {
       filename,
       sizeBytes,
       mimeType: typeof mimeType === "string" ? mimeType : "",
-    }),
-  );
+    });
+  const result = await ("container" in destination && destination.container
+    ? edit([destination.container], operation)
+    : operation());
   if (!result.ok) throw uploadErrorToHttp(result.error);
   setResponseStatus(event, 201);
   return result.value;

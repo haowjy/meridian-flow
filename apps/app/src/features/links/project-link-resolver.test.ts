@@ -44,8 +44,8 @@ const found = (
   document: {
     id: documentId,
     title: name,
-    scheme: "manuscript",
-    path: `${name}.md`,
+    scheme: "space",
+    path: `manuscript/${name}.md`,
     uri: `manuscript/${name}.md`,
     workId: null,
   },
@@ -386,7 +386,7 @@ it("a link to a document that exists only in a draft is followed to that Work's 
       review: {
         draftId: DRAFT,
         itemKey: `${DRAFT}:${KAEL}`,
-        contextLocation: { scheme: "manuscript", path: "/Kael.md" },
+        contextLocation: { scheme: "space", path: "/manuscript/Kael.md" },
         documentName: "Kael",
       },
     },

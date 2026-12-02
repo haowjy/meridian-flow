@@ -9,14 +9,16 @@ export default defineEventHandler(async (event): Promise<UploadIntakeResult> => 
   const body = await readBody<{ intakeId?: unknown }>(event);
   const intakeId = uploadIntakeId(body?.intakeId);
   const destination = uploadDestination(route, getQuery(event).chatId);
-  const result = await edit([destination.container], () =>
+  const operation = () =>
     app.uploadIntake.finish({
       intakeId,
       actorUserId: userId,
       owner: destination.owner,
       ...("source" in destination ? { source: destination.source } : {}),
-    }),
-  );
+    });
+  const result = await ("container" in destination && destination.container
+    ? edit([destination.container], operation)
+    : operation());
   if (!result.ok) throw uploadErrorToHttp(result.error);
   return result.value;
 });

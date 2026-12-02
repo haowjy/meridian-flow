@@ -37,7 +37,6 @@ The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the 
 | `loop/available-skills.ts` | `file-policy` |
 | `loop/available-skills.ts` | `packages` |
 | `loop/compaction/important-files.ts` | `@meridian/agent-edit` |
-| `loop/compaction/notes-step.ts` | `@meridian/agent-edit` |
 | `loop/compaction-revisions.ts` | `context` |
 | `loop/compaction-successor.ts` | `@meridian/agent-edit` |
 | `loop/context-builder.ts` | `notices` |

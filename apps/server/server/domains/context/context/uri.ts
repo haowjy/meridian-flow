@@ -1,9 +1,5 @@
 import { type Address, type AddressParts, formatAddress } from "@meridian/contracts/address";
-import {
-  isProjectContextTreeScheme,
-  type ProjectContextTreeScheme,
-  sourceAddress,
-} from "@meridian/contracts/protocol";
+import { isProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import type { ContextError } from "../ports/context-port.js";
 
 export function ownerPathHint(kind: "works" | "chats"): string {
@@ -38,8 +34,6 @@ export function invalidAddress(uri: string, address: Address | null): ContextErr
   };
 }
 
-export function sourceRootOf({ mount }: AddressParts, scheme: ProjectContextTreeScheme): string {
-  return mount.kind === "space"
-    ? sourceAddress(scheme, "").normalized
-    : formatAddress({ mount, path: "" });
+export function sourceRootOf({ mount }: AddressParts): string {
+  return formatAddress({ mount, path: "" }) || ".";
 }

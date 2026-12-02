@@ -1,5 +1,5 @@
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
-import { contextSources, projects, threads, turns, users } from "@meridian/database/schema";
+import { projects, threads, treeLists, turns, users } from "@meridian/database/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   requireAgentWriteGrant,
@@ -54,7 +54,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     beforeEach(async () => {
       const db = database.current;
       await db.insert(users).values(conformanceUserValues(u, "agent-journal-grant"));
-      await db.insert(projects).values({ id: p, userId: u, name: "Probe" });
+      const kbSource = "00000000-0000-4000-8000-000000000b06";
+      await db.insert(projects).values({ treeListId: kbSource, id: p, userId: u, name: "Probe" });
       await insertWorks(db, {
         id: w,
         projectId: p,
@@ -63,9 +64,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         handle: "w1",
         draftId: "fileaccessw1",
       });
-      await db
-        .insert(contextSources)
-        .values({ id: source, workId: w, scope: "work", slug: "scratch" });
+      await db.insert(treeLists).values({ id: source, workId: w });
       await treeSeeder(db).document(source, "probe", { id: probe });
     });
 
@@ -83,10 +82,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     });
 
     it("refuses an agent's write its bound grants don't cover", async () => {
-      const kbSource = "00000000-0000-4000-8000-000000000b06";
-      await database.current
-        .insert(contextSources)
-        .values({ id: kbSource, projectId: p, scope: "project", slug: "kb" });
       const thread = "00000000-0000-4000-8000-000000000b07";
       await database.current.insert(threads).values({
         rootThreadId: thread,

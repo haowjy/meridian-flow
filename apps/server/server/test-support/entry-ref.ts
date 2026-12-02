@@ -8,7 +8,7 @@ import type { TreeScope } from "../domains/context/ports/context-adapter.js";
 function contextAreaOf(uri: string): string {
   const address = parseToolAddress(uri);
   const source = address && sourcePathOf(address);
-  return address && source ? sourceRootOf(address, source.scheme) : uri;
+  return address && source ? sourceRootOf(address) : uri;
 }
 
 export async function entryAt(
@@ -83,7 +83,7 @@ export function moveTo(
   options: MoveToOptions,
 ) {
   const area = contextAreaOf(to);
-  const names = to.slice(area.length).split("/");
+  const names = (parseToolAddress(to)?.path ?? "").split("/");
   const leaf = names.pop();
   return port.treeCommand(area, {
     ...(options.origin ? { origin: options.origin } : {}),

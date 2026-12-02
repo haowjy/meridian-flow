@@ -55,7 +55,7 @@ export function LeftSidebar({
   };
   const treeActiveScheme = activeDocument
     ? activeDocument.kind === "new"
-      ? "unfiled"
+      ? "space"
       : activeDocument.scheme
     : null;
 

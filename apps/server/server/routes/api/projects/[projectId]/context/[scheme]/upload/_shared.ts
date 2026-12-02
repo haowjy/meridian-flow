@@ -1,8 +1,6 @@
-import type { ProjectId, ThreadId } from "@meridian/contracts";
 import { MAX_UPLOAD_BYTES, type UploadIntakeError } from "@meridian/contracts/protocol";
 import { createError } from "nitro/h3";
 import type { UploadSourceDestination } from "../../../../../../../domains/context/uploads/index.js";
-import type { FileTarget } from "../../../../../../../domains/file-policy/index.js";
 import type { ResolvedContextRoute } from "../_helpers.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -13,25 +11,12 @@ export function uploadIntakeId(value: unknown): string {
   return value;
 }
 
-export function uploadSubject(projectId: string, chatId: unknown) {
-  if (typeof chatId !== "string" || !UUID.test(chatId))
-    throw createError({ statusCode: 400, message: "chatId is required" });
-  const container: FileTarget = {
-    kind: "container",
-    mount: { kind: "uploads", mode: "read" },
-    owner: { scope: "chat", projectId: projectId as ProjectId, threadId: chatId as ThreadId },
-  };
-  return { chatId, container };
-}
-
 export function uploadDestination(route: ResolvedContextRoute, chatId: unknown) {
   const { projectId } = route;
   if (route.scheme === "uploads") {
-    const subject = uploadSubject(projectId, chatId);
-    return {
-      owner: { kind: "chat" as const, projectId, chatId: subject.chatId },
-      container: subject.container,
-    };
+    if (typeof chatId !== "string" || !UUID.test(chatId))
+      throw createError({ statusCode: 400, message: "chatId is required" });
+    return { owner: { kind: "chat" as const, projectId, chatId } };
   }
   if ("kind" in route.authority && route.authority.kind === "lineage")
     throw createError({

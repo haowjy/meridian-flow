@@ -9,7 +9,7 @@ only that the value is one of the three; the order is enforced by the guards bel
 stateDiagram-v2
   [*] --> reserved: start reserves the address and idempotency key
   reserved --> object_stored: finish validates the uploaded object, then claims under the project key
-  object_stored --> finalized: bind links, place in Context, finalize atomically
+  object_stored --> finalized: place file and commit its final path atomically
   reserved --> [*]: abandoned for 24 hours, row dropped by the sweep
   object_stored --> [*]: abandoned for 24 hours, row dropped by the sweep
 ```
@@ -17,13 +17,12 @@ stateDiagram-v2
 - **`object_stored` is a resting place, not an error.** When placing in Context fails, the row
   and the stored object stay, and the next `finish` continues from there. `start` and `finish`
   on a row already `object_stored` or `finalized` return what is there.
-- **Context first, state second.** `finalize` updates only a row that is `object_stored` or
-  already `finalized`, after the Context write. Reservation, claim, placement and abandoned-row
-  cleanup take the project key. The state predicates keep a late receipt or a second finish from
-  overwriting the result.
-- **A finalized upload is deleted as the document it became,** through the tree (Trash,
-  Restore, purge). The row stays `finalized`; the node's identity is what keeps a settled
-  reference from capturing a later upload at the same address.
+- **Placement and finalization commit together.** Only `object_stored` can become
+  `finalized`. A source upload places its tree node before recording the final path; a chat
+  attachment records the allocated path before seeding its document so link binding can read
+  the address. Both take the project key; a second finish returns the committed placement.
+- **Only source uploads enter Trash.** A chat attachment stays on the read-only mount
+  and has no tree node. Purging its owning Work's chats releases the attachment content.
 - The sweep for abandoned uploads deletes the row before it deletes the stored bytes, and only
   the sweep that deleted the row deletes them: a `finish` that touched the row in between
   keeps its bytes.

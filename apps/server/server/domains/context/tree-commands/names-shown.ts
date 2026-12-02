@@ -8,7 +8,7 @@ import {
 } from "@meridian/contracts/protocol";
 import {
   childrenOf,
-  isSourceRoot,
+  ROOT,
   segmentOf,
   type TreeNode,
   type TreeProjection,
@@ -102,6 +102,7 @@ export function resolveShown(
   shown: NamesShown,
   root: string,
   path: { segments: readonly string[]; folder: boolean },
+  visible?: (node: TreeNode) => boolean,
 ): Resolution {
   const along: Array<{ folder: string; name: string; node: string }> = [];
   const trashed: TreeNode[] = [];
@@ -113,7 +114,8 @@ export function resolveShown(
     node = undefined;
     let width = 1;
     let name = segments[at] as string;
-    const kids = childrenOf(projection, folder);
+    const allowed = (node: TreeNode) => node.kind !== "mount" && (visible?.(node) ?? true);
+    const kids = childrenOf(projection, folder).filter(allowed);
     for (; at + width <= segments.length && !node; width += 1) {
       const written =
         width === 1
@@ -126,7 +128,8 @@ export function resolveShown(
         const now =
           childAtSegment(kids, name, last ? undefined : "folder") ?? inTrashAt(kids, name);
         const was = shownAt(shown, folder, name);
-        const meant = was ? projection.nodes.get(was) : undefined;
+        const previous = was ? projection.nodes.get(was) : undefined;
+        const meant = previous && allowed(previous) ? previous : undefined;
         if (was && !meant && now) return { kind: "other_version", folder, name };
         if (meant?.purged) return { kind: "purged", node: meant };
         if (meant?.trashed) trashed.push(meant);
@@ -154,7 +157,7 @@ export function printedDelta(projection: TreeProjection, ids: Iterable<string>):
     for (
       let node = projection.nodes.get(id);
       node && !seen.has(node.id);
-      node = isSourceRoot(node.parent) ? undefined : projection.nodes.get(node.parent)
+      node = node.parent === ROOT ? undefined : projection.nodes.get(node.parent)
     ) {
       seen.add(node.id);
       names.push([node.parent, segmentOf(node), node.id]);
@@ -180,7 +183,7 @@ export function pathNames(projection: TreeProjection, id: string): string[] {
   for (
     let node = projection.nodes.get(id);
     node;
-    node = isSourceRoot(node.parent) ? undefined : projection.nodes.get(node.parent)
+    node = node.parent === ROOT ? undefined : projection.nodes.get(node.parent)
   )
     names.unshift(segmentOf(node));
   return names;

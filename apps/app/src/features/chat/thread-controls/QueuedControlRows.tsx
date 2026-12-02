@@ -3,8 +3,10 @@ import { FoldVertical } from "lucide-react";
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { AnchoredCards } from "../ChatCards";
+import { DividerRule } from "../compaction/CompactionDivider";
 import { CompactionInstructions } from "../compaction/CompactionInstructions";
 import { useFocusWithinRow } from "../compaction/useFocusWithinRow";
+import { TranscriptNotice } from "../TranscriptNotice";
 import { controlStatusCopy, controlWithdrawLabel, controlWithdrawText } from "./control-copy";
 import type { QueuedControl } from "./thread-controls";
 import { WriteModeNotice } from "./WriteModeNotice";
@@ -82,18 +84,21 @@ function QueuedControlRow({
       data-queued-control-status={status}
       className="flex min-w-0 flex-col gap-[var(--chat-space-inline)]"
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-x-[var(--chat-space-block)] gap-y-[var(--chat-space-inline)]">
-        {failed ? null : (
-          <span className="flex min-w-0 items-center gap-[var(--chat-space-block)]">
-            <FoldVertical aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="text-xs text-muted-foreground">{label}</span>
-          </span>
-        )}
-        {actions}
-        {control.control.kind === "compact" ? (
-          <span aria-hidden className="min-w-6 flex-1 border-t border-dashed border-border" />
-        ) : null}
-      </div>
+      {failed ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-[var(--chat-space-block)] gap-y-[var(--chat-space-inline)]">
+          {actions}
+          {control.control.kind === "compact" ? <DividerRule dashed /> : null}
+        </div>
+      ) : (
+        <TranscriptNotice
+          className="min-h-0 py-0"
+          mark={<FoldVertical aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
+          label={label}
+        >
+          {actions}
+          {control.control.kind === "compact" ? <DividerRule dashed /> : null}
+        </TranscriptNotice>
+      )}
       {instructions ? <CompactionInstructions instructions={instructions} /> : null}
     </li>
   );

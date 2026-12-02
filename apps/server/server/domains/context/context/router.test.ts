@@ -38,7 +38,7 @@ describe("context router owner resolution", () => {
   function workAdapter(workId: string): ContextSchemeAdapter {
     return {
       name: `scratch-${workId}`,
-      capabilities: { writable: true, searchable: true, creatable: true },
+      capabilities: { writable: true, searchable: true },
       read: vi.fn(async () => Ok({ content: workId })),
       write: vi.fn(async (path, markdown) => Ok({ documentId: workId, path, markdown })),
       list: vi.fn(async () =>
@@ -171,35 +171,20 @@ describe("context router scheme creation capabilities", () => {
     };
   }
 
-  it("rejects file creation in uploads with an actionable error", async () => {
+  it("keeps uploads read-only even when a write supplies a document id", async () => {
     const { port, uploads } = createPort();
-    const expectedError = {
-      code: "invalid_operation",
-      message: expect.stringMatching(/\.meridian\/scratch\/.+authoring space/),
-    };
-
     await expect(
-      port.createTrackedDocument(`.meridian/uploads/notes.md`, "notes"),
+      port.createTrackedDocument(".meridian/uploads/notes.md", "notes"),
     ).resolves.toMatchObject({
       ok: false,
-      error: expectedError,
+      error: { code: "permission_denied" },
     });
-    expect(uploads.createTrackedDocument).not.toHaveBeenCalled();
-  });
-
-  it("admits only reserved tracked upload identity through the intake seam", async () => {
-    const { port, uploads } = createPort();
     await expect(
       port.createTrackedDocument(".meridian/uploads/notes.md", "notes", {
         documentId: "00000000-0000-4000-8000-000000000001",
       }),
-    ).resolves.toEqual({
-      ok: true,
-      value: { documentId: "document-new", uri: ".meridian/chats/c12/uploads/notes" },
-    });
-    expect(uploads.createTrackedDocument).toHaveBeenCalledWith("notes", "notes", {
-      documentId: "00000000-0000-4000-8000-000000000001",
-    });
+    ).resolves.toMatchObject({ ok: false, error: { code: "permission_denied" } });
+    expect(uploads.createTrackedDocument).not.toHaveBeenCalled();
   });
 });
 

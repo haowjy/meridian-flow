@@ -43,6 +43,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       db = database.current;
       await db.insert(schema.users).values(conformanceUserValues(USER_ID, "file-access-tools"));
       await db.insert(schema.projects).values({
+        treeListId: MANUSCRIPT_ID,
         id: PROJECT_ID,
         userId: USER_ID,
         name: "File access tools",
@@ -54,17 +55,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         name: "Rewrite",
         handle: "w1",
       });
-      await db.insert(schema.contextSources).values([
-        {
-          id: MANUSCRIPT_ID,
-          projectId: PROJECT_ID,
-          slug: "manuscript",
-          scope: "project",
-        },
-        { id: SCRATCH_ID, workId: WORK_ID, slug: "scratch", scope: "work" },
-      ]);
+      await db.insert(schema.treeLists).values({ id: SCRATCH_ID, workId: WORK_ID });
       const seeds = treeSeeder(db);
-      await seeds.document(MANUSCRIPT_ID, "chapter", { id: CHAPTER_ID });
+      await seeds.document(MANUSCRIPT_ID, "manuscript/chapter", { id: CHAPTER_ID });
       await seeds.document(SCRATCH_ID, "notes", { id: NOTES_ID });
       await db.insert(schema.threads).values({
         rootThreadId: THREAD.threadId,
@@ -125,8 +118,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(toolContentText(search.content)).toContain("manuscript/chapter");
       expect(toolContentText(search.content)).not.toContain(".md");
       const data = crypto.randomUUID();
-      await treeSeeder(db).folder(MANUSCRIPT_ID, "scenes");
-      await treeSeeder(db).document(MANUSCRIPT_ID, "outline.json", { id: data });
+      await treeSeeder(db).folder(MANUSCRIPT_ID, "manuscript/scenes");
+      await treeSeeder(db).document(MANUSCRIPT_ID, "manuscript/outline.json", { id: data });
       const manuscriptCall = await call("ls", { path: "manuscript/" });
       expect(toolContentText(manuscriptCall.content)).toBe(
         "manuscript/\n  chapter\n  scenes/\n  outline.json",
@@ -214,11 +207,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(writeMode.result).toMatchObject({ details: { reason: "action_denied" } });
 
       const root = listed(await call("ls", {}));
+      const meridian = listed(await call("ls", { path: ".meridian" }));
       expect(root).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ uri: "manuscript", readonly: true }),
-          expect.objectContaining({ uri: ".meridian/scratch", readonly: true }),
-        ]),
+        expect.arrayContaining([expect.objectContaining({ uri: "manuscript", readonly: true })]),
+      );
+
+      expect(meridian).toContainEqual(
+        expect.objectContaining({ uri: ".meridian/scratch", readonly: true }),
       );
 
       await call("read", { path: "manuscript/chapter" });

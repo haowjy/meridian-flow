@@ -298,17 +298,19 @@ export function skillBodyMetadata(): JsonObject {
   return systemUpdateMetadata("skill_body");
 }
 
+export { isCompactionNotesTurn } from "@meridian/contracts/threads";
+
 export function compactionNotesMetadata(): JsonObject {
   return systemUpdateMetadata("compaction_notes");
 }
 
-export function isCompactionNotesTurn(turn: Pick<Turn, "role" | "metadata">): boolean {
-  const parsed = SystemUpdateMetadataCodec.safeParse(turn.metadata);
-  return turn.role === "system" && parsed.success && parsed.data.section === "compaction_notes";
-}
-
 export function compactionSummaryMetadata(): JsonObject {
   return systemUpdateMetadata("compaction_summary");
+}
+
+export function isCompactionSummaryTurn(turn: Pick<Turn, "metadata">): boolean {
+  const parsed = SystemUpdateMetadataCodec.safeParse(turn.metadata);
+  return parsed.success && parsed.data.section === "compaction_summary";
 }
 
 export function savedSubagentReportMetadata(): JsonObject {

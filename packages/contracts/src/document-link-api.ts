@@ -34,6 +34,7 @@ export type DocumentLinkAnswer =
         scheme: string;
         path: string;
         uri: string;
+        unmounted?: { id: string; title: string };
         workId: string | null;
         rootThreadId?: string | null;
         chatThreadId?: string | null;

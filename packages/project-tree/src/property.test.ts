@@ -7,9 +7,9 @@ import {
   fingerprint,
   LIVE,
   type NodeKind,
+  ROOT,
   replay,
   replayView,
-  sourceRoot,
   type TreeProjection,
   type TreeRecord,
   TreeWriter,
@@ -18,15 +18,13 @@ import {
   type View,
   viewRecords,
 } from "./index.js";
-import { undoChange } from "./undo-open.js";
-
-const ROOT = sourceRoot("manuscript");
+import { undoChange } from "./undo.js";
 
 const standing = (projection: TreeProjection) =>
   fingerprint(projection, false)
     .replaceAll(/( \(\d+\))*(~[0-9a-f]{4,})?(?=#)/g, "")
     .split("\n")
-    .filter((line) => !line.trimStart().startsWith("~") && !line.startsWith("source:"))
+    .filter((line) => !line.trimStart().startsWith("~") && line !== ROOT)
     .join("\n");
 
 const cmd = () => crypto.randomUUID();
@@ -145,8 +143,6 @@ function runSeed(seed: number): {
     );
     const folders = [
       ROOT,
-      sourceRoot("notes-a"),
-      sourceRoot("notes-b"),
       ...shown.filter((node) => node.kind === "folder").map((node) => node.id),
     ];
     const action = random();

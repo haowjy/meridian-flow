@@ -20,17 +20,38 @@ prose document copied there reads as unavailable until phase 3 converts it.
 
 ## Addresses and ownership
 
-The unified `ContextPort` reads tool paths with `parseToolAddress`, then picks a
-`context_sources` slug and a source-relative path at the storage boundary. The inverse
-is `sourceAddress`. Print with `formatAddress` (see the [Address contract](../../../../../../packages/contracts/.context/CONTEXT.md#addresses-and-owners)). A bare name such as `Chapter 1`
-continues to mean manuscript. An explicit Space folder, `/`, `~/`, or `.meridian/`
-does not take that fallback.
+The unified `ContextPort` dispatches to Space, an attached Space, Home, Scratch or Uploads by mount kind.
+Space, Home and Scratch read paths relative to one tree list root; Uploads is flat.
+A bare name such as `notes` is a file at the Space root. `.agents/` and
+`.meridian/unfiled/` are ordinary Space folders created on the first write; moving out
+of them preserves document identity. Project creation seeds editable folders from the
+chosen template (Book by default).
 
-`ls /`, `ls .meridian/`, `ls .meridian/works/` and `ls .meridian/chats/` list mount
-points rather than stored folders. The Work or chat name is a label, never an owner
+`ls /` lists the Space root, not a fixed set of areas. `ls .meridian/` adds virtual
+mounts to the stored folders. `ls .meridian/works/` and `ls .meridian/chats/` list owners.
+The Work or chat name is a label, never an owner
 identifier. A Work handle names Work Scratch; a chat handle in a Scratch path uses that
 chat's lineage, while its uploads belong to the named chat only. A valid handle establishes
 syntax, not authority. Foreign and unavailable owners stay not-found.
+
+`/spaces/` lists accessible attached Spaces with their names and read or edit mode.
+The default mount name is the slug of the target Space’s title. An alias comes from the
+mounted node’s live `segment`, including any `~id` suffix.
+`/spaces/<alias>/` opens the target's live project list, never the chat's draft.
+The root hides the target's `.meridian/`, `.agents/` and mount nodes, including in
+search and Copy. A target's own attachments are not mounted from this path. The
+current attachments are added to the model request after the prompt bake, so a
+chat that already started sees an attach, detach, or mode change on its next turn.
+
+The Mounts API uses the consuming Space's project ID and a mount's node ID.
+Attach creates the live tree node and its `space_mounts` row together; PATCH
+sets its alias or mode, or restores it; DELETE records a normal tree delete.
+The row survives detach and is released when the node is purged. Copy uses
+`mountAlias` on a source or `destinationMountAlias` on a path destination
+with scheme `space`. It takes a live source cut and writes into Live at a
+mounted destination. A model Move across a mount boundary reports where the
+copy landed and where the original remains.
+
 
 `skills://` is model-only skill loading and has no documents. Callers resolve
 through `contextPortForThread`; they do not choose source adapters directly.
@@ -176,7 +197,7 @@ before the storage-release kernel erases the content.
 ## Writes to the tree
 
 Every write of the tree is records made at the call through `treeListStore.submit({ lists, make })`
-([the list store](../../tree/.context/tree-list-store.md)): ContextFS creates, moves, renames, deletes, copies and uploads,
+([the list store](../../tree/.context/tree-list-store.md)): ContextFS creates, moves, renames, deletes, copies and source uploads,
 and the model's tree tools. `make` runs under the lists' owner keys in the command's transaction, gets one
 `ListWriter` per list, reads the list's replay (final names and paths come from it, never from a read
 before the lock) and records the changes through that writer; what it returns is the caller's own
@@ -188,11 +209,9 @@ read-back. Only records that create new nodes claim ids. Each submission keeps t
   source to the chat's draft (`{ draft: draftId }`; the owner is set in both modes and
   `sourceDestination(writeMode, mode, owner)` decides); the command transaction resolves
   the draft under the project key (`runInDraft`). A port built with a `destination` (a person's write, an Undo, a
-  tool call holding its grants) places every write there and ignores the chat's mode. Scratch content writes stay live in draft mode, while its tree
-  writes are drafted, so one drafted move can cross Scratch and a drafted source. Whole-file writes
+  tool call holding its grants) places every write there and ignores the chat's mode. Scratch text and tree writes both stay live in Draft mode. Whole-file writes
   replace text in the destination room, just as model edits do.
-- **Text reads take the document's destination.** A document's address is where it was found;
-  a draft move can leave its content in another source. Grep's `readable` returns each document's
+- **Text reads take the document's destination.** A document's address is where it was found. Grep's `readable` returns each document's
   decision (`level` and `destination`) and ContextFS reads each text there; the model's read tool
   reads at its grant's destination, and `keptDraft` reads the grant's mount mode. The per-source
   decider (`sourceDestination` in `placementFor` and `ContextFS.threadView()` with no decision)
@@ -210,10 +229,10 @@ read-back. Only records that create new nodes claim ids. Each submission keeps t
   Work's version needs nothing more: its Live room starts empty, and its text lands there.
 - **Move and rename.** Within a list a move, rename or reorder is a record of a tree command
   (`port.treeCommand`; the model's `move`, the browser's own records). A move writes no document
-  bytes. A move stays in one list: a project's files are one, the account's `~/` another.
-  Between the two the action is Copy (`port.copy`, `copy/copy-command.ts`), which leaves the
-  original where it is; the model's `move` across the two runs it (`lib/model-tools/tree-copy-across.ts`).
-- **Delete.** Every delete, the writer's, the upload remove and the AI's, drafted or live, is a tree command.
+  bytes. Each Space, account, Work Scratch and lineage Scratch has its own list.
+  Across lists the action is Copy (`port.copy`), which leaves the original intact.
+  The model's `move` also copies out of the read-only uploads mount.
+- **Delete.** Files in a tree are deleted with tree records. Chat uploads do not enter Trash.
 - **Edit history.** The model's tree entry (`recordAgentTreeChange`) is written in the same
   transaction through `inTransaction` / `afterWrite`.
 
@@ -327,23 +346,14 @@ one source's tree contributes.
 
 ## Catalog and publication
 
-There is no catalog: the browser reads placement from the project's list. What the list cannot
-say is the project's **sources** (`context_sources`): which node root is the manuscript, which is
-a Work's, a lineage's or a chat's Scratch or uploads, and whose it is.
+The browser joins lists by owner: Space by project id, Home by account id, and Scratch
+by Work or lineage id. A list's replay supplies its placements; the room supplies its access.
+A newly created Scratch list can start empty.
 
-- `GET /api/projects/:projectId/context/sources` answers `ContextSourcesResult` for the project's
-  owner: the project's own, each Work's until the Work is purged (an archived or deleted Work's
-  stay read-only for new sessions), each lineage's and each chat's, while the source itself has not ended
-  (a trashed chat's lineage or uploads end with it, and come back on restore). `GET /api/account/context-sources` answers the
-  account's own `~/`. Each source carries the `authority` its addresses are spelled with.
-- A source that begins (its first write provisions it), ends or comes back (a chat trashed or
-  restored) publishes a truth-free `context-sources-hint` on the project's
-  subscription through `ProjectHintPort`, after commit. A lost hint leaves the browser stale
-  until its next read.
-- A chat's uploads add what the list does not hold, `GET .../context/chat-uploads?chatId=`
-  (`ChatUploadsResult`): `attachedAt` per document id. Deleting an upload is a tree `delete`
-  record like a document's, used or not: a sent file has the chat's own copy
-  (`chat-media/<threadId>/`), and Trash and the 30-day purge treat it as any document.
+Chat attachments are not sources. `GET .../context/chat-uploads?chatId=` reads the
+finalized attachment's name, type, URI and attachment time from the intake and
+document. Finalizing an attachment also wakes project readers. The uploads mount
+serves reads and Copy out through those same rows; it never writes to a tree.
 
 A delete is addressed by entry id: the router takes the node
 (`{kind, nodeId}`) and an area; the area only decides which adapter to ask. The adapter finds the
@@ -377,6 +387,17 @@ is system-originated. The document engine's immediate durable derivation feeds
 block rows and byte size from the same cut; ContextFS does not republish a
 returned serialization. Cross-source moves only change tree identity and
 classification metadata allowed by the schema guard.
+
+## Extract to Space
+
+`POST /api/projects/:projectId/extract-to-space` copies a live folder's children
+into the root of a blank Space. It uses Copy's plan and binding, so links
+between copied documents point to the copies. It stages the Copy outside
+the transaction; under the source Space's write key it checks that the
+folder and the children it will put in Trash still match that cut. Space
+creation, Copy insertion, attach, succession rows and the original folder's
+Trash record commit together. If the transaction does not commit, Copy
+releases the staged objects.
 
 ## Links, arrivals, and addresses
 
@@ -428,6 +449,14 @@ vacated path in `document_previous_locations`, so bookmarks and chat history
 reach the document by identity; an alias returns only when that identity is
 currently available to the request owner in the requested project.
 
+A bound ref to an extracted document follows `document_successions` while the
+original is in Trash or purged, even when the holder is read in a draft. A live,
+untrashed original stops the chain. The reader checks access at each Space and
+stops on a cycle. A readable bound target in another Space spells through an active
+mount of the holder’s Space if there is one. Otherwise it spells `unmounted:<Space Name>/<path>`; that names the target
+for the model, but is not a context filesystem address. Neither extraction nor
+Trash Restore edits the holders' Loro documents.
+
 A link resolver is not a capability. A reader who cannot reach a ref receives
 `gone` without a location. A document that exists only in the reader's Work draft answers `inDraft` with that draft and
 path; another Work's draft-only document is not shown to the reader. Holder binding is stable by document identity, and
@@ -451,9 +480,9 @@ available notes. A lineage root names Scratch ownership, never a reader: draft
 visibility for link answers comes from the selected Work's draft tree view, so
 never pass `rootThreadId` as the viewing thread. Rebinding a chat selects a
 different bare Scratch owner and never moves notes; the durable Work-switch
-Notice names the previous Scratch root. Work purge ends the nodes of its sources (the Work's, its lineages' and its chats') with a
-`purge` record in the project's list, releases their documents through `release-document-content.ts`
-(a purged tombstone stays), then removes the source rows, memberships and blobs.
+Notice names the previous Scratch root. Work purge ends nodes in the Work's Scratch and the lineages it purges, using their own
+lists. It releases those documents and the purged chats' attachments through
+`release-document-content.ts`, then removes the Scratch sources, memberships and blobs.
 
 `.meridian/unfiled/` is project-owned storage with the same ContextFS, Live rooms,
 availability, and identity-preserving move rules as Manuscript and

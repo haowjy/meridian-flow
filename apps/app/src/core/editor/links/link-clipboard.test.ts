@@ -150,8 +150,8 @@ it("carries what a copied link names across the clipboard", async () => {
       document: {
         documentId: MOVED,
         title: "New",
-        scheme: "manuscript",
-        path: "vol-2/new.md",
+        scheme: "space",
+        path: "manuscript/vol-2/new.md",
         uri: "manuscript/vol-2/new.md",
         workId: null,
       },
@@ -163,8 +163,8 @@ it("carries what a copied link names across the clipboard", async () => {
       document: {
         documentId: PICTURE,
         title: "new",
-        scheme: "manuscript",
-        path: "art/new.png",
+        scheme: "space",
+        path: "manuscript/art/new.png",
         uri: "manuscript/art/new.png",
         workId: null,
       },
@@ -219,7 +219,7 @@ it("carries what a copied link names across the clipboard", async () => {
       "a moved image spells its new address",
       "/manuscript/art/old.png#crop",
       `doc:${PICTURE}`,
-      "![](art/new.png#crop)",
+      "![](/manuscript/art/new.png#crop)",
     ],
     [
       "a gone image spells its stored source",
@@ -262,7 +262,9 @@ it("carries what a copied link names across the clipboard", async () => {
   const text = markdownClipboardSerializer(new Slice(doc.content, 0, 0), { state } as never);
   for (const [label, , , spelled] of [...textRows, ...pictureTextRows])
     expect.soft(text, label).toContain(spelled);
-  expect.soft(text, "the figure fallback spells its new address").toContain('src="art/new.png"');
+  expect
+    .soft(text, "the figure fallback spells its new address")
+    .toContain('src="/manuscript/art/new.png"');
   expect
     .soft(text, "no ref or id in plain text")
     .not.toMatch(/doc:|ahead:|asset:|0000-4000|5f0c9a1e/);
@@ -287,8 +289,8 @@ it("carries what a copied link names across the clipboard", async () => {
         document: {
           documentId: MAP,
           title: "map",
-          scheme: "manuscript",
-          path: "uploads/map.png",
+          scheme: "space",
+          path: "manuscript/uploads/map.png",
           uri: "manuscript/uploads/map.png",
           workId: null,
         },
@@ -423,7 +425,7 @@ it("carries what a copied link names across the clipboard", async () => {
       row: "a metadata-free internal <img> is assigned fresh",
       copied: {
         html:
-          '<p><img src="/manuscript/uploads/map.png"><img src="uploads/map.png">' +
+          '<p><img src="/manuscript/uploads/map.png"><img src="manuscript/uploads/map.png">' +
           '<img src="/.meridian/uploads/seal.png"><img src="/manuscript/art/\u0001x.png">' +
           '<img src="javascript:alert(1)"></p>',
       },
@@ -491,9 +493,7 @@ it("carries what a copied link names across the clipboard", async () => {
       row: "a source the catalog holds no upload at is assigned fresh",
       copied: { text: "![](art/old.png)" },
       into: pictureEditor("project-a", [{ documentId: UPLOAD, uri: "manuscript/art/new.png" }]),
-      pasted: [
-        { type: "image", src: "/manuscript/art/old.png", ref: expect.stringMatching(/^ahead:/) },
-      ],
+      pasted: [{ type: "image", src: "/art/old.png", ref: expect.stringMatching(/^ahead:/) }],
     },
   ];
   try {

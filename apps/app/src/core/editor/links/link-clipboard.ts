@@ -184,7 +184,7 @@ export function clipboardLinkScope(state: EditorState): DocumentLinkScope {
         { ref: attrs.ref, href: attrs.src },
         holder,
         sourceResolution(known, entry?.state === "gone", attrs.ref, holder.projectId),
-        "manuscript-root",
+        "space-root",
       );
     },
   };

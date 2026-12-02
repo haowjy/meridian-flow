@@ -1,13 +1,9 @@
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 
 export const LINKABLE_SCHEMES = [
-  "manuscript",
-  "kb",
-  "unfiled",
-  "agents",
-  "user",
+  "space",
+  "home",
   "scratch",
-  "uploads",
 ] as const satisfies readonly ProjectContextTreeScheme[];
 
 export type LinkableScopes = {

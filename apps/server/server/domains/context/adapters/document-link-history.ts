@@ -38,7 +38,7 @@ export function createDrizzleDocumentLinkHistory(db: Database): DocumentLinkHist
           documentId: documentPreviousLocations.documentId,
         })
         .from(documentPreviousLocations)
-        .where(eq(documentPreviousLocations.contextSourceId, address.sourceId));
+        .where(eq(documentPreviousLocations.listId, address.sourceId));
       const match = matchDocumentPath(rows, address.path, (row) => row.path);
       return match ? authorizedUri(match.documentId, input) : null;
     },

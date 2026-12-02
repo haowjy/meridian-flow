@@ -1,13 +1,13 @@
 import { parseToolAddress } from "@meridian/contracts/address";
-import { sourcePathOf } from "@meridian/contracts/protocol";
+import type { ResolvedDocumentLink } from "@meridian/contracts/protocol";
 
 import { schemeLabel } from "@/lib/context-area";
 
-export function documentLocationLabel(path: string, uri?: string | null): string | null {
-  const address = uri ? parseToolAddress(uri) : null;
-  const area = schemeLabel(address ? sourcePathOf(address)?.scheme : null);
-  const slash = path.lastIndexOf("/");
-  const folder = slash > 0 ? path.slice(0, slash) : null;
-  if (area && folder) return `${area} / ${folder}`;
-  return folder ?? area;
+export function documentLocationLabel(document: ResolvedDocumentLink): string {
+  const mount = parseToolAddress(document.uri)?.mount;
+  const area =
+    document.unmounted?.title ??
+    (mount?.kind === "mount" ? mount.alias : schemeLabel(document.scheme));
+  const slash = document.path.lastIndexOf("/");
+  return slash > 0 ? `${area} / ${document.path.slice(0, slash)}` : area;
 }

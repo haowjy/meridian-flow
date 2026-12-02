@@ -28,8 +28,8 @@ function doc(name: string): ResolvedDocumentLink {
   return {
     documentId: IDS[name] ?? "",
     title: name,
-    scheme: "manuscript",
-    path: `${name}.md`,
+    scheme: "space",
+    path: `manuscript/${name}.md`,
     uri: `manuscript/${name}.md`,
     workId: "no-work",
   };

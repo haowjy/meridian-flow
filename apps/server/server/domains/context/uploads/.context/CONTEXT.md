@@ -39,9 +39,9 @@ dropped into a document (see Source uploads) share the routes' flow.
 
 Nothing is compensated. A finish that fails after the claim leaves `object_stored` and
 the checked object, and a retry reclassifies from it and resumes. A finish that finds no
-incoming object answers `not_uploaded` and keeps the row. A finished upload is deleted through
-the tree like any document (Trash, Restore, the 30-day purge); the intake has no delete of its
-own. Work purge releases both the final and the incoming key of each upload.
+incoming object answers `not_uploaded` and keeps the row. A source upload, once placed, belongs to its destination tree and follows that tree's
+Trash rules. A chat attachment is read-only; it does not enter the tree or Trash.
+Work purge releases its document and both storage keys.
 
 `sweepAbandoned` (scheduler lane `upload-sweep`, hourly) drops `reserved` and `object_stored`
 rows untouched for 24 hours, in batches of 50 until one comes back short, behind a partial index.
@@ -75,15 +75,14 @@ and runs on the event loop; the 5 MiB cap doesn't bound it.
 The owner is a primary thread's id; a subagent resolves to its top primary. It
 may be a thread id whose row does not exist yet (a New-chat attach), with no
 foreign key, as for lineage Scratch. A deleted but retained chat can still
-receive an upload: intake reuses its hidden source, or creates it hidden if it
-has none. Restoring the chat makes those files visible again.
+receive an upload: the intake keeps the attachment and reads hide it until the chat is restored.
 
 The `(projectId, intakeId)` key binds the actor, chat, name and size, and the lifecycle
-`reserved → object_stored → finalized`; a finalized upload is deleted as the document it became. Reservation allocates the stable
-document ID, object key, owner chat, and location revision once; the flat
-collision-safe filename is chosen at finish. The address is derived from the owner's handle, never frozen
-before the chat row exists. Tracked text seeds through ContextFS and collab;
-binary content remains object-backed. A same-key retry returns
+`reserved → object_stored → finalized`. Reservation allocates the stable document id, object
+key and chat owner. Finish chooses the flat path under the project write key; the first name
+keeps its path and a twin adds `~id`. The finalized intake and the document row commit
+together. Collab seeds tracked text; binary content stays object-backed. The address uses the
+chat's current handle, so an upload can finish before its chat has one. A same-key retry returns
 the original result only when the actor, chat, name and size match the row.
 
 ## Source uploads
@@ -91,7 +90,7 @@ the original result only when the actor, chat, name and size match the row.
 A file dropped into a document, or a picture, is a source upload: the same start and finish routes
 as a chat attach, with any scheme but `uploads` (`POST /context/<scheme>/upload` and `/upload/finish`,
 plus `workId` for a Work's Scratch). A chat lineage's Scratch refuses (403): only the model creates
-there. It belongs to no chat: `owner_thread_id` and `context_source_id` are null, and the `source`
+there. It belongs to no chat: `owner_thread_id` is null, and the `source`
 destination carries the scheme, authority and port the route resolved for the host. The client mints
 the document id and sends it as the intake id (a UUID that no `documents` row holds, else
 `idempotency_conflict`), so the link to the file stands in the document before the file exists, and
@@ -118,7 +117,8 @@ from missing presence. A `doc:` ref on a file chip still resolves `gone` until f
 tabs' chips read "Uploading" from presence (`apps/app/src/core/uploads/upload-store.ts`).
 
 A writer's undo mid-upload aborts the PUT and leaves the row `reserved` for the sweep; once
-finalized the file is an ordinary document, in `assets/` or a chat's uploads, and is deleted as one. A name `start` refuses (`invalid_filename`) is final, on the client too
+finalized, a source upload is an ordinary document in `assets/`; a chat attachment remains
+in its read-only uploads mount. A name `start` refuses (`invalid_filename`) is final, on the client too
 (`UploadRefusedError`); the name loop only renumbers on a collision, so it never changes a name
 `start` accepted into one it would refuse.
 
@@ -126,8 +126,8 @@ A project has no delete path today (only soft delete), so nothing releases a pro
 `upload_intakes` rows cascade with their project; a project purge added later must release the
 objects of its intakes first, as Work purge does.
 
-Uploads are flat and cannot be created through general ContextFS operations.
-Catalog visibility and finalized intake state commit in the ambient ContextFS
-transaction.
+Chat attachments are flat and cannot be created through general ContextFS operations.
+Readers find only finalized attachments with a document row; nothing adds a source or
+tree node for them.
 
 [uploads]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/uploads.md

@@ -85,8 +85,9 @@ records its own, in its transaction ([model edits](model-edits.md#what-the-model
 See [runtime document text](../../runtime/.context/document-text.md#observation-frontiers).
 
 An arrived write into an archived or deleted Work or a frozen lineage is kept in
-its draft and answers `returned` with `kept: true`. Scratch is stored in its own
-room and is visible again when its owner is restored. A purged draft answers
+its draft and answers `returned` with `kept: true`. A Scratch write instead lands live
+in its own Work or lineage list. An archived Work's Scratch and its documents
+join read-only until the Work is unarchived. A purged draft answers
 `returned` with `purged` and has nowhere to store the write. A removed document
 or a block the writer deleted, merged or moved is returned without keeping the write (`block_gone`, from the write core). An insert whose anchor block the
 writer deleted lands where the anchor was: it is new words, and the anchor's tombstone still
@@ -101,7 +102,9 @@ The Work mutation boundary (`projects/adapters/work-projection-mutation.ts`)
 reads the Works and lineages a write names, including those that own its drafts,
 under the project key. `prepareWrite` and `mutate` check the key against the
 owners and mark them for pending-count reconciliation in the same transaction.
-Only a project list holds drafts. Account files are live and do not contribute to Work counts.
+Only a Space list holds drafts. Account and Scratch files are live and do not contribute
+to Work counts. Crossing from Scratch into a draft creates a new document in the draft;
+applying it never moves or removes the Scratch original.
 A changed count sends a hint after commit.
 
 The draft is created with its Work or root chat. The model write checks its owner's

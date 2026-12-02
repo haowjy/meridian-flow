@@ -45,9 +45,7 @@ export function LinkHint({ editor, hint }: { editor: Editor; hint: LinkHintTarge
         ? resolution.folder.title
         : linkTargetLabel(shown.target);
   const location =
-    resolution?.state === "document"
-      ? documentLocationLabel(resolution.document.path, resolution.document.uri)
-      : null;
+    resolution?.state === "document" ? documentLocationLabel(resolution.document) : null;
 
   return createPortal(
     <div

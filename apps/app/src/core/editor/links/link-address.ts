@@ -9,7 +9,7 @@ import {
   sourcePathOf,
 } from "@meridian/contracts/protocol";
 
-const CREATABLE_LINK_SCHEMES = ["manuscript", "kb", "user"] as const;
+const CREATABLE_LINK_SCHEMES = ["space", "home"] as const;
 export type CreatableLinkScheme = (typeof CREATABLE_LINK_SCHEMES)[number];
 
 export function isCreatableLinkScheme(scheme: string): scheme is CreatableLinkScheme {
@@ -18,10 +18,7 @@ export function isCreatableLinkScheme(scheme: string): scheme is CreatableLinkSc
 
 export function isLinkDocumentAddress(address: Address): boolean {
   const scheme = sourcePathOf(address)?.scheme;
-  return (
-    scheme !== undefined &&
-    (scheme === "scratch" || scheme === "unfiled" || isCreatableLinkScheme(scheme))
-  );
+  return scheme !== undefined && (scheme === "scratch" || isCreatableLinkScheme(scheme));
 }
 
 export function linkedDocumentName(name: string): string | null {
@@ -46,7 +43,7 @@ export function linkAheadAddress(
   const holder = holderUri ? parseToolAddress(holderUri) : null;
   const location = holder && sourcePathOf(holder);
   const base = location?.path && isCreatableLinkScheme(location.scheme) ? location : null;
-  const scheme = base?.scheme ?? "manuscript";
+  const scheme = base?.scheme ?? "space";
   const parent = base && !segments.length ? base.path.split("/").slice(0, -1) : segments;
   return aheadAddress(sourceAddress(scheme, [...parent, filename].join("/")).normalized, "link");
 }

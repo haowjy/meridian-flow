@@ -42,6 +42,7 @@ export type {
   CompactedThrough,
   CompactionBlockContent,
   CompactionPlan,
+  CompactionPolicy,
   CompactionProps,
   CompactionTrigger,
   PlanCompactionInput,

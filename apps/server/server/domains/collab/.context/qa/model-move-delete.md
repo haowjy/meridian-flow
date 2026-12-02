@@ -24,9 +24,9 @@ model.
 1. **Rename.** Script `move` `{ from: { path: "manuscript/ch1" }, path:
    "manuscript/ch1-awakening" }`. The tree shows ch1-awakening, the row reads "Moved ch1 to
    ch1-awakening", and the card "Changed 1 document" lists one row, "ch1-awakening". Open
-   ch3 and activate its link (Enter on the focused chip): ch1-awakening opens. A move into
-   another owner's Scratch names that owner, never its handle: `move` ch8 to
-   `.meridian/works/w1/scratch/ideas/ch8` reads "Moved ch8 to Scratch for Ascension/ideas/ch8".
+   ch3 and activate its link (Enter on the focused chip): ch1-awakening opens. A copy into
+   another owner's Scratch names that owner: `move` ch8 to
+   `.meridian/works/w1/scratch/ideas/ch8` reports a copy; ch8 remains in Manuscript.
 2. **Delete, then Undo.** With ch2 open in main, script `delete` ch2. Main becomes "The AI
    in Chapter cleanup deleted ch2.", the row reads "Deleted ch2" with no door, the card lists
    "ch2 (deleted)" with no link. The card's Undo brings ch2 back into the tree. The other
@@ -70,13 +70,12 @@ the text it found or a block hash from that read.
    Discard ch3's pending delete: its row goes at once and ch3 stays live. Repeat with a swap: both land
    in one Apply transaction. Apply a drafted move after a new live document takes its target:
    the move lands as a twin of that document (its path ends `~id`) and the footer names no rename.
-8. **Scratch crossing.** Script `create` `.meridian/works/w1/scratch/sect-notes`, then `move` it to
-   `manuscript/sect-notes`. The result starts "not applied yet", the dock lists sect-notes at
-   its manuscript destination, and live still has it in Scratch. Script `undo` by either path:
-   the dock row disappears and the draft sees it in Scratch again. Move it again and Apply it;
-   live now has sect-notes in the manuscript and not in Scratch. Move `manuscript/ch2` to
-   `.meridian/works/w1/scratch/ch2`: the draft sees it in Scratch while live keeps ch2 in the manuscript;
-   Discard removes the row and leaves live unchanged.
+8. **Scratch crossing.** In Draft mode, create `.meridian/works/w1/scratch/sect-notes`.
+   Confirm it is live in Scratch and absent from Changes. Move it to `manuscript/sect-notes`.
+   The result reports a copy; Changes shows only the new manuscript document. Apply that
+   item: both documents remain with different ids. Then move `manuscript/ch2` to
+   `.meridian/works/w1/scratch/ch2`: the copy appears live in Scratch and Changes does not
+   gain an item. The original remains in Manuscript.
 9. **Undo after Apply.** Apply a drafted text replacement, a drafted move and a drafted delete.
    Script `undo` for
    the text edit: it reports `reverted`, restores the old text as a pending draft change, and

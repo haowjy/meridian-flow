@@ -10,7 +10,7 @@
  * relation without it is planned as a hash join of the whole relation (measured in
  * `tree/.context/tree-list-store.md`).
  */
-import type { ContextSourceId, DocumentId, DraftId, FolderId } from "@meridian/contracts";
+import type { DocumentId, DraftId, FolderId, TreeListId } from "@meridian/contracts";
 import type { JsonObject } from "@meridian/contracts/threads";
 import { getTableColumns, type SQL, Subquery, sql } from "drizzle-orm";
 import { bigint, boolean, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
@@ -21,7 +21,7 @@ export const LIVE_TREE: TreeView = Object.freeze({ kind: "live" });
 
 const visibleDocumentShape = pgTable("visible_documents", {
   id: uuid("id").$type<DocumentId>().notNull(),
-  contextSourceId: uuid("context_source_id").$type<ContextSourceId>().notNull(),
+  listId: uuid("list_id").$type<TreeListId>().notNull(),
   folderId: uuid("folder_id").$type<FolderId>(),
   name: text("name").notNull(),
   segment: text("segment").notNull(),
@@ -40,7 +40,7 @@ const visibleDocumentShape = pgTable("visible_documents", {
 
 const visibleFolderShape = pgTable("visible_folders", {
   id: uuid("id").$type<FolderId>().notNull(),
-  contextSourceId: uuid("context_source_id").$type<ContextSourceId>().notNull(),
+  listId: uuid("list_id").$type<TreeListId>().notNull(),
   parentId: uuid("parent_id").$type<FolderId>(),
   name: text("name").notNull(),
   segment: text("segment").notNull(),
@@ -75,7 +75,7 @@ const documentTail = sql.raw(
 );
 
 function documentsQuery(view: TreeView): SQL {
-  const live = sql`SELECT t.id, t.context_source_id, t.parent_id AS folder_id, t.name, t.segment, t.extension,
+  const live = sql`SELECT t.id, t.list_id, t.parent_id AS folder_id, t.name, t.segment, t.extension,
       t.file_type, ${documentTail}, t.rank, t.location_version
     FROM tree_nodes t JOIN documents d ON d.id = t.id
     WHERE t.kind = 'document' AND t.trash_record IS NULL`;
@@ -84,7 +84,7 @@ function documentsQuery(view: TreeView): SQL {
   return sql`${live} AND NOT EXISTS (
       SELECT 1 FROM draft_tree_nodes x WHERE x.draft_id = ${draft} AND x.id = t.id)
     UNION ALL
-    SELECT b.id, b.context_source_id, b.parent_id AS folder_id, b.name, b.segment, b.extension,
+    SELECT b.id, b.list_id, b.parent_id AS folder_id, b.name, b.segment, b.extension,
       b.file_type, ${documentTail}, b.rank, coalesce(t.location_version, 0)
     FROM draft_tree_nodes b JOIN documents d ON d.id = b.id
       LEFT JOIN tree_nodes t ON t.id = b.id
@@ -92,14 +92,14 @@ function documentsQuery(view: TreeView): SQL {
 }
 
 function foldersQuery(view: TreeView): SQL {
-  const live = sql`SELECT t.id, t.context_source_id, t.parent_id, t.name, t.segment, t.rank, t.location_version
+  const live = sql`SELECT t.id, t.list_id, t.parent_id, t.name, t.segment, t.rank, t.location_version
     FROM tree_nodes t WHERE t.kind = 'folder' AND t.trash_record IS NULL`;
   if (view.kind === "live") return live;
   const draft = sql`${view.draftId}`;
   return sql`${live} AND NOT EXISTS (
       SELECT 1 FROM draft_tree_nodes x WHERE x.draft_id = ${draft} AND x.id = t.id)
     UNION ALL
-    SELECT b.id, b.context_source_id, b.parent_id, b.name, b.segment, b.rank, coalesce(t.location_version, 0)
+    SELECT b.id, b.list_id, b.parent_id, b.name, b.segment, b.rank, coalesce(t.location_version, 0)
     FROM draft_tree_nodes b LEFT JOIN tree_nodes t ON t.id = b.id
     WHERE b.draft_id = ${draft} AND b.kind = 'folder' AND NOT b.deleted`;
 }

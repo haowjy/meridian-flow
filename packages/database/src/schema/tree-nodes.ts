@@ -1,4 +1,4 @@
-import type { ContextSourceId, DocumentId } from "@meridian/contracts";
+import type { DocumentId } from "@meridian/contracts";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -14,10 +14,9 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { treeLists } from "./collab";
-import { contextSources } from "./content";
 import { draftIdColumn } from "./drafts";
 
-type NodeKind = "folder" | "document";
+type NodeKind = "folder" | "document" | "mount";
 
 export const treeNodeIds = pgTable(
   "tree_node_ids",
@@ -37,10 +36,6 @@ export const treeNodes = pgTable(
     id: uuid("id").$type<DocumentId>().primaryKey(),
     listId: uuid("list_id").$type<DocumentId>().notNull(),
     kind: text("kind").$type<NodeKind>().notNull(),
-    contextSourceId: uuid("context_source_id")
-      .$type<ContextSourceId>()
-      .notNull()
-      .references(() => contextSources.id, { onDelete: "cascade" }),
     parentId: uuid("parent_id").$type<DocumentId>(),
     name: text("name").notNull(),
     suffix: text("suffix"),
@@ -57,21 +52,21 @@ export const treeNodes = pgTable(
     trashedBy: text("trashed_by"),
   },
   (table) => [
-    unique("tree_nodes_id_source").on(table.id, table.contextSourceId),
+    unique("tree_nodes_id_list").on(table.id, table.listId),
     foreignKey({
       name: "tree_nodes_claimed_by_list",
       columns: [table.id, table.listId],
       foreignColumns: [treeNodeIds.id, treeNodeIds.listId],
     }).onDelete("cascade"),
     foreignKey({
-      name: "tree_nodes_parent_in_source",
-      columns: [table.parentId, table.contextSourceId],
-      foreignColumns: [table.id, table.contextSourceId],
+      name: "tree_nodes_parent_in_list",
+      columns: [table.parentId, table.listId],
+      foreignColumns: [table.id, table.listId],
     }),
-    check("tree_nodes_kind_valid", sql`${table.kind} IN ('folder', 'document')`),
+    check("tree_nodes_kind_valid", sql`${table.kind} IN ('folder', 'document', 'mount')`),
     check(
       "tree_nodes_file_type_of_document",
-      sql`(${table.kind} = 'folder') = (${table.fileType} IS NULL)`,
+      sql`(${table.kind} = 'document') = (${table.fileType} IS NOT NULL)`,
     ),
     check("tree_nodes_rank_present", sql`${table.rank} <> ''`),
     check(
@@ -82,11 +77,11 @@ export const treeNodes = pgTable(
       "tree_nodes_trashed_by_shape",
       sql`${table.trashedBy} IS NULL OR ${table.trashRecord} IS NOT NULL`,
     ),
-    index("tree_nodes_walk").on(table.contextSourceId, table.parentId, table.segment),
-    index("tree_nodes_by_name").on(table.name, table.contextSourceId),
-    index("tree_nodes_by_stem").on(table.stem, table.contextSourceId),
+    index("tree_nodes_walk").on(table.listId, table.parentId, table.segment),
+    index("tree_nodes_by_name").on(table.name, table.listId),
+    index("tree_nodes_by_stem").on(table.stem, table.listId),
     index("tree_nodes_siblings")
-      .on(table.contextSourceId, table.parentId, sql`${table.rank} COLLATE "C"`, table.id)
+      .on(table.listId, table.parentId, sql`${table.rank} COLLATE "C"`, table.id)
       .where(sql`${table.trashRecord} IS NULL`),
     index("tree_nodes_parent").on(table.parentId),
     index("tree_nodes_list").on(table.listId),
@@ -101,10 +96,6 @@ export const draftTreeNodes = pgTable(
     id: uuid("id").$type<DocumentId>().notNull(),
     listId: uuid("list_id").$type<DocumentId>().notNull(),
     kind: text("kind").$type<NodeKind>().notNull(),
-    contextSourceId: uuid("context_source_id")
-      .$type<ContextSourceId>()
-      .notNull()
-      .references(() => contextSources.id, { onDelete: "cascade" }),
     parentId: uuid("parent_id").$type<DocumentId>(),
     name: text("name").notNull(),
     suffix: text("suffix"),
@@ -123,22 +114,17 @@ export const draftTreeNodes = pgTable(
       columns: [table.id, table.listId],
       foreignColumns: [treeNodeIds.id, treeNodeIds.listId],
     }).onDelete("cascade"),
-    check("draft_tree_nodes_kind_valid", sql`${table.kind} IN ('folder', 'document')`),
+    check("draft_tree_nodes_kind_valid", sql`${table.kind} IN ('folder', 'document', 'mount')`),
     check(
       "draft_tree_nodes_file_type_of_document",
-      sql`(${table.kind} = 'folder') = (${table.fileType} IS NULL)`,
+      sql`(${table.kind} = 'document') = (${table.fileType} IS NOT NULL)`,
     ),
     check("draft_tree_nodes_rank_present", sql`${table.rank} <> ''`),
     index("draft_tree_nodes_list").on(table.listId, table.draftId),
-    index("draft_tree_nodes_walk").on(
-      table.draftId,
-      table.contextSourceId,
-      table.parentId,
-      table.segment,
-    ),
+    index("draft_tree_nodes_walk").on(table.draftId, table.listId, table.parentId, table.segment),
     index("draft_tree_nodes_siblings").on(
       table.draftId,
-      table.contextSourceId,
+      table.listId,
       table.parentId,
       sql`${table.rank} COLLATE "C"`,
       table.id,

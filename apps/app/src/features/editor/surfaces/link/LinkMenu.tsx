@@ -58,9 +58,7 @@ export function LinkMenu({
   const [clipboard, setClipboard] = useState<ClipboardAvailability>(() => clipboardAccess().write);
 
   const location =
-    resolution?.state === "document"
-      ? documentLocationLabel(resolution.document.path, resolution.document.uri)
-      : null;
+    resolution?.state === "document" ? documentLocationLabel(resolution.document) : null;
 
   return (
     <EditorMenu

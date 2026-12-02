@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { parseToolAddress } from "@meridian/contracts/address";
 import {
   type ContextOwner,
   isProjectContextTreeScheme,
@@ -268,9 +269,12 @@ export class ProjectDocumentNavigationAdapter {
     const openRoute = this.dependencies.openRoute;
     if (!openRoute) throw new Error("Opening a project document requires the project route owner");
     this.current = null;
+    const mount = parseToolAddress(input.file.uri)?.mount;
+    const mountAlias = mount?.kind === "mount" ? mount.alias : undefined;
     const settlement = await openRoute(
       contextRouteRequest({
         scheme: input.scheme,
+        mountAlias,
         path: input.file.path,
         workId: input.workId,
         rootThreadId: input.rootThreadId,

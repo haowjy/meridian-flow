@@ -26,7 +26,3 @@ export function insertIntoChatComposer(
   handle.insertReference(reference, fileKind);
   return true;
 }
-
-export function removeFromChatComposer(threadId: string, documentId: string): void {
-  composers.get(threadId)?.current?.removeReferences(documentId);
-}

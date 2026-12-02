@@ -232,7 +232,7 @@ export type WsServerMessage =
   | { type: "ping"; ts: number }
   | import("./context-catalog.js").DraftHint
   | import("./context-catalog.js").ProjectChatsHint
-  | import("./context-sources.js").ContextSourcesHint
+  | import("./context-catalog.js").ChatUploadsHint
   | import("./context-catalog.js").AgentFilesHint
   | import("./context-catalog.js").McpConnectionsHint
   | AskAnswerReply
@@ -288,7 +288,7 @@ export const wsServerMessageSchema: z.ZodType<WsServerMessage> = z.discriminated
     recheckTabs: z.literal(true).optional(),
   }),
   z.object({
-    type: z.literal("context-sources-hint"),
+    type: z.literal("chat-uploads-hint"),
     projectId: z.string().min(1),
   }),
   z.object({

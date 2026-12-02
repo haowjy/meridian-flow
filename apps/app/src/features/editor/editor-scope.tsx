@@ -4,6 +4,7 @@ export type EditorScope = {
   projectId: string | null;
   workId: string | null;
   draftId?: string | null;
+  mountAlias?: string;
   rootThreadId?: string | null;
 };
 
@@ -16,11 +17,13 @@ export function EditorScopeProvider({
   workId,
   draftId,
   rootThreadId,
+  mountAlias,
   children,
 }: {
   projectId?: string | null;
   workId?: string | null;
   draftId?: string | null;
+  mountAlias?: string;
   rootThreadId?: string | null;
   children: ReactNode;
 }) {
@@ -30,8 +33,9 @@ export function EditorScopeProvider({
       workId: workId ?? null,
       draftId: draftId ?? null,
       rootThreadId: rootThreadId ?? null,
+      mountAlias,
     }),
-    [projectId, workId, draftId, rootThreadId],
+    [projectId, workId, draftId, rootThreadId, mountAlias],
   );
   return <EditorScopeContext.Provider value={scope}>{children}</EditorScopeContext.Provider>;
 }

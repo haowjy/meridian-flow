@@ -9,12 +9,12 @@ export interface AgentsLocation {
 }
 
 const ROOTS = {
-  user: { scheme: "user", path: ".agents" },
-  project: { scheme: "agents", path: "" },
-} as const satisfies Record<AgentsLevel, { scheme: "agents" | "user"; path: string }>;
+  user: { scheme: "home", path: ".agents" },
+  project: { scheme: "space", path: ".agents" },
+} as const satisfies Record<AgentsLevel, { scheme: "space" | "home"; path: string }>;
 
 export function agentsRootOf(level: AgentsLevel): {
-  scheme: "agents" | "user";
+  scheme: "space" | "home";
   path: string;
 } {
   return ROOTS[level];

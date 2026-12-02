@@ -1,5 +1,5 @@
 import type { DraftId } from "@meridian/contracts";
-import { mountMode } from "@meridian/contracts/address";
+import { mountMode, visibleMountedPath } from "@meridian/contracts/address";
 import {
   type SourceOwnerHandle,
   sourceMount,
@@ -14,7 +14,8 @@ import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { DocumentCreationAggregate, Drafts } from "../collab/index.js";
 import { sourceDestination } from "../file-policy/index.js";
 import type { TopPrimaryChatResolver } from "../threads/index.js";
-import type { ScratchLineage, ScratchLineages, TreeListStore } from "../tree/index.js";
+import type { ScratchLineage, ScratchLineages, TreeList, TreeListStore } from "../tree/index.js";
+import { activeSpaceMounts, resolveSpaceMount } from "../tree/index.js";
 import { createDrizzleChatUploadsOwners } from "./adapters/chat-uploads-owners.js";
 import { ContextFS, type ContextFSDeps } from "./adapters/context-fs/context-fs.js";
 import type { ContextPlacement } from "./adapters/context-fs/placement.js";
@@ -24,13 +25,7 @@ import { resolveHeldFolderUri } from "./adapters/project-context-availability.js
 import { createDrizzleScratchLineages } from "./adapters/scratch-lineages.js";
 import type { ChatUploadsOwners } from "./chat-uploads-owners.js";
 import { type ContextSourceBinding, createContextPortRouter } from "./context/router.js";
-import {
-  createChatContextDocumentStore,
-  createLineageContextDocumentStore,
-  createProjectContextDocumentStore,
-  createWorkContextDocumentStore,
-  findNoWorkId,
-} from "./context-source-provisioning.js";
+import { createContextDocumentStore, findNoWorkId } from "./context-document-store.js";
 import type { ContextCopyCommandDeps } from "./copy/copy-command.js";
 import { type CopyCommands, createCopyCommands } from "./copy/copy-commands.js";
 import { bindOwners, type OwnerLookup } from "./owner-lookup.js";
@@ -39,17 +34,15 @@ import type {
   ContextCommandContext,
   ContextCommandTransaction,
 } from "./ports/context-command-transaction.js";
-import type { ContextDocumentStore } from "./ports/context-document-store.js";
 import type {
   ContextPort,
   ContextScheme,
   CopySourceView,
-  ProjectContextFsScheme,
   ThreadContextView,
   UploadsOwner,
   WorkScopedContextFsScheme,
 } from "./ports/context-port.js";
-import type { ProjectHintPort } from "./ports/project-hints.js";
+import { createChatUploadsMount } from "./uploads/chat-uploads-mount.js";
 
 const WORK_SCOPED_CONTEXTFS_SCHEMES: readonly WorkScopedContextFsScheme[] = ["scratch"];
 
@@ -78,18 +71,6 @@ interface ContextStoreResolvers {
   lineages: ScratchLineages;
   chats: ChatUploadsOwners;
   chatFiles?: OwnerLookup;
-  resolveLineageStore(projectId: string, rootThreadId: string): ContextDocumentStore;
-  resolveChatStore(projectId: string, chatId: string, scheme: "uploads"): ContextDocumentStore;
-  resolveProjectStore(
-    projectId: string,
-    userId: string,
-    scheme: ProjectContextFsScheme,
-  ): ContextDocumentStore;
-  resolveWorkStore(
-    projectId: string,
-    workId: string,
-    scheme: WorkScopedContextFsScheme,
-  ): ContextDocumentStore;
   resolveNoWorkId(projectId: string): Promise<string>;
 }
 
@@ -118,34 +99,50 @@ function placementFor(assembly: AdapterAssembly, scheme: ContextScheme): Context
     userId: assembly.owner.userId as UserId,
   };
   if (destination.kind === "draft") return { kind: "draft", ...draft };
-  return thread.writeMode === "draft" && !thread.destination
-    ? { kind: "live", draft }
-    : { kind: "live" };
+  return { kind: "live" };
 }
 
 function contextFsAdapter(
   assembly: AdapterAssembly,
-  deps: Pick<ContextFSDeps, "store" | "scheme" | "holder">,
+  deps: Pick<ContextFSDeps, "scheme" | "holder" | "mountedMode">,
+  list: TreeList,
   workId: string | null = null,
 ): ContextSchemeAdapter {
   const { commandTransaction } = assembly;
   return new ContextFS({
     ...deps,
+    store: createContextDocumentStore(
+      assembly.db,
+      list,
+      deps.mountedMode ? visibleMountedPath : undefined,
+    ),
     commandTransaction: commandTransaction && {
       run: (operation, _scopes, options) =>
-        commandTransaction.run(operation, [{ scheme: deps.scheme, workId }], options),
+        commandTransaction.run(
+          operation,
+          [
+            {
+              scheme: deps.scheme,
+              workId,
+              projectId: list.kind === "account" ? undefined : list.projectId,
+            },
+          ],
+          options,
+        ),
     },
     writes: createSourceTree({
       store: assembly.treeLists,
       db: assembly.db,
-      sourceId: () => deps.store.contextSourceId(),
+      list,
+      visiblePath: deps.mountedMode ? visibleMountedPath : undefined,
     }),
     userId: assembly.owner.userId,
-    placement: placementFor(assembly, deps.scheme),
+    placement: deps.mountedMode ? { kind: "live" } : placementFor(assembly, deps.scheme),
     documentSync: assembly.documentSync,
     links: assembly.links,
     documentCreation: assembly.documentCreation,
     ...(assembly.thread ? { threadView: assembly.thread } : {}),
+    ...(list.kind === "project" ? { projectId: list.projectId } : {}),
   });
 }
 
@@ -154,16 +151,18 @@ function buildProjectContextFsAdapters(
   projectId: string,
   userId: string,
 ): Map<ContextScheme, ContextSchemeAdapter> {
-  const { storeResolvers } = assembly;
   const adapters = new Map<ContextScheme, ContextSchemeAdapter>();
   for (const scheme of UNOWNED_SOURCE_SCHEMES) {
     adapters.set(
       scheme,
-      contextFsAdapter(assembly, {
-        store: storeResolvers.resolveProjectStore(projectId, userId, scheme),
-        scheme,
-        holder: { projectId },
-      }),
+      contextFsAdapter(
+        assembly,
+        {
+          scheme,
+          holder: { projectId },
+        },
+        scheme === "home" ? { kind: "account", userId } : { kind: "project", projectId },
+      ),
     );
   }
   return adapters;
@@ -175,7 +174,6 @@ function buildWorkScopedContextFsAdapters(
   projectId: string,
   authority: SourceOwnerHandle,
 ): Map<ContextScheme, ContextSchemeAdapter> {
-  const { storeResolvers } = assembly;
   const adapters = new Map<ContextScheme, ContextSchemeAdapter>();
   for (const scheme of WORK_SCOPED_CONTEXTFS_SCHEMES) {
     adapters.set(
@@ -183,10 +181,10 @@ function buildWorkScopedContextFsAdapters(
       contextFsAdapter(
         assembly,
         {
-          store: storeResolvers.resolveWorkStore(projectId, workId, scheme),
           scheme,
           holder: { projectId, authority },
         },
+        { kind: "work-scratch", projectId, workId },
         workId,
       ),
     );
@@ -251,14 +249,17 @@ function buildUnifiedContextPort(input: {
   }
 
   const lineageSource = (lineage: ScratchLineage): ContextSourceBinding => ({
-    adapter: contextFsAdapter(assembly, {
-      store: storeResolvers.resolveLineageStore(scope.projectId, lineage.rootThreadId),
-      scheme: "scratch",
-      holder: {
-        projectId: scope.projectId,
-        authority: { kind: "lineage", rootThreadRef: lineage.rootThreadRef },
+    adapter: contextFsAdapter(
+      assembly,
+      {
+        scheme: "scratch",
+        holder: {
+          projectId: scope.projectId,
+          authority: { kind: "lineage", rootThreadRef: lineage.rootThreadRef },
+        },
       },
-    }),
+      { kind: "lineage-scratch", projectId: scope.projectId, rootThreadId: lineage.rootThreadId },
+    ),
     authority: { kind: "lineage", rootThreadRef: lineage.rootThreadRef },
     scratchOwner: {
       kind: "lineage",
@@ -271,10 +272,13 @@ function buildUnifiedContextPort(input: {
       ? { kind: "chat", chatRef: owner.chatRef }
       : { kind: "contextual" };
     return {
-      adapter: contextFsAdapter(assembly, {
-        store: storeResolvers.resolveChatStore(scope.projectId, owner.chatId, "uploads"),
-        scheme: "uploads",
-        holder: { projectId: scope.projectId, authority },
+      adapter: createChatUploadsMount({
+        db: input.db,
+        projectId: scope.projectId,
+        chatId: owner.chatId,
+        threadId: assembly.thread?.threadId,
+        documentSync: input.documentSync,
+        links: input.links,
       }),
       authority,
     };
@@ -310,6 +314,24 @@ function buildUnifiedContextPort(input: {
   if (uploadsOwner) sources.set("uploads", chatSource(uploadsOwner));
   return createContextPortRouter({
     sources,
+    spaceMounts: () => activeSpaceMounts(input.db, scope.projectId, scope.userId),
+    resolveSpaceMount: async (alias) => {
+      const mount = await resolveSpaceMount(input.db, scope.projectId, scope.userId, alias);
+      if (!mount) return null;
+      const authority = { kind: "mount", alias } as const;
+      return {
+        authority,
+        adapter: contextFsAdapter(
+          assembly,
+          {
+            scheme: "space",
+            holder: { projectId: mount.targetSpaceId, authority },
+            mountedMode: mount.mode,
+          },
+          { kind: "project", projectId: mount.targetSpaceId },
+        ),
+      };
+    },
     resolveChatSource: async (ref) => {
       const chat = await storeResolvers.chats.byRef(scope.projectId, ref);
       if (!chat) return { kind: "missing" };
@@ -354,25 +376,10 @@ function buildUnifiedContextPort(input: {
   });
 }
 
-function createProductionStoreResolvers(
-  db: Database,
-  hints: Pick<ProjectHintPort, "publishSourcesHint">,
-): ContextStoreResolvers {
+function createProductionStoreResolvers(db: Database): ContextStoreResolvers {
   return {
     lineages: createDrizzleScratchLineages(db),
     chats: createDrizzleChatUploadsOwners(db),
-    resolveLineageStore(projectId, rootThreadId) {
-      return createLineageContextDocumentStore(db, projectId, rootThreadId, hints);
-    },
-    resolveChatStore(projectId, chatId, scheme) {
-      return createChatContextDocumentStore(db, projectId, chatId, scheme, hints);
-    },
-    resolveProjectStore(projectId, userId, scheme) {
-      return createProjectContextDocumentStore(db, projectId, scheme, userId);
-    },
-    resolveWorkStore(projectId, workId, scheme) {
-      return createWorkContextDocumentStore(db, projectId, workId, scheme);
-    },
     async resolveNoWorkId(projectId) {
       const workId = await findNoWorkId(db, projectId);
       if (!workId) throw new Error(`No Work missing for project ${projectId}`);
@@ -387,7 +394,6 @@ export function createProductionUnifiedContextPortFactory(options: {
   db: Database;
   documentSync: ContextFSDeps["documentSync"] & DocumentCreationAggregate;
   treeLists: Pick<TreeListStore, "submit" | "read">;
-  sourceHints: Pick<ProjectHintPort, "publishSourcesHint">;
   drafts: Drafts;
   copy?: Omit<ContextCopyCommandDeps, "ownerFate">;
   /**
@@ -402,7 +408,7 @@ export function createProductionUnifiedContextPortFactory(options: {
   };
 }): UnifiedContextPortFactory {
   const { topPrimaryChats } = options;
-  const storeResolvers = createProductionStoreResolvers(options.db, options.sourceHints);
+  const storeResolvers = createProductionStoreResolvers(options.db);
   const chatFiles = createDrizzleOwnerLookup(options.db, {
     chats: storeResolvers.chats,
     lineages: storeResolvers.lineages,
@@ -414,8 +420,11 @@ export function createProductionUnifiedContextPortFactory(options: {
       run: (operation, scopes = [], commandOptions = {}) => {
         const draftWrite = commandOptions.draft;
         const writeKeys = {
-          projects: draftWrite || scopes.some(({ scheme }) => scheme !== "user") ? [projectId] : [],
-          accounts: scopes.some(({ scheme }) => scheme === "user") ? [userId] : [],
+          projects: [
+            ...(draftWrite || scopes.some(({ scheme }) => scheme !== "home") ? [projectId] : []),
+            ...scopes.flatMap((scope) => (scope.projectId ? [scope.projectId] : [])),
+          ],
+          accounts: scopes.some(({ scheme }) => scheme === "home") ? [userId] : [],
         };
         return runInDrizzleTransaction(
           options.db,

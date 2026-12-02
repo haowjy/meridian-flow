@@ -181,7 +181,7 @@ export async function executeCompaction({
         turns: next.turns,
         blocks: next.blocks,
         requiresSplit: true,
-        context: { assembled: next.assembled, continuation: { kind: "ordinary" as const } },
+        context: next.assembled,
         compaction: next.compaction,
       };
     },

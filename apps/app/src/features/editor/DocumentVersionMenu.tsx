@@ -25,15 +25,20 @@ export function DocumentVersionMenu({
   touch?: boolean;
 }) {
   const { documentId } = document;
+  const draftable = document.kind !== "new" && document.mountAlias == null;
   const accountId = useAccountId();
   const paint = useHostDocumentPaint();
   const shell = useShellTreeVersion();
-  const hints = useDocumentDraftHints(projectId, documentId, { enabled: document.kind !== "new" });
+  const hints = useDocumentDraftHints(projectId, documentId, { enabled: draftable });
   const { works, nameOf } = useWorks(projectId);
   const shown = paint?.draft ?? null;
-  const menu = useWorkDraftMenu(projectId, shell, (draftId) => shown?.draftId === draftId);
+  const menu = useWorkDraftMenu(
+    projectId,
+    draftable ? shell : null,
+    (draftId) => shown?.draftId === draftId,
+  );
   const draftOnly = useDraftOnly(projectId, shown?.draftId ?? null)(documentId);
-  if (document.kind === "new") return null;
+  if (!draftable) return null;
 
   const draftWork = (draft: string) => works?.find((candidate) => candidate.draftId === draft);
   const draftName = (draft: string, label: string | null) => {

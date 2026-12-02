@@ -75,6 +75,7 @@ export type ProjectViewProps = {
   contextRemovalRoute: Omit<ContextRemovalRoutePort, "goBack">;
   routeDocumentId: string | null;
   activeContextScheme: ProjectContextTreeScheme | null;
+  activeContextMountAlias?: string | null;
   activeContextWork: string | null;
   activeContextPath: string | null;
   activeContextChat: string | null;
@@ -215,6 +216,7 @@ function HydratedReviewScopes(props: ResolvedProjectViewProps & ProjectIdentityP
     enabled: onDocument && props.contextLive,
     projectId: props.projectId,
     scheme: props.activeContextScheme,
+    mountAlias: props.activeContextMountAlias,
     path: props.activeContextPath,
     workId: props.activeContextWork,
     rootThreadId: props.activeContextChat,
@@ -345,7 +347,7 @@ function HydratedReviewControllers({
     draftOwner: props.draftOwner ?? null,
     address: {
       itemKey: props.draftItemKey,
-      documentId: main,
+      documentId: props.activeContextMountAlias == null ? main : undefined,
       admission: props.draftAddressAdmission,
     },
     writeItemKey: props.onSetEditorDraftItemKey,

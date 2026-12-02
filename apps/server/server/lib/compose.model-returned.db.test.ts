@@ -14,7 +14,7 @@ import {
   shownNamesLookup,
 } from "../domains/runtime/loop/frontier-recording.js";
 import { setTestHook } from "../shared/test-hooks.js";
-import { treeListOfSource, treeSeeder } from "../test-support/tree-seed.js";
+import { requireTreeList, treeSeeder } from "../test-support/tree-seed.js";
 import { defaultDraftOf } from "../test-support/work-rows.js";
 import { reverseTurnCard } from "./work-receipt-reversal.js";
 
@@ -61,11 +61,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await deleteDrizzleRows(db, [schema.users]);
       await db.insert(schema.users).values(conformanceUserValues(USER_ID, "model-returned"));
       await db.execute(sql`UPDATE users SET name = 'Ana' WHERE id = ${USER_ID}`);
-      await db.insert(schema.projects).values({
-        id: PROJECT_ID,
-        userId: USER_ID,
-        name: "Returned",
-      });
+      await db
+        .insert(schema.projects)
+        .values({ treeListId: SOURCE_ID, id: PROJECT_ID, userId: USER_ID, name: "Returned" });
       await db.insert(schema.works).values([
         { projectId: PROJECT_ID, createdByUserId: USER_ID, name: "No Work", isNoWork: true },
         {
@@ -76,12 +74,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           handle: "w1",
         },
       ]);
-      await db.insert(schema.contextSources).values({
-        id: SOURCE_ID,
-        projectId: PROJECT_ID,
-        slug: "manuscript",
-        scope: "project",
-      });
+
       await treeSeeder(db).document(SOURCE_ID, "ch1", { id: CH1 });
       for (const [chat, mode] of [
         [DRAFTING, "draft"],
@@ -290,7 +283,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const { call } = await reply(LIVE_CHAT);
       await call("read", { path: "ch1" });
       await treeSeeder(db).store.submit({
-        lists: [await treeListOfSource(db, SOURCE_ID)],
+        lists: [await requireTreeList(db, SOURCE_ID)],
         make: ([{ writer }]) => writer.delete(LIVE, userActor(USER_ID), CH1),
       });
       for (const args of [
@@ -319,7 +312,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(read.isError, read.text).toBeFalsy();
       const part = await treeSeeder(db).folder(SOURCE_ID, "Part");
       await treeSeeder(db).store.submit({
-        lists: [await treeListOfSource(db, SOURCE_ID)],
+        lists: [await requireTreeList(db, SOURCE_ID)],
         make: ([{ writer }]) => writer.delete(LIVE, userActor(USER_ID), part),
       });
       for (const args of [
@@ -343,7 +336,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         if (deleted) return;
         deleted = true;
         await treeSeeder(db).store.submit({
-          lists: [await treeListOfSource(db, SOURCE_ID)],
+          lists: [await requireTreeList(db, SOURCE_ID)],
           make: ([{ writer }]) => writer.delete(LIVE, userActor(USER_ID), CH1),
         });
       });
@@ -403,7 +396,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const { runtime, call } = await reply(LIVE_CHAT);
       await writeMarkdown(runtime.app.documentSync, {
         documentId: CH1,
-        markdown: "[Self](/manuscript/ch1)",
+        markdown: "[Self](/ch1)",
         origin: { type: "user", actorUserId: USER_ID },
         threadId: LIVE_CHAT.threadId,
       });
@@ -438,7 +431,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       expect(landed.isError, landed.text).toBeFalsy();
       await treeSeeder(db).store.submit({
-        lists: [await treeListOfSource(db, SOURCE_ID)],
+        lists: [await requireTreeList(db, SOURCE_ID)],
         make: ([{ writer }]) => writer.delete(LIVE, userActor(USER_ID), CH1),
       });
       for (const args of [

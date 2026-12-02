@@ -194,7 +194,7 @@ id ever reaches a reader.
 
 Parse is pure syntax: every parsed link has `ref: null` and its destination
 as written, and every image and figure `src` is the source as written. The
-shipped image rule (a known manuscript path becomes `asset:<id>`) runs after
+shipped image rule (a known Space path becomes `asset:<id>`) runs after
 parse, in pass 3 of the host's ref assignment over a prepared scope (agent-edit
 `assignLinkRefs`), which is what lets a host load only what the text names. An
 upload's `asset:<id>` is its identity: `spellSource` reports the address it

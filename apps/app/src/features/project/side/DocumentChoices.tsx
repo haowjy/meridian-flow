@@ -32,7 +32,7 @@ import type { BrowseFolderTarget } from "./SideView";
 
 const RECENT_LIMIT = 8;
 const FIND_LIMIT = 24;
-const FIND_SCHEMES: readonly ProjectContextTreeScheme[] = ["manuscript", "kb", "user", "unfiled"];
+const FIND_SCHEMES: readonly ProjectContextTreeScheme[] = ["space", "home"];
 const MOVE_DELETE: readonly EntryAction[] = ["move", "delete"];
 const NONE: readonly EntryAction[] = [];
 
@@ -289,7 +289,7 @@ function RecentChoiceRow({
       else if (action === "move" || action === "copy")
         setPicking({ action, rows: selection ?? [entry] });
     },
-    address?.scheme === "user" ? "account" : "project",
+    address?.scheme === "home" ? "account" : "project",
   );
   const Icon = fileKindIcon(item.name);
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;

@@ -55,7 +55,10 @@ export async function readThreadContextDocument(
     await requireFileGrant(
       deps.fileAccess,
       input.userId,
-      documentTarget(ref.value.documentId),
+      documentTarget(ref.value.documentId, {
+        spaceId: context.resolution.thread.projectId,
+        uri: ref.value.uri,
+      }),
       "read",
     );
   }
@@ -83,7 +86,10 @@ export async function writeThreadContextDocument(
   const grant = await requireFileGrant(
     deps.fileAccess,
     input.userId,
-    documentTarget(documentId),
+    documentTarget(documentId, {
+      spaceId: context.resolution.thread.projectId,
+      uri: ref.value.uri,
+    }),
     "edit",
   );
   const result = await withEditGrants(deps.fileAccess, [grant], () =>

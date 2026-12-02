@@ -8,6 +8,7 @@ export interface ResolvedDocumentLink {
   scheme: ProjectContextTreeScheme;
   path: string;
   uri: string;
+  unmounted?: { id: string; title: string };
   workId: string | null;
   file?: { fileType: string; mimeType: string | null; sizeBytes: number | null };
 }
