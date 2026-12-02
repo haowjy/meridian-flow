@@ -97,12 +97,14 @@ function ChatComposerComponent({
         onOpenReference={onOpenReference}
         ref={composerRef}
         takeover={ask.takeover}
-        askStrip={ask.askStrip}
+        askOpen={ask.open}
+        onComposerMutate={ask.takeover ? ask.holdOff : undefined}
         fileDropActive={fileDropActive}
         attached={
           <>
-            {composerStrip ? (
+            {ask.askStrip || composerStrip ? (
               <div className="mx-[var(--chat-space-block)] rounded-t-xl border border-b-0 border-border bg-card">
+                {ask.askStrip}
                 {composerStrip}
               </div>
             ) : null}

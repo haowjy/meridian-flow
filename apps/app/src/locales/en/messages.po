@@ -2698,10 +2698,6 @@ msgid "epigraph"
 msgstr "epigraph"
 
 #: src/features/chat/ask/AskTakeover.tsx
-msgid "Expand"
-msgstr "Expand"
-
-#: src/features/chat/ask/AskTakeover.tsx
 msgid "Expand question"
 msgstr "Expand question"
 
@@ -2984,6 +2980,10 @@ msgstr "Hidden"
 #: src/features/import/reason-copy.ts
 msgid "Hidden file."
 msgstr "Hidden file."
+
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Hide"
+msgstr "Hide"
 
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "Hide source"
@@ -3514,12 +3514,12 @@ msgid "Minimal"
 msgstr "Minimal"
 
 #: src/features/chat/ask/AskTakeover.tsx
-msgid "Minimize"
-msgstr "Minimize"
-
-#: src/features/chat/ask/AskTakeover.tsx
 msgid "Minimize question"
 msgstr "Minimize question"
+
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Minimized question"
+msgstr "Minimized question"
 
 #. placeholder {0}: formatUsd(amountOptions.minUsd)
 #: src/features/billing/ExtraUsagePicker.tsx

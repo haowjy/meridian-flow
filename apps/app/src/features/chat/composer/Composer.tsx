@@ -147,7 +147,8 @@ export type ComposerProps = {
   attached?: ReactNode;
   fileDropActive?: boolean;
   takeover?: ReactNode;
-  askStrip?: ReactNode;
+  askOpen?: boolean;
+  onComposerMutate?: () => void;
 };
 export type ComposerHandle = {
   focus: () => void;
@@ -187,8 +188,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     attached,
     fileDropActive = false,
     takeover,
-    askStrip,
+    askOpen = false,
+    onComposerMutate,
   } = props;
+  const onComposerMutateRef = useRef(onComposerMutate);
+  onComposerMutateRef.current = onComposerMutate;
   const rotatingPlaceholder = useComposerPlaceholder(running);
   const [initialDraft] = useState(props.initialDraft);
   const regionRef = useRef<HTMLDivElement>(null);
@@ -404,11 +408,18 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       },
       insertReference: (reference, fileKind) => {
         if (!editor || editor.isDestroyed) return;
+        const revealing = Boolean(onComposerMutateRef.current);
+        onComposerMutateRef.current?.();
         editor
           .chain()
           .focus()
           .insertContent(composerReferenceContent(pickedReferenceAttrs(reference, fileKind)))
           .run();
+        if (revealing) {
+          requestAnimationFrame(() => {
+            if (!editor.isDestroyed) editor.commands.focus();
+          });
+        }
       },
       startWith: (reference, fileKind, replaces) => {
         if (!editor || editor.isDestroyed) return false;
@@ -584,6 +595,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 
   function attachFiles(entries: readonly DroppedEntry[]) {
     if (!editor || !resolvedUploadPort || !scopeRef.current) return;
+    onComposerMutateRef.current?.();
     entries.forEach((entry, index) => {
       if (index > 0) editor.commands.insertContent(" ");
       if (entry.kind === "folder") refuseFolder(entry.name);
@@ -615,8 +627,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     });
   }, [editor]);
 
-  const hasAsk = Boolean(takeover || askStrip);
-  const showStop = !hasAsk && (running || stopStatus !== "idle") && !hasContent;
+  const showStop = !askOpen && (running || stopStatus !== "idle") && !hasContent;
   const stopInProgress = stopStatus === "pending" || stopStatus === "stopping";
   const keyDown = (event: React.KeyboardEvent) => {
     if (
@@ -652,11 +663,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       ) : null}
       {takeover ? <div>{takeover}</div> : null}
       <div className={cn(takeover && "hidden")}>
-        {askStrip ? (
-          <div className="mx-[var(--chat-space-block)] rounded-t-xl border border-b-0 border-border bg-card">
-            {askStrip}
-          </div>
-        ) : null}
         {attached}
         <div
           data-composer=""
@@ -672,7 +678,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             editor={editor}
             data-placeholder={
               editorEmpty
-                ? hasAsk
+                ? askOpen
                   ? t`Reply in chat instead`
                   : (placeholder ?? rotatingPlaceholder)
                 : undefined

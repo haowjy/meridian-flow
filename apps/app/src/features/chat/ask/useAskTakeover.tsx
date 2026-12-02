@@ -11,8 +11,10 @@ type HeldDraft = QuestionDraft & { askId: string | null };
 const NONE: HeldDraft = { askId: null, step: 0, entries: [] };
 
 export type AskTakeoverSlots = {
+  open: boolean;
   takeover: ReactNode | null;
   askStrip: ReactNode | null;
+  holdOff: () => void;
 };
 
 type AskMode = "expanded" | "minimized" | "typing";
@@ -42,6 +44,9 @@ export function useAskTakeover(
     (next: AskMode) => setModeState({ askId: openId, mode: next }),
     [openId],
   );
+  const holdOff = useCallback(() => {
+    if (openId !== null) setModeState({ askId: openId, mode: "typing" });
+  }, [openId]);
   const [stored] = useState(() => heldRecord(accountId, threadId));
   const [held, setHeld] = useState<HeldDraft>(() => stored.read() ?? NONE);
   const heldRef = useRef(held);
@@ -67,7 +72,7 @@ export function useAskTakeover(
     }
   }, [composer, openId, tracked, write]);
 
-  if (!open) return { takeover: null, askStrip: null };
+  if (!open) return { open: false, takeover: null, askStrip: null, holdOff };
   const questions = open.ask.payload.questions;
   const draft =
     held.askId === open.ask.id && held.entries.length === questions.length
@@ -83,6 +88,7 @@ export function useAskTakeover(
 
   if (mode === "typing") {
     return {
+      open: true,
       takeover: null,
       askStrip: (
         <AskBar
@@ -94,11 +100,13 @@ export function useAskTakeover(
           onExpand={() => setMode("expanded")}
         />
       ),
+      holdOff,
     };
   }
 
   if (mode === "minimized") {
     return {
+      open: true,
       takeover: (
         <AskBar
           variant="minimized"
@@ -110,10 +118,12 @@ export function useAskTakeover(
         />
       ),
       askStrip: null,
+      holdOff,
     };
   }
 
   return {
+    open: true,
     takeover: (
       <AskTakeover
         open={open}
@@ -140,6 +150,7 @@ export function useAskTakeover(
       />
     ),
     askStrip: null,
+    holdOff,
   };
 }
 

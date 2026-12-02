@@ -21,7 +21,7 @@ export function WorkGoal({ work, projectId }: { work: Work; projectId: string })
   const readOnly = isWorkArchived(work);
   const save = useCallback(
     (goal: string) => {
-      void update({ workId: work.id, data: { goal } }).then((error) => {
+      void update({ workId: work.id, data: { goal } }, { keepFailure: true }).then((error) => {
         if (error && !(error instanceof WorkCommandRefused))
           notifyFailure({
             key: `work-goal:${work.id}`,

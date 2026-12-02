@@ -1,11 +1,12 @@
 import { t } from "@lingui/core/macro";
 import type { AskAnswer, QuestionAnswer, ThreadAsk } from "@meridian/contracts/threads";
 import type { OpenAsk } from "@meridian/thread-client";
-import { ArrowUp, ChevronDown, ChevronUp, MessageCircleQuestion } from "lucide-react";
+import { ArrowUp, MessageCircleQuestion } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { FailureCard } from "@/components/app/FailureCard";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { FoldToggle } from "@/components/ui/fold-toggle";
 import { IconButton } from "@/components/ui/icon-button";
 import { cn } from "@/lib/utils";
 
@@ -200,11 +201,13 @@ function QuestionTakeover({
   };
   return (
     <TakeoverFrame labelledBy={titleId}>
-      <button
-        type="button"
-        onClick={onMinimize}
-        aria-label={t`Minimize question`}
-        className="focus-ring -mx-1.5 -mt-1 flex w-[calc(100%+0.75rem)] cursor-pointer items-start gap-[var(--chat-space-block)] rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-ink-fill"
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the FoldToggle inside is the keyboard toggle; the row click is a mouse convenience. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: same: a mouse convenience over the FoldToggle, keeping the heading outside any button. */}
+      <div
+        onClick={() => {
+          if (!window.getSelection()?.toString()) onMinimize();
+        }}
+        className="interactive -mx-1.5 -mt-1 flex cursor-pointer items-start gap-[var(--chat-space-block)] rounded-lg px-1.5 py-1"
       >
         <div className="min-w-0 flex-1">
           {several ? (
@@ -217,14 +220,19 @@ function QuestionTakeover({
           ) : null}
           <TakeoverTitle id={titleId}>{question}</TakeoverTitle>
         </div>
-        <span
-          aria-hidden
-          className="mt-0.5 flex shrink-0 items-center gap-1 pr-1 text-xs text-muted-foreground"
+        <FoldToggle
+          open
+          inline
+          aria-label={t`Minimize question`}
+          onToggle={(event) => {
+            event.stopPropagation();
+            onMinimize();
+          }}
+          className="mt-0.5 shrink-0 pr-1 text-xs"
         >
-          {t`Minimize`}
-          <ChevronDown className="size-3.5" />
-        </span>
-      </button>
+          {t`Hide`}
+        </FoldToggle>
+      </div>
       <fieldset
         ref={optionList}
         data-ask-place=""
@@ -425,26 +433,34 @@ export function AskBar({
   }
 
   return (
-    <button
-      ref={expandRef}
-      type="button"
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the FoldToggle inside is the keyboard toggle; the row click is a mouse convenience.
+    // biome-ignore lint/a11y/noStaticElementInteractions: same: a mouse convenience over the FoldToggle.
+    <section
       data-ask-takeover="minimized"
-      aria-label={t`Expand question`}
+      aria-label={t`Minimized question`}
       onClick={onExpand}
       className={cn(
-        "focus-ring flex w-full cursor-pointer items-center gap-[var(--chat-space-inline)] rounded-xl border bg-card px-3 py-2.5 text-left shadow-xs transition-colors hover:bg-ink-fill",
+        "interactive flex w-full cursor-pointer items-center gap-[var(--chat-space-inline)] rounded-xl border bg-card px-3 py-2.5 shadow-xs",
         hasError ? "border-destructive/50" : "border-border",
       )}
     >
-      <MessageCircleQuestion
-        className={cn("size-4 shrink-0", hasError ? "text-destructive" : "text-muted-foreground")}
-        aria-hidden
-      />
-      {content}
-      <span aria-hidden className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-        {t`Expand`}
-        <ChevronUp className="size-3.5" />
-      </span>
-    </button>
+      <FoldToggle
+        ref={expandRef}
+        open={false}
+        inline
+        aria-label={t`Expand question`}
+        onToggle={(event) => {
+          event.stopPropagation();
+          onExpand();
+        }}
+        className="min-w-0 flex-1 gap-[var(--chat-space-inline)]"
+      >
+        <MessageCircleQuestion
+          className={cn("size-4 shrink-0", hasError ? "text-destructive" : "text-muted-foreground")}
+          aria-hidden
+        />
+        {content}
+      </FoldToggle>
+    </section>
   );
 }

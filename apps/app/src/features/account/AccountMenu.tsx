@@ -50,7 +50,10 @@ export function AccountMenu({ variant = "avatar" }: { variant?: "avatar" | "row"
 
   const avatar = (
     <span
-      className="grid size-6 shrink-0 place-items-center rounded-full border border-border-subtle bg-paper text-xs font-medium text-foreground"
+      className={cn(
+        "grid shrink-0 place-items-center rounded-full border border-border-subtle bg-paper font-medium text-foreground",
+        variant === "row" ? "size-5 text-[11px]" : "size-6 text-xs",
+      )}
       aria-hidden
     >
       {initials}
@@ -64,7 +67,7 @@ export function AccountMenu({ variant = "avatar" }: { variant?: "avatar" | "row"
         className={cn(
           "focus-ring shrink-0 rounded-md hover:bg-ink-fill popup-open:bg-ink-fill-strong",
           variant === "row"
-            ? "flex h-8 w-full min-w-0 items-center gap-2 px-2 text-left text-sm text-foreground coarse:h-11"
+            ? "flex h-8 w-full min-w-0 items-center gap-2 px-1.5 text-left text-sm text-foreground coarse:h-11"
             : "grid size-8 place-items-center coarse:size-11",
         )}
         aria-label={t`Account: ${label}`}
