@@ -148,7 +148,6 @@ export type ComposerProps = {
   fileDropActive?: boolean;
   takeover?: ReactNode;
   askStrip?: ReactNode;
-  onRevealComposer?: () => void;
 };
 export type ComposerHandle = {
   focus: () => void;
@@ -189,10 +188,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     fileDropActive = false,
     takeover,
     askStrip,
-    onRevealComposer,
   } = props;
-  const onRevealRef = useRef(onRevealComposer);
-  onRevealRef.current = onRevealComposer;
   const rotatingPlaceholder = useComposerPlaceholder(running);
   const [initialDraft] = useState(props.initialDraft);
   const regionRef = useRef<HTMLDivElement>(null);
@@ -408,18 +404,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       },
       insertReference: (reference, fileKind) => {
         if (!editor || editor.isDestroyed) return;
-        const revealing = Boolean(onRevealRef.current);
-        onRevealRef.current?.();
         editor
           .chain()
           .focus()
           .insertContent(composerReferenceContent(pickedReferenceAttrs(reference, fileKind)))
           .run();
-        if (revealing) {
-          requestAnimationFrame(() => {
-            if (!editor.isDestroyed) editor.commands.focus();
-          });
-        }
       },
       startWith: (reference, fileKind, replaces) => {
         if (!editor || editor.isDestroyed) return false;
@@ -595,7 +584,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 
   function attachFiles(entries: readonly DroppedEntry[]) {
     if (!editor || !resolvedUploadPort || !scopeRef.current) return;
-    onRevealRef.current?.();
     entries.forEach((entry, index) => {
       if (index > 0) editor.commands.insertContent(" ");
       if (entry.kind === "folder") refuseFolder(entry.name);

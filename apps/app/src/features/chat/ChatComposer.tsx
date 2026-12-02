@@ -98,7 +98,6 @@ function ChatComposerComponent({
         ref={composerRef}
         takeover={ask.takeover}
         askStrip={ask.askStrip}
-        onRevealComposer={ask.takeover ? ask.showComposer : undefined}
         fileDropActive={fileDropActive}
         attached={
           <>

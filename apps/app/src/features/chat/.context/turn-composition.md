@@ -67,7 +67,7 @@ projects queue membership from the run-state record and authoritative asks.
 While an ask blocks delivery, it keeps `awaiting_run` messages queued even when
 this device is sending an answer.
 
-An open question replaces the chat composer in the footer slot (`ask/useAskTakeover.tsx`), with a Minimize control that collapses it to a one-line bar (`MinimizedAskBar`) so the writer can read the transcript unobstructed, and a `Reply in chat` toggle that restores the ordinary composer with a `Back to question` return strip (`AskReturnStrip`) for intentional off-script replies.
+An open question replaces the chat composer in the footer slot (`ask/useAskTakeover.tsx`), with a Minimize control that collapses it to a one-line bar (`AskBar`) so the writer can read the transcript unobstructed, and `Skip all` on multi-question asks. If focus is already inside `[data-composer]` when a question arrives, the takeover holds off and shows a one-line `Answer` strip above the visible composer so the writer never drops keys or races a popup.
 Sending a message there closes the question and the receipt says “Replied in chat.”
 Stop is hidden while a question is open; Skip stays on the question card. Text
 left in an own-answer field when the question closes is appended to the draft. The hook, not the takeover, holds the writer's draft of the

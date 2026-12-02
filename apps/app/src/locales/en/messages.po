@@ -922,6 +922,10 @@ msgstr "another file"
 msgid "Another import in this project is organizing."
 msgstr "Another import in this project is organizing."
 
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Answer"
+msgstr "Answer"
+
 #: src/features/account/SettingsDialog.tsx
 msgid "Appearance and behavior settings."
 msgstr "Appearance and behavior settings."
@@ -1022,10 +1026,6 @@ msgstr "Back online (all changes saved)"
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Back to all Works"
 msgstr "Back to all Works"
-
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Back to question"
-msgstr "Back to question"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Back to workspace"
@@ -4721,10 +4721,6 @@ msgstr "Reply details"
 msgid "Reply failed"
 msgstr "Reply failed"
 
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Reply in chat"
-msgstr "Reply in chat"
-
 #: src/features/chat/composer/Composer.tsx
 msgid "Reply in chat instead"
 msgstr "Reply in chat instead"
@@ -5308,6 +5304,10 @@ msgstr "Skimming"
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Skip"
 msgstr "Skip"
+
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Skip all"
+msgstr "Skip all"
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "Skipped"

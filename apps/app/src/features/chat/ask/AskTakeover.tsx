@@ -21,7 +21,6 @@ export type AskTakeoverProps = {
   refused?: boolean;
   onSettle: () => void;
   onMinimize: () => void;
-  onReplyInChat: () => void;
 };
 
 export function AskTakeover({
@@ -32,7 +31,6 @@ export function AskTakeover({
   refused,
   onSettle,
   onMinimize,
-  onReplyInChat,
 }: AskTakeoverProps) {
   const { ask, attempt } = open;
   if (attempt?.state === "unsettled") {
@@ -41,9 +39,6 @@ export function AskTakeover({
         <div className="mb-[var(--chat-space-inline)]">
           <FailureCard tone="error">
             <p className="min-w-0 flex-1">{t`Couldn't check how this question ended.`}</p>
-            <Button type="button" size="xs" variant="quiet" onClick={onReplyInChat}>
-              {t`Reply in chat`}
-            </Button>
             <Button type="button" size="xs" variant="outline" onClick={onSettle}>
               {t`Refresh`}
             </Button>
@@ -79,7 +74,6 @@ export function AskTakeover({
         onDraftChange={onDraftChange}
         onAnswer={onAnswer}
         onMinimize={onMinimize}
-        onReplyInChat={onReplyInChat}
       />
     </>
   );
@@ -141,14 +135,12 @@ function QuestionTakeover({
   onDraftChange,
   onAnswer,
   onMinimize,
-  onReplyInChat,
 }: {
   ask: ThreadAsk;
   draft: QuestionDraft;
   onDraftChange: (draft: QuestionDraft) => void;
   onAnswer: (answer: AskAnswer, sent?: QuestionDraft) => void;
   onMinimize: () => void;
-  onReplyInChat: () => void;
 }) {
   const titleId = useId();
   const positionId = useId();
@@ -207,10 +199,7 @@ function QuestionTakeover({
     requestAnimationFrame(() => otherInputRef.current?.focus());
   };
   const headerControls = (
-    <div className="ml-auto flex shrink-0 items-center gap-1">
-      <Button type="button" variant="quiet" size="xs" onClick={onReplyInChat}>
-        {t`Reply in chat`}
-      </Button>
+    <div className="ml-auto flex shrink-0 items-center">
       <IconButton
         type="button"
         variant="quiet"
@@ -333,6 +322,18 @@ function QuestionTakeover({
           {t`Skip`}
         </Button>
         {several ? (
+          <Button
+            type="button"
+            variant="quiet"
+            size="sm"
+            onClick={() =>
+              send(entries.map(() => ({ choice: { kind: "skipped" as const }, words: "" })))
+            }
+          >
+            {t`Skip all`}
+          </Button>
+        ) : null}
+        {several ? (
           <div className="ml-auto flex items-center gap-[var(--chat-space-inline)]">
             {step > 0 ? (
               <Button
@@ -373,7 +374,6 @@ export function AskBar({
   count,
   hasError = false,
   onExpand,
-  onReplyInChat,
 }: {
   variant: "minimized" | "strip";
   question: string;
@@ -381,7 +381,6 @@ export function AskBar({
   count: number;
   hasError?: boolean;
   onExpand: () => void;
-  onReplyInChat?: () => void;
 }) {
   const expandRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -425,7 +424,7 @@ export function AskBar({
         />
         {content}
         <Button type="button" variant="quiet" size="xs" onClick={onExpand}>
-          {t`Back to question`}
+          {t`Answer`}
         </Button>
       </div>
     );
@@ -445,11 +444,6 @@ export function AskBar({
         aria-hidden
       />
       {content}
-      {onReplyInChat ? (
-        <Button type="button" variant="quiet" size="xs" onClick={onReplyInChat}>
-          {t`Reply in chat`}
-        </Button>
-      ) : null}
       <IconButton
         ref={expandRef}
         type="button"

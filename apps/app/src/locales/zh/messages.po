@@ -922,6 +922,10 @@ msgstr ""
 msgid "Another import in this project is organizing."
 msgstr ""
 
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Answer"
+msgstr ""
+
 #: src/features/account/SettingsDialog.tsx
 msgid "Appearance and behavior settings."
 msgstr ""
@@ -1021,10 +1025,6 @@ msgstr ""
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Back to all Works"
-msgstr ""
-
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Back to question"
 msgstr ""
 
 #: src/features/billing/BillingPage.tsx
@@ -4721,10 +4721,6 @@ msgstr ""
 msgid "Reply failed"
 msgstr ""
 
-#: src/features/chat/ask/AskTakeover.tsx
-msgid "Reply in chat"
-msgstr "在聊天中回复"
-
 #: src/features/chat/composer/Composer.tsx
 msgid "Reply in chat instead"
 msgstr ""
@@ -5308,6 +5304,10 @@ msgstr "浏览中"
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Skip"
 msgstr "跳过"
+
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Skip all"
+msgstr ""
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "Skipped"

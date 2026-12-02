@@ -13,10 +13,9 @@ const NONE: HeldDraft = { askId: null, step: 0, entries: [] };
 export type AskTakeoverSlots = {
   takeover: ReactNode | null;
   askStrip: ReactNode | null;
-  showComposer: () => void;
 };
 
-type AskMode = "expanded" | "minimized" | "composer";
+type AskMode = "expanded" | "minimized" | "typing";
 
 export function useAskTakeover(
   accountId: string,
@@ -30,26 +29,19 @@ export function useAskTakeover(
     askId: null,
     mode: "expanded",
   });
+  const shouldHoldOff = Boolean(
+    openId !== null && composer.current?.hasContent() && isTypingInComposer(),
+  );
   const mode: AskMode =
-    modeState.askId === openId
-      ? modeState.mode
-      : openId !== null && isTypingInComposer()
-        ? "composer"
-        : "expanded";
+    modeState.askId === openId ? modeState.mode : shouldHoldOff ? "typing" : "expanded";
   useEffect(() => {
     if (openId === null || modeState.askId === openId) return;
-    setModeState({
-      askId: openId,
-      mode: isTypingInComposer() ? "composer" : "expanded",
-    });
-  }, [openId, modeState.askId]);
+    setModeState({ askId: openId, mode });
+  }, [openId, modeState.askId, mode]);
   const setMode = useCallback(
     (next: AskMode) => setModeState({ askId: openId, mode: next }),
     [openId],
   );
-  const showComposer = useCallback(() => {
-    if (openId !== null) setModeState({ askId: openId, mode: "composer" });
-  }, [openId]);
   const [stored] = useState(() => heldRecord(accountId, threadId));
   const [held, setHeld] = useState<HeldDraft>(() => stored.read() ?? NONE);
   const heldRef = useRef(held);
@@ -75,7 +67,7 @@ export function useAskTakeover(
     }
   }, [composer, openId, tracked, write]);
 
-  if (!open) return { takeover: null, askStrip: null, showComposer };
+  if (!open) return { takeover: null, askStrip: null };
   const questions = open.ask.payload.questions;
   const draft =
     held.askId === open.ask.id && held.entries.length === questions.length
@@ -89,7 +81,7 @@ export function useAskTakeover(
     open.attempt?.state === "unsettled" ||
     refusedAsk === open.ask.id;
 
-  if (mode === "composer") {
+  if (mode === "typing") {
     return {
       takeover: null,
       askStrip: (
@@ -102,7 +94,6 @@ export function useAskTakeover(
           onExpand={() => setMode("expanded")}
         />
       ),
-      showComposer,
     };
   }
 
@@ -116,11 +107,9 @@ export function useAskTakeover(
           count={count}
           hasError={hasError}
           onExpand={() => setMode("expanded")}
-          onReplyInChat={() => setMode("composer")}
         />
       ),
       askStrip: null,
-      showComposer,
     };
   }
 
@@ -136,7 +125,6 @@ export function useAskTakeover(
         }}
         onSettle={() => commands.settle(open.ask.id)}
         onMinimize={() => setMode("minimized")}
-        onReplyInChat={() => setMode("composer")}
         onAnswer={(answer, sent) => {
           setRefusedAsk(null);
           const askId = open.ask.id;
@@ -152,7 +140,6 @@ export function useAskTakeover(
       />
     ),
     askStrip: null,
-    showComposer,
   };
 }
 
