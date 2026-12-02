@@ -22,6 +22,7 @@ import {
   notifyChanged,
   registerDraft,
   UNTRACKED_ORIGIN,
+  writeCodeBlock,
   writeProseMirror,
 } from "@meridian/loro-prosemirror";
 import type { Editor } from "@tiptap/core";
@@ -230,7 +231,17 @@ export class DocumentSession {
 
   writeDocument(doc: Node): void {
     if (this.destroyed || this.docs.isFreed) return;
-    const changes = writeProseMirror(this.docs, doc, { origin: UNTRACKED_ORIGIN });
+    this.publishDocumentWrite(writeProseMirror(this.docs, doc, { origin: UNTRACKED_ORIGIN }));
+  }
+
+  writeCodeText(text: string, language: string): void {
+    if (this.destroyed || this.docs.isFreed) return;
+    this.publishDocumentWrite(
+      writeCodeBlock(this.docs, text, language, { origin: UNTRACKED_ORIGIN }),
+    );
+  }
+
+  private publishDocumentWrite(changes: readonly DocChange[]): void {
     this.publish(changes);
     notifyChanged(
       this.docs,

@@ -34,8 +34,8 @@ revisions.
   `useProjectWake` re-reads the files and the picker's catalog. Without it a file's verdict was
   read once, when the tree first listed it, which for a file made and then filled is empty text.
 - A file made at an Agent or skill path (`agentsFileOf`), from New Agent, New skill or a plain
-  New file, starts with `agentFileTemplate`, written into its local copy as typing would be
-  (`writeFirstAgentText`). The name goes through Mars's own emitter (`rewriteBlock`, the browser
+  New file, starts with `agentFileTemplate` (`writeFirstAgentText`). The template writes
+  through the same code block as typing, not a new block with its own id. The name goes through Mars's own emitter (`rewriteBlock`, the browser
   build), so `123` and `[critic]` are quoted. The template must read with no Mars finding. A new
   Agent's template says `mode: primary`: only a primary Agent starts a chat, and an Agent with no
   `mode` is a subagent.

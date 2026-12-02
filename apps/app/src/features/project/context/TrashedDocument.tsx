@@ -1,11 +1,13 @@
 import { plural, t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import type {
-  DocumentRemovalRecord,
-  ProjectContextTreeScheme,
-  TrashRetention,
+import {
+  classifyFiletype,
+  type DocumentRemovalRecord,
+  type ProjectContextTreeScheme,
+  type TrashRetention,
 } from "@meridian/contracts/protocol";
+import { readCodeBlock } from "@meridian/loro-prosemirror";
 import { ArchiveRestore } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
@@ -22,7 +24,7 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
 import type { DocumentSession } from "@/core/editor/document-session";
-import { roomContent } from "@/core/editor/room-content";
+import { roomContent, roomSchema } from "@/core/editor/room-content";
 import type { TreeView } from "@/core/project-tree/tree-view";
 import { MainSurface } from "@/features/editor/MainSurface";
 import { cn } from "@/lib/utils";
@@ -63,7 +65,9 @@ export function TrashedDocument({
     owner: "trash-view",
     trashed: true,
   });
-  const text = useSessionText(binding.state.kind === "opened" ? binding.state.session : null);
+  const format = classifyFiletype(trashed ? standing.node.filetype : null);
+  const code = format.kind === "tracked" && format.schemaType === "code";
+  const text = useSessionText(binding.state.kind === "opened" ? binding.state.session : null, code);
   const { restore } = useDocumentTrashRestore();
   useOpenOnceLiving(projectId, documentId, standing.kind === "in-tree");
 
@@ -143,17 +147,21 @@ export function TrashedDocument({
   );
 }
 
-function useSessionText(session: DocumentSession | null): string {
+function useSessionText(session: DocumentSession | null, code: boolean): string {
   const [text, setText] = useState("");
   useEffect(() => {
     if (!session) return;
     const read = () => {
+      if (code) {
+        setText(readCodeBlock(session.docs, roomSchema())?.textContent ?? "");
+        return;
+      }
       const doc = roomContent(session.docs);
       setText(doc.textBetween(0, doc.content.size, "\n\n"));
     };
     read();
     return session.subscribeContent(read);
-  }, [session]);
+  }, [session, code]);
   return text;
 }
 

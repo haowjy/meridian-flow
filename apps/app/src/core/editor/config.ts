@@ -1,5 +1,6 @@
 import type { Filetype, TrackedSchemaType } from "@meridian/contracts/protocol";
 import type { DocChange, RoomDocs } from "@meridian/document-model";
+import { readProseMirror } from "@meridian/loro-prosemirror";
 import { type EditorOptions, type Extensions, Node } from "@tiptap/core";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Plugin, TextSelection } from "@tiptap/pm/state";
@@ -50,7 +51,6 @@ import { LandingExtension } from "./landing/LandingExtension";
 import { LinkSurfaceExtension, WikilinkPasteExtension, type WikilinkPasteOptions } from "./links";
 import type { LocalPresenceFields, Peers } from "./local-presence";
 import { ObjectPhysicsExtension } from "./objects";
-import { roomContent } from "./room-content";
 import { sanitizePastedHTML } from "./sanitize-paste";
 import { editorSuggestionHost } from "./suggestion-host";
 import { UploadPresenceExtension } from "./upload-presence";
@@ -415,7 +415,9 @@ export function createEditorConfig({
       }),
       ...(placeholder ? [Placeholder.configure({ placeholder })] : []),
     ],
-    content: roomContent(copy.docs).toJSON(),
+    onBeforeCreate: ({ editor }) => {
+      editor.setOptions({ content: readProseMirror(copy.docs, editor.schema).toJSON() });
+    },
     editable,
     autofocus,
     editorProps: sanitizedEditorProps,
