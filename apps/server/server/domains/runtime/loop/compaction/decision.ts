@@ -13,12 +13,11 @@ import { estimateRequestTokens } from "./estimate.js";
 import { type CompactionPlan, planCompaction } from "./plan.js";
 import { type ProjectedActiveHistory, projectCompactedHistory } from "./project.js";
 
-export interface ForcedCompactionDecision {
-  kind: "compact";
-  trigger: "auto" | "manual";
-  fitLimitTokens: number;
-  knownTooLarge?: boolean;
-}
+export type CompactionMode =
+  | { kind: "auto"; wrapUpDue: boolean }
+  | { kind: "overflow" }
+  | { kind: "manual"; controlMessageId: string; instructions?: string };
+
 export type CompactionDecision =
   | { kind: "generate" }
   | {
@@ -29,7 +28,6 @@ export type CompactionDecision =
       refusal?: "compaction_failed";
       requestInHand: GenerateRequest;
       trigger: "auto" | "manual";
-      fitLimitTokens: number;
       tokensBefore: number;
       knownTooLarge?: boolean;
     }
@@ -72,10 +70,6 @@ export function compactionFailureMeridianError(failure: CompactionFailureOutcome
     details: {
       reason: failure.reason,
       phase: failure.phase,
-      ...(failure.estimatedTokens === undefined
-        ? {}
-        : { estimatedTokens: failure.estimatedTokens }),
-      ...(failure.fitLimitTokens === undefined ? {} : { fitLimitTokens: failure.fitLimitTokens }),
     },
   };
 }
@@ -103,19 +97,16 @@ export function decideCompaction(input: {
   triggerTokens: number;
   tailBudgetBaseTokens: number;
   fitLimitTokens: number;
-  forcedDecision?: ForcedCompactionDecision;
-  wrapUpCompleted?: boolean;
+  mode: CompactionMode;
   pinnedRequestTurnIds?: ReadonlySet<string>;
-  controlMessageId?: string;
-  instructions?: string;
   tokenizer: TokenizerFamily;
   tokensBefore: number;
 }): CompactionDecision {
-  const fitLimitTokens = input.forcedDecision?.fitLimitTokens ?? input.fitLimitTokens;
-  const { tokensBefore } = input;
-  if (!input.forcedDecision && !input.wrapUpCompleted && tokensBefore < input.triggerTokens)
-    return { kind: "generate" };
-  const autoBelowHardFit = !input.forcedDecision && tokensBefore < fitLimitTokens;
+  const { fitLimitTokens, mode, tokensBefore } = input;
+  const isAuto = mode.kind === "auto";
+  const wrapUpDue = isAuto && mode.wrapUpDue;
+  if (isAuto && !wrapUpDue && tokensBefore < input.triggerTokens) return { kind: "generate" };
+  const autoBelowHardFit = isAuto && !wrapUpDue && tokensBefore < fitLimitTokens;
   // Reserve a full wrap-up room below warn so the summary and next turns don't immediately re-trigger compaction.
   const wrapUpRoom = Math.max(0, input.tailBudgetBaseTokens - input.triggerTokens);
   const autoTargetTokens = Math.max(0, input.triggerTokens - wrapUpRoom);
@@ -136,34 +127,32 @@ export function decideCompaction(input: {
     }),
     tokenizer: input.tokenizer,
   } satisfies Parameters<typeof planCompaction>[0];
-  const canCompact = (candidate: CompactionPlan): boolean =>
-    candidate.outcome === "planned" &&
-    projectCompactedHistory(input.activeHistory, candidate).turns.some(
-      (turn) => !isCompactionSummaryTurn(turn),
-    );
   let plan = planCompaction(planInput);
-  if (
-    input.forcedDecision?.trigger === "manual" &&
-    (plan.outcome === "no_compaction" ||
-      projectCompactedHistory(input.activeHistory, plan).blocks.length === 0)
-  ) {
-    plan = planCompaction({ ...planInput, minimalTail: true });
-  }
-  if (input.forcedDecision?.trigger === "manual") {
+  if (mode.kind === "manual") {
+    if (
+      plan.outcome === "no_compaction" ||
+      projectCompactedHistory(input.activeHistory, plan).blocks.length === 0
+    ) {
+      plan = planCompaction({ ...planInput, minimalTail: true });
+    }
     return {
       kind: "compact",
       plan,
       requestInHand: input.request,
       trigger: "manual",
-      fitLimitTokens,
       tokensBefore,
-      ...(input.controlMessageId ? { controlMessageId: input.controlMessageId } : {}),
-      ...(input.instructions ? { instructions: input.instructions } : {}),
+      controlMessageId: mode.controlMessageId,
+      ...(mode.instructions !== undefined ? { instructions: mode.instructions } : {}),
       ...(plan.outcome === "no_compaction" ? { refusal: "compaction_failed" as const } : {}),
     };
   }
-  if (!canCompact(plan)) {
-    return input.forcedDecision ? { kind: "too_large", plan } : { kind: "generate" };
+  const canCompact =
+    plan.outcome === "planned" &&
+    projectCompactedHistory(input.activeHistory, plan).turns.some(
+      (turn) => !isCompactionSummaryTurn(turn),
+    );
+  if (!canCompact) {
+    return mode.kind === "overflow" ? { kind: "too_large", plan } : { kind: "generate" };
   }
   if (autoBelowHardFit && plan.minimalTailTokens >= autoTargetTokens) {
     return { kind: "generate" };
@@ -172,11 +161,8 @@ export function decideCompaction(input: {
     kind: "compact",
     plan,
     requestInHand: input.request,
-    trigger: input.forcedDecision?.trigger ?? "auto",
-    fitLimitTokens,
-    ...(input.forcedDecision?.knownTooLarge
-      ? { knownTooLarge: input.forcedDecision.knownTooLarge }
-      : {}),
+    trigger: "auto",
+    ...(mode.kind === "overflow" ? { knownTooLarge: true } : {}),
     tokensBefore,
   };
 }

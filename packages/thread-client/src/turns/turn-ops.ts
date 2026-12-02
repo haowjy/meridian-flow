@@ -113,7 +113,7 @@ function placedAfterAnchor(turns: readonly Turn[], turn: Turn): Turn[] | null {
   return [...turns.slice(0, at + 1), turn, ...turns.slice(at + 1)];
 }
 
-function ensureSystemDividerTurnIn(
+export function ensureDividerTurnIn(
   state: { turns: Turn[]; dividers: HeldDividers },
   turn: Turn,
   seq: string,
@@ -131,85 +131,73 @@ function ensureSystemDividerTurnIn(
   };
 }
 
-export function ensureSwitchTurnIn(
-  state: { turns: Turn[]; dividers: HeldDividers },
+export function switchDividerTurn(
   threadId: string,
   facts: SwitchTurnFacts,
-  seq: string,
   createdAt: string,
-): { turns: Turn[]; dividers: HeldDividers } {
-  return ensureSystemDividerTurnIn(
-    state,
-    {
-      id: facts.turnId,
-      threadId,
-      position: facts.position,
-      prevTurnId: facts.prevTurnId,
-      role: "system",
-      origin: "system",
-      writeMode: facts.mode,
-      status: "complete",
-      promptBakeId: null,
-      finishReason: null,
-      ...baseTurnFields(),
-      error: null,
-      createdAt,
-      completedAt: createdAt,
-      blocks: [],
-      metadata: {
-        kind: "write_mode_switch",
-        mode: facts.mode,
-        controlMessageId: facts.controlId,
-      },
-      executionId: null,
-      reservedForUserTurnIds: [],
-      delivery: null,
-      forgottenBy: null,
-      siblingIds: [],
-      responses: [],
+): Turn {
+  return {
+    id: facts.turnId,
+    threadId,
+    position: facts.position,
+    prevTurnId: facts.prevTurnId,
+    role: "system",
+    origin: "system",
+    writeMode: facts.mode,
+    status: "complete",
+    promptBakeId: null,
+    finishReason: null,
+    ...baseTurnFields(),
+    error: null,
+    createdAt,
+    completedAt: createdAt,
+    blocks: [],
+    metadata: {
+      kind: "write_mode_switch",
+      mode: facts.mode,
+      controlMessageId: facts.controlId,
     },
-    seq,
-  );
+    executionId: null,
+    reservedForUserTurnIds: [],
+    delivery: null,
+    forgottenBy: null,
+    siblingIds: [],
+    responses: [],
+  };
 }
 
-export function ensureCompactionNotesTurnIn(
-  state: { turns: Turn[]; dividers: HeldDividers },
+export function compactionNotesDividerTurn(
   threadId: string,
   facts: CompactionNotesTurnFacts,
-  seq: string,
   createdAt: string,
-): { turns: Turn[]; dividers: HeldDividers } {
-  return ensureSystemDividerTurnIn(
-    state,
-    {
-      id: facts.turnId,
-      threadId,
-      position: facts.position,
-      prevTurnId: facts.prevTurnId,
-      role: "system",
-      origin: "system",
-      writeMode: null,
-      status: "complete",
-      promptBakeId: null,
-      finishReason: null,
-      ...baseTurnFields(),
-      error: null,
-      createdAt,
-      completedAt: createdAt,
-      blocks: [],
-      metadata: {
-        kind: "system_update",
-        section: "compaction_notes",
-      },
-      executionId: null,
-      reservedForUserTurnIds: [],
-      delivery: null,
-      forgottenBy: null,
-      siblingIds: [],
-      responses: [],
+): Turn {
+  return {
+    id: facts.turnId,
+    threadId,
+    position: facts.position,
+    prevTurnId: facts.prevTurnId,
+    role: "system",
+    origin: "system",
+    writeMode: null,
+    status: "complete",
+    promptBakeId: null,
+    finishReason: null,
+    ...baseTurnFields(),
+    error: null,
+    createdAt,
+    completedAt: createdAt,
+    blocks: [],
+    metadata: {
+      kind: "system_update",
+      section: "compaction_notes",
     },
-    seq,
-  );
+    executionId: null,
+    reservedForUserTurnIds: [],
+    delivery: null,
+    forgottenBy: null,
+    siblingIds: [],
+    responses: [],
+  };
 }
 
 export type AwaitingDivider = { turnId: string; seq: string };

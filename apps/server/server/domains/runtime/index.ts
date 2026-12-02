@@ -57,9 +57,7 @@ export {
   DEFAULT_COMPACTION_TAIL_FRACTION,
   estimateRequestTokens,
   FILE_PART_TOKEN_ESTIMATE,
-  hardFitLimitTokens,
   IMAGE_PART_TOKEN_ESTIMATE,
-  outputReserveTokens,
   planCompaction,
   resolveCompactionTrigger,
 } from "./loop/compaction/index.js";

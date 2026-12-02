@@ -11,9 +11,9 @@ import {
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
 import {
   type CompactionDecision,
+  type CompactionMode,
   CompactionPreparationError,
   decideCompaction,
-  type ForcedCompactionDecision,
 } from "./compaction/decision.js";
 import { estimateRequestTokens } from "./compaction/estimate.js";
 import { projectActiveHistoryWithBakes } from "./compaction/index.js";
@@ -50,7 +50,7 @@ export type PrepareRequestInput = {
   agentContext?: AssembleNextTurnContextInput["agentContext"];
   readReferences?: boolean;
   skipCompaction?: boolean;
-  forcedDecision?: ForcedCompactionDecision;
+  compactionOverflow?: boolean;
   mediaProjectionMode?: CompactionMediaProjectionMode;
   controlMessageId?: string;
   instructions?: string;
@@ -148,10 +148,9 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
           model: assembled.resolvedModel,
           knownLocalTurns: input.turns,
         });
-  const forcedDecision = input.forcedDecision;
   const compactionNeeded =
     !input.skipCompaction &&
-    (input.controlMessageId !== undefined || forcedDecision !== undefined || trigger !== null);
+    (input.controlMessageId !== undefined || input.compactionOverflow === true || trigger !== null);
   let compaction: CompactionDecision = { kind: "generate" };
   if (compactionNeeded) {
     const threadModel = assembled.resolvedModel;
@@ -162,13 +161,21 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     const measure = (context: AssembledNextTurnContext) =>
       estimateRequestTokens({ request: context.generateRequest, baseline, tokenizer });
     const requestTokens = measure(assembled);
-    const isAutomatic = input.controlMessageId === undefined && forcedDecision === undefined;
     const latest = activeCompaction(input.turns);
     const since = input.turns.filter((turn) => !latest || turn.position > latest.position);
     const hasWrapUpMarker = since.some(isCompactionNotesTurn);
+    const mode: CompactionMode = input.controlMessageId
+      ? {
+          kind: "manual",
+          controlMessageId: input.controlMessageId,
+          ...(input.instructions !== undefined ? { instructions: input.instructions } : {}),
+        }
+      : input.compactionOverflow
+        ? { kind: "overflow" }
+        : { kind: "auto", wrapUpDue: hasWrapUpMarker && !input.inRunContinuation };
 
     if (
-      isAutomatic &&
+      mode.kind === "auto" &&
       hasWrapUpMarker &&
       input.inRunContinuation &&
       requestTokens <= trigger.compactThresholdTokens
@@ -183,23 +190,14 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
         triggerTokens: trigger.warnThresholdTokens,
         tailBudgetBaseTokens: trigger.compactThresholdTokens,
         fitLimitTokens: trigger.hardFitLimitTokens,
-        forcedDecision: input.controlMessageId
-          ? {
-              kind: "compact",
-              trigger: "manual",
-              fitLimitTokens: trigger.hardFitLimitTokens,
-            }
-          : forcedDecision,
-        wrapUpCompleted: isAutomatic && hasWrapUpMarker && !input.inRunContinuation,
-        controlMessageId: input.controlMessageId,
-        instructions: input.instructions,
+        mode,
         pinnedRequestTurnIds: input.pinnedRequestTurnIds,
         tokenizer,
         tokensBefore: requestTokens,
       });
       if (compaction.kind === "too_large") {
         throw new CompactionPreparationError("context_too_large");
-      } else if (isAutomatic && compaction.kind === "compact" && !hasWrapUpMarker) {
+      } else if (mode.kind === "auto" && compaction.kind === "compact" && !hasWrapUpMarker) {
         const answeredTurns = new Set(
           input.blocks.filter((block) => block.responseId !== null).map((block) => block.turnId),
         );

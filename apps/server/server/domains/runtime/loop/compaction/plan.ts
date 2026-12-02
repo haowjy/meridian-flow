@@ -448,6 +448,8 @@ export function planCompaction(input: PlanCompactionInput): CompactionPlan {
   const minimumRetainedTokens = retainedSlicesCost(minimumTail, costsById);
   const minimalTailTokens = fixedOverheadTokens + minimumRetainedTokens;
 
+  // Keep zero-block boundaries available to minimumCutIndex (so the latest reply stays retained),
+  // but stop optional-tail expansion before it backs up onto a cut that compacts nothing.
   const compactsAnyBlock = (candidate: CutCandidate): boolean => {
     for (let i = Math.max(0, activeCutTurnIndex); i <= candidate.turnIndex; i++) {
       const item = classifiedTurns[i];

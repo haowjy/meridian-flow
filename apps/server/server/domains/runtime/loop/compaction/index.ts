@@ -27,8 +27,4 @@ export type {
   CompactionTrigger,
   ResolveCompactionTriggerInput,
 } from "./trigger.js";
-export {
-  hardFitLimitTokens,
-  outputReserveTokens,
-  resolveCompactionTrigger,
-} from "./trigger.js";
+export { resolveCompactionTrigger } from "./trigger.js";

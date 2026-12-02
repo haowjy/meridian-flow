@@ -220,8 +220,17 @@ function DividerLabel({ label, className }: { label: StateLabel; className: stri
   );
 }
 
-export function DividerRule() {
-  return <span aria-hidden className="h-px min-w-3 flex-1 bg-border" />;
+export function DividerRule({ dashed = false }: { dashed?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={
+        dashed
+          ? "min-w-6 flex-1 border-t border-dashed border-border"
+          : "h-px min-w-3 flex-1 bg-border"
+      }
+    />
+  );
 }
 
 function DividerMark({ state }: { state: DividerView["state"] }) {

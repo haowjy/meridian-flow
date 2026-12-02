@@ -18,7 +18,7 @@ export function TranscriptNotice({
     <div
       {...rest}
       className={cn(
-        "flex min-h-(--write-mode-row) min-w-0 flex-wrap items-center gap-x-[var(--chat-space-block)] gap-y-[var(--chat-space-inline)] py-[var(--chat-space-block)]",
+        "flex min-h-(--transcript-notice-row) min-w-0 flex-wrap items-center gap-x-[var(--chat-space-block)] gap-y-[var(--chat-space-inline)] py-[var(--chat-space-block)]",
         className,
       )}
     >

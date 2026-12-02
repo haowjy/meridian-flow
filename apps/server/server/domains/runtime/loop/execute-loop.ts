@@ -12,7 +12,7 @@ import { MediaResolutionError } from "../ports/media-resolver.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import { admitRun } from "../spawn/run-admission.js";
 import { prepareAdoptedWriterTurn, prepareBoundaryRequest } from "./boundary-preparation.js";
-import type { CompactionDecision, ForcedCompactionDecision } from "./compaction/decision.js";
+import type { CompactionDecision } from "./compaction/decision.js";
 import {
   CompactionCancelledError,
   executeCompaction,
@@ -172,13 +172,10 @@ export async function executeLoop({
   let continuingTask = false;
   let iteration = 0;
   let pendingCompletion: TerminalCause | undefined;
-  let forcedCompaction: ForcedCompactionDecision | undefined;
+  let compactionOverflow = false;
   let retriedContextOverflow = false;
 
-  function boundaryInput(
-    forcedDecision?: ForcedCompactionDecision,
-    inRunContinuation = false,
-  ): DeliveryBoundary {
+  function boundaryInput(overflow = false, inRunContinuation = false): DeliveryBoundary {
     return {
       lease: input.lease,
       currentTurn: currentTurn,
@@ -228,12 +225,7 @@ export async function executeLoop({
           signal: input.signal,
         }),
       prepareNextContext: async (drain, _current, selection) => {
-        if (
-          !forcedDecision &&
-          preparedContext &&
-          drain.turns.length === 0 &&
-          drain.blocks.length === 0
-        ) {
+        if (!overflow && preparedContext && drain.turns.length === 0 && drain.blocks.length === 0) {
           return { events: [], turns: [], blocks: [], requiresSplit: false };
         }
         const latestUserTurn =
@@ -253,7 +245,7 @@ export async function executeLoop({
           inRunContinuation,
           agentContext: drain.events.length === 0 ? activeAgentContext : undefined,
           signal: input.signal,
-          forcedDecision,
+          ...(overflow ? { compactionOverflow: true } : {}),
           outstanding: selection.outstanding,
         });
         return {
@@ -443,9 +435,9 @@ export async function executeLoop({
         let drain = queuedDrain;
         if (!drain) {
           const adopted = await deps.delivery.advanceBoundary(
-            boundaryInput(forcedCompaction, iteration > 0 && !completion),
+            boundaryInput(compactionOverflow, iteration > 0 && !completion),
           );
-          forcedCompaction = undefined;
+          compactionOverflow = false;
           if (completion && !adopted.split) return exitRun(false, completion);
           drain = await acceptBoundary(adopted);
         }
@@ -460,7 +452,6 @@ export async function executeLoop({
           assembled: preparedContext,
           runInput: input,
         });
-        const hardFitLimitTokens = preparedContext.compactionTrigger?.hardFitLimitTokens ?? null;
         const requestCreditedIds = preparedContext.creditedBlockIds;
         activeAgentContext = preparedContext.agentContext;
         preparedContext = undefined;
@@ -672,14 +663,7 @@ export async function executeLoop({
               });
             }
             retriedContextOverflow = true;
-            if (hardFitLimitTokens === null)
-              throw new Error("Context overflow requires a resolved model");
-            forcedCompaction = {
-              kind: "compact",
-              trigger: "auto",
-              knownTooLarge: true,
-              fitLimitTokens: hardFitLimitTokens,
-            };
+            compactionOverflow = true;
             return true;
           }
           return exitRun(false, {

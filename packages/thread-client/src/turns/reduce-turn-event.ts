@@ -22,7 +22,7 @@ import {
 import { WORK_CONTEXT_PROJECTION_EVENT } from "@meridian/contracts/works";
 import { askingTurnStatus } from "../asks/asks";
 import { eventH, nextBlockSequence, readString, toBlockContent } from "./state-helpers";
-import type { CompactionNotesTurnFacts, SwitchTurnFacts } from "./turn-ops";
+import { compactionNotesDividerTurn, switchDividerTurn } from "./turn-ops";
 
 type CustomBlockUpsertPayload = {
   block: {
@@ -50,8 +50,7 @@ export type TurnStore = {
     turnId: string,
     opts?: { createdAt?: string; writeMode?: Turn["writeMode"] },
   ): void;
-  ensureSwitchTurn(threadId: string, facts: SwitchTurnFacts, seq: string): void;
-  ensureCompactionNotesTurn(threadId: string, facts: CompactionNotesTurnFacts, seq: string): void;
+  ensureDividerTurn(threadId: string, turn: Turn, seq: string): void;
   upsertAssistantBlock(threadId: string, turnId: string, block: Block): void;
   invalidateThreadSnapshot?(threadId: string): void;
   patchTurnStatus(
@@ -959,12 +958,22 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
         }
         if (event.name === WRITE_MODE_SWITCHED_EVENT) {
           const switched = readWriteModeSwitched(event.value);
-          if (switched) store.ensureSwitchTurn(threadId, switched, seq ?? "0");
+          if (switched)
+            store.ensureDividerTurn(
+              threadId,
+              switchDividerTurn(threadId, switched, now()),
+              seq ?? "0",
+            );
           return;
         }
         if (event.name === COMPACTION_NOTES_EVENT) {
           const notes = readCompactionNotes(event.value);
-          if (notes) store.ensureCompactionNotesTurn(threadId, notes, seq ?? "0");
+          if (notes)
+            store.ensureDividerTurn(
+              threadId,
+              compactionNotesDividerTurn(threadId, notes, now()),
+              seq ?? "0",
+            );
           return;
         }
         if (event.name === WORK_CONTEXT_PROJECTION_EVENT || event.name === RUN_STATE_EVENT) {

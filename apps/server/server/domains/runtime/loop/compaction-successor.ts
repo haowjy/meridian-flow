@@ -343,6 +343,7 @@ export async function prepareCompactionSuccessor(args: {
           ],
           baseTools: contextInput.baseTools,
           readReferences: false,
+          skipCompaction: true,
           mediaProjectionMode: {
             kind: "compaction",
             candidates: new Set(

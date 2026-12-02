@@ -5,8 +5,7 @@ import { KEEP_OPEN_INSTRUCTION_LINES } from "../loop/compaction/important-files.
 import {
   type CompactionPolicy,
   estimateRequestTokens,
-  hardFitLimitTokens,
-  outputReserveTokens,
+  resolveCompactionTrigger,
 } from "../loop/compaction/index.js";
 import { modelResponseTimingFields } from "../loop/model-response-timing.js";
 import type { PrefixCacheState, PrefixCacheStateRequest } from "../loop/prefix-cache-state.js";
@@ -339,8 +338,8 @@ export function createConversationSummarizer(
         summarizer.segments = 0;
         const model = cheapModel ?? threadModel;
         const policy = deps.compactionPolicyFor(model.id);
-        const fitLimit = hardFitLimitTokens(model, policy.outputReserveCeilingTokens);
-        const outputReserve = outputReserveTokens(model, policy.outputReserveCeilingTokens);
+        const { hardFitLimitTokens: fitLimit, outputReserveTokens: outputReserve } =
+          resolveCompactionTrigger({ ...model, policy });
         let running = "";
         let offset = 0;
         let keptModel = model.id;

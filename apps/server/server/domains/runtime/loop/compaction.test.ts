@@ -9,8 +9,6 @@ import {
   CJK_CODE_POINT_TOKEN_RATES,
   type CompactionPolicy,
   estimateRequestTokens,
-  hardFitLimitTokens,
-  outputReserveTokens,
   planCompaction,
   projectActiveHistoryWithBakes,
   resolveCompactionTrigger,
@@ -181,6 +179,7 @@ describe("resolveCompactionTrigger", () => {
       warnThresholdTokens: 301_696,
       compactThresholdTokens: 334_464,
       hardFitLimitTokens: 934_464,
+      outputReserveTokens: 65_536,
     });
 
     expect(
@@ -193,6 +192,7 @@ describe("resolveCompactionTrigger", () => {
       warnThresholdTokens: 173_696,
       compactThresholdTokens: 206_464,
       hardFitLimitTokens: 206_464,
+      outputReserveTokens: 65_536,
     });
 
     expect(
@@ -205,6 +205,7 @@ describe("resolveCompactionTrigger", () => {
       warnThresholdTokens: 101_696,
       compactThresholdTokens: 134_464,
       hardFitLimitTokens: 134_464,
+      outputReserveTokens: 65_536,
     });
 
     expect(
@@ -217,6 +218,7 @@ describe("resolveCompactionTrigger", () => {
       warnThresholdTokens: 103_424,
       compactThresholdTokens: 111_616,
       hardFitLimitTokens: 111_616,
+      outputReserveTokens: 16_384,
     });
 
     expect(
@@ -229,6 +231,7 @@ describe("resolveCompactionTrigger", () => {
       warnThresholdTokens: 0,
       compactThresholdTokens: 0,
       hardFitLimitTokens: 0,
+      outputReserveTokens: 8_000,
     });
   });
 
@@ -240,10 +243,9 @@ describe("resolveCompactionTrigger", () => {
         maxOutputTokens: model.maxOutputTokens,
         policy,
       });
-      const reserve = outputReserveTokens(model, policy.outputReserveCeilingTokens);
-      expect(trigger.hardFitLimitTokens, model.id).toBe(
-        hardFitLimitTokens(model, policy.outputReserveCeilingTokens),
-      );
+      const reserve = Math.min(model.maxOutputTokens, policy.outputReserveCeilingTokens);
+      expect(trigger.outputReserveTokens, model.id).toBe(reserve);
+      expect(trigger.hardFitLimitTokens, model.id).toBe(Math.max(0, model.contextWindow - reserve));
       expect(trigger.warnThresholdTokens, model.id).toBeGreaterThan(0);
       expect(trigger.compactThresholdTokens - trigger.warnThresholdTokens, model.id).toBe(
         Math.floor(reserve * policy.wrapUpRoomFraction),
@@ -290,6 +292,7 @@ describe("decideCompaction repeated-compaction guard", () => {
       triggerTokens: 2_000,
       tailBudgetBaseTokens: 2_400,
       fitLimitTokens: 10_000,
+      mode: { kind: "auto", wrapUpDue: false },
       tokenizer: "anthropic",
       tokensBefore,
     });
@@ -304,10 +307,26 @@ describe("decideCompaction repeated-compaction guard", () => {
       triggerTokens: 2_000,
       tailBudgetBaseTokens: 2_400,
       fitLimitTokens: 1_500,
+      mode: { kind: "auto", wrapUpDue: false },
       tokenizer: "anthropic",
       tokensBefore: 2_500,
     });
     expect(forcedAtHardFit).toMatchObject({ kind: "compact", trigger: "auto" });
+
+    // When a wrap-up marker was committed on the prior run, wrapUpDue compacts even inside the headroom margin
+    const wrapUpDueCompacts = decideCompaction({
+      request: generateRequest,
+      turns,
+      activeHistory: { turns, blocks },
+      blocks,
+      triggerTokens: 2_000,
+      tailBudgetBaseTokens: 2_400,
+      fitLimitTokens: 10_000,
+      mode: { kind: "auto", wrapUpDue: true },
+      tokenizer: "anthropic",
+      tokensBefore: 1_500,
+    });
+    expect(wrapUpDueCompacts).toMatchObject({ kind: "compact", trigger: "auto" });
 
     // When nothing prior can be compacted, automatic turns still generate (never self-block on estimate)
     const singleTurnGenerate = decideCompaction({
@@ -318,6 +337,7 @@ describe("decideCompaction repeated-compaction guard", () => {
       triggerTokens: 1_000,
       tailBudgetBaseTokens: 1_200,
       fitLimitTokens: 1_500,
+      mode: { kind: "auto", wrapUpDue: false },
       tokenizer: "anthropic",
       tokensBefore: 2_500,
     });
@@ -332,12 +352,7 @@ describe("decideCompaction repeated-compaction guard", () => {
       triggerTokens: 1_000,
       tailBudgetBaseTokens: 1_200,
       fitLimitTokens: 1_500,
-      forcedDecision: {
-        kind: "compact",
-        trigger: "auto",
-        fitLimitTokens: 1_500,
-        knownTooLarge: true,
-      },
+      mode: { kind: "overflow" },
       tokenizer: "anthropic",
       tokensBefore: 2_500,
     });
@@ -352,7 +367,7 @@ describe("decideCompaction repeated-compaction guard", () => {
       triggerTokens: 2_000,
       tailBudgetBaseTokens: 2_400,
       fitLimitTokens: 1_500,
-      forcedDecision: { kind: "compact", trigger: "manual", fitLimitTokens: 1_500 },
+      mode: { kind: "manual", controlMessageId: "ctrl-1" },
       tokenizer: "anthropic",
       tokensBefore: 2_500,
     });
