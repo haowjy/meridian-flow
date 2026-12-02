@@ -8,20 +8,26 @@ import {
 } from "@meridian/contracts/agents";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
 import type { AgentRevisionStore, PackageSave } from "../ports/agent-revision-store.js";
-import type { OfferedModel } from "./agent-model.js";
-import { checkPackage } from "./check-package.js";
-import { type CompiledPackage, isError } from "./compile-package.js";
+import {
+  type AgentModels,
+  modelListFallsBackToFlowDefault,
+  unofferedEntries,
+} from "./agent-model.js";
+import {
+  type CompiledPackage,
+  isError,
+  losesRestriction,
+  type PackageDiagnostic,
+} from "./compile-package.js";
 import { defaultManifest } from "./level-packages.js";
-import { agentPath, MANIFEST_PATH, skillPath, skillSlugOf } from "./mars.js";
+import { agentPath, MANIFEST_PATH, skillSlugOf } from "./mars.js";
 import {
   agentsOf,
-  filesDigest,
   folderOf,
   type PackageLevel,
   type PackageLevels,
   winners,
 } from "./package-levels.js";
-
 import { nameCatalog, resolveNode } from "./resolve-agent-names.js";
 
 export interface PackageSaver {
@@ -54,13 +60,14 @@ function writtenFiles(
 
 function changesOf(
   before: Record<string, string> | undefined,
-  after: Record<string, string> | undefined,
+  after: CompiledPackage | undefined,
   level: AgentsLevel,
   folder: string,
 ): AgentFileChange[] {
   const was = writtenFiles(before, level, folder);
-  const now = writtenFiles(after, level, folder);
+  const now = writtenFiles(after?.files, level, folder);
   return [...new Set([...Object.keys(was), ...Object.keys(now)])].sort().flatMap((path) => {
+    if (after && Object.hasOwn(after.problems, path)) return [];
     const change = !Object.hasOwn(was, path)
       ? "added"
       : !Object.hasOwn(now, path)
@@ -70,6 +77,16 @@ function changesOf(
           : null;
     return change ? [{ path: `${folder}${path}`, change }] : [];
   });
+}
+
+function orderedFindings(findings: readonly PackageDiagnostic[]): PackageDiagnostic[] {
+  const warnings = findings.filter((item) => item.severity === "warning");
+  return [
+    ...findings.filter(isError),
+    ...warnings.filter(losesRestriction),
+    ...warnings.filter((item) => !losesRestriction(item)),
+    ...findings.filter((item) => item.severity === "info"),
+  ];
 }
 
 function packagesOf(level: PackageLevel | undefined): Map<string, CompiledPackage> {
@@ -86,10 +103,10 @@ export function createPackageSaver(input: {
   store: AgentRevisionStore;
   levels: PackageLevels;
   levelFiles: AgentLevelFiles;
-  offeredModels: readonly OfferedModel[];
+  models: AgentModels;
   onSaved?: (userId: string, projectId: string | undefined, level: AgentsLevel) => void;
 }) {
-  const { store, levels, levelFiles } = input;
+  const { store, levels, levelFiles, models } = input;
   type Saves = Awaited<ReturnType<PackageLevels["readSaves"]>>;
 
   const savedPackageOf = async (save: PackageSave | null | undefined) =>
@@ -97,50 +114,135 @@ export function createPackageSaver(input: {
   const savedFiles = async (save: PackageSave | null | undefined) =>
     (await savedPackageOf(save))?.files;
 
-  function prepareSave(pkg: CompiledPackage | undefined, saved: CompiledPackage | undefined) {
-    const raw = pkg && checkPackage(pkg, input.offeredModels);
-    const blocked = Boolean(raw?.blocking.length);
-    const current = {
-      effective: pkg,
-      kept: [],
-      leftOut: blocked ? [] : (raw?.leftOut ?? []),
-      blocked,
-      findings: raw?.findings ?? [],
-    };
-    if (!pkg || !saved || !current.leftOut.length) return current;
-    const usable = new Set<string>([
-      ...saved.agents.filter((agent) => agent.definition).map((agent) => agentPath(agent.slug)),
-      ...saved.skills
-        .filter((skill) => !skill.diagnostics.some(isError))
-        .map((skill) => skillPath(skill.slug)),
-    ]);
-    const kept = current.leftOut.filter((path) => usable.has(path));
-    if (!kept.length) return current;
+  function findingsOf(pkg: CompiledPackage | undefined): PackageDiagnostic[] {
+    if (!pkg) return [];
+    return [
+      ...pkg.findings,
+      ...Object.entries(pkg.problems).flatMap(([file, message]): PackageDiagnostic[] =>
+        pkg.findings.some((item) => item.file === file && isError(item))
+          ? []
+          : [{ file, severity: "error", code: "flow.file-unreadable", path: [], message }],
+      ),
+      ...pkg.agents.flatMap(({ slug, definition }): PackageDiagnostic[] => {
+        if (!definition) return [];
+        const { metadata } = definition;
+        const finding = { file: agentPath(slug), code: "flow.model-unoffered", path: ["models"] };
+        if (modelListFallsBackToFlowDefault(metadata, models)) {
+          return [
+            {
+              ...finding,
+              severity: "warning",
+              message:
+                "This Agent's model list has no usable default, so it runs on Flow's default.",
+            },
+          ];
+        }
+        return unofferedEntries(metadata, models.offeredModels).map((name) => ({
+          ...finding,
+          severity: "info",
+          message: `Model ${name} isn't offered.`,
+        }));
+      }),
+    ];
+  }
 
-    const files = { ...pkg.files };
-    for (const path of kept) {
-      const slug = skillSlugOf(path);
-      const owns =
-        slug === undefined
-          ? (name: string) => name === path
-          : (name: string) => name.startsWith(`skills/${slug}/`);
-      for (const name of Object.keys(files)) if (owns(name)) delete files[name];
-      for (const [name, text] of Object.entries(saved.files)) if (owns(name)) files[name] = text;
+  function keepLastGood(
+    pkg: CompiledPackage | undefined,
+    saved: CompiledPackage | undefined,
+    level: AgentsLevel,
+    folder: string,
+  ) {
+    const kept: string[] = [];
+    const leftOut: string[] = [];
+    const held: PackageDiagnostic[] = [];
+    if (!pkg) return { effective: undefined, kept, leftOut, findings: held };
+
+    let effective = pkg;
+    const hold = (findings: PackageDiagnostic[]) => {
+      const files = { ...effective.files };
+      const problems = { ...effective.problems };
+      for (const path of new Set(findings.map((finding) => finding.file))) {
+        const slug = skillSlugOf(path);
+        const owns = slug
+          ? (file: string) => file.startsWith(`skills/${slug}/`)
+          : (file: string) => file === path;
+        for (const file of Object.keys(files)) if (owns(file)) delete files[file];
+        for (const file of Object.keys(problems)) if (owns(file)) delete problems[file];
+        if (
+          saved &&
+          Object.hasOwn(saved.files, path) &&
+          !saved.findings.some((item) => item.file === path && isError(item))
+        ) {
+          for (const [file, text] of Object.entries(saved.files)) {
+            if (owns(file)) files[file] = text;
+          }
+          kept.push(path);
+        } else {
+          leftOut.push(path);
+          if (path === MANIFEST_PATH && folder === "") files[path] = defaultManifest(level);
+        }
+        if (slug) {
+          const companions = new Set([...Object.keys(effective.files), ...Object.keys(files)]);
+          for (const file of companions) {
+            if (file === path || !owns(file) || files[file] === effective.files[file]) continue;
+            (Object.hasOwn(files, file) ? kept : leftOut).push(file);
+            held.push({
+              file,
+              severity: "error",
+              code: "flow.skill-required",
+              path: [],
+              message: `Fix ${path} to save this skill's files.`,
+            });
+          }
+        }
+      }
+      held.push(...findings);
+      effective = levels.compile({ coordinate: pkg.coordinate, files, problems });
+    };
+
+    // Check siblings under the manifest that will actually run, not the rejected edit.
+    const manifestErrors = (source: CompiledPackage) =>
+      source.findings.filter((item) => item.file === MANIFEST_PATH && isError(item));
+    const manifest = manifestErrors(effective);
+    if (manifest.length) hold(manifest);
+    if (manifestErrors(effective).length) {
+      const dependent = [
+        ...changesOf(saved?.files, pkg, level, folder).map(({ path }) => path.slice(folder.length)),
+        ...Object.keys(pkg.problems),
+      ]
+        .filter((path) => path !== MANIFEST_PATH)
+        .sort();
+      return {
+        effective: saved,
+        kept,
+        leftOut: [...leftOut, ...dependent],
+        findings: orderedFindings([
+          ...held,
+          ...dependent.map(
+            (file): PackageDiagnostic => ({
+              file,
+              severity: "error",
+              code: "flow.manifest-required",
+              path: [],
+              message: "Save a valid mars.toml to save this file.",
+            }),
+          ),
+        ]),
+      };
     }
-    const problems = { ...pkg.problems };
-    for (const path of kept) delete problems[path];
-    const effective = levels.compile({ coordinate: pkg.coordinate, files, problems });
-    const { findings, leftOut } = checkPackage(effective, input.offeredModels);
-    const held = new Set([...kept, ...leftOut]);
+
+    let findings = findingsOf(effective);
+    const errors = findings.filter(isError);
+    if (errors.length) {
+      hold(errors);
+      findings = findingsOf(effective);
+    }
+    const rejected = new Set([...kept, ...leftOut]);
     return {
-      blocked,
       effective,
       kept,
       leftOut,
-      findings: [
-        ...current.findings.filter((item) => held.has(item.file)),
-        ...findings.filter((item) => !held.has(item.file)),
-      ],
+      findings: orderedFindings([...held, ...findings.filter((item) => !rejected.has(item.file))]),
     };
   }
 
@@ -154,18 +256,10 @@ export function createPackageSaver(input: {
         const save = saves[level].find((item) => item.folder === folder);
         const saved = save?.packageRevisionId ? save : undefined;
         const savedPackage = await savedPackageOf(saved);
-        const { effective, blocked, findings } = prepareSave(pkg, savedPackage);
-        const state: AgentPackageStatus["state"] = !effective
-          ? saved
-            ? "removed"
-            : "saved"
-          : blocked
-            ? "cant-save"
-            : !saved
-              ? "not-saved"
-              : filesDigest(effective) === saved.contentDigest
-                ? "saved"
-                : "unsaved";
+        const findings = orderedFindings(findingsOf(pkg));
+        const changes = changesOf(savedPackage?.files, pkg, level, folder);
+        const unsaved = changes.length > 0 || findings.some(isError);
+        const state = !pkg && saved ? "removed" : unsaved ? "unsaved" : "saved";
         result.push({
           level,
           folder,
@@ -177,8 +271,9 @@ export function createPackageSaver(input: {
             save?.hasPrevious && !save.undoneSaveId
               ? { saveId: save.id, at: save.createdAt.toISOString(), by: save.savedBy }
               : null,
-          changes: changesOf(savedPackage?.files, effective?.files, level, folder),
+          changes,
           findings,
+          editDigest: pkg?.contentDigest ?? null,
         });
       }
     }
@@ -219,27 +314,26 @@ export function createPackageSaver(input: {
             const saved = latest?.packageRevisionId ? latest : undefined;
             if (!pkg && !saved) return { value: undefined };
             const savedPackage = await savedPackageOf(saved);
-            const { effective, kept, leftOut, blocked, findings } = prepareSave(pkg, savedPackage);
+            const { effective, kept, leftOut, findings } = keepLastGood(
+              pkg,
+              savedPackage,
+              level,
+              folder,
+            );
+            const held = new Set([...kept, ...leftOut].map((path) => `${folder}${path}`));
+            const changes = changesOf(savedPackage?.files, effective, level, folder).filter(
+              ({ path }) => !held.has(path),
+            );
             const base = {
               level,
               folder,
-              changes: changesOf(savedPackage?.files, effective?.files, level, folder),
+              changes,
               kept,
               leftOut,
               renamed: [] as string[],
-              savedBefore: saved !== undefined,
               findings: shownFindings(findings),
             };
-            if (blocked) {
-              return {
-                value: {
-                  ...base,
-                  outcome: "failed" as const,
-                  findings: findings.filter(isError),
-                },
-              };
-            }
-            if (effective && saved && filesDigest(effective) === saved.contentDigest) {
+            if (changes.length === 0 && pkg) {
               return { value: { ...base, outcome: "unchanged" as const } };
             }
             const revision = effective ? await levels.install(effective) : undefined;
@@ -277,10 +371,9 @@ export function createPackageSaver(input: {
         });
         before = after;
       }
-      if (outcomes.some((outcome) => outcome.outcome !== "failed")) {
+      if (outcomes.length) {
         const catalog = nameCatalog(savedLevels);
         for (const outcome of outcomes) {
-          if (outcome.outcome === "failed") continue;
           const pkg = packagesOf(savedLevels.find((level) => level.level === outcome.level)).get(
             outcome.folder,
           );

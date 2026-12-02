@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type CanonicalContextUri, parseContextUri } from "../context-uri.js";
+import { isAddressRoot, parseToolAddress } from "../address.js";
 import type { DocumentId, FolderId, UserId } from "../ids.js";
 import { parseRequestId } from "../request-id.js";
 import type { ThreadId, TurnId } from "../runtime/index.js";
@@ -11,14 +11,14 @@ export type ReferenceOccurrence =
       kind: "document";
       text: string;
       documentId: DocumentId;
-      uri: CanonicalContextUri;
+      uri: string;
     }
   | {
       type: "reference";
       kind: "folder";
       text: string;
       folderId: FolderId;
-      uri: CanonicalContextUri;
+      uri: string;
     };
 
 export type SkillOccurrence = {
@@ -33,7 +33,7 @@ export type UserMessageBlock =
   | { type: "text"; text: string }
   | ReferenceOccurrence
   | SkillOccurrence
-  | { type: "image"; documentId: DocumentId; uri: CanonicalContextUri };
+  | { type: "image"; documentId: DocumentId; uri: string };
 
 export type AdmittedMessageBlock =
   | Exclude<UserMessageBlock, { type: "image" }>
@@ -76,7 +76,7 @@ export function userMessageBlocksFromTurn(
             {
               type: "image",
               documentId: content.ref.documentId as DocumentId,
-              uri: content.ref.uri as CanonicalContextUri,
+              uri: content.ref.uri,
             },
           ]
         : [];
@@ -98,11 +98,11 @@ export type SubmittedReference =
   | {
       kind: "document";
       documentId: DocumentId;
-      uri: CanonicalContextUri;
+      uri: string;
       purpose: "reference" | "upload";
       intakeId?: string;
     }
-  | { kind: "folder"; folderId: FolderId; uri: CanonicalContextUri };
+  | { kind: "folder"; folderId: FolderId; uri: string };
 
 export type AdmissionFingerprint = string;
 
@@ -227,12 +227,8 @@ export function referenceOccurrenceContent(block: {
     )
       return null;
   }
-  const parsedUri = parseContextUri(content.uri);
-  if (
-    !parsedUri.ok ||
-    parsedUri.value.path.length === 0 ||
-    parsedUri.value.normalized !== content.uri
-  ) {
+  const parsedUri = parseToolAddress(content.uri);
+  if (!parsedUri || isAddressRoot(parsedUri) || parsedUri.normalized !== content.uri) {
     return null;
   }
   return content as ReadReferenceOccurrence;

@@ -65,7 +65,7 @@ stateDiagram-v2
 
 ### A turn's restore on its card
 
-A turn's restore in one draft (the card's `Undo turn`) is this press, keyed in the owner by turn and draft
+A turn's restore in one draft (the card's `Undo`) is this press, keyed in the owner by turn and draft
 (`DraftCommandOwner.restore`), which the card reads: the slot keeps no state of its own. The
 card's read of the turn (`TurnReceiptChip.restored`) says which press is in force, so a reload or
 another tab converges on it.
@@ -73,7 +73,7 @@ another tab converges on it.
 ```mermaid
 stateDiagram-v2
   [*] --> offered: the card's read offers it
-  offered --> sending: Undo turn
+  offered --> sending: Undo
   sending --> offered: it changed nothing, or never landed
   sending --> in_force: it took something back, and the card reads Undone with its Undo (its Ctrl+Z and sidebar steps)
   offered --> in_force: a newer read names a press (another tab's, or before a reload: the card's Undo only)

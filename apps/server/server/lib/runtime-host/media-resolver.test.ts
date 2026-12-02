@@ -10,7 +10,7 @@ import type { ObjectStorePort } from "../../domains/storage/index.js";
 import { createContextMediaResolver } from "./media-resolver.js";
 
 const context = { threadId: "thread-1", projectId: "project-1", actorUserId: "user-1" };
-const reference = { documentId: "document-1", uri: "uploads://@c1/image.png" };
+const reference = { documentId: "document-1", uri: ".meridian/chats/c1/uploads/image.png" };
 const part = { ref: reference, mediaType: "image/png", sizeBytes: 3, name: "image.png" };
 const window = { startMs: 1_000_000, lengthSeconds: 3600 };
 
@@ -110,7 +110,10 @@ describe("context media resolution", () => {
     await expect(
       resolver({
         reads: [],
-        availability: { kind: "available", entry: { uri: "uploads://@c1/renamed.png" } },
+        availability: {
+          kind: "available",
+          entry: { uri: ".meridian/chats/c1/uploads/renamed.png" },
+        },
       }).resolve(context, part, window),
     ).resolves.toMatchObject({ mediaType: "image/png" });
   });

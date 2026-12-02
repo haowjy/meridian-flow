@@ -20,7 +20,7 @@ const reference = (from: number, to: number): MarkdownReferenceOccurrence => ({
   to,
   kind: "document",
   documentId: "chapter-id",
-  uri: "manuscript://chapter.md",
+  uri: "manuscript/chapter.md",
 });
 const render = (
   source: string,
@@ -65,17 +65,17 @@ describe("source-authoritative transcript projection", () => {
     ]);
   });
   it("uses only an exact full-link range for reference identity", () => {
-    const source = "[**Chapter**](manuscript://chapter.md)";
+    const source = "[**Chapter**](/manuscript/chapter.md)";
     const html = render(source, [reference(0, source.length)]);
     expect(html).toContain('data-link-chip="dashed"');
     expect(html).toContain("<strong>Chapter</strong>");
     expect(render(source, [reference(1, source.length)])).toContain('data-link-chip="filled"');
     expect(render("Chapter", [reference(0, 7)])).not.toContain("data-link-chip");
     expect(render("[[Chapter]]", [reference(0, 11)])).not.toContain("data-link-chip");
-    expect(render("manuscript://chapter.md", [reference(0, 23)])).not.toContain("data-link-chip");
+    expect(render("manuscript/chapter.md", [reference(0, 23)])).not.toContain("data-link-chip");
   });
   it("preserves syntax links without granting submitted identity", () => {
-    expect(render("[Chapter](manuscript://chapter.md)")).toContain('data-link-chip="filled"');
+    expect(render("[Chapter](/manuscript/chapter.md)")).toContain('data-link-chip="filled"');
     expect(render("[web](https://example.com)")).toContain('target="_blank"');
   });
   it("projects exact skill tokens through escapes, entities, and user line breaks", () => {
@@ -103,7 +103,7 @@ describe("source-authoritative transcript projection", () => {
     expect(render("/outline", [], [skill(0, 7)])).not.toContain("data-composer-skill");
   });
   it("keeps an exact reference label intact instead of nesting a skill control", () => {
-    const source = "[/outline](manuscript://chapter.md)";
+    const source = "[/outline](/manuscript/chapter.md)";
     const html = render(source, [reference(0, source.length)], [skill(1)]);
     expect(html).toContain('data-link-chip="dashed"');
     expect(html).not.toContain("data-composer-skill");

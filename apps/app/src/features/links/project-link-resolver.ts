@@ -3,10 +3,11 @@ import {
   parseLinkRef,
   resolveStoredLink,
   resolveStoredLinkAddress,
+  titleFromPath,
 } from "@meridian/contracts";
-import { documentTitleFromUri, parseContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { ResolvedDocumentLink } from "@meridian/contracts/protocol";
-
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import { resolveDocumentLinks } from "@/client/api/document-links-api";
 import type { LinkSettlements } from "@/client/link-settlements";
 import {
@@ -165,13 +166,13 @@ function documentAnswer(document: LinkableDocument): DocumentAnswer | null {
 }
 
 function resolvedLink(document: LinkableDocument): ResolvedDocumentLink | null {
-  const parsed = parseContextUri(document.uri);
-  if (!parsed.ok) return null;
+  const parsed = parseToolAddress(document.uri);
+  const location = parsed && sourcePathOf(parsed);
+  if (!location) return null;
   return {
     documentId: document.documentId,
-    title: documentTitleFromUri(document.uri) ?? document.title,
-    scheme: parsed.value.scheme,
-    path: parsed.value.path,
+    title: titleFromPath(location.path) ?? document.title,
+    ...location,
     uri: document.uri,
     workId: document.workId,
     ...(document.rootThreadId ? { rootThreadId: document.rootThreadId } : {}),

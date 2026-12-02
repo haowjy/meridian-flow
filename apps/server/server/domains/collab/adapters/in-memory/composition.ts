@@ -84,8 +84,6 @@ export function createInMemoryCollabDomain(
   const projections = { refresh: runDocumentWriteHook };
   const lineage = createTurnLiveLineageReadModel({
     store: IN_MEMORY_TURN_LIVE_LINEAGE,
-    resolveDocumentUri: async (documentId) => documentId,
-    resolveLastDocumentUri: async (documentId) => documentId,
   });
 
   return createCollabFacade({
@@ -147,10 +145,8 @@ export function createInMemoryCollabDomain(
       ...createEffectiveDocumentReader({
         blockText: { grepTexts: async () => new Map(), wordCounts: async () => new Map() },
         documents: runtime.markdownDocuments,
-        schema,
         codec: runtime.codec,
         links,
-        resolveFiletype: resolveDocumentFiletype,
       }),
       async writeWorkCreatedContent() {
         throw new Error("Work creates need Postgres; the in-memory collab domain has no drafts");
@@ -191,7 +187,7 @@ function createInMemoryDraftStub(): CollabDrafts {
         return [];
       },
       async listItems() {
-        return { items: [], folders: [], threadTitles: new Map(), saw: {} };
+        return { items: [], folders: [], threadTitles: new Map(), saw: null };
       },
       async pendingDocumentCount() {
         return 0;
@@ -219,9 +215,6 @@ function createInMemoryDraftStub(): CollabDrafts {
 }
 
 const IN_MEMORY_TURN_LIVE_LINEAGE = {
-  async listLiveDocumentIdsForTurn(): Promise<DocumentId[]> {
-    return [];
-  },
   async listEditedDocumentIdsForTurn(): Promise<{ documentId: DocumentId; scope: "live" }[]> {
     return [];
   },
@@ -231,7 +224,7 @@ const IN_MEMORY_TURN_LIVE_LINEAGE = {
   async placesOf() {
     return new Map();
   },
-  async listTreeEntriesForTurn() {
+  async listTreeAddressesForTurn() {
     return [];
   },
 };

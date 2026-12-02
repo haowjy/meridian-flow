@@ -10,7 +10,7 @@ const file: TreeFile = {
   name: "routed.md",
   extension: "",
   path: "/notes/routed.md",
-  uri: "scratch://project/work/notes/routed.md",
+  uri: ".meridian/scratch/project/work/notes/routed.md",
   provisionalName: false,
   hasProperties: false,
   editable: true,

@@ -102,7 +102,7 @@ interface Grammar {
 
 const GRAMMARS: Record<"link" | "source", Grammar> = {
   link: {
-    address: (href, holderUri) => resolveDocumentHref(href, holderUri),
+    address: resolveDocumentHref,
     correspondenceKey(href, holderUri) {
       const target = resolveDocumentHref(href, holderUri);
       if (!target) return null;

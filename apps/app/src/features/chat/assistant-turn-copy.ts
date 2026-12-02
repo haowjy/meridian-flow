@@ -92,7 +92,7 @@ function prepareCopyAst(node: CopyAst, source: string): void {
   if (target && target.kind !== "external") {
     const label = node.children?.[0];
     if (
-      target.kind === "scheme" &&
+      target.kind === "address" &&
       source[node.position?.start.offset ?? -1] !== "[" &&
       node.children?.length === 1 &&
       label !== undefined &&

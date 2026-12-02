@@ -80,7 +80,6 @@ export interface AgentFileStatus {
   nameWarnings: AgentFinding[];
   savedNameWarnings: AgentFinding[];
   saved: boolean;
-  savedVersionInUse: boolean;
   pickable: boolean;
   shadows: AgentLevel[];
   hiddenBy: AgentLevel | null;
@@ -101,7 +100,6 @@ export const agentFilesSchema = z.object({
       nameWarnings: z.array(agentFindingSchema),
       savedNameWarnings: z.array(agentFindingSchema),
       saved: z.boolean(),
-      savedVersionInUse: z.boolean(),
       pickable: z.boolean(),
       shadows: z.array(agentLevelSchema),
       hiddenBy: agentLevelSchema.nullable(),

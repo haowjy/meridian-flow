@@ -1,10 +1,8 @@
 import type { Database } from "@meridian/database";
-import { contextSources, threads } from "@meridian/database/schema";
-import { and, eq, exists, isNull, type SQL } from "drizzle-orm";
-import { lineageHasLiveMember } from "../../../shared/draft-owner.js";
+import { threads } from "@meridian/database/schema";
+import { and, eq, type SQL } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { ScratchLineage, ScratchLineages } from "../../tree/index.js";
-import { LIVE_TREE, visibleDocuments } from "../../tree/index.js";
 
 export function createDrizzleScratchLineages(db: Database): ScratchLineages {
   async function roots(projectId: string, constraint: SQL | undefined): Promise<ScratchLineage[]> {
@@ -37,29 +35,6 @@ export function createDrizzleScratchLineages(db: Database): ScratchLineages {
         .where(and(eq(threads.projectId, projectId), eq(threads.ref, ref)))
         .limit(1);
       return member ? byId(projectId, member.rootThreadId) : null;
-    },
-    list(projectId) {
-      const notes = visibleDocuments(LIVE_TREE);
-      return roots(
-        projectId,
-        and(
-          lineageHasLiveMember(threads.id),
-          exists(
-            currentDrizzleDb(db)
-              .select({ id: notes.id })
-              .from(contextSources)
-              .innerJoin(notes, eq(notes.contextSourceId, contextSources.id))
-              .where(
-                and(
-                  eq(contextSources.rootThreadId, threads.id),
-                  eq(contextSources.scope, "lineage"),
-                  eq(contextSources.slug, "scratch"),
-                  isNull(contextSources.deletedAt),
-                ),
-              ),
-          ),
-        ),
-      );
     },
   };
 }

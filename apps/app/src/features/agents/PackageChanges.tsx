@@ -22,17 +22,15 @@ export function PackageChanges({
   const [opened, setOpened] = useState<AgentFileChange | null>(null);
   const documentOf = useAgentFileDocument(projectId);
   const { changes } = status;
-  if (changes.length === 0) return null;
-  const count =
-    status.state === "not-saved"
-      ? plural(changes.length, {
-          one: "# new file, never saved",
-          other: "# new files, never saved",
-        })
-      : plural(changes.length, {
-          one: "# file changed since the last save",
-          other: "# files changed since the last save",
-        });
+  const count = !status.saveId
+    ? plural(changes.length, {
+        one: "# new file, never saved",
+        other: "# new files, never saved",
+      })
+    : plural(changes.length, {
+        one: "# file changed since the last save",
+        other: "# files changed since the last save",
+      });
   return (
     <>
       <FindingsChip

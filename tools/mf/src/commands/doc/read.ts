@@ -24,9 +24,9 @@ export const docReadCommand: CommandSpec = {
     },
   },
   examples: [
-    './mf doc read "manuscript://Chapter 1"',
-    "./mf doc read scratch://@w3/notes --json",
-    './mf doc read "manuscript://Chapter 1" --draft k3x9a0b1c2d4',
+    './mf doc read "manuscript/Chapter 1"',
+    "./mf doc read .meridian/works/w3/scratch/notes --json",
+    './mf doc read "manuscript/Chapter 1" --draft k3x9a0b1c2d4',
   ],
   async run(ctx) {
     const session = await ctx.session();
@@ -40,8 +40,8 @@ export const docReadCommand: CommandSpec = {
     );
     const draft = stringOption(ctx, "draft");
     if (draft) {
-      const room = await resolveDocumentRoom(session, projectId, target, draft);
-      const content = await readMarkdown(session, room);
+      const { room, filetype } = await resolveDocumentRoom(session, projectId, target, draft);
+      const content = await readMarkdown(session, room, filetype);
       ctx.out.result({ uri: target.uri, draft, content }, (value) => value.content);
       return undefined;
     }

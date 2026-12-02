@@ -10,7 +10,13 @@ import {
   unitEditors,
   type WriteOptions,
 } from "@meridian/document-model";
-import { blocksOf, inlineOf, nodeOf } from "@meridian/loro-prosemirror";
+import {
+  blocksOf,
+  inlineOf,
+  nodeOf,
+  readCodeShape,
+  writeCodeBlock,
+} from "@meridian/loro-prosemirror";
 import type { ParsedContent } from "@meridian/markup";
 import { newBlockId, withBlockIds, withoutBlockIds } from "@meridian/prosemirror-schema";
 import type { Node as PMNode, Schema } from "prosemirror-model";
@@ -26,10 +32,17 @@ export class LoroDocument {
     readonly docs: RoomDocs,
     readonly schema: Schema,
     public write: WriteOptions = {},
+    readonly codeFiletype: string | null = null,
   ) {}
 
   top(): readonly ShapeBlock[] {
-    this.shapes ??= readDocument(this.docs);
+    if (this.shapes === null) {
+      if (this.codeFiletype === null) this.shapes = readDocument(this.docs);
+      else {
+        const block = readCodeShape(this.docs);
+        this.shapes = block ? [block] : [];
+      }
+    }
     return this.shapes;
   }
 
@@ -92,6 +105,14 @@ export class LoroDocument {
   }
 
   insertBlocks(after: LoroBlock | null, parsed: ParsedContent): LoroBlock[] {
+    if (this.codeFiletype !== null) {
+      if (parsed.blocks.length === 0) return [];
+      const existing = this.blocks()[0]?.text() ?? "";
+      const added = parsed.blocks.map((block) => block.textContent).join("\n");
+      const parts = after ? [existing, added] : [added, existing];
+      this.overwriteCodeText(parts.filter(Boolean).join("\n"));
+      return this.blocks();
+    }
     const blocks = blocksOf(
       this.schema.topNodeType.create(
         null,
@@ -107,8 +128,17 @@ export class LoroDocument {
   }
 
   deleteBlock(block: LoroBlock): void {
+    if (this.codeFiletype !== null) {
+      this.overwriteCodeText("");
+      return;
+    }
     const result = this.apply([{ kind: "delete", block: block.id }]);
     if (!result.ok) throw new Error(result.message);
+  }
+
+  overwriteCodeText(text: string): void {
+    writeCodeBlock(this.docs, text, this.codeFiletype, this.write);
+    this.forget();
   }
 
   recordPieces(a: LoroBlock, b: LoroBlock): void {

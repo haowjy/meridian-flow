@@ -31,7 +31,7 @@ transitions around the unlocked provider call:
 
 The stored wrap-up marker (notes step) carries the finish-turn facts: the conversation is
 nearing its context limit and will be summarized next, the model may finish its current step
-and save durable canon or world state to `kb://` or working notes to `scratch://`, and the
+and save durable canon or world state to `kb/` or working notes to `.meridian/scratch/`, and the
 summary carries the conversation forward without a handoff file. History replays the marker
 as stored, inside the usual system-update wrapper.
 

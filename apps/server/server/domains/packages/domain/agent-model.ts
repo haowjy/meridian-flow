@@ -55,6 +55,12 @@ export function chooseAgentModel(
   return fallback === undefined ? first : { model: fallback };
 }
 
+export function modelListFallsBackToFlowDefault(meta: ModelMetadata, models: ModelLookup): boolean {
+  if (!meta.models?.length) return false;
+  const choice = chooseAgentModel(meta, models);
+  return choice !== undefined && choice.modelName === undefined;
+}
+
 function matchesGlob(pattern: string, model: string): boolean {
   // Mars recognizes only '*' in model globs; brackets and '?' are literal.
   const [head, ...rest] = pattern.split("*");

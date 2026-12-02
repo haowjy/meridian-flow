@@ -4,7 +4,7 @@ A draft (a `drafts` row, named by a Work or, under No Work, a root chat) is its 
 records and its fork rooms (`document_forks`, design §2). Apply or Discard, pressed on one change,
 a document, a draft or every draft of a Work, is one command, `press`
 (`adapters/drizzle-press.ts`, routes `POST /api/projects/:id/press` and `/press/undo`). So is a
-Draft chat turn's restore, its card's `Undo turn`. There is no folder scope.
+Draft chat turn's restore, its card's `Undo`. There is no folder scope.
 
 ## What a press does
 
@@ -41,27 +41,24 @@ never makes one.
   never waits for or refuses a press over the tab's typing. A document it names no version for
   counts as never shown, so a removal there does not land.
 - **The tree half.** A `document` scope takes that node's pending records; `draft` and `work`
-  take every pending record of each draft; a `change` takes none. `saw` is the cut of the lists
+  take every pending record of each draft; a `change` takes none. `saw` is the cut of the project's list
   the review was drawn from: records admitted after it stay pending. A `saw` past what the
   server's list holds counts what the server holds of it, as `liveVersions` counts only the Live
   the server holds: a record the tab saw that has not reached the server is not there to land, and
   stays pending when it arrives. The press never waits for the tab's sync. Apply is the tree Apply
   (`createApplyTreeOperations`, the same judge, locks and `apply_command_trees` rows); Discard is
-  `discardTreeRecords`. The tree lists take a command name once, so each draft's part is named
+  `discardTreeRecords`. The list takes a command name once, so each draft's part is named
   `<command>_<draft>` there.
-- **The draft's records are read under the project key.** A press adds the
-  account key for home-file changes. Reads for the press happen in its command;
+- **The draft's records are read under the project key.** A press never reads the account list.
+  Reads for the press happen in its command;
   the earlier walk only flushes loaded fork rooms. The command records its
   result, so a resend that finds the first request still running is a 503 (sent again), and an
   id stored for another body, or settled `never`, is the routes' 409 `command_conflict`
   (`storedAnswer` in `lib/draft-review-route.ts`). The driver then resolves the id: a `never`
   settles as never-ran, but an id that holds another body's `done` resolves to that body's result,
   since resolve reads the id alone. Every command route shares this; only a client bug reaches it.
-- Press starts with the project key. If the selected text or tree changes touch
-  a home file, the runner rolls back the plan and starts again with the acting
-  account's key too. Deliveries run after commit.
 
-## Restore: the turn card's Undo turn
+## Restore: the draft turn card's Undo
 
 `restore` on a turn in one draft takes back what the turn did there that the draft still holds,
 as one press: its writes into the draft's text and its tree changes still pending there. What
@@ -112,11 +109,12 @@ come back by `restoreDiscard`. While a restore is in force, the turn
 card reads each tree change it took as `undone` (`TurnDraftState`), by the command that settled
 it.
 
-The card's own Undo (`reverse_turn`, [reversal](reversal.md)) takes none of this: it takes the
-turn's writes and tree changes outside a draft, so a Draft chat's reply has one action on its
-card. Restore takes back each write by the Undo rule, never by putting a text doc back to the
-turn's first version: that would also reverse whatever came after in the doc (half of a later
-split).
+The card's Undo (`reverse_turn`, [reversal](reversal.md)) takes back the turn's live changes.
+For a reply that also landed edits in Your files, the same command runs this restore on
+each touched draft after the live inverse. That combined Undo is not a press and has no
+`unpress`. Draft-only replies still use the restore press. Both take back each write by the
+Undo rule, never by putting a text doc back to the turn's first version: that would also
+reverse whatever came after it (half of a later split).
 
 ## Discard, and what goes to Trash
 

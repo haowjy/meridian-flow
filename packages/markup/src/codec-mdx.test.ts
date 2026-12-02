@@ -144,7 +144,7 @@ describe("mdx prose and component round-trip corpus", () => {
         t(" here."),
       ),
       schema.node("figure", {
-        src: "uploads://w1/map.png",
+        src: "/.meridian/uploads/w1/map.png",
         alt: "Realm map",
         label: "fig-map",
         caption: "The northern provinces",

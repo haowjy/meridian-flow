@@ -202,8 +202,8 @@ A plain address resolves against the replay of the list (`resolveReplayAddress`)
 to "not there" once the list has synced, or to "waiting for the list" until it has. A bound
 document this source's tree does not list holds (`held`), and `ReadableProjectRoute` decides what
 to show from the id, every source's tree (`useProjectTrees`) and the id's standing
-(`ProjectStandings`): found in another source, the route goes there, to that source's owner (a
-project document moved to `user://` or another Work's Scratch included); in Trash, main shows its
+(`ProjectStandings`): found in another source, the route goes there, to that source's owner;
+in Trash, main shows its
 Trash view, unless a draft retains the document or the writer's own removal is sending main back;
 purged, the Trash view says it is gone for good; in no list once synced, the id is forgotten and
 the address decides. The observer never navigates main: it keeps copies, notices and recents.
@@ -298,15 +298,11 @@ header projections but never decide the body identity or reject a subagent.
 ## Document review state
 
 What a document paints is its document view (`client/project-shell/document-views.ts`), keyed by
-document id per account and project in session storage: Live or Draft, the pinned draft (owner and
-item), and Show changes. A document opens on Live; a draft paints only when the writer picks it or
-arrives at an address naming it, and a draft-created document paints its own draft. `views.ts`
-resolves the paint and holds it while the pinned owner's list loads, so a document never paints
-Live and then the draft. A view lasts only as long as the scope's draft owner: when a Work pick, a
-chat switch or a new chat's composer changes whose drafts the scope shows, pins to another owner's
-draft end and the toggle goes to Draft (`enterScope`): each page shows the new scope's own draft
-where it has one, else Live, and never the chat before's draft. A page only a draft holds stays on
-it.
+document id per account and project in session storage. A pin to a draft outside the scope
+takes precedence; otherwise the shell's [Live/Draft choice](tree-version-state-machine.md) picks
+the room. Draft paints the scope's fork even if no changes are listed, so typing there starts a
+draft edit. A scope change ends pins to another owner's draft and takes on the new scope's
+choice (`enterScope`). A page only a draft holds stays on it.
 
 Every document host (main, the side, the phone) has its own review (`DocumentReview.tsx`); its
 Review changes is `useHostReviewMode`, read from main's address or the side's stored slot. Only a

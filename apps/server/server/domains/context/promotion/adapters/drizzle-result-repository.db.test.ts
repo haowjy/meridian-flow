@@ -51,7 +51,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Result reconciliation",
-        slug: "result-reconciliation",
       });
       await db.insert(threads).values({
         rootThreadId: THREAD_ID,

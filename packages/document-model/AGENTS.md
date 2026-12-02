@@ -125,7 +125,7 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   change, the edit it made in each room (`PressedChange`, JSON for `press_changes`). `undoPress`
   takes both sides of every change back (`takeBack`), Live's first; then the fork is returned to
   pending. A press over several drafts is undone one draft at a time, newest first.
-  A turn's restore press (its card's `Undo turn`) is the same rule: `undoEdits` over the turn's stored edits, newest first (the
+  A turn's restore press (its card's `Undo`) is the same rule: `undoEdits` over the turn's stored edits, newest first (the
   server's `drizzle-turn-restore.ts`); there is no frontier restore. The hand-run fuzz is
   [block-changes-fuzz](../loro-prosemirror/.context/qa/block-changes-fuzz.md); run it at 10,000
   seeds after changing any of this.

@@ -8,27 +8,23 @@ only stands in front of it while it holds.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> saving: Save, said at once from the files query
-  saving --> saved: the server saved it
-  saving --> failed: a package-level Error (a 200, not a refusal)
-  saving --> [*]: unchanged with nothing held back, or the server listed no such package
+  [*] --> saving: Save
+  saving --> [*]: no package outcome
+  saving --> answered: server names files saved and not saved
   saving --> unreached: no usable answer
   unreached --> saving: Retry
-  saved --> undone: Undo succeeds
+  answered --> saving: Save remaining changes
+  answered --> undone: Undo succeeds
   undone --> saving: Save
-  saved --> [*]: the package changes from how the Save left it
-  failed --> [*]: its files or their findings change
-  undone --> [*]: the package changes after Undo's files are read
-  unreached --> [*]: the package changes
+  answered --> [*]: raw files or latest save change
+  undone --> [*]: raw files or latest save change
+  unreached --> [*]: raw files or latest save change
 ```
 
-- **`saving` is predicted from the files query**: a package-level Error (state `cant-save`, or
-  an Error in a file that defines no Agent or skill) shows "Not saved"; a package whose every
-  change is to an item with an Error saved nothing new; anything else "Saved". Undo is offered
-  once the server gives a `saveId`. The server's outcome replaces it. What is out of use is not
-  taken from the outcome (only the server knows which held item keeps a good save): it is counted
-  from the files with `troubleAfterSave`, which says the same of the files before the Save and of
-  the files read after it, so the count never changes when the answer lands.
+An answer reflects the server's decision, including a Save that published nothing. The pending
+word does not predict what will save. A second press while a request is pending shares that
+answer. Files with Errors remain Unsaved, and Save stays available.
+
 ## Save Undo
 
 ```mermaid
@@ -52,12 +48,9 @@ Save and Undo publish the same agent-files hint as document edits, including tex
   again and then holds while the package is as Undo left it and reads Unsaved; one that reads Saved
   shows nothing, the state says it. Only pending requests and failures awaiting retry are kept by `saveId`. Completed results
   come from package status, not tab memory.
-- **A word holds while the package is as the word speaks of it** (its state, `saveId`, changes
-  and findings): for a settled `saved` or `undone`, as the files read after it, and the word holds
-  until that read lands (judged against the package as pressed, the fresh files dropped it for a
-  frame); for the rest, as the writer pressed it. Typing after a Save ends the word even when the same file changes again,
-  and so does putting a file back by hand. Holding `saved` on the state alone left "1 not in use"
-  up after a hand revert made the package read `saved`.
+- **A word holds for the raw file cut and save it describes**: after a Save or Undo, the word
+  holds until the files query catches up. The raw edit digest ends it on new typing, even when
+  the set of changed paths stays the same.
 - **Retry sends the Save again with nothing to match it by.** That is safe: a Save of files
   that already are the saved version answers `unchanged`. A second Undo of one `saveId` answers
   `undone: false` with `already-undone`, distinct from `later-save`.

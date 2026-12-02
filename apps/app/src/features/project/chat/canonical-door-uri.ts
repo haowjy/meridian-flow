@@ -1,22 +1,6 @@
-import {
-  canonicalContextUri,
-  formatParsedContextUri,
-  isOwnedContextScheme,
-  type ParsedContextAuthority,
-  parseContextUri,
-} from "@meridian/contracts/context-uri";
-import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { decodeWorkHandle } from "@meridian/contracts/works";
-
-function doorAuthority(
-  target: { rootThreadId?: string },
-  handles: { ownerRef?: string | null; workHandle?: string | null },
-): ParsedContextAuthority | null {
-  if (target.rootThreadId)
-    return handles.ownerRef ? { kind: "lineage", rootThreadRef: handles.ownerRef } : null;
-  const workHandle = handles.workHandle ? decodeWorkHandle(handles.workHandle) : null;
-  return workHandle ? { kind: "work", workHandle } : null;
-}
+import { formatAddress, type ScratchOwner } from "@meridian/contracts/address";
+import { decodeWorkHandle, parseHandle } from "@meridian/contracts/handles";
+import { type ProjectContextTreeScheme, sourceAddress } from "@meridian/contracts/protocol";
 
 export function canonicalDoorUri(
   target: {
@@ -30,14 +14,18 @@ export function canonicalDoorUri(
     workHandle?: string | null;
   },
 ): string | null {
-  if (!isOwnedContextScheme(target.scheme)) return canonicalContextUri(target.scheme, target.path);
-  const authority = doorAuthority(target, handles);
-  if (!authority) return null;
-  try {
-    const uri = formatParsedContextUri(target.scheme, target.path.replace(/^\/+/, ""), authority);
-    const parsed = parseContextUri(uri);
-    return parsed.ok ? parsed.value.normalized : null;
-  } catch {
-    return null;
+  const address = sourceAddress(target.scheme, target.path);
+  if (address.mount.kind === "uploads") return null;
+  if (address.mount.kind !== "scratch") return address.normalized;
+  let owner: ScratchOwner;
+  if (target.rootThreadId) {
+    const ref = handles.ownerRef;
+    if (!ref || parseHandle(ref)?.kind !== "chat") return null;
+    owner = { kind: "chat", chatRef: ref };
+  } else {
+    const workHandle = handles.workHandle && decodeWorkHandle(handles.workHandle);
+    if (!workHandle) return null;
+    owner = { kind: "work", workHandle };
   }
+  return formatAddress({ mount: { kind: "scratch", owner }, path: address.path });
 }

@@ -19,7 +19,7 @@ export const docEditCommand: CommandSpec = {
         "Type in this draft instead of Live: its fork, or Live's room for a document only the draft holds",
     },
   },
-  examples: ['./mf doc edit "manuscript://Chapter 1" --find "rang" --replace "tolled"'],
+  examples: ['./mf doc edit "manuscript/Chapter 1" --find "rang" --replace "tolled"'],
   async run(ctx) {
     const session = await ctx.session();
     const projectId = await resolveProjectId(session, stringOption(ctx, "project"));
@@ -34,8 +34,8 @@ export const docEditCommand: CommandSpec = {
     const replace = stringOption(ctx, "replace");
     if (!find || replace === undefined) throw usageError("--find and --replace are required");
     const draft = stringOption(ctx, "draft");
-    const room = await resolveDocumentRoom(session, projectId, target, draft);
-    await typeOver(session, room, find, replace);
+    const { room, filetype } = await resolveDocumentRoom(session, projectId, target, draft);
+    await typeOver(session, room, filetype, find, replace);
     ctx.out.result(
       {
         uri: target.uri,

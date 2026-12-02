@@ -224,7 +224,7 @@ describe("conversation summarizer", () => {
           content: {
             toolCallId: `read${i}`,
             toolName: "read",
-            input: { path: `manuscript://chapter-${i}.md` },
+            input: { path: `manuscript/chapter-${i}.md` },
           },
         },
         {
@@ -255,7 +255,7 @@ describe("conversation summarizer", () => {
     ];
     expect(await rig.service.summarize(rig.input)).toMatchObject({ kind: "complete" });
     for (let i = 0; i < 4; i++)
-      expect(JSON.stringify(rig.requests)).toContain(`manuscript://chapter-${i}.md`);
+      expect(JSON.stringify(rig.requests)).toContain(`manuscript/chapter-${i}.md`);
     expect(JSON.stringify(rig.requests).length).toBeLessThan(20_000);
   });
 
@@ -497,7 +497,7 @@ it("C7b warm brief preserves the source request and tools, correlating rows to t
     source: { threadId: "thread", throughTurnId: "cutoff" },
     instruction: "handoff",
     incomingAgentName: "Editor",
-    changedDocuments: ["manuscript://chapter-12.md"],
+    changedDocuments: ["manuscript/chapter-12.md"],
     requestInHand: sourceRequest,
   });
   const request = rig.requests[0];

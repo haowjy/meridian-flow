@@ -16,7 +16,7 @@ const HOLDER = "00000000-0000-4000-8000-000000000a03" as DocumentId;
 const schema = buildDocumentSchema();
 const plannedHolder = {
   documentId: HOLDER,
-  uri: "kb://holder",
+  uri: "kb/holder",
   projectId: "binding",
   filetype: "markdown",
 };
@@ -29,9 +29,9 @@ function setup() {
     links: createStaticDocumentLinkScopes({
       projectId: "binding",
       documents: [
-        { documentId: A, uri: "kb://A" },
-        { documentId: B, uri: "kb://moved/B" },
-        { documentId: HOLDER, uri: "kb://holder" },
+        { documentId: A, uri: "kb/A" },
+        { documentId: B, uri: "kb/moved/B" },
+        { documentId: HOLDER, uri: "kb/holder" },
       ].map((document) => ({
         ...document,
         owner: { workId: null },
@@ -61,7 +61,7 @@ describe("planned link binding", () => {
     const result = await subject.planned.bindPlannedMarkdown({
       holder: plannedHolder,
       planned: emptyPlan,
-      markdown: "[x](kb://A) [y](kb://unknown) [z](kb://later)",
+      markdown: "[x](/kb/A) [y](/kb/unknown) [z](/kb/later)",
       targets: new Map([
         [0, B],
         [1, B],
@@ -79,12 +79,12 @@ describe("planned link binding", () => {
     const result = await subject.planned.bindPlannedMarkdown({
       holder: {
         documentId: NEW_HOLDER,
-        uri: "kb://new/holder",
+        uri: "kb/new/holder",
         projectId: "binding",
         filetype: "markdown",
       },
-      markdown: "[a](kb://x) [b](kb://A) [c](kb://dangling)",
-      hrefs: new Map([[0, "kb://new/not-yet"]]),
+      markdown: "[a](/kb/x) [b](/kb/A) [c](/kb/dangling)",
+      hrefs: new Map([[0, "kb/new/not-yet"]]),
       targets: new Map([[0, PLANNED]]),
       planned: new Set([PLANNED]),
     });
@@ -103,7 +103,7 @@ describe("planned link binding", () => {
     const result = await subject.planned.bindPlannedMarkdown({
       holder: plannedHolder,
       planned: emptyPlan,
-      markdown: "[x](kb://A)",
+      markdown: "[x](/kb/A)",
       targets: new Map([[0, invalidId]]),
     });
     expect(walkLinkOccurrences(result.content.blocks)[0]?.attrs).toMatchObject({
@@ -119,7 +119,7 @@ describe("planned link binding", () => {
     await expect(
       subject.ordinary.bindMarkdown({
         holder: { documentId: HOLDER },
-        markdown: "[x](kb://A)",
+        markdown: "[x](/kb/A)",
         targets: new Map([[0, B]]),
       } as never),
     ).rejects.toThrow("import binder");
@@ -127,7 +127,7 @@ describe("planned link binding", () => {
       subject.planned.bindPlannedMarkdown({
         holder: plannedHolder,
         planned: emptyPlan,
-        markdown: "[x](kb://A)",
+        markdown: "[x](/kb/A)",
         targets: new Map([[1, B]]),
       }),
     ).rejects.toThrow("occurrence");

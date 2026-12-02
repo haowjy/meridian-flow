@@ -12,10 +12,3 @@ export async function codeFiletypeOf(
   if (classification.kind === "unknown") return null;
   throw new Error(`Document ${documentId} has untracked filetype ${filetype} and no text`);
 }
-
-export async function isCodeDocument(
-  resolveFiletype: (documentId: DocumentId) => Promise<string | null>,
-  documentId: DocumentId,
-): Promise<boolean> {
-  return (await codeFiletypeOf(resolveFiletype, documentId)) !== null;
-}

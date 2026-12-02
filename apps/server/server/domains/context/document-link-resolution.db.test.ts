@@ -69,7 +69,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       sourceOf.clear();
       const db = database.current;
       await db.insert(users).values(conformanceUserValues(u, "canonical-links"));
-      await db.insert(projects).values([{ id: p, userId: u, name: "Project", slug: "project" }]);
+      await db.insert(projects).values([{ id: p, userId: u, name: "Project" }]);
       await db.insert(works).values([
         {
           id: noWork,
@@ -126,7 +126,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           retained: async () => new Set(),
         },
       };
-      for (const baseUri of [null, "scratch://@c1/holder"]) {
+      for (const baseUri of [null, ".meridian/chats/c1/scratch/holder"]) {
         const response = await handleDocumentLinkResolveRequest(deps, {
           projectId: p,
           userId: u as never,
@@ -134,16 +134,16 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             rootThreadId: root,
             baseUri,
             links: [
-              { ref: `doc:${chapter}`, href: "manuscript://chapter" },
-              { ref: `folder:${act}`, href: "manuscript://Act%201/" },
-              { ref: null, href: "manuscript://Act%201/" },
+              { ref: `doc:${chapter}`, href: "/manuscript/chapter" },
+              { ref: `folder:${act}`, href: "/manuscript/Act%201/" },
+              { ref: null, href: "/manuscript/Act%201/" },
             ],
           },
         });
         expect(response.answers).toMatchObject([
           { state: "document", document: { id: chapter } },
-          { state: "folder", folder: { id: act, name: "Act 1", uri: "manuscript://Act 1" } },
-          { state: "folder", folder: { id: act, name: "Act 1", uri: "manuscript://Act 1" } },
+          { state: "folder", folder: { id: act, name: "Act 1", uri: "manuscript/Act 1" } },
+          { state: "folder", folder: { id: act, name: "Act 1", uri: "manuscript/Act 1" } },
         ]);
       }
       await change(source, (writer) => writer.delete(LIVE, "system", act));
@@ -153,7 +153,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         request: {
           rootThreadId: root,
           baseUri: null,
-          links: [{ ref: `folder:${act}`, href: "manuscript://Act%201/" }],
+          links: [{ ref: `folder:${act}`, href: "/manuscript/Act%201/" }],
         },
       });
       expect(gone.answers).toEqual([{ state: "gone" }]);
@@ -190,17 +190,16 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         });
       return seedDocument(sourceId, name, { id: documentId, ...(filetype ? { filetype } : {}) });
     }
-    it("opens all canonical schemes, explicit other Work and no-Work targets", async () => {
+    it("opens all canonical mounts, explicit other Work and no-Work targets", async () => {
       const r = resolver();
-      for (const [scheme, workId, qualifier] of [
-        ["manuscript", null, ""],
-        ["kb", null, ""],
-        ["unfiled", null, ""],
-        ["user", null, ""],
-        ["scratch", b, "@w3/"],
+      for (const [scheme, workId, uri] of [
+        ["manuscript", null, "manuscript/Gate"],
+        ["kb", null, "kb/Gate"],
+        ["unfiled", null, ".meridian/unfiled/Gate"],
+        ["user", null, "~/Gate"],
+        ["scratch", b, ".meridian/works/w3/scratch/Gate"],
       ] as const) {
         const id = await add(scheme, "Gate", workId);
-        const uri = `${scheme}://${qualifier}Gate`;
         expect(await r.resolve({ projectId: p, userId: u, workId: a, uri })).toMatchObject({
           documentId: id,
           uri,
@@ -224,14 +223,16 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           ...(chat ? { chatId: chat } : {}),
           uri,
         });
-      expect(await resolveUpload("uploads://@c9/Gate")).toMatchObject({
+      expect(await resolveUpload(".meridian/chats/c9/uploads/Gate")).toMatchObject({
         documentId: upload,
-        uri: "uploads://@c9/Gate",
+        uri: ".meridian/chats/c9/uploads/Gate",
         chatThreadId: chatId,
       });
-      expect(await resolveUpload("uploads://Gate", chatId)).toMatchObject({ documentId: upload });
-      expect(await resolveUpload("uploads://Gate")).toBeNull();
-      expect(await resolveUpload("uploads://@w3/Gate")).toBeNull();
+      expect(await resolveUpload(".meridian/uploads/Gate", chatId)).toMatchObject({
+        documentId: upload,
+      });
+      expect(await resolveUpload(".meridian/uploads/Gate")).toBeNull();
+      expect(await resolveUpload(".meridian/works/w3/uploads/Gate")).toBeNull();
     });
     it("canonicalizes prose aliases before exact-first non-prose omission", async () => {
       const r = resolver();
@@ -240,11 +241,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         r.resolve({
           projectId: p,
           userId: u,
-          uri: `manuscript://${path}`,
+          uri: `manuscript/${path}`,
         });
       expect(await resolve("outline")).toMatchObject({
         documentId: data,
-        uri: "manuscript://outline.json",
+        uri: "manuscript/outline.json",
       });
       const prose = crypto.randomUUID();
       const dataSource = sourceOf.get(data);
@@ -253,7 +254,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       for (const path of ["outline", "outline.md", "outline.txt"])
         expect(await resolve(path)).toMatchObject({
           documentId: prose,
-          uri: "manuscript://outline",
+          uri: "manuscript/outline",
         });
       expect(await resolve("outline.json")).toMatchObject({ documentId: data });
     });
@@ -266,7 +267,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           projectId: p,
           userId: u,
           workId: a,
-          uri: "scratch://Gate",
+          uri: ".meridian/scratch/Gate",
         }),
       ).toMatchObject({ documentId: local });
       expect(
@@ -274,7 +275,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           projectId: p,
           userId: u,
           workId: null,
-          uri: "scratch://Gate",
+          uri: ".meridian/scratch/Gate",
         }),
       ).toBeNull();
       await database.current.update(works).set({ archivedAt: new Date() }).where(eq(works.id, b));
@@ -283,7 +284,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           projectId: p,
           userId: u,
           workId: a,
-          uri: "scratch://@w3/Gate",
+          uri: ".meridian/works/w3/scratch/Gate",
         }),
       ).toMatchObject({ scheme: "scratch", path: "Gate" });
       await database.current.update(works).set({ deletedAt: new Date() }).where(eq(works.id, b));
@@ -292,7 +293,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           projectId: p,
           userId: u,
           workId: a,
-          uri: "scratch://@w3/Gate",
+          uri: ".meridian/works/w3/scratch/Gate",
         }),
       ).toMatchObject({ scheme: "scratch", path: "Gate" });
       await change(sourceOf.get(local) as string, (writer) => writer.delete(LIVE, "system", local));
@@ -301,7 +302,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           projectId: p,
           userId: u,
           workId: a,
-          uri: "scratch://Gate",
+          uri: ".meridian/scratch/Gate",
         }),
       ).toBeNull();
     });
@@ -314,12 +315,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const input = {
         projectId: p,
         userId: u,
-        uri: "manuscript://old",
+        uri: "manuscript/old",
       };
       const chat = { ...input, previousLocations: true };
       expect(await r.resolve(chat)).toMatchObject({
         documentId: targetId,
-        uri: "manuscript://new",
+        uri: "manuscript/new",
       });
       expect(await r.resolve(input)).toBeNull();
       const fileAccess: DocumentLinkRouteDeps["fileAccess"] = {
@@ -346,14 +347,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           request: {
             baseUri: null,
             ...(holderDocumentId ? { holderDocumentId } : {}),
-            links: [{ ref: null, href: "manuscript://old" }],
+            links: [{ ref: null, href: "/manuscript/old" }],
           },
         });
       expect((await routeResolve()).answers).toMatchObject([
         { state: "document", document: { id: targetId } },
       ]);
       expect((await routeResolve(crypto.randomUUID())).answers).toEqual([
-        { state: "missing", uri: "manuscript://old" },
+        { state: "missing", uri: "manuscript/old" },
       ]);
 
       const occupant = crypto.randomUUID();
@@ -383,10 +384,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       await seedDocument(lineageSource, "note", { id: note });
       const rows = [
-        { id: note, uri: "scratch://@c1/note", workId: null, rootThreadId: root },
-        { id: await add("scratch", "named", b), uri: "scratch://@w3/named", workId: b },
-        { id: await add("manuscript", "chapter"), uri: "manuscript://chapter", workId: null },
-        { id: await add("user", "personal"), uri: "user://personal", workId: null },
+        { id: note, uri: ".meridian/chats/c1/scratch/note", workId: null, rootThreadId: root },
+        {
+          id: await add("scratch", "named", b),
+          uri: ".meridian/works/w3/scratch/named",
+          workId: b,
+        },
+        { id: await add("manuscript", "chapter"), uri: "manuscript/chapter", workId: null },
+        { id: await add("user", "personal"), uri: "~/personal", workId: null },
       ];
       const fileAccess: DocumentLinkRouteDeps["fileAccess"] = {
         listAccess: async (_principal, ids) => new Map(ids.map((id) => [id, {} as never])),
@@ -469,7 +474,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             baseUri: null,
             links: ["created", "live", "elsewhere"].map((name) => ({
               ref: null,
-              href: `manuscript://${name}`,
+              href: `/manuscript/${name}`,
             })),
           },
         });
@@ -503,9 +508,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const otherProject = crypto.randomUUID();
       const otherSource = crypto.randomUUID();
       const foreign = crypto.randomUUID();
-      await db
-        .insert(projects)
-        .values({ id: otherProject, userId: u, name: "Other", slug: "other-project" });
+      await db.insert(projects).values({ id: otherProject, userId: u, name: "Other" });
       await db.insert(contextSources).values({
         id: otherSource,
         projectId: otherProject,
@@ -563,18 +566,18 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         projectId: p,
         userId: u as never,
         request: {
-          baseUri: "manuscript://holder",
+          baseUri: "manuscript/holder",
           links: [
-            { ref: `doc:${live}`, href: "manuscript://old-live" },
-            { ref: `doc:${deleted}`, href: "manuscript://deleted" },
-            { ref: `doc:${discarded}`, href: "manuscript://discarded" },
-            { ref: `doc:${secret}`, href: "manuscript://secret" },
-            { ref: `doc:${foreign}`, href: "manuscript://foreign" },
-            { ref: `ahead:${settled}`, href: "manuscript://elsewhere" },
-            { ref: `ahead:${unsettled}`, href: "manuscript://later#scene" },
-            { ref: `ahead:${settledGone}`, href: "manuscript://deleted" },
-            { ref: `ahead:${occupied}`, href: "manuscript://live" },
-            { ref: "doc:not-a-uuid", href: "manuscript://live" },
+            { ref: `doc:${live}`, href: "/manuscript/old-live" },
+            { ref: `doc:${deleted}`, href: "/manuscript/deleted" },
+            { ref: `doc:${discarded}`, href: "/manuscript/discarded" },
+            { ref: `doc:${secret}`, href: "/manuscript/secret" },
+            { ref: `doc:${foreign}`, href: "/manuscript/foreign" },
+            { ref: `ahead:${settled}`, href: "/manuscript/elsewhere" },
+            { ref: `ahead:${unsettled}`, href: "/manuscript/later#scene" },
+            { ref: `ahead:${settledGone}`, href: "/manuscript/deleted" },
+            { ref: `ahead:${occupied}`, href: "/manuscript/live" },
+            { ref: "doc:not-a-uuid", href: "/manuscript/live" },
             { ref: null, href: "live" },
             { ref: null, href: "https://example.com" },
           ],
@@ -592,7 +595,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         { state: "gone" },
         { state: "gone" },
         liveDocument,
-        { state: "missing", uri: "manuscript://later" },
+        { state: "missing", uri: "manuscript/later" },
         { state: "gone" },
         liveDocument,
         { state: "gone" },
@@ -626,7 +629,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         request: {
           rootThreadId: root,
           baseUri: null,
-          links: [{ ref: `doc:${discarded}`, href: "manuscript://discarded" }],
+          links: [{ ref: `doc:${discarded}`, href: "/manuscript/discarded" }],
         },
       });
       expect(noWorkDraft.answers).toMatchObject([{ state: "gone" }]);
@@ -646,7 +649,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             request: {
               baseUri: null,
               workId: foreignWork,
-              links: [{ ref: `doc:${live}`, href: "manuscript://live" }],
+              links: [{ ref: `doc:${live}`, href: "/manuscript/live" }],
             },
           }),
         )

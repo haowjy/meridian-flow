@@ -96,7 +96,6 @@ describe("durable document derivations", () => {
   }
   const cutReader = createCutReader({
     codec: () => createAgentEditCodecFactory(mdxCodec({ schema })),
-    resolveFiletype: async () => null,
   });
   const readCut: ReadCut = async (id, doc) => {
     if (fail) throw new Error("deriver unavailable");
@@ -115,9 +114,7 @@ describe("durable document derivations", () => {
     await deleteDrizzleRows(db, [users]);
     fail = false;
     await db.insert(users).values(conformanceUserValues(userId, "derivations"));
-    await db
-      .insert(projects)
-      .values({ id: projectId, userId, name: "Derivations", slug: "derivations" });
+    await db.insert(projects).values({ id: projectId, userId, name: "Derivations" });
     await db.insert(contextSources).values({
       id: sourceId,
       projectId,
@@ -207,7 +204,7 @@ describe("durable document derivations", () => {
 
   it("certifies projection and links atomically, rejects stale cuts, and keeps ref keys across a holder move", async () => {
     const target = randomUUID();
-    await append("next", link("manuscript://next", `doc:${target}`));
+    await append("next", link("/manuscript/next", `doc:${target}`));
     const oldCut = await store.capture(documentId);
     if (!oldCut) throw new Error("Missing old cut");
     await append("new");
@@ -218,7 +215,7 @@ describe("durable document derivations", () => {
         linkKey: `doc:${target}`,
         targetDocumentId: target,
         aheadId: null,
-        address: "manuscript://next",
+        address: "manuscript/next",
         occurrences: 1,
       },
     ];
@@ -231,7 +228,7 @@ describe("durable document derivations", () => {
         db,
         { label: "derivation.certify", writeKeys: { projects: [projectId] } },
         async () => {
-          await append("rolled back", link("manuscript://wrong", `doc:${randomUUID()}`));
+          await append("rolled back", link("/manuscript/wrong", `doc:${randomUUID()}`));
           await service.derive(documentId);
           throw new Error("rollback certification");
         },
@@ -307,13 +304,13 @@ describe("durable document derivations", () => {
       failed: () => {},
     });
     const aheadId = randomUUID();
-    await append("later", link("manuscript://later", `ahead:${aheadId}`));
+    await append("later", link("/manuscript/later", `ahead:${aheadId}`));
     const registered = () =>
       db.select().from(linkAheadRefs).where(eq(linkAheadRefs.aheadId, aheadId));
 
     expect(await aheadService.derive(documentId)).toMatchObject({ status: "derived" });
     expect(await links()).toEqual([
-      expect.objectContaining({ aheadId, address: "manuscript://later" }),
+      expect.objectContaining({ aheadId, address: "manuscript/later" }),
     ]);
     expect(await registered()).toEqual([]);
     expect(await aheadStore.stale()).toEqual([]);
@@ -327,7 +324,7 @@ describe("durable document derivations", () => {
       schema.text(
         `bulk ${i} `,
         link(
-          `manuscript://bulk-${i}`,
+          `manuscript/bulk-${i}`,
           `ahead:10000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
         ),
       ),
@@ -349,7 +346,7 @@ describe("durable document derivations", () => {
         sourceDocumentId: documentId,
         linkKey: `ahead:${id}`,
         aheadId: id,
-        address: "scratch://@w99/later",
+        address: ".meridian/works/w99/scratch/later",
         occurrences: 1,
       };
     });
@@ -360,7 +357,7 @@ describe("durable document derivations", () => {
         sourceDocumentId: documentId,
         linkKey: `ahead:${valid}`,
         aheadId: valid,
-        address: "manuscript://recoverable",
+        address: "manuscript/recoverable",
         occurrences: 1,
       },
     ]);

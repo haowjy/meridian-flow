@@ -30,7 +30,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Thread ls plan",
-        slug: "thread-ls-plan",
       });
       await db.insert(schema.threads).values(
         threadIds.map((id) => ({

@@ -18,7 +18,7 @@ export function BuiltinAgentFileDialog({
   const text = useSavedAgentFile(
     shown ? { level: "builtin", path: shown.path, saveId: null } : null,
   );
-  const trouble = shown ? fileTrouble(shown, undefined) : null;
+  const trouble = shown ? fileTrouble(shown) : null;
   return (
     <AgentFileDialog
       open={file !== null}
@@ -27,7 +27,7 @@ export function BuiltinAgentFileDialog({
       description={
         shown?.kind === "skill" ? t`Built-in skill, read-only` : t`Built-in Agent, read-only`
       }
-      titleExtra={shown && trouble ? <TroubleChip file={shown} trouble={trouble} /> : null}
+      titleExtra={shown && trouble ? <TroubleChip name={shown.slug} trouble={trouble} /> : null}
       text={text}
     />
   );

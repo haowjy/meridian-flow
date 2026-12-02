@@ -1,4 +1,4 @@
-import { parseContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { isNotesStepHeldResult } from "@meridian/contracts/threads";
 import type { ToolView } from "./group-delivery-segments";
 import {
@@ -85,6 +85,6 @@ function isEditCommand(command: ToolCommand): boolean {
 function documentIdentity(uriOrPath: string): string {
   const marker = uriOrPath.indexOf("#");
   const filePath = marker === -1 ? uriOrPath : uriOrPath.slice(0, marker);
-  const parsed = parseContextUri(filePath);
-  return parsed.ok ? parsed.value.normalized : filePath;
+  const parsed = parseToolAddress(filePath);
+  return parsed?.normalized ?? filePath;
 }

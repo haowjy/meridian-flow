@@ -1,5 +1,5 @@
-import { parseContextUri } from "@meridian/contracts/context-uri";
-import { entrySegment, renderFilename } from "@meridian/contracts/protocol";
+import { parseToolAddress } from "@meridian/contracts/address";
+import { entrySegment, renderFilename, sourcePathOf } from "@meridian/contracts/protocol";
 import { shownName, suffixesInArrival } from "@meridian/project-tree";
 import type { ImportEntry, ImportRecord } from "../../ports/import-repository.js";
 import type { ImportPlacement } from "../placement.js";
@@ -39,8 +39,9 @@ export async function buildOrganizedTree(input: {
   fixed?: ImportPlacement;
 }): Promise<OrganizedTree> {
   if (!input.record.projectId) throw new Error("Import project is unavailable");
-  const parsed = parseContextUri(input.record.destinationUri);
-  if (!parsed.ok) throw new Error("Import destination is invalid");
+  const parsed = parseToolAddress(input.record.destinationUri);
+  const source = parsed && sourcePathOf(parsed);
+  if (!source) throw new Error("Import destination is invalid");
   const files = input.entries.flatMap((entry) =>
     entry.kind === "file" && entry.receipt && entry.state !== "failed"
       ? [{ entryId: entry.entryId, ...entry.selection, ...entry.receipt }]
@@ -76,7 +77,7 @@ export async function buildOrganizedTree(input: {
     )
   ).map((node) =>
     effectiveNode(
-      { ...node, area: node.area ?? (parsed.value.scheme as DestinationSnapshot["area"]) },
+      { ...node, area: node.area ?? (source.scheme as DestinationSnapshot["area"]) },
       entriesById,
     ),
   );

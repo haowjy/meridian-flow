@@ -28,21 +28,17 @@ export async function treeListOfSource(db: DrizzleDb, sourceId: string): Promise
 }
 
 export async function keptDrafts(db: DrizzleDb, list: TreeList): Promise<Set<string>> {
-  return new Set((await keptDraftProjects(db, list)).keys());
-}
-
-async function keptDraftProjects(db: DrizzleDb, list: TreeList) {
-  const rows = await currentDrizzleDb(db).execute<{ id: string; project_id: string }>(sql`
-    SELECT d.id, d.project_id::text FROM drafts d JOIN projects p ON p.id = d.project_id
-    WHERE ${list.kind === "project" ? sql`p.id = ${list.projectId}::uuid` : sql`p.user_id = ${list.userId}::uuid`}`);
-  return new Map(rows.map(({ id, project_id }) => [id, project_id]));
+  if (list.kind === "account") return new Set();
+  const rows = await currentDrizzleDb(db).execute<{ id: string }>(sql`
+    SELECT id FROM drafts WHERE project_id = ${list.projectId}::uuid`);
+  return new Set(rows.map(({ id }) => id));
 }
 
 export async function readConnection(
   db: DrizzleDb,
   list: TreeList,
   accountId: string,
-): Promise<(Connection & { draftProjects: ReadonlyMap<string, string> }) | null> {
+): Promise<Connection | null> {
   const tx = currentDrizzleDb(db as Database);
   if (list.kind === "account") {
     const [account] = await tx.execute<{ id: string }>(
@@ -56,8 +52,8 @@ export async function readConnection(
     );
     if (!project || project.owner !== accountId) return null;
   }
-  const [draftProjects, rows] = await Promise.all([
-    keptDraftProjects(tx, list),
+  const [drafts, rows] = await Promise.all([
+    keptDrafts(tx, list),
     tx.execute<{ id: string }>(sql`
       SELECT s.id::text AS id FROM context_sources s LEFT JOIN works w ON w.id = s.work_id
       WHERE ${
@@ -67,8 +63,7 @@ export async function readConnection(
       }`),
   ]);
   return {
-    draftProjects,
-    drafts: new Set(draftProjects.keys()),
+    drafts,
     sources: new Set(rows.map((row) => row.id)),
   };
 }

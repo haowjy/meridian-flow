@@ -1,4 +1,3 @@
-import type { ContextSchemeCapabilities } from "@meridian/contracts/context-uri";
 import type { InvalidOperationReason, ParsedDocumentFilename } from "@meridian/contracts/protocol";
 import type { Result } from "../../../shared/result.js";
 import type { TreeJudge } from "../../tree/index.js";
@@ -52,7 +51,11 @@ export type ContextEnsureTrackedPortOptions = Omit<
   recordCreate?: (created: CreatedDocument & { uri: string }) => Promise<void>;
 };
 
-export type SchemeCapabilities = ContextSchemeCapabilities;
+export type SchemeCapabilities = {
+  readonly writable: boolean;
+  readonly searchable: boolean;
+  readonly creatable: boolean;
+};
 
 const CONTEXT_SCHEME_CAPABILITIES = {
   manuscript: { writable: true, searchable: true, creatable: true },

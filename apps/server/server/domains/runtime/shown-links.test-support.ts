@@ -2,7 +2,7 @@ import type { Thread, Turn } from "@meridian/contracts/threads";
 import type { SpelledLinkFact } from "@meridian/markup/links";
 import type { ShownLink } from "../../shared/model-evidence.js";
 
-export const shownLink = (n: number, address = `kb://target-${n}.md`): SpelledLinkFact => ({
+export const shownLink = (n: number, address = `kb/target-${n}.md`): SpelledLinkFact => ({
   ref: `doc:0000000${n}-0000-4000-8000-000000000000`,
   address,
 });
@@ -36,7 +36,7 @@ export const shownLinkStoreChecks: ReadonlyArray<{
     name: "dedup keeps the latest showing per key",
     async run({ store, answer, source, show, next, documentId }, check) {
       await show(source.id, answer, [shownLink(1), shownLink(1)]);
-      await show(source.id, answer, [shownLink(1, "kb://moved.md")]);
+      await show(source.id, answer, [shownLink(1, "kb/moved.md")]);
       const later = await next(source, answer);
       await show(source.id, later, [shownLink(1)]);
       const rows = await store.forDocument(source.id, documentId);
@@ -44,8 +44,8 @@ export const shownLinkStoreChecks: ReadonlyArray<{
         rows.map((row) => [row.address, row.view]),
         "one row per key, latest last",
       ).toEqual([
-        ["kb://moved.md", "live"],
-        ["kb://target-1.md", "live"],
+        ["kb/moved.md", "live"],
+        ["kb/target-1.md", "live"],
       ]);
     },
   },
@@ -61,16 +61,16 @@ export const shownLinkStoreChecks: ReadonlyArray<{
       const nested = await derive("fork", forkTurn, fork);
       const handoff = await derive("handoff", later);
       check(await seen(source.id), "source").toEqual([
-        "00000001@kb://target-1.md",
-        "00000002@kb://target-2.md",
+        "00000001@kb/target-1.md",
+        "00000002@kb/target-2.md",
       ]);
       check(await seen(fork.id), "fork").toEqual([
-        "00000001@kb://target-1.md",
-        "00000003@kb://target-3.md",
+        "00000001@kb/target-1.md",
+        "00000003@kb/target-3.md",
       ]);
       check(await seen(nested.id), "nested fork").toEqual([
-        "00000001@kb://target-1.md",
-        "00000003@kb://target-3.md",
+        "00000001@kb/target-1.md",
+        "00000003@kb/target-3.md",
       ]);
       check(await seen(handoff.id), "handoff").toEqual([]);
       check(await seen(childId), "spawned child").toEqual([]);
@@ -80,8 +80,8 @@ export const shownLinkStoreChecks: ReadonlyArray<{
     name: "a source's repeat after the cutoff keeps the fork's showing against a competing ref",
     async run(rig, check) {
       const { answer, source, show, derive, next } = rig;
-      const competing = shownLink(4, "kb://same.md");
-      const shownLast = shownLink(5, "kb://same.md");
+      const competing = shownLink(4, "kb/same.md");
+      const shownLast = shownLink(5, "kb/same.md");
       await show(source.id, answer, [competing, shownLast]);
       const fork = await derive("fork", answer);
       const nested = await derive("fork", await next(fork, answer), fork);
@@ -105,7 +105,7 @@ export const shownLinkStoreChecks: ReadonlyArray<{
       }).catch((error: Error) => error.message);
       check(failed, "the persistence failed").toBe("result persistence failed");
       check(await seen(source.id), "only the committed showing").toEqual([
-        "00000007@kb://target-7.md",
+        "00000007@kb/target-7.md",
       ]);
     },
   },
@@ -118,7 +118,7 @@ export const shownLinkStoreChecks: ReadonlyArray<{
           seed = (seed * 1_664_525 + 1_013_904_223) >>> 0;
           return "abcdefghijklmnopqrstuvwxyz0123456789"[seed % 36];
         }).join("");
-      const long = shownLink(9, `kb://${Array.from({ length: 36 }, segment).join("/")}.md`);
+      const long = shownLink(9, `kb/${Array.from({ length: 36 }, segment).join("/")}.md`);
       await show(source.id, answer, [long]);
       await show(source.id, answer, [long]);
       check(

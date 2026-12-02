@@ -4,8 +4,11 @@ export {
   inlineOf,
   nodeOf,
   type ProseMirrorSince,
+  readCodeBlock,
+  readCodeShape,
   readProseMirror,
   shapeSchemaOf,
+  writeCodeBlock,
   writeProseMirror,
 } from "./codec.js";
 export {

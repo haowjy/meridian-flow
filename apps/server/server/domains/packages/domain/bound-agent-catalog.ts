@@ -206,7 +206,7 @@ export function createBoundAgentCatalog(
     levels,
     levelFiles: input.levelFiles,
     onSaved: input.onSaved,
-    offeredModels: input.offeredModels,
+    models: input,
   });
 
   const winnerIn = (saved: SavedLevels, slug: string) =>
@@ -399,7 +399,6 @@ export function createBoundAgentCatalog(
             nameWarnings: resolveNode(currentNames, entry.value).warnings,
             savedNameWarnings: saved?.value ? resolveNode(savedNames, saved.value).warnings : [],
             saved: saved !== undefined,
-            savedVersionInUse: savedAgent ? reasonsOf(savedAgent, file, false).length === 0 : false,
             pickable: entry.value.agent.definition ? isPrimary(entry.value.agent.definition) : true,
             shadows: saved?.shadows ?? [],
             hiddenBy: saved?.hiddenBy ?? null,
@@ -422,7 +421,6 @@ export function createBoundAgentCatalog(
             nameWarnings: [],
             savedNameWarnings: [],
             saved: saved !== undefined,
-            savedVersionInUse: saved?.value ? !saved.value.diagnostics.some(isError) : false,
             pickable: listingOf(entry)?.userInvocable ?? true,
             shadows: saved?.shadows ?? [],
             hiddenBy: saved?.hiddenBy ?? null,

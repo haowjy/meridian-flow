@@ -22,7 +22,8 @@ export const docCopyCommand: CommandSpec = {
     ...PROJECT_OPTION,
     to: {
       type: "string",
-      description: "Destination folder URI (required), e.g. manuscript://Act 2 or scratch://@w3/",
+      description:
+        "Destination folder path (required), e.g. manuscript/Act 2 or .meridian/works/w3/scratch/",
     },
     position: {
       type: "string",
@@ -35,10 +36,10 @@ export const docCopyCommand: CommandSpec = {
     },
   },
   examples: [
-    './mf doc copy "manuscript://Act 1" --to kb://',
-    './mf doc copy "manuscript://Chapter 1" "manuscript://Chapter 2" --to "manuscript://Act 2"',
-    './mf doc copy "uploads://@c12/cover.png" --to manuscript://Images',
-    './mf doc copy "manuscript://Chapter 3" --to "scratch://@w3/" --draft-work w3',
+    './mf doc copy "manuscript/Act 1" --to kb/',
+    './mf doc copy "manuscript/Chapter 1" "manuscript/Chapter 2" --to "manuscript/Act 2"',
+    './mf doc copy ".meridian/chats/c12/uploads/cover.png" --to manuscript/Images',
+    './mf doc copy "manuscript/Chapter 3" --to ".meridian/works/w3/scratch/" --draft-work w3',
   ],
   async run(ctx) {
     const session = await ctx.session();

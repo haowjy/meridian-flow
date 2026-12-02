@@ -1,4 +1,9 @@
-import { documentFilenameAt, readSegment, renderFilename } from "@meridian/contracts/protocol";
+import {
+  documentFilenameAt,
+  readSegment,
+  renderFilename,
+  sourceAddress,
+} from "@meridian/contracts/protocol";
 import { type CreateRecord, isSourceRoot, LIVE, newId, segmentOf } from "@meridian/project-tree";
 import { CliError, usageError } from "../../core/cli-error";
 import {
@@ -32,7 +37,7 @@ export async function putDocument(
   previousDocumentId: string | null;
 }> {
   const target = await resolveUri(session, input.projectId, input.uri, input.work, input.chat);
-  const parsedName = documentFilenameAt(target.scheme, target.path);
+  const parsedName = documentFilenameAt(sourceAddress(target.scheme, target.path));
   if (!parsedName.ok) throw usageError(parsedName.error.message);
   const kept = parsedName.value.filetype === "source";
   if (!kept && parsedName.value.extension)
@@ -122,8 +127,8 @@ export const docPutCommand: CommandSpec = {
     },
   },
   examples: [
-    `./mf doc put "manuscript://Chapter 1" --text "# Chapter 1"`,
-    "./mf doc put kb://characters/Lin --text @notes/lin.md --overwrite",
+    `./mf doc put "manuscript/Chapter 1" --text "# Chapter 1"`,
+    "./mf doc put kb/characters/Lin --text @notes/lin.md --overwrite",
   ],
   async run(ctx) {
     const raw = stringOption(ctx, "text");

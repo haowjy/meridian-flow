@@ -19,7 +19,7 @@ are not provider-performance evidence. Avoid concurrent globally queued scripts.
    and `./mf thread context <id> --all --view raw --json` to inspect committed
    `compaction_notes` turns and summary requests.
 3. Finish-turn wrap-up variant: during wrap-up, call a normal non-Scratch tool
-   (such as `write` on `kb://` or `manuscript://`) and a `scratch://` write, then
+   (such as `write` on `kb/` or `manuscript/`) and a `.meridian/scratch/` write, then
    finish with a tool-free reply. Expect both tool calls to execute normally (no
    held results), and expect the run to end cleanly on the tool-free reply
    without compacting inline. Then send a follow-up message in a new run: expect
@@ -39,6 +39,6 @@ are not provider-performance evidence. Avoid concurrent globally queued scripts.
      committed. On the next run or Retry, expect the persisted marker to trigger
      compaction directly rather than appending a second marker.
 6. Read the marker: it invites finishing the current step and saving durable canon
-   or world state to `kb://` or working notes to `scratch://`, and states that no
+   or world state to `kb/` or working notes to `.meridian/scratch/`, and states that no
    handoff file is needed. List Scratch after each run: no automatic `.handoffs`,
    `handoff.md`, or chat folders.

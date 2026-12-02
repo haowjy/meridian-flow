@@ -1,4 +1,5 @@
-import { canonicalContextUri, type ProjectId } from "@meridian/contracts";
+import type { ProjectId } from "@meridian/contracts";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { linkAheadRefs, threads, works } from "@meridian/database/schema";
 import { eq } from "drizzle-orm";
@@ -41,7 +42,7 @@ export function createDrizzleExportSnapshotStore(db: Database): ExportSnapshotSt
           )
             return [];
           try {
-            const uri = canonicalContextUri(
+            const uri = sourceAddress(
               row.scheme,
               "",
               sourceAuthority(
@@ -50,7 +51,7 @@ export function createDrizzleExportSnapshotStore(db: Database): ExportSnapshotSt
                 row.noWork ? null : row.workHandle,
                 row.rootThreadRef,
               ),
-            );
+            ).normalized;
             return [
               {
                 uri,

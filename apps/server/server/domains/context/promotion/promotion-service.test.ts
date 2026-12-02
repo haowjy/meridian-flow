@@ -1,4 +1,4 @@
-import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { describe as __mergedSuite, expect, it, vi } from "vitest";
 import { testWorkHandle } from "../../../test-support/work-handle.js";
 import { createInMemoryEventSink, createNoopEventSink } from "../../observability/index.js";
@@ -186,7 +186,7 @@ __mergedSuite("promotion-and-flush.test.ts", () => {
       if (!promoted.ok) return;
       expect(promoted.value).toMatchObject({
         sourcePath,
-        resultsUri: "scratch://@w2/results/output/qc/overlay.png",
+        resultsUri: ".meridian/works/w2/scratch/results/output/qc/overlay.png",
         mimeType: "image/png",
         sizeBytes: 4,
         provenance: {
@@ -196,9 +196,8 @@ __mergedSuite("promotion-and-flush.test.ts", () => {
           toolCallId: "call-1",
         },
       });
-      expect(parseUnifiedContextUri(promoted.value.resultsUri)).toMatchObject({
-        ok: true,
-        value: { authority: { kind: "work", workHandle: "w2" } },
+      expect(parseToolAddress(promoted.value.resultsUri)).toMatchObject({
+        mount: { kind: "scratch", owner: { kind: "work", workHandle: "w2" } },
       });
       expect(rows).toHaveLength(1);
       expect(rows[0]?.provenance).toEqual(promoted.value.provenance);

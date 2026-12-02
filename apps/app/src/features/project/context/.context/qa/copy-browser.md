@@ -9,11 +9,11 @@ Move… that stopped working because Copy joined them. This recipe drives the br
 
 1. Start an owned stack (`MODEL_PROVIDER=mock pnpm dev` for steps that seed a draft) and find
    its origins with `pnpm dev:urls`. Sign in with the dev user.
-2. Seed with `./mf doc put --text`: `manuscript://Book/Act 1/Chapter 1`, `manuscript://Book/Act 1/Prologue`,
-   `manuscript://Book/Act 2/Chapter 2`, `manuscript://Book/Notes/Ideas`,
-   `kb://characters/Hero`, `user://Templates/Style guide`. Create a Work with
+2. Seed with `./mf doc put --text`: `manuscript/Book/Act 1/Chapter 1`, `manuscript/Book/Act 1/Prologue`,
+   `manuscript/Book/Act 2/Chapter 2`, `manuscript/Book/Notes/Ideas`,
+   `kb/characters/Hero`, `~/Templates/Style guide`. Create a Work with
    `./mf api POST /api/projects/<id>/works --data "{\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"name\":\"w\",\"goal\":\"g\"}"` and seed
-   `scratch://Scene notes` with `--work w1`.
+   `.meridian/scratch/Scene notes` with `--work w1`.
 3. Drag with `agent-browser mouse move/down/up` in several moves; a native drag needs
    pointer events between press and release. The Files rail's User panel is short and
    scrolls: scroll a target into view before dragging to it.
@@ -43,8 +43,8 @@ Move… that stopped working because Copy joined them. This recipe drives the br
    until the pending row offers Retry. Drop the response, then press Retry. The driver checks
    the original command ID; only one copy exists.
 7. **A hidden draft at the target name.** With the mock model and a draft-mode Work, have a
-   chat create `kb://Hidden/Sheet` and `kb://Hidden/Vault/Note`. Create the live folder
-   `kb://Hidden`, a live `kb://Sheet` and a live `kb://Vault/Item`, and Copy to… both into
+   chat create `kb/Hidden/Sheet` and `kb/Hidden/Vault/Note`. Create the live folder
+   `kb/Hidden`, a live `kb/Sheet` and a live `kb/Vault/Item`, and Copy to… both into
    `Hidden`: the copies take `Sheet` and `Vault`, not `Sheet (2)`, and the picker lists no
    hidden row.
 8. **Regressions.** A same-system drop moves at once ("Move to Act 1", no ellipsis, no

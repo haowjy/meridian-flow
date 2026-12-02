@@ -1,7 +1,7 @@
 import type { WriteToolInput } from "@meridian/agent-edit/integration";
 import { modelResult } from "@meridian/agent-edit/integration";
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
-import { addressScheme } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { ModelEditKey } from "@meridian/contracts/drafts";
 import { contextPortForThread } from "../../domains/context/index.js";
 import type { ShownDelta } from "../../domains/context/tree-commands/names-shown.js";
@@ -54,11 +54,6 @@ function commandOf(input: TreeToolInput): TreeCommand | WriteToolErrorOutput {
       };
     }
   }
-}
-
-function uriOfWritten(path: string): string {
-  const at = areaOfPath(path);
-  return at ? `${at.area}${at.rest}` : path;
 }
 
 function refusalOf(input: TreeToolInput, result: Extract<TreeResult, { ok: false }>) {
@@ -172,7 +167,7 @@ export async function runTreeToolCommand(
                   draftId: scope.view.draft as DraftId,
                 }
               : {}),
-            shownAt: uriOfWritten(result.shownAt),
+            shownAt: areaOfPath(result.shownAt)?.uri ?? result.shownAt,
           });
           handle = recorded.handle;
         },
@@ -215,7 +210,7 @@ export async function runTreeToolCommand(
     return settle(async () => {
       const only = await withinList();
       return "refused" in only ? only.refused : answerOf(input.command, only.payload, only.delta);
-    }, addressScheme(area) === "user");
+    }, parseToolAddress(area)?.mount.kind === "home");
 
   const copies = await prepareCopies(call, ctx, { ...across, from: leaving }, destination);
   if ("refused" in copies) return copies.refused;
@@ -275,7 +270,7 @@ export async function runTreeToolCommand(
 }
 
 const crossesLists = (from: string, to: string) =>
-  (addressScheme(from) === "user") !== (addressScheme(to) === "user");
+  (parseToolAddress(from)?.mount.kind === "home") !== (parseToolAddress(to)?.mount.kind === "home");
 
 type Payload = NonNullable<Parameters<typeof modelResult>[0]["payload"]>;
 

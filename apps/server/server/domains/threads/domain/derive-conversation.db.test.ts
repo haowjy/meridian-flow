@@ -230,7 +230,7 @@ else
         sequence: 0,
         content: {
           type: "media",
-          ref: { documentId: crypto.randomUUID(), uri: "scratch://fork-history.png" },
+          ref: { documentId: crypto.randomUUID(), uri: ".meridian/scratch/fork-history.png" },
           mediaType: "image/png",
           sizeBytes: 5,
           name: "fork-history.png",

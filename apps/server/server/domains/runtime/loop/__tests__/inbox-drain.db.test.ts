@@ -240,7 +240,7 @@ describe("inbox drain", () => {
         toolCallResult("return_result", "rr-1", {
           summary: "explicit summary",
           payload: { answer: 42 },
-          artifacts: ["scratch://the-lamplighters-arithmetic.md"],
+          artifacts: [".meridian/scratch/the-lamplighters-arithmetic.md"],
         }),
         toolCallResult("unknown", "repair-me"),
         textResult("steered answer after tool"),
@@ -259,7 +259,7 @@ describe("inbox drain", () => {
       source: "return_result",
       summary: "explicit summary",
       payload: { answer: 42 },
-      artifacts: [{ type: "object", uri: "scratch://the-lamplighters-arithmetic.md" }],
+      artifacts: [{ type: "object", uri: ".meridian/scratch/the-lamplighters-arithmetic.md" }],
       captureToolCallId: "rr-1",
       terminalTurnId: terminal?.id,
     });
@@ -336,7 +336,7 @@ describe("inbox drain", () => {
     const image = {
       type: "image" as const,
       documentId: "44444444-4444-4444-8444-000000000004",
-      uri: "uploads://@c1/temporary-failure.png",
+      uri: ".meridian/chats/c1/uploads/temporary-failure.png",
     };
     let resolutions = 0;
     const { thread, requests, orchestrator, repos, send, inbox, journal } = await setup({
@@ -430,7 +430,7 @@ describe("inbox drain", () => {
             await rig.send(rig.thread.id, "first steer", {
               blocks: [
                 { type: "text", text: "first steer" },
-                imageReference("uploads://@c1/first.png"),
+                imageReference(".meridian/chats/c1/uploads/first.png"),
               ],
             });
           }
@@ -442,7 +442,7 @@ describe("inbox drain", () => {
         await rig.send(rig.thread.id, "first writer message", {
           blocks: [
             { type: "text", text: "first writer message" },
-            imageReference("uploads://@c1/first.png"),
+            imageReference(".meridian/chats/c1/uploads/first.png"),
           ],
         });
         const preparing = rig.orchestrator.prepare({ threadId: rig.thread.id, drain: true });
@@ -495,7 +495,7 @@ describe("inbox drain", () => {
           const sent = await rig.send(rig.thread.id, "steer with image", {
             blocks: [
               { type: "text", text: "steer with image" },
-              imageReference("uploads://@c1/steer-failure.png"),
+              imageReference(".meridian/chats/c1/uploads/steer-failure.png"),
             ],
           });
           steerTurnId = sent.userTurnId;
@@ -507,7 +507,7 @@ describe("inbox drain", () => {
         await rig.send(rig.thread.id, "writer message with image", {
           blocks: [
             { type: "text", text: "writer message with image" },
-            imageReference("uploads://@c1/start-failure.png"),
+            imageReference(".meridian/chats/c1/uploads/start-failure.png"),
           ],
         });
         const run = await rig.orchestrator.prepare({ threadId: rig.thread.id, drain: true });
@@ -565,7 +565,7 @@ describe("inbox drain", () => {
           await rig.send(rig.thread.id, "steer survives cancellation", {
             blocks: [
               { type: "text", text: "steer survives cancellation" },
-              imageReference("uploads://@c1/cancel.png"),
+              imageReference(".meridian/chats/c1/uploads/cancel.png"),
             ],
           });
         },
@@ -576,7 +576,7 @@ describe("inbox drain", () => {
         await rig.send(rig.thread.id, "writer message survives cancellation", {
           blocks: [
             { type: "text", text: "writer message survives cancellation" },
-            imageReference("uploads://@c1/cancel-start.png"),
+            imageReference(".meridian/chats/c1/uploads/cancel-start.png"),
           ],
         });
         const preparing = rig.orchestrator.prepare({

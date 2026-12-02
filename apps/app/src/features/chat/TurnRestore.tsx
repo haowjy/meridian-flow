@@ -32,11 +32,12 @@ export function TurnRestoreSlot({
   const entry = owner.restore(turn, draft);
   if (!entry && !offered) return null;
   const inForce = entry?.kind === "in-force" ? entry : null;
+  const ariaLabel = name ? t`Undo in ${name}` : undefined;
   return (
     <UndoCell
       offer={{
-        label: t`Undo turn`,
-        ...(name ? { ariaLabel: t`Undo turn in ${name}` } : {}),
+        label: t`Undo`,
+        ariaLabel,
         pending: entry?.kind === "sending",
         onPress: () => commands.restoreTurn(turn, draft, documents),
       }}
@@ -44,7 +45,7 @@ export function TurnRestoreSlot({
       undoUndone={
         inForce
           ? {
-              ...(name ? { ariaLabel: t`Undo in ${name}` } : {}),
+              ariaLabel,
               pending: inForce.press.undoing,
               onPress: () => commands.undoRestore(turn, draft),
             }

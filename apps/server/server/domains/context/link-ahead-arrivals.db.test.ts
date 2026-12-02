@@ -39,7 +39,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("ahead-ref arrivals (post
     const projectId = randomUUID();
     const workId = randomUUID();
     await db.insert(users).values(conformanceUserValues(userId, "ahead-arrivals"));
-    await db.insert(projects).values({ id: projectId, userId, name: "Arrivals", slug: "arrivals" });
+    await db.insert(projects).values({ id: projectId, userId, name: "Arrivals" });
     await db.insert(works).values([
       { projectId, createdByUserId: userId, name: "No Work", isNoWork: true },
       { id: workId, projectId, createdByUserId: userId, name: "Draft", handle: "w1" },
@@ -94,22 +94,22 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("ahead-ref arrivals (post
         return created.value.documentId;
       };
 
-      const chapterAddress = aheadAddress("manuscript://ch1.md", "link");
-      expect(chapterAddress).toBe("manuscript://ch1");
+      const chapterAddress = aheadAddress("manuscript/ch1.md", "link");
+      expect(chapterAddress).toBe("manuscript/ch1");
       const chapter = await register(chapterAddress ?? "");
       expect(await settlement(chapter)).toBeNull();
-      const first = await create("manuscript://ch1");
+      const first = await create("manuscript/ch1");
       expect(await settlement(chapter)).toBe(first);
-      const removed = await deleteAt(port, "manuscript://ch1", {
+      const removed = await deleteAt(port, "manuscript/ch1", {
         expected: { kind: "file", nodeId: first },
       });
       if (!removed.ok) throw new Error(JSON.stringify(removed.error));
-      const second = await create("manuscript://ch1");
+      const second = await create("manuscript/ch1");
       expect(second).not.toBe(first);
       expect(await settlement(chapter)).toBe(first);
 
-      const image = await register("manuscript://art/map.png");
-      const upload = await port.writeBinary("manuscript://art/map.png", {
+      const image = await register("manuscript/art/map.png");
+      const upload = await port.writeBinary("manuscript/art/map.png", {
         fileType: "image",
         storageUrl: "memory://map.png",
         mimeType: "image/png",
@@ -122,13 +122,13 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("ahead-ref arrivals (post
         .where(and(eq(treeNodes.name, "map.png")));
       expect(await settlement(image)).toBe(map?.id);
 
-      const moved = await create("manuscript://branches/ch2.toml");
-      const vacated = await register("manuscript://branches/ch2.toml");
+      const moved = await create("manuscript/branches/ch2.toml");
+      const vacated = await register("manuscript/branches/ch2.toml");
       expect(await settlement(vacated)).toBe(moved);
-      const destination = await register("manuscript://part-two/ch2.toml");
+      const destination = await register("manuscript/part-two/ch2.toml");
       expect(
-        await moveTo(port, "manuscript://branches", "manuscript://part-two", {
-          expected: await entryAt(port, "manuscript://branches"),
+        await moveTo(port, "manuscript/branches", "manuscript/part-two", {
+          expected: await entryAt(port, "manuscript/branches"),
         }),
       ).toMatchObject({
         ok: true,
@@ -136,9 +136,9 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("ahead-ref arrivals (post
       expect(await settlement(destination)).toBe(moved);
       expect(await settlement(vacated)).toBe(moved);
 
-      const notes = await create("scratch://@w1/notes.toml");
+      const notes = await create(".meridian/works/w1/scratch/notes.toml");
       await app.workRepo.softDelete(workId as WorkId, projectId);
-      const waiting = await register("scratch://@w1/notes.toml");
+      const waiting = await register(".meridian/works/w1/scratch/notes.toml");
       expect(await settlement(waiting)).toBe(notes);
       await app.workRepo.restore(workId as WorkId, projectId);
       expect(await settlement(waiting)).toBe(notes);

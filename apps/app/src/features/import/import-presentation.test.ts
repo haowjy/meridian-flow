@@ -9,7 +9,7 @@ const summary: ImportSummary = {
   projectId: "p",
   state: "uploading",
   label: { kind: "folder", name: "Book", count: 3 },
-  destination: { folderUri: "kb://", folderId: null, fellBack: false },
+  destination: { folderUri: "kb", folderId: null, fellBack: false },
   root: { id: "root", name: "Book", created: false },
   counts: {
     files: 3,

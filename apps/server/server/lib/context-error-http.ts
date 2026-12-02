@@ -50,7 +50,7 @@ export function contextErrorToHttp(error: ContextError): never {
       );
     case "not_found":
       return throwHttpInterrupt(
-        meridianErrorFromSystem("not_found", "Context path not found", false),
+        meridianErrorFromSystem("not_found", error.message ?? "Context path not found", false),
         404,
       );
     case "io_error":

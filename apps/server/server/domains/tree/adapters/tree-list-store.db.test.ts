@@ -72,9 +72,7 @@ describe("the tree list store (postgres)", () => {
         conformanceUserValues(ACCOUNT, "tree-list"),
         conformanceUserValues(STRANGER, "tree-list-stranger"),
       ]);
-    await db
-      .insert(projects)
-      .values({ id: PROJECT, userId: ACCOUNT, name: "Serial", slug: "serial" });
+    await db.insert(projects).values({ id: PROJECT, userId: ACCOUNT, name: "Serial" });
     LIST = (await db.select().from(projects).where(eq(projects.id, PROJECT)))[0]
       ?.treeListId as string;
     ACCOUNT_LIST = (await db.select().from(users).where(eq(users.id, ACCOUNT)))[0]
@@ -553,9 +551,7 @@ describe("the tree list store (postgres)", () => {
     it("keeps a node id with the one list that claimed it, when two lists admit it at once", async () => {
       const project2 = "00000000-0000-4000-8000-000000000b03";
       const manuscript2 = "00000000-0000-4000-8000-000000000b04";
-      await db
-        .insert(projects)
-        .values({ id: project2, userId: ACCOUNT, name: "Second", slug: "second" });
+      await db.insert(projects).values({ id: project2, userId: ACCOUNT, name: "Second" });
       await db.insert(contextSources).values({
         id: manuscript2,
         projectId: project2,

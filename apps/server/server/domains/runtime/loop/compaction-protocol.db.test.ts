@@ -91,7 +91,7 @@ else
       const savedImages = await Promise.all(
         images.map(async ({ key }, sequence) => {
           const documentId = `image-${key}`;
-          const uri = `scratch://${key}.png`;
+          const uri = `.meridian/scratch/${key}.png`;
           const block = await rig.repos.blocks.create({
             turnId: userTurn.id,
             blockType: "media",
@@ -207,7 +207,7 @@ else
       let sequence = 1;
       const results = [];
       for (const record of records) {
-        const uri = "manuscript://chapter";
+        const uri = "manuscript/chapter";
         const isGrep = record.command === "grep";
         const toolName = isGrep ? "grep" : record.command === "read" ? "read" : "write";
         const staleText = `${record.id.toUpperCase()} TEXT`;
@@ -239,7 +239,7 @@ else
                   matchCount: 7,
                 },
                 {
-                  uri: "kb://fresh",
+                  uri: "kb/fresh",
                   matches: [{ excerpt: "FRESH SEARCH TEXT" }],
                   matchCount: 1,
                 },
@@ -269,7 +269,7 @@ else
                     uri,
                     revision: record.revision,
                   },
-                  ...(isGrep ? [{ documentId: "fresh", uri: "kb://fresh", revision: "new" }] : []),
+                  ...(isGrep ? [{ documentId: "fresh", uri: "kb/fresh", revision: "new" }] : []),
                 ],
               },
             },
@@ -301,7 +301,7 @@ else
           kind: "document",
           text: "Old chapter",
           documentId: "00000000-0000-4000-8000-000000000099",
-          uri: "kb://old-chapter",
+          uri: "kb/old-chapter",
           read: { result: "OLD SUMMARIZED CHAPTER", revision: "old" },
         },
       });
@@ -326,15 +326,15 @@ else
             kind: "document",
             text: "Chapter",
             documentId: "00000000-0000-4000-8000-000000000012",
-            uri: "manuscript://chapter",
+            uri: "manuscript/chapter",
           },
         ],
       });
       expect((await run.execute()).status).toBe("complete");
       expect(current).toHaveBeenCalledTimes(2);
       expect(rig.summarizer.calls[0].changedDocuments).toEqual([
-        "kb://old-chapter",
-        "manuscript://chapter",
+        "kb/old-chapter",
+        "manuscript/chapter",
       ]);
       const c = await rig.repos.turns.findById(run.executionTurnId);
       expect(c).toMatchObject({
@@ -415,7 +415,7 @@ else
         .reverse()
         .find((turn) => turn.role === "compaction" && turn.status === "complete")!;
       expect(secondC.role).toBe("compaction");
-      expect(rig.summarizer.calls[1].changedDocuments).not.toContain("kb://old-chapter");
+      expect(rig.summarizer.calls[1].changedDocuments).not.toContain("kb/old-chapter");
       expect(rig.summarizer.calls[1].changedDocuments).not.toContain("chapter");
       const retained = JSON.stringify(rig.summarizer.calls[1].retainedMessages);
       expect(retained).toContain("Cleared at compaction");
@@ -565,7 +565,7 @@ else
       expect([...resolutionCounts.keys()]).toEqual([]);
       const request = JSON.stringify(rig.gateway.requests);
       expect(requestImageData(rig.gateway.requests[0])).toEqual([]);
-      expect(request).not.toContain("Removed scratch://");
+      expect(request).not.toContain("Removed .meridian/scratch/");
     });
 
     it("re-admits a retained eviction on C and makes B match its stored rebuild", async () => {
@@ -1561,7 +1561,7 @@ else
         });
         return {
           kind: "complete",
-          text: 'The earlier scene is complete.\n\n## Documents to keep open\n- {"path":"kb://notes"}\n- {"path":"manuscript://never-shown"}',
+          text: 'The earlier scene is complete.\n\n## Documents to keep open\n- {"path":"kb/notes"}\n- {"path":"manuscript/never-shown"}',
           model: "summary-model",
           modelResponses: [],
         };
@@ -1598,7 +1598,7 @@ else
           kind: "document",
           text: "Notes",
           documentId: "00000000-0000-4000-8000-000000000099",
-          uri: "kb://notes",
+          uri: "kb/notes",
           read: { result: "OLD NOTES TEXT", revision: "old" },
         },
       });
@@ -1623,7 +1623,7 @@ else
         props: {
           excludedTurnCount: 3,
           summary:
-            'The earlier scene is complete.\n\n## Documents to keep open\n- {"path":"kb://notes"}',
+            'The earlier scene is complete.\n\n## Documents to keep open\n- {"path":"kb/notes"}',
         },
       });
       expect(rig.summarizer.calls).toHaveLength(1);
@@ -2141,7 +2141,7 @@ else
                 type: "tool_use",
                 toolCallId: "kb-write-1",
                 toolName: "write",
-                input: { path: "kb://canon", content: "The tower fell." },
+                input: { path: "kb/canon", content: "The tower fell." },
               },
             ],
             toolCalls: [],
@@ -2225,7 +2225,7 @@ else
       });
       expect((await run2.execute()).status).toBe("complete");
       expect(executed).toEqual([
-        { name: "write", input: { path: "kb://canon", content: "The tower fell." } },
+        { name: "write", input: { path: "kb/canon", content: "The tower fell." } },
       ]);
       expect(rig.summarizer.calls).toHaveLength(0);
       const turnsAfterRun2 = await rig.repos.turns.listByThread(rig.threadId);
@@ -2265,7 +2265,7 @@ else
                 type: "tool_use",
                 toolCallId: "kb-write-big",
                 toolName: "write",
-                input: { path: "kb://canon", content: "Big update." },
+                input: { path: "kb/canon", content: "Big update." },
               },
             ],
             toolCalls: [],

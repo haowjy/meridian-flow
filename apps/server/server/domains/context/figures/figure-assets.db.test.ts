@@ -65,7 +65,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Figure Asset Identity",
-        slug: "figure-asset-identity",
       });
       await db.insert(contextSources).values({
         id: SOURCE_ID,
@@ -110,7 +109,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       if (!stored.ok) throw new Error(stored.error.message);
       const written = await contextPorts
         .forProject(PROJECT_ID, USER_ID, new Map())
-        .writeBinary("manuscript://assets/map.png", {
+        .writeBinary("manuscript/assets/map.png", {
           storageUrl: stored.value.storageUrl,
           mimeType: "image/png",
           fileType: "image",
@@ -126,11 +125,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(await host()).toEqual(before);
 
       const context = contextPorts.forProject(PROJECT_ID, USER_ID, new Map());
-      await expect(context.stat("manuscript://chapter-one.md")).resolves.toMatchObject({
+      await expect(context.stat("manuscript/chapter-one.md")).resolves.toMatchObject({
         ok: true,
         value: { kind: "tracked" },
       });
-      await expect(context.stat("manuscript://assets/map.png")).resolves.toMatchObject({
+      await expect(context.stat("manuscript/assets/map.png")).resolves.toMatchObject({
         ok: true,
         value: { kind: "binary" },
       });

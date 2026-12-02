@@ -54,9 +54,9 @@ export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]
   return useMemo(() => {
     const projectTreesIn = (view: TreeVersion["view"]): ProjectTrees => {
       const lists = [
-        { list: project, sources: projectSources },
-        { list: account, sources: accountSources },
-      ].flatMap(({ list: { session, snapshot }, sources }) =>
+        { list: project, sources: projectSources, view },
+        { list: account, sources: accountSources, view: LIVE_VERSION.view },
+      ].flatMap(({ list: { session, snapshot }, sources, view }) =>
         session && snapshot && sources
           ? [{ snapshot, sources, projection: session.replay(view) }]
           : [],

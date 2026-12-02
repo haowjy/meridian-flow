@@ -1,4 +1,5 @@
 import { type AgentFiles, type AgentLevel, agentsLocationOf } from "@meridian/contracts/agents";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import { keepPreviousData, type QueryClient, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
@@ -24,7 +25,7 @@ export function useAgentFiles(projectId: string): AgentFiles | null {
         .flatMap((tree) =>
           (tree?.files() ?? []).flatMap((file) => {
             const scheme = tree === project ? "agents" : "user";
-            const at = agentsLocationOf(scheme, file.path.slice(1));
+            const at = agentsLocationOf(sourceAddress(scheme, file.path));
             return at ? [`${at.level}:${at.path}:${file.documentId}`] : [];
           }),
         )

@@ -12,7 +12,7 @@ const root = new URL("../__fixtures__/notes-folder/", import.meta.url).pathname;
 function candidate(
   path: string,
   aliases: string[] = [],
-  uri = `kb://vault/${path.replace(/\.(md|txt)$/i, "")}`,
+  uri = `kb/vault/${path.replace(/\.(md|txt)$/i, "")}`,
 ): ImportLinkCandidate {
   return {
     id: path,
@@ -45,7 +45,7 @@ const selected = paths.map((path) =>
       : path === "Characters/Lin Feng.md"
         ? ["Little Crane"]
         : [],
-    path === "Lore.md" ? "kb://vault/Lore/Lore" : undefined,
+    path === "Lore.md" ? "kb/vault/Lore/Lore" : undefined,
   ),
 );
 function convert(
@@ -58,7 +58,7 @@ function convert(
     source,
     index: createLinkIndex(pool, existing),
     attachmentFolder: "attachments",
-    aheadFolder: "kb://vault/",
+    aheadFolder: "kb/vault/",
   });
 }
 const codec = mdxCodec({ schema: buildDocumentSchema() });
@@ -79,11 +79,11 @@ describe("note conversion", () => {
     expect(converted.aliases).toEqual(["Gate Opening", "First Chapter"]);
     expect(converted.template.trimStart()).toMatch(/^# Chapter 1: The Gate/);
     expect(links(converted).map((link) => [link.label, link.href])).toEqual([
-      ["the protagonist", "kb://vault/Characters/Lin Feng"],
-      ["Cultivation Realms > Foundation", "kb://vault/Lore/Cultivation Realms#Foundation"],
-      ["Sects", "kb://vault/Lore/Sects"],
-      ["map.png", "kb://vault/attachments/map.png"],
-      ["Cultivation Realms", "kb://vault/Lore/Cultivation Realms"],
+      ["the protagonist", "kb/vault/Characters/Lin Feng"],
+      ["Cultivation Realms > Foundation", "kb/vault/Lore/Cultivation Realms#Foundation"],
+      ["Sects", "kb/vault/Lore/Sects"],
+      ["map.png", "kb/vault/attachments/map.png"],
+      ["Cultivation Realms", "kb/vault/Lore/Cultivation Realms"],
     ]);
     expect(links(converted).filter((link) => link.kind === "image")).toHaveLength(1);
     expect(converted.targets.size).toBe(5);
@@ -93,11 +93,11 @@ describe("note conversion", () => {
   it("converts relative Markdown destinations without losing labels, title or external links", () => {
     const result = convert(readFileSync(join(root, "Chapters/Ch 2.md"), "utf8"), selected[1]);
     expect(links(result).map((link) => [link.label, link.href])).toEqual([
-      ["Chapter 1 - The Gate", "kb://vault/Chapters/Chapter 1 - The Gate"],
-      ["the sect register", "kb://vault/Lore/Sects"],
-      ["a clan ledger", "kb://vault/Chapters/Sects and Clans"],
-      ["Chapter 1 - The Gate", "kb://vault/Chapters/Chapter 1 - The Gate"],
-      ["Lin", "kb://vault/Characters/Lin Feng"],
+      ["Chapter 1 - The Gate", "kb/vault/Chapters/Chapter 1 - The Gate"],
+      ["the sect register", "kb/vault/Lore/Sects"],
+      ["a clan ledger", "kb/vault/Chapters/Sects and Clans"],
+      ["Chapter 1 - The Gate", "kb/vault/Chapters/Chapter 1 - The Gate"],
+      ["Lin", "kb/vault/Characters/Lin Feng"],
     ]);
     expect(result.template).toContain("\n\n[Chapter 1 - The Gate]");
     const titled = convert(
@@ -108,14 +108,14 @@ describe("note conversion", () => {
       /^\[\*\*Lin\*\*\]\(mfimport-0-z "title"\) \[web\]\(https:\/\/example.com\)$/,
     );
     expect(links(titled).map((link) => link.href)).toEqual([
-      "kb://vault/Characters/Lin Feng",
+      "kb/vault/Characters/Lin Feng",
       "https://example.com",
     ]);
   });
   it("handles destinations with balanced parentheses, encoded names and titles", () => {
     const pool = [candidate("Chapters/Chapter (2).md"), selected[0]];
     const result = convert('[next](Chapter%20(2).md "kept")', selected[0], pool);
-    expect(links(result).map((link) => link.href)).toEqual(["kb://vault/Chapters/Chapter (2)"]);
+    expect(links(result).map((link) => link.href)).toEqual(["kb/vault/Chapters/Chapter (2)"]);
     expect(result.template).toContain('"kept"');
   });
   it("leaves code and comments untouched; converts table links without destroying the table", () => {
@@ -143,8 +143,8 @@ describe("note conversion", () => {
       links(result)
         .slice(0, 2)
         .map((link) => link.href),
-    ).toEqual(["kb://vault/Lore/Magic System", "kb://vault/Lore/magic system"]);
-    expect(links(result).at(-1)?.href).toBe("kb://vault/Chapter 9");
+    ).toEqual(["kb/vault/Lore/Magic System", "kb/vault/Lore/magic system"]);
+    expect(links(result).at(-1)?.href).toBe("kb/vault/Chapter 9");
     const pool = [
       candidate("A/Budget.md"),
       candidate("B/Budget.md"),
@@ -159,14 +159,14 @@ describe("note conversion", () => {
     );
   });
   it("selection wins; project fallback shares paste's path-qualified ranking and honors existing aliases", () => {
-    const source = { ...candidate("Ch.md"), rootId: null, uri: "manuscript://Ch" };
+    const source = { ...candidate("Ch.md"), rootId: null, uri: "manuscript/Ch" };
     const existing = [
-      candidate("Lore/Sects.md", [], "kb://Lore/Sects"),
-      candidate("Archive/Lore/Sects.md", [], "manuscript://Archive/Lore/Sects"),
-      candidate("World.md", ["World Bible"], "kb://Lore/World"),
+      candidate("Lore/Sects.md", [], "kb/Lore/Sects"),
+      candidate("Archive/Lore/Sects.md", [], "manuscript/Archive/Lore/Sects"),
+      candidate("World.md", ["World Bible"], "kb/Lore/World"),
     ];
     const result = convert("[[Lore/Sects]] [[World Bible]]", source, [source], existing);
-    expect(links(result).map((link) => link.href)).toEqual(["kb://Lore/Sects", "kb://Lore/World"]);
+    expect(links(result).map((link) => link.href)).toEqual(["kb/Lore/Sects", "kb/Lore/World"]);
     const own = candidate("Sects.md");
     own.rootId = null;
     expect(convert("[[Sects]]", source, [source, own], existing).targets.get(0)).toBe(own.id);
@@ -175,7 +175,7 @@ describe("note conversion", () => {
     const image = convert("[![cover](../attachments/map.png)](../Lore/Sects.md) after");
     expect(image.template.replace(/mfimport-\d+-z/g, "@")).toBe("[![cover](@)](@) after");
     expect(links(image).map((link) => [link.kind, link.href])).toEqual([
-      ["image", "kb://vault/attachments/map.png"],
+      ["image", "kb/vault/attachments/map.png"],
     ]);
     expect([...image.targets]).toEqual([[0, "attachments/map.png"]]);
     expect(
@@ -184,21 +184,21 @@ describe("note conversion", () => {
   });
   it("carries identity per occurrence, never through a shared or hand-written address", () => {
     const source = candidate("Holder.md");
-    const a = { ...candidate("A/map.png"), uri: "kb://vault/B/map.png" };
+    const a = { ...candidate("A/map.png"), uri: "kb/vault/B/map.png" };
     const b = candidate("B/map.png");
     const shared = convert("![[A/map.png]] ![[B/map.png]]", source, [source, a, b]);
     expect([...shared.targets]).toEqual([
       [0, "A/map.png"],
       [1, "B/map.png"],
     ]);
-    const manual = convert("[manual](kb://vault/Lore/Sects) [[Sects]]");
+    const manual = convert("[manual](/kb/vault/Lore/Sects) [[Sects]]");
     expect([...manual.targets]).toEqual([[1, "Lore/Sects.md"]]);
   });
   it("ranks a path-segment match over a longer name that merely ends with it", () => {
-    const source = { ...candidate("Ch.md"), rootId: null, uri: "manuscript://Ch" };
+    const source = { ...candidate("Ch.md"), rootId: null, uri: "manuscript/Ch" };
     const existing = [
-      candidate("Sects.md", [], "kb://Sects"),
-      candidate("FootSects.md", [], "kb://FootSects"),
+      candidate("Sects.md", [], "kb/Sects"),
+      candidate("FootSects.md", [], "kb/FootSects"),
     ];
     const result = convert("[[Sects]]", source, [source], existing);
     expect(result.targets.get(0)).toBe("Sects.md");

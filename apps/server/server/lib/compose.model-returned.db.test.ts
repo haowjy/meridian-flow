@@ -65,7 +65,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Returned",
-        slug: "returned",
       });
       await db.insert(schema.works).values([
         { projectId: PROJECT_ID, createdByUserId: USER_ID, name: "No Work", isNoWork: true },
@@ -404,7 +403,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const { runtime, call } = await reply(LIVE_CHAT);
       await writeMarkdown(runtime.app.documentSync, {
         documentId: CH1,
-        markdown: "[Self](manuscript://ch1)",
+        markdown: "[Self](/manuscript/ch1)",
         origin: { type: "user", actorUserId: USER_ID },
         threadId: LIVE_CHAT.threadId,
       });

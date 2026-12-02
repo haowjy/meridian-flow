@@ -1,10 +1,9 @@
 import {
+  addressTitle,
   type CatalogDocument,
   type DocumentLinkAnswer,
-  documentTitleFromUri,
   type LinkResolution,
   type LinkView,
-  parseContextUri,
   parseLinkRef,
   type ResolveDocumentLinksRequest,
   ResolveDocumentLinksRequestSchema,
@@ -12,6 +11,8 @@ import {
   type ResolvedDocumentHref,
   resolveStoredLinkAddress,
 } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId, WorkId } from "@meridian/contracts/runtime";
 import { createError } from "nitro/h3";
 import type { DocumentLinkScopes, Drafts } from "../domains/collab/index.js";
@@ -258,13 +259,13 @@ function answerOf(resolution: LinkResolution, trashedDocumentId?: string): Docum
       : { state: "gone", ...marks };
   }
   if (resolution.kind === "folder") {
-    const parsed = parseContextUri(resolution.folder.uri);
-    if (!parsed.ok) return { state: "gone" };
+    const parsed = parseToolAddress(resolution.folder.uri);
+    if (!parsed) return { state: "gone" };
     return {
       state: "folder",
       folder: {
         id: resolution.folder.folderId,
-        name: parsed.value.path.split("/").at(-1) ?? parsed.value.path,
+        name: parsed.path.split("/").at(-1) ?? parsed.path,
         uri: resolution.folder.uri,
       },
     };
@@ -276,15 +277,16 @@ function answerOf(resolution: LinkResolution, trashedDocumentId?: string): Docum
 type AheadMarks = { settled?: true };
 
 function describeDocument(document: CatalogDocument): DocumentAnswer | null {
-  const parsed = parseContextUri(document.uri);
-  if (!parsed.ok) return null;
-  const { scheme, path } = parsed.value;
+  const parsed = parseToolAddress(document.uri);
+  const source = parsed && sourcePathOf(parsed);
+  if (!source) return null;
+  const { scheme, path } = source;
   return {
     id: document.documentId,
     workId: document.owner.workId ?? null,
     ...(document.owner.rootThreadId ? { rootThreadId: document.owner.rootThreadId } : {}),
     ...(document.owner.chatThreadId ? { chatThreadId: document.owner.chatThreadId } : {}),
-    title: documentTitleFromUri(document.uri) ?? path,
+    title: addressTitle(document.uri) ?? path,
     scheme,
     path,
     uri: document.uri,

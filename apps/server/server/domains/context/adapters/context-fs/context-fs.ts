@@ -1,10 +1,13 @@
-import { type CanonicalContextAuthority, canonicalContextUri } from "@meridian/contracts";
+import { mountMode } from "@meridian/contracts/address";
 import {
   canonicalLeaf,
   classifyFiletype,
   documentFilenameAt,
   type ParsedDocumentFilename,
   renderFilename,
+  type SourceOwnerHandle,
+  sourceAddress,
+  sourceMount,
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
 import { compareCatalogSiblings, LIVE } from "@meridian/project-tree";
@@ -70,7 +73,7 @@ function parseDocumentPath(
 ): Result<(ParsedDocumentFilename & { dir: string[] }) | null, AdapterFault> {
   const { dir, filename } = splitPath(path);
   if (!filename) return Ok(null);
-  const parsed = documentFilenameAt(scheme, path);
+  const parsed = documentFilenameAt(sourceAddress(scheme, path));
   return parsed.ok ? Ok({ dir, ...parsed.value }) : Err(parsed.error);
 }
 
@@ -92,7 +95,7 @@ export interface ContextFSDeps {
   documentCreation?: DocumentCreationAggregate;
   commandTransaction?: ContextCommandTransaction;
   scheme: ContextScheme;
-  holder: { projectId: string; authority?: CanonicalContextAuthority };
+  holder: { projectId: string; authority?: SourceOwnerHandle };
   placement: ContextPlacement;
   threadView?: ThreadContextView;
 }
@@ -157,7 +160,7 @@ export class ContextFS implements ContextSchemeAdapter {
       documentCreation,
       documentSync: deps.documentSync,
       holderUri: (path) => this.holderUri(path),
-      folderUri: (path) => canonicalContextUri(this.scheme, path, this.holder.authority),
+      folderUri: (path) => sourceAddress(this.scheme, path, this.holder.authority).normalized,
     });
   }
 
@@ -254,11 +257,11 @@ export class ContextFS implements ContextSchemeAdapter {
 
   private holderUri(path: string): string {
     const { dir, filename } = splitPath(path);
-    return canonicalContextUri(
+    return sourceAddress(
       this.scheme,
       joinPath(dir.join("/"), canonicalLeaf(filename)),
       this.holder.authority,
-    );
+    ).normalized;
   }
 
   createTrackedDocument(
@@ -470,7 +473,7 @@ export class ContextFS implements ContextSchemeAdapter {
     const at =
       decided ??
       view.destination ??
-      sourceDestination(view.writeMode, this.scheme, view.draftOwner);
+      sourceDestination(view.writeMode, mountMode(sourceMount(this.scheme)), view.draftOwner);
     return (decided || view.version !== "live") && at.kind === "draft"
       ? { ...reader, destination: "draft", draft: at.draftId }
       : { ...reader, destination: "live" };

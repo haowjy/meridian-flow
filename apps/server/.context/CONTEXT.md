@@ -57,9 +57,8 @@ The shipped route surface covers:
   `contextUpdate` is `pending` until then. Unavailable or unauthorized resources found
   during preflight remain concealed. A target lost under the lifecycle lock returns a
   refreshable conflict, while integrity and infrastructure failures stay distinct.
-- Project document-link resolution for wikilinks, the context URI schemes
-  (`manuscript://`, `scratch://`, `user://` and the rest), and paths relative to a
-  containing document.
+- Project document-link resolution for wikilinks, rooted paths such as `/kb/Kael` and
+  paths relative to the containing document.
 - Builtin agent catalog, readiness, and unknown
   route handling.
 

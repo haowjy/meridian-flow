@@ -1,15 +1,14 @@
-import {
-  formatParsedContextUri,
-  type ParsedContextUri,
-  parseContextUri,
-  splitDocumentHrefSuffix,
-  writtenForm,
-} from "./context-uri.js";
+import { isAddressRoot, parseToolAddress, resolveHref, spellHref } from "./address.js";
 import { addressCandidates, canonicalLeaf, filenameSplits } from "./protocol/document-filename.js";
 import { readSegment, withSegmentName } from "./protocol/entry-segment.js";
 import { filetypeForExtension } from "./protocol/filetype.js";
 
-export { splitDocumentHrefSuffix } from "./context-uri.js";
+export function splitDocumentHrefSuffix(value: string): { path: string; suffix: string } {
+  const index = value.search(/[?#]/);
+  return index < 0
+    ? { path: value, suffix: "" }
+    : { path: value.slice(0, index), suffix: value.slice(index) };
+}
 
 export type LinkAddressKind = "document" | "folder";
 export type LinkAddress = { kind: LinkAddressKind; uri: string };
@@ -19,68 +18,29 @@ export function resolveDocumentHref(
   href: string,
   baseUri: string | null,
 ): ResolvedDocumentHref | null {
-  const { path: rawPath, suffix } = splitDocumentHrefSuffix(href);
-  if (!rawPath || rawPath.startsWith("/")) return null;
-  const kind = rawPath.endsWith("/") ? "folder" : "document";
-  const path = decodePath(kind === "folder" ? rawPath.slice(0, -1) : rawPath);
-  if (path === null || !path) return null;
-  const form = writtenForm(path);
-  if (form === "foreign") return null;
-  if (form === "address") {
-    const full = parseContextUri(path);
-    return full.ok && full.value.path ? { kind, uri: full.value.normalized, suffix } : null;
-  }
-  if (!baseUri) return null;
-  const base = parseContextUri(baseUri);
-  if (!base.ok || !base.value.path) return null;
-  const segments = base.value.path.split("/");
-  segments.pop();
-  for (const part of path.split("/")) {
-    if (!part || part === ".") continue;
-    if (part === "..") {
-      if (!segments.length) return null;
-      segments.pop();
-    } else segments.push(part);
-  }
-  if (!segments.length) return null;
-  return {
-    kind,
-    uri: formatParsedContextUri(base.value.scheme, segments.join("/"), base.value.authority),
-    suffix,
-  };
+  const { path, suffix } = splitDocumentHrefSuffix(href);
+  const kind = path.endsWith("/") ? "folder" : "document";
+  const address = resolveHref(path, baseUri ? parseToolAddress(baseUri) : null);
+  return address && !isAddressRoot(address) ? { kind, uri: address.normalized, suffix } : null;
 }
 
 export function spellDocumentHref(holderUri: string | null, target: LinkAddress): string {
-  const parsedTarget = parseContextUri(target.uri);
-  if (!parsedTarget.ok || !parsedTarget.value.path)
-    throw new RangeError(`Invalid target Context URI: ${target.uri}`);
-  if (holderUri) {
-    const holder = parseContextUri(holderUri);
-    if (
-      holder.ok &&
-      holder.value.path &&
-      holder.value.scheme === parsedTarget.value.scheme &&
-      sameAuthority(holder.value, parsedTarget.value)
-    ) {
-      const from = holder.value.path.split("/");
-      from.pop();
-      const to = parsedTarget.value.path.split("/");
-      while (from.length && to.length > 1 && from[0] === to[0]) {
-        from.shift();
-        to.shift();
-      }
-      return (
-        encodePath([...from.map(() => ".."), ...to].join("/")) +
-        (target.kind === "folder" ? "/" : "")
-      );
-    }
-  }
-  const href = formatParsedContextUri(
-    parsedTarget.value.scheme,
-    encodePath(parsedTarget.value.path),
-    parsedTarget.value.authority,
-  );
-  return href + (target.kind === "folder" ? "/" : "");
+  const at = parseToolAddress(target.uri);
+  if (!at || isAddressRoot(at)) throw new RangeError(`Invalid target address: ${target.uri}`);
+  const holder = holderUri ? parseToolAddress(holderUri) : null;
+  return spellHref(holder, at) + (target.kind === "folder" ? "/" : "");
+}
+
+export function addressTitle(uri: string | null | undefined): string | null {
+  if (!uri) return null;
+  const at = parseToolAddress(uri);
+  if (at && isAddressRoot(at)) return null;
+  return titleFromPath(at?.path ?? uri);
+}
+
+export function titleFromPath(path: string): string | null {
+  const segment = path.split("/").filter(Boolean).at(-1);
+  return segment ? canonicalLeaf(readSegment(segment).name) : null;
 }
 
 export function documentPathKey(path: string): string {
@@ -142,25 +102,4 @@ export function matchOmittedExtension<T>(
     (candidate) => omittedExtensionPath(segmentOf(candidate)) === wanted,
   );
   return loose.length === 1 ? (loose[0] ?? null) : null;
-}
-
-function decodePath(path: string): string | null {
-  try {
-    const segments = path.split("/").map((segment) => decodeURIComponent(segment));
-    if (segments.some((segment) => segment.includes("/"))) return null;
-    return segments.join("/");
-  } catch {
-    return null;
-  }
-}
-
-function sameAuthority(a: ParsedContextUri, b: ParsedContextUri): boolean {
-  return JSON.stringify(a.authority) === JSON.stringify(b.authority);
-}
-
-function encodePath(path: string): string {
-  return path
-    .split("/")
-    .map((segment) => segment.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F"))
-    .join("/");
 }

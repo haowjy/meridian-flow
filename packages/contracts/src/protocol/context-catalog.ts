@@ -1,4 +1,3 @@
-import type { CanonicalContextUri } from "../context-uri.js";
 import type {
   ContextSourceId,
   DocumentId,
@@ -28,7 +27,7 @@ export type CatalogFolderEntry = {
   parentId: ContextSourceId | FolderId;
   name: string;
   path: readonly string[];
-  uri: CanonicalContextUri;
+  uri: string;
   hasChildren: boolean;
   rank?: string | null;
   navigationOnly?: true;
@@ -44,7 +43,7 @@ type CatalogFileEntryBase = {
   name: string;
   aliases: readonly string[];
   path: readonly string[];
-  uri: CanonicalContextUri;
+  uri: string;
   provisionalName: boolean;
   hasProperties?: boolean;
   rank?: string | null;

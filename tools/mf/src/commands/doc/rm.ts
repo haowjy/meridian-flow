@@ -20,7 +20,7 @@ export const docRmCommand: CommandSpec = {
   args: "<uri>",
   route: "WS /ws/loro tree:project:<projectId> delete record",
   options: PROJECT_OPTION,
-  examples: ['./mf doc rm "manuscript://Chapter 1"'],
+  examples: ['./mf doc rm "manuscript/Chapter 1"'],
   async run(ctx) {
     const session = await ctx.session();
     const projectId = await resolveProjectId(session, stringOption(ctx, "project"));

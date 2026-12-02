@@ -1,4 +1,3 @@
-import type { OwnerSlip } from "../context-uri.js";
 import type {
   ContextDestinationParent,
   ContextSiblingPosition,
@@ -12,7 +11,7 @@ export type InvalidOperationReason = "file_type_conversion" | "document_type_con
 export type ContextError =
   | { code: "command_conflict"; uri: string }
   | { code: "invalid_name"; uri: string; message: string }
-  | { code: "not_found"; uri: string }
+  | { code: "not_found"; uri: string; message?: string }
   | { code: "destination_missing"; uri: string }
   | { code: "permission_denied"; uri: string }
   | { code: "conflict"; uri: string }
@@ -21,9 +20,7 @@ export type ContextError =
       code: "invalid_uri";
       uri: string;
       reason: string;
-      workHandle?: string;
       unknownScheme?: string;
-      slip?: OwnerSlip;
     }
   | {
       code: "io_error";

@@ -41,6 +41,7 @@ describe("deriveIdentityCommitPlan", () => {
         tabNamed("config.toml", "text"),
         { destination, name: "settings" },
         null,
+        { extension: "toml", editable: true, filetype: "text" },
       ),
     ).toMatchObject({ kind: "commit", desired: { name: "settings.toml" } });
   });

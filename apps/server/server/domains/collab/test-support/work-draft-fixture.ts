@@ -57,9 +57,7 @@ export function createWorkDraftFixture(db: Database) {
   async function reset() {
     await deleteDrizzleRows(db, DOCUMENT_RUNTIME_RESET_TABLES);
     await db.insert(users).values(conformanceUserValues(USER_ID, "collab-reverse"));
-    await db
-      .insert(projects)
-      .values({ id: PROJECT_ID, userId: USER_ID, name: "Project", slug: "project" });
+    await db.insert(projects).values({ id: PROJECT_ID, userId: USER_ID, name: "Project" });
     await insertWorks(db, {
       id: WORK_ID,
       projectId: PROJECT_ID,

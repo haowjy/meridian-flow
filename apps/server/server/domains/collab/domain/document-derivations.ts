@@ -7,7 +7,6 @@ import { walkLinkOccurrences } from "@meridian/markup/links";
 import type { StoredLinkOccurrence } from "@meridian/markup/stored-links";
 import { createKeyedCoalescer } from "../../../shared/keyed-coalescer.js";
 import { type DocumentLinkRow, deriveDocumentLinkRows } from "./document-link-rows.js";
-import { isCodeDocument } from "./document-schema-type.js";
 import { grepBlocksOf } from "./grep-blocks.js";
 import type {
   DerivedBlock,
@@ -120,12 +119,9 @@ async function deriveDocumentOutputs(
   };
 }
 
-export function createCutReader(deps: {
-  codec(): AgentEditCodecFactory;
-  resolveFiletype(documentId: DocumentId): Promise<string | null>;
-}): ReadCut {
-  return async (documentId, doc) => {
-    const verbatim = await isCodeDocument(deps.resolveFiletype, documentId);
+export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadCut {
+  return async (_documentId, doc) => {
+    const verbatim = doc.codeFiletype !== null;
     const read = grepBlocksOf(doc, deps.codec().markup, verbatim);
     return {
       blocks: read.map(({ block, destinationFree, text }) => ({

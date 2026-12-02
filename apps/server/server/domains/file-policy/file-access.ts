@@ -85,7 +85,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
         target,
         ...(destination.kind === "draft" ? { draftOwner: destination.draftId } : {}),
       });
-      if (!facts) return notFound(target);
+      if (!facts || !atDestination(facts, destination)) return notFound(target);
       const grants = await deps.grants.personGrants(principal.accountId, facts);
       const result = levelAt(principal, facts, grants, destination);
       const asked: FileNeed = need ?? "edit";
@@ -114,7 +114,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
       const refused: FileAccessDenied[] = [];
       for (const [index, grant] of grants.entries()) {
         const facts = fresh[index];
-        if (!facts) {
+        if (!facts || !atDestination(facts, grant.destination)) {
           refused.push(notFound(grant.facts.target));
           continue;
         }
@@ -145,6 +145,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
         : await loadListFor(principal, documentIds, options?.draftViews);
       const out = new Map<DocumentId, FileDecision>();
       for (const [documentId, fact] of facts) {
+        if (at && !atDestination(fact, at)) continue;
         const result = at
           ? levelAt(principal, fact, await deps.grants.personGrants(principal.accountId, fact), at)
           : await decision(principal, fact);
@@ -197,6 +198,10 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
     }
     return facts;
   }
+}
+
+function atDestination(facts: FileFacts, destination: FileDestination): boolean {
+  return destination.kind === "live" || facts.draftOwner?.draftId === destination.draftId;
 }
 
 async function refreshPrincipal(

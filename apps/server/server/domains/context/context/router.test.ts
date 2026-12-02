@@ -79,15 +79,13 @@ describe("context router owner resolution", () => {
       lineages: {
         byId: async () => null,
         byRef: async () => null,
-        list: async () => [],
         rootForThreadRef: async () => null,
       },
       namedWorkHandle: async () => "w1",
-      subagentChatRef: async (_p, ref) => (ref === "p3" ? "c1" : null),
       workByHandle: async (_p, handle) => allWorks.find((owner) => owner.handle === handle) ?? null,
       worksNamed: async () => allWorks.filter((owner) => owner.state !== "deleted"),
       listWorks: async () => allWorks.filter((owner) => owner.state !== "deleted"),
-      chatsWithFiles: async () => [],
+      listChats: async () => [],
     }),
     "project",
   );
@@ -113,37 +111,40 @@ describe("context router owner resolution", () => {
 
   it("resolves a same-project sibling by handle for both reads and writes", async () => {
     const context = port();
-    await expect(context.read("scratch://@w2/notes.md")).resolves.toEqual({
+    await expect(context.read(".meridian/works/w2/scratch/notes.md")).resolves.toEqual({
       ok: true,
-      value: { content: SIBLING_ID, uri: "scratch://@w2/notes" },
+      value: { content: SIBLING_ID, uri: ".meridian/works/w2/scratch/notes" },
     });
-    await expect(context.write("scratch://@w2/notes.md", "revised")).resolves.toEqual({
+    await expect(context.write(".meridian/works/w2/scratch/notes.md", "revised")).resolves.toEqual({
       ok: true,
-      value: { documentId: SIBLING_ID, uri: "scratch://@w2/notes", markdown: "revised" },
+      value: {
+        documentId: SIBLING_ID,
+        uri: ".meridian/works/w2/scratch/notes",
+        markdown: "revised",
+      },
     });
   });
 
-  it.each([
-    ["scratch://@w4/notes.md", "Work w4 was deleted; restorable for 12 days."],
-    ["scratch://@tea-notes/notes.md", '"tea-notes" is Work "Tea Notes": scratch://@w3/….'],
-    [
-      "scratch://@W2/notes.md",
-      'Handles are lowercase: scratch://@w2/… w2 is "Second pass"; "W2" is w7.',
-    ],
-  ])("points the wrong spelling %s at the right owner and never writes", async (uri, reason) => {
-    const context = port();
-    for (const result of [await context.read(uri), await context.write(uri, "x")]) {
-      expect(result).toMatchObject({ ok: false, error: { reason } });
-    }
-    for (const adapter of context.adapters) expect(adapter.write).not.toHaveBeenCalled();
-  });
+  it.each([".meridian/works/w4/scratch/notes", ".meridian/works/Tea Notes/scratch/notes"])(
+    "does not route an unavailable Work at %s",
+    async (uri) => {
+      const context = port();
+      for (const result of [await context.read(uri), await context.write(uri, "x")]) {
+        expect(result).toMatchObject({
+          ok: false,
+          error: { code: "not_found", message: expect.stringContaining("ls .meridian/works/") },
+        });
+      }
+      for (const adapter of context.adapters) expect(adapter.write).not.toHaveBeenCalled();
+    },
+  );
 
   it("lists owners with the handle address first and the label after", async () => {
-    const listed = await port().list("scratch://@");
-    expect(listed).toMatchObject({ ok: true, value: { uri: "scratch://@" } });
+    const listed = await port().list(".meridian/works/");
+    expect(listed).toMatchObject({ ok: true, value: { uri: ".meridian/works" } });
     expect(listed.ok && listed.value.entries[0]).toEqual({
       kind: "directory",
-      uri: "scratch://@w1/",
+      uri: ".meridian/works/w1/scratch",
       title: "Drafting",
       readonly: false,
     });
@@ -174,10 +175,12 @@ describe("context router scheme creation capabilities", () => {
     const { port, uploads } = createPort();
     const expectedError = {
       code: "invalid_operation",
-      message: expect.stringMatching(/scratch:\/\/.+authoring space/),
+      message: expect.stringMatching(/\.meridian\/scratch\/.+authoring space/),
     };
 
-    await expect(port.createTrackedDocument(`uploads://notes.md`, "notes")).resolves.toMatchObject({
+    await expect(
+      port.createTrackedDocument(`.meridian/uploads/notes.md`, "notes"),
+    ).resolves.toMatchObject({
       ok: false,
       error: expectedError,
     });
@@ -187,12 +190,12 @@ describe("context router scheme creation capabilities", () => {
   it("admits only reserved tracked upload identity through the intake seam", async () => {
     const { port, uploads } = createPort();
     await expect(
-      port.createTrackedDocument("uploads://notes.md", "notes", {
+      port.createTrackedDocument(".meridian/uploads/notes.md", "notes", {
         documentId: "00000000-0000-4000-8000-000000000001",
       }),
     ).resolves.toEqual({
       ok: true,
-      value: { documentId: "document-new", uri: "uploads://@c12/notes" },
+      value: { documentId: "document-new", uri: ".meridian/chats/c12/uploads/notes" },
     });
     expect(uploads.createTrackedDocument).toHaveBeenCalledWith("notes", "notes", {
       documentId: "00000000-0000-4000-8000-000000000001",
@@ -207,7 +210,6 @@ it("reads another chat's uploads by handle and refuses a trashed, unknown or Wor
     sources: new Map([["uploads", { adapter: own, authority: { kind: "chat", chatRef: "c1" } }]]),
     owners: {
       ...bindOwners(emptyOwnerLookup, "project"),
-      chat: async (ref) => (ref === "c2" ? { uploads: "uploads://@c2/", scratch: "" } : null),
     },
     resolveChatSource: async (ref) =>
       ref === "c2"
@@ -216,26 +218,26 @@ it("reads another chat's uploads by handle and refuses a trashed, unknown or Wor
     workAuthorities: new Map([[testWorkHandle("w7"), authority("w", "w7")]]),
   });
 
-  await expect(port.list("uploads://")).resolves.toMatchObject({
+  await expect(port.list(".meridian/uploads/")).resolves.toMatchObject({
     ok: true,
-    value: { uri: "uploads://@c1/" },
+    value: { uri: ".meridian/chats/c1/uploads" },
   });
-  await expect(port.list("uploads://@c2/")).resolves.toMatchObject({
+  await expect(port.list(".meridian/chats/c2/uploads/")).resolves.toMatchObject({
     ok: true,
-    value: { uri: "uploads://@c2/" },
+    value: { uri: ".meridian/chats/c2/uploads" },
   });
   expect(other.list).toHaveBeenCalledOnce();
-  await expect(port.list("uploads://@c3/")).resolves.toMatchObject({
+  await expect(port.list(".meridian/chats/c3/uploads/")).resolves.toMatchObject({
     ok: false,
-    error: { code: "invalid_uri", reason: expect.stringContaining("unavailable") },
+    error: { code: "not_found", message: expect.stringContaining("unavailable") },
   });
-  await expect(port.list("uploads://@c4/")).resolves.toMatchObject({
+  await expect(port.list(".meridian/chats/c4/uploads/")).resolves.toMatchObject({
     ok: false,
-    error: { code: "invalid_uri" },
+    error: { code: "not_found" },
   });
-  await expect(port.list("uploads://@w7/")).resolves.toMatchObject({
+  await expect(port.list(".meridian/works/w7/uploads/")).resolves.toMatchObject({
     ok: false,
-    error: { code: "invalid_uri", reason: expect.stringContaining("Uploads belong to chats") },
+    error: { code: "not_found", message: expect.stringContaining("ls .meridian/chats/") },
   });
 });
 
@@ -249,7 +251,7 @@ it("guards tracked creation by lineage actor", async () => {
       authority: { kind: "lineage", rootThreadRef: "c12" },
     }),
   });
-  const uri = "scratch://@c12/note.md";
+  const uri = ".meridian/chats/c12/scratch/note.md";
   const origin = { type: "human" as const, userId: "writer" };
   await expect(port.createTrackedDocument(uri, "writer", { origin })).resolves.toMatchObject({
     ok: false,

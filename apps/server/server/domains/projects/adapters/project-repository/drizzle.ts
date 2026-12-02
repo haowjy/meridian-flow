@@ -15,7 +15,8 @@ import type {
   ListProjectsOptions,
   ProjectRepository,
 } from "../../ports/project-repository.js";
-import { DEFAULT_PROJECT_TITLE, nextProjectSlug } from "./shared.js";
+
+const DEFAULT_PROJECT_TITLE = "Untitled Project";
 
 type ProjectRow = typeof projects.$inferSelect;
 function mapProject(row: ProjectRow): Project {
@@ -23,7 +24,6 @@ function mapProject(row: ProjectRow): Project {
     id: row.id,
     userId: row.userId,
     name: row.name,
-    slug: row.slug,
     systemPrompt: row.systemPrompt,
     settings: row.settings,
     lastActivityAt: row.lastActivityAt.toISOString(),
@@ -50,20 +50,12 @@ export function createDrizzleProjectRepository(
         async () => {
           const title = input.title?.trim() || DEFAULT_PROJECT_TITLE;
           const tx = currentDrizzleDb(db);
-          const reserved = await tx
-            .select({ slug: projects.slug })
-            .from(projects)
-            .where(eq(projects.userId, input.userId));
           const [row] = await tx
             .insert(projects)
             .values({
               id,
               userId: input.userId,
               name: title,
-              slug: nextProjectSlug(
-                title,
-                reserved.map((row) => row.slug),
-              ),
               systemPrompt: input.description ?? null,
             })
             .returning();
@@ -80,16 +72,6 @@ export function createDrizzleProjectRepository(
         .select()
         .from(projects)
         .where(eq(projects.id, id))
-        .limit(1);
-      return row ? mapProject(row) : null;
-    },
-    async findLiveByOwnerSlug(userId: UserId, slug: string): Promise<Project | null> {
-      const [row] = await currentDrizzleDb(db)
-        .select()
-        .from(projects)
-        .where(
-          and(eq(projects.userId, userId), eq(projects.slug, slug), isNull(projects.deletedAt)),
-        )
         .limit(1);
       return row ? mapProject(row) : null;
     },

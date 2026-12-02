@@ -1,25 +1,13 @@
-import {
-  aheadAddress,
-  canonicalContextUri,
-  parseContextUri,
-  resolveDocumentHref,
-} from "@meridian/contracts";
+import { aheadAddress, isAheadFilename } from "@meridian/contracts";
+import { type Address, parseToolAddress } from "@meridian/contracts/address";
 import { validateContextEntryName } from "@meridian/contracts/context-entry-validation";
-import { documentTitleFromUri } from "@meridian/contracts/context-uri";
-import { classifyFiletype, parseDocumentFilename } from "@meridian/contracts/protocol";
-
-function manuscriptAhead(path: string): string | null {
-  try {
-    return aheadAddress(canonicalContextUri("manuscript", path), "link");
-  } catch {
-    return null;
-  }
-}
-
-export function addressDocumentName(address: string): string | null {
-  const parsed = parseContextUri(address);
-  return parsed.ok ? documentTitleFromUri(parsed.value.path) : null;
-}
+import {
+  classifyFiletype,
+  parseDocumentFilename,
+  renderFilename,
+  sourceAddress,
+  sourcePathOf,
+} from "@meridian/contracts/protocol";
 
 const CREATABLE_LINK_SCHEMES = ["manuscript", "kb", "user"] as const;
 export type CreatableLinkScheme = (typeof CREATABLE_LINK_SCHEMES)[number];
@@ -28,8 +16,12 @@ export function isCreatableLinkScheme(scheme: string): scheme is CreatableLinkSc
   return (CREATABLE_LINK_SCHEMES as readonly string[]).includes(scheme);
 }
 
-export function isLinkDocumentScheme(scheme: string): boolean {
-  return scheme === "scratch" || scheme === "unfiled" || isCreatableLinkScheme(scheme);
+export function isLinkDocumentAddress(address: Address): boolean {
+  const scheme = sourcePathOf(address)?.scheme;
+  return (
+    scheme !== undefined &&
+    (scheme === "scratch" || scheme === "unfiled" || isCreatableLinkScheme(scheme))
+  );
 }
 
 export function linkedDocumentName(name: string): string | null {
@@ -37,9 +29,8 @@ export function linkedDocumentName(name: string): string | null {
   if (!parsed.ok) return null;
   const classification = classifyFiletype(parsed.value.filetype);
   if (classification.kind !== "tracked" || classification.schemaType !== "document") return null;
-  const ahead = manuscriptAhead(name);
-  const address = ahead === null ? null : parseContextUri(ahead);
-  return address?.ok ? address.value.path : null;
+  const filename = renderFilename(parsed.value.name, parsed.value.extension);
+  return isAheadFilename(filename) ? filename : null;
 }
 
 export function linkAheadAddress(
@@ -52,12 +43,10 @@ export function linkAheadAddress(
   if (![...segments, trimmed].every((segment) => validateContextEntryName(segment).ok)) return null;
   const filename = linkedDocumentName(trimmed);
   if (!filename) return null;
-  const path = [...segments, filename];
-  const holder = holderUri ? parseContextUri(holderUri) : null;
-  if (!holder?.ok || !holder.value.path || !isCreatableLinkScheme(holder.value.scheme))
-    return manuscriptAhead(path.join("/"));
-  const depth = segments.length ? holder.value.path.split("/").length - 1 : 0;
-  const href = [...Array<string>(depth).fill(".."), ...path.map(encodeURIComponent)].join("/");
-  const address = resolveDocumentHref(href, holderUri)?.uri;
-  return address ? aheadAddress(address, "link") : null;
+  const holder = holderUri ? parseToolAddress(holderUri) : null;
+  const location = holder && sourcePathOf(holder);
+  const base = location?.path && isCreatableLinkScheme(location.scheme) ? location : null;
+  const scheme = base?.scheme ?? "manuscript";
+  const parent = base && !segments.length ? base.path.split("/").slice(0, -1) : segments;
+  return aheadAddress(sourceAddress(scheme, [...parent, filename].join("/")).normalized, "link");
 }

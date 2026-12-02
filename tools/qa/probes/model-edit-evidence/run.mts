@@ -62,7 +62,7 @@ const cases: ModelEditCase[] = [
             {
               id: "call-1",
               name: "write",
-              args: { command: "delete", path: "manuscript://refused-frontier-missing" },
+              args: { command: "delete", path: "manuscript/refused-frontier-missing" },
             },
           ],
         },

@@ -1,4 +1,4 @@
-import { canonicalContextUri, isProjectScopedScheme, parseContextUri } from "./context-uri.js";
+import { formatAddress, parseToolAddress } from "./address.js";
 import {
   documentPathKey,
   type LinkAddress,
@@ -85,20 +85,20 @@ export function resolveStoredLink(
 
   const stored = address;
   if (stored?.kind !== "document") return { kind: "gone" };
-  const parsed = parseContextUri(stored.uri);
+  const parsed = parseToolAddress(stored.uri);
   if (settled === UNREGISTERED_AHEAD && ref.targetDocumentId) {
     const hinted = catalog.document(ref.targetDocumentId);
     if (hinted === undefined) return { kind: "unknown" };
     if (
       hinted &&
       nameableLive(hinted) &&
-      parsed.ok &&
-      (hinted.projectId === null) === (parsed.value.scheme === "user")
+      parsed &&
+      (hinted.projectId === null) === (parsed.mount.kind === "home")
     )
       return documentResolution(hinted);
   }
-  const uri = parsed.ok
-    ? stored.uri.slice(0, -parsed.value.path.length) + documentPathKey(parsed.value.path)
+  const uri = parsed
+    ? formatAddress({ ...parsed, path: documentPathKey(parsed.path) })
     : stored.uri;
   const occupant = catalog.documentAt(stored.uri);
   if (occupant === undefined) return { kind: "unknown" };
@@ -147,19 +147,20 @@ export function storedHref(address: LinkAddress, suffix: string): string {
 export function classifyWrittenLink(href: string, holderUri: string | null): WrittenLinkClass {
   const resolved = resolveDocumentHref(href, holderUri);
   if (!resolved) return { kind: "external" };
-  const target = parseContextUri(resolved.uri);
-  if (!target.ok) return { kind: "external" };
-  const { scheme, authority } = target.value;
-  const holderScheme = holderUri ? parseContextUri(holderUri) : null;
-  const contextual = !isProjectScopedScheme(scheme)
-    ? authority.kind === "contextual"
-    : holderScheme?.ok === true && holderScheme.value.scheme === "user" && scheme !== "user";
+  const target = parseToolAddress(resolved.uri);
+  if (!target) return { kind: "external" };
+  const holder = holderUri ? parseToolAddress(holderUri) : null;
+  const { mount } = target;
+  const contextual =
+    (mount.kind === "scratch" && !mount.owner) ||
+    (mount.kind === "uploads" && !mount.chatRef) ||
+    (mount.kind === "space" && holder?.mount.kind === "home");
   return contextual
     ? { kind: "contextual" }
     : { kind: "internal", target: resolved.kind, uri: resolved.uri, suffix: resolved.suffix };
 }
 
-const MANUSCRIPT_ROOT_HOLDER = canonicalContextUri("manuscript", "_");
+const MANUSCRIPT_ROOT_HOLDER = formatAddress({ mount: { kind: "space" }, path: "manuscript/_" });
 
 export function classifyWrittenSource(src: string): WrittenLinkClass {
   const classified = classifyWrittenLink(src, MANUSCRIPT_ROOT_HOLDER);

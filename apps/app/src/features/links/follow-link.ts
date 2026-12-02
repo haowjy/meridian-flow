@@ -1,5 +1,5 @@
 import { draftItemKey, resolveStoredLinkAddress } from "@meridian/contracts";
-import type { ContextUriScheme } from "@meridian/contracts/context-uri";
+import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import {
   type DocumentAnswer as DocumentEntry,
   goneLinkDocumentId,
@@ -19,7 +19,7 @@ export type LinkDocumentRef = {
   review?: {
     draftId: string;
     itemKey: string;
-    contextLocation: { scheme: ContextUriScheme; path: string };
+    contextLocation: { scheme: ProjectContextTreeScheme; path: string };
     documentName: string;
   };
 };

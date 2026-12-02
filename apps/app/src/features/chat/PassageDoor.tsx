@@ -1,7 +1,6 @@
 import { t } from "@lingui/core/macro";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { MIDDLE_BUTTON } from "@/core/editor/links";
-
-import { contextUriFromWritePath } from "@/lib/context-uri";
 import {
   type ContextPassageAnchor,
   useChatContextNavigation,
@@ -20,7 +19,7 @@ export function PassageDoor({ path, excerpt, passage }: PassageDoorProps) {
   const openContextUri = useChatContextNavigation();
   const canOpenContextUri = useChatContextRoutability();
 
-  const uri = contextUriFromWritePath(path);
+  const uri = parseToolAddress(path)?.normalized ?? null;
   const isDoor =
     uri !== null &&
     passage !== undefined &&

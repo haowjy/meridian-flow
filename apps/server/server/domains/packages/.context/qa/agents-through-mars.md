@@ -14,8 +14,8 @@ pnpm test:probes agents-through-mars
 `tools/qa/probes/agents-through-mars/run.mts` makes and drops its own `amars_probe_*` database
 and runs the real Drizzle store and catalog over it. It checks:
 
-- the built-in package: nine Agents, no diagnostics, `resolvePrimary` for the six primaries, and
-  `permission: "read"` for Critic and for the two subagents Muse names;
+- General is built in. A saved test package provides Fixture Writer and Fixture Reviewer with
+  no diagnostics. Fixture Reviewer binds read-only both directly and as Fixture Writer's named target;
 - Agent files with Errors are left out (an Error in package findings, unbindable); a missing or
   invalid manifest fails Save; missing references, unscopable tool rules and ignored harness overrides do not prevent the Agent from running;
 - files that must resolve with exactly the permission or tool lists their rules give (an allow-list is `tools`, `deny` is `disallowed-tools`, `ask` runs as allow, a rule on a tool Flow lacks is met; sandbox has no effect on Flow permission);
@@ -32,10 +32,15 @@ pnpm exec tsx tools/qa/agents-through-mars/server-gate.mts
 ```
 
 (`LIVE_TEST_MODEL` set in the main checkout's `.env` stops the mock provider booting; the empty
-value overrides it.) It makes a file with an Error (`effort: 7`), Saves it through `POST /api/agents/save`
-and checks the Save leaves it out (HTTP 200, its error first), it is listed unavailable and no thread binds it; it has Critic write to `manuscript://Scene` and
-checks the refusal and that no document exists; it has Muse spawn `continuity-checker` and
-`reader-sim` and reads each child's binding from the database for `permission: read`.
+value overrides it.) The gate checks that General is built in, then writes and saves the
+same test package in the project. It removes the package from the catalog when done. Run it in a
+dev stack you own: the test chats remain.
 
-It does not script a child's own `write`: the children's turns run on the mock's default reply.
-The browser run (the Agent picker, a chat with Critic, an edit refused in the chat) is a prober's.
+The gate makes a file with an Error (`effort: 7`), saves it through `POST /api/agents/save`,
+and checks that the file is left out (HTTP 200 and an Error) and the Agent is not in the catalog.
+It asks Fixture Reviewer to write a manuscript document and checks that the tool refuses and
+the document does not exist. It has Fixture Writer spawn Fixture Reviewer twice and checks both
+bindings in the database for `permission: read`.
+
+The children's turns use the mock provider's default reply. The gate does not script a child's
+own write attempt.

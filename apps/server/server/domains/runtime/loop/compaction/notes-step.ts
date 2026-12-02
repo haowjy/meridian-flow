@@ -26,7 +26,7 @@ export function prepareCompactionNotes(input: { threadId: ThreadId; turns: Turn[
     blockType: "text",
     sequence: 0,
     textContent:
-      "This conversation is nearing its context limit and will be summarized next. Finish your current step, save any durable canon or world state to `kb://` or working notes to `scratch://`, and wrap up. The summary carries this conversation forward, so no handoff file is needed.",
+      "This conversation is nearing its context limit and will be summarized next. Finish your current step, save any durable canon or world state to `kb/` or working notes to `.meridian/scratch/`, and wrap up. The summary carries this conversation forward, so no handoff file is needed.",
     status: "complete",
   });
   return {

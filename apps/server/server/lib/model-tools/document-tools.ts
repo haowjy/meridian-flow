@@ -19,10 +19,10 @@ import {
   survivingDraftNotice,
 } from "@meridian/agent-edit/integration";
 import type { DocumentId, DraftOwner, ThreadId } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { ClosedOwnerWhy, ReturnedWhy } from "@meridian/contracts/commands";
-import { addressScheme, modelAddress, parseContextUri } from "@meridian/contracts/context-uri";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
-import { parseDocumentFilename, readSegment } from "@meridian/contracts/protocol";
+import { parseDocumentFilename, readSegment, sourcePathOf } from "@meridian/contracts/protocol";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import {
   createCopyIdentityMap,
@@ -141,16 +141,18 @@ export async function resolveDocumentAddress(
   const ref = await port.stat(basePath);
   if (!ref.ok) {
     if (ref.error.code === "not_found") {
-      return writeToolError(command, DOCUMENT_NOT_FOUND_MESSAGE, "document_not_found", {
-        path: path,
-      });
+      return writeToolError(
+        command,
+        ref.error.message ?? DOCUMENT_NOT_FOUND_MESSAGE,
+        "document_not_found",
+        {
+          path: path,
+        },
+      );
     }
     const unknownAddress =
       ref.error.code === "invalid_uri" &&
-      (command === "read" ||
-        ref.error.workHandle !== undefined ||
-        ref.error.unknownScheme !== undefined ||
-        ref.error.slip !== undefined);
+      (command === "read" || ref.error.unknownScheme !== undefined);
     return writeToolError(
       command,
       contextErrorMessage(command, ref.error),
@@ -397,7 +399,7 @@ export async function readTrackedDocument(
     };
   if (reached.node?.kind === "folder") {
     const { entries } = reached.node;
-    const message = `${modelAddress(reached.path)} is a folder with ${entries} ${entries === 1 ? "entry" : "entries"}.`;
+    const message = `${reached.path} is a folder with ${entries} ${entries === 1 ? "entry" : "entries"}.`;
     return { ...writeToolError("read", message, "document_not_found", { path }), revision: null };
   }
   const address = await resolveDocumentAddress(call.context, "read", reached.path);
@@ -445,14 +447,14 @@ export async function readTrackedDocument(
   const owner = await deps.contextPorts.chatFiles.notice(
     call.context.resolution.thread.projectId,
     path,
-    address.uri,
   );
-  const parsedUri = parseContextUri(address.uri);
+  const at = parseToolAddress(address.uri);
+  const parsedUri = at && sourcePathOf(at);
   const surviving =
-    parsedUri.ok && grant.destination.kind === "draft" && grant.facts.deleted
+    parsedUri && grant.destination.kind === "draft" && grant.facts.deleted
       ? survivingDraftNotice(
           (await deps.documentRemovals.lookup([address.documentId])).get(address.documentId),
-          parsedUri.value.scheme,
+          parsedUri.scheme,
         )
       : null;
   const notice = [owner && "notice" in owner ? owner.notice : null, surviving]
@@ -499,7 +501,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
     );
     if (isToolError(call)) return writeToolError(written.command, call.output.message);
     const scratch =
-      addressScheme(written.path) === "scratch"
+      parseToolAddress(written.path)?.mount.kind === "scratch"
         ? await threadContainerTarget(call.context.resolution, written.path)
         : null;
     const bound = call.principal.agent?.draftOwner.owner;
@@ -574,7 +576,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
             inContainer(deps, principal, parsed.command, target, () =>
               copyBinary(deps, context, parsed, binary, sourceGrant, ctx),
             ),
-          addressScheme(parsed.path) === "user",
+          parseToolAddress(parsed.path)?.mount.kind === "home",
         );
       }
       const read = await readTrackedCopySource(
@@ -746,7 +748,6 @@ export function createWriteHandler(deps: ToolWiringDeps) {
       const notice = await deps.contextPorts.chatFiles.notice(
         context.resolution.thread.projectId,
         engine.path,
-        address.uri,
       );
       return {
         output: notice ? { ...outcome.result, ...notice } : outcome.result,
@@ -759,7 +760,10 @@ export function createWriteHandler(deps: ToolWiringDeps) {
         },
       };
     };
-    const result = await settle(effect, addressScheme(existing?.uri ?? parsed.path) === "user");
+    const result = await settle(
+      effect,
+      parseToolAddress(existing?.uri ?? parsed.path)?.mount.kind === "home",
+    );
     if (refresh && !(isCommandResult(result) && result.modelEdit.status !== "done"))
       await deps.documentSync.refreshDocumentProjection({
         documentId: refresh,
@@ -898,7 +902,7 @@ function markKeptWrite(value: unknown, why: ClosedOwnerWhy | null): unknown {
   if (!answer.output || answer.output.unchanged === true) return value;
   const { message, returned } =
     returnedWriteResult(why, {
-      scratch: addressScheme(answer.output.path ?? "") === "scratch",
+      scratch: parseToolAddress(answer.output.path ?? "")?.mount.kind === "scratch",
       review: answer.output.destination === "draft",
     }).model ?? {};
   return {

@@ -38,9 +38,9 @@ draft of the project (`drizzle-model-evidence.ts`).
 
 A command takes one scoped codec
 at entry and passes it to every serialization door; the package has no default
-Meridian schema. The host's `codecFor(documentId)` picks the codec per document: a code
-document's is `verbatimCodec` (`@meridian/markup`), whose text is one code block and never
-Markdown, for reads, parses and echoes alike.
+Meridian schema. The host's `codeFiletype(documentId)` tells the core which rooms are code.
+Their `LoroDocument` reads and writes the same single block as the editor binding; the core
+uses `verbatimCodec` (`@meridian/markup`) for their reads, parses and echoes, never Markdown.
 
 ## `DocumentLinksPort`
 

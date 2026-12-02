@@ -1,13 +1,10 @@
-import { plural, t } from "@lingui/core/macro";
+import { t } from "@lingui/core/macro";
 import {
   type AgentFileStatus,
   type AgentFinding,
   type AgentLevel,
-  type AgentPackageStatus,
-  type AgentsLevel,
   shownFindings,
 } from "@meridian/contracts/agents";
-import { errorsOf, failsSave, type PackageRef, packageFolderOf, statusOf } from "./package-save";
 
 export function findingSentence(finding: AgentFinding): string {
   const key = finding.path.map(String).join(".");
@@ -28,100 +25,46 @@ export function findingSentence(finding: AgentFinding): string {
 export const findingsOfFile = (findings: readonly AgentFinding[], file: string) =>
   shownFindings(findings).filter((finding) => finding.file === file);
 
+export function groupedFindings(findings: readonly AgentFinding[]) {
+  const errors = new Map<string, AgentFinding[]>();
+  const warnings = new Map<string, Set<string>>();
+  for (const finding of shownFindings(findings)) {
+    if (finding.severity === "error") {
+      const own = errors.get(finding.file);
+      if (own) own.push(finding);
+      else errors.set(finding.file, [finding]);
+    } else {
+      const sentence = findingSentence(finding);
+      const files = warnings.get(sentence);
+      if (files) files.add(finding.file);
+      else warnings.set(sentence, new Set([finding.file]));
+    }
+  }
+  return { errors, warnings };
+}
+
 export type FileTrouble =
-  | { kind: "unavailable" | "not-in-use"; problems: string[]; runtime: boolean }
+  | { kind: "errors" | "unavailable"; problems: string[] }
   | { kind: "hidden"; by: AgentLevel }
   | { kind: "notes"; notes: string[] };
 
 export function fileTrouble(
-  file: AgentFileStatus,
-  status: AgentPackageStatus | undefined,
+  file: AgentFileStatus | null | undefined,
+  findings: readonly AgentFinding[] = [],
 ): FileTrouble | null {
-  const own = file.path.slice(packageFolderOf(file.path).length);
-  const findings = status ? findingsOfFile(status.findings, own) : [];
-  const errors = status && failsSave(status) ? [] : errorsOf(findings);
-  const runtime = file.unavailableReasons;
-  if (errors.length > 0 || runtime.length > 0) {
-    return {
-      kind: file.savedVersionInUse ? "not-in-use" : "unavailable",
-      problems: [...errors.map(findingSentence), ...runtime],
-      runtime: errors.length === 0,
-    };
-  }
-  if (file.hiddenBy) return { kind: "hidden", by: file.hiddenBy };
+  const errors = findings.filter((finding) => finding.severity === "error");
+  if (errors.length) return { kind: "errors", problems: errors.map(findingSentence) };
+  if (file?.unavailableReasons.length)
+    return { kind: "unavailable", problems: file.unavailableReasons };
+  if (file?.hiddenBy) return { kind: "hidden", by: file.hiddenBy };
   const warnings = [
-    ...findings.filter((finding) => finding.severity !== "error").map(findingSentence),
-    ...file.nameWarnings.map(findingSentence),
-    ...file.savedNameWarnings
+    ...findings.map(findingSentence),
+    ...(file?.nameWarnings ?? []).map(findingSentence),
+    ...(file?.savedNameWarnings ?? [])
       .filter(
-        (finding) => !file.nameWarnings.some((current) => current.message === finding.message),
+        (finding) => !file?.nameWarnings.some((current) => current.message === finding.message),
       )
       .map((finding) => t`Saved version: ${findingSentence(finding)}`),
   ];
   return warnings.length ? { kind: "notes", notes: warnings } : null;
-}
-
-export function troubleAfterSave(
-  file: AgentFileStatus,
-  status: AgentPackageStatus | undefined,
-): FileTrouble | null {
-  const now = fileTrouble(file, status);
-  return now?.kind === "not-in-use" && now.runtime && status && !failsSave(status)
-    ? { ...now, kind: "unavailable" }
-    : now;
-}
-
-export type OutOfUse = {
-  file: AgentFileStatus;
-  trouble: Extract<FileTrouble, { kind: "unavailable" | "not-in-use" }>;
-};
-
-export function outOfUseUnder(
-  files: readonly AgentFileStatus[],
-  packages: readonly AgentPackageStatus[],
-  where: { level: AgentsLevel; prefix: string; folder?: string },
-  read: typeof fileTrouble = fileTrouble,
-): OutOfUse[] {
-  return files.flatMap((file) => {
-    if (file.level !== where.level || !file.path.startsWith(where.prefix)) return [];
-    const folder = packageFolderOf(file.path);
-    if (where.folder !== undefined && folder !== where.folder) return [];
-    const trouble = read(file, statusOf(packages, { level: where.level, folder }));
-    return trouble?.kind === "unavailable" || trouble?.kind === "not-in-use"
-      ? [{ file, trouble }]
-      : [];
-  });
-}
-
-export const outOfUseAfterSave = (
-  files: readonly AgentFileStatus[],
-  packages: readonly AgentPackageStatus[],
-  pkg: PackageRef,
-) =>
-  outOfUseUnder(
-    files,
-    packages,
-    { level: pkg.level, prefix: pkg.folder, folder: pkg.folder },
-    troubleAfterSave,
-  );
-
-export function outOfUseWord(items: readonly OutOfUse[]): {
-  word: string;
-  tone: "destructive" | "warning";
-  count: number;
-} | null {
-  const unavailable = items.filter((item) => item.trouble.kind === "unavailable").length;
-  if (unavailable)
-    return {
-      word: plural(unavailable, { one: "# unavailable", other: "# unavailable" }),
-      tone: "destructive",
-      count: unavailable,
-    };
-  if (items.length)
-    return {
-      word: plural(items.length, { one: "# not in use", other: "# not in use" }),
-      tone: "warning",
-      count: items.length,
-    };
-  return null;
 }

@@ -27,6 +27,13 @@ export type TurnReversalServiceDeps = {
   listTurnTargets(threadId: string, turnId: string): Promise<TurnEditedDocumentId[]>;
   threadContext: ThreadContextReversalResolver;
   commands: DocumentCommands;
+  reverseTurnDrafts?: (
+    envelope: CommandEnvelope,
+    turn: Pick<ReverseThreadContextInput, "threadId" | "turnId">,
+  ) => Promise<{
+    documents: { documentId: string; draftId: string }[];
+    tree: number;
+  }>;
 };
 
 export function createTurnReversalService(input: TurnReversalServiceDeps): TurnReversalAccess {
@@ -62,11 +69,11 @@ export function createTurnReversalService(input: TurnReversalServiceDeps): TurnR
 
   async function reverse(
     command: ReverseThreadContextInput,
-    projectId: ProjectId,
+    envelope: CommandEnvelope,
   ): Promise<ReverseTurnCommandResult> {
     const targets = await input.listTurnTargets(command.threadId, command.turnId);
     const query = {
-      projectId,
+      projectId: envelope.projectId,
       threadId: command.threadId,
       turnId: command.turnId,
       actor: { type: "user" as const, userId: command.userId },
@@ -76,7 +83,32 @@ export function createTurnReversalService(input: TurnReversalServiceDeps): TurnR
     };
     const alongside = await command.alongside?.();
     await input.lockChats({ receiptWorkIds: alongside?.workIds ?? [], threadId: command.threadId });
-    const documents = await reverseDocuments(query, targets);
+    const live = await reverseDocuments(query, targets);
+    const draft =
+      live.status !== "permission_denied"
+        ? await input.reverseTurnDrafts?.(envelope, command)
+        : undefined;
+    const documents: ReversalOutcome =
+      draft && (draft.documents.length || draft.tree)
+        ? {
+            ...live,
+            status:
+              live.status === "partial" || live.documents.some((doc) => doc.status === "expired")
+                ? "partial"
+                : "reversed",
+            documents: [
+              ...live.documents,
+              ...(await Promise.all(
+                draft.documents.map(async ({ documentId, draftId }) => ({
+                  documentId,
+                  uri: (await input.resolveDocumentUri(documentId)) ?? documentId,
+                  destination: { kind: "draft" as const, draftId },
+                  status: "reversed" as const,
+                })),
+              )),
+            ],
+          }
+        : live;
     const outcome = alongside ? await alongside.run(documents) : documents;
     return { status: "reversed", outcome };
   }
@@ -111,22 +143,20 @@ export function createTurnReversalService(input: TurnReversalServiceDeps): TurnR
     reverseTurn,
     async reverseThreadContext(command) {
       const { projectId } = await input.threadContext.requireThreadOwner(command);
-      return settle(
-        {
-          commandId: command.commandId,
+      const envelope: CommandEnvelope = {
+        commandId: command.commandId,
+        accountId: command.userId,
+        projectId,
+        kind: "reverse_turn",
+        digest: commandDigest({
           accountId: command.userId,
           projectId,
           kind: "reverse_turn",
-          digest: commandDigest({
-            accountId: command.userId,
-            projectId,
-            kind: "reverse_turn",
-            selectors: { threadId: command.threadId, turnId: command.turnId },
-            body: {},
-          }),
-        },
-        () => reverse(command, projectId),
-      );
+          selectors: { threadId: command.threadId, turnId: command.turnId },
+          body: {},
+        }),
+      };
+      return settle(envelope, () => reverse(command, envelope));
     },
   };
 }

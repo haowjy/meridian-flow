@@ -22,12 +22,12 @@ const server = vi.mocked(resolveDocumentLinks);
 const KAEL = "00000000-0000-4000-8000-00000000000a";
 const NINE = "00000000-0000-4000-8000-000000000009";
 const AHEAD = "ahead:00000000-0000-4000-8000-0000000000a1";
-const HOLDER = "manuscript://Holder.md";
+const HOLDER = "manuscript/Holder.md";
 
 const document = (documentId: string, name: string): LinkableDocument => ({
   documentId,
   title: name,
-  uri: `manuscript://${name}.md`,
+  uri: `manuscript/${name}.md`,
   workId: null,
 });
 const DOCUMENTS = [document(KAEL, "Kael"), document(NINE, "Nine")];
@@ -46,7 +46,7 @@ const found = (
     title: name,
     scheme: "manuscript",
     path: `${name}.md`,
-    uri: `manuscript://${name}.md`,
+    uri: `manuscript/${name}.md`,
     workId: null,
   },
   inDraft: false,
@@ -74,14 +74,14 @@ type Row = {
 const ROWS: Row[] = [
   {
     rule: "a doc ref the complete index holds resolves locally, wherever it lives now",
-    links: [{ ref: `doc:${KAEL}`, href: "manuscript://Old Kael.md" }],
+    links: [{ ref: `doc:${KAEL}`, href: "/manuscript/Old Kael.md" }],
     before: ["document:Kael"],
     after: ["document:Kael"],
     asked: [],
   },
   {
     rule: "a doc ref the index does not hold asks, and the server's gone stands",
-    links: [{ ref: `doc:${KAEL}`, href: "manuscript://Kael.md" }],
+    links: [{ ref: `doc:${KAEL}`, href: "/manuscript/Kael.md" }],
     complete: false,
     server: { [`doc:${KAEL}`]: { state: "gone" } },
     before: ["pending"],
@@ -98,10 +98,16 @@ const ROWS: Row[] = [
   {
     rule: "a malformed stored ref is gone locally and never falls back to its address",
     links: [
-      linkKeyOfMark({ ref: "doc:kael", href: "manuscript://Kael.md" }),
+      linkKeyOfMark({ ref: "doc:kael", href: "/manuscript/Kael.md" }),
       pictureKeyOfNode({ ref: "doc:kael", src: "Nine.md" }) ?? { ref: null, href: "" },
-      pictureKeyOfNode({ ref: "doc:kael", src: "uploads://seal.png" }) ?? { ref: null, href: "" },
-      pictureKeyOfNode({ ref: "doc:kael", src: "scratch://notes.md" }) ?? { ref: null, href: "" },
+      pictureKeyOfNode({ ref: "doc:kael", src: "/.meridian/uploads/seal.png" }) ?? {
+        ref: null,
+        href: "",
+      },
+      pictureKeyOfNode({ ref: "doc:kael", src: "/.meridian/scratch/notes.md" }) ?? {
+        ref: null,
+        href: "",
+      },
     ],
     before: ["gone", "gone", "gone", "gone"],
     after: ["gone", "gone", "gone", "gone"],
@@ -109,23 +115,23 @@ const ROWS: Row[] = [
   },
   {
     rule: "an ahead ref always asks; missing with nothing there is doesn't exist yet",
-    links: [{ ref: AHEAD, href: "manuscript://Ten.md" }],
-    server: { [AHEAD]: { state: "missing", uri: "manuscript://Ten.md" } },
+    links: [{ ref: AHEAD, href: "/manuscript/Ten.md" }],
+    server: { [AHEAD]: { state: "missing", uri: "manuscript/Ten.md" } },
     before: ["pending"],
     after: ["missing"],
     asked: [AHEAD],
   },
   {
     rule: "an ahead ref at an indexed address resolves at once, and missing keeps it",
-    links: [{ ref: AHEAD, href: "manuscript://Nine.md" }],
-    server: { [AHEAD]: { state: "missing", uri: "manuscript://Nine.md" } },
+    links: [{ ref: AHEAD, href: "/manuscript/Nine.md" }],
+    server: { [AHEAD]: { state: "missing", uri: "manuscript/Nine.md" } },
     before: ["document:Nine"],
     after: ["document:Nine"],
     asked: [AHEAD],
   },
   {
     rule: "the server naming another document replaces the local answer",
-    links: [{ ref: AHEAD, href: "manuscript://Nine.md" }],
+    links: [{ ref: AHEAD, href: "/manuscript/Nine.md" }],
     server: { [AHEAD]: found(KAEL, "Kael") },
     before: ["document:Nine"],
     after: ["document:Kael"],
@@ -133,7 +139,7 @@ const ROWS: Row[] = [
   },
   {
     rule: "a settled ahead ref never answers by its old address again (renumber, then offline)",
-    links: [{ ref: AHEAD, href: "manuscript://Nine.md" }],
+    links: [{ ref: AHEAD, href: "/manuscript/Nine.md" }],
     server: { [AHEAD]: settled(found(KAEL, "Kael")) },
     before: ["document:Nine"],
     after: ["document:Kael"],
@@ -148,7 +154,7 @@ const ROWS: Row[] = [
   },
   {
     rule: "an ahead ref settled gone asks like a doc ref, never shows its address",
-    links: [{ ref: AHEAD, href: "manuscript://Nine.md" }],
+    links: [{ ref: AHEAD, href: "/manuscript/Nine.md" }],
     server: { [AHEAD]: settled({ state: "gone" }) },
     before: ["document:Nine"],
     after: ["gone"],
@@ -157,7 +163,7 @@ const ROWS: Row[] = [
   },
   {
     rule: "a ref settled gone, later answered as its document, keeps that document offline",
-    links: [{ ref: AHEAD, href: "manuscript://Nine.md" }],
+    links: [{ ref: AHEAD, href: "/manuscript/Nine.md" }],
     server: { [AHEAD]: settled({ state: "gone" }) },
     before: ["document:Nine"],
     after: ["gone"],
@@ -178,7 +184,7 @@ const ROWS: Row[] = [
   },
   {
     rule: "the server's gone replaces the local answer",
-    links: [{ ref: AHEAD, href: "manuscript://Nine.md" }],
+    links: [{ ref: AHEAD, href: "/manuscript/Nine.md" }],
     server: { [AHEAD]: { state: "gone" } },
     before: ["document:Nine"],
     after: ["gone"],
@@ -188,7 +194,7 @@ const ROWS: Row[] = [
   },
   {
     rule: "a server failure keeps the local answer",
-    links: [{ ref: AHEAD, href: "manuscript://Nine.md" }],
+    links: [{ ref: AHEAD, href: "/manuscript/Nine.md" }],
     server: { [AHEAD]: "fail" },
     before: ["document:Nine"],
     after: ["document:Nine"],
@@ -197,8 +203,8 @@ const ROWS: Row[] = [
   {
     rule: "a failed server question fails only itself, not the local answers in its batch",
     links: [
-      { ref: `doc:${KAEL}`, href: "manuscript://Kael.md" },
-      { ref: AHEAD, href: "manuscript://Ten.md" },
+      { ref: `doc:${KAEL}`, href: "/manuscript/Kael.md" },
+      { ref: AHEAD, href: "/manuscript/Ten.md" },
     ],
     server: { [AHEAD]: "fail" },
     before: ["document:Kael", "pending"],
@@ -207,7 +213,7 @@ const ROWS: Row[] = [
   },
   {
     rule: "a failed question with nothing shown meanwhile is heard as no answer",
-    links: [{ ref: AHEAD, href: "manuscript://Ten.md" }],
+    links: [{ ref: AHEAD, href: "/manuscript/Ten.md" }],
     server: { [AHEAD]: "fail" },
     before: ["pending"],
     after: [null],
@@ -225,11 +231,11 @@ const ROWS: Row[] = [
   {
     rule: "a holder id lets the server pin an absolute link while its address is pending",
     links: [
-      { ref: AHEAD, href: "manuscript://Ten.md" },
+      { ref: AHEAD, href: "/manuscript/Ten.md" },
       { ref: null, href: "Ten.md" },
     ],
     scope: { baseUri: null, holderDocumentId: "00000000-0000-4000-8000-0000000000bb" },
-    server: { [AHEAD]: { state: "missing", uri: "manuscript://Ten.md" } },
+    server: { [AHEAD]: { state: "missing", uri: "manuscript/Ten.md" } },
     before: ["pending", null],
     after: ["missing", null],
     asked: [AHEAD],
@@ -359,7 +365,7 @@ it("a link to a document that exists only in a draft is followed to that Work's 
     ),
     { baseUri: HOLDER },
   );
-  const href = "manuscript://Kael.md";
+  const href = "/manuscript/Kael.md";
   const target = classifyLinkTarget(href);
   if (!target) throw new Error("unclassified");
   const opened: unknown[] = [];

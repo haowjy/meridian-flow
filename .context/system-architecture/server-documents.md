@@ -5,7 +5,7 @@ The domains that hold a writer's text and decide who may change it. When the mod
 ```mermaid
 flowchart LR
   collab["collab<br/><small>live Loro rooms, history, receipts</small>"]:::domain
-  context["context<br/><small>context filesystem: schemes, copy, uploads, links</small>"]:::domain
+  context["context<br/><small>context filesystem: mount routing, copy, uploads, links</small>"]:::domain
   file-policy["file-policy<br/><small>who may read or write a document</small>"]:::domain
   tree["tree<br/><small>the project tree: its list store and readers</small>"]:::domain
   conversation["conversation<br/><small>the model's tool calls</small>"]:::context
@@ -30,7 +30,7 @@ flowchart LR
   context -->|"copies binary bytes"| objectstore
   note1["Every route, tool, live room and write asks file-policy before it touches a document. The built-in Critic, Continuity-checker and Reader-sim Agents may read documents but cannot edit them."]:::note
   note1 -.- file-policy
-  note2["Addresses like manuscript:// and scratch:// resolve to documents here. A bare path means manuscript://."]:::note
+  note2["Addresses like manuscript/ and .meridian/scratch/ resolve to documents here. A bare path means manuscript/."]:::note
   note2 -.- context
   note3["The tree sits below file-policy, collab and context: it imports none of them, so the three can read it without a cycle."]:::note
   note3 -.- tree
@@ -48,7 +48,7 @@ Holds each document's Live text in a Loro room stored as `document_snapshots` ro
 
 ## context
 
-The context filesystem behind `manuscript://`, `kb://`, `user://`, `unfiled://`, `scratch://`, `uploads://` and `agents://`.
+Address parsing and formatting live in `packages/contracts/src/address.ts`. The context filesystem serves `manuscript/`, `kb/`, `~/`, `.meridian/unfiled/`, `.meridian/scratch/`, `.meridian/uploads/` and `.agents/`.
 
 The sources query, copy, uploads, links and arrivals. `skills://` exists for the model only. Writes to documents go through the collab engine. The model's tree commands (move, delete, restore, folders) are one command per tool call on the project's tree list, submitted to `tree`; each resolves paths through the names the chat was shown and keeps a receipt for its Undo.
 

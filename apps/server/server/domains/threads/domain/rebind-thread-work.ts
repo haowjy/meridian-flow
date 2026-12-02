@@ -1,4 +1,4 @@
-import { formatParsedContextUri } from "@meridian/contracts/context-uri";
+import { formatAddress } from "@meridian/contracts/address";
 import type { ThreadId, WorkId } from "@meridian/contracts/runtime";
 import {
   type RebindThreadWorkResult,
@@ -136,13 +136,16 @@ export async function switchThreadWork(
   const root = await deps.threads.findByIdIncludingDeleted(thread.rootThreadId);
   if (transition.before.handle === null && !root?.ref)
     throw new Error("Scratch requires the first chat's assigned handle");
-  const previousScratchUri = formatParsedContextUri(
-    "scratch",
-    "",
-    transition.before.handle === null
-      ? { kind: "lineage", rootThreadRef: root?.ref ?? "" }
-      : { kind: "work", workHandle: transition.before.handle },
-  );
+  const previousScratchUri = formatAddress({
+    mount: {
+      kind: "scratch",
+      owner:
+        transition.before.handle === null
+          ? { kind: "chat", chatRef: root?.ref ?? "" }
+          : { kind: "work", workHandle: transition.before.handle },
+    },
+    path: "",
+  });
   await deps.notices.record(
     createWorkSwitchedNotice({
       threadId: transition.threadId,

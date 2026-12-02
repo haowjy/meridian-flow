@@ -1,5 +1,5 @@
-import { canonicalContextUri } from "@meridian/contracts/context-uri";
 import type { Filetype, UploadOwner } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { projects, threads, uploadIntakes } from "@meridian/database/schema";
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
@@ -19,11 +19,11 @@ import {
 type IntakeRow = typeof uploadIntakes.$inferSelect;
 
 function uploadUri(chatRef: string | null, path: string): string {
-  return canonicalContextUri(
+  return sourceAddress(
     "uploads",
     path,
     chatRef ? { kind: "chat", chatRef } : { kind: "contextual" },
-  );
+  ).normalized;
 }
 
 function mapRow(row: IntakeRow, chatRef: string | null): UploadReservation {
