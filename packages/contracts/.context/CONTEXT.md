@@ -59,7 +59,7 @@ Link identity is in the [Links KB page][links]. In the code:
 - Build ref-bearing hrefs with `storedHref({ kind, uri }, suffix)`, not string concatenation:
   `#`, `?` and `%` in filenames are data. Addresses are decoded plain paths; stored `href`
   and `src` values are escaped and rooted (e.g. `/kb/Kael`, `/.meridian/unfiled/idea`,
-  `~/notes`). A leading `/` names the active Space even from a home document.
+  `~/notes`).
 - `document-ref.ts` preserves malformed present refs so they resolve as gone instead of
   falling back to the link's address.
 - A catalog that supports document succession answers a missing or deleted

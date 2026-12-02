@@ -694,8 +694,12 @@ msgid "A Work groups the chats and drafts for one piece of writing."
 msgstr "A Work groups the chats and drafts for one piece of writing."
 
 #: src/features/export/ExportProjectDialog.tsx
-msgid "A ZIP of Markdown files and folders. Includes Manuscript, Knowledge and Unfiled."
-msgstr "A ZIP of Markdown files and folders. Includes Manuscript, Knowledge and Unfiled."
+msgid "A ZIP of Markdown files and folders from this space."
+msgstr "A ZIP of Markdown files and folders from this space."
+
+#: src/features/export/ExportProjectDialog.tsx
+#~ msgid "A ZIP of Markdown files and folders. Includes Manuscript, Knowledge and Unfiled."
+#~ msgstr "A ZIP of Markdown files and folders. Includes Manuscript, Knowledge and Unfiled."
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Access"
