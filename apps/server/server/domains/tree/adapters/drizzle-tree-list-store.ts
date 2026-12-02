@@ -283,7 +283,7 @@ export function createDrizzleTreeListStore(deps: {
     },
 
     readSince: async ({ listId, version }) => {
-      const copy = copyOf(await storedSnapshot(db as DrizzleDb, listId));
+      const copy = copyOf(await storedSnapshot(currentDrizzleDb(db), listId));
       try {
         return {
           update:

@@ -1,10 +1,11 @@
 # Server: files
 
-The domains that move bytes. An import: the browser uploads the chosen files to `import` (1), which stages their bytes in `storage` (2) and uses `file-intake` to classify them and make image previews (3); a server-owned organizer then writes the whole tree into the documents group and reveals it at once (4). An export runs the other way: `export` reads the document inventory, checks the grant, reads bytes from `storage` and streams a ZIP to the browser. Back to the [server](server.md); the import as calls: [an import](flows/an-import.md).
+The domains that move bytes. An import: the browser uploads the chosen files to `import` (1), which stages their bytes in `storage` (2) and uses `file-intake` to classify them and make image previews (3); a server-owned organizer then writes the whole tree into the documents group and reveals it at once (4). An export runs the other way: `export` reads the document inventory, checks the grant, reads bytes from `storage` and streams a ZIP to the browser. Publishing takes a different path: an output materializes a snapshot once, and readers read that snapshot. Back to the [server](server.md); the import as calls: [an import](flows/an-import.md).
 
 ```mermaid
 flowchart LR
   import["import<br/><small>uploads a folder and builds its tree</small>"]:::domain
+  outputs["outputs<br/><small>publishes immutable releases</small>"]:::domain
   export["export<br/><small>streams a project as a ZIP</small>"]:::domain
   file-intake["file-intake<br/><small>classifies files, makes previews, extracts text</small>"]:::domain
   storage["storage<br/><small>puts and gets bytes</small>"]:::domain
@@ -20,6 +21,9 @@ flowchart LR
   export -->|"reads the document inventory"| documents
   export -->|"reads file bytes"| storage
   export -->|"streams the ZIP"| browser
+  browser -->|"publishes or reads a release"| outputs
+  outputs -->|"captures selected live documents"| documents
+  outputs -->|"copies and streams release bytes"| storage
   conversation -->|"loads previews and extracted text"| file-intake
   conversation -->|"signs links to the original bytes"| storage
   note1["Upload and organizing are two separate phases. When the upload finishes the server marks the import organizing and its own organizer builds the tree; the browser does not drive that half."]:::note
@@ -46,6 +50,15 @@ Drafts are not included. The inventory and addresses are captured before any con
 - Kind: domain
 - Paths: `apps/server/server/domains/export`
 - Docs: [CONTEXT](../../apps/server/server/domains/export/.context/CONTEXT.md), [AGENTS](../../apps/server/server/domains/export/AGENTS.md)
+
+## outputs
+
+Publishes a selected part of a Space and its mounted Worlds. Readers get the
+frozen text and copied assets by a public slug or revocable token.
+
+- Kind: domain
+- Paths: `apps/server/server/domains/outputs`
+- Docs: [CONTEXT](../../apps/server/server/domains/outputs/.context/CONTEXT.md)
 
 ## file-intake
 

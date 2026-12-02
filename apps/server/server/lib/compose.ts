@@ -94,6 +94,7 @@ import {
   emitEvent,
   unknownToEventPayload,
 } from "../domains/observability/index.js";
+import { createOutputs, type Outputs } from "../domains/outputs/index.js";
 import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
@@ -270,6 +271,7 @@ import { resolveWorkMembership } from "./work-attachment.js";
 
 export type AppServices = {
   projectExport: ProjectExport;
+  outputs: Outputs;
   imports(projectId: string, userId: string): ImportService;
   openImports(userId: string): Promise<import("@meridian/contracts").ImportSummary[]>;
   importOrganizer: ImportOrganizer;
@@ -1153,6 +1155,13 @@ export async function createProductionApp(input: {
   });
 
   const app: AppServices = {
+    outputs: createOutputs({
+      db,
+      projects: projectRepo,
+      tree: treeLists,
+      collab: documentSync,
+      objects: objectStore,
+    }),
     projectExport: createProjectExport({
       snapshot: createDrizzleExportSnapshotStore(db),
       pendingDocuments: {
@@ -1301,6 +1310,9 @@ export async function createProductionApp(input: {
 
 function exportDocumentsFrom(documents: Pick<CollabDomain, "readForExport">): ExportDocumentReader {
   return {
-    readForExport: (documentId, scope) => documents.readForExport(documentId, scope),
+    async readForExport(documentId, scope) {
+      const result = await documents.readForExport(documentId, scope);
+      return result.ok ? { ok: true, value: result.value.markdown } : result;
+    },
   };
 }

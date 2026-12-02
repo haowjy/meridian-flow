@@ -130,7 +130,7 @@ async function main(): Promise<void> {
       aiWriteMode: "direct",
       title: "Chat",
     });
-    const threads = await repos.threads.listByProject(PROJECT_ID);
+    const threads = await repos.threads.listByProject(PROJECT_ID, userId);
     if (threads.length !== 1 || threads[0]?.id !== thread.id) {
       throw new Error(`listThreads failed: ${JSON.stringify(threads)}`);
     }
