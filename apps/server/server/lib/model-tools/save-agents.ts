@@ -41,8 +41,6 @@ function packageOf(path: string): { level: AgentsLevel; folder: string } | null 
 const where = (item: Pick<SaveOutcome, "level" | "folder">) =>
   `${LEVEL_NAME[item.level]}${item.folder ? `/${item.folder.replace(/\/$/, "")}` : ""}`;
 
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
-
 const line = (finding: SaveOutcome["findings"][number]) => {
   const key = finding.path.length ? ` ${finding.path.join(".")}` : "";
   return `  [${finding.code}]${key}: ${finding.message}`;
@@ -59,33 +57,22 @@ export function renderSaveOutcomes(outcomes: SaveOutcome[]): string {
     return "Nothing to save: those packages have no files and no saved version.";
   return outcomes
     .map((item) => {
-      if (item.outcome === "failed") {
-        return [
-          `Not saved: ${where(item)}. Nothing in it can be read, so ${
-            item.savedBefore
-              ? "new chats keep the version saved before"
-              : "new chats can't use it until it is saved"
-          }. Your edits are in the files.`,
-          ...byFile(item.findings, () => "fails the check"),
-        ].join("\n");
-      }
-      const held = item.findings.filter(
-        (finding) =>
-          finding.severity === "error" &&
-          (item.kept.includes(finding.file) || item.leftOut.includes(finding.file)),
-      );
-      const warnings = shownFindings(item.findings).filter(
-        (finding) => finding.severity !== "error",
-      );
+      const findings = shownFindings(item.findings);
+      const errors = findings.filter((finding) => finding.severity === "error");
+      const warnings = findings.filter((finding) => finding.severity === "warning");
+      const saved = item.changes.map(({ path, change }) => `${path} (${change})`).join(", ");
       return [
-        ...byFile(held, (file) =>
+        `${where(item)}:`,
+        item.outcome === "saved"
+          ? `Saved: ${saved}. New chats use the new save; this chat keeps its version.`
+          : errors.length
+            ? "Nothing saved."
+            : "No changes to save.",
+        ...byFile(errors, (file) =>
           item.kept.includes(file)
-            ? "fails the check, so this edit isn't in use; its last good save stays in use"
-            : "fails the check and has no good save, so it is left out",
+            ? "was not saved; its previous version stays in use"
+            : "was not saved",
         ),
-        item.outcome === "unchanged"
-          ? `Already saved: ${where(item)} has no ${held.length ? "other " : ""}changes since its saved version.`
-          : `Saved ${where(item)}: ${count(item.changes.length, "file")} changed. New chats use it; this chat keeps the version it started with.`,
         ...(warnings.length
           ? ["Warnings (they don't stop a Save):", ...byFile(warnings, () => "has")]
           : []),
@@ -106,7 +93,7 @@ export function createSaveAgentsRegistration(
       type: "function",
       name: "save_agents",
       description:
-        "Save Agent packages so new chats use them. Edits to Agent files are not used until saved. An Agent or skill with an error keeps its last saved version (or is not in use if it never had one) and the result says what to fix; save again after fixing. Chats already running keep the version they started with. Only an Agent whose frontmatter says `mode: primary` can start a chat; leave `mode` out, or write `mode: subagent`, for one other Agents call.",
+        "Save Agent packages so new chats use them. Edits to Agent files are not used until saved. A file with an error is not saved. The other files save, the rejected file's previous version stays in use if there is one, and the result tells you what to fix before saving again. Warnings do not stop a Save. Chats already running keep the version they started with. Only an Agent whose frontmatter says `mode: primary` can start a chat; leave `mode` out, or write `mode: subagent`, for one other Agents call.",
       inputSchema: modelToolSchema(SaveAgentsInputSchema),
     },
     input: SaveAgentsInputSchema,

@@ -64,7 +64,6 @@ export interface AgentFileStatus {
   path: string;
   unavailableReasons: string[];
   saved: boolean;
-  savedVersionInUse: boolean;
   pickable: boolean;
   shadows: AgentLevel[];
   hiddenBy: AgentLevel | null;
@@ -83,7 +82,6 @@ export const agentFilesSchema = z.object({
       path: z.string().min(1),
       unavailableReasons: z.array(z.string()),
       saved: z.boolean(),
-      savedVersionInUse: z.boolean(),
       pickable: z.boolean(),
       shadows: z.array(agentLevelSchema),
       hiddenBy: agentLevelSchema.nullable(),

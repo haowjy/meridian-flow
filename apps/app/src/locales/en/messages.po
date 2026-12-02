@@ -93,6 +93,11 @@ msgstr "{0, plural, one {# document, deleted from {location}} other {# documents
 msgid "{0, plural, one {# document} other {# documents}}"
 msgstr "{0, plural, one {# document} other {# documents}}"
 
+#. placeholder {0}: trouble.problems.length
+#: src/features/agents/AgentFileState.tsx
+msgid "{0, plural, one {# error} other {# errors}}"
+msgstr "{0, plural, one {# error} other {# errors}}"
+
 #. placeholder {0}: changes.length
 #: src/features/agents/PackageChanges.tsx
 msgid "{0, plural, one {# file changed since the last save} other {# files changed since the last save}}"
@@ -122,11 +127,6 @@ msgstr "{0, plural, one {# link points to {where}, which won't be included.} oth
 #: src/features/agents/PackageChanges.tsx
 msgid "{0, plural, one {# new file, never saved} other {# new files, never saved}}"
 msgstr "{0, plural, one {# new file, never saved} other {# new files, never saved}}"
-
-#. placeholder {0}: items.length
-#: src/features/agents/findings.ts
-msgid "{0, plural, one {# not in use} other {# not in use}}"
-msgstr "{0, plural, one {# not in use} other {# not in use}}"
 
 #. placeholder {0}: trouble.notes.length
 #: src/features/agents/AgentFileState.tsx
@@ -260,12 +260,6 @@ msgstr "{count, plural, =0 {Script failed before its first call:} one {Script fa
 msgid "{count, plural, =0 {Script stopped before its first call:} one {Script stopped after # call:} other {Script stopped after # calls:}}"
 msgstr "{count, plural, =0 {Script stopped before its first call:} one {Script stopped after # call:} other {Script stopped after # calls:}}"
 
-#. placeholder {0}: <> {name} can't be saved: {count} problem </>
-#. placeholder {1}: <> {name} can't be saved: {count} problems </>
-#: src/features/agents/PackageSave.tsx
-msgid "{count, plural, one {{0}} other {{1}}}"
-msgstr "{count, plural, one {{0}} other {{1}}}"
-
 #: src/features/chat/script-copy.ts
 msgid "{count, plural, one {# call} other {# calls}}"
 msgstr "{count, plural, one {# call} other {# calls}}"
@@ -287,8 +281,8 @@ msgid "{count, plural, one {# more} other {# more}}"
 msgstr "{count, plural, one {# more} other {# more}}"
 
 #: src/features/agents/PackageSave.tsx
-msgid "{count, plural, one {# problem} other {# problems}}"
-msgstr "{count, plural, one {# problem} other {# problems}}"
+msgid "{count, plural, one {# not saved} other {# not saved}}"
+msgstr "{count, plural, one {# not saved} other {# not saved}}"
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "{count, plural, one {# question:} other {# questions:}}"
@@ -297,6 +291,10 @@ msgstr "{count, plural, one {# question:} other {# questions:}}"
 #: src/features/connections/connection-status.ts
 msgid "{count, plural, one {# tool} other {# tools}}"
 msgstr "{count, plural, one {# tool} other {# tools}}"
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "{count, plural, one {# unavailable} other {# unavailable}}"
+msgstr "{count, plural, one {# unavailable} other {# unavailable}}"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "{count} changes"
@@ -338,10 +336,6 @@ msgstr "{documents, plural, one {At least # document} other {At least # document
 msgid "{effortLabel} reasoning"
 msgstr "{effortLabel} reasoning"
 
-#: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "{failing, plural, one {# can't be saved} other {# can't be saved}}"
-msgstr "{failing, plural, one {# can't be saved} other {# can't be saved}}"
-
 #: src/features/import/import-presentation.ts
 msgid "{files, plural, one {{prepared} of # file ready} other {{prepared} of # files ready}}"
 msgstr "{files, plural, one {{prepared} of # file ready} other {{prepared} of # files ready}}"
@@ -367,10 +361,6 @@ msgstr "{files} and {folders}"
 msgid "{full}, summary"
 msgstr "{full}, summary"
 
-#: src/features/agents/PackageSave.tsx
-msgid "{head} and {last}"
-msgstr "{head} and {last}"
-
 #: src/features/chat/chat-upload-display.ts
 msgid "{hours, plural, one {# hour ago} other {# hours ago}}"
 msgstr "{hours, plural, one {# hour ago} other {# hours ago}}"
@@ -382,14 +372,6 @@ msgstr "{hours}h"
 #: src/features/agents/findings.ts
 msgid "{key} isn't a known key, so it has no effect"
 msgstr "{key} isn't a known key, so it has no effect"
-
-#: src/features/agents/AgentSavesReceipt.tsx
-msgid "{label} was already saved"
-msgstr "{label} was already saved"
-
-#: src/features/agents/PackageSave.tsx
-msgid "{label} wasn't saved"
-msgstr "{label} wasn't saved"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "{label}…"
@@ -560,15 +542,15 @@ msgstr "{needsLook, plural, one {# needs a look} other {# need a look}}"
 msgid "{needsYou} waiting on you"
 msgstr "{needsYou} waiting on you"
 
-#: src/features/agents/PackageSave.tsx
+#: src/features/agents/SaveResult.tsx
 msgid "{path} added"
 msgstr "{path} added"
 
-#: src/features/agents/PackageSave.tsx
+#: src/features/agents/SaveResult.tsx
 msgid "{path} changed"
 msgstr "{path} changed"
 
-#: src/features/agents/PackageSave.tsx
+#: src/features/agents/SaveResult.tsx
 msgid "{path} deleted"
 msgstr "{path} deleted"
 
@@ -616,10 +598,6 @@ msgstr "{title} restored"
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "{toReview} to review"
 msgstr "{toReview} to review"
-
-#: src/features/agents/findings.ts
-msgid "{unavailable, plural, one {# unavailable} other {# unavailable}}"
-msgstr "{unavailable, plural, one {# unavailable} other {# unavailable}}"
 
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "{usd} → {credits} extra credits"
@@ -1234,14 +1212,6 @@ msgstr "Can't restore all of these"
 #: src/features/project/context/entry-drag/restore-drop.ts
 msgid "Can't restore into {destinationName}"
 msgstr "Can't restore into {destinationName}"
-
-#: src/features/agents/PackageSave.tsx
-msgid "Can't save {label}"
-msgstr "Can't save {label}"
-
-#: src/features/agents/PackageSave.tsx
-msgid "Can't start:"
-msgstr "Can't start:"
 
 #: src/features/connections/AddConnectionForm.tsx
 #: src/features/connections/ConnectionPanel.tsx
@@ -2096,10 +2066,6 @@ msgstr "Couldn't read"
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't read a connection's tools"
 msgstr "Couldn't read a connection's tools"
-
-#: src/features/agents/AgentSavesReceipt.tsx
-msgid "Couldn't read it"
-msgstr "Couldn't read it"
 
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Couldn't read properties"
@@ -3358,10 +3324,6 @@ msgstr "Last name"
 msgid "Left"
 msgstr "Left"
 
-#: src/features/agents/PackageSave.tsx
-msgid "Left out:"
-msgstr "Left out:"
-
 #: src/features/agents/AgentPicker.tsx
 #~ msgid "Less tested in Meridian Flow, so replies may be less reliable."
 #~ msgstr "Less tested in Meridian Flow, so replies may be less reliable."
@@ -3943,6 +3905,10 @@ msgstr "No"
 msgid "No access"
 msgstr "No access"
 
+#: src/features/chat/command-descriptor.ts
+msgid "No Agent changes to save"
+msgstr "No Agent changes to save"
+
 #: src/features/agents/findings.ts
 msgid "No Agent named {name} is in this package."
 msgstr "No Agent named {name} is in this package."
@@ -3967,6 +3933,14 @@ msgstr "No archived Work."
 #: src/features/billing/BillingPage.tsx
 msgid "No billing activity yet."
 msgstr "No billing activity yet."
+
+#: src/features/agents/PackageSave.tsx
+msgid "No changes"
+msgstr "No changes"
+
+#: src/features/agents/SaveResult.tsx
+msgid "No changes to save in {label}"
+msgstr "No changes to save in {label}"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "No chats here yet."
@@ -4139,15 +4113,6 @@ msgstr "Not imported"
 msgid "Not imported: {0}"
 msgstr "Not imported: {0}"
 
-#: src/features/agents/AgentFileState.tsx
-#: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "Not in use"
-msgstr "Not in use"
-
-#: src/features/agents/PackageSave.tsx
-msgid "Not in use:"
-msgstr "Not in use:"
-
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Not moved"
 msgstr "Not moved"
@@ -4173,13 +4138,9 @@ msgstr "Not restored"
 msgid "Not run before compaction"
 msgstr "Not run before compaction"
 
-#: src/features/agents/PackageSave.tsx
-msgid "Not saved yet"
-msgstr "Not saved yet"
-
-#: src/features/agents/AgentSavesReceipt.tsx
-msgid "Not saved: {label}"
-msgstr "Not saved: {label}"
+#: src/features/agents/SaveResult.tsx
+msgid "Not saved"
+msgstr "Not saved"
 
 #: src/components/app/AppStatus.tsx
 msgid "Not sent"
@@ -4226,13 +4187,13 @@ msgstr "Nothing in the trash."
 msgid "Nothing matches “{search}”."
 msgstr "Nothing matches “{search}”."
 
-#: src/features/agents/PackageSave.tsx
-msgid "Nothing new saved in {label}"
-msgstr "Nothing new saved in {label}"
-
 #: src/features/project/context/RecentDocumentsLanding.tsx
 msgid "Nothing opened yet"
 msgstr "Nothing opened yet"
+
+#: src/features/agents/SaveResult.tsx
+msgid "Nothing saved in {label}"
+msgstr "Nothing saved in {label}"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Nothing to redo yet."
@@ -5114,22 +5075,9 @@ msgstr "Save name and location"
 msgid "Saved"
 msgstr "Saved"
 
-#: src/features/agents/AgentSavesReceipt.tsx
-#: src/features/agents/PackageSave.tsx
+#: src/features/agents/SaveResult.tsx
 msgid "Saved {label}"
 msgstr "Saved {label}"
-
-#: src/features/agents/PackageSave.tsx
-msgid "Saved {label} without {names}"
-msgstr "Saved {label} without {names}"
-
-#: src/features/agents/PackageSave.tsx
-msgid "Saved {label}, but not {names}"
-msgstr "Saved {label}, but not {names}"
-
-#: src/features/agents/PackageSave.tsx
-msgid "Saved {label}, but not the latest edit of {names}"
-msgstr "Saved {label}, but not the latest edit of {names}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Saved Agents"
@@ -5163,14 +5111,11 @@ msgstr "Saved on this device only"
 msgid "Saved to your account"
 msgstr "Saved to your account"
 
-#: src/features/agents/PackageSave.tsx
-msgid "Saving"
-msgstr "Saving"
-
 #: src/features/chat/command-descriptor.ts
 msgid "Saving Agents…"
 msgstr "Saving Agents…"
 
+#: src/features/agents/PackageSave.tsx
 #: src/features/connections/ToolChooser.tsx
 msgid "Saving…"
 msgstr "Saving…"
@@ -5877,6 +5822,10 @@ msgstr "The header row does not merge into the body."
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "The header row stays first."
 msgstr "The header row stays first."
+
+#: src/features/agents/SaveResult.tsx
+msgid "The previous version stays in use."
+msgstr "The previous version stays in use."
 
 #: src/features/chat/script-copy.ts
 msgid "the script runner failed"
@@ -6813,14 +6762,6 @@ msgstr "Your files"
 #: src/features/import/ImportPanel.tsx
 msgid "Your imports in this project"
 msgstr "Your imports in this project"
-
-#: src/features/agents/AgentFileState.tsx
-msgid "Your latest edit isn't in use"
-msgstr "Your latest edit isn't in use"
-
-#: src/features/agents/PackageSave.tsx
-msgid "Your latest edit isn't in use:"
-msgstr "Your latest edit isn't in use:"
 
 #: src/features/chat/UserTurn.tsx
 msgid "Your message"

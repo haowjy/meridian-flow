@@ -17,7 +17,10 @@ Sees: the file autosaves like any document. Beside the Agent's name a chip reads
 
 Does: presses Save on the package's heading or on the open file, or Save all.
 
-Sees: "Saved" at once, with Undo. A missing subagent or skill, or a tool name Flow does not know, appears as a note without stopping the Agent. An Agent or skill whose file has an error is not saved with that edit: its last saved version stays in use, or it is out if it never had one, and the error is listed with it ("Your latest edit isn't in use"). A broken `mars.toml` fails the Save and keeps the previous version.
+Sees: which files saved and what stopped the others. An edit with an Error stays Unsaved with
+its error in the editor; an earlier saved version still runs, if there was one. This also applies
+to `mars.toml`. Warnings don't stop a file from saving. Undo is offered when Save published
+a revision.
 
 - Map: [agents](../app-conversation.md#agents), [packages](../server-conversation.md#packages)
 - Machines: [Package Save word](../../../apps/app/src/features/agents/.context/state-machines.md)

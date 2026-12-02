@@ -14,7 +14,6 @@ import { useCallback, useRef, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
-import { RowWord } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -38,17 +37,14 @@ import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree
 import { agentFileAt } from "@/features/agents/AgentFileState";
 import { writeFirstAgentText } from "@/features/agents/agent-file-template";
 import { BuiltinAgentFileDialog } from "@/features/agents/BuiltinAgentFileDialog";
-import { fileTrouble, outOfUseUnder, outOfUseWord } from "@/features/agents/findings";
-import { PackageSave, savedNotes } from "@/features/agents/PackageSave";
+import { PackageSave } from "@/features/agents/PackageSave";
 import {
-  failsSave,
   importName,
   type PackageRef,
   packageFolderOf,
   statusOf,
   usePackageSaves,
 } from "@/features/agents/package-save";
-import { cn } from "@/lib/utils";
 import { type ContextTree, ContextTreeBody, useContextTree } from "../../context/ContextTreePanel";
 import { validateContextEntryName } from "../../context/context-entry-name";
 import { EntryNameField } from "../../context/EntryNameField";
@@ -107,12 +103,12 @@ export function AgentsSource({
         ? { level: at.level, folder: `${at.path}/` }
         : null;
       const status = pkg ? statusOf(packages, pkg) : undefined;
-      const inside = open || (status && failsSave(status)) ? null : outOfUseInside(files, at);
+      const inside = open ? 0 : unavailableInside(files, at);
       const save = writable && pkg && saves.shows(pkg, status) ? pkg : null;
       if (!inside && !save) return null;
       return (
         <span className="flex min-w-0 shrink-0 items-center gap-1">
-          {inside ? <InsideCount inside={inside} short={save !== null} /> : null}
+          {inside > 0 && !save ? <UnavailableCount count={inside} /> : null}
           {save ? <PackageSave projectId={projectId} pkg={save} status={status} /> : null}
         </span>
       );
@@ -205,67 +201,30 @@ function levelFileMark(
   if (!at || !files) return null;
   const status = statusOf(files.packages, { level: at.level, folder: packageFolderOf(at.path) });
   const verdict = agentFileAt(files.files, scheme, treePath);
-  const trouble = verdict ? fileTrouble(verdict, status) : null;
-  if (trouble?.kind === "unavailable") return { word: t`Unavailable`, gone: true };
-  if (trouble?.kind === "not-in-use") return { word: t`Not in use`, gone: false };
   if (status?.changes.some((change) => change.path === at.path && change.change !== "deleted"))
     return { word: t`Unsaved`, gone: false };
-  return trouble?.kind === "hidden" ? { word: t`Hidden`, gone: false } : null;
+  if (verdict?.unavailableReasons.length) return { word: t`Unavailable`, gone: true };
+  return verdict?.hiddenBy ? { word: t`Hidden`, gone: false } : null;
 }
 
-function outOfUseInside(
-  files: AgentFiles | null,
-  at: AgentsLocation,
-): { word: string; tone: "destructive" | "warning" | "muted"; count: number } | null {
-  if (!files) return null;
+function unavailableInside(files: AgentFiles | null, at: AgentsLocation): number {
   const prefix = at.path ? `${at.path}/` : "";
-  const out = outOfUseWord(outOfUseUnder(files.files, files.packages, { level: at.level, prefix }));
-  if (out) return out;
-  const failing = files.packages.filter(
-    (item) =>
-      item.level === at.level &&
-      item.folder.startsWith(prefix) &&
-      item.folder !== prefix &&
-      failsSave(item),
-  ).length;
-  return failing
-    ? {
-        word: plural(failing, { one: "# can't be saved", other: "# can't be saved" }),
-        tone: "muted",
-        count: failing,
-      }
-    : null;
+  return (
+    files?.files.filter(
+      (file) =>
+        file.level === at.level &&
+        file.path.startsWith(prefix) &&
+        !file.change &&
+        file.unavailableReasons.length,
+    ).length ?? 0
+  );
 }
 
-function InsideCount({
-  inside,
-  short,
-}: {
-  inside: NonNullable<ReturnType<typeof outOfUseInside>>;
-  short: boolean;
-}) {
-  if (!short) return <LabelNote className="shrink-0 px-1">{inside.word}</LabelNote>;
+function UnavailableCount({ count }: { count: number }) {
   return (
-    <RowWord
-      tone="note"
-      sentence={inside.word}
-      word={
-        <span className="flex items-center gap-1 tabular-nums">
-          <span
-            aria-hidden
-            className={cn(
-              "size-1.5 rounded-full",
-              inside.tone === "destructive"
-                ? "bg-destructive"
-                : inside.tone === "warning"
-                  ? "bg-warning"
-                  : "bg-current",
-            )}
-          />
-          {inside.count}
-        </span>
-      }
-    />
+    <LabelNote className="shrink-0 px-1">
+      {plural(count, { one: "# unavailable", other: "# unavailable" })}
+    </LabelNote>
   );
 }
 
@@ -282,7 +241,6 @@ function LevelSection({
   projectId: string;
   packages: readonly AgentPackageStatus[] | undefined;
 }) {
-  const saves = usePackageSaves(projectId);
   const own = { level, folder: "" };
   const [naming, setNaming] = useState<NewKind | null>(null);
   // An item that opens a name field keeps focus there: the menu must not hand it back on close.
@@ -360,12 +318,6 @@ function LevelSection({
           (item.state === "saved" && item.savedAt === null && item.undoable !== null)),
     )
     .map(({ folder }) => ({ level, folder }));
-  const notes = (packages ?? [])
-    .filter((item) => item.level === level)
-    .flatMap((item) => {
-      const lines = savedNotes(saves.wordOf(item, item));
-      return lines ? [{ pkg: item, lines }] : [];
-    });
   return (
     <section aria-label={label} className="pb-1">
       <ListSectionHeader
@@ -380,15 +332,8 @@ function LevelSection({
           ) : undefined
         }
       />
-      {notes.length > 0 || removed.length > 0 ? (
+      {removed.length > 0 ? (
         <div className="px-2">
-          {notes.map(({ pkg, lines }) =>
-            lines.map((line) => (
-              <ListLine key={`${pkg.folder}:${line}`} iconSlot>
-                {pkg.folder ? `${importName(pkg.folder)}: ${line}` : line}
-              </ListLine>
-            )),
-          )}
           {removed.map((pkg) => {
             const name = importName(pkg.folder);
             return (

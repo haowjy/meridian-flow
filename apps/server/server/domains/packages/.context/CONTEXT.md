@@ -44,8 +44,6 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   drop out of the Agent's `load` and `available`. Subagents also resolve only in this package.
   A roster drops missing and unavailable names in one pass: those omissions never make a
   parent unavailable, and an explicit name is allowed even with `model-invocable: false`.
-  `checkPackage` (`domain/check-package.ts`) is the one place Save asks whether files can be
-  published: it orders the package's errors and warnings for Save and says which items are left out.
 - An unavailable Agent is stored with its diagnostics and no definition, so
   nothing can run it. `AgentRevision` is an available Agent; the store reads the
   runtime uses return only those, and `readThreadBinding` throws on a bound row
@@ -75,18 +73,16 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   a level's own files (folder `""`) or one import (`packages/<name>/`, `splitLevel`).
 - `save-packages.ts` is the one Save path, behind `POST /api/agents/save` (the writer) and the
   `save_agents` tool (the AI, `lib/model-tools/save-agents.ts`). Per package, independently:
-  `checkPackage`. An error in one Agent's or skill's file stops that edit from being used and the
-  rest saves: `prepareSave` substitutes the files of its last saved version when
-  that was usable (`kept` on the result), and an item with no usable saved version is out
-  (`leftOut`). An Agent with a broken reference saves with a Warning, not as a last-good file. The
-  Save result and package status take every finding of a held or left-out file from the text being edited. Other findings
-  come from the package Save installs, so they don't report a held child or skill as missing.
-  Errors come first. Only an error in `mars.toml`, which leaves nothing
-  readable, fails the Save (`failed`, nothing written, the previous version stays). A Save installs
-  exactly the cut `AgentLevelFiles.read` returned, which is one repeatable-read snapshot of the
-  tree and of each document's admitted text, so the files are a state the level was in. No change
-  is `unchanged`; otherwise `installSource` and a Save row. A failed Save is a result, never a
-  refused write. Saves and Undos take the level's project or account write key.
+  `keepLastGood` drops files with Errors from the new revision and restores their previous
+  usable text where available. A rejected skill's directory is held together so the saved skill
+  doesn't run against different support files. A rejected manifest uses its previous good text
+  (the ordinary default if the level root never had a manifest); then Save checks siblings
+  against that manifest. An import with no valid manifest cannot publish a revision yet: the
+  result names the manifest problem and each change still waiting on it. Warnings don't block Save.
+  Save reads one repeatable-read cut of the tree and its admitted document text. It publishes
+  one revision per changed package, and otherwise answers `unchanged`. Both outcomes name the
+  files that saved and those that did not, with reasons, in a normal response. Saves and Undos
+  take the level's project or account write key.
   `AgentRevisionStore.settleSave` is a Save's whole decision under that key: it
   reads the latest Save row, applies the last-good rule, decides `unchanged` and adds the row in
   one transaction, so a concurrent Save is never put back by a decision made on an older read
@@ -104,13 +100,10 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   with no document, or an obstructed one (a folder, blocked ancestor, prose or binary document),
   is `skipped` and keeps its occupant. Results carry each file's outcome, resulting text,
   document identity and clash count.
-  A package's state (`saved`, `unsaved`, `cant-save`, `not-saved`, `removed`) is computed in
-  `files()` from the files and the latest Save and stored nowhere, so it is not a state machine
-  (`cant-save` is only a broken `mars.toml`). `unsaved` means a Save would change what is used: it
-  compares the package as Save would install it (`prepareSave`: an Agent or skill with a new
-  Error at its last good saved version) with the latest Save, so an edit Save would hold back reads
-  `saved`, with the file's own Not in use. `changes` is measured against the same package, so a
-  `saved` package lists none.
+  The files query compares the raw files to the latest Save, not what `keepLastGood` would
+  publish. Its `changes` include rejected edits until the writer fixes or reverts them. The
+  package is `unsaved` when these differ, `removed` when a published package's files are gone,
+  and `saved` otherwise. `editDigest` identifies the raw cut independently of its changed paths.
 - `list`, `resolvePrimary`, `userSkills` and `resolveSkill` read saved versions. A new chat binds the
   newest saved Agent of the selection's name; the selection's revision id is used only when that
   name is no longer saved, and then only if a Save of the account or the project (the caller has
