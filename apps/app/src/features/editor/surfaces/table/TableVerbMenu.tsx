@@ -1,4 +1,5 @@
 import type { Editor } from "@tiptap/core";
+import type { EditorState } from "@tiptap/pm/state";
 import {
   AlignCenter,
   AlignLeft,
@@ -219,6 +220,17 @@ export function TableCellMenuItems({ run, states, ...table }: VerbProps) {
         icon={<TableCellsSplit aria-hidden />}
       />
       <EditorMenuSeparator />
+      <TableMenuSub label={tableChromeCopy.rowVerbs()} icon={<Rows3 aria-hidden />} name="row">
+        <TableRowMenuItems run={run} states={states} {...table} />
+      </TableMenuSub>
+      <TableMenuSub
+        label={tableChromeCopy.columnVerbs()}
+        icon={<Columns3 aria-hidden />}
+        name="column"
+      >
+        <TableColumnMenuItems run={run} states={states} {...table} />
+      </TableMenuSub>
+      <EditorMenuSeparator />
       <TableAlignmentItems run={run} alignment={table.alignment} />
       <EditorMenuSeparator />
       <TableSubmenu run={run} states={states} {...table} />
@@ -270,6 +282,19 @@ export function TableMenuItems({ run, states, alignment, placement }: VerbProps)
   );
 }
 
+export function tableMenuPropsFromState(
+  editor: Editor,
+  state: EditorState,
+  target: TableMenuTarget = { kind: "selection" },
+): VerbProps {
+  return {
+    run: (id) => runTableVerbOn(editor, target, id),
+    states: tableVerbStates(state, { editable: editor.isEditable }),
+    alignment: selectedColumnAlignment(state),
+    placement: selectedTablePlacement(state),
+  };
+}
+
 export function tableMenuProps(
   editor: Editor,
   target: TableMenuTarget = { kind: "selection" },
@@ -277,12 +302,7 @@ export function tableMenuProps(
   const state = tableTargetState(editor, target);
   if (!state) return null;
 
-  return {
-    run: (id) => runTableVerbOn(editor, target, id),
-    states: tableVerbStates(state, { editable: editor.isEditable }),
-    alignment: selectedColumnAlignment(state),
-    placement: selectedTablePlacement(state),
-  };
+  return tableMenuPropsFromState(editor, state, target);
 }
 
 export function TableCaretMenuItems({ editor }: { editor: Editor }) {

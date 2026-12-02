@@ -199,13 +199,13 @@ export function tableVerbStates(
     insertRowBelow: RUNS,
     moveRowUp: rowMove(rowFrom <= floor),
     moveRowDown: rowMove(rowTo >= map.height - 1),
-    deleteRow: map.height <= 1 ? blocked("single-row") : RUNS,
+    deleteRow: rowFrom === 0 && rowTo >= map.height - 1 ? blocked("single-row") : RUNS,
 
     insertColumnLeft: RUNS,
     insertColumnRight: RUNS,
     moveColumnLeft: columnMove(columnFrom === 0),
     moveColumnRight: columnMove(columnTo >= map.width - 1),
-    deleteColumn: map.width <= 1 ? blocked("single-column") : RUNS,
+    deleteColumn: columnFrom === 0 && columnTo >= map.width - 1 ? blocked("single-column") : RUNS,
 
     mergeCells: mergeTableCells(state) ? RUNS : blocked(mergeRefusal(state, cellCount)),
     // Upstream refuses a multi-cell selection BEFORE it looks for a span, so
@@ -274,6 +274,18 @@ function targetSelection(state: EditorState, target: TableMenuTarget): Selection
   const $head = resolveHeldCell(state, target.head);
   if (!$anchor || !$head || $anchor.start(-1) !== $head.start(-1)) return null;
   return CellSelection.create(state.doc, $anchor.pos, $head.pos);
+}
+
+export function sweptMenuShape(state: EditorState): "row" | "column" | "cells" | "table" {
+  const { selection } = state;
+  if (!(selection instanceof CellSelection)) return "cells";
+  if (selection.$anchorCell.pos === selection.$headCell.pos) return "cells";
+  const wholeRow = selection.isRowSelection();
+  const wholeColumn = selection.isColSelection();
+  if (wholeRow && wholeColumn) return "table";
+  if (wholeRow) return "row";
+  if (wholeColumn) return "column";
+  return "cells";
 }
 
 export function tableTargetState(editor: Editor, target: TableMenuTarget): EditorState | null {
