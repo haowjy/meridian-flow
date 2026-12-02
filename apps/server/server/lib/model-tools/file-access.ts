@@ -124,14 +124,12 @@ export function documentNotFoundError(
   };
 }
 
-function fileAccessMessage({ reason, facts }: FileAccessDenied): string {
+function fileAccessMessage({ reason }: FileAccessDenied): string {
   if (reason === "uploads_read_only") {
     return "Files in uploads:// are read-only. Read the file or copy it to an editable folder.";
   }
   if (reason === "agent_read_only") {
-    return facts?.contentScheme === "scratch"
-      ? "You can't change another Work's or chat's Scratch with read permission. Write to this chat's scratch:// instead."
-      : "You can't make that change with read permission. Write to this chat's scratch:// instead.";
+    return "You can read files, but you can't edit them with read permission.";
   }
   return "You can't make that change here. Use ls to find an editable path.";
 }

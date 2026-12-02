@@ -36,7 +36,7 @@ const SpawnOverridesSchema = z
       )
       .optional(),
     permission: invocationPatchShape.permission.describe(
-      'Lower to "read" so this run edits only scratch://; it can\'t raise a read agent to "edit".',
+      'Lower to "read" so this run cannot edit files; it can\'t raise a read agent to "edit".',
     ),
     disallowed_tools: z
       .array(z.string())
