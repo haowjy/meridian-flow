@@ -112,7 +112,7 @@ function RecentChats({
           <Trans>Loading recent chats</Trans>
         </span>
         {[0, 1, 2].map((row) => (
-          <Skeleton key={row} className="h-11 w-full motion-reduce:animate-none" />
+          <Skeleton key={row} className="h-8 w-full motion-reduce:animate-none" />
         ))}
       </div>
     );
@@ -125,7 +125,7 @@ function RecentChats({
     );
   if (search && feed.items.length === 0 && !feed.hasNextPage && !feed.isPlaceholderData)
     return (
-      <ListLine>
+      <ListLine density="menu">
         <Trans>No chats match “{search}”.</Trans>
       </ListLine>
     );
@@ -152,8 +152,9 @@ function RecentChats({
           </button>
         </p>
       ) : feed.hasNextPage ? (
-        <div className="-mx-1.5 mt-2">
+        <div className="mt-1">
           <ListRow
+            density="menu"
             onOpen={() => void feed.fetchNextPage()}
             disabled={feed.isFetchingNextPage}
             title={
@@ -180,24 +181,29 @@ function RecentChatRow({
   onOpen: (chatId: string) => void;
 }) {
   return (
-    <div className="-mx-1.5">
-      <ListRow
-        href={projectAddressHref({ projectId, destination: { kind: "chat", chatId: item.id } })}
-        onOpen={() => onOpen(item.id)}
-        icon={MessageSquare}
-        title={displayThreadTitle(item.title)}
-        detail={
-          item.work ? <WorkName work={{ ...item.work, name: item.work.title, projectId }} /> : null
-        }
-        trailing={
-          <span
-            aria-hidden
-            className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground"
-          >
+    <ListRow
+      density="menu"
+      href={projectAddressHref({ projectId, destination: { kind: "chat", chatId: item.id } })}
+      onOpen={() => onOpen(item.id)}
+      icon={MessageSquare}
+      title={displayThreadTitle(item.title)}
+      meta={
+        item.work ? (
+          <span className="inline-flex max-w-full min-w-0 items-baseline gap-1">
+            <WorkName work={{ ...item.work, name: item.work.title, projectId }} />
+            <span aria-hidden className="shrink-0">
+              ·
+            </span>
+            <span aria-hidden className="shrink-0 tabular-nums">
+              {relativeTime(item.lastActivityAt, now)}
+            </span>
+          </span>
+        ) : (
+          <span aria-hidden className="shrink-0 tabular-nums">
             {relativeTime(item.lastActivityAt, now)}
           </span>
-        }
-      />
-    </div>
+        )
+      }
+    />
   );
 }

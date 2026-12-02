@@ -1,7 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
-import { GroupLabel, RuledList } from "./RuledList";
+import { PickerSection } from "@/components/ui/picker";
 
 const GROUPS = ["today", "yesterday", "earlier"] as const;
 export type RecencyGroup = (typeof GROUPS)[number];
@@ -45,10 +44,6 @@ function recencyGroups<T>(
   })).filter((bucket) => bucket.items.length > 0);
 }
 
-function RecencyGroupLabel({ group, first }: { group: RecencyGroup; first: boolean }) {
-  return <GroupLabel className={cn(!first && "pt-7")}>{groupLabel(group)}</GroupLabel>;
-}
-
 export function RecencyGroupedList<T>({
   items,
   now,
@@ -63,14 +58,13 @@ export function RecencyGroupedList<T>({
   renderItem: (item: T) => ReactNode;
 }) {
   return (
-    <div className="flex flex-col">
-      {recencyGroups(items, now, timestamp).map((bucket, index) => (
-        <section key={bucket.group}>
-          <RecencyGroupLabel group={bucket.group} first={index === 0} />
-          <RuledList
-            rows={bucket.items.map((item) => ({ key: itemKey(item), node: renderItem(item) }))}
-          />
-        </section>
+    <div className="flex flex-col gap-3">
+      {recencyGroups(items, now, timestamp).map((bucket) => (
+        <PickerSection key={bucket.group} label={groupLabel(bucket.group)}>
+          {bucket.items.map((item) => (
+            <li key={itemKey(item)}>{renderItem(item)}</li>
+          ))}
+        </PickerSection>
       ))}
     </div>
   );

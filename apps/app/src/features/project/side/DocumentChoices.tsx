@@ -174,7 +174,7 @@ export function DocumentChoices({
           >
             {found.map((file) =>
               row(file.entryId, file.name, {
-                detail: documentPlace(file.scheme, file.path),
+                meta: documentPlace(file.scheme, file.path) ?? undefined,
                 suffix: file.suffix,
               }),
             )}
@@ -309,8 +309,21 @@ function RecentChoiceRow({
       leading={<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
       title={item.name}
       suffix={address ? twinSuffix(address.path) : undefined}
-      detail={address ? documentPlace(address.scheme, address.path) : null}
-      meta={relativeTime(item.openedAt, now)}
+      meta={
+        address ? (
+          <span className="inline-flex max-w-full min-w-0 items-baseline gap-1">
+            <span className="min-w-0 truncate">{documentPlace(address.scheme, address.path)}</span>
+            <span aria-hidden className="shrink-0">
+              ·
+            </span>
+            <span aria-hidden className="shrink-0 tabular-nums">
+              {relativeTime(item.openedAt, now)}
+            </span>
+          </span>
+        ) : (
+          relativeTime(item.openedAt, now)
+        )
+      }
     />
   );
   const listRow = menu ? <RowContextMenu menu={menu}>{rowNode}</RowContextMenu> : rowNode;

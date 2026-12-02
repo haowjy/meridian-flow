@@ -73,7 +73,7 @@ export function SideExplorer({
       }}
     >
       {folder ? (
-        <div className="mb-1 flex items-center gap-1 border-b border-border-subtle pb-1.5">
+        <div className="mb-1 flex items-center border-b border-border-subtle pb-1.5 pl-1">
           <IconButton
             size="sm"
             variant="ghost"
@@ -81,7 +81,7 @@ export function SideExplorer({
             onClick={back}
             className="size-6 shrink-0 text-muted-foreground"
           >
-            <ChevronLeft aria-hidden className="size-3.5" />
+            <ChevronLeft aria-hidden className="size-4" />
           </IconButton>
           <nav
             aria-label={t`Folder path`}
