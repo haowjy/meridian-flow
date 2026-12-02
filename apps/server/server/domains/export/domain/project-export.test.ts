@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import { Readable } from "node:stream";
 import { type CatalogDocument, documentRef } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import { mdxCodec, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
 import { splitFrontmatter } from "@meridian/markup/frontmatter";
 import { createHolderLinkScope, walkLinkOccurrences } from "@meridian/markup/links";
@@ -21,13 +23,16 @@ function uuid(name: string) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20)}`;
 }
 function document(id: string, uri: string, extra: Partial<ExportDocument> = {}): ExportDocument {
-  const [scheme, path] = uri.split("://");
-  const name = path?.split("/").at(-1) ?? "";
+  const address = parseToolAddress(uri);
+  const source = address && sourcePathOf(address);
+  if (!source) throw new Error(`Invalid export fixture: ${uri}`);
+  const { scheme, path } = source;
+  const name = path.split("/").at(-1) ?? "";
   return {
     id: uuid(id),
     uri,
-    path: path ?? "",
-    scheme: scheme ?? "",
+    path,
+    scheme,
     name,
     extension: "",
     fileType: "markdown",
@@ -43,43 +48,43 @@ function document(id: string, uri: string, extra: Partial<ExportDocument> = {}):
 }
 function fixture() {
   const docs = [
-    document("lore", "kb://Lore/Sects"),
-    document("X", "kb://X"),
-    document("image", "kb://map.png", {
+    document("lore", "kb/Lore/Sects"),
+    document("X", "kb/X"),
+    document("image", "kb/map.png", {
       name: "map",
       extension: "png",
       fileType: "image",
       storageUrl: "object://meridian/assets/map.png",
     }),
-    document("x", "kb://x"),
-    document("chapter", "manuscript://Chapter", {
+    document("x", "kb/x"),
+    document("chapter", "manuscript/Chapter", {
       metadata: { properties: { format: "yaml", text: "aliases: [Gate]\n# kept\n" } },
     }),
-    document("chat1", "scratch://@c1/note", {
+    document("chat1", ".meridian/chats/c1/scratch/note", {
       path: "note",
       name: "note",
       rootThreadId: "chat1",
       chatTitle: "Chat",
     }),
-    document("chat2", "scratch://@c2/note", {
+    document("chat2", ".meridian/chats/c2/scratch/note", {
       path: "note",
       name: "note",
       rootThreadId: "chat2",
       chatTitle: "chat",
     }),
-    document("scratch1", "scratch://@w1/note", {
+    document("scratch1", ".meridian/works/w1/scratch/note", {
       path: "note",
       name: "note",
       workId: "one",
       workName: "Work",
     }),
-    document("scratch2", "scratch://@w2/note", {
+    document("scratch2", ".meridian/works/w2/scratch/note", {
       path: "note",
       name: "note",
       workId: "two",
       workName: "work",
     }),
-    document("upload1", "uploads://@c1/file.json", {
+    document("upload1", ".meridian/chats/c1/uploads/file.json", {
       path: "file.json",
       name: "file",
       extension: "json",
@@ -87,7 +92,7 @@ function fixture() {
       workId: "one",
       workName: "Work",
     }),
-    document("upload2", "uploads://@c2/file.json", {
+    document("upload2", ".meridian/chats/c2/uploads/file.json", {
       path: "file.json",
       name: "file",
       extension: "json",
@@ -95,7 +100,7 @@ function fixture() {
       workId: "two",
       workName: "work",
     }),
-    document("no-upload", "uploads://@c3/file.json", {
+    document("no-upload", ".meridian/chats/c3/uploads/file.json", {
       path: "file.json",
       name: "file",
       extension: "json",
@@ -110,7 +115,7 @@ function fixture() {
       ...["lore", "x", "X", "upload1", "scratch1"].map((id) =>
         schema.text(id, [
           schema.marks.link!.create({
-            href: docs.find((doc) => doc.id === uuid(id))!.uri,
+            href: `/${docs.find((doc) => doc.id === uuid(id))!.uri}`,
             ref: id === "lore" ? `ahead:${uuid("lore-ahead")}` : documentRef(uuid(id)),
           }),
         ]),
@@ -187,7 +192,7 @@ function fixture() {
             folder: () => null,
             folderAt: () => null,
             assetFor: () => null,
-            assetAddress: () => ({ kind: "last", uri: "kb://map.png" }),
+            assetAddress: () => ({ kind: "last", uri: "kb/map.png" }),
           },
         );
         return {
@@ -231,14 +236,15 @@ async function entries(stream: AsyncIterable<unknown>) {
   for await (const chunk of stream) chunks.push(Buffer.from(chunk as Uint8Array));
   return unzipSync(Buffer.concat(chunks));
 }
-function checkRelativeLinks(files: Record<string, Uint8Array>) {
+function checkRelativeLinks(files: Record<string, Uint8Array>, excluded: string[] = []) {
   for (const [path, bytes] of Object.entries(files)) {
     if (!path.endsWith(".md")) continue;
     const blocks = ordinary.parse(splitFrontmatter(strFromU8(bytes)).body).blocks;
     for (const {
       attrs: { href },
     } of walkLinkOccurrences(blocks)) {
-      if (/^[a-z][a-z0-9+.-]*:/i.test(href)) continue;
+      if (/^[a-z][a-z0-9+.-]*:/i.test(href) || excluded.includes(href)) continue;
+      expect(href, path).not.toMatch(/^\//);
       const target = posix.normalize(
         posix.join(posix.dirname(path), decodeURIComponent(href.split(/[?#]/)[0]!)),
       );
@@ -271,7 +277,7 @@ describe("project exports", () => {
         "paragraph",
         null,
         schema.text("Later", [
-          schema.marks.link!.create({ href: "kb://Lore/Sects", ref: documentRef(uuid("lore")) }),
+          schema.marks.link!.create({ href: "/kb/Lore/Sects", ref: documentRef(uuid("lore")) }),
         ]),
       ),
     );
@@ -283,7 +289,11 @@ describe("project exports", () => {
     expect(strFromU8(second["Serial/Manuscript/Chapter.md"]!)).toContain("[Later](");
     expect(JSON.parse(strFromU8(second["Serial/meridian-export.json"]!)).excludedLinks).toBe(3);
     expect(reads).toHaveLength(proseEntries(second));
-    checkRelativeLinks(second);
+    checkRelativeLinks(second, [
+      "/kb/map.png",
+      "/.meridian/chats/c1/uploads/file.json",
+      "/.meridian/works/w1/scratch/note",
+    ]);
 
     const again = await entries(await service.download("project", "account", "Serial", options));
     expect(Object.keys(again).sort()).toEqual(Object.keys(second).sort());
@@ -319,7 +329,7 @@ describe("project exports", () => {
         null,
         schema.text("Another", [
           schema.marks.link!.create({
-            href: "scratch://@w1/note",
+            href: "/.meridian/works/w1/scratch/note",
             ref: documentRef(uuid("scratch1")),
           }),
         ]),
@@ -328,7 +338,7 @@ describe("project exports", () => {
     const files = await entries(await service.download("project", "account", "Serial", options));
     const text = strFromU8(files["Serial/Manuscript/Chapter.md"]!);
     const outside = walkLinkOccurrences(ordinary.parse(splitFrontmatter(text).body).blocks).filter(
-      (link) => /^(scratch|uploads):/.test(link.attrs.href),
+      (link) => /^\/\.meridian\/(?:works|chats)\//.test(link.attrs.href),
     );
     expect(outside).toHaveLength(3);
     expect(JSON.parse(strFromU8(files["Serial/meridian-export.json"]!)).excludedLinks).toBe(
@@ -380,7 +390,10 @@ describe("project exports", () => {
       createHash("sha256").update(bytes).digest("hex"),
     );
     expect(JSON.parse(strFromU8(files["Serial/meridian-export.json"]!)).excludedLinks).toBe(2);
-    checkRelativeLinks(files);
+    checkRelativeLinks(files, [
+      "/.meridian/chats/c1/uploads/file.json",
+      "/.meridian/works/w1/scratch/note",
+    ]);
     const full = await service.createScope("project", "account", { scratch: true, uploads: true });
     const all = await entries(full.stream("Serial"));
     for (const path of [
@@ -406,7 +419,7 @@ describe("project exports", () => {
     const iterator = stream[Symbol.asyncIterator]();
     const first = await iterator.next();
     expect(reads).not.toContain(uuid("chapter"));
-    docs.find((doc) => doc.id === uuid("lore"))!.uri = "user://Moved";
+    docs.find((doc) => doc.id === uuid("lore"))!.uri = "~/Moved";
     const files = await entries(
       (async function* () {
         yield first.value;
@@ -422,7 +435,7 @@ describe("project exports", () => {
   });
   it("preserves real numbered ZIP and folder names beside case-only twins", () => {
     const zip = (id: string, name: string) =>
-      document(id, `kb://${name}.zip`, {
+      document(id, `kb/${name}.zip`, {
         name,
         extension: "zip",
         fileType: "binary",
@@ -433,9 +446,9 @@ describe("project exports", () => {
         zip("first", "Drop"),
         zip("twin", "drop"),
         zip("numbered", "drop (2)"),
-        document("first-folder", "kb://X/note"),
-        document("twin-folder", "kb://x/note"),
-        document("numbered-folder", "kb://x (2)/note"),
+        document("first-folder", "kb/X/note"),
+        document("twin-folder", "kb/x/note"),
+        document("numbered-folder", "kb/x (2)/note"),
       ],
       { scratch: false, uploads: false },
     );
@@ -454,15 +467,11 @@ describe("project exports", () => {
 
   it("counts case-only folders and reserves portable filenames", () => {
     const { paths, roots } = buildExportLayout(
-      [
-        document("one", "kb://Lore/note"),
-        document("two", "kb://lore/note"),
-        document("bad", "kb://CON"),
-      ],
+      [document("one", "kb/Lore/note"), document("two", "kb/lore/note"), document("bad", "kb/CON")],
       { scratch: true, uploads: false },
       [
         {
-          uri: "scratch://@w3/",
+          uri: ".meridian/works/w3/scratch/",
           scheme: "scratch",
           workId: "empty",
           workName: "Empty Work",
@@ -471,9 +480,9 @@ describe("project exports", () => {
         },
       ],
     );
-    expect(roots.get("scratch://@w3/")).toBe("Works/Empty Work/Scratch");
+    expect(roots.get(".meridian/works/w3/scratch/")).toBe("Works/Empty Work/Scratch");
     const holder = createHolderLinkScope(
-      { uri: "kb://Lore/note", projectId: "project", view: { kind: "live" } },
+      { uri: "kb/Lore/note", projectId: "project", view: { kind: "live" } },
       {
         document: () => null,
         documentAt: () => null,
@@ -489,7 +498,7 @@ describe("project exports", () => {
       uuid("one"),
       holder,
       paths,
-      new Map([[uuid("one"), "kb://Lore/note"]]),
+      new Map([[uuid("one"), "kb/Lore/note"]]),
       new Map(),
       roots,
       new Map(),
@@ -498,7 +507,10 @@ describe("project exports", () => {
       },
     );
     expect(
-      scope.spellLink({ href: "scratch://@w3/Future", ref: `ahead:${uuid("future")}` }).href,
+      scope.spellLink({
+        href: "/.meridian/works/w3/scratch/Future",
+        ref: `ahead:${uuid("future")}`,
+      }).href,
     ).toBe("../../Works/Empty%20Work/Scratch/Future.md");
     expect(paths.get(uuid("two"))).toBe("Knowledge/lore (2)/note.md");
     expect(paths.get(uuid("bad"))).toBe("Knowledge/_CON.md");

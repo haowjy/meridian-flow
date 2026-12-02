@@ -8,7 +8,7 @@
           "name": "write",
           "args": {
             "command": "create",
-            "path": "scratch://Mock scene",
+            "path": ".meridian/scratch/Mock scene",
             "overwrite": true,
             "content": "# The mountain gate\n\nMei broke the copper coin. The gate opened, but the mountain remembered her name.\n\n“别回头。” Jun waited on the other side. 🐉"
           }
@@ -23,20 +23,20 @@
         {
           "name": "read",
           "args": {
-            "path": "scratch://Mock scene"
+            "path": ".meridian/scratch/Mock scene"
           }
         },
         {
           "name": "ls",
           "args": {
-            "path": "scratch://"
+            "path": ".meridian/scratch/"
           }
         },
         {
           "name": "grep",
           "args": {
             "pattern": "copper coin",
-            "path": "scratch://"
+            "path": ".meridian/scratch/"
           }
         }
       ],
@@ -44,7 +44,7 @@
       "chunkDelayMs": 15
     },
     {
-      "text": "## Scratch scene ready\n\nThe scene gives Mei a concrete sacrifice and leaves a consequence for the next chapter. You can open scratch://Mock scene to revise it.\n\n- **Choice:** Break the copper coin.\n- **Result:** The gate opens.\n- **Cost:** The mountain learns her name.",
+      "text": "## Scratch scene ready\n\nThe scene gives Mei a concrete sacrifice and leaves a consequence for the next chapter. You can open .meridian/scratch/Mock scene to revise it.\n\n- **Choice:** Break the copper coin.\n- **Result:** The gate opens.\n- **Cost:** The mountain learns her name.",
       "chunkDelayMs": 20
     }
   ]

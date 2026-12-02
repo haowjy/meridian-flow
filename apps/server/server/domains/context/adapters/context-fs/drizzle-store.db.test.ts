@@ -40,7 +40,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "ContextFS Dispatch Project",
-        slug: "contextfs-dispatch-project",
       });
       await db.insert(contextSources).values({
         id: SOURCE_ID,

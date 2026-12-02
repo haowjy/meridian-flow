@@ -67,7 +67,7 @@ try {
   const documentId = randomUUID() as DocumentId;
   const draftId = "probe0000001";
   await raw`insert into users(id,external_id,email) values (${user},${`probe-${user}`},${`probe-${user}@example.invalid`})`;
-  await raw`insert into projects(id,user_id,name,slug) values (${project},${user},'probe','probe')`;
+  await raw`insert into projects(id,user_id,name) values (${project},${user},'probe')`;
   await raw`insert into context_sources(id,project_id,slug,scope) values (${source},${project},'manuscript','project')`;
   await treeSeeder(db).document(source, "chapter.md", { id: documentId });
   await raw`insert into drafts(id,project_id,created_by) values (${draftId},${project},${user})`;

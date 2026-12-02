@@ -1,6 +1,9 @@
 import type { ContextSourceId, ProjectId, WorkId } from "@meridian/contracts";
-import type { ContextUriScheme } from "@meridian/contracts/context-uri";
-import type { ContextSource, ContextSourceOwner } from "@meridian/contracts/protocol";
+import {
+  type ContextSource,
+  type ContextSourceOwner,
+  isProjectContextTreeScheme,
+} from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { contextSources, threads, works } from "@meridian/database/schema";
 import { and, asc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
@@ -34,8 +37,9 @@ export function createDrizzleContextSources(db: Database): ContextSources {
       )
       .where(and(isNull(contextSources.deletedAt), where))
       .orderBy(asc(contextSources.sortOrder), asc(contextSources.id));
-    return rows.map((row): ContextSource => {
-      const scheme = row.slug as ContextUriScheme;
+    return rows.flatMap((row): ContextSource | [] => {
+      const scheme = row.slug;
+      if (!isProjectContextTreeScheme(scheme)) return [];
       const owner: ContextSourceOwner = row.account
         ? { kind: "account" }
         : row.chatThreadId

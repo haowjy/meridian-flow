@@ -36,25 +36,31 @@ refusal for one room is a `loro-protocol` frame, not a close: `LORO_JOIN_ERROR` 
 storage kind, and storage suffix selection receives parsed parts explicitly. Move and copy
 pass the source extension explicitly, never infer it from filetype.
 
-## Context owners
+## Addresses and owners
 
-Rules for addresses and handles are in [owner handles][handles] and the [URI scheme
-vocabulary][schemes]. Implementation rules:
+A tool path and a written href have different starting points. `parseToolAddress`
+reads from the Space (with a manuscript fallback for an unqualified name).
+`resolveHref` reads from its holder, except rooted paths: `/` means the Space,
+`~/` means home, and `.meridian/` is also read from the Space root.
+An href can climb across Space folders but cannot walk out of its mount.
 
-- Flatten a `ContextOwner` to its id only at HTTP and storage edges.
-- `formatParsedContextUri` formats syntax but never grants authority. Clipboard
-  qualification uses the holder's ownership of the scheme; with no applicable owner the link
-  stays contextual.
-- The Scratch `@c12/` qualifier is a lineage owner, not a path segment: href traversal and
-  relative spelling never cross lineage owners.
+- A wire address is a string. Parse it into an Address where its mount or path is
+  needed. Print plain paths with `formatAddress`. The reader in `src/address.ts` still
+  accepts legacy schemes in tool input and stored hrefs; do not print them.
+- Storage adapters use `sourcePathOf` and `sourceAddress` to cross between mounts
+  and source slugs. The slug is still part of the storage and internal tree API.
+- A Work or chat handle names an owner without granting access. Href traversal
+  never leaves a Scratch owner by using `..`. Flatten a `ContextOwner` to its id
+  only at HTTP and storage edges.
 
 ## Stored links
 
 Link identity is in the [Links KB page][links]. In the code:
 
 - Build ref-bearing hrefs with `storedHref({ kind, uri }, suffix)`, not string concatenation:
-  `#`, `?` and `%` in filenames are data. Addresses are decoded canonical URIs; stored `href`
-  and `src` values are escaped spellings.
+  `#`, `?` and `%` in filenames are data. Addresses are decoded plain paths; stored `href`
+  and `src` values are escaped and rooted (e.g. `/kb/Kael`, `/.meridian/unfiled/idea`,
+  `~/notes`). A leading `/` names the active Space even from a home document.
 - `document-ref.ts` preserves malformed present refs so they resolve as gone instead of
   falling back to the link's address.
 - `resolveStoredLinkAddress` returns the target's `{ kind, uri, suffix }` once; hosts carry
@@ -62,6 +68,4 @@ Link identity is in the [Links KB page][links]. In the code:
 - Href classification is shared: raw `%` is a literal manuscript path and protocol-relative
   `//host/x` is external. Callers do not reimplement relative resolution.
 
-[handles]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/addresses.md#handles-name-owners-names-are-labels
-[schemes]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/addresses.md#schemes
 [links]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/links.md#stored-identity-and-spelling

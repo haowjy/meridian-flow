@@ -365,7 +365,7 @@ export async function runCases(probe: string, cases: readonly ModelEditCase[]): 
 export async function namePath(h: Harness, documentId: string) {
   const [{ stem }] = await h.raw<{ stem: string }[]>`
     select stem from tree_nodes where id=${documentId}`;
-  return `manuscript://${stem}`;
+  return `manuscript/${stem}`;
 }
 
 export async function seedCase(

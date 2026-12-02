@@ -57,9 +57,7 @@ if (!RUN) {
 
     async function seed(db: Database = database.current) {
       await db.insert(users).values(conformanceUserValues(USER, "upload-intake"));
-      await db
-        .insert(projects)
-        .values({ id: PROJECT, userId: USER, name: "Project", slug: "project" });
+      await db.insert(projects).values({ id: PROJECT, userId: USER, name: "Project" });
       await db.insert(threads).values({
         id: CHAT,
         projectId: PROJECT,
@@ -143,7 +141,7 @@ if (!RUN) {
         expect(first).toEqual(waiter);
         expect(first).toMatchObject({
           ok: true,
-          value: { uri: "uploads://chapter", fileType: "markdown" },
+          value: { uri: ".meridian/uploads/chapter", fileType: "markdown" },
         });
 
         const zip = new Uint8Array([0x50, 0x4b, 3, 4, 0, 0, 0, 0]);
@@ -166,8 +164,8 @@ if (!RUN) {
             )
             .sort(),
         ).toEqual([
-          "uploads://notes.zip",
-          expect.stringMatching(/^uploads:\/\/notes\.zip~[0-9a-f]{4,}$/),
+          ".meridian/uploads/notes.zip",
+          expect.stringMatching(/^\.meridian\/uploads\/notes\.zip~[0-9a-f]{4,}$/),
         ]);
       } finally {
         await firstDb.delete(users).where(eq(users.id, USER));
@@ -209,20 +207,20 @@ if (!RUN) {
       const uris = async (sends: Promise<Awaited<ReturnType<typeof send>>>[]) =>
         (await Promise.all(sends)).map((sent) => (sent.ok ? sent.value.uri : sent.error.code));
       expect(await uris([send(NEW_CHAT, "chapter.md", "text/markdown", text)])).toEqual([
-        "uploads://chapter",
+        ".meridian/uploads/chapter",
       ]);
       expect(await uris([send(NEW_CHAT, "chapter.md", "text/markdown", text)])).toEqual([
-        expect.stringMatching(/^uploads:\/\/chapter~[0-9a-f]{4,}$/),
+        expect.stringMatching(/^\.meridian\/uploads\/chapter~[0-9a-f]{4,}$/),
       ]);
       expect(await uris([send(CHAT, "notes.zip", "application/zip", zip)])).toEqual([
-        "uploads://@c1/notes.zip",
+        ".meridian/chats/c1/uploads/notes.zip",
       ]);
       expect(await uris([send(CHAT, "notes.zip", "application/zip", zip)])).toEqual([
-        expect.stringMatching(/^uploads:\/\/@c1\/notes\.zip~[0-9a-f]{4,}$/),
+        expect.stringMatching(/^\.meridian\/chats\/c1\/uploads\/notes\.zip~[0-9a-f]{4,}$/),
       ]);
 
       const finalized = await repo.finalize(PROJECT, "one", "draft");
-      expect(finalized.canonicalUri).toBe("uploads://draft");
+      expect(finalized.canonicalUri).toBe(".meridian/uploads/draft");
       await database.current.insert(threads).values({
         id: NEW_CHAT,
         projectId: PROJECT,
@@ -232,7 +230,7 @@ if (!RUN) {
       });
       const afterSend = await repo.reserve(reservation("one", NEW_CHAT));
       expect(afterSend.kind === "existing" && afterSend.reservation.canonicalUri).toBe(
-        "uploads://@c2/draft",
+        ".meridian/chats/c2/uploads/draft",
       );
     });
 
@@ -307,10 +305,10 @@ if (!RUN) {
           const leaf = `${name}${extension ? `.${extension}` : ""}`;
           expect(result.value.fileType).toBe(fileType);
           expect(
-            result.value.uri === `uploads://${leaf}` ? !landed.has(leaf) : landed.has(leaf),
+            result.value.uri === `.meridian/uploads/${leaf}` ? !landed.has(leaf) : landed.has(leaf),
           ).toBe(true);
-          if (result.value.uri !== `uploads://${leaf}`)
-            expect(result.value.uri).toMatch(/^uploads:\/\/Chapter 13~[0-9a-f]{4,}$/);
+          if (result.value.uri !== `.meridian/uploads/${leaf}`)
+            expect(result.value.uri).toMatch(/^\.meridian\/uploads\/Chapter 13~[0-9a-f]{4,}$/);
           landed.add(leaf);
           const [document] = await db
             .select()

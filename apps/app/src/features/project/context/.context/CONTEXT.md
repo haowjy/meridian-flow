@@ -33,7 +33,7 @@ refused while removal is suspended or disposed.
 ## Tree ownership
 
 A project's tree is an append-only list of records, replayed into a tree. The browser holds one
-copy per list (the project's and the account's, for `user://`) in a `TreeListSession`, and is
+copy per list (the project's for Space and Scratch, the account's for home) in a `TreeListSession`, and is
 the writer of its own records: `TreeActions` appends a create, rename, move, delete or restore to
 the copy, the replay shows it at once, and the list's Loro room carries it to the server. Nothing waits on a
 request, and nothing else remembers placement: sidebar, tabs, identity bar, pickers, mentions,

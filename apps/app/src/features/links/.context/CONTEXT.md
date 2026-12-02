@@ -46,9 +46,9 @@ rather than treating a null or stale `baseUri` like a chat's location.
 
 `workId` is the Work row id, including No Work. In the Editor it is the holder's projected
 location `workId` for Scratch and Uploads, and the project's No Work row otherwise; `baseUri`
-isn't parsed to infer it. `rootThreadId` replaces `workId` for a lineage's bare `scratch://`,
-because the server refuses both. A bare `uploads://` uses the scope's `chatId`, so a holder
-with no chat resolves only a qualified `uploads://@c15/x`.
+isn't parsed to infer it. Contextual Scratch uses either `rootThreadId` for a lineage or
+`workId` for a Work, never both. Contextual Uploads uses the scope's `chatId`; a holder
+with no chat can only resolve a target that names its upload chat.
 
 The follow dialog names a lineage by its first chat's title and drops the address tooltip, so
 the handle never shows.

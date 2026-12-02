@@ -1,5 +1,5 @@
+import type { AddressParts } from "../address.js";
 import { agentsLocationOf } from "../agents/location.js";
-import type { ContextUriScheme } from "../context-uri.js";
 import { readSegment, withSegmentName } from "./entry-segment.js";
 import {
   classifyFiletype,
@@ -69,12 +69,12 @@ export function parseDocumentFilename(
 }
 
 export function documentFilenameAt(
-  scheme: ContextUriScheme,
-  path: string,
+  address: AddressParts,
   options: { sourceExtension?: string } = {},
 ): DocumentFilenameResult {
+  const { path } = address;
   const leaf = readSegment(path.slice(path.lastIndexOf("/") + 1)).name;
-  const location = agentsLocationOf(scheme, path);
+  const location = agentsLocationOf(address);
   if (!location || location.path === "") return parseDocumentFilename(leaf, options);
   return sourceFilename(leaf);
 }

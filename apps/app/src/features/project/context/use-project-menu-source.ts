@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
 import { useMemo } from "react";
 import { useLineageTitle } from "@/client/query/useLineageTitle";
 import { useProjectTreeView, useProjectTreeViews } from "@/client/query/useProjectTree";
@@ -9,7 +10,7 @@ import type { ServerOpenDocument } from "@/client/stores";
 import type { DrillNode, DrillTree } from "@/components/app/DrillInMenu";
 import { useTreeVersion } from "@/core/project-tree/tree-version";
 import type { TreeEntry, TreeView } from "@/core/project-tree/tree-view";
-import { EDITOR_CONTEXT_SCHEMES, schemeIcon, schemeLabel } from "./context-schemes";
+import { schemeIcon, schemeLabel } from "./context-schemes";
 import {
   buildMenuTree,
   crumbTrailFor,
@@ -65,7 +66,7 @@ export function useProjectMenuSource({
   } | null;
 }): ProjectMenuSource {
   const version = useTreeVersion();
-  const projectViews = useProjectTreeViews(projectId, EDITOR_CONTEXT_SCHEMES, {
+  const projectViews = useProjectTreeViews(projectId, UNOWNED_SOURCE_SCHEMES, {
     workId: null,
     version,
   });
@@ -105,7 +106,7 @@ export function useProjectMenuSource({
         (scratch.owner.workId ?? null) === (documentOwner.workId ?? null));
   const sameAsProject =
     documentScheme !== null &&
-    (EDITOR_CONTEXT_SCHEMES as readonly string[]).includes(documentScheme);
+    (UNOWNED_SOURCE_SCHEMES as readonly string[]).includes(documentScheme);
   const hiddenNeeded = documentScheme !== null && !sameAsScratch && !sameAsProject;
   const hidden = useProjectTreeView(projectId, documentScheme ?? "scratch", {
     ...documentOwner,
@@ -117,7 +118,7 @@ export function useProjectMenuSource({
       .kind !== "ended" && open;
 
   const areas = useMemo(() => {
-    const list: MenuArea[] = EDITOR_CONTEXT_SCHEMES.map((scheme) => ({
+    const list: MenuArea[] = UNOWNED_SOURCE_SCHEMES.map((scheme) => ({
       id: `area:${scheme}`,
       scheme,
       owner: {},
@@ -125,7 +126,7 @@ export function useProjectMenuSource({
       icon: schemeIcon(scheme),
       tree: projectViews[scheme]?.tree ?? null,
       listed: true,
-      writable: open,
+      writable: scheme === "user" || open,
     }));
     if (scratchArea) list.push(scratchArea);
     if (hiddenNeeded && documentScheme && documentOwner)

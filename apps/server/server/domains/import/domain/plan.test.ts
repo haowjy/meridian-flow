@@ -7,7 +7,7 @@ import { codePointOrder, planWithDerivedIds, type ReceiptSelection } from "./pla
 function selection(paths: string[]): ReceiptSelection {
   return {
     importId: randomUUID(),
-    destination: { folderUri: "kb://" },
+    destination: { folderUri: "kb" },
     roots: [{ rootId: 1, kind: "folder", name: "Book" }],
     folders: [{ rootId: 1, path: "Lore" }],
     entries: paths.map((path, entryId) => ({

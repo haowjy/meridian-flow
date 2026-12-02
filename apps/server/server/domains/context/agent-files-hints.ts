@@ -1,4 +1,5 @@
 import { agentsLocationOf } from "@meridian/contracts/agents";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import type { DetachedWorkTracker } from "../../shared/detached-work.js";
@@ -30,7 +31,10 @@ export function createAgentFilesHints(deps: {
     const known = places.get(documentId);
     if (known && Date.now() - known.at < PLACE_TTL_MS) return known.place;
     const [address] = await loadDocumentAddresses(deps.db, { ids: [documentId] });
-    const at = address && !address.deleted ? agentsLocationOf(address.scheme, address.path) : null;
+    const at =
+      address && !address.deleted
+        ? agentsLocationOf(sourceAddress(address.scheme, address.path))
+        : null;
     const place: Place = !at
       ? null
       : address.owner.kind === "account"

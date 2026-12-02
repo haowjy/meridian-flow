@@ -83,9 +83,9 @@ try {
   });
 
   for (const [path, text] of Object.entries(agentFixture().files)) {
-    const uri = `agents://${folder}${path}`;
-    mf("doc", "put", uri, `--text=${text}`);
-    fixturePaths.push(uri);
+    const fixturePath = `.agents/${folder}${path}`;
+    mf("doc", "put", fixturePath, `--text=${text}`);
+    fixturePaths.push(fixturePath);
   }
   const installed = saveFixture();
   assert.equal(installed.outcome, "saved", JSON.stringify(installed));
@@ -93,7 +93,7 @@ try {
 
   await check("a file with an Error is left out of the Save and no chat binds it", async () => {
     const slug = `gate-${Date.now().toString(36)}`;
-    const path = `agents://agents/${slug}.md`;
+    const path = `.agents/agents/${slug}.md`;
     mf(
       "doc",
       "put",
@@ -130,7 +130,7 @@ try {
       const id = threadId(
         mf("thread", "create", "--agent", "fixture-reviewer", "--title", "gate reviewer"),
       );
-      const path = `manuscript://agent-gate-${randomUUID()}`;
+      const path = `manuscript/agent-gate-${randomUUID()}`;
       const script = JSON.stringify({
         steps: [
           { toolCalls: [{ name: "write", args: { command: "create", path, content: "Scene." } }] },

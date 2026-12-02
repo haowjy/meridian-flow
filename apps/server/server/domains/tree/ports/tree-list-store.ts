@@ -1,7 +1,7 @@
 import type { TreeWriter } from "@meridian/project-tree";
 
 /**
- * A list is one project's, or one account's (`user://`). Its id is the owner's `tree_list_id`, a
+ * A list is one project's, or one account's (`~/`). Its id is the owner's `tree_list_id`, a
  * column of its own, never the owner's id or a node's; its snapshot row is `tree:<list id>`.
  */
 export type TreeList = { kind: "project"; projectId: string } | { kind: "account"; userId: string };

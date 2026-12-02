@@ -1,4 +1,4 @@
-import { parseContextUri } from "./context-uri.js";
+import { formatAddress, isAddressRoot, parseToolAddress } from "./address.js";
 import type { FolderId } from "./ids.js";
 import {
   canonicalLeaf,
@@ -70,15 +70,15 @@ export function isAheadFilename(filename: string): boolean {
 }
 
 export function aheadAddress(uri: string, kind: "link" | "source"): string | null {
-  const parsed = parseContextUri(uri);
-  if (!parsed.ok || !parsed.value.path) return null;
-  const slash = parsed.value.normalized.lastIndexOf("/");
-  const filename = parsed.value.normalized.slice(slash + 1);
+  const parsed = parseToolAddress(uri);
+  if (!parsed || isAddressRoot(parsed)) return null;
+  const slash = parsed.path.lastIndexOf("/");
+  const filename = parsed.path.slice(slash + 1);
   if (kind === "source" && !/^[^/]*[^/.][^/]*\.[^/.]+$/.test(filename)) return null;
   const name = parseDocumentFilename(filename);
   if (!name.ok) return null;
   const canonical = renderFilename(name.value.name, name.value.extension);
   return isAheadFilename(canonical)
-    ? parsed.value.normalized.slice(0, slash + 1) + canonical
+    ? formatAddress({ ...parsed, path: parsed.path.slice(0, slash + 1) + canonical })
     : null;
 }

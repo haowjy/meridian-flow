@@ -39,9 +39,9 @@ if (!RUN) {
           conformanceUserValues(STRANGER, "properties-stranger"),
         ]);
       await db.insert(projects).values([
-        { id: BOOK, userId: WRITER, name: "Book", slug: "book" },
-        { id: OTHER_BOOK, userId: WRITER, name: "Other", slug: "other" },
-        { id: STRANGER_BOOK, userId: STRANGER, name: "Theirs", slug: "theirs" },
+        { id: BOOK, userId: WRITER, name: "Book" },
+        { id: OTHER_BOOK, userId: WRITER, name: "Other" },
+        { id: STRANGER_BOOK, userId: STRANGER, name: "Theirs" },
       ]);
       const sources = [
         { projectId: BOOK, slug: "manuscript" },

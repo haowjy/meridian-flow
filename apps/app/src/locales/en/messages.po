@@ -93,11 +93,6 @@ msgstr "{0, plural, one {# document has changes waiting for review; the export h
 msgid "{0, plural, one {# document, deleted from {location}} other {# documents, deleted from {location}}}"
 msgstr "{0, plural, one {# document, deleted from {location}} other {# documents, deleted from {location}}}"
 
-#. placeholder {0}: counted(false)
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "{0, plural, one {# document} other {# documents}}"
-msgstr "{0, plural, one {# document} other {# documents}}"
-
 #. placeholder {0}: trouble.problems.length
 #: src/features/agents/AgentFileState.tsx
 msgid "{0, plural, one {# error} other {# errors}}"
@@ -112,11 +107,6 @@ msgstr "{0, plural, one {# file changed since the last save} other {# files chan
 #: src/features/import/import-presentation.ts
 msgid "{0, plural, one {# file wasn't in the folder you picked} other {# files weren't in the folder you picked}}"
 msgstr "{0, plural, one {# file wasn't in the folder you picked} other {# files weren't in the folder you picked}}"
-
-#. placeholder {0}: counted(true)
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "{0, plural, one {# folder} other {# folders}}"
-msgstr "{0, plural, one {# folder} other {# folders}}"
 
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
@@ -275,6 +265,14 @@ msgstr "{count, plural, one {# document changed} other {# documents changed}}"
 msgid "{count, plural, one {# document to review} other {# documents to review}}"
 msgstr "{count, plural, one {# document to review} other {# documents to review}}"
 
+#: src/features/chat/TurnEditsReceipt.tsx
+msgid "{count, plural, one {# document} other {# documents}}"
+msgstr "{count, plural, one {# document} other {# documents}}"
+
+#: src/features/chat/TurnEditsReceipt.tsx
+msgid "{count, plural, one {# folder} other {# folders}}"
+msgstr "{count, plural, one {# folder} other {# folders}}"
+
 #: src/features/chat/tool-result-preview.ts
 msgid "{count, plural, one {# match} other {# matches}}"
 msgstr "{count, plural, one {# match} other {# matches}}"
@@ -352,10 +350,6 @@ msgstr "{files, plural, one {# file} other {# files}}"
 #: src/features/import/import-presentation.ts
 msgid "{files, plural, one {Imported {organized} of # file} other {Imported {organized} of # files}}"
 msgstr "{files, plural, one {Imported {organized} of # file} other {Imported {organized} of # files}}"
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "{files} and {folders}"
-msgstr "{files} and {folders}"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 msgid "{full}, summary"
@@ -440,6 +434,10 @@ msgstr "{n, plural, one {Trash # item} other {Trash # items}}"
 #: src/features/chat/document-display-name.ts
 msgid "{name} ({skill})"
 msgstr "{name} ({skill})"
+
+#: src/features/chat/TurnEditsReceipt.tsx
+msgid "{name} (deleted)"
+msgstr "{name} (deleted)"
 
 #: src/features/chat/derivation/SourceChatLink.tsx
 msgid "{name} (in the trash)"
@@ -923,14 +921,9 @@ msgstr "Answer"
 msgid "Appearance and behavior settings."
 msgstr "Appearance and behavior settings."
 
-#: src/features/chat/TurnEditsReceipt.tsx
 #: src/features/draft-review/CommandNotice.tsx
 msgid "Applied"
 msgstr "Applied"
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Applied {what}"
-msgstr "Applied {what}"
 
 #: src/features/draft-review/ReviewActions.tsx
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
@@ -1311,7 +1304,6 @@ msgid "Changed 1 Work"
 msgstr "Changed 1 Work"
 
 #: src/features/chat/command-descriptor.ts
-#: src/features/chat/TurnEditsReceipt.tsx
 msgid "Changed the position of {source}"
 msgstr "Changed the position of {source}"
 
@@ -1616,10 +1608,6 @@ msgstr "Copied"
 #: src/features/chat/command-descriptor.ts
 msgid "Copied {source} to"
 msgstr "Copied {source} to"
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Copied {source} to {place}"
-msgstr "Copied {source} to {place}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Copied file"
@@ -2334,10 +2322,6 @@ msgstr "Deleted"
 msgid "Deleted {count} items just now"
 msgstr "Deleted {count} items just now"
 
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Deleted {name}"
-msgstr "Deleted {name}"
-
 #: src/features/chat/command-descriptor.ts
 msgid "Deleted a document"
 msgstr "Deleted a document"
@@ -2477,14 +2461,9 @@ msgstr "Discard this chapter"
 msgid "Discard this chat's draft"
 msgstr "Discard this chat's draft"
 
-#: src/features/chat/TurnEditsReceipt.tsx
 #: src/features/draft-review/CommandNotice.tsx
 msgid "Discarded"
 msgstr "Discarded"
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Discarded {what}"
-msgstr "Discarded {what}"
 
 #: src/components/app/ActionNotice.tsx
 #: src/components/app/failure-toast.tsx
@@ -2568,10 +2547,6 @@ msgstr "Draft gone. Change not saved."
 msgid "Draft: {owner}"
 msgstr "Draft: {owner}"
 
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Drafted {what}"
-msgstr "Drafted {what}"
-
 #: src/features/editor/surfaces/images/ImageIngressOverlay.tsx
 msgid "Drop to insert"
 msgstr "Drop to insert"
@@ -2638,10 +2613,6 @@ msgstr "Edited"
 #: src/features/home/ProjectLibrary.tsx
 msgid "Edited {0}"
 msgstr "Edited {0}"
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Edited {what}"
-msgstr "Edited {what}"
 
 #: src/features/import/reason-copy.ts
 msgid "Edited after upload"
@@ -3209,7 +3180,7 @@ msgstr "Kept while {works} has changes to it."
 msgid "Kept while {works} have changes to it."
 msgstr "Kept while {works} have changes to it."
 
-#: src/features/project/context/context-schemes.ts
+#: src/lib/context-area.ts
 msgid "Knowledge"
 msgstr "Knowledge"
 
@@ -3446,7 +3417,7 @@ msgstr "Manage Works and review their changes"
 msgid "Manage Works…"
 msgstr "Manage Works…"
 
-#: src/features/project/context/context-schemes.ts
+#: src/lib/context-area.ts
 msgid "Manuscript"
 msgstr "Manuscript"
 
@@ -3618,10 +3589,6 @@ msgstr "Moved {count} items just now"
 #: src/features/chat/command-descriptor.ts
 msgid "Moved {source} to"
 msgstr "Moved {source} to"
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Moved {source} to {place}"
-msgstr "Moved {source} to {place}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Moved a document"
@@ -4982,8 +4949,8 @@ msgstr "scene break"
 
 #: src/features/links/FollowOutcomeContent.tsx
 #: src/features/project/chat/use-chat-scratch-source.ts
-#: src/features/project/context/context-schemes.ts
 #: src/features/project/context/use-scratch-trees.ts
+#: src/lib/context-area.ts
 msgid "Scratch"
 msgstr "Scratch"
 
@@ -6146,6 +6113,7 @@ msgstr "Undid"
 #: src/features/agents/UndoSave.tsx
 #: src/features/chat/thread-controls/control-copy.ts
 #: src/features/chat/TurnEditsReceipt.tsx
+#: src/features/chat/TurnRestore.tsx
 #: src/features/chat/UndoCell.tsx
 #: src/features/connections/ConnectionRow.tsx
 #: src/features/draft-review/CommandNotice.tsx
@@ -6210,14 +6178,6 @@ msgstr "Undo switch to auto-apply"
 msgid "Undo switch to draft mode"
 msgstr "Undo switch to draft mode"
 
-#: src/features/chat/TurnRestore.tsx
-msgid "Undo turn"
-msgstr "Undo turn"
-
-#: src/features/chat/TurnRestore.tsx
-msgid "Undo turn in {name}"
-msgstr "Undo turn in {name}"
-
 #: src/features/chat/command-descriptor.ts
 #: src/features/chat/UndoCell.tsx
 msgid "Undoing…"
@@ -6225,17 +6185,12 @@ msgstr "Undoing…"
 
 #: src/features/agents/PackageSave.tsx
 #: src/features/agents/UndoSave.tsx
-#: src/features/chat/TurnEditsReceipt.tsx
 #: src/features/chat/UndoCell.tsx
 msgid "Undone"
 msgstr "Undone"
 
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Undone {what}"
-msgstr "Undone {what}"
-
-#: src/features/project/context/context-schemes.ts
 #: src/features/project/context/IdentityChips.tsx
+#: src/lib/context-area.ts
 msgid "Unfiled"
 msgstr "Unfiled"
 
@@ -6374,7 +6329,7 @@ msgstr "Uploading elsewhere…"
 msgid "Uploading in another window"
 msgstr "Uploading in another window"
 
-#: src/features/project/context/context-schemes.ts
+#: src/lib/context-area.ts
 msgid "Uploads"
 msgstr "Uploads"
 
@@ -6651,7 +6606,7 @@ msgstr "Your account profile."
 msgid "your files"
 msgstr "your files"
 
-#: src/features/project/context/context-schemes.ts
+#: src/lib/context-area.ts
 msgid "Your files"
 msgstr "Your files"
 

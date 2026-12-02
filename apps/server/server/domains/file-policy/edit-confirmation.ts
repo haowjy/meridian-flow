@@ -69,7 +69,7 @@ async function grantsCover(
 }
 
 function holds(container: Extract<FileTarget, { kind: "container" }>, facts: FileFacts): boolean {
-  if (container.scheme !== facts.scheme) return false;
+  if (container.mount.kind !== facts.mount.kind) return false;
   const inProject = (projectId: string) =>
     facts.owner.kind === "project" && facts.owner.projectId === projectId;
   switch (container.owner.scope) {

@@ -180,7 +180,7 @@ function isSafeImageSrc(src: string): boolean {
   if (/^data:/i.test(src)) return /^data:image\/[a-z\d.+-]+(?:;[^,]*)?,/i.test(src);
   if (src.startsWith("//")) return true;
   if (!EXPLICIT_URI_SCHEME.test(src)) return true;
-  if (classifyLinkTarget(src)?.kind === "scheme") return true;
+  if (classifyLinkTarget(src)?.kind === "address") return true;
 
   try {
     const url = new URL(src);

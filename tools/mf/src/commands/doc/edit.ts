@@ -19,7 +19,7 @@ export const docEditCommand: CommandSpec = {
         "Type in this draft instead of Live: its fork, or Live's room for a document only the draft holds",
     },
   },
-  examples: ['./mf doc edit "manuscript://Chapter 1" --find "rang" --replace "tolled"'],
+  examples: ['./mf doc edit "manuscript/Chapter 1" --find "rang" --replace "tolled"'],
   async run(ctx) {
     const session = await ctx.session();
     const projectId = await resolveProjectId(session, stringOption(ctx, "project"));

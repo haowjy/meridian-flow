@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { type CanonicalContextAuthority, parseContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
+import type { SourceOwnerHandle } from "@meridian/contracts/protocol";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { ProjectWorkAuthorityResolver } from "../../projects/index.js";
 import type { ObjectRelease, ObjectStorePort } from "../../storage/index.js";
@@ -72,7 +73,7 @@ export function createPromotionService(deps: PromotionServiceDeps): PromotionSer
       const policy = evaluatePromotionPolicy(sourcePath);
       if (policy.decision === "skip" || !policy.mimeType)
         return err("policy_skip", `Path not eligible for promotion: ${sourcePath}`);
-      let authority: Exclude<CanonicalContextAuthority, { kind: "contextual" }> | null = null;
+      let authority: Exclude<SourceOwnerHandle, { kind: "contextual" }> | null = null;
       if (input.workId) {
         try {
           const resolved = await deps.workAuthorityResolver.byId(input.projectId, input.workId);
@@ -104,8 +105,8 @@ export function createPromotionService(deps: PromotionServiceDeps): PromotionSer
         input.provenance.rootThreadId,
         sourcePath,
       );
-      const roundTrip = parseContextUri(resultsUri);
-      if (!roundTrip.ok || roundTrip.value.normalized !== resultsUri) {
+      const roundTrip = parseToolAddress(resultsUri);
+      if (roundTrip?.normalized !== resultsUri) {
         return err("invalid_input", "Prepared result URI did not round-trip");
       }
       const provenance = {

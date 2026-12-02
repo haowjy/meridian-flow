@@ -3,53 +3,33 @@ import type { TreeSaw } from "@meridian/contracts/drafts";
 import { docVersion, encodeDocVersion } from "@meridian/document-model";
 import { pendingRecords } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
-import {
-  currentDrizzleDb,
-  type DrizzleDb,
-  requireWriteKeys,
-} from "../../../shared/drizzle-transaction.js";
+import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { TreeList, TreeListStore } from "../../tree/index.js";
+
+export type DraftTreeList = Extract<TreeList, { kind: "project" }>;
 
 export const treeCommand = (commandId: string, draft: DraftId) => `${commandId}_${draft}`;
 
-export async function treeListsOfDraft(db: DrizzleDb, draftId: DraftId): Promise<TreeList[]> {
-  const [row] = await currentDrizzleDb(db).execute<{ project_id: string; user_id: string }>(sql`
-    SELECT b.project_id::text AS project_id, p.user_id::text AS user_id
-    FROM drafts b JOIN projects p ON p.id = b.project_id WHERE b.id = ${draftId}`);
-  if (!row) return [];
-  return [
-    { kind: "project", projectId: row.project_id },
-    { kind: "account", userId: row.user_id },
-  ];
+export async function treeListOfDraft(
+  db: DrizzleDb,
+  draftId: DraftId,
+): Promise<DraftTreeList | null> {
+  const [row] = await currentDrizzleDb(db).execute<{ project_id: string }>(sql`
+    SELECT project_id::text FROM drafts WHERE id = ${draftId}`);
+  return row ? { kind: "project", projectId: row.project_id } : null;
 }
 
 export async function planDraftDisposal(
-  db: DrizzleDb,
   tree: Pick<TreeListStore, "read">,
+  list: DraftTreeList,
   draftIds: readonly DraftId[],
-): Promise<Map<DraftId, TreeList[]>> {
-  if (draftIds.length === 0) return new Map();
-  const lists = await treeListsOfDraft(db, draftIds[0]);
-  const listByDraft = await tree.read({
-    lists,
-    view: (copies) =>
-      new Map(
-        draftIds.map((draft) => [
-          draft,
-          lists.filter((_, i) => pendingRecords(copies[i].writer.doc, draft).length),
-        ]),
-      ),
+): Promise<DraftId[]> {
+  if (!draftIds.length) return [];
+  return tree.read({
+    lists: [list],
+    view: ([{ writer }]) =>
+      draftIds.filter((draft) => pendingRecords(writer.doc, draft).length > 0),
   });
-  const owners = await currentDrizzleDb(db).execute<{ user_id: string }>(sql`
-    SELECT DISTINCT d.user_id::text AS user_id
-    FROM document_forks f JOIN documents d ON d.id = f.document_id
-    WHERE f.draft_id IN (${sql.join(
-      draftIds.map((id) => sql`${id}`),
-      sql`, `,
-    )})
-      AND d.user_id IS NOT NULL`);
-  requireWriteKeys({ accounts: owners.map((row) => row.user_id) });
-  return listByDraft;
 }
 
 export async function treeListOfNode(db: DrizzleDb, nodeId: string): Promise<TreeList | null> {
@@ -97,9 +77,8 @@ export async function treeListsOfNodes(
 }
 
 /**
- * The cut a review list is drawn at: each of the draft's lists, its id and version vector
- * as the list stands. Read before the rows, at READ COMMITTED: the copy is never ahead of what
- * committed and rows read after it are at least as new, so the only error is a record the cut
+ * Read the project's list before the review rows, at READ COMMITTED: the copy is never ahead
+ * of what committed and rows read after it are at least as new, so the only error is a record the cut
  * misses, which stays pending. A REPEATABLE READ snapshot would let the copy run ahead of rows.
  */
 export async function treeCutOf(
@@ -107,19 +86,13 @@ export async function treeCutOf(
   treeLists: Pick<TreeListStore, "read">,
   draftId: DraftId,
 ): Promise<TreeSaw> {
-  const lists = await treeListsOfDraft(db, draftId);
-  if (lists.length === 0) return {};
+  const list = await treeListOfDraft(db, draftId);
+  if (!list) return null;
   return treeLists.read({
-    lists,
-    view: (ends) =>
-      Object.fromEntries(
-        ends.map((end, at) => [
-          (lists[at] as TreeList).kind,
-          {
-            list: end.list,
-            vector: Buffer.from(encodeDocVersion(docVersion(end.writer.doc))).toString("base64"),
-          },
-        ]),
-      ),
+    lists: [list],
+    view: ([end]) => ({
+      list: end.list,
+      vector: Buffer.from(encodeDocVersion(docVersion(end.writer.doc))).toString("base64"),
+    }),
   });
 }

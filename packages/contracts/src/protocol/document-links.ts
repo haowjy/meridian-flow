@@ -1,11 +1,11 @@
-import type { ContextUriScheme } from "../context-uri.js";
+import type { ProjectContextTreeScheme } from "./http-types.js";
 
 export interface ResolvedDocumentLink {
   rootThreadId?: string | null;
   chatThreadId?: string | null;
   documentId: string;
   title: string;
-  scheme: ContextUriScheme;
+  scheme: ProjectContextTreeScheme;
   path: string;
   uri: string;
   workId: string | null;

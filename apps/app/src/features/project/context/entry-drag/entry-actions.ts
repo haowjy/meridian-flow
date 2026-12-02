@@ -4,7 +4,7 @@ import { useAccountId } from "@/client/account/account-context";
 import { useTreeList } from "@/client/query/useProjectTree";
 import { useTreeActions } from "@/client/query/useTreeActions";
 import type { TreeActions } from "@/core/project-tree/tree-actions";
-import { type TreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
+import { LIVE_VERSION, type TreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
 
 export type EntryActions = {
   project: TreeActions;
@@ -17,7 +17,7 @@ export function useEntryActions(projectId: string, version?: TreeVersion): Entry
   const shown = useTreeVersion();
   const acting = version ?? shown;
   const project = useTreeActions({ kind: "project", projectId }, acting);
-  const account = useTreeActions({ kind: "account" }, acting);
+  const account = useTreeActions({ kind: "account" });
   const projectList = useTreeList({ kind: "project", projectId });
   const accountList = useTreeList({ kind: "account", userId: accountId });
   const { view } = acting;
@@ -26,7 +26,7 @@ export function useEntryActions(projectId: string, version?: TreeVersion): Entry
       project,
       account,
       holding: (node) => {
-        const own = accountList.session?.replay(view);
+        const own = accountList.session?.replay(LIVE_VERSION.view);
         if (own?.nodes.has(node)) return { list: account, replay: own };
         return { list: project, replay: projectList.session?.replay(view) ?? null };
       },

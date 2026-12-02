@@ -31,8 +31,8 @@ describe.skipIf(!enabled)("project context placement privacy", () => {
         conformanceUserValues(other, "placement-other"),
       ]);
     await db.insert(projects).values([
-      { id: myProject, userId: me, name: "Mine", slug: "mine" },
-      { id: theirProject, userId: other, name: "Theirs", slug: "theirs" },
+      { id: myProject, userId: me, name: "Mine" },
+      { id: theirProject, userId: other, name: "Theirs" },
     ]);
     const seed = treeSeeder(db);
     const myWork = id(),
@@ -65,7 +65,7 @@ describe.skipIf(!enabled)("project context placement privacy", () => {
     }
   });
 
-  it("shows a writer their project's and their own user:// nodes, and no one else's", async () => {
+  it("shows a writer their project's and their own ~/ nodes, and no one else's", async () => {
     const availability = createDrizzleProjectContextAvailability(database.current);
     const ask = (projectId: string, userId: string) =>
       availability.placed(

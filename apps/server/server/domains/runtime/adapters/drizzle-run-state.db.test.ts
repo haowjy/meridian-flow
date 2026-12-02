@@ -42,7 +42,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Run State",
-        slug: "run-state",
       });
       for (const [id, title] of [
         [THREAD_A, "Thread A"],

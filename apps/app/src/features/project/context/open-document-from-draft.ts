@@ -1,10 +1,10 @@
 import { classifyFiletype, filetypeForPath, readSegment } from "@meridian/contracts/protocol";
 import type { OpenDocument } from "@/client/stores";
-import type { ContextUri } from "@/lib/context-uri";
+import type { TreeLocation } from "@/lib/tree-address";
 
 export function openDocumentFromDraftGroup(group: {
   documentId: string;
-  contextLocation?: Pick<ContextUri, "scheme" | "path"> | null;
+  contextLocation?: TreeLocation | null;
   documentName?: string | null;
 }): Extract<OpenDocument, { kind: "tracked" }> | null {
   const location = group.contextLocation;

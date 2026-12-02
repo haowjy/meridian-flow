@@ -107,11 +107,7 @@ export async function runTreeInverse(
   let node: { id: string; kind: string } | undefined;
   if (read.ok && read.value.reached.kind === "node") node = read.value.reached.node;
   else if (read.ok) {
-    const left = await treeHistory.nodeLeftAt(
-      threadId,
-      `${parts.area}${parts.rest}`,
-      read.value.holds,
-    );
+    const left = await treeHistory.nodeLeftAt(threadId, parts.uri, read.value.holds);
     if (left) node = { id: left.node, kind: left.folder ? "folder" : "document" };
   }
   if (!node) return null;
@@ -200,7 +196,7 @@ async function reverseReceipt(
           ...(ctx.responseIdentity ? { responseIdentity: ctx.responseIdentity } : {}),
           ...(ctx.toolCallId ? { toolCallId: ctx.toolCallId } : {}),
           ...(scope.view.draft && !result.inLive ? { draftId: scope.view.draft as DraftId } : {}),
-          shownAt: `${parts.area}${parts.rest}`,
+          shownAt: parts.uri,
           reverses: { kind, receipt: receipt.id },
         });
         handle = recorded.handle;

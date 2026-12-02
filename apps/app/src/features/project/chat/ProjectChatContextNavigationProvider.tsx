@@ -1,3 +1,4 @@
+import { parseToolAddress, spellHref } from "@meridian/contracts/address";
 import { type ReactNode, useCallback, useMemo } from "react";
 import {
   type ContextRouteRequest,
@@ -19,7 +20,7 @@ import {
   chatIdForUploadsUri,
   contextRouteTargetFromUri,
   canOpenContextUri as isContextUriRoutable,
-} from "@/lib/context-uri";
+} from "@/lib/context-route";
 import { useOpenProjectDocument } from "../context/open-project-document";
 import { useLinkPlacement } from "../review-launch";
 import { canonicalDoorUri } from "./canonical-door-uri";
@@ -63,8 +64,8 @@ export function ProjectChatContextNavigationProvider({
       idForRef: (ref) =>
         ref === ownHandle
           ? rootThreadId
-          : (threads?.find((thread) => thread.ref === ref && thread.rootThreadId === thread.id)
-              ?.id ?? null),
+          : (threads?.find((thread) => thread.ref === ref && thread.kind !== "subagent")
+              ?.rootThreadId ?? null),
     }),
     [ownHandle, rootThreadId, threads],
   );
@@ -144,9 +145,9 @@ export function ProjectChatContextNavigationProvider({
         target.workId === noWorkId
           ? null
           : (availableWorks.find(({ id }) => id === target.workId)?.handle ?? undefined);
-      const catalogUri = canonicalDoorUri(target, { ownerRef, workHandle }) ?? uri;
+      const address = parseToolAddress(canonicalDoorUri(target, { ownerRef, workHandle }) ?? uri);
       passages.retire();
-      const link = classifyLinkTarget(catalogUri);
+      const link = address && classifyLinkTarget(spellHref(null, address));
       if (!link) {
         route(target);
         return null;

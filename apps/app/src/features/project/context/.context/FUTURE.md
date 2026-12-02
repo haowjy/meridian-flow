@@ -20,7 +20,7 @@ here is a known defect.
   up in use.
 - An upload opens in a dialog, not main, so no such document is recorded today; omit that
   scheme from the list if one ever is.
-- Nothing asserts that every scheme in `CONTEXT_URI_SCHEMES` is resolvable by
+- Nothing asserts that every scheme in `PROJECT_CONTEXT_TREE_SCHEMES` is resolvable by
   `document-address`, which is the one axis where recents' listability and
   context's addressability can genuinely diverge: a listed but unaddressable
   scheme shows a row that opens onto nothing. A table test over the scheme list

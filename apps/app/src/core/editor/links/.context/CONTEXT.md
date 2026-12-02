@@ -15,7 +15,7 @@ selection back where the press found it. A press before the answer arrives still
 follows.
 
 `MeridianLink` configures TipTap against the classifier because TipTap's stock
-allow-list drops `manuscript://` on parse and its autolink would rewrite
+allow-list drops old internal hrefs on parse and its autolink would rewrite
 `chapter-213.md` into an external `.md` site.
 
 ## Assigning refs

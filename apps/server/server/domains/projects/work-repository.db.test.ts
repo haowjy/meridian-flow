@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { CommandId } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
-import { canonicalContextUri } from "@meridian/contracts/context-uri";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { LIVE } from "@meridian/project-tree";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -81,7 +81,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Work Repository",
-        slug: "work-repository",
       });
     });
 
@@ -256,7 +255,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const authority = await authorities.byHandle(PROJECT_ID, third.handle as never);
       expect(authority).toMatchObject({ workId: third.id, workHandle: "w3" });
       if (!authority) throw new Error("missing resolved authority");
-      expect(canonicalContextUri("scratch", "notes.md", authority)).toBe("scratch://@w3/notes.md");
+      expect(sourceAddress("scratch", "notes.md", authority).normalized).toBe(
+        ".meridian/works/w3/scratch/notes.md",
+      );
     });
 
     it("captures update and delete receipts from the locked committing transition", async () => {
@@ -1170,7 +1171,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         status: "complete",
         content: {
           type: "media",
-          ref: { documentId: crypto.randomUUID(), uri: "uploads://reference.png" },
+          ref: { documentId: crypto.randomUUID(), uri: ".meridian/uploads/reference.png" },
           mediaType: "image/png",
           sizeBytes: 5,
           name: "reference.png",

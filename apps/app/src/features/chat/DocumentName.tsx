@@ -1,8 +1,8 @@
 import { t } from "@lingui/core/macro";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { MIDDLE_BUTTON } from "@/core/editor/links";
 import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
 import { useOpenPlacedDocument } from "@/features/project/review-launch";
-import { contextUriFromWritePath } from "@/lib/context-uri";
 import { useChatContextNavigation, useChatContextRoutability } from "./ChatContextNavigation";
 import { documentDisplayName } from "./document-display-name";
 
@@ -27,7 +27,7 @@ export function DocumentName({
   const canOpenContextUri = useChatContextRoutability();
   const title = shownName ?? documentDisplayName(path);
 
-  const uri = contextUriFromWritePath(path);
+  const uri = parseToolAddress(path)?.normalized ?? null;
   const byIdentity = documentId !== undefined && projectId !== null;
   const isDoor =
     byIdentity ||

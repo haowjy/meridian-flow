@@ -1,4 +1,3 @@
-import { modelAddress, parseUnifiedContextUri } from "@meridian/contracts/context-uri";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { segmentOf } from "@meridian/project-tree";
 import type { ContextFileEntry } from "../../domains/context/index.js";
@@ -26,11 +25,6 @@ import {
   toolError,
 } from "./tool-context.js";
 
-function isOwnerListing(path: string): boolean {
-  const parsed = parseUnifiedContextUri(path);
-  return parsed.ok && parsed.value.authority.kind === "owners";
-}
-
 function listedDocumentIds(rows: readonly { documentId?: string }[]): DocumentId[] {
   return rows.flatMap((row) => (row.documentId ? [row.documentId as DocumentId] : []));
 }
@@ -54,7 +48,7 @@ export function createLsHandler(deps: ToolWiringDeps) {
     if (path && reached?.gone) return toolError({ code: "not_found", message: reached.gone });
     if (reached?.node && reached.node.kind !== "folder") {
       return toolError({
-        message: `${modelAddress(reached.path)} is a ${reached.node.kind}, not a folder.`,
+        message: `${reached.path} is a ${reached.node.kind}, not a folder.`,
       });
     }
     const result = await context.port.list(reached?.path ?? path, { wordCounts: verbose });
@@ -75,10 +69,9 @@ export function createLsHandler(deps: ToolWiringDeps) {
     const access = await deps.fileAccess.listAccess(principal, listedDocumentIds(listed), {
       ...(at ? { destination: at } : {}),
     });
-    const folderReadonly =
-      path && !isOwnerListing(path)
-        ? await containerReadonly(deps, principal, context, path, at)
-        : undefined;
+    const folderReadonly = path
+      ? await containerReadonly(deps, principal, context, path, at)
+      : undefined;
     const entries = await Promise.all(
       listed.map(async (entry): Promise<LsEntry[]> => {
         if (entry.kind === "directory") {

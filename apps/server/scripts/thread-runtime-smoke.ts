@@ -114,7 +114,6 @@ await db.insert(projects).values({
   id: projectId,
   userId,
   name: "Phase 3 smoke",
-  slug: `phase-3-smoke-${projectId}`,
   lastActivityAt: beforeActivity,
 });
 await db.insert(works).values({

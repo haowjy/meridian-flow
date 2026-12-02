@@ -1,5 +1,5 @@
-import { CONTEXT_URI_SCHEMES } from "@meridian/contracts/context-uri";
 import type { RecentDocumentItem } from "@meridian/contracts/protocol";
+import { PROJECT_CONTEXT_TREE_SCHEMES } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { contextSources, projects, userRecentDocuments, works } from "@meridian/database/schema";
@@ -27,7 +27,7 @@ import {
 const documents = visibleDocuments(LIVE_TREE);
 const folders = visibleFolders(LIVE_TREE);
 
-const CONTENT_SCHEMES: string[] = [...CONTEXT_URI_SCHEMES];
+const CONTENT_SCHEMES: string[] = [...PROJECT_CONTEXT_TREE_SCHEMES];
 
 function visibleIdentity(userId: UserId): SQL {
   const predicate = and(

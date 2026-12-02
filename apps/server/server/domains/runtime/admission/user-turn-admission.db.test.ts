@@ -51,7 +51,7 @@ if (!RUN) {
       await firstDb.insert(schema.users).values(conformanceUserValues(USER, "admission"));
       await firstDb
         .insert(schema.projects)
-        .values({ id: PROJECT, userId: USER, name: "Admission", slug: "admission" });
+        .values({ id: PROJECT, userId: USER, name: "Admission" });
       await firstDb.insert(schema.threads).values({
         rootThreadId: THREAD,
         id: THREAD,
@@ -80,7 +80,7 @@ if (!RUN) {
     });
 
     async function seedUpload(documentId: string, suffix: string) {
-      const uri = `uploads://@c1/map-${suffix}.png`;
+      const uri = `.meridian/chats/c1/uploads/map-${suffix}.png`;
       const { treeSeeder } = await import("../../../test-support/tree-seed.js");
       await treeSeeder(firstDb).file(
         SOURCE,

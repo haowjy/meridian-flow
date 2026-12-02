@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { parseContextUri } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { readSegment, type UploadIntakeResult } from "@meridian/contracts/protocol";
 import { imageCapable } from "@meridian/thread-client";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
@@ -81,13 +81,12 @@ function authorityForUpload(
   scope: ComposerUploadScope,
   uri: UploadIntakeResult["uri"],
 ): StableReferenceAuthority {
-  const parsed = parseContextUri(uri);
+  const parsed = parseToolAddress(uri);
   return {
     kind: "chat",
     projectId: scope.projectId,
     chatId: scope.chatId,
-    chatRef:
-      parsed.ok && parsed.value.authority.kind === "chat" ? parsed.value.authority.chatRef : null,
+    chatRef: parsed?.mount.kind === "uploads" ? (parsed.mount.chatRef ?? null) : null,
   };
 }
 
@@ -109,9 +108,9 @@ function uploadChips(editor: Editor): Map<string, number> {
 }
 
 function uploadLabel(uri: UploadIntakeResult["uri"], fallback: string): string {
-  const parsed = parseContextUri(uri);
-  if (!parsed.ok) return fallback;
-  const name = readSegment(parsed.value.path.split("/").at(-1) ?? "").name;
+  const parsed = parseToolAddress(uri);
+  if (!parsed) return fallback;
+  const name = readSegment(parsed.path.split("/").at(-1) ?? "").name;
   return name || fallback;
 }
 export type ComposerUploadPort = Readonly<{

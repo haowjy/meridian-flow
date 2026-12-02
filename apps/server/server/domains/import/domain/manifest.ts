@@ -6,8 +6,9 @@ import {
   type ImportSelection,
   overFileBudget,
 } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
-import { addressScheme, isCanonicalAddress } from "@meridian/contracts/context-uri";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import { z } from "zod";
 
 export const IMPORT_LIMITS = {
@@ -71,13 +72,13 @@ const schema = z
     importId: z.uuid(),
     destination: z
       .object({
-        folderUri: z
-          .string()
-          .refine(
-            (uri) =>
-              isCanonicalAddress(uri) &&
-              IMPORT_SCHEMES.some((scheme) => scheme === addressScheme(uri)),
-          ),
+        folderUri: z.string().refine((uri) => {
+          const address = parseToolAddress(uri);
+          return (
+            address?.normalized === uri &&
+            IMPORT_SCHEMES.some((scheme) => scheme === sourcePathOf(address)?.scheme)
+          );
+        }),
       })
       .strict(),
     roots: z.array(root).min(1).max(IMPORT_ADMISSION.files),

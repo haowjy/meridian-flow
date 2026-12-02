@@ -1,3 +1,4 @@
+import { formatAddress, parseToolAddress } from "@meridian/contracts/address";
 import {
   type AgentsLevel,
   agentsLocationOf,
@@ -7,7 +8,6 @@ import {
 import { meridianErrorFromTool } from "@meridian/contracts/errors";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { z } from "zod";
-import { parseUnifiedContextUriResult } from "../../domains/context/index.js";
 import type { BoundAgentCatalog } from "../../domains/packages/index.js";
 import {
   modelToolSchema,
@@ -28,18 +28,19 @@ const SaveAgentsInputSchema = z
   })
   .strict();
 
-const LEVEL_NAME: Record<AgentsLevel, string> = { project: ".agents", user: "~/.agents" };
-
 function packageOf(path: string): { level: AgentsLevel; folder: string } | null {
-  const parsed = parseUnifiedContextUriResult(path);
-  const at = parsed.ok ? agentsLocationOf(parsed.value.scheme, parsed.value.path) : null;
+  const parsed = parseToolAddress(path);
+  const at = parsed ? agentsLocationOf(parsed) : null;
   if (!at) return null;
   const [dir, name] = at.path.split("/");
   return { level: at.level, folder: dir === "packages" && name ? `packages/${name}/` : "" };
 }
 
-const where = (item: Pick<SaveOutcome, "level" | "folder">) =>
-  `${LEVEL_NAME[item.level]}${item.folder ? `/${item.folder.replace(/\/$/, "")}` : ""}`;
+const agentPath = (level: AgentsLevel, path: string) =>
+  formatAddress({
+    mount: { kind: level === "project" ? "space" : "home" },
+    path: [".agents", path.replace(/\/$/, "")].filter(Boolean).join("/"),
+  });
 
 const line = (finding: SaveOutcome["findings"][number]) => {
   const key = finding.path.length ? ` ${finding.path.join(".")}` : "";
@@ -48,12 +49,15 @@ const line = (finding: SaveOutcome["findings"][number]) => {
 
 function byFile(
   findings: SaveOutcome["findings"],
-  packagePath: string,
+  item: Pick<SaveOutcome, "level" | "folder">,
   verdict: (file: string, own: SaveOutcome["findings"]) => string,
 ): string[] {
   return [...new Set(findings.map((finding) => finding.file))].flatMap((file) => {
     const own = findings.filter((finding) => finding.file === file);
-    return [`${packagePath}/${file} ${verdict(file, own)}:`, ...own.map(line)];
+    return [
+      `${agentPath(item.level, item.folder + file)} ${verdict(file, own)}:`,
+      ...own.map(line),
+    ];
   });
 }
 
@@ -65,25 +69,24 @@ export function renderSaveOutcomes(outcomes: SaveOutcome[]): string {
       const findings = shownFindings(item.findings);
       const errors = findings.filter((finding) => finding.severity === "error");
       const warnings = findings.filter((finding) => finding.severity === "warning");
-      const packagePath = where(item);
       const saved = item.changes
-        .map(({ path, change }) => `${packagePath}/${path.slice(item.folder.length)} (${change})`)
+        .map(({ path, change }) => `${agentPath(item.level, path)} (${change})`)
         .join(", ");
       return [
-        `${packagePath}:`,
+        `${agentPath(item.level, item.folder)}:`,
         item.outcome === "saved"
           ? `Saved: ${saved}. New chats use the new save; this chat keeps its version.`
           : errors.length
             ? "Nothing saved."
             : "No changes to save.",
-        ...byFile(errors, packagePath, (file, own) => {
+        ...byFile(errors, item, (file, own) => {
           const status = own.some((finding) => finding.code === "flow.manifest-missing")
             ? "is missing"
             : "was not saved";
           return item.kept.includes(file) ? `${status}; its previous version stays in use` : status;
         }),
         ...(warnings.length
-          ? ["Warnings (they don't stop a Save):", ...byFile(warnings, packagePath, () => "has")]
+          ? ["Warnings (they don't stop a Save):", ...byFile(warnings, item, () => "has")]
           : []),
         ...(item.renamed.length ? [`Renamed: ${item.renamed.join("; ")}`] : []),
       ].join("\n");

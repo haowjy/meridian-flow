@@ -416,7 +416,7 @@ export const threadSendCommand: CommandSpec = {
   route: "POST /api/threads/:threadId/messages + WS subscribe",
   options: {
     ...THREAD_TARGET_OPTIONS,
-    ref: { type: "string", multiple: true, description: "Attach a document reference (URI)" },
+    ref: { type: "string", multiple: true, description: "Attach a document reference by path" },
     skill: { type: "string", multiple: true, description: "Activate a skill by slug" },
     mock: {
       type: "string",
@@ -428,7 +428,7 @@ export const threadSendCommand: CommandSpec = {
   },
   examples: [
     `./mf thread send <id> "Summarize chapter 2"`,
-    `./mf thread send <id> "Tighten this" --ref manuscript://chapter-2.md`,
+    `./mf thread send <id> "Tighten this" --ref manuscript/chapter-2.md`,
     `./mf thread send <id> "go" --mock @tools/mf/fixtures/mock-write.json --json | tail -1`,
   ],
   async run(ctx) {

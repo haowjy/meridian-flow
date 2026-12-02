@@ -1,6 +1,7 @@
 import type { DraftOwner } from "@meridian/contracts";
-import { isDraftedScheme, isWorkScopedScheme } from "@meridian/contracts/context-uri";
+import { mountMode } from "@meridian/contracts/address";
 import type { CopyContextEntriesResult } from "@meridian/contracts/protocol";
+import { sourceMount } from "@meridian/contracts/protocol";
 import { Err, Ok, type Result } from "../../../shared/result.js";
 import type { ContextSchemeAdapter } from "../ports/context-adapter.js";
 import type { ContextCommandTransaction } from "../ports/context-command-transaction.js";
@@ -73,18 +74,17 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
     folder: { folderId: string; createFolders?: readonly string[] } | null,
     draft?: ContextCopyRequest["destinationDraft"],
   ): CopyDestinationHandoff | null => {
-    const copy = end.adapter.copy;
+    const { name, copy } = end.adapter;
+    const scheme = name as ContextScheme;
     return copy
       ? {
           uri: end.canonical,
           copy,
-          scheme: end.adapter.name as ContextScheme,
+          scheme,
           dir: end.path.split("/").filter(Boolean),
-          workScopeId: isWorkScopedScheme(end.adapter.name as ContextScheme)
-            ? end.workScopeId
-            : null,
+          workScopeId: scheme === "scratch" ? end.workScopeId : null,
           ...(end.scratchOwner ? { scratchOwner: end.scratchOwner } : {}),
-          draft: isDraftedScheme(end.adapter.name as ContextScheme) ? (draft ?? null) : null,
+          draft: mountMode(sourceMount(scheme)) === "draftable" ? (draft ?? null) : null,
           ...(folder
             ? { parent: { folderId: folder.folderId, createFolders: folder.createFolders ?? [] } }
             : {}),

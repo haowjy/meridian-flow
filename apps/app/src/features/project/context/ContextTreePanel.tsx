@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { isWorkScopedScheme } from "@meridian/contracts/context-uri";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { isUnownedSource } from "@meridian/contracts/protocol";
 import { FilePlus, Folder, FolderPlus } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
@@ -22,7 +22,7 @@ import { TreeChildren, type TreeEnv, TreeEnvProvider } from "./ContextTreeRows";
 import type { ContextCreateKind } from "./context-create-kind";
 import { parentContextEntryPath } from "./context-entry-name";
 import { fileKindIcon } from "./context-file-icon";
-import { schemeAllowsCreation, schemeLabel } from "./context-schemes";
+import { schemeLabel } from "./context-schemes";
 import { matchFileSuggestions, treeFileSuggestions } from "./file-suggestions/file-suggestions";
 import { ImportHeaderAction } from "./ImportHeaderAction";
 import { useOptionalTreeCreation } from "./TreeCreationProvider";
@@ -95,7 +95,7 @@ export function useContextTree({
   }, [importedTree, isComplete]);
   const { isExpanded, toggleEntry, setExpandedEntryIds } = useTreeExpansion(
     projectId,
-    `editor:${scheme}:${isWorkScopedScheme(scheme) ? editorWorkId : "project"}`,
+    `editor:${scheme}:${scheme === "scratch" ? editorWorkId : "project"}`,
     folderIds,
   );
   const shell = useShellTreeVersion();
@@ -188,7 +188,7 @@ export function useContextTree({
   const deleteEntries = useDeleteContextEntries(projectId);
   const importScheme =
     writable && imports !== null && rootPath === "" && isImportScheme(scheme) ? scheme : null;
-  const creates = writable && schemeAllowsCreation(scheme);
+  const creates = writable && isUnownedSource(scheme);
   const importable = importScheme !== null;
   const pickImport = imports?.pick;
   const drawn = useMemo(() => (tree ? treePlace(tree, isExpanded) : NOWHERE), [tree, isExpanded]);

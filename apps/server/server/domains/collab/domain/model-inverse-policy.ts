@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DocumentEditResult, ModelInverseCommand } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts";
-import { modelAddress } from "@meridian/contracts/context-uri";
 import { FileEditRefusedError } from "../../file-policy/index.js";
 import { deltaExcerpt } from "./edit-excerpt.js";
 import { partKey as key } from "./inverse-actions.js";
@@ -44,11 +43,11 @@ export function createModelInversePolicy(store: TurnInverseStore) {
       return undoEntries.length
         ? {
             status: "insufficient_undo",
-            message: `Only ${undoEntries.length} ${undoEntries.length === 1 ? "edit" : "edits"} to undo in ${modelAddress(document.uri)}; requested ${count}. Nothing was changed.`,
+            message: `Only ${undoEntries.length} ${undoEntries.length === 1 ? "edit" : "edits"} to undo in ${document.uri}; requested ${count}. Nothing was changed.`,
           }
         : {
             status: "nothing_to_undo",
-            message: `You have no edits to undo in ${modelAddress(document.uri)}. Nothing was changed.`,
+            message: `You have no edits to undo in ${document.uri}. Nothing was changed.`,
           };
     const stepAction = (kind: "undo" | "revert") =>
       kind === "undo" && steps.length ? randomUUID() : actionId;
@@ -83,7 +82,7 @@ export function createModelInversePolicy(store: TurnInverseStore) {
       if (!entry)
         return {
           status: "invalid_write",
-          message: `Unknown edit ${command.edit} in ${modelAddress(document.uri)}. The handles are listed by format: "edits".`,
+          message: `Unknown edit ${command.edit} in ${document.uri}. The handles are listed by format: "edits".`,
         };
       const textPlan = modelTextPlan(entry, "revert");
       if ("status" in textPlan) return textPlan;
@@ -91,7 +90,7 @@ export function createModelInversePolicy(store: TurnInverseStore) {
       if (!textPlan.selection.length)
         return {
           status: "nothing_to_revert",
-          message: `Nothing was reverted: none of ${entry.handle} remains to revert in ${modelAddress(document.uri)}.\nnot reverted: ${skipped.join("\nnot reverted: ")}`,
+          message: `Nothing was reverted: none of ${entry.handle} remains to revert in ${document.uri}.\nnot reverted: ${skipped.join("\nnot reverted: ")}`,
         };
       apply(entry, textPlan.selection, "revert");
     } else
@@ -112,7 +111,7 @@ export function createModelInversePolicy(store: TurnInverseStore) {
       return command.command === "revert"
         ? {
             status: "nothing_to_revert",
-            message: `Nothing was reverted: none of ${first?.handle} remains to revert in ${modelAddress(document.uri)}.${skipped.map((reason) => `\nnot reverted: ${reason}`).join("")}`,
+            message: `Nothing was reverted: none of ${first?.handle} remains to revert in ${document.uri}.${skipped.map((reason) => `\nnot reverted: ${reason}`).join("")}`,
           }
         : cantUndo(first?.handle ?? "", compacted);
     }
@@ -160,7 +159,7 @@ export function createModelInversePolicy(store: TurnInverseStore) {
     if (before && !own.some((entry) => entry.handle === before))
       return {
         status: "invalid_write",
-        message: `Unknown edit ${before} in ${modelAddress(document.uri)}. The handles are listed by format: "edits" without before.`,
+        message: `Unknown edit ${before} in ${document.uri}. The handles are listed by format: "edits" without before.`,
       };
     const older = own.filter(
         (entry) => !before || Number(entry.handle.slice(1)) < Number(before.slice(1)),
@@ -217,7 +216,7 @@ export function createModelInversePolicy(store: TurnInverseStore) {
     return {
       status: "success",
       message: [
-        `your edits to ${modelAddress(document.uri)}, newest first (version: ${versionOf(document)})`,
+        `your edits to ${document.uri}, newest first (version: ${versionOf(document)})`,
         ...lines,
         ...(older.length > 20 ? [`more: before ${page.at(-1)?.handle}`] : []),
       ].join("\n"),

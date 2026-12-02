@@ -1,4 +1,4 @@
-import { parseContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { OpenDocumentOwner } from "@/client/stores";
@@ -75,18 +75,16 @@ export function useEntryInteraction({
   const [picking, setPicking] = useState<"move" | "copy" | null>(null);
   const [pickedSelection, setPickedSelection] = useState<readonly DragEntry[] | null>(null);
   const shell = useShellTreeVersion();
-  const draft = shell?.showing === "draft" ? shell.draftId : undefined;
+  const draft = scheme !== "user" && shell?.showing === "draft" ? shell.draftId : undefined;
   const entry = useMemo(() => dragEntry(node, draft), [node, draft]);
   const id = node.entryId;
   const kind: "file" | "folder" = node.kind === "file" ? "file" : "folder";
-  const parsed = parseContextUri(node.uri);
+  const mount = parseToolAddress(node.uri)?.mount;
   let resolvedOwner: OpenDocumentOwner = { workId: owner.workId ?? undefined };
   if (owner.rootThreadId) {
     const rootThreadRef =
       owner.rootThreadRef ??
-      (parsed.ok && parsed.value.authority.kind === "lineage"
-        ? parsed.value.authority.rootThreadRef
-        : undefined);
+      (mount?.kind === "scratch" && mount.owner?.kind === "chat" ? mount.owner.chatRef : undefined);
     if (!rootThreadRef) throw new Error("Scratch lineage entry requires its URI authority");
     resolvedOwner = { rootThreadId: owner.rootThreadId, rootThreadRef };
   }

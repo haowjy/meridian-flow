@@ -1,8 +1,5 @@
-import {
-  canonicalContextUri,
-  contextRootUri,
-  parseContextUri,
-} from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
+import { sourceAddress, sourcePathOf } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { contextSources } from "@meridian/database/schema";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -37,11 +34,12 @@ export function createDrizzleContextImportRead(db: Database, projectId: string):
       );
   return {
     async destinations(input) {
-      const parsed = parseContextUri(input.destinationUri);
-      if (!parsed.ok) throw new Error("Import destination is invalid");
+      const parsed = parseToolAddress(input.destinationUri);
+      const source = parsed && sourcePathOf(parsed);
+      if (!source) throw new Error("Import destination is invalid");
       const sourceRows = await sources(input.areas);
       const sourceByArea = new Map(sourceRows.map((row) => [row.area, row.id]));
-      const originalArea = parsed.value.scheme as ContextImportArea;
+      const originalArea = source.scheme as ContextImportArea;
       let destinationFolder =
         input.folderId && sourceByArea.has(originalArea)
           ? await tree.findFolderById(LIVE_TREE, input.folderId as never)
@@ -54,13 +52,13 @@ export function createDrizzleContextImportRead(db: Database, projectId: string):
           const folderId = area === originalArea ? (destinationFolder?.id ?? null) : null;
           const uri =
             area === originalArea && destinationFolder
-              ? canonicalContextUri(area, destinationFolder.path)
-              : contextRootUri(area);
+              ? sourceAddress(area, destinationFolder.path).normalized
+              : sourceAddress(area, "").normalized;
           if (!sourceId)
             return {
               area,
               folderId: null,
-              uri: contextRootUri(area),
+              uri: sourceAddress(area, "").normalized,
               fellBack: area === originalArea && input.folderId !== null,
               children: [],
             };

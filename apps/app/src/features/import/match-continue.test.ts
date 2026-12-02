@@ -23,7 +23,7 @@ it("sends awaiting files, hashes only received files that differ, and leaves mis
     new File(["b"], "b.md", { lastModified: 10 }),
     new File(["c"], "c.md", { lastModified: 10 }),
   ]);
-  const { command } = buildSelection(original, "i", "kb://");
+  const { command } = buildSelection(original, "i", "kb/");
   const server = fakeImportServer();
   await server.api.create("p", command);
   await server.api.send("p", "i", [

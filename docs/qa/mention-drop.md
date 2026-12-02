@@ -116,11 +116,11 @@ own file drag adds nothing to what the door reads. Read the rows from `upload_in
 
 1. Drop a PDF at a word, in a heading, in a list item and in a table cell. Each lands a chip at
    the caret reading the name, then `PDF · 2 KB` once it finalizes. The file is a row in
-   `<source>://assets/` of the document's own source (Knowledge: `kb://assets/`), and the chip
+   `<source>://assets/` of the document's own source (Knowledge: `kb/assets/`), and the chip
    opens it the way the tree's row does. Drop the same name again: the file lands as a twin, named
    `name.pdf` (its path `name.pdf~…`), and the chip reads `name.pdf`; a `.zip` keeps its extension.
 2. Drop a PDF, a picture and a second PDF together. They land in that order, the picture in its own
-   lane (`manuscript://assets/`). The two PDFs and any run of chips between pictures are one edit:
+   lane (`manuscript/assets/`). The two PDFs and any run of chips between pictures are one edit:
    one Undo.
 3. Include a file over 100 MB (100,000,001 bytes) with others. Only that one is refused, with
    **File too large (limit: 100 MB)**; nothing is inserted or sent for it.

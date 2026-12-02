@@ -38,7 +38,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("batch initial states (po
     projectId = randomUUID();
     sourceId = randomUUID();
     await db.insert(users).values(conformanceUserValues(user, "seed-batch"));
-    await db.insert(projects).values({ id: projectId, userId: user, name: "Seeds", slug: "seeds" });
+    await db.insert(projects).values({ id: projectId, userId: user, name: "Seeds" });
     await db.insert(contextSources).values({ id: sourceId, projectId, slug: "kb" });
   });
 

@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { sourceAddress, UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
 import { Ellipsis, ListChecks, type LucideIcon, MessageSquare, Trash2 } from "lucide-react";
 import {
   type ComponentType,
@@ -40,7 +41,7 @@ import { useOptionalImports } from "@/features/import/ImportProvider";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { cn } from "@/lib/utils";
 import { ContextTreePanel } from "../../context/ContextTreePanel";
-import { EDITOR_CONTEXT_SCHEMES, schemeIcon, schemeLabel } from "../../context/context-schemes";
+import { schemeIcon, schemeLabel } from "../../context/context-schemes";
 import { dragEntry } from "../../context/entry-drag/entry";
 import type { MoveArea } from "../../context/entry-drag/move-plan";
 import { EntryList, useEntryList } from "../../context/entry-drag/use-entry-list";
@@ -64,7 +65,7 @@ import { TrashSource } from "./TrashSource";
 import { useTrashDrop } from "./trash-drop";
 import { useSidebarUndo } from "./use-sidebar-undo";
 
-const TREE_SCHEMES = [...EDITOR_CONTEXT_SCHEMES, "scratch"] as const;
+const TREE_SCHEMES = [...UNOWNED_SOURCE_SCHEMES, "scratch"] as const;
 type TreeKey = (typeof TREE_SCHEMES)[number];
 
 type SourceKey = "chat" | TreeTab | "scratch" | "unfiled" | "trash" | "changes";
@@ -252,7 +253,7 @@ function isTreeTab(key: string): key is TreeTab {
 }
 
 function listedInAgents(scheme: TreeKey, path: string): boolean {
-  return agentsLocationOf(scheme, path.replace(/^\//, "")) !== null;
+  return agentsLocationOf(sourceAddress(scheme, path)) !== null;
 }
 
 function sourceShowing(scheme: TreeKey, inAgents: boolean, shown: SourceKey): SourceKey {
@@ -392,7 +393,7 @@ export function SourcesBody({
   const { openDraftFile } = useItemLauncher();
   const selectFile = useCallback<WriteSources["onSelectFile"]>(
     (scheme, file, options) => {
-      const draft = drafting && shell ? shell.draftOf(file.documentId) : null;
+      const draft = scheme !== "user" && drafting && shell ? shell.draftOf(file.documentId) : null;
       if (!draft || !shell) return onSelectFile(scheme, file, options);
       openDraftFile(draft, shell.draftId);
       onPicked?.();
@@ -403,7 +404,10 @@ export function SourcesBody({
   const writable = useMemo(
     () =>
       Object.fromEntries(
-        TREE_SCHEMES.map((scheme) => [scheme, !ended && (scheme !== "scratch" || scratchWritable)]),
+        TREE_SCHEMES.map((scheme) => [
+          scheme,
+          scheme === "user" || (!ended && (scheme !== "scratch" || scratchWritable)),
+        ]),
       ) as Record<TreeKey, boolean>,
     [scratchWritable, ended],
   );
@@ -418,7 +422,7 @@ export function SourcesBody({
                 owner: { workId: editorWorkId },
                 tree,
                 writable: writable[scheme],
-                ...(drafting && shell
+                ...(scheme !== "user" && drafting && shell
                   ? {
                       view: {
                         kind: "draft" as const,

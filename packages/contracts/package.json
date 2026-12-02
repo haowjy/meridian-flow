@@ -5,7 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./context-uri": "./src/context-uri.ts",
+    "./address": "./src/address.ts",
     "./dev-auth": "./src/dev-auth.ts",
     "./retention": "./src/deletion-retention.ts",
     "./handles": "./src/handles.ts",

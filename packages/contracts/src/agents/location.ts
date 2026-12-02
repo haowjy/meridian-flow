@@ -1,4 +1,4 @@
-import type { ContextUriScheme, ProjectScopedContextUriScheme } from "../context-uri.js";
+import type { AddressParts } from "../address.js";
 import { readSegment } from "../protocol/entry-segment.js";
 
 export type AgentsLevel = "user" | "project";
@@ -11,24 +11,20 @@ export interface AgentsLocation {
 const ROOTS = {
   user: { scheme: "user", path: ".agents" },
   project: { scheme: "agents", path: "" },
-} as const satisfies Record<AgentsLevel, { scheme: ProjectScopedContextUriScheme; path: string }>;
+} as const satisfies Record<AgentsLevel, { scheme: "agents" | "user"; path: string }>;
 
 export function agentsRootOf(level: AgentsLevel): {
-  scheme: ProjectScopedContextUriScheme;
+  scheme: "agents" | "user";
   path: string;
 } {
   return ROOTS[level];
 }
 
-export function agentsLocationOf(scheme: ContextUriScheme, path: string): AgentsLocation | null {
-  for (const level of ["user", "project"] as const) {
-    const root = ROOTS[level];
-    if (scheme !== root.scheme) continue;
-    if (root.path === "") return { level, path };
-    if (path === root.path) return { level, path: "" };
-    if (path.startsWith(`${root.path}/`)) return { level, path: path.slice(root.path.length + 1) };
-  }
-  return null;
+export function agentsLocationOf({ mount, path }: AddressParts): AgentsLocation | null {
+  if (mount.kind !== "space" && mount.kind !== "home") return null;
+  const level = mount.kind === "space" ? "project" : "user";
+  if (path === ".agents") return { level, path: "" };
+  return path.startsWith(".agents/") ? { level, path: path.slice(".agents/".length) } : null;
 }
 
 const AGENT_FILE = /^(?:packages\/[^/]+\/)?agents\/([^/]+)\.md$/;

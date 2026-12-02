@@ -5,7 +5,7 @@ import { useClosedOwners } from "@/client/query/closed-owners";
 import { useTreeList } from "@/client/query/useProjectTree";
 import { followFocusFrom } from "@/components/app/RowWord";
 import { undoLatest } from "@/core/project-tree/tree-undo";
-import type { TreeVersion } from "@/core/project-tree/tree-version";
+import { LIVE_VERSION, type TreeVersion } from "@/core/project-tree/tree-version";
 import { entryRowOf } from "../../context/use-tree-notice-words";
 
 const isUndoKey = (event: KeyboardEvent) =>
@@ -40,7 +40,8 @@ export function useSidebarUndo(projectId: string, version: TreeVersion) {
         pressing.current = true;
         const from = document.activeElement;
         const follow = from ? followFocusFrom(from) : null;
-        void undoLatest(session, source, version.view, userActor(accountId), closed)
+        const { view } = accountList ? LIVE_VERSION : version;
+        void undoLatest(session, source, view, userActor(accountId), closed)
           .then((outcome) => {
             const [node] = outcome.kind === "undone" ? outcome.nodes : [];
             if (node && follow) follow(() => entryRowOf(node));

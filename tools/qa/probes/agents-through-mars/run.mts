@@ -122,7 +122,7 @@ const resolved = async (slug: string) => {
 
 try {
   await db.insert(schema.users).values(conformanceUserValues(USER, "probe-owner"));
-  await db.insert(schema.projects).values({ id: PROJECT, userId: USER, name: "P", slug: "p" });
+  await db.insert(schema.projects).values({ id: PROJECT, userId: USER, name: "P" });
   await db.insert(schema.threads).values({
     rootThreadId: THREAD,
     id: THREAD,

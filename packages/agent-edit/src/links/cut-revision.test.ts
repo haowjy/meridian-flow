@@ -10,7 +10,7 @@ const chapter: CatalogDocument = {
   documentId: "00000000-0000-4000-8000-000000000001",
   owner: { workId: null },
   projectId: "p1",
-  uri: "manuscript://book/ch2.md",
+  uri: "manuscript/book/ch2.md",
   presence: "live",
   readable: true,
   nameable: true,
@@ -41,27 +41,27 @@ it("keeps a cut's revision bytes across releases", () => {
   ]);
 
   expect
-    .soft(cutRevision({ version, blocks: [link] }, scopeFor("manuscript://book/ch1.md")), "link")
-    .toBe("l1:hyY4X0wcoig_YMrSttJBaw_jO1RMJ-vHu0VUnNt-hhM");
+    .soft(cutRevision({ version, blocks: [link] }, scopeFor("manuscript/book/ch1.md")), "link")
+    .toBe("l1:ZsHCISuAS42hOZkYSIyn6G2lkiKGQCL6mf8OYnk2Ddc");
   expect
     .soft(
-      cutRevision({ version, blocks: [image] }, scopeFor("manuscript://book/ch1.md")),
+      cutRevision({ version, blocks: [image] }, scopeFor("manuscript/book/ch1.md")),
       "asset image",
     )
-    .toBe("l1:22GUJD5hyOKZgtJ_bU6CH5TZokoLrwOejgC2XIzPbEk");
+    .toBe("l1:Hp5lfFTKVK7lnoW0-MotzQeZWmRmGLJ81gK0U9orzUs");
   expect
     .soft(
-      cutRevision({ version, blocks: [link] }, scopeFor("manuscript://book/𝔄 chapter.md")),
+      cutRevision({ version, blocks: [link] }, scopeFor("manuscript/book/𝔄 chapter.md")),
       "non-BMP holder",
     )
-    .toBe("l1:-Cb3o_Z2wbXVqEu3e7vQI-mnvfbkQvO2qPm_j3r1z4k");
+    .toBe("l1:QIt1uVp8-KCGsd6y_GJhqYugSLhzI2p2zihARnx8boU");
   expect
     .soft(
       cutRevision(
         { version: new Uint8Array(), blocks: [image, link] },
-        scopeFor("manuscript://book/ch1.md"),
+        scopeFor("manuscript/book/ch1.md"),
       ),
       "empty version",
     )
-    .toBe("l1:t0wDX3nDqUSuB1jf2bRXR3OwB-Riaw03TPKO7C8PzOw");
+    .toBe("l1:rmFfrV8Zdp65DEuig4Y_3nFkc_9dworFwa9ddJj3C-M");
 });

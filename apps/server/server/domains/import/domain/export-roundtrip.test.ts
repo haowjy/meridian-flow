@@ -16,11 +16,11 @@ const note = (id: string, path: string, uri: string): ImportLinkCandidate => ({
   kind: "note",
   filetype: "markdown",
 });
-const holder = note(HOLDER, "Manuscript/Holder.md", "manuscript://Holder");
+const holder = note(HOLDER, "Manuscript/Holder.md", "manuscript/Holder");
 const targets = [
-  note(ENCODED, "Knowledge/a%20b.md", "kb://a%20b"),
-  note(SPACED, "Knowledge/a b.md", "kb://a b"),
-  note(PERCENT, "Knowledge/100%.md", "kb://100%"),
+  note(ENCODED, "Knowledge/a%20b.md", "kb/a%20b"),
+  note(SPACED, "Knowledge/a b.md", "kb/a b"),
+  note(PERCENT, "Knowledge/100%.md", "kb/100%"),
 ];
 
 function exported(target: ImportLinkCandidate): string {
@@ -57,7 +57,7 @@ describe("export then import", () => {
       source: holder,
       index: createLinkIndex([holder, ...targets], []),
       attachmentFolder: "",
-      aheadFolder: "manuscript://",
+      aheadFolder: "manuscript/",
     });
     expect([...converted.targets.values()]).toEqual([target.id]);
   });
@@ -67,7 +67,7 @@ describe("export then import", () => {
       source: holder,
       index: createLinkIndex([holder, ...targets], []),
       attachmentFolder: "",
-      aheadFolder: "manuscript://",
+      aheadFolder: "manuscript/",
     });
     expect([...converted.targets.values()]).toEqual([ENCODED, SPACED]);
   });

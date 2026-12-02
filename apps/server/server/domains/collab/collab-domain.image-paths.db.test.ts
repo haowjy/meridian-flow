@@ -150,7 +150,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(JSON.stringify(hit.matches)).not.toMatch(/asset:|doc:/);
         expect(hit.shown?.passages.flat()).toContainEqual({
           ref: "asset:00000000-0000-4000-8000-000000000712",
-          address: "manuscript://assets/map.png",
+          address: "manuscript/assets/map.png",
         });
       }
       const next = await context.grep(grepQuery("Map"));
@@ -161,7 +161,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(JSON.stringify(hit.matches)).toContain("art/map.png");
       const second = hits.value.files.find((hit) => hit.documentId === secondDocumentId);
       expect(JSON.stringify(second?.matches)).toContain(
-        "![Old cover](manuscript://cover.png) and ![Lost map]()",
+        "![Old cover](/manuscript/cover.png) and ![Lost map]()",
       );
 
       const grant = testFileGrant({ kind: "live" }, secondDocumentId);
@@ -176,10 +176,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect.soft(JSON.stringify(read.result), "model read").not.toMatch(/asset:|doc:/);
       expect
         .soft(JSON.stringify(read.result), "model read")
-        .toContain("![Old cover](manuscript://cover.png) and ![Lost map]()");
+        .toContain("![Old cover](/manuscript/cover.png) and ![Lost map]()");
       expect.soft(read.showing?.links, "read showing").toContainEqual({
         ref: `asset:${OLD_COVER}`,
-        address: "manuscript://cover.png",
+        address: "manuscript/cover.png",
       });
     });
   });

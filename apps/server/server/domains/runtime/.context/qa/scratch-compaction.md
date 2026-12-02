@@ -27,7 +27,7 @@ are not provider-performance evidence. Avoid concurrent globally queued scripts.
    current. Expect one marker, no tool calls, then the summary and resumed
    reply with no intervening notes request.
 4. Batch variant: in one response, call `write` on two new Scratch paths,
-   `ls scratch://`, then `write` on a third path. Use small files and finish
+   `ls .meridian/scratch/`, then `write` on a third path. Use small files and finish
    with a tool-free response. Expect all four calls to execute and all three
    files to exist. The listing should see the first two files; the last write
    should show an ordinary write receipt in the browser.

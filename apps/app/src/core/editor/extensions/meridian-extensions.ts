@@ -644,10 +644,8 @@ export const MeridianLink = Link.extend({
   openOnClick: false,
 
   /**
-   * TipTap's own allow-list is web schemes, which reads `manuscript://` and
-   * `work://` as attacks and drops the mark on parse and on every command.
-   * The classifier is the fence instead: it knows the internal family and
-   * keeps the same refusal for `javascript:` and `data:`.
+   * TipTap's web-scheme allow-list drops old internal hrefs on parse.
+   * The classifier accepts them while still blocking `javascript:` and `data:`.
    */
   isAllowedUri: (uri) => classifyLinkTarget(String(uri ?? "")) !== null,
 

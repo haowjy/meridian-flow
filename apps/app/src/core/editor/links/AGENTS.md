@@ -4,7 +4,7 @@ Classifies, follows, renders and assigns standard Markdown links
 ([link identity][link-identity], [following a link][link-following],
 [link chips][link-chips]). It doesn't render React or own navigation.
 
-- `classifyLinkTarget` is the one answer for Context URI, relative path and external
+- `classifyLinkTarget` is the one answer for rooted address, relative href and external
   URL. A new spelling goes there and nowhere else. It is also the security fence: an
   href outside both families is `null`, meaning no hint, follow, Open verb or rendered
   destination. `MeridianLink` asks on parse, command and render, because the Markdown

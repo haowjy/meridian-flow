@@ -1,5 +1,5 @@
 import type { ProjectId, ThreadId, UserId } from "@meridian/contracts";
-import { contextRootUri } from "@meridian/contracts/context-uri";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { contextSources, works } from "@meridian/database/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -246,7 +246,7 @@ export function createProjectContextDocumentStore(
   const find = () => findProjectContextSource(db, projectId, scheme, userId);
   return new SourceResolvedContextDocumentStore(
     db,
-    required(find, contextRootUri(scheme)),
+    required(find, sourceAddress(scheme, "").normalized),
     find,
     scheme === "user" ? { accounts: [userId] } : { projects: [projectId] },
   );
@@ -259,9 +259,14 @@ export function createWorkContextDocumentStore(
   scheme: WorkScopedContextFsScheme,
 ): ContextDocumentStore {
   const find = () => findWorkContextSource(db, workId, scheme);
-  return new SourceResolvedContextDocumentStore(db, required(find, contextRootUri(scheme)), find, {
-    projects: [projectId],
-  });
+  return new SourceResolvedContextDocumentStore(
+    db,
+    required(find, sourceAddress(scheme, "").normalized),
+    find,
+    {
+      projects: [projectId],
+    },
+  );
 }
 
 export function createLineageContextDocumentStore(

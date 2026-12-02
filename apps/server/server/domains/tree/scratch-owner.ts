@@ -23,5 +23,4 @@ export interface ScratchLineages {
   byId(projectId: string, rootThreadId: string): Promise<ScratchLineage | null>;
   byRef(projectId: string, ref: string): Promise<ScratchLineage | null>;
   rootForThreadRef(projectId: string, ref: string): Promise<ScratchLineage | null>;
-  list(projectId: string): Promise<ScratchLineage[]>;
 }

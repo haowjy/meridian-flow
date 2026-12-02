@@ -1,5 +1,12 @@
-import type { RoomPart } from "@meridian/agent-edit/integration";
-import type { CommandId, DocumentId, DraftId, EditOrigin, TurnId } from "@meridian/contracts";
+import { type RoomPart, undoInRooms } from "@meridian/agent-edit/integration";
+import type {
+  CommandId,
+  DocumentId,
+  DraftId,
+  EditOrigin,
+  ThreadId,
+  TurnId,
+} from "@meridian/contracts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import {
@@ -9,13 +16,13 @@ import {
   draftTreeNodes,
   treeEditReceipts,
 } from "@meridian/database/schema";
-import { holdsEdit, type RoomDocs, type StoredEdit } from "@meridian/document-model";
+import type { RoomDocs, StoredEdit } from "@meridian/document-model";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
 import { newestDrafted, pendingRecords } from "@meridian/project-tree";
 import { and, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { TreeListStore } from "../../tree/index.js";
-import { treeListsOfDraft } from "./drizzle-draft-tree-lists.js";
+import { treeListOfDraft } from "./drizzle-draft-tree-lists.js";
 
 export type RestorePart = RoomPart & {
   documentId: DocumentId;
@@ -121,21 +128,19 @@ async function pendingOfTurn(
       ),
     );
   const ids = receipts.flatMap((receipt) => receipt.records.map((entry) => entry.record));
-  if (!ids.length) return { records: [], created: [] };
+  const list = ids.length ? await treeListOfDraft(tx, draft) : null;
+  if (!list) return { records: [], created: [] };
   return treeLists.read({
-    lists: await treeListsOfDraft(tx, draft),
-    view: (ends) => {
-      const records: string[] = [];
-      const created: DocumentId[] = [];
-      for (const { writer } of ends) {
-        const newest = new Set([...newestDrafted(writer.doc, ids).values()].map((r) => r.id));
-        for (const record of pendingRecords(writer.doc, draft)) {
-          if (!newest.has(record.id)) continue;
-          records.push(record.id);
-          if (record.type === "create") created.push(record.node as DocumentId);
-        }
-      }
-      return { records, created };
+    lists: [list],
+    view: ([{ writer }]) => {
+      const newest = new Set([...newestDrafted(writer.doc, ids).values()].map((r) => r.id));
+      const pending = pendingRecords(writer.doc, draft).filter((record) => newest.has(record.id));
+      return {
+        records: pending.map((record) => record.id),
+        created: pending.flatMap((record) =>
+          record.type === "create" ? [record.node as DocumentId] : [],
+        ),
+      };
     },
   });
 }
@@ -157,12 +162,25 @@ export async function readRooms(
   return copies;
 }
 
-export async function restoreStates(
+export async function turnHasHomeEdits(
   tx: DrizzleDb,
-  rooms: Pick<DocumentRooms<DrizzleDb>, "read">,
-  treeLists: TreeReader,
-  turn: TurnId,
-): Promise<{ offered: DraftId[]; restored: { draft: DraftId; press: CommandId }[] }> {
+  { threadId, turnId }: { threadId: ThreadId; turnId: TurnId },
+  userId: string,
+): Promise<boolean> {
+  const [row] = await tx.execute<{ found: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT 1 FROM document_edits e JOIN documents d ON d.id = e.document_id
+      WHERE e.thread_id = ${threadId} AND e.turn_id = ${turnId} AND d.user_id = ${userId}
+      UNION ALL
+      SELECT 1 FROM tree_edit_receipts r JOIN tree_node_ids n ON n.id = r.node_id
+        JOIN users u ON u.tree_list_id = n.list_id
+      WHERE r.thread_id = ${threadId} AND r.turn_id = ${turnId}
+        AND r.kind = 'write' AND u.id = ${userId}
+    ) AS found`);
+  return row?.found === true;
+}
+
+export async function draftsTouchedByTurn(tx: DrizzleDb, turn: TurnId): Promise<DraftId[]> {
   const drafted = await tx.execute<{ draft: string }>(sql`
     SELECT DISTINCT p.origin->>'draftId' AS draft
       FROM ${documentEditParts} p JOIN ${documentEdits} e ON e.id = p.edit_id
@@ -173,16 +191,26 @@ export async function restoreStates(
       WHERE r.turn_id = ${turn} AND r.kind = 'write' AND r.draft_id IS NOT NULL
         AND EXISTS (SELECT 1 FROM drafts d WHERE d.id = r.draft_id)
     ORDER BY 1`);
+  return drafted.map(({ draft }) => draft as DraftId);
+}
+
+export async function restoreStates(
+  tx: DrizzleDb,
+  rooms: Pick<DocumentRooms<DrizzleDb>, "read">,
+  treeLists: TreeReader,
+  turn: TurnId,
+): Promise<{ offered: DraftId[]; restored: { draft: DraftId; press: CommandId }[] }> {
+  const drafted = await draftsTouchedByTurn(tx, turn);
   const offered: DraftId[] = [];
   const restored: { draft: DraftId; press: CommandId }[] = [];
-  for (const { draft } of drafted) {
-    const press = await pressInForce(tx, turn, draft as DraftId);
+  for (const draft of drafted) {
+    const press = await pressInForce(tx, turn, draft);
     if (press) {
-      restored.push({ draft: draft as DraftId, press });
+      restored.push({ draft: draft, press });
       continue;
     }
-    const plan = await restorePlan(tx, treeLists, turn, draft as DraftId);
-    if (plan.records.length || (await someStands(rooms, plan))) offered.push(draft as DraftId);
+    const plan = await restorePlan(tx, treeLists, turn, draft);
+    if (plan.records.length || (await someStands(rooms, plan))) offered.push(draft);
   }
   return { offered, restored };
 }
@@ -194,8 +222,9 @@ async function someStands(
   if (!plan.parts.length) return false;
   const copies = await readRooms(rooms, plan.parts);
   try {
-    return plan.parts.some(({ room, edit }) =>
-      holdsEdit(copies.get(loroRoomName(room)) as RoomDocs, edit),
+    for (const copy of copies.values()) if (copy.live) copy.forward();
+    return (
+      undoInRooms(plan.parts, (room) => copies.get(loroRoomName(room)) as RoomDocs).rooms.length > 0
     );
   } finally {
     for (const copy of copies.values()) copy.free();

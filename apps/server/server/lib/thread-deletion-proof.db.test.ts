@@ -54,9 +54,7 @@ beforeEach(async () => {
       conformanceUserValues(OWNER, "deletion-owner"),
       conformanceUserValues(OTHER, "deletion-other"),
     ]);
-  await db
-    .insert(schema.projects)
-    .values({ id: PROJECT, userId: OWNER, name: "Story", slug: "story" });
+  await db.insert(schema.projects).values({ id: PROJECT, userId: OWNER, name: "Story" });
   await db.insert(schema.works).values({
     id: WORK,
     projectId: PROJECT,

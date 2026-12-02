@@ -93,7 +93,7 @@ export async function readTurnFolderTargets(
   const rows = await db
     .selectDistinct({
       nodeId: treeEditReceiptNodes.nodeId,
-      shownAt: sql<string>`coalesce(${treeEditReceiptNodes.afterAt}, ${treeEditReceiptNodes.beforeAt}, ${treeEditReceipts.shownAt})`,
+      at: sql<string>`coalesce(${treeEditReceiptNodes.afterAt}, ${treeEditReceiptNodes.beforeAt}, ${treeEditReceipts.shownAt})`,
       draft: drafts.id,
     })
     .from(treeEditReceipts)
@@ -112,11 +112,11 @@ export async function readTurnFolderTargets(
     .orderBy(treeEditReceiptNodes.nodeId);
   const folders = new Map<string, TurnFolderTarget>();
   for (const row of rows)
-    if (row.shownAt)
+    if (row.at)
       folders.set(`${row.nodeId}:${row.draft}`, {
         nodeId: row.nodeId,
         draft: row.draft,
-        shownAt: row.shownAt,
+        at: row.at,
       });
   return [...folders.values()];
 }

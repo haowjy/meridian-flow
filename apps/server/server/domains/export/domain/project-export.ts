@@ -8,10 +8,10 @@ import {
   type ExportOutsideArea,
   type ProjectExportOptions,
   type ProjectExportPreview,
-  parseContextUri,
   readStoredDocumentProperties,
   type UserId,
 } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { Zip, ZipPassThrough } from "fflate";
 import { exportFilename } from "../../context/index.js";
 import type { FileAccess } from "../../file-policy/index.js";
@@ -102,12 +102,14 @@ export function createProjectExport(deps: {
             settlements,
             (address) => {
               excludedLinks++;
-              const parsed = address ? parseContextUri(address) : null;
-              const scheme = parsed?.ok ? parsed.value.scheme : null;
+              const parsed = address ? parseToolAddress(address) : null;
+              const mount = parsed?.mount.kind;
               outsideCounts[
-                scheme === "scratch" || scheme === "uploads" || scheme === "user"
-                  ? scheme
-                  : "deleted"
+                mount === "scratch" || mount === "uploads"
+                  ? mount
+                  : mount === "home"
+                    ? "user"
+                    : "deleted"
               ]++;
             },
           ),

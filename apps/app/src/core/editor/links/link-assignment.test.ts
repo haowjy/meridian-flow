@@ -10,15 +10,15 @@ import { commitLinkDraft, resolveLinkDraft } from "./link-commands";
 import { getLinkAnswerCache } from "./link-storage";
 import { linkPastedWikilinks } from "./wikilink-paste";
 
-const HOLDER = "manuscript://volume-1/chapter-2.md";
+const HOLDER = "manuscript/volume-1/chapter-2.md";
 const CH1 = "00000000-0000-4000-8000-0000000000c1";
 const CH2 = "00000000-0000-4000-8000-0000000000c2";
 const LIN = "00000000-0000-4000-8000-00000000001f";
 const MOVED = "00000000-0000-4000-8000-0000000000ed";
 const DOCUMENTS = [
   { documentId: CH2, uri: HOLDER },
-  { documentId: CH1, uri: "manuscript://volume-1/chapter-1.md" },
-  { documentId: LIN, uri: "kb://characters/Lin Feng" },
+  { documentId: CH1, uri: "manuscript/volume-1/chapter-1.md" },
+  { documentId: LIN, uri: "kb/characters/Lin Feng" },
 ];
 
 const live: Editor[] = [];
@@ -85,13 +85,13 @@ function wikilinks(text: string): Stored[] {
   const linked = linkPastedWikilinks(slice, target.schema, {
     holderUri: HOLDER,
     targets: DOCUMENTS,
-    linkAhead: (name) => ({ uri: `manuscript://volume-1/${name}.md` }),
+    linkAhead: (name) => ({ uri: `manuscript/volume-1/${name}.md` }),
   });
   target.commands.insertContentAt(1, linked.content.toJSON());
   return links(target);
 }
 
-const STALE = '<p><a data-meridian-link="manuscript://volume-1/old-name.md">Kael</a> waits.</p>';
+const STALE = '<p><a data-meridian-link="/manuscript/volume-1/old-name.md">Kael</a> waits.</p>';
 
 it("assigns what each producer writes", () => {
   const rows: [string, () => Stored[], Stored[]][] = [
@@ -113,7 +113,7 @@ it("assigns what each producer writes", () => {
               kind: "document",
               label: "Lin",
               documentId: LIN,
-              uri: "kb://characters/Lin Feng",
+              uri: "kb/characters/Lin Feng",
               fileType: "markdown",
               authority: { kind: "project", projectId: "project-1" },
             },
@@ -122,7 +122,7 @@ it("assigns what each producer writes", () => {
         if (node) target.commands.insertContentAt({ from: 1, to: 5 }, node);
         return links(target);
       },
-      [{ text: "Lin", ref: `doc:${LIN}`, href: "kb://characters/Lin Feng" }],
+      [{ text: "Lin", ref: `doc:${LIN}`, href: "/kb/characters/Lin Feng" }],
     ],
     [
       "@ link-ahead row: ahead ref at the codec name",
@@ -133,17 +133,17 @@ it("assigns what each producer writes", () => {
           { from: 1, to: 5 },
           {
             label: "Nine",
-            uri: "manuscript://volume-1/chapter-9",
+            uri: "manuscript/volume-1/chapter-9",
           },
         );
         return links(target);
       },
-      [{ text: "Nine", ref: "ahead:*", href: "manuscript://volume-1/chapter-9" }],
+      [{ text: "Nine", ref: "ahead:*", href: "/manuscript/volume-1/chapter-9" }],
     ],
     [
       "Ctrl+K new link to an indexed relative path: doc ref, absolute, suffix kept",
       () => ctrlK(editor(), 1, 5, "chapter-1.md#scene"),
-      [{ text: "Kael", ref: `doc:${CH1}`, href: "manuscript://volume-1/chapter-1.md#scene" }],
+      [{ text: "Kael", ref: `doc:${CH1}`, href: "/manuscript/volume-1/chapter-1.md#scene" }],
     ],
     [
       "Ctrl+K new link to an external URL: no ref, as written",
@@ -156,13 +156,13 @@ it("assigns what each producer writes", () => {
         const target = editor(STALE);
         target.commands.setTextSelection({ from: 1, to: 5 });
         target.commands.setMark("link", {
-          href: "manuscript://volume-1/old-name.md",
+          href: "/manuscript/volume-1/old-name.md",
           title: null,
           ref: `doc:${MOVED}`,
         });
-        return ctrlK(target, 2, 2, "manuscript://volume-1/old-name.md");
+        return ctrlK(target, 2, 2, "/manuscript/volume-1/old-name.md");
       },
-      [{ text: "Kael", ref: `doc:${MOVED}`, href: "manuscript://volume-1/old-name.md" }],
+      [{ text: "Kael", ref: `doc:${MOVED}`, href: "/manuscript/volume-1/old-name.md" }],
     ],
     [
       "Ctrl+K retarget to an unwritten address: a fresh ahead ref",
@@ -170,23 +170,23 @@ it("assigns what each producer writes", () => {
         const target = editor(STALE);
         target.commands.setTextSelection({ from: 1, to: 5 });
         target.commands.setMark("link", {
-          href: "manuscript://volume-1/old-name.md",
+          href: "/manuscript/volume-1/old-name.md",
           title: null,
           ref: `doc:${MOVED}`,
         });
         return ctrlK(target, 2, 2, "chapter-7");
       },
-      [{ text: "Kael", ref: "ahead:*", href: "manuscript://volume-1/chapter-7" }],
+      [{ text: "Kael", ref: "ahead:*", href: "/manuscript/volume-1/chapter-7" }],
     ],
     [
       "[[…]] paste hit: doc ref by catalog id",
       () => wikilinks("[[Lin Feng]]"),
-      [{ text: "Lin Feng", ref: `doc:${LIN}`, href: "kb://characters/Lin Feng" }],
+      [{ text: "Lin Feng", ref: `doc:${LIN}`, href: "/kb/characters/Lin Feng" }],
     ],
     [
       "[[…]] paste miss: ahead ref at the link-ahead address",
       () => wikilinks("[[chapter-9#Gate]]"),
-      [{ text: "chapter-9", ref: "ahead:*", href: "manuscript://volume-1/chapter-9#Gate" }],
+      [{ text: "chapter-9", ref: "ahead:*", href: "/manuscript/volume-1/chapter-9#Gate" }],
     ],
     [
       "Markdown paste: indexed, unwritten and external links each assigned by pass 3",
@@ -196,8 +196,8 @@ it("assigns what each producer writes", () => {
           "[One](chapter-1.md), [Nine](chapter-9) and [Web](https://example.com).",
         ),
       [
-        { text: "One", ref: `doc:${CH1}`, href: "manuscript://volume-1/chapter-1.md" },
-        { text: "Nine", ref: "ahead:*", href: "manuscript://volume-1/chapter-9" },
+        { text: "One", ref: `doc:${CH1}`, href: "/manuscript/volume-1/chapter-1.md" },
+        { text: "Nine", ref: "ahead:*", href: "/manuscript/volume-1/chapter-9" },
         { text: "Web", ref: null, href: "https://example.com" },
       ],
     ],
@@ -206,7 +206,7 @@ it("assigns what each producer writes", () => {
     const source = editor(STALE);
     source.commands.setTextSelection({ from: 1, to: 5 });
     source.commands.setMark("link", {
-      href: "manuscript://volume-1/old-name.md",
+      href: "/manuscript/volume-1/old-name.md",
       title: null,
       ref: `doc:${MOVED}`,
     });
@@ -218,12 +218,12 @@ it("assigns what each producer writes", () => {
     [
       "rich paste in the same project keeps the ref at its address",
       () => richPaste("project-1"),
-      [{ text: "Kael", ref: `doc:${MOVED}`, href: "manuscript://volume-1/old-name.md" }],
+      [{ text: "Kael", ref: `doc:${MOVED}`, href: "/manuscript/volume-1/old-name.md" }],
     ],
     [
       "rich paste into another project assigns fresh from the address",
       () => richPaste("project-2"),
-      [{ text: "Kael", ref: "ahead:*", href: "manuscript://volume-1/old-name" }],
+      [{ text: "Kael", ref: "ahead:*", href: "/manuscript/volume-1/old-name" }],
     ],
   );
   for (const [label, produce, expected] of rows) {

@@ -45,7 +45,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Runtime settlement",
-        slug: "runtime-settlement",
       });
       await db.insert(schema.works).values({
         id: WORK_ID,
@@ -159,7 +158,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         {
           id: "00000000-0000-4000-8000-000000000910",
           name: "read",
-          arguments: { path: "manuscript://runtime-settlement" },
+          arguments: { path: "manuscript/runtime-settlement" },
         },
         toolContext,
       );
@@ -171,7 +170,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           name: "write",
           arguments: {
             command: "replace",
-            path: "manuscript://runtime-settlement",
+            path: "manuscript/runtime-settlement",
             find: "Writer live content.",
             content: "Model draft content.",
             all: true,

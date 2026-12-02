@@ -2,7 +2,7 @@ import { userActor } from "@meridian/project-tree";
 import { useMemo } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { TreeActions } from "@/core/project-tree/tree-actions";
-import { type TreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
+import { LIVE_VERSION, type TreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
 import { useClosedOwners } from "./closed-owners";
 import { useTreeList } from "./useProjectTree";
 
@@ -11,7 +11,7 @@ export function useTreeActions(
   version?: TreeVersion,
 ): TreeActions {
   const shown = useTreeVersion();
-  const acting = version ?? shown;
+  const acting = list.kind === "account" ? LIVE_VERSION : (version ?? shown);
   const accountId = useAccountId();
   const ref = useMemo(
     () =>

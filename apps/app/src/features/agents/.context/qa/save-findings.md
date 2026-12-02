@@ -7,7 +7,7 @@ need to answer a chat.
    [writing pack v0.11.0](https://github.com/haowjy/creative-writing-skills/tree/v0.11.0)
    to `.agents/packages/writing-pack/`, without its dependencies. To seed a file with
    `./mf`, for example:
-   `./mf doc put agents://packages/writing-pack/agents/muse.md --text @agents/muse.md`.
+   `./mf doc put .agents/packages/writing-pack/agents/muse.md --text @agents/muse.md`.
 2. In the browser, show the Agents tab via Show sections, open the `packages` folder,
    press Save on the package, and open Saved. On desktop and at 390px, check that
    each repeated Warning has one sentence and a disclosure counting distinct files.
