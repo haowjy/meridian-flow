@@ -22,11 +22,9 @@ export function findingSentence(finding: AgentFinding): string {
     case "field.unknown":
       if (key) return t`${key} isn't a known key, so it has no effect`;
       break;
-    case "flow.skill-missing": {
-      const skill = name;
-      if (skill) return t`No skill is named ${skill} in this package.`;
+    case "flow.skill-missing":
+      if (name) return t`No skill is named ${name} in this package.`;
       break;
-    }
     case "flow.subagent-missing":
       if (name) return t`No Agent named ${name} is in this package.`;
       break;

@@ -134,8 +134,8 @@ export function createPackageSaver(input: {
       kept,
       leftOut,
       findings: [
-        ...current.findings.filter((item) => isError(item) && held.has(item.file)),
-        ...findings.filter((item) => !isError(item) || !held.has(item.file)),
+        ...current.findings.filter((item) => held.has(item.file)),
+        ...findings.filter((item) => !held.has(item.file)),
       ],
     };
   }

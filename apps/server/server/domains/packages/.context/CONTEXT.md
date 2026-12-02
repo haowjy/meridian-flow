@@ -79,7 +79,7 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   rest saves: `prepareSave` substitutes the files of its last saved version when
   that was usable (`kept` on the result), and an item with no usable saved version is out
   (`leftOut`). An Agent with a broken reference saves with a Warning, not as a last-good file. The
-  Save result and package status keep the raw Errors for held or left-out files. Other findings
+  Save result and package status take every finding of a held or left-out file from the text being edited. Other findings
   come from the package Save installs, so they don't report a held child or skill as missing.
   Errors come first. Only an error in `mars.toml`, which leaves nothing
   readable, fails the Save (`failed`, nothing written, the previous version stays). A Save installs

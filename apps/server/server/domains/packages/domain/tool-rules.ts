@@ -57,7 +57,7 @@ export function projectSpawnDenials(names: string[]): string[] {
       const projected = projectTools([{ capability, action: "deny" }]);
       // With only denies, an allow-list means Mars read a deny for the wildcard.
       return projected.tools
-        ? [...TOOL_CATALOG, ...OPT_IN_TOOLS]
+        ? [...TOOL_CATALOG, ...OPT_IN_TOOLS].filter((name) => name !== "return_result")
         : (projected["disallowed-tools"] ?? []);
     } catch (error) {
       // Unlike file rules, spawn's strings have not been parsed by Mars. One bad key can't drop other denies.
