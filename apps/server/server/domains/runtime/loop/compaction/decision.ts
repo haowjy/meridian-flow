@@ -103,6 +103,7 @@ export function decideCompaction(input: {
   tailBudgetBaseTokens: number;
   fitLimitTokens: number;
   forcedDecision?: ForcedCompactionDecision;
+  wrapUpCompleted?: boolean;
   pinnedRequestTurnIds?: ReadonlySet<string>;
   controlMessageId?: string;
   instructions?: string;
@@ -111,7 +112,8 @@ export function decideCompaction(input: {
 }): CompactionDecision {
   const fitLimitTokens = input.forcedDecision?.fitLimitTokens ?? input.fitLimitTokens;
   const { tokensBefore } = input;
-  if (!input.forcedDecision && tokensBefore < input.triggerTokens) return { kind: "generate" };
+  if (!input.forcedDecision && !input.wrapUpCompleted && tokensBefore < input.triggerTokens)
+    return { kind: "generate" };
   const autoBelowHardFit = !input.forcedDecision && tokensBefore < fitLimitTokens;
   // Reserve a full wrap-up room below warn so the summary and next turns don't immediately re-trigger compaction.
   const wrapUpRoom = Math.max(0, input.tailBudgetBaseTokens - input.triggerTokens);

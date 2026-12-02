@@ -2092,7 +2092,9 @@ else
             content: [{ type: "text", text: "Saved canon and wrapped up." }],
             toolCalls: [],
             finishReason: "end_turn",
-            usage: { inputTokens: 3_400, outputTokens: 20 },
+            // Provider reports real inputTokens below warn (3,000) after conservative estimate opened wrap-up;
+            // the next run must still compact first because the wrap-up marker is persisted.
+            usage: { inputTokens: 2_400, outputTokens: 20 },
             model: "gpt-5.6-luna",
             provider: "openai",
           },

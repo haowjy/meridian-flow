@@ -264,7 +264,7 @@ stateDiagram-v2
   wrap_up --> wrap_up: in-run tool continuation AND tokens <= compactThreshold
   wrap_up --> compacting: in-run tool continuation AND tokens > compactThreshold
   wrap_up --> run_ended: tool-free reply, ask_user, spawn, Stop, or crash
-  run_ended --> compacting: next run starts (persisted marker present, tokens >= warnThreshold)
+  run_ended --> compacting: next run starts (persisted marker present)
   compacting --> ordinary: summary succeeded (new prompt epoch)
   compacting --> failed: provider error / credits exhausted / context_too_large
 ```

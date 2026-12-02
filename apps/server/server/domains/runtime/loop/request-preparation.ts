@@ -188,6 +188,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
               fitLimitTokens: trigger.hardFitLimitTokens,
             }
           : forcedDecision,
+        wrapUpCompleted: isAutomatic && hasWrapUpMarker && !input.inRunContinuation,
         controlMessageId: input.controlMessageId,
         instructions: input.instructions,
         pinnedRequestTurnIds: input.pinnedRequestTurnIds,
