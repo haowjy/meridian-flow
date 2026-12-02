@@ -67,10 +67,7 @@ describe("assembleNextTurnContext invoked skill tool", () => {
         turns: [],
         blocks: [],
         agentRevisions,
-        agentCatalog: {
-          effectiveBinding: async (_userId, _projectId, _thread, bound) => bound,
-          followRemovedModel: async (_userId, _projectId, _thread, bound) => bound,
-        },
+        agentCatalog: { followRemovedModel: async (_userId, _projectId, _thread, bound) => bound },
         gateway: { listModels: () => [], getDefaultModel: () => "test-model" },
         threads: repos.threads,
         toolRegistry: createToolRegistry(),
@@ -156,10 +153,7 @@ describe("assembleNextTurnContext agentless overlay freeze", () => {
         turns: [],
         blocks: [],
         agentRevisions,
-        agentCatalog: {
-          effectiveBinding: async (_userId, _projectId, _thread, bound) => bound,
-          followRemovedModel: async (_userId, _projectId, _thread, bound) => bound,
-        },
+        agentCatalog: { followRemovedModel: async (_userId, _projectId, _thread, bound) => bound },
         gateway: { listModels: () => [], getDefaultModel: () => "test-model" },
         threads: repos.threads,
         toolRegistry: createToolRegistry(),

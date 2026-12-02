@@ -64,7 +64,6 @@ type BuiltGenerateRequest = {
   thread: Thread;
   resolvedModel: AssembledNextTurnContext["resolvedModel"];
   policy: ToolPolicy;
-  lineage: AssembledNextTurnContext["agentContext"]["lineage"];
 };
 
 function buildGenerateRequestFromAssembled(input: {
@@ -78,7 +77,6 @@ function buildGenerateRequestFromAssembled(input: {
     agentSlug: assembled.agentSlug,
     resolvedModel: assembled.resolvedModel,
     policy: assembled.policy,
-    lineage: assembled.agentContext.lineage,
     request: {
       ...assembled.generateRequest,
       signal: input.runInput.signal,
@@ -185,7 +183,6 @@ export async function executeLoop({
     return {
       lease: input.lease,
       currentTurn: currentTurn,
-      lineage: activeAgentContext?.lineage,
       ...(preferredSuccessorTurnId ? { preferredSuccessorTurnId } : {}),
       ...(carriedReservedFor.length > 0
         ? { carriedReservedForUserTurnIds: carriedReservedFor }
@@ -820,7 +817,6 @@ export async function executeLoop({
                   lease: input.lease,
                   agentSlug: built.agentSlug,
                   workBinding: built.workBinding,
-                  lineage: built.lineage,
                   responseId,
                   threadId: input.threadId,
                   currentTurn,

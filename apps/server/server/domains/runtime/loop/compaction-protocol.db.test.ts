@@ -376,10 +376,7 @@ else
         turns: turns.filter((t) => t.position <= c!.position),
         blocks: blocks.filter((b) => turns.find((t) => t.id === b.turnId)!.position <= c!.position),
         agentRevisions: rig.deps.agentRevisions,
-        agentCatalog: {
-          effectiveBinding: async (_userId, _projectId, _thread, bound) => bound,
-          followRemovedModel: async (_userId, _projectId, _thread, bound) => bound,
-        },
+        agentCatalog: { followRemovedModel: async (_userId, _projectId, _thread, bound) => bound },
         threads: rig.repos.threads,
         toolRegistry: rig.deps.toolRegistry,
         baseTools: [],
@@ -620,10 +617,7 @@ else
           (block) => block.turnId !== turns.at(-1)?.id,
         ),
         agentRevisions: rig.deps.agentRevisions,
-        agentCatalog: {
-          effectiveBinding: async (_userId, _projectId, _thread, bound) => bound,
-          followRemovedModel: async (_userId, _projectId, _thread, bound) => bound,
-        },
+        agentCatalog: { followRemovedModel: async (_userId, _projectId, _thread, bound) => bound },
         threads: rig.repos.threads,
         toolRegistry: rig.deps.toolRegistry,
         baseTools: [],
@@ -993,7 +987,6 @@ else
           ),
           agentRevisions: rig.deps.agentRevisions,
           agentCatalog: {
-            effectiveBinding: async (_userId, _projectId, _thread, bound) => bound,
             followRemovedModel: async (_userId, _projectId, _thread, bound) => bound,
           },
           threads: rig.repos.threads,
@@ -1660,10 +1653,7 @@ else
           (block) => block.turnId !== tail[2].id,
         ),
         agentRevisions: rig.deps.agentRevisions,
-        agentCatalog: {
-          effectiveBinding: async (_userId, _projectId, _thread, bound) => bound,
-          followRemovedModel: async (_userId, _projectId, _thread, bound) => bound,
-        },
+        agentCatalog: { followRemovedModel: async (_userId, _projectId, _thread, bound) => bound },
         threads: rig.repos.threads,
         toolRegistry: rig.deps.toolRegistry,
         baseTools: [],
@@ -2084,7 +2074,6 @@ else
             ),
             agentRevisions: rig.deps.agentRevisions,
             agentCatalog: {
-              effectiveBinding: async (_userId, _projectId, _thread, bound) => bound,
               followRemovedModel: async (_userId, _projectId, _thread, bound) => bound,
             },
             threads: rig.repos.threads,

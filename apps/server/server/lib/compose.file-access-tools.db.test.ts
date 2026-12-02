@@ -189,10 +189,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const context = await resolveAgentThreadTurnContext({
         thread,
         agentRevisions: script.runtime.app.agentRevisions,
-        agentCatalog: {
-          effectiveBinding: async (_userId, _projectId, _thread, bound) => bound,
-          followRemovedModel: async (_userId, _projectId, _thread, bound) => bound,
-        },
+        agentCatalog: { followRemovedModel: async (_userId, _projectId, _thread, bound) => bound },
         threads: script.runtime.app.threadRepos.threads,
         toolRegistry: script.runtime.app.toolRegistry,
         baseTools: script.runtime.app.toolExecutor.getDefinitions?.(),

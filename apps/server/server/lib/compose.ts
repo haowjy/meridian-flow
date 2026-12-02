@@ -62,7 +62,6 @@ import {
   type ProjectExport,
 } from "../domains/export/domain/project-export.js";
 import type { ExportDocumentReader } from "../domains/export/ports/export-documents.js";
-import type { AgentLineage } from "../domains/file-policy/index.js";
 import {
   createDrizzleFileFacts,
   createFileAccess,
@@ -173,7 +172,6 @@ import {
   type RunTurnPort,
   readAgentChain,
   readChainPermission,
-  readLineage,
   readRunStateAtHead,
   sweepWakes,
   type ThreadControls,
@@ -511,16 +509,13 @@ export async function createProductionApp(input: {
   });
   const recentDocuments = createDrizzleRecentDocumentsRepository({ db });
   const agentRevisions = createDrizzleAgentRevisionStore(db);
-  const chainDeps: Parameters<typeof readAgentChain>[0] & Parameters<typeof readLineage>[0] = {
+  const chainDeps = {
     threads: threadRepos.threads,
     threadWorks: threadRepos.threadWorks,
     agentRevisions,
-    effectiveBinding: (thread, bound) =>
-      agentCatalog.effectiveBinding(thread.userId, thread.projectId, thread, bound),
     works: { findById: (id: string) => workRepo.findById(id) },
   };
-  const readChain = (lineage: AgentLineage) => readAgentChain(chainDeps, lineage);
-  const lineageFor = (threadId: ThreadId) => readLineage(chainDeps, threadId);
+  const readChain = (threadId: ThreadId) => readAgentChain(chainDeps, threadId);
   const readPermission = (threadId: ThreadId) => readChainPermission(chainDeps, threadId);
   const fileAccess = createFileAccess({
     facts: createDrizzleFileFacts(db),
@@ -849,6 +844,7 @@ export async function createProductionApp(input: {
     fileAccess,
     agentRevisions,
     readAgentChain: readChain,
+    readChainPermission: readPermission,
     shownLinks: documentSync.modelEvidence(),
     documentRemovals,
     documentTrash,
@@ -1082,7 +1078,7 @@ export async function createProductionApp(input: {
     askRequests: asks,
     reports: { publish: reportPublisher.publish },
     gateway,
-    referenceReader: createReferenceReader(coreToolDeps, chatMedia, lineageFor),
+    referenceReader: createReferenceReader(coreToolDeps, chatMedia),
     documentEvidence: documentSync.modelEvidence(),
     documentRevisions: createDocumentRevisions({
       links: linkScopes,
@@ -1092,7 +1088,6 @@ export async function createProductionApp(input: {
       works: coreToolDeps.works,
       fileAccess,
       readAgentChain: readChain,
-      lineageFor,
     }),
     toolExecutor,
     repos: threadRepos,

@@ -1,7 +1,6 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Block, Turn } from "@meridian/contracts/threads";
 import type { DocumentRevisions } from "../../context/index.js";
-import type { AgentLineage } from "../../file-policy/index.js";
 import {
   changedDocuments,
   collectRecordedDocuments,
@@ -13,7 +12,6 @@ export async function queryCompactionRevisions(input: {
   threadId: ThreadId;
   recorded: RecordedDocuments;
   revisions: DocumentRevisions;
-  lineage?: AgentLineage;
 }): Promise<Map<string, string | null>> {
   const documentIds = [
     ...new Set(
@@ -23,11 +21,7 @@ export async function queryCompactionRevisions(input: {
     ),
   ];
   try {
-    return await input.revisions.current({
-      threadId: input.threadId,
-      documentIds,
-      lineage: input.lineage,
-    });
+    return await input.revisions.current({ threadId: input.threadId, documentIds });
   } catch {
     return new Map(documentIds.map((id) => [id, null]));
   }
@@ -38,7 +32,6 @@ export async function changedDocumentUris(input: {
   projection: { turns: readonly Turn[]; blocks: readonly Block[] };
   policies: DocumentTextPolicies;
   revisions: DocumentRevisions;
-  lineage?: AgentLineage;
 }): Promise<string[]> {
   const recorded = collectRecordedDocuments(
     input.projection.turns.map((turn) => ({
@@ -50,7 +43,6 @@ export async function changedDocumentUris(input: {
   const current = await queryCompactionRevisions({
     threadId: input.threadId,
     recorded,
-    lineage: input.lineage,
     revisions: input.revisions,
   });
   return [

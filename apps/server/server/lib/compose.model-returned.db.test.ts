@@ -139,7 +139,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             ...chat,
             responseIdentity: { modelResponseId: responseId },
             commandOwner: { accountId: USER_ID as never, projectId: PROJECT_ID as never },
-            lineage: [{ threadId: chat.threadId as never, permission: "edit" }],
             agentSlug: null,
             shownNames: shownNamesLookup(deps, () => credited.ids(), correlation),
             frontiers: {

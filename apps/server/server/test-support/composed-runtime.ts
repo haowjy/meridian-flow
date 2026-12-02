@@ -101,11 +101,6 @@ export function useComposedRuntimes(db: () => Database) {
     };
     const begin = async () => {
       await bindEditAgent(runtime, thread.threadId);
-      const binding = await runtime.app.agentRevisions.readThreadBinding(thread.threadId);
-      if (!binding) throw new Error("The fixture Agent did not bind.");
-      const lineage = [
-        { threadId: thread.threadId as never, permission: binding.configuration.permission },
-      ];
       const responseId = await insertModelResponse(thread);
       const [owner] = await db()
         .select({ accountId: threads.createdByUserId, projectId: threads.projectId })
@@ -119,7 +114,6 @@ export function useComposedRuntimes(db: () => Database) {
             shownNames,
             responseIdentity: { modelResponseId: responseId },
             commandOwner: owner as never,
-            lineage,
             agentSlug: null,
             request: async () => {
               throw new Error("No one answers requests here.");

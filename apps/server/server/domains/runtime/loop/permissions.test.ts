@@ -9,12 +9,7 @@ import type { Thread } from "@meridian/contracts/threads";
 import { describe as __mergedSuite, expect, it } from "vitest";
 import type { AgentRevisionBinding } from "../../packages/index.js";
 import { actionPolicy } from "./permissions/action-policy.js";
-import {
-  type AgentChain,
-  chainPermission,
-  readAgentChain,
-  readLineage,
-} from "./permissions/agent-chain.js";
+import { type AgentChain, chainPermission, readAgentChain } from "./permissions/agent-chain.js";
 
 __mergedSuite("action-policy.test.ts", () => {
   function chain(...permissions: AgentPermission[]): AgentChain {
@@ -70,7 +65,6 @@ __mergedSuite("agent-chain.test.ts", () => {
         ["child", "work-x"],
       ]);
       const deps = {
-        effectiveBinding: async (_thread: Thread, binding: AgentRevisionBinding) => binding,
         works: { findById: async (id: string) => ({ id, isNoWork: id === "no-work" }) as never },
         threads: {
           findByIdIncludingDeleted: async (id: ThreadId) => {
@@ -93,7 +87,7 @@ __mergedSuite("agent-chain.test.ts", () => {
           },
         },
       };
-      expect(await readAgentChain(deps, await readLineage(deps, "child" as ThreadId))).toEqual([
+      expect(await readAgentChain(deps, "child" as ThreadId)).toEqual([
         {
           threadId: "child",
           permission: "edit",
@@ -108,9 +102,7 @@ __mergedSuite("agent-chain.test.ts", () => {
         },
       ]);
       primaries.set("parent", "work-y");
-      expect(
-        (await readAgentChain(deps, await readLineage(deps, "child" as ThreadId)))[1],
-      ).toMatchObject({
+      expect((await readAgentChain(deps, "child" as ThreadId))[1]).toMatchObject({
         threadWorkId: "work-y",
       });
     });

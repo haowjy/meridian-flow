@@ -1,7 +1,8 @@
-import type {
-  InvocationPatch,
-  ResolvedAgentConfiguration,
-  RetainedSkillReference,
+import {
+  type InvocationPatch,
+  permissionForTools,
+  type ResolvedAgentConfiguration,
+  type RetainedSkillReference,
 } from "@meridian/contracts/agents";
 import { canonicalizeJsonObject } from "../../../shared/canonical-json.js";
 import type { AgentRevision, AgentRevisionStore } from "../ports/agent-revision-store.js";
@@ -110,6 +111,7 @@ export async function resolveAgentConfiguration(
   if (!choice) throw new AgentConfigurationError("No configured default model is available.");
   return {
     ...modelSettings(modelMeta, choice, input.overrides?.effort),
+    permission: permissionForTools(meta),
     skills: {
       load: (meta.skills?.load ?? []).map(resolveSkill),
       available: (meta.skills?.available ?? []).map(resolveSkill),

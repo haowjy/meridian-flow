@@ -139,7 +139,7 @@ async function fixture(
     files: {
       "mars.toml": '[package]\nname = "test-agents"\nversion = "0.1.0"\nschema = 1\n',
       "agents/critic.md":
-        "---\nname: Critic\nmodel: critic-model\nmode: primary\nharness-overrides:\n  meridian-flow:\n    permission: read\n---\nYou are Critic.",
+        "---\nname: Critic\nmodel: critic-model\nmode: primary\ntools: {edit: deny}\n---\nYou are Critic.",
       "agents/hidden.md": "---\nname: Hidden\nmodel: hidden-model\nmodel-invocable: false\n---\n",
       "skills/continuity/SKILL.md":
         "---\nname: continuity\ndescription: Check facts against canon.\n---\n\ncontinuity body.\n",
@@ -351,7 +351,6 @@ describe("ChildRunCoordinator spawn selection", () => {
     const result = await coordinator.runChild(
       {
         kind: "spawn",
-        parentPermission: "edit",
         parentThread: parent,
         parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",
@@ -370,7 +369,6 @@ describe("ChildRunCoordinator spawn selection", () => {
     const result = await coordinator.runChild(
       {
         kind: "spawn",
-        parentPermission: "edit",
         parentThread: parent,
         parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",
@@ -407,7 +405,6 @@ describe("ChildRunCoordinator invocation overlay", () => {
       coordinator.runChildOrRefusal(
         {
           kind: "spawn",
-          parentPermission: "edit",
           parentThread: restrictedParent,
           parentTurnId: RESTRICTED_PARENT_TURN_ID,
           parentExecutionId: "parent-execution",
@@ -442,7 +439,6 @@ describe("ChildRunCoordinator invocation overlay", () => {
       coordinator.runChildOrRefusal(
         {
           kind: "spawn",
-          parentPermission: parentThread.id === parent.id ? "edit" : "read",
           parentThread,
           parentTurnId: parentThread.id === parent.id ? PARENT_TURN_ID : RESTRICTED_PARENT_TURN_ID,
           parentExecutionId: "parent-execution",
@@ -504,7 +500,6 @@ describe("ChildRunCoordinator thread_message", () => {
     const spawned = await coordinator.runChild(
       {
         kind: "spawn",
-        parentPermission: "edit",
         parentThread: parent,
         parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",
@@ -621,7 +616,6 @@ describe("ChildRunCoordinator thread_message", () => {
       .runChild(
         {
           kind: "spawn",
-          parentPermission: "edit",
           parentThread: parent,
           parentTurnId: PARENT_TURN_ID,
           parentExecutionId: "parent-execution",
@@ -686,7 +680,6 @@ describe("ChildRunCoordinator thread_message", () => {
       coordinator.runChild(
         {
           kind: "spawn",
-          parentPermission: "edit",
           parentThread: parent,
           parentTurnId: PARENT_TURN_ID,
           parentExecutionId: "parent-execution",
@@ -725,7 +718,6 @@ describe("ChildRunCoordinator direct-parent activity journal", () => {
     const outer = await coordinator.runChild(
       {
         kind: "spawn",
-        parentPermission: "edit",
         parentThread: parent,
         parentTurnId: "00000000-0000-4000-8000-0a6f75746572" as TurnId,
         parentExecutionId: "parent-execution",
@@ -743,7 +735,6 @@ describe("ChildRunCoordinator direct-parent activity journal", () => {
     const result = await coordinator.runChild(
       {
         kind: "spawn",
-        parentPermission: "edit",
         parentThread: nestedParent,
         parentTurnId: "00000000-0000-4000-8000-0b6e65737465" as TurnId,
         parentExecutionId: "parent-execution",
@@ -789,7 +780,6 @@ describe("ChildRunCoordinator direct-parent activity journal", () => {
     const result = await coordinator.runChild(
       {
         kind: "spawn",
-        parentPermission: "edit",
         parentThread: parent,
         parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",
@@ -835,7 +825,6 @@ describe("ChildRunCoordinator direct-parent activity journal", () => {
     const result = await coordinator.runChild(
       {
         kind: "spawn",
-        parentPermission: "edit",
         parentThread: parent,
         parentTurnId: PARENT_TURN_ID,
         parentExecutionId: "parent-execution",

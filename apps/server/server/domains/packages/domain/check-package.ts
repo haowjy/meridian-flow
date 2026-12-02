@@ -1,4 +1,4 @@
-import { type OfferedModel, unmatchedPolicies } from "./agent-model.js";
+import { type OfferedModel, unofferedEntries } from "./agent-model.js";
 import {
   type CompiledPackage,
   isError,
@@ -22,11 +22,11 @@ export function checkPackage(pkg: CompiledPackage, models: readonly OfferedModel
       ...warnings.filter((item) => !losesRestriction(item)),
       ...pkg.agents.flatMap(({ slug, definition }) =>
         definition
-          ? unmatchedPolicies(definition.metadata, models).map(({ index, name }) => ({
+          ? unofferedEntries(definition.metadata, models).map((name) => ({
               file: agentPath(slug),
-              code: "flow.policy-model-unoffered",
+              code: "flow.model-unoffered",
               severity: "warning" as const,
-              path: ["model-policies", index, "match"],
+              path: ["models"],
               message: `Model ${name} isn't offered.`,
             }))
           : [],

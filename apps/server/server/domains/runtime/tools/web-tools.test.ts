@@ -118,7 +118,6 @@ it("charges found searches once, including empty results, but does not charge un
   const ctx = {
     threadId: thread.id as ThreadId,
     turnId: "turn" as TurnId,
-    lineage: [],
     agentSlug: null,
     responseIdentity: { modelResponseId: "response" },
   };

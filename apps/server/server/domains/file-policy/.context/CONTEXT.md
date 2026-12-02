@@ -56,8 +56,7 @@ hold a draft (`isDrafted`) reads as `deny`, since landing it live would skip the
   destination: that waits for the executor's rerun of a failed effect).
 
 **Confirm the grant where the write will land.** Confirmation reloads the
-document or container facts, grants and the chain’s Work ownership under the write keys.
-It keeps the permissions the turn started with.
+document or container facts, grants and the agent chain under the write keys.
 A move that committed before the command can change the decision; no move can
 change those facts between confirmation and commit. A missing document or a
 denied level still answers `not_found` or the denial.

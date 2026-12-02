@@ -65,7 +65,9 @@ export async function resolveChildInvocation(
     const choice =
       model === undefined && !deps.modelUnavailable(base.model).length
         ? { model: base.model, modelName }
-        : (chooseAgentModel(base, deps, model) ?? { model: base.model });
+        : (chooseAgentModel({ models: [{ model: base.model, match: "id" }] }, deps, model) ?? {
+            model: base.model,
+          });
     configuration = {
       ...base,
       ...modelSettings(parentAgent.configuration, choice, requestedEffort),

@@ -96,7 +96,7 @@ export function renderSaveOutcomes(outcomes: SaveOutcome[]): string {
 }
 
 export function createSaveAgentsRegistration(
-  deps: Pick<ToolWiringDeps, "threads"> & {
+  deps: Pick<ToolWiringDeps, "threads" | "readChainPermission"> & {
     agentCatalog: Pick<BoundAgentCatalog, "savePackages">;
   },
 ): ToolRegistration {
@@ -121,6 +121,12 @@ export function createSaveAgentsRegistration(
           return {
             isError: true,
             output: meridianErrorFromTool("This conversation was not found."),
+          };
+        }
+        if ((await deps.readChainPermission(thread.id as ThreadId)) === "read") {
+          return {
+            isError: true,
+            output: meridianErrorFromTool("You can't save Agent files with read permission."),
           };
         }
         const targets = packages.map((path) => ({ path, target: packageOf(path) }));

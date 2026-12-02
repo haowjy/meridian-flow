@@ -22,7 +22,6 @@ import type { ConnectionBake, ConnectionsPort } from "../ports/connections.js";
 import { type MediaResolverPort, unavailableMediaResolver } from "../ports/media-resolver.js";
 import {
   followedThreadBinding,
-  READ_PERMISSION_GUIDANCE,
   type ResolveAgentThreadTurnContextInput,
   resolveAgentThreadTurnContext,
 } from "../tools/agent-thread-context.js";
@@ -53,7 +52,6 @@ import {
 } from "./media-context.js";
 import { linkWindowAt } from "./media-link-window.js";
 import { renderPromptHints } from "./model-hints.js";
-import { chainPermission } from "./permissions/agent-chain.js";
 import { linkWindowSeconds, promptCacheRetentionFor } from "./prefix-cache-state.js";
 import type { PromptHintName } from "./prompt-hint-catalog.js";
 import type { WorkContextReader } from "./work-context.js";
@@ -151,7 +149,6 @@ export async function composeLivePromptBake(
   });
   const { text: workContext, current } = await input.workContext.renderForThread(
     thread.id as ThreadId,
-    chainPermission(agentContext.lineage),
   );
   const connections: ConnectionBake =
     agentContext.policy.has("mcp_call") && input.connections
@@ -301,11 +298,7 @@ export async function prepareNextTurnContext(
   const gatewayParams = agentContext.gatewayParams;
   const resolvedModel = modelInfo(input.gateway, gatewayParams.model);
   const promptHints = input.promptHintsFor(resolvedModel?.id);
-  const rendered = renderPromptHints(
-    withReadGuidance(systemPrompt, agentContext.lineage),
-    tools,
-    promptHints,
-  );
+  const rendered = renderPromptHints(systemPrompt, tools, promptHints);
   const activeHistory = await projectActiveHistoryWithBakes(
     input.turns,
     input.blocks,
@@ -392,16 +385,6 @@ export async function prepareNextTurnContext(
   };
 }
 
-function withReadGuidance(
-  prompt: string,
-  lineage: AssembledNextTurnContext["agentContext"]["lineage"],
-): string {
-  return chainPermission(lineage) === "read" &&
-    !prompt.split("\n\n").includes(READ_PERMISSION_GUIDANCE)
-    ? `${prompt}\n\n${READ_PERMISSION_GUIDANCE}`
-    : prompt;
-}
-
 function workBindingForRequest(
   thread: Thread,
   baked: ThreadWorkBinding | null | undefined,
@@ -468,7 +451,7 @@ export async function persistPreparedPromptBake(
   const bakedTools = toolsFromBakedJson(result.bake.bakedTools);
   const plainTools = toolsFromBakedJson(pendingBake.content.bakedTools) ?? [];
   const { systemPrompt, tools } = renderPromptHints(
-    withReadGuidance(result.bake.composedSystemPrompt, assembled.agentContext.lineage),
+    result.bake.composedSystemPrompt,
     bakedTools ? withInvokedSkillTool(bakedTools, plainTools) : plainTools,
     assembled.promptHints,
   );

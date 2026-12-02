@@ -22,7 +22,6 @@ import type { ThreadWorkBinding } from "@meridian/contracts/works";
 import type { ModelInfo, Tool } from "@meridian-flow/runtime/gateway";
 import type { z } from "zod";
 import type { ResultEvidence } from "../../../shared/model-evidence.js";
-import type { AgentLineage } from "../../file-policy/index.js";
 import type { AskRequestOutcome } from "../asks/ask-service.js";
 import type { FrontierLookups } from "../ports/document-evidence.js";
 import type { DocumentTextPolicy } from "./document-text.js";
@@ -43,7 +42,6 @@ export interface ToolExecutionContext {
   workBinding?: ThreadWorkBinding;
   commandOwner?: Pick<ModelEditKey, "accountId" | "projectId">;
   agentSlug: string | null;
-  lineage: AgentLineage;
   signal?: AbortSignal;
   emitOutputDelta?: (
     toolCallId: string,
@@ -94,7 +92,6 @@ export interface ToolHandlerContext {
   responseIdentity?: ResponseAuthorship;
   workBinding?: ThreadWorkBinding;
   agentSlug: string | null;
-  lineage: AgentLineage;
   emitOutputDelta?: (chunk: { stream: "stdout" | "stderr"; text: string }) => void;
   emitConnectionCall?: (event: {
     sequence: number;

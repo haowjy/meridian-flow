@@ -152,14 +152,6 @@ async function setup(
     async refreshBinding() {
       return undefined;
     },
-    async effectiveBinding<T>(
-      _userId: string,
-      _projectId: string | undefined,
-      _thread: unknown,
-      bound: T,
-    ) {
-      return bound;
-    },
     async followRemovedModel<T>(
       _userId: string,
       _projectId: string | undefined,

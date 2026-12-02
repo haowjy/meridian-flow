@@ -1,7 +1,7 @@
 import type { DocumentId, ProjectId, ThreadId } from "@meridian/contracts/runtime";
 import { chatOwner } from "../../shared/draft-owner.js";
 import type { DocumentLinkScopes, EffectiveDocumentReader } from "../collab/index.js";
-import type { AgentChain, AgentLineage, FileAccess, Principal } from "../file-policy/index.js";
+import type { AgentChain, FileAccess, Principal } from "../file-policy/index.js";
 import type { WorkRepository } from "../projects/index.js";
 import type { ThreadRepository, ThreadWorksRepository } from "../threads/index.js";
 import type { DocumentRevisions } from "./ports/document-revisions.js";
@@ -13,22 +13,17 @@ export function createDocumentRevisions(deps: {
   threadWorks: Pick<ThreadWorksRepository, "findPrimary">;
   works: Pick<WorkRepository, "findById">;
   fileAccess: Pick<FileAccess, "listAccess">;
-  readAgentChain(lineage: AgentLineage): Promise<AgentChain>;
-  lineageFor(threadId: ThreadId): Promise<AgentLineage>;
+  readAgentChain(threadId: ThreadId): Promise<AgentChain>;
 }): DocumentRevisions {
   return {
-    current({ threadId, documentIds, lineage }) {
+    current({ threadId, documentIds }) {
       return deps.links.within({ threadId, viewer: { threadId }, documentIds }, () =>
-        currentIn(threadId, documentIds, lineage),
+        currentIn(threadId, documentIds),
       );
     },
   };
 
-  async function currentIn(
-    threadId: ThreadId,
-    documentIds: readonly string[],
-    lineage?: AgentLineage,
-  ) {
+  async function currentIn(threadId: ThreadId, documentIds: readonly string[]) {
     const thread = await deps.threads.findById(threadId);
     const primary = await deps.threadWorks.findPrimary(threadId);
     const work = primary ? await deps.works.findById(primary.workId) : null;
@@ -40,7 +35,7 @@ export function createDocumentRevisions(deps: {
             accountId: thread.userId as Principal["accountId"],
             agent: {
               projectId: thread.projectId as ProjectId,
-              chain: await deps.readAgentChain(lineage ?? (await deps.lineageFor(threadId))),
+              chain: await deps.readAgentChain(threadId),
               draftOwner: {
                 owner: chatOwner(thread, work),
                 draftId: thread.draftId,

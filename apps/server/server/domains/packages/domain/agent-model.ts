@@ -1,10 +1,7 @@
-import {
-  DEFAULT_AGENT_PERMISSION,
-  type ResolvedAgentConfiguration,
-} from "@meridian/contracts/agents";
-import { effortLevels, type ModelPolicyRule } from "@meridian-flow/mars-schema";
-import picomatch from "picomatch";
+import type { ResolvedAgentConfiguration } from "@meridian/contracts/agents";
+import { effortLevels } from "@meridian-flow/mars-schema";
 import type { NormalizedAgentMetadata } from "./compile-package.js";
+import type { AgentModelEntry } from "./mars.js";
 
 export interface OfferedModel {
   id: string;
@@ -17,10 +14,7 @@ export interface AgentModels {
   offeredModels: readonly OfferedModel[];
 }
 
-export type ModelMetadata = Pick<
-  NormalizedAgentMetadata,
-  "model" | "effort" | "permission" | "model-policies"
->;
+export type ModelMetadata = Pick<NormalizedAgentMetadata, "models" | "effort">;
 
 export interface ModelChoice {
   model: string;
@@ -33,49 +27,70 @@ export function invocationEffort(effort: string | undefined): string | undefined
   return effort !== undefined && efforts.has(effort) ? effort : undefined;
 }
 
-type ModelSettings = Pick<
-  ResolvedAgentConfiguration,
-  "model" | "modelName" | "effort" | "permission"
->;
+type ModelSettings = Pick<ResolvedAgentConfiguration, "model" | "modelName" | "effort">;
 
-const offered = (models: Pick<AgentModels, "modelFor" | "modelUnavailable">, model: string) =>
-  models.modelUnavailable(model).length === 0;
+type ModelLookup = Pick<AgentModels, "modelFor" | "modelUnavailable">;
 
-function matches(rule: ModelPolicyRule, { model, modelName }: ModelChoice): boolean {
-  const { match } = rule;
-  if ("model" in match) return match.model === model;
-  if ("alias" in match) return match.alias === modelName;
-  return picomatch.isMatch(model, match["model-glob"], { dot: true });
-}
-
-function namedChoice(
-  models: Pick<AgentModels, "modelFor" | "modelUnavailable">,
-  name: string,
-): ModelChoice {
-  return { model: models.modelFor(name) ?? name, modelName: name };
+function namedChoice(models: ModelLookup, name: string, exactId = false): ModelChoice {
+  return { model: (exactId ? name : models.modelFor(name)) ?? name, modelName: name };
 }
 
 export function chooseAgentModel(
   meta: ModelMetadata,
-  models: Pick<AgentModels, "modelFor" | "modelUnavailable">,
+  models: ModelLookup,
   override?: string | null,
 ): ModelChoice | undefined {
-  const written = override ?? meta.model;
-  const choice = written === undefined ? undefined : namedChoice(models, written);
-  if (choice && offered(models, choice.model)) return choice;
-  for (const rule of meta["model-policies"] ?? []) {
-    if (rule["no-fallback"]) continue;
-    const { match } = rule;
-    const candidate =
-      "model" in match
-        ? { model: match.model, modelName: match.model }
-        : "alias" in match
-          ? namedChoice(models, match.alias)
-          : undefined;
-    if (candidate && offered(models, candidate.model)) return candidate;
+  const requested = override == null ? undefined : namedChoice(models, override);
+  if (requested && models.modelUnavailable(requested.model).length === 0) return requested;
+  let first = requested;
+  for (const entry of meta.models ?? []) {
+    if (entry["no-fallback"] || entry.match === "glob") continue;
+    const choice = namedChoice(models, entry.model, entry.match === "id");
+    if (models.modelUnavailable(choice.model).length === 0) return choice;
+    first ??= choice;
   }
   const fallback = models.modelFor();
-  return fallback === undefined ? choice : { model: fallback };
+  return fallback === undefined ? first : { model: fallback };
+}
+
+function matchesGlob(pattern: string, model: string): boolean {
+  // Mars recognizes only '*' in model globs; brackets and '?' are literal.
+  const [head, ...rest] = pattern.split("*");
+  const tail = rest.pop();
+  if (tail === undefined) return head === model;
+  const end = model.length - tail.length;
+  let start = head.length;
+  if (start > end || !model.startsWith(head) || !model.endsWith(tail)) return false;
+  for (const segment of rest) {
+    const at = model.indexOf(segment, start);
+    if (at < 0 || at + segment.length > end) return false;
+    start = at + segment.length;
+  }
+  return true;
+}
+
+function matches(entry: AgentModelEntry, { model, modelName }: ModelChoice) {
+  switch (entry.match) {
+    case "glob":
+      return matchesGlob(entry.model, model);
+    case "id":
+      return entry.model === model;
+    default:
+      return entry.model === modelName;
+  }
+}
+
+function entrySettings(meta: ModelMetadata, choice: ModelChoice) {
+  let matched = false;
+  let effort: AgentModelEntry["effort"];
+  let when: string | undefined;
+  for (const entry of meta.models ?? []) {
+    if (!matches(entry, choice)) continue;
+    matched = true;
+    effort ??= entry.effort;
+    when ??= entry.when;
+  }
+  return { matched, effort, when };
 }
 
 export function modelSettings(
@@ -83,33 +98,23 @@ export function modelSettings(
   choice: ModelChoice,
   effort?: string | null,
 ): ModelSettings {
-  return settingsOf(meta, choice, matchingPolicy(meta, choice), effort);
-}
-
-function matchingPolicy(meta: ModelMetadata, choice: ModelChoice) {
-  return meta["model-policies"]?.find((rule) => matches(rule, choice));
-}
-
-function settingsOf(
-  meta: ModelMetadata,
-  choice: ModelChoice,
-  policy?: ModelPolicyRule,
-  effort?: string | null,
-): ModelSettings {
-  const requested = effort ?? policy?.override?.effort ?? meta.effort;
+  const entry = entrySettings(meta, choice);
+  const requested = effort ?? entry.effort ?? meta.effort;
   return {
     model: choice.model,
     ...(choice.modelName !== undefined ? { modelName: choice.modelName } : {}),
     ...(requested !== undefined && requested !== "auto" ? { effort: requested } : {}),
-    permission:
-      policy?.override?.sandbox === "read-only"
-        ? "read"
-        : (meta.permission ?? DEFAULT_AGENT_PERMISSION),
   };
 }
 
-export function pickerModelChoice({ id, displayName }: OfferedModel): ModelChoice {
-  return { model: id, modelName: displayName };
+export function pickerModelChoice(
+  meta: ModelMetadata,
+  { id, displayName }: OfferedModel,
+): ModelChoice {
+  const named = meta.models?.find(
+    (entry) => entry.match !== "glob" && entry.match !== "id" && entry.model === displayName,
+  );
+  return { model: id, modelName: named ? displayName : id };
 }
 
 export function pickerModelDefaults(
@@ -117,28 +122,29 @@ export function pickerModelDefaults(
   own: ModelChoice | undefined,
   models: readonly OfferedModel[],
 ) {
-  if (!meta["model-policies"]?.length) return undefined;
+  if (!meta.models?.length) return undefined;
   return models.flatMap((model) => {
-    const choice = own?.model === model.id ? own : pickerModelChoice(model);
-    const rule = matchingPolicy(meta, choice);
-    return rule
-      ? [
-          {
-            model: model.id,
-            effort: settingsOf(meta, choice, rule).effort ?? null,
-            when: rule.when ?? null,
-          },
-        ]
-      : [];
+    const choice = own?.model === model.id ? own : pickerModelChoice(meta, model);
+    const entry = entrySettings(meta, choice);
+    if (!entry.matched) return [];
+    const effort = entry.effort ?? meta.effort;
+    return [
+      {
+        model: model.id,
+        effort: effort === "auto" ? null : (effort ?? null),
+        when: entry.when ?? null,
+      },
+    ];
   });
 }
 
-export function unmatchedPolicies(meta: ModelMetadata, models: readonly OfferedModel[]) {
-  return (meta["model-policies"] ?? []).flatMap((rule, index) => {
-    if (models.some((model) => matches(rule, pickerModelChoice(model)))) return [];
-    const { match } = rule;
-    const name =
-      "model" in match ? match.model : "alias" in match ? match.alias : match["model-glob"];
-    return [{ index, name }];
+export function unofferedEntries(meta: ModelMetadata, models: readonly OfferedModel[]) {
+  return (meta.models ?? []).flatMap((entry) => {
+    const offered = models.some(
+      (model) =>
+        matches(entry, { model: model.id, modelName: model.displayName }) ||
+        (entry.match === undefined && entry.model === model.id),
+    );
+    return offered ? [] : [entry.model];
   });
 }

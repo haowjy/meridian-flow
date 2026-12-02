@@ -38,8 +38,6 @@ export interface AgentLink {
   scratchOwner: import("../../tree/index.js").ScratchOwner;
 }
 
-export type AgentLineage = readonly Pick<AgentLink, "threadId" | "permission">[];
-
 export type AgentChain = readonly AgentLink[];
 
 export interface DraftOwnerRef {

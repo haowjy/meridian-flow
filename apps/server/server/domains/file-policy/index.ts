@@ -9,7 +9,6 @@ export { createAllowAllFileAccess } from "./allow-all-file-access.js";
 export { isDrafted, skillLevel, sourceDestination } from "./domain/policy.js";
 export {
   type AgentChain,
-  type AgentLineage,
   type AgentLink,
   agentDraftOwner,
   type DraftOwnerRef,

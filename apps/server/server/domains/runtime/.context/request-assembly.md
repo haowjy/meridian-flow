@@ -14,12 +14,11 @@ A chat can run on another model and at another reasoning setting than its Agent'
 `threads.model_override` and `threads.effort_override`, set together by the `thread_set_overrides`
 command and never part of the binding, so a compaction's binding refresh keeps them.
 The Agent catalog's `effectiveBinding` supplies the next turn's model,
-effort and permission. The runtime snapshots those settings and each ancestor’s
-permission at turn start, and reuses them between tool steps. The file policy
-rechecks Work and file state at the write, but uses the same lineage permissions.
+effort. The runtime reuses those settings between tool steps. Tool permission
+comes from the retained binding and its spawn ancestors, not from the model.
 A chat override applies while its row is offered; an
 unavailable override stays stored and the Agent's choice runs. A chat effort
-override beats the policy and the Agent. The picker reads the same result
+override beats the model entry and the Agent. The picker reads the same result
 from the thread's Agent endpoint. Other readers call `threadModelId` (or
 `lazyThreadModel` for its `ModelInfo`), and the summarizer uses the model on
 the turn's request. There is one vocabulary, Mars's ladder (`effortLevels()` in
@@ -33,8 +32,8 @@ up; a name off the ladder runs at the model's default.
 cache rebuild, already predicted as `model_changed`.
 
 The immutable thread binding supplies the retained Agent body, resolved model,
-tools, base effort, and invocation overlay. The latest saved policy list for the
-same primary Agent is live; it does not replace the retained prompt or base settings. A spawn-time `appendSystemPrompt` is
+tools, base effort, and invocation overlay. Settings from the latest saved model list for the same primary
+Agent are live; they do not replace the retained prompt, selected model or base settings. A spawn-time `appendSystemPrompt` is
 additive, never a replacement. Missing binding fails before gateway dispatch;
 catalog removal or advancement cannot change a retained binding, except at a compaction:
 there the successor's bake and first request read the newest saved Agent
@@ -66,8 +65,7 @@ The first assembly writes an immutable `prompt_bakes` row and wins the thread's
 write-once `initialPromptBakeId` under the row lock. A later gateway failure or
 cancellation does not remove it. The first bake commits with a successfully
 prepared run start before the model call. Later turns reuse the baked system
-facts and plain tool definitions. A read-only model policy limits the run and
-adds its permission guidance to the request without baking that guidance. The live `skill` tool may be appended once
+facts and plain tool definitions, including permission guidance from the binding. The live `skill` tool may be appended once
 after its first invocation. [Model hints](tools.md#facts-and-hints) follow the
 resolved model and are applied after tool advertisement, never stored in the
 bake. Live policy still gates execution each turn; freezing pins

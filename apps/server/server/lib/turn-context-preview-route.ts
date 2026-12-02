@@ -22,7 +22,7 @@ export interface TurnContextPreviewRouteDeps {
   repos: Pick<ThreadRepositories, "threads" | "turns" | "blocks" | "promptBakes">;
   modelRequestDebug: ModelRequestDebugStore;
   agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readSource" | "readRevision">;
-  agentCatalog: Pick<BoundAgentCatalog, "followRemovedModel" | "effectiveBinding">;
+  agentCatalog: Pick<BoundAgentCatalog, "followRemovedModel">;
   toolRegistry: ToolRegistry;
   toolExecutor: Pick<ToolExecutor, "getDefinitions">;
   workContext: WorkContextReader;

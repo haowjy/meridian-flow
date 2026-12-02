@@ -107,8 +107,7 @@ try {
         "--mock",
         "@tools/mf/fixtures/mock-write.json",
       );
-      assert.match(sent, /permission_denied/);
-      assert.match(sent, /agent_read_only/);
+      assert.match(sent, /tool_not_allowed|not available|not allowed/i);
       assert.throws(() => mf("doc", "read", "manuscript://Scene"), /No live document/);
     },
   );

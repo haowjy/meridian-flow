@@ -115,16 +115,15 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
 
       const deps = {
         threads: { findById: async (id: string) => ({ id, userId: USER }) },
-        readAgentChain: async ([
-          caller,
-        ]: import("../../domains/file-policy/index.js").AgentLineage) => [
+        readAgentChain: async (threadId: string) => [
           {
-            threadId: caller.threadId,
+            threadId,
             permission: "edit",
             threadWorkId: "work-1",
             scratchOwner: { scope: "work", workId: "work-1" },
           },
         ],
+        readChainPermission: async () => "edit",
         fileAccess: createAllowAllFileAccess(),
         agentRevisions,
       } as unknown as ToolWiringDeps;
@@ -136,7 +135,6 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
           (
             await executor.executeTool({ id: "call-1", name, arguments: input }, {
               threadId,
-              lineage: [{ threadId, permission: "edit" }],
               turnId: "turn-1",
             } as never)
           ).content,

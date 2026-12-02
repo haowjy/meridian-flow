@@ -24,7 +24,7 @@ export function createTestAgentBinding(
           definition: {
             schemaVersion: 1,
             systemPrompt,
-            metadata: { model },
+            metadata: { models: [{ model }] },
           },
         },
         configuration: {

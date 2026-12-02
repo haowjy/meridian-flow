@@ -292,7 +292,7 @@ async function harness(
     repos,
     registrations,
     recordedTurns,
-    referenceReader: createReferenceReader(deps, { admit: async () => null }, async () => []),
+    referenceReader: createReferenceReader(deps, { admit: async () => null }),
   };
 }
 
@@ -522,7 +522,7 @@ const rows: Array<{
       });
       const executed = await createToolExecutor(registry).executeTool(
         { id: "call-write", name: "write", arguments: {} },
-        { threadId: "thread" as ThreadId, turnId: "turn" as TurnId, lineage: [], agentSlug: null },
+        { threadId: "thread" as ThreadId, turnId: "turn" as TurnId, agentSlug: null },
       );
       check(JSON.stringify(executed.result), "persisted result").not.toMatch(HOST_FACTS);
       check(executed.evidence?.shown, "evidence still travels beside it").toHaveLength(1);

@@ -29,6 +29,7 @@ import {
   type AgentModels,
   chooseAgentModel,
   invocationEffort,
+  type ModelMetadata,
   modelSettings,
   pickerModelChoice,
   pickerModelDefaults,
@@ -40,7 +41,6 @@ import {
   type CompiledAgentDefinition,
   type CompiledPackage,
   isError,
-  type NormalizedAgentMetadata,
 } from "./compile-package.js";
 import { agentRevisionId } from "./helpers.js";
 import { agentPath, GRAMMAR_VERSION, skillPath } from "./mars.js";
@@ -98,12 +98,6 @@ export interface BoundAgentCatalog extends PackageSaver {
     thread: BoundThread,
   ): Promise<(AgentRevisionBinding & { revision: AgentRevision }) | undefined>;
   followRemovedModel(
-    userId: string,
-    projectId: string | undefined,
-    thread: BoundThread,
-    bound: AgentRevisionBinding,
-  ): Promise<AgentRevisionBinding>;
-  effectiveBinding(
     userId: string,
     projectId: string | undefined,
     thread: BoundThread,
@@ -464,28 +458,12 @@ export function createBoundAgentCatalog(
       return { ...retained, configuration: settings };
     },
 
-    async effectiveBinding(userId, projectId, thread, bound) {
-      const { retained, settings } = await effectiveBinding(userId, projectId, thread, bound);
-      return { ...retained, configuration: settings };
-    },
-
     async refreshBinding(userId, projectId, thread) {
       const bound = await store.readThreadBinding(thread.id);
       if (!bound?.revision) return undefined;
       return refreshFrom(userId, projectId, thread, bound);
     },
   };
-  async function policyMetadata(
-    revision: AgentRevision,
-    saved: SavedLevels | undefined,
-  ): Promise<NormalizedAgentMetadata> {
-    const retained = await retainedModelMetadata(revision, levels.savedPackage);
-    if (!saved) return retained;
-    const winner = winnerIn(saved, revision.slug)?.agent;
-    if (!winner?.definition || reasonsOf(winner).length) return retained;
-    return { ...retained, "model-policies": winner.definition.metadata["model-policies"] };
-  }
-
   async function effectiveBinding(
     userId: string,
     projectId: string | undefined,
@@ -494,7 +472,7 @@ export function createBoundAgentCatalog(
     known?: { saved: SavedLevels; refreshed: Awaited<ReturnType<typeof refreshFrom>> },
   ) {
     const removed = input.modelUnavailable(bound.configuration.model).length > 0;
-    // A Save can add the first rule or shadow the Agent at another level.
+    // A Save can add the first entry or shadow the Agent at another level.
     const needsSaves = bound.revision && (thread.parentThreadId === null || removed);
     const saved = known?.saved ?? (needsSaves ? await levels.saved(userId, projectId) : undefined);
     const retained =
@@ -502,22 +480,32 @@ export function createBoundAgentCatalog(
         (known ? known.refreshed : await refreshFrom(userId, projectId, thread, bound, saved))) ||
       bound;
     const { revision, configuration, invocationOverlay } = retained;
-    const meta = revision
-      ? await policyMetadata(revision, thread.parentThreadId === null ? saved : undefined)
+    const meta: ModelMetadata = revision
+      ? await retainedModelMetadata(revision, levels.savedPackage)
       : configuration;
+    const winner =
+      saved && revision && thread.parentThreadId === null
+        ? winnerIn(saved, revision.slug)?.agent
+        : undefined;
     const invocation = invocationOverlay?.overrides;
     const metadata = {
       ...meta,
-      effort: invocationEffort(invocation?.effort) ?? meta.effort,
-      permission: invocation?.permission === "read" ? ("read" as const) : meta.permission,
+      models:
+        winner?.definition && !reasonsOf(winner).length
+          ? winner.definition.metadata.models
+          : meta.models,
     };
+    const inferred =
+      revision &&
+      revision.grammarVersion !== GRAMMAR_VERSION &&
+      configuration.modelName === undefined
+        ? chooseAgentModel(meta, input, invocation?.model)
+        : undefined;
     const pinned = {
       model: configuration.model,
       modelName:
         configuration.modelName ??
-        (meta.model !== undefined && input.modelFor(meta.model) === configuration.model
-          ? meta.model
-          : undefined),
+        (inferred?.model === configuration.model ? inferred.modelName : undefined),
     };
     const choice =
       input.modelUnavailable(pinned.model).length > 0 && revision
@@ -525,8 +513,9 @@ export function createBoundAgentCatalog(
         : pinned;
     const override = thread.overrides?.model;
     const selected =
-      override != null && input.modelUnavailable(override).length === 0
+      override != null && override !== choice.model && input.modelUnavailable(override).length === 0
         ? pickerModelChoice(
+            metadata,
             input.offeredModels.find(({ id }) => id === override) ?? {
               id: override,
               displayName: override,
@@ -540,7 +529,11 @@ export function createBoundAgentCatalog(
       choice,
       settings: {
         ...base,
-        ...modelSettings(metadata, selected, thread.overrides?.effort),
+        ...modelSettings(
+          metadata,
+          selected,
+          thread.overrides?.effort ?? invocationEffort(invocation?.effort),
+        ),
       },
     };
   }
@@ -568,10 +561,10 @@ export function createBoundAgentCatalog(
     );
     let moved: { revision: AgentRevision; configuration: ResolvedAgentConfiguration } | undefined;
     if (newest.ok) {
-      const named = newest.revision.definition.metadata.model;
+      const named = newest.configuration.modelName;
       const holds =
         named !== undefined &&
-        named === revision.definition.metadata.model &&
+        named === bound.configuration.modelName &&
         input.modelUnavailable(bound.configuration.model).length === 0;
       const configuration = holds
         ? {

@@ -23,7 +23,6 @@ __mergedSuite("tool-executor.test.ts", () => {
       { id: "call-denied", name: "thread_report", arguments: { ref: "p9" } },
       {
         ...executionBase,
-        lineage: [],
         agentSlug: null,
         threadReport: async () => threadReadError("thread_not_connected", "Not connected"),
       },
@@ -45,12 +44,7 @@ __mergedSuite("spawn-tools.test.ts", () => {
         message: "Child thread already has an active run",
       },
     };
-    const context = {
-      threadId: "thread-1" as never,
-      turnId: "turn-1" as never,
-      lineage: [],
-      agentSlug: null,
-    };
+    const context = { threadId: "thread-1" as never, turnId: "turn-1" as never, agentSlug: null };
     it("reach the model as errors when no run started", async () => {
       const spawned = await executor.executeTool(
         { id: "call-spawn", name: "spawn", arguments: { prompt: "Check chapter 3." } },

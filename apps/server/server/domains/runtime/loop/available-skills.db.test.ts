@@ -67,10 +67,10 @@ You are Writer.
     const writer = writerRow && (await agentRevisions.readRevision(writerRow.id));
     if (!writer) throw new Error("Writer definition missing");
     const configuration = await resolveAgentConfiguration({
-      modelUnavailable: () => [],
       revision: writer,
       store: agentRevisions,
       modelFor: (name) => name ?? "fixture-model",
+      modelUnavailable: () => [],
     });
     const agentCatalog = createBoundAgentCatalog({
       offeredModels: [],

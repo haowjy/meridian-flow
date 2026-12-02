@@ -1,10 +1,9 @@
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
-import type { DocumentId } from "@meridian/contracts/runtime";
+import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
 import type { TreeView } from "../tree/index.js";
 import { decide, destinationFor, levelAt, personLevel } from "./domain/policy.js";
 import {
   type AgentChain,
-  type AgentLineage,
   atLeast,
   type FileAccessDenied,
   type FileDecision,
@@ -21,7 +20,7 @@ import type { FileGrantsPort } from "./ports/file-grants.js";
 interface FileAccessDeps {
   facts: FileFactsPort;
   grants: FileGrantsPort;
-  readAgentChain(lineage: AgentLineage): Promise<AgentChain>;
+  readAgentChain(threadId: ThreadId): Promise<AgentChain>;
 }
 
 export interface FileAccess {
@@ -103,12 +102,12 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
           }),
         ),
       );
-      const chains = new Map<AgentLineage, Promise<AgentChain>>();
-      const freshChain = (lineage: AgentLineage) => {
-        let chain = chains.get(lineage);
+      const chains = new Map<ThreadId, Promise<AgentChain>>();
+      const freshChain = (threadId: ThreadId) => {
+        let chain = chains.get(threadId);
         if (!chain) {
-          chain = deps.readAgentChain(lineage);
-          chains.set(lineage, chain);
+          chain = deps.readAgentChain(threadId);
+          chains.set(threadId, chain);
         }
         return chain;
       };
@@ -202,13 +201,11 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
 
 async function refreshPrincipal(
   principal: Principal,
-  readChain: (lineage: AgentLineage) => Promise<AgentChain>,
+  readChain: (threadId: ThreadId) => Promise<AgentChain>,
 ): Promise<Principal> {
-  if (!principal.agent?.chain.length) return principal;
-  return {
-    ...principal,
-    agent: { ...principal.agent, chain: await readChain(principal.agent.chain) },
-  };
+  const caller = principal.agent?.chain[0];
+  if (!principal.agent || !caller) return principal;
+  return { ...principal, agent: { ...principal.agent, chain: await readChain(caller.threadId) } };
 }
 
 function allows(result: FileDecision, need: FileNeed): boolean {

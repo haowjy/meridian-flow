@@ -1,8 +1,4 @@
-import {
-  type AgentPermission,
-  GENERIC_SUBAGENT_SLUG,
-  type InvocationPatch,
-} from "@meridian/contracts/agents";
+import { GENERIC_SUBAGENT_SLUG, type InvocationPatch } from "@meridian/contracts/agents";
 import type { InvocationCardProps } from "@meridian/contracts/components";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
@@ -46,7 +42,6 @@ type ChildRunResult = SpawnResult | InvalidArgumentsResult;
 
 export interface SpawnChildInput extends ChildDriveInput {
   parentWorkId?: WorkId;
-  parentPermission: AgentPermission;
   agentSlug?: string;
   name?: string;
   from?: string;
@@ -133,10 +128,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
 
     const resolution = await resolveChildInvocation(
       {
-        parentAgent: {
-          ...parentAgent,
-          configuration: { ...parentAgent.configuration, permission: input.parentPermission },
-        },
+        parentAgent,
         requestedSlug: input.agentSlug?.trim() ?? "",
         ...(input.overrides !== undefined ? { overrides: input.overrides } : {}),
         ...(input.appendSystemPrompt !== undefined

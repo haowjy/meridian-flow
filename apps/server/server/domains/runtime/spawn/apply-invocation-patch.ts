@@ -1,7 +1,8 @@
-import type {
-  InvocationPatch,
-  ResolvedAgentConfiguration,
-  RetainedSkillReference,
+import {
+  type InvocationPatch,
+  permissionForTools,
+  type ResolvedAgentConfiguration,
+  type RetainedSkillReference,
 } from "@meridian/contracts/agents";
 import {
   AgentConfigurationError,
@@ -70,6 +71,7 @@ export async function applyInvocationPatch(
     Object.assign(result, await merge(input.patch[key] as never, input));
   }
 
+  if (permissionForTools(result) === "read") result.permission = "read";
   return result;
 }
 

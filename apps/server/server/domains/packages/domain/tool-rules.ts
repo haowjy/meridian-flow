@@ -4,10 +4,7 @@ import { projectRules } from "./mars.js";
 type Rule = Parameters<typeof projectRules>[0][number];
 export type ToolMetadata = { tools?: string[]; "disallowed-tools"?: string[] };
 
-export function projectTools(
-  rules: Rule[],
-  warn?: (code: string, message: string, index: number) => void,
-): ToolMetadata {
+function lowerRules(rules: Rule[], warn?: (code: string, message: string, index: number) => void) {
   const projection = projectRules(rules, "meridian-flow");
   const grants = new Set([...projection.allow, ...projection.ask]);
   const extraDenies = new Set<string>();
@@ -38,9 +35,20 @@ export function projectTools(
   });
   const broadDenies = broadened.length ? projectRules(broadened, "meridian-flow").deny : [];
   const denies = new Set([...projection.deny, ...broadDenies, ...extraDenies]);
+  return { grants, denies, defaultAction: projection.default };
+}
+
+export function projectTools(
+  rules: Rule[],
+  warn: (code: string, message: string, index: number) => void,
+): ToolMetadata {
+  const { grants, denies, defaultAction } = lowerRules(rules, warn);
+  if (denies.has("write") || (defaultAction !== "allow" && !grants.has("write"))) {
+    denies.add("write");
+  }
   const optIn = OPT_IN_TOOLS.filter((name) => grants.has(name) && !denies.has(name));
   const tools =
-    projection.default === "deny"
+    defaultAction === "deny"
       ? [...grants].filter((name) => isAgentTool(name) && !denies.has(name))
       : optIn.length
         ? [...TOOL_CATALOG, ...optIn]
@@ -54,11 +62,10 @@ export function projectTools(
 export function projectSpawnDenials(names: string[]): string[] {
   return names.flatMap((capability) => {
     try {
-      const projected = projectTools([{ capability, action: "deny" }]);
-      // With only denies, an allow-list means Mars read a deny for the wildcard.
-      return projected.tools
+      const { denies, defaultAction } = lowerRules([{ capability, action: "deny" }]);
+      return defaultAction === "deny"
         ? [...TOOL_CATALOG, ...OPT_IN_TOOLS].filter((name) => name !== "return_result")
-        : (projected["disallowed-tools"] ?? []);
+        : [...denies];
     } catch (error) {
       // Unlike file rules, spawn's strings have not been parsed by Mars. One bad key can't drop other denies.
       if (error instanceof Error && "code" in error && error.code === "input.invalid") return [];

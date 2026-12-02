@@ -112,17 +112,16 @@ overridden price or a derived rate. A snapshot row nothing admits is dropped at 
 so two older models can share it). Of those, the shorter id keeps "alias version" and each other is marked with what its
 id adds (`fable 5.1 20261201`): a name once shown never changes when a sibling arrives. Picker names are unique: the
 build fails, naming the models, on two offerings with the same name.
-An Agent file's `model` may be a picker name: `resolveModelName` turns a family alias into its newest available
+An entry in an Agent file's `models` may be a picker name: `resolveModelName` turns a family alias into its newest available
 model and an "alias version" into that model; an id stays as written. `modelFor(gateway)` resolves
 a supplied name without substituting the default. With no argument it returns the host default.
-`chooseAgentModel` in the packages domain decides when to use that default: after the written
-model and any eligible exact-ID or alias policy candidates. If there is no fallback, an unavailable
+`chooseAgentModel` in the packages domain decides when to use that default: after the eligible names in the Agent's list. If there is no fallback, an unavailable
 name still gets a reason. Chat creation, the catalog and spawn use the same selection rule. A
-binding stores the id and keeps the name used to choose it for policy matching; picker overrides
-use the offered row name for the selected ID. A running chat keeps its model while offered.
+binding stores the id and keeps the name used to choose it for entry matching; a picker override stays on the selected ID
+and uses its row name if the Agent lists it. A running chat keeps its model while offered.
 `followRemovedModel` resolves a replacement for a retired model in a saved Agent binding,
 including on named child threads. `refreshBinding` at compaction keeps the
-bound model while the Agent's `model` line is unchanged and the model is still offered; otherwise
+bound model while the chosen name is unchanged and the model is still offered; otherwise
 the chat follows the Agent's current model.
 
 Provider keys are read only from `FLOW_`-prefixed variables (`FLOW_ANTHROPIC_API_KEY`,

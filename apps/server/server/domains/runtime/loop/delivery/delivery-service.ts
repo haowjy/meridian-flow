@@ -1,4 +1,3 @@
-import type { AgentPermission } from "@meridian/contracts/agents";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import { type Block, isPendingPlaceholder } from "@meridian/contracts/threads";
 import type { DetachedWorkTracker } from "../../../../shared/detached-work.js";
@@ -20,7 +19,6 @@ import {
   prefixRows,
   type WriteModeSwitchMessage,
 } from "../next-inbox-work.js";
-import { chainPermission } from "../permissions/agent-chain.js";
 import { persistAndAppendEvents, persistAndAppendTurnStartEvents } from "../persistence.js";
 import type { InboxMessage, Lease, MessageDraft, RunClaim, RunStarter } from "../ports.js";
 import { preparationFailureError } from "../preparation-failure.js";
@@ -89,14 +87,11 @@ export function createRuntimeDelivery(
   async function selectForPreparation(
     threadId: ThreadId,
     at: "boundary" | "prefix",
-    retry?: boolean,
-    permission?: AgentPermission,
   ): Promise<SelectedDelivery<DeliveryBoundarySelection>>;
   async function selectForPreparation(
     threadId: ThreadId,
     at: "run_start" | "boundary" | "prefix",
     retry = false,
-    permission?: AgentPermission,
   ): Promise<SelectedDelivery<DeliverySelection | DeliveryBoundarySelection>> {
     const { pendingBatch, boundIds, eligible, eligibilityKey } = await eligiblePending(threadId);
     const nextWork: InboxWorkSelection =
@@ -105,7 +100,7 @@ export function createRuntimeDelivery(
     const rows = nextWork.kind === "batch" || nextWork.kind === "control" ? nextWork.rows : [];
     const selectedIds = new Set([...rows.map((row) => row.id), ...(control ? [control.id] : [])]);
     const [work, notices, thread] = await Promise.all([
-      workBatch(threadId, rows, permission),
+      workBatch(threadId, rows),
       deps.notices.peek(threadId),
       deps.repos.threads.findById(threadId),
     ]);
@@ -236,11 +231,7 @@ export function createRuntimeDelivery(
     return message;
   };
   let workCursor: ThreadId | undefined;
-  async function workBatch(
-    threadId: ThreadId,
-    batch: InboxMessage[],
-    permission?: AgentPermission,
-  ) {
+  async function workBatch(threadId: ThreadId, batch: InboxMessage[]) {
     const ids = batch
       .filter((message) => message.body.kind === "work_context_refresh")
       .map(({ id }) => id);
@@ -248,9 +239,7 @@ export function createRuntimeDelivery(
     let first = true;
     return {
       ids: visible ? ids : [],
-      workContext: visible
-        ? await deps.workContext.renderForThread(threadId, permission)
-        : undefined,
+      workContext: visible ? await deps.workContext.renderForThread(threadId) : undefined,
       batch: batch.filter((message) => {
         if (message.body.kind !== "work_context_refresh") return true;
         if (!visible || !first) return false;
@@ -748,13 +737,7 @@ export function createRuntimeDelivery(
   ): Promise<AdoptedBatch<TCurrent>> {
     return prepareAndCommit({
       lease: input.lease,
-      select: () =>
-        selectForPreparation(
-          input.lease.threadId,
-          "boundary",
-          false,
-          input.lineage && chainPermission(input.lineage),
-        ),
+      select: () => selectForPreparation(input.lease.threadId, "boundary"),
       signal: input.signal,
       prepare: (selection, work): Promise<PreparedAdoption<TCurrent> | PreparedYield<TCurrent>> =>
         selection.yieldReply ? prepareYield(input) : prepareAdoption(input, selection, work),

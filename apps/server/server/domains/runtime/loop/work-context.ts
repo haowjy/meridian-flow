@@ -22,7 +22,7 @@ export interface RenderedWorkContext {
 }
 
 export interface WorkContextReader {
-  renderForThread(threadId: ThreadId, permission?: AgentPermission): Promise<RenderedWorkContext>;
+  renderForThread(threadId: ThreadId): Promise<RenderedWorkContext>;
 }
 
 function promptText(value: string): string {
@@ -165,7 +165,7 @@ export function createWorkContextReader(deps: {
   readChainPermission(threadId: ThreadId): Promise<AgentPermission>;
 }): WorkContextReader {
   return {
-    async renderForThread(threadId, lineagePermission) {
+    async renderForThread(threadId) {
       const thread = await deps.threads.findById(threadId);
       if (!thread || thread.deletedAt) throw new Error(`Thread unavailable: ${threadId}`);
       const [current, chat, root, permission] = await Promise.all([
@@ -179,7 +179,7 @@ export function createWorkContextReader(deps: {
         })(),
         deps.topPrimaryChats.resolveTopPrimaryChat(threadId),
         deps.threads.findByIdIncludingDeleted(thread.rootThreadId),
-        lineagePermission ?? deps.readChainPermission(threadId),
+        deps.readChainPermission(threadId),
       ]);
       const execution: ThreadExecutionContext = threadExecutionContext(current, thread);
       return {

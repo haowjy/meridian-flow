@@ -1,4 +1,4 @@
-import type { ResolvedAgentConfiguration } from "./execution-knobs.js";
+import type { AgentPermission, ResolvedAgentConfiguration } from "./execution-knobs.js";
 
 export const TOOL_CATALOG = [
   "read",
@@ -40,11 +40,18 @@ export function projectToolPolicy(
       (name) => isAgentTool(name) && !denied.has(name) && name !== SUBAGENT_REPORT,
     ),
   );
+  if (!tools.has("write")) tools.delete("save_agents");
   if (kind === "subagent") {
     tools.delete("ask_user");
     if (!denied.has(SUBAGENT_REPORT)) tools.add(SUBAGENT_REPORT);
   }
   return tools;
+}
+
+export function permissionForTools(
+  configuration: Pick<ResolvedAgentConfiguration, "tools" | "disallowed-tools">,
+): AgentPermission {
+  return projectToolPolicy(configuration, "primary").has("write") ? "edit" : "read";
 }
 
 export function toolsBeyond(

@@ -58,7 +58,6 @@ export async function executeCompaction({
     projection,
     policies: (name) => deps.toolRegistry.getRegistration(name)?.documentText,
     revisions: deps.documentRevisions,
-    lineage: boundary.lineage,
   });
   // Recheck the execution's owned lease after preparation; a remote Stop may have handed back a message
   const owned = await deps.runClaim.readOwned(input.lease);

@@ -1,6 +1,5 @@
 import type { TurnId } from "@meridian/contracts/runtime";
 import type { Block, OrchestratorEvent, Turn } from "@meridian/contracts/threads";
-import type { AgentLineage } from "../../../file-policy/index.js";
 import type { Notice } from "../../../notices/index.js";
 import type { CompactionDecision } from "../compaction/decision.js";
 import type { TerminalCause } from "../execution-finalizer.js";
@@ -88,7 +87,6 @@ export type DeliveryBoundary<TCurrent = undefined> = Pick<
 > & {
   lease: Lease;
   currentTurn: Turn;
-  lineage?: AgentLineage;
   preferredSuccessorTurnId?: TurnId;
   carriedReservedForUserTurnIds?: readonly string[];
   signal?: AbortSignal;

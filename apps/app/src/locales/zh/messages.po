@@ -3593,8 +3593,8 @@ msgid "Markdown"
 msgstr ""
 
 #: src/features/agents/findings.ts
-msgid "mars.toml needs schema = 1 under [package]."
-msgstr ""
+#~ msgid "mars.toml needs schema = 1 under [package]."
+#~ msgstr ""
 
 #: src/features/agents/findings.ts
 msgid "mars.toml: invalid TOML"
@@ -3674,8 +3674,8 @@ msgid "Model for {0}"
 msgstr ""
 
 #: src/features/agents/findings.ts
-msgid "model must be a model's name, like model: sonnet."
-msgstr ""
+#~ msgid "model must be a model's name, like model: sonnet."
+#~ msgstr ""
 
 #: src/features/billing/UsageCard.tsx
 #~ msgid "Monthly usage"
