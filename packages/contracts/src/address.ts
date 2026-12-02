@@ -150,7 +150,7 @@ function readSpacePath(parts: string[], bareFallback = false): Address {
         return makeAddress({ kind: "scratch", owner: { kind: "chat", chatRef: ref } }, path);
       if (folder === "uploads") return makeAddress({ kind: "uploads", chatRef: ref }, path);
     }
-  } else if (bareFallback && !isExplicitSpaceRoot(top)) {
+  } else if (bareFallback && top && !isExplicitSpaceRoot(top)) {
     return makeAddress({ kind: "space" }, ["manuscript", ...parts].join("/"));
   }
   return makeAddress({ kind: "space" }, parts.join("/"));

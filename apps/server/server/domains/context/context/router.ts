@@ -5,6 +5,7 @@ import {
   documentFilenameAt,
   entrySegment,
   filenameForBinary,
+  isUnownedSource,
   type ParsedDocumentFilename,
   readSegment,
   renderFilename,
@@ -191,8 +192,10 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     }
     return bindings;
   }
-  async function resolve(uri: string): Promise<Result<Dispatch, ContextError>> {
-    const address = parseToolAddress(uri);
+  async function resolve(
+    uri: string,
+    address = parseToolAddress(uri),
+  ): Promise<Result<Dispatch, ContextError>> {
     const source = address && sourcePathOf(address);
     if (!address || !source) return Err(invalidAddress(uri, address));
     const { scheme, path } = source;
@@ -585,12 +588,15 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     },
 
     async grep(query: GrepQuery): Promise<Result<GrepResult, ContextError>> {
-      if (query.path) {
-        const r = await resolve(query.path);
+      const { path: scope, ...search } = query;
+      const address = scope ? parseToolAddress(scope) : null;
+      const spaceRoot = address?.mount.kind === "space" && address.path === "";
+      if (scope && !spaceRoot) {
+        const r = await resolve(scope, address);
         if (!r.ok) return r;
         const { adapter, scheme, authority, path, canonical } = r.value;
         if (!adapter.capabilities.searchable) return Ok({ files: [], totalFiles: 0, exact: true });
-        const result = await callAdapter(canonical, () => adapter.grep({ ...query, path }));
+        const result = await callAdapter(canonical, () => adapter.grep({ ...search, path }));
         if (!result.ok) return result;
         const { files, ...rest } = result.value;
         return Ok({ files: files.map((file) => toGrepFile(scheme, authority, file)), ...rest });
@@ -602,8 +608,9 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       let stopped = false;
       for (const [scheme, { adapter, authority }] of await contextualSources()) {
         if (!adapter.capabilities.searchable) continue;
+        if (spaceRoot && (!isUnownedSource(scheme) || scheme === "user")) continue;
         const result = await callAdapter(sourceAddress(scheme, "").normalized, () =>
-          adapter.grep({ ...query, headLimit: query.headLimit - found.length }),
+          adapter.grep({ ...search, headLimit: search.headLimit - found.length }),
         );
         if (!result.ok) continue;
         for (const file of result.value.files) found.push(toGrepFile(scheme, authority, file));

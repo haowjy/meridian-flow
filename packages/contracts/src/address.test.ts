@@ -25,6 +25,8 @@ it.each([
   [" Arc 1/./Ch 2// ", { kind: "space" }, "manuscript/Arc 1/Ch 2", "manuscript/Arc 1/Ch 2"],
   ["/x", { kind: "space" }, "x", "/x"],
   ["/", { kind: "space" }, "", "/"],
+  [".", { kind: "space" }, "", "/"],
+  ["./", { kind: "space" }, "", "/"],
   ["~/.agents/x", { kind: "home" }, ".agents/x", "~/.agents/x"],
   [".meridian/scratch/x", { kind: "scratch" }, "x", ".meridian/scratch/x"],
   [".meridian/uploads/x", { kind: "uploads" }, "x", ".meridian/uploads/x"],
