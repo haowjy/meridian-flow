@@ -4,13 +4,14 @@ import {
   type InvocationPatch,
   type ResolvedAgentConfiguration,
   type RetainedSkillReference,
-  toolsBeyond,
 } from "@meridian/contracts/agents";
 import { type MeridianError, meridianErrorFromSystem } from "@meridian/contracts/errors";
 import {
   type AgentRevision,
   type AgentRevisionBinding,
   type AgentRevisionStore,
+  applyInvocationPatch,
+  limitChildConfiguration,
   resolveAgentConfiguration,
 } from "../../packages/index.js";
 import {
@@ -18,7 +19,6 @@ import {
   type InvalidArgumentsResult,
   invalidArgumentsResult,
 } from "../tools/invalid-arguments.js";
-import { applyInvocationPatch } from "./apply-invocation-patch.js";
 
 export interface ModelFor {
   (named: string): string;
@@ -122,18 +122,14 @@ export async function resolveChildInvocation(
       baseline: configuration,
       patch: input.overrides,
       caller: parentAgent.configuration,
+      modelFor: deps.modelFor,
       resolveSkills: input.resolveSkills,
     });
     configuration = patched.configuration;
     warnings = patched.warnings;
-    if (input.overrides.model !== undefined)
-      configuration.model = deps.modelFor(configuration.model);
   }
 
-  const denied = toolsBeyond(parentAgent.configuration, configuration);
-  if (denied.length)
-    configuration["disallowed-tools"] = [...(configuration["disallowed-tools"] ?? []), ...denied];
-  if (parentAgent.configuration.permission === "read") configuration.permission = "read";
+  limitChildConfiguration(configuration, parentAgent.configuration);
 
   const unavailable = deps.modelUnavailable(configuration.model);
   if (unavailable.length) {

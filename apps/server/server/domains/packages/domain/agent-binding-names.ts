@@ -26,7 +26,6 @@ export async function bindAgentNames(
     packages.set(pkg, pending);
     return pending;
   };
-  const refs = new Map<CompiledPackage, Map<string, RetainedSkillReference>>();
   const resolved = Object.fromEntries(
     await Promise.all(
       [...agents].map(async ([id, node]) => {
@@ -34,13 +33,8 @@ export async function bindAgentNames(
         const skills = async (key: "load" | "available") =>
           Promise.all(
             node.skills[key].map(async (entry) => {
-              const pkg = entry.skill.package;
-              const { packageRevisionId } = await installed(pkg);
-              const byName = refs.get(pkg) ?? new Map<string, RetainedSkillReference>();
-              refs.set(pkg, byName);
-              const ref = byName.get(entry.name) ?? skillReference(packageRevisionId, entry);
-              byName.set(entry.name, ref);
-              return ref;
+              const { packageRevisionId } = await installed(entry.skill.package);
+              return skillReference(packageRevisionId, entry);
             }),
           );
         return [

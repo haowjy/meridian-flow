@@ -28,9 +28,7 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   Mars's levels are used as it grades them (Error: won't load; Warning: written but won't take
   effect; Info: nothing lost) except `definition.duplicate-name` (two Agents or two skills with one
   `name`, compared case-sensitively as Mars does): a Warning, because both work and the picker tells
-  Agents apart by file; `fromMars` writes Flow's own message for it. Flow replaces Mars's
-  missing-skill and missing-provider findings with Warnings at the unresolved entries, since
-  Flow only resolves skills in the same package. A retired restricting key
+  Agents apart by file; `fromMars` writes Flow's own message for it. A retired restricting key
   (`permission`, `disallowed-tools`, `field.retired`) says the Agent "is not limited by it". Warnings
   that lose a restriction (`losesRestriction`) come first in a Save.
   Mars never speaks of a path Flow couldn't read: `checkFiles` gives Mars an empty file there and
@@ -152,8 +150,9 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   `agent-binding-names.ts` compares the reachable Agent definitions, execution settings, resolved names
   and skill-folder digests, not revision ids; saving an unrelated file does not mark the Agent
   stale. Invoked skills pick up new folder contents when still offered. A removed model can
-  trigger refresh before a turn; a child keeps its cap on tools and permission and its explicit
-  invocation overrides. The runtime replaces the binding inside the compaction transaction or
+  trigger refresh before a turn. A child refresh uses the retained revision's model if offered
+  and rebuilds the configuration with the same invocation patch as spawn. It keeps the original
+  cap on tools and permission and retains patched skill pins that can no longer be resolved. The runtime replaces the binding inside the compaction transaction or
   before a turn if the model was removed. A catalog read that fails during compaction keeps the
   binding and logs `binding_refresh.failed`. The chat's read-only Agent view reports the
   effective binding and marks it stale when a compaction would change what runs.

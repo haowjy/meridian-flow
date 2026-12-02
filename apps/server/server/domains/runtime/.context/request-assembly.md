@@ -32,16 +32,16 @@ up; a name off the ladder runs at the model's default.
 `LIVE_TEST_MODEL` redirects at the gateway, so an override cannot bypass it. A change costs a
 cache rebuild, already predicted as `model_changed`.
 
-The immutable thread binding supplies the retained Agent body, resolved model,
+The thread binding supplies the retained Agent body, resolved model,
 tools, effort, and invocation overlay. A spawn-time `appendSystemPrompt` is
 additive, never a replacement. Missing binding fails before gateway dispatch;
-catalog removal or advancement cannot change a retained binding, except at a compaction:
-there the successor's bake and first request read the newest saved Agent
-(`agentCatalog.refreshBinding`, computed in preparation), and the binding row is
-replaced in the compaction's transaction just before `beginPromptEpoch`. No
-other boundary refreshes it, and compaction writes no notice line. Only a
-top-level chat refreshes (no parent): a subagent's
-configuration was built with its parent's overrides and is never rebuilt. An
+catalog saves alone do not change a retained binding. A top-level chat checks for
+a newer saved Agent at compaction: the successor's bake and first request read
+the refreshed binding (`agentCatalog.refreshBinding`, computed in preparation),
+and the compaction replaces the binding just before `beginPromptEpoch` without a
+notice line. A child does not follow new Agent revisions. If its model is removed,
+it rebuilds from its retained revision and spawn overrides before its next turn;
+the frozen prompt is not rebaked just for a model change. An
 automatic compaction in the middle of a long reply continues that reply as the
 successor (`continuingTask`), so the rest of the reply runs on the new
 definition: prompt, tools, permission and model can change partway through

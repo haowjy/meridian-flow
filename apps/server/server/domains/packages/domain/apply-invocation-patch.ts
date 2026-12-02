@@ -5,7 +5,7 @@ import type {
   RetainedSkillReference,
 } from "@meridian/contracts/agents";
 import { effortLevels } from "@meridian-flow/mars-schema";
-import { projectSpawnDenials } from "../../packages/index.js";
+import { projectSpawnDenials } from "./tool-rules.js";
 
 const efforts = new Set<string>(effortLevels());
 
@@ -13,12 +13,13 @@ export async function applyInvocationPatch(input: {
   baseline: ResolvedAgentConfiguration;
   patch: InvocationPatch;
   caller: ResolvedAgentConfiguration;
+  modelFor(name: string): string;
   resolveSkills(names: string[]): Promise<Map<string, RetainedSkillReference | string>>;
 }): Promise<{ configuration: ResolvedAgentConfiguration; warnings: string[] }> {
   const { baseline, patch, caller } = input;
   const warnings: string[] = [];
   const configuration = { ...baseline };
-  if (patch.model !== undefined) configuration.model = patch.model;
+  if (patch.model !== undefined) configuration.model = input.modelFor(patch.model);
   if (patch.effort !== undefined && efforts.has(patch.effort)) configuration.effort = patch.effort;
   if (patch.permission !== undefined) configuration.permission = patch.permission;
   const denied = projectSpawnDenials(patch["disallowed-tools"] ?? []);
@@ -30,17 +31,11 @@ export async function applyInvocationPatch(input: {
 
   if (patch.subagents !== undefined) {
     const roster = new Map(caller.namedTargets.map((target) => [target.name, target]));
-    const allowed = new Map(
-      baseline.namedTargets.map((target) => [target.name, target.definitionRevisionId]),
-    );
+    const child = new Map(baseline.namedTargets.map((target) => [target.name, target]));
     configuration.namedTargets = patch.subagents.flatMap((name) => {
       const target = roster.get(name);
-      if (target && target.definitionRevisionId === allowed.get(name)) return [target];
-      warnings.push(
-        target
-          ? `Subagent "${name}" was left out: not in the child's roster.`
-          : `Subagent "${name}" was left out: not in the caller's roster.`,
-      );
+      if (target) return [child.get(name) ?? target];
+      warnings.push(`Subagent "${name}" was left out: not in the caller's roster.`);
       return [];
     });
   }

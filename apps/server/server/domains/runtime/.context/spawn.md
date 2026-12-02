@@ -18,8 +18,9 @@ projection as Agent files: Mars capabilities and Flow tool names both work,
 and denies Flow cannot scope cover the whole tool. Unknown names add nothing.
 An effort off the Mars ladder leaves the child's own effort alone.
 The child runs with the intersection of its own tools and the parent's, and cannot raise
-permission. A `subagents` override can select only targets the caller and child's rosters share;
-an unrecognized target is skipped with a Warning in the spawn result. Skill overrides check
+permission. A `subagents` override selects names from the caller's roster. If the child's
+roster also contains that name, its target wins. An unknown name is skipped with a warning in
+the spawn result. Skill overrides check
 the caller's effective lists and reachable graph before the project's saved catalog. They pin
 their result on the child without changing the caller.
 

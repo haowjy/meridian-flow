@@ -17,7 +17,8 @@ import type {
   CatalogRevision,
 } from "../ports/agent-revision-store.js";
 import { bindAgentNames, runsDifferently } from "./agent-binding-names.js";
-import { resolveAgentConfiguration } from "./agent-configuration.js";
+import { limitChildConfiguration, resolveAgentConfiguration } from "./agent-configuration.js";
+import { applyInvocationPatch } from "./apply-invocation-patch.js";
 import type { Combined, Layered } from "./combine-agents.js";
 import {
   type AgentSourceSnapshot,
@@ -266,6 +267,30 @@ export function createBoundAgentCatalog(input: {
     };
   };
 
+  async function resolveSkillsIn(
+    saved: SavedLevels,
+    names: string[],
+    retained?: ReadonlyMap<string, RetainedSkillReference>,
+  ) {
+    const catalog = nameCatalog(saved);
+    const result = new Map<string, RetainedSkillReference | string>();
+    await Promise.all(
+      names.map(async (name) => {
+        const { skill, clash } = resolveSkillName(catalog, name);
+        if (skill) {
+          const { packageRevisionId } = await install(skill.package);
+          result.set(name, skillReference(packageRevisionId, { name, skill }));
+        } else {
+          result.set(
+            name,
+            retained?.get(name) ?? clash ?? `No usable skill "${name}" in this project's catalog.`,
+          );
+        }
+      }),
+    );
+    return result;
+  }
+
   const catalog: BoundAgentCatalog = {
     ...saver,
 
@@ -409,20 +434,7 @@ export function createBoundAgentCatalog(input: {
     },
 
     async resolveAgentSkills(userId, { projectId, names }) {
-      const catalog = nameCatalog(await levels.saved(userId, projectId));
-      const result = new Map<string, RetainedSkillReference | string>();
-      await Promise.all(
-        names.map(async (name) => {
-          const { skill, clash } = resolveSkillName(catalog, name);
-          if (skill) {
-            const { packageRevisionId } = await install(skill.package);
-            result.set(name, skillReference(packageRevisionId, { name, skill }));
-          } else {
-            result.set(name, clash ?? `No usable skill "${name}" in this project's catalog.`);
-          }
-        }),
-      );
-      return result;
+      return resolveSkillsIn(await levels.saved(userId, projectId), names);
     },
 
     async resolveSkill(userId, { projectId, slug }) {
@@ -495,23 +507,7 @@ export function createBoundAgentCatalog(input: {
     const { revision } = bound;
     if (thread.parentThreadId !== null) {
       if (modelStillOffered(bound)) return undefined;
-      const model = input.modelFor();
-      if (!model || input.modelUnavailable(model).length > 0) return undefined;
-      const configuration = { ...bound.configuration, model };
-      if (revision) {
-        const saved = await levels.saved(userId, projectId);
-        const refreshed = await configurationIn(saved, revision, model, bound);
-        const overrides = bound.invocationOverlay?.overrides;
-        configuration.agents = { ...configuration.agents, ...refreshed.agents };
-        if (!overrides?.subagents) configuration.namedTargets = refreshed.namedTargets;
-        configuration.skills = {
-          load: overrides?.skills?.load ? configuration.skills.load : refreshed.skills.load,
-          available: overrides?.skills?.available
-            ? configuration.skills.available
-            : refreshed.skills.available,
-        };
-      }
-      return { ...bound, configuration };
+      return refreshChild(userId, projectId, thread.parentThreadId, bound);
     }
     if (!revision) return undefined;
     const saved = await levels.saved(userId, projectId);
@@ -561,6 +557,50 @@ export function createBoundAgentCatalog(input: {
       invocationOverlay: bound.invocationOverlay,
       invokedSkills: { ...bound.invokedSkills, ...pins },
     };
+  }
+  async function refreshChild(
+    userId: string,
+    projectId: string | undefined,
+    parentThreadId: string,
+    bound: AgentRevisionBinding,
+  ): Promise<AgentRevisionBinding | undefined> {
+    const { revision } = bound;
+    const model = input.modelFor(revision?.definition.metadata.model);
+    if (!model || input.modelUnavailable(model).length > 0) return undefined;
+    const [parent, saved] = await Promise.all([
+      store.readThreadBinding(parentThreadId),
+      levels.saved(userId, projectId),
+    ]);
+    if (!parent) throw new Error(`Caller ${parentThreadId} has no retained Agent binding`);
+    const caller = parent.configuration;
+    let configuration: ResolvedAgentConfiguration = { ...caller, model };
+    if (revision) {
+      // Refresh the file's pins, not the lists replaced by the invocation patch.
+      const previous = {
+        ...bound,
+        configuration: { ...bound.configuration, ...bound.configuration.agents[revision.id] },
+      };
+      configuration = await configurationIn(saved, revision, model, previous);
+      configuration.agents = { ...caller.agents, ...configuration.agents };
+    }
+    const patch = bound.invocationOverlay?.overrides;
+    if (patch) {
+      const { load, available } = bound.configuration.skills;
+      const retained = new Map(
+        [...load, ...available].map((reference) => [reference.name, reference]),
+      );
+      ({ configuration } = await applyInvocationPatch({
+        baseline: configuration,
+        patch,
+        caller,
+        // The stored override no longer selects an offered model; use the file's choice.
+        modelFor: () => model,
+        resolveSkills: (names) => resolveSkillsIn(saved, names, retained),
+      }));
+    }
+    limitChildConfiguration(configuration, caller);
+    limitChildConfiguration(configuration, bound.configuration);
+    return { ...bound, configuration };
   }
   return catalog;
 }
