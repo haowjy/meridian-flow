@@ -68,7 +68,7 @@ Info is `TurnInfoButton`'s popover over `response.stats`, which `turnStats`
 section. Cache hit is `cacheReadTokens / cacheReportedInputTokens`: only calls that
 reported cache count, so cache writes are misses. Output speed sums output tokens and
 `generationMs`. Don't derive speed from `latencyMs - timeToFirstTokenMs`: the server nulls
-`generationMs` when backpressure made the measurement unreliable. "Stats for nerds" is
+`generationMs` when backpressure made the measurement unreliable. "Reply details" is
 device-local (`lib/stats-for-nerds.ts`).
 
 Debug opened from a reply's row scopes LLM Calls to every assistant part in that reply;

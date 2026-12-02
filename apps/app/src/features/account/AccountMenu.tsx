@@ -15,8 +15,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { initialsFromName } from "@/features/account/initials";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
+import { cn } from "@/lib/utils";
 
-export function AccountMenu() {
+export function AccountMenu({ variant = "avatar" }: { variant?: "avatar" | "row" }) {
   const { user, loading } = useAuth();
   const { open } = useSettingsNavigation();
   const { dispatch, onCloseAutoFocus } = useMenuActionDispatch();
@@ -42,26 +43,46 @@ export function AccountMenu() {
   };
 
   const email = user?.email ?? null;
+  const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim();
+  const displayName = fullName || email || t`Signed in`;
   const label = email ?? t`Signed in`;
   const initials = initialsFromName(user?.firstName, user?.lastName, email);
+
+  const avatar = (
+    <span
+      className={cn(
+        "grid shrink-0 place-items-center rounded-full border border-border-subtle bg-paper font-medium text-foreground",
+        variant === "row" ? "size-5 text-[11px]" : "size-6 text-xs",
+      )}
+      aria-hidden
+    >
+      {initials}
+    </span>
+  );
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         type="button"
-        className="focus-ring grid size-8 shrink-0 place-items-center rounded-md hover:bg-ink-fill popup-open:bg-ink-fill-strong coarse:size-11"
+        className={cn(
+          "focus-ring shrink-0 rounded-md hover:bg-ink-fill popup-open:bg-ink-fill-strong",
+          variant === "row"
+            ? "flex h-8 w-full min-w-0 items-center gap-2 px-1.5 text-left text-sm text-foreground coarse:h-11"
+            : "grid size-8 place-items-center coarse:size-11",
+        )}
         aria-label={t`Account: ${label}`}
         title={label}
         disabled={loading}
       >
-        <span
-          className="grid size-6 place-items-center rounded-full bg-ink-fill-strong text-xs font-medium text-foreground"
-          aria-hidden
-        >
-          {initials}
-        </span>
+        {avatar}
+        {variant === "row" ? <span className="min-w-0 flex-1 truncate">{displayName}</span> : null}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56" onCloseAutoFocus={onCloseAutoFocus}>
+      <DropdownMenuContent
+        align={variant === "row" ? "start" : "end"}
+        side={variant === "row" ? "top" : "bottom"}
+        className="w-56"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DropdownMenuLabel className="truncate">{email ?? t`Signed in`}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem

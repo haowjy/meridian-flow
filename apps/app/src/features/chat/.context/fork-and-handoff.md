@@ -59,13 +59,13 @@ carries no failure copy or recovery action.
   failure fact on the original seed, not a stand-in.
 - **A refused Retry** (409 `handoff_retry_unavailable`) wrote nothing. The stand-in
   goes and the snapshot refreshes.
-- **Retry waits while the chat is busy.** It stays focusable (`aria-disabled`); the
-  server's 409 covers the race.
+- **A busy chat doesn't block pressing Retry.** The stand-in shows "Handoff brief queued" while
+  the current reply runs. If the server reports `handoff_retry_waiting`, the stand-in keeps
+  sending the same id after `Retry-After` while the chat is mounted. No second press is needed.
 - **Stop** calls the turn cancel route with the seed's id (`useTurnStop`). A seed the
   server doesn't have yet offers no Stop.
 
-After Stop, focus lands on Retry even while it waits, so a screen reader reads its
-wait note with it.
+After Stop, focus lands on Retry.
 
 A seed freezes the source's title for display only, so a trashed source reads
 "<title> (in the trash)". A message sent during the brief chains after the seed and is

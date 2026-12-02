@@ -66,7 +66,6 @@ export function useDraftDock({
     },
     canApply: applicable.length > 0,
     canCommand: files.length > 0 && !generating && !controller.dispositionLocked,
-    deletingToApply: applicable.filter((file) => file.item.tree?.deleted === true),
     apply: () => void controller.pressDraft("apply"),
     discard: () => void controller.pressDraft("discard"),
   };

@@ -246,7 +246,7 @@ dropped `ThreadStoreProvider` during transitions.
 Account replacement synchronously fences the old lifetime before constructing the
 new one; local rehydration does not gate initial render.
 
-`AccountSettingsProvider` owns language, theme and Stats for nerds.
+`AccountSettingsProvider` owns language, theme and Reply details.
 Pending/failed setting commands own displayed intent; only confirmed
 values are relayed or cached. Its account-stamped
 first-paint cache contains confirmed snapshots only, and is used only when the

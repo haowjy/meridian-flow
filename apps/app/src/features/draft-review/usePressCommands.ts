@@ -64,6 +64,7 @@ type Pressed = {
   took: readonly string[];
   placement: Placement;
   landed: number;
+  trashed: number;
 };
 type Unpressed = "failed" | "told";
 type PressTarget = { action: PressAction; documents: readonly string[] | null; whole: boolean };
@@ -317,6 +318,7 @@ export function usePressCommands({
       return {
         commandId: record.sendId,
         drafts: pressed,
+        trashed: result.trashed?.length ?? 0,
         took: [...new Set([...result.documents, ...result.items.map((item) => item.node)])],
         placement,
         landed,
@@ -391,6 +393,7 @@ export function usePressCommands({
             projectId,
             draftId: noticeKey,
             surface: where,
+            trashed: pressed.trashed,
             change: scope.kind === "change",
             wholeDraft: scope.kind === "draft" || scope.kind === "work",
             documents: changed.map((documentId) => ({ documentId, name: named(documentId) })),
@@ -483,7 +486,7 @@ export function usePressCommands({
       const scope = { kind: "turn", turn, draft } as const;
       restoreInForce(
         scope,
-        { commandId: named, drafts: [draft], took: [], placement: [], landed: readAt },
+        { commandId: named, drafts: [draft], took: [], placement: [], landed: readAt, trashed: 0 },
         new EditorPressStep([], () => {}),
       );
     };

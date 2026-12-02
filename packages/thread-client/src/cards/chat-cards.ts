@@ -14,7 +14,7 @@ import type { UnresolvedHandBack } from "../hand-back/operation";
 import type { FailedSendNow } from "../hand-back/send-now";
 import { usageBlockedMessages } from "../run-state/fold-messages";
 import type { RunStateView } from "../run-state/run-state-view";
-import { latestRow } from "../view/latest-row";
+import { latestRow, retryableHandoffSeed } from "../view/latest-row";
 import type { NormalizedTurns } from "../view/normalize-turns";
 import { classifyTurn } from "../view/transcript-model";
 import { handBackCards } from "./hand-back-cards";
@@ -101,23 +101,22 @@ export function chatCards(input: ChatCardsInput): ChatCards {
   const current = (turn: Turn) => eligible.has(turn);
   const placedById = new Map(normalized.placed.map((turn) => [turn.id, turn]));
   const turnsById = new Map(turns.map((turn) => [turn.id, turn]));
-  const newestSeed = [...turns].reverse().find((turn) => isHandoffSeed(turn)) ?? null;
+  const retryableSeed = retryableHandoffSeed(turns);
+  const canRecover = (turn: Turn) => (isHandoffSeed(turn) ? turn === retryableSeed : current(turn));
   const compactQueued = input.controls.some((control) => control.control.kind === "compact");
   for (const turn of turns) {
-    if (turn.status !== "error" || !current(turn)) continue;
+    if (turn.status !== "error" || !canRecover(turn)) continue;
     if (isHandoffSeed(turn)) {
-      if (turn === newestSeed) {
-        cards.push(
-          card({
-            key: turn.id,
-            failure: replyFailure(turn),
-            copy: "brief-failed",
-            action: "retry_brief",
-            anchor: onTurn(turn.id),
-            text: turn.error,
-          }),
-        );
-      }
+      cards.push(
+        card({
+          key: turn.id,
+          failure: replyFailure(turn),
+          copy: "brief-failed",
+          action: "retry_brief",
+          anchor: onTurn(turn.id),
+          text: turn.error,
+        }),
+      );
     } else if (turn.role === "compaction") {
       if (readCompactionFacts(turn).trigger !== "manual") continue;
       if (compactQueued) continue;
@@ -162,11 +161,7 @@ export function chatCards(input: ChatCardsInput): ChatCards {
           requestId: outcome.requestId,
         }),
       );
-    } else if (
-      target.status === "error" &&
-      current(target) &&
-      (!isHandoffSeed(target) || target === newestSeed)
-    ) {
+    } else if (target.status === "error" && canRecover(target)) {
       cards.push(
         card({
           key,

@@ -1,11 +1,12 @@
 import { t } from "@lingui/core/macro";
 import type { AskAnswer, QuestionAnswer, ThreadAsk } from "@meridian/contracts/threads";
 import type { OpenAsk } from "@meridian/thread-client";
-import { ArrowUp } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { ArrowUp, MessageCircleQuestion } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { FailureCard } from "@/components/app/FailureCard";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { FoldToggle } from "@/components/ui/fold-toggle";
 import { IconButton } from "@/components/ui/icon-button";
 import { cn } from "@/lib/utils";
 
@@ -15,11 +16,12 @@ export type QuestionDraft = { step: number; entries: readonly QuestionEntry[] };
 
 export type AskTakeoverProps = {
   open: OpenAsk;
-  draft?: QuestionDraft;
+  draft: QuestionDraft;
   onDraftChange: (draft: QuestionDraft) => void;
   onAnswer: (answer: AskAnswer, sent?: QuestionDraft) => void;
   refused?: boolean;
   onSettle: () => void;
+  onMinimize: () => void;
 };
 
 export function AskTakeover({
@@ -29,6 +31,7 @@ export function AskTakeover({
   onAnswer,
   refused,
   onSettle,
+  onMinimize,
 }: AskTakeoverProps) {
   const { ask, attempt } = open;
   if (attempt?.state === "unsettled") {
@@ -65,15 +68,14 @@ export function AskTakeover({
           </FailureCard>
         </div>
       ) : null}
-      {draft ? (
-        <QuestionTakeover
-          key={ask.id}
-          ask={ask}
-          draft={draft}
-          onDraftChange={onDraftChange}
-          onAnswer={onAnswer}
-        />
-      ) : null}
+      <QuestionTakeover
+        key={ask.id}
+        ask={ask}
+        draft={draft}
+        onDraftChange={onDraftChange}
+        onAnswer={onAnswer}
+        onMinimize={onMinimize}
+      />
     </>
   );
 }
@@ -133,11 +135,13 @@ function QuestionTakeover({
   draft,
   onDraftChange,
   onAnswer,
+  onMinimize,
 }: {
   ask: ThreadAsk;
   draft: QuestionDraft;
   onDraftChange: (draft: QuestionDraft) => void;
   onAnswer: (answer: AskAnswer, sent?: QuestionDraft) => void;
+  onMinimize: () => void;
 }) {
   const titleId = useId();
   const positionId = useId();
@@ -180,23 +184,55 @@ function QuestionTakeover({
     } else onDraftChange({ step: step + 1, entries });
   };
   const picked = entry.choice?.kind === "option" ? entry.choice.label : null;
+  const [otherStep, setOtherStep] = useState<number | null>(null);
+  const otherOpen = otherStep === step || entry.words.length > 0 || entry.choice?.kind === "text";
+  const otherInputRef = useRef<HTMLTextAreaElement>(null);
   const optionList = useRef<HTMLFieldSetElement>(null);
   const shownStep = useRef(step);
   useEffect(() => {
     if (shownStep.current === step) return;
     shownStep.current = step;
+    setOtherStep(null);
     focusControls(optionList.current?.closest<HTMLElement>("[data-ask-takeover]") ?? null);
   }, [step]);
+  const openOther = () => {
+    setOtherStep(step);
+    requestAnimationFrame(() => otherInputRef.current?.focus());
+  };
   return (
     <TakeoverFrame labelledBy={titleId}>
-      {several ? (
-        <div className="-mb-[var(--chat-space-inline)] flex items-baseline gap-[var(--chat-space-block)] px-[var(--chat-space-inline)]">
-          <p id={positionId} className="text-xs text-muted-foreground tabular-nums">
-            {t`${position} of ${count}`}
-          </p>
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the FoldToggle inside is the keyboard toggle; the row click is a mouse convenience. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: same: a mouse convenience over the FoldToggle, keeping the heading outside any button. */}
+      <div
+        onClick={() => {
+          if (!window.getSelection()?.toString()) onMinimize();
+        }}
+        className="interactive -mx-1.5 -mt-1 flex cursor-pointer items-start gap-[var(--chat-space-block)] rounded-lg px-1.5 py-1"
+      >
+        <div className="min-w-0 flex-1">
+          {several ? (
+            <p
+              id={positionId}
+              className="mb-0.5 px-[var(--chat-space-inline)] text-xs text-muted-foreground tabular-nums"
+            >
+              {t`${position} of ${count}`}
+            </p>
+          ) : null}
+          <TakeoverTitle id={titleId}>{question}</TakeoverTitle>
         </div>
-      ) : null}
-      <TakeoverTitle id={titleId}>{question}</TakeoverTitle>
+        <FoldToggle
+          open
+          inline
+          aria-label={t`Minimize question`}
+          onToggle={(event) => {
+            event.stopPropagation();
+            onMinimize();
+          }}
+          className="mt-0.5 shrink-0 pr-1 text-xs"
+        >
+          {t`Hide`}
+        </FoldToggle>
+      </div>
       <fieldset
         ref={optionList}
         data-ask-place=""
@@ -210,7 +246,10 @@ function QuestionTakeover({
             key={option.label}
             type="button"
             aria-pressed={picked === option.label}
-            onClick={() => choose({ kind: "option", label: option.label })}
+            onClick={() => {
+              setOtherStep(null);
+              choose({ kind: "option", label: option.label });
+            }}
             className="focus-ring interactive flex w-full items-start gap-[var(--chat-space-block)] rounded-lg border border-border-subtle bg-background px-[var(--chat-space-block)] py-[var(--chat-space-inline)] text-left"
           >
             <span className="min-w-0 flex-1">
@@ -220,46 +259,59 @@ function QuestionTakeover({
               ) : null}
             </span>
             {option.recommended ? (
-              <Chip kind="label" className="mt-0.5">
+              <Chip kind="label" className="mt-0.5 shrink-0">
                 {t`Recommended`}
               </Chip>
             ) : null}
           </button>
         ))}
-      </fieldset>
-      <div
-        className={cn(
-          "flex items-end gap-[var(--chat-space-inline)] rounded-lg border border-border-subtle bg-background py-1 pl-[var(--chat-space-block)] focus-within:border-focus",
-          several ? "pr-[var(--chat-space-block)]" : "pr-1",
-        )}
-      >
-        <textarea
-          aria-label={t`Your own answer`}
-          placeholder={t`Or type your own answer`}
-          rows={1}
-          value={entry.words}
-          onChange={(event) => type(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            if (entry.choice?.kind === "text") forward();
-          }}
-          className="field-sizing-content max-h-40 min-h-8 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm outline-none placeholder:text-muted-foreground"
-        />
-        {several ? null : (
-          <IconButton
-            type="button"
-            variant="default"
-            size="sm"
-            className="rounded-lg"
-            label={t`Send answer`}
-            disabled={entry.choice?.kind !== "text"}
-            onClick={forward}
+        {otherOpen ? (
+          <div
+            className={cn(
+              "flex items-end gap-[var(--chat-space-inline)] rounded-lg border border-border-subtle bg-background py-1 pl-[var(--chat-space-block)] focus-within:border-focus",
+              several ? "pr-[var(--chat-space-block)]" : "pr-1",
+            )}
           >
-            <ArrowUp />
-          </IconButton>
+            <textarea
+              ref={otherInputRef}
+              aria-label={t`Your own answer`}
+              placeholder={t`Type your own answer…`}
+              rows={1}
+              value={entry.words}
+              onChange={(event) => type(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
+                  return;
+                event.preventDefault();
+                if (entry.choice?.kind === "text") forward();
+              }}
+              className="field-sizing-content max-h-40 min-h-8 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm outline-none placeholder:text-muted-foreground"
+            />
+            {several ? null : (
+              <IconButton
+                type="button"
+                variant="default"
+                size="sm"
+                className="rounded-lg"
+                label={t`Send answer`}
+                disabled={entry.choice?.kind !== "text"}
+                onClick={forward}
+              >
+                <ArrowUp />
+              </IconButton>
+            )}
+          </div>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={false}
+            onClick={openOther}
+            className="focus-ring interactive flex w-full items-center rounded-lg border border-border-subtle bg-background px-[var(--chat-space-block)] py-[var(--chat-space-inline)] text-left text-sm text-muted-foreground hover:text-foreground"
+          >
+            {t`Other…`}
+          </button>
         )}
-      </div>
+      </fieldset>
       <div className="flex flex-wrap items-center gap-x-[var(--chat-space-block)] gap-y-[var(--chat-space-inline)]">
         <Button
           type="button"
@@ -271,6 +323,18 @@ function QuestionTakeover({
         >
           {t`Skip`}
         </Button>
+        {several ? (
+          <Button
+            type="button"
+            variant="quiet"
+            size="sm"
+            onClick={() =>
+              send(entries.map(() => ({ choice: { kind: "skipped" as const }, words: "" })))
+            }
+          >
+            {t`Skip all`}
+          </Button>
+        ) : null}
         {several ? (
           <div className="ml-auto flex items-center gap-[var(--chat-space-inline)]">
             {step > 0 ? (
@@ -302,5 +366,101 @@ function QuestionTakeover({
         ) : null}
       </div>
     </TakeoverFrame>
+  );
+}
+
+export function AskBar({
+  variant,
+  question,
+  position,
+  count,
+  hasError = false,
+  onExpand,
+}: {
+  variant: "minimized" | "strip";
+  question: string;
+  position: number;
+  count: number;
+  hasError?: boolean;
+  onExpand: () => void;
+}) {
+  const expandRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (variant === "minimized" && document.activeElement === document.body) {
+      expandRef.current?.focus({ preventScroll: true });
+    }
+  }, [variant]);
+
+  const content = (
+    <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
+      {count > 1 ? (
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          {t`${position} of ${count}`}
+        </span>
+      ) : null}
+      <span
+        className={cn(
+          "min-w-0 truncate",
+          variant === "minimized"
+            ? "text-sm font-medium text-foreground"
+            : "text-xs text-muted-foreground",
+        )}
+      >
+        {question}
+      </span>
+    </div>
+  );
+
+  if (variant === "strip") {
+    return (
+      <div
+        data-ask-takeover="return-strip"
+        className="flex items-center gap-[var(--chat-space-inline)] px-3 py-1.5"
+      >
+        <MessageCircleQuestion
+          className={cn(
+            "size-3.5 shrink-0",
+            hasError ? "text-destructive" : "text-muted-foreground",
+          )}
+          aria-hidden
+        />
+        {content}
+        <Button type="button" variant="quiet" size="xs" onClick={onExpand}>
+          {t`Answer`}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the FoldToggle inside is the keyboard toggle; the row click is a mouse convenience.
+    // biome-ignore lint/a11y/noStaticElementInteractions: same: a mouse convenience over the FoldToggle.
+    <section
+      data-ask-takeover="minimized"
+      aria-label={t`Minimized question`}
+      onClick={onExpand}
+      className={cn(
+        "interactive flex w-full cursor-pointer items-center gap-[var(--chat-space-inline)] rounded-xl border bg-card px-3 py-2.5 shadow-xs",
+        hasError ? "border-destructive/50" : "border-border",
+      )}
+    >
+      <FoldToggle
+        ref={expandRef}
+        open={false}
+        inline
+        aria-label={t`Expand question`}
+        onToggle={(event) => {
+          event.stopPropagation();
+          onExpand();
+        }}
+        className="min-w-0 flex-1 gap-[var(--chat-space-inline)]"
+      >
+        <MessageCircleQuestion
+          className={cn("size-4 shrink-0", hasError ? "text-destructive" : "text-muted-foreground")}
+          aria-hidden
+        />
+        {content}
+      </FoldToggle>
+    </section>
   );
 }

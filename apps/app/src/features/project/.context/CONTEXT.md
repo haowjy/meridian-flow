@@ -226,8 +226,9 @@ removing `?item=`, it replaces the entry, so Back never toggles review.
 
 An archived Work's chats stay live, and sending doesn't unarchive.
 
-Work creation, archive, restore, delete, rename and Goal editing keep their own failure and undo
-evidence on the destination or row. Command projection is the single optimistic read model, and
+Goal edits submit one Work update on blur or when the editor unmounts. Leaving never waits for the
+update; a failed goal update stays in the journal so Retry is available when the writer returns.
+Command projection is the single optimistic read model for Work updates, and
 account switches clear queued commands. Archive focus follows the Work to its destination tab and,
 on refusal, returns to the origin tab if the user hasn't moved focus elsewhere.
 

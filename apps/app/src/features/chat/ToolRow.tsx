@@ -17,7 +17,7 @@ function ToolRowComponent({ tool }: ToolRowProps) {
   if (isNotesStepHeldResult(tool.result)) {
     return (
       <div data-tool-call-id={tool.toolCallId ?? undefined}>
-        <ActivityRow Icon={Pause} title={t`Not run before compaction`} status="done" />
+        <ActivityRow Icon={Pause} title={t`Not run before the summary`} status="done" />
       </div>
     );
   }

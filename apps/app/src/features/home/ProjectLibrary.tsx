@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { BookOpen, Plus } from "lucide-react";
 import { useProjectListStatus } from "@/client/query/useProjectList";
 import { AppStatus } from "@/components/app/AppStatus";
 import { MeridianMark } from "@/components/app/MeridianMark";
@@ -19,7 +19,7 @@ export function ProjectLibrary() {
   const now = useClock(30_000);
 
   return (
-    <main className="app-scroll h-full bg-background text-foreground">
+    <main className="app-scroll h-full bg-chrome text-foreground">
       <div className="mx-auto max-w-5xl px-5 pb-14 sm:px-8">
         <header className="flex items-center justify-between gap-4 py-3">
           <Link
@@ -98,19 +98,25 @@ export function ProjectLibrary() {
                         className="group focus-ring block rounded-xl"
                         aria-label={t`Open ${title}`}
                       >
-                        <div className="flex aspect-[4/5] items-center justify-center rounded-xl border border-border bg-card p-4 text-center transition-transform ease-out group-hover:-translate-y-1 group-focus-visible:translate-none motion-reduce:transition-none motion-reduce:transform-none">
+                        <div className="relative flex aspect-[4/5] flex-col justify-between overflow-hidden rounded-xl border border-border bg-paper p-4 pl-6 shadow-xs transition-[transform,box-shadow] ease-out group-hover:-translate-y-0.5 group-hover:shadow-sm group-focus-visible:translate-none motion-reduce:transition-none motion-reduce:transform-none">
                           <span
                             aria-hidden
-                            className="max-w-full select-none text-balance break-words text-base font-semibold leading-snug"
-                          >
-                            {title}
-                          </span>
+                            className="pointer-events-none absolute inset-y-0 left-3 w-px bg-border-subtle"
+                          />
+                          <div aria-hidden className="flex items-center justify-between">
+                            <BookOpen className="size-4 text-muted-foreground/60" />
+                            <span className="h-px w-8 bg-border-subtle" />
+                          </div>
+                          <div aria-hidden className="space-y-1.5 opacity-45">
+                            <span className="block h-px w-3/4 bg-border" />
+                            <span className="block h-px w-1/2 bg-border" />
+                          </div>
                         </div>
                       </Link>
-                      <div className="mt-2 flex min-w-0 items-baseline gap-2">
+                      <div className="mt-2.5 min-w-0">
                         <h3
                           title={title}
-                          className="min-w-0 flex-1 cursor-text select-text truncate text-sm font-semibold"
+                          className="cursor-text select-text truncate text-sm font-semibold text-foreground"
                         >
                           {title}
                         </h3>
@@ -118,7 +124,7 @@ export function ProjectLibrary() {
                             This timestamp can differ from the server's English snapshot. */}
                         <p
                           suppressHydrationWarning
-                          className="shrink-0 cursor-text select-text text-xs text-muted-foreground"
+                          className="mt-0.5 cursor-text select-text text-xs text-muted-foreground"
                         >
                           {t`Edited ${formatRelativeTime(project.updatedAt, now)}`}
                         </p>

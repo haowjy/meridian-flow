@@ -132,12 +132,12 @@ export function WorkPickerPanel({
         ) : null}
         {view.status === "loading" ? (
           <ListLine density="menu" status>
-            <Trans>Loading Work…</Trans>
+            <Trans>Loading Works…</Trans>
           </ListLine>
         ) : null}
         {view.status === "error" ? (
           <InlineErrorRow
-            message={t`Couldn't load Work.`}
+            message={t`Couldn't load Works.`}
             onRetry={view.retry}
             retryRef={focusRefs?.retry}
           />

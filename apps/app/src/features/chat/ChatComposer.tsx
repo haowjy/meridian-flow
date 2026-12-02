@@ -78,7 +78,7 @@ function ChatComposerComponent({
     },
     [ref],
   );
-  const takeover = useAskTakeover(accountId, threadId, composer);
+  const ask = useAskTakeover(accountId, threadId, composer);
   const dock = useDraftDock({ threadId, generating, active });
   const openReferenceDocument = useOpenPlacedDocument(projectId);
   const onOpenReference = useCommittedEvent((reference: { uri: string; documentId: string }) => {
@@ -96,12 +96,15 @@ function ChatComposerComponent({
         onDraftChange={draft.updateDraft}
         onOpenReference={onOpenReference}
         ref={composerRef}
-        takeover={takeover}
+        takeover={ask.takeover}
+        askOpen={ask.open}
+        onComposerMutate={ask.takeover ? ask.holdOff : undefined}
         fileDropActive={fileDropActive}
         attached={
           <>
-            {composerStrip ? (
+            {ask.askStrip || composerStrip ? (
               <div className="mx-[var(--chat-space-block)] rounded-t-xl border border-b-0 border-border bg-card">
+                {ask.askStrip}
                 {composerStrip}
               </div>
             ) : null}

@@ -157,13 +157,13 @@ function bounceSaying(bounce: Bounce): {
   sentence: string;
   copy: { word: ReactNode; label: string; take: () => void } | null;
 } {
-  const explanation = t`This place no longer exists.`;
+  const explanation = t`That folder no longer exists.`;
   const { record, typed } = bounce;
   if (typed) {
     const word = <Trans>Copy</Trans>;
     return {
       word,
-      sentence: t`Not renamed: ${explanation} Copy takes the name you typed.`,
+      sentence: t`That folder no longer exists. Use Copy to save the name you typed.`,
       copy: {
         word,
         label: t`Copy the name you typed`,

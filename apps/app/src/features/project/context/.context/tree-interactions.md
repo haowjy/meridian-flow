@@ -299,7 +299,10 @@ the destination comes from the account command journal. A terminal failure leave
 row there; Retry on an unanswered Copy checks the original command without making another.
 An import's rows get their ids from the server, so it selects nothing. Expansion
 stays each tree's: the request goes by folder id, and a tree that mounts just after it (the tab it
-switched to) still takes it.
+switched to) still takes it. A link that reveals a folder goes through the same
+event with `openSidebar`: the shell opens its sidebar or drawer, the source
+waits for the tree to find the folder, and the tree focuses the folder instead
+of selecting placed rows.
 
 Which source shows an entry is one rule (`sourceShowing`, `SourcesBody.tsx`), used for main's
 document, a placement and a creation request: the source on screen when it lists the entry, else

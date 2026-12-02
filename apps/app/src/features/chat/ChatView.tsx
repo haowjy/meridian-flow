@@ -32,7 +32,6 @@ import { useSetThreadOverrides, useThreadOverrides } from "@/client/query/useSet
 import { useTopChat } from "@/client/query/useTopChat";
 import {
   useIsThreadPendingCreation,
-  useOpenAsk,
   useRunStateSlice,
   useThreadActions,
   useThreadAsks,
@@ -143,9 +142,9 @@ export function ChatView({
   useThreadWorkProjections({ threadId, projectId });
   const composerRef = useRef<ComposerHandle>(null);
   useRegisterChatComposer(threadId, composerRef);
-  const askOpen = useOpenAsk(threadId) !== null;
+  const accountId = useAccountId();
   const fileDrop = useFileDrop({
-    enabled: active && !askOpen,
+    enabled: active,
     onDrop: (entries) => composerRef.current?.attachFiles(entries),
   });
   const chatSurfaceRef = useRef<HTMLDivElement>(null);
@@ -156,7 +155,6 @@ export function ChatView({
   }, [active]);
 
   const controller = useMeridianAgent();
-  const accountId = useAccountId();
   const accountSignal = useAccountEpochSignal();
   const openThread = useOpenChatThread();
   const navigation = useChatNavigation();
@@ -297,8 +295,8 @@ export function ChatView({
     () => [
       {
         slug: "compact",
-        name: t`Compact conversation`,
-        description: t`Summarize earlier messages`,
+        name: t`Summarize earlier messages`,
+        description: t`Keep a summary of the conversation so far`,
         run: (instructions) => {
           requestTailFollow();
           enqueueControl(instructions ? { kind: "compact", instructions } : { kind: "compact" });
@@ -660,10 +658,16 @@ export function ChatView({
 
   const links = useChatLinkFollowing({ projectId, activeThread, activeWork, active });
 
+  const { openDocument } = links;
+  const folders = useMemo(
+    () => ({ projectId, openDocument: (documentId: string) => void openDocument({ documentId }) }),
+    [openDocument, projectId],
+  );
+
   return (
     <ChatCardsProvider cards={failureCards.cards} handlers={cardHandlers}>
       <TranscriptLinkNavigationContext.Provider value={links.navigation}>
-        <FolderMenuContext.Provider value={links.folders}>
+        <FolderMenuContext.Provider value={folders}>
           <ChatContextNavigationProvider
             onOpenContextUri={links.doors?.open}
             canOpenContextUri={links.doors?.canOpen}

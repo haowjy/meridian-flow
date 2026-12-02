@@ -1,68 +1,13 @@
-import { i18n } from "@lingui/core";
 import { plural, t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import { useDraftCommandOwner } from "@/client/account/account-context";
 import type { DraftNotice } from "@/client/draft-commands/draft-notices";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
-import { type ReviewFileTarget, reviewFileTargetName } from "@/client/query/work-draft-files";
 import { ActionNotice } from "@/components/app/ActionNotice";
 import { RowWord } from "@/components/app/RowWord";
 import { documentDisplayName } from "@/features/chat/document-display-name";
-
-type CommandQuestion = {
-  kind: "apply-all";
-  sentence: ReactNode;
-  confirm: ReactNode;
-  onKeep(): void;
-  onConfirm(): void;
-  disabled: boolean;
-};
-
-export function useApplyAllQuestion({
-  deleting,
-  apply,
-  confirm,
-  disabled,
-}: {
-  deleting: readonly ReviewFileTarget[];
-  apply: () => void;
-  confirm: ReactNode;
-  disabled: boolean;
-}) {
-  const [asking, setAsking] = useState<readonly string[] | null>(null);
-  const untitled = t`Untitled document`;
-  const cancel = useCallback(() => setAsking(null), []);
-  const question: CommandQuestion | null = asking
-    ? {
-        kind: "apply-all",
-        sentence: <ApplyAllQuestion deleting={asking} />,
-        confirm,
-        onKeep: cancel,
-        onConfirm: () => {
-          setAsking(null);
-          apply();
-        },
-        disabled,
-      }
-    : null;
-  return {
-    question,
-    cancel,
-    start: () =>
-      deleting.length > 0
-        ? setAsking(deleting.map((file) => reviewFileTargetName(file, untitled)))
-        : apply(),
-  };
-}
 
 export function useDraftNotice(draftId: string): DraftNotice | null {
   const { notices } = useDraftCommandOwner();
@@ -110,46 +55,6 @@ export function useDiscardingNotice(documentId: string | null): DraftNotice | nu
   );
 }
 
-export function CommandNotice({
-  notice,
-  question = null,
-}: {
-  notice: DraftNotice | null;
-  question?: CommandQuestion | null;
-}) {
-  const footer = useRef<HTMLDivElement>(null);
-  const asking = question?.kind;
-  useEffect(() => {
-    if (asking) footer.current?.scrollIntoView?.({ block: "nearest" });
-  }, [asking]);
-  if (!question && !notice) return null;
-  const button = "text-button shrink-0 text-xs disabled:opacity-50 coarse:min-h-11 coarse:min-w-11";
-  if (!question && notice) return <DraftNoticeLine notice={notice} />;
-  return (
-    <div
-      ref={footer}
-      className="flex min-h-7 coarse:min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-0.5 text-xs text-muted-foreground"
-      role="status"
-      data-command-question={question?.kind}
-    >
-      <span className="min-w-0 flex-1 basis-48">{question?.sentence}</span>
-      <span className="ml-auto flex shrink-0 items-center gap-2">
-        <button type="button" className={button} onClick={question?.onKeep}>
-          <Trans>Cancel</Trans>
-        </button>
-        <button
-          type="button"
-          className={button}
-          disabled={question?.disabled}
-          onClick={question?.onConfirm}
-        >
-          {question?.confirm}
-        </button>
-      </span>
-    </div>
-  );
-}
-
 export function DraftNoticeLine({
   notice,
   className,
@@ -161,27 +66,31 @@ export function DraftNoticeLine({
   if (notice.kind === "applied") {
     const [first] = notice.documents;
     if (!first) return null;
-    if (notice.surface.kind === "strip")
-      return (
-        <ActionNotice
-          data-command-notice="applied"
-          sentence={plural(notice.documents.length, {
-            one: "# document applied.",
-            other: "# documents applied.",
-          })}
-          action={{ label: <Trans>Undo</Trans>, onClick: notice.undo }}
-          onDismiss={notice.dismiss}
-          className={className}
-        />
-      );
-    if (notice.surface.kind !== "page") return null;
+    const { trashed } = notice;
+    const name = notice.surface.kind === "page" && !notice.change ? first.name : null;
+    let sentence: string | ((name: string) => string);
+    if (name) {
+      sentence = (name) =>
+        trashed ? t`${name} applied. (${trashed} trashed)` : t`${name} applied.`;
+    } else if (trashed) {
+      const count = notice.documents.length;
+      sentence = plural(count, {
+        one: `# change applied. (${trashed} trashed)`,
+        other: `# changes applied. (${trashed} trashed)`,
+      });
+    } else if (notice.surface.kind === "strip") {
+      sentence = plural(notice.documents.length, {
+        one: "# change applied.",
+        other: "# changes applied.",
+      });
+    } else {
+      sentence = t`Change applied.`;
+    }
     return (
       <ActionNotice
         data-command-notice="applied"
-        sentence={
-          notice.change ? t`Change applied to Live.` : (name: string) => t`${name} applied to Live.`
-        }
-        name={notice.change ? null : first.name}
+        sentence={sentence}
+        name={name}
         action={{ label: <Trans>Undo</Trans>, onClick: notice.undo }}
         onDismiss={notice.dismiss}
         className={className}
@@ -273,11 +182,3 @@ export function useDraftNoticeWords(notice: DraftNotice | null): DraftNoticeWord
 export const noticeAction = (container: HTMLElement) =>
   container.querySelector<HTMLElement>("[data-command-notice] [data-row-word]:not(:disabled)") ??
   container.querySelector<HTMLElement>("[data-command-notice] button:not(:disabled)");
-
-function ApplyAllQuestion({ deleting }: { deleting: readonly string[] }) {
-  useLingui();
-  const deletes = new Intl.ListFormat(i18n.locale || undefined, { type: "conjunction" }).format(
-    deleting,
-  );
-  return <>{t`Applying deletes ${deletes}.`}</>;
-}

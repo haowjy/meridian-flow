@@ -4,7 +4,7 @@ import type { DeliveryEvent, DeliveryGroup } from "@meridian/thread-client";
 import { MessageSquareText } from "lucide-react";
 import { ActivityRow } from "../ActivityRow";
 import { useSubagentDisclosure } from "./DisclosureStore";
-import { subagentStatus } from "./display";
+import { subagentMarkName, subagentStatus } from "./display";
 import type { SubagentRun } from "./run-model";
 import { SubagentIdentity, SubagentRow } from "./SubagentRow";
 
@@ -26,7 +26,7 @@ function DeliveryGroupRow({ group }: { group: DeliveryGroup }) {
   const entries = events.map((event) => {
     const update = event.subagentUpdate;
     const run = deliveryRun(event);
-    return { event, run, name: run.agentName || "Subagent", outcome: update?.outcome };
+    return { event, run, name: subagentMarkName(run.agentName), outcome: update?.outcome };
   });
   const first = entries[0];
   if (!first) return null;
@@ -39,10 +39,10 @@ function DeliveryGroupRow({ group }: { group: DeliveryGroup }) {
     names.length > 3 || new Set(names).size < names.length ? (
       stopped.length ? (
         <Trans>
-          {names.length} subagents finished ({stopped.length} stopped)
+          {names.length} background tasks finished ({stopped.length} stopped)
         </Trans>
       ) : (
-        <Trans>{names.length} subagents finished</Trans>
+        <Trans>{names.length} background tasks finished</Trans>
       )
     ) : stopped.length === 0 ? (
       <Trans>{list(names)} finished</Trans>

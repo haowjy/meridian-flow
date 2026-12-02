@@ -15,7 +15,7 @@ import { BandIconButton } from "../shell/BandIconButton";
 import { PaneHeader } from "../shell/PaneHeader";
 import { PanelToggleSpacer } from "../shell/PanelToggleButton";
 import { SidePicker } from "./SidePicker";
-import { useSideItem } from "./SideView";
+import { useClearBrowseFolder, useSideItem } from "./SideView";
 import type { SideFailure } from "./side-item";
 
 export function useSideChatName(projectId: string, chatId: string | null): string {
@@ -80,6 +80,7 @@ export function SideDocumentHeader({
   onOpenInMain: () => void;
 }) {
   const accountId = useAccountId();
+  const clearBrowseFolder = useClearBrowseFolder();
   const Icon = fileKindIcon(document.name);
   return (
     <SideBand
@@ -89,7 +90,10 @@ export function SideDocumentHeader({
       leading={
         <BandIconButton
           label={t`Browse files`}
-          onClick={() => writeLastShownDocument(accountId, projectId, null)}
+          onClick={() => {
+            clearBrowseFolder();
+            writeLastShownDocument(accountId, projectId, null);
+          }}
         >
           <Home aria-hidden />
         </BandIconButton>
@@ -130,10 +134,11 @@ export function SideChatHeader({
 
 export function SideEmptyHeader({ projectId: _projectId }: { projectId: string }) {
   const side = useSideItem();
+  const clearBrowseFolder = useClearBrowseFolder();
   return (
     <PaneHeader
       leading={
-        <BandIconButton label={t`Browse files`} active>
+        <BandIconButton label={t`Browse files`} active onClick={clearBrowseFolder}>
           <Home aria-hidden />
         </BandIconButton>
       }
