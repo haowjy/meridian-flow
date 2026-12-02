@@ -3,8 +3,7 @@
 The rule: an error, Mars's or Flow's, in one Agent's or skill's file leaves that item out of the
 saved version (the rest saves, and the result lists it first); an error in `mars.toml` fails the
 Save and the previous version stays; a warning or info saves, with the warning on the result; an Agent never runs with more
-access because Flow cannot scope a deny, an invalid Flow permission, or a read-only
-model policy ([contracts](../CONTEXT.md)). Two scripts hold it.
+access because Flow cannot scope a deny ([contracts](../CONTEXT.md)). Two scripts hold it.
 
 ## Database probe
 
@@ -18,9 +17,8 @@ and runs the real Drizzle store and catalog over it. It checks:
 - the built-in package: nine Agents, no diagnostics, `resolvePrimary` for the six primaries, and
   `permission: "read"` for Critic and for the two subagents Muse names;
 - Agent files with Errors are left out (an Error in package findings, unbindable); a missing or
-  invalid manifest fails Save; missing references, unscopable tool rules and invalid Flow
-  overrides do not prevent the Agent from running;
-- files that must resolve with exactly the permission or tool lists their rules give (an allow-list is `tools`, `deny` is `disallowed-tools`, `ask` runs as allow, a rule on a tool Flow lacks is met);
+  invalid manifest fails Save; missing references, unscopable tool rules and ignored harness overrides do not prevent the Agent from running;
+- files that must resolve with exactly the permission or tool lists their rules give (an allow-list is `tools`, `deny` is `disallowed-tools`, `ask` runs as allow, a rule on a tool Flow lacks is met; sandbox has no effect on Flow permission);
 - one broken Agent left out while the rest of its package saves, a broken manifest keeping the previous version, and fixing a broken Agent by editing the file and saving;
 - a chat keeping its revision when the file is edited and saved, and a new chat binding the newest save by name;
 - a reader bump: a second reader version's rows, a held old selection reaching the entry's current revision (or refused as unavailable when that revision is), a bound chat's

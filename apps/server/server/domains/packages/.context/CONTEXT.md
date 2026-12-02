@@ -12,9 +12,7 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   and alias rule (`lib/gateway/`, `routes/api/models.get.ts`).
   A package is read whole by `readPackage` (Mars's `prepare`, `migrate` off) for its definitions,
   and judged by `checkFiles` (Mars's `check()`) for its findings, both once per `compilePackage`: it adds the package's `[package.tools]` to each Agent that does not name
-  the key, and Flow adds no tool rule itself. `prepare` upgrades a pre-v1 package and translates a
-  foreign one in memory, so a package whose classification is not `schema-1` makes every Agent
-  unavailable (`flow.package-not-schema-1`, left out when the TOML doesn't parse). Findings are
+  the key, and Flow adds no tool rule itself. Mars's manifest findings decide whether the schema is readable. Findings are
   causes only: an Agent of a package whose `mars.toml` has an Error carries that Error and nothing
   of its own about not being read, so every reader (the Agents tab, the Save result, `save_agents`)
   shows them as they are. `check()` reports a file's
@@ -36,7 +34,7 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   Info is kept in the package status and stored rows (the editor marks a key "not in effect" from
   `field.unknown`); `shownFindings` (`@meridian/contracts/agents`) drops it, and every list, chip,
   count, Save result and the `save_agents` text goes through it. Flow adds only what
-  Mars can't judge: its tool and permission rules, unreadable files, and missing or unreadable
+  Mars can't judge: its tool projection, model availability, unreadable files, and missing or unreadable
   dependencies. Flow vendors no dependencies yet. Compile keeps authored skill and subagent names
   and discards Mars's package-local `skill-ref.*` findings. A name only gets a verdict against a
   project's catalog.
@@ -46,11 +44,14 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   nothing can run it. `AgentRevision` is an available Agent; the store reads the
   runtime uses return only those, and `readThreadBinding` throws on a bound row
   with no definition. `CatalogRevision` is the row either way, for the catalog.
-- Flow checks its own `harness-overrides.meridian-flow` block from the file as
-  written. Mars warns on non-map blocks; Flow ignores them. Unknown keys warn but don't run,
-  and an invalid `permission` warns and becomes `read`. A `sandbox: read-only` on the Agent
-  or in any of its model policies caps the whole Agent at `read` until policies can apply per
-  model. Model policies still warn because Flow does not apply them per model.
+- Flow stores Mars's Agent and model-entry `sandbox` settings but does not apply them: there
+  is no shell sandbox. Author document access with `tools` instead. With no tool rules, the
+  ordinary Flow tools are available. Deny-only rules also keep Flow's defaults for unnamed tools.
+  A list of grants limits document editing to Agents with an unscoped `write` or `edit` grant
+  or a wildcard grant; a deny still wins. Flow cannot grant document editing for a path pattern.
+  Flow projects both capabilities to `write`, which also edits Work notes and Agent files.
+  The binding derives its read/edit cap from this projection. The current chain caps
+  document and Work mutations. The turn also drops `write` and `save_agents` for a read chain.
 - Mars projects `tools` for `meridian-flow`; Flow fills the gaps for tools it publishes that
   Mars doesn't map. A tool neither recognizes is ignored with a Warning. A deny that cannot be
   scoped is broadened to a whole-tool deny with a Warning; an unscopable grant is not applied.
@@ -129,10 +130,11 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   Preloads ignore both skill invocation flags; offering a model activation or a writer's slash
   invocation still checks the respective flag.
 - `save_agents` is off by default: an Agent has it only when its `tools` rules name it
-  (`tools: {save_agents: allow}`, `OPT_IN_TOOLS`). Mars's tool vocabulary has no name for it, so
+  (`tools: {write: allow, save_agents: allow}`, `OPT_IN_TOOLS`). Mars's tool vocabulary has no name for it, so
   `tool-rules.ts` fills the gap after Mars projects the rules and writes the name into `tools`
-  (the full catalog plus it when the file has no allow-list). It requires `packages`; it never
-  means "all".
+  (the full catalog plus it when the file has no allow-list). If those rules grant `save_agents`
+  without document editing, the Agent gets a Warning and cannot use the tool.
+  It requires `packages`; it never means "all".
 - `files` is read from the files, not the saves: every level's Agent and skill file, winner or not,
   with its reasons (errors only), its `change` since the saved version, whether the writer picks it (`pickable`: false for a subagent or a model-only skill, which are not
   broken), what it hides and what hides it (`layerByName`), and every package's Save state. A
@@ -149,17 +151,23 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   a declaration from an Agent itself drops that name on refresh. `runsDifferently` in
   `agent-binding-names.ts` compares the reachable Agent definitions, execution settings, resolved names
   and skill-folder digests, not revision ids; saving an unrelated file does not mark the Agent
-  stale. Invoked skills pick up new folder contents when still offered. A removed model can
-  trigger refresh before a turn. A child refresh uses the retained revision's model if offered
-  and rebuilds the configuration with the same invocation patch as spawn. It keeps the original
-  cap on tools and permission and retains patched skill pins that can no longer be resolved. The runtime replaces the binding inside the compaction transaction or
-  before a turn if the model was removed. A catalog read that fails during compaction keeps the
+  stale. Editing a model's `when` note leaves the Agent's own chats current but refreshes a
+  parent that shows the note in its roster. Invoked skills pick up new folder contents when still offered. A removed model can
+  trigger refresh before a turn. A child keeps its Agent revision and rebuilds its configuration
+  with the same model list and invocation patch as spawn. Its tools cannot exceed either the
+  caller's current grant or the child's original grant; document access follows the resulting
+  tools. Patched skill pins that no longer resolve stay pinned. The runtime replaces the binding
+  inside the compaction transaction or before a turn if the model was removed. A catalog read that fails during compaction keeps the
   binding and logs `binding_refresh.failed`. The chat's read-only Agent view reports the
   effective binding and marks it stale when a compaction would change what runs.
 - A level root with no `mars.toml` is a package named for the level. When package-wide tool
   rules are supported, deleting that manifest drops them.
 - The adapter reads files one by one, so a multi-file Apply can be seen half done; an Agent's
   access comes from its own file and the chain takes the minimum, so this never widens one.
+- `effectiveConfiguration` supplies model and effort at turn start and to
+  `GET /api/threads/:id/agent`. The turn keeps those settings across its tool calls. `followRemovedModel` only writes a retained replacement binding,
+  never the chat override or the effective model settings it returns to the turn.
+
 - **Fetching a tree** goes through the `PackageFetcher` port (`ports/package-fetcher.ts`): `fetchTree({ url, pin? }, budget)`
   returns the resolved commit SHA, the ref and import root the URL named, and the files as bytes under that root. A
   `pin` (the `commit`, `ref` and `path` an earlier fetch returned) makes the fetch read exactly that commit with no ref call, so import's second call matches inspect's and survives a deleted branch. A returned tree is read-only. `createGithubPackageFetcher`
@@ -185,3 +193,39 @@ Checks: `tools/qa/probes/agents-through-mars/run.mts` (database) and
 
 [definitions]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/definitions.md
 [packages]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/definitions.md#packages-and-availability
+
+### Agent models
+
+The first entry of an Agent's `models` is its default. Flow tries the entries in
+order, skipping `no-fallback`, then uses its host default if none is offered.
+The host default doesn't inherit a rejected choice's name. An explicit chat or
+spawn pick beats the default when offered. Flow resolves IDs and the aliases in
+its model picker; it doesn't run Mars's CLI harness routing or user config
+overlays. Save warns about names the host doesn't offer.
+
+`agent-model.ts` applies an entry by the name used to choose the model, not by
+every alias the ID can answer to. A chat pick stores the row's ID. For that row,
+use its picker name if the profile lists it, otherwise the ID. Picking the
+Agent's own row clears the override and keeps the name the Agent chose by. Mars
+still accepts `model` and `model-policies`: `mars.ts` folds them into the same
+list, keeping legacy exact-ID, alias and glob matching. Globs use only `*`, set
+effort the entry leaves unset, and never add a fallback or a `when` mark.
+
+An explicit effort beats the entry's `effort`, then the Agent's base effort.
+An entry with `effort: auto` requests the model's own default. Entry sandbox,
+approval and network do not affect Flow. A chat uses its retained model and
+effort until its binding refreshes. A chat model override looks up effort
+against the retained revision, not the latest Save. Compaction resolves the
+current primary Agent from its list again. If a retained model leaves the
+host, Flow tries to replace it before the next turn. A spawned child keeps
+its revision and spawn effort override. Its parent's named roster shows each
+authored model choice with its `when` note.
+
+**Picker contract.** `GET /api/agents` gives each Agent's resolved default
+model and base effort. `GET /api/threads/:id/agent` gives the next turn's
+effective model and effort, the chat's overrides, and its default model and
+base effort. Both return `modelDefaults` as `{ model, effort }` rows
+for models with a matching entry. Join by the ID from `GET /api/models`.
+Each row gives the requested effort before applying the model's ladder; a
+null effort uses the model's own default. For an unmarked model, use the base
+effort.

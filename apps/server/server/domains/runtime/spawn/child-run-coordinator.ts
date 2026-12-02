@@ -21,7 +21,10 @@ import { type InvalidArgumentsResult, renderInvalidArguments } from "../tools/in
 import { appendSubagentActivity } from "./activity-event.js";
 import { authorizeThreadMessage } from "./authorize-thread-message.js";
 import type { ChildDriveInput, ChildRunDriver, PreparedChild } from "./child-run-driver.js";
-import { type ModelFor, resolveChildInvocation } from "./resolve-child-invocation.js";
+import {
+  type ResolveChildInvocationDeps,
+  resolveChildInvocation,
+} from "./resolve-child-invocation.js";
 import { resolveReadableThread } from "./resolve-readable-thread.js";
 import {
   invocationAgentName,
@@ -62,7 +65,8 @@ export interface ChildRunOptions {
   transcript?: SpawnTranscript;
 }
 
-export interface ChildRunCoordinatorDeps {
+export interface ChildRunCoordinatorDeps
+  extends Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable"> {
   driver: ChildRunDriver;
   repos: {
     threads: Pick<
@@ -85,8 +89,6 @@ export interface ChildRunCoordinatorDeps {
   wakes: Pick<RunClaim, "wakeRefusal">;
   agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readRevision" | "bindThread">;
   agentCatalog: Pick<BoundAgentCatalog, "resolveAgentSkills">;
-  modelFor: ModelFor;
-  modelUnavailable(model: string): string[];
   eventSink: EventSink;
 }
 

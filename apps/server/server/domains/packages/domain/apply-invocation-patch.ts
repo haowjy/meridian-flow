@@ -4,25 +4,62 @@ import type {
   ResolvedAgentNames,
   RetainedSkillReference,
 } from "@meridian/contracts/agents";
-import { effortLevels } from "@meridian-flow/mars-schema";
+import type { AgentRevision } from "../ports/agent-revision-store.js";
+import { limitChildConfiguration, resolveAgentConfiguration } from "./agent-configuration.js";
+import {
+  type AgentModels,
+  chooseAgentModel,
+  invocationEffort,
+  modelSettings,
+} from "./agent-model.js";
 import { projectSpawnDenials } from "./tool-rules.js";
 
-const efforts = new Set<string>(effortLevels());
+export async function resolveInvocationConfiguration(input: {
+  revision: AgentRevision | null;
+  names: ResolvedAgentConfiguration["agents"];
+  caller: ResolvedAgentConfiguration;
+  patch?: InvocationPatch;
+  previous?: ResolvedAgentConfiguration;
+  models: Pick<AgentModels, "modelFor" | "modelUnavailable">;
+  resolveSkills(names: string[]): Promise<Map<string, RetainedSkillReference | string>>;
+}): Promise<Awaited<ReturnType<typeof applyInvocationPatch>> | undefined> {
+  const { caller, models, patch, revision, names } = input;
+  const metadata = revision?.definition.metadata ?? caller;
+  const inherited = revision ? undefined : { model: caller.model, modelName: caller.modelName };
+  const choice = chooseAgentModel(metadata, models, patch?.model, inherited);
+  if (!choice) return undefined;
+  const baseline = revision
+    ? resolveAgentConfiguration({ revision, names, model: choice.model })
+    : caller;
+  const { effort: _effort, modelName: _modelName, ...base } = baseline;
+  const configuration = {
+    ...base,
+    ...modelSettings(metadata, choice, invocationEffort(patch?.effort)),
+  };
+  const result = patch
+    ? await applyInvocationPatch({
+        baseline: configuration,
+        patch,
+        caller,
+        resolveSkills: input.resolveSkills,
+      })
+    : { configuration, warnings: [] };
+  const limits = input.previous ? [caller, input.previous] : [caller];
+  limitChildConfiguration(result.configuration, ...limits);
+  return result;
+}
 
 export async function applyInvocationPatch(input: {
   baseline: ResolvedAgentConfiguration;
-  patch: InvocationPatch;
+  patch: Omit<InvocationPatch, "model" | "effort">;
   caller: ResolvedAgentConfiguration;
-  modelFor(name: string): string;
   resolveSkills(names: string[]): Promise<Map<string, RetainedSkillReference | string>>;
 }): Promise<{ configuration: ResolvedAgentConfiguration; warnings: string[] }> {
   const { baseline, patch, caller } = input;
   const warnings: string[] = [];
   const configuration = { ...baseline };
-  if (patch.model !== undefined) configuration.model = input.modelFor(patch.model);
-  if (patch.effort !== undefined && efforts.has(patch.effort)) configuration.effort = patch.effort;
-  if (patch.permission !== undefined) configuration.permission = patch.permission;
   const denied = projectSpawnDenials(patch["disallowed-tools"] ?? []);
+  if (patch.permission === "read") denied.push("write");
   if (denied.length) {
     configuration["disallowed-tools"] = [
       ...new Set([...(baseline["disallowed-tools"] ?? []), ...denied]),

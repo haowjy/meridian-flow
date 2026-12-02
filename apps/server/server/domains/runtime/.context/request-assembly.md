@@ -13,16 +13,15 @@ cache warmth.
 A chat can run on another model and at another reasoning setting than its Agent's:
 `threads.model_override` and `threads.effort_override`, set together by the `thread_set_overrides`
 command and never part of the binding, so a compaction's binding refresh keeps them.
-`turnGatewayParams` (turn-context-assembly) resolves it per request: the override while the gateway
-lists it, else the Agent's model, else the default. An id the gateway no longer lists runs on the
-Agent's model, and `turns.model` records what ran; a client tells "fell back" from "chosen" by
-comparing the override with the newest turn's model, or with `GET /api/models` (`available`) for the
-turn about to run. The effort override always replaces the Agent's effort; the server never drops it. The
-gateway's `resolveReasoning` clamps whichever runs to the nearest level the resolved model accepts,
-as it does for the Agent's own level. The chat's model is one rule: the binding after `followRemovedModel` (`followedThreadBinding`), then
-`turnGatewayParams`. The turn applies it while assembling its request; every other reader calls
-`threadModelId` (or `lazyThreadModel` for its `ModelInfo`), and the summarizer reads the model off
-the turn's request it was handed. There is one vocabulary, Mars's ladder (`effortLevels()` in
+The Agent catalog's `effectiveBinding` supplies the next turn's model,
+effort. The runtime reuses those settings between tool steps. Tool permission
+comes from the retained binding and its spawn ancestors, not from the model.
+A chat override applies while its row is offered; an
+unavailable override stays stored and the Agent's choice runs. A chat effort
+override beats the model entry and the Agent. The picker reads the same result
+from the thread's Agent endpoint. Other readers call `threadModelId` (or
+`lazyThreadModel` for its `ModelInfo`), and the summarizer uses the model on
+the turn's request. There is one vocabulary, Mars's ladder (`effortLevels()` in
 `@meridian-flow/mars-schema`: none, minimal, low, medium, high, xhigh, max), and the gateway is built with it
 (`reasoningLevels`). An Agent file's `effort` (checked where Mars reads the file), a chat's override and the request's
 `reasoning` are the level's name, unchanged: `xhigh` stays `xhigh`, `none` is off where the model lists it. `auto` and a
@@ -32,15 +31,16 @@ up; a name off the ladder runs at the model's default.
 `LIVE_TEST_MODEL` redirects at the gateway, so an override cannot bypass it. A change costs a
 cache rebuild, already predicted as `model_changed`.
 
-The thread binding supplies the retained Agent body, resolved model,
-tools, effort, and invocation overlay. A spawn-time `appendSystemPrompt` is
+The immutable thread binding supplies the retained Agent body, resolved model,
+tools, resolved effort, and invocation overlay. A writer's model override uses
+the retained Agent's model list, not the latest Save. A spawn-time `appendSystemPrompt` is
 additive, never a replacement. Missing binding fails before gateway dispatch;
 catalog saves alone do not change a retained binding. A top-level chat checks for
 a newer saved Agent at compaction: the successor's bake and first request read
 the refreshed binding (`agentCatalog.refreshBinding`, computed in preparation),
 and the compaction replaces the binding just before `beginPromptEpoch` without a
 notice line. A child keeps its own Agent revision. If its model is removed, it
-rebuilds from that revision and its spawn overrides before its next turn; its
+selects from that revision’s model list and reapplies its spawn overrides before its next turn; its
 subagent and skill names re-resolve against the saved catalog, keeping pins that
 no longer resolve;
 the frozen prompt is not rebaked just for a model change. An
@@ -53,7 +53,7 @@ starts unbaked.
 
 The composed prompt layers the Agent body, additive overlay, frozen Work
 context, available skills/descriptions, preloaded skill bodies, named spawn
-roster, the connections' catalogue (only when the thread's policy has `mcp_call`; its
+roster (each subagent's model choices and `when` notes), the connections' catalogue (only when the thread's policy has `mcp_call`; its
 connections are saved in the bake as `bakedConnections`, and a subagent takes its parent's bake in
 effect), document dialect, runtime URI guidance, and the subagent report
 instruction last. Bound `skills.load` bodies are baked into the first prompt;
@@ -67,7 +67,7 @@ The first assembly writes an immutable `prompt_bakes` row and wins the thread's
 write-once `initialPromptBakeId` under the row lock. A later gateway failure or
 cancellation does not remove it. The first bake commits with a successfully
 prepared run start before the model call. Later turns reuse the baked system
-facts and plain tool definitions. The live `skill` tool may be appended once
+facts and plain tool definitions, including permission guidance from the binding. The live `skill` tool may be appended once
 after its first invocation. [Model hints](tools.md#facts-and-hints) follow the
 resolved model and are applied after tool advertisement, never stored in the
 bake. Live policy still gates execution each turn; freezing pins
