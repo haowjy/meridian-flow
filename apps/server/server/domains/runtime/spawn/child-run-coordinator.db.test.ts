@@ -138,7 +138,7 @@ async function fixture(
     files: {
       "mars.toml": '[package]\nname = "test-agents"\nversion = "0.1.0"\nschema = 1\n',
       "agents/critic.md":
-        "---\nname: Critic\nmodel: critic-model\nmode: primary\nharness-overrides:\n  meridian-flow:\n    permission: read\n---\nYou are Critic.",
+        "---\nname: Critic\nmodel: critic-model\nmode: primary\ntools: {edit: deny}\n---\nYou are Critic.",
       "agents/hidden.md": "---\nname: Hidden\nmodel: hidden-model\nmodel-invocable: false\n---\n",
       "skills/continuity/SKILL.md":
         "---\nname: continuity\ndescription: Check facts against canon.\n---\n\ncontinuity body.\n",
@@ -155,7 +155,7 @@ async function fixture(
     files: {
       "mars.toml": '[package]\nname = "test-parent"\nversion = "0.1.0"\nschema = 1\n',
       "agents/parent.md":
-        "---\nname: Parent\nmode: primary\nmodel: parent-model\neffort: high\ntools:\n  ask_user: deny\n---\n",
+        "---\nname: Parent\nmode: primary\nmodel: parent-model\neffort: high\ntools:\n  write: allow\n  ask_user: deny\n---\n",
     },
   });
   const parentRevision = parentInstalled.definitions[0];
@@ -381,7 +381,7 @@ describe("ChildRunCoordinator spawn selection", () => {
 
 describe("ChildRunCoordinator invocation overlay", () => {
   it("limits a named child to the tools its parent has", async () => {
-    const { coordinator, revisions, repos, critic, parent } = await fixture();
+    const { coordinator, revisions, repos, parentConfiguration, parent } = await fixture();
     const restrictedParent = await repos.threads.create({
       aiWriteMode: "direct",
       userId: parent.userId,
@@ -393,27 +393,24 @@ describe("ChildRunCoordinator invocation overlay", () => {
       {
         model: "parent-model",
         skills: { load: [], available: [] },
-        namedTargets: [{ name: "critic", definitionRevisionId: critic.id }],
-        agents: { [critic.id]: { skills: { load: [], available: [] }, namedTargets: [] } },
-        permission: "edit" as const,
+        namedTargets: parentConfiguration.namedTargets.filter(({ name }) => name === "hidden"),
+        agents: parentConfiguration.agents,
+        permission: "read" as const,
         "disallowed-tools": ["write"],
       },
       null,
     );
-    const spawn = (overrides?: { "disallowed-tools": string[] }) =>
-      coordinator.runChildOrRefusal(
-        {
-          kind: "spawn",
-          parentThread: restrictedParent,
-          parentTurnId: RESTRICTED_PARENT_TURN_ID,
-          parentExecutionId: "parent-execution",
-          agentSlug: "critic",
-          prompt,
-          ...(overrides ? { overrides } : {}),
-        },
-        { mode: "foreground" },
-      );
-    const narrowed = await spawn();
+    const narrowed = await coordinator.runChildOrRefusal(
+      {
+        kind: "spawn",
+        parentThread: restrictedParent,
+        parentTurnId: RESTRICTED_PARENT_TURN_ID,
+        parentExecutionId: "parent-execution",
+        agentSlug: "hidden",
+        prompt,
+      },
+      { mode: "foreground" },
+    );
     if (!("status" in narrowed) || narrowed.status !== "completed")
       throw new Error("Expected a run");
     const binding = await revisions.readThreadBinding(narrowed.report.threadId);
@@ -452,7 +449,7 @@ describe("ChildRunCoordinator invocation overlay", () => {
     await revisions.bindThread(
       readParent.id,
       null,
-      { ...parentBinding.configuration, permission: "read" },
+      { ...parentBinding.configuration, "disallowed-tools": ["write"], permission: "read" },
       null,
     );
     const underReadParent = await spawn(readParent, "", "edit");

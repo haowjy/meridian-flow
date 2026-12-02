@@ -168,7 +168,7 @@ export function CreationComposer({
         submitDisabledReason={
           unavailableMessage ??
           (!worksReady
-            ? t`Loading Work`
+            ? t`Loading Works…`
             : !agentsReady
               ? agents.isError
                 ? t`Couldn't load agents.`

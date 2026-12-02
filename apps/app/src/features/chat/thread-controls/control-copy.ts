@@ -32,9 +32,9 @@ export function controlStatusCopy(
     case "sending":
     case "queued":
     case "withdraw_failed":
-      return t`Compaction queued`;
+      return t`Summary queued`;
     case "failed":
-      return t`Couldn't queue the compaction.`;
+      return t`Couldn't queue the summary.`;
   }
 }
 
@@ -45,15 +45,15 @@ export function writeModeSwitchedCopy(mode: AiWriteMode): string {
 export function controlAlreadyStartedCopy(control: ControlBody): string {
   return control.kind === "write_mode"
     ? t`This switch already happened.`
-    : t`This compaction already started.`;
+    : t`This summary already started.`;
 }
 
 export function controlWithdrawnCopy(control: ControlBody): string {
-  return control.kind === "write_mode" ? t`Switch undone` : t`Compaction stopped`;
+  return control.kind === "write_mode" ? t`Switch undone` : t`Summary stopped`;
 }
 
 export function controlWithdrawFailedCopy(control: ControlBody): string {
-  return control.kind === "write_mode" ? t`Couldn't undo` : t`Couldn't stop the compaction`;
+  return control.kind === "write_mode" ? t`Couldn't undo` : t`Couldn't stop the summary`;
 }
 
 export function controlWithdrawText(control: ControlBody): string {
@@ -61,6 +61,6 @@ export function controlWithdrawText(control: ControlBody): string {
 }
 
 export function controlWithdrawLabel(control: ControlBody): string {
-  if (control.kind === "compact") return t`Stop compaction`;
+  if (control.kind === "compact") return t`Stop summarizing`;
   return control.mode === "draft" ? t`Undo switch to draft mode` : t`Undo switch to auto-apply`;
 }

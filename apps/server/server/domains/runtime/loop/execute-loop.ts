@@ -133,6 +133,7 @@ export async function executeLoop({
       ? requestedReplyTurnId
       : undefined;
   let preparedContext: AssembledNextTurnContext | undefined = initialContext;
+  let activeAgentContext = initialContext?.agentContext;
   let pendingSummaryResponses: import("../ports/conversation-summarizer.js").SummaryResponse[] = [];
   let pendingSummary:
     | {
@@ -250,6 +251,7 @@ export async function executeLoop({
           baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
           readReferences: false,
           inRunContinuation,
+          agentContext: drain.events.length === 0 ? activeAgentContext : undefined,
           signal: input.signal,
           forcedDecision,
           outstanding: selection.outstanding,
@@ -460,6 +462,7 @@ export async function executeLoop({
         });
         const hardFitLimitTokens = preparedContext.compactionTrigger?.hardFitLimitTokens ?? null;
         const requestCreditedIds = preparedContext.creditedBlockIds;
+        activeAgentContext = preparedContext.agentContext;
         preparedContext = undefined;
         credited.reset(requestCreditedIds);
         const planningBlockIds = credited.ids();

@@ -17,6 +17,7 @@ import {
 import { useReferenceDragStart } from "@/features/project/context/entry-drag/reference-source";
 import { useOpenProjectDocument } from "@/features/project/context/open-project-document";
 import { useLinkPlacement } from "@/features/project/review-launch";
+import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 
 import { useEditorScope } from "../../editor-scope";
 
@@ -58,6 +59,7 @@ export function ProjectLinkRuntime({
   const resolution = useMemo(() => getLinkAnswerCache(editor), [editor]);
   const surface = useMemo(() => getLinkSurface(editor), [editor]);
   const open = useEditorLinkDestination();
+  const openFolder = useOptionalOpenProjectFolder();
   const startDrag = useReferenceDragStart();
 
   const scope = useMemo<LinkResolutionScope | "pending" | null>(
@@ -83,7 +85,15 @@ export function ProjectLinkRuntime({
     }),
     [surface],
   );
-  const follower = useLinkFollower({ scope, index, resolution, open, reporter, active });
+  const follower = useLinkFollower({
+    scope,
+    index,
+    resolution,
+    open,
+    openFolder,
+    reporter,
+    active,
+  });
 
   useEffect(() => {
     if (!active || !surface || !projectId) return;

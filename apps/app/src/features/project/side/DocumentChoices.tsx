@@ -11,6 +11,7 @@ import { twinSuffix } from "@/core/project-tree/tree-view";
 import { fileKindIcon } from "../context/context-file-icon";
 import { fileSuggestion, matchFileSuggestions } from "../context/file-suggestions/file-suggestions";
 import { SideExplorer } from "./SideExplorer";
+import type { BrowseFolderTarget } from "./SideView";
 
 const RECENT_LIMIT = 6;
 const FIND_LIMIT = 12;
@@ -26,13 +27,16 @@ export function DocumentChoices({
   choose,
   lead,
   searchRef,
+  targetFolder,
 }: {
   projectId: string;
   current: string | null;
   choose: (documentId: string) => void;
   lead?: ReactNode;
   searchRef?: Ref<HTMLInputElement>;
+  targetFolder?: BrowseFolderTarget | null;
 }) {
+  const [inFolder, setInFolder] = useState(false);
   const { lanes } = useLiveTabs();
   const openTabs = lanes.document.tabs;
   const recent = useRecentDocuments(projectId);
@@ -108,8 +112,8 @@ export function DocumentChoices({
           </PickerSection>
         ) : (
           <>
-            {lead}
-            {tabs.length > 0 ? (
+            {inFolder ? null : lead}
+            {!inFolder && tabs.length > 0 ? (
               <PickerSection>
                 {tabs.map(({ document }) =>
                   row(
@@ -121,7 +125,8 @@ export function DocumentChoices({
                 )}
               </PickerSection>
             ) : null}
-            {recents.length > 0 || recent.status === "loading" || recent.status === "error" ? (
+            {!inFolder &&
+            (recents.length > 0 || recent.status === "loading" || recent.status === "error") ? (
               <PickerSection
                 label={t`Recently opened`}
                 state={
@@ -146,7 +151,13 @@ export function DocumentChoices({
                 )}
               </PickerSection>
             ) : null}
-            <SideExplorer projectId={projectId} current={current} onPick={choose} />
+            <SideExplorer
+              projectId={projectId}
+              current={current}
+              onPick={choose}
+              targetFolder={targetFolder}
+              onFolderChange={setInFolder}
+            />
           </>
         )}
       </PickerResults>

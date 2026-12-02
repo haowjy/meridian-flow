@@ -1,23 +1,52 @@
 import { questionAnswerSchema, type ThreadAsk } from "@meridian/contracts/threads";
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { browserRecord, isRecord } from "@/client/storage/browser-record";
 import { useOpenAsk, useThreadStore } from "@/client/stores";
 import type { ComposerHandle } from "@/features/chat/composer";
-import { AskTakeover, type QuestionDraft } from "./AskTakeover";
+import { AskBar, AskTakeover, type QuestionDraft } from "./AskTakeover";
 import { useAnswerAsk } from "./useAnswerAsk";
 
 type HeldDraft = QuestionDraft & { askId: string | null };
 
 const NONE: HeldDraft = { askId: null, step: 0, entries: [] };
 
+export type AskTakeoverSlots = {
+  open: boolean;
+  takeover: ReactNode | null;
+  askStrip: ReactNode | null;
+  holdOff: () => void;
+};
+
+type AskMode = "expanded" | "minimized" | "typing";
+
 export function useAskTakeover(
   accountId: string,
   threadId: string,
   composer: RefObject<ComposerHandle | null>,
-) {
+): AskTakeoverSlots {
   const open = useOpenAsk(threadId);
   const commands = useAnswerAsk(threadId);
   const openId = open?.ask.id ?? null;
+  const [modeState, setModeState] = useState<{ askId: string | null; mode: AskMode }>({
+    askId: null,
+    mode: "expanded",
+  });
+  const shouldHoldOff = Boolean(
+    openId !== null && composer.current?.hasContent() && isTypingInComposer(),
+  );
+  const mode: AskMode =
+    modeState.askId === openId ? modeState.mode : shouldHoldOff ? "typing" : "expanded";
+  useEffect(() => {
+    if (openId === null || modeState.askId === openId) return;
+    setModeState({ askId: openId, mode });
+  }, [openId, modeState.askId, mode]);
+  const setMode = useCallback(
+    (next: AskMode) => setModeState({ askId: openId, mode: next }),
+    [openId],
+  );
+  const holdOff = useCallback(() => {
+    if (openId !== null) setModeState({ askId: openId, mode: "typing" });
+  }, [openId]);
   const [stored] = useState(() => heldRecord(accountId, threadId));
   const [held, setHeld] = useState<HeldDraft>(() => stored.read() ?? NONE);
   const heldRef = useRef(held);
@@ -43,30 +72,91 @@ export function useAskTakeover(
     }
   }, [composer, openId, tracked, write]);
 
-  if (!open) return null;
-  const draft = held.askId === open.ask.id ? held : seedDraft(open.ask);
+  if (!open) return { open: false, takeover: null, askStrip: null, holdOff };
+  const questions = open.ask.payload.questions;
+  const draft =
+    held.askId === open.ask.id && held.entries.length === questions.length
+      ? held
+      : seedDraft(open.ask);
+  const currentQuestion = questions[draft.step].question;
+  const position = draft.step + 1;
+  const count = questions.length;
+  const hasError =
+    open.attempt?.state === "failed" ||
+    open.attempt?.state === "unsettled" ||
+    refusedAsk === open.ask.id;
+
+  if (mode === "typing") {
+    return {
+      open: true,
+      takeover: null,
+      askStrip: (
+        <AskBar
+          variant="strip"
+          question={currentQuestion}
+          position={position}
+          count={count}
+          hasError={hasError}
+          onExpand={() => setMode("expanded")}
+        />
+      ),
+      holdOff,
+    };
+  }
+
+  if (mode === "minimized") {
+    return {
+      open: true,
+      takeover: (
+        <AskBar
+          variant="minimized"
+          question={currentQuestion}
+          position={position}
+          count={count}
+          hasError={hasError}
+          onExpand={() => setMode("expanded")}
+        />
+      ),
+      askStrip: null,
+      holdOff,
+    };
+  }
+
+  return {
+    open: true,
+    takeover: (
+      <AskTakeover
+        open={open}
+        draft={draft}
+        refused={refusedAsk === open.ask.id}
+        onDraftChange={(next) => {
+          setRefusedAsk(null);
+          write({ askId: open.ask.id, ...next });
+        }}
+        onSettle={() => commands.settle(open.ask.id)}
+        onMinimize={() => setMode("minimized")}
+        onAnswer={(answer, sent) => {
+          setRefusedAsk(null);
+          const askId = open.ask.id;
+          if (sent) write({ askId, ...sent });
+          void commands.answer(askId, answer).then((result) => {
+            const current = heldRef.current;
+            if (result.kind !== "invalid_answer") return;
+            setRefusedAsk(askId);
+            if (result.questionIndex !== undefined)
+              write({ ...current, step: result.questionIndex });
+          });
+        }}
+      />
+    ),
+    askStrip: null,
+    holdOff,
+  };
+}
+
+function isTypingInComposer(): boolean {
   return (
-    <AskTakeover
-      open={open}
-      draft={draft}
-      refused={refusedAsk === open.ask.id}
-      onDraftChange={(next) => {
-        setRefusedAsk(null);
-        write({ askId: open.ask.id, ...next });
-      }}
-      onSettle={() => commands.settle(open.ask.id)}
-      onAnswer={(answer, sent) => {
-        setRefusedAsk(null);
-        const askId = open.ask.id;
-        if (sent) write({ askId, ...sent });
-        void commands.answer(askId, answer).then((result) => {
-          const current = heldRef.current;
-          if (result.kind !== "invalid_answer") return;
-          setRefusedAsk(askId);
-          if (result.questionIndex !== undefined) write({ ...current, step: result.questionIndex });
-        });
-      }}
-    />
+    typeof document !== "undefined" && Boolean(document.activeElement?.closest("[data-composer]"))
   );
 }
 

@@ -1,8 +1,8 @@
 # Folder mentions
 
 Checks that `@` can mention a folder in the composer and the Editor, and that a
-folder chip opens the drill-in menu inside its folder, wherever the folder now
-lives.
+composer chip opens its drill-in menu and sent or Editor links reveal the
+folder wherever it now lives.
 
 Use this checkout's `pnpm dev` stack and the URLs from `pnpm dev:urls`.
 The stack runs with `DEV_AUTH_BYPASS=1`, so the app opens signed in. Seed a chat with `./mf seed tools/mf/fixtures/basic.json`,
@@ -36,16 +36,20 @@ then a folder with one document and an empty subfolder:
 4. **Editor link.** Open Opening in the Editor and type `@`, then mention Act 1.
    The link chip has a folder icon; the stored Markdown (`./mf doc read
    "manuscript://Act 1/Opening.md"` after the save) is
-   `[Act 1](<../Act 1/>)`. Hover shows Act 1. Click it: the drill-in
-   menu opens below the link. Escape closes it and returns the caret to the
-   prose. The link menu's Open does the same.
+   `[Act 1](<../Act 1/>)`. Hover shows Act 1. Click it: the sidebar
+   (navigation drawer on phone) expands Act 1 and focuses its row.
+   The link menu's Open does the same.
 5. **Rename, then click.** Rename Act 1 to "Act One" in the sidebar. The prose
-   label stays as written, while the Editor hover and every opened menu use
-   "Act One". Clicking the Editor or composer chip opens inside Act One.
-6. **Transcript and model input.** Send a message with the folder chip. It has
-   the folder icon, and clicking it opens inside the folder. Rename or move the
-   folder, then click the sent chip again: the menu opens at the current
-   location, while the message text keeps its send-time label. Focus it and
+   label stays as written, while the Editor hover and composer menu use
+   "Act One". The Editor reveals the renamed row and the composer menu
+   opens inside it.
+6. **Transcript and model input.** Send a message with the folder chip. In
+   desktop Chat, clicking it opens the right panel's browser inside the
+   folder. On phone, open a document beside the chat, dismiss it, then tap
+   the folder chip: the drawer reveals its row and closing the drawer still
+   lets you return to that document. Rename or move the folder and click the
+   sent chip again: it opens at its current location, while the message text
+   keeps its send-time label. Focus it and
    press Shift+F10: its context menu opens. Run `./mf thread
    context <thread>` and confirm the user message contains the send-time
    Markdown link (`[Act 1](<manuscript://Act 1/>)`). Run `./mf thread view

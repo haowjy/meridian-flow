@@ -16,7 +16,7 @@ sender closed before landing. The slot shows "This image never finished uploadin
 with Remove only when it has no token, when no status checker is expected (standalone
 views), or when `upload-store` confirms `abandoned` (expired past `UPLOAD_STALE_MS`
 without a sender heartbeat, or missing past the 2 s grace window). See
-[upload store](../../uploads/.context/state-machines.md).
+[upload store](../../../uploads/.context/state-machines.md).
 
 `ImageBytesPort` may return null for an ordinary CORS refusal, and that answer
 creates no document write. Hosts register at runtime and absent hosts refuse

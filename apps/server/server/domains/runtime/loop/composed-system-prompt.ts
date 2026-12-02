@@ -4,13 +4,15 @@ import { RUNTIME_URI_SYSTEM_INSTRUCTION } from "./system-instructions/runtime-ur
 
 export type PromptInventoryListing = { slug: string; name: string; description: string };
 
+export type NamedSubagentListing = PromptInventoryListing & { modelOptions?: string[] };
+
 export interface AssembleComposedSystemPromptInput {
   basePrompt?: string | null;
   appendPrompt?: string | null;
   workContext?: string;
   availableSkills?: readonly PromptInventoryListing[];
   preloadedSkills?: readonly ActivatedSkillBody[];
-  namedSubagents?: readonly PromptInventoryListing[];
+  namedSubagents?: readonly NamedSubagentListing[];
   connectionCatalogue?: string | null;
   subagentGuidance?: string | null;
   permissionGuidance?: string | null;
@@ -37,7 +39,7 @@ export function assembleComposedSystemPrompt(input: AssembleComposedSystemPrompt
 
 function inventorySection(
   heading: string,
-  items: readonly PromptInventoryListing[] | undefined,
+  items: readonly NamedSubagentListing[] | undefined,
 ): string | undefined {
   if (!items?.length) return undefined;
   return [
@@ -46,7 +48,7 @@ function inventorySection(
       const identity =
         item.name && item.name !== item.slug ? `${item.slug} (${item.name})` : item.slug;
       const description = item.description.replace(/\s+/g, " ").trim();
-      return description ? `${identity}\n${description}` : identity;
+      return [identity, description, ...(item.modelOptions ?? [])].filter(Boolean).join("\n");
     }),
   ].join("\n\n");
 }

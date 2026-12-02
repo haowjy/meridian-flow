@@ -32,6 +32,7 @@ async function launchAgentsSource(): Promise<AgentSourceSnapshot> {
 async function criticTools() {
   const agentRevisions = createInMemoryAgentRevisionStore({ threadExists: async () => true });
   const catalog = createBoundAgentCatalog({
+    offeredModels: [],
     store: agentRevisions,
     levelFiles: noLevelFiles,
     builtins: [await launchAgentsSource()],
@@ -51,8 +52,6 @@ async function criticTools() {
       {
         threadId,
         permission: "edit",
-        threadWorkId: "work-1",
-        scratchOwner: { scope: "work", workId: "work-1" },
       },
     ],
     readChainPermission: async () => "edit",

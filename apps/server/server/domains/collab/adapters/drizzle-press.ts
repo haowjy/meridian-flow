@@ -424,7 +424,7 @@ export function createDrizzlePress(
               : OPEN_TREE;
           const documents = new Set<string>();
           const tree = new Set<string>();
-          const trashed: string[] = [];
+          const trashed = new Set<string>();
           for (const { part, restore, nodes, texts, discard, discardLists } of plan) {
             const selection: ChangeSelection = part.change ? [part.change] : "all";
             if (restore)
@@ -436,7 +436,7 @@ export function createDrizzlePress(
                   documents.add(documentId);
             if (nodes.length === 0 && discardLists.length === 0) continue;
             if (request.verdict === "apply") {
-              const landed = await treeHalf.apply({
+              const applied = await treeHalf.apply({
                 draftId: part.draft,
                 userId: envelope.accountId as UserId,
                 commandId: envelope.commandId as CommandId,
@@ -449,7 +449,8 @@ export function createDrizzlePress(
                 })),
                 judge,
               });
-              for (const node of landed) tree.add(node);
+              for (const node of applied.landed) tree.add(node);
+              for (const node of applied.trashed) trashed.add(node);
             } else {
               const discarded = await discardTreeRecords(deps, {
                 lists: discardLists,
@@ -460,10 +461,10 @@ export function createDrizzlePress(
                 ...discard,
               });
               for (const node of discarded.had) tree.add(node);
-              trashed.push(...discarded.trashed);
+              for (const node of discarded.trashed) trashed.add(node);
             }
           }
-          return answer(documents, tree, trashed);
+          return answer(documents, tree, [...trashed]);
         },
       );
     });

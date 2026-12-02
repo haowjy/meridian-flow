@@ -30,6 +30,7 @@ export type ResolvedAgentNames = z.infer<typeof agentNamesSchema>;
 
 export const resolvedAgentConfigurationSchema = agentNamesSchema.extend({
   model: z.string(),
+  modelName: z.string().optional(),
   catalogSlug: z.string().optional(),
   agents: z.record(z.string(), agentNamesSchema),
   tools: z.array(z.string()).optional(),

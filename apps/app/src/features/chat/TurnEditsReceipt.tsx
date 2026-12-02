@@ -467,5 +467,5 @@ function documentCountLabel(
 }
 
 function workCountLabel(count: number) {
-  return count === 1 ? <Trans>Changed 1 Work</Trans> : <Trans>Changed {count} Work</Trans>;
+  return count === 1 ? <Trans>Changed 1 Work</Trans> : <Trans>Changed {count} Works</Trans>;
 }

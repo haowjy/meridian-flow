@@ -59,6 +59,24 @@ In one line: **main's kind opens in main, the other kind opens beside, and the l
 opens in main.** A chat's upload is no pane's: it opens in the upload viewer from anywhere. Main and the side always hold different kinds, so from either pane this is the
 same rule (`placeIn(kind, main)`); only the sidebar, outside every pane, opens in main without asking.
 
+## Folder links
+
+A folder is not an item that main can show. On desktop in Chat, following a
+folder link clears the side's document slot and opens the right panel's
+document browser inside the folder. On desktop in Write, the link opens the
+left sidebar, expands the folder and focuses its row. The desktop Trash
+banner also uses the sidebar. On phone, all three open the navigation drawer
+and reveal the folder without changing either slot.
+
+```mermaid
+flowchart TD
+  link[Follow a folder link] --> shell{Shell}
+  shell -->|Phone| drawer[Open navigation drawer and focus folder]
+  shell -->|Desktop| mode{Main mode}
+  mode -->|Chat| side[Clear document slot and browse folder in side]
+  mode -->|Write or Trash banner| rail[Open left sidebar and focus folder]
+```
+
 ## Events
 
 | Event | Result |

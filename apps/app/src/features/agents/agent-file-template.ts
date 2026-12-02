@@ -16,10 +16,16 @@ export async function agentFileTemplate(levelPath: string): Promise<string | nul
   const frontmatter = `---\n${rewriteBlock([
     ["name", file.slug],
     ["description", describe],
-    ...(file.kind === "agent" ? [["mode", "primary"] as [string, string]] : []),
+    ...(file.kind === "agent"
+      ? ([
+          ["mode", "primary"],
+          ["models", ["sonnet"]],
+          ["skills", { load: [], available: [] }],
+        ] satisfies Parameters<typeof rewriteBlock>[0])
+      : []),
   ])}---\n\n`;
   return file.kind === "agent"
-    ? `${frontmatter}You are ${file.slug}. Write what you do here.\n`
+    ? `${frontmatter}Put this Agent’s instructions in skills.\n`
     : `${frontmatter}Write the steps of ${file.slug} here.\n`;
 }
 

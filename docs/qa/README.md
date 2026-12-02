@@ -210,7 +210,7 @@ worktree's API origin and inspect the rendered detail/open-list responses:
 12. Files that aren't documents. Import (Files…) a truncated `.docx` (its first 6 bytes
    `PK\x03\x04\x14\x00`), a real `.docx` cut to 500 bytes, 3 KB of random bytes named
    `binary.md`, `page.html`, a `.txt` of invalid UTF-8 (`\xff\xfe\xfa\xfb…`), a good `.md`,
-   a good `.docx` and a Chinese `.txt`. Done says 5 need a look; each of the first five
+   a good `.docx` and a Chinese `.txt`. Done says 5 need review; each of the first five
    opens as a card with Download (never "PK" or tags as text) and its See files line reads
    "Kept as a file"; the names keep `.md`, `.txt`,
    `.html`. The good `.md`, `.docx` and Chinese `.txt` open as prose.

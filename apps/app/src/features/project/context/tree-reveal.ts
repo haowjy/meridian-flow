@@ -1,27 +1,36 @@
 import type { EntryRef } from "./entry-drag/entry";
 import { type EntrySelection, selectRows } from "./entry-drag/selection";
 
-type Listener = (folderId: string) => void;
+export type TreeReveal = { folderId: string; openSidebar?: boolean };
+type Listener = (event: TreeReveal) => void;
 
 const FRESH_MS = 2000;
 
 const listeners = new Set<Listener>();
-let latest: { folderId: string; at: number } | null = null;
+let latest: { event: TreeReveal; at: number } | null = null;
+
+function reveal(event: TreeReveal) {
+  latest = { event, at: Date.now() };
+  for (const listener of listeners) listener(event);
+}
 
 export function revealPlaced(
   folderId: string,
   rows: readonly EntryRef[],
   selection: EntrySelection | null,
 ) {
-  latest = { folderId, at: Date.now() };
-  for (const listener of listeners) listener(folderId);
+  reveal({ folderId });
   selectRows(selection, rows);
 }
 
-export function subscribePlacedReveal(listener: Listener) {
+export function subscribeTreeReveal(listener: Listener) {
   listeners.add(listener);
-  if (latest && Date.now() - latest.at < FRESH_MS) listener(latest.folderId);
+  if (latest && Date.now() - latest.at < FRESH_MS) listener(latest.event);
   return () => {
     listeners.delete(listener);
   };
+}
+
+export function revealFolderInSidebar(folderId: string) {
+  reveal({ folderId, openSidebar: true });
 }

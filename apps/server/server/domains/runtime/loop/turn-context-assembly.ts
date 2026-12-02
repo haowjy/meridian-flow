@@ -39,7 +39,7 @@ import {
 import {
   assembleComposedSystemPrompt,
   isThreadPromptFrozen,
-  type PromptInventoryListing,
+  type NamedSubagentListing,
 } from "./composed-system-prompt.js";
 import {
   buildContext,
@@ -75,6 +75,7 @@ export interface AssembleNextTurnContextInput {
   blocks: Block[];
   agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readSource" | "readRevision">;
   agentCatalog: ResolveAgentThreadTurnContextInput["agentCatalog"];
+  agentContext?: Awaited<ReturnType<typeof resolveAgentThreadTurnContext>>;
   threads: Parameters<typeof resolveAgentThreadTurnContext>[0]["threads"];
   toolRegistry: Parameters<typeof resolveAgentThreadTurnContext>[0]["toolRegistry"];
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
@@ -111,6 +112,7 @@ export interface AssembledNextTurnContext {
   systemPrompt: string;
   tools: Tool[];
   policy: ToolPolicy;
+  agentContext: NonNullable<AssembleNextTurnContextInput["agentContext"]>;
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
   resolvedModel: ModelInfo | null;
   promptHints: readonly PromptHintName[];
@@ -206,20 +208,6 @@ interface PreparedNextTurnContext extends Omit<AssembledNextTurnContext, "genera
   eventSink?: EventSink;
 }
 
-function turnGatewayParams(
-  gateway: AssembleNextTurnContextInput["gateway"],
-  thread: Pick<Thread, "overrides">,
-  agentParams: Pick<GenerateRequest, "model" | "reasoning">,
-): Pick<GenerateRequest, "model" | "reasoning"> {
-  const override = thread.overrides.model;
-  const model =
-    override && gateway.listModels().some((model) => model.id === override)
-      ? override
-      : agentParams.model;
-  const effort = thread.overrides.effort;
-  return effort ? { ...agentParams, model, reasoning: effort } : { ...agentParams, model };
-}
-
 export function modelInfo(
   gateway: AssembleNextTurnContextInput["gateway"],
   id: string | undefined,
@@ -235,10 +223,7 @@ export async function threadModelId(
   >,
 ): Promise<string | undefined> {
   const binding = await followedThreadBinding(input);
-  return (
-    turnGatewayParams(input.gateway, input.thread, { model: binding.configuration.model }).model ??
-    input.gateway.getDefaultModel()
-  );
+  return binding.configuration.model ?? input.gateway.getDefaultModel();
 }
 
 export function lazyThreadModel(
@@ -258,14 +243,16 @@ export async function prepareNextTurnContext(
   input: AssembleNextTurnContextInput,
 ): Promise<PreparedNextTurnContext> {
   let thread = input.thread;
-  const agentContext = await resolveAgentThreadTurnContext({
-    thread,
-    agentRevisions: input.agentRevisions,
-    agentCatalog: input.agentCatalog,
-    threads: input.threads,
-    toolRegistry: input.toolRegistry,
-    baseTools: input.baseTools,
-  });
+  const agentContext =
+    input.agentContext ??
+    (await resolveAgentThreadTurnContext({
+      thread,
+      agentRevisions: input.agentRevisions,
+      agentCatalog: input.agentCatalog,
+      threads: input.threads,
+      toolRegistry: input.toolRegistry,
+      baseTools: input.baseTools,
+    }));
 
   let tools = agentContext.tools;
   let systemPrompt: string;
@@ -310,7 +297,7 @@ export async function prepareNextTurnContext(
     }
   }
 
-  const gatewayParams = turnGatewayParams(input.gateway, thread, agentContext.gatewayParams);
+  const gatewayParams = agentContext.gatewayParams;
   const resolvedModel = modelInfo(input.gateway, gatewayParams.model);
   const promptHints = input.promptHintsFor(resolvedModel?.id);
   const rendered = renderPromptHints(systemPrompt, tools, promptHints);
@@ -385,6 +372,7 @@ export async function prepareNextTurnContext(
     promptCacheKey: cacheKeyOwner,
     eventSink: input.eventSink,
     policy: agentContext.policy,
+    agentContext,
     gatewayParams,
     resolvedModel: resolvedModel ?? null,
     promptHints,
@@ -494,16 +482,27 @@ export async function persistPreparedPromptBake(
 async function resolveNamedSubagentListings(input: {
   thread: Thread;
   agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readRevision">;
-}): Promise<PromptInventoryListing[]> {
+}): Promise<NamedSubagentListing[]> {
   const binding = await input.agentRevisions.readThreadBinding(input.thread.id);
   if (!binding) return [];
-  const listings: PromptInventoryListing[] = [];
+  const listings: NamedSubagentListing[] = [];
   for (const target of binding.configuration.namedTargets) {
     const revision = await input.agentRevisions.readRevision(target.definitionRevisionId);
+    const metadata = revision?.definition.metadata;
     listings.push({
       slug: target.name,
-      name: revision?.definition.metadata.name ?? target.name,
-      description: revision?.definition.metadata.description ?? "",
+      name: metadata?.name ?? target.name,
+      description: metadata?.description ?? "",
+      modelOptions: metadata?.models?.flatMap((entry) => {
+        if (entry.match === "glob") return [];
+        const details = [
+          entry.effort ? `effort: ${entry.effort}` : undefined,
+          entry["no-fallback"] ? "on request only" : undefined,
+        ].filter(Boolean);
+        return [
+          `- Model ${entry.model}${details.length ? ` (${details.join(", ")})` : ""}${entry.when ? `: ${entry.when.replace(/\s+/g, " ").trim()}` : ""}`,
+        ];
+      }),
     });
   }
   return listings;

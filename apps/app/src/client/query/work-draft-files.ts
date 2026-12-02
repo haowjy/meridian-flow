@@ -64,10 +64,3 @@ export function documentBasename(contextPath: string | null | undefined): string
   const base = readSegment(trimmed.slice(trimmed.lastIndexOf("/") + 1)).name;
   return base.length > 0 ? base : null;
 }
-
-export function reviewFileTargetName(row: ReviewFileTarget, untitled: string): string {
-  return (
-    row.documentName ??
-    (row.draftOnly ? (documentBasename(row.contextLocation?.path) ?? untitled) : row.documentId)
-  );
-}

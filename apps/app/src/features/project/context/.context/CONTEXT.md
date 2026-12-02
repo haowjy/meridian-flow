@@ -168,15 +168,15 @@ drill-in menu keeps only the ids of the folders entered and reads its trail from
 `trailInside` on every render, so a renamed or moved folder shows its current name and place;
 a deleted one leaves the menu in the deepest entered folder that still exists.
 
-### Folder chip menu
+### Composer folder chip menu
 
-`FolderMenu` is the menu every folder chip opens (composer, transcript, Editor):
-the crumbs' drill-in menu, opened inside the folder. It is opened by identity:
-the project's replay (`useProjectTrees`) says which source holds it now, a rename or move made a
-moment ago included. Nothing is read until a chip is pressed. A surface provides
-`FolderMenuContext` (project and how it opens a document); the Editor builds its
-host from the editor scope and link destination. Deleted, not visible or
-unreachable folders say "This folder is no longer available."
+`FolderMenu` is for unsent folder chips in the composer. The project's replay
+(`useProjectTrees`) finds the folder by ID, so the menu opens at its current
+location even after a rename or move. `FolderMenuContext` gives the composer
+its project and document destination. A folder the menu can no longer reach
+says "This folder is no longer available." Sent chips and Editor links use the
+[workspace's folder destination](../../.context/pane-state-machine.md#folder-links)
+instead.
 `DocumentIdentityBar` portals one non-wrapping line of chips into the toolbar row's
 state slot (`DocumentStatePortal`), and a review's `ReviewBar` takes the formatting
 toolbar's place through `DocumentToolbarPortal`. Only a line too narrow for the review
