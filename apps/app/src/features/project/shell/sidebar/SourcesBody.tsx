@@ -2,15 +2,7 @@ import { t } from "@lingui/core/macro";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { sourceAddress, UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
-import {
-  Bot,
-  Ellipsis,
-  Inbox,
-  ListChecks,
-  type LucideIcon,
-  MessageSquare,
-  Trash2,
-} from "lucide-react";
+import { Bot, Inbox, ListChecks, type LucideIcon, MessageSquare, Trash2 } from "lucide-react";
 import {
   type ComponentType,
   createContext,
@@ -31,14 +23,6 @@ import { useWorkState } from "@/client/query/work-state";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { role } from "@/components/ui/roles";
 import { tabListKeys } from "@/components/ui/tab-keys";
@@ -99,7 +83,6 @@ type WriteSources = {
     options?: { focus?: true },
   ) => void;
   onPicked?: () => void;
-  onMountedArea: (nodeId: string, area: MoveArea | null) => void;
   catalogs: Record<TreeKey, TreeViewResult>;
   writable: Record<TreeKey, boolean>;
   changes: ChangesScope;
@@ -143,7 +126,6 @@ function treeSource(
   options?: {
     rootPath?: string;
     icon?: LucideIcon;
-    withAttachedSpaces?: boolean;
     ExtraActions?: ComponentType;
   },
 ): Source {
@@ -167,17 +149,6 @@ function treeSource(
           onPicked={sources.onPicked}
           drop={drop}
           extraActions={ExtraActions ? <ExtraActions /> : undefined}
-          afterTree={
-            options?.withAttachedSpaces ? (
-              <AttachedSpacesSection
-                projectId={sources.projectId}
-                activeDocumentId={sources.activeDocumentId}
-                activeMountAlias={sources.activeMountAlias}
-                onSelectFile={sources.onSelectFile}
-                onMountedArea={sources.onMountedArea}
-              />
-            ) : undefined
-          }
         />
       );
     },
@@ -226,7 +197,7 @@ const SOURCES: Record<SourceKey, Source> = {
       );
     },
   },
-  space: treeSource("space", { withAttachedSpaces: true }),
+  space: treeSource("space"),
   home: treeSource("home"),
   agents: {
     label: () => t`Agents`,
@@ -296,10 +267,6 @@ function isTreeKey(key: string): key is TreeKey {
   return (TREE_SCHEMES as readonly string[]).includes(key);
 }
 
-function isTreeTab(key: string): key is TreeTab {
-  return (TREE_TABS as readonly string[]).includes(key);
-}
-
 function listedInAgents(scheme: TreeKey, path: string): boolean {
   return agentsLocationOf(sourceAddress(scheme, path)) !== null;
 }
@@ -327,13 +294,7 @@ export function SourcesBody({
   onPicked,
 }: Omit<
   WriteSources,
-  | "catalogs"
-  | "writable"
-  | "changes"
-  | "changesCommands"
-  | "activeDocumentId"
-  | "activeMountAlias"
-  | "onMountedArea"
+  "catalogs" | "writable" | "changes" | "changesCommands" | "activeDocumentId" | "activeMountAlias"
 > & {
   contextLive: boolean;
   activeWorkId: string | null;
@@ -361,11 +322,6 @@ export function SourcesBody({
       return { ...current, [nodeId]: area };
     });
   }, []);
-  const chosen = useSidebarTabs((state) => state.shown);
-  useEffect(() => {
-    void useSidebarTabs.persist.rehydrate();
-  }, []);
-  const showTab = useSidebarTabs((state) => state.show);
   const mainChat = useChatNavigation().display;
   const mainChatKey = mainChat
     ? mainChat.kind === "thread"
@@ -375,13 +331,9 @@ export function SourcesBody({
   const [picked, setPicked] = useState<SourceKey>(mainChat ? "chat" : "space");
   const shownRef = useRef(picked);
   shownRef.current = picked;
-  const follow = useCallback(
-    (source: SourceKey) => {
-      if (isTreeTab(source)) showTab(source);
-      setPicked((current) => (current === "changes" ? current : source));
-    },
-    [showTab],
-  );
+  const follow = useCallback((source: SourceKey) => {
+    setPicked((current) => (current === "changes" ? current : source));
+  }, []);
   useEffect(() => {
     if (mainChatKey) follow("chat");
   }, [mainChatKey, follow]);
@@ -402,21 +354,21 @@ export function SourcesBody({
   useEffect(() => {
     if (!creatingScheme) return;
     const source = sourceShowing(creatingScheme, creatingPath, shownRef.current);
-    if (isTreeTab(source)) showTab(source);
     setPicked(source);
-  }, [creatingScheme, creatingPath, showTab]);
+  }, [creatingScheme, creatingPath]);
   const changes = useChangesScope(projectId, chatThreadId);
   const changesShown = changes.offered || picked === "changes";
   const tabs = useMemo<readonly SourceKey[]>(
-    () => ["chat", ...chosen, ...(changesShown ? ["changes" as const] : [])],
-    [chosen, changesShown],
+    () => ["chat", ...TREE_TABS, ...(changesShown ? ["changes" as const] : [])],
+    [changesShown],
   );
-  const fallback: SourceKey = mainChat
-    ? "chat"
-    : (tabs.find((key) => key === activeScheme) ?? chosen[0] ?? "chat");
   const foot = FOOT_SOURCES.filter((key) => key !== "scratch" || scratchWorkId);
   const source =
-    tabs.includes(picked) || (foot as readonly SourceKey[]).includes(picked) ? picked : fallback;
+    picked === "scratch" && !scratchWorkId
+      ? mainChat
+        ? "chat"
+        : (tabs.find((key) => key === activeScheme) ?? "space")
+      : picked;
   if (source !== picked) setPicked(source);
   const changesDrafts = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
   const changesCommands = usePressCommands({
@@ -456,16 +408,12 @@ export function SourcesBody({
       const path = tree?.root.entryId === folderId ? "" : tree?.entry(folderId)?.path;
       if (path === undefined) continue;
       const source = sourceShowing(scheme, path, shownRef.current);
-      if (openSidebar) {
-        if (isTreeTab(source)) showTab(source);
-        setPicked(source);
-      } else {
-        follow(source);
-      }
+      if (openSidebar) setPicked(source);
+      else follow(source);
       setRevealedFolder(null);
       return;
     }
-  }, [revealedFolder, catalogs, follow, showTab]);
+  }, [revealedFolder, catalogs, follow]);
   const undo = useSidebarUndo(projectId, version, scratchListOf({ workId: scratchWorkId }));
   const { openDraftFile } = useItemLauncher();
   const selectFile = useCallback<WriteSources["onSelectFile"]>(
@@ -551,7 +499,6 @@ export function SourcesBody({
       activeMountAlias,
       onSelectFile: selectFile,
       onPicked,
-      onMountedArea,
       catalogs,
       writable,
       changes,
@@ -567,7 +514,6 @@ export function SourcesBody({
       activeMountAlias,
       selectFile,
       onPicked,
-      onMountedArea,
       catalogs,
       writable,
       changes,
@@ -601,13 +547,7 @@ export function SourcesBody({
               );
           }}
         >
-          <SourceTabs
-            projectId={projectId}
-            chosen={chosen}
-            tabs={tabs}
-            source={source}
-            onSelect={setPicked}
-          />
+          <SourceTabs projectId={projectId} tabs={tabs} source={source} onSelect={setPicked} />
           <div
             className={cn(
               "flex min-h-0 flex-1 flex-col",
@@ -616,6 +556,16 @@ export function SourcesBody({
           >
             <SourceView key={source} source={source} />
           </div>
+          {source === "space" ? (
+            <AttachedSpacesSection
+              key={projectId}
+              projectId={projectId}
+              activeDocumentId={activeDocumentId}
+              activeMountAlias={activeMountAlias}
+              onSelectFile={selectFile}
+              onMountedArea={onMountedArea}
+            />
+          ) : null}
           <div className="shrink-0 border-t border-border-subtle px-2 py-1">
             {foot.map((key) => (
               <FootSource
@@ -640,18 +590,15 @@ function SourceView({ source }: { source: SourceKey }) {
 
 function SourceTabs({
   projectId,
-  chosen,
   tabs,
   source,
   onSelect,
 }: {
   projectId: string;
-  chosen: readonly TreeTab[];
   tabs: readonly SourceKey[];
   source: SourceKey;
   onSelect: (key: SourceKey) => void;
 }) {
-  const toggle = useSidebarTabs((state) => state.toggle);
   const keys = tabListKeys(tabs, source, onSelect);
   const tab = (key: SourceKey) => (
     <SourceTab
@@ -672,38 +619,7 @@ function SourceTabs({
       >
         {tab("chat")}
         <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border coarse:mx-0.5" />
-        {chosen.map(tab)}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <IconButton
-              size="sm"
-              label={t`Show sections`}
-              tooltipSide="bottom"
-              className="size-7 shrink-0 coarse:size-11"
-            >
-              <Ellipsis aria-hidden />
-            </IconButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-52">
-            <DropdownMenuLabel>{t`Sections`}</DropdownMenuLabel>
-            {TREE_TABS.map((key) => {
-              const Icon = SOURCES[key].icon;
-              return (
-                <DropdownMenuCheckboxItem
-                  key={key}
-                  checked={chosen.includes(key)}
-                  onSelect={(event) => {
-                    event.preventDefault();
-                    toggle(key);
-                  }}
-                >
-                  <Icon className="size-4" aria-hidden />
-                  {SOURCES[key].label()}
-                </DropdownMenuCheckboxItem>
-              );
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {TREE_TABS.map(tab)}
         {tabs.includes("changes") ? <span className="ml-auto">{tab("changes")}</span> : null}
       </div>
       <TreeVersionChip projectId={projectId} />

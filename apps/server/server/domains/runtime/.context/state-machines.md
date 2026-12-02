@@ -279,8 +279,8 @@ stateDiagram-v2
   compaction, no warn marker exists since that compaction, `canCompact` holds, and
   `requestWithMarker <= compactThresholdTokens`.
 - **Unrestricted tools and eager warm compaction:** All normal tools stay enabled during `warned`,
-  and the hint tells the model to keep working normally while saving durable canon to `kb/` or
-  working notes to `.meridian/scratch/`. On a writer chat, once a tool-free reply finishes
+  and the hint tells the model to keep working normally while saving durable canon in the Space and
+  working notes in `.meridian/scratch/`. On a writer chat, once a tool-free reply finishes
   (`end_turn`), the loop compacts immediately while the prompt cache is still hot (ending cleanly
   after compaction if no new writer message arrived, or continuing straight into any message
   that arrived meanwhile). Tool continuations past `compactThresholdTokens` compact mid-run and

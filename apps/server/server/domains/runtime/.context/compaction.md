@@ -31,7 +31,7 @@ transitions around the unlocked provider call:
 
 The stored warn marker (notes step) tells the model the conversation is nearing its context
 limit and will be summarized soon, so it can keep working normally while saving durable canon
-or world state to `kb/` or working notes to `.meridian/scratch/`. History replays the marker as
+or world state in the Space and working notes in `.meridian/scratch/`. History replays the marker as
 stored inside the usual system-update wrapper during that epoch, and `isRetainableAfterCompaction`
 drops it from post-compaction retained tails.
 

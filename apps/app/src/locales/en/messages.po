@@ -697,10 +697,6 @@ msgstr "A Work groups the chats and drafts for one piece of writing."
 msgid "A ZIP of Markdown files and folders from this space."
 msgstr "A ZIP of Markdown files and folders from this space."
 
-#: src/features/export/ExportProjectDialog.tsx
-#~ msgid "A ZIP of Markdown files and folders. Includes Manuscript, Knowledge and Unfiled."
-#~ msgstr "A ZIP of Markdown files and folders. Includes Manuscript, Knowledge and Unfiled."
-
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Access"
 msgstr "Access"
@@ -2652,10 +2648,6 @@ msgstr "Earlier"
 msgid "Earlier messages summarized"
 msgstr "Earlier messages summarized"
 
-#: src/features/chat/compaction/CompactionDivider.tsx
-#~ msgid "Earlier messages summarized automatically"
-#~ msgstr "Earlier messages summarized automatically"
-
 #: src/features/project/chat/ChatScratch.tsx
 #: src/features/project/context/menu-tree.ts
 msgid "Earlier notes"
@@ -3767,10 +3759,6 @@ msgstr "Name this Work"
 #: src/features/home/NewProjectView.tsx
 msgid "Name your space"
 msgstr "Name your space"
-
-#: src/features/chat/compaction/CompactionNotesNotice.tsx
-#~ msgid "Nearing chat limit. Summarizing earlier messages next."
-#~ msgstr "Nearing chat limit. Summarizing earlier messages next."
 
 #: src/features/connections/connection-status.ts
 msgid "Needs an https address"
@@ -4987,10 +4975,6 @@ msgid "Save name and location"
 msgstr "Save name and location"
 
 #: src/core/editor/asset-image-render-state.ts
-#~ msgid "Save this document to a project to add images."
-#~ msgstr "Save this document to a project to add images."
-
-#: src/core/editor/asset-image-render-state.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Save this document to a space to add images."
 msgstr "Save this document to a space to add images."
@@ -5159,10 +5143,6 @@ msgstr "section"
 msgid "Section: {0}"
 msgstr "Section: {0}"
 
-#: src/features/project/shell/sidebar/SourcesBody.tsx
-msgid "Sections"
-msgstr "Sections"
-
 #: src/features/import/ImportPanel.tsx
 msgid "See files"
 msgstr "See files"
@@ -5281,10 +5261,6 @@ msgstr "Show less"
 #: src/features/project/work/WorkGoal.tsx
 msgid "Show more"
 msgstr "Show more"
-
-#: src/features/project/shell/sidebar/SourcesBody.tsx
-msgid "Show sections"
-msgstr "Show sections"
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Show side by side"
@@ -6028,10 +6004,6 @@ msgstr "This image is no longer available."
 #: src/core/editor/images/ImageNodeView.tsx
 msgid "This image never finished uploading."
 msgstr "This image never finished uploading."
-
-#: src/features/project/shell/sidebar/TrashSource.tsx
-#~ msgid "This includes items from Your files, which are shared across projects."
-#~ msgstr "This includes items from Your files, which are shared across projects."
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "This includes items from Your files, which are shared across Spaces."

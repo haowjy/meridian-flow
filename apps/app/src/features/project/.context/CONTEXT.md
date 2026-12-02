@@ -156,9 +156,10 @@ the lane's empty page (Recently opened; a new chat); the side then shows what ma
 rule. The pressed side shows until main's item agrees.
 
 Under it, the sidebar's sources (`shell/sidebar/SourcesBody.tsx`, also the phone drawer's) are one
-strip, Chat, then the tree tabs the writer chose with ⋯ (`sidebar-tabs-store.ts`: Manuscript and
-Knowledge by default; ⋯ adds Your files), then Changes while it has something to offer; Scratch,
-Unfiled (with its count) and Trash are quiet rows at the foot. Scratch is the picked named Work's
+strip: Chats, Space files, Your files, Agents, and Changes while it has something to offer.
+Space files pins the collapsible Attached spaces drawer above the footer, with its own scroll
+area inside the same drag-and-drop scope as the Space tree. Scratch, Unfiled (with its count)
+and Trash are quiet rows at the foot. Scratch is the picked named Work's
 notes, one more tree source over that Work's tree; under No Work there is none, and a chat's
 notes stay in its Files menu. The shown pane follows main's item: a document's tree, Unfiled,
 Scratch for a note of the picked Work, Trash for a deleted one, the Chat list for a chat, unless

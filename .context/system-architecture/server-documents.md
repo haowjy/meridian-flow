@@ -49,7 +49,7 @@ Holds each document's Live text in a Loro room stored as `document_snapshots` ro
 
 ## context
 
-Address parsing and formatting live in `packages/contracts/src/address.ts`. The context filesystem serves `manuscript/`, `kb/`, `~/`, `.meridian/unfiled/`, `.meridian/scratch/`, `.meridian/uploads/` and `.agents/`.
+Address parsing and formatting live in `packages/contracts/src/address.ts`. Bare paths resolve from the current Space root; `manuscript/` and `kb/` are starter folders, not mounts. Attached Spaces use `/spaces/<alias>/`, personal files use `~/`, and Scratch and chat uploads use `.meridian/scratch/` and `.meridian/uploads/`.
 
 Attached Spaces use a tree node in the consuming Space and a `space_mounts` row for the target and mode. File policy checks the target before allowing any read or edit through a mount.
 Extract to Space commits the copy, mount, succession and original folder's

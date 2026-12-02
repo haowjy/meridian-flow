@@ -49,7 +49,9 @@ The `_authenticated` layout mounts one provider tree for every route, `AccountCo
 
 The workspace shell: main and side panes, tabs, Works and routing.
 
-Two panes always hold different kinds: main shows a document or a chat (the Write | Chat switch picks which), and the side shows the other kind. Main keeps one row of tabs per kind; the left sidebar's strip holds Chat, the tree sources the writer picks in its `⋯` menu (Manuscript and Knowledge to start) and, while a Work has drafts, Changes, with the one Live/Draft chip (the page's version chip) that turns every source to the Work's tree; Scratch (under a named Work), Unfiled and Trash sit at its foot. `shell` draws the sidebar and main's band, `side` the other pane, `routing` turns a project address into what main shows, `context` hosts documents and the Manuscript tree, `work` manages Works, and `mobile` is the phone layout. The pane page says where an item opens.
+Two panes always hold different kinds: main shows a document or a chat (the Write | Chat switch picks which), and the side shows the other kind. Main keeps one row of tabs per kind. The sidebar strip holds Chats, Space files, Your files and Agents, plus Changes while there are drafts to review. The Live/Draft chip switches the Space tree between Live and the Work's draft. On Space files, Attached spaces has its own scroll area above the Scratch (under a named Work), Unfiled and Trash footer.
+
+`shell` draws the sidebar and main's band, `side` the other pane, `routing` turns a Space address into what main shows, `context` hosts documents and the file tree, `work` manages Works, and `mobile` is the phone layout. The pane page says where an item opens.
 
 The largest feature: every other feature except `billing` imports it or is imported by it.
 

@@ -697,10 +697,6 @@ msgstr ""
 msgid "A ZIP of Markdown files and folders from this space."
 msgstr "包含此空间内 Markdown 文件和文件夹的 ZIP 压缩包。"
 
-#: src/features/export/ExportProjectDialog.tsx
-#~ msgid "A ZIP of Markdown files and folders. Includes Manuscript, Knowledge and Unfiled."
-#~ msgstr ""
-
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Access"
 msgstr ""
@@ -2652,10 +2648,6 @@ msgstr ""
 msgid "Earlier messages summarized"
 msgstr ""
 
-#: src/features/chat/compaction/CompactionDivider.tsx
-#~ msgid "Earlier messages summarized automatically"
-#~ msgstr ""
-
 #: src/features/project/chat/ChatScratch.tsx
 #: src/features/project/context/menu-tree.ts
 msgid "Earlier notes"
@@ -3767,10 +3759,6 @@ msgstr ""
 #: src/features/home/NewProjectView.tsx
 msgid "Name your space"
 msgstr ""
-
-#: src/features/chat/compaction/CompactionNotesNotice.tsx
-#~ msgid "Nearing chat limit. Summarizing earlier messages next."
-#~ msgstr ""
 
 #: src/features/connections/connection-status.ts
 msgid "Needs an https address"
@@ -4987,10 +4975,6 @@ msgid "Save name and location"
 msgstr ""
 
 #: src/core/editor/asset-image-render-state.ts
-#~ msgid "Save this document to a project to add images."
-#~ msgstr ""
-
-#: src/core/editor/asset-image-render-state.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Save this document to a space to add images."
 msgstr "请先将此文档保存到空间，再添加图片。"
@@ -5159,10 +5143,6 @@ msgstr ""
 msgid "Section: {0}"
 msgstr ""
 
-#: src/features/project/shell/sidebar/SourcesBody.tsx
-msgid "Sections"
-msgstr ""
-
 #: src/features/import/ImportPanel.tsx
 msgid "See files"
 msgstr ""
@@ -5280,10 +5260,6 @@ msgstr ""
 #: src/features/project/side/SidePicker.tsx
 #: src/features/project/work/WorkGoal.tsx
 msgid "Show more"
-msgstr ""
-
-#: src/features/project/shell/sidebar/SourcesBody.tsx
-msgid "Show sections"
 msgstr ""
 
 #: src/features/draft-review/ReviewBar.tsx

@@ -38,7 +38,7 @@ export function prepareCompactionNotes(input: { threadId: ThreadId; turns: Turn[
     blockType: "text",
     sequence: 0,
     textContent:
-      "This conversation is nearing its context limit and will be summarized soon. Keep working normally, and save any durable canon or world state to `kb/` or working notes to `.meridian/scratch/` as you go.",
+      "This conversation is nearing its context limit and will be summarized soon. Keep working normally, and save durable canon or world state in the Space and working notes in `.meridian/scratch/` as needed.",
     status: "complete",
   });
   return {

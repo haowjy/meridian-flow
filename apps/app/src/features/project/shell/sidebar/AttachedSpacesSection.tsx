@@ -13,7 +13,7 @@ import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
-import { ListSection } from "@/components/ui/list-section";
+import { ListSectionHeader } from "@/components/ui/list-section";
 import type { RowMenu } from "@/components/ui/row-menu";
 import type { TreeFile } from "@/core/project-tree/tree-view";
 import {
@@ -31,6 +31,7 @@ import type { EntryCapabilities } from "../../context/use-entry-interaction";
 import { useTreeExpansion } from "../../context/use-tree-expansion";
 import { NOWHERE, treePlace, useTreeNoticeWords } from "../../context/use-tree-notice-words";
 import { AttachSpaceDialog } from "./AttachSpaceDialog";
+import { SidebarScroll } from "./SourcePane";
 
 const MOUNTED_CAPABILITIES: EntryCapabilities = ["copy"];
 const EMPTY_OWNER = { workId: null } as const;
@@ -54,12 +55,36 @@ export function AttachedSpacesSection({
 }) {
   const { mounts, isLoading, isError } = useSpaceMounts(projectId);
   const [attachOpen, setAttachOpen] = useState(false);
+  const count = mounts.length;
+  const mountedDocumentId = activeMountAlias === null ? null : activeDocumentId;
+  const [open, setOpen] = useState(count > 0 || activeMountAlias !== null || isError);
+  const [previous, setPrevious] = useState({ count, activeMountAlias, mountedDocumentId, isError });
+  const navigationChanged =
+    previous.activeMountAlias !== activeMountAlias ||
+    previous.mountedDocumentId !== mountedDocumentId;
+  if (count !== previous.count || navigationChanged || isError !== previous.isError) {
+    setPrevious({ count, activeMountAlias, mountedDocumentId, isError });
+    if (count > previous.count || (navigationChanged && activeMountAlias !== null) || isError) {
+      setOpen(true);
+    } else if (previous.count > 0 && count === 0 && activeMountAlias === null) {
+      setOpen(false);
+    }
+  }
 
   return (
     <>
-      <div className="mt-2 border-t border-border-subtle">
-        <ListSection
+      <section className="flex max-h-[40%] shrink-0 flex-col border-t border-border-subtle">
+        <ListSectionHeader
           label={t`Attached spaces`}
+          level={2}
+          fold={{ open, onToggle: setOpen }}
+          foldedMark={
+            count > 0 ? (
+              <span className="font-normal text-muted-foreground text-xs tabular-nums">
+                {count}
+              </span>
+            ) : null
+          }
           actions={
             <IconButton
               size="sm"
@@ -70,30 +95,28 @@ export function AttachedSpacesSection({
               <Plus aria-hidden />
             </IconButton>
           }
-        >
+        />
+        <SidebarScroll className="px-2" hidden={!open}>
           {isError ? (
             <InlineErrorRow message={t`Couldn't load attached spaces.`} />
           ) : isLoading ? (
             <ListLine iconSlot status>
               <Trans>Loading…</Trans>
             </ListLine>
-          ) : mounts.length === 0 ? (
-            <ListRow icon={Link2} title={t`Attach space…`} onOpen={() => setAttachOpen(true)} />
           ) : (
             mounts.map((mount) => (
               <AttachedSpaceRow
                 key={mount.nodeId}
                 projectId={projectId}
                 mount={mount}
-                activeDocumentId={activeDocumentId}
-                containsActive={activeMountAlias === mount.alias}
+                activeDocumentId={activeMountAlias === mount.alias ? activeDocumentId : null}
                 onSelectFile={onSelectFile}
                 onMountedArea={onMountedArea}
               />
             ))
           )}
-        </ListSection>
-      </div>
+        </SidebarScroll>
+      </section>
       <AttachSpaceDialog
         projectId={projectId}
         attached={mounts}
@@ -108,14 +131,12 @@ function AttachedSpaceRow({
   projectId,
   mount,
   activeDocumentId,
-  containsActive,
   onSelectFile,
   onMountedArea,
 }: {
   projectId: string;
   mount: SpaceMountSummary;
   activeDocumentId: string | null;
-  containsActive: boolean;
   onSelectFile: (
     scheme: ProjectContextTreeScheme,
     file: TreeFile,
@@ -123,15 +144,15 @@ function AttachedSpaceRow({
   ) => void;
   onMountedArea: (nodeId: string, area: MoveArea | null) => void;
 }) {
-  const [open, setOpen] = useState(containsActive);
+  const [open, setOpen] = useState(activeDocumentId !== null);
   const treeState = useMountedTreeView(mount);
   const { tree, isComplete, isError } = treeState;
   const updateMount = useUpdateSpaceMount(projectId);
   const detachMount = useDetachSpaceMount(projectId);
 
   useEffect(() => {
-    if (containsActive) setOpen(true);
-  }, [containsActive]);
+    if (activeDocumentId) setOpen(true);
+  }, [activeDocumentId]);
 
   useEffect(() => {
     if (!tree) {
@@ -165,10 +186,9 @@ function AttachedSpaceRow({
     folderIds,
   );
 
-  const activeLocationPath =
-    containsActive && activeDocumentId
-      ? (tree?.findDocument(activeDocumentId)?.path ?? null)
-      : null;
+  const activeLocationPath = activeDocumentId
+    ? (tree?.findDocument(activeDocumentId)?.path ?? null)
+    : null;
   const revealed = useRef<string | null>(null);
   useEffect(() => {
     if (!activeLocationPath || !tree) {
@@ -201,7 +221,7 @@ function AttachedSpaceRow({
             owner: EMPTY_OWNER,
             scheme: "space",
             capabilities: MOUNTED_CAPABILITIES,
-            activeDocumentId: containsActive ? activeDocumentId : null,
+            activeDocumentId,
             onSelectFile: (scheme, file) => {
               notices.end();
               onSelectFile(scheme, file);
@@ -213,16 +233,7 @@ function AttachedSpaceRow({
             toggleEntry,
           }
         : null,
-    [
-      projectId,
-      tree,
-      containsActive,
-      activeDocumentId,
-      onSelectFile,
-      notices,
-      isExpanded,
-      toggleEntry,
-    ],
+    [projectId, tree, activeDocumentId, onSelectFile, notices, isExpanded, toggleEntry],
   );
 
   const dropTarget = useMemo(
