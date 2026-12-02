@@ -45,7 +45,7 @@ import { EntryList, useEntryList } from "../../context/entry-drag/use-entry-list
 import { useOptionalTreeCreation } from "../../context/TreeCreationProvider";
 import { DropRegion } from "../../context/tree-drop/DropRegion";
 import { type FilesRoute, useTreeDropTarget } from "../../context/tree-drop/tree-drop";
-import { revealPlaced, subscribePlacedReveal } from "../../context/tree-reveal";
+import { revealPlaced, subscribeTreeReveal, type TreeReveal } from "../../context/tree-reveal";
 import { useScopeScratchSource } from "../../context/use-scratch-trees";
 import { useItemLauncher } from "../../review-launch";
 import { useChatNavigation } from "../../routing/chat-navigation";
@@ -345,17 +345,26 @@ export function SourcesBody({
   useEffect(() => {
     if (mainTree && placed) follow(sourceShowing(mainTree, inAgents, shownRef.current));
   }, [mainTree, placed, inAgents, follow]);
-  const placedIn = useRef<(folderId: string) => void>(() => undefined);
-  placedIn.current = (folderId) => {
+  const [revealedFolder, setRevealedFolder] = useState<TreeReveal | null>(null);
+  useEffect(() => subscribeTreeReveal(setRevealedFolder), []);
+  useEffect(() => {
+    if (!revealedFolder) return;
+    const { folderId, openSidebar } = revealedFolder;
     for (const scheme of TREE_SCHEMES) {
       const tree = catalogs[scheme].tree;
       const path = tree?.root.entryId === folderId ? "" : tree?.entry(folderId)?.path;
       if (path === undefined) continue;
-      follow(sourceShowing(scheme, listedInAgents(scheme, path), shownRef.current));
+      const source = sourceShowing(scheme, listedInAgents(scheme, path), shownRef.current);
+      if (openSidebar) {
+        if (isTreeTab(source)) showTab(source);
+        setPicked(source);
+      } else {
+        follow(source);
+      }
+      setRevealedFolder(null);
       return;
     }
-  };
-  useEffect(() => subscribePlacedReveal((folderId) => placedIn.current(folderId)), []);
+  }, [revealedFolder, catalogs, follow, showTab]);
   const undo = useSidebarUndo(projectId, version);
   const { openDraftFile } = useItemLauncher();
   const selectFile = useCallback<WriteSources["onSelectFile"]>(

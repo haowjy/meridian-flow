@@ -44,15 +44,12 @@ export type LinkFollowOutcome = {
   address: string | null;
 };
 
-export type LinkFolderRequest = { folderId: string; at: LinkPoint };
-
 export type FollowHandlers = { dismiss: () => void; retry: () => void };
 
 export type LinkSurfaceState = {
   hint: LinkHint | null;
   form: LinkFormRequest | null;
   menu: LinkMenuRequest | null;
-  folder: LinkFolderRequest | null;
   follow: LinkFollowOutcome | null;
 };
 
@@ -66,9 +63,6 @@ export type LinkSurface = {
   openMenu: (request: LinkMenuRequest) => void;
   retargetMenu: (target: LinkMenuTarget | null) => void;
   closeMenu: () => void;
-
-  openFolder: (request: LinkFolderRequest) => void;
-  closeFolder: () => void;
 
   reportFollow: (outcome: LinkFollowOutcome) => void;
   clearFollow: () => void;
@@ -89,7 +83,6 @@ const EMPTY_STATE: LinkSurfaceState = {
   hint: null,
   form: null,
   menu: null,
-  folder: null,
   follow: null,
 };
 
@@ -113,7 +106,6 @@ export function createLinkSurface(): LinkSurface {
       merged.hint === state.hint &&
       merged.form === state.form &&
       merged.menu === state.menu &&
-      merged.folder === state.folder &&
       merged.follow === state.follow
     ) {
       return;
@@ -138,14 +130,14 @@ export function createLinkSurface(): LinkSurface {
 
     openForm(at) {
       sequence += 1;
-      set({ form: { at, seq: sequence }, menu: null, folder: null, hint: null });
+      set({ form: { at, seq: sequence }, menu: null, hint: null });
     },
     closeForm() {
       set({ form: null });
     },
 
     openMenu(request) {
-      set({ menu: request, form: null, folder: null, hint: null });
+      set({ menu: request, form: null, hint: null });
     },
     retargetMenu(target) {
       if (!state.menu) return;
@@ -153,13 +145,6 @@ export function createLinkSurface(): LinkSurface {
     },
     closeMenu() {
       set({ menu: null });
-    },
-
-    openFolder(request) {
-      set({ folder: request, menu: null, form: null, hint: null });
-    },
-    closeFolder() {
-      set({ folder: null });
     },
 
     reportFollow(outcome) {

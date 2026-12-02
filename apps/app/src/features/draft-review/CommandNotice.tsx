@@ -75,13 +75,13 @@ export function DraftNoticeLine({
     } else if (trashed) {
       const count = notice.documents.length;
       sentence = plural(count, {
-        one: `Change applied. (${trashed} trashed)`,
+        one: `# change applied. (${trashed} trashed)`,
         other: `# changes applied. (${trashed} trashed)`,
       });
     } else if (notice.surface.kind === "strip") {
       sentence = plural(notice.documents.length, {
-        one: "# document applied.",
-        other: "# documents applied.",
+        one: "# change applied.",
+        other: "# changes applied.",
       });
     } else {
       sentence = t`Change applied.`;

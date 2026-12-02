@@ -231,10 +231,12 @@ function useDescriptions(
 export function SideViewProvider({
   projectId,
   main,
+  phone,
   children,
 }: {
   projectId: string;
   main: MainForSide;
+  phone: boolean;
   children: ReactNode;
 }) {
   const accountId = useAccountId();
@@ -299,7 +301,7 @@ export function SideViewProvider({
   const clearBrowseFolder = useCallback(() => setBrowseFolder(null), []);
   const openFolder = useCallback(
     (folderId: string) => {
-      if (mainMode(mainRef.current) === "chat") {
+      if (!phone && mainMode(mainRef.current) === "chat") {
         writeLastShownDocument(accountId, projectId, null);
         browseSeq.current += 1;
         setBrowseFolder({ folderId, seq: browseSeq.current });
@@ -308,7 +310,7 @@ export function SideViewProvider({
       }
       revealFolderInSidebar(folderId);
     },
-    [accountId, projectId],
+    [accountId, phone, projectId],
   );
   const place = useCallback<Place>(
     (item, draft) => {

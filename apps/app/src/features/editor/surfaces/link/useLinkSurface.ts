@@ -7,7 +7,6 @@ const NO_SURFACE: LinkSurfaceState = {
   hint: null,
   form: null,
   menu: null,
-  folder: null,
   follow: null,
 };
 const NO_SUBSCRIPTION = () => () => {};

@@ -360,7 +360,7 @@ function showFor(
 function initialState(target: PictureTarget): AssetImageRenderState {
   switch (target.kind) {
     case "empty":
-      return { kind: "idle", url: null, message: t`Image couldn't be loaded.` };
+      return { kind: "idle", url: null, message: t`No image selected.` };
     case "literal":
       return { kind: "ready", url: target.url };
     case "remote":

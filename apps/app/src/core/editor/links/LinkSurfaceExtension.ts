@@ -53,7 +53,7 @@ export function openLinkForm(editor: Editor | null): boolean {
   return true;
 }
 
-export function followLinkFrom(editor: Editor, key: LinkKey, _at: LinkPoint): LinkFollowResult {
+export function followLinkFrom(editor: Editor, key: LinkKey): LinkFollowResult {
   const pending = parseLinkRef(key.ref);
   if (pending?.kind === "doc") {
     const upload = uploads.of(pending.documentId);
@@ -73,10 +73,7 @@ export function followLinkFrom(editor: Editor, key: LinkKey, _at: LinkPoint): Li
 function followLinkAtSelection(editor: Editor | null): boolean {
   const link = editor && linkAtSelection(editor);
   if (!editor || !link) return false;
-  return (
-    followLinkFrom(editor, linkKeyOfMark(link.attributes), caretPoint(editor.view)) !==
-    "unavailable"
-  );
+  return followLinkFrom(editor, linkKeyOfMark(link.attributes)) !== "unavailable";
 }
 
 export const LinkSurfaceExtension = Extension.create({
@@ -126,7 +123,7 @@ export const LinkSurfaceExtension = Extension.create({
       });
       if (intent.action === "place-caret") return false;
 
-      const followed = followLinkFrom(editor, linkKeyOf(view, anchor), belowAnchor(anchor));
+      const followed = followLinkFrom(editor, linkKeyOf(view, anchor));
       if (followed === "unavailable") return button === MIDDLE_BUTTON;
 
       restoreSelection(view, started?.selection);
@@ -187,10 +184,7 @@ export const LinkSurfaceExtension = Extension.create({
               Enter: () => {
                 const anchor = anchorIn(view, document.activeElement);
                 if (!anchor) return false;
-                return (
-                  followLinkFrom(editor, linkKeyOf(view, anchor), belowAnchor(anchor)) !==
-                  "unavailable"
-                );
+                return followLinkFrom(editor, linkKeyOf(view, anchor)) !== "unavailable";
               },
               ContextMenu: openKeyboardMenu,
               "Shift-F10": openKeyboardMenu,
@@ -362,11 +356,6 @@ function restoreSelection(view: EditorView, selection: EditorAnchor | undefined)
   // `between` lands on the nearest valid text position rather than throwing,
   // which matters when a peer reshaped the block during the press.
   view.dispatch(view.state.tr.setSelection(TextSelection.between($from, $to)));
-}
-
-function belowAnchor(anchor: HTMLElement): LinkPoint {
-  const rect = anchor.getBoundingClientRect();
-  return { x: rect.left, y: rect.bottom };
 }
 
 function caretPoint(view: EditorView): LinkPoint {

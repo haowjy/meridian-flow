@@ -38,6 +38,7 @@ export function InlineEditTextarea({
   className,
   value,
   ref,
+  onKeyDown,
   ...props
 }: Omit<React.ComponentProps<"textarea">, "value"> & { value: string }) {
   const own = useRef<HTMLTextAreaElement | null>(null);
@@ -50,8 +51,18 @@ export function InlineEditTextarea({
   return (
     <textarea
       rows={1}
+      data-handles-escape=""
       value={value}
       {...props}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          event.stopPropagation();
+          event.currentTarget.blur();
+        } else {
+          onKeyDown?.(event);
+        }
+      }}
       ref={(node) => {
         own.current = node;
         if (typeof ref === "function") ref(node);

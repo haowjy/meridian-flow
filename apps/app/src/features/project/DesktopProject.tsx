@@ -17,7 +17,7 @@ import { DocumentHost, MainDocumentStatus } from "./context/DocumentHost";
 import { RecentDocumentsLanding } from "./context/RecentDocumentsLanding";
 import { TrashedDocument } from "./context/TrashedDocument";
 import { TreeCreationProvider } from "./context/TreeCreationProvider";
-import { subscribeFolderReveal } from "./context/tree-reveal";
+import { subscribeTreeReveal } from "./context/tree-reveal";
 import { useDocumentStanding } from "./context/use-document-standing";
 import { useNewDocument } from "./context/use-new-document";
 import {
@@ -87,7 +87,13 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
   openSidebarForReveal.current = () => {
     if (!panels["rail-l"].open) setSlotOpenHere("rail-l", true);
   };
-  useEffect(() => subscribeFolderReveal(() => openSidebarForReveal.current()), []);
+  useEffect(
+    () =>
+      subscribeTreeReveal(({ openSidebar }) => {
+        if (openSidebar) openSidebarForReveal.current();
+      }),
+    [],
+  );
   const revealed = useSideRevealed();
   const seenReveal = useRef(revealed);
   useEffect(() => {

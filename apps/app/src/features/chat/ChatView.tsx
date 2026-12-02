@@ -660,10 +660,16 @@ export function ChatView({
 
   const links = useChatLinkFollowing({ projectId, activeThread, activeWork, active });
 
+  const { openDocument } = links;
+  const folders = useMemo(
+    () => ({ projectId, openDocument: (documentId: string) => void openDocument({ documentId }) }),
+    [openDocument, projectId],
+  );
+
   return (
     <ChatCardsProvider cards={failureCards.cards} handlers={cardHandlers}>
       <TranscriptLinkNavigationContext.Provider value={links.navigation}>
-        <FolderMenuContext.Provider value={links.folders}>
+        <FolderMenuContext.Provider value={folders}>
           <ChatContextNavigationProvider
             onOpenContextUri={links.doors?.open}
             canOpenContextUri={links.doors?.canOpen}
