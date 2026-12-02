@@ -15,6 +15,7 @@ import {
 } from "@meridian/contracts/protocol";
 import type { DocumentLinkScope } from "@meridian/markup";
 import type { HolderLinkScope } from "@meridian/markup/links";
+import { joinPath, sourceRootOf } from "../../context/index.js";
 
 export class ExportLinkScope implements DocumentLinkScope {
   constructor(
@@ -106,11 +107,11 @@ export class ExportLinkScope implements DocumentLinkScope {
   private aheadPath(uri: string): string | undefined {
     const parsed = parseToolAddress(uri);
     const source = parsed && sourcePathOf(parsed);
-    if (!source?.path) return undefined;
+    if (!parsed || !source?.path) return undefined;
     const path = source.path.split("/");
     const filename = parseDocumentFilename(readSegment(path.pop() ?? "").name);
     if (!filename.ok) return undefined;
-    const root = uri.slice(0, -source.path.length);
+    const root = joinPath(sourceRootOf(parsed, source.scheme), "");
     let prefix = this.roots.get(root)?.split("/");
     let matched = prefix ? 0 : -1;
     for (const [address, exported] of this.addresses) {

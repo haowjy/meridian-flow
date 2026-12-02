@@ -1,6 +1,7 @@
 import { DEFAULT_EXPORT_AREA_NAMES, type ProjectExportOptions } from "@meridian/contracts";
-import { numberedName, readSegment } from "@meridian/contracts/protocol";
-import { exportFilename } from "../../context/index.js";
+import { parseToolAddress } from "@meridian/contracts/address";
+import { numberedName, readSegment, sourcePathOf } from "@meridian/contracts/protocol";
+import { exportFilename, joinPath, sourceRootOf } from "../../context/index.js";
 import type { ExportDocument, ExportFolder, ExportSourceRoot } from "../ports/export-snapshot.js";
 export function portableName(name: string): string {
   const nfc = name.normalize("NFC");
@@ -54,12 +55,14 @@ export function buildExportLayout(
   const rootKeys = new Map<string, string>();
   for (const source of [...sources].sort((a, b) => (a.uri < b.uri ? -1 : a.uri > b.uri ? 1 : 0))) {
     const root = rootFor(source);
-    if (root) rootKeys.set(source.uri.replace(/\/?$/, "/"), root);
+    if (root) rootKeys.set(joinPath(source.uri, ""), root);
   }
   function folderOf(entry: ExportFolder, segments: readonly string[]): string | null {
     let parent = rootFor(entry);
     if (!parent) return null;
-    rootKeys.set(entry.uri.slice(0, -entry.path.length), parent);
+    const address = parseToolAddress(entry.uri);
+    const source = address && sourcePathOf(address);
+    if (address && source) rootKeys.set(joinPath(sourceRootOf(address, source.scheme), ""), parent);
     let key = `${entry.scheme}:${entry.workId}:${entry.rootThreadId}`;
     for (const segment of segments) {
       key += `/${segment}`;

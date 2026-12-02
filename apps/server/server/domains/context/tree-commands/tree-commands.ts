@@ -31,6 +31,7 @@ import {
   type UndoAnswer,
 } from "@meridian/project-tree";
 import { type ClosedSource, closedAnswer, type TreeJudge } from "../../tree/index.js";
+import { joinPath } from "../context/paths.js";
 import type { TreeScope } from "../ports/context-adapter.js";
 import {
   candidates,
@@ -125,7 +126,7 @@ type Context = {
 };
 
 const uriOf = (area: string, names: readonly string[], folder: boolean) =>
-  `${names.length ? [area.replace(/\/$/, ""), ...names].join("/") : area}${folder && names.length > 0 ? "/" : ""}`;
+  `${joinPath(area, ...names)}${folder && names.length > 0 ? "/" : ""}`;
 
 function areaOfNode(cx: Context, node: TreeNode): string {
   for (const [area, root] of cx.places.roots) if (root === sourceRoot(node.source)) return area;

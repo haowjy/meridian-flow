@@ -2,7 +2,7 @@ import { removerName, splitDocumentFile } from "@meridian/agent-edit/integration
 import { parseToolAddress } from "@meridian/contracts/address";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import { readActor } from "@meridian/project-tree";
-import { sourceRootOf } from "../../domains/context/index.js";
+import { joinPath, sourceRootOf } from "../../domains/context/index.js";
 import {
   addDelta,
   decodeDelta,
@@ -50,7 +50,7 @@ export function areaOfPath(path: string): { area: string; rest: string; uri: str
   const { path: rest } = source;
   const trailingSlash = rest && path.trimEnd().endsWith("/") ? "/" : "";
   return {
-    area: sourceRootOf(parsed, rest),
+    area: sourceRootOf(parsed, source.scheme),
     rest: rest + trailingSlash,
     uri: parsed.normalized + trailingSlash,
   };
@@ -113,7 +113,7 @@ export async function reachShown(
   }
   const value = reached.value;
   return {
-    path: `${leaf ? `${value.uri.replace(/\/$/, "")}/${leaf}` : value.uri}${fragment === undefined ? "" : `#${fragment}`}`,
+    path: `${leaf ? joinPath(value.uri, leaf) : value.uri}${fragment === undefined ? "" : `#${fragment}`}`,
     delta: value.delta,
     node: value.node,
     ...(value.kept ? { kept: value.kept } : {}),

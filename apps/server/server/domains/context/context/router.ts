@@ -42,6 +42,7 @@ import type {
   WriteProvenance,
 } from "../ports/context-port.js";
 import { invalidEntryError } from "./invalid-entry-error.js";
+import { joinPath } from "./paths.js";
 import { callAdapter, toFileEntry, toFileRef, toGrepFile } from "./router-adapter-results.js";
 import { invalidAddress, ownerPathHint } from "./uri.js";
 
@@ -103,10 +104,6 @@ type IdentityDestination = {
   folderId: string;
   createFolders?: readonly string[];
 };
-
-function joinContextPath(base: string, segments: readonly string[]): string {
-  return segments.length === 0 ? base : [base.replace(/\/$/, ""), ...segments].join("/");
-}
 
 function mutationDispatch(dispatch: Dispatch, origin?: WriteProvenance): MutationDispatch {
   const { adapter, authority, canonical } = dispatch;
@@ -333,7 +330,7 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
   ): Promise<Result<MutationDispatch, ContextError>> {
     const folderUri = await deps.resolveDestinationFolder?.(parent.folderId, options.view);
     if (!folderUri) return Err({ code: "destination_missing", uri: parent.folderId });
-    const dirUri = joinContextPath(folderUri, parent.createFolders ?? []);
+    const dirUri = joinPath(folderUri, ...(parent.createFolders ?? []));
     const resolved = await resolveMutation(dirUri, options.origin);
     if (!resolved.ok) return Err({ code: "destination_missing", uri: dirUri });
     if (options.authorize && !(await options.authorize(resolved.value.canonical))) {

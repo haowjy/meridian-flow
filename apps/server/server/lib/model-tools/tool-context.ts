@@ -32,6 +32,7 @@ import {
   resolveRetainedThreadContext,
   type ThreadContextResolution,
 } from "../../domains/context/context-port-resolution.js";
+import { joinPath } from "../../domains/context/index.js";
 import type { ContextError, ContextPort } from "../../domains/context/ports/context-port.js";
 import type { UnifiedContextPortFactory } from "../../domains/context/unified-context-port-factory.js";
 import type { AgentChain, FileAccess, Principal } from "../../domains/file-policy/index.js";
@@ -181,7 +182,7 @@ export function operationFailed(operation: string, reason: string): string {
 
 const roots = [
   ...PROJECT_CONTEXT_TREE_SCHEMES.map((scheme) =>
-    sourceAddress(scheme, "").normalized.replace(/\/?$/, "/"),
+    joinPath(sourceAddress(scheme, "").normalized, ""),
   ),
   SKILLS_URI_ROOT,
 ].join(", ");
@@ -246,5 +247,5 @@ export async function canonicalPath(call: ToolCall, path: string): Promise<strin
   const slash = uri.lastIndexOf("/");
   const listing = await call.context.port.list(uri.slice(0, slash + 1));
   const folder = listing.ok ? listing.value.uri : null;
-  return folder ? `${folder.replace(/\/?$/, "/")}${uri.slice(slash + 1)}` : uri;
+  return folder ? joinPath(folder, uri.slice(slash + 1)) : uri;
 }

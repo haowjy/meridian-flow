@@ -1,5 +1,15 @@
-import { type Address, formatAddress, parseToolAddress } from "@meridian/contracts/address";
-import { isProjectContextTreeScheme, sourcePathOf } from "@meridian/contracts/protocol";
+import {
+  type Address,
+  type AddressParts,
+  formatAddress,
+  parseToolAddress,
+} from "@meridian/contracts/address";
+import {
+  isProjectContextTreeScheme,
+  type ProjectContextTreeScheme,
+  sourceAddress,
+  sourcePathOf,
+} from "@meridian/contracts/protocol";
 import type { ContextError } from "../ports/context-port.js";
 
 export function ownerPathHint(kind: "works" | "chats"): string {
@@ -34,13 +44,14 @@ export function invalidAddress(uri: string, address: Address | null): ContextErr
   };
 }
 
-export function sourceRootOf(address: Address, rest: string): string {
-  const path = rest ? address.path.slice(0, -(rest.length + 1)) : address.path;
-  return formatAddress({ ...address, path });
+export function sourceRootOf({ mount }: AddressParts, scheme: ProjectContextTreeScheme): string {
+  return mount.kind === "space"
+    ? sourceAddress(scheme, "").normalized
+    : formatAddress({ mount, path: "" });
 }
 
 export function contextAreaOf(uri: string): string {
   const address = parseToolAddress(uri);
   const source = address && sourcePathOf(address);
-  return address && source ? sourceRootOf(address, source.path) : uri;
+  return address && source ? sourceRootOf(address, source.scheme) : uri;
 }
