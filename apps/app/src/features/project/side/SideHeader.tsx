@@ -134,7 +134,7 @@ export function SideChatHeader({
   );
 }
 
-export function SideEmptyHeader({ onOpenInMain }: { onOpenInMain?: () => void }) {
+export function SideEmptyHeader({ onOpenInMain }: { onOpenInMain: () => void }) {
   const side = useSideItem();
   const clearBrowseFolder = useClearBrowseFolder();
   return (
@@ -157,11 +157,9 @@ export function SideEmptyHeader({ onOpenInMain }: { onOpenInMain?: () => void })
       }
       actions={
         <div className="flex items-center gap-0.5">
-          {onOpenInMain ? (
-            <IconButton size="sm" label={t`Swap with main`} onClick={onOpenInMain}>
-              <ArrowLeftRight aria-hidden />
-            </IconButton>
-          ) : null}
+          <IconButton size="sm" label={t`Swap with main`} onClick={onOpenInMain}>
+            <ArrowLeftRight aria-hidden />
+          </IconButton>
           <PanelToggleSpacer />
         </div>
       }

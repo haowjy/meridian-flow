@@ -1,7 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { useRouter } from "@tanstack/react-router";
 import { FilePlus } from "lucide-react";
 import { type ReactNode, type Ref, useMemo, useState } from "react";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
@@ -266,7 +265,6 @@ function RecentChoiceRow({
   onChoose: (documentId: string) => void;
   onDelete: (entries: readonly DragEntry[]) => void;
 }) {
-  const router = useRouter();
   const href = linkable ? recentDocumentHref(item, projectId) : null;
   const address = item.address.kind === "document" ? item.address : null;
   const entry = useMemo<DragEntry>(
@@ -302,10 +300,7 @@ function RecentChoiceRow({
       current={current}
       selected={row.selected}
       controlProps={selectionProps}
-      onOpen={() => {
-        if (href) void router.navigate({ href });
-        else onChoose(item.documentId);
-      }}
+      onOpen={() => onChoose(item.documentId)}
       leading={<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
       title={item.name}
       suffix={address ? twinSuffix(address.path) : undefined}
@@ -326,7 +321,13 @@ function RecentChoiceRow({
       }
     />
   );
-  const listRow = menu ? <RowContextMenu menu={menu}>{rowNode}</RowContextMenu> : rowNode;
+  const listRow = menu ? (
+    <RowContextMenu menu={menu}>
+      <div>{rowNode}</div>
+    </RowContextMenu>
+  ) : (
+    rowNode
+  );
   return (
     <li>
       {address && projectId ? (

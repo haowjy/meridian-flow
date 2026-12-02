@@ -33,7 +33,7 @@ document main shows always has its tab in the record. A send from the side's com
 tab: main's composer send navigates, and the arrival opens the tab. Later descriptor changes only
 refresh a tab that is still open. Selecting a tab opens its item (`useMainTabCommands`, lane-generic;
 a document on its view's draft or Live, `useOpenInMain`); closing main's tab replaces the entry with
-its right neighbour, else its left, else the lane's empty page (Recently opened; the new-chat
+its right neighbour, else its left, else the lane's empty page (Browse files; the new-chat
 composer). Back and Forward reopen a tab the writer closed, by design: the address leads, the tabs
 follow it. A close, a Discard, a removal or a vanished document closes its tab through the
 coordinator's `tabs` port (`forget`; a draft-only page switched to Live closes it once main's address
@@ -154,7 +154,7 @@ active tab chip takes the same surface.
 The Write | Chat switch (`shell/MainModeSwitch.tsx`) is main's mode, read from main's item (a chat,
 the new-chat composer or Recent chats is Chat, anything else Write) and never stored. Pressing it swaps the
 panes: main navigates to what the side holds of the pressed kind, else that lane's selected tab, else
-the lane's empty page (Recently opened; a new chat); the side then shows what main left, by the slot
+the lane's empty page (Browse files; a new chat); the side then shows what main left, by the slot
 rule. The pressed side shows until main's item agrees.
 
 Under it, the sidebar's sources (`shell/sidebar/SourcesBody.tsx`, also the phone drawer's) are one
@@ -235,7 +235,7 @@ on refusal, returns to the origin tab if the user hasn't moved focus elsewhere.
 
 `routing/chat-navigation.tsx` is the single command seam for main: `openChat` navigates main to the
 chat, `openNewChat` to `/chats`, main's new-chat composer, and `openChatRecents` to `/chats/recent`, Recent
-chats (the band's clock door in Chat; in Write it opens Recently opened). The side chooses its own chat only
+chats (the band's clock door in Chat; in Write the home door opens Browse files). The side chooses its own chat only
 through the chat slot (the side's picker, or a chat created from the side's composer). `display` is
 the chat lane's page main shows (`new`, `chat-recents` or one thread), null when main holds no chat; `lastShownChatId` is the
 chat slot (`readLastShownChat` in `client/project-shell/store.ts`). A chat created from `/chats`

@@ -90,7 +90,7 @@ export function SideExplorer({
             <button
               type="button"
               onClick={() => jump(null)}
-              className="focus-ring shrink-0 rounded px-1 py-0.5 transition-colors hover:bg-ink-fill hover:text-foreground"
+              className="focus-ring shrink-0 rounded px-1 py-0.5 transition-colors hover:bg-ink-fill hover:text-foreground coarse:min-h-11 coarse:px-2"
             >
               <Trans>Files</Trans>
             </button>
@@ -110,7 +110,7 @@ export function SideExplorer({
                     <button
                       type="button"
                       onClick={() => jump(crumb.id)}
-                      className="focus-ring shrink-0 rounded px-1 py-0.5 transition-colors hover:bg-ink-fill hover:text-foreground"
+                      className="focus-ring shrink-0 rounded px-1 py-0.5 transition-colors hover:bg-ink-fill hover:text-foreground coarse:min-h-11 coarse:px-2"
                     >
                       {crumbName}
                     </button>
