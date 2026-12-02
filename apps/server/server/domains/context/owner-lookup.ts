@@ -37,11 +37,7 @@ export interface OwnerLookup {
   chat(projectId: string, ref: string): Promise<ChatFileAddresses | null>;
   unknownWork(projectId: string, handle: string): Promise<string>;
   workReference(projectId: string, ref: string): Promise<WorkReference>;
-  notice(
-    projectId: string,
-    requestedPath: string,
-    canonicalUri: string,
-  ): Promise<OwnerReceiptNote | null>;
+  notice(projectId: string, requestedPath: string): Promise<OwnerReceiptNote | null>;
   workOwners(projectId: string): Promise<OwnerRow[]>;
   chatOwners(projectId: string): Promise<OwnerRow[]>;
 }
@@ -161,14 +157,14 @@ export function createOwnerLookup(deps: OwnerLookupDeps): OwnerLookup {
       const work = await deps.workByHandle(projectId, handle);
       if (!work || work.state === "deleted") return null;
       return {
-        notice: `${handle} is a folder in this chat's notes. Work "${work.name}": ${workScratch(work.handle)}… .`,
+        notice: `${handle} is a folder in this chat's notes. Work "${work.name}": ${workScratch(work.handle)}/…`,
       };
     }
     if (kind === "chat") {
       const files = await chat(projectId, handle);
       if (!files) return null;
       return {
-        notice: `${handle} is a folder in this chat's notes. Chat ${handle}'s notes: ${files.scratch}… .`,
+        notice: `${handle} is a folder in this chat's notes. Chat ${handle}'s notes: ${files.scratch}/…`,
       };
     }
     return null;

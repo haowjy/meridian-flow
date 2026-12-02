@@ -447,7 +447,6 @@ export async function readTrackedDocument(
   const owner = await deps.contextPorts.chatFiles.notice(
     call.context.resolution.thread.projectId,
     path,
-    address.uri,
   );
   const at = parseToolAddress(address.uri);
   const parsedUri = at && sourcePathOf(at);
@@ -749,7 +748,6 @@ export function createWriteHandler(deps: ToolWiringDeps) {
       const notice = await deps.contextPorts.chatFiles.notice(
         context.resolution.thread.projectId,
         engine.path,
-        address.uri,
       );
       return {
         output: notice ? { ...outcome.result, ...notice } : outcome.result,
