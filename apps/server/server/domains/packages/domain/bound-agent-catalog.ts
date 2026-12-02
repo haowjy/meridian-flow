@@ -206,7 +206,7 @@ export function createBoundAgentCatalog(
     levels,
     levelFiles: input.levelFiles,
     onSaved: input.onSaved,
-    offeredModels: input.offeredModels,
+    models: input,
   });
 
   const winnerIn = (saved: SavedLevels, slug: string) =>

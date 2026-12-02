@@ -18,4 +18,7 @@ need to answer a chat.
    `models: [probe-missing, mock-llm-v1]`. Save. Check that both broken files have
    their own Not saved mark and the good file saves without a model Warning. Change
    the good file's list to `models: [probe-missing, probe-also-missing]` and save again:
-   it saves and has one Warning that it runs on Flow's default.
+   it saves and has one Warning that it runs on Flow's default. Check that the file
+   link comes before the warning text, in the same order as the Errors. Set the list
+   to `[probe-missing, {model: mock-llm-v1, no-fallback: true}]` and save again: the
+   same Warning appears because the offered entry cannot be picked as the default.

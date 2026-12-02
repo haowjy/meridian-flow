@@ -46,7 +46,7 @@ export function SaveResult({
     return projectId && !missing ? (
       <button
         type="button"
-        className="focus-ring block max-w-full break-words rounded-sm text-left text-foreground hover:bg-ink-fill"
+        className="focus-ring block max-w-full break-words rounded-sm text-left text-foreground underline underline-offset-2 hover:bg-ink-fill"
         onClick={() => {
           onOpen?.();
           openFile(outcome.level, path);
@@ -100,8 +100,8 @@ export function SaveResult({
               <li key={sentence} className="px-2 py-1">
                 {files.length === 1 ? (
                   <>
-                    <p className="break-words">{sentence}</p>
                     {fileLink(files[0])}
+                    <SentenceList items={[sentence]} className="px-0 pr-0 pl-4" />
                   </>
                 ) : (
                   <details>

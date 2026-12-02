@@ -193,15 +193,16 @@ Checks: `tools/qa/probes/agents-through-mars/run.mts` (database) and
 
 ### Agent models
 
-The first entry of an Agent's `models` is its default. Flow tries the entries in
-order, skipping `no-fallback`, then uses its host default if none is offered.
-The host default doesn't inherit a rejected choice's name. An explicit chat or
-spawn pick beats the default when offered. Flow resolves IDs and the aliases in
-its model picker; it doesn't run Mars's CLI harness routing or user config
-overlays. Package status and Save use the same findings path. A nonempty list
-with no offered models gets one Warning about Flow’s default. Unoffered entries
-in a list with an offered model are Info and stay out of the Save result and
-the open file’s chip. None of these findings stops a file from saving.
+Flow chooses the first offered entry in an Agent's `models` list, skipping
+`no-fallback` and glob entries even when they match an offered model. If no
+entry can be chosen, Flow uses its host default without inheriting a rejected
+choice's name. An explicit chat or spawn pick beats the Agent's default when
+offered. Flow resolves IDs and the aliases in its model picker; it doesn't run
+Mars's CLI harness routing or user config overlays. Package status and Save
+use the same model lookup and choice as the catalog. If a nonempty list falls
+through to Flow's default, both report one Warning. Otherwise, unoffered
+entries are Info and stay out of the Save result and the open file's chip.
+None of these findings stops a file from saving.
 
 `agent-model.ts` applies an entry by the name used to choose the model, not by
 every alias the ID can answer to. A chat pick stores the row's ID. For that row,
