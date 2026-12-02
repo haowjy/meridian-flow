@@ -372,6 +372,7 @@ else
       const blocks = await rig.repos.blocks.listByThread(rig.threadId);
       const rebuilt = await assembleNextTurnContext({
         promptHintsFor: () => [],
+        compactionPolicyFor: rig.deps.compactionPolicyFor,
         thread,
         turns: turns.filter((t) => t.position <= c!.position),
         blocks: blocks.filter((b) => turns.find((t) => t.id === b.turnId)!.position <= c!.position),
@@ -611,6 +612,7 @@ else
       if (!thread) throw new Error("Missing thread");
       const rebuilt = await assembleNextTurnContext({
         promptHintsFor: () => [],
+        compactionPolicyFor: rig.deps.compactionPolicyFor,
         thread,
         turns: turns.slice(0, -1),
         blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(
@@ -661,7 +663,7 @@ else
       expect(compaction.status).toBe("error");
     });
 
-    it("recovers through persisted warm-summary overflow without charging the failed response twice", async () => {
+    it("recovers through warm-summary overflow via rolling fallback without charging either response twice", async () => {
       const gateway = scriptedGateway();
       const original = gateway.stream;
       let summaries = 0;
@@ -706,56 +708,36 @@ else
         prefixCacheStateFor: async () => ({ state: "warm", reason: "reusable_prefix" }),
         modelRequestDebug: rig.deps.modelRequestDebug,
         toolRegistry: rig.deps.toolRegistry,
+        compactionPolicyFor: rig.deps.compactionPolicyFor,
         config: { model: "gpt-5.6-luna" },
       });
-      const summaryInputs: Parameters<typeof realSummarizer.summarize>[0][] = [];
-      rig.deps.summarizer = {
-        ...realSummarizer,
-        async summarize(input) {
-          summaryInputs.push(input);
-          return realSummarizer.summarize(input);
-        },
-      };
+      rig.deps.summarizer = realSummarizer;
       const run = await rig.orchestrator.prepare({
         threadId: rig.threadId,
         tools: [],
         userText: "Continue.",
       });
-      expect((await run.execute()).status).toBe("error");
-      expect(summaries).toBe(1);
-      const rows = await rig.repos.modelResponses.listByTurn(run.executionTurnId);
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ finishReason: "error" });
-      expect(BigInt(rows[0]?.millicredits ?? "0")).toBeGreaterThan(0n);
-      const firstDebits = await db.select().from(schema.creditTransactions);
-      expect(firstDebits.filter((debit) => debit.usageEventId === rows[0]?.id)).toHaveLength(1);
-      expect(
-        (await rig.repos.turns.listByThread(rig.threadId)).find(
-          (turn) => turn.role === "compaction",
-        ),
-      ).toMatchObject({
-        status: "error",
-        metadata: { reason: "request_too_large", phase: "summary", summarizer: { path: "branch" } },
-      });
-
-      rig.setThreshold(2500);
-      const retry = await rig.orchestrator.prepare({
-        threadId: rig.threadId,
-        tools: [],
-        userText: "Try again after the rejected summary.",
-      });
-      expect((await retry.execute()).status).toBe("complete");
+      expect((await run.execute()).status).toBe("complete");
+      expect(summaries).toBe(2);
       const compactions = (await rig.repos.turns.listByThread(rig.threadId)).filter(
         (turn) => turn.role === "compaction",
       );
-      expect(compactions).toHaveLength(2);
-      expect(compactions[1]).toMatchObject({
+      expect(compactions).toHaveLength(1);
+      expect(compactions[0]).toMatchObject({
         status: "complete",
-        metadata: { summarizer: { path: "rolling" } },
+        metadata: { summarizer: { path: "rolling", segments: 1 } },
       });
-      expect(summaryInputs.map((input) => input.knownTooLarge)).toEqual([false, true]);
-      const retryDebits = await db.select().from(schema.creditTransactions);
-      expect(retryDebits.filter((debit) => debit.usageEventId === rows[0]?.id)).toHaveLength(1);
+      const rows = await rig.repos.modelResponses.listByTurn(compactions[0].id);
+      expect(rows).toHaveLength(2);
+      expect(rows.map((row) => [row.sequence, row.finishReason, row.predictedCacheState])).toEqual([
+        [0, "error", "warm"],
+        [1, "end_turn", "cold"],
+      ]);
+      const debits = await db.select().from(schema.creditTransactions);
+      for (const row of rows) {
+        expect(BigInt(row.millicredits ?? "0")).toBeGreaterThan(0n);
+        expect(debits.filter((debit) => debit.usageEventId === row.id)).toHaveLength(1);
+      }
     });
 
     it("uses rolling after provider overflow and stops after a second reply overflow", async () => {
@@ -802,6 +784,7 @@ else
         prefixCacheStateFor: async () => ({ state: "warm", reason: "reusable_prefix" }),
         modelRequestDebug: rig.deps.modelRequestDebug,
         toolRegistry: rig.deps.toolRegistry,
+        compactionPolicyFor: rig.deps.compactionPolicyFor,
         config: { model: "gpt-5.6-luna" },
       });
       const inputs: Parameters<typeof real.summarize>[0][] = [];
@@ -892,6 +875,7 @@ else
             .prefixCacheStateFor,
           modelRequestDebug: rig.deps.modelRequestDebug,
           toolRegistry: rig.deps.toolRegistry,
+          compactionPolicyFor: rig.deps.compactionPolicyFor,
           config: { model: "disabled-cheap-model" },
         });
         const run = await rig.orchestrator.prepare({
@@ -980,6 +964,7 @@ else
         if (!thread) throw new Error("Missing thread");
         const rebuilt = await assembleNextTurnContext({
           promptHintsFor: () => [],
+          compactionPolicyFor: rig.deps.compactionPolicyFor,
           thread,
           turns: turns.slice(0, -1),
           blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(
@@ -1317,12 +1302,10 @@ else
         userText: "Continue.",
       });
       expect((await run.execute()).status).toBe("complete");
-      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-6);
+      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-4);
       expect(tail.map((turn) => [turn.role, turn.status])).toEqual([
         ["assistant", "complete"],
         ["user", "complete"],
-        ["system", "complete"],
-        ["assistant", "complete"],
         ["compaction", "complete"],
         ["assistant", "complete"],
       ]);
@@ -1334,12 +1317,12 @@ else
           reservedFor: schema.turns.reservedForUserTurnIds,
         })
         .from(schema.turns)
-        .where(inArray(schema.turns.id, [tail[0]?.id, tail[4]?.id, tail[5]?.id] as never[]));
+        .where(inArray(schema.turns.id, [tail[0]?.id, tail[2]?.id, tail[3]?.id] as never[]));
       const byId = new Map(rows.map((row) => [row.id, row]));
       expect(
-        [tail[0], tail[4], tail[5]].map((turn) => byId.get(turn?.id as never)?.executionId),
+        [tail[0], tail[2], tail[3]].map((turn) => byId.get(turn?.id as never)?.executionId),
       ).toEqual([run.executionId, run.executionId, run.executionId]);
-      expect(byId.get(tail[5]?.id as never)?.reservedFor).toEqual([]);
+      expect(byId.get(tail[3]?.id as never)?.reservedFor).toEqual([tail[1]?.id]);
       const [delivered] = await db
         .select({ byTurnId: schema.threadInboxMessages.deliveredByTurnId })
         .from(schema.threadInboxMessages)
@@ -1526,14 +1509,6 @@ else
           result("first-tool", "Earlier scene. ".repeat(1000)),
           result("last-tool", "Latest group."),
           {
-            content: [{ type: "text", text: "Notes done." }],
-            toolCalls: [],
-            finishReason: "end_turn",
-            usage: { inputTokens: 10000, outputTokens: 10 },
-            model: "gpt-5.6-luna",
-            provider: "openai",
-          },
-          {
             ...result("successor-tool", "Next group."),
             usage: { inputTokens: 100, outputTokens: 10 },
           },
@@ -1541,7 +1516,7 @@ else
         onStream: async (call) => {
           if (call === 1) rig.setThreshold(undefined);
           if (call === 2) rig.setThreshold(5000);
-          if (call === 4) {
+          if (call === 3) {
             const latest = (await rig.repos.turns.listByThread(rig.threadId)).at(-1);
             expect(latest?.role).toBe("assistant");
             expect(await rig.runClaim.readRunningTurnId(rig.threadId)).toBe(latest?.id);
@@ -1580,7 +1555,7 @@ else
       const tail = turns.slice(-3);
       expect(tail.map((turn) => turn.role)).toEqual(["assistant", "compaction", "assistant"]);
       expect(tail[1].metadata).toMatchObject({
-        compactedThrough: { turnId: turns.at(-5)!.id, blockSequence: 2 },
+        compactedThrough: { turnId: tail[0].id, blockSequence: 2 },
       });
       expect((await rig.repos.blocks.listByTurn(tail[1].id))[0].content).toMatchObject({
         props: {
@@ -1592,7 +1567,7 @@ else
       expect(rig.summarizer.calls).toHaveLength(1);
       const retainedMessages = rig.summarizer.calls[0].retainedMessages;
       if (!retainedMessages) throw new Error("Missing retained suffix");
-      expect(retainedMessages.slice(0, 3)).toEqual([
+      expect(retainedMessages).toEqual([
         { role: "user", content: [{ type: "text", text: "Continue." }] },
         {
           role: "assistant",
@@ -1629,14 +1604,9 @@ else
       const coldSource = JSON.stringify(rig.summarizer.calls[0].projection);
       expect(coldSource).not.toContain("Latest group.");
       expect(coldSource).not.toContain("Continue.");
-      expect(JSON.stringify(retainedMessages.slice(3))).toContain("Before the compaction summary");
-      expect(retainedMessages.at(-1)).toEqual({
-        role: "assistant",
-        content: [{ type: "text", text: "Notes done." }],
-      });
-      const request = rig.gateway.requests[3];
-      expect(rig.gateway.requests).toHaveLength(5);
-      const later = rig.gateway.requests[4];
+      const request = rig.gateway.requests[2];
+      expect(rig.gateway.requests).toHaveLength(4);
+      const later = rig.gateway.requests[3];
       expect(later.tools).toEqual(request.tools);
       expect(JSON.stringify(later.messages.slice(0, request.messages.length))).toBe(
         JSON.stringify(request.messages),
@@ -1647,6 +1617,7 @@ else
       if (!thread) throw new Error("Missing thread");
       const rebuilt = await assembleNextTurnContext({
         promptHintsFor: () => [],
+        compactionPolicyFor: rig.deps.compactionPolicyFor,
         thread,
         turns: turns.slice(0, -1),
         blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(
@@ -1903,6 +1874,7 @@ else
         prefixCacheStateFor: async () => ({ state: "cold", reason: "ttl_expired" }),
         modelRequestDebug: rig.deps.modelRequestDebug,
         toolRegistry: rig.deps.toolRegistry,
+        compactionPolicyFor: rig.deps.compactionPolicyFor,
         config: { model: model.id },
       });
 
@@ -2067,6 +2039,7 @@ else
           if (!thread) throw new Error("Missing thread");
           const rebuilt = await assembleNextTurnContext({
             promptHintsFor: () => [],
+            compactionPolicyFor: rig.deps.compactionPolicyFor,
             thread,
             turns: (await rig.repos.turns.listByThread(rig.threadId)).slice(0, -1),
             blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(
@@ -2087,4 +2060,221 @@ else
         }
       },
     );
+
+    it("runs unrestricted tools during wrap-up, finishes cleanly on a tool-free reply, and compacts first on the next run", async () => {
+      const executed: Array<{ name: string; input: unknown }> = [];
+      const gateway = scriptedGateway({
+        results: [
+          {
+            content: [{ type: "text", text: "First reply." }],
+            toolCalls: [],
+            finishReason: "end_turn",
+            usage: { inputTokens: 3_100, outputTokens: 20 },
+            model: "gpt-5.6-luna",
+            provider: "openai",
+          },
+          {
+            content: [
+              {
+                type: "tool_use",
+                toolCallId: "kb-write-1",
+                toolName: "write",
+                input: { path: "kb://canon", content: "The tower fell." },
+              },
+            ],
+            toolCalls: [],
+            finishReason: "tool_use",
+            usage: { inputTokens: 3_300, outputTokens: 20 },
+            model: "gpt-5.6-luna",
+            provider: "openai",
+          },
+          {
+            content: [{ type: "text", text: "Saved canon and wrapped up." }],
+            toolCalls: [],
+            finishReason: "end_turn",
+            usage: { inputTokens: 3_400, outputTokens: 20 },
+            model: "gpt-5.6-luna",
+            provider: "openai",
+          },
+          {
+            content: [{ type: "text", text: "Fresh epoch reply." }],
+            toolCalls: [],
+            finishReason: "end_turn",
+            usage: { inputTokens: 400, outputTokens: 20 },
+            model: "gpt-5.6-luna",
+            provider: "openai",
+          },
+        ],
+      });
+      const rig = await fixture({ history: "brief context", gateway });
+      rig.deps.gateway.listModels = () => [
+        {
+          id: "gpt-5.6-luna",
+          provider: "openai",
+          tokenizer: "o200k" as const,
+          displayName: "Fixture",
+          contextWindow: 128_000,
+          maxOutputTokens: 2_000,
+          promptCache: { kind: "automatic", shortTtlSeconds: 60, longTtlSeconds: 60 },
+          reasoning: { efforts: ["low", "medium", "high", "max"] },
+          wire: "openai" as const,
+          inputModalities: ["text" as const],
+        },
+      ];
+      rig.setPolicy({
+        budgetTokens: 6_000,
+        outputReserveCeilingTokens: 65_536,
+        wrapUpRoomFraction: 0.5,
+      });
+      const writeTool = {
+        type: "function" as const,
+        name: "write",
+        description: "Write a document",
+        inputSchema: { type: "object" },
+      };
+      rig.deps.toolRegistry.register({
+        source: "core",
+        definition: writeTool,
+        input: z.unknown(),
+        execution: {
+          type: "server",
+          handler: async (input: unknown) => {
+            executed.push({ name: "write", input });
+            return { ok: true };
+          },
+        },
+      });
+      rig.deps.toolExecutor.getDefinitions = () => [writeTool];
+
+      const run1 = await rig.orchestrator.prepare({
+        threadId: rig.threadId,
+        tools: [writeTool],
+        userText: "Start the scene.",
+      });
+      expect((await run1.execute()).status).toBe("complete");
+      expect(rig.summarizer.calls).toHaveLength(0);
+
+      const run2 = await rig.orchestrator.prepare({
+        threadId: rig.threadId,
+        tools: [writeTool],
+        userText: "Update canon and wrap up.",
+      });
+      expect((await run2.execute()).status).toBe("complete");
+      expect(executed).toEqual([
+        { name: "write", input: { path: "kb://canon", content: "The tower fell." } },
+      ]);
+      expect(rig.summarizer.calls).toHaveLength(0);
+      const turnsAfterRun2 = await rig.repos.turns.listByThread(rig.threadId);
+      expect(turnsAfterRun2.some((turn) => turn.role === "compaction")).toBe(false);
+      expect(JSON.stringify(rig.gateway.requests[1].messages)).toContain(
+        "nearing its context limit and will be summarized next",
+      );
+
+      const run3 = await rig.orchestrator.prepare({
+        threadId: rig.threadId,
+        tools: [writeTool],
+        userText: "Start the next chapter.",
+      });
+      expect((await run3.execute()).status).toBe("complete");
+      expect(rig.summarizer.calls).toHaveLength(1);
+      const turnsAfterRun3 = await rig.repos.turns.listByThread(rig.threadId);
+      expect(turnsAfterRun3.slice(-2).map((turn) => [turn.role, turn.status])).toEqual([
+        ["compaction", "complete"],
+        ["assistant", "complete"],
+      ]);
+    });
+
+    it("compacts mid-run when wrap-up tool calls push past compactThresholdTokens", async () => {
+      const gateway = scriptedGateway({
+        results: [
+          {
+            content: [{ type: "text", text: "First reply." }],
+            toolCalls: [],
+            finishReason: "end_turn",
+            usage: { inputTokens: 3_100, outputTokens: 20 },
+            model: "gpt-5.6-luna",
+            provider: "openai",
+          },
+          {
+            content: [
+              {
+                type: "tool_use",
+                toolCallId: "kb-write-big",
+                toolName: "write",
+                input: { path: "kb://canon", content: "Big update." },
+              },
+            ],
+            toolCalls: [],
+            finishReason: "tool_use",
+            usage: { inputTokens: 4_200, outputTokens: 20 },
+            model: "gpt-5.6-luna",
+            provider: "openai",
+          },
+          {
+            content: [{ type: "text", text: "Finished after mid-run compaction." }],
+            toolCalls: [],
+            finishReason: "end_turn",
+            usage: { inputTokens: 500, outputTokens: 20 },
+            model: "gpt-5.6-luna",
+            provider: "openai",
+          },
+        ],
+      });
+      const rig = await fixture({ history: "brief context", gateway });
+      rig.deps.gateway.listModels = () => [
+        {
+          id: "gpt-5.6-luna",
+          provider: "openai",
+          tokenizer: "o200k" as const,
+          displayName: "Fixture",
+          contextWindow: 128_000,
+          maxOutputTokens: 2_000,
+          promptCache: { kind: "automatic", shortTtlSeconds: 60, longTtlSeconds: 60 },
+          reasoning: { efforts: ["low", "medium", "high", "max"] },
+          wire: "openai" as const,
+          inputModalities: ["text" as const],
+        },
+      ];
+      rig.setPolicy({
+        budgetTokens: 6_000,
+        outputReserveCeilingTokens: 65_536,
+        wrapUpRoomFraction: 0.5,
+      });
+      const writeTool = {
+        type: "function" as const,
+        name: "write",
+        description: "Write a document",
+        inputSchema: { type: "object" },
+      };
+      rig.deps.toolRegistry.register({
+        source: "core",
+        definition: writeTool,
+        input: z.unknown(),
+        execution: { type: "server", handler: async () => ({ ok: true }) },
+      });
+      rig.deps.toolExecutor.getDefinitions = () => [writeTool];
+
+      await (
+        await rig.orchestrator.prepare({
+          threadId: rig.threadId,
+          tools: [writeTool],
+          userText: "Start.",
+        })
+      ).execute();
+
+      const run2 = await rig.orchestrator.prepare({
+        threadId: rig.threadId,
+        tools: [writeTool],
+        userText: "Wrap up with a large tool step.",
+      });
+      expect((await run2.execute()).status).toBe("complete");
+      expect(rig.summarizer.calls).toHaveLength(1);
+      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-4);
+      expect(tail.map((turn) => [turn.role, turn.status])).toEqual([
+        ["system", "complete"],
+        ["assistant", "complete"],
+        ["compaction", "complete"],
+        ["assistant", "complete"],
+      ]);
+    });
   });

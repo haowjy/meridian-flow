@@ -24,15 +24,28 @@ transitions around the unlocked provider call:
    notice consumption, and B's reservation. A moved leaf repeats successor
    preparation only, never the summary call.
 
-The stored notes marker carries the Scratch-only facts: Scratch holds shared
-working notes, the summary carries the conversation forward without a
-handoff file, and no tool call is needed if Scratch is current. History
-replays the marker as stored, inside the usual system-update wrapper.
+The stored wrap-up marker (notes step) carries the finish-turn facts: the conversation is
+nearing its context limit and will be summarized next, the model may finish its current step
+and save durable canon or world state to `kb://` or working notes to `scratch://`, and the
+summary carries the conversation forward without a handoff file. History replays the marker
+as stored, inside the usual system-update wrapper.
 
-The notes step has no call count. It keeps going while the request is at most
-`min(window minus output reserve, trigger + NOTES_STEP_ROOM_TOKENS)`, so the room
-past the trigger is the same token figure on every model and never reaches a
-price tier the trigger was chosen to stay under.
+Policy numbers live in `apps/server/server/lib/gateway/model-catalog.json` (validated in
+`model-catalog.ts` and injected via `compactionPolicyFor`), never hardcoded in
+`domains/runtime/`. `resolveCompactionTrigger` computes `warnThresholdTokens`,
+`compactThresholdTokens`, and `hardFitLimitTokens` from the model's `contextWindow`,
+`maxOutputTokens`, and policy (`budgetTokens`, `outputReserveCeilingTokens`,
+`wrapUpRoomFraction`). Request preparation uses one baseline-anchored token estimate
+(`estimateRequestTokens`) for warn, compact, and fit checks.
+
+Wrap-up state is derived from persisted history (`isCompactionNotesTurn` since the latest
+complete compaction) rather than in-memory continuation state; see
+[Compaction wrap-up](state-machines.md#compaction-wrap-up). All normal tools remain enabled
+during the wrap-up room (`tokens <= compactThresholdTokens`). A tool-free reply ends the run
+cleanly and the next run compacts first; tool continuations past `compactThresholdTokens`
+compact mid-run. Automatic compaction is skipped when un-cuttable context (system prompt,
+pinned turns, and minimal tail) already meets or exceeds `warnThresholdTokens`, letting the
+chat generate up to `hardFitLimitTokens` instead of compacting on every turn.
 
 A message waiting behind a queued write-mode switch makes the successor commit
 [yield](controls.md#the-yield) instead: C completes with its own outcome and no B
@@ -79,6 +92,6 @@ so a fork inherits them only when its cutoff includes C.
 
 [kb-run-prep]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/runtime.md#preparing-a-run-select-prepare-validate-commit
 [kb-summarizer]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/compaction.md#two-summary-paths
-[kb-notes]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/compaction.md#update-scratch-then-summarize
+[kb-notes]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/compaction.md#wrap-up-then-summarize
 [kb-reshow]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/compaction.md#re-show-only-the-text-that-fits
 [kb-commands]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/runtime.md#only-history-rewriting-work-waits-between-replies

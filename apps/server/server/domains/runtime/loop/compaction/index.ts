@@ -23,11 +23,12 @@ export {
   projectCompactedHistory,
 } from "./project.js";
 export type {
+  CompactionPolicy,
   CompactionTrigger,
   ResolveCompactionTriggerInput,
 } from "./trigger.js";
 export {
-  NOTES_STEP_ROOM_TOKENS,
+  hardFitLimitTokens,
   outputReserveTokens,
   resolveCompactionTrigger,
 } from "./trigger.js";

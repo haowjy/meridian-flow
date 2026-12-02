@@ -402,7 +402,6 @@ async function runDrainTurn(
         ],
         inheritedBlocks,
         initialContext: preflight?.assembled,
-        initialContinuation: preflight?.continuation ?? { kind: "ordinary" },
         initialCompaction: preflight?.compaction ?? { kind: "generate" },
         initialExecutionAdmitted: setup.executionAdmitted,
         carriedReservedFor: setup.carriedReservedFor,

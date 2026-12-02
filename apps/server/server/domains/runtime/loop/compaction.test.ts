@@ -1,11 +1,15 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Block, JsonObject, Thread, Turn } from "@meridian/contracts/threads";
 import { describe, expect, it } from "vitest";
+import { compactionPolicyFor } from "../../../lib/gateway/model-catalog.js";
 import { MODEL_REGISTRY } from "../../../lib/gateway/registry.js";
 import { compactionTurnMetadata } from "../../threads/index.js";
+import { decideCompaction } from "./compaction/decision.js";
 import {
   CJK_CODE_POINT_TOKEN_RATES,
+  type CompactionPolicy,
   estimateRequestTokens,
+  hardFitLimitTokens,
   outputReserveTokens,
   planCompaction,
   projectActiveHistoryWithBakes,
@@ -159,36 +163,145 @@ function compactionBlock(
   });
 }
 
+const DEFAULT_POLICY: CompactionPolicy = {
+  budgetTokens: 400_000,
+  outputReserveCeilingTokens: 65_536,
+  wrapUpRoomFraction: 0.5,
+};
+
 describe("resolveCompactionTrigger", () => {
-  it("waits for 90% of the smaller of the tier and the usable window", () => {
+  it("computes warn, compact, and hard-fit thresholds from the policy without double subtraction", () => {
     expect(
       resolveCompactionTrigger({
-        inputTierTokens: 50_000,
-        contextWindow: 20_000,
-        maxOutputTokens: 10_000,
-      }).thresholdTokens,
-    ).toBe(9_000);
+        contextWindow: 1_000_000,
+        maxOutputTokens: 128_000,
+        policy: DEFAULT_POLICY,
+      }),
+    ).toEqual({
+      warnThresholdTokens: 301_696,
+      compactThresholdTokens: 334_464,
+      hardFitLimitTokens: 934_464,
+    });
+
     expect(
-      resolveCompactionTrigger({ contextWindow: 2_000_000, maxOutputTokens: 10_000 })
-        .thresholdTokens,
-    ).toBe(1_791_000);
+      resolveCompactionTrigger({
+        contextWindow: 272_000,
+        maxOutputTokens: 128_000,
+        policy: DEFAULT_POLICY,
+      }),
+    ).toEqual({
+      warnThresholdTokens: 173_696,
+      compactThresholdTokens: 206_464,
+      hardFitLimitTokens: 206_464,
+    });
+
     expect(
-      resolveCompactionTrigger({ contextWindow: 4_000, maxOutputTokens: 8_000 }).thresholdTokens,
-    ).toBe(0);
+      resolveCompactionTrigger({
+        contextWindow: 200_000,
+        maxOutputTokens: 65_536,
+        policy: DEFAULT_POLICY,
+      }),
+    ).toEqual({
+      warnThresholdTokens: 101_696,
+      compactThresholdTokens: 134_464,
+      hardFitLimitTokens: 134_464,
+    });
+
+    expect(
+      resolveCompactionTrigger({
+        contextWindow: 128_000,
+        maxOutputTokens: 16_384,
+        policy: DEFAULT_POLICY,
+      }),
+    ).toEqual({
+      warnThresholdTokens: 103_424,
+      compactThresholdTokens: 111_616,
+      hardFitLimitTokens: 111_616,
+    });
+
+    expect(
+      resolveCompactionTrigger({
+        contextWindow: 4_000,
+        maxOutputTokens: 8_000,
+        policy: DEFAULT_POLICY,
+      }),
+    ).toEqual({
+      warnThresholdTokens: 0,
+      compactThresholdTokens: 0,
+      hardFitLimitTokens: 0,
+    });
+  });
+
+  it("leaves wrap-up room and hard-fit headroom on every registry model", () => {
+    for (const { model } of MODEL_REGISTRY.providers.flatMap((p) => p.offerings)) {
+      const policy = compactionPolicyFor(model.id);
+      const trigger = resolveCompactionTrigger({
+        contextWindow: model.contextWindow,
+        maxOutputTokens: model.maxOutputTokens,
+        policy,
+      });
+      const reserve = outputReserveTokens(model, policy.outputReserveCeilingTokens);
+      expect(trigger.hardFitLimitTokens, model.id).toBe(
+        hardFitLimitTokens(model, policy.outputReserveCeilingTokens),
+      );
+      expect(trigger.warnThresholdTokens, model.id).toBeGreaterThan(0);
+      expect(trigger.compactThresholdTokens - trigger.warnThresholdTokens, model.id).toBe(
+        Math.floor(reserve * policy.wrapUpRoomFraction),
+      );
+      expect(trigger.compactThresholdTokens, model.id).toBeLessThanOrEqual(
+        trigger.hardFitLimitTokens,
+      );
+    }
   });
 });
 
-describe("outputReserveTokens", () => {
-  it("leaves the notes step room above the default trigger on every registry model", () => {
-    for (const { model, writerPrice } of MODEL_REGISTRY.providers.flatMap((p) => p.offerings)) {
-      const { thresholdTokens, usableWindowTokens } = resolveCompactionTrigger({
-        contextWindow: model.contextWindow,
-        maxOutputTokens: model.maxOutputTokens,
-        inputTierTokens: writerPrice.tiers?.[0]?.tier.size,
-      });
-      const notesLimit = usableWindowTokens - outputReserveTokens(model);
-      expect(notesLimit, model.id).toBeGreaterThan(thresholdTokens);
-    }
+describe("decideCompaction repeated-compaction guard", () => {
+  it("skips automatic compaction when un-cuttable context already exceeds warn, then compacts at hard fit", () => {
+    const request = turn("req-1", 1, "user");
+    const answer = turn("ans-1", 2, "assistant");
+    const pinned = turn("req-2", 3, "user");
+    const turns = [request, answer, pinned];
+    const blocks = [
+      block("b1", request.id, 0, "text", { text: "old ".repeat(200) }, "old ".repeat(200)),
+      block("b2", answer.id, 0, "text", { text: "reply ".repeat(200) }, "reply ".repeat(200)),
+      block("b3", pinned.id, 0, "text", { text: "pinned ".repeat(500) }, "pinned ".repeat(500)),
+    ];
+    const generateRequest = {
+      ...buildContext({
+        thread: thread(),
+        turns,
+        blocks,
+        systemPrompt: "System prompt.",
+      }),
+      promptCacheRetention: "long" as const,
+    };
+
+    const skipped = decideCompaction({
+      request: generateRequest,
+      turns,
+      activeHistory: { turns, blocks },
+      blocks,
+      triggerTokens: 500,
+      tailBudgetBaseTokens: 700,
+      fitLimitTokens: 10_000,
+      baseline: null,
+      tokenizer: "anthropic",
+    });
+    expect(skipped).toEqual({ kind: "generate" });
+
+    const forcedAtHardFit = decideCompaction({
+      request: generateRequest,
+      turns,
+      activeHistory: { turns, blocks },
+      blocks,
+      triggerTokens: 500,
+      tailBudgetBaseTokens: 700,
+      fitLimitTokens: 2_000,
+      baseline: null,
+      tokenizer: "anthropic",
+      tokensBefore: 2_500,
+    });
+    expect(forcedAtHardFit).toMatchObject({ kind: "compact", trigger: "auto" });
   });
 });
 

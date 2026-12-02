@@ -99,27 +99,27 @@ export function decideCompaction(input: {
   turns: Turn[];
   activeHistory: ProjectedActiveHistory;
   blocks: Block[];
-  thresholdTokens: number | null;
+  triggerTokens: number;
+  tailBudgetBaseTokens: number;
+  fitLimitTokens: number;
   forcedDecision?: ForcedCompactionDecision;
   pinnedRequestTurnIds?: ReadonlySet<string>;
   controlMessageId?: string;
   instructions?: string;
   baseline: { inputTokens: number; messageCount: number } | null;
   tokenizer: TokenizerFamily;
+  tokensBefore?: number;
 }): CompactionDecision {
-  const fitLimitTokens = input.forcedDecision?.fitLimitTokens ?? input.thresholdTokens;
-  if (fitLimitTokens === null) return { kind: "generate" };
-  const tokensBefore = estimateRequestTokens(input);
-  if (!input.forcedDecision && tokensBefore < fitLimitTokens) return { kind: "generate" };
+  const fitLimitTokens = input.forcedDecision?.fitLimitTokens ?? input.fitLimitTokens;
+  const tokensBefore = input.tokensBefore ?? estimateRequestTokens(input);
+  if (!input.forcedDecision && tokensBefore < input.triggerTokens) return { kind: "generate" };
+  const autoBelowHardFit = !input.forcedDecision && tokensBefore < fitLimitTokens;
   const planInput = {
     turns: input.turns,
     blocks: input.blocks,
     fitLimitTokens,
-    tailBudgetBaseTokens: Math.min(
-      input.thresholdTokens ?? fitLimitTokens,
-      fitLimitTokens,
-      tokensBefore,
-    ),
+    tailBudgetBaseTokens: Math.min(input.tailBudgetBaseTokens, fitLimitTokens, tokensBefore),
+    ...(autoBelowHardFit ? { tailLimitTokens: Math.min(input.triggerTokens, fitLimitTokens) } : {}),
     pinnedRequestTurnIds: input.pinnedRequestTurnIds,
     fixedOverheadTokens: estimateRequestTokens({
       tokenizer: input.tokenizer,
@@ -139,25 +139,38 @@ export function decideCompaction(input: {
   ) {
     plan = planCompaction({ ...planInput, minimalTail: true });
   }
-  return input.forcedDecision?.trigger === "manual" ||
-    (plan.outcome === "planned" && plan.minimalTailFits)
-    ? {
-        kind: "compact",
-        plan,
-        requestInHand: input.request,
-        trigger: input.forcedDecision?.trigger ?? "auto",
-        fitLimitTokens,
-        ...(input.forcedDecision?.knownTooLarge
-          ? { knownTooLarge: input.forcedDecision.knownTooLarge }
+  if (input.forcedDecision?.trigger === "manual") {
+    return {
+      kind: "compact",
+      plan,
+      requestInHand: input.request,
+      trigger: "manual",
+      fitLimitTokens,
+      tokensBefore,
+      ...(input.controlMessageId ? { controlMessageId: input.controlMessageId } : {}),
+      ...(input.instructions ? { instructions: input.instructions } : {}),
+      ...(plan.outcome === "no_compaction"
+        ? { refusal: "compaction_failed" as const }
+        : !plan.minimalTailFits
+          ? { refusal: "context_too_large" as const }
           : {}),
-        tokensBefore,
-        ...(input.controlMessageId ? { controlMessageId: input.controlMessageId } : {}),
-        ...(input.instructions ? { instructions: input.instructions } : {}),
-        ...(plan.outcome === "no_compaction"
-          ? { refusal: "compaction_failed" as const }
-          : !plan.minimalTailFits
-            ? { refusal: "context_too_large" as const }
-            : {}),
-      }
-    : { kind: "too_large", plan };
+    };
+  }
+  if (plan.outcome !== "planned" || !plan.minimalTailFits) {
+    return { kind: "too_large", plan };
+  }
+  if (autoBelowHardFit && plan.minimalTailTokens >= input.triggerTokens) {
+    return { kind: "generate" };
+  }
+  return {
+    kind: "compact",
+    plan,
+    requestInHand: input.request,
+    trigger: input.forcedDecision?.trigger ?? "auto",
+    fitLimitTokens,
+    ...(input.forcedDecision?.knownTooLarge
+      ? { knownTooLarge: input.forcedDecision.knownTooLarge }
+      : {}),
+    tokensBefore,
+  };
 }

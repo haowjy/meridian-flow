@@ -2,7 +2,12 @@ import type { GenerateRequest, GenerateResult } from "@meridian-flow/runtime/gat
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import { estimateModelJsonTokens } from "../loop/compaction/estimate.js";
 import { KEEP_OPEN_INSTRUCTION_LINES } from "../loop/compaction/important-files.js";
-import { estimateRequestTokens, outputReserveTokens } from "../loop/compaction/index.js";
+import {
+  type CompactionPolicy,
+  estimateRequestTokens,
+  hardFitLimitTokens,
+  outputReserveTokens,
+} from "../loop/compaction/index.js";
 import { modelResponseTimingFields } from "../loop/model-response-timing.js";
 import type { PrefixCacheState, PrefixCacheStateRequest } from "../loop/prefix-cache-state.js";
 import { systemUpdate } from "../loop/system-update.js";
@@ -25,6 +30,7 @@ export interface ConversationSummarizerDeps {
   prefixCacheStateFor(input: PrefixCacheStateRequest): Promise<PrefixCacheState>;
   modelRequestDebug: ModelRequestDebugStore;
   toolRegistry: ToolRegistry;
+  compactionPolicyFor(modelId: string | undefined): CompactionPolicy;
   config: { model: string };
 }
 
@@ -104,19 +110,25 @@ class SummaryRejection extends Error {
   }
 }
 
-function summaryText(result: GenerateResult): string {
+function summaryText(
+  result: GenerateResult,
+  onStrayToolUse: (toolNames: string[]) => void,
+): string {
   if (result.finishReason === "max_tokens")
     throw new SummaryRejection("max_tokens", "Summary exhausted its output limit");
   if (result.finishReason === "error")
     throw new SummaryRejection("provider_error", "Summary provider failed");
-  if (result.content.some((part) => part.type === "tool_use")) {
-    throw new SummaryRejection("tool_use", "Summary returned tool use");
-  }
   const text = result.content
     .filter((part) => part.type === "text")
     .map((part) => part.text)
     .join("\n")
     .trim();
+  const toolUses = result.content.filter((part) => part.type === "tool_use");
+  if (toolUses.length > 0) {
+    if (!text) throw new SummaryRejection("tool_use", "Summary returned tool use");
+    onStrayToolUse(toolUses.map((part) => part.toolName));
+    return text;
+  }
   if (!text) throw new SummaryRejection("empty_text", "Summary returned no text");
   return text;
 }
@@ -243,6 +255,17 @@ export function createConversationSummarizer(
           return result;
         }
 
+        const extractText = (result: GenerateResult, path: "branch" | "rolling") =>
+          summaryText(result, (toolNames) => {
+            emitEvent(deps.eventSink, {
+              level: "warn",
+              source: "runtime.summarizer",
+              name: "summary.stray_tool_use_ignored",
+              correlation: { threadId: input.owner.threadId, turnId: input.owner.turnId },
+              payload: { path, toolNames },
+            });
+          });
+
         const branchRequest = input.requestInHand;
         if (prediction.state === "warm") {
           summarizer.path = "branch";
@@ -266,31 +289,58 @@ export function createConversationSummarizer(
             input.instruction === "compaction" ? retainedPassages : [],
           );
           const branchInstruction = systemUpdate(branchPrompt);
-          const result = await call(
-            {
-              ...branchRequest,
-              messages: [
-                ...branchRequest.messages,
-                {
-                  role: "user",
-                  content: [
-                    {
-                      type: "text",
-                      text: branchInstruction,
-                    },
-                  ],
-                },
-              ],
-            },
-            prediction,
-          );
-          return { ...outcome, kind: "complete", text: summaryText(result), model: result.model };
+          try {
+            const result = await call(
+              {
+                ...branchRequest,
+                messages: [
+                  ...branchRequest.messages,
+                  {
+                    role: "user",
+                    content: [
+                      {
+                        type: "text",
+                        text: branchInstruction,
+                      },
+                    ],
+                  },
+                ],
+              },
+              prediction,
+            );
+            return {
+              ...outcome,
+              kind: "complete",
+              text: extractText(result, "branch"),
+              model: result.model,
+            };
+          } catch (error) {
+            if (
+              !input.signal.aborted &&
+              error instanceof SummaryRejection &&
+              (error.reason === "request_too_large" ||
+                error.reason === "max_tokens" ||
+                error.reason === "tool_use")
+            ) {
+              emitEvent(deps.eventSink, {
+                level: "warn",
+                source: "runtime.summarizer",
+                name: "summary.branch_fallback_to_rolling",
+                correlation: { threadId: input.owner.threadId, turnId: input.owner.turnId },
+                payload: { reason: error.reason },
+              });
+            } else {
+              throw error;
+            }
+          }
         }
 
         summarizer.path = "rolling";
         summarizer.segments = 0;
         const model = cheapModel ?? threadModel;
-        const usableWindow = model.contextWindow - model.maxOutputTokens;
+        const policy = deps.compactionPolicyFor(model.id);
+        const fitLimit = hardFitLimitTokens(model, policy.outputReserveCeilingTokens);
+        const outputReserve = outputReserveTokens(model, policy.outputReserveCeilingTokens);
         let running = "";
         let offset = 0;
         let keptModel = model.id;
@@ -322,8 +372,8 @@ export function createConversationSummarizer(
         });
         const runningReserve =
           estimateModelJsonTokens("Prior context (running summary):", model.tokenizer) +
-          outputReserveTokens(model);
-        const segmentBudget = usableWindow - overhead - runningReserve;
+          Math.min(outputReserve, Math.floor(Math.max(0, fitLimit - overhead) / 2));
+        const segmentBudget = fitLimit - overhead - runningReserve;
         const turns = transcriptSegments(input.projection, segmentBudget, model.tokenizer);
         const turnTokens = turns.map((turn) =>
           estimateModelJsonTokens(`\n\n${turn}`, model.tokenizer),
@@ -338,7 +388,7 @@ export function createConversationSummarizer(
           const request = requestFor(turns.slice(offset, end));
           if (
             estimateRequestTokens({ request, baseline: null, tokenizer: model.tokenizer }) >=
-            usableWindow
+            fitLimit
           )
             throw new Error("Summary prompt exceeds the summarizer's usable window");
           summarizer.segments++;
@@ -346,7 +396,7 @@ export function createConversationSummarizer(
             state: "cold",
             reason: "summary_transcript",
           });
-          running = summaryText(result);
+          running = extractText(result, "rolling");
           keptModel = result.model;
           offset = end;
         } while (offset < turns.length);

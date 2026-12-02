@@ -5,7 +5,7 @@ import { createQuietDrizzleJournalWriter } from "../../../../test-support/journa
 import { createDrizzleNoticePort } from "../../../notices/adapters/drizzle-notice-port.js";
 import type { NoticePort } from "../../../notices/index.js";
 import { createDrizzleRunClaim } from "../../adapters/drizzle-run-claim.js";
-import { TRIGGER_SHARE } from "../compaction/trigger.js";
+import type { CompactionPolicy } from "../compaction/trigger.js";
 import type { WorkContextReader } from "../work-context.js";
 import { createTestAgentBinding } from "./runtime-fixtures.js";
 import { createRuntimeHarness } from "./runtime-harness.js";
@@ -41,6 +41,13 @@ export function createCompactionFixture(db: Database) {
     const claim = createDrizzleRunClaim(db, { holderId: "fixture-owner" });
     const eventWriter = createQuietDrizzleJournalWriter(db);
     let threshold: number | undefined = 2500;
+    let customPolicy: CompactionPolicy | undefined;
+    const compactionPolicyFor = (): CompactionPolicy =>
+      customPolicy ?? {
+        budgetTokens: threshold !== undefined ? threshold + 150 : 400_000,
+        outputReserveCeilingTokens: 65_536,
+        wrapUpRoomFraction: 0.5,
+      };
     const boundThreadIds = new Set([threadId, ...(options.child ? [ids.caller] : [])]);
     const source = createTestAgentBinding("gpt-5.6-luna", "Write stories.", () => [
       ...boundThreadIds,
@@ -57,6 +64,7 @@ export function createCompactionFixture(db: Database) {
       runClaim: claim,
       agentRevisions: source,
       summarizer,
+      compactionPolicyFor,
       gateway: {
         ...gateway,
         listModels: () => [
@@ -66,9 +74,6 @@ export function createCompactionFixture(db: Database) {
             tokenizer: "o200k" as const,
             displayName: "Fixture",
             contextWindow: 128000,
-            ...(threshold !== undefined && {
-              inputTierTokens: Math.ceil(threshold / TRIGGER_SHARE),
-            }),
             maxOutputTokens: 100,
             promptCache: { kind: "automatic", shortTtlSeconds: 60, longTtlSeconds: 60 },
             reasoning: { efforts: ["low", "medium", "high", "max"] },
@@ -144,7 +149,11 @@ export function createCompactionFixture(db: Database) {
         boundThreadIds.add(id);
       },
       setThreshold(value: number | undefined) {
+        customPolicy = undefined;
         threshold = value;
+      },
+      setPolicy(policy: CompactionPolicy | undefined) {
+        customPolicy = policy;
       },
     };
   };

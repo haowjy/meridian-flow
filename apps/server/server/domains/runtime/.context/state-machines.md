@@ -246,3 +246,35 @@ stateDiagram-v2
 `spawn/child-run-coordinator.ts` writes `running` and the early `failed`; the execution
 finalizer writes the rest from the same terminal cause that settles the turn. A failed report
 stays failed even when partial output was captured.
+
+## Compaction wrap-up
+
+How a chat moves between ordinary generation, the pre-compaction wrap-up room (notes step),
+and compaction (`loop/request-preparation.ts`, `loop/compaction/trigger.ts`,
+`loop/compaction/decision.ts`). Wrap-up state is derived from persisted history
+(`isCompactionNotesTurn` after the latest complete compaction) and whether the current
+request is an in-run tool continuation; no in-memory continuation state machine exists.
+
+```mermaid
+stateDiagram-v2
+  [*] --> ordinary
+  ordinary --> wrap_up: tokens >= warnThreshold AND eligible AND candidateWithMarker <= compactThreshold
+  ordinary --> compacting: tokens >= warnThreshold AND (ineligible OR candidateWithMarker > compactThreshold)
+  ordinary --> compacting: manual /compact OR provider context_overflow
+  wrap_up --> wrap_up: in-run tool continuation AND tokens <= compactThreshold
+  wrap_up --> compacting: in-run tool continuation AND tokens > compactThreshold
+  wrap_up --> run_ended: tool-free reply, ask_user, spawn, Stop, or crash
+  run_ended --> compacting: next run starts (persisted marker present, tokens >= warnThreshold)
+  compacting --> ordinary: summary succeeded (new prompt epoch)
+  compacting --> failed: provider error / credits exhausted / context_too_large
+```
+
+- **Eligibility:** At least one assistant response exists since the latest complete compaction,
+  no wrap-up marker exists since that compaction, and automatic compaction would land below
+  `warnThresholdTokens`.
+- **Unrestricted tools:** All normal tools stay enabled during `wrap_up`; a tool-free reply
+  ends the run cleanly instead of compacting inline, and the next run compacts first because
+  the marker is already persisted.
+- **No repeated-compaction loop:** If un-cuttable context (system prompt, pinned turns, and
+  minimal tail) already meets or exceeds `warnThresholdTokens`, automatic compaction is
+  skipped and generation continues up to `hardFitLimitTokens`.

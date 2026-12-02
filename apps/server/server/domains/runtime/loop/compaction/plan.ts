@@ -20,6 +20,7 @@ export interface PlanCompactionInput {
   blocks: readonly Block[];
   fitLimitTokens: number;
   tailBudgetBaseTokens: number;
+  tailLimitTokens?: number;
   pinnedRequestTurnIds?: ReadonlySet<string>;
   fixedOverheadTokens: number;
   tokenizer: TokenizerFamily;
@@ -381,13 +382,14 @@ export function planCompaction(input: PlanCompactionInput): CompactionPlan {
     0,
   );
   const fixedOverheadTokens = Math.max(0, input.fixedOverheadTokens);
-  const triggerTokens = Math.max(0, input.fitLimitTokens);
+  const fitLimitTokens = Math.max(0, input.fitLimitTokens);
+  const tailLimitTokens = Math.max(0, input.tailLimitTokens ?? fitLimitTokens);
   const tailBudgetTokens = Math.max(
     0,
     Math.floor(
       Math.min(
         input.tailBudgetBaseTokens * (input.tailBudgetFraction ?? DEFAULT_COMPACTION_TAIL_FRACTION),
-        triggerTokens - fixedOverheadTokens - pinnedCost,
+        tailLimitTokens - fixedOverheadTokens - pinnedCost,
       ),
     ),
   );
@@ -451,7 +453,7 @@ export function planCompaction(input: PlanCompactionInput): CompactionPlan {
     if (
       earlierCost === undefined ||
       earlierCost > tailBudgetTokens ||
-      fixedOverheadTokens + pinnedCost + earlierCost >= triggerTokens
+      fixedOverheadTokens + pinnedCost + earlierCost >= tailLimitTokens
     )
       break;
     selectedIndex = earlierIndex;
@@ -482,7 +484,7 @@ export function planCompaction(input: PlanCompactionInput): CompactionPlan {
     pinnedRequests,
     retainedSuffix,
     compactedThrough,
-    minimalTailFits: minimalTailTokens < triggerTokens,
+    minimalTailFits: minimalTailTokens < fitLimitTokens,
     tailBudgetTokens,
     minimalTailTokens,
     retainedSuffixTokens,

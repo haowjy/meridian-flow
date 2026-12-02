@@ -19,6 +19,16 @@ cached prefix doesn't change. The warm branch's retained-scope rule exempts
 listed; the rolling path sees only the cut, and the server's recent-document defaults
 cover the tail there.
 
+If a summary returns non-empty text alongside stray `tool_use` blocks, the text is kept, the
+tool calls are discarded, and a `summary.stray_tool_use_ignored` warning is emitted. If the
+warm branch fails with calls-only `tool_use`, `request_too_large` (`context_overflow`), or
+`max_tokens`, the summarizer keeps its billed `SummaryResponse` row in `modelResponses`,
+emits `summary.branch_fallback_to_rolling`, and falls back once to the rolling path.
+`credits_exhausted`, `provider_error`, and rolling failures still fail compaction cleanly.
+The rolling path bounds each segment against `hardFitLimitTokens` (using the injected
+`compactionPolicyFor` output-reserve ceiling) rather than subtracting uncapped
+`maxOutputTokens`.
+
 Before either path, one settled-authority revision query over the source projection
 supplies changed document URIs.
 

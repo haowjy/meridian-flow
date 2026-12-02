@@ -1,41 +1,47 @@
-export const TRIGGER_SHARE = 0.9;
+export interface CompactionPolicy {
+  budgetTokens: number;
+  outputReserveCeilingTokens: number;
+  wrapUpRoomFraction: number;
+}
 
 export interface ResolveCompactionTriggerInput {
-  inputTierTokens?: number;
   contextWindow: number;
   maxOutputTokens: number;
-  responseReserveTokens?: number;
-  concurrentRenderSafetyTokens?: number;
+  policy: CompactionPolicy;
 }
-
-export function outputReserveTokens(model: { maxOutputTokens: number }): number {
-  return Math.min(model.maxOutputTokens, OUTPUT_RESERVE_CEILING_TOKENS);
-}
-
-const OUTPUT_RESERVE_CEILING_TOKENS = 65_536;
-export const NOTES_STEP_ROOM_TOKENS = 8_192;
 
 export interface CompactionTrigger {
-  thresholdTokens: number;
-  usableWindowTokens: number;
+  warnThresholdTokens: number;
+  compactThresholdTokens: number;
+  hardFitLimitTokens: number;
+}
+
+export function outputReserveTokens(
+  model: { maxOutputTokens: number },
+  outputReserveCeilingTokens: number,
+): number {
+  return Math.min(model.maxOutputTokens, outputReserveCeilingTokens);
+}
+
+export function hardFitLimitTokens(
+  model: { contextWindow: number; maxOutputTokens: number },
+  outputReserveCeilingTokens: number,
+): number {
+  return Math.max(0, model.contextWindow - outputReserveTokens(model, outputReserveCeilingTokens));
 }
 
 export function resolveCompactionTrigger(input: ResolveCompactionTriggerInput): CompactionTrigger {
-  const usableWindowTokens = Math.max(
-    0,
-    Math.floor(
-      input.contextWindow -
-        input.maxOutputTokens -
-        (input.responseReserveTokens ?? 0) -
-        (input.concurrentRenderSafetyTokens ?? 0),
-    ),
-  );
-  const share = Math.floor(
-    TRIGGER_SHARE * Math.min(input.inputTierTokens ?? usableWindowTokens, usableWindowTokens),
-  );
-  const notesCeiling = usableWindowTokens - outputReserveTokens(input) - NOTES_STEP_ROOM_TOKENS;
+  const { policy } = input;
+  const reserve = outputReserveTokens(input, policy.outputReserveCeilingTokens);
+  const wrapUpRoom = Math.floor(reserve * policy.wrapUpRoomFraction);
+  const hardFit = hardFitLimitTokens(input, policy.outputReserveCeilingTokens);
+  const budget = Math.min(policy.budgetTokens, input.contextWindow);
+  const compactThresholdTokens = Math.min(Math.max(0, budget - reserve), hardFit);
+  const warnThresholdTokens = Math.max(0, compactThresholdTokens - wrapUpRoom);
+
   return {
-    thresholdTokens: notesCeiling > 0 ? Math.min(share, notesCeiling) : share,
-    usableWindowTokens,
+    warnThresholdTokens,
+    compactThresholdTokens,
+    hardFitLimitTokens: hardFit,
   };
 }

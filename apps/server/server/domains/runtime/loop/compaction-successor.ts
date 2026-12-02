@@ -88,7 +88,7 @@ function fittingEstimate(context: AssembledNextTurnContext) {
   const tokenizer = context.resolvedModel?.tokenizer;
   if (!tokenizer)
     throw new CompactionFailureError({ reason: "compaction_failed", phase: "initial_prepare" });
-  const fitLimitTokens = context.compactionUsableWindowTokens;
+  const fitLimitTokens = context.compactionTrigger?.hardFitLimitTokens ?? null;
   if (fitLimitTokens === null)
     throw new CompactionFailureError({ reason: "compaction_failed", phase: "initial_prepare" });
   const tokens = estimateRequestTokens({
@@ -397,7 +397,7 @@ export async function prepareCompactionSuccessor(args: {
       listedLines: parsed.listedLines,
       tokenizer: baseEstimate.tokenizer,
       budgetTokens: reshowBudgetTokens({
-        triggerTokens: base.assembled.compactionTriggerTokens,
+        triggerTokens: base.assembled.compactionTrigger?.warnThresholdTokens ?? null,
         baseTokens: tokensAfter,
       }),
     });
@@ -441,7 +441,7 @@ export async function prepareCompactionContext(
     turns: next.turns,
     blocks: next.blocks,
     requiresSplit: true,
-    context: { assembled: next.assembled, continuation: { kind: "ordinary" as const } },
+    context: next.assembled,
   };
 }
 
