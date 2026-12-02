@@ -29,21 +29,13 @@ export function useRenameEntryForm({
   onDone,
 }: UseRenameEntryFormOptions): RenameEntryForm {
   const actions = useEntryActions(projectId);
-  const storedName = (typed: string) => {
-    const stored = storedDocumentName(typed, row);
-    return stored.ok ? stored.name : typed;
-  };
-  const rename = (typed: string) => {
-    const stored = kind === "file" ? storedDocumentName(typed, row) : null;
-    if (stored && !stored.ok) throw new Error(stored.message);
-    actions
-      .holding(entryId)
-      .list.rename(entryId, stored?.name ?? typed, stored?.filename.filetype ?? undefined);
-  };
+  const storeName = (typed: string) => storedDocumentName(typed, row);
 
   const select = useCallback(
     (input: HTMLInputElement) => {
-      input.setSelectionRange(0, entryNameStemEnd(currentName, row));
+      const end =
+        row?.filetype === "source" ? currentName.length : entryNameStemEnd(currentName, row);
+      input.setSelectionRange(0, end);
     },
     [currentName, row],
   );
@@ -51,10 +43,13 @@ export function useRenameEntryForm({
   return useInlineEdit({
     initial: currentName,
     unchanged: currentName,
-    validate: (draft) => validateContextEntryName(draft, kind, row),
+    validate: (draft) => validateContextEntryName(draft, kind, storeName),
     onCommit: (typed) => {
-      if (kind === "file" && storedName(typed) === currentName) return onDone();
-      rename(typed);
+      const stored = kind === "file" ? storeName(typed) : null;
+      if (stored && !stored.ok) throw new Error(stored.message);
+      const name = stored?.name ?? typed;
+      if (name !== currentName)
+        actions.holding(entryId).list.rename(entryId, name, stored?.filename.filetype ?? undefined);
       onDone();
     },
     onCancel: onDone,

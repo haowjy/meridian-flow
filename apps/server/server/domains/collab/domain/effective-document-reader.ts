@@ -9,7 +9,6 @@ import type { DocumentRoom } from "@meridian/contracts/protocol";
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
 import { encodeRoomVersion } from "@meridian/document-model";
 import { settledAheads } from "@meridian/markup/links";
-import type { Schema } from "prosemirror-model";
 import { Ok, type Result } from "../../../shared/result.js";
 import type {
   EffectiveBlocksRead,
@@ -19,7 +18,6 @@ import type {
   SyncError,
 } from "../contracts.js";
 import { inView, readHashlines, viewRevision } from "./document-revision.js";
-import { isCodeDocument } from "./document-schema-type.js";
 import type { MarkdownDocumentEngine } from "./markdown-document.js";
 import type { BlockText } from "./ports/block-text.js";
 import type { DocumentLinkScopes } from "./ports/document-link-scope.js";
@@ -32,10 +30,8 @@ type EffectiveReadInput = {
 export function createEffectiveDocumentReader(input: {
   blockText: BlockText;
   documents: Pick<MarkdownDocumentEngine, "readRoom" | "serializeVersionedDocument">;
-  schema: Schema;
   codec: AgentEditCodecFactory;
   links: DocumentLinkScopes;
-  resolveFiletype(documentId: DocumentId): Promise<string | null>;
 }): Omit<EffectiveDocumentReader, "writeWorkCreatedContent"> {
   function viewOf(command: EffectiveReadInput): LinkView {
     return command.destination === "draft"
@@ -124,11 +120,11 @@ export function createEffectiveDocumentReader(input: {
     },
     readEffectiveHashlines(command) {
       return readEffective(command, async (doc, view): Promise<HashlineRead> => {
-        const [scope, verbatim] = await Promise.all([
-          spelling(command, doc),
-          isCodeDocument(input.resolveFiletype, command.documentId),
-        ]);
-        return inView(readHashlines(doc, versionOf(doc), scope, input.codec, verbatim), view);
+        const scope = await spelling(command, doc);
+        return inView(
+          readHashlines(doc, versionOf(doc), scope, input.codec, doc.codeFiletype !== null),
+          view,
+        );
       });
     },
   };

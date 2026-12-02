@@ -2,17 +2,11 @@ import { t } from "@lingui/core/macro";
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import {
   type NamedRow,
-  parseDocumentFilename,
   type StoredFilenameResult,
   splitRendered,
   storedFilename,
 } from "@meridian/contracts/protocol";
 import type { ContextCreateKind } from "./context-create-kind";
-
-export function documentRow(name: string): NamedRow {
-  const parsed = parseDocumentFilename(name);
-  return { extension: parsed.ok ? parsed.value.extension : "", editable: true };
-}
 
 export function entryNameStemEnd(name: string, row?: NamedRow): number {
   return splitRendered(name, row?.extension ?? "").name.length;
@@ -20,7 +14,7 @@ export function entryNameStemEnd(name: string, row?: NamedRow): number {
 
 export function storedDocumentName(typed: string, current?: NamedRow): StoredFilenameResult {
   const stored = storedFilename(typed, current);
-  if (stored.ok || (current && !current.editable)) return stored;
+  if (stored.ok || (current && (!current.editable || current.filetype === "source"))) return stored;
   const name = normalEntryName("document", typed);
   const normal = storedFilename(name, current);
   // A name that would read as another type (`data.json.md`) is kept whole, as the replay keeps it.
@@ -45,12 +39,12 @@ export type ContextEntryNameSeverity = {
 export function validateContextEntryName(
   raw: string,
   kind: ContextCreateKind = "file",
-  current?: NamedRow,
+  storeName: (typed: string) => StoredFilenameResult = storedDocumentName,
 ): ContextEntryNameSeverity | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   if (kind === "file") {
-    const stored = storedDocumentName(trimmed, current);
+    const stored = storeName(trimmed);
     if (!stored.ok) return { level: "error", message: stored.message };
   }
   if (raw !== trimmed) {

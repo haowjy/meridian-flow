@@ -1,5 +1,4 @@
 import {
-  type AgentEditCodecFactory,
   type AgentEditRooms,
   createAgentEditCodecFactory,
   createEditCore,
@@ -9,7 +8,7 @@ import {
 } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
-import { mdxCodec, verbatimCodec } from "@meridian/markup";
+import { mdxCodec } from "@meridian/markup";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 import { restartsTransaction } from "../../../shared/drizzle-transaction.js";
 import type { AgentCallContext, AgentEditCore } from "./agent-edit-cores.js";
@@ -49,18 +48,14 @@ export function createAgentEditRuntime<Tx>(input: {
   const schema = buildDocumentSchema();
   const markupCodec = mdxCodec({ schema });
   const codec = createAgentEditCodecFactory(markupCodec);
-  const codecFor = async (documentId: DocumentId): Promise<AgentEditCodecFactory> => {
-    const filetype = await codeFiletypeOf(input.resolveDocumentFiletype, documentId);
-    return filetype === null
-      ? codec
-      : createAgentEditCodecFactory(verbatimCodec(markupCodec, schema, filetype));
-  };
+  const codeFiletype = (documentId: string) =>
+    codeFiletypeOf(input.resolveDocumentFiletype, documentId as DocumentId);
   const core: AgentEditCore = createEditCore<AgentCallContext>({
     rooms: input.loro.rooms,
     ordinals: input.loro.ordinals,
     schema,
     codec,
-    codecFor,
+    codeFiletype,
     links: createScopedDocumentLinks({ scopes: input.links, registrar: input.aheadRefs }),
     documentEdits: input.loro.documentEdits,
     authorOfTurn: input.loro.authorOfTurn,
@@ -93,7 +88,6 @@ export function createAgentEditRuntime<Tx>(input: {
   return {
     schema,
     codec,
-    codecFor,
     linkBinder,
     importBinder,
     core,

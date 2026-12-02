@@ -6,7 +6,9 @@ AI edit like any other; a chat uses a package only once it is saved.
 
 ## Edit the Agent's file
 
-Does: opens an Agent's file in the Agents tab and types.
+Does: opens an Agent's file in the Agents tab and types. To start a package from scratch, makes
+a folder under `packages/`, chooses New file in that folder and names it `mars.toml`. New file
+and Rename take the full filename; a suffix doesn't change how the editor stores the text.
 
 Sees: the file autosaves like any document. Beside the Agent's name a chip reads "Unsaved", and a note says whether the file is usable and why not, in Mars's words. New chats still use the version before.
 
@@ -22,7 +24,7 @@ its error in the editor; an earlier saved version still runs, if there was one. 
 to `mars.toml`. Warnings, such as a model Flow doesn't offer or an Agent that grants
 `save_agents` without `write`, appear in the editor and the result without stopping the Save.
 Undo is offered when Save published a revision. An Agent can name skills or subagents from any saved package in the project catalog.
-A name the catalog cannot resolve is a warning.
+A name the catalog cannot resolve or a tool name Flow does not know is a warning.
 
 - Map: [agents](../app-conversation.md#agents), [packages](../server-conversation.md#packages)
 - Machines: [Package Save word](../../../apps/app/src/features/agents/.context/state-machines.md)
