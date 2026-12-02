@@ -273,3 +273,13 @@ the replay uses them (package `AGENTS.md`).
   A `move` whose parent is no node of the list (an old `list:<id>` leave record in a dev
   database) is skipped as `missing-parent`, so the node stands where it was before it.
 - Replay live and the views a record can change, then `changedRows` against the last rows.
+
+
+## Attached Space nodes
+
+A `mount` is a leaf at `ROOT`. Its name is the alias in `/spaces/<alias>/`;
+mount nodes settle twin names among themselves, independently of files and
+folders. The projection keeps a distinct `mount` row kind with no filetype.
+The target and access mode live outside replay. A tree reader for ordinary
+files and folders leaves mount nodes out; a reader for attachments finds
+them by their own identity and settled segment.

@@ -1,4 +1,4 @@
-import { mountMode } from "@meridian/contracts/address";
+import { mountMode, visibleMountedPath } from "@meridian/contracts/address";
 import {
   canonicalLeaf,
   classifyFiletype,
@@ -96,6 +96,8 @@ export interface ContextFSDeps {
   scheme: ContextScheme;
   holder: { projectId: string; authority?: SourceOwnerHandle };
   placement: ContextPlacement;
+  mountedMode?: "read" | "edit";
+  projectId?: string;
   threadView?: ThreadContextView;
 }
 
@@ -110,6 +112,8 @@ export class ContextFS implements ContextSchemeAdapter {
   readonly name: string;
   readonly capabilities: SchemeCapabilities;
 
+  readonly mountedMode?: "read" | "edit";
+  readonly projectId?: string;
   private readonly links: ContextFSDeps["links"];
   private readonly store: ContextDocumentStore;
   private readonly writes: SourceTree;
@@ -129,7 +133,12 @@ export class ContextFS implements ContextSchemeAdapter {
 
   constructor(deps: ContextFSDeps) {
     this.links = deps.links;
-    this.capabilities = schemeCapabilities(deps.scheme);
+    this.mountedMode = deps.mountedMode;
+    this.projectId = deps.projectId;
+    this.capabilities =
+      deps.mountedMode === "read"
+        ? { ...schemeCapabilities(deps.scheme), writable: false }
+        : schemeCapabilities(deps.scheme);
     this.store = deps.store;
     this.writes = deps.writes;
     this.documentSync = deps.documentSync;
@@ -152,6 +161,7 @@ export class ContextFS implements ContextSchemeAdapter {
     });
     this.copy = createContextFsCopyAdapter({
       store: deps.store,
+      ...(deps.mountedMode ? { visiblePath: visibleMountedPath } : {}),
       writes: deps.writes,
       userId: deps.userId,
       documentCreation,
@@ -262,7 +272,12 @@ export class ContextFS implements ContextSchemeAdapter {
     const sourceId = await this.store.existingTreeListId();
     if (!sourceId) return Ok(null);
     const located = await this.store.findDocumentById(this.readTreeView(), documentId);
-    if (!located || located.listId !== sourceId) return Ok(null);
+    if (
+      !located ||
+      located.listId !== sourceId ||
+      (this.mountedMode && !visibleMountedPath(located.path))
+    )
+      return Ok(null);
     return Ok({
       documentId: located.document.id,
       path: located.path,
@@ -328,14 +343,17 @@ export class ContextFS implements ContextSchemeAdapter {
     const entries: AdapterFileEntry[] = [];
     for (const sibling of siblings) {
       if ("folder" in sibling) {
+        const child = joinPath(path, sibling.folder.segment);
+        if (this.mountedMode && !visibleMountedPath(child)) continue;
         entries.push({
-          path: joinPath(path, sibling.folder.segment),
+          path: child,
           kind: "directory",
           folderId: sibling.folder.id,
         });
         continue;
       }
       const doc = sibling.document;
+      if (this.mountedMode && !visibleMountedPath(joinPath(path, doc.segment))) continue;
       const ref = fileRefOf(doc, joinPath(path, doc.segment));
       if (!ref.ok) return ref;
       const file = ref.value;
@@ -384,6 +402,7 @@ export class ContextFS implements ContextSchemeAdapter {
         const folder = folderPath(document.folderId);
         if (folder === null) return [];
         const path = joinPath(folder, document.segment);
+        if (this.mountedMode && !visibleMountedPath(path)) return [];
         const inPrefix = !prefix || path === prefix || path.startsWith(`${prefix}/`);
         return inPrefix && (!query.glob || query.glob(path)) ? [{ id: document.id, path }] : [];
       })
@@ -439,7 +458,7 @@ export class ContextFS implements ContextSchemeAdapter {
             path: document.path,
             documentId: document.id,
             revision,
-            readonly: access.get(document.id)?.level !== "edit",
+            readonly: !this.capabilities.writable || access.get(document.id)?.level !== "edit",
             matches: query.mode === "content" && match ? match.matches : [],
             ...(query.mode === "files_with_matches" ? {} : { matchCount }),
             ...(shown ? { shown } : {}),
@@ -456,6 +475,7 @@ export class ContextFS implements ContextSchemeAdapter {
     const view = this.readView;
     if (!view) return null;
     const reader = { threadId: view.threadId as ThreadId };
+    if (this.mountedMode) return { ...reader, destination: "live" };
     const at =
       decided ??
       view.destination ??

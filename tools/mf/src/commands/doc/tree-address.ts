@@ -1,3 +1,4 @@
+import { visibleMountedPath } from "@meridian/contracts/address";
 import {
   API_AUTH_ME_PATH,
   canonicalLeaf,
@@ -51,7 +52,7 @@ export class Trees {
         ? { kind: "work-scratch", workId: target.workId }
         : target.rootThreadId
           ? { kind: "lineage-scratch", rootThreadId: target.rootThreadId }
-          : { kind: "project", projectId: this.projectId };
+          : { kind: "project", projectId: target.spaceMount?.targetSpaceId ?? this.projectId };
     const key = loroRoomName({ kind: "tree", list: ref });
     const actor = userActor(userId);
     let opened = this.lists.get(key);
@@ -85,12 +86,18 @@ export type PathLookup = {
   missing: string[];
 };
 
-export function lookupPath(projection: TreeProjection, path: string): PathLookup {
-  const segments = path.split("/").filter(Boolean);
+export function lookupPath(projection: TreeProjection, target: ResolvedUri): PathLookup {
+  const segments = target.path.split("/").filter(Boolean);
   let parent = ROOT;
   for (const [at, segment] of segments.entries()) {
     const last = at === segments.length - 1;
-    const found = childAt(childrenOf(projection, parent), segment, last);
+    const found = childAt(
+      childrenOf(projection, parent).filter((node) => node.kind !== "mount"),
+      segment,
+      last,
+    );
+    if (at === 0 && found && target.spaceMount && !visibleMountedPath(found.name))
+      throw new CliError("not_found", `No mounted path at ${target.uri}`);
     if (!found || (!last && found.kind !== "folder"))
       return { node: undefined, parent, missing: segments.slice(at, -1) };
     if (last) return { node: found, parent, missing: [] };

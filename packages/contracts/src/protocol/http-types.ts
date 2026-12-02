@@ -128,6 +128,7 @@ export type CopyContextEntryView = { kind: "live" } | { kind: "draft"; draft: Dr
 
 export type CopyContextEntrySource = {
   scheme: ProjectContextTreeScheme;
+  mountAlias?: string;
   path: string;
   expected: { kind: "file" | "folder"; nodeId: string };
   workId?: WorkId | null;
@@ -142,6 +143,7 @@ export type CopyContextEntriesRequest = {
   sources: CopyContextEntrySource[];
   destinationScheme: ProjectContextTreeScheme;
   destinationFolderPath: string;
+  destinationMountAlias?: string;
   destinationRootThreadId?: string | null;
   destinationWorkId?: WorkId | null;
   destinationParent?: ContextDestinationParent;

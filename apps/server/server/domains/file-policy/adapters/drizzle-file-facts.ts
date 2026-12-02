@@ -1,5 +1,5 @@
 import type { DraftId } from "@meridian/contracts";
-import { mountMode } from "@meridian/contracts/address";
+import { mountMode, visibleMountedPath } from "@meridian/contracts/address";
 import { isProjectContextTreeScheme, sourceMount } from "@meridian/contracts/protocol";
 import type {
   DocumentId,
@@ -22,10 +22,13 @@ import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { TreeOwner } from "../../tree/index.js";
 import {
+  accessibleSpace,
   createTreeReader,
+  LIVE_TREE,
   listIdOf,
   loadChatUploadRows,
   ownerFrom,
+  resolveSpaceMount,
   type TreeView,
   treeListProjectId,
 } from "../../tree/index.js";
@@ -57,6 +60,7 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
     draftId ? { kind: "draft", draftId: draftId } : { kind: "live" };
   async function load(request: FileFactsRequest): Promise<FileFacts | null> {
     const target = request.target;
+    if (target.through) return loadMounted(db, request);
     const draftOwnerId = target.kind === "draft" ? target.draftId : request.draftOwner;
     const view = viewForOwner(draftOwnerId);
     let base: BaseFacts | null;
@@ -134,6 +138,39 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
 }
 
 type BaseFacts = Omit<FileFacts, "target" | "draftOwner">;
+
+async function loadMounted(
+  db: Database,
+  { target, accountId }: FileFactsRequest,
+): Promise<FileFacts | null> {
+  const through = target.through;
+  if (!through || !accountId || target.kind === "draft" || !visibleMountedPath(through.path))
+    return null;
+  const [space, binding] = await Promise.all([
+    accessibleSpace(db, accountId, through.spaceId),
+    resolveSpaceMount(db, through.spaceId, accountId, through.alias),
+  ]);
+  if (!space || !binding) return null;
+  const mount = { kind: "mount", mode: binding.mode } as const;
+  const owner = { scope: "project", projectId: binding.targetSpaceId } as const;
+  if (target.kind === "container") {
+    const base = await loadContainer(db, mount, owner);
+    return base && { ...base, target, mountNodeId: binding.nodeId };
+  }
+  const tree = createTreeReader(db);
+  const found = await tree.findById(LIVE_TREE, target.documentId);
+  if (found.kind !== "found" || !visibleMountedPath(found.document.path)) return null;
+  const facts = (
+    await loadDocuments(db, [target.documentId], LIVE_TREE, { includeTreeDeletion: true })
+  ).get(target.documentId)?.base;
+  if (
+    facts?.mount.kind !== "space" ||
+    facts.owner.kind !== "project" ||
+    facts.owner.projectId !== binding.targetSpaceId
+  )
+    return null;
+  return { ...facts, target, mount, mountNodeId: binding.nodeId };
+}
 
 type SourceRow = {
   sourceId: TreeListId;
@@ -302,7 +339,7 @@ async function loadContainer(
       ? await listIdOf(db, { kind: "work-scratch", workId: owner.workId })
       : owner.scope === "lineage"
         ? await listIdOf(db, { kind: "lineage-scratch", rootThreadId: owner.rootThreadId })
-        : mount.kind === "space"
+        : mount.kind === "space" || mount.kind === "mount"
           ? await listIdOf(db, { kind: "project", projectId })
           : null;
   return {

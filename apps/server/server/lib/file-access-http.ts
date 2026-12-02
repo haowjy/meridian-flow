@@ -23,6 +23,7 @@ export function throwFileAccessDenied(denial: Pick<FileAccessDenied, "reason">):
       throw createError({ statusCode: 404, message: "Document not found" });
     case "agent_read_only":
     case "uploads_read_only":
+    case "mount_read_only":
     case "ai_access_denied":
       throw createError({ statusCode: 403, message: denial.reason });
   }

@@ -68,3 +68,9 @@ Link identity is in the [Links KB page][links]. In the code:
   `//host/x` is external. Callers do not reimplement relative resolution.
 
 [links]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/links.md#stored-identity-and-spelling
+
+
+`/spaces/<alias>/path` parses as an attached Space in tool paths and hrefs.
+The absolute prefix distinguishes it from a folder called `spaces/` in the
+current Space. `/spaces/` names the attachment directory; an empty alias is
+not an attachment. Address parsing grants no access to the target.

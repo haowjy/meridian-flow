@@ -148,6 +148,8 @@ export interface ContextTreeAdapter {
 
 export interface ContextSchemeAdapter {
   readonly name: string;
+  readonly mountedMode?: "read" | "edit";
+  readonly projectId?: string;
   readonly capabilities: SchemeCapabilities;
   readonly tree?: ContextTreeAdapter;
   readonly copy?: ContextCopyAdapter;

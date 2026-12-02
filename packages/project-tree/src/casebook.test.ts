@@ -1688,3 +1688,30 @@ describe("two replicas of one list", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
+
+it("settles Space mount aliases independently and restores the mount as a leaf", () => {
+  const t = start();
+  const folder = t.folder("World");
+  const mount = () => t.w.create(LIVE, WRITER, { kind: "mount", name: "World", parent: ROOT }).node;
+  const first = mount();
+  const twin = mount();
+  const note = t.chapter("Note", first);
+
+  expect(t.at(folder)).toMatchObject({ name: "World" });
+  expect(t.at(folder)?.suffix).toBeUndefined();
+  expect(t.at(first)?.suffix).toBeUndefined();
+  expect(t.at(twin)?.suffix).toMatch(/^[0-9a-f]+$/);
+  expect(t.at(note)?.parent).toBe(ROOT);
+  expect(projectedRows(t.w.view(LIVE)).get(first)).toMatchObject({
+    kind: "mount",
+    parentId: null,
+    filetype: null,
+    extension: "",
+  });
+
+  t.w.rename(LIVE, WRITER, first, "Setting");
+  t.w.delete(LIVE, WRITER, first);
+  expect(t.at(first)?.trashed).toBe(true);
+  t.w.restore(LIVE, WRITER, first);
+  expect(t.at(first)).toMatchObject({ name: "Setting", kind: "mount", trashed: false });
+});

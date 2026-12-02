@@ -47,7 +47,7 @@ import {
 } from "../../domains/runtime/index.js";
 import type { DocumentCreationMetadata } from "../../domains/tree/document-metadata.js";
 import type { OwnerFate } from "../../shared/draft-owner.js";
-import { threadContainerTarget } from "../file-targets.js";
+import { documentTarget, threadContainerTarget } from "../file-targets.js";
 import { type ReadPlacement, readBinaryFile } from "./binary-read.js";
 import {
   type CopiedSource,
@@ -296,7 +296,13 @@ async function writeUnderGrant(
   if (!grant) {
     const authorized = await deps.fileAccess.authorize(
       principal,
-      { kind: "document", documentId: address.documentId as never },
+      documentTarget(
+        address.documentId,
+        principal.agent && {
+          spaceId: principal.agent.projectId,
+          uri: address.filePath,
+        },
+      ),
       "edit",
     );
     if (isFileAccessDenied(authorized))

@@ -5,6 +5,6 @@ import type { NodeKind } from "./record.js";
 export function shownName(kind: NodeKind, name: string, filetype?: string | null): string {
   return normalEntryName(
     kind === "document" && filetype !== "source" ? "document" : "folder",
-    name,
+    kind === "mount" ? name.replaceAll("#", "＃") : name,
   );
 }

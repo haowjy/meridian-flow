@@ -86,7 +86,12 @@ function read(value: unknown): ReadRecord {
     case "create": {
       const { kind: nodeKind, parent, rank, filetype, provisional } = value;
       const { aliases, hasProperties, blob } = value;
-      if (nodeKind !== "folder" && nodeKind !== "document" && nodeKind !== "file")
+      if (
+        nodeKind !== "folder" &&
+        nodeKind !== "document" &&
+        nodeKind !== "file" &&
+        nodeKind !== "mount"
+      )
         return fail("kind");
       if (nodeKind === "document" ? !matches(filetype, TYPE) : filetype !== undefined)
         return fail("filetype");

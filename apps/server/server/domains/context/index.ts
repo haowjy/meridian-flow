@@ -116,6 +116,7 @@ export {
   createProjectWakeHub,
   type ProjectWakeHub,
 } from "./project-wake-hub.js";
+export { createSpaceMounts } from "./space-mounts.js";
 export { createDrizzleContextImportDestinationLookup } from "./tree-commands/import-destination.js";
 export { createDrizzleContextImportRead } from "./tree-commands/import-read.js";
 export {

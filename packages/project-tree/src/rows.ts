@@ -4,7 +4,7 @@ import type { TreeNode, TreeProjection } from "./replay.js";
 
 export type ProjectedRow = {
   id: string;
-  kind: "folder" | "document";
+  kind: "folder" | "document" | "mount";
   parentId: string | null;
   name: string;
   suffix: string | null;
@@ -19,7 +19,7 @@ export type DraftRow = ProjectedRow & { existsOnlyInDraft: boolean; changed: boo
 function toRow(node: TreeNode): ProjectedRow {
   return {
     id: node.id,
-    kind: node.kind === "folder" ? "folder" : "document",
+    kind: node.kind === "file" ? "document" : node.kind,
     parentId: node.parent === ROOT ? null : node.parent,
     name: node.name,
     suffix: node.suffix ?? null,

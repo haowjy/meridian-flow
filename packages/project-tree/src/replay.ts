@@ -38,6 +38,7 @@ export type SkipReason =
   | "missing-node"
   | "missing-parent"
   | "parent-not-folder"
+  | "mount-at-root"
   | "duplicate"
   | "undo-other-node"
   | "purged"
@@ -390,6 +391,7 @@ export function startReplay(
       }
       if (record.kind === "document" && !isTracked(record.filetype))
         return skip("type-not-editable");
+      if (record.kind === "mount" && record.parent !== ROOT) return skip("mount-at-root");
       const rescue = record.parent !== ROOT && placeable(record.parent)?.kind !== "folder";
       const parentId = rescue ? ROOT : record.parent;
       if (dry) return { parent: parentId };
@@ -445,6 +447,7 @@ export function startReplay(
           node.lastChangedBy = record.actor;
           return;
         }
+        if (node.kind === "mount" && record.parent !== ROOT) return skip("mount-at-root");
         const why = cannotStand(record.node, record.parent);
         if (why) return skip(why);
         if (dry) return { parent: record.parent };
@@ -850,7 +853,12 @@ function derive(
         return !kid.purged && state && (!state.deleted || state.keptByChild);
       })
       .sort((a, b) => arrivedAt(a) - arrivedAt(b) || a.createdAt - b.createdAt);
-    for (const [id, suffix] of suffixesInArrival(shown)) suffixes.set(id, suffix);
+    for (const namespace of [
+      shown.filter(({ kind }) => kind !== "mount"),
+      shown.filter(({ kind }) => kind === "mount"),
+    ]) {
+      for (const [id, suffix] of suffixesInArrival(namespace)) suffixes.set(id, suffix);
+    }
   }
 
   const out = new Map<string, TreeNode>();

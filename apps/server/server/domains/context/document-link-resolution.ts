@@ -1,6 +1,6 @@
 import type { DocumentId } from "@meridian/contracts";
 import { addressTitle } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import {
   type ProjectContextTreeScheme,
   type SourceOwnerHandle,
@@ -14,6 +14,7 @@ import {
   chatUploadUri,
   LIVE_TREE,
   presentListId,
+  resolveSpaceMount,
   type TreeReader,
 } from "../tree/index.js";
 import type { ChatUploadsOwners } from "./chat-uploads-owners.js";
@@ -25,7 +26,7 @@ import type {
 } from "./ports/document-link-resolver.js";
 
 type Owner =
-  | { kind: "project" }
+  | { kind: "project"; mountedSpaceId?: string }
   | { kind: "account" }
   | { kind: "work"; workId: string }
   | { kind: "lineage"; rootThreadId: string }
@@ -60,6 +61,18 @@ export function createDocumentLinkResolver({
 }): DocumentLinkResolver {
   async function location(input: ResolveDocumentLinkInput, uri: string): Promise<Location | null> {
     const address = parseToolAddress(uri);
+    if (address?.mount.kind === "mount") {
+      if (!address.path || !visibleMountedPath(address.path)) return null;
+      const mount = await resolveSpaceMount(db, input.projectId, input.userId, address.mount.alias);
+      return mount
+        ? {
+            owner: { kind: "project", mountedSpaceId: mount.targetSpaceId },
+            scheme: "space",
+            path: address.path,
+            authority: address.mount,
+          }
+        : null;
+    }
     const source = address && sourcePathOf(address);
     if (!address || !source?.path) return null;
     const { scheme, path } = source;
@@ -132,19 +145,32 @@ export function createDocumentLinkResolver({
       owner:
         address.owner.kind === "account"
           ? { kind: "account", userId: input.userId }
-          : { kind: "project", projectId: input.projectId },
+          : {
+              kind: "project",
+              projectId:
+                address.owner.kind === "project"
+                  ? (address.owner.mountedSpaceId ?? input.projectId)
+                  : input.projectId,
+            },
     });
     if (!listId) return null;
     const found = await tree.resolveDocumentAddress(LIVE_TREE, {
       listId,
       path: address.path,
     });
-    if (found.kind === "found" && found.node.kind === "document") {
+    if (
+      found.kind === "found" &&
+      found.node.kind === "document" &&
+      (address.owner.kind !== "project" ||
+        !address.owner.mountedSpaceId ||
+        visibleMountedPath(found.node.document.path))
+    ) {
       return resolvedLink(address, found.node.document);
     }
-    const previous = allowHistory
-      ? await history?.previous(input, { sourceId: listId, path: address.path })
-      : null;
+    const previous =
+      allowHistory && !(address.owner.kind === "project" && address.owner.mountedSpaceId)
+        ? await history?.previous(input, { sourceId: listId, path: address.path })
+        : null;
     return previous ? atUri(input, previous, false) : null;
   }
   return {

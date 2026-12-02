@@ -53,6 +53,7 @@ export interface CopyDestinationHandoff {
   uri: string;
   copy: ContextCopyAdapter;
   scheme: ContextScheme;
+  projectId?: string;
   dir: readonly string[];
   workScopeId: string | null;
   parent?: { folderId: string; createFolders: readonly string[] };
@@ -407,7 +408,11 @@ function outermostRoots(sources: readonly CopySourceHandoff[]): CopySourceHandof
 }
 
 function scopeOf(destination: CopyDestinationHandoff): ContextCommandScope {
-  return { scheme: destination.scheme, workId: destination.workScopeId };
+  return {
+    scheme: destination.scheme,
+    workId: destination.workScopeId,
+    projectId: destination.projectId,
+  };
 }
 
 export function receiptCommand(

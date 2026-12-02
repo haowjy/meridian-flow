@@ -70,6 +70,8 @@ export {
   sameOwner,
   treeListProjectId,
 } from "./source-owner.js";
+export { accessibleSpace } from "./space-access.js";
+export { activeSpaceMounts, resolveSpaceMount } from "./space-mounts.js";
 export {
   type DocumentAddressSelection,
   type DocumentCoordinates,

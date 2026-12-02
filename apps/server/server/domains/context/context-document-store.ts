@@ -42,6 +42,7 @@ class ListContextDocumentStore implements ContextDocumentStore {
     private readonly ensureListId: () => Promise<string>,
     private readonly findListId: () => Promise<string | null>,
     private readonly writeKeys: WriteKeys,
+    private readonly visiblePath?: (path: string) => boolean,
   ) {}
 
   private async listStore(): Promise<DrizzleContextDocumentStore> {
@@ -72,6 +73,7 @@ class ListContextDocumentStore implements ContextDocumentStore {
       db: this.db,
       listId: listId,
       writeKeys: this.writeKeys,
+      visiblePath: this.visiblePath,
     });
   }
 
@@ -96,8 +98,9 @@ class ListContextDocumentStore implements ContextDocumentStore {
       : { kind: "not_found" as const };
   }
 
-  findDocumentById(view: TreeView, documentId: string) {
-    return locateDocumentById(this.db, view, documentId);
+  async findDocumentById(view: TreeView, documentId: string) {
+    const found = await locateDocumentById(this.db, view, documentId);
+    return found && (this.visiblePath?.(found.path) ?? true) ? found : null;
   }
 
   async readSubtree(id: string) {
@@ -155,7 +158,11 @@ class ListContextDocumentStore implements ContextDocumentStore {
   }
 }
 
-export function createContextDocumentStore(db: Database, list: TreeList): ContextDocumentStore {
+export function createContextDocumentStore(
+  db: Database,
+  list: TreeList,
+  visiblePath?: (path: string) => boolean,
+): ContextDocumentStore {
   const find = () => listIdOf(db, list);
   return new ListContextDocumentStore(
     db,
@@ -166,6 +173,7 @@ export function createContextDocumentStore(db: Database, list: TreeList): Contex
     },
     find,
     writeKeysForLists([list]),
+    visiblePath,
   );
 }
 

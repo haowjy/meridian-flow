@@ -76,11 +76,14 @@ export type FileOwnerRef =
 
 export type FileMount = { kind: Mount["kind"]; mode: MountMode };
 
-export type FileTarget =
+export type MountPath = { spaceId: string; alias: string; path: string };
+
+export type FileTarget = (
   | { kind: "document"; documentId: DocumentId }
   | { kind: "draft"; documentId: DocumentId; draftId: DraftId }
   | { kind: "restore"; documentId: DocumentId }
-  | { kind: "container"; mount: FileMount; owner: FileOwnerRef };
+  | { kind: "container"; mount: FileMount; owner: FileOwnerRef }
+) & { through?: MountPath };
 
 export type FileNode =
   | { kind: "document"; id: DocumentId }
@@ -121,6 +124,7 @@ export interface FileFacts {
   sourceHidden?: boolean;
   survivingDraft?: boolean;
   mount: FileMount;
+  mountNodeId?: DocumentId;
   self: FileNode | null;
   ancestors: readonly FileNode[];
   /**

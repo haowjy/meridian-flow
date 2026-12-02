@@ -299,9 +299,10 @@ export function createDrizzleDocumentTrash(deps: {
               return {
                 entry: { id: entry.id, node: entry.node },
                 nodes: [...nodes],
-                documentIds: [...nodes].filter(
-                  (id) => view.nodes.get(id)?.kind !== "folder",
-                ) as DocumentId[],
+                documentIds: [...nodes].filter((id) => {
+                  const kind = view.nodes.get(id)?.kind;
+                  return kind === "document" || kind === "file";
+                }) as DocumentId[],
               };
             },
           });

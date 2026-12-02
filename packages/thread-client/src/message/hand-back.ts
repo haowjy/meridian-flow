@@ -51,6 +51,7 @@ export function chatReferenceResolver(scope: ChatReferenceScope): ResolveReferen
     const { mount } = parsed;
     let owner: StableReferenceAuthority | null = null;
     if (mount.kind === "space") owner = { kind: "project", projectId: scope.projectId };
+    else if (mount.kind === "mount") return null;
     else if (mount.kind === "home") owner = { kind: "user", userId: scope.userId };
     else if (mount.kind === "uploads") {
       if (mount.chatRef && scope.chatRef === mount.chatRef)

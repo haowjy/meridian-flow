@@ -26,6 +26,7 @@ export interface TurnContextPreviewRouteDeps {
   toolRegistry: ToolRegistry;
   toolExecutor: Pick<ToolExecutor, "getDefinitions">;
   workContext: WorkContextReader;
+  listSpaceMounts?: AssembleNextTurnContextInput["listSpaceMounts"];
   connections?: ConnectionsPort;
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
   promptHintsFor: AssembleNextTurnContextInput["promptHintsFor"];
@@ -77,6 +78,7 @@ export async function handleGetTurnContextPreview(
     promptBakes: deps.repos.promptBakes,
     persistBake: false,
     workContext: deps.workContext,
+    listSpaceMounts: deps.listSpaceMounts,
     connections: deps.connections,
     eventSink: deps.eventSink,
   });

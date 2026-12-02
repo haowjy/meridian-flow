@@ -132,12 +132,13 @@ export function buildTreeView(input: {
     uri: uriOf(""),
   };
 
-  const shown = (node: TreeNode | undefined): node is TreeNode =>
-    node !== undefined && !node.trashed && !node.purged;
+  type ContentNode = TreeNode & { kind: Exclude<TreeNode["kind"], "mount"> };
+  const shown = (node: TreeNode | undefined): node is ContentNode =>
+    node !== undefined && node.kind !== "mount" && !node.trashed && !node.purged;
   const parentIdOf = (node: TreeNode) => (node.parent === ROOT ? sourceId : node.parent);
 
   const entryCache = new Map<string, TreeEntry>();
-  const entryOf = (node: TreeNode): TreeEntry => {
+  const entryOf = (node: ContentNode): TreeEntry => {
     const cached = entryCache.get(node.id);
     if (cached) return cached;
     const path = pathOf(projection, node);
@@ -172,7 +173,7 @@ export function buildTreeView(input: {
     return built;
   };
 
-  const childrenOfParent = (parentId: string): TreeNode[] =>
+  const childrenOfParent = (parentId: string): ContentNode[] =>
     (projection.children.get(parentId === sourceId ? ROOT : parentId) ?? []).filter(shown);
   const folderAt = (segments: readonly string[]): string | null => {
     let at = sourceId;
@@ -183,7 +184,7 @@ export function buildTreeView(input: {
     }
     return at;
   };
-  const everyShown = (): TreeNode[] => [...projection.nodes.values()].filter(shown);
+  const everyShown = (): ContentNode[] => [...projection.nodes.values()].filter(shown);
 
   const files = () =>
     everyShown().flatMap((node) => (node.kind === "folder" ? [] : [entryOf(node) as TreeFile]));
@@ -226,7 +227,7 @@ export function buildTreeView(input: {
     findFolder: (path) => {
       const id = folderAt(path.split("/").filter(Boolean));
       const node = id === null ? undefined : projection.nodes.get(id);
-      return id === sourceId ? root : node ? (entryOf(node) as TreeDirectory) : null;
+      return id === sourceId ? root : shown(node) ? (entryOf(node) as TreeDirectory) : null;
     },
     findDocument,
   };

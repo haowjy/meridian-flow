@@ -1,7 +1,11 @@
 import type { DraftId, DraftOwner, ThreadId, UserId } from "@meridian/contracts";
 import type { ContextScheme } from "./context-port.js";
 
-export type ContextCommandScope = { scheme: ContextScheme; workId: string | null };
+export type ContextCommandScope = {
+  scheme: ContextScheme;
+  workId: string | null;
+  projectId?: string;
+};
 
 export type ContextCommandDraft = {
   owner: DraftOwner;

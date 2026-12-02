@@ -1,7 +1,7 @@
 import type { WriteToolInput } from "@meridian/agent-edit/integration";
 import { modelResult } from "@meridian/agent-edit/integration";
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import type { ModelEditKey } from "@meridian/contracts/drafts";
 import { contextPortForThread } from "../../domains/context/index.js";
 import type { ShownDelta } from "../../domains/context/tree-commands/names-shown.js";
@@ -78,6 +78,13 @@ export async function runTreeToolCommand(
   const command = commandOf(input);
   if (isToolError(command)) return command;
   const paths = command.command === "move" ? [...command.from, command.path] : [command.path];
+  if (
+    paths.some((path) => {
+      const address = parseToolAddress(path);
+      return address?.mount.kind === "mount" && !visibleMountedPath(address.path);
+    })
+  )
+    return writeToolError(input.command, "Path not found.", "document_not_found");
   const located = paths.map((path) => areaOfPath(path));
   const areas = [...new Set(located.map((place) => place?.area))];
   if (areas.some((area) => area === undefined))
@@ -92,7 +99,7 @@ export async function runTreeToolCommand(
   );
   const list = (area: string) => {
     const target = targets.get(area);
-    return target?.kind === "container" ? JSON.stringify(target.owner) : area;
+    return target?.kind === "container" && !target.through ? JSON.stringify(target.owner) : area;
   };
   const leaving =
     command.command === "move"

@@ -239,3 +239,9 @@ JSON fixtures live in `fixtures/`; TypeScript in `src/`. The root Vitest project
 list includes this package's config once; `pnpm test` runs every CLI test, and the
 package's Nx test target is for focused runs only. Cached Nx `typecheck` and `test`
 include the shared `tools/dev` helpers and the root shim as inputs.
+
+
+Document commands accept `/spaces/<alias>/path` under the selected Space.
+They resolve the alias through the Mounts API and use the target's live list
+and document rooms. A read-only mount cannot be edited through that path;
+Copy can read its files and keeps the original where it was.

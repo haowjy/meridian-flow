@@ -1,3 +1,4 @@
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { segmentOf } from "@meridian/project-tree";
 import type { ContextFileEntry } from "../../domains/context/index.js";
@@ -65,13 +66,16 @@ export function createLsHandler(deps: ToolWiringDeps) {
       );
     }
     const listed = result.value.entries;
-    const at = liveListing(version);
+    const address = path ? parseToolAddress(path) : null;
+    const mounted = address?.mount.kind === "mount" ? address.mount : null;
+    const at = liveListing(mounted ? "live" : version);
     const access = await deps.fileAccess.listAccess(principal, listedDocumentIds(listed), {
       ...(at ? { destination: at } : {}),
     });
-    const folderReadonly = path
-      ? await containerReadonly(deps, principal, context, path, at)
-      : undefined;
+    const folderReadonly =
+      path && (!mounted || mounted.alias)
+        ? await containerReadonly(deps, principal, context, path, at)
+        : undefined;
     const entries = await Promise.all(
       listed.map(async (entry): Promise<LsEntry[]> => {
         if (entry.kind === "directory") {
@@ -88,7 +92,9 @@ export function createLsHandler(deps: ToolWiringDeps) {
         }
         const decision = entry.documentId ? access.get(entry.documentId as DocumentId) : undefined;
         if (!decision) return [];
-        return [{ ...lsFile(entry, verbose), readonly: decision.level !== "edit" }];
+        return [
+          { ...lsFile(entry, verbose), readonly: entry.readonly || decision.level !== "edit" },
+        ];
       }),
     );
     const listing = entries.flat();

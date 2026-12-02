@@ -1,13 +1,20 @@
-import { formatAddress, type Mount, parseToolAddress } from "@meridian/contracts/address";
+import {
+  formatAddress,
+  type Mount,
+  parseToolAddress,
+  visibleMountedPath,
+} from "@meridian/contracts/address";
 import { parseHandle } from "@meridian/contracts/handles";
 import {
   apiProjectDocumentAddressPath,
+  apiProjectMountsPath,
   type ContextOwner,
   type DocumentRoom,
   documentAddressSchema,
   documentFilenameAt,
   type ProjectContextTreeScheme,
   sourcePathOf,
+  spaceMountsSchema,
 } from "@meridian/contracts/protocol";
 import { CliError, usageError } from "../../core/cli-error";
 import type { Session } from "../../core/session";
@@ -18,6 +25,7 @@ import { lookupPath, Trees } from "./tree-address";
 
 export type ResolvedUri = {
   scheme: ProjectContextTreeScheme;
+  spaceMount?: { targetSpaceId: string; mode: "read" | "edit" };
   mount: Mount;
   path: string;
   uri: string;
@@ -43,7 +51,10 @@ export async function resolveUri(
 ): Promise<ResolvedUri> {
   const parsed = parseToolAddress(raw);
   if (!parsed) throw usageError(`Invalid URI ${raw}`);
-  const location = sourcePathOf(parsed);
+  const location =
+    parsed.mount.kind === "mount"
+      ? { scheme: "space" as const, path: parsed.path }
+      : sourcePathOf(parsed);
   if (!location) throw usageError(`No document source for ${raw}`);
   const { scheme, path } = location;
   if (!path && !options.allowRoot) throw usageError(`URI ${raw} has no path`);
@@ -53,6 +64,17 @@ export async function resolveUri(
   }
 
   let { mount } = parsed;
+  let spaceMount: ResolvedUri["spaceMount"];
+  if (mount.kind === "mount") {
+    if (!mount.alias || !visibleMountedPath(path))
+      throw new CliError("not_found", `No mounted path at ${raw}`);
+    const mounts = await session.request("GET", apiProjectMountsPath(projectId), undefined, {
+      decode: jsonResponse(spaceMountsSchema),
+    });
+    const alias = mount.alias;
+    spaceMount = mounts.find((entry) => entry.alias === alias);
+    if (!spaceMount) throw new CliError("not_found", `No Space attached at /spaces/${alias}`);
+  }
   let workId: string | null = null;
   let chatRef: string | null = null;
   let rootRef: string | null = null;
@@ -94,13 +116,33 @@ export async function resolveUri(
   const chatId = chatRef === null ? null : (await threadAtRef(session, projectId, chatRef)).id;
   const rootThreadId =
     rootRef === null ? null : (await threadAtRef(session, projectId, rootRef)).rootThreadId;
-  return { scheme, mount, path, uri, workId, chatRef, chatId, rootThreadId };
+  return {
+    scheme,
+    mount,
+    path,
+    uri,
+    workId,
+    chatRef,
+    chatId,
+    rootThreadId,
+    ...(spaceMount ? { spaceMount } : {}),
+  };
+}
+
+export function requireWritableMount(target: ResolvedUri) {
+  if (target.spaceMount?.mode === "read")
+    throw new CliError("http_error", "mount_read_only", { httpStatus: 403 });
 }
 
 export async function resolveDocument(session: Session, projectId: string, target: ResolvedUri) {
   const address = await session.request(
     "GET",
-    apiProjectDocumentAddressPath(projectId, target.scheme, target.path, ownerOf(target)),
+    apiProjectDocumentAddressPath(
+      target.spaceMount?.targetSpaceId ?? projectId,
+      target.scheme,
+      target.path,
+      ownerOf(target),
+    ),
     undefined,
     { decode: jsonResponse(documentAddressSchema) },
   );
@@ -109,6 +151,8 @@ export async function resolveDocument(session: Session, projectId: string, targe
       hint: `Create it with \`./mf doc put ${target.uri} --text "..."\`.`,
     });
   }
+  if (target.spaceMount && !visibleMountedPath(address.document.entry.path.join("/")))
+    throw new CliError("not_found", `No mounted path at ${target.uri}`);
   return address.document;
 }
 
@@ -120,6 +164,7 @@ export async function resolveDocumentRoom(
 ): Promise<{ room: DocumentRoom; filetype: string | null }> {
   if (
     !draft ||
+    target.spaceMount ||
     target.scheme === "scratch" ||
     target.scheme === "uploads" ||
     target.scheme === "home"
@@ -133,7 +178,7 @@ export async function resolveDocumentRoom(
   const trees = new Trees(session, projectId);
   try {
     const { list } = await trees.at(target);
-    const { node } = lookupPath(list.replay({ draft }), target.path);
+    const { node } = lookupPath(list.replay({ draft }), target);
     if (node?.kind !== "document")
       throw new CliError("not_found", `No document at ${target.uri} in draft ${draft}`);
     return {
