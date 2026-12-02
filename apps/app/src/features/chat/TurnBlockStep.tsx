@@ -24,7 +24,7 @@ export function TurnBlockStep({ block, body }: TurnBlockStepProps) {
         {isReasoning ? (
           <Markdown variant="compact">{body}</Markdown>
         ) : (
-          <span className="text-compact">{body}</span>
+          <span className="text-sm">{body}</span>
         )}
       </ActivityRow>
     </div>

@@ -11,7 +11,7 @@ export function errorMessageExpand(tool: ToolView): ToolExpand | null {
   if (!tool.isError || tool.result == null) return null;
   const text = failureText(tool.result);
   if (!text) return null;
-  return () => <div className="text-compact text-destructive">{text}</div>;
+  return () => <div className="text-sm text-destructive">{text}</div>;
 }
 
 const INVALID_ARGUMENTS = () => t`Invalid arguments`;

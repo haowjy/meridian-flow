@@ -33,7 +33,7 @@ const TITLE_DOOR_CLASS =
   "focus-ring relative z-10 -my-2 flex min-w-0 items-baseline rounded-sm py-[var(--chat-space-block)] text-left text-muted-foreground underline decoration-border decoration-1 underline-offset-[3px] transition-colors hover:text-jade-text hover:decoration-jade-text focus-visible:text-jade-text focus-visible:decoration-jade-text";
 
 const INLINE_LINK_CLASS =
-  "focus-ring inline-block max-w-full truncate rounded-sm text-compact font-medium text-foreground underline decoration-border decoration-1 underline-offset-[3px] transition-colors hover:text-jade-text hover:decoration-jade-text focus-visible:text-jade-text focus-visible:decoration-jade-text";
+  "focus-ring inline-block max-w-full truncate rounded-sm text-sm font-medium text-foreground underline decoration-border decoration-1 underline-offset-[3px] transition-colors hover:text-jade-text hover:decoration-jade-text focus-visible:text-jade-text focus-visible:decoration-jade-text";
 
 const FOOTER_LINK_CLASS =
   "focus-ring inline-flex min-w-0 items-baseline rounded-sm text-xs text-muted-foreground underline decoration-border decoration-1 underline-offset-[3px] transition-colors hover:text-jade-text hover:decoration-jade-text focus-visible:text-jade-text focus-visible:decoration-jade-text";
@@ -42,7 +42,7 @@ export const WEB_SEARCH_RENDERER: ToolRenderer = {
   title: (tool) => <WebSearchTitle tool={tool} />,
   expand: (tool) => {
     if (tool.status === "complete" && webSearchFailed(tool)) {
-      return () => <p className="text-compact text-destructive">{webSearchFailureCopy(tool)}</p>;
+      return () => <p className="text-sm text-destructive">{webSearchFailureCopy(tool)}</p>;
     }
     const result = webSearchResult(tool.result);
     if (result?.kind === "found" && result.results.length > 0) {
@@ -56,7 +56,7 @@ export const WEB_FETCH_RENDERER: ToolRenderer = {
   title: (tool) => <WebFetchTitle tool={tool} />,
   expand: (tool) => {
     if (tool.status === "complete" && webFetchFailed(tool)) {
-      return () => <p className="text-compact text-destructive">{webFetchFailureCopy(tool)}</p>;
+      return () => <p className="text-sm text-destructive">{webFetchFailureCopy(tool)}</p>;
     }
     const result = webFetchResult(tool.result);
     if (result?.kind === "page") {
@@ -138,7 +138,7 @@ function WebSearchHitRow({ hit }: { hit: WebSearchHit }) {
             {title}
           </a>
         ) : (
-          <span className="block truncate text-compact font-medium text-foreground">{title}</span>
+          <span className="block truncate text-sm font-medium text-foreground">{title}</span>
         )}
       </div>
       <div className="flex min-w-0 items-baseline gap-[var(--chat-space-block)] text-xs text-muted-foreground">
@@ -146,7 +146,7 @@ function WebSearchHitRow({ hit }: { hit: WebSearchHit }) {
         {hit.published ? <span className="shrink-0">{hit.published}</span> : null}
       </div>
       {hit.snippet ? (
-        <p className="mt-0.5 line-clamp-2 text-compact text-muted-foreground">{hit.snippet}</p>
+        <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{hit.snippet}</p>
       ) : null}
     </div>
   );
@@ -309,7 +309,7 @@ function WebFilePreview({ file }: { file: WebFetchFileResult }) {
   ) : null;
   return (
     <div className="space-y-[var(--chat-space-inline)]">
-      <div className="flex flex-wrap items-baseline gap-x-[var(--chat-space-block)] text-compact text-muted-foreground">
+      <div className="flex flex-wrap items-baseline gap-x-[var(--chat-space-block)] text-sm text-muted-foreground">
         <span>{webFileGivenLine(file.given)}</span>
         <span className="text-xs">{formatBytes(file.sizeBytes)}</span>
         {pages ? <span className="text-xs">{pages}</span> : null}

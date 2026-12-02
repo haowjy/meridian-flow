@@ -50,7 +50,6 @@
   --prose-space-nested-list: 4px;
   --prose-space-rule: 20px;
   --prose-space-quote: 12px;
-  --prose-space-table: 12px;
   --band-height: 2.5rem;
   --control-dense: 1.5rem;
   --strip-row: calc(var(--control-dense) + 0.625rem);
@@ -76,31 +75,19 @@
   --text-scale: 1;
 }
 
-@utility text-tier-chat {
-  --prose-space-inline: var(--chat-space-inline);
-  --prose-space-row: var(--chat-space-inline);
-  --prose-space-block: var(--chat-space-block);
-  --prose-space-heading-large-top: 24px;
-  --prose-space-h1-bottom: 8px;
-  --prose-space-h2-bottom: 8px;
-  --prose-space-heading-small-top: 16px;
-  --prose-space-heading-small-bottom: 8px;
-  --prose-space-heading-h3-top: 16px;
-  --prose-space-nested-list: 8px;
-  --prose-space-rule: 16px;
-  --prose-space-quote: 8px;
-  --prose-space-table: 8px;
+@utility text-prose {
+  font-size: calc(1rem * var(--text-scale));
+  line-height: var(--prose-leading, 1.5);
 }
 
 @utility text-tier-compact {
   --text-scale: 0.8125;
   --prose-leading: 1.6;
-  --prose-color: var(--color-foreground);
 }
 
 @utility text-tier-quoted {
   --text-scale: 0.8125;
-  --prose-leading: 1.55;
+  --prose-leading: 1.6;
   --prose-color: var(--color-muted-foreground);
 
   & .prose-tokens :is(h1, h2, h3, h4, h5, h6) {

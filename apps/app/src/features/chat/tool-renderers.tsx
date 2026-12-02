@@ -137,7 +137,7 @@ function GrepHit({ row }: { row: GrepHitRow }) {
   const [best, ...rest] = row.passages;
   return (
     <>
-      <div className="flex min-w-0 items-baseline gap-[var(--chat-space-inline)] text-compact font-medium text-foreground">
+      <div className="flex min-w-0 items-baseline gap-[var(--chat-space-inline)] text-sm font-medium text-foreground">
         <DocumentName path={row.uri} />
         {row.matchCount === undefined ? null : <MatchCount count={row.matchCount} />}
       </div>
@@ -186,8 +186,7 @@ function MatchCount({ count }: { count: number }) {
   );
 }
 
-const LISTING_ROW =
-  "flex min-w-0 items-baseline gap-[var(--chat-space-inline)] py-0.5 text-compact";
+const LISTING_ROW = "flex min-w-0 items-baseline gap-[var(--chat-space-inline)] py-0.5 text-sm";
 
 function ListingRows({ results }: { results: ToolResultRows }) {
   const bound = boundLabel(results);
@@ -384,7 +383,7 @@ function documentExpand(tool: ToolView): ToolExpand | null {
     const text = COMMAND_EXPANDS[descriptorFor(tool).expand](tool);
     return () => (
       <>
-        <p className="text-compact text-muted-foreground">{fileGivenLine(file)}</p>
+        <p className="text-sm text-muted-foreground">{fileGivenLine(file)}</p>
         {text?.()}
       </>
     );
@@ -407,9 +406,7 @@ function DocumentFailureText({ tool }: { tool: ToolView }) {
   return (
     <div
       className={
-        documentToolReturned(tool)
-          ? "text-compact text-muted-foreground"
-          : "text-compact text-destructive"
+        documentToolReturned(tool) ? "text-sm text-muted-foreground" : "text-sm text-destructive"
       }
     >
       {documentToolFailureCopy(tool)}

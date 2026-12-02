@@ -170,7 +170,7 @@ function CompactionDocument({ document }: { document: DividerDocument }) {
                   </span>
                 }
               >
-                <Markdown variant="compact">{document.body}</Markdown>
+                <Markdown>{document.body}</Markdown>
               </ClippedProse>
             )
           : undefined

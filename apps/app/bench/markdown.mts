@@ -41,7 +41,7 @@ try {
   });
   await writeFile(
     path.join(out, "index.html"),
-    '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="app.css"><div id="root" class="text-tier-chat"></div><script type="module" src="bench.js"></script>',
+    '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="app.css"><div id="root"></div><script type="module" src="bench.js"></script>',
   );
   browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", headless: true });
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });

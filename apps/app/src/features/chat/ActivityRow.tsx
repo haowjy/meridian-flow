@@ -19,8 +19,7 @@ const ICON_TOP_PAD = "pt-[3px]";
 
 const TITLE_ROW_PAD = "py-0.5";
 
-const COMPACT_LINE_BOX =
-  "box-content min-h-[calc(var(--text-compact)*var(--text-compact--line-height))]";
+const COMPACT_LINE_BOX = "box-content min-h-[var(--text-sm--line-height)]";
 
 export function ActivityRow({
   Icon,
@@ -68,7 +67,7 @@ export function ActivityRow({
         {iconColumn("")}
         <div
           className={cn(
-            "min-w-0 flex-1 text-compact text-muted-foreground",
+            "min-w-0 flex-1 text-sm text-muted-foreground",
             ICON_TOP_PAD,
             proseClassName,
           )}
@@ -104,7 +103,7 @@ export function ActivityRow({
         <DisclosureMark open={open} className="-mr-1 mt-[var(--chat-space-inline)]" />
       ) : null}
       {title ? (
-        <span id={titleId} className="min-w-0 text-compact font-medium text-foreground">
+        <span id={titleId} className="min-w-0 text-sm font-medium text-foreground">
           {title}
         </span>
       ) : null}
@@ -131,7 +130,7 @@ export function ActivityRow({
         {title && children ? (
           <div
             className={cn(
-              "mt-[var(--chat-space-inline)] text-compact text-muted-foreground",
+              "mt-[var(--chat-space-inline)] text-sm text-muted-foreground",
               proseClassName,
             )}
           >

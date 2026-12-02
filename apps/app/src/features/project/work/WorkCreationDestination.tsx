@@ -27,7 +27,7 @@ export function WorkCreationDestination({
         ) : null}
         {failed ? <Trans>Not created</Trans> : <Trans>Creating</Trans>}
       </p>
-      {goal ? <p className="max-w-3xl whitespace-pre-wrap text-body">{goal}</p> : null}
+      {goal ? <p className="max-w-3xl whitespace-pre-wrap text-prose">{goal}</p> : null}
       {failed ? (
         <>
           <p className="text-sm text-destructive" role="alert">

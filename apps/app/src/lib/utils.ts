@@ -5,7 +5,7 @@ import { extendTailwindMerge } from "tailwind-merge";
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
-      text: ["compact", "body"],
+      text: ["prose", "tier-compact", "tier-quoted"],
       shadow: ["raise", "float", "modal"],
       tracking: ["caps"],
     },
