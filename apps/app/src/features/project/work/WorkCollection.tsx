@@ -186,7 +186,7 @@ export function WorkCollection({
         className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-2"
       >
         <SegmentedTabs
-          label={t`Show Work`}
+          label={t`Show Works`}
           value={view}
           onChange={onViewChange}
           options={[
@@ -201,9 +201,9 @@ export function WorkCollection({
         {isError ? (
           <div className="px-2">
             <InlineErrorRow
-              message={t`Work couldn’t load`}
+              message={t`Works couldn’t load`}
               onRetry={refetch}
-              actionLabel={t`Retry Work`}
+              actionLabel={t`Retry loading Works`}
             />
           </div>
         ) : works === null ? (
@@ -226,7 +226,7 @@ export function WorkCollection({
             empty={
               <div className="px-0.5">
                 <ListLine>
-                  <Trans>No archived Work.</Trans>
+                  <Trans>No archived Works.</Trans>
                 </ListLine>
               </div>
             }
@@ -319,7 +319,7 @@ function StartWork({ onNew }: { onNew: () => void }) {
 
 function LoadingRows() {
   return (
-    <div role="status" aria-label={t`Loading Work`} className="space-y-5 px-2 py-2">
+    <div role="status" aria-label={t`Loading Works…`} className="space-y-5 px-2 py-2">
       {[0, 1, 2].map((key) => (
         <div key={key} className="space-y-1.5">
           <Skeleton className="h-4 w-2/5" />

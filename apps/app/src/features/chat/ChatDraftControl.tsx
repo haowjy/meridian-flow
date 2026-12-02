@@ -38,20 +38,17 @@ export function useChatDraftToolbarControl({
     priority: 50,
     interaction: "enabled",
     item: {
-      ariaLabel: t`Draft this chat writes into: ${name}`,
-      label: <Trans>Writes into</Trans>,
+      ariaLabel: t`Writing to: ${name}`,
+      label: <Trans>Draft</Trans>,
       value: name,
     },
     inline: ({ trigger }) => (
-      <ComposerCurrentValueTrigger
-        binding={trigger}
-        ariaLabel={t`Draft this chat writes into: ${name}`}
-      >
+      <ComposerCurrentValueTrigger binding={trigger} ariaLabel={t`Writing to: ${name}`}>
         {name}
       </ComposerCurrentValueTrigger>
     ),
     panel: {
-      ariaLabel: t`Draft this chat writes into`,
+      ariaLabel: t`Draft`,
       size: "compact",
       focus: {
         pageId: "drafts",
@@ -65,7 +62,7 @@ export function useChatDraftToolbarControl({
       render: ({ terminalClose }) => (
         <WorkDraftRows
           as="radio"
-          label={t`Draft this chat writes into`}
+          label={t`Draft`}
           drafts={workDraftVersions(
             drafts,
             (draftId) => draftId === current.id,

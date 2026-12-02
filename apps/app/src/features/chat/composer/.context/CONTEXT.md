@@ -38,12 +38,12 @@
   once lives in the queue, not the composer.
 - Failures are `FailureCard`s from the chat's `chatCards`, drawn in one card
   stack above attached strips, never between a strip and the box.
-- A host's `takeover` (an open ask) draws in the box's place; the editor stays
-  mounted and hidden so the draft comes back as it was. No Stop while it shows.
-  A box that has the focus when it arrives is only hidden from sight, so the
-  writer's keys keep landing in the draft natively; nothing sends meanwhile, and
-  the takeover takes the focus after a one-second pause. Forwarding keys into the
-  draft was tried and lost every key that wasn't a plain character.
+- A host's `takeover` (an open ask, expanded or minimized) replaces the composer
+  box while the editor stays mounted and hidden (`hidden`) so the draft,
+  `composerRef` callers, and undo state stay intact. No Stop while an ask is
+  open. If focus is already inside `[data-composer]` when a question arrives,
+  the takeover holds off and shows `askStrip` (`Answer`) above the visible
+  composer so the writer's keys never drop and they don't race against a popup.
 - A context row drop resolves through the same live trees as `@` and
   inserts the same `composerReference` atom. The shared editor drop extension
   owns word snapping, spacing, one-step Undo, and the drop caret.

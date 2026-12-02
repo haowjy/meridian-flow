@@ -1,58 +1,35 @@
 import { Trans } from "@lingui/react/macro";
 import { isWorkArchived } from "@meridian/contracts/works";
-import { useEffect } from "react";
 import type { AddressableWork } from "@/client/query/useWorks";
 import { useWorkCommandFailures } from "@/client/query/work-command-selectors";
-import { useWorkMutations } from "@/client/query/work-mutations";
 import { WorkName } from "@/components/app/WorkName";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { EndedWorkNotice } from "./EndedWorkNotice";
 import { useWorkArchiveToggle } from "./useWorkArchiveToggle";
 import type { WorkDeletion } from "./useWorkDeletion";
 import { WorkActionsMenu } from "./WorkActionsMenu";
 import { WorkCommandFailureRow } from "./WorkCommandFailureRow";
-import { useWorkMetadataController, WorkGoal, type WorkMetadataController } from "./WorkMetadata";
+import { WorkGoal } from "./WorkGoal";
 import { WorkTitleLine } from "./WorkTitleLine";
 import { WorkHeading } from "./WorkTitles";
 
 const HEADER_FAILURES = ["archive", "unarchive", "update"] as const;
-
-export type LeaveGuard = (leave: () => void, cancel: () => void) => void;
 
 export function WorkDetail({
   projectId,
   work,
   deletion,
   onDeleted,
-  onGuard,
   onShowWork,
 }: {
   projectId: string;
   work: AddressableWork;
   deletion: WorkDeletion;
   onDeleted: () => void;
-  onGuard: (guard: LeaveGuard | null) => void;
   onShowWork: (workId: string) => void;
 }) {
-  const mutations = useWorkMutations(projectId);
   const toggleArchive = useWorkArchiveToggle(projectId);
   const headerFailure = useWorkCommandFailures(projectId, HEADER_FAILURES).get(work.id);
-  const controller = useWorkMetadataController(work, async (data) => {
-    const error = await mutations.update({ workId: work.id, data });
-    if (error) throw error;
-  });
-  const { request } = controller;
-  useEffect(() => {
-    onGuard((leave, cancel) => request({ run: leave, cancel }));
-    return () => onGuard(null);
-  }, [onGuard, request]);
   return (
     <article className="flex min-w-0 flex-col gap-4">
       <header className="flex min-w-0 flex-col gap-1.5">
@@ -88,56 +65,8 @@ export function WorkDetail({
           </div>
         ) : null}
         {headerFailure ? <WorkCommandFailureRow failure={headerFailure} /> : null}
-        <WorkGoal work={work} controller={controller} />
+        <WorkGoal work={work} projectId={projectId} />
       </header>
-      <DirtyDecision controller={controller} />
     </article>
-  );
-}
-
-function DirtyDecision({ controller }: { controller: WorkMetadataController }) {
-  return (
-    <Dialog open={Boolean(controller.held)} onOpenChange={() => undefined}>
-      <DialogContent
-        onEscapeKeyDown={(event) => event.preventDefault()}
-        onPointerDownOutside={(event) => event.preventDefault()}
-      >
-        <DialogHeader>
-          <DialogTitle>
-            <Trans>Save goal changes?</Trans>
-          </DialogTitle>
-        </DialogHeader>
-        <p className="text-sm text-muted-foreground">
-          <Trans>Choose what to do before continuing.</Trans>
-        </p>
-        {controller.error ? (
-          <p role="alert" className="text-sm text-destructive">
-            {controller.error}
-          </p>
-        ) : null}
-        <DialogFooter>
-          <Button
-            variant="ghost"
-            onClick={controller.keepEditing}
-            className="[@media(pointer:coarse)]:min-h-11"
-          >
-            <Trans>Keep editing</Trans>
-          </Button>
-          <Button
-            variant="outline"
-            onClick={controller.discardAndResume}
-            className="[@media(pointer:coarse)]:min-h-11"
-          >
-            <Trans>Discard changes</Trans>
-          </Button>
-          <Button
-            onClick={() => void controller.saveAndResume()}
-            className="[@media(pointer:coarse)]:min-h-11"
-          >
-            <Trans>Save changes</Trans>
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

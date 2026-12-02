@@ -8,7 +8,7 @@ import {
   type ThreadReference,
 } from "@meridian/contracts/threads";
 import { sameJson } from "../turns/same-turn";
-import { latestRow } from "./latest-row";
+import { latestRow, retryableHandoffSeed } from "./latest-row";
 import {
   type CompletionFact,
   type PersistedContractFailure,
@@ -245,7 +245,7 @@ export function buildTranscriptModel(
   }
   const rows: TranscriptRow[] = [];
   const movedPast = chatMovedPast(turns);
-  let latestSeedIndex = -1;
+  const retryableSeed = retryableHandoffSeed(localTurns);
   turns.forEach((turn, index) => {
     const shape = rowOf(turn, nextByPrev.get(turn.id) ?? turns[index + 1]);
     const owner = inherited?.ownerByTurnId.get(turn.id) ?? null;
@@ -260,15 +260,11 @@ export function buildTranscriptModel(
     if (shape.kind === "thread-reference") {
       rows.push({ kind: "thread-reference", turn, references: shape.references, inherited: mark });
     } else if (shape.kind === "handoff-seed") {
-      if (!mark) latestSeedIndex = rows.length;
-      rows.push({ kind: "handoff-seed", turn, latest: false, inherited: mark });
+      rows.push({ kind: "handoff-seed", turn, latest: turn === retryableSeed, inherited: mark });
     } else {
       rows.push({ kind: shape.kind, turn, inherited: mark });
     }
   });
-  const latestSeed = rows[latestSeedIndex];
-  if (latestSeed?.kind === "handoff-seed" && !movedPast(latestSeed.turn))
-    rows[latestSeedIndex] = { ...latestSeed, latest: true };
   markInheritedRuns(rows);
   const visibleTurns = rows.map((row) => row.turn);
 

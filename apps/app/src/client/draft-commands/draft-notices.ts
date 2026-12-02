@@ -30,6 +30,7 @@ export type DraftNotice =
       documents: readonly { documentId: string; name: string }[];
       change: boolean;
       wholeDraft: boolean;
+      trashed: number;
       undo(): void;
       dismiss(): void;
     });

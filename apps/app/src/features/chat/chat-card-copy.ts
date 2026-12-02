@@ -11,7 +11,7 @@ export function chatCardText(card: ChatCard): string {
     case "reply-declined":
       return t`Reply declined`;
     case "compaction-failed":
-      return t`Couldn't compact`;
+      return t`Couldn't summarize earlier messages`;
     case "brief-failed":
       return t`Handoff failed`;
     case "retry-refused":

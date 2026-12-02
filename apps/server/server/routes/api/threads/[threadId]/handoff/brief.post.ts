@@ -1,4 +1,8 @@
-import { handoffBriefRetryRequestSchema, serializeTransport } from "@meridian/contracts/protocol";
+import {
+  HANDOFF_RETRY_WAITING_CODE,
+  handoffBriefRetryRequestSchema,
+  serializeTransport,
+} from "@meridian/contracts/protocol";
 import {
   createError,
   defineEventHandler,
@@ -21,6 +25,12 @@ export default defineEventHandler(async (event) => {
     setResponseStatus(event, result.created ? 201 : 200);
     return serializeTransport(result.turn);
   } catch (error) {
+    if (error instanceof HandoffRetryError && error.waiting)
+      throw createError({
+        status: 503,
+        message: HANDOFF_RETRY_WAITING_CODE,
+        headers: { "Retry-After": "2" },
+      });
     if (error instanceof HandoffRetryError)
       throw createError({ statusCode: error.statusCode, message: error.code });
     throw error;

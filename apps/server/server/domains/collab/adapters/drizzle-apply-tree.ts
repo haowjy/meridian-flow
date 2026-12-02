@@ -38,13 +38,14 @@ export function createApplyTreeOperations(input: {
     saw: TreeCut | undefined;
     items: readonly TreeApplyItem[];
     judge: TreeJudge;
-  }): Promise<Set<string>> {
+  }) {
     const { draftId, items } = click;
     const lists: TreeList[] = [];
     for (const { list } of items)
       if (list && !lists.some((other) => sameTreeList(list, other))) lists.push(list);
     const landed = new Set<string>();
-    if (lists.length === 0) return landed;
+    const trashed = new Set<string>();
+    if (lists.length === 0) return { landed, trashed };
     const documents = new Set<DocumentId>();
     const actor = userActor(click.userId);
 
@@ -58,12 +59,11 @@ export function createApplyTreeOperations(input: {
           const saw = cutOf(click.saw, list.kind, end);
           const pending = pendingRecords(writer.doc, draftId);
           const draft = writer.view({ draft: draftId });
+          const liveBefore = writer.view(LIVE);
           const mine = items.filter((it) => it.list !== null && sameTreeList(it.list, list));
           const recordsOf = new Map<string, TreeRecord[]>();
           for (const it of mine) {
-            if (
-              (draft.nodes.get(it.node) ?? writer.view(LIVE).nodes.get(it.node))?.kind !== "folder"
-            )
+            if ((draft.nodes.get(it.node) ?? liveBefore.nodes.get(it.node))?.kind !== "folder")
               documents.add(it.node as DocumentId);
             const ran =
               it.tree ||
@@ -90,7 +90,15 @@ export function createApplyTreeOperations(input: {
               )
             )
               landed.add(it.node);
-          if (applied) rows.push({ scope: list.kind });
+          if (!applied) continue;
+          rows.push({ scope: list.kind });
+          const deletes = applied.copies.filter((record) => record.type === "delete");
+          if (!deletes.length) continue;
+          const liveAfter = writer.view(LIVE);
+          for (const record of deletes)
+            for (const id of [record.node, ...record.cascade])
+              if (!liveBefore.nodes.get(id)?.trashed && liveAfter.nodes.get(id)?.trashed)
+                trashed.add(id);
         }
         return rows;
       },
@@ -109,7 +117,7 @@ export function createApplyTreeOperations(input: {
       for (const documentId of documents)
         runAfterDrizzleCommit(() => input.onCommitted(documentId));
     }
-    return landed;
+    return { landed, trashed };
   }
 
   return { apply };

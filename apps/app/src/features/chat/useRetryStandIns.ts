@@ -1,5 +1,9 @@
 import type { FailureEnd } from "@meridian/contracts/failures";
-import { REPLY_RETRY_PENDING_CODE, type Turn } from "@meridian/contracts/protocol";
+import {
+  HANDOFF_RETRY_WAITING_CODE,
+  REPLY_RETRY_PENDING_CODE,
+  type Turn,
+} from "@meridian/contracts/protocol";
 import type { RunState } from "@meridian/contracts/threads";
 import {
   type CommandFailure,
@@ -68,10 +72,10 @@ function isRetryRefusal(error: unknown): boolean {
   );
 }
 
-function isRetryPending(error: unknown): boolean {
-  if (httpErrorStatus(error) !== 503) return false;
-  if (isMeridianApiError(error)) return error.code === REPLY_RETRY_PENDING_CODE;
-  return error instanceof HttpResponseError && error.message === REPLY_RETRY_PENDING_CODE;
+function retryPendingCode(error: unknown): string | null {
+  if (httpErrorStatus(error) !== 503) return null;
+  if (isMeridianApiError(error)) return error.code;
+  return error instanceof HttpResponseError ? error.message : null;
 }
 
 const RETRY_PENDING_DELAY_MS = 1000;
@@ -210,7 +214,12 @@ export function useRetryStandIns(input: {
           refresh();
         },
         (error: unknown) => {
-          if (mounted.current && isRetryPending(error) && attempt < RETRY_PENDING_ATTEMPTS) {
+          const pending = retryPendingCode(error);
+          if (
+            mounted.current &&
+            (pending === HANDOFF_RETRY_WAITING_CODE ||
+              (pending === REPLY_RETRY_PENDING_CODE && attempt < RETRY_PENDING_ATTEMPTS))
+          ) {
             setTimeout(() => {
               if (mounted.current && localRef.current.some((entry) => entry.turn.id === id))
                 sendRef.current(id, from, pressAttempt, attempt + 1);

@@ -9,11 +9,11 @@ function announcementFor(turn: Turn): string | null {
     switch (turn.status) {
       case "pending":
       case "streaming":
-        return t`Compacting conversation`;
+        return t`Summarizing earlier messages…`;
       case "complete":
-        return t`Conversation compacted`;
+        return t`Earlier messages summarized`;
       case "cancelled":
-        return t`Compaction stopped`;
+        return t`Summary stopped`;
       default:
         return null;
     }

@@ -88,11 +88,11 @@ review?" confirmation; each chat owns its write mode.
 26. Hold a new project's create request. The app navigates to that project's
     Chat screen before the request settles. Refuse the request. The destination
     stays open and offers Retry. Retry uses the same project identity and title.
-27. Edit a Work goal, then try to leave before saving. Choose to keep editing;
-    the goal remains. Try again and discard it; navigation continues. In one
-    client, edit the goal and hold its Save request. Archive the Work from a
-    second client, then deliver the held Save request. Reopen the Work under
-    Archived and check that its new goal persisted without unarchiving it.
+27. Edit a Work goal and click Back to all Works. Reopen the Work and check the
+    new goal. Repeat by editing again and pressing Escape to close Manage Works.
+    Both actions leave immediately and save without a prompt. Hold the update
+    request, archive the Work from a second client, then let the update through.
+    Check that the new goal is there under Archived.
 28. Hold the account-settings request open. Settings that require the account
     record, including Sync, remain disabled until the request settles.
 

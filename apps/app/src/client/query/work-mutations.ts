@@ -36,7 +36,7 @@ export class WorkReturnedError extends Error {
 
 export type RunWorkCommand<Op extends WorkOperation> = (
   variables: WorkCommandVariables[Op],
-  options?: { saved?: () => void },
+  options?: { saved?: () => void; keepFailure?: boolean },
 ) => Promise<Error | null>;
 
 export type WorkMutations = { [Op in WorkOperation]: RunWorkCommand<Op> };
@@ -48,7 +48,7 @@ export function useWorkMutations(projectId: string): WorkMutations {
     const command =
       <Op extends WorkOperation>(operation: Op): RunWorkCommand<Op> =>
       (variables, options) =>
-        runWorkCommand(client, driver, projectId, operation, variables, options?.saved);
+        runWorkCommand(client, driver, projectId, operation, variables, options);
     return {
       create: command("create"),
       update: command("update"),
@@ -78,7 +78,7 @@ async function runWorkCommand<Op extends WorkOperation>(
   projectId: string,
   operation: Op,
   variables: WorkCommandVariables[Op],
-  saved?: () => void,
+  options?: { saved?: () => void; keepFailure?: boolean },
 ): Promise<Error | null> {
   if (!driver) return new Error("Commands are not available yet");
   const { workId } = variables;
@@ -93,7 +93,7 @@ async function runWorkCommand<Op extends WorkOperation>(
   });
   if (!record) return new DeviceRefusedError();
   const { id } = record;
-  saved?.();
+  options?.saved?.();
   if (operation === "delete")
     openDeleteWindow(client, projectId, { workId, commandId: id, openedAt: Date.now() });
   const settled = await driver.whenSettled(id);
@@ -105,7 +105,7 @@ async function runWorkCommand<Op extends WorkOperation>(
     return new WorkReturnedError(failed.returned);
   }
   if (settled.state !== "never") return null;
-  if (!workCommandSpecs[operation].keepsFailure) void driver.dismiss(id);
+  if (!options?.keepFailure && !workCommandSpecs[operation].keepsFailure) void driver.dismiss(id);
   return refusedBy(failed);
 }
 

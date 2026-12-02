@@ -10,18 +10,18 @@ export function DeletedChatCard({ notice, onDismiss }: { notice: Notice; onDismi
         {backInChat ? (
           title ? (
             <Trans>
-              <strong>{title}</strong> is back with these words. A copy stays below.
+              <strong>{title}</strong> is back with your message. A copy stays below.
             </Trans>
           ) : (
-            <Trans>The chat is back with these words. A copy stays below.</Trans>
+            <Trans>The chat is back with your message. A copy stays below.</Trans>
           )
         ) : own ? (
           title ? (
             <Trans>
-              Your unsent words from <strong>{title}</strong> are below.
+              Your unsent message from <strong>{title}</strong> are below.
             </Trans>
           ) : (
-            <Trans>Your unsent words from the chat you deleted are below.</Trans>
+            <Trans>Your unsent message from the chat you deleted are below.</Trans>
           )
         ) : (
           <>

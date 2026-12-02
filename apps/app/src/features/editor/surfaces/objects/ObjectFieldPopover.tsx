@@ -106,10 +106,10 @@ function fieldValue(target: ObjectSurfaceTarget, field: ObjectSurfaceField): str
 function fieldPlaceholder(field: ObjectSurfaceField): string {
   switch (field) {
     case "alt":
-      return t`Describe the picture for a reader who cannot see it`;
+      return t`Describe this image for screen readers`;
     case "label":
-      return t`fig:terrace`;
+      return t`e.g. world-map`;
     case "caption":
-      return t`What this figure shows`;
+      return t`Add a caption`;
   }
 }
