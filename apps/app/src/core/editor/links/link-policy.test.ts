@@ -102,11 +102,11 @@ it("keeps two refs sharing an href apart", async () => {
     [
       {
         ref: KAEL_LINK.ref,
-        target: { kind: "scheme", addressKind: "document", uri: "manuscript://Kael.md" },
+        target: { kind: "address", addressKind: "document", uri: "manuscript://Kael.md" },
       },
       {
         ref: gone.ref,
-        target: { kind: "scheme", addressKind: "document", uri: "manuscript://Kael.md" },
+        target: { kind: "address", addressKind: "document", uri: "manuscript://Kael.md" },
       },
     ],
   ]);

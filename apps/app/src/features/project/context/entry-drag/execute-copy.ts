@@ -1,5 +1,5 @@
-import { isWorkScopedScheme } from "@meridian/contracts/context-uri";
 import type { ContextDestinationParent } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { ProjectId } from "@meridian/contracts/runtime";
 import { useCallback } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
@@ -12,21 +12,9 @@ import { type EntrySelection, leaveSelections } from "./selection";
 
 const withoutLeadingSlash = (path: string) => path.replace(/^\/+/, "");
 
-function destinationOf(copy: ReadyCopy): ContextDestinationParent {
-  const { area, into, scheme } = copy;
-  if (into !== area.tree.root.entryId) return { kind: "folder", folderId: into };
-  return {
-    kind: "root",
-    scheme,
-    owner: isWorkScopedScheme(scheme)
-      ? { workId: area.owner.workId ?? null, rootThreadId: area.owner.rootThreadId ?? null }
-      : { workId: null },
-  };
-}
-
 function ownerFields(area: Pick<MoveArea, "owner" | "scheme">) {
   const { owner } = area;
-  const scoped = isWorkScopedScheme(area.scheme);
+  const scoped = sourceAddress(area.scheme, "").mount.kind === "scratch";
   return {
     workId: scoped ? (owner.workId ?? null) : null,
     rootThreadId: scoped ? (owner.rootThreadId ?? null) : null,
@@ -35,8 +23,17 @@ function ownerFields(area: Pick<MoveArea, "owner" | "scheme">) {
 }
 
 function copyRequest(copy: ReadyCopy) {
-  const destination = destinationOf(copy);
-  const folder = copy.into === copy.area.tree.root.entryId ? null : copy.area.tree.entry(copy.into);
+  const { area, into, scheme } = copy;
+  const { workId, rootThreadId } = ownerFields(area);
+  const folder = into === area.tree.root.entryId ? null : area.tree.entry(into);
+  const destination: ContextDestinationParent =
+    into !== area.tree.root.entryId
+      ? { kind: "folder", folderId: into }
+      : {
+          kind: "root",
+          scheme,
+          owner: { workId, ...(scheme === "scratch" ? { rootThreadId } : {}) },
+        };
   return {
     sources: copy.copies.map((row) => ({
       scheme: row.place.scheme,
@@ -48,10 +45,8 @@ function copyRequest(copy: ReadyCopy) {
     })),
     destinationScheme: copy.scheme,
     destinationFolderPath: folder ? withoutLeadingSlash(folder.path) : "",
-    destinationWorkId: isWorkScopedScheme(copy.scheme) ? (copy.area.owner.workId ?? null) : null,
-    destinationRootThreadId: isWorkScopedScheme(copy.scheme)
-      ? (copy.area.owner.rootThreadId ?? null)
-      : null,
+    destinationWorkId: workId,
+    destinationRootThreadId: rootThreadId,
     destinationParent: destination,
     ...(copy.area.view?.kind === "draft" ? { destinationView: copy.area.view } : {}),
     ...(copy.position ? { position: copy.position } : {}),

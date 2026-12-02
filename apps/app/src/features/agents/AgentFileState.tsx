@@ -19,7 +19,7 @@ export function agentFileAt(
   scheme: ProjectContextTreeScheme,
   treePath: string,
 ): AgentFileStatus | null | undefined {
-  const at = agentsLocationOf(sourceAddress(scheme, treePath.replace(/^\//, "")));
+  const at = agentsLocationOf(sourceAddress(scheme, treePath));
   if (!at) return null;
   if (!files) return undefined;
   return files.find((file) => file.level === at.level && file.path === at.path) ?? null;
@@ -57,7 +57,7 @@ export function AgentFileState({
   touch?: boolean;
 }) {
   if (document.kind !== "tracked") return null;
-  const at = agentsLocationOf(sourceAddress(document.scheme, document.path.replace(/^\//, "")));
+  const at = agentsLocationOf(sourceAddress(document.scheme, document.path));
   return at ? (
     <LevelFileState
       projectId={projectId}

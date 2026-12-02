@@ -1,5 +1,5 @@
-import { isWorkScopedScheme, parseUnifiedContextUri } from "@meridian/contracts/context-uri";
-import { type CatalogFileEntry, isProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { parseToolAddress } from "@meridian/contracts/address";
+import { type CatalogFileEntry, sourcePathOf } from "@meridian/contracts/protocol";
 import { type ProjectAddress, scratchOwnerKey } from "./project-address";
 
 export function canonicalDocumentAddress(
@@ -8,18 +8,19 @@ export function canonicalDocumentAddress(
 ):
   | (ProjectAddress & { destination: Extract<ProjectAddress["destination"], { kind: "document" }> })
   | null {
-  const uri = parseUnifiedContextUri(document.uri);
-  if (!uri.ok || !isProjectContextTreeScheme(uri.value.scheme)) return null;
+  const uri = parseToolAddress(document.uri);
+  const location = uri && sourcePathOf(uri);
+  if (!uri || !location) return null;
   const destination: ProjectAddress["destination"] = {
     kind: "document",
-    scheme: uri.value.scheme,
+    scheme: location.scheme,
     path: document.path.join("/"),
   };
   const scope = document.scope;
   const owner =
     scope.kind === "lineage"
       ? scratchOwnerKey({ workId: "", rootThreadId: scope.rootThreadId })
-      : scope.kind === "work" && isWorkScopedScheme(uri.value.scheme)
+      : scope.kind === "work" && uri.mount.kind === "scratch"
         ? scratchOwnerKey({ workId: scope.workId })
         : undefined;
   return { ...address, destination, owner };

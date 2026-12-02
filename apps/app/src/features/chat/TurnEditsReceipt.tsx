@@ -1,15 +1,15 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { DraftId, TurnId } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { agentsLocationOf } from "@meridian/contracts/agents";
-import { parseContextUri } from "@meridian/contracts/context-uri";
 import type {
   Turn,
   TurnDraftState,
   TurnLiveLineageDocumentItem,
   TurnReceiptChip,
 } from "@meridian/contracts/protocol";
-import { sourceAddress } from "@meridian/contracts/protocol";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import { isReversibleWorkReceipt } from "@meridian/contracts/works";
 import type { WorkReceipt } from "@meridian/thread-client";
 import { useId, useState, useSyncExternalStore } from "react";
@@ -216,8 +216,8 @@ function useTurnRestores(
   const home = new Set(
     turn.writeMode === "draft"
       ? documents.filter((doc) => {
-          const location = parseContextUri(doc.uri);
-          return doc.scope === "live" && location.ok && location.value.scheme === "user";
+          const location = parseToolAddress(doc.uri);
+          return doc.scope === "live" && location?.mount.kind === "home";
         })
       : [],
   );
@@ -278,16 +278,16 @@ function AgentPackagesSaveLines({
   const files = documents.flatMap((document) => {
     if (document.folder) return [];
     if (document.scope === "draft" && drafts?.[document.documentId] !== "applied") return [];
-    const parsed = parseContextUri(document.uri);
-    if (!parsed.ok) return [];
-    const { scheme, path } = parsed.value;
-    const at = agentsLocationOf(sourceAddress(scheme, path));
-    if (!at) return [];
+    const parsed = parseToolAddress(document.uri);
+    if (!parsed) return [];
+    const at = agentsLocationOf(parsed);
+    const location = sourcePathOf(parsed);
+    if (!at || !location) return [];
     const pkg = { level: at.level, folder: packageFolderOf(at.path) };
     const key = `${pkg.level}:${pkg.folder}`;
     if (seen.has(key)) return [];
     seen.add(key);
-    return [{ key, scheme, path, label: packageLabel(pkg) }];
+    return [{ key, ...location, label: packageLabel(pkg) }];
   });
   return files.map((file) => (
     <div

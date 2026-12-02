@@ -1,11 +1,11 @@
 import { draftItemKey } from "@meridian/contracts";
-import { documentTitleFromUri } from "@meridian/contracts/context-uri";
 import type { DraftItem } from "@meridian/contracts/drafts";
 import { pendingCreates, pendingRecords, replayView } from "@meridian/project-tree";
 import type { LoroDoc } from "loro-crdt";
 import { useMemo } from "react";
 import { draftTreeVersion } from "@/core/project-tree/tree-version";
-import { parseContextUri } from "@/lib/context-uri";
+import { documentTitleFromAddress } from "@/lib/document-title";
+import { treeRouteLocation } from "@/lib/tree-address";
 import { useTreeList } from "./useProjectTree";
 import { useProjectTreesAt } from "./useProjectTrees";
 
@@ -29,7 +29,7 @@ export function useCreatedDrafts(
         draftId,
         candidates.map((documentId): DraftItem => {
           const uri = trees.find(documentId)?.file.uri;
-          const location = uri ? parseContextUri(uri) : null;
+          const location = uri ? treeRouteLocation(uri) : null;
           return {
             draftId,
             itemKey: draftItemKey(draftId, documentId),
@@ -41,7 +41,7 @@ export function useCreatedDrafts(
             isNew: true,
             binary: false,
             wholeItem: true,
-            documentName: uri ? documentTitleFromUri(uri) : null,
+            documentName: uri ? documentTitleFromAddress(uri) : null,
             contextLocation: location ? { scheme: location.scheme, path: location.path } : null,
             tree: null,
             actorThreads: [],

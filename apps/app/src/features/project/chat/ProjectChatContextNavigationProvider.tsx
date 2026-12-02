@@ -19,7 +19,7 @@ import {
   chatIdForUploadsUri,
   contextRouteTargetFromUri,
   canOpenContextUri as isContextUriRoutable,
-} from "@/lib/context-uri";
+} from "@/lib/context-route";
 import { useOpenProjectDocument } from "../context/open-project-document";
 import { useLinkPlacement } from "../review-launch";
 import { canonicalDoorUri } from "./canonical-door-uri";
@@ -63,8 +63,8 @@ export function ProjectChatContextNavigationProvider({
       idForRef: (ref) =>
         ref === ownHandle
           ? rootThreadId
-          : (threads?.find((thread) => thread.ref === ref && thread.rootThreadId === thread.id)
-              ?.id ?? null),
+          : (threads?.find((thread) => thread.ref === ref && thread.kind !== "subagent")
+              ?.rootThreadId ?? null),
     }),
     [ownHandle, rootThreadId, threads],
   );

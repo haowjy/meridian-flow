@@ -1,9 +1,8 @@
 export { followLinkFrom, LinkSurfaceExtension, openLinkForm } from "./LinkSurfaceExtension";
 export {
-  addressDocumentName,
   type CreatableLinkScheme,
   isCreatableLinkScheme,
-  isLinkDocumentScheme,
+  isLinkDocumentAddress,
   linkAheadAddress,
   linkedDocumentName,
 } from "./link-address";

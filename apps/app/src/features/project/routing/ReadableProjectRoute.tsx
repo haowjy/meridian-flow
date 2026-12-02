@@ -33,7 +33,7 @@ import { useDraftOnly, useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { type TreeViewResult, useProjectTreeViews } from "@/client/query/useProjectTree";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
 import { isEditorScheme } from "@/client/stores";
-import { parseContextUri } from "@/lib/context-uri";
+import { treeRouteLocation } from "@/lib/tree-address";
 import { originalBrowserSearch } from "@/router-search";
 import { ProjectDocumentNavigationProvider } from "../context/open-project-document";
 import { removalAnswer } from "../context/removal-answer";
@@ -333,7 +333,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     const navigation = latest.current.navigation;
     const ticket = navigation?.capture();
     const current = () => !!ticket && !!navigation?.isCurrent(ticket);
-    const located = parseContextUri(movedTo.file.uri);
+    const located = treeRouteLocation(movedTo.file.uri);
     if (!located) return;
     const owner = ownerOfSource(movedTo.source);
     void openContext(

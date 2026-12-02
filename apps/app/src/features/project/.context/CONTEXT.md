@@ -202,8 +202,8 @@ A plain address resolves against the replay of the list (`resolveReplayAddress`)
 to "not there" once the list has synced, or to "waiting for the list" until it has. A bound
 document this source's tree does not list holds (`held`), and `ReadableProjectRoute` decides what
 to show from the id, every source's tree (`useProjectTrees`) and the id's standing
-(`ProjectStandings`): found in another source, the route goes there, to that source's owner (a
-project document moved to `user://` or another Work's Scratch included); in Trash, main shows its
+(`ProjectStandings`): found in another source, the route goes there, to that source's owner;
+in Trash, main shows its
 Trash view, unless a draft retains the document or the writer's own removal is sending main back;
 purged, the Trash view says it is gone for good; in no list once synced, the id is forgotten and
 the address decides. The observer never navigates main: it keeps copies, notices and recents.

@@ -3333,7 +3333,7 @@ msgstr "Kept while {works} has changes to it."
 msgid "Kept while {works} have changes to it."
 msgstr "Kept while {works} have changes to it."
 
-#: src/features/project/context/context-schemes.ts
+#: src/lib/context-area.ts
 msgid "Knowledge"
 msgstr "Knowledge"
 
@@ -3588,7 +3588,7 @@ msgstr "Manage Works and review their changes"
 msgid "Manage Works…"
 msgstr "Manage Works…"
 
-#: src/features/project/context/context-schemes.ts
+#: src/lib/context-area.ts
 msgid "Manuscript"
 msgstr "Manuscript"
 
@@ -5185,8 +5185,8 @@ msgstr "scene break"
 
 #: src/features/links/FollowOutcomeContent.tsx
 #: src/features/project/chat/use-chat-scratch-source.ts
-#: src/features/project/context/context-schemes.ts
 #: src/features/project/context/use-scratch-trees.ts
+#: src/lib/context-area.ts
 msgid "Scratch"
 msgstr "Scratch"
 
@@ -6383,8 +6383,8 @@ msgstr "Undone"
 msgid "Undone {what}"
 msgstr "Undone {what}"
 
-#: src/features/project/context/context-schemes.ts
 #: src/features/project/context/IdentityChips.tsx
+#: src/lib/context-area.ts
 msgid "Unfiled"
 msgstr "Unfiled"
 
@@ -6528,7 +6528,7 @@ msgstr "Uploading elsewhere…"
 msgid "Uploading in another window"
 msgstr "Uploading in another window"
 
-#: src/features/project/context/context-schemes.ts
+#: src/lib/context-area.ts
 msgid "Uploads"
 msgstr "Uploads"
 
@@ -6810,7 +6810,7 @@ msgstr "your {slug}"
 msgid "your files"
 msgstr "your files"
 
-#: src/features/project/context/context-schemes.ts
+#: src/lib/context-area.ts
 msgid "Your files"
 msgstr "Your files"
 

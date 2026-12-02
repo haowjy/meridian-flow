@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { resolveDocumentHref } from "@meridian/contracts";
-import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress, spaceAreaOf } from "@meridian/contracts/address";
 import { apiImageProxyPath } from "@meridian/contracts/protocol";
 import {
   type Dispatch,
@@ -114,8 +114,9 @@ function useLinkGeneration(resolution: LinkAnswerCache | null): unknown {
 
 function displayedAddress(href: string): string {
   const uri = resolveDocumentHref(href, null)?.uri ?? href;
-  const parsed = parseUnifiedContextUri(uri);
-  return parsed.ok && parsed.value.scheme === "manuscript" ? parsed.value.path : uri;
+  const parsed = parseToolAddress(uri);
+  const area = parsed?.mount.kind === "space" ? spaceAreaOf(parsed.path) : null;
+  return area?.area === "manuscript" ? area.rest : uri;
 }
 
 function pictureTargetIdentity(target: PictureTarget): string {

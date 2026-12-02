@@ -1,25 +1,24 @@
-import { isWorkScopedScheme, parseContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type {
   CatalogFileEntry,
   ContextOwner,
   ProjectContextTreeScheme,
 } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { OpenDocument, OpenDocumentOwner, ServerOpenDocument } from "@/client/stores";
 import type { TreeFile } from "@/core/project-tree/tree-view";
 
 function chatRefOf(file: TreeFile): string | undefined {
-  const parsed = parseContextUri(file.uri);
-  if (parsed.ok && parsed.value.authority.kind === "contextual") return undefined;
-  if (!parsed.ok || parsed.value.authority.kind !== "chat")
-    throw new Error("A chat's upload must have a chat authority");
-  return parsed.value.authority.chatRef;
+  const mount = parseToolAddress(file.uri)?.mount;
+  if (mount?.kind !== "uploads") throw new Error("A chat's upload must have an uploads mount");
+  return mount.chatRef;
 }
 
 function lineageRefOf(file: TreeFile): string {
-  const parsed = parseContextUri(file.uri);
-  if (!parsed.ok || parsed.value.authority.kind !== "lineage")
-    throw new Error("A chat's Scratch file must have a chat authority");
-  return parsed.value.authority.rootThreadRef;
+  const mount = parseToolAddress(file.uri)?.mount;
+  if (mount?.kind !== "scratch" || mount.owner?.kind !== "chat")
+    throw new Error("A chat's Scratch file must name its chat");
+  return mount.owner.chatRef;
 }
 
 export function openDocumentFromFile(
@@ -27,16 +26,17 @@ export function openDocumentFromFile(
   file: TreeFile,
   owner: ContextOwner = {},
 ): ServerOpenDocument {
-  if (scheme === "uploads" && !owner.chatThreadId)
+  const { kind } = sourceAddress(scheme, "").mount;
+  if (kind === "uploads" && !owner.chatThreadId)
     throw new Error("A chat's upload tab requires its chat");
-  if (isWorkScopedScheme(scheme) && !owner.workId && !owner.rootThreadId)
+  if (kind === "scratch" && !owner.workId && !owner.rootThreadId)
     throw new Error("Scratch tabs require a Work row id or a lineage");
   const tabOwner: OpenDocumentOwner =
-    scheme === "uploads" && owner.chatThreadId
+    kind === "uploads" && owner.chatThreadId
       ? { chatThreadId: owner.chatThreadId, chatRef: chatRefOf(file) }
-      : scheme === "scratch" && owner.rootThreadId
+      : kind === "scratch" && owner.rootThreadId
         ? { rootThreadId: owner.rootThreadId, rootThreadRef: lineageRefOf(file) }
-        : isWorkScopedScheme(scheme) && owner.workId
+        : kind === "scratch" && owner.workId
           ? { workId: owner.workId }
           : {};
   const base = {

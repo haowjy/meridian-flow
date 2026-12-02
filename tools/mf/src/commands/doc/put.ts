@@ -127,8 +127,8 @@ export const docPutCommand: CommandSpec = {
     },
   },
   examples: [
-    `./mf doc put "manuscript://Chapter 1" --text "# Chapter 1"`,
-    "./mf doc put kb://characters/Lin --text @notes/lin.md --overwrite",
+    `./mf doc put "manuscript/Chapter 1" --text "# Chapter 1"`,
+    "./mf doc put kb/characters/Lin --text @notes/lin.md --overwrite",
   ],
   async run(ctx) {
     const raw = stringOption(ctx, "text");

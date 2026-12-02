@@ -1,13 +1,12 @@
 import type { WorkHandle } from "@meridian/contracts";
 import { matchDocumentPath } from "@meridian/contracts";
+import { type Address, resolveHref, sameMount } from "@meridian/contracts/address";
 import {
-  type ContextUriScheme,
-  ownerSegment,
-  type ParsedContextUri,
-  parseContextUri,
-  writtenForm,
-} from "@meridian/contracts/context-uri";
-import { parseDocumentFilename, renderFilename } from "@meridian/contracts/protocol";
+  type ProjectContextTreeScheme,
+  parseDocumentFilename,
+  renderFilename,
+  sourcePathOf,
+} from "@meridian/contracts/protocol";
 import type { TreeDirectory, TreeFile } from "@/core/project-tree/tree-view";
 import {
   folderReferenceForEntry,
@@ -51,7 +50,7 @@ export type ReferenceBrowserMeta = {
   incomplete: boolean;
   loadFailed: boolean;
   containerLabel: string | null;
-  containerScheme: ContextUriScheme | null;
+  containerScheme: ProjectContextTreeScheme | null;
   canBacktrack: boolean;
 };
 
@@ -137,14 +136,11 @@ export function createReferenceBrowserController(
   let settled = false;
   let awaitingSegmentEcho = false;
   let unsubscribe: (() => void) | null = null;
-  let containerScheme: ContextUriScheme | null = null;
+  let containerScheme: ProjectContextTreeScheme | null = null;
   let hasSearch = false;
   const typedQuery = () => (query.startsWith("@") ? query.slice(1) : query);
-  const explicitUri = () => {
-    if (writtenForm(typedQuery()) !== "address") return null;
-    const parsed = parseContextUri(typedQuery());
-    return parsed.ok ? parsed.value : null;
-  };
+  // The picker completes raw tree names, not escaped Markdown destinations.
+  const explicitUri = () => resolveHref(typedQuery().replace(/[%?#]/g, encodeURIComponent), null);
   let referenceKinds: readonly ReferenceKind[] | undefined;
 
   const meta = (): ReferenceBrowserMeta => ({
@@ -184,20 +180,21 @@ export function createReferenceBrowserController(
     const works = rootLocation?.works ?? [];
     if (location.kind === "drilled" && !sourceIds.includes(location.activeSource))
       sourceIds.push(location.activeSource);
-    const allRows =
-      writtenForm(typedQuery()) === "address"
-        ? rootRows(sourceIds, works, options.catalog, referenceKinds, true)
-        : [];
+    const parsed = explicitUri();
+    const addressQuery = parsed?.normalized ?? "";
+    const prefixQuery =
+      typedQuery().endsWith("/") && !addressQuery.endsWith("/") ? `${addressQuery}/` : addressQuery;
+    const allRows = parsed ? rootRows(sourceIds, works, options.catalog, referenceKinds, true) : [];
     queriedContainer =
       allRows
         .filter(
           (row): row is Extract<ReferenceRow, { kind: "source" | "folder" }> =>
             (row.kind === "source" || row.kind === "folder") &&
-            typedQuery().startsWith(row.action.prefix),
+            prefixQuery.startsWith(row.action.prefix),
         )
         .sort((a, b) => b.action.prefix.length - a.action.prefix.length)[0] ?? null;
-    const parsed = explicitUri();
-    containerScheme = parsed?.path === "" ? parsed.scheme : null;
+    const at = parsed && sourcePathOf(parsed);
+    containerScheme = at?.path === "" ? at.scheme : null;
     const namespaceSource = parsed
       ? namespaceSourceOf(parsed, sourceIds, works, options.catalog)
       : undefined;
@@ -229,9 +226,9 @@ export function createReferenceBrowserController(
           ? rootRows(location.warmSources, location.works, options.catalog, referenceKinds)
           : drilledRows(location, options.catalog, referenceKinds);
     const search = queriedContainer
-      ? typedQuery().slice(queriedContainer.action.prefix.length)
+      ? prefixQuery.slice(queriedContainer.action.prefix.length)
       : query;
-    hasSearch = search.length > 0 && !(parsed && parsed.path === "");
+    hasSearch = search.length > 0 && at?.path !== "";
     const ranked = rankReferenceRows(candidates, search, {
       ...options.priors,
       kinds: referenceKinds,
@@ -496,7 +493,7 @@ function folderMentionRow(
 }
 
 function namespaceSourceOf(
-  parsed: ParsedContextUri,
+  parsed: Address,
   sourceIds: readonly string[],
   works: readonly ReferenceWork[],
   catalog: ReferenceCatalogPort,
@@ -505,17 +502,26 @@ function namespaceSourceOf(
     const view = catalog.read(id);
     return view ? [view] : [];
   });
-  const named = parsed.authority;
-  if (named.kind === "work") {
-    return works.find((work) => work.handle === named.workHandle)?.sourceId;
+  const { mount } = parsed;
+  if (mount.kind === "scratch" && mount.owner?.kind === "work") {
+    const { workHandle } = mount.owner;
+    return works.find((work) => work.handle === workHandle)?.sourceId;
   }
-  const sameScheme = views.filter(({ source }) => source.scheme === parsed.scheme);
-  const byKind = (kind: string) =>
-    sameScheme.find(({ source }) => source.authority.kind === kind)?.source.id;
-  if (named.kind === "lineage") return byKind("lineage");
-  if (named.kind === "chat") return byKind("chat");
-  if (parsed.scheme === "scratch") return byKind("lineage") ?? byKind("work");
-  return sameScheme[0]?.source.id;
+  const scheme = sourcePathOf(parsed)?.scheme;
+  const candidates = views.filter(({ source }) => source.scheme === scheme);
+  if ((mount.kind === "scratch" && mount.owner) || (mount.kind === "uploads" && mount.chatRef)) {
+    return candidates.find(({ tree }) => {
+      const root = resolveHref(tree.root.uri, null);
+      return root && sameMount(root.mount, mount);
+    })?.source.id;
+  }
+  if (mount.kind === "scratch") {
+    return (
+      candidates.find(({ source }) => source.authority.kind === "lineage")?.source.id ??
+      candidates.find(({ source }) => source.authority.kind === "work")?.source.id
+    );
+  }
+  return candidates[0]?.source.id;
 }
 
 function populatedContainers(
@@ -562,7 +568,7 @@ function rowForWork(work: ReferenceWork): Extract<ReferenceRow, { kind: "authori
     matchAliases: [work.handle],
     action: {
       type: "navigate",
-      prefix: ownerSegment({ kind: "work", workHandle: work.handle }) ?? "",
+      prefix: `@${work.handle}/`,
       sourceId: work.sourceId,
     },
   };

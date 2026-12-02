@@ -1,12 +1,10 @@
-import { PROJECT_SCOPED_CONTEXT_URI_SCHEMES } from "@meridian/contracts/context-uri";
 import { createContext, type ReactNode, useCallback, useContext, useMemo } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { ownerOfSource, type ProjectTrees, useProjectTrees } from "@/client/query/useProjectTrees";
+import { isSharedTree } from "@/lib/tree-address";
 import type { OpenDocument } from "../stores";
 import { type Lane, type MainTabs, mainTabKey, useMainTabs } from "./main-tabs";
 import { serverDocumentFromFile } from "./open-document-from-file";
-
-const PROJECT_SCOPED_SCHEMES: ReadonlySet<string> = new Set(PROJECT_SCOPED_CONTEXT_URI_SCHEMES);
 
 export type LiveTabs = {
   lanes: MainTabs;
@@ -53,7 +51,7 @@ function useProjectLiveTabs(projectId: string): LiveTabs {
     () =>
       recorded.flatMap((tab): Lane<"document">["tabs"][number][] => {
         const { document } = tab;
-        if (document.kind === "new" || !PROJECT_SCOPED_SCHEMES.has(document.scheme)) return [tab];
+        if (document.kind === "new" || !isSharedTree(document.scheme)) return [tab];
         const current = currentTab(trees, document);
         if (current) return [{ kind: "document", document: current }];
         return trees.isComplete ? [] : [tab];

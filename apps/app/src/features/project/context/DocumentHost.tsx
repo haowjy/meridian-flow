@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { isWorkScopedScheme } from "@meridian/contracts/context-uri";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -225,7 +225,7 @@ function DesktopDocumentChrome({
   const openRoute = useOpenContextRoute();
   const fileInWork =
     document.kind !== "new" &&
-    isWorkScopedScheme(document.scheme) &&
+    sourceAddress(document.scheme, "").mount.kind === "scratch" &&
     document.rootThreadId === undefined;
   const onCommitted = (
     documentId: string,
@@ -363,7 +363,9 @@ export function MainDocumentStatus({ main }: { main: MainDocument }) {
 function useEndedWork(projectId: string, document: OpenDocument): Work | null {
   const state = useWorkState(
     projectId,
-    document.kind !== "new" && isWorkScopedScheme(document.scheme) ? document.workId : null,
+    document.kind !== "new" && sourceAddress(document.scheme, "").mount.kind === "scratch"
+      ? document.workId
+      : null,
   );
   return state.kind === "ended" ? state.work : null;
 }

@@ -1,8 +1,4 @@
-import {
-  formatParsedContextUri,
-  type ParsedContextAuthority,
-  parseContextUri,
-} from "@meridian/contracts/context-uri";
+import { formatAddress, parseToolAddress } from "@meridian/contracts/address";
 import { parseHandle } from "@meridian/contracts/handles";
 import {
   apiProjectDocumentAddressPath,
@@ -11,12 +7,13 @@ import {
   documentAddressSchema,
   type ProjectContextTreeScheme,
   parseDocumentFilename,
+  sourcePathOf,
 } from "@meridian/contracts/protocol";
 import { CliError, usageError } from "../../core/cli-error";
 import type { Session } from "../../core/session";
 import { jsonResponse } from "../../core/session";
 import { resolveWork } from "../project/resolve";
-import { resolveThreadId } from "../thread/resolve";
+import { threadAtRef } from "../thread/resolve";
 import { lookupPath, Trees } from "./tree-address";
 
 export type ResolvedUri = {
@@ -43,18 +40,25 @@ export async function resolveUri(
   chatOverride?: string,
   options: { allowRoot?: boolean } = {},
 ): Promise<ResolvedUri> {
-  const parsed = parseContextUri(raw);
-  if (!parsed.ok) throw usageError(`Invalid URI ${raw}: ${parsed.error.reason}`);
-  const { scheme, authority, path } = parsed.value;
+  const parsed = parseToolAddress(raw);
+  if (!parsed) throw usageError(`Invalid URI ${raw}`);
+  const location = sourcePathOf(parsed);
+  if (!location) throw usageError(`No document source for ${raw}`);
+  const { scheme, path } = location;
   if (!path && !options.allowRoot) throw usageError(`URI ${raw} has no path`);
+  if (path) {
+    const name = parseDocumentFilename(path.slice(path.lastIndexOf("/") + 1));
+    if (!name.ok) throw usageError(name.error.message);
+  }
+
+  let { mount } = parsed;
   let workId: string | null = null;
   let chatRef: string | null = null;
   let rootRef: string | null = null;
-  let ownerAuthority: ParsedContextAuthority = { kind: "contextual" };
-  if (scheme === "uploads") {
+  if (mount.kind === "uploads") {
     if (workOverride !== undefined)
       throw usageError("uploads belong to a chat: use --chat <c-handle>");
-    if (authority.kind === "chat") chatRef = authority.chatRef;
+    chatRef = mount.chatRef ?? null;
     if (chatOverride !== undefined) {
       if (parseHandle(chatOverride)?.kind !== "chat") {
         throw usageError("--chat takes a chat handle like c12");
@@ -69,37 +73,26 @@ export async function resolveUri(
         `uploads belong to a chat: use uploads://@<c-handle>/… or --chat <c-handle>`,
       );
     }
-    ownerAuthority = { kind: "chat", chatRef };
-  } else if (scheme === "scratch") {
+    mount = { kind: "uploads", chatRef };
+  } else if (mount.kind === "scratch") {
     if (workOverride !== undefined) {
       const resolved = await resolveWork(session, projectId, workOverride);
       workId = resolved.id;
-      ownerAuthority = { kind: "work", workHandle: resolved.handle };
-    } else if (authority.kind === "work") {
-      workId = (await resolveWork(session, projectId, authority.workHandle)).id;
-      ownerAuthority = authority;
-    } else if (authority.kind === "lineage") {
-      rootRef = authority.rootThreadRef;
-      ownerAuthority = authority;
+      mount = { kind: "scratch", owner: { kind: "work", workHandle: resolved.handle } };
+    } else if (mount.owner?.kind === "work") {
+      workId = (await resolveWork(session, projectId, mount.owner.workHandle)).id;
+    } else if (mount.owner?.kind === "chat") {
+      rootRef = mount.owner.chatRef;
     } else {
       throw usageError(
         "scratch belongs to a Work or a chat: use scratch://@<w-handle>/…, scratch://@<c-handle>/… or --work <w-handle>",
       );
     }
   }
-  const slash = path.lastIndexOf("/");
-  if (!path) {
-    const uri = formatParsedContextUri(scheme, "", ownerAuthority);
-    const chatId = chatRef === null ? null : await resolveThreadId(session, chatRef, projectId);
-    const rootThreadId =
-      rootRef === null ? null : await resolveThreadId(session, rootRef, projectId);
-    return { scheme, path: "", uri, workId, chatRef, chatId, rootThreadId };
-  }
-  const parsedName = parseDocumentFilename(path.slice(slash + 1));
-  if (!parsedName.ok) throw usageError(parsedName.error.message);
-  const uri = formatParsedContextUri(scheme, path, ownerAuthority);
-  const chatId = chatRef === null ? null : await resolveThreadId(session, chatRef, projectId);
-  const rootThreadId = rootRef === null ? null : await resolveThreadId(session, rootRef, projectId);
+  const uri = formatAddress({ mount, path: parsed.path });
+  const chatId = chatRef === null ? null : (await threadAtRef(session, projectId, chatRef)).id;
+  const rootThreadId =
+    rootRef === null ? null : (await threadAtRef(session, projectId, rootRef)).rootThreadId;
   return { scheme, path, uri, workId, chatRef, chatId, rootThreadId };
 }
 

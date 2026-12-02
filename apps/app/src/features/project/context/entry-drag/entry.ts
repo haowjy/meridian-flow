@@ -1,9 +1,9 @@
-import { isProjectScopedScheme } from "@meridian/contracts/context-uri";
 import type {
   ContextOwner,
   CopyContextEntryView,
   ProjectContextTreeScheme,
 } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { TrashEntry } from "@/client/query/useDocumentTrash";
 import type { TreeEntry } from "@/core/project-tree/tree-view";
 
@@ -39,7 +39,8 @@ export function dragEntry(node: TreeEntry): DragEntry {
 }
 
 export function entrySystem(scheme: ProjectContextTreeScheme, owner: ContextOwner): string {
-  if (scheme === "user") return "user";
-  if (isProjectScopedScheme(scheme)) return "project";
+  const { kind } = sourceAddress(scheme, "").mount;
+  if (kind === "home") return "user";
+  if (kind === "space") return "project";
   return `${scheme}:${owner.chatThreadId ?? owner.rootThreadId ?? owner.workId ?? ""}`;
 }

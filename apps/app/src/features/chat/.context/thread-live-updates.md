@@ -65,9 +65,9 @@ the server's boundary and adoption facts are in the runtime
 What only the app holds:
 
 - References come back as chips only when the chat proves their owner
-  (`chatReferenceResolver`): a `scratch://` URI on this chat's lineage handle,
-  `uploads://` for this chat's own handle, this chat's own Work's handle, or a project or
-  user reference. Anything else comes back as its link text, so no content is lost. An
+  (`chatReferenceResolver`): Scratch on this chat's lineage or its Work, Uploads
+  on this chat, or a Space or home reference. Anything else comes back as its link
+  text, so no content is lost. An
   image takes its type from the message's image block, not the extension.
 - `StopStatus` belongs to the tab that pressed Stop. An answer naming a cancelled
   execution reads `stopping` while the held record still shows it. `failed` stays after

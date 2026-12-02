@@ -77,7 +77,7 @@ function render({
 }
 
 const address = (name: string): LinkTarget => ({
-  kind: "scheme",
+  kind: "address",
   addressKind: "document",
   uri: `manuscript://${name}.md`,
 });

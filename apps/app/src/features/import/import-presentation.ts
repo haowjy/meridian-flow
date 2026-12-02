@@ -1,7 +1,7 @@
 import { plural, t } from "@lingui/core/macro";
 import type { ImportEntryStatus, ImportScheme, ImportSummary } from "@meridian/contracts";
-import { addressScheme } from "@meridian/contracts/context-uri";
 import { schemeLabel } from "@/features/project/context/context-schemes";
+import { treeRouteLocation } from "@/lib/tree-address";
 import type { ImportDestination } from "./destination";
 import type { LocalUpload, TrackedImport } from "./import-coordinator";
 
@@ -46,7 +46,7 @@ export function importState(summary: ImportSummary, local: LocalUpload): ImportS
 export const importScheme = (summary: ImportSummary) =>
   (summary.label.kind === "export"
     ? "manuscript"
-    : addressScheme(summary.destination.folderUri)) as ImportScheme;
+    : treeRouteLocation(summary.destination.folderUri)?.scheme) as ImportScheme;
 
 export type ImportStatus = "running" | "needs-writer";
 
@@ -91,7 +91,7 @@ export function importPresentation(summary: ImportSummary, local: LocalUpload) {
       ? plural(files, { one: "# file", other: "# files" })
       : summary.label.name;
   const area = schemeLabel(
-    addressScheme(summary.destination.folderUri) as ImportDestination["scheme"],
+    treeRouteLocation(summary.destination.folderUri)?.scheme as ImportDestination["scheme"],
   );
   const progress = bytes
     ? Math.min(100, ((receivedBytes + (local.sendingBytes ?? 0)) / bytes) * 100)

@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
-import { isWorkScopedScheme } from "@meridian/contracts/context-uri";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import { Check, X } from "lucide-react";
 import { type FocusEvent, useEffect, useMemo, useRef, useState } from "react";
 
@@ -108,7 +108,7 @@ export function IdentityPlacementField({
     [editorWorkId, locationWorkId, rootThreadId, rootThreadRef],
   );
   const ownerOfScheme = (scheme: ProjectContextTreeScheme): ContextOwner =>
-    isWorkScopedScheme(scheme) ? owner : { workId: null };
+    sourceAddress(scheme, "").mount.kind === "scratch" ? owner : { workId: null };
   const inAccount = location.scheme === "user";
   const destinations = useMemo(
     () => WRITABLE_IDENTITY_DESTINATIONS.filter((scheme) => (scheme === "user") === inAccount),

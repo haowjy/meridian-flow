@@ -1,12 +1,12 @@
 import { t } from "@lingui/core/macro";
 import { storedHref } from "@meridian/contracts";
-import { parseContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type {
   SubmittedReference,
   UploadIntakeResult,
   UserMessageBlock,
 } from "@meridian/contracts/protocol";
-import { classifyFiletype } from "@meridian/contracts/protocol";
+import { classifyFiletype, sourcePathOf } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import { decodeWorkHandle } from "@meridian/contracts/works";
 import { formatMarkdownLink } from "@meridian/markup/links";
@@ -96,9 +96,9 @@ function parseClipboardReference(raw: string | null): ComposerReferenceAttrs | n
   };
   if (value.kind === "folder") {
     const folderId = parseRequestId(value.folderId);
-    const uri = parseContextUri(value.uri);
-    if (!folderId || !uri.ok || !uri.value.path || uri.value.normalized !== value.uri) return null;
-    return { kind: "folder", folderId, uri: uri.value.normalized, ...shared };
+    const uri = parseToolAddress(value.uri);
+    if (!folderId || !uri || !sourcePathOf(uri)?.path || uri.normalized !== value.uri) return null;
+    return { kind: "folder", folderId, uri: uri.normalized, ...shared };
   }
   if (
     value.kind !== "document" ||

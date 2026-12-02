@@ -1,14 +1,14 @@
 import { t } from "@lingui/core/macro";
-import { documentTitleFromUri } from "@meridian/contracts/context-uri";
 import type { DocumentDraftHint, DraftItem } from "@meridian/contracts/drafts";
-import { describeMove, type ParsedContextLocation } from "@/features/chat/document-display-name";
+import { type DisplayLocation, describeMove } from "@/features/chat/document-display-name";
+import { titleFromPath } from "@/lib/document-title";
 
 export type TreeLine =
   | { kind: "rename" | "move" | "reorder"; name: string; place: string }
   | { kind: "delete"; name: string };
 
-const nameOf = (location: ParsedContextLocation | null | undefined) =>
-  (location && documentTitleFromUri(location.path)) || t`Untitled document`;
+const nameOf = (location: DisplayLocation | null | undefined) =>
+  (location && titleFromPath(location.path)) || t`Untitled document`;
 
 export function treeLineOf(
   item: Pick<DraftItem, "tree" | "contextLocation" | "documentName">,
@@ -55,7 +55,7 @@ export type PendingTreeChange = {
 
 export function treeNoticeSentence(
   change: PendingTreeChange,
-  from: ParsedContextLocation | null,
+  from: DisplayLocation | null,
 ): string {
   const { work } = change;
   if ("deleted" in change.line)
@@ -73,7 +73,7 @@ export function treeNoticeSentence(
 
 export function treeNoticeLabel(
   changes: readonly PendingTreeChange[],
-  from: ParsedContextLocation | null,
+  from: DisplayLocation | null,
 ): string {
   const [only] = changes;
   if (changes.length > 1 || !only) return t`Pending moves and deletes`;

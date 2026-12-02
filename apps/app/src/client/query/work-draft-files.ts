@@ -1,14 +1,14 @@
-import { documentTitleFromUri } from "@meridian/contracts/context-uri";
 import type { DraftItem } from "@meridian/contracts/drafts";
 import { readSegment } from "@meridian/contracts/protocol";
 import type { TreeView } from "@/core/project-tree/tree-view";
-import type { ContextUri } from "@/lib/context-uri";
-import { parseContextUri } from "@/lib/context-uri";
+import { documentTitleFromAddress } from "@/lib/document-title";
+import type { TreeLocation } from "@/lib/tree-address";
+import { treeRouteLocation } from "@/lib/tree-address";
 
 export type ReviewFileTarget = {
   documentId: string;
   documentName: string | null;
-  contextLocation: Pick<ContextUri, "scheme" | "path"> | null;
+  contextLocation: TreeLocation | null;
   item: DraftItem;
   draftOnly: boolean;
 };
@@ -20,14 +20,14 @@ export function projectWorkDraftFiles(
   return sortDraftFiles(
     items.map((item) => {
       const live = tree?.findDocument(item.documentId);
-      const location = live ? parseContextUri(live.uri) : null;
+      const location = live ? treeRouteLocation(live.uri) : null;
       const movedFrom = item.tree?.movedFrom;
       return {
         documentId: item.documentId,
         documentName: movedFrom
           ? item.documentName
           : live
-            ? (documentTitleFromUri(live.uri) ?? item.documentName)
+            ? (documentTitleFromAddress(live.uri) ?? item.documentName)
             : item.documentName,
         contextLocation: location
           ? { scheme: location.scheme, path: location.path }
@@ -43,7 +43,7 @@ export function sortDraftFiles<
   T extends {
     documentId: string;
     documentName: string | null;
-    contextLocation: Pick<ContextUri, "scheme" | "path"> | null;
+    contextLocation: TreeLocation | null;
   },
 >(files: readonly T[]): T[] {
   const key = (file: T) =>

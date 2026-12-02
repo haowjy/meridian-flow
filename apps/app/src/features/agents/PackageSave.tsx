@@ -7,7 +7,7 @@ import type {
   SaveOutcome,
 } from "@meridian/contracts/agents";
 import { agentsFileOf, agentsLocationOf, shownFindings } from "@meridian/contracts/agents";
-import type { ContextUriScheme } from "@meridian/contracts/context-uri";
+import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import type { ReactNode } from "react";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
@@ -500,7 +500,7 @@ export function AgentFileSave({
   before,
 }: {
   projectId: string;
-  scheme: ContextUriScheme;
+  scheme: ProjectContextTreeScheme;
   path: string;
   before?: ReactNode;
 }) {

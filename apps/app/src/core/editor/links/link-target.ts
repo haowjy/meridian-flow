@@ -1,8 +1,9 @@
-import { CONTEXT_URI_SCHEMES, splitDocumentHrefSuffix, writtenForm } from "@meridian/contracts";
-import { documentTitleFromUri } from "@meridian/contracts/context-uri";
+import { splitDocumentHrefSuffix } from "@meridian/contracts";
+import { resolveHref } from "@meridian/contracts/address";
+import { documentTitleFromAddress } from "@/lib/document-title";
 
 export type InternalLinkTarget =
-  | { kind: "scheme"; addressKind: "document" | "folder"; uri: string }
+  | { kind: "address"; addressKind: "document" | "folder"; uri: string }
   | { kind: "relative"; addressKind: "document" | "folder"; path: string };
 
 export type LinkTarget = InternalLinkTarget | { kind: "external"; url: string };
@@ -10,8 +11,6 @@ export type LinkTarget = InternalLinkTarget | { kind: "external"; url: string };
 export function isInternalLinkTarget(target: LinkTarget): target is InternalLinkTarget {
   return target.kind !== "external";
 }
-
-const INTERNAL_SCHEMES: ReadonlySet<string> = new Set(CONTEXT_URI_SCHEMES);
 
 const EXTERNAL_SCHEMES: ReadonlySet<string> = new Set(["http:", "https:", "mailto:"]);
 
@@ -32,13 +31,13 @@ function hasAsciiControl(value: string): boolean {
   return false;
 }
 
-const EXPLICIT_SCHEME = /^([a-z][a-z\d+.-]*):/i;
+const EXPLICIT_SCHEME = /^[a-z][a-z\d+.-]*:/i;
 
 export function linkInputStepsAsideFromReferences(input: string): boolean {
   const value = input.trim();
   if (!value || value.startsWith("//") || /^www\./i.test(value)) return true;
-  const scheme = EXPLICIT_SCHEME.exec(value)?.[1]?.toLowerCase();
-  return Boolean(scheme && !INTERNAL_SCHEMES.has(scheme));
+  const scheme = EXPLICIT_SCHEME.test(value);
+  return scheme && !resolveHref(value, null);
 }
 
 function readsAsDocumentPath(value: string): boolean {
@@ -52,11 +51,10 @@ export function classifyLinkTarget(href: string): LinkTarget | null {
 
   if (value.startsWith("//")) return externalTarget(`https:${value}`);
 
-  const scheme = EXPLICIT_SCHEME.exec(value)?.[1]?.toLowerCase();
+  const scheme = EXPLICIT_SCHEME.test(value);
   const addressKind = splitDocumentHrefSuffix(value).path.endsWith("/") ? "folder" : "document";
-  if (writtenForm(value) === "address") return { kind: "scheme", addressKind, uri: value };
+  if (resolveHref(value, null)) return { kind: "address", addressKind, uri: value };
   if (!scheme) return { kind: "relative", addressKind, path: value };
-  if (INTERNAL_SCHEMES.has(scheme)) return null;
   return externalTarget(value);
 }
 
@@ -65,11 +63,9 @@ export function normalizeLinkHref(input: string): string | null {
   if (!value || hasAsciiControl(value)) return null;
 
   if (value.startsWith("//")) return validExternalHref(`https:${value}`);
-  if (value.startsWith("/")) return null;
-
-  const scheme = EXPLICIT_SCHEME.exec(value)?.[1]?.toLowerCase();
-  if (writtenForm(value) === "address") return value;
-  if (scheme) return INTERNAL_SCHEMES.has(scheme) ? null : validExternalHref(value);
+  const scheme = EXPLICIT_SCHEME.test(value);
+  if (resolveHref(value, null)) return value;
+  if (scheme) return validExternalHref(value);
 
   if (value.startsWith("./") || value.startsWith("../")) return value;
   if (readsAsDocumentPath(value)) return value;
@@ -80,7 +76,7 @@ export function normalizeLinkHref(input: string): string | null {
 
 export function linkTargetHref(target: LinkTarget): string {
   switch (target.kind) {
-    case "scheme":
+    case "address":
       return target.uri;
     case "relative":
       return target.path;
@@ -91,9 +87,9 @@ export function linkTargetHref(target: LinkTarget): string {
 
 export function linkTargetLabel(target: LinkTarget): string {
   if (target.kind === "external") return target.url;
-  const written = target.kind === "scheme" ? target.uri : target.path;
+  const written = target.kind === "address" ? target.uri : target.path;
   const { path, suffix } = splitDocumentHrefSuffix(written);
-  const name = documentTitleFromUri(safeDecode(path).replace(/\/+$/, ""));
+  const name = documentTitleFromAddress(safeDecode(path).replace(/\/+$/, ""));
   return name ? `${name}${suffix}` : written;
 }
 

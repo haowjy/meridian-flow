@@ -1,9 +1,6 @@
-import {
-  type LinkRef,
-  matchOmittedExtension,
-  parseContextUri,
-  storedLinkRef,
-} from "@meridian/contracts";
+import { type LinkRef, matchOmittedExtension, storedLinkRef } from "@meridian/contracts";
+import { parseToolAddress, sameMount } from "@meridian/contracts/address";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import { assignFreshLink } from "@meridian/markup/links";
 import { Fragment, type Mark, type Node as PMNode, Slice } from "@tiptap/pm/model";
 import type { TreeView } from "@/core/project-tree/tree-view";
@@ -57,19 +54,21 @@ export function assignWrittenSource(src: string, index: LinkAssignmentIndex | nu
 }
 
 function treeAt(trees: readonly TreeView[], uri: string) {
-  const requested = parseContextUri(uri);
-  if (!requested.ok) return null;
-  const { scheme, path, authority } = requested.value;
+  const requested = parseToolAddress(uri);
+  const location = requested && sourcePathOf(requested);
+  if (!requested || !location) return null;
+  const { mount } = requested;
+  const contextual =
+    (mount.kind === "scratch" && !mount.owner) || (mount.kind === "uploads" && !mount.chatRef);
   const tree = trees.find((candidate) => {
-    const root = parseContextUri(candidate.root.uri);
+    const root = parseToolAddress(candidate.root.uri);
     return (
-      root.ok &&
-      root.value.scheme === scheme &&
-      (authority.kind === "contextual" ||
-        JSON.stringify(root.value.authority) === JSON.stringify(authority))
+      root &&
+      sourcePathOf(root)?.scheme === location.scheme &&
+      (contextual || sameMount(root.mount, mount))
     );
   });
-  return tree ? { tree, path } : null;
+  return tree ? { tree, path: location.path } : null;
 }
 
 export function indexedDocumentAt<T extends LinkAssignmentDocument>(

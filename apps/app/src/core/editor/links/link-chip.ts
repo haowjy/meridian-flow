@@ -1,10 +1,11 @@
 import { t } from "@lingui/core/macro";
+import { parseToolAddress, resolveHref } from "@meridian/contracts/address";
 import {
-  addressScheme,
-  CONTEXT_URI_SCHEMES,
-  type ContextUriScheme,
-} from "@meridian/contracts/context-uri";
+  PROJECT_CONTEXT_TREE_SCHEMES,
+  type ProjectContextTreeScheme,
+} from "@meridian/contracts/protocol";
 import type { UploadState } from "@/core/uploads/upload-store";
+import { contextArea } from "@/lib/context-area";
 import { fileTypeLabel } from "@/lib/file-type-label";
 import { formatBytes } from "@/lib/format-size";
 
@@ -14,9 +15,10 @@ import {
   type InternalLinkTarget,
   isInternalLinkTarget,
   type LinkTarget,
+  linkTargetHref,
 } from "./link-target";
 
-export type LinkChipIcon = ContextUriScheme | "file" | "folder";
+export type LinkChipIcon = ProjectContextTreeScheme | "file" | "folder";
 
 export type LinkChip = { state: "filled" | "dashed" | "draft"; icon: LinkChipIcon };
 
@@ -25,7 +27,11 @@ export function chipLinkTarget(href: unknown): InternalLinkTarget | null {
   return target && isInternalLinkTarget(target) ? target : null;
 }
 
-export const LINK_CHIP_ICONS: readonly LinkChipIcon[] = [...CONTEXT_URI_SCHEMES, "file", "folder"];
+export const LINK_CHIP_ICONS: readonly LinkChipIcon[] = [
+  ...PROJECT_CONTEXT_TREE_SCHEMES,
+  "file",
+  "folder",
+];
 
 export function linkChip(
   target: LinkTarget,
@@ -33,8 +39,13 @@ export function linkChip(
   baseUri: string | null = null,
 ): LinkChip | null {
   if (target.kind === "external") return null;
-  if (entry?.state === "document")
-    return { state: entry.draft ? "draft" : "filled", icon: entry.document.scheme };
+  if (entry?.state === "document") {
+    const address = parseToolAddress(entry.document.uri);
+    return {
+      state: entry.draft ? "draft" : "filled",
+      icon: (address && contextArea(address)) ?? "file",
+    };
+  }
   if (entry?.state === "folder") return { state: "filled", icon: "folder" };
   if (target.addressKind === "folder")
     return {
@@ -50,9 +61,10 @@ export function referenceChip(
   reference: { kind: "document" | "folder"; uri: string },
   available = true,
 ): LinkChip {
+  const address = parseToolAddress(reference.uri);
   return {
     state: available ? "filled" : "dashed",
-    icon: reference.kind === "folder" ? "folder" : (addressScheme(reference.uri) ?? "file"),
+    icon: reference.kind === "folder" ? "folder" : ((address && contextArea(address)) ?? "file"),
   };
 }
 
@@ -63,9 +75,10 @@ export function linkChipAttributes(chip: LinkChip): {
   return { "data-link-chip": chip.state, "data-link-chip-icon": chip.icon };
 }
 
-function targetFamily(target: LinkTarget, baseUri: string | null): ContextUriScheme | null {
-  if (target.kind === "scheme") return addressScheme(target.uri);
-  return baseUri ? addressScheme(baseUri) : null;
+function targetFamily(target: LinkTarget, baseUri: string | null): ProjectContextTreeScheme | null {
+  const holder = baseUri ? parseToolAddress(baseUri) : null;
+  const address = resolveHref(linkTargetHref(target), holder);
+  return address ? contextArea(address) : holder && contextArea(holder);
 }
 
 function fileFacts(name: string, mimeType: string, sizeBytes: number | null): string | null {

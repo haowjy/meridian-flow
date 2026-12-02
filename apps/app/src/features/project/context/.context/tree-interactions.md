@@ -241,6 +241,11 @@ browser tab, and the row's ⋯ and right-click give Move… and Delete for a fil
 row, or a Scratch note (the list doesn't know its owner), grants nothing. The sidebar's sources (also the phone drawer) are one list over every
 tree they can show: Manuscript, Knowledge, Your files and Unfiled, each tree keeping its own
 expansion. Rows join through `EntrySelectionProvider`.
+Browser routes, recents, and copy requests keep the storage scheme and the path
+within that tree. Convert at the tree boundary. For ownership, use the parsed
+mount: Scratch names a Work or chat lineage, Uploads name a chat, and Space and
+home have neither owner in the address.
+
 Selection keys are `kind:id` and carry no scheme or place, so a moved row keeps
 its key and stays selected. Rows a delete or restore takes out of their list leave every list's
 selection (`leaveSelections`, run by `runDelete` and both Trash restores), with the documents and
@@ -337,7 +342,7 @@ change entry, an Uploads entry, a selected Editor link. The
 hover accepts with the first thing the menu would offer and an ellipsis ("Move to
 Act 2…", or "Copy to Act 2…" when Move is disabled); the drop opens a compact menu
 at the pointer, no heading: "Move to Act 2", "Copy to Act 2", then Cancel. A drop
-between the project's files and Your files (the `user` scheme), either way, offers Copy and
+between Space and Your files (the home mount), either way, offers Copy and
 Cancel: those are two lists, a list is the unit of history, and nothing moves between two
 (`crossesLists` in `move-plan.ts`). A drop into Your files from anywhere else offers Copy
 only. A

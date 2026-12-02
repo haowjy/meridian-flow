@@ -24,7 +24,7 @@ export function useAgentFiles(projectId: string): AgentFiles | null {
         .flatMap((tree) =>
           (tree?.files() ?? []).flatMap((file) => {
             const scheme = tree === project ? "agents" : "user";
-            const at = agentsLocationOf(sourceAddress(scheme, file.path.slice(1)));
+            const at = agentsLocationOf(sourceAddress(scheme, file.path));
             return at ? [`${at.level}:${at.path}:${file.documentId}`] : [];
           }),
         )

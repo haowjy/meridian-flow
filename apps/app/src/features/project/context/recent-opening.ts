@@ -1,9 +1,7 @@
-import { PROJECT_SCOPED_CONTEXT_URI_SCHEMES } from "@meridian/contracts/context-uri";
 import type { RecentAddress, RecentOpening } from "@/client/recents";
 import { readableRecentPath } from "@/client/recents";
 import type { OpenDocument } from "@/client/stores";
-
-const EDITOR_SCHEMES = new Set<string>(PROJECT_SCOPED_CONTEXT_URI_SCHEMES);
+import { isSharedTree } from "@/lib/tree-address";
 
 export function recentOpening(
   projectId: string,
@@ -11,7 +9,7 @@ export function recentOpening(
   openedAt: string,
 ): RecentOpening | null {
   if (tab.kind === "new") return null;
-  if (!EDITOR_SCHEMES.has(tab.scheme)) return null;
+  if (!isSharedTree(tab.scheme)) return null;
   const path = readableRecentPath(tab.path);
   if (!path) return null;
   const address: RecentAddress = {

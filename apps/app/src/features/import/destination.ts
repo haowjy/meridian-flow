@@ -1,6 +1,6 @@
 import { IMPORT_SCHEMES, type ImportScheme } from "@meridian/contracts";
-import { contextRootUri } from "@meridian/contracts/context-uri";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import { schemeLabel } from "@/features/project/context/context-schemes";
 
 export function isImportScheme(scheme: ProjectContextTreeScheme): scheme is ImportScheme {
@@ -22,5 +22,11 @@ export function destinationOf(
   if (!isImportScheme(scheme)) return null;
   return folder
     ? { scheme, path: folder.path, uri: folder.uri, name: folder.name, folderId: folder.entryId }
-    : { scheme, path: "/", uri: contextRootUri(scheme), name: schemeLabel(scheme), folderId: null };
+    : {
+        scheme,
+        path: "/",
+        uri: sourceAddress(scheme, "").normalized,
+        name: schemeLabel(scheme),
+        folderId: null,
+      };
 }

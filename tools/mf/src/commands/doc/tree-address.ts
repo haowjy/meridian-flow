@@ -1,4 +1,3 @@
-import { canonicalContextUri } from "@meridian/contracts/context-uri";
 import {
   API_ACCOUNT_CONTEXT_SOURCES_PATH,
   API_AUTH_ME_PATH,
@@ -6,6 +5,7 @@ import {
   type ContextSource,
   canonicalLeaf,
   childAtSegment,
+  sourceAddress,
 } from "@meridian/contracts/protocol";
 import {
   childrenOf,
@@ -153,5 +153,5 @@ export function lookupPath(
 }
 
 export function uriIn(source: ContextSource, path: string): string {
-  return canonicalContextUri(source.scheme, path, source.authority);
+  return sourceAddress(source.scheme, path, source.authority).normalized;
 }
