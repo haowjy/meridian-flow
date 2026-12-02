@@ -1,14 +1,22 @@
+import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
+import type { TreeListRef } from "@meridian/contracts/protocol";
 import type { TreeWriter } from "@meridian/project-tree";
 
 /**
  * A list is one project's, or one account's (`~/`). Its id is the owner's `tree_list_id`, a
  * column of its own, never the owner's id or a node's; its snapshot row is `tree:<list id>`.
  */
-export type TreeList = { kind: "project"; projectId: string } | { kind: "account"; userId: string };
+export type TreeOwner = Extract<TreeListRef, { kind: "project" | "account" }>;
+
+export type TreeList = TreeListRef extends infer Ref
+  ? Ref extends { kind: "work-scratch" | "lineage-scratch" }
+    ? Ref & { projectId: string }
+    : Ref
+  : never;
 
 export function writeKeysForLists(lists: readonly TreeList[]) {
   return {
-    projects: lists.flatMap((list) => (list.kind === "project" ? [list.projectId] : [])),
+    projects: lists.flatMap((list) => (list.kind !== "account" ? [list.projectId] : [])),
     accounts: lists.flatMap((list) => (list.kind === "account" ? [list.userId] : [])),
   };
 }
@@ -34,7 +42,15 @@ export type CommittedTreeUpdate = {
   update: Uint8Array;
 };
 
-export type TreeListOpening = { listId: string } | "unknown" | "denied";
+export type TreeListOpening =
+  | {
+      listId: string;
+      permission: "read" | "write";
+      readOnlyWhy?: ClosedOwnerWhy;
+      projectId?: string;
+    }
+  | "unknown"
+  | "denied";
 
 /** What `admit` stored; null when the list already held every item. */
 export type AdmitResult = { committed: CommittedTreeUpdate | null };
@@ -44,7 +60,7 @@ export interface TreeListStore {
    * The id of the list, `unknown` when its project (or account) has no row yet, or `denied` when
    * the row is not the account's: the project (or account) decides, never a document.
    */
-  open(input: { list: TreeList; accountId: string }): Promise<TreeListOpening>;
+  open(input: { list: TreeListRef; accountId: string }): Promise<TreeListOpening>;
   /**
    * The stored list past `version` (an encoded Loro version vector; empty for none) as one
    * update, and the stored list's version. Read without a write key: every commit stores the
@@ -60,7 +76,7 @@ export interface TreeListStore {
    * Loro's import error for bytes that are no Loro update; nothing is stored. A create whose node
    * id is another's has no row.
    */
-  admit(input: { list: TreeList; accountId: string; update: Uint8Array }): Promise<AdmitResult>;
+  admit(input: { list: TreeListRef; accountId: string; update: Uint8Array }): Promise<AdmitResult>;
   /**
    * Makes records the server wants in one or several lists, in the caller's transaction when
    * there is one (a document command's), else in one of its own. The transaction runner

@@ -7,8 +7,7 @@ export type ContextSourceOwner =
   | { kind: "project" }
   | { kind: "account" }
   | { kind: "work"; workId: WorkId }
-  | { kind: "lineage"; rootThreadId: string }
-  | { kind: "chat"; chatId: string };
+  | { kind: "lineage"; rootThreadId: string };
 
 export type ContextSource = {
   id: ContextSourceId;

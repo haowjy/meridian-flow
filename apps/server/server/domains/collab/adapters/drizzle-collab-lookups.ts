@@ -4,7 +4,7 @@ import { threads } from "@meridian/database/schema";
 import { inArray } from "drizzle-orm";
 
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { loadDocumentPlacement } from "../../tree/index.js";
+import { loadChatUploadRows, loadDocumentPlacement } from "../../tree/index.js";
 
 export function createDrizzleCollabLookups(db: Database) {
   return {
@@ -19,6 +19,7 @@ export function createDrizzleCollabLookups(db: Database) {
     async resolveDocumentFiletype(documentId: string): Promise<string | null> {
       return (
         (await loadDocumentPlacement(currentDrizzleDb(db), documentId as DocumentId))?.fileType ??
+        (await loadChatUploadRows(db, { ids: [documentId] }))[0]?.filetype ??
         null
       );
     },

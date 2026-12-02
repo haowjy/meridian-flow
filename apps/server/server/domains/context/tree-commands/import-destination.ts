@@ -24,7 +24,6 @@ export function createDrizzleContextImportDestinationLookup(
             eq(contextSources.slug, scheme),
             isNull(contextSources.workId),
             isNull(contextSources.rootThreadId),
-            isNull(contextSources.chatThreadId),
             isNull(contextSources.deletedAt),
           ),
         );

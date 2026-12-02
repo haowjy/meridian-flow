@@ -1,6 +1,7 @@
 import type { CommandBody } from "@meridian/contracts/commands";
 import type { ProjectDto as Project } from "@meridian/contracts/projects";
 import type {
+  ChatUploadsResult,
   ContextSourcesResult,
   DocumentTrashEntry,
   ListTrashResponse,
@@ -125,15 +126,11 @@ export async function getProjectContextSources(
   return getJson(apiProjectContextSourcesPath(projectId), { signal });
 }
 
-export type ChatUploadFacts = {
-  uploads: readonly { documentId: string; attachedAt: string }[];
-};
-
 export async function getChatUploadFacts(
   projectId: string,
   chatId: string,
   signal?: AbortSignal,
-): Promise<ChatUploadFacts> {
+): Promise<ChatUploadsResult> {
   return getJson(
     `${apiProjectPath(projectId)}/context/chat-uploads?chatId=${encodeURIComponent(chatId)}`,
     { signal },

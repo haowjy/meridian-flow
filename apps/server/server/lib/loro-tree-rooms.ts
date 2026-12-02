@@ -1,3 +1,4 @@
+import type { TreeListRef } from "@meridian/contracts/protocol";
 import {
   CorruptDocBytesError,
   decodeDocVersion,
@@ -14,7 +15,7 @@ import {
   emitEvent,
   unknownToEventPayload,
 } from "../domains/observability/index.js";
-import type { TreeList, TreeListStore } from "../domains/tree/ports/tree-list-store.js";
+import type { TreeListStore } from "../domains/tree/ports/tree-list-store.js";
 import { createDetachedWorkTracker } from "../shared/detached-work.js";
 
 const LIST_DOC = "s";
@@ -69,7 +70,7 @@ export function createTreeRooms(services: TreeRoomServices) {
   });
 
   return {
-    open: (list: TreeList, accountId: string) => store.open({ list, accountId }),
+    open: (list: TreeListRef, accountId: string) => store.open({ list, accountId }),
 
     async sync(
       listId: string,
@@ -90,7 +91,7 @@ export function createTreeRooms(services: TreeRoomServices) {
       };
     },
 
-    async write(list: TreeList, accountId: string, batch: Uint8Array): Promise<void> {
+    async write(list: TreeListRef, accountId: string, batch: Uint8Array): Promise<void> {
       const update = decodeEnvelope(batch).get(LIST_DOC);
       if (!update) return;
       try {

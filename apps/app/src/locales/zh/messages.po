@@ -2255,8 +2255,8 @@ msgid "Delete"
 msgstr ""
 
 #: src/features/chat/ChatFilesMenu.tsx
-msgid "Delete {name}"
-msgstr ""
+#~ msgid "Delete {name}"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Delete column"

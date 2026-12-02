@@ -1,3 +1,4 @@
+import { readSegment } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { contextSources, works } from "@meridian/database/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -5,6 +6,7 @@ import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import {
   createTreeReader,
   LIVE_TREE,
+  loadChatUploadRows,
   ownedByRequestSql,
   sourceOwnerProjectId,
   type TreeView,
@@ -64,7 +66,12 @@ class DrizzleFigureDocumentRepository implements FigureDocumentRepository {
   ) {
     const tree = createTreeReader(this.db);
     const found = await tree.findById(view, documentId);
-    if (found.kind !== "found") return null;
+    if (found.kind !== "found") {
+      const [upload] = await loadChatUploadRows(this.db, { ids: [documentId] });
+      return upload?.projectId === projectId && !upload.hidden && !upload.contentPurgedAt
+        ? { ...upload, id: upload.documentId, name: readSegment(upload.path).name }
+        : null;
+    }
     const [source] = await currentDrizzleDb(this.db)
       .select({ id: contextSources.id })
       .from(contextSources)

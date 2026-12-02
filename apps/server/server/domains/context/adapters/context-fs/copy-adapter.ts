@@ -104,7 +104,6 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
   }
 
   return {
-    sourceId: () => store.existingContextSourceId(),
     snapshotSource,
     planCopy: async (input) => Ok(planCopyTree(deps, input)),
     copyInto: async (input) =>

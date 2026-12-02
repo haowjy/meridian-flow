@@ -83,40 +83,59 @@ export async function runTreeToolCommand(
   if (areas.some((area) => area === undefined))
     return writeToolError(input.command, operationFailed(input.command, "invalid_uri"));
   const primary = areaOfPath(command.path)?.area as string;
+  const targets = new Map(
+    await Promise.all(
+      (areas as string[]).map(
+        async (area) => [area, await threadContainerTarget(call.context.resolution, area)] as const,
+      ),
+    ),
+  );
+  const list = (area: string) => {
+    const target = targets.get(area);
+    return target?.kind === "container" ? JSON.stringify(target.owner) : area;
+  };
   const leaving =
     command.command === "move"
-      ? command.from.filter((from) => crossesLists(areaOfPath(from)?.area ?? primary, primary))
+      ? command.from.filter((from) => list(areaOfPath(from)?.area ?? primary) !== list(primary))
       : [];
   const across = command.command === "move" && leaving.length > 0 ? command : undefined;
   if (across) {
     const outcome = await deps.documentSync.modelEdits().lookup(key);
     if (outcome) return { modelEdit: outcome };
   }
+  const staying = across ? across.from.filter((from) => !leaving.includes(from)) : [];
+  const localAreas = new Set(
+    across ? [primary, ...staying.map((path) => areaOfPath(path)?.area)] : areas,
+  );
   const roots = new Map<string, string>();
+  const copyViews = new Map<string, FileGrant<"read">["destination"]>();
+  const grants: FileGrant<"edit">[] = [];
+  let primaryDestination: FileGrant<"edit">["destination"] | undefined;
   for (const area of areas as string[]) {
+    const path = paths.find((candidate) => areaOfPath(candidate)?.area === area) as string;
+    const target = targets.get(area);
+    if (!target) continue;
+    if (!localAreas.has(area)) {
+      const granted = await deps.fileAccess.authorize(call.principal, target, "read");
+      if (isFileAccessDenied(granted)) return fileAccessDeniedError(input.command, granted, path);
+      copyViews.set(area, granted.destination);
+      continue;
+    }
+    const granted = await deps.fileAccess.authorize(call.principal, target, "edit");
+    if (isFileAccessDenied(granted)) return fileAccessDeniedError(input.command, granted, path);
+    grants.push(granted);
+    if (area === primary) primaryDestination = granted.destination;
+  }
+  for (const area of localAreas) {
+    if (!area) continue;
     const top = await call.context.port.readTree(area, { read: (scope) => scope.root });
     if (!top.ok)
       return writeToolError(input.command, contextErrorMessage(input.command, top.error));
     roots.set(area, top.value);
   }
-  const grants: FileGrant<"edit">[] = [];
-  let draftArea: string | undefined;
-  let primaryDestination: FileGrant<"edit">["destination"] | undefined;
-  for (const area of areas as string[]) {
-    const path = paths.find((candidate) => areaOfPath(candidate)?.area === area) as string;
-    const target = await threadContainerTarget(call.context.resolution, path);
-    if (!target) continue;
-    const granted = await deps.fileAccess.authorize(call.principal, target, "edit");
-    if (isFileAccessDenied(granted)) return fileAccessDeniedError(input.command, granted, path);
-    grants.push(granted);
-    if (area === primary) primaryDestination = granted.destination;
-    if (granted.destination.kind === "draft") draftArea ??= area;
-  }
-  const staying = across ? across.from.filter((from) => !leaving.includes(from)) : [];
-  const drafted = draftArea !== undefined;
-  const destination = (grants.find((granted) => granted.destination.kind === "draft") ?? grants[0])
-    ?.destination;
-  const area = draftArea ?? primary;
+  const destination = primaryDestination;
+  const drafted = destination?.kind === "draft";
+  const area = primary;
   const places = { area, roots, locate: (path: string) => areaOfPath(path) };
   const local: TreeCommand = across ? { ...across, from: staying } : command;
 
@@ -212,7 +231,13 @@ export async function runTreeToolCommand(
       return "refused" in only ? only.refused : answerOf(input.command, only.payload, only.delta);
     }, parseToolAddress(area)?.mount.kind === "home");
 
-  const copies = await prepareCopies(call, ctx, { ...across, from: leaving }, destination);
+  const copies = await prepareCopies(
+    call,
+    ctx,
+    { ...across, from: leaving },
+    copyViews,
+    destination,
+  );
   if ("refused" in copies) return copies.refused;
   try {
     return await settle(async () => {
@@ -268,9 +293,6 @@ export async function runTreeToolCommand(
     await copies.copy?.release();
   }
 }
-
-const crossesLists = (from: string, to: string) =>
-  (parseToolAddress(from)?.mount.kind === "home") !== (parseToolAddress(to)?.mount.kind === "home");
 
 type Payload = NonNullable<Parameters<typeof modelResult>[0]["payload"]>;
 

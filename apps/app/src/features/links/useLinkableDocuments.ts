@@ -1,5 +1,6 @@
 import { useMemo, useRef } from "react";
 import { useLinkResolutionEpoch } from "@/client/query/link-resolution-epoch";
+import { useChatUploads } from "@/client/query/useChatUploads";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
 import type { LinkAssignmentDocument } from "@/core/editor/links";
 import { draftTreeVersion } from "@/core/project-tree/tree-version";
@@ -48,14 +49,15 @@ export function useLinkableDocuments({
     version: draftId ? draftTreeVersion(draftId) : undefined,
     workId: scopedRootThreadId ? null : scopedWorkId,
     rootThreadId: scopedRootThreadId,
-    chatThreadId: scopes?.chatThreadId ?? null,
   });
+
+  const { uploads, isLoading } = useChatUploads(scopes?.projectId ?? "", scopes?.chatThreadId);
 
   return useMemo(() => {
     const documents: LinkableDocument[] = [];
     const folders: LinkableFolder[] = [];
     const trees: TreeView[] = [];
-    let complete = scopes !== null;
+    let complete = scopes !== null && !isLoading;
     for (const scheme of LINKABLE_SCHEMES) {
       const { tree, isComplete } = views[scheme];
       complete &&= isComplete;
@@ -68,6 +70,16 @@ export function useLinkableDocuments({
       );
       folders.push(...linkableFolders(tree));
     }
+    for (const upload of uploads)
+      documents.push({
+        documentId: upload.documentId,
+        title: upload.name,
+        uri: upload.uri,
+        workId: null,
+        ...(upload.fileKind === "asset" && upload.fileType
+          ? { file: { fileType: upload.fileType, mimeType: null } }
+          : {}),
+      });
     const next = {
       documents,
       folders,
@@ -84,7 +96,7 @@ export function useLinkableDocuments({
       return prior.current;
     prior.current = next;
     return next;
-  }, [views, scopes, scopedWorkId, scopedRootThreadId, resolutionEpoch]);
+  }, [views, scopes, scopedWorkId, scopedRootThreadId, resolutionEpoch, uploads, isLoading]);
 }
 
 function treeRevision(

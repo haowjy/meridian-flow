@@ -50,7 +50,9 @@ Holds each document's Live text in a Loro room stored as `document_snapshots` ro
 
 Address parsing and formatting live in `packages/contracts/src/address.ts`. The context filesystem serves `manuscript/`, `kb/`, `~/`, `.meridian/unfiled/`, `.meridian/scratch/`, `.meridian/uploads/` and `.agents/`.
 
-The sources query, copy, uploads, links and arrivals. `skills://` exists for the model only. Writes to documents go through the collab engine. The model's tree commands (move, delete, restore, folders) are one command per tool call on the project's tree list, submitted to `tree`; each resolves paths through the names the chat was shown and keeps a receipt for its Undo.
+Chat uploads are a flat, read-only mount over finalized intake rows, document content
+and object storage. They have no tree nodes. The context domain also owns Copy, links and
+the sources query. `skills://` exists for the model only. Writes to documents go through the collab engine. The model's tree commands (move, delete, restore, folders) are one command per tool call on the destination's tree list, submitted to `tree`; each resolves paths through the names the chat was shown and keeps a receipt for its Undo.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/context`
@@ -69,9 +71,9 @@ Answers who may read or write a document, and why not. A route asks `requireFile
 
 ## tree
 
-The project tree on the server.
+The Space, account and Scratch trees on the server.
 
-The project tree's list of records is a Loro document stored as one `document_snapshots` row, its rows written in the same transaction (the tree list store), and synced to clients in its room on `/ws/loro`. The store settles waiting links against the new Live paths, under the same owner key that covers a link's registration. The readers (`TreeView`, addresses, pending documents, retention holds) compose those rows; Trash entries for a view are read from the same list, and retention releases their content after the window.
+Each list of tree records is a separate Loro document stored as one `document_snapshots` row, its rows written in the same transaction (the tree list store), and synced to clients in its room on `/ws/loro`. The store settles waiting links against the new Live paths, under the same owner key that covers a link's registration. The readers (`TreeView`, addresses, pending documents, retention holds) compose those rows; Trash entries for a view are read from the same list, and retention releases their content after the window.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/tree`

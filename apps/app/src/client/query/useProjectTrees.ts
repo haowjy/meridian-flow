@@ -1,16 +1,15 @@
 import type { ContextOwner, ContextSource } from "@meridian/contracts/protocol";
-import { useMemo } from "react";
-import { useAccountId } from "@/client/account/account-context";
+import { useMemo, useSyncExternalStore } from "react";
+import { useAccountId, useOptionalTreeLists } from "@/client/account/account-context";
 import { LIVE_VERSION, type TreeVersion } from "@/core/project-tree/tree-version";
 import { buildTreeView, type TreeFile, type TreeView } from "@/core/project-tree/tree-view";
 import { type DocumentStanding, listIsReadable, standingAcross } from "@/core/tree-list/standing";
 import { useAccountContextSources, useProjectContextSources } from "./useContextSources";
-import { useTreeList } from "./useProjectTree";
+import { scratchListOf, useTreeList } from "./useProjectTree";
 
 export function ownerOfSource({ owner }: ContextSource): ContextOwner {
   if (owner.kind === "work") return { workId: owner.workId };
   if (owner.kind === "lineage") return { rootThreadId: owner.rootThreadId };
-  if (owner.kind === "chat") return { chatThreadId: owner.chatId };
   return {};
 }
 
@@ -45,8 +44,17 @@ export function useProjectTrees(
   return useMemo(() => at(view), [at, view]);
 }
 
+const subscribeNone = () => () => {};
+const noRevision = () => 0;
+
 export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]) => ProjectTrees {
   const accountId = useAccountId();
+  const registry = useOptionalTreeLists();
+  const scratchRevision = useSyncExternalStore(
+    registry?.subscribeScratch ?? subscribeNone,
+    registry?.scratchRevision ?? noRevision,
+    noRevision,
+  );
   const project = useTreeList(projectId ? { kind: "project", projectId } : null);
   const account = useTreeList({ kind: "account", userId: accountId });
   const projectSources = useProjectContextSources(projectId);
@@ -54,19 +62,39 @@ export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]
   return useMemo(() => {
     const projectTreesIn = (view: TreeVersion["view"]): ProjectTrees => {
       const lists = [
-        { list: project, sources: projectSources, view },
+        {
+          list: project,
+          sources: projectSources?.filter((source) => source.owner.kind === "project"),
+          view,
+        },
         { list: account, sources: accountSources, view: LIVE_VERSION.view },
       ].flatMap(({ list: { session, snapshot }, sources, view }) =>
         session && snapshot && sources
-          ? [{ snapshot, sources, projection: session.replay(view) }]
+          ? [{ snapshot, sources, list: session.list, projection: session.replay(view) }]
           : [],
       );
       const [inProject, inAccount] = lists;
       if (!inProject || !inAccount) return WAITING;
       const built = new Map<string, { source: ContextSource; tree: TreeView }>();
-      const entries = lists.flatMap(({ sources, projection }) =>
+      const scratch =
+        projectSources?.flatMap((source) => {
+          const ref = scratchListOf(ownerOfSource(source));
+          const session = ref && registry?.opened(ref);
+          return session
+            ? [
+                {
+                  list: session.list,
+                  snapshot: session.getSnapshot(),
+                  sources: [source],
+                  projection: session.replay(),
+                },
+              ]
+            : [];
+        }) ?? [];
+      const entries = [...lists, ...scratch].flatMap(({ sources, projection, list }) =>
         sources.map((source) => ({
           source,
+          list,
           projection,
           node: (id: string) => projection.nodes.get(id),
         })),
@@ -78,6 +106,7 @@ export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]
             source: entry.source,
             tree: buildTreeView({
               projection: entry.projection,
+              list: entry.list,
               scheme: entry.source.scheme,
               source: entry.source,
               authority: entry.source.authority,
@@ -117,6 +146,8 @@ export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]
   }, [
     project,
     account,
+    registry,
+    scratchRevision,
     project.snapshot?.version,
     account.snapshot?.version,
     projectSources,

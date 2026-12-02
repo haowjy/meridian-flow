@@ -54,17 +54,16 @@ export type ContextEnsureTrackedPortOptions = Omit<
 export type SchemeCapabilities = {
   readonly writable: boolean;
   readonly searchable: boolean;
-  readonly creatable: boolean;
 };
 
 const CONTEXT_SCHEME_CAPABILITIES = {
-  manuscript: { writable: true, searchable: true, creatable: true },
-  kb: { writable: true, searchable: true, creatable: true },
-  user: { writable: true, searchable: true, creatable: true },
-  unfiled: { writable: true, searchable: true, creatable: true },
-  scratch: { writable: true, searchable: true, creatable: true },
-  uploads: { writable: true, searchable: true, creatable: false },
-  agents: { writable: true, searchable: true, creatable: true },
+  manuscript: { writable: true, searchable: true },
+  kb: { writable: true, searchable: true },
+  user: { writable: true, searchable: true },
+  unfiled: { writable: true, searchable: true },
+  scratch: { writable: true, searchable: true },
+  uploads: { writable: false, searchable: true },
+  agents: { writable: true, searchable: true },
 } as const satisfies Readonly<Record<ContextScheme, SchemeCapabilities>>;
 
 export function schemeCapabilities(scheme: ContextScheme): SchemeCapabilities {
@@ -155,6 +154,7 @@ export interface ContextSchemeAdapter {
   readonly capabilities: SchemeCapabilities;
   readonly tree?: ContextTreeAdapter;
   readonly copy?: ContextCopyAdapter;
+  readonly copySource?: Pick<ContextCopyAdapter, "snapshotSource">;
 
   stat(path: string): Promise<Result<AdapterFileRef | null, AdapterFault>>;
   read(path: string): Promise<Result<AdapterContextReadResult | null, AdapterFault>>;

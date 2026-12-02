@@ -5,7 +5,9 @@ import {
 } from "@meridian/database/__test-support__/db-fixtures";
 import {
   contextSources,
+  documents,
   projects,
+  uploadIntakes,
   userRecentDocuments,
   users,
   works,
@@ -35,7 +37,6 @@ const NO_WORK = id(0x1006);
 const WORK = id(0x1007);
 const MANUSCRIPT = id(0x1008);
 const WORK_SCRATCH = id(0x1009);
-const NO_WORK_SCRATCH = id(0x100a);
 const FOREIGN_SOURCE = id(0x100c);
 const OWNED = id(0x1010);
 const SCRATCH = id(0x1011);
@@ -90,19 +91,26 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await db.insert(contextSources).values([
         { id: MANUSCRIPT, projectId: PROJECT, slug: "manuscript" },
         { id: WORK_SCRATCH, workId: WORK, scope: "work", slug: "scratch" },
-        {
-          id: NO_WORK_SCRATCH,
-          projectId: PROJECT,
-          chatThreadId: "00000000-0000-4000-8000-000000000bb9",
-          scope: "chat",
-          slug: "uploads",
-        },
         { id: FOREIGN_SOURCE, projectId: FOREIGN_PROJECT, slug: "manuscript" },
       ]);
       const seed = treeSeeder(db);
       await seed.document(MANUSCRIPT, "chapter", { id: OWNED });
       await seed.document(WORK_SCRATCH, "scene", { id: SCRATCH });
-      await seed.document(NO_WORK_SCRATCH, "aside", { id: NO_WORK_DOC });
+      await db.insert(documents).values({ id: NO_WORK_DOC, projectId: PROJECT });
+      await db.insert(uploadIntakes).values({
+        documentId: NO_WORK_DOC,
+        projectId: PROJECT,
+        ownerThreadId: "00000000-0000-4000-8000-000000000bb9",
+        actorUserId: USER,
+        intakeId: NO_WORK_DOC,
+        filename: "aside",
+        mimeType: "text/plain",
+        sizeBytes: 0,
+        finalPath: "aside",
+        objectKey: "unused",
+        fileType: "markdown",
+        state: "finalized",
+      });
       await seed.document(await accountUserSource(db, USER as never), "notes", {
         id: PERSONAL_DOC,
       });

@@ -11,7 +11,7 @@ import { type CommandSpec, stringOption } from "../../core/command";
 import { jsonResponse } from "../../core/session";
 import { resolveProjectId, resolveWork } from "../project/resolve";
 import { lookupPath, Trees } from "./tree-address";
-import { PROJECT_OPTION, type ResolvedUri, resolveUri } from "./uri";
+import { PROJECT_OPTION, type ResolvedUri, resolveDocument, resolveUri } from "./uri";
 
 export const docCopyCommand: CommandSpec = {
   path: ["doc", "copy"],
@@ -61,14 +61,23 @@ export const docCopyCommand: CommandSpec = {
     try {
       for (const raw of ctx.positionals) {
         const target = await resolveUri(session, projectId, raw);
+        const upload =
+          target.scheme === "uploads" ? await resolveDocument(session, projectId, target) : null;
         sources.push({
           scheme: target.scheme,
-          path: target.path,
-          expected: await sourceIdentity(trees, target),
+          path: upload ? upload.entry.path.join("/") : target.path,
+          expected: upload
+            ? { kind: "file", nodeId: upload.documentId }
+            : await sourceIdentity(trees, target),
           ...(target.workId ? { workId: target.workId } : {}),
           ...(target.rootThreadId ? { rootThreadId: target.rootThreadId } : {}),
           ...(target.chatRef ? { chatRef: target.chatRef } : {}),
-          ...(view ? { view } : {}),
+          ...(view &&
+          target.scheme !== "uploads" &&
+          target.scheme !== "scratch" &&
+          target.scheme !== "user"
+            ? { view }
+            : {}),
         });
       }
     } finally {

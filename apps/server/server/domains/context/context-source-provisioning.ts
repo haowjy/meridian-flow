@@ -1,8 +1,8 @@
-import type { ProjectId, ThreadId, UserId } from "@meridian/contracts";
+import type { ProjectId, UserId } from "@meridian/contracts";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { contextSources, works } from "@meridian/database/schema";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
   currentDrizzleDb,
   getDrizzleTransactionLocal,
@@ -17,10 +17,7 @@ import {
   DrizzleContextDocumentStore,
   locateDocumentById,
 } from "./adapters/context-fs/drizzle-store.js";
-import {
-  chatUploadsDeletedAt,
-  createDrizzleLineageScratchLifecycle,
-} from "./adapters/lineage-scratch-lifecycle.js";
+import { createDrizzleLineageScratchLifecycle } from "./adapters/lineage-scratch-lifecycle.js";
 import type { ContextDocumentStore } from "./ports/context-document-store.js";
 import type { ProjectContextFsScheme, WorkScopedContextFsScheme } from "./ports/context-port.js";
 import type { ProjectHintPort } from "./ports/project-hints.js";
@@ -294,73 +291,6 @@ export function createLineageContextDocumentStore(
     db,
     () => lifecycle.ensureSource(projectId, rootThreadId),
     find,
-    { projects: [projectId] },
-  );
-}
-
-async function findChatContextSource(
-  db: Database,
-  projectId: string,
-  chatId: string,
-  scheme: "uploads",
-): Promise<string | null> {
-  const [row] = await currentDrizzleDb(db)
-    .select({ id: contextSources.id })
-    .from(contextSources)
-    .where(
-      and(
-        eq(contextSources.projectId, projectId),
-        eq(contextSources.chatThreadId, chatId),
-        eq(contextSources.slug, scheme),
-      ),
-    )
-    .limit(1);
-  return row?.id ?? null;
-}
-
-async function ensureChatContextSource(
-  db: Database,
-  projectId: string,
-  chatId: string,
-  scheme: "uploads",
-  hints: SourceHints,
-): Promise<string> {
-  const existing = await findChatContextSource(db, projectId, chatId, scheme);
-  if (existing) return existing;
-  const [created] = await currentDrizzleDb(db)
-    .insert(contextSources)
-    .values({
-      projectId: projectId as ProjectId,
-      chatThreadId: chatId as ThreadId,
-      slug: scheme,
-      scope: "chat",
-      deletedAt: chatUploadsDeletedAt(chatId),
-    })
-    .onConflictDoNothing({
-      target: [contextSources.chatThreadId, contextSources.slug],
-      where: sql`${contextSources.chatThreadId} IS NOT NULL`,
-    })
-    .returning({ id: contextSources.id });
-  if (created) {
-    hints.publishSourcesHint(projectId);
-    return created.id;
-  }
-  const raced = await findChatContextSource(db, projectId, chatId, scheme);
-  if (!raced) throw new Error(`Failed to provision ${scheme} context source for chat ${chatId}`);
-  return raced;
-}
-
-export function createChatContextDocumentStore(
-  db: Database,
-  projectId: string,
-  chatId: string,
-  scheme: "uploads",
-  hints: SourceHints,
-): ContextDocumentStore {
-  return new SourceResolvedContextDocumentStore(
-    db,
-    () => ensureChatContextSource(db, projectId, chatId, scheme, hints),
-    () => findChatContextSource(db, projectId, chatId, scheme),
     { projects: [projectId] },
   );
 }

@@ -2,6 +2,7 @@ import type { DocumentId, ProjectId } from "@meridian/contracts";
 import type { ContextReadResponse } from "@meridian/contracts/protocol";
 import { createError } from "nitro/h3";
 import { fileRefOfVisible, type ProjectContextAvailabilityPort } from "../domains/context/index.js";
+import { fileRefOfChatUpload } from "../domains/context/uploads/index.js";
 import type { FileAccess } from "../domains/file-policy/index.js";
 import { type EventSink, emitEvent } from "../domains/observability/index.js";
 import { type ProjectRepository, requireProjectOwner } from "../domains/projects/index.js";
@@ -19,6 +20,7 @@ export interface ContextReadRouteDeps {
   projectRepo: ProjectRepository;
   availability: ProjectContextAvailabilityPort;
   liveDocuments: Pick<TreeReader, "findById">;
+  chatUploads: Pick<AppServices["chatUploads"], "byDocumentId">;
   documentSync: Pick<AppServices["documentSync"], "readAsMarkdown">;
   links: Pick<AppServices["linkScopes"], "within">;
   objectStore: ObjectStorePort;
@@ -40,9 +42,15 @@ export async function handleContextReadRequest(
   if (held?.kind !== "held") throw createError({ statusCode: 404, message: "Document not found" });
   const documentId = held.address.id;
   await requireFileGrant(deps.fileAccess, input.userId, documentTarget(documentId), "read");
-  const found = await deps.liveDocuments.findById(LIVE_TREE, documentId as DocumentId);
-  if (found.kind !== "found") throw createError({ statusCode: 404, message: "Document not found" });
-  const ref = fileRefOfVisible(found.document);
+  const ref = await (async () => {
+    if (held.address.scheme === "uploads") {
+      const row = await deps.chatUploads.byDocumentId(documentId);
+      return row ? fileRefOfChatUpload(row) : null;
+    }
+    const found = await deps.liveDocuments.findById(LIVE_TREE, documentId as DocumentId);
+    return found.kind === "found" ? fileRefOfVisible(found.document) : null;
+  })();
+  if (!ref) throw createError({ statusCode: 404, message: "Document not found" });
   if (!ref.ok) throw createError({ statusCode: 502, message: "Document storage is inconsistent" });
   if (ref.value.kind === "tracked") {
     const read = await deps.links.within(

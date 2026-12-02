@@ -8,7 +8,7 @@ import {
   sourcePathOf,
 } from "@meridian/contracts/protocol";
 import type { ProjectWorkAuthorityResolver } from "../projects/index.js";
-import { LIVE_TREE, type TreeReader } from "../tree/index.js";
+import { type ChatUploadRow, chatUploadUri, LIVE_TREE, type TreeReader } from "../tree/index.js";
 import type { ChatUploadsOwners } from "./chat-uploads-owners.js";
 import type { ContextSources } from "./ports/context-sources.js";
 import type {
@@ -18,7 +18,7 @@ import type {
   ResolvedDocumentLink,
 } from "./ports/document-link-resolver.js";
 
-type Owner = ContextSourceOwner;
+type Owner = ContextSourceOwner | { kind: "chat"; chatId: string };
 type Location = { owner: Owner; scheme: ProjectContextTreeScheme; path: string };
 
 export function createDocumentLinkResolver({
@@ -28,11 +28,17 @@ export function createDocumentLinkResolver({
   history,
   lineages,
   chats,
+  uploadAt,
 }: {
   sources: ContextSources;
   tree: Pick<TreeReader, "resolveDocumentAddress">;
   lineages?: import("../tree/index.js").ScratchLineages;
   chats?: ChatUploadsOwners;
+  uploadAt?: (input: {
+    projectId: string;
+    chatId: string;
+    path: string;
+  }) => Promise<ChatUploadRow | undefined>;
   history?: DocumentLinkHistory;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
 }): DocumentLinkResolver {
@@ -75,6 +81,31 @@ export function createDocumentLinkResolver({
   ): Promise<ResolvedDocumentLink | null> {
     const address = await location(input, uri);
     if (!address) return null;
+    if (address.owner.kind === "chat") {
+      const row = await uploadAt?.({
+        projectId: input.projectId,
+        chatId: address.owner.chatId,
+        path: address.path,
+      });
+      if (
+        !row ||
+        row.hidden ||
+        row.contentPurgedAt ||
+        row.projectDeletedAt ||
+        row.accountId !== input.userId
+      )
+        return null;
+      const canonical = chatUploadUri(row.chatRef, row.path);
+      return {
+        documentId: row.documentId,
+        title: addressTitle(canonical) ?? row.path,
+        scheme: "uploads",
+        chatThreadId: row.chatId,
+        uri: canonical,
+        path: row.path,
+        workId: null,
+      };
+    }
     const candidates =
       address.owner.kind === "account"
         ? await sources.ofUser(input.userId)
@@ -112,7 +143,6 @@ function resolvedLink(
     path: file.path,
     uri,
     ...(source.owner.kind === "lineage" ? { rootThreadId: source.owner.rootThreadId } : {}),
-    ...(source.owner.kind === "chat" ? { chatThreadId: source.owner.chatId } : {}),
     workId: source.owner.kind === "work" ? source.owner.workId : null,
   };
 }

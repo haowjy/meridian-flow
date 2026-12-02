@@ -1215,23 +1215,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         () => threadRepos.threads.setTrashState(expiredTrashThreadId as never, "deleted"),
         { label: "thread.trash", projectId: PROJECT_ID },
       );
-      const [source] = await db
-        .insert(schema.contextSources)
-        .values({
-          projectId: PROJECT_ID,
-          chatThreadId: THREAD_ID,
-          slug: "uploads",
-          scope: "chat",
-        })
-        .returning();
-      if (!source) throw new Error("Expected the chat's Uploads source");
-      const document = {
-        id: await treeSeeder(db).file(source.id, "reference.png", {
-          storageKey: "memory://reference.png",
-          mime: "image/png",
-          size: 1,
-        }),
-      };
+      const document = { id: crypto.randomUUID() };
+      await db.insert(schema.documents).values({
+        id: document.id,
+        projectId: PROJECT_ID,
+        storageUrl: "memory://reference.png",
+        mimeType: "image/png",
+        sizeBytes: 1,
+      });
       await db.insert(schema.projectResults).values({
         id: "00000000-0000-4000-8000-000000000849",
         projectId: PROJECT_ID,
@@ -1252,7 +1243,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         intakeId: "purge-intake",
         actorUserId: USER_ID,
         ownerThreadId: THREAD_ID,
-        contextSourceId: source.id,
         documentId: document.id,
         filename: "reference.png",
         mimeType: "image/png",
@@ -1292,11 +1282,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(
         await db.select().from(schema.documents).where(eq(schema.documents.id, lineageNote.id)),
       ).toMatchObject([{ contentPurgedAt: expect.any(Date) }]);
-      const purged = await treeSeeder(db).store.read({
-        lists: [{ kind: "project", projectId: PROJECT_ID }],
-        view: ([{ writer }]) => writer.view(LIVE).nodes.get(lineageNote.id)?.purged,
-      });
-      expect(purged).toBe(true);
+      expect(
+        await db
+          .select()
+          .from(schema.treeLists)
+          .where(eq(schema.treeLists.rootThreadId, THREAD_ID)),
+      ).toEqual([]);
       expect(
         await db.select().from(schema.treeNodes).where(eq(schema.treeNodes.id, lineageNote.id)),
       ).toEqual([]);

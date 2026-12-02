@@ -22,19 +22,12 @@ export function createDrizzleContextSources(db: Database): ContextSources {
         workId: contextSources.workId,
         workHandle: works.handle,
         rootThreadId: contextSources.rootThreadId,
-        chatThreadId: contextSources.chatThreadId,
         account: sql<boolean>`${contextSources.scope} = 'account'`,
         ownerThreadRef: threads.ref,
       })
       .from(contextSources)
       .leftJoin(works, eq(contextSources.workId, works.id))
-      .leftJoin(
-        threads,
-        eq(
-          threads.id,
-          sql`coalesce(${contextSources.rootThreadId}, ${contextSources.chatThreadId})`,
-        ),
-      )
+      .leftJoin(threads, eq(threads.id, contextSources.rootThreadId))
       .where(and(isNull(contextSources.deletedAt), where))
       .orderBy(asc(contextSources.sortOrder), asc(contextSources.id));
     return rows.flatMap((row): ContextSource | [] => {
@@ -42,24 +35,16 @@ export function createDrizzleContextSources(db: Database): ContextSources {
       if (!isProjectContextTreeScheme(scheme)) return [];
       const owner: ContextSourceOwner = row.account
         ? { kind: "account" }
-        : row.chatThreadId
-          ? { kind: "chat", chatId: row.chatThreadId }
-          : row.rootThreadId
-            ? { kind: "lineage", rootThreadId: row.rootThreadId }
-            : row.workId
-              ? { kind: "work", workId: row.workId as WorkId }
-              : { kind: "project" };
+        : row.rootThreadId
+          ? { kind: "lineage", rootThreadId: row.rootThreadId }
+          : row.workId
+            ? { kind: "work", workId: row.workId as WorkId }
+            : { kind: "project" };
       return {
         id: row.id as ContextSourceId,
         scheme,
         owner,
-        authority: sourceAuthority(
-          scheme,
-          row.workId,
-          row.workHandle,
-          row.ownerThreadRef,
-          row.chatThreadId !== null,
-        ),
+        authority: sourceAuthority(scheme, row.workId, row.workHandle, row.ownerThreadRef),
       };
     });
   }
@@ -70,7 +55,6 @@ export function createDrizzleContextSources(db: Database): ContextSources {
       inArray(contextSources.slug, PROJECT_SLUGS),
       isNull(contextSources.workId),
       isNull(contextSources.rootThreadId),
-      isNull(contextSources.chatThreadId),
     );
   const ofWorks = (projectId: ProjectId) => eq(works.projectId, projectId);
 
@@ -78,7 +62,7 @@ export function createDrizzleContextSources(db: Database): ContextSources {
     inProject(projectId) {
       return read(
         sql`(${ofProject(projectId)} or ${ofWorks(projectId)}
-          or (${eq(contextSources.projectId, projectId)} and (${isNotNull(contextSources.rootThreadId)} or ${isNotNull(contextSources.chatThreadId)})))`,
+          or (${eq(contextSources.projectId, projectId)} and ${isNotNull(contextSources.rootThreadId)}))`,
       );
     },
     async endedIn(projectId) {
@@ -107,13 +91,6 @@ export function createDrizzleContextSources(db: Database): ContextSources {
           return read(
             and(
               eq(contextSources.rootThreadId, owner.rootThreadId),
-              eq(contextSources.projectId, projectId),
-            ),
-          );
-        case "chat":
-          return read(
-            and(
-              eq(contextSources.chatThreadId, owner.chatId),
               eq(contextSources.projectId, projectId),
             ),
           );

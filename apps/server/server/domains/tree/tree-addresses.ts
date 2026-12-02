@@ -18,12 +18,12 @@ import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../shared/drizzle-transaction.js";
 import { isUuid } from "../../shared/uuid.js";
 import { sourceAuthority } from "./adapters/context-file-entry.js";
-import type { TreeList } from "./ports/tree-list-store.js";
+import type { TreeOwner } from "./ports/tree-list-store.js";
 import { ownerFrom, ownerProjectIdSql } from "./source-owner.js";
 import { LIVE_TREE, type TreeView } from "./tree-relations.js";
 
 export type DocumentCoordinates = {
-  owner: TreeList;
+  owner: TreeOwner;
   userId: string;
   scheme: ProjectContextTreeScheme;
   workId: string | null;
@@ -79,7 +79,6 @@ export async function loadDocumentAddresses(
     work_id: string | null;
     work_handle: string | null;
     root_thread_id: string | null;
-    chat_thread_id: string | null;
     root_thread_ref: string | null;
     is_no_work: boolean | null;
     path: string;
@@ -106,7 +105,7 @@ export async function loadDocumentAddresses(
       COALESCE(cs.user_id, p.user_id)::text AS user_id,
       cs.slug AS scheme, cs.work_id::text AS work_id, w.handle AS work_handle,
       w.is_no_work AS is_no_work, cs.root_thread_id::text AS root_thread_id,
-      cs.chat_thread_id::text AS chat_thread_id, root.ref AS root_thread_ref,
+      root.ref AS root_thread_ref,
       up.path || c.segment AS path, c.context_source_id::text AS context_source_id,
       c.deleted OR cs.deleted_at IS NOT NULL OR w.deleted_at IS NOT NULL AS deleted,
       c.file_type
@@ -114,7 +113,7 @@ export async function loadDocumentAddresses(
     JOIN up ON up.document_id = c.id AND up.folder_id IS NULL
     JOIN context_sources cs ON cs.id = c.context_source_id
     LEFT JOIN works w ON w.id = cs.work_id
-    LEFT JOIN threads root ON root.id = COALESCE(cs.root_thread_id, cs.chat_thread_id)
+    LEFT JOIN threads root ON root.id = cs.root_thread_id
     LEFT JOIN projects p ON p.id = ${ownerProjectIdSql("cs", "w")}
   `);
   return rows.flatMap((row): DocumentAddress[] => {
@@ -130,7 +129,6 @@ export async function loadDocumentAddresses(
           row.work_id,
           row.is_no_work ? null : row.work_handle,
           row.root_thread_ref,
-          row.chat_thread_id !== null,
         ),
       ).normalized;
     } catch {
@@ -146,7 +144,7 @@ export async function loadDocumentAddresses(
         workId: row.work_id && !row.is_no_work ? row.work_id : null,
         sourceWorkId: row.work_id,
         rootThreadId: row.root_thread_id,
-        chatThreadId: row.chat_thread_id,
+        chatThreadId: null,
         path: row.path,
         uri,
         deleted: row.deleted,
@@ -193,11 +191,12 @@ export async function presentSourceId(
   input: {
     scheme: string;
     workId: string | null;
-    owner: TreeList;
+    owner: TreeOwner;
     rootThreadId?: string | null;
     chatThreadId?: string | null;
   },
 ): Promise<ContextSourceId | null> {
+  if (input.scheme === "uploads") return null;
   const workScoped = !isUnownedSource(input.scheme as ProjectContextTreeScheme);
   const projectId = input.owner.kind === "project" ? input.owner.projectId : null;
   const [source] = await currentDrizzleDb(db)
@@ -209,33 +208,27 @@ export async function presentSourceId(
       and(
         eq(contextSources.slug, input.scheme),
         isNull(contextSources.deletedAt),
-        input.chatThreadId
+        input.rootThreadId
           ? and(
-              eq(contextSources.chatThreadId, input.chatThreadId),
+              eq(contextSources.rootThreadId, input.rootThreadId),
               eq(projects.id, projectId ?? ""),
               isNull(projects.deletedAt),
             )
-          : input.rootThreadId
+          : workScoped
             ? and(
-                eq(contextSources.rootThreadId, input.rootThreadId),
-                eq(projects.id, projectId ?? ""),
-                isNull(projects.deletedAt),
+                projectId === null ? sql`false` : eq(works.projectId, projectId),
+                input.workId !== null ? eq(works.id, input.workId) : eq(works.isNoWork, true),
               )
-            : workScoped
+            : input.owner.kind === "account"
               ? and(
-                  projectId === null ? sql`false` : eq(works.projectId, projectId),
-                  input.workId !== null ? eq(works.id, input.workId) : eq(works.isNoWork, true),
+                  eq(contextSources.scope, "account"),
+                  eq(contextSources.userId, input.owner.userId as UserId),
                 )
-              : input.owner.kind === "account"
-                ? and(
-                    eq(contextSources.scope, "account"),
-                    eq(contextSources.userId, input.owner.userId as UserId),
-                  )
-                : and(
-                    isNull(contextSources.workId),
-                    isNull(projects.deletedAt),
-                    eq(projects.id, input.owner.projectId as ProjectId),
-                  ),
+              : and(
+                  isNull(contextSources.workId),
+                  isNull(projects.deletedAt),
+                  eq(projects.id, input.owner.projectId as ProjectId),
+                ),
       ),
     )
     .limit(1);
@@ -363,7 +356,7 @@ export type NodeLocation = {
 
 export type NodeAddress = {
   documentId: DocumentId;
-  owner: TreeList;
+  owner: TreeOwner;
   userId: UserId;
   scheme: ProjectContextTreeScheme;
   workId: WorkId | null;
@@ -404,17 +397,16 @@ export async function spellNodeAddresses(
           work_handle: string | null;
           is_no_work: boolean | null;
           root_thread_id: string | null;
-          chat_thread_id: string | null;
           root_thread_ref: string | null;
         }>(sql`
           SELECT cs.id::text AS id, ${ownerProjectIdSql("cs", "w")}::text AS project_id,
             cs.user_id::text AS account_id, COALESCE(cs.user_id, p.user_id)::text AS user_id,
             cs.slug AS scheme, cs.work_id::text AS work_id,
             w.handle AS work_handle, w.is_no_work, cs.root_thread_id::text AS root_thread_id,
-            cs.chat_thread_id::text AS chat_thread_id, root.ref AS root_thread_ref
+            root.ref AS root_thread_ref
           FROM context_sources cs
           LEFT JOIN works w ON w.id = cs.work_id
-          LEFT JOIN threads root ON root.id = COALESCE(cs.root_thread_id, cs.chat_thread_id)
+          LEFT JOIN threads root ON root.id = cs.root_thread_id
           LEFT JOIN projects p ON p.id = ${ownerProjectIdSql("cs", "w")}
           WHERE cs.id IN (${uuidList(sourceIds)})`)
     ).map((row) => [row.id, row]),
@@ -432,13 +424,7 @@ export async function spellNodeAddresses(
       uri = sourceAddress(
         scheme,
         path,
-        sourceAuthority(
-          scheme,
-          source.work_id,
-          workHandle,
-          source.root_thread_ref,
-          source.chat_thread_id !== null,
-        ),
+        sourceAuthority(scheme, source.work_id, workHandle, source.root_thread_ref),
       ).normalized;
     } catch {
       return null;
@@ -451,7 +437,7 @@ export async function spellNodeAddresses(
       workId: source.work_id && !source.is_no_work ? (source.work_id as WorkId) : null,
       workHandle,
       rootThreadId: source.root_thread_id,
-      chatThreadId: source.chat_thread_id,
+      chatThreadId: null,
       contextSourceId: location.contextSourceId,
       path,
       uri,
@@ -500,7 +486,7 @@ export async function loadDocumentPlacement(
 export async function ownerOfDocument(
   db: DrizzleDb,
   documentId: DocumentId,
-): Promise<TreeList | null> {
+): Promise<TreeOwner | null> {
   if (!isUuid(documentId)) return null;
   const [row] = await currentDrizzleDb(db).execute<{
     project_id: string | null;

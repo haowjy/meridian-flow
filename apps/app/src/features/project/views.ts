@@ -89,15 +89,22 @@ export function useDocumentPaint(projectId: string, document: OpenDocument | nul
   const accountId = useAccountId();
   const documentId = document?.documentId ?? null;
   const stored = useDocumentView(accountId, projectId, documentId);
-  const scopeDraftId = useScopeDraftOwner(projectId, useOptionalChatOnScreen()).draftId || null;
+  const owner = useScopeDraftOwner(projectId, useOptionalChatOnScreen());
+  const liveOnly =
+    document?.kind !== "new" && (document?.scheme === "scratch" || document?.scheme === "user");
+  const scopeDraftId = liveOnly ? null : owner.draftId || null;
   const choice = useTreeVersionChoice(accountId, projectId);
-  const pin = documentId
-    ? shownDraft({ pin: stored.pin, scopeDraftId, documentId, choice })
-    : undefined;
+  const pin =
+    documentId && !liveOnly
+      ? shownDraft({ pin: stored.pin, scopeDraftId, documentId, choice })
+      : undefined;
   const foreign = pin !== undefined && pin.draftId !== scopeDraftId;
   const view = useMemo<DocumentView>(
-    () => (foreign || choice === "draft" ? stored : { ...stored, version: "live" }),
-    [stored, foreign, choice],
+    () =>
+      !liveOnly && (foreign || choice === "draft")
+        ? stored
+        : { ...stored, version: "live", ...(liveOnly ? { pin: undefined } : {}) },
+    [stored, foreign, choice, liveOnly],
   );
   const pinOwner = pin?.draftId;
   const pinItem = pin?.itemKey;

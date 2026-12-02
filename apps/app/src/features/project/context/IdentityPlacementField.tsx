@@ -110,10 +110,14 @@ export function IdentityPlacementField({
   );
   const ownerOfScheme = (scheme: ProjectContextTreeScheme): ContextOwner =>
     scheme === "scratch" ? owner : { workId: null };
-  const inAccount = location.scheme === "user";
+  const list =
+    location.scheme === "user" || location.scheme === "scratch" ? location.scheme : "project";
   const destinations = useMemo(
-    () => WRITABLE_IDENTITY_DESTINATIONS.filter((scheme) => (scheme === "user") === inAccount),
-    [inAccount],
+    () =>
+      WRITABLE_IDENTITY_DESTINATIONS.filter((scheme) =>
+        list === "project" ? scheme !== "user" && scheme !== "scratch" : scheme === list,
+      ),
+    [list],
   );
   const allEntries = useFileSuggestions(
     projectId,

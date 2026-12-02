@@ -158,7 +158,6 @@ export type ComposerHandle = {
     replaces: string | null,
   ) => boolean;
   attachFiles: (entries: readonly DroppedEntry[]) => void;
-  removeReferences: (documentId: string) => void;
   getDraft: () => string;
   hasContent: () => boolean;
   snapshot: () => ComposerDraftSnapshot;
@@ -462,23 +461,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         return true;
       },
       attachFiles: (entries) => attachFilesRef.current(entries),
-      removeReferences: (documentId) => {
-        if (!editor || editor.isDestroyed) return;
-        const ranges: { from: number; to: number }[] = [];
-        editor.state.doc.descendants((node, pos) => {
-          const reference = node.attrs.reference as ComposerReferenceAttrs;
-          if (
-            node.type.name === "composerReference" &&
-            reference.kind === "document" &&
-            reference.documentId === documentId
-          )
-            ranges.push({ from: pos, to: pos + node.nodeSize });
-        });
-        if (ranges.length === 0) return;
-        const tr = editor.state.tr;
-        for (const { from, to } of ranges.reverse()) tr.delete(from, to);
-        editor.view.dispatch(tr);
-      },
       getDraft: () =>
         editor && !editor.isDestroyed ? serializeComposerDraft(editor.getJSON()).text : "",
       hasContent: () => hasContent,

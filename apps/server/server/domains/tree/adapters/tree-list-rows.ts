@@ -1,14 +1,7 @@
 import type { DocumentId, DraftId, ProjectId, UserId } from "@meridian/contracts";
 import { entrySegment, filetypeForStoredFile } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import {
-  contextSources,
-  documents,
-  draftTreeNodes,
-  treeNodeIds,
-  treeNodes,
-  works,
-} from "@meridian/database/schema";
+import { documents, draftTreeNodes, treeNodeIds, treeNodes } from "@meridian/database/schema";
 import {
   type CreateRecord,
   changedFolders,
@@ -34,8 +27,8 @@ import { recordLocationHistory } from "../node-locations.js";
 import { pendingText } from "../pending-documents.js";
 import type { DraftLinkChange } from "../ports/link-ahead-registry.js";
 import type { TreeList } from "../ports/tree-list-store.js";
-import { ownerColumns, sourceOwnerProjectId } from "../source-owner.js";
-import { keptDrafts } from "./tree-list-facts.js";
+import { ownerColumns } from "../source-owner.js";
+import { keptDrafts, sourcesOf } from "./tree-list-facts.js";
 
 const BATCH = 500;
 
@@ -185,8 +178,7 @@ export async function claimNodeIds(
     );
     const used = await tx.execute<{ id: string }>(sql`
       SELECT id::text AS id FROM documents WHERE id IN (${list})
-      UNION ALL SELECT tree_list_id::text FROM projects WHERE tree_list_id IN (${list})
-      UNION ALL SELECT tree_list_id::text FROM users WHERE tree_list_id IN (${list})`);
+      UNION ALL SELECT id::text FROM tree_lists WHERE id IN (${list})`);
     for (const row of used) refused.add(row.id);
     const open = batch.filter((id) => !refused.has(id));
     if (open.length === 0) continue;
@@ -415,18 +407,9 @@ async function dropForeignSources(
 ): Promise<void> {
   const sources = new Set(views.flatMap((rows) => [...rows.values()].map((row) => row.sourceId)));
   if (sources.size === 0) return;
-  const present = await tx
-    .select({ id: contextSources.id })
-    .from(contextSources)
-    .leftJoin(works, eq(works.id, contextSources.workId))
-    .where(
-      and(
-        inArray(contextSources.id, [...sources]),
-        list.kind === "project"
-          ? sql`${sourceOwnerProjectId} = ${list.projectId}::uuid`
-          : eq(contextSources.userId, list.userId as UserId),
-      ),
-    );
+  const present = await tx.execute<{ id: string }>(sql`
+    SELECT s.id::text FROM context_sources s WHERE ${sourcesOf(list)}
+  `);
   const kept = new Set(present.map((row) => row.id as string));
   for (const rows of views)
     for (const [id, row] of rows) if (!kept.has(row.sourceId)) rows.delete(id);

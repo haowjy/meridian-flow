@@ -196,9 +196,7 @@ function ActiveSessionEditorView({
       ? (noWork?.id ?? null)
       : holderOwner.kind === "work"
         ? holderOwner.workId
-        : holderOwner.kind === "chat"
-          ? null
-          : (noWork?.id ?? null);
+        : (noWork?.id ?? null);
   const scope = useMemo<EditorScope>(
     () => ({
       projectId: projectId ?? null,

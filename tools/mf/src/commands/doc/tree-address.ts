@@ -5,7 +5,9 @@ import {
   type ContextSource,
   canonicalLeaf,
   childAtSegment,
+  loroRoomName,
   sourceAddress,
+  type TreeListRef,
 } from "@meridian/contracts/protocol";
 import {
   childrenOf,
@@ -52,7 +54,6 @@ async function accountId(session: Session): Promise<string> {
 
 function ownedBy(source: ContextSource, target: ResolvedUri): boolean {
   const { owner } = source;
-  if (target.chatId) return owner.kind === "chat" && owner.chatId === target.chatId;
   if (target.rootThreadId)
     return owner.kind === "lineage" && owner.rootThreadId === target.rootThreadId;
   if (target.workId) return owner.kind === "work" && owner.workId === target.workId;
@@ -62,43 +63,27 @@ function ownedBy(source: ContextSource, target: ResolvedUri): boolean {
 export type OpenedTree = { list: TreeList; source: ContextSource; actor: string };
 
 export class Trees {
-  private readonly lists = new Map<"project" | "account", Promise<OpenedList>>();
+  private readonly lists = new Map<string, Promise<TreeList>>();
+  private readonly sources = new Map<string, Promise<ContextSource[]>>();
+  private userId: Promise<string> | undefined;
 
   constructor(
     private readonly session: Session,
     private readonly projectId: string,
   ) {}
 
-  private open(kind: "project" | "account"): Promise<OpenedList> {
-    let opened = this.lists.get(kind);
-    if (!opened) {
-      opened = (async () => {
-        const userId = await accountId(this.session);
-        const actor = userActor(userId);
-        const sources = await sourcesOf(
-          this.session,
-          kind === "account"
-            ? API_ACCOUNT_CONTEXT_SOURCES_PATH
-            : apiProjectContextSourcesPath(this.projectId),
-        );
-        const list = await TreeList.open(
-          this.session,
-          kind === "account"
-            ? { kind: "account", userId }
-            : { kind: "project", projectId: this.projectId },
-          actor,
-        );
-        return { list, sources, actor };
-      })();
-      this.lists.set(kind, opened);
-    }
-    return opened;
-  }
-
   async at(target: ResolvedUri): Promise<OpenedTree> {
-    const { list, sources, actor } = await this.open(
-      target.scheme === "user" ? "account" : "project",
-    );
+    const account = target.scheme === "user";
+    const sourcesPath = account
+      ? API_ACCOUNT_CONTEXT_SOURCES_PATH
+      : apiProjectContextSourcesPath(this.projectId);
+    let pending = this.sources.get(sourcesPath);
+    if (!pending) {
+      pending = sourcesOf(this.session, sourcesPath);
+      this.sources.set(sourcesPath, pending);
+    }
+    this.userId ??= accountId(this.session);
+    const [sources, userId] = await Promise.all([pending, this.userId]);
     const source = sources.find(
       (entry) => entry.scheme === target.scheme && ownedBy(entry, target),
     );
@@ -106,19 +91,31 @@ export class Trees {
       throw new CliError("not_found", `No source for ${target.uri}`, {
         hint: "Check the scheme and its Work or chat owner.",
       });
-    return { list, source, actor };
+    const ref: TreeListRef = account
+      ? { kind: "account", userId }
+      : target.workId
+        ? { kind: "work-scratch", workId: target.workId }
+        : target.rootThreadId
+          ? { kind: "lineage-scratch", rootThreadId: target.rootThreadId }
+          : { kind: "project", projectId: this.projectId };
+    const key = loroRoomName({ kind: "tree", list: ref });
+    const actor = userActor(userId);
+    let opened = this.lists.get(key);
+    if (!opened) {
+      opened = TreeList.open(this.session, ref, actor);
+      this.lists.set(key, opened);
+    }
+    return { list: await opened, source, actor };
   }
 
   async close() {
     for (const opened of this.lists.values())
       await opened.then(
-        ({ list }) => list.close(),
+        (list) => list.close(),
         () => {},
       );
   }
 }
-
-type OpenedList = { list: TreeList; sources: ContextSource[]; actor: string };
 
 function childAt(kids: readonly TreeNode[], segment: string, last: boolean): TreeNode | undefined {
   if (!last) return childAtSegment(kids, segment, "folder");

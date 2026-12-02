@@ -86,6 +86,7 @@ export function levelAt(
   const person = personLevel(facts, grants);
   const agent = principal.agent ? agentTerms(principal.agent.chain, facts) : [];
   const terms: Term[] = [{ cap: person, limit: "not_found" }, ...agent];
+  if (facts.mount.mode === "read") terms.push({ cap: "read", limit: "uploads_read_only" });
   if (at.kind === "draft" && facts.draftOwner?.draftId !== at.draftId)
     throw new Error(`File facts lack the draft ${at.draftId}`);
   const deleted = facts.deleted && !(at.kind === "draft" && facts.survivingDraft);
@@ -93,7 +94,10 @@ export function levelAt(
     terms.unshift({ cap: "none", limit: "not_found" });
   const level = terms.reduce<FileAccessLevel>((min, term) => lowerLevel(min, term.cap), "edit");
   return {
-    command: person === "edit" && agent.every((term) => term.cap === "edit"),
+    command:
+      person === "edit" &&
+      facts.mount.mode !== "read" &&
+      agent.every((term) => term.cap === "edit"),
     level,
     limitedBy: level === "edit" ? null : (terms.find((term) => term.cap === level)?.limit ?? null),
     destination: at,
@@ -108,8 +112,7 @@ export function personLevel(facts: FileFacts, grants: readonly NodeGrant[]): Fil
 }
 
 function agentTerms(chain: AgentChain, facts: FileFacts): Term[] {
-  const terms: Term[] =
-    facts.mount.mode === "read" ? [{ cap: "read", limit: "uploads_read_only" }] : [];
+  const terms: Term[] = [];
   for (const link of chain) {
     terms.push({ cap: link.permission, limit: "agent_read_only" });
   }

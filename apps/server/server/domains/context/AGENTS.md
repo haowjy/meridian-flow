@@ -22,8 +22,9 @@ views, sources, arrivals and the storage seam. File access stays with
   gone source and keeps a Copy into a closed Work (`returned` with `kept`).
   Source rooms are read once; the browser waits for its edits before it sends Copy.
 - ContextFS reads the replay through a tree view; the browser reads the list itself and asks the sources query (`adapters/context-sources.ts`) for what a source is. Every write of the
-  tree (ContextFS, copy, upload, the model's tree tools) is records made in `treeListStore.submit`;
-  the browser has no tree routes, and no write inserts a `documents` or `tree_nodes` row itself.
+  tree (ContextFS, copy, source upload, the model's tree tools) is records made in
+  `treeListStore.submit`; the browser has no tree routes. Chat attachment intake inserts its
+  document directly and writes no tree node.
 - Lineage hiding is reversible authority loss, not document deletion. Folder
   deletes validate the supplied folder identity before recursive mutation.
 

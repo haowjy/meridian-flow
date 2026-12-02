@@ -127,8 +127,6 @@ export const contextSources = pgTable(
       .references(() => works.id, { onDelete: "cascade" }),
     // RootThreadId has no thread FK; purging the first chat must not cascade its Scratch
     rootThreadId: uuid("root_thread_id").$type<ThreadId>(),
-    // ChatThreadId has no thread FK; purging the chat must not cascade its uploads source
-    chatThreadId: uuid("chat_thread_id").$type<ThreadId>(),
     slug: text("slug").notNull(),
     scope: text("scope").notNull().default("project"),
     description: text("description"),
@@ -141,7 +139,7 @@ export const contextSources = pgTable(
     uniqueIndex("context_sources_project_scope_slug")
       .on(table.projectId, table.slug)
       .where(
-        sql`${table.workId} IS NULL AND ${table.rootThreadId} IS NULL AND ${table.chatThreadId} IS NULL AND ${table.deletedAt} IS NULL`,
+        sql`${table.workId} IS NULL AND ${table.rootThreadId} IS NULL AND ${table.deletedAt} IS NULL`,
       ),
     uniqueIndex("context_sources_work_slug")
       .on(table.workId, table.slug)
@@ -149,9 +147,6 @@ export const contextSources = pgTable(
     uniqueIndex("context_sources_lineage_slug")
       .on(table.rootThreadId, table.slug)
       .where(sql`${table.rootThreadId} IS NOT NULL`),
-    uniqueIndex("context_sources_chat_slug")
-      .on(table.chatThreadId, table.slug)
-      .where(sql`${table.chatThreadId} IS NOT NULL`),
     uniqueIndex("context_sources_account_slug")
       .on(table.userId, table.slug)
       .where(sql`${table.scope} = 'account' AND ${table.deletedAt} IS NULL`),
@@ -160,19 +155,16 @@ export const contextSources = pgTable(
       .where(sql`${table.deletedAt} IS NULL`),
     check(
       "context_sources_exactly_one_scope",
-      sql`(${table.scope} = 'project' AND ${table.projectId} IS NOT NULL AND ${table.userId} IS NULL AND ${table.workId} IS NULL AND ${table.rootThreadId} IS NULL AND ${table.chatThreadId} IS NULL) OR (${table.scope} = 'work' AND ${table.projectId} IS NULL AND ${table.userId} IS NULL AND ${table.workId} IS NOT NULL AND ${table.rootThreadId} IS NULL AND ${table.chatThreadId} IS NULL) OR (${table.scope} = 'lineage' AND ${table.projectId} IS NOT NULL AND ${table.userId} IS NULL AND ${table.workId} IS NULL AND ${table.rootThreadId} IS NOT NULL AND ${table.chatThreadId} IS NULL AND ${table.slug} = 'scratch') OR (${table.scope} = 'chat' AND ${table.projectId} IS NOT NULL AND ${table.userId} IS NULL AND ${table.workId} IS NULL AND ${table.rootThreadId} IS NULL AND ${table.chatThreadId} IS NOT NULL AND ${table.slug} = 'uploads') OR (${table.scope} = 'account' AND ${table.userId} IS NOT NULL AND ${table.projectId} IS NULL AND ${table.workId} IS NULL AND ${table.rootThreadId} IS NULL AND ${table.chatThreadId} IS NULL AND ${table.slug} = 'user')`,
+      sql`(${table.scope} = 'project' AND ${table.projectId} IS NOT NULL AND ${table.userId} IS NULL AND ${table.workId} IS NULL AND ${table.rootThreadId} IS NULL) OR (${table.scope} = 'work' AND ${table.projectId} IS NULL AND ${table.userId} IS NULL AND ${table.workId} IS NOT NULL AND ${table.rootThreadId} IS NULL) OR (${table.scope} = 'lineage' AND ${table.projectId} IS NOT NULL AND ${table.userId} IS NULL AND ${table.workId} IS NULL AND ${table.rootThreadId} IS NOT NULL AND ${table.slug} = 'scratch') OR (${table.scope} = 'account' AND ${table.userId} IS NOT NULL AND ${table.projectId} IS NULL AND ${table.workId} IS NULL AND ${table.rootThreadId} IS NULL AND ${table.slug} = 'user')`,
     ),
-    check(
-      "context_sources_uploads_chat_only",
-      sql`${table.slug} <> 'uploads' OR ${table.scope} = 'chat'`,
-    ),
+    check("context_sources_no_uploads", sql`${table.slug} <> 'uploads'`),
     check(
       "context_sources_user_account_only",
       sql`${table.slug} <> 'user' OR ${table.scope} = 'account'`,
     ),
     check(
       "context_sources_scope_valid",
-      sql`${table.scope} IN ('project', 'work', 'lineage', 'chat', 'account')`,
+      sql`${table.scope} IN ('project', 'work', 'lineage', 'account')`,
     ),
     check(
       "context_sources_scope_work_fk",
@@ -241,9 +233,6 @@ export const uploadIntakes = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     // OwnerThreadId has no thread FK; the chat row may not exist at attach and its purge must not cascade
     ownerThreadId: uuid("owner_thread_id").$type<ThreadId>(),
-    contextSourceId: uuid("context_source_id")
-      .$type<ContextSourceId>()
-      .references(() => contextSources.id, { onDelete: "cascade" }),
     documentId: uuid("document_id").$type<DocumentId>().notNull(),
     filename: text("filename").notNull(),
     mimeType: text("mime_type").notNull(),
@@ -262,9 +251,9 @@ export const uploadIntakes = pgTable(
       "upload_intakes_state_valid",
       sql`${table.state} IN ('reserved', 'object_stored', 'finalized')`,
     ),
-    index("upload_intakes_owner_thread")
-      .on(table.ownerThreadId)
-      .where(sql`${table.ownerThreadId} IS NOT NULL`),
+    uniqueIndex("upload_intakes_chat_path")
+      .on(table.projectId, table.ownerThreadId, table.finalPath)
+      .where(sql`${table.ownerThreadId} IS NOT NULL AND ${table.state} = 'finalized'`),
     index("upload_intakes_open_updated")
       .on(table.updatedAt)
       .where(sql`${table.state} IN ('reserved', 'object_stored')`),

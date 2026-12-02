@@ -1,5 +1,5 @@
 import type { DocumentId } from "@meridian/contracts";
-import { parseDocumentFilename } from "@meridian/contracts/protocol";
+import { parseDocumentFilename, readSegment } from "@meridian/contracts/protocol";
 import { createError, type H3Event, sendRedirect, setHeader } from "nitro/h3";
 import { exportFilename } from "../domains/context/index.js";
 import { objectStoreKeyFromStorageUrl } from "../domains/storage/index.js";
@@ -8,13 +8,22 @@ import type { AppServices } from "./app.js";
 import { attachmentDisposition } from "./attachment-disposition.js";
 
 export async function downloadDocument(
-  services: Pick<AppServices, "liveDocuments" | "objectStore" | "documentSync">,
+  services: Pick<AppServices, "liveDocuments" | "chatUploads" | "objectStore" | "documentSync">,
   documentId: string,
   event: H3Event,
 ) {
   const found = await services.liveDocuments.findById(LIVE_TREE, documentId as DocumentId);
-  if (found.kind !== "found") throw createError({ statusCode: 404, message: "Document not found" });
-  const { document } = found;
+  const upload =
+    found.kind !== "found" ? await services.chatUploads.byDocumentId(documentId) : null;
+  const document =
+    found.kind === "found"
+      ? found.document
+      : upload && {
+          name: readSegment(upload.path).name,
+          fileType: upload.filetype,
+          storageUrl: upload.storageUrl,
+        };
+  if (!document) throw createError({ statusCode: 404, message: "Document not found" });
   const parsed = parseDocumentFilename(document.name);
   const disposition = attachmentDisposition(
     exportFilename(

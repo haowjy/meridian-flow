@@ -42,7 +42,7 @@ import { bindTree, type BoundTree as PlannedCopy } from "./bind-tree.js";
 
 export interface CopySourceHandoff {
   uri: string;
-  copy: ContextCopyAdapter;
+  copy: Pick<ContextCopyAdapter, "snapshotSource">;
   path: string;
   view: CopySourceView;
   expected: { kind: "file" | "folder"; nodeId: string };

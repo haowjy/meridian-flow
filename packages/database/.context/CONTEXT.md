@@ -98,11 +98,12 @@ explicitly. Drafts carry no marker: soft delete leaves them alone and
 purge disposes of them. Each project has a locked Work row for the UI's
 “None” selection; it cannot be archived or deleted.
 
-`tree_lists` is the identity of a project's or an account's tree list: its id is the owner's
-`tree_list_id`, a column of its own made with the owner, and the `projects_` /
-`users_create_tree_list` triggers insert the row in the same statement. `project_id` / `user_id`
-name the owner, whose delete takes the row. So no document's or node's id is ever a list's; the
-list's records are the `tree:<list id>` room's snapshot row.
+`tree_lists` owns list identity. A project or account has a `tree_list_id` minted with
+its owner, and the create triggers insert the matching list row. Work and lineage
+Scratch instead get rows on demand. Exactly one of `project_id`, `user_id`, `work_id`
+and `root_thread_id` is set. Lineage lists have no thread foreign key. The snapshot
+is stored at `tree:<list id>` and deleted with the list. Chat attachments have a
+`documents` row and a finalized intake, but no list or tree node.
 `agent_edit_wid_counters` mints the model's `e<N>` write handles: one counter per document (or tree
 node) and chat, keyed `(document_id, thread_id)`, bumped in the write's transaction and shared by
 the document's text writes and its tree changes so Undo, Redo and `revert` order both by it.

@@ -176,7 +176,7 @@ before the storage-release kernel erases the content.
 ## Writes to the tree
 
 Every write of the tree is records made at the call through `treeListStore.submit({ lists, make })`
-([the list store](../../tree/.context/tree-list-store.md)): ContextFS creates, moves, renames, deletes, copies and uploads,
+([the list store](../../tree/.context/tree-list-store.md)): ContextFS creates, moves, renames, deletes, copies and source uploads,
 and the model's tree tools. `make` runs under the lists' owner keys in the command's transaction, gets one
 `ListWriter` per list, reads the list's replay (final names and paths come from it, never from a read
 before the lock) and records the changes through that writer; what it returns is the caller's own
@@ -188,11 +188,9 @@ read-back. Only records that create new nodes claim ids. Each submission keeps t
   source to the chat's draft (`{ draft: draftId }`; the owner is set in both modes and
   `sourceDestination(writeMode, mode, owner)` decides); the command transaction resolves
   the draft under the project key (`runInDraft`). A port built with a `destination` (a person's write, an Undo, a
-  tool call holding its grants) places every write there and ignores the chat's mode. Scratch content writes stay live in draft mode, while its tree
-  writes are drafted, so one drafted move can cross Scratch and a drafted source. Whole-file writes
+  tool call holding its grants) places every write there and ignores the chat's mode. Scratch text and tree writes both stay live in Draft mode. Whole-file writes
   replace text in the destination room, just as model edits do.
-- **Text reads take the document's destination.** A document's address is where it was found;
-  a draft move can leave its content in another source. Grep's `readable` returns each document's
+- **Text reads take the document's destination.** A document's address is where it was found. Grep's `readable` returns each document's
   decision (`level` and `destination`) and ContextFS reads each text there; the model's read tool
   reads at its grant's destination, and `keptDraft` reads the grant's mount mode. The per-source
   decider (`sourceDestination` in `placementFor` and `ContextFS.threadView()` with no decision)
@@ -210,10 +208,10 @@ read-back. Only records that create new nodes claim ids. Each submission keeps t
   Work's version needs nothing more: its Live room starts empty, and its text lands there.
 - **Move and rename.** Within a list a move, rename or reorder is a record of a tree command
   (`port.treeCommand`; the model's `move`, the browser's own records). A move writes no document
-  bytes. A move stays in one list: a project's files are one, the account's `~/` another.
-  Between the two the action is Copy (`port.copy`, `copy/copy-command.ts`), which leaves the
-  original where it is; the model's `move` across the two runs it (`lib/model-tools/tree-copy-across.ts`).
-- **Delete.** Every delete, the writer's, the upload remove and the AI's, drafted or live, is a tree command.
+  bytes. Each Space, account, Work Scratch and lineage Scratch has its own list.
+  Across lists the action is Copy (`port.copy`), which leaves the original intact.
+  The model's `move` also copies out of the read-only uploads mount.
+- **Delete.** Files in a tree are deleted with tree records. Chat uploads do not enter Trash.
 - **Edit history.** The model's tree entry (`recordAgentTreeChange`) is written in the same
   transaction through `inTransaction` / `afterWrite`.
 
@@ -327,23 +325,15 @@ one source's tree contributes.
 
 ## Catalog and publication
 
-There is no catalog: the browser reads placement from the project's list. What the list cannot
-say is the project's **sources** (`context_sources`): which node root is the manuscript, which is
-a Work's, a lineage's or a chat's Scratch or uploads, and whose it is.
+The browser reads placements from each list's replay. The sources endpoint supplies
+source ids and address authority for Space and Scratch roots; the account sources endpoint
+supplies `~/`. A source beginning, ending or returning publishes `context-sources-hint`
+after commit; the hint carries no state.
 
-- `GET /api/projects/:projectId/context/sources` answers `ContextSourcesResult` for the project's
-  owner: the project's own, each Work's until the Work is purged (an archived or deleted Work's
-  stay read-only for new sessions), each lineage's and each chat's, while the source itself has not ended
-  (a trashed chat's lineage or uploads end with it, and come back on restore). `GET /api/account/context-sources` answers the
-  account's own `~/`. Each source carries the `authority` its addresses are spelled with.
-- A source that begins (its first write provisions it), ends or comes back (a chat trashed or
-  restored) publishes a truth-free `context-sources-hint` on the project's
-  subscription through `ProjectHintPort`, after commit. A lost hint leaves the browser stale
-  until its next read.
-- A chat's uploads add what the list does not hold, `GET .../context/chat-uploads?chatId=`
-  (`ChatUploadsResult`): `attachedAt` per document id. Deleting an upload is a tree `delete`
-  record like a document's, used or not: a sent file has the chat's own copy
-  (`chat-media/<threadId>/`), and Trash and the 30-day purge treat it as any document.
+Chat attachments are not sources. `GET .../context/chat-uploads?chatId=` reads the
+finalized attachment's name, type, URI and attachment time from the intake and
+document. Finalizing an attachment also wakes project readers. The uploads mount
+serves reads and Copy out through those same rows; it never writes to a tree.
 
 A delete is addressed by entry id: the router takes the node
 (`{kind, nodeId}`) and an area; the area only decides which adapter to ask. The adapter finds the
@@ -451,9 +441,9 @@ available notes. A lineage root names Scratch ownership, never a reader: draft
 visibility for link answers comes from the selected Work's draft tree view, so
 never pass `rootThreadId` as the viewing thread. Rebinding a chat selects a
 different bare Scratch owner and never moves notes; the durable Work-switch
-Notice names the previous Scratch root. Work purge ends the nodes of its sources (the Work's, its lineages' and its chats') with a
-`purge` record in the project's list, releases their documents through `release-document-content.ts`
-(a purged tombstone stays), then removes the source rows, memberships and blobs.
+Notice names the previous Scratch root. Work purge ends nodes in the Work's Scratch and the lineages it purges, using their own
+lists. It releases those documents and the purged chats' attachments through
+`release-document-content.ts`, then removes the Scratch sources, memberships and blobs.
 
 `.meridian/unfiled/` is project-owned storage with the same ContextFS, Live rooms,
 availability, and identity-preserving move rules as Manuscript and

@@ -191,7 +191,6 @@ export function createDrizzleRecentDocumentsRepository(deps: {
           workId: work?.id ?? null,
           workHandle,
           parentPath: classification.identity.parentPath,
-          chatOwned: source.scope === "chat",
         });
         documentsOut.push({
           documentId: document.id,

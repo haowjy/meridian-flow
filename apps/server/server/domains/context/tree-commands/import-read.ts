@@ -28,7 +28,6 @@ export function createDrizzleContextImportRead(db: Database, projectId: string):
           inArray(contextSources.slug, areas),
           isNull(contextSources.workId),
           isNull(contextSources.rootThreadId),
-          isNull(contextSources.chatThreadId),
           isNull(contextSources.deletedAt),
         ),
       );

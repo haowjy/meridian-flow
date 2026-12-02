@@ -86,18 +86,8 @@ interface Dispatch {
   canonical: string;
 }
 
-const scratchRoot = formatAddress({ mount: { kind: "scratch" }, path: "" });
-const uploadsRoot = formatAddress({ mount: { kind: "uploads" }, path: "" });
-const ENTRY_CREATION_DENIED_MESSAGE = `This folder does not allow creating files or folders. ${scratchRoot}/ is the authoring space. ${uploadsRoot}/ accepts files through upload intake.`;
-const UPLOAD_FOLDER_CREATION_DENIED_MESSAGE =
-  "This context scheme accepts flat files through upload intake; folders are not available here.";
-
-function entryCreationDenied(uri: string): Result<never, ContextError> {
-  return Err({ code: "invalid_operation", uri, message: ENTRY_CREATION_DENIED_MESSAGE });
-}
-
 interface MutationDispatch extends Dispatch {
-  requireCreation: (kind: "entry" | "intake") => Result<void, ContextError>;
+  requireCreation: () => Result<void, ContextError>;
 }
 
 type IdentityDestination = {
@@ -111,11 +101,9 @@ function mutationDispatch(dispatch: Dispatch, origin?: WriteProvenance): Mutatio
     !("kind" in authority && authority.kind === "lineage") || origin?.type === "agent";
   return {
     ...dispatch,
-    requireCreation(kind) {
+    requireCreation() {
       if (!adapter.capabilities.writable || !actorCanCreate)
         return Err({ code: "permission_denied", uri: canonical });
-      if (kind === "entry" && !adapter.capabilities.creatable)
-        return entryCreationDenied(canonical);
       return Ok(undefined);
     },
   };
@@ -402,7 +390,7 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     if (!resolved.ok) return resolved;
     const r = fileDispatch(resolved.value);
     if (!r.ok) return r;
-    const permission = r.value.requireCreation(options?.documentId ? "intake" : "entry");
+    const permission = r.value.requireCreation();
     if (!permission.ok) return permission;
     const { adapter, path, canonical } = r.value;
     const created = await callAdapter(canonical, () => create(adapter, path));
@@ -429,11 +417,11 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     async stat(uri: string): Promise<Result<FileRef, ContextError>> {
       const resolved = await resolve(uri);
       if (!resolved.ok) return resolved;
-      const r = fileDispatch(resolved.value);
-      if (!r.ok) return r;
-      const { adapter, scheme, authority, canonical } = r.value;
-
-      const result = await callAdapter(canonical, () => adapter.stat(resolved.value.path));
+      const dispatch =
+        resolved.value.scheme === "uploads" ? resolved : fileDispatch(resolved.value);
+      if (!dispatch.ok) return dispatch;
+      const { adapter, scheme, authority, canonical, path } = dispatch.value;
+      const result = await callAdapter(canonical, () => adapter.stat(path));
       if (!result.ok) return result;
       if (result.value === null) return Err({ code: "not_found", uri: canonical });
       return Ok(toFileRef(scheme, authority, result.value, !adapter.capabilities.writable));
@@ -442,14 +430,21 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     async read(uri: string): Promise<Result<ContextReadResult, ContextError>> {
       const resolved = await resolve(uri);
       if (!resolved.ok) return resolved;
-      const r = fileDispatch(resolved.value);
-      if (!r.ok) return r;
-      const { adapter, canonical } = r.value;
-
-      const result = await callAdapter(canonical, () => adapter.read(resolved.value.path));
+      const dispatch =
+        resolved.value.scheme === "uploads" ? resolved : fileDispatch(resolved.value);
+      if (!dispatch.ok) return dispatch;
+      const { adapter, scheme, authority, canonical, path } = dispatch.value;
+      const result = await callAdapter(canonical, () => adapter.read(path));
       if (!result.ok) return result;
       if (result.value === null) return Err({ code: "not_found", uri: canonical });
-      return Ok({ ...result.value, uri: canonical });
+      const placed =
+        scheme === "uploads" && result.value.documentId
+          ? await adapter.locateDocument(result.value.documentId)
+          : null;
+      return Ok({
+        ...result.value,
+        uri: placed?.ok && placed.value ? uriFor(scheme, placed.value.path, authority) : canonical,
+      });
     },
 
     async write(
@@ -480,7 +475,7 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       const r = fileDispatch(resolved.value, options?.sourceExtension);
       if (!r.ok) return r;
       const { adapter, path, canonical } = r.value;
-      const creation = r.value.requireCreation("entry");
+      const creation = r.value.requireCreation();
       if (!creation.ok) return creation;
       const { recordCreate, ...rest } = options ?? {};
       const ensured = await callAdapter(canonical, () =>
@@ -517,15 +512,8 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       const r = binaryDispatch(resolved.value, options);
       if (!r.ok) return r;
       const { adapter, path, canonical } = r.value;
-      const creation = r.value.requireCreation("intake");
+      const creation = r.value.requireCreation();
       if (!creation.ok) return creation;
-      if (!adapter.capabilities.creatable && path.includes("/")) {
-        return Err({
-          code: "invalid_operation",
-          uri: canonical,
-          message: UPLOAD_FOLDER_CREATION_DENIED_MESSAGE,
-        });
-      }
       const result = await callAdapter(canonical, () =>
         adapter.writeBinary(path, { ...options, filename: r.value.filename }),
       );

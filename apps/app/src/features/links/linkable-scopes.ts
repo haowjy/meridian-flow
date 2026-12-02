@@ -7,7 +7,6 @@ export const LINKABLE_SCHEMES = [
   "agents",
   "user",
   "scratch",
-  "uploads",
 ] as const satisfies readonly ProjectContextTreeScheme[];
 
 export type LinkableScopes = {

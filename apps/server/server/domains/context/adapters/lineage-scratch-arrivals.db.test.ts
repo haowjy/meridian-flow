@@ -1,6 +1,7 @@
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
   contextSources,
+  documents,
   linkAheadRefs,
   projects,
   threads,
@@ -36,7 +37,6 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
     root = crypto.randomUUID(),
     work = crypto.randomUUID(),
     source = crypto.randomUUID(),
-    uploadsSource = crypto.randomUUID(),
     upload = crypto.randomUUID();
   beforeEach(async () => {
     const db = database.current;
@@ -58,25 +58,18 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
       scope: "lineage",
       slug: "scratch",
     });
-    await db.insert(contextSources).values({
-      id: uploadsSource,
+    await db.insert(documents).values({
+      id: upload,
       projectId: p,
-      chatThreadId: root,
-      scope: "chat",
-      slug: "uploads",
+      storageUrl: "pic.png",
+      mimeType: "image/png",
+      sizeBytes: 1,
     });
-    await treeSeeder(db).file(
-      uploadsSource,
-      "pic.png",
-      { storageKey: "pic.png", mime: "image/png", size: 1 },
-      { id: upload },
-    );
     await db.insert(uploadIntakes).values({
       projectId: p,
       intakeId: "intake",
       actorUserId: u,
       ownerThreadId: root,
-      contextSourceId: uploadsSource,
       documentId: upload,
       filename: "pic.png",
       mimeType: "image/png",
@@ -84,9 +77,8 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
       finalPath: "pic.png",
       objectKey: "k",
       fileType: "image",
-      canonicalUri: ".meridian/uploads/pic.png",
       state: "finalized",
-      createdAt: new Date("2026-01-01T00:00:00Z"),
+      updatedAt: new Date("2026-01-01T00:00:00Z"),
     } as never);
   });
   for (const door of ["chat", "Work"] as const)
@@ -179,7 +171,17 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
         entry: { uri: ".meridian/chats/c1/uploads/pic.png" },
       });
       await expect(createDrizzleChatUploads(db).list(p, root)).resolves.toEqual({
-        uploads: [{ documentId: upload, attachedAt: "2026-01-01T00:00:00.000Z" }],
+        uploads: [
+          {
+            documentId: upload,
+            attachedAt: "2026-01-01T00:00:00.000Z",
+            chatRef: "c1",
+            editable: false,
+            fileType: "image",
+            name: "pic.png",
+            uri: ".meridian/chats/c1/uploads/pic.png",
+          },
+        ],
       });
       const settlements = async () =>
         new Map(

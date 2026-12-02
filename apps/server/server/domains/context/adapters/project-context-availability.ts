@@ -3,7 +3,9 @@ import type { CatalogScope, ProjectContextAuthority } from "@meridian/contracts/
 import {
   isProjectContextTreeScheme,
   type ProjectContextTreeScheme,
+  readSegment,
   sourceAddress,
+  splitExtension,
 } from "@meridian/contracts/protocol";
 import { decodeWorkHandle } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
@@ -23,8 +25,10 @@ import { isUuid } from "../../../shared/uuid.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
   type CatalogFileRow,
+  chatUploadUri,
   type FolderLink,
   LIVE_TREE,
+  loadChatUploadRows,
   loadFolderChains,
   mapAuthoritativeFile,
   placedNodesSql,
@@ -57,7 +61,7 @@ type IdentityClassification =
   | { kind: "inconsistent" }
   | { kind: "valid"; identity: AvailabilityIdentity };
 
-const WORK_SCHEMES = new Set<ProjectContextTreeScheme>(["scratch", "uploads"]);
+const WORK_SCHEMES = new Set<ProjectContextTreeScheme>(["scratch"]);
 
 type IdentityFolder = FolderLink;
 
@@ -115,19 +119,12 @@ function classifySourceIdentity(input: {
     source.workId === null &&
     scheme === "scratch" &&
     !!input.row.ownerThreadRef;
-  const hasChatOwnership =
-    source.scope === "chat" &&
-    source.chatThreadId !== null &&
-    source.projectId !== null &&
-    source.workId === null &&
-    scheme === "uploads";
   const hasWorkOwnership = source.scope === "work" && source.workId !== null;
   const hasProjectOwnership = source.scope === "project" && source.projectId !== null;
   const hasAccountOwnership =
     source.scope === "account" && source.userId !== null && scheme === "user";
   const ownershipKinds = [
     hasLineageOwnership,
-    hasChatOwnership,
     hasWorkOwnership,
     hasProjectOwnership,
     hasAccountOwnership,
@@ -136,8 +133,7 @@ function classifySourceIdentity(input: {
     ownershipKinds !== 1 ||
     (hasWorkOwnership && !isWorkScheme) ||
     (source.workId !== null) !== hasWorkOwnership ||
-    (source.projectId !== null) !==
-      (hasProjectOwnership || hasLineageOwnership || hasChatOwnership) ||
+    (source.projectId !== null) !== (hasProjectOwnership || hasLineageOwnership) ||
     (hasWorkOwnership && (!work || work.id !== source.workId)) ||
     (hasProjectOwnership && (!sourceProject || sourceProject.id !== source.projectId)) ||
     (scheme === "user" && !isActorUserSource)
@@ -154,14 +150,6 @@ function classifySourceIdentity(input: {
       projectId: source.projectId,
       rootThreadId: source.rootThreadId,
       rootThreadRef: input.row.ownerThreadRef,
-    };
-  } else if (hasChatOwnership && source.projectId && source.chatThreadId) {
-    scope = { kind: "chat", projectId: source.projectId, chatId: source.chatThreadId };
-    authority = {
-      kind: "chat",
-      projectId: source.projectId,
-      chatId: source.chatThreadId,
-      chatRef: input.row.ownerThreadRef ?? null,
     };
   } else if (hasWorkOwnership) {
     if (!work || work.projectId !== input.requestProjectId) {
@@ -227,10 +215,7 @@ async function loadSourceFacts(
     .from(contextSources)
     .leftJoin(projects, eq(contextSources.projectId, projects.id))
     .leftJoin(works, eq(contextSources.workId, works.id))
-    .leftJoin(
-      threads,
-      eq(threads.id, sql`coalesce(${contextSources.rootThreadId}, ${contextSources.chatThreadId})`),
-    )
+    .leftJoin(threads, eq(threads.id, contextSources.rootThreadId))
     .where(inArray(contextSources.id, ids as never));
   return new Map(rows.map((row) => [row.source.id, row]));
 }
@@ -363,6 +348,35 @@ async function readPlacedNodes(
       }
       if (requestProject.deletedAt || documentIds.length + folderIds.length === 0) return out;
 
+      for (const row of await loadChatUploadRows(tx, { ids: documentIds })) {
+        if (row.projectId !== input.projectId || row.hidden || row.contentPurgedAt) continue;
+        const scope = { kind: "chat" as const, projectId: row.projectId, chatId: row.chatId };
+        out.documents.set(row.documentId, {
+          authority: { ...scope, chatRef: row.chatRef },
+          entry: mapAuthoritativeFile({
+            document: {
+              id: row.documentId,
+              contextSourceId: row.chatId,
+              folderId: null,
+              name: readSegment(row.path).name,
+              segment: row.path,
+              extension: splitExtension(readSegment(row.path).name).extension,
+              fileType: row.filetype,
+              storageUrl: row.storageUrl,
+              mimeType: row.mimeType,
+              metadata: row.metadata,
+              rank: null,
+            },
+            scheme: "uploads",
+            scope,
+            workId: null,
+            workHandle: null,
+            parentPath: [],
+            ownerThreadRef: row.chatRef,
+            chatOwned: true,
+          }),
+        });
+      }
       const vd = visibleDocuments(view);
       const vf = visibleFolders(view);
       const documentRows =
@@ -433,7 +447,6 @@ async function readPlacedNodes(
               workHandle: source.work && !source.work.isNoWork ? source.work.handle : null,
               parentPath,
               ownerThreadRef: source.ownerThreadRef,
-              chatOwned: source.source.scope === "chat",
             }),
           });
         } catch {
@@ -464,7 +477,6 @@ async function readPlacedNodes(
                 source.work?.id ?? null,
                 source.work && !source.work.isNoWork ? source.work.handle : null,
                 source.ownerThreadRef,
-                source.source.scope === "chat",
               ),
             ).normalized,
             hasChildren: true,
@@ -525,6 +537,25 @@ async function resolveHeldContextNode(input: {
   const view = input.view ?? LIVE_TREE;
   if (!isUuid(input.node.id)) return null;
   const tx = currentDrizzleDb(input.db) as Database;
+  if (input.node.kind === "document") {
+    const [upload] = await loadChatUploadRows(tx, { ids: [input.node.id] });
+    if (upload) {
+      if (upload.projectId !== input.projectId || upload.accountId !== input.userId) return null;
+      if (upload.hidden || upload.projectDeletedAt || upload.contentPurgedAt)
+        return { kind: "unreachable" };
+      return {
+        kind: "held",
+        address: {
+          id: upload.documentId,
+          scheme: "uploads",
+          path: upload.path,
+          name: readSegment(upload.path).name,
+          workId: null,
+          uri: chatUploadUri(upload.chatRef, upload.path),
+        },
+      };
+    }
+  }
   const placed = await loadPlacedRows(tx, view, [input.node.id]);
   const found =
     input.node.kind === "document"
@@ -589,7 +620,6 @@ async function resolveHeldContextNode(input: {
           found.work?.id ?? null,
           found.work && !found.work.isNoWork ? found.work.handle : null,
           found.ownerThreadRef,
-          found.source.scope === "chat",
         ),
       ).normalized,
     },

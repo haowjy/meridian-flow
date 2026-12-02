@@ -8,6 +8,7 @@ import {
   projects,
   threads,
   threadWorks,
+  uploadIntakes,
   users,
   works,
 } from "@meridian/database/schema";
@@ -25,6 +26,7 @@ import { defaultDraftOf } from "../../test-support/work-rows.js";
 import { createLinkScopeObserver } from "../collab/index.js";
 import { createNoopEventSink } from "../observability/index.js";
 import { createDrizzleProjectWorkAuthorityResolver } from "../projects/index.js";
+import { loadChatUploadRows } from "../tree/index.js";
 import { createTreeReader } from "../tree/tree-view.js";
 import { createDrizzleChatUploadsOwners } from "./adapters/chat-uploads-owners.js";
 import { createDrizzleContextSources } from "./adapters/context-sources.js";
@@ -166,13 +168,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         history: createDrizzleDocumentLinkHistory(db),
         workAuthorityResolver: createDrizzleProjectWorkAuthorityResolver(db),
         chats: createDrizzleChatUploadsOwners(db),
+        uploadAt: async (at) => (await loadChatUploadRows(db, at))[0],
       });
     }
     async function add(
       scheme: string,
       name: string,
       workId: string | null = null,
-      chatThreadId: string | null = null,
       filetype?: Filetype,
     ) {
       const db = database.current;
@@ -183,10 +185,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         await db.insert(contextSources).values({
           id: sourceId,
           slug: scheme,
-          scope: chatThreadId ? "chat" : workId ? "work" : "project",
+          scope: workId ? "work" : "project",
           projectId: workId ? null : p,
           workId,
-          chatThreadId,
         });
       return seedDocument(sourceId, name, { id: documentId, ...(filetype ? { filetype } : {}) });
     }
@@ -214,7 +215,22 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         createdByUserId: u,
         ref: "c9",
       });
-      const upload = await add("uploads", "Gate", null, chatId);
+      const upload = crypto.randomUUID();
+      await database.current.insert(documents).values({ id: upload, projectId: p });
+      await database.current.insert(uploadIntakes).values({
+        documentId: upload,
+        projectId: p,
+        ownerThreadId: chatId,
+        actorUserId: u,
+        intakeId: upload,
+        filename: "Gate.md",
+        mimeType: "text/markdown",
+        sizeBytes: 0,
+        finalPath: "Gate",
+        objectKey: "unused",
+        fileType: "markdown",
+        state: "finalized",
+      });
       const resolveUpload = (uri: string, chat?: string) =>
         r.resolve({
           projectId: p,
@@ -236,7 +252,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     });
     it("canonicalizes prose aliases before exact-first non-prose omission", async () => {
       const r = resolver();
-      const data = await add("manuscript", "outline.json", null, null, "json");
+      const data = await add("manuscript", "outline.json", null, "json");
       const resolve = (path: string) =>
         r.resolve({
           projectId: p,

@@ -120,10 +120,10 @@ means a new server route behind the debug gate (`resolveDebugPathsEnabled`,
   failures are results; `--fields` always keeps `type`, `command`, `outcome` and
   `reason`. Set `process.exitCode`; never call `process.exit()`.
 - **Documents.** `doc put`, `doc rm` and a copy's source lookup are tree-list clients
-  (`commands/doc/tree-list.ts`): they connect to the project's tree room (`tree:project:<id>`, or
-  the account's for the home mount) with the session's cookie. `doc` parses plain paths and
-  legacy addresses with the tool grammar, then resolves the storage source and path by
-  replaying the synced list (`tree-address.ts`). Tree changes append records made by
+  (`commands/doc/tree-list.ts`): they join the matching Space, account or Scratch room
+  with the session's cookie. `doc` parses plain paths and legacy addresses with the tool
+  grammar, then resolves the source and path by replaying that list (`tree-address.ts`).
+  A chat attachment has no tree; Copy gets its document id from the address route. Tree changes append records made by
   the package's `TreeWriter`. A command claims success only
   after a second copy of the list, synced after the append, holds every record with none
   refused (the refusal's reason is printed). `doc put` creates the node (missing folders in the

@@ -36,6 +36,7 @@ export function useProjectWake(projectId: string): void {
         queryKey: projectQueryKeys.contextSources(projectId),
       });
       void queryClient.invalidateQueries({ queryKey: projectQueryKeys.accountContextSources() });
+      void queryClient.invalidateQueries({ queryKey: projectQueryKeys.chatUploads(projectId) });
       bumpLinkResolutionEpoch(projectId);
     };
     const unsubscribe = transport.subscribeCatalog(projectId, (hint) => {

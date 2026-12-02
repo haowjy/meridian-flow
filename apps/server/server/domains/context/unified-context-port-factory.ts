@@ -25,7 +25,6 @@ import { createDrizzleScratchLineages } from "./adapters/scratch-lineages.js";
 import type { ChatUploadsOwners } from "./chat-uploads-owners.js";
 import { type ContextSourceBinding, createContextPortRouter } from "./context/router.js";
 import {
-  createChatContextDocumentStore,
   createLineageContextDocumentStore,
   createProjectContextDocumentStore,
   createWorkContextDocumentStore,
@@ -50,6 +49,7 @@ import type {
   WorkScopedContextFsScheme,
 } from "./ports/context-port.js";
 import type { ProjectHintPort } from "./ports/project-hints.js";
+import { createChatUploadsMount } from "./uploads/chat-uploads-mount.js";
 
 const WORK_SCOPED_CONTEXTFS_SCHEMES: readonly WorkScopedContextFsScheme[] = ["scratch"];
 
@@ -79,7 +79,6 @@ interface ContextStoreResolvers {
   chats: ChatUploadsOwners;
   chatFiles?: OwnerLookup;
   resolveLineageStore(projectId: string, rootThreadId: string): ContextDocumentStore;
-  resolveChatStore(projectId: string, chatId: string, scheme: "uploads"): ContextDocumentStore;
   resolveProjectStore(
     projectId: string,
     userId: string,
@@ -118,9 +117,7 @@ function placementFor(assembly: AdapterAssembly, scheme: ContextScheme): Context
     userId: assembly.owner.userId as UserId,
   };
   if (destination.kind === "draft") return { kind: "draft", ...draft };
-  return thread.writeMode === "draft" && !thread.destination
-    ? { kind: "live", draft }
-    : { kind: "live" };
+  return { kind: "live" };
 }
 
 function contextFsAdapter(
@@ -271,10 +268,13 @@ function buildUnifiedContextPort(input: {
       ? { kind: "chat", chatRef: owner.chatRef }
       : { kind: "contextual" };
     return {
-      adapter: contextFsAdapter(assembly, {
-        store: storeResolvers.resolveChatStore(scope.projectId, owner.chatId, "uploads"),
-        scheme: "uploads",
-        holder: { projectId: scope.projectId, authority },
+      adapter: createChatUploadsMount({
+        db: input.db,
+        projectId: scope.projectId,
+        chatId: owner.chatId,
+        threadId: assembly.thread?.threadId,
+        documentSync: input.documentSync,
+        links: input.links,
       }),
       authority,
     };
@@ -363,9 +363,6 @@ function createProductionStoreResolvers(
     chats: createDrizzleChatUploadsOwners(db),
     resolveLineageStore(projectId, rootThreadId) {
       return createLineageContextDocumentStore(db, projectId, rootThreadId, hints);
-    },
-    resolveChatStore(projectId, chatId, scheme) {
-      return createChatContextDocumentStore(db, projectId, chatId, scheme, hints);
     },
     resolveProjectStore(projectId, userId, scheme) {
       return createProjectContextDocumentStore(db, projectId, scheme, userId);

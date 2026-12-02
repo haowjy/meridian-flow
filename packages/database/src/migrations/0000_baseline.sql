@@ -466,10 +466,12 @@ CREATE TABLE "pending_notices" (
 );
 --> statement-breakpoint
 CREATE TABLE "tree_lists" (
-	"id" uuid PRIMARY KEY NOT NULL,
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"project_id" uuid,
 	"user_id" uuid,
-	CONSTRAINT "tree_lists_one_owner" CHECK (num_nonnulls("tree_lists"."project_id", "tree_lists"."user_id") = 1)
+	"work_id" uuid,
+	"root_thread_id" uuid,
+	CONSTRAINT "tree_lists_one_owner" CHECK (num_nonnulls("tree_lists"."project_id", "tree_lists"."user_id", "tree_lists"."work_id", "tree_lists"."root_thread_id") = 1)
 );
 --> statement-breakpoint
 CREATE TABLE "context_sources" (
@@ -478,7 +480,6 @@ CREATE TABLE "context_sources" (
 	"user_id" uuid,
 	"work_id" uuid,
 	"root_thread_id" uuid,
-	"chat_thread_id" uuid,
 	"slug" text NOT NULL,
 	"scope" text DEFAULT 'project' NOT NULL,
 	"description" text,
@@ -486,10 +487,10 @@ CREATE TABLE "context_sources" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"deleted_at" timestamp with time zone,
-	CONSTRAINT "context_sources_exactly_one_scope" CHECK (("context_sources"."scope" = 'project' AND "context_sources"."project_id" IS NOT NULL AND "context_sources"."user_id" IS NULL AND "context_sources"."work_id" IS NULL AND "context_sources"."root_thread_id" IS NULL AND "context_sources"."chat_thread_id" IS NULL) OR ("context_sources"."scope" = 'work' AND "context_sources"."project_id" IS NULL AND "context_sources"."user_id" IS NULL AND "context_sources"."work_id" IS NOT NULL AND "context_sources"."root_thread_id" IS NULL AND "context_sources"."chat_thread_id" IS NULL) OR ("context_sources"."scope" = 'lineage' AND "context_sources"."project_id" IS NOT NULL AND "context_sources"."user_id" IS NULL AND "context_sources"."work_id" IS NULL AND "context_sources"."root_thread_id" IS NOT NULL AND "context_sources"."chat_thread_id" IS NULL AND "context_sources"."slug" = 'scratch') OR ("context_sources"."scope" = 'chat' AND "context_sources"."project_id" IS NOT NULL AND "context_sources"."user_id" IS NULL AND "context_sources"."work_id" IS NULL AND "context_sources"."root_thread_id" IS NULL AND "context_sources"."chat_thread_id" IS NOT NULL AND "context_sources"."slug" = 'uploads') OR ("context_sources"."scope" = 'account' AND "context_sources"."user_id" IS NOT NULL AND "context_sources"."project_id" IS NULL AND "context_sources"."work_id" IS NULL AND "context_sources"."root_thread_id" IS NULL AND "context_sources"."chat_thread_id" IS NULL AND "context_sources"."slug" = 'user')),
-	CONSTRAINT "context_sources_uploads_chat_only" CHECK ("context_sources"."slug" <> 'uploads' OR "context_sources"."scope" = 'chat'),
+	CONSTRAINT "context_sources_exactly_one_scope" CHECK (("context_sources"."scope" = 'project' AND "context_sources"."project_id" IS NOT NULL AND "context_sources"."user_id" IS NULL AND "context_sources"."work_id" IS NULL AND "context_sources"."root_thread_id" IS NULL) OR ("context_sources"."scope" = 'work' AND "context_sources"."project_id" IS NULL AND "context_sources"."user_id" IS NULL AND "context_sources"."work_id" IS NOT NULL AND "context_sources"."root_thread_id" IS NULL) OR ("context_sources"."scope" = 'lineage' AND "context_sources"."project_id" IS NOT NULL AND "context_sources"."user_id" IS NULL AND "context_sources"."work_id" IS NULL AND "context_sources"."root_thread_id" IS NOT NULL AND "context_sources"."slug" = 'scratch') OR ("context_sources"."scope" = 'account' AND "context_sources"."user_id" IS NOT NULL AND "context_sources"."project_id" IS NULL AND "context_sources"."work_id" IS NULL AND "context_sources"."root_thread_id" IS NULL AND "context_sources"."slug" = 'user')),
+	CONSTRAINT "context_sources_no_uploads" CHECK ("context_sources"."slug" <> 'uploads'),
 	CONSTRAINT "context_sources_user_account_only" CHECK ("context_sources"."slug" <> 'user' OR "context_sources"."scope" = 'account'),
-	CONSTRAINT "context_sources_scope_valid" CHECK ("context_sources"."scope" IN ('project', 'work', 'lineage', 'chat', 'account')),
+	CONSTRAINT "context_sources_scope_valid" CHECK ("context_sources"."scope" IN ('project', 'work', 'lineage', 'account')),
 	CONSTRAINT "context_sources_scope_work_fk" CHECK ("context_sources"."scope" <> 'work' OR "context_sources"."work_id" IS NOT NULL),
 	CONSTRAINT "context_sources_scope_project_fk" CHECK ("context_sources"."scope" = 'work' OR "context_sources"."work_id" IS NULL)
 );
@@ -566,7 +567,6 @@ CREATE TABLE "upload_intakes" (
 	"intake_id" text NOT NULL,
 	"actor_user_id" uuid NOT NULL,
 	"owner_thread_id" uuid,
-	"context_source_id" uuid,
 	"document_id" uuid NOT NULL,
 	"filename" text NOT NULL,
 	"mime_type" text NOT NULL,
@@ -1013,6 +1013,7 @@ ALTER TABLE "document_blocks" ADD CONSTRAINT "document_blocks_room_id_document_b
 ALTER TABLE "pending_notices" ADD CONSTRAINT "pending_notices_thread_id_threads_id_fk" FOREIGN KEY ("thread_id") REFERENCES "public"."threads"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tree_lists" ADD CONSTRAINT "tree_lists_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tree_lists" ADD CONSTRAINT "tree_lists_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "tree_lists" ADD CONSTRAINT "tree_lists_work_id_works_id_fk" FOREIGN KEY ("work_id") REFERENCES "public"."works"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "context_sources" ADD CONSTRAINT "context_sources_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "context_sources" ADD CONSTRAINT "context_sources_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "context_sources" ADD CONSTRAINT "context_sources_work_id_works_id_fk" FOREIGN KEY ("work_id") REFERENCES "public"."works"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -1028,7 +1029,6 @@ ALTER TABLE "link_ahead_refs" ADD CONSTRAINT "link_ahead_refs_settled_document_i
 ALTER TABLE "projects" ADD CONSTRAINT "projects_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "upload_intakes" ADD CONSTRAINT "upload_intakes_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "upload_intakes" ADD CONSTRAINT "upload_intakes_actor_user_id_users_id_fk" FOREIGN KEY ("actor_user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "upload_intakes" ADD CONSTRAINT "upload_intakes_context_source_id_context_sources_id_fk" FOREIGN KEY ("context_source_id") REFERENCES "public"."context_sources"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "works" ADD CONSTRAINT "works_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "works" ADD CONSTRAINT "works_created_by_user_id_users_id_fk" FOREIGN KEY ("created_by_user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_edit_parts" ADD CONSTRAINT "document_edit_parts_edit_id_document_edits_id_fk" FOREIGN KEY ("edit_id") REFERENCES "public"."document_edits"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -1125,10 +1125,13 @@ CREATE INDEX "credit_transactions_consumption_group" ON "credit_transactions" US
 CREATE INDEX "commands_thread" ON "commands" USING btree ("thread_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "document_block_rooms_document" ON "document_block_rooms" USING btree ("document_id");--> statement-breakpoint
 CREATE INDEX "pending_notices_thread" ON "pending_notices" USING btree ("thread_id","created_at","id");--> statement-breakpoint
-CREATE UNIQUE INDEX "context_sources_project_scope_slug" ON "context_sources" USING btree ("project_id","slug") WHERE "context_sources"."work_id" IS NULL AND "context_sources"."root_thread_id" IS NULL AND "context_sources"."chat_thread_id" IS NULL AND "context_sources"."deleted_at" IS NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "tree_lists_project" ON "tree_lists" USING btree ("project_id") WHERE "tree_lists"."project_id" IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "tree_lists_user" ON "tree_lists" USING btree ("user_id") WHERE "tree_lists"."user_id" IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "tree_lists_work" ON "tree_lists" USING btree ("work_id") WHERE "tree_lists"."work_id" IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "tree_lists_lineage" ON "tree_lists" USING btree ("root_thread_id") WHERE "tree_lists"."root_thread_id" IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "context_sources_project_scope_slug" ON "context_sources" USING btree ("project_id","slug") WHERE "context_sources"."work_id" IS NULL AND "context_sources"."root_thread_id" IS NULL AND "context_sources"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "context_sources_work_slug" ON "context_sources" USING btree ("work_id","slug") WHERE "context_sources"."work_id" IS NOT NULL AND "context_sources"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "context_sources_lineage_slug" ON "context_sources" USING btree ("root_thread_id","slug") WHERE "context_sources"."root_thread_id" IS NOT NULL;--> statement-breakpoint
-CREATE UNIQUE INDEX "context_sources_chat_slug" ON "context_sources" USING btree ("chat_thread_id","slug") WHERE "context_sources"."chat_thread_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "context_sources_account_slug" ON "context_sources" USING btree ("user_id","slug") WHERE "context_sources"."scope" = 'account' AND "context_sources"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "context_sources_project_sort" ON "context_sources" USING btree ("project_id","sort_order") WHERE "context_sources"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "document_links_target_document" ON "document_links" USING btree ("target_document_id");--> statement-breakpoint
@@ -1142,7 +1145,7 @@ CREATE INDEX "documents_in_no_view" ON "documents" USING btree ("in_no_view_sinc
 CREATE INDEX "link_ahead_refs_owner_unsettled" ON "link_ahead_refs" USING btree ("project_id","user_id","scheme","work_id","root_thread_id","chat_thread_id",md5("path")) WHERE "link_ahead_refs"."settled_document_id" IS NULL;--> statement-breakpoint
 CREATE INDEX "link_ahead_refs_settled_document" ON "link_ahead_refs" USING btree ("settled_document_id");--> statement-breakpoint
 CREATE INDEX "projects_user_last_activity_active" ON "projects" USING btree ("user_id","last_activity_at" DESC NULLS LAST) WHERE "projects"."deleted_at" IS NULL;--> statement-breakpoint
-CREATE INDEX "upload_intakes_owner_thread" ON "upload_intakes" USING btree ("owner_thread_id") WHERE "upload_intakes"."owner_thread_id" IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "upload_intakes_chat_path" ON "upload_intakes" USING btree ("project_id","owner_thread_id","final_path") WHERE "upload_intakes"."owner_thread_id" IS NOT NULL AND "upload_intakes"."state" = 'finalized';--> statement-breakpoint
 CREATE INDEX "upload_intakes_open_updated" ON "upload_intakes" USING btree ("updated_at") WHERE "upload_intakes"."state" IN ('reserved', 'object_stored');--> statement-breakpoint
 CREATE INDEX "works_project_updated_active" ON "works" USING btree ("project_id","updated_at" DESC NULLS LAST) WHERE "works"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "works_created_by_active" ON "works" USING btree ("created_by_user_id") WHERE "works"."deleted_at" IS NULL;--> statement-breakpoint
@@ -1630,7 +1633,7 @@ BEGIN
   ELSIF TG_TABLE_NAME = 'document_forks' THEN
     DELETE FROM document_snapshots WHERE room_key = 'fork:' || OLD.draft_id || ':' || OLD.document_id::text;
   ELSE
-    DELETE FROM document_snapshots WHERE room_key = 'tree:' || OLD.tree_list_id::text;
+    DELETE FROM document_snapshots WHERE room_key = 'tree:' || OLD.id::text;
   END IF;
   RETURN OLD;
 END;
@@ -1640,9 +1643,7 @@ CREATE TRIGGER documents_delete_room_snapshots AFTER DELETE ON public.documents 
 
 CREATE TRIGGER document_forks_delete_room_snapshots AFTER DELETE ON public.document_forks FOR EACH ROW EXECUTE FUNCTION public.delete_room_snapshots();
 
-CREATE TRIGGER projects_delete_room_snapshots AFTER DELETE ON public.projects FOR EACH ROW EXECUTE FUNCTION public.delete_room_snapshots();
-
-CREATE TRIGGER users_delete_room_snapshots AFTER DELETE ON public.users FOR EACH ROW EXECUTE FUNCTION public.delete_room_snapshots();
+CREATE TRIGGER tree_lists_delete_room_snapshots AFTER DELETE ON public.tree_lists FOR EACH ROW EXECUTE FUNCTION public.delete_room_snapshots();
 
 CREATE FUNCTION public.create_account_source() RETURNS trigger
     LANGUAGE plpgsql

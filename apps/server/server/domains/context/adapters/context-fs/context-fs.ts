@@ -173,22 +173,11 @@ export class ContextFS implements ContextSchemeAdapter {
     return found.kind === "found" ? found.node : null;
   }
 
-  private async findAddressedDocument(
-    view: TreeView,
-    path: string,
-  ): Promise<ContextDocument | null> {
-    const visible = await this.findDocumentAt(view, path);
-    if (visible || view.kind === "live") return visible;
-    const physical = await this.findDocumentAt(LIVE_TREE, path);
-    if (!physical) return null;
-    return (await this.store.findDocumentById(view, physical.id)) ? physical : null;
-  }
-
   async stat(path: string): Promise<Result<AdapterFileRef | null, AdapterFault>> {
     const parsed = parseDocumentPath(this.scheme, path);
     if (!parsed.ok) return parsed;
     const view = this.readTreeView();
-    const doc = parsed.value ? await this.findAddressedDocument(view, path) : null;
+    const doc = parsed.value ? await this.findDocumentAt(view, path) : null;
     if (!doc || !parsed.value) return Ok(null);
 
     return fileRefOf(doc, joinPath(parsed.value.dir.join("/"), doc.segment));
@@ -200,7 +189,7 @@ export class ContextFS implements ContextSchemeAdapter {
     const parsed = parseDocumentPath(this.scheme, path);
     if (!parsed.ok) return parsed;
     const view = this.readTreeView();
-    const doc = parsed.value ? await this.findAddressedDocument(view, path) : null;
+    const doc = parsed.value ? await this.findDocumentAt(view, path) : null;
     if (!doc) return Ok(null);
     if (doc.fileType !== null) {
       return {
@@ -223,7 +212,7 @@ export class ContextFS implements ContextSchemeAdapter {
     if (!parsed.ok) return parsed;
     if (!parsed.value) return Err({ code: "not_found" });
     return this.placement.run(options?.origin, async (_target, view) => {
-      const id = options?.documentId ?? (await this.findAddressedDocument(view, path))?.id;
+      const id = options?.documentId ?? (await this.findDocumentAt(view, path))?.id;
       if (!id) return Err({ code: "not_found" });
       const [located, sourceId] = await Promise.all([
         this.store.findDocumentById(view, id),

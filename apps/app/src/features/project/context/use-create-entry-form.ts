@@ -12,6 +12,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { FileCode, Folder } from "lucide-react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
+import { scratchListOf } from "@/client/query/useProjectTree";
 import { type InlineEdit, useInlineEdit } from "@/components/ui/use-inline-edit";
 import { writeFirstAgentText } from "@/features/agents/agent-file-template";
 import type { ContextCreateKind } from "./context-create-kind";
@@ -22,6 +23,8 @@ import {
 } from "./context-entry-name";
 import { fileKindIcon } from "./context-file-icon";
 import { useEntryActions } from "./entry-drag/entry-actions";
+
+import { useScopeScratchSource } from "./use-scratch-trees";
 
 export type UseCreateEntryFormOptions = {
   projectId: string;
@@ -51,6 +54,7 @@ export function useCreateEntryForm({
 }: UseCreateEntryFormOptions): CreateEntryForm {
   const actions = useEntryActions(projectId);
   const registry = useDocumentSessionRegistry();
+  const scratch = useScopeScratchSource(scheme === "scratch" ? projectId : "");
 
   const storeName = (typed: string): StoredFilenameResult => {
     const leaf = normalEntryName("folder", typed);
@@ -69,7 +73,13 @@ export function useCreateEntryForm({
       const filetype = stored?.filename.filetype ?? "markdown";
       if (stored && classifyFiletype(filetype).kind !== "tracked")
         throw new Error(t`This name can't be used. Try a different one.`);
-      const made = (scheme === "user" ? actions.account : actions.project).create({
+      const made = (
+        scheme === "scratch"
+          ? actions.inList(scratchListOf(scratch?.owner ?? {}) ?? undefined)
+          : scheme === "user"
+            ? actions.account
+            : actions.project
+      ).create({
         parentId,
         name: stored?.name ?? typed,
         ...(kind === "folder"

@@ -1,3 +1,4 @@
+import type { TreeListRef } from "@meridian/contracts/protocol";
 import { userActor } from "@meridian/project-tree";
 import { type KeyboardEvent, useMemo, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
@@ -21,10 +22,15 @@ function isTextField(target: EventTarget | null): boolean {
   );
 }
 
-export function useSidebarUndo(projectId: string, version: TreeVersion) {
+export function useSidebarUndo(
+  projectId: string,
+  version: TreeVersion,
+  scratchRef: TreeListRef | null,
+) {
   const accountId = useAccountId();
   const project = useTreeList({ kind: "project", projectId });
   const account = useTreeList({ kind: "account", userId: accountId });
+  const scratch = useTreeList(scratchRef);
   const closed = useClosedOwners(projectId);
   const pressing = useRef(false);
   return useMemo(
@@ -34,13 +40,14 @@ export function useSidebarUndo(projectId: string, version: TreeVersion) {
         event.preventDefault();
         return true;
       },
-      press(accountList: boolean, source: string | null) {
-        const session = (accountList ? account : project).session;
-        if (!session || pressing.current) return;
+      press(list: "project" | "account" | "scratch", source: string | null) {
+        const { session, snapshot } =
+          list === "scratch" ? scratch : list === "account" ? account : project;
+        if (!session || snapshot?.readOnly || pressing.current) return;
         pressing.current = true;
         const from = document.activeElement;
         const follow = from ? followFocusFrom(from) : null;
-        const { view } = accountList ? LIVE_VERSION : version;
+        const { view } = list === "project" ? version : LIVE_VERSION;
         void undoLatest(session, source, view, userActor(accountId), closed)
           .then((outcome) => {
             const [node] = outcome.kind === "undone" ? outcome.nodes : [];
@@ -51,6 +58,6 @@ export function useSidebarUndo(projectId: string, version: TreeVersion) {
           });
       },
     }),
-    [account, project, version, accountId, closed],
+    [account, project, scratch, version, accountId, closed],
   );
 }

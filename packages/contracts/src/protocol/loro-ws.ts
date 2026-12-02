@@ -1,7 +1,7 @@
 import { CrdtType, JoinErrorCode, RoomErrorCode } from "loro-protocol";
 import { z } from "zod";
 import { CLOSED_OWNER_WHYS, type ClosedOwnerWhy } from "../commands/index.js";
-import type { DocumentId, DraftId } from "../ids.js";
+import type { DocumentId, DraftId, ThreadId, WorkId } from "../ids.js";
 
 export const LORO_WS_PATH = "/ws/loro";
 
@@ -10,7 +10,9 @@ export const LORO_PING = "ping";
 
 export type TreeListRef =
   | { kind: "project"; projectId: string }
-  | { kind: "account"; userId: string };
+  | { kind: "account"; userId: string }
+  | { kind: "work-scratch"; workId: WorkId }
+  | { kind: "lineage-scratch"; rootThreadId: ThreadId };
 
 export type LoroRoom =
   | { kind: "live"; documentId: DocumentId }
@@ -26,9 +28,16 @@ export function loroRoomName(room: LoroRoom): string {
     case "fork":
       return `fork:${room.draftId}:${room.documentId}`;
     case "tree":
-      return room.list.kind === "project"
-        ? `tree:project:${room.list.projectId}`
-        : `tree:account:${room.list.userId}`;
+      switch (room.list.kind) {
+        case "project":
+          return `tree:project:${room.list.projectId}`;
+        case "account":
+          return `tree:account:${room.list.userId}`;
+        case "work-scratch":
+          return `tree:work-scratch:${room.list.workId}`;
+        case "lineage-scratch":
+          return `tree:lineage-scratch:${room.list.rootThreadId}`;
+      }
   }
 }
 
@@ -41,6 +50,10 @@ export function parseLoroRoomName(name: string): LoroRoom | null {
   if (kind === "tree" && parts.length === 2) {
     if (parts[0] === "project")
       return { kind: "tree", list: { kind: "project", projectId: parts[1] } };
+    if (parts[0] === "work-scratch")
+      return { kind: "tree", list: { kind: "work-scratch", workId: parts[1] } };
+    if (parts[0] === "lineage-scratch")
+      return { kind: "tree", list: { kind: "lineage-scratch", rootThreadId: parts[1] } };
     if (parts[0] === "account")
       return { kind: "tree", list: { kind: "account", userId: parts[1] } };
   }

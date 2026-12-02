@@ -37,7 +37,7 @@ import type {
   TreeListStore,
 } from "../ports/tree-list-store.js";
 import { writeKeysForLists } from "../ports/tree-list-store.js";
-import { listIdOf, readConnection } from "./tree-list-facts.js";
+import { ensureListId, listAccess, listIdOf, readConnection } from "./tree-list-facts.js";
 import { claimNodeIds, NodeIdRefusedError, syncRows } from "./tree-list-rows.js";
 
 type Copy = { doc: LoroDoc; writer: TreeWriter; pending: object | null; retired: boolean };
@@ -187,7 +187,7 @@ export function createDrizzleTreeListStore(deps: {
         await confirmScopedEdits();
         const held: Held[] = [];
         for (const list of lists) {
-          const listId = await listIdOf(tx, list);
+          const listId = await ensureListId(tx, list);
           if (listId === null) throw new Error("The list's project or account is gone");
           const copy = await copyAtHead(tx, listId, owner);
           hold(copy);
@@ -260,19 +260,26 @@ export function createDrizzleTreeListStore(deps: {
 
   return {
     open: async ({ list, accountId }) => {
-      const [row] = await (db as DrizzleDb).execute<{
-        listId: string;
-        owner: string;
-        live: boolean;
-      }>(
-        list.kind === "project"
-          ? sql`SELECT tree_list_id::text AS "listId", user_id::text AS owner,
-              deleted_at IS NULL AS live FROM projects WHERE id = ${list.projectId}::uuid`
-          : sql`SELECT tree_list_id::text AS "listId", id::text AS owner, true AS live
-              FROM users WHERE id = ${list.userId}::uuid`,
-      );
-      if (!row) return "unknown";
-      return row.owner === accountId && row.live ? { listId: row.listId } : "denied";
+      const access = await listAccess(db, list, accountId);
+      if (typeof access === "string") return access;
+      const resolved = access.list;
+      const listId =
+        (await listIdOf(db, list)) ??
+        (await runInDrizzleTransaction(
+          db,
+          { label: "tree_list.open", writeKeys: writeKeysForLists([resolved]) },
+          async () => {
+            const current = await listAccess(db, list, accountId);
+            return typeof current === "string" ? null : ensureListId(db, current.list);
+          },
+        ));
+      if (!listId) return "unknown";
+      return {
+        listId,
+        permission: access.readOnlyWhy ? "read" : "write",
+        readOnlyWhy: access.readOnlyWhy,
+        projectId: resolved.kind === "account" ? undefined : resolved.projectId,
+      };
     },
 
     readSince: async ({ listId, version }) => {
@@ -292,11 +299,14 @@ export function createDrizzleTreeListStore(deps: {
       }
     },
 
-    admit: ({ list, accountId, update }) =>
-      withLists([list], async (tx, [held], owner) => {
+    admit: async ({ list, accountId, update }) => {
+      const access = await listAccess(db, list, accountId);
+      if (typeof access === "string") throw new Error("The account cannot write this list");
+      return withLists([access.list], async (tx, [held], owner) => {
         const { copy, listId } = held as Held;
-        const connection = await readConnection(tx, list, accountId);
-        if (!connection) throw new Error("The account cannot write this list");
+        if (typeof (await listAccess(tx, list, accountId)) === "string")
+          throw new Error("The account cannot write this list");
+        const connection = await readConnection(tx, access.list);
         const before = docVersion(copy.doc);
         const admitted = admit(copy.writer, update, connection);
         if (unchanged(copy.doc, before)) return { committed: null };
@@ -305,8 +315,9 @@ export function createDrizzleTreeListStore(deps: {
         const live = admitted.records.filter((record) => !dropped.has(record.id));
         const failed = await claimNodeIds(tx, listId, live);
         const made = live.filter((record) => record.type !== "create" || !failed.has(record.node));
-        return { committed: await commitChange(tx, list, copy, listId, before, made, []) };
-      }),
+        return { committed: await commitChange(tx, access.list, copy, listId, before, made, []) };
+      });
+    },
 
     submit: ({ lists, make }) =>
       withLists(lists, async (tx, held, owner) => {
@@ -355,11 +366,13 @@ export function createDrizzleTreeListStore(deps: {
         const writers: ListWriter[] = [];
         for (const list of lists) {
           const listId = await listIdOf(tx, list);
-          if (listId === null) throw new Error("The list's project or account is gone");
-          const copy = await viewCopy(tx, list, listId);
+          if (listId === null && (list.kind === "account" || list.kind === "project"))
+            throw new Error("The list's project or account is gone");
+          const copy = listId === null ? copyOf(null) : await viewCopy(tx, list, listId);
+          if (listId === null) copy.retired = true;
           hold(copy);
           held.push(copy);
-          writers.push({ writer: copy.writer, list: listId });
+          writers.push({ writer: copy.writer, list: listId ?? "" });
         }
         return view(writers);
       } finally {

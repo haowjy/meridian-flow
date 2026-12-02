@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { draftItemKey, type ProjectId } from "@meridian/contracts";
 import { type ToolContentPart, toolContentText } from "@meridian/contracts/threads";
 import { LIVE, type TreeWriter, userActor } from "@meridian/project-tree";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { writeMarkdown } from "../domains/collab/test-support/bound-writes.js";
 import { createDrizzleLinkAheadRegistry } from "../domains/context/adapters/drizzle-link-ahead-registry.js";
@@ -214,7 +214,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         discard: (documentId: string) => press("discard", documentId),
       };
     }
-    it("drafts a Scratch move into the manuscript and applies it", async () => {
+    it("copies Scratch into the manuscript draft and applies only the copy", async () => {
       const script = await start();
       const drafting = runtimes.script(script.runtime, OTHER);
       let result = "";
@@ -226,20 +226,34 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         });
       });
 
-      expect(result).toContain("not applied yet");
+      expect(result).toContain("copied to manuscript/sect-notes");
       expect(await placement(SCRATCH_NOTE)).toMatchObject({
         name: "sect-notes",
         sourceId: SCRATCH_SOURCE,
         deletedAt: null,
       });
-      expect(await review(script).item(SCRATCH_NOTE)).toMatchObject({
-        contextLocation: { scheme: "manuscript", path: "/sect-notes" },
-      });
-
-      expect(await review(script).apply(SCRATCH_NOTE)).toMatchObject({ status: "pressed" });
-      expect(await placement(SCRATCH_NOTE)).toMatchObject({
+      expect(await review(script).item(SCRATCH_NOTE)).toBeUndefined();
+      const draft = await draftOf(OTHER_WORK_ID);
+      const [copy] = await db
+        .select()
+        .from(schema.draftTreeNodes)
+        .where(
+          and(
+            eq(schema.draftTreeNodes.draftId, draft),
+            eq(schema.draftTreeNodes.contextSourceId, SOURCE_ID),
+          ),
+        );
+      expect(copy).toMatchObject({ name: "sect-notes", existsOnlyInDraft: true });
+      expect(copy.id).not.toBe(SCRATCH_NOTE);
+      expect(await review(script).apply(copy.id)).toMatchObject({ status: "pressed" });
+      expect(await placement(copy.id)).toMatchObject({
         name: "sect-notes",
         sourceId: SOURCE_ID,
+        deletedAt: null,
+      });
+      expect(await placement(SCRATCH_NOTE)).toMatchObject({
+        name: "sect-notes",
+        sourceId: SCRATCH_SOURCE,
         deletedAt: null,
       });
     });

@@ -174,7 +174,7 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
       const resolved = await deps.resolve(source.uri);
       if (!resolved.ok) return resolved;
       const { adapter, canonical, path } = resolved.value;
-      const copy = adapter.copy;
+      const copy = adapter.copySource ?? adapter.copy;
       if (!copy) {
         return Err({
           code: "invalid_operation",

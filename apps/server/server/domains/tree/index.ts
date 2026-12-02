@@ -1,4 +1,9 @@
 export {
+  type ChatUploadRow,
+  chatUploadUri,
+  loadChatUploadRows,
+} from "./adapters/chat-upload-rows.js";
+export {
   type CatalogFileRow,
   mapAuthoritativeFile,
   sourceAuthority,
@@ -42,6 +47,7 @@ export {
   type ListWriter,
   type TreeList,
   type TreeListStore,
+  type TreeOwner,
   TreeRefusal,
   writeKeysForLists,
 } from "./ports/tree-list-store.js";

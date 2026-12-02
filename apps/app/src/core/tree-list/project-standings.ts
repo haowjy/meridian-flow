@@ -1,4 +1,9 @@
-import { type DocumentStanding, listIsReadable, standingAcross } from "@/core/tree-list/standing";
+import {
+  type DocumentStanding,
+  listIsReadable,
+  standingAcross,
+  standingIn,
+} from "@/core/tree-list/standing";
 import type { TreeListHandle, TreeListRegistry } from "@/core/tree-list/tree-list-registry";
 import type { TreeListSnapshot } from "@/core/tree-list/tree-list-session";
 
@@ -32,6 +37,7 @@ export class ProjectStandings {
       };
       const stopProject = handle.session.subscribe(changed);
       const stopAccount = account.session.subscribe(changed);
+      const stopScratch = this.lists.subscribeScratch(changed);
       const entry: Watched = {
         handle,
         account,
@@ -41,6 +47,7 @@ export class ProjectStandings {
         stop: () => {
           stopProject();
           stopAccount();
+          stopScratch();
         },
       };
       this.projects.set(projectId, entry);
@@ -90,6 +97,14 @@ export class ProjectStandings {
         projection: session.replay(),
       });
       answer = standingAcross(list(watched.handle), list(watched.account), documentId);
+      if (answer.kind === "not-in-list") {
+        for (const session of this.lists.scratchSessions()) {
+          const placed = standingIn(session.getSnapshot(), session.replay(), documentId);
+          if (placed.kind === "not-in-list" || placed.kind === "waiting") continue;
+          answer = placed;
+          break;
+        }
+      }
       watched.answers.set(documentId, answer);
     }
     return answer;

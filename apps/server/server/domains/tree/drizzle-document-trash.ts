@@ -26,6 +26,7 @@ import { currentDrizzleDb, runInDrizzleTransaction } from "../../shared/drizzle-
 import { type EventSink, emitEvent } from "../observability/index.js";
 import { createObjectRelease, type ObjectStorePort } from "../storage/index.js";
 import { trashActorsOf } from "./adapters/trash-removals.js";
+import { treeListOfSource } from "./adapters/tree-list-facts.js";
 import type { DocumentPurgeDisposal, DocumentTrash } from "./ports/document-trash.js";
 import {
   type TreeList,
@@ -267,8 +268,7 @@ export function createDrizzleDocumentTrash(deps: {
         deps.db,
         {
           label: "trash.purge_entry",
-          writeKeys:
-            list.kind === "project" ? { projects: [list.projectId] } : { accounts: [list.userId] },
+          writeKeys: writeKeysForLists([list]),
         },
         async () => {
           const { result: taken } = await deps.tree.submit({
@@ -322,28 +322,29 @@ export function createDrizzleDocumentTrash(deps: {
   async function dueEntries(cutoff: Date, after: { at: string; id: string } | undefined) {
     const rowsDue = await currentDrizzleDb(deps.db).execute<{
       deleteId: string;
-      projectId: string | null;
-      userId: string | null;
+      sourceId: string;
       at: string;
     }>(sql`
-      SELECT t.trash_record AS "deleteId", p.id::text AS "projectId", u.id::text AS "userId",
+      SELECT t.trash_record AS "deleteId", min(cs.id::text) AS "sourceId",
         min(t.trashed_at)::text AS "at"
       FROM tree_nodes t
         JOIN context_sources cs ON cs.id = t.context_source_id
-        LEFT JOIN projects p ON p.tree_list_id = t.list_id
-        LEFT JOIN users u ON u.tree_list_id = t.list_id
+        LEFT JOIN works w ON w.id = cs.work_id
+        LEFT JOIN projects p ON p.id = coalesce(cs.project_id, w.project_id)
       WHERE t.trash_record IS NOT NULL
-      GROUP BY t.list_id, t.trash_record, p.id, p.deleted_at, u.id
+      GROUP BY t.list_id, t.trash_record, p.deleted_at
       HAVING max(t.trashed_at) <= ${cutoff.toISOString()}::timestamptz
         AND bool_and(cs.deleted_at IS NULL) AND p.deleted_at IS NULL
         ${after ? sql`AND (min(t.trashed_at), t.trash_record) > (${after.at}::timestamptz, ${after.id})` : sql``}
       ORDER BY min(t.trashed_at), t.trash_record
       LIMIT ${ENTRY_PAGE}`);
-    return rowsDue.map((row) => ({
-      deleteId: row.deleteId,
-      at: row.at,
-      list: ownerFrom(row),
-    }));
+    return Promise.all(
+      rowsDue.map(async (row) => ({
+        deleteId: row.deleteId,
+        at: row.at,
+        list: await treeListOfSource(deps.db, row.sourceId),
+      })),
+    );
   }
 
   async function purgeUnviewed(

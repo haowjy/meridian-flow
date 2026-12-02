@@ -13,7 +13,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { type TreeViewResult, useProjectTreeViews } from "@/client/query/useProjectTree";
+import {
+  scratchListOf,
+  type TreeViewResult,
+  useProjectTreeViews,
+} from "@/client/query/useProjectTree";
 import { useWorks } from "@/client/query/useWorks";
 import { useWorkState } from "@/client/query/work-state";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
@@ -366,11 +370,14 @@ export function SourcesBody({
       return;
     }
   }, [revealedFolder, catalogs, follow, showTab]);
-  const undo = useSidebarUndo(projectId, version);
+  const undo = useSidebarUndo(projectId, version, scratchListOf({ workId: scratchWorkId }));
   const { openDraftFile } = useItemLauncher();
   const selectFile = useCallback<WriteSources["onSelectFile"]>(
     (scheme, file, options) => {
-      const draft = scheme !== "user" && drafting && shell ? shell.draftOf(file.documentId) : null;
+      const draft =
+        scheme !== "user" && scheme !== "scratch" && drafting && shell
+          ? shell.draftOf(file.documentId)
+          : null;
       if (!draft || !shell) return onSelectFile(scheme, file, options);
       openDraftFile(draft, shell.draftId);
       onPicked?.();
@@ -383,10 +390,12 @@ export function SourcesBody({
       Object.fromEntries(
         TREE_SCHEMES.map((scheme) => [
           scheme,
-          scheme === "user" || (!ended && (scheme !== "scratch" || scratchWritable)),
+          scheme === "scratch"
+            ? scratchWritable && !catalogs.scratch.readOnly
+            : scheme === "user" || !ended,
         ]),
       ) as Record<TreeKey, boolean>,
-    [scratchWritable, ended],
+    [scratchWritable, catalogs.scratch.readOnly, ended],
   );
   const areas = useMemo<MoveArea[]>(
     () =>
@@ -396,10 +405,10 @@ export function SourcesBody({
           ? [
               {
                 scheme,
-                owner: { workId: editorWorkId },
+                owner: { workId: scheme === "scratch" ? scratchWorkId : editorWorkId },
                 tree,
                 writable: writable[scheme],
-                ...(scheme !== "user" && drafting && shell
+                ...(scheme !== "user" && scheme !== "scratch" && drafting && shell
                   ? {
                       view: {
                         kind: "draft" as const,
@@ -411,7 +420,7 @@ export function SourcesBody({
             ]
           : [];
       }),
-    [catalogs, editorWorkId, writable, drafting, shell],
+    [catalogs, editorWorkId, scratchWorkId, writable, drafting, shell],
   );
   const list = useEntryList({ projectId, areas });
   const dropImport = useOptionalImports()?.drop;
@@ -470,8 +479,12 @@ export function SourcesBody({
           className="flex min-h-0 flex-1 flex-col outline-none"
           onKeyDown={(event) => {
             const root = isTreeKey(source) ? catalogs[source].tree?.root.entryId : undefined;
-            if (source === "changes" && undo.handles(event)) undo.press(false, null);
-            else if (root && undo.handles(event)) undo.press(source === "user", root);
+            if (source === "changes" && undo.handles(event)) undo.press("project", null);
+            else if (root && undo.handles(event))
+              undo.press(
+                source === "scratch" ? "scratch" : source === "user" ? "account" : "project",
+                root,
+              );
           }}
         >
           <SourceTabs

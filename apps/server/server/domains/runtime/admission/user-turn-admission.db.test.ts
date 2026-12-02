@@ -42,7 +42,6 @@ if (!RUN) {
     const THREAD = "00000000-0000-4000-8000-000000000f53" as never;
     const WORK = "00000000-0000-4000-8000-000000000f55" as never;
     const ROLLBACK_THREAD = "00000000-0000-4000-8000-000000000f54" as never;
-    const SOURCE = "00000000-0000-4000-8000-000000000f58" as never;
     const DOCUMENT = "00000000-0000-4000-8000-000000000f59" as never;
     const ROLLBACK_DOCUMENT = "00000000-0000-4000-8000-000000000f60" as never;
 
@@ -81,19 +80,18 @@ if (!RUN) {
 
     async function seedUpload(documentId: string, suffix: string) {
       const uri = `.meridian/chats/c1/uploads/map-${suffix}.png`;
-      const { treeSeeder } = await import("../../../test-support/tree-seed.js");
-      await treeSeeder(firstDb).file(
-        SOURCE,
-        `map-${suffix}.png`,
-        { storageKey: `uploads/${PROJECT}/${documentId}`, mime: "image/png", size: 1 },
-        { id: documentId },
-      );
+      await firstDb.insert(schema.documents).values({
+        id: documentId,
+        projectId: PROJECT,
+        storageUrl: `uploads/${PROJECT}/${documentId}`,
+        mimeType: "image/png",
+        sizeBytes: 1,
+      });
       await firstDb.insert(schema.uploadIntakes).values({
         projectId: PROJECT,
         intakeId: `intake-${suffix}`,
         actorUserId: USER,
         ownerThreadId: THREAD,
-        contextSourceId: SOURCE,
         documentId: documentId as never,
         filename: `map-${suffix}.png`,
         mimeType: "image/png",
@@ -158,8 +156,8 @@ if (!RUN) {
                         projectId: PROJECT,
                         workId: "00000000-0000-4000-8000-000000000f70",
                       },
-                      sourceId: SOURCE,
-                      parentId: SOURCE,
+                      sourceId: THREAD,
+                      parentId: THREAD,
                       name: "map.png",
                       aliases: [],
 
@@ -236,13 +234,6 @@ if (!RUN) {
         workId: WORK,
         projectId: PROJECT,
         isPrimary: true,
-      });
-      await firstDb.insert(schema.contextSources).values({
-        id: SOURCE,
-        projectId: PROJECT,
-        slug: "uploads",
-        scope: "chat",
-        chatThreadId: THREAD,
       });
       const uri = await seedUpload(DOCUMENT, "commit");
       const rollbackUri = await seedUpload(ROLLBACK_DOCUMENT, "rollback");

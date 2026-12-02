@@ -1,4 +1,5 @@
 import type { DocumentId, DraftId } from "@meridian/contracts";
+import { loroRoomName } from "@meridian/contracts/protocol";
 import { deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { ThreadId, WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
@@ -10,6 +11,7 @@ import {
   promptBakes,
   threads,
   threadWorks,
+  treeLists,
   turns,
   uploadIntakes,
   works,
@@ -29,7 +31,11 @@ import {
   objectStoreKeyFromStorageUrl,
 } from "../../storage/index.js";
 import type { TreeListStore } from "../../tree/index.js";
-import { type DocumentContentEnd, releaseDocumentContent } from "../../tree/index.js";
+import {
+  type DocumentContentEnd,
+  releaseDocumentContent,
+  treeListOfSource,
+} from "../../tree/index.js";
 import type { WorkDraftDisposal } from "../ports/work-draft-disposal.js";
 import type { WorkProjectionMutation } from "./work-projection-mutation.js";
 
@@ -206,9 +212,6 @@ export function createDrizzleWorkPurger(deps: {
               lockedTree.threadIds.length
                 ? inArray(contextSources.rootThreadId, lockedTree.threadIds)
                 : sql`false`,
-              lockedTree.threadIds.length
-                ? inArray(contextSources.chatThreadId, lockedTree.threadIds)
-                : sql`false`,
             ),
           ),
       ]);
@@ -226,16 +229,34 @@ export function createDrizzleWorkPurger(deps: {
           ).map((row) => row.id)
         : [];
       const disposed = await disposeDrafts(purgedRoots);
-      const sources = new Set<string>(sourceRows.map(({ id }) => id));
-      const released =
-        sources.size === 0
-          ? { storageUrls: [] as string[] }
-          : await deps.tree
-              .submit({
-                lists: [{ kind: "project", projectId: work.projectId }],
-                make: ([{ writer }]) => purgeSources(writer, sources),
+      const byList = new Map<
+        string,
+        { list: Awaited<ReturnType<typeof treeListOfSource>>; sources: Set<string> }
+      >();
+      for (const { id } of sourceRows) {
+        const list = await treeListOfSource(deps.db, id);
+        const key = loroRoomName({ kind: "tree", list });
+        const group = byList.get(key) ?? { list, sources: new Set<string>() };
+        group.sources.add(id);
+        byList.set(key, group);
+      }
+      const groups = [...byList.values()];
+      const purged =
+        groups.length === 0
+          ? []
+          : (
+              await deps.tree.submit({
+                lists: groups.map(({ list }) => list),
+                make: (copies) =>
+                  copies.flatMap(({ writer }, index) =>
+                    purgeSources(writer, groups[index].sources),
+                  ),
               })
-              .then(({ result }) => releaseDocumentContent(deps.db, deps.collab, result));
+            ).result;
+      const released = await releaseDocumentContent(deps.db, deps.collab, [
+        ...purged,
+        ...uploads.map(({ documentId }) => documentId),
+      ]);
       const objectKeys = [
         ...uploads.flatMap((upload) => [
           upload.objectKey,
@@ -256,13 +277,14 @@ export function createDrizzleWorkPurger(deps: {
       await activeDb.delete(projectResults).where(eq(projectResults.deletedByWorkId, workId));
       if (lockedTree.threadIds.length > 0) {
         await activeDb
+          .delete(uploadIntakes)
+          .where(inArray(uploadIntakes.ownerThreadId, lockedTree.threadIds));
+        await activeDb
           .delete(contextSources)
-          .where(
-            or(
-              inArray(contextSources.rootThreadId, lockedTree.threadIds),
-              inArray(contextSources.chatThreadId, lockedTree.threadIds),
-            ),
-          );
+          .where(inArray(contextSources.rootThreadId, lockedTree.threadIds));
+        await activeDb
+          .delete(treeLists)
+          .where(inArray(treeLists.rootThreadId, lockedTree.threadIds));
         await activeDb
           .delete(eventJournal)
           .where(inArray(eventJournal.threadId, lockedTree.threadIds));

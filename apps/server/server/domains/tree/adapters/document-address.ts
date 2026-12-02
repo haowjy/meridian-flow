@@ -11,7 +11,7 @@ import {
 } from "../../../shared/drizzle-transaction.js";
 import type { DocumentAddressStore } from "../ports/document-address.js";
 import type { AheadHolder } from "../ports/link-ahead-registry.js";
-import type { TreeList } from "../ports/tree-list-store.js";
+import type { TreeOwner } from "../ports/tree-list-store.js";
 import { sameOwner } from "../source-owner.js";
 import {
   type DocumentAddress,
@@ -20,6 +20,7 @@ import {
   presentSourceId,
 } from "../tree-addresses.js";
 import { createTreeReader, LIVE_TREE } from "../tree-view.js";
+import { loadChatUploadRows } from "./chat-upload-rows.js";
 
 export { loadDocumentAddresses, loadFolderAddresses } from "../tree-addresses.js";
 
@@ -48,6 +49,14 @@ export async function documentAt(
   db: Database,
   at: DocumentCoordinates,
 ): Promise<DocumentId | null> {
+  if (at.scheme === "uploads" && at.chatThreadId && at.owner.kind === "project") {
+    const [row] = await loadChatUploadRows(db, {
+      projectId: at.owner.projectId,
+      chatId: at.chatThreadId,
+      path: at.path,
+    });
+    return row && !row.hidden && !row.contentPurgedAt ? row.documentId : null;
+  }
   const sourceId = await presentSourceId(db, {
     scheme: at.scheme,
     workId: at.workId,
@@ -136,7 +145,7 @@ async function resolveAddressCoordinates(
       `Holder project ${input.holderProjectId} does not exist`,
     );
   const accountId = holder.userId;
-  const owner: TreeList =
+  const owner: TreeOwner =
     scheme === "user"
       ? { kind: "account", userId: accountId }
       : { kind: "project", projectId: input.holderProjectId };
@@ -225,7 +234,17 @@ export function createDrizzleDocumentAddressStore(db: Database): DocumentAddress
           (input.workId || input.rootThreadId || input.scheme !== "uploads")
         )
           return null;
-        if (input.scheme === "uploads" && !input.chatThreadId) return null;
+        if (input.scheme === "uploads") {
+          if (!input.chatThreadId) return null;
+          const [row] = await loadChatUploadRows(db, {
+            projectId: input.projectId,
+            chatId: input.chatThreadId,
+            path: input.path,
+          });
+          return row && !row.hidden && !row.contentPurgedAt
+            ? { kind: "current", documentId: row.documentId }
+            : null;
+        }
         if (!isOwnedSource(input.scheme) && input.workId !== null) return null;
         const sourceId = await presentSourceId(db, {
           scheme: input.scheme,

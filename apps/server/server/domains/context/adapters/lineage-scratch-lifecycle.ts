@@ -13,10 +13,6 @@ import type { LinkAheadRegistry } from "../../tree/index.js";
 import { LIVE_TREE, visibleDocuments } from "../../tree/index.js";
 import type { ProjectHintPort } from "../ports/project-hints.js";
 
-export function chatUploadsDeletedAt(chatThreadId: string | SQLWrapper) {
-  return sql`(SELECT chat.deleted_at FROM threads chat WHERE chat.id = ${chatThreadId})`;
-}
-
 export class LineageScratchUnavailableError extends Error {
   constructor() {
     super("Chat Scratch is unavailable because its lineage is gone");
@@ -121,13 +117,6 @@ export function createDrizzleLineageScratchLifecycle(
           named.flatMap(({ draft, projectId }) =>
             draft ? [{ type: "draft-hint" as const, projectId, draft }] : [],
           ),
-        );
-        await reconcileSources(
-          and(
-            eq(contextSources.scope, "chat"),
-            inArray(contextSources.chatThreadId, [...new Set(threadIds)]),
-          ),
-          sql`${chatUploadsDeletedAt(contextSources.chatThreadId)} IS NULL`,
         );
         for (const projectId of projectIds) liveness?.hints.publishSourcesHint(projectId);
       }),

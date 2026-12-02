@@ -12,6 +12,7 @@ import {
   readSegment,
   sourceAddress,
   type TrackedSchemaType,
+  type TreeListRef,
 } from "@meridian/contracts/protocol";
 import {
   isSourceRoot,
@@ -68,6 +69,7 @@ export type TreeDirectory = {
 export type TreeEntry = TreeDirectory | TreeFile;
 
 export type TreeView = {
+  list?: TreeListRef;
   root: TreeDirectory;
   children(parentId: string): readonly TreeEntry[];
   files(): readonly TreeFile[];
@@ -115,6 +117,7 @@ function classification(node: TreeNode) {
 }
 
 export function buildTreeView(input: {
+  list?: TreeListRef;
   projection: TreeProjection;
   liveProjection?: TreeProjection;
   scheme: ProjectContextTreeScheme;
@@ -202,6 +205,7 @@ export function buildTreeView(input: {
   };
 
   return {
+    list: input.list,
     root,
     children: (parentId) => childrenOfParent(parentId).map(entryOf),
     files,

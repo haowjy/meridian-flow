@@ -85,7 +85,10 @@ export type ReferenceSource = {
   ownerLabel: string;
 };
 
-export type ReferenceSourceView = { source: ReferenceSource; tree: TreeView };
+export type ReferenceSourceView = {
+  source: ReferenceSource;
+  tree: Pick<TreeView, "root" | "children" | "entry" | "descendants">;
+};
 
 export function referenceSourceOf(
   source: ContextSource,
@@ -108,16 +111,9 @@ export function referenceSourceOf(
             rootThreadId: source.owner.rootThreadId,
             rootThreadRef: "rootThreadRef" in address ? address.rootThreadRef : "",
           }
-        : source.owner.kind === "chat"
-          ? {
-              kind: "chat",
-              projectId,
-              chatId: source.owner.chatId,
-              chatRef: "chatRef" in address ? address.chatRef : null,
-            }
-          : source.owner.kind === "account"
-            ? { kind: "user", userId: accountId }
-            : { kind: "project", projectId };
+        : source.owner.kind === "account"
+          ? { kind: "user", userId: accountId }
+          : { kind: "project", projectId };
   return {
     id: source.id,
     scheme: source.scheme,

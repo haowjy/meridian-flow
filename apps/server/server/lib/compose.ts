@@ -225,6 +225,7 @@ import {
   type DocumentAddressResolver,
   type DocumentTrash,
   type LinkAheadRegistry,
+  loadChatUploadRows,
   type TreeListStore,
   type TreeReader,
 } from "../domains/tree/index.js";
@@ -585,7 +586,7 @@ export async function createProductionApp(input: {
   });
   const uploadIntake = createUploadIntake({
     repository: createDrizzleUploadIntakeRepository(db, projectHints),
-    content: createContextUploadContentPort(contextPorts),
+    content: createContextUploadContentPort(db, documentSync),
     objectStore,
     release: objectRelease,
     eventSink,
@@ -671,6 +672,7 @@ export async function createProductionApp(input: {
     history: createDrizzleDocumentLinkHistory(db),
     lineages: createDrizzleScratchLineages(db),
     chats: createDrizzleChatUploadsOwners(db),
+    uploadAt: async (at) => (await loadChatUploadRows(db, at))[0],
   });
   const { service: billing, usagePolicy: billingUsage } = billingDomain;
   const rateSource = registryTokenRateSource();
