@@ -31,17 +31,13 @@ type LegacySpaceArea = keyof typeof SPACE_PREFIXES;
 
 const LEGACY_SPACE_AREAS = Object.keys(SPACE_PREFIXES) as LegacySpaceArea[];
 
-function splitLegacySpacePath(path: string): { area: LegacySpaceArea; rest: string } | null {
+export function spaceAreaOf(path: string): { area: LegacySpaceArea; rest: string } | null {
   for (const area of LEGACY_SPACE_AREAS) {
     const prefix = SPACE_PREFIXES[area];
     if (path === prefix) return { area, rest: "" };
     if (path.startsWith(`${prefix}/`)) return { area, rest: path.slice(prefix.length + 1) };
   }
   return null;
-}
-
-export function spaceAreaOf(path: string): { area: LegacySpaceArea; rest: string } | null {
-  return splitLegacySpacePath(path);
 }
 
 const MOUNT_MODES = {
@@ -69,6 +65,7 @@ export function sameMount(a: Mount, b: Mount): boolean {
 
 const LEGACY_PREFIX = /^(manuscript|kb|agents|unfiled|user|scratch|uploads):\/+/i;
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+const SCHEME_URL = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 function isChatRef(value: string): boolean {
   return parseHandle(value)?.kind === "chat";
@@ -154,7 +151,7 @@ function readAbsolute(path: string): Address | null {
   const parts = segments(legacy ? path.slice(legacy[0].length) : path);
   if (parts.includes("..")) return null;
   if (legacy?.[1]) return readLegacy(legacy[1].toLowerCase(), parts);
-  if (SCHEME.test(path)) return null;
+  if (SCHEME_URL.test(path)) return null;
   const rooted = path.startsWith("/");
   return !rooted && parts[0] === "~"
     ? address({ kind: "home" }, parts.slice(1).join("/"))
@@ -179,8 +176,11 @@ export function resolveHref(href: string, holder: Address | null): Address | nul
   const path = decodeHrefPath(href.split(/[?#]/, 1)[0] ?? "");
   if (!path || path.startsWith("//")) return null;
   const trimmedStart = path.trimStart();
-  if (SCHEME.test(trimmedStart)) return readAbsolute(trimmedStart);
+  if (SCHEME.test(trimmedStart))
+    return LEGACY_PREFIX.test(trimmedStart) ? readAbsolute(trimmedStart) : null;
   if (path.startsWith("/") || path === "~" || path.startsWith("~/")) return readAbsolute(path);
+  // Models drop the leading "/" on system paths; no folder beside a document is named .meridian.
+  if (path === ".meridian" || path.startsWith(".meridian/")) return readAbsolute(`/${path}`);
   if (!holder?.path) return null;
 
   const parts = holder.path.split("/");
@@ -227,7 +227,7 @@ export function formatAddress(target: AddressParts): string {
   }
   switch (mount.kind) {
     case "space": {
-      const area = splitLegacySpacePath(path);
+      const area = spaceAreaOf(path);
       // Space paths outside the legacy areas have no scheme spelling.
       return area ? `${area.area}://${area.rest}` : `/${path}`;
     }
