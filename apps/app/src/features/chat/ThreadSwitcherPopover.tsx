@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
-import { Pencil, Plus } from "lucide-react";
+import { MessageSquarePlus, Pencil, Plus } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
@@ -144,28 +144,44 @@ export function ThreadSwitcherPopover({
         }}
       >
         <Picker label={t`Switch chat`}>
-          <PickerSection>
-            <li>
-              <ListRow
-                density="menu"
-                leading={<Plus className="text-muted-foreground" aria-hidden />}
-                title={<Trans>New chat</Trans>}
-                onOpen={() => {
-                  focusHandoff.current = true;
-                  changeOpen(false);
-                  void openNewChat();
-                }}
-              />
-            </li>
-          </PickerSection>
           {showSearch ? (
             <PickerSearch
               ref={searchRef}
               value={query}
               onChange={setQuery}
               label={t`Search chats`}
+              action={
+                <IconButton
+                  variant="default"
+                  size="sm"
+                  label={t`New chat`}
+                  onClick={() => {
+                    focusHandoff.current = true;
+                    changeOpen(false);
+                    void openNewChat();
+                  }}
+                  className="shrink-0"
+                >
+                  <MessageSquarePlus aria-hidden />
+                </IconButton>
+              }
             />
-          ) : null}
+          ) : (
+            <PickerSection>
+              <li>
+                <ListRow
+                  density="menu"
+                  leading={<Plus className="text-muted-foreground" aria-hidden />}
+                  title={<Trans>New chat</Trans>}
+                  onOpen={() => {
+                    focusHandoff.current = true;
+                    changeOpen(false);
+                    void openNewChat();
+                  }}
+                />
+              </li>
+            </PickerSection>
+          )}
           <PickerResults>
             {filteredThreads.length === 0 ? (
               <ListLine density="menu">

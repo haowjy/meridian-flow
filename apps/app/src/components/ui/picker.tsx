@@ -42,10 +42,19 @@ export function Picker({
   );
 }
 
-export function PickerSearch(
-  props: Omit<Parameters<typeof SearchField>[0], "listItem" | "className">,
-) {
-  return <SearchField {...props} listItem className="shrink-0" />;
+export function PickerSearch({
+  action,
+  ...props
+}: Omit<Parameters<typeof SearchField>[0], "listItem" | "className"> & {
+  action?: ReactNode;
+}) {
+  if (!action) return <SearchField {...props} listItem className="shrink-0" />;
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      <SearchField {...props} listItem className="min-w-0 flex-1" />
+      {action}
+    </div>
+  );
 }
 
 export function PickerResults({
