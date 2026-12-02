@@ -91,7 +91,6 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
         levelFiles: noLevelFiles,
         builtins: [await launchAgentsSource()],
         modelFor: (name) => name ?? "fixture-model",
-        unavailableReasons: () => [],
         modelUnavailable: () => [],
       });
       const generalRow = (

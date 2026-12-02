@@ -66,7 +66,6 @@ const catalog = createBoundAgentCatalog({
   levelFiles: levels,
   builtins,
   modelFor: (name) => name ?? "fixture-model",
-  unavailableReasons: () => [],
   modelUnavailable: () => [],
 });
 
@@ -189,7 +188,7 @@ try {
     });
   const fm = (frontmatter: string) =>
     alone(() => `---\nname: A\n${primary(frontmatter)}---\n\nBody.\n`);
-  const unavailable: Unavailable[] = [
+  const saveCases: Unavailable[] = [
     { name: "unparseable YAML", files: alone(() => "---\nname: [x\n---\n") },
     { name: "duplicate key", files: alone(() => "---\nname: A\nname: A\n---\n") },
     { name: "anchor", files: fm("description: &a A\n") },
@@ -280,6 +279,14 @@ try {
     ["modelInvocable (Mars info)", false],
     ["retired key permission (Mars warning)", true],
     ["retired key disallowed-tools (Mars warning)", true],
+    ["Flow block is a scalar (Mars warning)", true],
+    ["Flow block value is null (Mars warning)", true],
+    ["Flow key misspelled (no Mars diagnostic)", true],
+    ["Flow value invalid (no Mars diagnostic)", true],
+    ["scoped rule on a Flow tool", true],
+    ["missing skill", true],
+    ["unavailable subagent", true],
+    ["subagent that cannot be invoked", false],
     ["Flow namespace misspelled (Mars warning)", true],
     ["manifest with a misspelled table (Mars info)", false],
     ["skill with a diagnostic (Mars info)", false],
@@ -289,7 +296,7 @@ try {
     "manifest without schema = 1",
     "[package.tools] with an action Mars cannot read (package-tools.unreadable)",
   ]);
-  for (const [index, entry] of unavailable.entries()) {
+  for (const [index, entry] of saveCases.entries()) {
     const kind = saves.has(entry.name)
       ? "saves with a finding"
       : fails.has(entry.name)
@@ -306,12 +313,30 @@ try {
       );
       if (saves.has(entry.name)) {
         assert.equal(outcome.outcome, "saved", JSON.stringify(outcome.findings));
-        assert.equal(outcome.findings.length > 0, saves.get(entry.name));
-        assert.deepEqual(outcome.leftOut, []);
+        assert.equal(
+          outcome.findings.some(
+            (item) => item.severity === "warning" && item.file === `agents/${slug}.md`,
+          ) ||
+            outcome.findings.some(
+              (item) => item.severity === "warning" && item.file === "mars.toml",
+            ),
+          saves.get(entry.name),
+        );
+        assert.deepEqual(
+          outcome.leftOut,
+          entry.name === "unavailable subagent" ? [`agents/${slug}-child.md`] : [],
+        );
         assert.deepEqual(file?.unavailableReasons, []);
         const item = await listed(slug);
         assert.ok(item.selection, "no selection");
-        assert.equal((await catalog.resolvePrimary(USER, item.selection)).ok, true);
+        const bound = await catalog.resolvePrimary(USER, item.selection);
+        assert.ok(bound.ok);
+        if (
+          entry.name === "Flow value invalid (no Mars diagnostic)" ||
+          entry.name === "Flow block value is null (Mars warning)"
+        ) {
+          assert.equal(bound.configuration.permission, "read");
+        }
         return;
       }
       assert.ok(file, "the files don't list it");
@@ -391,9 +416,10 @@ try {
       expect: { tools: ["read", "grep"] },
     },
     {
-      name: "tools: * deny, read allow, write deny",
-      frontmatter: 'tools: {"*": deny, read: allow, write: deny}\n',
-      expect: { tools: ["read"], "disallowed-tools": ["write"] },
+      name: "tools: scoped denies win over both a projected write grant and an opt-in grant",
+      frontmatter:
+        'tools: {"*": deny, read: allow, write: allow, "write(kb/**)": deny, save_agents: allow, "save_agents(x)": deny}\n',
+      expect: { tools: ["read"], "disallowed-tools": ["write", "save_agents"] },
     },
     {
       name: "tools: read allow beside no allow-list",

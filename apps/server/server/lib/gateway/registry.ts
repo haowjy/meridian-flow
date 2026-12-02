@@ -1,11 +1,11 @@
-import type { GatewayConfig, ProviderConfig } from "@meridian-flow/runtime/gateway";
+import type { Gateway, GatewayConfig, ProviderConfig } from "@meridian-flow/runtime/gateway";
+import type { AgentModels } from "../../domains/packages/index.js";
 import {
   createLayeredTokenRateSource,
   MOCK_FIXTURE_TOKEN_RATES,
   type ModelTokenRate,
   type ModelTokenRateSource,
 } from "../../domains/runtime/costing/pricing.js";
-import type { ModelFor } from "../../domains/runtime/spawn/resolve-child-invocation.js";
 import snapshotJson from "./models-snapshot.json" with { type: "json" };
 import {
   compileModelRegistry,
@@ -58,15 +58,19 @@ export function promptHintsFor(modelId: string | undefined) {
 export function modelFor(gateway: {
   getDefaultModel(): string | undefined;
   listModels(): readonly { id: string; displayName?: string }[];
-}): ModelFor {
-  function name(named: string): string;
-  function name(named?: string): string | undefined;
-  function name(named?: string): string | undefined {
-    return named === undefined
-      ? gateway.getDefaultModel()
-      : resolveModelName(named, gateway.listModels());
+}): AgentModels["modelFor"] {
+  return (named) =>
+    named === undefined ? gateway.getDefaultModel() : resolveModelName(named, gateway.listModels());
+}
+
+export function agentModelUnavailableReasons(
+  gateway: Pick<Gateway, "listModels">,
+  model: string,
+): string[] {
+  if (!gateway.listModels().some((item) => item.id === model)) {
+    return [`The model ${model} isn't available.`];
   }
-  return name;
+  return [];
 }
 
 export function hasRealApiKey(key: string | undefined): boolean {

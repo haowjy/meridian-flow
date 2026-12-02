@@ -11,7 +11,6 @@ import {
   read,
   rewriteBlock,
   type SkillFields,
-  type ToolProjection,
   version,
 } from "@meridian-flow/mars-schema";
 
@@ -28,7 +27,7 @@ export const skillPath = (slug: string): `skills/${string}/SKILL.md` => `skills/
 export const agentSlugOf = (path: string): string | undefined => AGENT_PATH.exec(path)?.[1];
 export const skillSlugOf = (path: string): string | undefined => SKILL_PATH.exec(path)?.[1];
 
-export type { AgentFields, Check, Diagnostic, Prepared, SkillFields, ToolProjection };
+export type { AgentFields, Check, Diagnostic, Prepared, SkillFields };
 export { project as projectRules };
 
 const encoder = new TextEncoder();

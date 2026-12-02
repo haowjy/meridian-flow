@@ -2,7 +2,7 @@ import {
   DEFAULT_AGENT_PERMISSION,
   type ResolvedAgentConfiguration,
 } from "@meridian/contracts/agents";
-import type { ModelPolicyRule } from "@meridian-flow/mars-schema";
+import { effortLevels, type ModelPolicyRule } from "@meridian-flow/mars-schema";
 import picomatch from "picomatch";
 import type { NormalizedAgentMetadata } from "./compile-package.js";
 
@@ -25,6 +25,12 @@ export type ModelMetadata = Pick<
 export interface ModelChoice {
   model: string;
   modelName?: string;
+}
+
+const efforts = new Set<string>(effortLevels());
+
+export function invocationEffort(effort: string | undefined): string | undefined {
+  return effort !== undefined && efforts.has(effort) ? effort : undefined;
 }
 
 type ModelSettings = Pick<
@@ -54,9 +60,8 @@ export function chooseAgentModel(
   models: Pick<AgentModels, "modelFor" | "modelUnavailable">,
   override?: string | null,
 ): ModelChoice | undefined {
-  if (override != null) return namedChoice(models, override);
-  const own = meta.model === undefined ? models.modelFor() : namedChoice(models, meta.model);
-  const choice = typeof own === "string" ? { model: own } : own;
+  const written = override ?? meta.model;
+  const choice = written === undefined ? undefined : namedChoice(models, written);
   if (choice && offered(models, choice.model)) return choice;
   for (const rule of meta["model-policies"] ?? []) {
     if (rule["no-fallback"]) continue;
@@ -69,7 +74,8 @@ export function chooseAgentModel(
           : undefined;
     if (candidate && offered(models, candidate.model)) return candidate;
   }
-  return choice;
+  const fallback = models.modelFor();
+  return fallback === undefined ? choice : { model: fallback };
 }
 
 export function modelSettings(

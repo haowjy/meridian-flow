@@ -9,11 +9,7 @@ import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ExecutionReportCorrelation, SpawnResult } from "@meridian/contracts/spawn";
 import type { Block, Thread, ThreadActivity } from "@meridian/contracts/threads";
 import type { EventSink } from "../../observability/index.js";
-import type {
-  AgentRevisionStore,
-  BoundAgentCatalog,
-  CompiledAgentDefinition,
-} from "../../packages/index.js";
+import type { AgentRevisionStore } from "../../packages/index.js";
 import type {
   LiveEventWriter,
   SubagentThreadFactory,
@@ -29,7 +25,10 @@ import { type InvalidArgumentsResult, renderInvalidArguments } from "../tools/in
 import { appendSubagentActivity } from "./activity-event.js";
 import { authorizeThreadMessage } from "./authorize-thread-message.js";
 import type { ChildDriveInput, ChildRunDriver, PreparedChild } from "./child-run-driver.js";
-import { type ModelFor, resolveChildInvocation } from "./resolve-child-invocation.js";
+import {
+  type ResolveChildInvocationDeps,
+  resolveChildInvocation,
+} from "./resolve-child-invocation.js";
 import { resolveReadableThread } from "./resolve-readable-thread.js";
 import {
   invocationAgentName,
@@ -71,7 +70,8 @@ export interface ChildRunOptions {
   transcript?: SpawnTranscript;
 }
 
-export interface ChildRunCoordinatorDeps {
+export interface ChildRunCoordinatorDeps
+  extends Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable" | "configurationFor"> {
   driver: ChildRunDriver;
   repos: {
     threads: Pick<
@@ -94,12 +94,8 @@ export interface ChildRunCoordinatorDeps {
   wakes: Pick<RunClaim, "wakeRefusal">;
   agentRevisions: Pick<
     AgentRevisionStore,
-    "readThreadBinding" | "readRevision" | "readSource" | "readPackageDefinitions" | "bindThread"
+    "readThreadBinding" | "readRevision" | "readSource" | "bindThread"
   >;
-  modelFor: ModelFor;
-  configurationFor: BoundAgentCatalog["configurationFor"];
-  unavailableReasons(definition: CompiledAgentDefinition, model: string): string[];
-  modelUnavailable(model: string): string[];
   eventSink: EventSink;
 }
 

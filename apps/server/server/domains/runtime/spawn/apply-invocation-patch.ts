@@ -7,31 +7,39 @@ import {
   AgentConfigurationError,
   type AgentRevisionStore,
   buildRetainedSkillResolver,
+  projectSpawnDenials,
   type RetainedSkillResolver,
 } from "../../packages/index.js";
 
 export class InvocationPatchError extends Error {}
 
+type NonModelPatch = Omit<InvocationPatch, "model" | "effort">;
+
 export interface ApplyInvocationPatchInput {
   baseline: ResolvedAgentConfiguration;
-  patch: InvocationPatch;
+  patch: NonModelPatch;
   caller: ResolvedAgentConfiguration;
   store: Pick<AgentRevisionStore, "readSource">;
   packageRevisionId: string | null;
 }
 
-type PatchMerge<K extends keyof InvocationPatch> = (
-  value: NonNullable<InvocationPatch[K]>,
+type PatchMerge<K extends keyof NonModelPatch> = (
+  value: NonNullable<NonModelPatch[K]>,
   input: ApplyInvocationPatchInput,
 ) => Partial<ResolvedAgentConfiguration> | Promise<Partial<ResolvedAgentConfiguration>>;
 
-const PATCH_MERGES: { [K in keyof InvocationPatch]-?: PatchMerge<K> } = {
-  model: (value) => ({ model: value }),
-  effort: (value) => ({ effort: value }),
+const PATCH_MERGES: { [K in keyof NonModelPatch]-?: PatchMerge<K> } = {
   permission: (value) => ({ permission: value }),
-  "disallowed-tools": (value, input) => ({
-    "disallowed-tools": [...new Set([...(input.baseline["disallowed-tools"] ?? []), ...value])],
-  }),
+  "disallowed-tools": (value, input) => {
+    const known = projectSpawnDenials(value);
+    return known.length
+      ? {
+          "disallowed-tools": [
+            ...new Set([...(input.baseline["disallowed-tools"] ?? []), ...known]),
+          ],
+        }
+      : {};
+  },
   subagents: (_value, input) => ({
     namedTargets: patchSubagents(input.baseline, input.patch, input.caller),
   }),
@@ -56,9 +64,9 @@ export async function applyInvocationPatch(
   }
   if (baseline.effort !== undefined) result.effort = baseline.effort;
 
-  for (const key of Object.keys(input.patch) as Array<keyof InvocationPatch>) {
+  for (const key of Object.keys(input.patch) as Array<keyof NonModelPatch>) {
     if (input.patch[key] === undefined) continue;
-    const merge = PATCH_MERGES[key] as PatchMerge<keyof InvocationPatch>;
+    const merge = PATCH_MERGES[key] as PatchMerge<keyof NonModelPatch>;
     Object.assign(result, await merge(input.patch[key] as never, input));
   }
 

@@ -78,7 +78,6 @@ You are Writer.
       levelFiles: noLevelFiles,
       builtins: [launch],
       modelFor: (name) => name ?? "fixture-model",
-      unavailableReasons: () => [],
       modelUnavailable: () => [],
     });
     const thread = await repos.threads.create({

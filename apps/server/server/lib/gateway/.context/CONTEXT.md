@@ -113,16 +113,17 @@ so two older models can share it). Of those, the shorter id keeps "alias version
 id adds (`fable 5.1 20261201`): a name once shown never changes when a sibling arrives. Picker names are unique: the
 build fails, naming the models, on two offerings with the same name.
 An Agent file's `model` may be a picker name: `resolveModelName` turns a family alias into its newest available
-model and an "alias version" into that model; an id stays as written. `modelFor(gateway, named?)` is the one port that
-names a model: the default for no name, else `resolveModelName`. It runs when a chat starts
-(`resolveAgentConfiguration`), for the catalog's availability check, and on a spawn's `overrides.model`
-(`resolveChildInvocation`), and the binding stores the id. Policy matching also keeps the written choice name
-when it differs from the ID; picker overrides use the offered row name for the selected ID. A running chat
-keeps it: each turn reads the binding in `resolveAgentThreadTurnContext`, and a model still offered is never moved. A
-binding whose model the host no longer offers moves, at that read and for a child thread too, to the Agent's current
-model (`followRemovedModel`, which stores the new binding). If the Agent model
-is unavailable, its first offered exact-ID or alias policy candidate can supply it. `refreshBinding` at a compaction keeps the bound model while
-the Agent's `model` line is unchanged and the model is still offered; otherwise the chat follows the Agent's current model.
+model and an "alias version" into that model; an id stays as written. `modelFor(gateway)` resolves
+a supplied name without substituting the default. With no argument it returns the host default.
+`chooseAgentModel` in the packages domain decides when to use that default: after the written
+model and any eligible exact-ID or alias policy candidates. If there is no fallback, an unavailable
+name still gets a reason. Chat creation, the catalog and spawn use the same selection rule. A
+binding stores the id and keeps the name used to choose it for policy matching; picker overrides
+use the offered row name for the selected ID. A running chat keeps its model while offered.
+`followRemovedModel` resolves a replacement for a retired model in a saved Agent binding,
+including on named child threads. `refreshBinding` at compaction keeps the
+bound model while the Agent's `model` line is unchanged and the model is still offered; otherwise
+the chat follows the Agent's current model.
 
 Provider keys are read only from `FLOW_`-prefixed variables (`FLOW_ANTHROPIC_API_KEY`,
 `FLOW_DEEPINFRA_API_KEY`, …), never the vendors' unprefixed names. The owner's machine sets the unprefixed

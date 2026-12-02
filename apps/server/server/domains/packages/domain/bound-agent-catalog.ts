@@ -28,6 +28,7 @@ import {
 import {
   type AgentModels,
   chooseAgentModel,
+  invocationEffort,
   modelSettings,
   pickerModelChoice,
   pickerModelDefaults,
@@ -130,7 +131,6 @@ export function createBoundAgentCatalog(
     onSaved?: (userId: string, projectId: string | undefined, level: AgentsLevel) => void;
     levelFiles: AgentLevelFiles;
     builtins: AgentSourceSnapshot[];
-    unavailableReasons(definition: CompiledAgentDefinition, model: string): string[];
   },
 ): BoundAgentCatalog {
   const { store } = input;
@@ -166,7 +166,7 @@ export function createBoundAgentCatalog(
     }
     const model = modelOf(definition);
     if (!model) return ["No configured default model is available."];
-    return input.unavailableReasons(definition, model.model);
+    return input.modelUnavailable(model.model);
   };
 
   const itemOf = (entry: Combined<AgentEntry>): AgentCatalogItem => {
@@ -447,7 +447,7 @@ export function createBoundAgentCatalog(
         defaultModel: choice.model,
         defaultEffort: metadata.effort ?? null,
         modelDefaults: pickerModelDefaults(metadata, choice, input.offeredModels),
-        unavailableReasons: input.unavailableReasons(agent.definition, settings.model),
+        unavailableReasons: input.modelUnavailable(settings.model),
       };
     },
 
@@ -508,7 +508,7 @@ export function createBoundAgentCatalog(
     const invocation = invocationOverlay?.overrides;
     const metadata = {
       ...meta,
-      effort: invocation?.effort ?? meta.effort,
+      effort: invocationEffort(invocation?.effort) ?? meta.effort,
       permission: invocation?.permission === "read" ? ("read" as const) : meta.permission,
     };
     const pinned = {

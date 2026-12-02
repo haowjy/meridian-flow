@@ -240,9 +240,10 @@ async function fixture(
         modelFor: (name) => name ?? "parent-model",
         modelUnavailable: () => [],
       }),
-    unavailableReasons: () => [],
     modelUnavailable: (model) =>
-      model === "parent-model" ? [] : ["The Agent's configured model is unavailable."],
+      ["parent-model", "critic-model", "hidden-model"].includes(model)
+        ? []
+        : ["The Agent's configured model is unavailable."],
     eventSink,
   });
   let invocation = 0;
@@ -364,7 +365,7 @@ describe("ChildRunCoordinator spawn selection", () => {
     expect((await repos.threads.findById(childId as ThreadId))?.aiWriteMode).toBe("draft");
   });
 
-  it("refuses a rostered target that is not model-invocable", async () => {
+  it("runs an explicitly rostered target that is not model-invocable", async () => {
     const { coordinator, parent } = await fixture();
     const result = await coordinator.runChild(
       {
@@ -378,8 +379,7 @@ describe("ChildRunCoordinator spawn selection", () => {
       },
       { mode: "foreground" },
     );
-    expect(result.status).toBe("error");
-    if (result.status === "error") expect(result.error.code).toBe("spawn_agent_not_found");
+    expect(result.status).toBe("completed");
   });
 });
 
