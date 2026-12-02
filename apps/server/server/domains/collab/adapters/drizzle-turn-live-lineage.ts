@@ -47,17 +47,17 @@ export function createDrizzleTurnLiveLineageStore(db: Database): TurnLiveLineage
             currentDrizzleDb(db).execute<{ start: string; source: string; path: string[] }>(sql`
             WITH RECURSIVE placed AS ${placedNodesSql(view)},
             chain AS (
-              SELECT p.id AS start, p.id, p.parent_id, p.rank, p.context_source_id, 0 AS depth
+              SELECT p.id AS start, p.id, p.parent_id, p.rank, p.list_id, 0 AS depth
                 FROM placed p
                 WHERE p.id IN (${sql.join(
                   ids.map((id) => sql`${id}::uuid`),
                   sql`, `,
                 )})
               UNION ALL
-              SELECT chain.start, p.id, p.parent_id, p.rank, p.context_source_id, chain.depth + 1
+              SELECT chain.start, p.id, p.parent_id, p.rank, p.list_id, chain.depth + 1
                 FROM placed p JOIN chain ON p.id = chain.parent_id
             )
-            SELECT start::text AS start, min(context_source_id::text) AS source,
+            SELECT start::text AS start, min(list_id::text) AS source,
               array_agg(rank || ' ' || id::text ORDER BY depth DESC) AS path
             FROM chain GROUP BY start`),
             kind === "folder"

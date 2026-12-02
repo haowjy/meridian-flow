@@ -16,7 +16,7 @@ const drag: EntryDrag = { entries: [], source: "list-row" };
 vi.mock("../entry-drag/drag-session", () => ({ entryDragOf: () => drag }));
 
 const folder: TreeDropTarget = {
-  scheme: "manuscript",
+  scheme: "space",
   treeRootId: "root",
   folder: { entryId: "act", path: "Act 2", uri: "manuscript/Act 2/", name: "Act 2" },
 };

@@ -3,9 +3,10 @@ import type { LinkView } from "@meridian/contracts";
 import type { UserMessageBlock } from "@meridian/contracts/protocol";
 import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import { type ToolContentPart, toolContentText } from "@meridian/contracts/threads";
-import { contextSources } from "@meridian/database/schema";
+import { projects } from "@meridian/database/schema";
 import type { SpelledLinkFact } from "@meridian/markup/links";
 import type { GenerateResult } from "@meridian-flow/runtime/gateway";
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createDrizzleModelEvidence } from "../../domains/collab/adapters/drizzle-model-evidence.js";
@@ -81,14 +82,14 @@ function readOnlyStore(documents: ContextDocument[]): ContextDocumentStore {
     documents.find((document) => document.name === path.replace(/\/$/, ""));
   return {
     transaction: (operation) => operation(),
-    contextSourceId: async () => "source",
-    existingContextSourceId: async () => "source",
+    listId: async () => "source",
+    existingTreeListId: async () => "source",
     resolveDocumentAt: async (_view, path) => found(at(path)) as never,
     resolveFolderAt: async (_view, path) =>
       (path === "" ? { kind: "found", node: null } : { kind: "not_found" }) as never,
     findDocumentById: async (_view, id) => {
       const document = documents.find((candidate) => candidate.id === id);
-      return document ? { contextSourceId: "source", document, path: document.name } : null;
+      return document ? { listId: "source", document, path: document.name } : null;
     },
     readSubtree: async () => null,
     listTree: async () => ({ folders: [], documents }),
@@ -270,11 +271,11 @@ async function harness(
     store: store_,
     writes: {} as never,
     userId: USER,
-    scheme: "user",
+    scheme: "home",
     documentSync: documentSync as never,
   });
   const port = createContextPortRouter({
-    sources: new Map([["user", { adapter, authority: { kind: "contextual" } }]]),
+    sources: new Map([["home", { adapter, authority: { kind: "contextual" } }]]),
     workAuthorities: new Map(),
   });
   const registrations = createModelToolRegistrations(deps).map(
@@ -821,16 +822,18 @@ const rows: Array<{
 describe("shown-link capture", () => {
   it("E-2: only results the model was shown become evidence", async () => {
     await seedThreadProject(db, USER, PROJECT);
-    const sourceId = crypto.randomUUID();
-    await db
-      .insert(contextSources)
-      .values({ id: sourceId, projectId: PROJECT, slug: "kb", scope: "project" });
+    const [space] = await db
+      .select({ id: projects.treeListId })
+      .from(projects)
+      .where(eq(projects.id, PROJECT));
+    const sourceId = space.id;
+
     for (const [id, name] of [
       [SOURCE, "source"],
       [TARGET, "target"],
       [HIDDEN, "hidden"],
     ] as const) {
-      await treeSeeder(db).document(sourceId, name, { id });
+      await treeSeeder(db).document(sourceId, `kb/${name}`, { id });
     }
     for (const row of rows) {
       const check = (actual: unknown, what: string) => expect.soft(actual, `${row.name}: ${what}`);

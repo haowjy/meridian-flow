@@ -7,7 +7,7 @@ import { lineageHasLiveMember } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { TreeList } from "../ports/tree-list-store.js";
-import { ownerFrom, ownerProjectIdSql } from "../source-owner.js";
+import { listOwnerJoins, listProjectIdSql, ownerFrom } from "../source-owner.js";
 
 function listOwner(ref: TreeListRef) {
   switch (ref.kind) {
@@ -50,31 +50,18 @@ export async function ensureListId(db: DrizzleDb, list: TreeList): Promise<strin
   return created?.id ?? listIdOf(tx, list);
 }
 
-export function sourcesOf(list: TreeList) {
-  switch (list.kind) {
-    case "account":
-      return sql`s.user_id = ${list.userId}::uuid`;
-    case "project":
-      return sql`s.scope = 'project' AND s.project_id = ${list.projectId}::uuid`;
-    case "work-scratch":
-      return sql`s.work_id = ${list.workId}::uuid`;
-    case "lineage-scratch":
-      return sql`s.root_thread_id = ${list.rootThreadId}::uuid`;
-  }
-}
-
-export async function treeListOfSource(db: DrizzleDb, sourceId: string): Promise<TreeList> {
+export async function treeListById(db: DrizzleDb, listId: string): Promise<TreeList | null> {
   const [row] = await currentDrizzleDb(db).execute<{
     project_id: string | null;
     user_id: string | null;
     work_id: string | null;
     root_thread_id: string | null;
   }>(sql`
-    SELECT ${ownerProjectIdSql("s", "w")}::text AS project_id, s.user_id::text AS user_id,
-      s.work_id::text, s.root_thread_id::text
-    FROM context_sources s LEFT JOIN works w ON w.id = s.work_id
-    WHERE s.id = ${sourceId}::uuid`);
-  if (!row) throw new Error(`Context source ${sourceId} is gone`);
+    SELECT ${listProjectIdSql}::text AS project_id, tl.user_id::text AS user_id,
+      tl.work_id::text, tl.root_thread_id::text
+    FROM tree_lists tl ${listOwnerJoins}
+    WHERE tl.id = ${listId}::uuid`);
+  if (!row) return null;
   if (row.project_id && row.work_id)
     return { kind: "work-scratch", projectId: row.project_id, workId: row.work_id };
   if (row.project_id && row.root_thread_id)
@@ -122,11 +109,5 @@ export async function listAccess(
 }
 
 export async function readConnection(db: DrizzleDb, list: TreeList): Promise<Connection> {
-  const tx = currentDrizzleDb(db);
-  const [drafts, rows] = await Promise.all([
-    keptDrafts(tx, list),
-    tx.execute<{ id: string }>(sql`
-      SELECT s.id::text FROM context_sources s WHERE ${sourcesOf(list)}`),
-  ]);
-  return { drafts, sources: new Set(rows.map((row) => row.id)) };
+  return { drafts: await keptDrafts(db, list) };
 }

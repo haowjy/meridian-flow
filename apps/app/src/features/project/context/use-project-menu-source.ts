@@ -127,7 +127,7 @@ export function useProjectMenuSource({
       icon: schemeIcon(scheme),
       tree: projectViews[scheme]?.tree ?? null,
       listed: true,
-      writable: scheme === "user" || open,
+      writable: scheme === "home" || open,
     }));
     if (scratchArea) list.push(scratchArea);
     if (hiddenNeeded && documentScheme && documentOwner)

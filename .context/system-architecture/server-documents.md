@@ -30,7 +30,7 @@ flowchart LR
   context -->|"copies binary bytes"| objectstore
   note1["Every route, tool, live room and write asks file-policy before it touches a document. The built-in Critic, Continuity-checker and Reader-sim Agents may read documents but cannot edit them."]:::note
   note1 -.- file-policy
-  note2["Addresses like manuscript/ and .meridian/scratch/ resolve to documents here. A bare path means manuscript/."]:::note
+  note2["Addresses like manuscript/ and .meridian/scratch/ resolve to documents here. A bare path starts at the Space root."]:::note
   note2 -.- context
   note3["The tree sits below file-policy, collab and context: it imports none of them, so the three can read it without a cycle."]:::note
   note3 -.- tree

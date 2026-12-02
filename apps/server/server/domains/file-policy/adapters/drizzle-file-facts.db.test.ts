@@ -1,10 +1,10 @@
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
-import { contextSources, projects, users, works } from "@meridian/database/schema";
+import { projects, threads, treeLists, users, works } from "@meridian/database/schema";
 import { LIVE } from "@meridian/project-tree";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { deleteDrizzleRows, useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
-import { treeListOfSource, treeSeeder } from "../../../test-support/tree-seed.js";
+import { requireTreeList, treeSeeder } from "../../../test-support/tree-seed.js";
 import { insertWorks } from "../../../test-support/work-rows.js";
 import { createDrizzleFileFacts } from "./drizzle-file-facts.js";
 
@@ -34,7 +34,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     beforeEach(async () => {
       const db = database.current;
       await db.insert(users).values(conformanceUserValues(u, "file-facts"));
-      await db.insert(projects).values({ id: p, userId: u, name: "Serial" });
+      await db
+        .insert(projects)
+        .values({ treeListId: manuscript, id: p, userId: u, name: "Serial" });
       await insertWorks(db, [
         { id: noWork, projectId: p, createdByUserId: u, name: "No Work", isNoWork: true },
         {
@@ -46,16 +48,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           draftId: "filefactsa01",
         },
       ]);
-      await db.insert(contextSources).values([
-        { id: manuscript, projectId: p, slug: "manuscript" },
-        { id: scratch, workId: a, scope: "work", slug: "scratch" },
-        {
-          id: lineageScratch,
-          projectId: p,
-          rootThreadId: rootThread,
-          scope: "lineage",
-          slug: "scratch",
-        },
+      await db
+        .insert(threads)
+        .values({ id: rootThread, projectId: p, rootThreadId: rootThread, createdByUserId: u });
+      await db.insert(treeLists).values([
+        { id: scratch, workId: a },
+        { id: lineageScratch, rootThreadId: rootThread },
       ]);
       const seed = treeSeeder(db);
       chapters = await seed.folder(manuscript, "chapters");
@@ -134,7 +132,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("reads lifecycle through Trash and Works", async () => {
       const db = database.current;
       await treeSeeder(db).store.submit({
-        lists: [await treeListOfSource(db, manuscript)],
+        lists: [await requireTreeList(db, manuscript)],
         make: ([{ writer }]) => {
           writer.delete(LIVE, "system", chapters);
         },

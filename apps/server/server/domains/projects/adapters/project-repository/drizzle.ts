@@ -1,15 +1,16 @@
-import type { Project } from "@meridian/contracts/projects";
+import { PROJECT_TEMPLATES, type Project } from "@meridian/contracts/projects";
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { projects } from "@meridian/database/schema";
+import { LIVE, ROOT, SYSTEM_ACTOR } from "@meridian/project-tree";
 import { and, desc, eq, ilike, isNull, or } from "drizzle-orm";
 import {
   currentDrizzleDb,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../../shared/uuid.js";
-import { provisionProjectSources } from "../../../context/index.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
+import type { TreeListStore } from "../../../tree/index.js";
 import type {
   CreateProjectInput,
   ListProjectsOptions,
@@ -34,6 +35,7 @@ function mapProject(row: ProjectRow): Project {
 }
 export interface DrizzleProjectRepositoryDeps {
   db: Database;
+  treeLists: Pick<TreeListStore, "submit">;
   fileAccessChanges: Pick<FileAccessChanges, "publish">;
   ensureNoWork: (projectId: ProjectId) => Promise<unknown>;
 }
@@ -60,7 +62,23 @@ export function createDrizzleProjectRepository(
             })
             .returning();
           if (!row) throw new Error("Failed to create project");
-          await provisionProjectSources(db, row.id);
+          const folders = PROJECT_TEMPLATES[input.template ?? "book"];
+          if (folders.length > 0) {
+            await deps.treeLists.submit({
+              lists: [{ kind: "project", projectId: row.id }],
+              make: ([{ writer }]) => {
+                writer.createAll(
+                  LIVE,
+                  SYSTEM_ACTOR,
+                  folders.map((name) => ({
+                    kind: "folder",
+                    name,
+                    parent: ROOT,
+                  })),
+                );
+              },
+            });
+          }
           await deps.ensureNoWork(row.id);
           return mapProject(row);
         },

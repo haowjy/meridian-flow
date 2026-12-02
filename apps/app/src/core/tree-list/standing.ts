@@ -1,15 +1,16 @@
-import {
-  deleteCovering,
-  isSourceRoot,
-  type TreeNode,
-  type TreeProjection,
-} from "@meridian/project-tree";
+import { deleteCovering, ROOT, type TreeNode, type TreeProjection } from "@meridian/project-tree";
 import type { TreeListSnapshot } from "./tree-list-session";
 
 export type DocumentStanding =
   | { kind: "waiting" }
   | { kind: "in-tree"; node: TreeNode }
-  | { kind: "in-trash"; node: TreeNode; folders: readonly string[]; entry: string }
+  | {
+      kind: "in-trash";
+      mount?: "space" | "home";
+      node: TreeNode;
+      folders: readonly string[];
+      entry: string;
+    }
   | { kind: "purged" }
   | { kind: "not-in-list" };
 
@@ -49,18 +50,23 @@ export function standingAcross(
   documentId: string,
 ): DocumentStanding {
   const answer = standingIn(project.snapshot, project.projection, documentId);
-  if (answer.kind !== "not-in-list") return answer;
+  if (answer.kind !== "not-in-list")
+    return answer.kind === "in-trash" ? { ...answer, mount: "space" } : answer;
   const there = standingIn(account.snapshot, account.projection, documentId);
   if (there.kind === "waiting") return there;
-  return there.kind === "not-in-list" ? answer : there;
+  return there.kind === "not-in-list"
+    ? answer
+    : there.kind === "in-trash"
+      ? { ...there, mount: "home" }
+      : there;
 }
 
 export function foldersAbove(projection: TreeProjection, node: TreeNode): string[] {
   const names: string[] = [];
   for (
     let at = projection.nodes.get(node.parent);
-    at && !isSourceRoot(node.parent);
-    at = isSourceRoot(at.parent) ? undefined : projection.nodes.get(at.parent)
+    at && node.parent !== ROOT;
+    at = at.parent === ROOT ? undefined : projection.nodes.get(at.parent)
   )
     names.unshift(at.name);
   return names;

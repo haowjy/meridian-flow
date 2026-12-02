@@ -3,7 +3,7 @@ import type { Database } from "@meridian/database";
 import { applyCommandTrees } from "@meridian/database/schema";
 import { applyDraft, LIVE, pendingRecords, recordsOfItem, userActor } from "@meridian/project-tree";
 import { currentDrizzleDb, runAfterDrizzleCommit } from "../../../shared/drizzle-transaction.js";
-import type { TreeJudge, TreeListStore } from "../../tree/index.js";
+import type { TreeListStore } from "../../tree/index.js";
 import type { TreeCut } from "../domain/press.js";
 
 import type { DraftTreeList } from "./drizzle-draft-tree-lists.js";
@@ -21,7 +21,6 @@ export function createApplyTreeOperations(input: {
     saw: TreeCut | null | undefined;
     list: DraftTreeList;
     nodes: readonly string[];
-    judge: TreeJudge;
   }) {
     const { draftId, nodes } = click;
     const documents = new Set<DocumentId>();
@@ -53,7 +52,6 @@ export function createApplyTreeOperations(input: {
           click.treeCommand,
           [...chosen],
           saw,
-          click.judge.closed,
         );
         const copied = new Set(copies.map((copy) => copy.carries));
         for (const [node, records] of recordsOf)

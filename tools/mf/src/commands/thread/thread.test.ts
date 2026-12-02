@@ -121,8 +121,8 @@ describe("thread send", () => {
     expect(result.code).toBe(EXIT.ok);
     expect(wire.requestsOf("other").map((request) => request.path)).toEqual([
       `/api/threads/${THREAD_ID}/skills`,
-      "/api/projects/22222222-2222-4222-8222-222222222222/context/kb/address?path=notes.md",
-      "/api/projects/22222222-2222-4222-8222-222222222222/context/kb/address?path=cover.png",
+      "/api/projects/22222222-2222-4222-8222-222222222222/context/space/address?path=kb%2Fnotes.md",
+      "/api/projects/22222222-2222-4222-8222-222222222222/context/space/address?path=kb%2Fcover.png",
     ]);
     expect(wire.bodiesOf("admit")).toEqual([
       {

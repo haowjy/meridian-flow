@@ -1,25 +1,16 @@
-import type {
-  ContextSourceId,
-  DocumentId,
-  FolderId,
-  ProjectId,
-  UserId,
-  WorkId,
-} from "@meridian/contracts";
+import type { DocumentId, FolderId, TreeListId, UserId, WorkId } from "@meridian/contracts";
 import {
   classifyFiletype,
   isProjectContextTreeScheme,
-  isUnownedSource,
   type ProjectContextTreeScheme,
   sourceAddress,
 } from "@meridian/contracts/protocol";
-import { contextSources, projects, works } from "@meridian/database/schema";
-import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../shared/drizzle-transaction.js";
 import { isUuid } from "../../shared/uuid.js";
 import { sourceAuthority } from "./adapters/context-file-entry.js";
 import type { TreeOwner } from "./ports/tree-list-store.js";
-import { ownerFrom, ownerProjectIdSql } from "./source-owner.js";
+import { listMountSql, listOwnerJoins, listProjectIdSql, ownerFrom } from "./source-owner.js";
 import { LIVE_TREE, type TreeView } from "./tree-relations.js";
 
 export type DocumentCoordinates = {
@@ -35,14 +26,14 @@ export type DocumentCoordinates = {
 export type DocumentAddress = DocumentCoordinates & {
   sourceWorkId: string | null;
   documentId: DocumentId;
-  contextSourceId: ContextSourceId;
+  listId: TreeListId;
   uri: string;
   deleted: boolean;
   image: boolean;
 };
 
 export function placedNodesSql(view: TreeView): SQL {
-  const live = sql`SELECT t.id, t.kind, t.context_source_id, t.parent_id, t.name, t.segment, t.extension, t.stem,
+  const live = sql`SELECT t.id, t.kind, t.list_id, t.parent_id, t.name, t.segment, t.extension, t.stem,
       t.file_type, t.rank, t.location_version, t.trash_record IS NOT NULL AS deleted,
       false AS exists_only_in_draft
     FROM tree_nodes t`;
@@ -51,7 +42,7 @@ export function placedNodesSql(view: TreeView): SQL {
   return sql`(${live}
     WHERE NOT EXISTS (SELECT 1 FROM draft_tree_nodes x WHERE x.draft_id = ${draft} AND x.id = t.id)
     UNION ALL
-    SELECT b.id, b.kind, b.context_source_id, b.parent_id, b.name, b.segment, b.extension,
+    SELECT b.id, b.kind, b.list_id, b.parent_id, b.name, b.segment, b.extension,
       CASE WHEN b.extension <> '' THEN left(b.name, -(length(b.extension) + 1)) ELSE b.name END,
       b.file_type, b.rank, coalesce(lt.location_version, 0), b.deleted, b.exists_only_in_draft
     FROM draft_tree_nodes b LEFT JOIN tree_nodes lt ON lt.id = b.id
@@ -82,12 +73,12 @@ export async function loadDocumentAddresses(
     root_thread_ref: string | null;
     is_no_work: boolean | null;
     path: string;
-    context_source_id: string;
+    list_id: string;
     deleted: boolean;
     file_type: string;
   }>(sql`
     WITH RECURSIVE candidates AS (
-      SELECT d.id, d.segment, d.parent_id AS folder_id, d.context_source_id, d.file_type, d.deleted
+      SELECT d.id, d.segment, d.parent_id AS folder_id, d.list_id, d.file_type, d.deleted
       FROM ${placedNodesSql(view)} d WHERE d.kind = 'document' AND ${filter}
     ),
     up AS (
@@ -100,21 +91,19 @@ export async function loadDocumentAddresses(
       ) f
     )
     SELECT c.id::text AS id,
-      ${ownerProjectIdSql("cs", "w")}::text AS project_id,
-      cs.user_id::text AS account_id,
-      COALESCE(cs.user_id, p.user_id)::text AS user_id,
-      cs.slug AS scheme, cs.work_id::text AS work_id, w.handle AS work_handle,
-      w.is_no_work AS is_no_work, cs.root_thread_id::text AS root_thread_id,
+      ${listProjectIdSql}::text AS project_id,
+      tl.user_id::text AS account_id,
+      COALESCE(tl.user_id, p.user_id)::text AS user_id,
+      ${listMountSql} AS scheme, tl.work_id::text AS work_id, w.handle AS work_handle,
+      w.is_no_work AS is_no_work, tl.root_thread_id::text AS root_thread_id,
       root.ref AS root_thread_ref,
-      up.path || c.segment AS path, c.context_source_id::text AS context_source_id,
-      c.deleted OR cs.deleted_at IS NOT NULL OR w.deleted_at IS NOT NULL AS deleted,
+      up.path || c.segment AS path, c.list_id::text AS list_id,
+      c.deleted OR p.deleted_at IS NOT NULL OR w.deleted_at IS NOT NULL OR (tl.root_thread_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM threads member WHERE member.root_thread_id = tl.root_thread_id AND member.deleted_at IS NULL)) AS deleted,
       c.file_type
     FROM candidates c
     JOIN up ON up.document_id = c.id AND up.folder_id IS NULL
-    JOIN context_sources cs ON cs.id = c.context_source_id
-    LEFT JOIN works w ON w.id = cs.work_id
-    LEFT JOIN threads root ON root.id = cs.root_thread_id
-    LEFT JOIN projects p ON p.id = ${ownerProjectIdSql("cs", "w")}
+    JOIN tree_lists tl ON tl.id = c.list_id
+    ${listOwnerJoins}
   `);
   return rows.flatMap((row): DocumentAddress[] => {
     if (!row.user_id || !isProjectContextTreeScheme(row.scheme)) return [];
@@ -137,7 +126,7 @@ export async function loadDocumentAddresses(
     return [
       {
         documentId: row.id as DocumentId,
-        contextSourceId: row.context_source_id as ContextSourceId,
+        listId: row.list_id as TreeListId,
         owner: ownerFrom({ projectId: row.project_id, userId: row.account_id }),
         userId: row.user_id,
         scheme,
@@ -174,65 +163,44 @@ function selectionFilter(selection: DocumentAddressSelection): SQL | null {
       sql`, `,
     );
     const owned = [
-      ...(projectIds.length > 0
-        ? [sql`${ownerProjectIdSql("cs", "w")} IN (${uuidList(projectIds)})`]
-        : []),
-      ...(accountId ? [sql`cs.user_id = ${accountId}::uuid`] : []),
+      ...(projectIds.length > 0 ? [sql`${listProjectIdSql} IN (${uuidList(projectIds)})`] : []),
+      ...(accountId ? [sql`tl.user_id = ${accountId}::uuid`] : []),
     ];
-    return sql`(d.name IN (${names}) OR d.stem IN (${names})) AND d.context_source_id IN (
-      SELECT cs.id FROM context_sources cs LEFT JOIN works w ON w.id = cs.work_id
+    return sql`(d.name IN (${names}) OR d.stem IN (${names})) AND d.list_id IN (
+      SELECT tl.id FROM tree_lists tl ${listOwnerJoins}
       WHERE ${sql.join(owned, sql` OR `)})`;
   }
-  return sql`d.context_source_id = ${selection.sourceId}::uuid AND d.segment = ${selection.filename}`;
+  return sql`d.list_id = ${selection.sourceId}::uuid AND d.segment = ${selection.filename}`;
 }
 
-export async function presentSourceId(
+export async function presentListId(
   db: DrizzleDb,
   input: {
-    scheme: string;
+    scheme: ProjectContextTreeScheme;
     workId: string | null;
     owner: TreeOwner;
     rootThreadId?: string | null;
     chatThreadId?: string | null;
   },
-): Promise<ContextSourceId | null> {
+): Promise<TreeListId | null> {
   if (input.scheme === "uploads") return null;
-  const workScoped = !isUnownedSource(input.scheme as ProjectContextTreeScheme);
-  const projectId = input.owner.kind === "project" ? input.owner.projectId : null;
-  const [source] = await currentDrizzleDb(db)
-    .select({ id: contextSources.id })
-    .from(contextSources)
-    .leftJoin(projects, eq(contextSources.projectId, projects.id))
-    .leftJoin(works, eq(contextSources.workId, works.id))
-    .where(
-      and(
-        eq(contextSources.slug, input.scheme),
-        isNull(contextSources.deletedAt),
-        input.rootThreadId
-          ? and(
-              eq(contextSources.rootThreadId, input.rootThreadId),
-              eq(projects.id, projectId ?? ""),
-              isNull(projects.deletedAt),
-            )
-          : workScoped
-            ? and(
-                projectId === null ? sql`false` : eq(works.projectId, projectId),
-                input.workId !== null ? eq(works.id, input.workId) : eq(works.isNoWork, true),
-              )
-            : input.owner.kind === "account"
-              ? and(
-                  eq(contextSources.scope, "account"),
-                  eq(contextSources.userId, input.owner.userId as UserId),
-                )
-              : and(
-                  isNull(contextSources.workId),
-                  isNull(projects.deletedAt),
-                  eq(projects.id, input.owner.projectId as ProjectId),
-                ),
-      ),
-    )
-    .limit(1);
-  return source?.id ?? null;
+  const owned =
+    input.owner.kind === "account"
+      ? sql`tl.user_id = ${input.owner.userId}::uuid`
+      : sql`p.id = ${input.owner.projectId}::uuid AND p.deleted_at IS NULL`;
+  const scoped =
+    input.scheme !== "scratch"
+      ? sql`true`
+      : input.rootThreadId
+        ? sql`tl.root_thread_id = ${input.rootThreadId}::uuid AND EXISTS (SELECT 1 FROM threads member WHERE member.root_thread_id = tl.root_thread_id AND member.deleted_at IS NULL)`
+        : input.workId
+          ? sql`tl.work_id = ${input.workId}::uuid`
+          : sql`false`;
+  const [row] = await currentDrizzleDb(db).execute<{ id: string }>(sql`
+    SELECT tl.id::text FROM tree_lists tl ${listOwnerJoins}
+    WHERE ${owned} AND ${listMountSql} = ${input.scheme} AND ${scoped}
+  `);
+  return row?.id ?? null;
 }
 
 export type FolderLink = {
@@ -301,12 +269,12 @@ export async function loadFolderAddresses(
   const rows = await currentDrizzleDb(db).execute<{
     id: string;
     parent_id: string | null;
-    context_source_id: string;
+    list_id: string;
     segment: string;
     deleted: boolean;
   }>(sql`
     SELECT n.id::text AS id, n.parent_id::text AS parent_id,
-      n.context_source_id::text AS context_source_id, n.segment, n.deleted
+      n.list_id::text AS list_id, n.segment, n.deleted
     FROM ${placedNodesSql(view)} n WHERE n.kind = 'folder' AND n.id IN (${uuidList(ids)})`);
   const chains = await loadFolderChains(
     db,
@@ -317,7 +285,7 @@ export async function loadFolderAddresses(
     db,
     rows.map((row) => ({
       documentId: row.id as DocumentId,
-      contextSourceId: row.context_source_id as ContextSourceId,
+      listId: row.list_id as TreeListId,
       folderId: row.parent_id as FolderId | null,
       segment: row.segment,
       fileType: "folder",
@@ -348,7 +316,7 @@ export function chainPrefix(chain: readonly FolderLink[]): string {
 
 export type NodeLocation = {
   documentId: DocumentId;
-  contextSourceId: ContextSourceId;
+  listId: TreeListId;
   folderId: FolderId | null;
   segment: string;
   fileType: string;
@@ -363,7 +331,7 @@ export type NodeAddress = {
   workHandle: string | null;
   rootThreadId: string | null;
   chatThreadId: string | null;
-  contextSourceId: ContextSourceId;
+  listId: TreeListId;
   path: string;
   uri: string;
   image: boolean;
@@ -381,9 +349,7 @@ export async function spellNodeAddresses(
       db,
       locations.map((location) => location.folderId),
     ));
-  const sourceIds = [...new Set(locations.map((location) => location.contextSourceId))].filter(
-    isUuid,
-  );
+  const sourceIds = [...new Set(locations.map((location) => location.listId))].filter(isUuid);
   const sources = new Map(
     (sourceIds.length === 0
       ? []
@@ -399,20 +365,18 @@ export async function spellNodeAddresses(
           root_thread_id: string | null;
           root_thread_ref: string | null;
         }>(sql`
-          SELECT cs.id::text AS id, ${ownerProjectIdSql("cs", "w")}::text AS project_id,
-            cs.user_id::text AS account_id, COALESCE(cs.user_id, p.user_id)::text AS user_id,
-            cs.slug AS scheme, cs.work_id::text AS work_id,
-            w.handle AS work_handle, w.is_no_work, cs.root_thread_id::text AS root_thread_id,
+          SELECT tl.id::text AS id, ${listProjectIdSql}::text AS project_id,
+            tl.user_id::text AS account_id, COALESCE(tl.user_id, p.user_id)::text AS user_id,
+            ${listMountSql} AS scheme, tl.work_id::text AS work_id,
+            w.handle AS work_handle, w.is_no_work, tl.root_thread_id::text AS root_thread_id,
             root.ref AS root_thread_ref
-          FROM context_sources cs
-          LEFT JOIN works w ON w.id = cs.work_id
-          LEFT JOIN threads root ON root.id = cs.root_thread_id
-          LEFT JOIN projects p ON p.id = ${ownerProjectIdSql("cs", "w")}
-          WHERE cs.id IN (${uuidList(sourceIds)})`)
+          FROM tree_lists tl
+          ${listOwnerJoins}
+          WHERE tl.id IN (${uuidList(sourceIds)})`)
     ).map((row) => [row.id, row]),
   );
   return locations.map((location) => {
-    const source = sources.get(location.contextSourceId);
+    const source = sources.get(location.listId);
     if (!source?.user_id || !isProjectContextTreeScheme(source.scheme)) return null;
     const chain = location.folderId === null ? [] : folderChains.get(location.folderId);
     if (!chain || chain.at(-1)?.parentId) return null;
@@ -438,7 +402,7 @@ export async function spellNodeAddresses(
       workHandle,
       rootThreadId: source.root_thread_id,
       chatThreadId: null,
-      contextSourceId: location.contextSourceId,
+      listId: location.listId,
       path,
       uri,
       image: isImageFiletype(location.fileType),
@@ -446,7 +410,7 @@ export async function spellNodeAddresses(
   });
 }
 
-export type DocumentPlacement = { contextSourceId: ContextSourceId; fileType: string };
+export type DocumentPlacement = { listId: TreeListId; fileType: string };
 
 export async function loadDocumentPlacements(
   db: DrizzleDb,
@@ -460,18 +424,18 @@ export async function loadDocumentPlacements(
     source_id: string;
     file_type: string;
   }>(sql`
-    SELECT DISTINCT ON (p.id) p.id::text AS id, p.context_source_id::text AS source_id, p.file_type
+    SELECT DISTINCT ON (p.id) p.id::text AS id, p.list_id::text AS source_id, p.file_type
     FROM (
-      SELECT id, context_source_id, file_type, 0 AS ord FROM tree_nodes WHERE id IN (${list})
+      SELECT id, list_id, file_type, 0 AS ord FROM tree_nodes WHERE id IN (${list})
       UNION ALL
-      SELECT id, context_source_id, file_type, 1 FROM draft_tree_nodes WHERE id IN (${list})
+      SELECT id, list_id, file_type, 1 FROM draft_tree_nodes WHERE id IN (${list})
     ) p
     WHERE p.file_type IS NOT NULL
     ORDER BY p.id, p.ord`);
   return new Map(
     rows.map((row) => [
       row.id as DocumentId,
-      { contextSourceId: row.source_id as ContextSourceId, fileType: row.file_type },
+      { listId: row.source_id as TreeListId, fileType: row.file_type },
     ]),
   );
 }

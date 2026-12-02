@@ -1,8 +1,8 @@
 import {
-  type ContextSourceId,
   type DocumentId,
   type FolderId,
   matchOmittedExtension,
+  type TreeListId,
 } from "@meridian/contracts";
 import { addressCandidates, readSegment } from "@meridian/contracts/protocol";
 import type { JsonObject } from "@meridian/contracts/threads";
@@ -20,7 +20,7 @@ import {
   type NodeLocation,
   ownerOfDocument,
   placedNodesSql,
-  presentSourceId,
+  presentListId,
   spellNodeAddresses,
 } from "./tree-addresses.js";
 import {
@@ -50,7 +50,7 @@ export type NodeRef = { kind: "document"; id: DocumentId } | { kind: "folder"; i
 
 export type VisibleDocument = {
   id: DocumentId;
-  contextSourceId: ContextSourceId;
+  listId: TreeListId;
   folderId: FolderId | null;
   name: string;
   segment: string;
@@ -69,7 +69,7 @@ export type VisibleDocument = {
 
 export type VisibleFolder = {
   id: FolderId;
-  contextSourceId: ContextSourceId;
+  listId: TreeListId;
   parentId: FolderId | null;
   name: string;
   segment: string;
@@ -78,7 +78,7 @@ export type VisibleFolder = {
   path: string;
 };
 
-export type PathQuery = { contextSourceId: ContextSourceId; path: string };
+export type PathQuery = { listId: TreeListId; path: string };
 
 export type PathResolution<N> = { kind: "found"; node: N } | { kind: "not_found" };
 
@@ -94,7 +94,7 @@ export type IdentityStatus =
 export type DocumentLineage = {
   status: "visible" | "deleted";
   inTrash: boolean;
-  contextSourceId: ContextSourceId;
+  listId: TreeListId;
   folders: readonly FolderLink[];
 };
 
@@ -110,7 +110,7 @@ export interface TreeReader {
   childAt(
     view: TreeView,
     at: {
-      contextSourceId: ContextSourceId;
+      listId: TreeListId;
       parentId: FolderId | null;
       filename: string;
     },
@@ -153,7 +153,7 @@ export function coordinatesKey(
 
 type NodeSlot = {
   key: number;
-  sourceId: ContextSourceId;
+  sourceId: TreeListId;
   parentId: FolderId | null;
   segment: string;
 };
@@ -204,7 +204,7 @@ async function nodesAt(
       FROM (VALUES ${values}) AS s(${sql.raw(rooted ? "key, source_id, name, prefix" : "key, source_id, name, prefix, parent_id")})
       CROSS JOIN LATERAL (
         SELECT r.id, ${how} AS how FROM ${relation} r
-        WHERE r.context_source_id = s.source_id
+        WHERE r.list_id = s.source_id
           AND ${byId ? sql`(${idMatch} OR ${byName})` : byName}
           AND ${rooted ? sql`${parentColumn} IS NULL` : sql`${parentColumn} = s.parent_id`}
         ORDER BY how, r.id LIMIT 1
@@ -226,7 +226,7 @@ function best(...kinds: SlotHit[][]): SlotHit[][] {
 }
 
 type FolderWalk = {
-  sourceId: ContextSourceId;
+  sourceId: TreeListId;
   dirs: string[];
   filename: string;
   parents: (FolderId | null)[];
@@ -269,7 +269,7 @@ export function createTreeReader(db: Database): TreeReader {
   ): VisibleDocument {
     return {
       id: row.id,
-      contextSourceId: row.contextSourceId,
+      listId: row.listId,
       folderId: row.folderId,
       name: row.name,
       segment: row.segment,
@@ -313,10 +313,10 @@ export function createTreeReader(db: Database): TreeReader {
   }
 
   const folderWalk = (query: PathQuery, dirs: string[], filename: string): FolderWalk => ({
-    sourceId: query.contextSourceId,
+    sourceId: query.listId,
     dirs,
     filename,
-    parents: isUuid(query.contextSourceId) ? [null] : [],
+    parents: isUuid(query.listId) ? [null] : [],
     respelled: false,
   });
 
@@ -392,14 +392,12 @@ export function createTreeReader(db: Database): TreeReader {
   async function childAt(
     view: TreeView,
     at: {
-      contextSourceId: ContextSourceId;
+      listId: TreeListId;
       parentId: FolderId | null;
       filename: string;
     },
   ): Promise<PathResolution<NodeRef>> {
-    const slot = [
-      { key: 0, sourceId: at.contextSourceId, parentId: at.parentId, segment: at.filename },
-    ];
+    const slot = [{ key: 0, sourceId: at.listId, parentId: at.parentId, segment: at.filename }];
     const [documentHits, folderHits] = best(
       ...(await Promise.all([
         nodesAt(tx(), view, "document", slot),
@@ -435,7 +433,7 @@ export function createTreeReader(db: Database): TreeReader {
     if (ids.length === 0) return [];
     const rows = await tx().execute<{
       id: string;
-      context_source_id: string;
+      list_id: string;
       parent_id: string | null;
       segment: string;
       file_type: string;
@@ -443,7 +441,7 @@ export function createTreeReader(db: Database): TreeReader {
       exists_only_in_draft: boolean;
       in_trash: boolean;
     }>(sql`
-      SELECT n.id::text AS id, n.context_source_id::text AS context_source_id,
+      SELECT n.id::text AS id, n.list_id::text AS list_id,
         n.parent_id::text AS parent_id, n.segment, n.file_type, n.deleted, n.exists_only_in_draft,
         lt.trash_record IS NOT NULL AS in_trash
       FROM ${placedNodesSql(view)} n LEFT JOIN tree_nodes lt ON lt.id = n.id
@@ -455,7 +453,7 @@ export function createTreeReader(db: Database): TreeReader {
       id: row.id as DocumentId,
       location: {
         documentId: row.id as DocumentId,
-        contextSourceId: row.context_source_id as ContextSourceId,
+        listId: row.list_id as TreeListId,
         folderId: row.parent_id as FolderId | null,
         segment: row.segment,
         fileType: row.file_type,
@@ -503,7 +501,7 @@ export function createTreeReader(db: Database): TreeReader {
     view: TreeView,
     addresses: readonly DocumentCoordinates[],
   ): Promise<ReadonlyMap<string, DocumentId[]>> {
-    const sources = new Map<string, Promise<ContextSourceId | null>>();
+    const sources = new Map<string, Promise<TreeListId | null>>();
     const sourceOf = (at: DocumentCoordinates) => {
       const key = JSON.stringify([
         at.owner,
@@ -514,7 +512,7 @@ export function createTreeReader(db: Database): TreeReader {
       ]);
       const known =
         sources.get(key) ??
-        presentSourceId(tx(), {
+        presentListId(tx(), {
           scheme: at.scheme,
           workId: at.workId,
           rootThreadId: at.rootThreadId ?? null,
@@ -529,7 +527,7 @@ export function createTreeReader(db: Database): TreeReader {
       unique.map(async (at) => ({ at, sourceId: await sourceOf(at) })),
     );
     const queries = located.flatMap(({ at, sourceId }) =>
-      sourceId ? [{ at, contextSourceId: sourceId, path: at.path }] : [],
+      sourceId ? [{ at, listId: sourceId, path: at.path }] : [],
     );
     const found = await pathOccupants(view, queries);
     const out = new Map<string, DocumentId[]>(unique.map((at) => [coordinatesKey(at), []]));
@@ -556,7 +554,7 @@ export function createTreeReader(db: Database): TreeReader {
       out.set(row.id, {
         status: row.deleted ? "deleted" : "visible",
         inTrash: row.inTrash,
-        contextSourceId: row.location.contextSourceId,
+        listId: row.location.listId,
         folders: chain,
       });
     }
@@ -607,14 +605,14 @@ export function createTreeReader(db: Database): TreeReader {
     const rowOf = new Map(hitRows.map((row) => [row.id, row]));
     const misses = walked.filter(
       ({ hit, parent, at }) =>
-        (!hit || !rowOf.has(hit.id)) && parent !== undefined && isUuid(at.contextSourceId),
+        (!hit || !rowOf.has(hit.id)) && parent !== undefined && isUuid(at.listId),
     );
     const siblings =
       misses.length === 0
         ? []
         : await documentRows(view, (vd) =>
             and(
-              inArray(vd.contextSourceId, [...new Set(misses.map(({ at }) => at.contextSourceId))]),
+              inArray(vd.listId, [...new Set(misses.map(({ at }) => at.listId))]),
               or(
                 inArray(vd.folderId, [
                   ...new Set(misses.flatMap(({ parent }) => (parent ? [parent] : []))),
@@ -626,12 +624,10 @@ export function createTreeReader(db: Database): TreeReader {
     const reached = walked.map(({ at, hit, parent }) => {
       const row = hit && rowOf.get(hit.id);
       if (row && hit) return { row, path: hit.occupancy.respelled ? null : hit.occupancy.path };
-      if (parent === undefined || !isUuid(at.contextSourceId)) return null;
+      if (parent === undefined || !isUuid(at.listId)) return null;
       const slash = at.path.lastIndexOf("/");
       const loose = matchOmittedExtension(
-        siblings.filter(
-          (each) => each.contextSourceId === at.contextSourceId && each.folderId === parent,
-        ),
+        siblings.filter((each) => each.listId === at.listId && each.folderId === parent),
         at.path.slice(slash + 1),
         (each) => each.segment,
       );

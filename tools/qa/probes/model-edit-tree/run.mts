@@ -54,7 +54,7 @@ const cases: ModelEditCase[] = [
     async (h, tag) => {
       assert.equal((await documentsNamed(h, tag)).length, 1);
       const [copy] = await h.raw<{ id: string }[]>`
-        select n.id from tree_nodes n join context_sources s on s.id = n.context_source_id
+        select n.id from tree_nodes n join tree_lists s on s.id = n.list_id
         where s.user_id = ${h.ids.user} and n.name = ${`${tag}-copied`} and n.trashed_at is null`;
       assert.ok(copy);
       assert.deepEqual(await h.liveParagraphs(copy.id), ["Live seed."]);

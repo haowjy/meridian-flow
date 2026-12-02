@@ -1,9 +1,15 @@
 import type { RecentDocumentItem } from "@meridian/contracts/protocol";
-import { PROJECT_CONTEXT_TREE_SCHEMES } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { contextSources, projects, userRecentDocuments, works } from "@meridian/database/schema";
+import {
+  projects,
+  threads,
+  treeLists,
+  userRecentDocuments,
+  works,
+} from "@meridian/database/schema";
 import { and, desc, eq, inArray, isNull, lt, not, or, type SQL, sql } from "drizzle-orm";
+import { lineageHasLiveMember } from "../../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   runInDrizzleTransaction,
@@ -12,7 +18,7 @@ import { classifyAuthoritativeIdentity } from "../../../context/index.js";
 import {
   LIVE_TREE,
   mapAuthoritativeFile,
-  sourceOwnerProjectId,
+  treeListProjectId,
   visibleDocumentFields,
   visibleDocuments,
   visibleFolders,
@@ -27,16 +33,10 @@ import {
 const documents = visibleDocuments(LIVE_TREE);
 const folders = visibleFolders(LIVE_TREE);
 
-const CONTENT_SCHEMES: string[] = [...PROJECT_CONTEXT_TREE_SCHEMES];
-
 function visibleIdentity(userId: UserId): SQL {
   const predicate = and(
-    or(
-      eq(contextSources.userId, userId),
-      and(eq(projects.userId, userId), isNull(projects.deletedAt)),
-    ),
-    inArray(contextSources.slug, CONTENT_SCHEMES),
-    isNull(contextSources.deletedAt),
+    or(eq(treeLists.userId, userId), and(eq(projects.userId, userId), isNull(projects.deletedAt))),
+    or(isNull(treeLists.rootThreadId), lineageHasLiveMember(treeLists.rootThreadId)),
     or(isNull(works.id), and(isNull(works.deletedAt), isNull(works.archivedAt))),
   );
   if (!predicate) throw new Error("Recent document visibility predicate is empty");
@@ -46,7 +46,7 @@ function visibleIdentity(userId: UserId): SQL {
 type Db = ReturnType<typeof currentDrizzleDb>;
 
 function projectIdentity() {
-  return sql`${projects.id} = ${sourceOwnerProjectId}`;
+  return sql`${projects.id} = ${treeListProjectId}`;
 }
 
 async function prune(tx: Db, userId: UserId) {
@@ -54,8 +54,9 @@ async function prune(tx: Db, userId: UserId) {
     .select({ documentId: userRecentDocuments.documentId })
     .from(userRecentDocuments)
     .leftJoin(documents, eq(userRecentDocuments.documentId, documents.id))
-    .leftJoin(contextSources, eq(documents.contextSourceId, contextSources.id))
-    .leftJoin(works, eq(contextSources.workId, works.id))
+    .leftJoin(treeLists, eq(documents.listId, treeLists.id))
+    .leftJoin(works, eq(treeLists.workId, works.id))
+    .leftJoin(threads, eq(threads.id, treeLists.rootThreadId))
     .leftJoin(projects, projectIdentity())
     .where(
       and(
@@ -103,8 +104,9 @@ export function createDrizzleRecentDocumentsRepository(deps: {
         const [visible] = await tx
           .select({ id: documents.id })
           .from(documents)
-          .innerJoin(contextSources, eq(documents.contextSourceId, contextSources.id))
-          .leftJoin(works, eq(contextSources.workId, works.id))
+          .innerJoin(treeLists, eq(documents.listId, treeLists.id))
+          .leftJoin(works, eq(treeLists.workId, works.id))
+          .leftJoin(threads, eq(threads.id, treeLists.rootThreadId))
           .leftJoin(projects, projectIdentity())
           .where(and(eq(documents.id, documentId), visibleIdentity(userId)))
           .limit(1);
@@ -137,20 +139,22 @@ export function createDrizzleRecentDocumentsRepository(deps: {
       const rows = await tx
         .select({
           document: visibleDocumentFields(documents),
-          source: contextSources,
+          source: treeLists,
           sourceProject: projects,
           work: works,
+          ownerThreadRef: threads.ref,
           openedAt: userRecentDocuments.openedAt,
         })
         .from(userRecentDocuments)
         .innerJoin(documents, eq(userRecentDocuments.documentId, documents.id))
-        .innerJoin(contextSources, eq(documents.contextSourceId, contextSources.id))
-        .leftJoin(works, eq(contextSources.workId, works.id))
+        .innerJoin(treeLists, eq(documents.listId, treeLists.id))
+        .leftJoin(works, eq(treeLists.workId, works.id))
+        .leftJoin(threads, eq(threads.id, treeLists.rootThreadId))
         .leftJoin(projects, projectIdentity())
         .where(
           and(
             eq(userRecentDocuments.userId, userId),
-            or(eq(projects.id, projectId as ProjectId), eq(contextSources.userId, userId)),
+            or(eq(projects.id, projectId as ProjectId), eq(treeLists.userId, userId)),
             visibleIdentity(userId),
           ),
         )
@@ -162,7 +166,7 @@ export function createDrizzleRecentDocumentsRepository(deps: {
         ? await tx
             .select()
             .from(folders)
-            .where(inArray(folders.contextSourceId, sourceIds as never))
+            .where(inArray(folders.listId, sourceIds as never))
         : [];
       const foldersById = new Map(
         folderRows.map((folder) => [folder.id, { ...folder, deleted: false }]),
@@ -170,12 +174,12 @@ export function createDrizzleRecentDocumentsRepository(deps: {
 
       const documentsOut: RecentDocumentItem[] = [];
       for (const row of rows) {
-        const { document, source, sourceProject, work, openedAt } = row;
+        const { document, source, sourceProject, work, ownerThreadRef, openedAt } = row;
         if (!source) {
           throw new Error(`Recent document ${document.id} is missing source identity`);
         }
         const classification = classifyAuthoritativeIdentity({
-          row: { document, source, sourceProject, work },
+          row: { document, source, sourceProject, work, ownerThreadRef },
           requestProjectId: requestProject.id,
           actorUserId: userId,
           foldersById,
@@ -191,6 +195,7 @@ export function createDrizzleRecentDocumentsRepository(deps: {
           workId: work?.id ?? null,
           workHandle,
           parentPath: classification.identity.parentPath,
+          ownerThreadRef,
         });
         documentsOut.push({
           documentId: document.id,
@@ -198,7 +203,7 @@ export function createDrizzleRecentDocumentsRepository(deps: {
           projectName: requestProject.name,
           workHandle,
           scheme: classification.identity.scheme,
-          path: `/${entry.path.join("/")}`,
+          path: entry.uri,
           name: entry.name,
           filetype: document.fileType,
           editable: entry.editable,

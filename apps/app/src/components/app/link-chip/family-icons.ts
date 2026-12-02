@@ -1,7 +1,7 @@
 import { createLucideIcon, type IconNode, type LucideIcon } from "lucide-react";
 import { LINK_CHIP_ICONS, type LinkChipIcon } from "@/core/editor/links";
 
-const SCROLL_QUILL: IconNode = [
+const _SCROLL_QUILL: IconNode = [
   ["path", { d: "M19 17v-5.5", key: "scroll-page-edge" }],
   ["path", { d: "M14.5 3H4", key: "scroll-page-top" }],
   [
@@ -21,7 +21,7 @@ const SCROLL_QUILL: IconNode = [
   ["path", { d: "M18.2 7.1 10.5 14.8", key: "quill-shaft" }],
 ];
 
-const LIBRARY: IconNode = [
+const _LIBRARY: IconNode = [
   ["path", { d: "m16 6 4 14", key: "ji33uf" }],
   ["path", { d: "M12 6v14", key: "1n7gus" }],
   ["path", { d: "M8 8v12", key: "1gg7y9" }],
@@ -48,7 +48,7 @@ const NOTEBOOK_PEN: IconNode = [
   ],
 ];
 
-const INBOX: IconNode = [
+const _INBOX: IconNode = [
   ["polyline", { points: "22 12 16 12 14 15 10 15 8 12 2 12", key: "o97t9d" }],
   [
     "path",
@@ -65,7 +65,7 @@ const UPLOAD: IconNode = [
   ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }],
 ];
 
-const BOT: IconNode = [
+const _BOT: IconNode = [
   ["path", { d: "M12 8V4H8", key: "hb8ula" }],
   ["rect", { width: "16", height: "12", x: "4", y: "8", rx: "2", key: "enze0r" }],
   ["path", { d: "M2 14h2", key: "vft8re" }],
@@ -96,13 +96,10 @@ const FOLDER: IconNode = [
 ];
 
 const FAMILY_ICON_NODES: Record<LinkChipIcon, { name: string; node: IconNode }> = {
-  manuscript: { name: "ScrollQuill", node: SCROLL_QUILL },
-  kb: { name: "Library", node: LIBRARY },
-  user: { name: "User", node: USER },
-  unfiled: { name: "Inbox", node: INBOX },
+  space: { name: "Folder", node: FOLDER },
+  home: { name: "User", node: USER },
   scratch: { name: "NotebookPen", node: NOTEBOOK_PEN },
   uploads: { name: "Upload", node: UPLOAD },
-  agents: { name: "Bot", node: BOT },
   file: { name: "File", node: FILE },
   folder: { name: "Folder", node: FOLDER },
 };

@@ -1,6 +1,6 @@
 import { entrySegment } from "@meridian/contracts/protocol";
 import { generateKeyBetween } from "fractional-indexing";
-import { isSourceRoot } from "./record.js";
+import { ROOT } from "./record.js";
 import type { TreeNode, TreeProjection } from "./replay.js";
 
 export function childrenOf(
@@ -35,7 +35,7 @@ export function pathOf(projection: TreeProjection, node: TreeNode): string {
   const segments: string[] = [];
   for (let at: TreeNode | undefined = node; at; ) {
     segments.unshift(segmentOf(at));
-    at = isSourceRoot(at.parent) ? undefined : projection.nodes.get(at.parent);
+    at = at.parent === ROOT ? undefined : projection.nodes.get(at.parent);
   }
   return `/${segments.join("/")}`;
 }
@@ -74,9 +74,9 @@ export function fingerprint(projection: TreeProjection, marks = true): string {
       walk(child.id, depth + 1);
     }
   };
-  for (const root of [...projection.children.keys()].filter(isSourceRoot).sort()) {
-    lines.push(root);
-    walk(root, 1);
+  if (projection.children.has(ROOT)) {
+    lines.push(ROOT);
+    walk(ROOT, 1);
   }
   return lines.join("\n");
 }
@@ -89,13 +89,13 @@ export function treeViolations(
   const { nodes } = projection;
   for (const node of nodes.values()) {
     const parent = nodes.get(node.parent);
-    if (!parent && !isSourceRoot(node.parent)) problems.push(`orphan ${node.id} -> ${node.parent}`);
+    if (!parent && node.parent !== ROOT) problems.push(`orphan ${node.id} -> ${node.parent}`);
     else if (parent && parent.kind !== "folder")
       problems.push(`${node.id} inside non-folder ${parent.id}`);
     let at: string | undefined = node.id;
-    for (let steps = 0; at !== undefined && !isSourceRoot(at) && steps <= nodes.size; steps += 1)
+    for (let steps = 0; at !== undefined && at !== ROOT && steps <= nodes.size; steps += 1)
       at = nodes.get(at)?.parent;
-    if (at === undefined || !isSourceRoot(at)) problems.push(`cycle or detached at ${node.id}`);
+    if (at === undefined || at !== ROOT) problems.push(`cycle or detached at ${node.id}`);
     if (!node.trashed && parent?.trashed)
       problems.push(`shown ${node.id} under trashed ${parent.id}`);
   }

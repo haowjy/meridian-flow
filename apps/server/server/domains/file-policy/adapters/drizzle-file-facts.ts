@@ -2,17 +2,17 @@ import type { DraftId } from "@meridian/contracts";
 import { mountMode } from "@meridian/contracts/address";
 import { isProjectContextTreeScheme, sourceMount } from "@meridian/contracts/protocol";
 import type {
-  ContextSourceId,
   DocumentId,
   FolderId,
   ProjectId,
   ThreadId,
+  TreeListId,
   UserId,
   WorkId,
 } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { contextSources, drafts, projects, threads, works } from "@meridian/database/schema";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { drafts, projects, threads, treeLists, works } from "@meridian/database/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   draftOwnerSql,
   lineageHasLiveMember,
@@ -23,10 +23,11 @@ import { isUuid } from "../../../shared/uuid.js";
 import type { TreeOwner } from "../../tree/index.js";
 import {
   createTreeReader,
+  listIdOf,
   loadChatUploadRows,
   ownerFrom,
-  sourceOwnerProjectId,
   type TreeView,
+  treeListProjectId,
 } from "../../tree/index.js";
 import {
   type FileDraftOwnerFacts,
@@ -135,10 +136,10 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
 type BaseFacts = Omit<FileFacts, "target" | "draftOwner">;
 
 type SourceRow = {
-  sourceId: ContextSourceId;
+  sourceId: TreeListId;
   rootThreadId: ThreadId | null;
   scheme: string;
-  sourceDeletedAt: Date | null;
+  sourceHidden: boolean;
   work: Pick<WorkRow, "id" | "handle" | "isNoWork" | "archivedAt" | "deletedAt"> | null;
   owner: TreeOwner;
   ownerAccountId: UserId;
@@ -147,15 +148,16 @@ type SourceRow = {
 
 async function sourceRows(
   db: Database,
-  sourceIds: readonly ContextSourceId[],
-): Promise<Map<ContextSourceId, SourceRow>> {
+  sourceIds: readonly TreeListId[],
+): Promise<Map<TreeListId, SourceRow>> {
   if (sourceIds.length === 0) return new Map();
   const rows = await currentDrizzleDb(db)
     .select({
-      sourceId: contextSources.id,
-      rootThreadId: contextSources.rootThreadId,
-      scheme: contextSources.slug,
-      sourceDeletedAt: contextSources.deletedAt,
+      sourceId: treeLists.id,
+      rootThreadId: treeLists.rootThreadId,
+      scheme: sql<string>`CASE WHEN ${treeLists.userId} IS NOT NULL THEN 'home'
+        WHEN ${treeLists.projectId} IS NOT NULL THEN 'space' ELSE 'scratch' END`,
+      sourceHidden: sql<boolean>`${treeLists.rootThreadId} IS NOT NULL AND NOT ${lineageHasLiveMember(treeLists.rootThreadId)}`,
       work: {
         id: works.id,
         projectId: works.projectId,
@@ -164,15 +166,16 @@ async function sourceRows(
         archivedAt: works.archivedAt,
         deletedAt: works.deletedAt,
       },
-      projectId: sourceOwnerProjectId,
-      userId: contextSources.userId,
-      ownerAccountId: sql<UserId>`coalesce(${contextSources.userId}, ${projects.userId})`,
+      projectId: treeListProjectId,
+      userId: treeLists.userId,
+      ownerAccountId: sql<UserId>`coalesce(${treeLists.userId}, ${projects.userId})`,
       projectDeletedAt: projects.deletedAt,
     })
-    .from(contextSources)
-    .leftJoin(works, eq(works.id, contextSources.workId))
-    .leftJoin(projects, eq(projects.id, sourceOwnerProjectId))
-    .where(inArray(contextSources.id, [...new Set(sourceIds)]));
+    .from(treeLists)
+    .leftJoin(works, eq(works.id, treeLists.workId))
+    .leftJoin(threads, eq(threads.id, treeLists.rootThreadId))
+    .leftJoin(projects, eq(projects.id, treeListProjectId))
+    .where(inArray(treeLists.id, [...new Set(sourceIds)]));
   return new Map(
     rows
       .filter((row) => row.ownerAccountId !== null)
@@ -201,7 +204,7 @@ function documentBase(
     ownerRootThreadId: row.rootThreadId,
     ownerChatThreadId: null,
     ownerWork: row.work ? workFacts(row.work) : null,
-    sourceHidden: row.sourceDeletedAt !== null,
+    sourceHidden: row.sourceHidden,
     deleted: includeTreeDeletion && row.inTrash,
     mount: { kind: mount.kind, mode: mountMode(mount) },
     self: { kind: "document", id: documentId },
@@ -222,7 +225,7 @@ async function loadDocuments(
   const [sources, uploads] = await Promise.all([
     sourceRows(
       db,
-      [...lineages.values()].map((lineage) => lineage.contextSourceId),
+      [...lineages.values()].map((lineage) => lineage.listId),
     ),
     loadChatUploadRows(db, { ids: documentIds.filter((id) => !lineages.has(id)) }),
   ]);
@@ -247,7 +250,7 @@ async function loadDocuments(
     });
   }
   for (const [documentId, lineage] of lineages) {
-    const source = sources.get(lineage.contextSourceId);
+    const source = sources.get(lineage.listId);
     if (!source || !isProjectContextTreeScheme(source.scheme)) continue;
     out.set(documentId, {
       base: documentBase(
@@ -294,27 +297,14 @@ async function loadContainer(
     .where(eq(projects.id, projectId))
     .limit(1);
   if (!project) return null;
-  const [source] =
-    mount.kind === "space" || mount.kind === "uploads"
-      ? []
-      : await currentDrizzleDb(db)
-          .select({ id: contextSources.id })
-          .from(contextSources)
-          .where(
-            and(
-              eq(contextSources.slug, mount.kind),
-              work
-                ? eq(contextSources.workId, work.id)
-                : and(
-                    eq(contextSources.projectId, projectId),
-                    owner.scope === "lineage"
-                      ? eq(contextSources.rootThreadId, owner.rootThreadId)
-                      : isNull(contextSources.rootThreadId),
-                  ),
-              isNull(contextSources.deletedAt),
-            ),
-          )
-          .limit(1);
+  const listId =
+    owner.scope === "work" && mount.kind === "scratch"
+      ? await listIdOf(db, { kind: "work-scratch", workId: owner.workId })
+      : owner.scope === "lineage"
+        ? await listIdOf(db, { kind: "lineage-scratch", rootThreadId: owner.rootThreadId })
+        : mount.kind === "space"
+          ? await listIdOf(db, { kind: "project", projectId })
+          : null;
   return {
     owner: { kind: "project", projectId },
     ownerAccountId: project.ownerAccountId as UserId,
@@ -326,7 +316,7 @@ async function loadContainer(
     deleted: false,
     mount,
     self: null,
-    ancestors: sourceAncestors(source?.id ?? null, work?.id ?? null, {
+    ancestors: sourceAncestors(listId, work?.id ?? null, {
       kind: "project",
       projectId,
     }),
@@ -339,18 +329,8 @@ async function loadAccountContainer(
   userId: UserId,
 ): Promise<BaseFacts | null> {
   if (mount.kind !== "home" || !isUuid(userId)) return null;
-  const [source] = await currentDrizzleDb(db)
-    .select({ id: contextSources.id })
-    .from(contextSources)
-    .where(
-      and(
-        eq(contextSources.scope, "account"),
-        eq(contextSources.userId, userId),
-        isNull(contextSources.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!source) return null;
+  const listId = await listIdOf(db, { kind: "account", userId });
+  if (!listId) return null;
   const owner: TreeOwner = { kind: "account", userId };
   return {
     owner,
@@ -362,12 +342,12 @@ async function loadAccountContainer(
     deleted: false,
     mount,
     self: null,
-    ancestors: sourceAncestors(source.id, null, owner),
+    ancestors: sourceAncestors(listId, null, owner),
   };
 }
 
 function sourceAncestors(
-  sourceId: ContextSourceId | null,
+  sourceId: TreeListId | null,
   workId: WorkId | null,
   owner: TreeOwner,
 ): FileNode[] {

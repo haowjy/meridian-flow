@@ -21,7 +21,6 @@ export const API_THREADS_PATH = "/api/threads";
 export const API_THREADS_WS_PATH = "/api/threads/ws";
 export const API_BILLING_PATH = "/api/billing";
 export const API_ACCOUNT_SETTINGS_PATH = "/api/account/settings";
-export const API_ACCOUNT_CONTEXT_SOURCES_PATH = "/api/account/context-sources";
 export const API_ACCOUNT_RECENT_DOCUMENTS_PATH = "/api/account/recent-documents";
 export const API_AUTH_ME_PATH = "/api/auth/me";
 
@@ -90,10 +89,6 @@ export function apiProjectDraftsPath(projectId: string, draft: string): string {
 
 export function apiProjectContextLineagePath(projectId: string, rootThreadId: string): string {
   return `${apiProjectPath(projectId)}/context/lineages/${encodeURIComponent(rootThreadId)}`;
-}
-
-export function apiProjectContextSourcesPath(projectId: string): string {
-  return `${apiProjectPath(projectId)}/context/sources`;
 }
 
 export function apiProjectDocumentReadPath(projectId: string, documentId: string): string {

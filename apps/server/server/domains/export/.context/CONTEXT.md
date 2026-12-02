@@ -7,9 +7,10 @@ Entry rules: [AGENTS.md](../AGENTS.md).
 One session-authenticated GET `/api/projects/:id/export.zip` with
 `scratch=0|1&uploads=0|1`. Every request rechecks document and Work file policy,
 freezes the paths, and streams. There is no ticket, prepared state or process
-lifetime dependency. The marker's counts (`formatVersion`, `areas`, `works`, and
-the count of internal link occurrences excluded) come from the streamed
-serialization pass.
+lifetime dependency. The archive mirrors Space folders at its root, excluding
+`.agents/` and `.meridian/`. Links to included files and folders are relative disk
+paths. The v2 marker identifies a separate optional Works export and reports the
+number of link occurrences excluded during streaming.
 
 ZIP output is incremental, with browser and network backpressure, so even a large
 file costs a chunk, not its size. A stored file is opened before its zip entry is

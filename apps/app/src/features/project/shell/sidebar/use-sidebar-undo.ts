@@ -2,7 +2,6 @@ import type { TreeListRef } from "@meridian/contracts/protocol";
 import { userActor } from "@meridian/project-tree";
 import { type KeyboardEvent, useMemo, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
-import { useClosedOwners } from "@/client/query/closed-owners";
 import { useTreeList } from "@/client/query/useProjectTree";
 import { followFocusFrom } from "@/components/app/RowWord";
 import { undoLatest } from "@/core/project-tree/tree-undo";
@@ -31,7 +30,6 @@ export function useSidebarUndo(
   const project = useTreeList({ kind: "project", projectId });
   const account = useTreeList({ kind: "account", userId: accountId });
   const scratch = useTreeList(scratchRef);
-  const closed = useClosedOwners(projectId);
   const pressing = useRef(false);
   return useMemo(
     () => ({
@@ -40,7 +38,7 @@ export function useSidebarUndo(
         event.preventDefault();
         return true;
       },
-      press(list: "project" | "account" | "scratch", source: string | null) {
+      press(list: "project" | "account" | "scratch") {
         const { session, snapshot } =
           list === "scratch" ? scratch : list === "account" ? account : project;
         if (!session || snapshot?.readOnly || pressing.current) return;
@@ -48,7 +46,7 @@ export function useSidebarUndo(
         const from = document.activeElement;
         const follow = from ? followFocusFrom(from) : null;
         const { view } = list === "project" ? version : LIVE_VERSION;
-        void undoLatest(session, source, view, userActor(accountId), closed)
+        void undoLatest(session, view, userActor(accountId))
           .then((outcome) => {
             const [node] = outcome.kind === "undone" ? outcome.nodes : [];
             if (node && follow) follow(() => entryRowOf(node));
@@ -58,6 +56,6 @@ export function useSidebarUndo(
           });
       },
     }),
-    [account, project, scratch, version, accountId, closed],
+    [account, project, scratch, version, accountId],
   );
 }

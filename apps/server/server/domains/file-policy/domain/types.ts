@@ -3,11 +3,11 @@ import type { Mount, MountMode } from "@meridian/contracts/address";
 import type { AgentPermission } from "@meridian/contracts/agents";
 import type { FileAccessDenial } from "@meridian/contracts/protocol";
 import type {
-  ContextSourceId,
   DocumentId,
   FolderId,
   ProjectId,
   ThreadId,
+  TreeListId,
   UserId,
   WorkId,
 } from "@meridian/contracts/runtime";
@@ -85,7 +85,7 @@ export type FileTarget =
 export type FileNode =
   | { kind: "document"; id: DocumentId }
   | { kind: "folder"; id: FolderId }
-  | { kind: "source"; id: ContextSourceId }
+  | { kind: "source"; id: TreeListId }
   | { kind: "work"; id: WorkId }
   | { kind: "project"; id: ProjectId }
   | { kind: "account"; id: UserId };

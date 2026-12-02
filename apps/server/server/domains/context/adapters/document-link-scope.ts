@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { CatalogFolder, ContextSourceId, DraftId } from "@meridian/contracts";
+import type { CatalogFolder, DraftId, TreeListId } from "@meridian/contracts";
 import {
   type CatalogDocument,
   documentPathCandidateNames,
@@ -44,7 +44,7 @@ import {
   loadDocumentAddresses,
   ownedByRequest,
   type PathQuery,
-  presentSourceId,
+  presentListId,
   resolveCanonicalAddress,
   resolveCanonicalPath,
   type TreeView,
@@ -63,10 +63,10 @@ type Row = {
   deleted: boolean;
   flatUpload?: true;
   image: boolean;
-  manuscript: boolean;
+  space: boolean;
 };
 
-type Place = { uri: string; contextSourceId: ContextSourceId | null; path: string };
+type Place = { uri: string; listId: TreeListId | null; path: string };
 
 type ViewIndex = {
   statuses: ReadonlyMap<DocumentId, IdentityStatus>;
@@ -233,11 +233,11 @@ export function createDrizzleDocumentLinkScopes(deps: {
       const places = await placesOf({ holderProjectId: snapshot.projectId as ProjectId }, wanted);
       const found = await tree.folderIdsAt(
         treeViewOf(view),
-        places.flatMap((place) => (place.contextSourceId ? [place as PathQuery] : [])),
+        places.flatMap((place) => (place.listId ? [place as PathQuery] : [])),
       );
       let next = 0;
       const addressIds = new Map<string, string | null>(
-        places.map((place) => [place.uri, place.contextSourceId ? (found[next++] ?? null) : null]),
+        places.map((place) => [place.uri, place.listId ? (found[next++] ?? null) : null]),
       );
       const ids = new Set([
         ...[...snapshot.folderIds].filter((id) => !byId.has(id)),
@@ -392,7 +392,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
         holder,
         uris.filter((uri) => parseToolAddress(uri)?.mount.kind !== "uploads"),
       )
-    ).flatMap((place) => (place.contextSourceId ? [place as Place & PathQuery] : []));
+    ).flatMap((place) => (place.listId ? [place as Place & PathQuery] : []));
     const named = new Set<string>();
     for (const view of new Map(views.map((item) => [viewKey(item), item])).values()) {
       const answers = snapshot.resolved.get(viewKey(view)) ?? new Map();
@@ -418,12 +418,12 @@ export function createDrizzleDocumentLinkScopes(deps: {
   }
 
   async function placesOf(holder: AheadHolder, uris: readonly string[]): Promise<Place[]> {
-    const sources = new Map<string, Promise<ContextSourceId | null>>();
+    const sources = new Map<string, Promise<TreeListId | null>>();
     return Promise.all(
       uris.map(async (uri) => {
         const parsed = parseToolAddress(uri);
         const at = parsed && sourcePathOf(parsed);
-        if (!at || parsed?.normalized !== uri) return { uri, contextSourceId: null, path: "" };
+        if (!at || parsed?.normalized !== uri) return { uri, listId: null, path: "" };
         const { scheme, path } = at;
         const key = JSON.stringify([scheme, parsed.mount]);
         let source = sources.get(key);
@@ -431,7 +431,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
           source = (async () => {
             try {
               const coordinates = await resolveCanonicalPath(db, { ...holder, address: uri });
-              return await presentSourceId(db, {
+              return await presentListId(db, {
                 scheme: coordinates.scheme,
                 workId: coordinates.workId,
                 rootThreadId: coordinates.rootThreadId,
@@ -445,7 +445,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
           })();
           sources.set(key, source);
         }
-        return { uri, contextSourceId: await source, path };
+        return { uri, listId: await source, path };
       }),
     );
   }
@@ -488,7 +488,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
           uri: address.uri,
           deleted: address.deleted,
           image: address.image,
-          manuscript: address.scheme === "manuscript" && address.sourceWorkId === null,
+          space: address.scheme === "space",
         });
       }
     }
@@ -506,7 +506,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
           deleted: row.hidden || row.contentPurgedAt !== null,
           flatUpload: true,
           image: row.mimeType?.startsWith("image/") ?? false,
-          manuscript: false,
+          space: false,
         });
       }
     }
@@ -776,7 +776,7 @@ function snapshotCatalog(
   const images = (uri: string) => {
     const found: { row: Row; kind: IdentityStatus["kind"] }[] = [];
     for (const row of snapshot.byUri.get(uri) ?? []) {
-      if (!row.image || !row.manuscript) continue;
+      if (!row.image || !row.space) continue;
       const status = statusOf(row);
       if (status === UNLOADED) return UNLOADED;
       found.push({ row, kind: status.kind });
@@ -847,8 +847,8 @@ function snapshotCatalog(
       const status = statusOf(row);
       if (status === UNLOADED) return undefined;
       if (status.kind === "gone") return null;
-      if (row.manuscript && status.kind === "visible") return { kind: "path", path: row.path };
-      if (row.manuscript) {
+      if (row.space && status.kind === "visible") return { kind: "path", path: row.path };
+      if (row.space) {
         if (!snapshot.addresses.has(row.uri)) return undefined;
         const deleted = soleDeletedImage(row.uri);
         if (deleted === UNLOADED) return undefined;

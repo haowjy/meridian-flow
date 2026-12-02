@@ -1,7 +1,6 @@
 import { createDb, type Database } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
-  contextSources,
   documents,
   projects,
   threads,
@@ -219,11 +218,7 @@ if (!RUN) {
       const db = createDb(DATABASE_URL);
       try {
         await seed(db);
-        await db.insert(contextSources).values({
-          projectId: PROJECT,
-          scope: "project",
-          slug: "manuscript",
-        });
+
         const collab = createCollabDomain({
           ...testCollabDeps(db),
           db: db,

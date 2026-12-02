@@ -4,7 +4,7 @@ import {
   readSegment,
   sourcePathOf,
 } from "@meridian/contracts/protocol";
-import type { TreeNode, TreeProjection } from "@meridian/project-tree";
+import { ROOT, type TreeNode, type TreeProjection } from "@meridian/project-tree";
 import { buildTreeView, type TreeView } from "@/core/project-tree/tree-view";
 
 type Row = { documentId: string; uri: string };
@@ -34,13 +34,12 @@ export function treesOfRows(rows: readonly Row[]): TreeView[] {
         name,
         ...(suffix ? { suffix } : {}),
         parent,
-        source,
         filetype: "md",
         provisional: false,
         hasProperties: false,
         trashed: false,
         purged: false,
-      } as TreeNode;
+      } as unknown as TreeNode;
       nodes.set(id, node);
       children.set(parent, [...(children.get(parent) ?? []), node]);
     };
@@ -50,7 +49,7 @@ export function treesOfRows(rows: readonly Row[]): TreeView[] {
       if (!parsed || parsed.scheme !== scheme) continue;
       const segments = parsed.path.split("/");
       const name = segments.pop() as string;
-      let parent = `source:${source}`;
+      let parent = ROOT;
       for (const segment of segments) {
         const key = `${parent}/${segment}`;
         let id = folderIds.get(key);
@@ -67,8 +66,7 @@ export function treesOfRows(rows: readonly Row[]): TreeView[] {
     return buildTreeView({
       projection: { nodes, children } as unknown as TreeProjection,
       scheme,
-      source: { id: source },
-      authority: { kind: "contextual" },
+      id: source,
     });
   });
 }

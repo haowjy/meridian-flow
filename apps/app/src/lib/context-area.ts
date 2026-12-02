@@ -8,19 +8,13 @@ export function schemeLabel(scheme: ProjectContextTreeScheme | null | undefined)
     case null:
     case undefined:
       return null;
-    case "manuscript":
-      return t`Manuscript`;
-    case "kb":
-      return t`Knowledge`;
-    case "user":
+    case "space":
+      return t`Project files`;
+    case "home":
       return t`Your files`;
-    case "unfiled":
-      return t`Unfiled`;
     case "scratch":
       return t`Scratch`;
     case "uploads":
       return t`Uploads`;
-    case "agents":
-      return ".agents";
   }
 }

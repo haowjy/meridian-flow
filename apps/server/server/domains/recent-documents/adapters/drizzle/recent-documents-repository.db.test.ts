@@ -4,9 +4,9 @@ import {
   conformanceUserValues,
 } from "@meridian/database/__test-support__/db-fixtures";
 import {
-  contextSources,
   documents,
   projects,
+  treeLists,
   uploadIntakes,
   userRecentDocuments,
   users,
@@ -68,8 +68,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           conformanceUserValues(OTHER, "recent-documents-other"),
         ]);
       await db.insert(projects).values([
-        { id: PROJECT, userId: USER, name: "Serial" },
-        { id: FOREIGN_PROJECT, userId: OTHER, name: "Foreign" },
+        { treeListId: MANUSCRIPT, id: PROJECT, userId: USER, name: "Serial" },
+        { treeListId: FOREIGN_SOURCE, id: FOREIGN_PROJECT, userId: OTHER, name: "Foreign" },
       ]);
       await db.insert(works).values([
         {
@@ -88,13 +88,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           handle: "w2",
         },
       ]);
-      await db.insert(contextSources).values([
-        { id: MANUSCRIPT, projectId: PROJECT, slug: "manuscript" },
-        { id: WORK_SCRATCH, workId: WORK, scope: "work", slug: "scratch" },
-        { id: FOREIGN_SOURCE, projectId: FOREIGN_PROJECT, slug: "manuscript" },
-      ]);
+      await db.insert(treeLists).values({ id: WORK_SCRATCH, workId: WORK });
       const seed = treeSeeder(db);
-      await seed.document(MANUSCRIPT, "chapter", { id: OWNED });
+      await seed.document(MANUSCRIPT, "manuscript/chapter", { id: OWNED });
       await seed.document(WORK_SCRATCH, "scene", { id: SCRATCH });
       await db.insert(documents).values({ id: NO_WORK_DOC, projectId: PROJECT });
       await db.insert(uploadIntakes).values({
@@ -114,14 +110,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await seed.document(await accountUserSource(db, USER as never), "notes", {
         id: PERSONAL_DOC,
       });
-      await seed.document(FOREIGN_SOURCE, "secret", { id: FOREIGN_DOC });
+      await seed.document(FOREIGN_SOURCE, "manuscript/secret", { id: FOREIGN_DOC });
       await seed.file(
         MANUSCRIPT,
-        "proof.pdf",
+        "manuscript/proof.pdf",
         { storageKey: "proof", mime: "application/pdf", size: 1 },
         { id: PDF },
       );
-      await seed.document(MANUSCRIPT, "cut", { id: DOOMED });
+      await seed.document(MANUSCRIPT, "manuscript/cut", { id: DOOMED });
       return { db, repo: createDrizzleRecentDocumentsRepository({ db }) };
     }
 

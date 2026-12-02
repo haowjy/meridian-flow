@@ -1,11 +1,11 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-export type TreeTab = "manuscript" | "kb" | "user" | "agents";
+export type TreeTab = "space" | "home" | "agents";
 
-export const TREE_TABS: readonly TreeTab[] = ["manuscript", "kb", "user", "agents"];
+export const TREE_TABS: readonly TreeTab[] = ["space", "home", "agents"];
 
-const DEFAULT_TREE_TABS: readonly TreeTab[] = ["manuscript", "kb"];
+const DEFAULT_TREE_TABS: readonly TreeTab[] = ["space"];
 
 type SidebarTabs = {
   shown: readonly TreeTab[];
@@ -45,11 +45,17 @@ export const useSidebarTabs = create<SidebarTabs>()(
     }),
     {
       name: "meridian.sidebar-tabs.v1",
-      version: 2,
+      version: 3,
       partialize: (state) => ({ shown: state.shown }),
       migrate: (persisted) => {
         const stored = (persisted as { shown?: unknown } | null)?.shown;
-        const kept = Array.isArray(stored) ? inStripOrder(stored) : [];
+        const kept = Array.isArray(stored)
+          ? inStripOrder(
+              stored.map((key) =>
+                key === "user" ? "home" : key === "manuscript" || key === "kb" ? "space" : key,
+              ),
+            )
+          : [];
         return { shown: kept.length > 0 ? kept : DEFAULT_TREE_TABS };
       },
       // Rehydrated after mount: the server renders the default strip.

@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { type ChatUpload, useChatUploads } from "@/client/query/useChatUploads";
 import { useIsProjectPendingCreation } from "@/client/query/useProjectCreation";
-import { scratchListOf, sourceFor, useTreeList } from "@/client/query/useProjectTree";
+import { scratchListOf, treeRootId, useTreeList } from "@/client/query/useProjectTree";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { useWorks } from "@/client/query/useWorks";
 import {
@@ -32,7 +32,11 @@ export function useReferenceBrowserCatalog(
 ): ReferenceBrowserCatalog | null {
   const accountId = useAccountId();
   const projectPending = useIsProjectPendingCreation(projectId);
-  useTreeList(projectId ? scratchListOf({ workId, rootThreadId }) : null);
+  const scratchList = useMemo(
+    () => scratchListOf({ workId, rootThreadId }),
+    [workId, rootThreadId],
+  );
+  useTreeList(projectId ? scratchList : null);
   const trees = useProjectTrees(projectId ?? "");
   const uploads = useChatUploads(projectId ?? "", chatThreadId);
   const flat = useMemo(() => uploadView(uploads.uploads), [uploads.uploads]);
@@ -43,20 +47,19 @@ export function useReferenceBrowserCatalog(
   );
 
   const warmSources = useMemo(
-    () =>
-      [
-        sourceFor(trees.sources, "manuscript", {}),
-        sourceFor(trees.sources, "kb", {}),
-        sourceFor(trees.sources, "user", {}),
-        sourceFor(trees.sources, "scratch", { workId, rootThreadId }),
-        flat?.source,
-      ].flatMap((source) => (source ? [source.id] : [])),
-    [trees.sources, workId, rootThreadId, flat],
+    () => [
+      ...trees.sources.filter(({ scheme }) => scheme !== "scratch").map(({ id }) => id),
+      ...(scratchList ? [treeRootId(scratchList)] : []),
+      ...(flat ? [flat.source.id] : []),
+    ],
+    [trees.sources, scratchList, flat],
   );
   const workRows = useMemo<readonly ReferenceWork[]>(
     () =>
       (works ?? []).flatMap((work) => {
-        const source = sourceFor(trees.sources, "scratch", { workId: work.id });
+        const source = trees.sources.find(
+          ({ list }) => list.kind === "work-scratch" && list.workId === work.id,
+        );
         return source && work.handle
           ? [{ sourceId: source.id, name: nameOf(work), handle: work.handle }]
           : [];
@@ -64,12 +67,12 @@ export function useReferenceBrowserCatalog(
     [works, nameOf, trees.sources],
   );
 
-  const latest = useRef({ trees, workNames, warmSources, workRows, flat });
+  const latest = useRef({ trees, workNames, warmSources, workRows, flat, works });
   const listeners = useRef(new Set<() => void>());
   useEffect(() => {
-    latest.current = { trees, workNames, warmSources, workRows, flat };
+    latest.current = { trees, workNames, warmSources, workRows, flat, works };
     for (const listener of [...listeners.current]) listener();
-  }, [trees, workNames, warmSources, workRows, flat]);
+  }, [trees, workNames, warmSources, workRows, flat, works]);
 
   return useMemo(() => {
     if (!projectId || projectPending) return null;
@@ -79,13 +82,26 @@ export function useReferenceBrowserCatalog(
       const source = current.sources.find((candidate) => candidate.id === sourceId);
       const tree = source ? current.tree(source.id) : null;
       if (!source || !tree) return null;
-      const owner = source.owner;
+      const owner = source.list;
+      const work =
+        owner.kind === "work-scratch"
+          ? latest.current.works?.find(({ id }) => id === owner.workId)
+          : null;
+      const at = parseToolAddress(tree.root.uri)?.mount;
+      const authority = work?.handle
+        ? { workId: work.id, workHandle: work.handle }
+        : at?.kind === "scratch" && at.owner?.kind === "chat"
+          ? { kind: "lineage" as const, rootThreadRef: at.owner.chatRef }
+          : { kind: "contextual" as const };
       return {
-        source: referenceSourceOf(source, {
-          projectId,
-          accountId,
-          ownerLabel: owner.kind === "work" ? names.get(owner.workId) : undefined,
-        }),
+        source: referenceSourceOf(
+          { ...source, authority },
+          {
+            projectId,
+            accountId,
+            ownerLabel: owner.kind === "work-scratch" ? names.get(owner.workId) : undefined,
+          },
+        ),
         tree,
       };
     };

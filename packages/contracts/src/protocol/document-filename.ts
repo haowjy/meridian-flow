@@ -74,6 +74,7 @@ export function documentFilenameAt(
 ): DocumentFilenameResult {
   const { path } = address;
   const leaf = readSegment(path.slice(path.lastIndexOf("/") + 1)).name;
+  if (address.mount.kind === "space" && path === "AGENTS.md") return sourceFilename(leaf);
   const location = agentsLocationOf(address);
   if (!location || location.path === "") return parseDocumentFilename(leaf, options);
   return sourceFilename(leaf);

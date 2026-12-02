@@ -20,14 +20,16 @@ prose document copied there reads as unavailable until phase 3 converts it.
 
 ## Addresses and ownership
 
-The unified `ContextPort` reads tool paths with `parseToolAddress`, then picks a
-`context_sources` slug and a source-relative path at the storage boundary. The inverse
-is `sourceAddress`. Print with `formatAddress` (see the [Address contract](../../../../../../packages/contracts/.context/CONTEXT.md#addresses-and-owners)). A bare name such as `Chapter 1`
-continues to mean manuscript. An explicit Space folder, `/`, `~/`, or `.meridian/`
-does not take that fallback.
+The unified `ContextPort` dispatches to Space, Home, Scratch or Uploads by mount kind.
+Space, Home and Scratch read paths relative to one tree list root; Uploads is flat.
+A bare name such as `notes` is a file at the Space root. `.agents/` and
+`.meridian/unfiled/` are ordinary Space folders created on the first write; moving out
+of them preserves document identity. Project creation seeds editable folders from the
+chosen template (Book by default).
 
-`ls /`, `ls .meridian/`, `ls .meridian/works/` and `ls .meridian/chats/` list mount
-points rather than stored folders. The Work or chat name is a label, never an owner
+`ls /` lists the Space root, not a fixed set of areas. `ls .meridian/` adds virtual
+mounts to the stored folders. `ls .meridian/works/` and `ls .meridian/chats/` list owners.
+The Work or chat name is a label, never an owner
 identifier. A Work handle names Work Scratch; a chat handle in a Scratch path uses that
 chat's lineage, while its uploads belong to the named chat only. A valid handle establishes
 syntax, not authority. Foreign and unavailable owners stay not-found.
@@ -325,10 +327,9 @@ one source's tree contributes.
 
 ## Catalog and publication
 
-The browser reads placements from each list's replay. The sources endpoint supplies
-source ids and address authority for Space and Scratch roots; the account sources endpoint
-supplies `~/`. A source beginning, ending or returning publishes `context-sources-hint`
-after commit; the hint carries no state.
+The browser joins lists by owner: Space by project id, Home by account id, and Scratch
+by Work or lineage id. A list's replay supplies its placements; the room supplies its access.
+A newly created Scratch list can start empty.
 
 Chat attachments are not sources. `GET .../context/chat-uploads?chatId=` reads the
 finalized attachment's name, type, URI and attachment time from the intake and

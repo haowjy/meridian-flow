@@ -50,7 +50,7 @@ export function areaOfPath(path: string): { area: string; rest: string; uri: str
   const { path: rest } = source;
   const trailingSlash = rest && path.trimEnd().endsWith("/") ? "/" : "";
   return {
-    area: sourceRootOf(parsed, source.scheme),
+    area: sourceRootOf(parsed),
     rest: rest + trailingSlash,
     uri: parsed.normalized + trailingSlash,
   };

@@ -38,7 +38,7 @@ export async function containerTarget(
       },
     };
   }
-  if (input.scheme === "user")
+  if (input.scheme === "home")
     return {
       kind: "container",
       mount,

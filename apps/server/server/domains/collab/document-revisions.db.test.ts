@@ -11,7 +11,7 @@ import {
   testFileGrant,
 } from "../../test-support/file-grants.js";
 import { quietWorkActivity } from "../../test-support/thread-repositories.js";
-import { treeListOfSource, treeSeeder } from "../../test-support/tree-seed.js";
+import { requireTreeList, treeSeeder } from "../../test-support/tree-seed.js";
 import { createTestWorkProjectionMutation } from "../../test-support/work-projection.js";
 import { createDrizzleLineageScratchLifecycle } from "../context/adapters/lineage-scratch-lifecycle.js";
 import { createDocumentRevisions } from "../context/index.js";
@@ -45,7 +45,7 @@ import { writeLiveMarkdown, writerEdit } from "./test-support/live-room-text.js"
 
 async function liveEdit(db: Database, edit: (writer: TreeWriter) => unknown) {
   await treeSeeder(db).store.submit({
-    lists: [await treeListOfSource(db, SOURCE_ID)],
+    lists: [await requireTreeList(db, SOURCE_ID)],
     make: ([{ writer }]) => edit(writer),
   });
 }

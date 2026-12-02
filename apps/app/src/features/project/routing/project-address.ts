@@ -88,9 +88,24 @@ function parseDestination(parts: string[]): ProjectDestination | null {
   }
   if (screen !== "editor") return null;
   if (rest.length === 0) return { kind: "editor" };
-  const [scheme, ...segments] = rest;
-  if (!isProjectContextTreeScheme(scheme)) return null;
-  const path = segments.join("/");
+  const [mount, ...segments] = rest;
+  const scheme =
+    mount === "manuscript" || mount === "kb" || mount === "agents" || mount === "unfiled"
+      ? "space"
+      : mount === "user"
+        ? "home"
+        : mount;
+  if (!isProjectContextTreeScheme(scheme) || segments.length === 0) return null;
+  const path = [
+    ...(mount === "manuscript" || mount === "kb"
+      ? [mount]
+      : mount === "agents"
+        ? [".agents"]
+        : mount === "unfiled"
+          ? [".meridian", "unfiled"]
+          : []),
+    ...segments,
+  ].join("/");
   const validated = validateContextEntryPath(path, { allowRoot: false });
   if (!validated.ok || validated.value !== path) return null;
   return { kind: "document", scheme, path };

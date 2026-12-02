@@ -95,7 +95,7 @@ function OpenPicker({
             ref: { kind: entry.kind, id: entry.id },
             name: entry.name,
             view:
-              scheme !== "user" && shell?.showing === "draft"
+              scheme !== "home" && shell?.showing === "draft"
                 ? {
                     kind: "draft",
                     draft: shell.draftId,
@@ -237,7 +237,7 @@ function OpenPicker({
         owner: destination.owner,
         tree: destination.tree,
         writable: destination.writable,
-        ...(destination.scheme !== "user" &&
+        ...(destination.scheme !== "home" &&
         destination.scheme !== "scratch" &&
         shell?.showing === "draft"
           ? {

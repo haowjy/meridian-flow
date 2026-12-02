@@ -179,7 +179,7 @@ function RecentDocumentRow({
       else if (action === "move" || action === "copy")
         setPicking({ action, rows: selection ?? [entry] });
     },
-    address?.scheme === "user" ? "account" : "project",
+    address?.scheme === "home" ? "account" : "project",
   );
   // A link can't be pressed; `ListRow` names a selected link instead.
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;

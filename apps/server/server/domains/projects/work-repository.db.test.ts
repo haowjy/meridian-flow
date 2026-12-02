@@ -11,7 +11,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createCommandStore } from "../../shared/commands/drizzle-commands.js";
 import { setTestHook } from "../../shared/test-hooks.js";
 import { waitForPostgresLock, waitForWrite } from "../../test-support/lock-interleave.js";
-import { treeListOfSource, treeSeeder } from "../../test-support/tree-seed.js";
+import { requireTreeList, treeSeeder } from "../../test-support/tree-seed.js";
 import { createDrizzleWorkDraftPendingStore } from "../collab/adapters/drizzle-work-draft-pending.js";
 import { createPostgresWorkDraftDisposal } from "../collab/test-support/work-draft-disposal.js";
 import { createDrizzleLineageScratchLifecycle } from "../context/adapters/lineage-scratch-lifecycle.js";
@@ -562,16 +562,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const withFile = await works.create({ projectId: PROJECT_ID, name: "With file" });
       const [source] = await db
-        .select()
-        .from(schema.contextSources)
-        .where(eq(schema.contextSources.workId, withFile.id));
-      if (!source) throw new Error("Expected context source");
+        .insert(schema.treeLists)
+        .values({ workId: withFile.id })
+        .returning();
       const seed = treeSeeder(db);
       await seed.document(source.id, "reference");
       const separatelyDeleted = await seed.document(source.id, "separately-deleted");
       await seed.folder(source.id, "Notes");
       await seed.store.submit({
-        lists: [await treeListOfSource(db, source.id)],
+        lists: [await requireTreeList(db, source.id)],
         make: ([{ writer }]) => {
           writer.delete(LIVE, "system", separatelyDeleted);
         },
@@ -581,7 +580,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         db
           .select()
           .from(schema.treeNodes)
-          .where(eq(schema.treeNodes.contextSourceId, source.id))
+          .where(eq(schema.treeNodes.listId, source.id))
           .orderBy(schema.treeNodes.id);
       const before = await nodes();
       expect(before.filter((node) => node.trashRecord !== null)).toHaveLength(1);
@@ -589,8 +588,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const deletion = await works.softDelete(withFile.id, PROJECT_ID);
       expect(deletion.after?.deletedAt).toBeTruthy();
       await expect(
-        db.select().from(schema.contextSources).where(eq(schema.contextSources.id, source.id)),
-      ).resolves.toMatchObject([{ deletedAt: null }]);
+        db.select().from(schema.treeLists).where(eq(schema.treeLists.id, source.id)),
+      ).resolves.toMatchObject([{ id: source.id }]);
       expect(await nodes()).toEqual(before);
       await works.softDelete(withFile.id, PROJECT_ID);
       expect(await nodes()).toEqual(before);
@@ -600,19 +599,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         changed: true,
       });
       await expect(
-        db.select().from(schema.contextSources).where(eq(schema.contextSources.id, source.id)),
-      ).resolves.toMatchObject([{ deletedAt: null }]);
+        db.select().from(schema.treeLists).where(eq(schema.treeLists.id, source.id)),
+      ).resolves.toMatchObject([{ id: source.id }]);
       expect(await nodes()).toEqual(before);
     });
 
     it("cascade-deletes Work chats, drafts, and context from their read surfaces, then restores them", async () => {
       await works.ensureNoWork(PROJECT_ID);
       const work = await works.create({ projectId: PROJECT_ID, name: "Hidden Work" });
-      const [source] = await db
-        .select()
-        .from(schema.contextSources)
-        .where(eq(schema.contextSources.workId, work.id));
-      if (!source) throw new Error("Expected Work context source");
+      const [source] = await db.insert(schema.treeLists).values({ workId: work.id }).returning();
       const document = { id: await treeSeeder(db).document(source.id, "outline") };
       const shown = async () =>
         (await loadDocumentAddresses(db, { ids: [document.id as DocumentId] }))
@@ -1253,12 +1248,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         state: "finalized",
       });
       const [lineageSource] = await db
-        .insert(schema.contextSources)
+        .insert(schema.treeLists)
         .values({
-          projectId: PROJECT_ID,
           rootThreadId: THREAD_ID,
-          scope: "lineage",
-          slug: "scratch",
         })
         .returning();
       const lineageNote = { id: await treeSeeder(db).document(lineageSource.id, "outline") };
@@ -1274,10 +1266,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await expect(purger.sweep()).resolves.toBe(1);
       await expect(works.findById(work.id)).resolves.toBeNull();
       expect(
-        await db
-          .select()
-          .from(schema.contextSources)
-          .where(eq(schema.contextSources.id, lineageSource.id)),
+        await db.select().from(schema.treeLists).where(eq(schema.treeLists.id, lineageSource.id)),
       ).toEqual([]);
       expect(
         await db.select().from(schema.documents).where(eq(schema.documents.id, lineageNote.id)),
@@ -1345,15 +1334,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("serializes Work content creation before deletion", async () => {
       const insertBarrier = 748_210_843;
       const work = await works.create({ projectId: PROJECT_ID, name: "Creation race" });
-      const { createWorkContextDocumentStore } = await import(
-        "../context/context-source-provisioning.js"
-      );
-      const sourceId = await createWorkContextDocumentStore(
-        db,
-        work.projectId,
-        work.id,
-        "scratch",
-      ).contextSourceId();
+      const { createContextDocumentStore } = await import("../context/context-document-store.js");
+      const sourceId = await createContextDocumentStore(db, {
+        kind: "work-scratch",
+        projectId: work.projectId,
+        workId: work.id,
+      }).listId();
       await control.unsafe(`
         CREATE FUNCTION test_block_work_document_insert() RETURNS trigger
         LANGUAGE plpgsql AS $$
@@ -1392,7 +1378,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           deletedAt: expect.any(String),
         });
         await expect(
-          db.select().from(schema.treeNodes).where(eq(schema.treeNodes.contextSourceId, sourceId)),
+          db.select().from(schema.treeNodes).where(eq(schema.treeNodes.listId, sourceId)),
         ).resolves.toHaveLength(1);
       } finally {
         if (barrierHeld) await control`SELECT pg_advisory_unlock(${insertBarrier})`;

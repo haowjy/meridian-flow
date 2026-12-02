@@ -1,6 +1,6 @@
 import type { InvalidOperationReason, ParsedDocumentFilename } from "@meridian/contracts/protocol";
+import type { OwnerFate } from "../../../shared/draft-owner.js";
 import type { Result } from "../../../shared/result.js";
-import type { TreeJudge } from "../../tree/index.js";
 import type { ContextCopyAdapter } from "./context-copy.js";
 import type {
   ContextBinaryWriteResult,
@@ -57,13 +57,10 @@ export type SchemeCapabilities = {
 };
 
 const CONTEXT_SCHEME_CAPABILITIES = {
-  manuscript: { writable: true, searchable: true },
-  kb: { writable: true, searchable: true },
-  user: { writable: true, searchable: true },
-  unfiled: { writable: true, searchable: true },
+  space: { writable: true, searchable: true },
+  home: { writable: true, searchable: true },
   scratch: { writable: true, searchable: true },
   uploads: { writable: false, searchable: true },
-  agents: { writable: true, searchable: true },
 } as const satisfies Readonly<Record<ContextScheme, SchemeCapabilities>>;
 
 export function schemeCapabilities(scheme: ContextScheme): SchemeCapabilities {
@@ -128,7 +125,7 @@ export type TreeCommandInput<T> = {
   drafted?: boolean;
   checkClosedOwners?: boolean;
   /** A refused result stores nothing of what `make` wrote. */
-  make: (scope: TreeScope, judge: TreeJudge) => { result: T; refused?: boolean };
+  make: (scope: TreeScope, ownerFate: OwnerFate) => { result: T; refused?: boolean };
   afterWrite?: (result: T, scope: Pick<TreeScope, "view">) => Promise<void>;
 };
 

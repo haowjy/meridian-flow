@@ -6,7 +6,7 @@ import { lookupPath, type OpenedTree, Trees } from "./tree-address";
 import { PROJECT_OPTION, type ResolvedUri, resolveUri } from "./uri";
 
 export async function deleteAt(opened: OpenedTree, target: ResolvedUri): Promise<string> {
-  const { node } = lookupPath(opened.list.replay(), opened.source, target.path);
+  const { node } = lookupPath(opened.list.replay(), target.path);
   if (!node) throw new CliError("not_found", `No live document at ${target.uri}`);
   if (node.kind === "folder")
     throw usageError(`${target.uri} is a folder; \`doc rm\` deletes documents`);

@@ -1,9 +1,10 @@
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
-import { contextSources, projects, users, works } from "@meridian/database/schema";
+import { projects, treeLists, users, works } from "@meridian/database/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { accountUserSource } from "../../../test-support/draft-tree-seeds.js";
 import { deleteDrizzleRows, useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
 import { treeSeeder } from "../../../test-support/tree-seed.js";
+import { listIdOf } from "../../tree/index.js";
 import {
   createDrizzleProjectContextAvailability,
   resolveHeldFolderUri,
@@ -51,17 +52,15 @@ describe.skipIf(!enabled)("project context placement privacy", () => {
     ] as const;
     for (const { slug, held, key, ...ownership } of sources) {
       const source =
-        "account" in ownership ? await accountUserSource(db, ownership.account as never) : id();
-      if (!("account" in ownership))
-        await db
-          .insert(contextSources)
-          .values(
-            "work" in ownership
-              ? { id: source, workId: ownership.work, scope: "work", slug }
-              : { id: source, projectId: ownership.owner, scope: "project", slug },
-          );
-      await seed.document(source, "note.md", { id: held[key] });
-      if (key === "doc") held.folder = await seed.folder(source, "Act 1");
+        "account" in ownership
+          ? await accountUserSource(db, ownership.account)
+          : "work" in ownership
+            ? (await db.insert(treeLists).values({ workId: ownership.work }).returning())[0].id
+            : (await listIdOf(db, { kind: "project", projectId: ownership.owner }))!;
+      await seed.document(source, slug === "manuscript" ? "manuscript/note.md" : "note.md", {
+        id: held[key],
+      });
+      if (key === "doc") held.folder = await seed.folder(source, "manuscript/Act 1");
     }
   });
 

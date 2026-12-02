@@ -12,7 +12,7 @@ export function areaOf(
   path: string,
 ): { area: string; rest: string } {
   const trimmed = path.replace(/^\/+/, "");
-  const at = scheme === "user" ? agentsLocationOf(sourceAddress(scheme, trimmed)) : null;
+  const at = scheme === "home" ? agentsLocationOf(sourceAddress(scheme, trimmed)) : null;
   if (at)
     return { area: "~/.agents", rest: at.path ? trimmed.slice(trimmed.indexOf("/") + 1) : "" };
   return { area: schemeLabel(scheme), rest: trimmed };
@@ -28,7 +28,7 @@ export function documentPlace(scheme: ProjectContextTreeScheme, path: string) {
 }
 
 export function documentLocation(scheme: ProjectContextTreeScheme, folderPath: string): string {
-  if (scheme === "manuscript") return folderPath;
+  if (scheme === "space") return folderPath;
   const { area, rest } = areaOf(scheme, folderPath);
   return rest ? `${area}/${rest}` : area;
 }

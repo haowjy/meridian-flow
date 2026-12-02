@@ -1,5 +1,4 @@
 import { t } from "@lingui/core/macro";
-import type { ImportScheme } from "@meridian/contracts";
 import {
   createContext,
   type ReactNode,
@@ -34,7 +33,7 @@ type Doors = {
   coordinator: NonNullable<ReturnType<typeof useImportCoordinator>>;
   projectId: string;
 };
-export type ImportPanelScope = ImportScheme | "project";
+export type ImportPanelScope = "space" | "project";
 type Panel = {
   scope: ImportPanelScope | null;
   setScope: (scope: ImportPanelScope | null) => void;

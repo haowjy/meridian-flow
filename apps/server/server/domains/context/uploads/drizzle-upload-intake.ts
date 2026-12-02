@@ -84,7 +84,7 @@ async function resolveOwner(
 
 export function createDrizzleUploadIntakeRepository(
   db: Database,
-  hints: Pick<ProjectHintPort, "publishSourcesHint">,
+  hints: Pick<ProjectHintPort, "publishChatUploadsHint">,
 ): UploadIntakeRepository {
   async function chatRefOf(chatId: string | null): Promise<string | null> {
     if (chatId === null) return null;
@@ -270,7 +270,7 @@ export function createDrizzleUploadIntakeRepository(
         )
         .returning();
       if (!row) throw new Error("Upload reservation unavailable during finalize");
-      if (row.ownerThreadId) hints.publishSourcesHint(projectId);
+      if (row.ownerThreadId) hints.publishChatUploadsHint(projectId);
       return placedOf(claimedOf(mapRow(row, await chatRefOf(row.ownerThreadId))));
     },
     async listAbandoned(cutoff, limit) {

@@ -16,11 +16,10 @@ import {
   agentActor,
   type BlobRef,
   childrenOf,
-  isSourceRoot,
   LIVE,
+  ROOT,
   SYSTEM_ACTOR,
   segmentOf,
-  sourceRoot,
   type TreeNode,
   type TreeProjection,
   type TreeRecordInput,
@@ -30,20 +29,16 @@ import {
 } from "@meridian/project-tree";
 import { eq } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
+import type { OwnerFate } from "../../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import type { DocumentCreationMetadata } from "../../../tree/index.js";
 import {
   type ListWriter,
-  OPEN_TREE,
-  readTreeJudge,
-  sourcesNamedBy,
-  type TreeJudge,
+  readTreeOwnerFate,
   type TreeList,
   type TreeListStore,
   TreeRefusal,
-  treeListOfSource,
-  writeKeysForLists,
 } from "../../../tree/index.js";
 import type { AdapterFault, TreeScope } from "../../ports/context-adapter.js";
 import type { WriteProvenance } from "../../ports/context-port.js";
@@ -74,7 +69,7 @@ function pathOf(projection: TreeProjection, id: string): string[] {
   for (
     let node = projection.nodes.get(id);
     node;
-    node = isSourceRoot(node.parent) ? undefined : projection.nodes.get(node.parent)
+    node = node.parent === ROOT ? undefined : projection.nodes.get(node.parent)
   )
     names.unshift(segmentOf(node));
   return names;
@@ -105,12 +100,8 @@ function ensureFolders(
   return parent;
 }
 
-function findFolder(
-  projection: TreeProjection,
-  sourceId: string,
-  dir: readonly string[],
-): string | null {
-  let parent = sourceRoot(sourceId);
+function findFolder(projection: TreeProjection, dir: readonly string[]): string | null {
+  let parent = ROOT;
   for (const segment of dir) {
     const existing = childNamed(projection, parent, segment, "folder");
     if (!existing) return null;
@@ -165,7 +156,6 @@ export type NewNode =
     };
 
 export interface SourceTree {
-  sourceId(): Promise<string>;
   create(
     target: TreeWriteTarget,
     input: {
@@ -201,7 +191,7 @@ export interface SourceTree {
   ): Promise<Result<InsertedTrees, AdapterFault>>;
   run<T>(
     target: TreeWriteTarget,
-    make: (scope: TreeScope, judge: TreeJudge) => { result: T; refused?: boolean },
+    make: (scope: TreeScope, fate: OwnerFate) => { result: T; refused?: boolean },
     checkClosedOwners?: boolean,
   ): Promise<T>;
   read<T>(view: View, read: (scope: Pick<TreeScope, "writer" | "root" | "view">) => T): Promise<T>;
@@ -210,9 +200,9 @@ export interface SourceTree {
 export function createSourceTree(deps: {
   store: Pick<TreeListStore, "submit" | "read">;
   db: Database;
-  sourceId(): Promise<string>;
+  list: TreeList;
 }): SourceTree {
-  const list = async () => treeListOfSource(deps.db, await deps.sourceId());
+  const lists = [deps.list];
 
   async function write<T>(
     lists: readonly TreeList[],
@@ -249,15 +239,12 @@ export function createSourceTree(deps: {
   };
 
   return {
-    sourceId: deps.sourceId,
-
     async create(target, input) {
-      const sourceId = await deps.sourceId();
-      const result = await write<CreatedNode>([await list()], ([{ writer }]) => {
+      const result = await write<CreatedNode>(lists, ([{ writer }]) => {
         const folders: MadeFolder[] = [];
         const parent =
           input.into === undefined
-            ? ensureFolders(writer, target, input.dir, sourceRoot(sourceId), folders)
+            ? ensureFolders(writer, target, input.dir, ROOT, folders)
             : input.into;
         const index = indexAt(writer.view(target.view), parent, input.position);
         const created = writer.create(target.view, target.actor, {
@@ -292,12 +279,11 @@ export function createSourceTree(deps: {
     },
 
     async find(target, dir, leaf, into) {
-      const sourceId = await deps.sourceId();
       return deps.store.read({
-        lists: [await list()],
+        lists,
         view: ([{ writer }]) => {
           const projection = writer.view(target.view);
-          const parent = into ?? findFolder(projection, sourceId, dir);
+          const parent = into ?? findFolder(projection, dir);
           const found = parent === null ? undefined : childNamed(projection, parent, leaf);
           return found
             ? { id: found.id, kind: found.kind, path: pathOf(projection, found.id).join("/") }
@@ -307,14 +293,13 @@ export function createSourceTree(deps: {
     },
 
     async insertTree(target, input) {
-      const sourceId = await deps.sourceId();
-      const result = await write<InsertedTrees>([await list()], ([{ writer }]) => {
+      const result = await write<InsertedTrees>(lists, ([{ writer }]) => {
         const made: MadeFolder[] = [];
         const groups = input.trees.map((tree) => ({
           roots: tree.roots,
           parent: tree.parent
             ? ensureFolders(writer, target, tree.parent.createFolders, tree.parent.folderId, made)
-            : ensureFolders(writer, target, tree.dir, sourceRoot(sourceId), made),
+            : ensureFolders(writer, target, tree.dir, ROOT, made),
         }));
         const ids: string[] = [];
         for (const group of groups) {
@@ -334,7 +319,6 @@ export function createSourceTree(deps: {
               node: node.id,
               name: node.filename,
               parent: parentId,
-              source: sourceId,
               rank,
               ...(node.kind === "document" ? { filetype: node.filetype } : {}),
               ...(node.kind === "file" ? { blob: node.blob } : {}),
@@ -359,21 +343,16 @@ export function createSourceTree(deps: {
 
     async run<T>(
       target: TreeWriteTarget,
-      make: (scope: TreeScope, judge: TreeJudge) => { result: T; refused?: boolean },
+      make: (scope: TreeScope, fate: OwnerFate) => { result: T; refused?: boolean },
       checkClosedOwners?: boolean,
     ) {
-      const root = sourceRoot(await deps.sourceId());
-      const lists = [await list()];
-      const judge = checkClosedOwners
-        ? await readTreeJudge(deps.db, writeKeysForLists(lists), () =>
-            deps.store.read({ lists, view: sourcesNamedBy }),
-          )
-        : OPEN_TREE;
+      const root = ROOT;
+      const fate = checkClosedOwners ? await readTreeOwnerFate(deps.db, deps.list) : null;
       try {
         const { result } = await deps.store.submit({
           lists,
           make: ([{ writer }]) => {
-            const made = make({ writer, view: target.view, actor: target.actor, root }, judge);
+            const made = make({ writer, view: target.view, actor: target.actor, root }, fate);
             if (made.refused) throw new TreeRefusal(made.result);
             return made;
           },
@@ -386,9 +365,9 @@ export function createSourceTree(deps: {
     },
 
     async read(view, read) {
-      const root = sourceRoot(await deps.sourceId());
+      const root = ROOT;
       return deps.store.read({
-        lists: [await list()],
+        lists,
         view: ([{ writer }]) => read({ writer, view, root }),
       });
     },

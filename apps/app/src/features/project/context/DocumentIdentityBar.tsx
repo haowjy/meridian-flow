@@ -46,7 +46,7 @@ export function DocumentIdentityBar({
 }: DocumentIdentityBarProps) {
   const workEnded = useTreeVersion().ended !== undefined;
   const location = tabLocation(document);
-  const readOnly = readOnlyDocument || (location.scheme !== "user" && workEnded);
+  const readOnly = readOnlyDocument || (location.scheme !== "home" && workEnded);
   const [fieldOpen, setFieldOpen] = useState(false);
   const { file, commit } = useIdentityCommit({
     projectId,
@@ -132,7 +132,7 @@ const DEVICE_ONLY_GRACE_MS = 2_000;
 function useDeviceOnly(projectId: string, tab: OpenDocument): boolean {
   const accountId = useAccountId();
   const list = useTreeList(
-    tab.kind !== "new" && tab.scheme === "user"
+    tab.kind !== "new" && tab.scheme === "home"
       ? { kind: "account", userId: accountId }
       : { kind: "project", projectId },
   );

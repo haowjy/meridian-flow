@@ -22,8 +22,8 @@ describe("main's draft-only review route", () => {
   const draftTab = {
     kind: "tracked",
     documentId: "document-draft",
-    scheme: "manuscript",
-    path: "/new-chapter.md",
+    scheme: "space",
+    path: "/manuscript/new-chapter.md",
     name: "new-chapter.md",
     editable: true,
     filetype: "markdown",
@@ -39,8 +39,8 @@ describe("main's draft-only review route", () => {
   ): ReturnType<typeof resolveMainDocument> =>
     resolveMainDocument({
       enabled: true,
-      scheme: "manuscript",
-      path: "/new-chapter.md",
+      scheme: "space",
+      path: "/manuscript/new-chapter.md",
       workId: null,
       addressed: { document: draftTab, draftOnly: true },
       tree: emptyTree,

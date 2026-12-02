@@ -35,9 +35,9 @@ Under the write keys, after confirming any bound edit grants:
 
 1. bring this process's copy to the stored list: when the row's frontiers name ops the copy
    lacks (another process wrote), the copy imports the stored snapshot;
-2. for `admit`: read `Connection` (`tree-list-facts.ts`: every kept draft of a Space list and every source that belongs to this list) and import the update as sent. The account list has
+2. for `admit`: read `Connection` (`tree-list-facts.ts`: every kept draft of a Space list) and import the update as sent. The account list has
    no kept drafts and checks no project key for admission. Invalid Loro bytes throw.
-   Only a record that reaches a gone source or a purged draft (or depends on a dropped create)
+   Only a record that names a purged draft (or depends on a dropped create)
    is stamped `dropped`. Closing a Work, freezing a chat, and deleting a draft do not change
    admission. These states prevent new edits in the client; an update already on its way lands.
 3. claim the node ids the admitted creates name, each on its own (`claimNodeIds` returns the refused ones): one insert
@@ -45,7 +45,7 @@ Under the write keys, after confirming any bound edit grants:
    a list or another list's node has, is a failed claim: no row, no claim, and the rest of
    the update commits. A `dropped` record makes no claim or row change either. `syncRows` also drops
    from the rows any node the list holds no claim on (`dropUnowned`) and any node under a
-   source that belongs to another list, so a forged id can't overwrite another's row;
+   node id that belongs to another list, so a forged id can't overwrite another's row;
 4. write the copy's snapshot to the list's row and `pg_notify('tree_list_advanced', <list id>)`;
 5. `syncRows` (`tree-list-rows.ts`): replay live and, for a Space list, every kept Work (a draft that has not
    ended: open, archived, or deleted and restorable) with pending tree records or pending text, then the `documents` rows of created documents from the
@@ -79,9 +79,9 @@ Test hook points `treeList.*` mark each step; the kill suite stops a real proces
   moves a node between lists, and nothing does: across any list boundary the action is Copy, which makes new nodes.
 - **The delete in force is part of a row.** The comparison includes the trash record; a new
   delete in force gets a new `trashed_at`. A node's location version bumps on any change to
-  its address, its source included, and so do its descendants'.
+  its address, and so do its descendants'.
 - **A purged node has no row.** `tree_nodes.parent_id` is a composite foreign key with
-  `context_source_id`, deferred to the commit: a node's folder is in its own source, and a
+  `list_id`, deferred to the commit: a node's folder is in its own list, and a
   folder purged while a child's row stands fails the transaction. Purge a subtree in one
   submission.
 - **Every document create states its type** (the package requires it), so a document's row
@@ -93,7 +93,7 @@ Test hook points `treeList.*` mark each step; the kill suite stops a real proces
 - **A trashed row's `trash_record` is the first delete in force that took it; `trashed_at` is
   when the server admitted it,** not when the record's author made it.
 - **The `documents` row of a created document is inserted by the admission** from the
-  replay's row (its source and name as the tree shows them, not the record's), with the
+  replay's row (its name as the tree shows it, not the record's), with the
   columns `documents` still has for placement. Step 4 narrows `documents`; the insert in
   `insertDocumentRows` narrows with it.
 - **The whole list is written on every change.** The snapshot grows with the list and every change

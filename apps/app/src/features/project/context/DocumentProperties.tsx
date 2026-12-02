@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { DocumentPropertyValue, YamlBlock } from "./DocumentPropertyValue";
 
 function useHasProperties(projectId: string, tab: OpenDocument): boolean {
-  const { tree } = useProjectTreeView(projectId, tab.kind === "new" ? "unfiled" : tab.scheme, {
+  const { tree } = useProjectTreeView(projectId, tab.kind === "new" ? "space" : tab.scheme, {
     ...(tab.kind === "new" ? {} : documentContextOwner(tab)),
     enabled: tab.kind !== "new",
   });

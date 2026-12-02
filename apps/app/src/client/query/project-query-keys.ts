@@ -24,10 +24,8 @@ export const projectQueryKeys = {
     ["projects", projectId, "document-draft-hints", documentId] as const,
   documentDraftHintsOf: (projectId: string) =>
     ["projects", projectId, "document-draft-hints"] as const,
-  contextSources: (projectId: string) => ["projects", projectId, "context-sources"] as const,
   chatUploads: (projectId: string, chatId?: string) =>
     ["projects", projectId, "chat-uploads", ...(chatId === undefined ? [] : [chatId])] as const,
-  accountContextSources: () => ["account", "context-sources"] as const,
   agents: (projectId: string) => ["projects", projectId, "agents"] as const,
 };
 

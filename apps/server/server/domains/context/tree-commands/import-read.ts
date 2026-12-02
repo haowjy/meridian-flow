@@ -1,8 +1,7 @@
+import { importAreaPath } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import { sourceAddress, sourcePathOf } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import { contextSources } from "@meridian/database/schema";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
   currentDrizzleDb,
   runInRootDrizzleReadSnapshot,
@@ -10,57 +9,38 @@ import {
 import {
   createTreeReader,
   LIVE_TREE,
+  listIdOf,
   loadDocumentAddresses,
   visibleDocuments,
   visibleFolders,
 } from "../../tree/index.js";
-import type { ContextImportArea, ContextImportRead } from "../ports/context-import-read.js";
+import type { ContextImportRead } from "../ports/context-import-read.js";
 
 export function createDrizzleContextImportRead(db: Database, projectId: string): ContextImportRead {
   const tree = createTreeReader(db);
-  const sources = async (areas: readonly ContextImportArea[]) =>
-    currentDrizzleDb(db)
-      .select({ id: contextSources.id, area: contextSources.slug })
-      .from(contextSources)
-      .where(
-        and(
-          eq(contextSources.projectId, projectId as never),
-          inArray(contextSources.slug, areas),
-          isNull(contextSources.workId),
-          isNull(contextSources.rootThreadId),
-          isNull(contextSources.deletedAt),
-        ),
-      );
   return {
     async destinations(input) {
       const parsed = parseToolAddress(input.destinationUri);
-      const source = parsed && sourcePathOf(parsed);
-      if (!source) throw new Error("Import destination is invalid");
-      const sourceRows = await sources(input.areas);
-      const sourceByArea = new Map(sourceRows.map((row) => [row.area, row.id]));
-      const originalArea = source.scheme as ContextImportArea;
-      let destinationFolder =
-        input.folderId && sourceByArea.has(originalArea)
-          ? await tree.findFolderById(LIVE_TREE, input.folderId as never)
-          : null;
-      if (destinationFolder?.contextSourceId !== sourceByArea.get(originalArea))
-        destinationFolder = null;
+      if (parsed?.mount.kind !== "space") throw new Error("Import destination is invalid");
+      const listId = await listIdOf(db, { kind: "project", projectId });
+      if (!listId) throw new Error("Import Space tree is missing");
+      const selected = input.folderId ? await tree.findFolderById(LIVE_TREE, input.folderId) : null;
       return Promise.all(
         [...new Set(input.areas)].map(async (area) => {
-          const sourceId = sourceByArea.get(area);
-          const folderId = area === originalArea ? (destinationFolder?.id ?? null) : null;
-          const uri =
-            area === originalArea && destinationFolder
-              ? sourceAddress(area, destinationFolder.path).normalized
-              : sourceAddress(area, "").normalized;
-          if (!sourceId)
-            return {
-              area,
-              folderId: null,
-              uri: sourceAddress(area, "").normalized,
-              fellBack: area === originalArea && input.folderId !== null,
-              children: [],
-            };
+          const path = importAreaPath(area);
+          const resolved = path ? await tree.resolvePath(LIVE_TREE, { listId, path }) : null;
+          const folder =
+            area === "space"
+              ? selected?.listId === listId
+                ? selected
+                : null
+              : resolved?.kind === "found" && resolved.node.kind === "folder"
+                ? resolved.node.folder
+                : null;
+          const folderId = folder?.id ?? null;
+          const uri = folder?.path || path || ".";
+          const fellBack = area === "space" && input.folderId !== null && !folder;
+          if (path && !folder) return { area, folderId, uri, fellBack, children: [] };
           const vf = visibleFolders(LIVE_TREE);
           const vd = visibleDocuments(LIVE_TREE);
           const parent = <T>(column: T) =>
@@ -69,17 +49,17 @@ export function createDrizzleContextImportRead(db: Database, projectId: string):
             currentDrizzleDb(db)
               .select({ id: vf.id, name: vf.name })
               .from(vf)
-              .where(and(eq(vf.contextSourceId, sourceId), parent(vf.parentId))),
+              .where(and(eq(vf.listId, listId), parent(vf.parentId))),
             currentDrizzleDb(db)
               .select({ id: vd.id, name: vd.name })
               .from(vd)
-              .where(and(eq(vd.contextSourceId, sourceId), parent(vd.folderId))),
+              .where(and(eq(vd.listId, listId), parent(vd.folderId))),
           ]);
           return {
             area,
             folderId,
             uri,
-            fellBack: area === originalArea && input.folderId !== null && !destinationFolder,
+            fellBack,
             children: [
               ...folders.map(({ id, name }) => ({ id, kind: "folder" as const, name })),
               ...files.map(({ id, name }) => ({ id, kind: "file" as const, name })),
@@ -90,24 +70,17 @@ export function createDrizzleContextImportRead(db: Database, projectId: string):
     },
     linkCandidates: () =>
       runInRootDrizzleReadSnapshot(db, async () => {
-        const sourceRows = await sources(["manuscript", "kb", "unfiled"]);
-        const sourceById = new Map(sourceRows.map((row) => [row.id, row.area]));
-        if (!sourceRows.length) return [];
+        const listId = await listIdOf(db, { kind: "project", projectId });
+        if (!listId) return [];
         const vd = visibleDocuments(LIVE_TREE);
         const rows = await currentDrizzleDb(db)
           .select({
             id: vd.id,
-            sourceId: vd.contextSourceId,
             filetype: vd.fileType,
             metadata: vd.metadata,
           })
           .from(vd)
-          .where(
-            inArray(
-              vd.contextSourceId,
-              sourceRows.map((row) => row.id),
-            ),
-          );
+          .where(eq(vd.listId, listId));
         const addresses = new Map(
           (
             await loadDocumentAddresses(currentDrizzleDb(db), { ids: rows.map((row) => row.id) })
@@ -117,8 +90,6 @@ export function createDrizzleContextImportRead(db: Database, projectId: string):
           const address = addresses.get(row.id);
           if (!address || address.deleted)
             throw new Error(`Live import candidate disappeared: ${row.id}`);
-          const area = sourceById.get(row.sourceId);
-          if (!area) throw new Error(`Import candidate has no project area: ${row.id}`);
           return {
             id: row.id,
             uri: address.uri,

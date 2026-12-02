@@ -23,7 +23,7 @@ import type {
 } from "../../../collab/index.js";
 import { createDocumentCreationAggregate, DocumentSyncError } from "../../../collab/index.js";
 import { type FileDestination, sourceDestination } from "../../../file-policy/index.js";
-import { LIVE_TREE, type TreeView } from "../../../tree/index.js";
+import type { TreeView } from "../../../tree/index.js";
 import { syncFault, writeOriginOf } from "../../context/collab-document-sync.js";
 import { joinPath, splitPath } from "../../context/paths.js";
 import {
@@ -59,7 +59,6 @@ import type {
   ThreadContextView,
   WriteProvenance,
 } from "../../ports/context-port.js";
-import { LineageScratchUnavailableError } from "../lineage-scratch-lifecycle.js";
 import { createContextFsCopyAdapter } from "./copy-adapter.js";
 import { binaryTrackedWriteFault } from "./create-target.js";
 import { fileRefOf } from "./file-ref.js";
@@ -122,7 +121,7 @@ export class ContextFS implements ContextSchemeAdapter {
   private readonly holder: ContextFSDeps["holder"];
 
   readonly tree: ContextTreeAdapter = {
-    sourceId: () => this.store.contextSourceId(),
+    sourceId: () => this.store.listId(),
     command: (input) => this.treeCommand(input),
     read: (input) => this.treeRead(input),
   };
@@ -140,8 +139,6 @@ export class ContextFS implements ContextSchemeAdapter {
         run: (operation) => deps.store.transaction(() => operation({ draft: null })),
       },
       serializeThroughCallbacks: true,
-      mapThrownError: (error) =>
-        error instanceof LineageScratchUnavailableError ? { code: "not_found" } : undefined,
     });
     this.readView = deps.threadView;
     this.scheme = deps.scheme;
@@ -216,7 +213,7 @@ export class ContextFS implements ContextSchemeAdapter {
       if (!id) return Err({ code: "not_found" });
       const [located, sourceId] = await Promise.all([
         this.store.findDocumentById(view, id),
-        this.store.existingContextSourceId(),
+        this.store.existingTreeListId(),
       ]);
       if (!located) return Err({ code: "not_found" });
       const existing = located.document;
@@ -235,7 +232,7 @@ export class ContextFS implements ContextSchemeAdapter {
         return Ok({
           documentId: existing.id,
           markdown,
-          path: located.contextSourceId === sourceId ? located.path : null,
+          path: located.listId === sourceId ? located.path : null,
         });
       } catch (error) {
         if (error instanceof DocumentSyncError) return Err(syncFault(error.syncError));
@@ -262,10 +259,10 @@ export class ContextFS implements ContextSchemeAdapter {
   }
 
   async locateDocument(documentId: string) {
-    const sourceId = await this.store.existingContextSourceId();
+    const sourceId = await this.store.existingTreeListId();
     if (!sourceId) return Ok(null);
     const located = await this.store.findDocumentById(this.readTreeView(), documentId);
-    if (!located || located.contextSourceId !== sourceId) return Ok(null);
+    if (!located || located.listId !== sourceId) return Ok(null);
     return Ok({
       documentId: located.document.id,
       path: located.path,

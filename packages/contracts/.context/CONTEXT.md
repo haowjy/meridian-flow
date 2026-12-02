@@ -38,17 +38,16 @@ pass the source extension explicitly, never infer it from filetype.
 
 ## Addresses and owners
 
-A tool path and a written href have different starting points. `parseToolAddress`
-reads from the Space (with a manuscript fallback for an unqualified name).
-`resolveHref` reads from its holder, except rooted paths: `/` means the Space,
-`~/` means home, and `.meridian/` is also read from the Space root.
-An href can climb across Space folders but cannot walk out of its mount.
+A tool path starts at the Space root: `notes` and `AGENTS.md` name files there.
+A written href starts at its holder. A leading `/` starts at Home for a Home holder and
+at the Space otherwise. From Home, use `./` or `../` for a relative href; a bare href is
+contextual to the active Space. `~/` explicitly names Home from any holder.
 
 - A wire address is a string. Parse it into an Address where its mount or path is
   needed. Print plain paths with `formatAddress`. The reader in `src/address.ts` still
   accepts legacy schemes in tool input and stored hrefs; do not print them.
-- Storage adapters use `sourcePathOf` and `sourceAddress` to cross between mounts
-  and source slugs. The slug is still part of the storage and internal tree API.
+- Storage adapters use `sourcePathOf` and `sourceAddress` to carry the mount kind and
+  the path relative to its list root. A Space folder name is never a mount kind.
 - A Work or chat handle names an owner without granting access. Href traversal
   never leaves a Scratch owner by using `..`. Flatten a `ContextOwner` to its id
   only at HTTP and storage edges.

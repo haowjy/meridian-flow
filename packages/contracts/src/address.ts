@@ -29,29 +29,15 @@ const SPACE_PREFIXES = {
 
 type LegacySpaceArea = keyof typeof SPACE_PREFIXES;
 
-const LEGACY_SPACE_AREAS = Object.keys(SPACE_PREFIXES) as LegacySpaceArea[];
-
-export function spaceAreaOf(path: string): { area: LegacySpaceArea; rest: string } | null {
-  for (const area of LEGACY_SPACE_AREAS) {
-    const prefix = SPACE_PREFIXES[area];
-    if (path === prefix) return { area, rest: "" };
-    if (path.startsWith(`${prefix}/`)) return { area, rest: path.slice(prefix.length + 1) };
-  }
-  return null;
-}
-
-export function spaceAddress(area: LegacySpaceArea, path: string): Address {
+function spaceAddress(area: LegacySpaceArea, path: string): Address {
   return makeAddress(
     { kind: "space" },
     path ? `${SPACE_PREFIXES[area]}/${path}` : SPACE_PREFIXES[area],
   );
 }
 
-export function isAddressRoot({ mount, path }: AddressParts): boolean {
-  return (
-    path === "" ||
-    (mount.kind === "space" && LEGACY_SPACE_AREAS.some((area) => SPACE_PREFIXES[area] === path))
-  );
+export function isAddressRoot({ path }: AddressParts): boolean {
+  return path === "";
 }
 
 const MOUNT_MODES = {
@@ -125,11 +111,7 @@ function readLegacy(scheme: string, parts: string[]): Address | null {
   }
 }
 
-function isExplicitSpaceRoot(top: string | undefined): boolean {
-  return top === "manuscript" || top === "kb" || top === ".agents" || top === ".meridian";
-}
-
-function readSpacePath(parts: string[], bareFallback = false): Address {
+function readSpacePath(parts: string[]): Address {
   const [top, scope, ref, folder] = parts;
   if (top === ".meridian") {
     if (scope === "scratch" || scope === "uploads") {
@@ -150,8 +132,6 @@ function readSpacePath(parts: string[], bareFallback = false): Address {
         return makeAddress({ kind: "scratch", owner: { kind: "chat", chatRef: ref } }, path);
       if (folder === "uploads") return makeAddress({ kind: "uploads", chatRef: ref }, path);
     }
-  } else if (bareFallback && top && !isExplicitSpaceRoot(top)) {
-    return makeAddress({ kind: "space" }, ["manuscript", ...parts].join("/"));
   }
   return makeAddress({ kind: "space" }, parts.join("/"));
 }
@@ -165,7 +145,7 @@ function readAbsolute(path: string): Address | null {
   const rooted = path.startsWith("/");
   return !rooted && parts[0] === "~"
     ? makeAddress({ kind: "home" }, parts.slice(1).join("/"))
-    : readSpacePath(parts, !rooted);
+    : readSpacePath(parts);
 }
 
 export function parseToolAddress(raw: string): Address | null {
@@ -188,7 +168,10 @@ export function resolveHref(href: string, holder: Address | null): Address | nul
   const trimmedStart = path.trimStart();
   if (SCHEME.test(trimmedStart))
     return LEGACY_PREFIX.test(trimmedStart) ? readAbsolute(trimmedStart) : null;
+  if (path.startsWith("/") && holder?.mount.kind === "home") return readAbsolute(`~${path}`);
   if (path.startsWith("/") || path === "~" || path.startsWith("~/")) return readAbsolute(path);
+  if (holder?.mount.kind === "home" && !path.startsWith("./") && !path.startsWith("../"))
+    return readAbsolute(path);
   // Models drop the leading "/" on system paths; no folder beside a document is named .meridian.
   if (path === ".meridian" || path.startsWith(".meridian/")) return readAbsolute(`/${path}`);
   if (!holder?.path) return null;
@@ -207,7 +190,7 @@ export function resolveHref(href: string, holder: Address | null): Address | nul
 export function formatAddress({ mount, path }: AddressParts): string {
   switch (mount.kind) {
     case "space":
-      return isExplicitSpaceRoot(path.split("/", 1)[0]) ? path : `/${path}`;
+      return path;
     case "home":
       return `~/${path}`;
     case "scratch": {
@@ -240,10 +223,15 @@ export function spellHref(holder: Address | null, target: Address): string {
     let shared = 0;
     while (shared < from.length && shared < to.length - 1 && from[shared] === to[shared]) shared++;
     path = [...from.slice(shared).map(() => ".."), ...to.slice(shared)].join("/");
-    if (SCHEME.test(path.trimStart()) || /^(?:~|\.meridian)(?:\/|$)/.test(path)) path = `./${path}`;
+    if (
+      (holder.mount.kind === "home" && !path.startsWith("../")) ||
+      SCHEME.test(path.trimStart()) ||
+      /^(?:~|\.meridian)(?:\/|$)/.test(path)
+    )
+      path = `./${path}`;
   } else {
     path = formatAddress(target);
-    if (!path.startsWith("/") && target.mount.kind !== "home") path = `/${path}`;
+    if (holder?.mount.kind !== "home" && target.mount.kind !== "home") path = `/${path}`;
   }
   return path.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F");
 }

@@ -19,8 +19,8 @@ const tab = {
   id: "chapter",
   documentId: "chapter",
   tabInstanceId: "chapter-tab",
-  scheme: "manuscript",
-  path: "/Chapter One.md",
+  scheme: "space",
+  path: "/manuscript/Chapter One.md",
   name: "Chapter One.md",
   schemaType: "document",
 } as unknown as OpenDocument;

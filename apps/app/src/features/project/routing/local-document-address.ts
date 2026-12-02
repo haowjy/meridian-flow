@@ -67,7 +67,7 @@ function authorityOf(
   },
   scheme: string,
 ): ProjectContextAuthority | null {
-  if (scheme === "user") return { kind: "user", userId: input.accountId };
+  if (scheme === "home") return { kind: "user", userId: input.accountId };
   if (scheme !== "scratch") return { kind: "project", projectId: input.projectId };
   const mount = parseToolAddress(file.uri)?.mount;
   if (mount?.kind !== "scratch" || !mount.owner) return null;

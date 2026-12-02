@@ -15,7 +15,7 @@ import type { BrowseFolderTarget } from "./SideView";
 
 const RECENT_LIMIT = 6;
 const FIND_LIMIT = 12;
-const FIND_SCHEMES: readonly ProjectContextTreeScheme[] = ["manuscript", "kb", "user"];
+const FIND_SCHEMES: readonly ProjectContextTreeScheme[] = ["space", "home"];
 
 function parentFolder(path: string | undefined): string | undefined {
   return path?.split("/").filter(Boolean).slice(0, -1).at(-1);

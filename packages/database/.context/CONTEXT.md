@@ -171,3 +171,10 @@ revision and configuration and changes neither. The binding's configuration
 holds the resolved model, skill-content identities, and named-target revisions;
 execution identity comes from the thread binding. A level's file shadows the same name from a lower
 level; nothing narrower excludes a catalog entry.
+
+## Tree placement
+
+Each Space, account, Work Scratch and lineage Scratch has its own `tree_lists` identity.
+Nodes and previous locations use `list_id` to put a path inside that list. A null parent is
+the list root; a non-null live parent belongs to the same list. A waiting link is keyed by
+owner, mount and path, so paths such as `kb/note` are not coupled to a precreated folder.

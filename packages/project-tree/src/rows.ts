@@ -1,12 +1,11 @@
 import { entryExtension } from "@meridian/contracts/protocol";
-import { isSourceRoot, type TreeRecord } from "./record.js";
+import { ROOT, type TreeRecord } from "./record.js";
 import type { TreeNode, TreeProjection } from "./replay.js";
 
 export type ProjectedRow = {
   id: string;
   kind: "folder" | "document";
   parentId: string | null;
-  sourceId: string;
   name: string;
   suffix: string | null;
   extension: string;
@@ -21,8 +20,7 @@ function toRow(node: TreeNode): ProjectedRow {
   return {
     id: node.id,
     kind: node.kind === "folder" ? "folder" : "document",
-    parentId: isSourceRoot(node.parent) ? null : node.parent,
-    sourceId: node.source,
+    parentId: node.parent === ROOT ? null : node.parent,
     name: node.name,
     suffix: node.suffix ?? null,
     extension: entryExtension(node),
@@ -40,7 +38,6 @@ function sameFacts(a: ProjectedRow, b: ProjectedRow): boolean {
   return (
     a.kind === b.kind &&
     a.parentId === b.parentId &&
-    a.sourceId === b.sourceId &&
     a.name === b.name &&
     a.extension === b.extension &&
     a.filetype === b.filetype &&

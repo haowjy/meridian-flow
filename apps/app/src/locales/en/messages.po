@@ -3145,8 +3145,8 @@ msgid "Kept while {works} have changes to it."
 msgstr "Kept while {works} have changes to it."
 
 #: src/lib/context-area.ts
-msgid "Knowledge"
-msgstr "Knowledge"
+#~ msgid "Knowledge"
+#~ msgstr "Knowledge"
 
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Label"
@@ -3382,8 +3382,8 @@ msgid "Manage Works…"
 msgstr "Manage Works…"
 
 #: src/lib/context-area.ts
-msgid "Manuscript"
-msgstr "Manuscript"
+#~ msgid "Manuscript"
+#~ msgstr "Manuscript"
 
 #: src/features/chat/chat-upload-display.ts
 msgid "Markdown"
@@ -4325,6 +4325,10 @@ msgstr "Project actions"
 #: src/features/project/ProjectCreationNotice.tsx
 msgid "Project creation failed."
 msgstr "Project creation failed."
+
+#: src/lib/context-area.ts
+msgid "Project files"
+msgstr "Project files"
 
 #: src/features/project/shell/InlineProjectTitle.tsx
 msgid "Project title"
@@ -6125,8 +6129,9 @@ msgstr "Undoing…"
 msgid "Undone"
 msgstr "Undone"
 
+#: src/features/project/context/ContextTreePanel.tsx
 #: src/features/project/context/IdentityChips.tsx
-#: src/lib/context-area.ts
+#: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Unfiled"
 msgstr "Unfiled"
 

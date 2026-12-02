@@ -1,8 +1,5 @@
-import type {
-  ContextSource,
-  ProjectContextTreeScheme,
-  TreeListRef,
-} from "@meridian/contracts/protocol";
+import type { Mount } from "@meridian/contracts/address";
+import type { ProjectContextTreeScheme, TreeListRef } from "@meridian/contracts/protocol";
 import { loroRoomName, parseLoroRoomName } from "@meridian/contracts/protocol";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useAccountId, useOptionalTreeLists } from "@/client/account/account-context";
@@ -11,10 +8,11 @@ import { buildTreeView, type TreeView } from "@/core/project-tree/tree-view";
 import { listIsReadable } from "@/core/tree-list/standing";
 import type { TreeListHandle } from "@/core/tree-list/tree-list-registry";
 import type { TreeListSession, TreeListSnapshot } from "@/core/tree-list/tree-list-session";
-import { useAccountContextSources, useProjectContextSources } from "./useContextSources";
+import { useLineage } from "./useLineageTitle";
+import { useWorks } from "./useWorks";
 
 export type TreeOwner = {
-  [K in "workId" | "rootThreadId"]?: string | null;
+  [K in "workId" | "rootThreadId" | "rootThreadRef"]?: string | null;
 };
 
 export function useTreeList(list: TreeListRef | null): {
@@ -45,23 +43,6 @@ export function useTreeList(list: TreeListRef | null): {
   return useMemo(() => ({ session, snapshot }), [session, snapshot]);
 }
 
-export function sourceFor(
-  sources: readonly ContextSource[],
-  scheme: ProjectContextTreeScheme,
-  owner: TreeOwner,
-): ContextSource | null {
-  const owns = (source: ContextSource): boolean => {
-    const by = source.owner;
-    if (by.kind === "project" || by.kind === "account") return true;
-    if (by.kind === "work")
-      return scheme === "scratch" && !owner.rootThreadId && by.workId === owner.workId;
-    if (by.kind === "lineage")
-      return scheme === "scratch" && by.rootThreadId === owner.rootThreadId;
-    return false;
-  };
-  return sources.find((source) => source.scheme === scheme && owns(source)) ?? null;
-}
-
 export function scratchListOf(owner: TreeOwner): TreeListRef | null {
   if (owner.rootThreadId) return { kind: "lineage-scratch", rootThreadId: owner.rootThreadId };
   if (owner.workId) return { kind: "work-scratch", workId: owner.workId };
@@ -80,65 +61,66 @@ export function useProjectTreeViews<S extends ProjectContextTreeScheme>(
   schemes: readonly S[],
   options: { enabled?: boolean; version?: TreeVersion } & TreeOwner,
 ): Record<S, TreeViewResult> {
-  const { workId, rootThreadId } = options;
   const version = options.version ?? LIVE_VERSION;
   const enabled = (options.enabled ?? true) && Boolean(projectId);
   const accountId = useAccountId();
-  const wantsAccount = schemes.includes("user" as S);
-  const wantsProject = schemes.some((scheme) => scheme !== "user" && scheme !== "scratch");
   const wantsScratch = schemes.includes("scratch" as S);
   const scratch = useTreeList(enabled && wantsScratch ? scratchListOf(options) : null);
-  const project = useTreeList(enabled && wantsProject ? { kind: "project", projectId } : null);
+  const project = useTreeList(
+    enabled && schemes.includes("space" as S) ? { kind: "project", projectId } : null,
+  );
   const account = useTreeList(
-    enabled && wantsAccount ? { kind: "account", userId: accountId } : null,
+    enabled && schemes.includes("home" as S) ? { kind: "account", userId: accountId } : null,
   );
-  const projectSources = useProjectContextSources(
-    enabled && (wantsProject || wantsScratch) ? projectId : "",
+  const { works, deleted } = useWorks(projectId, {
+    enabled: enabled && wantsScratch && !!options.workId,
+  });
+  const workHandle =
+    works?.find((work) => work.id === options.workId)?.handle ??
+    deleted.find((work) => work.id === options.workId)?.handle;
+  const { rootThreadId, workId } = options;
+  const lineage = useLineage(
+    enabled && wantsScratch && !options.rootThreadRef ? projectId : null,
+    rootThreadId ? { rootThreadId } : null,
   );
-  const accountSources = useAccountContextSources(enabled && wantsAccount);
-
-  const owner = useMemo(() => ({ workId, rootThreadId }), [workId, rootThreadId]);
+  const rootThreadRef = options.rootThreadRef ?? lineage?.rootThreadRef;
 
   return useMemo(() => {
+    const scratchMount: Mount = {
+      kind: "scratch",
+      owner: rootThreadRef
+        ? { kind: "chat", chatRef: rootThreadRef }
+        : workId && workHandle
+          ? { kind: "work", workHandle }
+          : undefined,
+    };
     const results = {} as Record<S, TreeViewResult>;
     for (const scheme of schemes) {
-      const { view } = scheme === "user" || scheme === "scratch" ? LIVE_VERSION : version;
-      const list = scheme === "user" ? account : scheme === "scratch" ? scratch : project;
-      const sources = scheme === "user" ? accountSources : projectSources;
-      const source = sources ? sourceFor(sources, scheme, owner) : null;
-      const snapshot = list.snapshot;
-      const ready = snapshot !== null && listIsReadable(snapshot.status) && sources !== undefined;
+      const { view } = scheme === "space" ? version : LIVE_VERSION;
+      const { session, snapshot } =
+        scheme === "home" ? account : scheme === "scratch" ? scratch : project;
       results[scheme] = {
         readOnly: snapshot?.readOnly,
         tree:
-          list.session && snapshot && source
+          session && snapshot
             ? buildTreeView({
-                list: list.session.list,
-                projection: list.session.replay(view),
-                ...(view.draft ? { liveProjection: list.session.replay(LIVE_VERSION.view) } : {}),
+                list: session.list,
+                projection: session.replay(view),
+                ...(view.draft ? { liveProjection: session.replay(LIVE_VERSION.view) } : {}),
                 scheme,
-                source,
-                authority: source.authority,
+                id: treeRootId(session.list),
+                mount: scheme === "scratch" ? scratchMount : { kind: scheme },
               })
             : null,
-        isComplete: ready,
+        isComplete: snapshot !== null && listIsReadable(snapshot.status),
         isError: snapshot?.status === "denied",
       };
     }
     return results;
-  }, [
-    schemes,
-    account,
-    project,
-    scratch,
-    account.snapshot?.version,
-    project.snapshot?.version,
-    accountSources,
-    projectSources,
-    owner,
-    version,
-  ]);
+  }, [schemes, project, account, scratch, version, workId, workHandle, rootThreadRef]);
 }
+
+export const treeRootId = (list: TreeListRef) => loroRoomName({ kind: "tree", list });
 
 export function useProjectTreeView(
   projectId: string,

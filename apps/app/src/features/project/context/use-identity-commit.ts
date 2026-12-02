@@ -17,7 +17,7 @@ import { useEntryActions } from "./entry-drag/entry-actions";
 import { sameTreeList } from "./entry-drag/move-plan";
 import { type DesiredIdentity, identityDestination, tabLocation } from "./identity-location";
 
-const EDITOR_SCHEMES = ["manuscript", "kb", "user", "unfiled", "agents", "scratch"] as const;
+const EDITOR_SCHEMES = ["space", "space", "home", "space", "space", "scratch"] as const;
 
 export type IdentityCommitTarget = DesiredIdentity;
 export type { DesiredIdentity, IdentityDestination } from "./identity-location";

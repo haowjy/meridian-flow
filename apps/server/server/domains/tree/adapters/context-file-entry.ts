@@ -11,7 +11,7 @@ import { documentAliases } from "../document-metadata.js";
 
 export type CatalogFileRow = {
   id: string;
-  contextSourceId: string;
+  listId: string;
   folderId: string | null;
   name: string;
   segment: string;
@@ -86,8 +86,8 @@ export function mapAuthoritativeFile(input: {
       : {}),
     entryId: document.id,
     scope,
-    sourceId: document.contextSourceId,
-    parentId: document.folderId ?? document.contextSourceId,
+    sourceId: document.listId,
+    parentId: document.folderId ?? document.listId,
     name: filename,
     aliases: documentAliases(document.metadata),
     hasProperties: hasDisplayableProperties(document.metadata),

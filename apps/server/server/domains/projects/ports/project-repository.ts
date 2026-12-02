@@ -1,10 +1,11 @@
-import type { Project } from "@meridian/contracts/projects";
+import type { Project, ProjectTemplate } from "@meridian/contracts/projects";
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
 
 export interface CreateProjectInput {
   id?: ProjectId;
   userId: UserId;
   title?: string;
+  template?: ProjectTemplate;
   description?: string | null;
 }
 

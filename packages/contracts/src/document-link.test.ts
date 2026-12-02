@@ -96,7 +96,7 @@ it("resolves and spells stored links by rule", () => {
     name: string;
     ref: string | null;
     href: string;
-    grammar?: "holder" | "manuscript-root";
+    grammar?: "holder" | "space-root";
     holderUri?: string | null;
     kind: string;
     inDraft?: boolean;
@@ -278,19 +278,19 @@ it("resolves and spells stored links by rule", () => {
       address: "manuscript/book/ch2",
     },
     {
-      name: "image source spells manuscript-root-relative",
+      name: "image source spells space-root-relative",
       ref: `doc:${U.picture}`,
       href: "/manuscript/assets/old-name.png",
-      grammar: "manuscript-root",
+      grammar: "space-root",
       kind: "document",
-      spelled: "assets/gate.png",
+      spelled: "/manuscript/assets/gate.png",
       address: "manuscript/assets/gate.png",
     },
     {
       name: "image source outside the manuscript spells the full URI",
       ref: `doc:${U.cast}`,
       href: "/kb/cast/Lin Feng",
-      grammar: "manuscript-root",
+      grammar: "space-root",
       kind: "document",
       spelled: "/kb/cast/Lin Feng",
       address: "kb/cast/Lin Feng",
@@ -317,7 +317,8 @@ it("classifies written links and mints ahead addresses by grammar", () => {
     ["Kb://cast/Lin%20Feng.md", null, internal("kb/cast/Lin Feng.md", "")],
     [".meridian/scratch/notes.md", "manuscript/book/ch1.md", { kind: "contextual" }],
     ["scratch://@/notes.md", "manuscript/book/ch1.md", { kind: "external" }],
-    ["/manuscript/ch1.md", "~/journal/today.md", { kind: "contextual" }],
+    ["manuscript/ch1.md", "~/journal/today.md", { kind: "contextual" }],
+    ["/manuscript/ch1.md", "~/journal/today.md", internal("~/manuscript/ch1.md", "")],
     ["~/journal/old.md", "~/journal/today.md", internal("~/journal/old.md", "")],
     ["ch2.md", null, { kind: "external" }],
     [
@@ -334,13 +335,13 @@ it("classifies written links and mints ahead addresses by grammar", () => {
       .toEqual(expected);
 
   const sources: [string, ReturnType<typeof classifyWrittenSource>][] = [
-    ["assets/gate.png", internal("manuscript/assets/gate.png", "")],
+    ["assets/gate.png", internal("assets/gate.png", "")],
     ["assets/", { kind: "external" }],
     ["/kb/maps/realm.png", internal("kb/maps/realm.png", "")],
     ["../../escape.png", { kind: "external" }],
     ["https://example.com/a.png", { kind: "external" }],
     ["//cdn.example.com/map.png", { kind: "external" }],
-    ["assets/50%.png?v=50%", internal("manuscript/assets/50%.png", "?v=50%")],
+    ["assets/50%.png?v=50%", internal("assets/50%.png", "?v=50%")],
   ];
   for (const [src, expected] of sources)
     expect.soft(classifyWrittenSource(src), `source ${src}`).toEqual(expected);
@@ -438,20 +439,20 @@ it("classifies written links and mints ahead addresses by grammar", () => {
     {
       written: "assets/map%23one.png",
       kind: "source",
-      address: "manuscript/assets/map#one.png",
-      stored: "/manuscript/assets/map%23one.png",
-      spelled: "assets/map%23one.png",
+      address: "assets/map#one.png",
+      stored: "/assets/map%23one.png",
+      spelled: "/assets/map%23one.png",
     },
     {
       written: "assets/100%25%2520.png?v=2#crop",
       kind: "source",
-      address: "manuscript/assets/100%%20.png",
-      stored: "/manuscript/assets/100%25%2520.png?v=2#crop",
-      spelled: "assets/100%25%2520.png?v=2#crop",
+      address: "assets/100%%20.png",
+      stored: "/assets/100%25%2520.png?v=2#crop",
+      spelled: "/assets/100%25%2520.png?v=2#crop",
     },
   ];
   for (const row of roundTrips) {
-    const grammar = row.kind === "link" ? "holder" : "manuscript-root";
+    const grammar = row.kind === "link" ? "holder" : "space-root";
     const classified =
       row.kind === "link"
         ? classifyWrittenLink(row.written, holder.uri)

@@ -35,7 +35,7 @@ function open(
     projectId,
     name: `${documentId}.md`,
     openedAt,
-    address: { kind: "document", scheme: "manuscript", path: `/${documentId}.md` },
+    address: { kind: "document", scheme: "space", path: `manuscript//${documentId}.md` },
   });
 }
 
@@ -43,8 +43,8 @@ function row(documentId: string, openedAt: string, name = `${documentId}.md`): S
   return {
     documentId,
     name,
-    scheme: "manuscript",
-    path: `/${documentId}.md`,
+    scheme: "space",
+    path: `manuscript//${documentId}.md`,
     openedAt,
   };
 }

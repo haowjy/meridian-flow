@@ -32,7 +32,7 @@ export async function resolveImportRoute(event: H3Event, limit?: UserLimit) {
     importId: () => requireRequestId(getRouterParam(event, "importId"), "importId"),
     async write<T>(run: () => Promise<T>) {
       const grants = await Promise.all(
-        (["kb", "manuscript", "unfiled"] as const).map(async (scheme) =>
+        (["space"] as const).map(async (scheme) =>
           requireFileGrant(
             app.fileAccess,
             user.userId,

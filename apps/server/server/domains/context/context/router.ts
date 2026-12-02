@@ -183,6 +183,11 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
   ): Promise<Result<Dispatch, ContextError>> {
     const source = address && sourcePathOf(address);
     if (!address || !source) return Err(invalidAddress(uri, address));
+    if (
+      address.mount.kind === "space" &&
+      /^\.meridian\/(?:works|chats)\/[^/]+\/(?:scratch|uploads)(?:\/|$)/.test(address.path)
+    )
+      return Err(invalidAddress(uri, address));
     const { scheme, path } = source;
     const { mount } = address;
     let binding: ContextSourceBinding | null | undefined;
@@ -263,11 +268,8 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
         readonly: false,
       }));
     switch (address.path) {
-      case "":
-        return paths(["manuscript", "kb", ".agents", ".meridian"]);
       case ".meridian":
         return [
-          ...paths([".meridian/unfiled"]),
           {
             kind: "directory",
             uri: uriFor("scratch", "", { kind: "contextual" }),
@@ -543,32 +545,27 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       uri?: string,
       options?: ContextListOptions,
     ): Promise<Result<ContextListing, ContextError>> {
-      if (!uri) {
-        return Ok({
-          uri: null,
-          entries: [...(await contextualSources())]
-            .sort(([left], [right]) => left.localeCompare(right))
-            .map(([scheme, { adapter }]) => ({
-              kind: "directory",
-              uri: sourceAddress(scheme, "").normalized,
-              readonly: !adapter.capabilities.writable,
-            })),
-        });
-      }
+      uri ??= ".";
       const listed = parseToolAddress(uri);
       const entries = listed && (await syntheticEntries(listed));
-      if (entries) return Ok({ uri: listed.normalized, entries });
+      if (entries && listed?.path !== ".meridian") return Ok({ uri: listed!.normalized, entries });
       const r = await resolve(uri);
       if (!r.ok) return r;
       const { adapter, scheme, authority, path, canonical } = r.value;
 
       const result = await callAdapter(canonical, () => adapter.list(path, options));
-      if (!result.ok) return result;
+      if (!result.ok)
+        return entries && result.error.code === "not_found"
+          ? Ok({ uri: canonical, entries })
+          : result;
 
       const readonly = !adapter.capabilities.writable;
       return Ok({
         uri: canonical,
-        entries: result.value.map((entry) => toFileEntry(scheme, authority, entry, readonly)),
+        entries: [
+          ...result.value.map((entry) => toFileEntry(scheme, authority, entry, readonly)),
+          ...(entries ?? []),
+        ],
       });
     },
 

@@ -379,7 +379,7 @@ function staticRoute(route: string, path: string): [number, unknown, boolean?] {
       },
       true,
     ];
-  if (route === `GET /api/projects/${PROJECT_ID}/context/kb/address`)
+  if (route === `GET /api/projects/${PROJECT_ID}/context/space/address`)
     return [
       200,
       {

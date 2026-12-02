@@ -129,7 +129,7 @@ function TrashRow({
     dragged,
     RESTORE,
     (_action, rows) => onRestore(rows ? rows.map(({ ref }) => ref.id) : [entry.nodeId]),
-    entry.scheme === "user" ? "account" : "project",
+    entry.scheme === "home" ? "account" : "project",
   );
   return (
     <ListRow

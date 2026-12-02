@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { sourceAddress, UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
-import { Ellipsis, ListChecks, type LucideIcon, MessageSquare, Trash2 } from "lucide-react";
+import { Bot, Ellipsis, ListChecks, type LucideIcon, MessageSquare, Trash2 } from "lucide-react";
 import {
   type ComponentType,
   createContext,
@@ -108,25 +108,28 @@ type Source = {
   Body: ComponentType<{ drop: SourceDrop }>;
 };
 
-function useRootDrop(scheme: TreeKey, reveal?: () => void): SourceDrop {
-  const rootId = useWriteSources().catalogs[scheme].tree?.root.entryId ?? null;
+function useRootDrop(scheme: TreeKey, reveal?: () => void, rootPath?: string): SourceDrop {
+  const tree = useWriteSources().catalogs[scheme].tree;
+  const folder = rootPath ? (tree?.findFolder(rootPath) ?? null) : null;
+  const rootId = tree?.root.entryId ?? null;
   const target = useMemo(
-    () => ({ scheme, treeRootId: rootId ?? `${scheme}:loading`, folder: null }),
-    [scheme, rootId],
+    () => ({ scheme, treeRootId: rootId ?? `${scheme}:loading`, folder }),
+    [scheme, rootId, folder],
   );
   return useTreeDropTarget(target, { reveal });
 }
 
-function treeSource(scheme: TreeKey): Source {
+function treeSource(scheme: TreeKey, rootPath?: string): Source {
   return {
-    label: () => schemeLabel(scheme),
+    label: () => (rootPath ? t`Unfiled` : schemeLabel(scheme)),
     icon: schemeIcon(scheme),
-    useDrop: (reveal) => useRootDrop(scheme, reveal),
+    useDrop: (reveal) => useRootDrop(scheme, reveal, rootPath),
     Body: ({ drop }) => {
       const sources = useWriteSources();
       return (
         <ContextTreePanel
           scheme={scheme}
+          rootPath={rootPath}
           treeState={sources.catalogs[scheme]}
           writable={sources.writable[scheme]}
           projectId={sources.projectId}
@@ -162,13 +165,12 @@ const SOURCES: Record<SourceKey, Source> = {
       );
     },
   },
-  manuscript: treeSource("manuscript"),
-  kb: treeSource("kb"),
-  user: treeSource("user"),
+  space: treeSource("space"),
+  home: treeSource("home"),
   agents: {
     label: () => t`Agents`,
-    icon: schemeIcon("agents"),
-    useDrop: (reveal) => useRootDrop("agents", reveal),
+    icon: Bot,
+    useDrop: (reveal) => useRootDrop("space", reveal, "/.agents"),
     Body: ({ drop }) => {
       const sources = useWriteSources();
       return (
@@ -178,15 +180,15 @@ const SOURCES: Record<SourceKey, Source> = {
           activeDocumentId={sources.activeDocumentId}
           onSelectFile={sources.onSelectFile}
           onPicked={sources.onPicked}
-          trees={{ agents: sources.catalogs.agents, user: sources.catalogs.user }}
-          writable={sources.writable.agents}
+          trees={{ agents: sources.catalogs.space, user: sources.catalogs.home }}
+          writable={sources.writable.space}
           drop={drop}
         />
       );
     },
   },
   scratch: treeSource("scratch"),
-  unfiled: treeSource("unfiled"),
+  unfiled: treeSource("space", "/.meridian/unfiled"),
   trash: {
     label: () => t`Trash`,
     icon: Trash2,
@@ -277,7 +279,7 @@ export function SourcesBody({
       ? mainChat.threadId
       : mainChat.kind
     : null;
-  const [picked, setPicked] = useState<SourceKey>(mainChat ? "chat" : "manuscript");
+  const [picked, setPicked] = useState<SourceKey>(mainChat ? "chat" : "space");
   const shownRef = useRef(picked);
   shownRef.current = picked;
   const follow = useCallback(
@@ -342,10 +344,10 @@ export function SourcesBody({
   });
   const mainTree = activeScheme && isTreeKey(activeScheme) ? activeScheme : null;
   const activePath =
-    mainTree === "user" && activeDocumentId
-      ? (catalogs.user.tree?.findDocument(activeDocumentId)?.path ?? null)
+    mainTree && activeDocumentId
+      ? (catalogs[mainTree].tree?.findDocument(activeDocumentId)?.path ?? null)
       : null;
-  const placed = mainTree !== "user" || activePath !== null;
+  const placed = mainTree !== "home" || activePath !== null;
   const inAgents = mainTree !== null && listedInAgents(mainTree, activePath ?? "");
   useEffect(() => {
     if (mainTree && placed) follow(sourceShowing(mainTree, inAgents, shownRef.current));
@@ -375,7 +377,7 @@ export function SourcesBody({
   const selectFile = useCallback<WriteSources["onSelectFile"]>(
     (scheme, file, options) => {
       const draft =
-        scheme !== "user" && scheme !== "scratch" && drafting && shell
+        scheme !== "home" && scheme !== "scratch" && drafting && shell
           ? shell.draftOf(file.documentId)
           : null;
       if (!draft || !shell) return onSelectFile(scheme, file, options);
@@ -392,7 +394,7 @@ export function SourcesBody({
           scheme,
           scheme === "scratch"
             ? scratchWritable && !catalogs.scratch.readOnly
-            : scheme === "user" || !ended,
+            : scheme === "home" || !ended,
         ]),
       ) as Record<TreeKey, boolean>,
     [scratchWritable, catalogs.scratch.readOnly, ended],
@@ -408,7 +410,7 @@ export function SourcesBody({
                 owner: { workId: scheme === "scratch" ? scratchWorkId : editorWorkId },
                 tree,
                 writable: writable[scheme],
-                ...(scheme !== "user" && scheme !== "scratch" && drafting && shell
+                ...(scheme !== "home" && scheme !== "scratch" && drafting && shell
                   ? {
                       view: {
                         kind: "draft" as const,
@@ -479,11 +481,10 @@ export function SourcesBody({
           className="flex min-h-0 flex-1 flex-col outline-none"
           onKeyDown={(event) => {
             const root = isTreeKey(source) ? catalogs[source].tree?.root.entryId : undefined;
-            if (source === "changes" && undo.handles(event)) undo.press("project", null);
+            if (source === "changes" && undo.handles(event)) undo.press("project");
             else if (root && undo.handles(event))
               undo.press(
-                source === "scratch" ? "scratch" : source === "user" ? "account" : "project",
-                root,
+                source === "scratch" ? "scratch" : source === "home" ? "account" : "project",
               );
           }}
         >
@@ -641,7 +642,11 @@ function FootSource({
 }) {
   const { label, icon, useDrop } = SOURCES[source];
   const { catalogs } = useWriteSources();
-  const count = source === "unfiled" ? (catalogs.unfiled.tree?.files().length ?? 0) : 0;
+  const count =
+    source === "unfiled"
+      ? (catalogs.space.tree?.files().filter(({ path }) => path.startsWith("/.meridian/unfiled/"))
+          .length ?? 0)
+      : 0;
   const drop = useDrop(onSelect);
   return (
     <DropRegion state={drop.dropState} flush>

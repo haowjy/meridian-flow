@@ -11,11 +11,11 @@ import {
   LIVE,
   listRecords,
   pendingRecords,
+  ROOT,
   rankAt,
   replayView,
   restoreDiscard,
   segmentOf,
-  sourceRoot,
   type TreeNode,
   type TreeRecord,
   TreeWriter,
@@ -25,9 +25,7 @@ import {
   viewRecords,
 } from "./index.js";
 import { draftRows, projectedRows } from "./rows.js";
-import { undoChange } from "./undo-open.js";
-
-const ROOT = sourceRoot("manuscript");
+import { undoChange } from "./undo.js";
 
 const cmd = () => crypto.randomUUID();
 
@@ -1027,7 +1025,6 @@ describe("rule 14: twins keep the name, and the later carries a suffix", () => {
       kind,
       name,
       parent,
-      source: "manuscript",
       rank: rankAt(t.w.view(LIVE), parent, Number.MAX_SAFE_INTEGER),
       ...(kind === "document" ? { filetype: "markdown" } : {}),
     }).node;
@@ -1451,61 +1448,6 @@ describe("Undo of names and places reads the changes in force", () => {
     expect(view.skipped).toContainEqual({ record: crafted.id, reason: "undo-other-node" });
     expect(view.nodes.get(y)?.name).toBe("Changed");
   });
-  it("holds a folder and its selected child in a closed source", () => {
-    const t = start();
-    const closed = sourceRoot("closed");
-    const parent = t.w.create(D, CHAT, { kind: "folder", name: "P", parent: closed });
-    const child = t.w.create(D, CHAT, {
-      kind: "document",
-      filetype: "markdown",
-      name: "C",
-      parent: parent.node,
-    });
-    const result = applyDraft(
-      t.w,
-      "work-1",
-      WRITER,
-      cmd(),
-      [child.id],
-      undefined,
-      (s) => s === "closed",
-    );
-    expect(result.copies).toEqual([]);
-    expect(result.left.map((r) => [r.record.id, r.why, r.source])).toContainEqual([
-      child.id,
-      "closed",
-      "closed",
-    ]);
-  });
-
-  it("replans a create inside a folder whose move is held", () => {
-    const t = start();
-    const folder = t.folder("P");
-    const moved = t.w.move(D, CHAT, folder, sourceRoot("closed"));
-    const child = t.w.create(D, CHAT, { kind: "folder", name: "C", parent: folder });
-    const result = applyDraft(
-      t.w,
-      "work-1",
-      WRITER,
-      cmd(),
-      undefined,
-      undefined,
-      (s) => s === "closed",
-    );
-    expect(result.left.map((r) => r.record.id)).toContain(moved.id);
-    expect(result.copies.map((r) => r.carries)).toContain(child.id);
-    expect(t.at(child.node)?.source).toBe("manuscript");
-  });
-
-  it("holds Un-Apply when an Undo move would enter a closed source", () => {
-    const t = start();
-    const folder = t.folder("P", sourceRoot("closed"));
-    t.w.move(D, CHAT, folder, ROOT);
-    const applied = applyDraft(t.w, "work-1", WRITER, cmd());
-    const back = undoApply(t.w, applied.command, WRITER, cmd(), { closed: (s) => s === "closed" });
-    expect(back.left).toMatchObject([{ why: "closed", source: "closed" }]);
-    expect(t.at(folder)?.source).toBe("manuscript");
-  });
 });
 
 describe("two replicas of one list", () => {
@@ -1727,7 +1669,6 @@ describe("two replicas of one list", () => {
       filetype: "markdown",
       name: "Ch",
       parent: ROOT,
-      source: "manuscript",
       rank: "a0",
     };
     for (const copy of [a, b]) copy.transact(() => copy.doc.getList("ops").push(again));

@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type {
-  ContextSourceId,
   DocumentId,
   ProjectId,
   ThreadId,
+  TreeListId,
   UserId,
   WorkId,
 } from "@meridian/contracts";
@@ -13,26 +13,26 @@ import { formatWorkHandle, type WorkHandle } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
-  contextSources,
   linkAheadRefs,
   projects,
   threads,
   threadWorks,
+  treeLists,
   turns,
   users,
   works,
 } from "@meridian/database/schema";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   createDrizzleDraftStore,
   createDrizzleDraftWriteBoundary,
 } from "../domains/collab/adapters/drizzle-drafts.js";
 import { createDrafts, type Drafts } from "../domains/collab/domain/drafts.js";
 import type { Draft } from "../domains/collab/domain/ports/draft-store.js";
-import { provisionWorkScratch } from "../domains/context/context-source-provisioning.js";
+import { listIdOf } from "../domains/tree/index.js";
 import { treeSeeder } from "./tree-seed.js";
 import { createTestWorkProjectionMutation } from "./work-projection.js";
-export type ScenarioSource = "manuscript" | "kb" | "unfiled" | "user";
+export type ScenarioSource = "space" | "home";
 
 export type ScenarioWork = {
   id: WorkId;
@@ -47,7 +47,7 @@ export interface DraftTreeWorld {
   project: {
     id: ProjectId;
     userId: UserId;
-    sources: Record<ScenarioSource, ContextSourceId>;
+    sources: Record<ScenarioSource, TreeListId>;
   };
   drafts: Drafts;
   works(): readonly WorkId[];
@@ -60,8 +60,6 @@ export interface DraftTreeWorld {
   seedAhead(path: string, options?: { settledTo?: DocumentId }): Promise<string>;
 }
 
-const SOURCES = ["manuscript", "kb", "unfiled"] as const;
-
 export function sourceOf(path: string): { scheme: ScenarioSource; rel: string } {
   const parsed = parseToolAddress(path);
   const source = parsed && sourcePathOf(parsed);
@@ -69,11 +67,11 @@ export function sourceOf(path: string): { scheme: ScenarioSource; rel: string } 
   return { scheme: source.scheme as ScenarioSource, rel: source.path };
 }
 
-export async function accountUserSource(db: Database, userId: UserId): Promise<ContextSourceId> {
+export async function accountUserSource(db: Database, userId: UserId): Promise<TreeListId> {
   const [source] = await db
-    .select({ id: contextSources.id })
-    .from(contextSources)
-    .where(and(eq(contextSources.scope, "account"), eq(contextSources.userId, userId)))
+    .select({ id: treeLists.id })
+    .from(treeLists)
+    .where(eq(treeLists.userId, userId))
     .limit(1);
   if (!source) throw new Error(`Account ${userId} has no home folder source`);
   return source.id;
@@ -101,26 +99,13 @@ export async function draftTreeWorld(
     name: "No Work",
     isNoWork: true,
   });
-  const projectSources = Object.fromEntries(
-    await Promise.all(
-      SOURCES.map(async (slug, index) => {
-        const [row] = await db
-          .insert(contextSources)
-          .values({
-            projectId,
-            slug,
-            sortOrder: index,
-          })
-          .returning({ id: contextSources.id });
-        if (!row) throw new Error(`Source ${slug} was not inserted`);
-        return [slug, row.id] as const;
-      }),
-    ),
-  ) as Record<(typeof SOURCES)[number], ContextSourceId>;
   return draftTreeWorldOver(db, {
     id: projectId,
     userId,
-    sources: { ...projectSources, user: await accountUserSource(db, userId) },
+    sources: {
+      space: (await listIdOf(db, { kind: "project", projectId }))!,
+      home: await accountUserSource(db, userId),
+    },
   });
 }
 
@@ -184,7 +169,6 @@ export function draftTreeWorldOver(
         .values({ projectId, createdByUserId: userId, name, handle, defaultAiWriteMode: mode })
         .returning({ id: works.id });
       if (!work) throw new Error(`Work ${name} was not inserted`);
-      await provisionWorkScratch(db, work.id);
       const { threadId, turnId } = await insertThread(name, work.id, mode);
       madeWorks.push(work.id);
       return { id: work.id, handle, threadId, turnId, mode };
@@ -217,7 +201,7 @@ export function draftTreeWorldOver(
       await db.insert(linkAheadRefs).values({
         aheadId,
         projectId,
-        scheme,
+        mount: scheme,
         path: rel,
         ...(aheadOptions.settledTo
           ? { settledDocumentId: aheadOptions.settledTo, settledAt: new Date() }

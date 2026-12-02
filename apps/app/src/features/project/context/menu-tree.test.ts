@@ -18,7 +18,7 @@ function tree(root: string, entries: Entry[]): TreeView {
 
 const area = (id: string, name: string, extra: Partial<MenuArea> = {}): MenuArea => ({
   id,
-  scheme: "manuscript",
+  scheme: "space",
   owner: {},
   name,
   icon: (() => null) as never,
@@ -63,7 +63,7 @@ describe("folder picker boundaries", () => {
       heading: "",
       areas: [
         area("m", "Manuscript", { tree: m }),
-        area("k", "Knowledge Base", { scheme: "kb", tree: k }),
+        area("k", "Knowledge Base", { scheme: "space", tree: k }),
       ],
     });
     expect(menuEntryFor(m, "k-act")).toBeNull();

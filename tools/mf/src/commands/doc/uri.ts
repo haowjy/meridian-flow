@@ -1,4 +1,4 @@
-import { formatAddress, parseToolAddress } from "@meridian/contracts/address";
+import { formatAddress, type Mount, parseToolAddress } from "@meridian/contracts/address";
 import { parseHandle } from "@meridian/contracts/handles";
 import {
   apiProjectDocumentAddressPath,
@@ -18,6 +18,7 @@ import { lookupPath, Trees } from "./tree-address";
 
 export type ResolvedUri = {
   scheme: ProjectContextTreeScheme;
+  mount: Mount;
   path: string;
   uri: string;
   workId: string | null;
@@ -93,7 +94,7 @@ export async function resolveUri(
   const chatId = chatRef === null ? null : (await threadAtRef(session, projectId, chatRef)).id;
   const rootThreadId =
     rootRef === null ? null : (await threadAtRef(session, projectId, rootRef)).rootThreadId;
-  return { scheme, path, uri, workId, chatRef, chatId, rootThreadId };
+  return { scheme, mount, path, uri, workId, chatRef, chatId, rootThreadId };
 }
 
 export async function resolveDocument(session: Session, projectId: string, target: ResolvedUri) {
@@ -121,7 +122,7 @@ export async function resolveDocumentRoom(
     !draft ||
     target.scheme === "scratch" ||
     target.scheme === "uploads" ||
-    target.scheme === "user"
+    target.scheme === "home"
   ) {
     const { documentId, entry } = await resolveDocument(session, projectId, target);
     return {
@@ -131,8 +132,8 @@ export async function resolveDocumentRoom(
   }
   const trees = new Trees(session, projectId);
   try {
-    const { list, source } = await trees.at(target);
-    const { node } = lookupPath(list.replay({ draft }), source, target.path);
+    const { list } = await trees.at(target);
+    const { node } = lookupPath(list.replay({ draft }), target.path);
     if (node?.kind !== "document")
       throw new CliError("not_found", `No document at ${target.uri} in draft ${draft}`);
     return {

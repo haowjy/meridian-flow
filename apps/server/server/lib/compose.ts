@@ -21,7 +21,6 @@ import {
 import { createDrizzleContextImportReveal } from "../domains/context/adapters/drizzle-import-reveal.js";
 import {
   type ChatUploads,
-  type ContextSources,
   createAgentFilesHints,
   createAgentLevelFiles,
   createChatUploadVerifier,
@@ -31,7 +30,6 @@ import {
   createDocumentRevisions,
   createDrizzleChatUploads,
   createDrizzleChatUploadsOwners,
-  createDrizzleContextSources,
   createDrizzleDocumentLinkHistory,
   createDrizzleDocumentLinkScopes,
   createDrizzleDocumentPropertiesReader,
@@ -285,7 +283,6 @@ export type AppServices = {
   commands: CommandStore;
   treeLists: TreeListStore;
   contextPorts: UnifiedContextPortFactory;
-  contextSources: ContextSources;
   documentTrash: DocumentTrash;
   projectContextAvailability: ProjectContextAvailabilityPort;
   documentAddresses: DocumentAddressResolver;
@@ -417,7 +414,6 @@ export async function createProductionApp(input: {
   const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(db);
   const projectWakeHub = createProjectWakeHub();
   const projectContextAvailability = createDrizzleProjectContextAvailability(db, eventSink);
-  const contextSources = createDrizzleContextSources(db);
   const projectHints = createProjectHints(projectWakeHub);
   const workProjectionMutation = createWorkProjectionMutation({
     db,
@@ -431,6 +427,13 @@ export async function createProductionApp(input: {
   const linkAheadRegistry = createDrizzleLinkAheadRegistry(db, { eventSink });
   const organizeWake = createOrganizeWakeHub();
   const fileAccessChanges = createPgFileAccessChanges({ db, eventSink });
+  const treeLists = createDrizzleTreeListStore({
+    db,
+    arrivals: linkAheadRegistry,
+    recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
+    liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
+    fileAccessChanges,
+  });
   const lineageScratch = createDrizzleLineageScratchLifecycle(db, linkAheadRegistry, {
     fileAccessChanges,
     hints: projectHints,
@@ -449,6 +452,7 @@ export async function createProductionApp(input: {
   let workRepo: ProjectWorkRepository;
   const projectRepo = createDrizzleProjectRepository({
     db,
+    treeLists,
     fileAccessChanges,
     ensureNoWork: (projectId) => workRepo.ensureNoWork(projectId),
   });
@@ -532,13 +536,6 @@ export async function createProductionApp(input: {
       });
     },
   });
-  const treeLists = createDrizzleTreeListStore({
-    db,
-    arrivals: linkAheadRegistry,
-    recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
-    liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
-    fileAccessChanges,
-  });
   const linkScopes = createDrizzleDocumentLinkScopes({
     db,
     fileAccess,
@@ -581,7 +578,6 @@ export async function createProductionApp(input: {
     treeLists,
     drafts: documentSync.drafts,
     pendingDraft: workProjectionMutation,
-    sourceHints: projectHints,
     copy: { documentSync, objectStore, release: objectRelease },
   });
   const uploadIntake = createUploadIntake({
@@ -666,7 +662,7 @@ export async function createProductionApp(input: {
   });
   const tree = createTreeReader(db);
   const documentLinks = createDocumentLinkResolver({
-    sources: contextSources,
+    db,
     tree,
     workAuthorityResolver,
     history: createDrizzleDocumentLinkHistory(db),
@@ -1169,7 +1165,6 @@ export async function createProductionApp(input: {
         },
         projectId,
       ),
-    contextSources,
     documentTrash,
     projectContextAvailability,
     documentAddresses: createDocumentAddressResolver({

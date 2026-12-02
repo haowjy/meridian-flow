@@ -160,14 +160,14 @@ export function classifyWrittenLink(href: string, holderUri: string | null): Wri
     : { kind: "internal", target: resolved.kind, uri: resolved.uri, suffix: resolved.suffix };
 }
 
-const MANUSCRIPT_ROOT_HOLDER = formatAddress({ mount: { kind: "space" }, path: "manuscript/_" });
+const SPACE_ROOT_HOLDER = "_";
 
 export function classifyWrittenSource(src: string): WrittenLinkClass {
-  const classified = classifyWrittenLink(src, MANUSCRIPT_ROOT_HOLDER);
+  const classified = classifyWrittenLink(src, SPACE_ROOT_HOLDER);
   const { path, suffix } = splitDocumentHrefSuffix(src);
   if (classified.kind === "internal" && classified.target === "folder") return { kind: "external" };
   if (classified.kind !== "external" || decodes(path)) return classified;
-  const escaped = classifyWrittenLink(path.replaceAll("%", "%25") + suffix, MANUSCRIPT_ROOT_HOLDER);
+  const escaped = classifyWrittenLink(path.replaceAll("%", "%25") + suffix, SPACE_ROOT_HOLDER);
   return escaped.kind === "internal" && escaped.target === "folder"
     ? { kind: "external" }
     : escaped;
@@ -191,9 +191,9 @@ export function spellStoredLink(
   link: { ref: string | null; href: string },
   holder: LinkHolder,
   resolution: LinkResolution,
-  grammar: "holder" | "manuscript-root",
+  grammar: "holder" | "space-root",
 ): SpelledHref {
-  const base = grammar === "holder" ? holder.uri : MANUSCRIPT_ROOT_HOLDER;
+  const base = grammar === "holder" ? holder.uri : SPACE_ROOT_HOLDER;
   switch (resolution.kind) {
     case "document":
       return {

@@ -188,13 +188,14 @@ function ActiveSessionEditorView({
   const { noWork } = useWorks(projectId ?? "", { enabled: Boolean(projectId) });
   const version = draftId ? draftTreeVersion(draftId) : LIVE_VERSION;
   const holder = useProjectTrees(projectId ?? "", { version }).find(documentId);
-  const holderOwner = holder?.source.owner;
-  const linkRootThreadId = holderOwner?.kind === "lineage" ? holderOwner.rootThreadId : null;
+  const holderOwner = holder?.source.list;
+  const linkRootThreadId =
+    holderOwner?.kind === "lineage-scratch" ? holderOwner.rootThreadId : null;
   const linkWorkId = !holderOwner
     ? null
     : linkRootThreadId
       ? (noWork?.id ?? null)
-      : holderOwner.kind === "work"
+      : holderOwner.kind === "work-scratch"
         ? holderOwner.workId
         : (noWork?.id ?? null);
   const scope = useMemo<EditorScope>(

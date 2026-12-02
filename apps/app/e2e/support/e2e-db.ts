@@ -162,11 +162,6 @@ export async function cleanupProjectFixture(db: Db, fixture: ProjectFixture): Pr
       WHERE thread_id IN (SELECT id FROM threads WHERE project_id = ${fixture.projectId})
     `;
     await tx`DELETE FROM threads WHERE project_id = ${fixture.projectId}`;
-    await tx`
-      DELETE FROM context_sources
-      WHERE project_id = ${fixture.projectId}
-      OR work_id IN (SELECT id FROM works WHERE project_id = ${fixture.projectId})
-    `;
     await tx`DELETE FROM works WHERE project_id = ${fixture.projectId}`;
     await tx`DELETE FROM projects WHERE id = ${fixture.projectId}`;
   });
@@ -207,13 +202,6 @@ export async function resetUserProjects(db: Db, userId: string): Promise<void> {
       DELETE FROM turns
       WHERE thread_id IN (
         SELECT id FROM threads WHERE project_id IN (SELECT id FROM projects WHERE user_id = ${userId}::uuid)
-      )
-    `;
-    await tx`
-      DELETE FROM context_sources
-      WHERE project_id IN (SELECT id FROM projects WHERE user_id = ${userId}::uuid)
-      OR work_id IN (
-        SELECT id FROM works WHERE project_id IN (SELECT id FROM projects WHERE user_id = ${userId}::uuid)
       )
     `;
     await tx`DELETE FROM projects WHERE user_id = ${userId}::uuid`;

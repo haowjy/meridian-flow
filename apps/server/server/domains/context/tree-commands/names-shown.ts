@@ -8,7 +8,7 @@ import {
 } from "@meridian/contracts/protocol";
 import {
   childrenOf,
-  isSourceRoot,
+  ROOT,
   segmentOf,
   type TreeNode,
   type TreeProjection,
@@ -154,7 +154,7 @@ export function printedDelta(projection: TreeProjection, ids: Iterable<string>):
     for (
       let node = projection.nodes.get(id);
       node && !seen.has(node.id);
-      node = isSourceRoot(node.parent) ? undefined : projection.nodes.get(node.parent)
+      node = node.parent === ROOT ? undefined : projection.nodes.get(node.parent)
     ) {
       seen.add(node.id);
       names.push([node.parent, segmentOf(node), node.id]);
@@ -180,7 +180,7 @@ export function pathNames(projection: TreeProjection, id: string): string[] {
   for (
     let node = projection.nodes.get(id);
     node;
-    node = isSourceRoot(node.parent) ? undefined : projection.nodes.get(node.parent)
+    node = node.parent === ROOT ? undefined : projection.nodes.get(node.parent)
   )
     names.unshift(segmentOf(node));
   return names;

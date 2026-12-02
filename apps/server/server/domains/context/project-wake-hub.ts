@@ -54,6 +54,6 @@ export function createProjectHints(wake: ProjectWakePort): ProjectHintPort {
   }
   return {
     publishDraftHints: publishLossy,
-    publishSourcesHint: (projectId) => publishLossy([{ type: "context-sources-hint", projectId }]),
+    publishChatUploadsHint: (projectId) => publishLossy([{ type: "chat-uploads-hint", projectId }]),
   };
 }

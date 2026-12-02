@@ -1,19 +1,25 @@
-import { contextSources, works } from "@meridian/database/schema";
+import { threads, treeLists, works } from "@meridian/database/schema";
 import { type SQL, sql } from "drizzle-orm";
 import type { TreeList, TreeOwner } from "./ports/tree-list-store.js";
 
-export function ownerProjectIdSql(source: string, work: string): SQL {
-  return sql`COALESCE(${sql.identifier(source)}.project_id, ${sql.identifier(work)}.project_id)`;
-}
-
-export const sourceOwnerProjectId = sql<
+export const treeListProjectId = sql<
   string | null
->`coalesce(${contextSources.projectId}, ${works.projectId})`;
+>`coalesce(${treeLists.projectId}, ${works.projectId}, ${threads.projectId})`;
+
+export const listProjectIdSql = sql`coalesce(tl.project_id, w.project_id, root.project_id)`;
+
+export const listOwnerJoins = sql`
+  LEFT JOIN works w ON w.id = tl.work_id
+  LEFT JOIN threads root ON root.id = tl.root_thread_id
+  LEFT JOIN projects p ON p.id = ${listProjectIdSql}`;
+
+export const listMountSql = sql`CASE WHEN tl.user_id IS NOT NULL THEN 'home'
+  WHEN tl.project_id IS NOT NULL THEN 'space' ELSE 'scratch' END`;
 
 export function ownerFrom(row: { projectId: string | null; userId: string | null }): TreeOwner {
   if (row.projectId) return { kind: "project", projectId: row.projectId };
   if (row.userId) return { kind: "account", userId: row.userId };
-  throw new Error("A source has no owner");
+  throw new Error("A tree list has no owner");
 }
 
 export function ownerColumns(owner: TreeList): { projectId: string | null; userId: string | null } {

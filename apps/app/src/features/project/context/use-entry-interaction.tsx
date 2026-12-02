@@ -78,7 +78,7 @@ export function useEntryInteraction({
   const entry = useMemo(
     () => ({
       ...dragEntry(node),
-      ...(scheme !== "user" && shell?.showing === "draft"
+      ...(scheme !== "home" && shell?.showing === "draft"
         ? {
             view: {
               kind: "draft" as const,
@@ -130,7 +130,7 @@ export function useEntryInteraction({
         setPicking(action);
       } else if (action === "delete") onRequestDelete(selection);
     },
-    scheme === "user" ? "account" : "project",
+    scheme === "home" ? "account" : "project",
   );
   const rename: UseRenameEntryFormOptions = {
     projectId,

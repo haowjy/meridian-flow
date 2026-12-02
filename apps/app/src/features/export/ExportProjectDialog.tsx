@@ -77,7 +77,7 @@ export function ExportProjectDialog({
   const labels: Record<ExportOutsideArea, string> = {
     scratch: schemeLabel("scratch"),
     uploads: schemeLabel("uploads"),
-    user: schemeLabel("user"),
+    user: schemeLabel("home"),
     deleted: t`documents that were deleted`,
   };
   const where = result

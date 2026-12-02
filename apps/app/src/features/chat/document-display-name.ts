@@ -120,7 +120,7 @@ export function writeDestinationName(
   const name = uri.endsWith("/") ? folderDisplayName(uri) : documentDisplayName(uri);
   const fullPath = `${folderOf(path.replace(/\/+$/, ""))}${name}`;
   if (
-    scheme === "user" ||
+    scheme === "home" ||
     (scheme === "scratch" && owner?.kind === "work" && owner.workHandle !== currentWorkHandle)
   )
     return inArea(scheme, owner, names, fullPath);

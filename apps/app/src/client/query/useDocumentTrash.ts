@@ -6,7 +6,6 @@ import { foldersAbove, listIsReadable } from "@/core/tree-list/standing";
 import { getTrash, getTrashedDocument } from "../api/projects-api";
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
-import { useAccountContextSources, useProjectContextSources } from "./useContextSources";
 import { useTreeList } from "./useProjectTree";
 
 export type TrashEntry = {
@@ -23,24 +22,18 @@ export function useTrashRows(projectId: string): readonly TrashEntry[] | null {
   const accountId = useAccountId();
   const project = useTreeList(projectId ? { kind: "project", projectId } : null);
   const account = useTreeList({ kind: "account", userId: accountId });
-  const projectSources = useProjectContextSources(projectId);
-  const accountSources = useAccountContextSources();
   const versions = [project, account].map((list) => list.snapshot?.version);
   return useMemo(() => {
-    if (!projectSources || !accountSources) return null;
     if (![project, account].every(({ session, snapshot }) => session && snapshot)) return null;
     if (![project, account].every(({ snapshot }) => snapshot && listIsReadable(snapshot.status)))
       return null;
-    const schemes = new Map(
-      [...projectSources, ...accountSources].map((source) => [source.id as string, source.scheme]),
-    );
     const seen = new Set<string>();
     return [project, account].flatMap(({ session }) => {
       const projection = session?.replay();
       if (!projection) return [];
       return [...projection.trash].reverse().flatMap((entry): TrashEntry[] => {
         const node = projection.nodes.get(entry.node);
-        const scheme = node && schemes.get(node.source);
+        const scheme = session?.list.kind === "account" ? "home" : "space";
         if (!node || node.purged || !scheme || seen.has(node.id)) return [];
         seen.add(node.id);
         return [
@@ -62,7 +55,7 @@ export function useTrashRows(projectId: string): readonly TrashEntry[] | null {
         ];
       });
     });
-  }, [project, account, projectSources, accountSources, ...versions]);
+  }, [project, account, ...versions]);
 }
 
 export function useDocumentTrash(projectId: string) {

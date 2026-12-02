@@ -10,5 +10,7 @@ export function projectBrowseContextUri(
   path: string,
   authority?: SourceOwnerHandle,
 ): string {
-  return sourceAddress(scheme, path, isOwnedSource(scheme) ? authority : undefined).normalized;
+  return (
+    sourceAddress(scheme, path, isOwnedSource(scheme) ? authority : undefined).normalized || "."
+  );
 }

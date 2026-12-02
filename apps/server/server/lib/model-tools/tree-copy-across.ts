@@ -173,7 +173,7 @@ export async function recordCopies(
     const path = named ? `${folderPart(copiedAt)}${named}` : copiedAt;
     return {
       from: source.from,
-      to: `${area.replace(/\/$/, "")}/${path}${entry.kind === "folder" ? "/" : ""}`,
+      to: `${area === "." ? "" : `${area.replace(/\/$/, "")}/`}${path}${entry.kind === "folder" ? "/" : ""}`,
       node: entry.id,
     };
   });

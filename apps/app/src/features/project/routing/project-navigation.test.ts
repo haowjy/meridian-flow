@@ -87,14 +87,14 @@ describe("project navigation", () => {
     expect(
       await navigation.replaceIfCurrent(
         ticket,
-        address("/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/renamed.md"),
+        address("/p/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/renamed.md"),
       ),
     ).toEqual({ kind: "superseded" });
     const current = navigation.capture();
     expect(
       await navigation.replaceIfCurrent(
         current,
-        address("/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/current.md"),
+        address("/p/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/current.md"),
       ),
     ).toEqual({ kind: "replaced" });
     navigation.dispose();
@@ -103,7 +103,7 @@ describe("project navigation", () => {
 
 it("commits prepared workspace changes only inside accepted history, never on cancel or supersession", async () => {
   const { history, navigation } = setup(
-    "/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/a",
+    "/p/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/a",
   );
   let decision!: { run(): void; cancel(): void };
   navigation.registerGuard({
@@ -126,7 +126,9 @@ it("commits prepared workspace changes only inside accepted history, never on ca
     { replace: true },
     prepared,
   );
-  expect(history.location.href).toBe("/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/a");
+  expect(history.location.href).toBe(
+    "/p/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/a",
+  );
   expect(closes).toBe(0);
   decision.cancel();
   expect(await cancelled).toEqual({ kind: "cancelled" });
@@ -153,7 +155,7 @@ it("commits prepared workspace changes only inside accepted history, never on ca
 
 it("revalidates the member before dispatching a held navigation", async () => {
   const { history, navigation } = setup(
-    "/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/a",
+    "/p/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/a",
   );
   let accept!: () => void;
   navigation.registerGuard({
@@ -179,13 +181,15 @@ it("revalidates the member before dispatching a held navigation", async () => {
   accept();
   expect(await pending).toEqual({ kind: "superseded" });
   expect(committed).toBe(false);
-  expect(history.location.href).toBe("/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/a");
+  expect(history.location.href).toBe(
+    "/p/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/a",
+  );
   navigation.dispose();
 });
 
 it("address replacement neither prompts nor supersedes a pending writer navigation", async () => {
   const { navigation, changes } = setup(
-    "/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/a",
+    "/p/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/a",
   );
   let decision!: { run(): void; cancel(): void };
   const request = vi.fn((intent: { run(): void; cancel(): void }) => {
@@ -199,7 +203,7 @@ it("address replacement neither prompts nor supersedes a pending writer navigati
     await navigation.replaceIfCurrent(
       navigation.capture(),
       address(
-        "/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/a?owner=work%3A123e4567-e89b-42d3-a456-426614174000&item=draft-a",
+        "/p/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/a?owner=work%3A123e4567-e89b-42d3-a456-426614174000&item=draft-a",
       ),
     ),
   ).toEqual({ kind: "superseded" });

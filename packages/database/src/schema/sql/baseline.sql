@@ -224,7 +224,7 @@ ALTER TABLE ONLY public.turns
     ALTER CONSTRAINT turns_prompt_bake_id_prompt_bakes_id_fk DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY public.tree_nodes
-    ALTER CONSTRAINT tree_nodes_parent_in_source DEFERRABLE INITIALLY DEFERRED;
+    ALTER CONSTRAINT tree_nodes_parent_in_list DEFERRABLE INITIALLY DEFERRED;
 
 -- A Work's default draft can be inserted before the Work in one transaction, with the id the
 -- client minted (`mint_work_default_draft`).
@@ -272,18 +272,6 @@ CREATE TRIGGER documents_delete_room_snapshots AFTER DELETE ON public.documents 
 CREATE TRIGGER document_forks_delete_room_snapshots AFTER DELETE ON public.document_forks FOR EACH ROW EXECUTE FUNCTION public.delete_room_snapshots();
 
 CREATE TRIGGER tree_lists_delete_room_snapshots AFTER DELETE ON public.tree_lists FOR EACH ROW EXECUTE FUNCTION public.delete_room_snapshots();
-
-CREATE FUNCTION public.create_account_source() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
-  -- An account's home folder has its source from the moment the account exists.
-  INSERT INTO context_sources (user_id, slug, scope) VALUES (NEW.id, 'user', 'account');
-  RETURN NEW;
-END;
-$$;
-
-CREATE TRIGGER users_create_account_source AFTER INSERT ON public.users FOR EACH ROW EXECUTE FUNCTION public.create_account_source();
 
 CREATE FUNCTION public.mint_named_draft() RETURNS trigger
     LANGUAGE plpgsql

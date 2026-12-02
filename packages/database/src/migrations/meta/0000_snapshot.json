@@ -4559,272 +4559,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.context_sources": {
-      "name": "context_sources",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "work_id": {
-          "name": "work_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "root_thread_id": {
-          "name": "root_thread_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "slug": {
-          "name": "slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "scope": {
-          "name": "scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'project'"
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "context_sources_project_scope_slug": {
-          "name": "context_sources_project_scope_slug",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"context_sources\".\"work_id\" IS NULL AND \"context_sources\".\"root_thread_id\" IS NULL AND \"context_sources\".\"deleted_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "context_sources_work_slug": {
-          "name": "context_sources_work_slug",
-          "columns": [
-            {
-              "expression": "work_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"context_sources\".\"work_id\" IS NOT NULL AND \"context_sources\".\"deleted_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "context_sources_lineage_slug": {
-          "name": "context_sources_lineage_slug",
-          "columns": [
-            {
-              "expression": "root_thread_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"context_sources\".\"root_thread_id\" IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "context_sources_account_slug": {
-          "name": "context_sources_account_slug",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"context_sources\".\"scope\" = 'account' AND \"context_sources\".\"deleted_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "context_sources_project_sort": {
-          "name": "context_sources_project_sort",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "sort_order",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"context_sources\".\"deleted_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "context_sources_project_id_projects_id_fk": {
-          "name": "context_sources_project_id_projects_id_fk",
-          "tableFrom": "context_sources",
-          "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "context_sources_user_id_users_id_fk": {
-          "name": "context_sources_user_id_users_id_fk",
-          "tableFrom": "context_sources",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "context_sources_work_id_works_id_fk": {
-          "name": "context_sources_work_id_works_id_fk",
-          "tableFrom": "context_sources",
-          "tableTo": "works",
-          "columnsFrom": [
-            "work_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "context_sources_exactly_one_scope": {
-          "name": "context_sources_exactly_one_scope",
-          "value": "(\"context_sources\".\"scope\" = 'project' AND \"context_sources\".\"project_id\" IS NOT NULL AND \"context_sources\".\"user_id\" IS NULL AND \"context_sources\".\"work_id\" IS NULL AND \"context_sources\".\"root_thread_id\" IS NULL) OR (\"context_sources\".\"scope\" = 'work' AND \"context_sources\".\"project_id\" IS NULL AND \"context_sources\".\"user_id\" IS NULL AND \"context_sources\".\"work_id\" IS NOT NULL AND \"context_sources\".\"root_thread_id\" IS NULL) OR (\"context_sources\".\"scope\" = 'lineage' AND \"context_sources\".\"project_id\" IS NOT NULL AND \"context_sources\".\"user_id\" IS NULL AND \"context_sources\".\"work_id\" IS NULL AND \"context_sources\".\"root_thread_id\" IS NOT NULL AND \"context_sources\".\"slug\" = 'scratch') OR (\"context_sources\".\"scope\" = 'account' AND \"context_sources\".\"user_id\" IS NOT NULL AND \"context_sources\".\"project_id\" IS NULL AND \"context_sources\".\"work_id\" IS NULL AND \"context_sources\".\"root_thread_id\" IS NULL AND \"context_sources\".\"slug\" = 'user')"
-        },
-        "context_sources_no_uploads": {
-          "name": "context_sources_no_uploads",
-          "value": "\"context_sources\".\"slug\" <> 'uploads'"
-        },
-        "context_sources_user_account_only": {
-          "name": "context_sources_user_account_only",
-          "value": "\"context_sources\".\"slug\" <> 'user' OR \"context_sources\".\"scope\" = 'account'"
-        },
-        "context_sources_scope_valid": {
-          "name": "context_sources_scope_valid",
-          "value": "\"context_sources\".\"scope\" IN ('project', 'work', 'lineage', 'account')"
-        },
-        "context_sources_scope_work_fk": {
-          "name": "context_sources_scope_work_fk",
-          "value": "\"context_sources\".\"scope\" <> 'work' OR \"context_sources\".\"work_id\" IS NOT NULL"
-        },
-        "context_sources_scope_project_fk": {
-          "name": "context_sources_scope_project_fk",
-          "value": "\"context_sources\".\"scope\" = 'work' OR \"context_sources\".\"work_id\" IS NULL"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.document_links": {
       "name": "document_links",
       "schema": "",
@@ -4931,8 +4665,8 @@
       "name": "document_previous_locations",
       "schema": "",
       "columns": {
-        "context_source_id": {
-          "name": "context_source_id",
+        "list_id": {
+          "name": "list_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
@@ -4973,11 +4707,11 @@
           "method": "hash",
           "with": {}
         },
-        "document_previous_locations_source": {
-          "name": "document_previous_locations_source",
+        "document_previous_locations_list": {
+          "name": "document_previous_locations_list",
           "columns": [
             {
-              "expression": "context_source_id",
+              "expression": "list_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5005,12 +4739,12 @@
         }
       },
       "foreignKeys": {
-        "document_previous_locations_context_source_id_context_sources_id_fk": {
-          "name": "document_previous_locations_context_source_id_context_sources_id_fk",
+        "document_previous_locations_list_id_tree_lists_id_fk": {
+          "name": "document_previous_locations_list_id_tree_lists_id_fk",
           "tableFrom": "document_previous_locations",
-          "tableTo": "context_sources",
+          "tableTo": "tree_lists",
           "columnsFrom": [
-            "context_source_id"
+            "list_id"
           ],
           "columnsTo": [
             "id"
@@ -5251,8 +4985,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "scheme": {
-          "name": "scheme",
+        "mount": {
+          "name": "mount",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -5325,7 +5059,7 @@
               "nulls": "last"
             },
             {
-              "expression": "scheme",
+              "expression": "mount",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5435,6 +5169,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "link_ahead_refs_mount_valid": {
+          "name": "link_ahead_refs_mount_valid",
+          "value": "\"link_ahead_refs\".\"mount\" IN ('space', 'home', 'scratch', 'uploads')"
+        },
         "link_ahead_refs_one_holder": {
           "name": "link_ahead_refs_one_holder",
           "value": "num_nonnulls(\"link_ahead_refs\".\"project_id\", \"link_ahead_refs\".\"user_id\") = 1"
@@ -8829,12 +8567,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "context_source_id": {
-          "name": "context_source_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
         "parent_id": {
           "name": "parent_id",
           "type": "uuid",
@@ -8933,7 +8665,7 @@
               "nulls": "last"
             },
             {
-              "expression": "context_source_id",
+              "expression": "list_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -8966,7 +8698,7 @@
               "nulls": "last"
             },
             {
-              "expression": "context_source_id",
+              "expression": "list_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -9003,19 +8735,6 @@
           "tableTo": "drafts",
           "columnsFrom": [
             "draft_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "draft_tree_nodes_context_source_id_context_sources_id_fk": {
-          "name": "draft_tree_nodes_context_source_id_context_sources_id_fk",
-          "tableFrom": "draft_tree_nodes",
-          "tableTo": "context_sources",
-          "columnsFrom": [
-            "context_source_id"
           ],
           "columnsTo": [
             "id"
@@ -9136,12 +8855,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "context_source_id": {
-          "name": "context_source_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
         "parent_id": {
           "name": "parent_id",
           "type": "uuid",
@@ -9230,7 +8943,7 @@
           "name": "tree_nodes_walk",
           "columns": [
             {
-              "expression": "context_source_id",
+              "expression": "list_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -9263,7 +8976,7 @@
               "nulls": "last"
             },
             {
-              "expression": "context_source_id",
+              "expression": "list_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -9284,7 +8997,7 @@
               "nulls": "last"
             },
             {
-              "expression": "context_source_id",
+              "expression": "list_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -9299,7 +9012,7 @@
           "name": "tree_nodes_siblings",
           "columns": [
             {
-              "expression": "context_source_id",
+              "expression": "list_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -9377,19 +9090,6 @@
         }
       },
       "foreignKeys": {
-        "tree_nodes_context_source_id_context_sources_id_fk": {
-          "name": "tree_nodes_context_source_id_context_sources_id_fk",
-          "tableFrom": "tree_nodes",
-          "tableTo": "context_sources",
-          "columnsFrom": [
-            "context_source_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "tree_nodes_claimed_by_list": {
           "name": "tree_nodes_claimed_by_list",
           "tableFrom": "tree_nodes",
@@ -9405,17 +9105,17 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "tree_nodes_parent_in_source": {
-          "name": "tree_nodes_parent_in_source",
+        "tree_nodes_parent_in_list": {
+          "name": "tree_nodes_parent_in_list",
           "tableFrom": "tree_nodes",
           "tableTo": "tree_nodes",
           "columnsFrom": [
             "parent_id",
-            "context_source_id"
+            "list_id"
           ],
           "columnsTo": [
             "id",
-            "context_source_id"
+            "list_id"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -9423,12 +9123,12 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "tree_nodes_id_source": {
-          "name": "tree_nodes_id_source",
+        "tree_nodes_id_list": {
+          "name": "tree_nodes_id_list",
           "nullsNotDistinct": false,
           "columns": [
             "id",
-            "context_source_id"
+            "list_id"
           ]
         }
       },

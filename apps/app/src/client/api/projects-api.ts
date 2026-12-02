@@ -2,17 +2,14 @@ import type { CommandBody } from "@meridian/contracts/commands";
 import type { ProjectDto as Project } from "@meridian/contracts/projects";
 import type {
   ChatUploadsResult,
-  ContextSourcesResult,
   DocumentTrashEntry,
   ListTrashResponse,
   ProjectChatFeedPage,
 } from "@meridian/contracts/protocol";
 import {
-  API_ACCOUNT_CONTEXT_SOURCES_PATH,
   API_PROJECTS_PATH,
   apiProjectChatFeedPath,
   apiProjectContextLineagePath,
-  apiProjectContextSourcesPath,
   apiProjectDocumentReadPath,
   apiProjectPath,
   apiProjectThreadsPath,
@@ -119,13 +116,6 @@ export async function getProject(projectId: string, init?: RequestInitOptions): 
   return getJson(urlFor(apiProjectPath(projectId), init), { headers: init?.headers });
 }
 
-export async function getProjectContextSources(
-  projectId: string,
-  signal?: AbortSignal,
-): Promise<ContextSourcesResult> {
-  return getJson(apiProjectContextSourcesPath(projectId), { signal });
-}
-
 export async function getChatUploadFacts(
   projectId: string,
   chatId: string,
@@ -135,12 +125,6 @@ export async function getChatUploadFacts(
     `${apiProjectPath(projectId)}/context/chat-uploads?chatId=${encodeURIComponent(chatId)}`,
     { signal },
   );
-}
-
-export async function getAccountContextSources(
-  signal?: AbortSignal,
-): Promise<ContextSourcesResult> {
-  return getJson(API_ACCOUNT_CONTEXT_SOURCES_PATH, { signal });
 }
 
 export async function createProject(

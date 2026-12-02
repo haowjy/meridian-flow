@@ -76,7 +76,7 @@ export function useCreateEntryForm({
       const made = (
         scheme === "scratch"
           ? actions.inList(scratchListOf(scratch?.owner ?? {}) ?? undefined)
-          : scheme === "user"
+          : scheme === "home"
             ? actions.account
             : actions.project
       ).create({

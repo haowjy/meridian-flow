@@ -51,8 +51,8 @@ const OLD_KAEL_ID = "00000000-0000-4000-8000-0000000000aa";
 const KAEL: ResolvedDocumentLink = {
   documentId: KAEL_ID,
   title: "Kael",
-  scheme: "manuscript",
-  path: "Kael.md",
+  scheme: "space",
+  path: "manuscript/Kael.md",
   uri: "manuscript/Kael.md",
   workId: null,
 };

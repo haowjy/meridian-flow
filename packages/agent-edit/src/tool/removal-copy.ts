@@ -1,12 +1,10 @@
-import { DEFAULT_EXPORT_AREA_NAMES } from "@meridian/contracts";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 
 const SOURCE_LABELS = {
-  ...DEFAULT_EXPORT_AREA_NAMES,
-  user: "Your files",
+  space: "Project files",
+  home: "Your files",
   scratch: "Scratch",
   uploads: "Uploads",
-  agents: ".agents",
 };
 
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";

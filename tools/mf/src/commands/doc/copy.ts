@@ -75,7 +75,7 @@ export const docCopyCommand: CommandSpec = {
           ...(view &&
           target.scheme !== "uploads" &&
           target.scheme !== "scratch" &&
-          target.scheme !== "user"
+          target.scheme !== "home"
             ? { view }
             : {}),
         });
@@ -123,8 +123,8 @@ async function sourceIdentity(
   trees: Trees,
   target: ResolvedUri,
 ): Promise<{ kind: "file" | "folder"; nodeId: string }> {
-  const { list, source } = await trees.at(target);
-  const { node } = lookupPath(list.replay(), source, target.path);
+  const { list } = await trees.at(target);
+  const { node } = lookupPath(list.replay(), target.path);
   if (!node)
     throw new CliError("not_found", `Nothing at ${target.uri} to copy`, {
       hint: "A source is a document or a folder. Check it with `./mf doc read`.",

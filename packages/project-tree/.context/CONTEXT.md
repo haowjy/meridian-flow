@@ -8,7 +8,7 @@ page says where each part lives and what the code decided where the design left 
 
 | File | Holds |
 |---|---|
-| `record.ts` | Record and settlement types, `source:<id>` roots, the two arrays (`ops`, `settle`) |
+| `record.ts` | Record and settlement types, the `ROOT` parent, the two arrays (`ops`, `settle`) |
 | `validate.ts` | `readStored` (every read of the list) builds the record a value stands for from its own allowed fields, or says why there is none; `writable`, which every record the package writes goes through; which fields are the server's |
 | `names.ts` | `shownName` (the replay's name for a node of a kind: `normalEntryName`) |
 | `list-index.ts` | `assertNewCommand`: the command ids a copy's settlements carry, kept with the copy |
@@ -29,7 +29,7 @@ Each is in `replay.ts` and has a named case in `casebook.test.ts`.
 3. A node nobody deleted keeps the folders above it standing (`keptByChild`).
 4. Two shown siblings with one name both stay, and both keep the name.
 5. A drafted record takes effect at its Apply: `viewRecords` replays live, then the Work's.
-6. A drafted create whose folder was discarded shows at the top of its `source` (`rescued`).
+6. A drafted create whose folder was discarded shows at the root of its list (`rescued`).
 7. A move or rename of a node in Trash in live and in the Work's view waits in the Work: Apply
    neither lands it nor lists it in `left`, and it lands once the node is restored. A document the
    writer trashed leaves every Work's view with it; the server drops its text from the counts and
@@ -42,7 +42,7 @@ Each is in `replay.ts` and has a named case in `casebook.test.ts`.
 10. A purge is final wherever it sits in the list: no later restore, and no record placed after
     it by the merge, brings the node back. It takes exactly the nodes it names (`nodes`, what the server
     found its delete covering and released); any other node standing under a purged one at the
-    end of the replay goes to the top of its source, arriving there at that purge.
+    end of the replay goes to the root of its list, arriving there at that purge.
 11. A document create or rename to a type that is not a tracked document is skipped
     (`type-not-editable`).
 12. A rename to a type of another document schema is skipped (`type-across-schemas`).
@@ -84,9 +84,9 @@ the replay uses them (package `AGENTS.md`).
 
 ## Decided here, not in the design
 
-- **Sources are `source:<id>` parents, not nodes.** A create carries `source`, the id of the
-  source it was made in, so rule 6 and the admission check know it. A record that names a
-  source as its node is skipped (`missing-node`); a create cannot name one at all.
+- **`ROOT` is the list's only root and is not a node.** Records enter the tree with a
+  node parent or `ROOT`; the list supplies ownership. A create needs no second address
+  for recovery when replay puts it at the root.
 - **`purge`** marks the nodes it names `purged`: later records on them are skipped with reason
   `purged`, and they are in no Trash entry. Its `nodes` is a server-only field: the release set, the rows and every replay read that one set: no replay works out
   coverage again from cascades that later records changed. A purged node is absent from every view, for placement as for
@@ -101,16 +101,12 @@ the replay uses them (package `AGENTS.md`).
   (a node that is not there, a folder inside itself, a name already taken) is skipped, or stands
   as a twin, by the rules, the same in every replay; the writer keeps it in the list. The server writes one
   verdict, `dropped` (admission, below).
-- **`admit` stamps `dropped`** when a record reaches a source that is gone, names a purged
-  draft, or depends on a dropped create. A draft or source that still exists is eligible even
-  if its owner is closed. Admission checks the new records against the connection's kept ids;
-  if the log names a missing source, admission uses one replay per affected view to follow
-  records that name nodes instead of sources. The server's own records are never admitted.
-  `viewValues` leaves dropped records out, and `droppedRecords` reads their reason from the
-  settle log for the browser.
+- **`admit` stamps `dropped`** on a record naming a purged draft or depending on a
+  dropped create. The list owner controls whether the room opens; replay does not
+  look up an owner per record.
 - **Parts of one client's offline history** arrive in causal order and are admitted in order
   (the room queues a connection's messages).
-- **An Undo settles only its own node.** Replay skips an Undo whose target is a change on another node. Each taken change reports `sources`: the node's sources before and after that record, for Apply and Un-Apply, which append records.
+- **An Undo settles only its own node.** Replay skips an Undo whose target is a change on another node.
 - **A record is in force unless a later record in force undoes it** (`standingOf`;
   `projection.inForce`). An Undo names the root (`carries ?? id`) of the record it takes back in
   `undoes`, and takes out every record of that root. So a change with any Undo in force is out,
@@ -151,11 +147,8 @@ the replay uses them (package `AGENTS.md`).
   the press of many, `undoReports` the estimate): the steps (`{ id, view }`) are taken back in the
   order given, each against the tree the earlier ones left. Per view one replay stays open
   (`startReplay`). A step's opposite record is made from `replay.standing()`, `replay.wouldTake`
-  says whether the replay would skip it (`purged`, `changed_since`) or the sources it would change
-  (`Change.sources`), and only a record that lands is `push`ed. `closed(source)` is asked of those
-  sources: a record into a closed source is never pushed or written and answers `{ closed: source }`,
-  so what the steps after it read is the tree without it, and a held Undo leaves no trace in the
-  list, which has no deletions and no server writes but real records. Never append and take back:
+  says whether the replay would skip it. Only a record that lands is pushed.
+  Callers check whether the list is writable before Undo. Never append and take back:
   the list never deletes, so a taken-back record stays in its history and reaches every copy. The records that landed are written at the end in one transaction (`appendAll`), and the open
   replays are kept as the writer's views. The estimate is the same walk with nothing written, so it
   equals its press only on the same steps in the same order: each caller builds both from one list
@@ -203,27 +196,27 @@ the replay uses them (package `AGENTS.md`).
   name; an old stored move's `name` is dropped when it is read.
 - **A repeated command is the caller's to answer.** The package throws when a command id was
   already used (`assertNewCommand`); the document command table answers a repeat first.
-- **Apply never blocks.** `applyDraft(writer, draft, by, command, only?, saw?, closed?)` lands what the
+- **Apply never blocks.** `applyDraft(writer, draft, by, command, only?, saw?)` lands what the
   replay can place. A partial selection takes only what it stands on (`prerequisites`): the
   drafted creates of the nodes it needs and of the Work-created folders above where each record
   acts, each such folder's last drafted delete or restore before the record, and earlier records
   on the same fact; every other pending change stays pending. When landing that would change what
   the Work's tree showed, it widens to the drafted prefix it stands on, and
   returns `{ command, copies, left, superseded }`: `left` is each record it did not
-  land with `would_loop`, `purged`, `after_press`, `needs` or `closed`. A move or rename that waits on a restore (rule 7) is in none, and
+  land with `would_loop`, `purged`, `after_press` or `needs`. A move or rename that waits on a restore (rule 7) is in none, and
   is in no plan: the view after Apply must hold both with it and, for what stands, without it, as
   live will show it (a waiting move can put a node inside a delete's cascade). A Discard all takes
   waiting records with the rest.
   `saw` past what the copy holds counts only what it holds (`recordsAdmittedAfter`): a record
   the writer saw that has not arrived stays pending.
-- **Undo of an Apply goes per fact**: `undoApply(writer, applied, by, command, { closed })` writes each landed copy's opposite record through `takeBackAll` (a create's
+- **Undo of an Apply goes per fact**: `undoApply(writer, applied, by, command)` writes each landed copy's opposite record through `takeBackAll` (a create's
   opposite is a delete that keeps what others put inside standing), then puts back to pending the
   records this Apply settled whose copies went back, matched by root (`carries ?? id`): a restored
   Discard's record is itself a copy, so its id is not its live copy's `carries`. It answers
   `{ undone, left }`; every copy not taken back is in `left` with its why (`changed_since`,
-  `purged`, `already`, `closed` with the source). A create taken back is a withdrawal (rule 15):
+  `purged`, `already`). A create taken back is a withdrawal (rule 15):
   the node is the Work's pending create again, in no live row and no Trash entry. `undoChange` answers
-  `changed_since | purged | already | unknown`, or `{ closed }`. `changeUndone` reads a change's
+  `changed_since | purged | already | unknown`. `changeUndone` reads a change's
   records together: `acts`, `changed_since`, `purged`, `closed` (the one that can pass, so last),
   or `taken`.
 - **A Discard is final.** `restoreDiscard` appends fresh pending copies of what the command
@@ -240,7 +233,7 @@ the replay uses them (package `AGENTS.md`).
   each node a discarded create made that the view shows standing and live does not have gets a
   live create as the view shows it, carrying the drafted create (`carries`, `fromDraft`, so its
   Undo is a withdrawal) with its `actor` (a topmost node whose folder is
-  not in live goes to the top of its source), and each topmost one a live delete by the
+  not in live goes to the root of its list), and each topmost one a live delete by the
   discarder. A node's subtree stops at a node that does not go (a live folder the Work moved in,
   one the Work deleted), so each node is created once and covered by one delete. The deletes are
   returned (`trashed`): the press stores them with its command, since a field on the record would
@@ -274,7 +267,7 @@ the replay uses them (package `AGENTS.md`).
 - Give each server copy a fresh server peer id, and call `admit` under the list owner's write key; it
   changes that copy in place, so reload the copy from storage if anything throws. Write the list's
   snapshot row and the rows in the same transaction.
-- Fill `Connection` with the open drafts and the closed Works' sources: the package knows no Work.
+- Fill `Connection` with the kept drafts. The package does not know their owners.
 - Nothing moves between two lists (a project's and the account's): a list is the unit of
   history, so between two the server copies, and the copy is new nodes in the list it lands in.
   A `move` whose parent is no node of the list (an old `list:<id>` leave record in a dev

@@ -3,8 +3,8 @@ import {
   LIVE,
   listRecords,
   projectedRows,
+  ROOT,
   replayView,
-  sourceRoot,
   TreeWriter,
   userActor,
 } from "@meridian/project-tree";
@@ -77,7 +77,7 @@ export function installTreeListDebugHook(
       return new TreeWriter(doc).create(LIVE, userActor(accountId), {
         kind: "document",
         name,
-        parent: sourceRoot(sourceId),
+        parent: ROOT,
         filetype: "markdown",
       }).id;
     },

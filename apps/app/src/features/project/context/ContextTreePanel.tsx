@@ -355,10 +355,21 @@ export function ContextTreeBody({
 export function ContextTreePanel({
   drop,
   ...input
-}: Omit<ContextTreeInput, "rootPath" | "meta" | "folderEnd" | "crossedOut"> & {
+}: Omit<ContextTreeInput, "meta" | "folderEnd" | "crossedOut"> & {
   drop: SourceDrop;
 }) {
-  const tree = useContextTree(input);
+  const full = input.treeState.tree;
+  const treeForPane = useMemo(() => {
+    if (!full || input.rootPath || (input.scheme !== "space" && input.scheme !== "home"))
+      return full;
+    const visible = ({ path }: { path: string }) => !/^\/\.(?:agents|meridian)(?:\/|$)/.test(path);
+    return {
+      ...full,
+      children: (id: string) => full.children(id).filter(visible),
+      files: () => full.files().filter(visible),
+    };
+  }, [full, input.rootPath, input.scheme]);
+  const tree = useContextTree({ ...input, treeState: { ...input.treeState, tree: treeForPane } });
   const { scheme, here, requestCreate, importScheme, pickImport, creating } = tree;
   const actions = tree.creates ? (
     <>
@@ -386,7 +397,7 @@ export function ContextTreePanel({
   }, [creating]);
   return (
     <SourcePane
-      label={schemeLabel(scheme)}
+      label={input.rootPath === "/.meridian/unfiled" ? t`Unfiled` : schemeLabel(scheme)}
       actions={actions}
       notice={tree.notices.header}
       drop={drop}

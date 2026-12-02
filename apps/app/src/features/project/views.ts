@@ -91,7 +91,7 @@ export function useDocumentPaint(projectId: string, document: OpenDocument | nul
   const stored = useDocumentView(accountId, projectId, documentId);
   const owner = useScopeDraftOwner(projectId, useOptionalChatOnScreen());
   const liveOnly =
-    document?.kind !== "new" && (document?.scheme === "scratch" || document?.scheme === "user");
+    document?.kind !== "new" && (document?.scheme === "scratch" || document?.scheme === "home");
   const scopeDraftId = liveOnly ? null : owner.draftId || null;
   const choice = useTreeVersionChoice(accountId, projectId);
   const pin =
@@ -213,7 +213,7 @@ export function useMainDocument(input: {
   addressState?: AddressState;
 }): MainDocument {
   const requested = input.enabled && input.scheme !== null && input.path !== null;
-  const tree = useProjectTreeView(input.projectId, input.scheme ?? "kb", {
+  const tree = useProjectTreeView(input.projectId, input.scheme ?? "space", {
     enabled: requested,
     workId: input.workId,
     rootThreadId: input.rootThreadId,

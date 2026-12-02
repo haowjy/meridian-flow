@@ -119,20 +119,21 @@ export function AgentsSource({
   const shared = { writable, projectId, editorWorkId, activeDocumentId, onSelectFile, onPicked };
   const project = useContextTree({
     ...shared,
-    scheme: "agents",
+    scheme: "space",
+    rootPath: "/.agents",
     treeState: trees.agents,
-    meta: markOf("agents"),
-    crossedOut: crossedOutOf("agents"),
-    folderEnd: folderEndOf("agents"),
+    meta: markOf("space"),
+    crossedOut: crossedOutOf("space"),
+    folderEnd: folderEndOf("space"),
   });
   const user = useContextTree({
     ...shared,
-    scheme: "user",
+    scheme: "home",
     treeState: trees.user,
     rootPath: "/.agents",
-    meta: markOf("user"),
-    crossedOut: crossedOutOf("user"),
-    folderEnd: folderEndOf("user"),
+    meta: markOf("home"),
+    crossedOut: crossedOutOf("home"),
+    folderEnd: folderEndOf("home"),
   });
   const [builtin, setBuiltin] = useState<AgentFileStatus | null>(null);
   const builtins = (files?.files ?? []).filter((file) => file.level === "builtin");

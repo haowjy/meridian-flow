@@ -34,14 +34,13 @@ Lifecycle writes take the project key and publish `{ workId }` through
 `FileAccessChanges` in the same transaction so Scratch, Uploads, and the documents only the Work
 has reconnect at their new access level.
 
-Work deletion marks primary chats, result rows and the Work's context sources with
-`deletedByWorkId`; restore clears exactly the rows marked by that deletion. A source's end is
-its row's: the cascade writes no node, because the project's tree list is the only writer of
-node rows and its replay follows the source. Drafts and their drafts remain until purge, so
-restore finds them. Purge ends the Work's drafts through collab's Discard, which settles every
-pending record of the Work (`collab/.context/press.md`, "Work purge"); the documents it drafted are then in no view and
-context retention releases them after its window. Purge also deletes the documents of the Work's own nodes before
-their source rows go (the nodes follow the sources by foreign key).
+Work deletion marks primary chats and result rows with `deletedByWorkId`; restore clears
+exactly the rows marked by that deletion. Scratch list access follows the Work or lineage;
+deletion writes no tree nodes. The lists and drafts remain until purge, so restore finds them.
+Purge ends the Work's drafts through collab's Discard, which settles every pending record of
+the Work (`collab/.context/press.md`, "Work purge"); the documents it drafted are then in no view
+and context retention releases them after its window. Purge also deletes documents owned by
+the Work's Scratch lists before dropping those lists.
 
 Delete, restore, archive and unarchive take the project and account keys. An
 admission into either list checks whether the destination Work is open, even if

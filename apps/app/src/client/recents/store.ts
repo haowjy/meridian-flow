@@ -1,3 +1,4 @@
+import { parseToolAddress } from "@meridian/contracts/address";
 import {
   isProjectContextTreeScheme,
   isUnownedSource,
@@ -6,7 +7,7 @@ import {
 
 export const ACCOUNT_RECENTS_CAP = 50;
 export const ACCOUNT_RECENTS_STORAGE_KEY = "meridian:account-recents";
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 export type RecentsStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -54,18 +55,15 @@ function emptyRecord(userId: string): PersistedRecents {
 }
 
 export function readableRecentPath(path: string): string | null {
-  const trimmed = path.replace(/^\/+|\/+$/g, "");
-  return trimmed.length > 0 ? trimmed : null;
+  return parseToolAddress(path)?.path || null;
 }
 
 function documentAddress(scheme: string, path: string): RecentAddress | null {
   if (!isProjectContextTreeScheme(scheme) || !isUnownedSource(scheme) || !readableRecentPath(path))
     return null;
-  return {
-    kind: "document",
-    scheme,
-    path: path.startsWith("/") ? path : `/${path}`,
-  };
+  const parsed = parseToolAddress(path);
+  if (parsed?.mount.kind !== scheme || !parsed.path) return null;
+  return { kind: "document", scheme, path: parsed.normalized };
 }
 
 function sameAddress(left: RecentAddress, right: RecentAddress): boolean {
@@ -183,18 +181,14 @@ export class DeviceAccountRecentsStore {
   touch(accountId: string, opening: RecentOpening): boolean {
     const state = this.bound(accountId);
     if (!state) return false;
-    if (
-      opening.address.kind === "document" &&
-      !documentAddress(opening.address.scheme, opening.address.path)
-    ) {
-      return false;
-    }
+    const address = documentAddress(opening.address.scheme, opening.address.path);
+    if (!address) return false;
     const next: AccountRecentItem = {
       documentId: opening.documentId,
       projectId: opening.projectId,
       name: opening.name,
       openedAt: opening.openedAt,
-      address: opening.address,
+      address,
     };
     state.items = capItems([
       next,
@@ -270,15 +264,10 @@ export class DeviceAccountRecentsStore {
       if (item.projectId !== projectId) return item;
       const tab = byId.get(item.documentId);
       if (!tab) return item;
-      if (
-        tab.address.kind === "document" &&
-        !documentAddress(tab.address.scheme, tab.address.path)
-      ) {
-        return item;
-      }
-      if (item.name === tab.name && sameAddress(item.address, tab.address)) return item;
+      const address = documentAddress(tab.address.scheme, tab.address.path);
+      if (!address || (item.name === tab.name && sameAddress(item.address, address))) return item;
       changed = true;
-      return { ...item, name: tab.name, address: tab.address };
+      return { ...item, name: tab.name, address };
     });
     if (!changed) return false;
     state.items = items;

@@ -2,12 +2,12 @@ import type { DraftId } from "@meridian/contracts";
 import type { Filetype } from "@meridian/contracts/protocol";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
-  contextSources,
   documents,
   linkAheadRefs,
   projects,
   threads,
   threadWorks,
+  treeLists,
   uploadIntakes,
   users,
   works,
@@ -21,7 +21,7 @@ import {
 } from "../../lib/document-link-route.js";
 import { accountUserSource } from "../../test-support/draft-tree-seeds.js";
 import { deleteDrizzleRows, useRollbackTestDatabase } from "../../test-support/drizzle-reset.js";
-import { treeListOfSource, treeSeeder } from "../../test-support/tree-seed.js";
+import { requireTreeList, treeSeeder } from "../../test-support/tree-seed.js";
 import { defaultDraftOf } from "../../test-support/work-rows.js";
 import { createLinkScopeObserver } from "../collab/index.js";
 import { createNoopEventSink } from "../observability/index.js";
@@ -29,9 +29,9 @@ import { createDrizzleProjectWorkAuthorityResolver } from "../projects/index.js"
 import { loadChatUploadRows } from "../tree/index.js";
 import { createTreeReader } from "../tree/tree-view.js";
 import { createDrizzleChatUploadsOwners } from "./adapters/chat-uploads-owners.js";
-import { createDrizzleContextSources } from "./adapters/context-sources.js";
 import { createDrizzleDocumentLinkHistory } from "./adapters/document-link-history.js";
 import { createDrizzleDocumentLinkScopes } from "./adapters/document-link-scope.js";
+import { createDrizzleScratchLineages } from "./adapters/scratch-lineages.js";
 import { createDocumentLinkResolver } from "./document-link-resolution.js";
 
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
@@ -44,6 +44,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const p = "00000000-0000-4000-8000-000000000901";
     const a = "00000000-0000-4000-8000-000000000903";
     const b = "00000000-0000-4000-8000-000000000904";
+    const source = crypto.randomUUID();
     const noWork = "00000000-0000-4000-8000-000000000905";
     const database = useRollbackTestDatabase(DATABASE_URL, {
       prepareSuite: (db) => deleteDrizzleRows(db, [users]),
@@ -61,7 +62,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     }
     async function change(sourceId: string, edit: (writer: TreeWriter) => void) {
       await treeSeeder(database.current).store.submit({
-        lists: [await treeListOfSource(database.current, sourceId)],
+        lists: [await requireTreeList(database.current, sourceId)],
         make: ([{ writer }]) => {
           edit(writer);
         },
@@ -71,7 +72,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       sourceOf.clear();
       const db = database.current;
       await db.insert(users).values(conformanceUserValues(u, "canonical-links"));
-      await db.insert(projects).values([{ id: p, userId: u, name: "Project" }]);
+      await db.insert(projects).values([{ treeListId: source, id: p, userId: u, name: "Project" }]);
       await db.insert(works).values([
         {
           id: noWork,
@@ -97,16 +98,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         { threadId: root, projectId: p, workId: a, isPrimary: true },
         { threadId: fork, projectId: p, workId: noWork, isPrimary: true },
       ]);
-      const source = crypto.randomUUID();
       const chapter = crypto.randomUUID();
-      await db.insert(contextSources).values({
-        id: source,
-        projectId: p,
-        scope: "project",
-        slug: "manuscript",
-      });
-      await seedDocument(source, "chapter", { id: chapter });
-      const act = await treeSeeder(db).folder(source, "Act 1");
+      await seedDocument(source, "manuscript/chapter", { id: chapter });
+      const act = await treeSeeder(db).folder(source, "manuscript/Act 1");
       const fileAccess: DocumentLinkRouteDeps["fileAccess"] = {
         listAccess: async (_principal, ids) => new Map(ids.map((id) => [id, {} as never])),
       };
@@ -163,7 +157,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     function resolver() {
       const db = database.current;
       return createDocumentLinkResolver({
-        sources: createDrizzleContextSources(db),
+        db,
+        lineages: createDrizzleScratchLineages(db),
         tree: createTreeReader(db),
         history: createDrizzleDocumentLinkHistory(db),
         workAuthorityResolver: createDrizzleProjectWorkAuthorityResolver(db),
@@ -180,16 +175,18 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const db = database.current;
       const documentId = crypto.randomUUID();
       const sourceId =
-        scheme === "user" ? await accountUserSource(db, u as never) : crypto.randomUUID();
-      if (scheme !== "user")
-        await db.insert(contextSources).values({
-          id: sourceId,
-          slug: scheme,
-          scope: workId ? "work" : "project",
-          projectId: workId ? null : p,
-          workId,
-        });
-      return seedDocument(sourceId, name, { id: documentId, ...(filetype ? { filetype } : {}) });
+        scheme === "user"
+          ? await accountUserSource(db, u)
+          : workId
+            ? (await db.insert(treeLists).values({ workId }).returning())[0].id
+            : source;
+      const path =
+        scheme === "unfiled"
+          ? `.meridian/unfiled/${name}`
+          : scheme === "scratch" || scheme === "user"
+            ? name
+            : `${scheme}/${name}`;
+      return seedDocument(sourceId, path, { id: documentId, ...(filetype ? { filetype } : {}) });
     }
     it("opens all canonical mounts, explicit other Work and no-Work targets", async () => {
       const r = resolver();
@@ -266,7 +263,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const prose = crypto.randomUUID();
       const dataSource = sourceOf.get(data);
       if (!dataSource) throw new Error("Missing data fixture");
-      await seedDocument(dataSource, "outline", { id: prose });
+      await seedDocument(dataSource, "manuscript/outline", { id: prose });
       for (const path of ["outline", "outline.md", "outline.txt"])
         expect(await resolve(path)).toMatchObject({
           documentId: prose,
@@ -374,7 +371,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       ]);
 
       const occupant = crypto.randomUUID();
-      await seedDocument(targetSource, "old", { id: occupant });
+      await seedDocument(targetSource, "manuscript/old", { id: occupant });
       expect(await r.resolve(chat)).toMatchObject({ documentId: occupant });
       expect(await r.resolve(input)).toMatchObject({ documentId: occupant });
     });
@@ -391,12 +388,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       const lineageSource = crypto.randomUUID();
       const note = crypto.randomUUID();
-      await db.insert(contextSources).values({
+      await db.insert(treeLists).values({
         id: lineageSource,
-        projectId: p,
         rootThreadId: root,
-        scope: "lineage",
-        slug: "scratch",
       });
       await seedDocument(lineageSource, "note", { id: note });
       const rows = [
@@ -449,10 +443,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("answers an address-only link from the request's own Work draft, live first", async () => {
       const db = database.current;
       const live = await add("manuscript", "live");
-      const contextSourceId = sourceOf.get(live) as string;
+      const listId = sourceOf.get(live) as string;
       const hidden = async (name: string, draftId: string) => {
         const id = crypto.randomUUID();
-        await treeSeeder(db).document(contextSourceId, name, { id, view: { draft: draftId } });
+        await treeSeeder(db).document(listId, `manuscript/${name}`, {
+          id,
+          view: { draft: draftId },
+        });
         return id;
       };
       const draftOf = (workId: string) => defaultDraftOf(db, workId);
@@ -513,25 +510,21 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("answers ref links through the route core: gone never carries a location", async () => {
       const db = database.current;
       const live = await add("manuscript", "live");
-      const contextSourceId = sourceOf.get(live) as string;
-      const sibling = (name: string) => seedDocument(contextSourceId, name);
+      const listId = sourceOf.get(live) as string;
+      const sibling = (name: string) => seedDocument(listId, `manuscript/${name}`);
       await sibling("holder");
       const deleted = await sibling("deleted");
       const discarded = crypto.randomUUID();
       await db.insert(documents).values({ id: discarded, projectId: p });
       const secret = await sibling("secret");
-      await change(contextSourceId, (writer) => writer.delete(LIVE, "system", deleted));
+      await change(listId, (writer) => writer.delete(LIVE, "system", deleted));
       const otherProject = crypto.randomUUID();
       const otherSource = crypto.randomUUID();
       const foreign = crypto.randomUUID();
-      await db.insert(projects).values({ id: otherProject, userId: u, name: "Other" });
-      await db.insert(contextSources).values({
-        id: otherSource,
-        projectId: otherProject,
-        slug: "manuscript",
-        scope: "project",
-      });
-      await seedDocument(otherSource, "foreign", { id: foreign });
+      await db
+        .insert(projects)
+        .values({ treeListId: otherSource, id: otherProject, userId: u, name: "Other" });
+      await seedDocument(otherSource, "manuscript/foreign", { id: foreign });
       const settled = crypto.randomUUID();
       const unsettled = crypto.randomUUID();
       const settledGone = crypto.randomUUID();
@@ -540,19 +533,19 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         {
           aheadId: settledGone,
           projectId: p,
-          scheme: "manuscript",
-          path: "deleted",
+          mount: "space",
+          path: "manuscript/deleted",
           settledDocumentId: deleted,
         },
-        { aheadId: occupied, projectId: p, scheme: "manuscript", path: "live" },
+        { aheadId: occupied, projectId: p, mount: "space", path: "manuscript/live" },
         {
           aheadId: settled,
           projectId: p,
-          scheme: "manuscript",
-          path: "live",
+          mount: "space",
+          path: "manuscript/live",
           settledDocumentId: live,
         },
-        { aheadId: unsettled, projectId: p, scheme: "manuscript", path: "later" },
+        { aheadId: unsettled, projectId: p, mount: "space", path: "manuscript/later" },
       ]);
       const deps: DocumentLinkRouteDeps = {
         projectRepo: { findById: async () => ({ userId: u, deletedAt: null }) } as never,
@@ -601,7 +594,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       const liveDocument = {
         state: "document",
-        document: { id: live, title: "live", scheme: "manuscript", path: "live" },
+        document: { id: live, title: "live", scheme: "space", path: "manuscript/live" },
         inDraft: false,
       };
       expect(response.answers).toMatchObject([

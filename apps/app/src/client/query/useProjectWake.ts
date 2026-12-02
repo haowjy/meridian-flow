@@ -32,10 +32,6 @@ export function useProjectWake(projectId: string): void {
       if (active) await refreshDraftReads(queryClient, projectId, new Set(drafts));
     });
     const refreshSources = () => {
-      void queryClient.invalidateQueries({
-        queryKey: projectQueryKeys.contextSources(projectId),
-      });
-      void queryClient.invalidateQueries({ queryKey: projectQueryKeys.accountContextSources() });
       void queryClient.invalidateQueries({ queryKey: projectQueryKeys.chatUploads(projectId) });
       bumpLinkResolutionEpoch(projectId);
     };
@@ -50,7 +46,7 @@ export function useProjectWake(projectId: string): void {
         }
       } else if (hint.type === "draft-hint") {
         refreshDrafts(hint.draft);
-      } else if (hint.type === "context-sources-hint") {
+      } else if (hint.type === "chat-uploads-hint") {
         refreshSources();
       } else if (hint.type === "agent-files-hint") {
         void invalidateAgentReads(queryClient, projectId, accountId);

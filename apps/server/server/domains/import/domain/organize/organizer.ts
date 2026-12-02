@@ -1,5 +1,6 @@
+import { IMPORT_AREAS, importAreaPath } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import { sourceAddress, sourcePathOf } from "@meridian/contracts/protocol";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type {
   DocumentProjectionRefresher,
@@ -59,7 +60,7 @@ function uriMap(tree: OrganizedTree): Map<string, string> {
     const parent = node.parentId ? nodes.get(node.parentId) : null;
     const base = parent
       ? uri(parent.id)
-      : (destinations.get(node.area)?.uri ?? sourceAddress(node.area, "").normalized);
+      : (destinations.get(node.area)?.uri ?? importAreaPath(node.area));
     const value = `${base.replace(/\/$/, "")}/${node.segment ?? node.filename}${node.kind === "folder" ? "/" : ""}`;
     memo.set(id, value);
     return value;
@@ -201,7 +202,7 @@ export function createImportOrganizer(deps: OrganizerDeps) {
           source,
           index,
           attachmentFolder: root?.settings.attachmentFolderPath ?? "",
-          aheadFolder: sourceAddress(node.area, "").normalized,
+          aheadFolder: importAreaPath(node.area),
         });
         const bound = await deps.binder.bindPlannedMarkdown({
           holder: {
@@ -330,12 +331,7 @@ export function createImportOrganizer(deps: OrganizerDeps) {
         : await read.destinations({
             destinationUri: record.destinationUri,
             folderId: record.folderId,
-            areas: [
-              source.scheme as "manuscript" | "kb" | "unfiled",
-              "manuscript",
-              "kb",
-              "unfiled",
-            ],
+            areas: IMPORT_AREAS,
           }),
       ...(fixed ? { fixed } : {}),
     });

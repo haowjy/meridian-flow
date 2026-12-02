@@ -74,11 +74,11 @@ export function containerOf(
     ? {
         kind: "container",
         mount: {
-          kind: locator.scheme === "user" ? "home" : "space",
-          mode: locator.scheme === "user" ? "edit" : "draftable",
+          kind: locator.scheme === "home" ? "home" : "space",
+          mode: locator.scheme === "home" ? "edit" : "draftable",
         },
         owner:
-          locator.scheme === "user"
+          locator.scheme === "home"
             ? { scope: "account", userId: userId as UserId }
             : { scope: "project", projectId: projectId as ProjectId },
       }

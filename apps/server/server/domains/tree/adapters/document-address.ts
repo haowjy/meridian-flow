@@ -17,7 +17,7 @@ import {
   type DocumentAddress,
   type DocumentCoordinates,
   loadDocumentAddresses,
-  presentSourceId,
+  presentListId,
 } from "../tree-addresses.js";
 import { createTreeReader, LIVE_TREE } from "../tree-view.js";
 import { loadChatUploadRows } from "./chat-upload-rows.js";
@@ -57,7 +57,7 @@ export async function documentAt(
     });
     return row && !row.hidden && !row.contentPurgedAt ? row.documentId : null;
   }
-  const sourceId = await presentSourceId(db, {
+  const sourceId = await presentListId(db, {
     scheme: at.scheme,
     workId: at.workId,
     rootThreadId: at.rootThreadId,
@@ -120,7 +120,7 @@ async function resolveAddressCoordinates(
   }
   const tx = currentDrizzleDb(db);
   if ("holderUserId" in input) {
-    if (scheme !== "user")
+    if (scheme !== "home")
       throw new UnresolvableAddressError(
         input.address,
         `A home document read in no project names only the home folder: ${input.address}`,
@@ -146,7 +146,7 @@ async function resolveAddressCoordinates(
     );
   const accountId = holder.userId;
   const owner: TreeOwner =
-    scheme === "user"
+    scheme === "home"
       ? { kind: "account", userId: accountId }
       : { kind: "project", projectId: input.holderProjectId };
 
@@ -246,19 +246,19 @@ export function createDrizzleDocumentAddressStore(db: Database): DocumentAddress
             : null;
         }
         if (!isOwnedSource(input.scheme) && input.workId !== null) return null;
-        const sourceId = await presentSourceId(db, {
+        const sourceId = await presentListId(db, {
           scheme: input.scheme,
           workId: input.workId,
           rootThreadId: input.rootThreadId,
           chatThreadId: input.chatThreadId,
           owner:
-            input.scheme === "user"
+            input.scheme === "home"
               ? { kind: "account", userId: input.userId }
               : { kind: "project", projectId: input.projectId },
         });
         if (!sourceId) return null;
         const tree = createTreeReader(db);
-        const query = { contextSourceId: sourceId, path: input.path };
+        const query = { listId: sourceId, path: input.path };
         const asDocument = await tree.resolveDocumentAddress(LIVE_TREE, query);
         const current =
           asDocument.kind === "found" ? asDocument : await tree.resolveAddress(LIVE_TREE, query);
@@ -271,7 +271,7 @@ export function createDrizzleDocumentAddressStore(db: Database): DocumentAddress
           .from(documentPreviousLocations)
           .where(
             and(
-              eq(documentPreviousLocations.contextSourceId, sourceId),
+              eq(documentPreviousLocations.listId, sourceId),
               eq(documentPreviousLocations.path, input.path),
             ),
           )

@@ -56,6 +56,7 @@ export type ThreadLiveState = {
 };
 
 export type CreateProjectRequest = {
+  template?: import("../projects/index.js").ProjectTemplate;
   id?: string;
   title: string;
   description?: string | null;
@@ -77,15 +78,7 @@ export type { AiWriteMode, Work };
 
 export type ListWorksResponse = WorksSnapshot;
 
-export const PROJECT_CONTEXT_TREE_SCHEMES = [
-  "manuscript",
-  "kb",
-  "user",
-  "unfiled",
-  "scratch",
-  "uploads",
-  "agents",
-] as const;
+export const PROJECT_CONTEXT_TREE_SCHEMES = ["space", "home", "scratch", "uploads"] as const;
 
 export type ProjectContextTreeScheme = (typeof PROJECT_CONTEXT_TREE_SCHEMES)[number];
 

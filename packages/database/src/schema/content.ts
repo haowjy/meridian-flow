@@ -1,9 +1,9 @@
 import type {
-  ContextSourceId,
   DocumentId,
   ProjectId,
   ProjectSettings,
   ThreadId,
+  TreeListId,
   UserId,
   WorkId,
 } from "@meridian/contracts";
@@ -25,6 +25,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { createdAt, idColumn, jsonbDefault, softDeleteAt, updatedAt } from "./_shared";
+import { treeLists } from "./collab";
 import { users } from "./users";
 
 export const projects = pgTable(
@@ -109,71 +110,6 @@ export const works = pgTable(
       sql`${table.defaultAiWriteMode} IN ('direct', 'draft')`,
     ),
     unique("works_project_id_unique").on(table.projectId, table.id),
-  ],
-);
-
-export const contextSources = pgTable(
-  "context_sources",
-  {
-    id: idColumn<ContextSourceId>(),
-    projectId: uuid("project_id")
-      .$type<ProjectId>()
-      .references(() => projects.id, { onDelete: "cascade" }),
-    userId: uuid("user_id")
-      .$type<UserId>()
-      .references(() => users.id, { onDelete: "cascade" }),
-    workId: uuid("work_id")
-      .$type<WorkId>()
-      .references(() => works.id, { onDelete: "cascade" }),
-    // RootThreadId has no thread FK; purging the first chat must not cascade its Scratch
-    rootThreadId: uuid("root_thread_id").$type<ThreadId>(),
-    slug: text("slug").notNull(),
-    scope: text("scope").notNull().default("project"),
-    description: text("description"),
-    sortOrder: integer("sort_order").notNull().default(0),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-    deletedAt: softDeleteAt(),
-  },
-  (table) => [
-    uniqueIndex("context_sources_project_scope_slug")
-      .on(table.projectId, table.slug)
-      .where(
-        sql`${table.workId} IS NULL AND ${table.rootThreadId} IS NULL AND ${table.deletedAt} IS NULL`,
-      ),
-    uniqueIndex("context_sources_work_slug")
-      .on(table.workId, table.slug)
-      .where(sql`${table.workId} IS NOT NULL AND ${table.deletedAt} IS NULL`),
-    uniqueIndex("context_sources_lineage_slug")
-      .on(table.rootThreadId, table.slug)
-      .where(sql`${table.rootThreadId} IS NOT NULL`),
-    uniqueIndex("context_sources_account_slug")
-      .on(table.userId, table.slug)
-      .where(sql`${table.scope} = 'account' AND ${table.deletedAt} IS NULL`),
-    index("context_sources_project_sort")
-      .on(table.projectId, table.sortOrder)
-      .where(sql`${table.deletedAt} IS NULL`),
-    check(
-      "context_sources_exactly_one_scope",
-      sql`(${table.scope} = 'project' AND ${table.projectId} IS NOT NULL AND ${table.userId} IS NULL AND ${table.workId} IS NULL AND ${table.rootThreadId} IS NULL) OR (${table.scope} = 'work' AND ${table.projectId} IS NULL AND ${table.userId} IS NULL AND ${table.workId} IS NOT NULL AND ${table.rootThreadId} IS NULL) OR (${table.scope} = 'lineage' AND ${table.projectId} IS NOT NULL AND ${table.userId} IS NULL AND ${table.workId} IS NULL AND ${table.rootThreadId} IS NOT NULL AND ${table.slug} = 'scratch') OR (${table.scope} = 'account' AND ${table.userId} IS NOT NULL AND ${table.projectId} IS NULL AND ${table.workId} IS NULL AND ${table.rootThreadId} IS NULL AND ${table.slug} = 'user')`,
-    ),
-    check("context_sources_no_uploads", sql`${table.slug} <> 'uploads'`),
-    check(
-      "context_sources_user_account_only",
-      sql`${table.slug} <> 'user' OR ${table.scope} = 'account'`,
-    ),
-    check(
-      "context_sources_scope_valid",
-      sql`${table.scope} IN ('project', 'work', 'lineage', 'account')`,
-    ),
-    check(
-      "context_sources_scope_work_fk",
-      sql`${table.scope} <> 'work' OR ${table.workId} IS NOT NULL`,
-    ),
-    check(
-      "context_sources_scope_project_fk",
-      sql`${table.scope} = 'work' OR ${table.workId} IS NULL`,
-    ),
   ],
 );
 
@@ -263,10 +199,10 @@ export const uploadIntakes = pgTable(
 export const documentPreviousLocations = pgTable(
   "document_previous_locations",
   {
-    contextSourceId: uuid("context_source_id")
-      .$type<ContextSourceId>()
+    listId: uuid("list_id")
+      .$type<TreeListId>()
       .notNull()
-      .references(() => contextSources.id, { onDelete: "cascade" }),
+      .references(() => treeLists.id, { onDelete: "cascade" }),
     path: text("path").notNull(),
     documentId: uuid("document_id")
       .$type<DocumentId>()
@@ -277,7 +213,7 @@ export const documentPreviousLocations = pgTable(
   (table) => [
     // Hash-index unbounded paths and recheck exact equality; owner write keys serialize replacements
     index("document_previous_locations_path").using("hash", table.path),
-    index("document_previous_locations_source").on(table.contextSourceId),
+    index("document_previous_locations_list").on(table.listId),
     index("document_previous_locations_document").on(table.documentId),
   ],
 );
@@ -312,7 +248,7 @@ export const linkAheadRefs = pgTable(
     userId: uuid("user_id")
       .$type<UserId>()
       .references(() => users.id, { onDelete: "cascade" }),
-    scheme: text("scheme").notNull(),
+    mount: text("mount").notNull(),
     workId: uuid("work_id")
       .$type<WorkId>()
       .references(() => works.id, { onDelete: "cascade" }),
@@ -332,7 +268,7 @@ export const linkAheadRefs = pgTable(
       .on(
         table.projectId,
         table.userId,
-        table.scheme,
+        table.mount,
         table.workId,
         table.rootThreadId,
         table.chatThreadId,
@@ -340,6 +276,10 @@ export const linkAheadRefs = pgTable(
       )
       .where(sql`${table.settledDocumentId} IS NULL`),
     index("link_ahead_refs_settled_document").on(table.settledDocumentId),
+    check(
+      "link_ahead_refs_mount_valid",
+      sql`${table.mount} IN ('space', 'home', 'scratch', 'uploads')`,
+    ),
     check("link_ahead_refs_one_holder", sql`num_nonnulls(${table.projectId}, ${table.userId}) = 1`),
   ],
 );

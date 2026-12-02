@@ -1,7 +1,7 @@
 import { LIVE } from "@meridian/project-tree";
 import { afterAll, beforeEach, expect, it } from "vitest";
 import { testFileGrant } from "../../test-support/file-grants.js";
-import { treeListOfSource, treeSeeder } from "../../test-support/tree-seed.js";
+import { requireTreeList, treeSeeder } from "../../test-support/tree-seed.js";
 import {
   ALPHA_ID,
   BETA_ID,
@@ -43,7 +43,7 @@ it("a document in no view (deleted after its edit) does not stop another documen
           ),
       ).toMatchObject({ status: "success" });
     await treeSeeder(db).store.submit({
-      lists: [await treeListOfSource(db, SOURCE_ID)],
+      lists: [await requireTreeList(db, SOURCE_ID)],
       make: ([{ writer }]) => writer.delete(LIVE, "system", BETA_ID),
     });
     expect(await view.collab.getDocumentAndTreeChip(THREAD_ID, TURN_ID)).toMatchObject({

@@ -1,15 +1,16 @@
 import { readSegment } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import { contextSources, works } from "@meridian/database/schema";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { threads, treeLists, works } from "@meridian/database/schema";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { lineageHasLiveMember } from "../../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import {
   createTreeReader,
   LIVE_TREE,
   loadChatUploadRows,
   ownedByRequestSql,
-  sourceOwnerProjectId,
   type TreeView,
+  treeListProjectId,
 } from "../../../tree/index.js";
 import { mapFigureFileType } from "../../figures/figure-file-types.js";
 import type {
@@ -73,15 +74,17 @@ class DrizzleFigureDocumentRepository implements FigureDocumentRepository {
         : null;
     }
     const [source] = await currentDrizzleDb(this.db)
-      .select({ id: contextSources.id })
-      .from(contextSources)
-      .leftJoin(works, eq(contextSources.workId, works.id))
+      .select({ id: treeLists.id })
+      .from(treeLists)
+      .leftJoin(works, eq(treeLists.workId, works.id))
+      .leftJoin(threads, eq(treeLists.rootThreadId, threads.id))
       .where(
         and(
-          eq(contextSources.id, found.document.contextSourceId),
-          isNull(contextSources.deletedAt),
+          eq(treeLists.id, found.document.listId),
+          or(isNull(treeLists.rootThreadId), lineageHasLiveMember(treeLists.rootThreadId)),
+          isNull(works.deletedAt),
           ownedByRequestSql(
-            { projectId: sourceOwnerProjectId, userId: sql`${contextSources.userId}` },
+            { projectId: treeListProjectId, userId: sql`${treeLists.userId}` },
             {
               projectId: sql`${projectId}::uuid`,
               accountId: sql`(SELECT user_id FROM projects WHERE id = ${projectId}::uuid)`,

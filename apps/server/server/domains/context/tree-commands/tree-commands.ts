@@ -12,17 +12,14 @@ import {
   childrenOf,
   deleteCovering,
   descendantsOf,
-  isSourceRoot,
   LIVE,
   listRecords,
   type MovePlace,
   type NodeKind,
+  ROOT,
   readActor,
   segmentOf,
   settledRecords,
-  sourceIdOf,
-  sourceRoot,
-  type TakenBack,
   type TrashEntry,
   type TreeNode,
   type TreeProjection,
@@ -30,7 +27,8 @@ import {
   takeBackAll,
   type UndoAnswer,
 } from "@meridian/project-tree";
-import { type ClosedSource, closedAnswer, type TreeJudge } from "../../tree/index.js";
+import type { OwnerFate } from "../../../shared/draft-owner.js";
+import type { ClosedSource } from "../../tree/index.js";
 import { joinPath } from "../context/paths.js";
 import type { TreeScope } from "../ports/context-adapter.js";
 import {
@@ -126,15 +124,10 @@ type Context = {
 };
 
 const uriOf = (area: string, names: readonly string[], folder: boolean) =>
-  `${joinPath(area, ...names)}${folder && names.length > 0 ? "/" : ""}`;
-
-function areaOfNode(cx: Context, node: TreeNode): string {
-  for (const [area, root] of cx.places.roots) if (root === sourceRoot(node.source)) return area;
-  return cx.area;
-}
+  `${joinPath(area === "." ? "" : area, ...names)}${folder && names.length > 0 ? "/" : ""}`;
 
 const nodeUri = (cx: Context, projection: TreeProjection, node: TreeNode) =>
-  uriOf(areaOfNode(cx, node), pathNames(projection, node.id), node.kind === "folder");
+  uriOf(cx.area, pathNames(projection, node.id), node.kind === "folder");
 
 function actorOfRecord(cx: Context, id: string | undefined): Actor | undefined {
   return id === undefined ? undefined : cx.records.get(id)?.actor;
@@ -250,7 +243,7 @@ function noteChanges(
     noteConcurrent(
       cx,
       actorOfRecord(cx, history?.place.at(-1)?.id),
-      `moved: ${writtenUri} → ${uriOf(areaOfNode(cx, node), nowParent, true)}`,
+      `moved: ${writtenUri} → ${uriOf(cx.area, nowParent, true)}`,
     );
 }
 
@@ -971,13 +964,12 @@ export function runTreeCommand(
 
     case "restore": {
       const path = pathFrom(cx, command.path);
-      const source = sourceIdOf(path.root);
       let target: TreeNode | undefined;
       let entry: TrashEntry | undefined;
       for (const candidate of [...projection.trash].reverse()) {
         const hit = [candidate.node, ...candidate.cascade]
           .map((id) => projection.nodes.get(id))
-          .find((node) => node && node.source === source && pathMatches(projection, node, path));
+          .find((node) => node && pathMatches(projection, node, path));
         if (hit) {
           target = hit;
           entry = candidate.node === hit.id ? candidate : undefined;
@@ -995,7 +987,7 @@ export function runTreeCommand(
       for (
         let at = projection.nodes.get(node.parent);
         at;
-        at = isSourceRoot(at.parent) ? undefined : projection.nodes.get(at.parent)
+        at = at.parent === ROOT ? undefined : projection.nodes.get(at.parent)
       )
         if (at.trashed) wasTrashedAbove.push(at);
       const record = entry
@@ -1052,7 +1044,7 @@ export function runTreeUndo(
   records: readonly MadeRecord[],
   subject: string,
   asked: string,
-  judge: TreeJudge,
+  ownerFate: OwnerFate,
 ): UndoneTree {
   const cx: Context = {
     scope,
@@ -1066,22 +1058,20 @@ export function runTreeUndo(
   const before = scope.writer.view(scope.view);
   const answers: UndoAnswer[] = [];
   let inLive = scope.view.draft === null;
-  let closed: ClosedSource | undefined;
+  const closed: ClosedSource | undefined =
+    ownerFate && ownerFate !== "purged" ? { why: ownerFate } : undefined;
   const newestFirst = [...records].reverse();
-  const walked = takeBackAll(
-    scope.writer,
-    scope.actor,
-    newestFirst.map((entry) => ({ id: entry.record, view: scope.view })),
-    judge.closed,
-  );
+  const walked = ownerFate
+    ? null
+    : takeBackAll(
+        scope.writer,
+        scope.actor,
+        newestFirst.map((entry) => ({ id: entry.record, view: scope.view })),
+      );
   for (const entry of newestFirst) {
-    const back = walked.get(entry.record) as TakenBack;
+    const back = walked?.get(entry.record) ?? (ownerFate === "purged" ? "purged" : "closed");
     if (typeof back === "string") answers.push(back);
-    else if ("closed" in back) {
-      answers.push(closedAnswer(judge, back.closed));
-      const fate = judge.fate(back.closed);
-      if (fate && fate !== "purged") closed ??= { why: fate };
-    } else {
+    else {
       answers.push("undoes");
       if (back.draft === null) inLive = true;
       remember(cx, back.id, entry.node);

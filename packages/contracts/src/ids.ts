@@ -1,6 +1,6 @@
 export type ProjectId = string;
 export type WorkId = string;
-export type ContextSourceId = string;
+export type TreeListId = string;
 export type FolderId = string;
 export type DocumentId = string;
 export type DraftId = string;

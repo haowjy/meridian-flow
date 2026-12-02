@@ -1,7 +1,6 @@
-import type { Actor, BlobRef, TreeRecord } from "./record.js";
+import { type Actor, type BlobRef, ROOT, type TreeRecord } from "./record.js";
 
 const ID = /^[0-9a-zA-Z_-]{1,64}$/;
-const PLACE = /^(source:)?[0-9a-zA-Z_-]{1,64}$/;
 const LIST_PLACE = /^list:[0-9a-zA-Z_-]{1,64}$/;
 const TYPE = /^[0-9a-zA-Z_.+-]{1,64}$/;
 const MAX_CASCADE = 100_000;
@@ -9,7 +8,7 @@ const MAX_ALIASES = 1_000;
 const BASE = ["id", "node", "actor", "draft", "type", "undoes"];
 const SERVER_BASE = ["carries", "appliedBy", "fromDraft", "restores", "restoredBy"];
 const FIELDS = new Map<string, readonly string[]>([
-  ["create", [...BASE, "kind", "name", "parent", "source", "rank", "filetype", "provisional"]],
+  ["create", [...BASE, "kind", "name", "parent", "rank", "filetype", "provisional"]],
   ["move", [...BASE, "parent", "rank", "from"]],
   ["rename", [...BASE, "name", "fromName", "filetype"]],
   ["delete", [...BASE, "cascade"]],
@@ -57,7 +56,7 @@ function read(value: unknown): ReadRecord {
   const name = (v: unknown): v is string => typeof v === "string";
 
   const { node, actor, draft } = value;
-  if (!id(value.id) || !matches(node, kind === "create" ? ID : PLACE)) return fail("id");
+  if (!id(value.id) || !id(node) || node === ROOT) return fail("id");
   if (typeof actor !== "string" || actor.length === 0) return fail("actor");
   if (draft !== null && !id(draft)) return fail("draft");
   const { undoes, carries, appliedBy, fromDraft, restores, restoredBy } = value;
@@ -85,7 +84,7 @@ function read(value: unknown): ReadRecord {
 
   switch (kind) {
     case "create": {
-      const { kind: nodeKind, parent, source, rank, filetype, provisional } = value;
+      const { kind: nodeKind, parent, rank, filetype, provisional } = value;
       const { aliases, hasProperties, blob } = value;
       if (nodeKind !== "folder" && nodeKind !== "document" && nodeKind !== "file")
         return fail("kind");
@@ -93,8 +92,7 @@ function read(value: unknown): ReadRecord {
         return fail("filetype");
       if (provisional !== undefined && provisional !== true) return fail("provisional");
       if (typeof value.name !== "string") return fail("create");
-      if (!matches(parent, PLACE) || !matches(source, ID) || !isRank(rank)) return fail("create");
-      if (parent.startsWith("source:") && parent !== `source:${source}`) return fail("create");
+      if (!id(parent) || !isRank(rank)) return fail("create");
       if (
         (hasProperties !== undefined && hasProperties !== true) ||
         (aliases !== undefined && !isAliases(aliases)) ||
@@ -109,7 +107,6 @@ function read(value: unknown): ReadRecord {
           kind: nodeKind,
           name: value.name,
           parent,
-          source,
           rank,
           ...(typeof filetype === "string" ? { filetype } : {}),
           ...(provisional === undefined ? {} : { provisional }),
@@ -123,7 +120,7 @@ function read(value: unknown): ReadRecord {
     }
     case "move": {
       const { parent, rank, from } = value;
-      const place = (v: unknown): v is string => matches(v, PLACE) || matches(v, LIST_PLACE);
+      const place = (v: unknown): v is string => id(v) || matches(v, LIST_PLACE);
       if (!place(parent) || !isRank(rank)) return fail("move");
       if (!plainObject(from) || Object.keys(from).length !== 2) return fail("from");
       if (!place(from.parent) || !(from.rank === "" || isRank(from.rank))) return fail("from");

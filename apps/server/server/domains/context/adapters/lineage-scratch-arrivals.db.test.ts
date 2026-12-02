@@ -1,11 +1,11 @@
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
-  contextSources,
   documents,
   linkAheadRefs,
   projects,
   threads,
   threadWorks,
+  treeLists,
   uploadIntakes,
   users,
   works,
@@ -16,7 +16,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { deleteDrizzleRows, useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
 import { NO_PROJECT_HINTS } from "../../../test-support/project-hints.js";
-import { treeListOfSource, treeSeeder } from "../../../test-support/tree-seed.js";
+import { requireTreeList, treeSeeder } from "../../../test-support/tree-seed.js";
 import { createDrizzleWorkDraftPendingStore } from "../../collab/adapters/drizzle-work-draft-pending.js";
 import { createTestLinkAheadRegistry } from "../../collab/test-support/document-link-scopes.js";
 import { createLocalFileAccessChanges } from "../../file-policy/index.js";
@@ -51,13 +51,7 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
     await db
       .insert(threadWorks)
       .values({ threadId: root, workId: work, projectId: p, isPrimary: true });
-    await db.insert(contextSources).values({
-      id: source,
-      projectId: p,
-      rootThreadId: root,
-      scope: "lineage",
-      slug: "scratch",
-    });
+    await db.insert(treeLists).values({ id: source, rootThreadId: root });
     await db.insert(documents).values({
       id: upload,
       projectId: p,
@@ -107,7 +101,7 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
         deleted = crypto.randomUUID(),
         hidden = crypto.randomUUID();
       const seed = treeSeeder(db);
-      const list = await treeListOfSource(db, source);
+      const list = await requireTreeList(db, source);
       const trash = (...ids: string[]) =>
         seed.store.submit({
           lists: [list],

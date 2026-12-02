@@ -15,7 +15,7 @@ export {
   sameCoordinates,
   UnresolvableAddressError,
 } from "./adapters/document-address.js";
-export { treeListOfSource } from "./adapters/tree-list-facts.js";
+export { ensureListId, listIdOf, treeListById } from "./adapters/tree-list-facts.js";
 export { NodeIdRefusedError } from "./adapters/tree-list-rows.js";
 export {
   type CopiedFrom,
@@ -60,12 +60,15 @@ export {
   scratchOwnerFor,
 } from "./scratch-owner.js";
 export {
+  listMountSql,
+  listOwnerJoins,
+  listProjectIdSql,
   ownedByRequest,
   ownedByRequestSql,
   ownerColumns,
   ownerFrom,
   sameOwner,
-  sourceOwnerProjectId,
+  treeListProjectId,
 } from "./source-owner.js";
 export {
   type DocumentAddressSelection,
@@ -77,18 +80,9 @@ export {
   loadFolderAddresses,
   loadFolderChains,
   placedNodesSql,
-  presentSourceId,
+  presentListId,
 } from "./tree-addresses.js";
-export {
-  answerOf,
-  type ClosedSource,
-  closedAnswer,
-  OPEN_TREE,
-  readTreeJudge,
-  readTreePreviewJudge,
-  sourcesNamedBy,
-  type TreeJudge,
-} from "./tree-owners.js";
+export { type ClosedSource, previewTreeOwnerFate, readTreeOwnerFate } from "./tree-owners.js";
 export {
   createTreeReader,
   type DocumentLineage,

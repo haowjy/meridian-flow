@@ -54,7 +54,9 @@ export function IdentityPlacementField({
     null,
   );
   const provisionalPlacement =
-    location.provisional && location.scheme === "unfiled" && location.parentPath === "/";
+    location.provisional &&
+    location.scheme === "space" &&
+    location.parentPath === "/.meridian/unfiled";
   const binding = useLiveDocumentBinding({
     projectId,
     documentId: provisionalPlacement && document.kind !== "viewer" ? document.documentId : null,
@@ -111,11 +113,11 @@ export function IdentityPlacementField({
   const ownerOfScheme = (scheme: ProjectContextTreeScheme): ContextOwner =>
     scheme === "scratch" ? owner : { workId: null };
   const list =
-    location.scheme === "user" || location.scheme === "scratch" ? location.scheme : "project";
+    location.scheme === "home" || location.scheme === "scratch" ? location.scheme : "project";
   const destinations = useMemo(
     () =>
       WRITABLE_IDENTITY_DESTINATIONS.filter((scheme) =>
-        list === "project" ? scheme !== "user" && scheme !== "scratch" : scheme === list,
+        list === "project" ? scheme !== "home" && scheme !== "scratch" : scheme === list,
       ),
     [list],
   );

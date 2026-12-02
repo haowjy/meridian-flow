@@ -8,6 +8,7 @@ import { createLocalFileAccessChanges } from "../../apps/server/server/domains/f
 import { createDrizzleProjectRepository } from "../../apps/server/server/domains/projects/adapters/project-repository/drizzle.ts";
 import { createDrizzleWorkRepository } from "../../apps/server/server/domains/projects/adapters/work-repository/drizzle.ts";
 import { createDrizzleRepositories } from "../../apps/server/server/domains/threads/adapters/drizzle/repositories.ts";
+import { treeSeeder } from "../../apps/server/server/test-support/tree-seed.js";
 import { createTestWorkProjectionMutation } from "../../apps/server/server/test-support/work-projection.ts";
 import { applyDevEnvToProcess } from "./lib/dev-env";
 
@@ -78,6 +79,7 @@ async function main(): Promise<void> {
     const repos = {
       projects: createDrizzleProjectRepository({
         db,
+        treeLists: treeSeeder(db).store,
         ensureNoWork: (projectId) => workRepository.ensureNoWork(projectId),
         fileAccessChanges: createLocalFileAccessChanges(),
       }),

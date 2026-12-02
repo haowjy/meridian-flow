@@ -19,16 +19,18 @@ function parse(href: string) {
 
 describe("readable project addresses", () => {
   it("round trips a stable change only inside a review address", () => {
-    const href = `${P}/editor/manuscript/chapter.md?item=draft-one&review=live&change=class%3Apart%2Ftwo`;
+    const href = `${P}/editor/space/manuscript/chapter.md?item=draft-one&review=live&change=class%3Apart%2Ftwo`;
     const parsed = parse(href);
     expect(parsed).toMatchObject({ kind: "valid", href, address: { changeId: "class:part/two" } });
     if (parsed.kind !== "valid") throw new Error(parsed.reason);
     expect(projectAddressHref(parsed.address)).toBe(href);
-    expect(parse(`${P}/editor/manuscript/chapter.md?item=draft-one&change=gone`)).toMatchObject({
-      href: `${P}/editor/manuscript/chapter.md?item=draft-one`,
+    expect(
+      parse(`${P}/editor/space/manuscript/chapter.md?item=draft-one&change=gone`),
+    ).toMatchObject({
+      href: `${P}/editor/space/manuscript/chapter.md?item=draft-one`,
     });
-    expect(parse(`${P}/editor/manuscript/chapter.md?review=live`)).toMatchObject({
-      href: `${P}/editor/manuscript/chapter.md`,
+    expect(parse(`${P}/editor/space/manuscript/chapter.md?review=live`)).toMatchObject({
+      href: `${P}/editor/space/manuscript/chapter.md`,
     });
     expect(parse(`${href}&change=other`)).toMatchObject({
       kind: "invalid",
@@ -37,7 +39,7 @@ describe("readable project addresses", () => {
   });
 
   it.each([
-    [`${P}/editor/manuscript/literal%252F.md`, { kind: "document" }],
+    [`${P}/editor/space/manuscript/literal%252F.md`, { kind: "document" }],
     [
       `${P}/editor/scratch/notes.md?owner=lineage%3A${ROOT}`,
       { kind: "document", scheme: "scratch" },
@@ -53,8 +55,8 @@ describe("readable project addresses", () => {
 
   it.each([
     `${P}/editor/nope/leaf.md`,
-    `${P}/editor/manuscript/a%2Fb.md`,
-    `${P}/editor/manuscript/..`,
+    `${P}/editor/space/manuscript/a%2Fb.md`,
+    `${P}/editor/space/manuscript/..`,
     `${P}/editor/scratch/notes.md?owner=lineage%3Afight-scene`,
     `${P}/works`,
     `${P}/works/${WORK}`,
@@ -72,39 +74,48 @@ describe("readable project addresses", () => {
   });
 
   it("a draft item names its draft, so an owner is dropped where it names nothing", () => {
-    expect(parse(`${P}/editor/manuscript/chapter.md?item=draft-one`)).toMatchObject({
+    expect(parse(`${P}/editor/space/manuscript/chapter.md?item=draft-one`)).toMatchObject({
       kind: "valid",
       address: { itemKey: "draft-one" },
     });
     expect(
-      parse(`${P}/editor/manuscript/chapter.md?owner=work%3A${WORK}&item=draft-one`),
-    ).toMatchObject({ kind: "valid", href: `${P}/editor/manuscript/chapter.md?item=draft-one` });
-    expect(parse(`${P}/editor/manuscript/chapter.md?owner=${WORK}`)).toMatchObject({
+      parse(`${P}/editor/space/manuscript/chapter.md?owner=work%3A${WORK}&item=draft-one`),
+    ).toMatchObject({
       kind: "valid",
-      href: `${P}/editor/manuscript/chapter.md`,
+      href: `${P}/editor/space/manuscript/chapter.md?item=draft-one`,
+    });
+    expect(parse(`${P}/editor/space/manuscript/chapter.md?owner=${WORK}`)).toMatchObject({
+      kind: "valid",
+      href: `${P}/editor/space/manuscript/chapter.md`,
     });
   });
 
   it("round trips review identity only on an Editor document", () => {
-    const href = `${P}/editor/manuscript/chapter.md?item=draft%2Fone`;
-    expect(parse(href)).toMatchObject({ kind: "valid", href, address: { itemKey: "draft/one" } });
+    const href = `${P}/editor/space/manuscript/chapter.md?item=draft%2Fone`;
+    expect(parse(href.replace("/editor/space/manuscript/", "/editor/manuscript/"))).toMatchObject({
+      kind: "valid",
+      href,
+      address: { itemKey: "draft/one" },
+    });
     const editor = parse(`${P}/editor?item=draft-one`);
     expect(editor).toMatchObject({ kind: "valid", href: `${P}/editor` });
     if (editor.kind !== "valid") throw new Error(editor.reason);
     expect(editor.address).not.toHaveProperty("itemKey");
     expect(parse(`${P}/chats?item=draft-one`)).toMatchObject({ href: `${P}/chats` });
-    expect(parse(`${P}/editor/manuscript/chapter.md?item=a&item=b`)).toMatchObject({
+    expect(parse(`${P}/editor/space/manuscript/chapter.md?item=a&item=b`)).toMatchObject({
       kind: "invalid",
       reason: "duplicate:item",
     });
   });
 
   it("closing a review keeps the draft, and leaving the draft keeps a Scratch document's owner", () => {
-    const review = parse(`${P}/editor/manuscript/chapter.md?item=draft-one&review=live&change=c1`);
+    const review = parse(
+      `${P}/editor/space/manuscript/chapter.md?item=draft-one&review=live&change=c1`,
+    );
     const scratch = parse(`${P}/editor/scratch/notes.md?owner=work%3A${WORK}&item=draft-one`);
     if (review.kind !== "valid" || scratch.kind !== "valid") throw new Error("fixture");
     expect(projectAddressHref(withoutReview(review.address))).toBe(
-      `${P}/editor/manuscript/chapter.md?item=draft-one`,
+      `${P}/editor/space/manuscript/chapter.md?item=draft-one`,
     );
     expect(projectAddressHref(withoutDraft(scratch.address))).toBe(
       `${P}/editor/scratch/notes.md?owner=work%3A${WORK}`,

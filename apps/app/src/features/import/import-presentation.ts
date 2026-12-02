@@ -1,5 +1,5 @@
 import { plural, t } from "@lingui/core/macro";
-import type { ImportEntryStatus, ImportScheme, ImportSummary } from "@meridian/contracts";
+import type { ImportEntryStatus, ImportSummary } from "@meridian/contracts";
 import { schemeLabel } from "@/features/project/context/context-schemes";
 import { treeRouteLocation } from "@/lib/tree-address";
 import type { ImportDestination } from "./destination";
@@ -43,10 +43,7 @@ export function importState(summary: ImportSummary, local: LocalUpload): ImportS
   if (local.phase === "uploading") return "uploading";
   return local.elsewhere ? "elsewhere" : "paused";
 }
-export const importScheme = (summary: ImportSummary) =>
-  (summary.label.kind === "export"
-    ? "manuscript"
-    : treeRouteLocation(summary.destination.folderUri)?.scheme) as ImportScheme;
+export const importScheme = (_summary: ImportSummary) => "space" as const;
 
 export type ImportStatus = "running" | "needs-writer";
 
