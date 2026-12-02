@@ -7,6 +7,7 @@ import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { WorkName } from "@/components/app/WorkName";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { role } from "@/components/ui/roles";
 import { SettledSearchField } from "@/components/ui/search-field";
@@ -63,12 +64,23 @@ function ChatsLanding({ projectId }: { projectId: string }) {
           <h2 className={role.sectionHeading}>
             <Trans>Recent chats</Trans>
           </h2>
-          <SettledSearchField
-            label={t`Find a chat`}
-            value={search}
-            onSettle={setSearch}
-            className="w-full sm:w-64"
-          />
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <SettledSearchField
+              label={t`Find a chat`}
+              value={search}
+              onSettle={setSearch}
+              className="min-w-0 flex-1 sm:w-64 sm:flex-none"
+            />
+            <IconButton
+              variant="default"
+              size="sm"
+              label={t`New chat`}
+              onClick={startChat}
+              className="shrink-0"
+            >
+              <MessageSquarePlus aria-hidden />
+            </IconButton>
+          </div>
         </div>
         <div className="mt-5" aria-busy={feed.isFetching || undefined}>
           <RecentChats

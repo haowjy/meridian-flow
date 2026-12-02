@@ -88,11 +88,13 @@ chat writes it). `fitsBeside` is "the item's kind differs from main's mode". The
 (`side/SidePicker.tsx`) offers only the other kind. Beside a document: New chat,
 then the scoped Work's chats (pinned first) and Other chats, grouped by `useChatGroups` as the
 sidebar's Chats list is. Beside a chat:
-`DocumentChoices`, one list also drawn inline in the side's empty pane: the documents open in
-main's tabs, Recently opened, then the file explorer (`SideExplorer`: the project's areas through
-`useProjectMenuSource`, stepping into folders with `DrillInMenu`'s drill model). Only documents
-that open in the editor are offered (each source's `editable`); the explorer shows others disabled. Recents
-and the tabs are choices on offer, never a source of the side. A document fits beside only
+`DocumentChoices`, one list also drawn inline in main's Write landing (`RecentDocumentsLanding`) and
+in the side's empty pane: search, optional New document button, open tabs (in popovers), Recently
+opened, then the file explorer (`SideExplorer`: the project's areas through `useProjectMenuSource`,
+stepping into folders with `DrillInMenu`'s drill model and a breadcrumb back bar). In the side and
+popovers (`editableOnly`), only documents that open in the editor are offered (each source's
+`editable`) and the explorer shows others disabled; main passes `editableOnly={false}` so read-only
+viewers remain reachable. Recents and the tabs are choices on offer, never a source of the side. A document fits beside only
 once it is described (`describe` in `context/open-project-document.ts`) and opens in the editor:
 one that doesn't (removed, an upload) leaves the side empty. While a describe is out, the side
 keeps what it showed. The header names the item and says no reason for it. `side/SideView.tsx`

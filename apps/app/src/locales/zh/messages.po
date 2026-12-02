@@ -1076,6 +1076,7 @@ msgstr "一起头脑风暴吧"
 msgid "Breadcrumb"
 msgstr ""
 
+#: src/features/project/shell/MainHeader.tsx
 #: src/features/project/side/SideHeader.tsx
 msgid "Browse files"
 msgstr ""
@@ -1869,7 +1870,6 @@ msgstr ""
 msgid "Couldn't load properties."
 msgstr ""
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Couldn't load recent documents."
 msgstr ""
@@ -2003,10 +2003,6 @@ msgstr "无法读取来自 {line} 的报告"
 
 #: src/features/chat/web-renderers.tsx
 msgid "Couldn't read that page."
-msgstr ""
-
-#: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Couldn't refresh recent documents."
 msgstr ""
 
 #: src/features/connections/ConnectionRow.tsx
@@ -2783,6 +2779,8 @@ msgid "File too large (limit: {limit})"
 msgstr "文件过大（上限：{limit}）"
 
 #: src/features/chat/ChatFilesMenu.tsx
+#: src/features/project/side/DocumentChoices.tsx
+#: src/features/project/side/SideExplorer.tsx
 #: src/features/project/side/SidePicker.tsx
 msgid "Files"
 msgstr ""
@@ -2863,6 +2861,10 @@ msgstr ""
 
 #: src/features/import/reason-copy.ts
 msgid "Folder not found"
+msgstr ""
+
+#: src/features/project/side/SideExplorer.tsx
+msgid "Folder path"
 msgstr ""
 
 #: src/features/import/ImportPanel.tsx
@@ -3341,10 +3343,6 @@ msgstr ""
 msgid "Loading recent chats"
 msgstr ""
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Loading recent documents"
-msgstr ""
-
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Loading references…"
 msgstr ""
@@ -3699,8 +3697,8 @@ msgstr ""
 msgid "New chat"
 msgstr "新对话"
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/shell/MainTabStrip.tsx
+#: src/features/project/side/DocumentChoices.tsx
 msgid "New document"
 msgstr ""
 
@@ -4038,10 +4036,6 @@ msgstr ""
 msgid "Nothing matches “{search}”."
 msgstr ""
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Nothing opened yet"
-msgstr ""
-
 #: src/features/agents/SaveResult.tsx
 msgid "Nothing saved in {label}"
 msgstr "未保存 {label} 中的任何改动"
@@ -4120,10 +4114,6 @@ msgstr ""
 #: src/features/chat/DocumentName.tsx
 #: src/features/home/ProjectLibrary.tsx
 msgid "Open {title}"
-msgstr ""
-
-#: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Open a document or start a new one"
 msgstr ""
 
 #: src/features/project/shell/MainTabStrip.tsx
@@ -4509,8 +4499,6 @@ msgstr ""
 msgid "Recent chats"
 msgstr ""
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#: src/features/project/shell/MainHeader.tsx
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Recently opened"
 msgstr ""
@@ -4785,7 +4773,6 @@ msgstr ""
 #: src/features/project/context/ContextDocumentHost.tsx
 #: src/features/project/context/CopyRows.tsx
 #: src/features/project/context/open-project-document.ts
-#: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/ProjectCreationNotice.tsx
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx

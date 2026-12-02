@@ -2,9 +2,10 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { entrySegment } from "@meridian/contracts/protocol";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { useProject } from "@/client/query/useProjectList";
 import { type DrillNode, useDrill } from "@/components/app/DrillInMenu";
+import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { PickerSection } from "@/components/ui/picker";
 import { useOnScreenChatScratchSource } from "../chat/use-chat-scratch-source";
@@ -19,12 +20,16 @@ export function SideExplorer({
   onPick,
   targetFolder,
   onFolderChange,
+  label,
+  editableOnly = true,
 }: {
   projectId: string;
   current: string | null;
   onPick: (documentId: string) => void;
   targetFolder?: BrowseFolderTarget | null;
   onFolderChange?: (inFolder: boolean) => void;
+  label?: string;
+  editableOnly?: boolean;
 }) {
   const project = useProject(projectId);
   const scratch = useOnScreenChatScratchSource(projectId);
@@ -38,7 +43,7 @@ export function SideExplorer({
     tree,
     hereIds: [],
     openAt: NO_TRAIL,
-    isDisabled: (node) => !node.folder && node.editable === false,
+    isDisabled: (node) => editableOnly && !node.folder && node.editable === false,
     rowSelector: "[data-list-item]:not(:disabled)",
   });
   const lastSeq = useRef(0);
@@ -67,7 +72,57 @@ export function SideExplorer({
         }
       }}
     >
+      {folder ? (
+        <div className="mb-1 flex items-center gap-1 border-b border-border-subtle pb-1.5">
+          <IconButton
+            size="sm"
+            variant="ghost"
+            label={t`Back from ${folder.title ?? entrySegment(folder.name, folder.suffix)}`}
+            onClick={back}
+            className="size-6 shrink-0 text-muted-foreground"
+          >
+            <ChevronLeft aria-hidden className="size-3.5" />
+          </IconButton>
+          <nav
+            aria-label={t`Folder path`}
+            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-xs text-muted-foreground"
+          >
+            <button
+              type="button"
+              onClick={() => jump(null)}
+              className="focus-ring shrink-0 rounded px-1 py-0.5 transition-colors hover:bg-ink-fill hover:text-foreground"
+            >
+              <Trans>Files</Trans>
+            </button>
+            {trail.map((crumb, index) => {
+              const isLast = index === trail.length - 1;
+              const crumbName = crumb.title ?? entrySegment(crumb.name, crumb.suffix);
+              return (
+                <Fragment key={crumb.id}>
+                  <span aria-hidden className="shrink-0 text-muted-foreground/60">
+                    /
+                  </span>
+                  {isLast ? (
+                    <span className="truncate px-1 py-0.5 font-medium text-foreground">
+                      {crumbName}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => jump(crumb.id)}
+                      className="focus-ring shrink-0 rounded px-1 py-0.5 transition-colors hover:bg-ink-fill hover:text-foreground"
+                    >
+                      {crumbName}
+                    </button>
+                  )}
+                </Fragment>
+              );
+            })}
+          </nav>
+        </div>
+      ) : null}
       <PickerSection
+        label={!folder ? label : undefined}
         state={
           folder && entries.length === 0 && listState !== "ready" ? (
             <ListLine density="menu" iconSlot status={listState === "loading"}>
@@ -80,22 +135,6 @@ export function SideExplorer({
           ) : undefined
         }
       >
-        {folder ? (
-          <li>
-            <ListRow
-              density="menu"
-              onOpen={back}
-              leading={
-                <ChevronLeft className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              }
-              title={folder.title ?? folder.name}
-              {...(folder.title ? {} : { suffix: folder.suffix })}
-              controlProps={{
-                "aria-label": t`Back from ${folder.title ?? entrySegment(folder.name, folder.suffix)}`,
-              }}
-            />
-          </li>
-        ) : null}
         {entries.map(({ node, here, disabled }) => (
           <li key={node.id}>
             <ListRow

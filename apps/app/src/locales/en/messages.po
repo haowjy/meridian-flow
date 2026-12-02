@@ -1076,6 +1076,7 @@ msgstr "Brainstorm away"
 msgid "Breadcrumb"
 msgstr "Breadcrumb"
 
+#: src/features/project/shell/MainHeader.tsx
 #: src/features/project/side/SideHeader.tsx
 msgid "Browse files"
 msgstr "Browse files"
@@ -1869,7 +1870,6 @@ msgstr "Couldn’t load plans."
 msgid "Couldn't load properties."
 msgstr "Couldn't load properties."
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Couldn't load recent documents."
 msgstr "Couldn't load recent documents."
@@ -2004,10 +2004,6 @@ msgstr "Couldn't read report from {line}"
 #: src/features/chat/web-renderers.tsx
 msgid "Couldn't read that page."
 msgstr "Couldn't read that page."
-
-#: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Couldn't refresh recent documents."
-msgstr "Couldn't refresh recent documents."
 
 #: src/features/connections/ConnectionRow.tsx
 msgid "Couldn't remove it."
@@ -2783,6 +2779,8 @@ msgid "File too large (limit: {limit})"
 msgstr "File too large (limit: {limit})"
 
 #: src/features/chat/ChatFilesMenu.tsx
+#: src/features/project/side/DocumentChoices.tsx
+#: src/features/project/side/SideExplorer.tsx
 #: src/features/project/side/SidePicker.tsx
 msgid "Files"
 msgstr "Files"
@@ -2864,6 +2862,10 @@ msgstr "Folder name"
 #: src/features/import/reason-copy.ts
 msgid "Folder not found"
 msgstr "Folder not found"
+
+#: src/features/project/side/SideExplorer.tsx
+msgid "Folder path"
+msgstr "Folder path"
 
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/context/ContextEntryActions.tsx
@@ -3341,10 +3343,6 @@ msgstr "Loading projects…"
 msgid "Loading recent chats"
 msgstr "Loading recent chats"
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Loading recent documents"
-msgstr "Loading recent documents"
-
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Loading references…"
 msgstr "Loading references…"
@@ -3699,8 +3697,8 @@ msgstr "New Agent"
 msgid "New chat"
 msgstr "New chat"
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/shell/MainTabStrip.tsx
+#: src/features/project/side/DocumentChoices.tsx
 msgid "New document"
 msgstr "New document"
 
@@ -4038,10 +4036,6 @@ msgstr "Nothing in the trash."
 msgid "Nothing matches “{search}”."
 msgstr "Nothing matches “{search}”."
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Nothing opened yet"
-msgstr "Nothing opened yet"
-
 #: src/features/agents/SaveResult.tsx
 msgid "Nothing saved in {label}"
 msgstr "Nothing saved in {label}"
@@ -4121,10 +4115,6 @@ msgstr "Open {named} ({0})"
 #: src/features/home/ProjectLibrary.tsx
 msgid "Open {title}"
 msgstr "Open {title}"
-
-#: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Open a document or start a new one"
-msgstr "Open a document or start a new one"
 
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "Open chats"
@@ -4509,8 +4499,6 @@ msgstr "Recent activity"
 msgid "Recent chats"
 msgstr "Recent chats"
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#: src/features/project/shell/MainHeader.tsx
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Recently opened"
 msgstr "Recently opened"
@@ -4785,7 +4773,6 @@ msgstr "Results"
 #: src/features/project/context/ContextDocumentHost.tsx
 #: src/features/project/context/CopyRows.tsx
 #: src/features/project/context/open-project-document.ts
-#: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/ProjectCreationNotice.tsx
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx

@@ -4,15 +4,20 @@ import { useProjectContextSources } from "@/client/query/useContextSources";
 import { sourceFor } from "@/client/query/useProjectTree";
 import { useTreeActions } from "@/client/query/useTreeActions";
 import { useTreeVersion } from "@/core/project-tree/tree-version";
+import { armEditorFocus } from "@/features/editor/focus-on-open";
 import { useOpenCreatedDocument } from "../review-launch";
 import {
   type OpenContextRoute,
   useCaptureProjectNavigation,
 } from "../routing/ProjectNavigationContext";
 
+export type NewDocumentOpener =
+  | OpenContextRoute
+  | { kind: "side"; openInSide: (documentId: string) => void };
+
 export function useNewDocument(
   projectId: string,
-  open: OpenContextRoute | null,
+  opener: NewDocumentOpener | null,
 ): (() => void) | undefined {
   const captureNavigation = useCaptureProjectNavigation();
   const actions = useTreeActions({ kind: "project", projectId });
@@ -21,7 +26,7 @@ export function useNewDocument(
   const unfiled = useProjectContextSources(projectId);
   const unfiledId = unfiled ? sourceFor(unfiled, "unfiled", {})?.id : undefined;
   const create = useCallback(async () => {
-    if (!open || !unfiledId) return;
+    if (!opener || !unfiledId) return;
     const isCurrent = captureNavigation?.();
     const documentId = newId();
     const made = actions.create({
@@ -38,7 +43,12 @@ export function useNewDocument(
       contextLocation: { scheme: "unfiled" as const, path },
     };
     await openCreated(document, async () => {
-      const result = await open(
+      if (typeof opener !== "function") {
+        armEditorFocus(documentId);
+        opener.openInSide(documentId);
+        return;
+      }
+      const result = await opener(
         { scheme: "unfiled", path: path.slice(1), documentId },
         {
           isCurrent,
@@ -48,8 +58,8 @@ export function useNewDocument(
       );
       if (result.kind === "failed") throw result.error;
     });
-  }, [actions, open, openCreated, captureNavigation, unfiledId, version]);
-  return open && unfiledId && version.ended === undefined
+  }, [actions, opener, openCreated, captureNavigation, unfiledId, version]);
+  return opener && unfiledId && version.ended === undefined
     ? () => void create().catch((error: unknown) => reportError(error))
     : undefined;
 }

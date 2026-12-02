@@ -14,7 +14,7 @@ import { dismissFailure, notifyFailure } from "@/components/app/failure-toast";
 import { useOpenContextRoute } from "../routing/ProjectNavigationContext";
 import { type ListRemovalObserver, observeListRemovals } from "./list-removal-observer";
 import { useOpenProjectDocument } from "./open-project-document";
-import { openRecent } from "./RecentDocumentsLanding";
+import { openRecent } from "./open-recent";
 
 const SIGN_IN_EXPIRED = "sign-in-expired";
 

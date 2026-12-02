@@ -129,9 +129,10 @@ query is keyed by the same id: a rename or move elsewhere leaves the bytes on sc
 cannot make the read open another file. The server answers from the row's live text or
 stored bytes; a draft view is never read here.
 
-`RecentDocumentsLanding` is main when the address names no document. It lists this project's
-recently-opened documents and navigates on click. Main's header "Recently opened"
-(`showEditorRecents`) reaches it.
+`RecentDocumentsLanding` (`../RecentDocumentsLanding.tsx`) is main when the address names no
+document. It frames the shared `DocumentChoices` chooser (search, New document, Recently opened, and
+the Files explorer) and opens picks in main. Main's header "Browse files" door (`showEditorRecents`)
+reaches it.
 The address requests a document; the displayed-props seam above decides what is visible
 while admission is pending or blocked. The address includes a local-document history
 pointer on `/editor`. Back returns to the document that was showing. Already on the chooser is a no-op.
