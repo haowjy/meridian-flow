@@ -1,6 +1,6 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, OrchestratorEvent, Thread, Turn } from "@meridian/contracts/threads";
-import { mediaKind, type Tool } from "@meridian-flow/runtime/gateway";
+import { estimateRequestTokens, mediaKind, type Tool } from "@meridian-flow/runtime/gateway";
 import {
   activeCompaction,
   encodeMediaInclusionMetadata,
@@ -15,7 +15,6 @@ import {
   CompactionPreparationError,
   decideCompaction,
 } from "./compaction/decision.js";
-import { estimateRequestTokens } from "./compaction/estimate.js";
 import { projectActiveHistoryWithBakes } from "./compaction/index.js";
 import { prepareCompactionNotes } from "./compaction/notes-step.js";
 import { frontierLookup } from "./frontier-recording.js";

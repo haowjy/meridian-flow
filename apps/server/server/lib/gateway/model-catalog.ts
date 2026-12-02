@@ -1,8 +1,8 @@
 import { modelTierSchema } from "@meridian/contracts/protocol";
 import { resolveAlias } from "@meridian-flow/mars-schema";
+import type { CompactionPolicy } from "@meridian-flow/runtime/gateway";
 import { z } from "zod";
 import type { PriceSchedule } from "../../domains/runtime/costing/pricing.js";
-import type { CompactionPolicy } from "../../domains/runtime/loop/compaction/trigger.js";
 import catalogJson from "./model-catalog.json" with { type: "json" };
 
 const rate = z.number().nonnegative();

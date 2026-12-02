@@ -1,9 +1,13 @@
 export {
   CJK_CODE_POINT_TOKEN_RATES,
+  type CompactionPolicy,
+  type CompactionTrigger,
   estimateRequestTokens,
   FILE_PART_TOKEN_ESTIMATE,
   IMAGE_PART_TOKEN_ESTIMATE,
-} from "./estimate.js";
+  type ResolveCompactionTriggerInput,
+  resolveCompactionTrigger,
+} from "@meridian-flow/runtime/gateway";
 export type {
   CompactedThrough,
   CompactionPlan,
@@ -22,9 +26,3 @@ export {
   projectActiveHistoryWithBakes,
   projectCompactedHistory,
 } from "./project.js";
-export type {
-  CompactionPolicy,
-  CompactionTrigger,
-  ResolveCompactionTriggerInput,
-} from "./trigger.js";
-export { resolveCompactionTrigger } from "./trigger.js";

@@ -1,11 +1,12 @@
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId, Usage } from "@meridian/contracts/runtime";
-import type {
-  Gateway,
-  GenerateRequest,
-  GenerateResult,
-  ModelInfo,
-  StreamEvent,
+import {
+  estimateRequestTokens,
+  type Gateway,
+  type GenerateRequest,
+  type GenerateResult,
+  type ModelInfo,
+  type StreamEvent,
 } from "@meridian-flow/runtime/gateway";
 import {
   type CostMargin,
@@ -14,7 +15,6 @@ import {
   type ModelTokenRateSource,
   type PriceSchedule,
 } from "./costing/pricing.js";
-import { estimateRequestTokens } from "./loop/compaction/estimate.js";
 
 export type ModelDiscovery = Pick<Gateway, "getDefaultModel" | "listModels">;
 

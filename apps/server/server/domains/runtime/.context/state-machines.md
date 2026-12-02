@@ -250,8 +250,8 @@ stays failed even when partial output was captured.
 ## Compaction wrap-up
 
 How a chat moves between ordinary generation, the pre-compaction wrap-up room (notes step),
-and compaction (`loop/request-preparation.ts`, `loop/compaction/trigger.ts`,
-`loop/compaction/decision.ts`). Wrap-up state is derived from persisted history
+and compaction (`loop/request-preparation.ts`, `loop/compaction/decision.ts`,
+and `@meridian-flow/runtime/gateway`'s `resolveCompactionTrigger`). Wrap-up state is derived from persisted history
 (`isCompactionNotesTurn` after the latest complete compaction) and whether the current
 request is an in-run tool continuation; no in-memory continuation state machine exists.
 

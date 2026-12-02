@@ -1,11 +1,11 @@
 import type { Database } from "@meridian/database";
+import type { CompactionPolicy } from "@meridian-flow/runtime/gateway";
 import { processDetachedWork } from "../../../../shared/detached-work.js";
 import { executionScenario } from "../../../../test-support/execution-scenario.js";
 import { createQuietDrizzleJournalWriter } from "../../../../test-support/journal-writer.js";
 import { createDrizzleNoticePort } from "../../../notices/adapters/drizzle-notice-port.js";
 import type { NoticePort } from "../../../notices/index.js";
 import { createDrizzleRunClaim } from "../../adapters/drizzle-run-claim.js";
-import type { CompactionPolicy } from "../compaction/trigger.js";
 import type { WorkContextReader } from "../work-context.js";
 import { createTestAgentBinding } from "./runtime-fixtures.js";
 import { createRuntimeHarness } from "./runtime-harness.js";

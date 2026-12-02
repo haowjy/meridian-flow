@@ -1,6 +1,10 @@
 import type { JsonObject } from "@meridian/contracts/threads";
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
-import type { ContentPart, GenerateRequest } from "@meridian-flow/runtime/gateway";
+import {
+  type ContentPart,
+  estimateRequestTokens,
+  type GenerateRequest,
+} from "@meridian-flow/runtime/gateway";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -19,7 +23,6 @@ import { createCompactionFixture } from "./__tests__/compaction-db-fixture.js";
 import { bytesMedia } from "./__tests__/media-test-support.js";
 import { scriptedSummarizer } from "./__tests__/scripted-summarizer.js";
 import { scriptedGateway } from "./__tests__/test-gateway.js";
-import { estimateRequestTokens } from "./compaction/estimate.js";
 import { projectActiveHistoryWithBakes } from "./compaction/project.js";
 import type { DeliveryBoundary, RunStartBoundary } from "./delivery/runtime-delivery.js";
 import { createOrchestrator } from "./orchestrator.js";

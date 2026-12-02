@@ -1,7 +1,11 @@
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { SummaryRejectionReason } from "@meridian/contracts/runtime";
 import type { Block, Turn } from "@meridian/contracts/threads";
-import type { GenerateRequest, TokenizerFamily } from "@meridian-flow/runtime/gateway";
+import {
+  estimateRequestTokens,
+  type GenerateRequest,
+  type TokenizerFamily,
+} from "@meridian-flow/runtime/gateway";
 import {
   type CompactionFailureOutcome,
   type CompactionFailurePhase,
@@ -9,7 +13,6 @@ import {
   compactionFailedCopy,
   isCompactionSummaryTurn,
 } from "../../../threads/index.js";
-import { estimateRequestTokens } from "./estimate.js";
 import { type CompactionPlan, planCompaction } from "./plan.js";
 import { type ProjectedActiveHistory, projectCompactedHistory } from "./project.js";
 

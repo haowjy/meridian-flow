@@ -7,7 +7,6 @@ import { compactionTurnMetadata } from "../../threads/index.js";
 import { decideCompaction } from "./compaction/decision.js";
 import {
   CJK_CODE_POINT_TOKEN_RATES,
-  type CompactionPolicy,
   estimateRequestTokens,
   planCompaction,
   projectActiveHistoryWithBakes,
@@ -161,80 +160,7 @@ function compactionBlock(
   });
 }
 
-const DEFAULT_POLICY: CompactionPolicy = {
-  budgetTokens: 400_000,
-  outputReserveCeilingTokens: 65_536,
-  wrapUpRoomFraction: 0.5,
-};
-
 describe("resolveCompactionTrigger", () => {
-  it("computes warn, compact, and hard-fit thresholds from the policy without double subtraction", () => {
-    expect(
-      resolveCompactionTrigger({
-        contextWindow: 1_000_000,
-        maxOutputTokens: 128_000,
-        policy: DEFAULT_POLICY,
-      }),
-    ).toEqual({
-      warnThresholdTokens: 301_696,
-      compactThresholdTokens: 334_464,
-      hardFitLimitTokens: 934_464,
-      outputReserveTokens: 65_536,
-    });
-
-    expect(
-      resolveCompactionTrigger({
-        contextWindow: 272_000,
-        maxOutputTokens: 128_000,
-        policy: DEFAULT_POLICY,
-      }),
-    ).toEqual({
-      warnThresholdTokens: 173_696,
-      compactThresholdTokens: 206_464,
-      hardFitLimitTokens: 206_464,
-      outputReserveTokens: 65_536,
-    });
-
-    expect(
-      resolveCompactionTrigger({
-        contextWindow: 200_000,
-        maxOutputTokens: 65_536,
-        policy: DEFAULT_POLICY,
-      }),
-    ).toEqual({
-      warnThresholdTokens: 101_696,
-      compactThresholdTokens: 134_464,
-      hardFitLimitTokens: 134_464,
-      outputReserveTokens: 65_536,
-    });
-
-    expect(
-      resolveCompactionTrigger({
-        contextWindow: 128_000,
-        maxOutputTokens: 16_384,
-        policy: DEFAULT_POLICY,
-      }),
-    ).toEqual({
-      warnThresholdTokens: 103_424,
-      compactThresholdTokens: 111_616,
-      hardFitLimitTokens: 111_616,
-      outputReserveTokens: 16_384,
-    });
-
-    expect(
-      resolveCompactionTrigger({
-        contextWindow: 4_000,
-        maxOutputTokens: 8_000,
-        policy: DEFAULT_POLICY,
-      }),
-    ).toEqual({
-      warnThresholdTokens: 0,
-      compactThresholdTokens: 0,
-      hardFitLimitTokens: 0,
-      outputReserveTokens: 8_000,
-    });
-  });
-
   it("leaves wrap-up room and hard-fit headroom on every registry model", () => {
     for (const { model } of MODEL_REGISTRY.providers.flatMap((p) => p.offerings)) {
       const policy = compactionPolicyFor(model.id);

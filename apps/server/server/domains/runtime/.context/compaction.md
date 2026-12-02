@@ -37,14 +37,16 @@ as stored, inside the usual system-update wrapper.
 
 Policy numbers live in `apps/server/server/lib/gateway/model-catalog.json` (validated in
 `model-catalog.ts` and injected via `compactionPolicyFor`), never hardcoded in
-`domains/runtime/`. `resolveCompactionTrigger` (`loop/compaction/trigger.ts`) computes
-`warnThresholdTokens`, `compactThresholdTokens`, and `hardFitLimitTokens` from the model's
-`contextWindow`, `maxOutputTokens`, and policy (`budgetTokens`, `outputReserveCeilingTokens`,
-`wrapUpRoomFraction`). Request preparation (`loop/request-preparation.ts`) uses one
-baseline-anchored token estimate (`estimateRequestTokens` in `loop/compaction/estimate.ts`)
-for warn, compact, and fit checks; `loop/compaction/decision.ts` and `plan.ts` plan the cut,
-`notes-step.ts` builds the wrap-up marker, and `loop/compaction-successor.ts` prepares C's
-successor.
+`domains/runtime/`. `resolveCompactionTrigger` and `estimateRequestTokens` live in
+`@meridian-flow/runtime/gateway` (Flow's `loop/compaction/estimate.ts` keeps only
+`estimateTurnTokens` for persisted turns): `resolveCompactionTrigger` computes
+`warnThresholdTokens`, `compactThresholdTokens`, `hardFitLimitTokens`, and
+`outputReserveTokens` from the model's `contextWindow`, `maxOutputTokens`, and policy
+(`budgetTokens`, `outputReserveCeilingTokens`, `wrapUpRoomFraction`). Request preparation
+(`loop/request-preparation.ts`) uses one baseline-anchored token estimate
+(`estimateRequestTokens`) for warn, compact, and fit checks; `loop/compaction/decision.ts`
+and `plan.ts` plan the cut, `notes-step.ts` builds the wrap-up marker, and
+`loop/compaction-successor.ts` prepares C's successor.
 
 Wrap-up state is derived from persisted history (`isCompactionNotesTurn` since the latest
 complete compaction) rather than in-memory continuation state; see

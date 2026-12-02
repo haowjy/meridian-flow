@@ -1,12 +1,13 @@
 import type { Block } from "@meridian/contracts/threads";
 import {
   type ContentPart,
+  estimateModelJsonTokens,
+  splitOversizedText,
   type TokenizerFamily,
   ToolCallPairing,
   type ToolUsePart,
 } from "@meridian-flow/runtime/gateway";
 import { isCompactionSummaryTurn } from "../../threads/index.js";
-import { estimateModelJsonTokens } from "../loop/compaction/estimate.js";
 import type { ProjectedActiveHistory } from "../loop/compaction/index.js";
 import { turnContextMessages } from "../loop/context-builder.js";
 
@@ -25,44 +26,6 @@ function resultExcerpt(part: ContentPart, call: ToolUsePart | undefined, rendere
     ? `Tool result for ${uri}${part.isError ? " (error)" : ""} (excerpt; re-read this URI for the full document):
 ${rendered.slice(0, EXCERPT_CHARACTERS)}`
     : rendered;
-}
-
-function splitOversizedPart(
-  part: string,
-  fits: (value: string) => boolean,
-  wrap: (parts: string[]) => string,
-): string[] {
-  const pieces: string[] = [];
-  let start = 0;
-  while (start < part.length) {
-    let lo = 1;
-    let hi = part.length - start;
-    let best = 0;
-    while (lo <= hi) {
-      const mid = Math.floor((lo + hi) / 2);
-      if (fits(wrap([part.slice(start, start + mid)]))) {
-        best = mid;
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
-      }
-    }
-    if (best === 0) {
-      pieces.push(part.slice(start));
-      break;
-    }
-    let end = start + best;
-    if (end < part.length) {
-      const code = part.charCodeAt(end - 1);
-      if (code >= 0xd800 && code <= 0xdbff && end - start > 1) end--;
-      const floor = start + Math.floor((end - start) * 0.8);
-      const newline = part.lastIndexOf("\n", end - 1);
-      if (newline >= floor) end = newline + 1;
-    }
-    pieces.push(part.slice(start, end));
-    start = end;
-  }
-  return pieces;
 }
 
 export function transcriptSegments(
@@ -124,7 +87,7 @@ export function transcriptSegments(
           chunk = [];
           chunkTokens = headerTokens;
         }
-        for (const piece of splitOversizedPart(part, fits, wrap)) {
+        for (const piece of splitOversizedText(part, (value) => fits(wrap([value])))) {
           result.push(wrap([piece]));
         }
         continue;

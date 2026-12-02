@@ -1,12 +1,13 @@
-import type { GenerateRequest, GenerateResult } from "@meridian-flow/runtime/gateway";
-import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
-import { estimateModelJsonTokens } from "../loop/compaction/estimate.js";
-import { KEEP_OPEN_INSTRUCTION_LINES } from "../loop/compaction/important-files.js";
 import {
   type CompactionPolicy,
+  estimateModelJsonTokens,
   estimateRequestTokens,
+  type GenerateRequest,
+  type GenerateResult,
   resolveCompactionTrigger,
-} from "../loop/compaction/index.js";
+} from "@meridian-flow/runtime/gateway";
+import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
+import { KEEP_OPEN_INSTRUCTION_LINES } from "../loop/compaction/important-files.js";
 import { modelResponseTimingFields } from "../loop/model-response-timing.js";
 import type { PrefixCacheState, PrefixCacheStateRequest } from "../loop/prefix-cache-state.js";
 import { systemUpdate } from "../loop/system-update.js";

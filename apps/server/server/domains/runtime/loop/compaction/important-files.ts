@@ -7,11 +7,10 @@ import { documentPathKey } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentRevisionEvidence, ReferenceOccurrence } from "@meridian/contracts/protocol";
 import type { JsonObject } from "@meridian/contracts/threads";
-import type { TokenizerFamily } from "@meridian-flow/runtime/gateway";
+import { estimateModelPartTokens, type TokenizerFamily } from "@meridian-flow/runtime/gateway";
 import { canonicalizeJsonObject } from "../../../../shared/canonical-json.js";
 import { modelToolSchema } from "../../tools/model-tool-schema.js";
 import type { RecordedDocuments } from "./elide.js";
-import { estimateModelPartTokens } from "./estimate.js";
 
 const KEEP_OPEN_HEADING = "## Documents to keep open";
 const RECENT_DOCUMENTS_COUNT = 3;
