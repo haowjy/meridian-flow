@@ -156,7 +156,7 @@ async function fixture(
     files: {
       "mars.toml": '[package]\nname = "test-parent"\nversion = "0.1.0"\nschema = 1\n',
       "agents/parent.md":
-        "---\nname: Parent\nmode: primary\nmodel: parent-model\neffort: high\ntools:\n  ask_user: deny\n---\n",
+        "---\nname: Parent\nmode: primary\nmodel: parent-model\neffort: high\ntools:\n  write: allow\n  ask_user: deny\n---\n",
     },
   });
   const parentRevision = parentInstalled.definitions[0];
@@ -383,7 +383,7 @@ describe("ChildRunCoordinator spawn selection", () => {
 
 describe("ChildRunCoordinator invocation overlay", () => {
   it("refuses a named child with a tool its parent lacks until the spawn denies it", async () => {
-    const { coordinator, revisions, repos, critic, journal, parent } = await fixture();
+    const { coordinator, revisions, repos, parentConfiguration, journal, parent } = await fixture();
     const restrictedParent = await repos.threads.create({
       aiWriteMode: "direct",
       userId: parent.userId,
@@ -395,8 +395,8 @@ describe("ChildRunCoordinator invocation overlay", () => {
       {
         model: "parent-model",
         skills: { load: [], available: [] },
-        namedTargets: [{ name: "critic", definitionRevisionId: critic.id }],
-        permission: "edit" as const,
+        namedTargets: parentConfiguration.namedTargets.filter(({ name }) => name === "hidden"),
+        permission: "read" as const,
         "disallowed-tools": ["write"],
       },
       null,
@@ -408,7 +408,7 @@ describe("ChildRunCoordinator invocation overlay", () => {
           parentThread: restrictedParent,
           parentTurnId: RESTRICTED_PARENT_TURN_ID,
           parentExecutionId: "parent-execution",
-          agentSlug: "critic",
+          agentSlug: "hidden",
           prompt,
           ...(overrides ? { overrides } : {}),
         },
@@ -420,7 +420,7 @@ describe("ChildRunCoordinator invocation overlay", () => {
       issues: [
         {
           path: "overrides.disallowed_tools",
-          message: 'critic has "write" and you don\'t; add it here',
+          message: 'hidden has "write" and you don\'t; add it here',
         },
       ],
     });
