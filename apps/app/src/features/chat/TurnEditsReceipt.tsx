@@ -150,7 +150,7 @@ export function TurnEditsReceipt({
               ) : null}
               <ul className="flex flex-col">
                 {group.documents.map((doc) => (
-                  <li key={`${doc.scope === "draft" ? doc.draft : "live"}:${doc.uri}`}>
+                  <li key={`${doc.scope === "draft" ? doc.draft : "live"}:${doc.documentId}`}>
                     <DocumentRow
                       document={doc}
                       onOpenContextUri={openContextUri}
@@ -264,7 +264,7 @@ function AgentPackagesSaveLines({
 }) {
   const seen = new Set<string>();
   const files = documents.flatMap((document) => {
-    if (document.folder || document.removed || document.tree === "deleted") return [];
+    if (document.folder || document.removed) return [];
     if (document.scope === "draft" && drafts?.[document.documentId] !== "applied") return [];
     const parsed = parseToolAddress(document.uri);
     if (!parsed) return [];
@@ -316,7 +316,6 @@ function DocumentRow({
   const openable =
     !document.folder &&
     !document.removed &&
-    document.tree !== "deleted" &&
     (drafted?.contextLocation || (onOpenContextUri && canOpenContextUri?.(document.uri)));
   if (!openable) {
     return (
@@ -345,7 +344,7 @@ function DocumentRow({
 
 function useDocumentRowDrag(document: TurnEditDocument) {
   return useReferenceDrag(
-    !document.removed && document.tree !== "deleted" && !document.folder
+    !document.removed && !document.folder
       ? {
           ref: { kind: "file", id: document.documentId },
           name: documentDisplayName(document.uri),
@@ -363,9 +362,9 @@ function DocumentRowLabel({ document }: { document: TurnEditDocument }) {
   const workHandle = useChatWorkHandle();
   const uri = document.folder ? `${document.uri.replace(/\/$/, "")}/` : document.uri;
   const name = writeDestinationName(uri, names, workHandle, Boolean(document.tree));
-  return document.folder || document.tree === "deleted" || document.removed ? (
+  return document.folder || document.removed ? (
     <span className="min-w-0 truncate text-foreground">
-      {document.tree === "deleted" ? t`${name} (deleted)` : name}
+      {document.removed ? t`${name} (deleted)` : name}
     </span>
   ) : (
     <DocumentName path={document.uri} name={name} insideDoor />

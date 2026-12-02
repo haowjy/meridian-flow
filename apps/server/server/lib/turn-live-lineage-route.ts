@@ -56,9 +56,9 @@ export async function handleTurnLiveLineageRequest(
   ]);
   return {
     documents: visibleDocuments.length
-      ? inTreeOrder(visibleDocuments).map(serializeLiveLineageDocument)
+      ? inTreeOrder(visibleDocuments).map(serializeLineageRow)
       : inTreeOrder(await deps.documentSync.listFoldersForTurn(threadId, turnId)).map(
-          serializeLiveLineageFolder,
+          serializeLineageRow,
         ),
     receipt,
   };
@@ -71,20 +71,19 @@ async function filterAccessibleLiveLineageDocuments(
   const principal = { accountId: input.userId };
   const readable = await Promise.all(
     input.documents.map(async (document) => {
-      let grant =
-        document.tree === "deleted" || document.removed
-          ? await deps.fileAccess.authorize(
-              principal,
-              { kind: "restore", documentId: document.documentId },
-              "read",
-            )
-          : await deps.fileAccess.authorizeAt(
-              principal,
-              { kind: "document", documentId: document.documentId },
-              turnEditDestination(document),
-              "read",
-            );
-      if (isFileAccessDenied(grant) && document.tree !== "deleted")
+      let grant = document.removed
+        ? await deps.fileAccess.authorize(
+            principal,
+            { kind: "restore", documentId: document.documentId },
+            "read",
+          )
+        : await deps.fileAccess.authorizeAt(
+            principal,
+            { kind: "document", documentId: document.documentId },
+            turnEditDestination(document),
+            "read",
+          );
+      if (isFileAccessDenied(grant))
         grant = await deps.fileAccess.authorizeAt(
           principal,
           { kind: "restore", documentId: document.documentId },
@@ -97,40 +96,24 @@ async function filterAccessibleLiveLineageDocuments(
   return input.documents.filter((_, index) => readable[index]);
 }
 
-function serializeLiveLineageFolder(folder: TurnTreeFolder): TurnLiveLineageDocumentItem {
-  const parsed = parseToolAddress(folder.at);
+function serializeLineageRow(
+  row: TurnEditedDocument | TurnTreeFolder,
+): TurnLiveLineageDocumentItem {
+  const parsed = parseToolAddress(row.uri);
   const source = parsed && sourcePathOf(parsed);
   if (!parsed || !source) {
-    throw createError({ statusCode: 500, message: "Live-lineage folder URI is invalid" });
+    throw createError({ statusCode: 500, message: "Live-lineage URI is invalid" });
   }
+  const folder = "nodeId" in row;
+  const draft = folder ? row.draft : row.scope === "draft" ? row.draft : null;
   return {
-    documentId: folder.nodeId,
+    documentId: folder ? row.nodeId : row.documentId,
     uri: parsed.normalized,
     path: `/${source.path}`,
-    folder: true,
-    ...(folder.tree ? { tree: folder.tree } : {}),
-    ...(folder.draft
-      ? { scope: "draft" as const, draft: folder.draft }
-      : { scope: "live" as const }),
-  };
-}
-
-function serializeLiveLineageDocument(document: TurnEditedDocument): TurnLiveLineageDocumentItem {
-  const parsed = parseToolAddress(document.uri);
-  const source = parsed && sourcePathOf(parsed);
-  if (!parsed || !source) {
-    throw createError({ statusCode: 500, message: "Live-lineage document URI is invalid" });
-  }
-  return {
-    documentId: document.documentId,
-    uri: parsed.normalized,
-    path: `/${source.path}`,
-    ...(document.scope === "draft"
-      ? { scope: "draft" as const, draft: document.draft }
-      : { scope: "live" as const }),
-    ...(document.tree ? { tree: document.tree } : {}),
-    ...(document.removed ? { removed: true } : {}),
-    ...(document.block ? { block: document.block } : {}),
+    ...(folder ? { folder: true } : row.block ? { block: row.block } : {}),
+    ...(draft ? { scope: "draft", draft } : { scope: "live" }),
+    ...(row.tree ? { tree: true } : {}),
+    ...(row.removed ? { removed: true } : {}),
   };
 }
 
@@ -144,11 +127,9 @@ const SECTIONS: readonly ProjectContextTreeScheme[] = [
   "uploads",
 ];
 
-function inTreeOrder<Row extends { placement?: TreePlacement; uri?: string; at?: string }>(
-  rows: Row[],
-): Row[] {
+function inTreeOrder<Row extends { placement?: TreePlacement; uri: string }>(rows: Row[]): Row[] {
   const section = (row: Row) => {
-    const parsed = parseToolAddress(row.uri ?? row.at ?? "");
+    const parsed = parseToolAddress(row.uri);
     const source = parsed && sourcePathOf(parsed);
     return source ? SECTIONS.indexOf(source.scheme) : SECTIONS.length;
   };

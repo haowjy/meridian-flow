@@ -6,7 +6,7 @@ export type TurnLiveLineageDocumentItem = {
   documentId: string;
   uri: string;
   path: string;
-  tree?: "changed" | "deleted";
+  tree?: true;
   removed?: true;
   block?: string;
   folder?: true;

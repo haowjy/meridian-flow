@@ -344,8 +344,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const lineage = createTurnLiveLineageReadModel({
     store: lineageStore,
     receiptStore: turnInverse,
-    resolveDocumentUri: documentUriResolver,
-    resolveLastDocumentUri,
   });
   const presses = createDrizzlePress(deps.db, {
     workProjection: deps.workProjectionMutation,

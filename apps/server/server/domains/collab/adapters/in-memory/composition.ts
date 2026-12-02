@@ -84,8 +84,6 @@ export function createInMemoryCollabDomain(
   const projections = { refresh: runDocumentWriteHook };
   const lineage = createTurnLiveLineageReadModel({
     store: IN_MEMORY_TURN_LIVE_LINEAGE,
-    resolveDocumentUri: async (documentId) => documentId,
-    resolveLastDocumentUri: async (documentId) => documentId,
   });
 
   return createCollabFacade({
@@ -217,9 +215,6 @@ function createInMemoryDraftStub(): CollabDrafts {
 }
 
 const IN_MEMORY_TURN_LIVE_LINEAGE = {
-  async listLiveDocumentIdsForTurn(): Promise<DocumentId[]> {
-    return [];
-  },
   async listEditedDocumentIdsForTurn(): Promise<{ documentId: DocumentId; scope: "live" }[]> {
     return [];
   },
@@ -229,7 +224,7 @@ const IN_MEMORY_TURN_LIVE_LINEAGE = {
   async placesOf() {
     return new Map();
   },
-  async listTreeEntriesForTurn() {
+  async listTreeAddressesForTurn() {
     return [];
   },
 };
