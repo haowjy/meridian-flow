@@ -25,8 +25,7 @@
 }
 
 :root {
-  --text-scale: 1;
-  --text-scale-chat: 0.875;
+  --text-scale: 0.875;
   --chat-scroll-fade-size: 4rem;
   --chat-scroll-scrollbar-width: 6px;
   --chat-scroll-scrollbar-gap: 0.5rem;
@@ -70,17 +69,14 @@
 [data-chat-turn-row][data-chat-turn-continues] { padding-bottom: var(--chat-space-block); }
 
 :root[data-text-size="sm"] {
-  --text-scale: 0.875;
-  --text-scale-chat: 0.75;
+  --text-scale: 0.75;
 }
 
 :root[data-text-size="lg"] {
-  --text-scale: 1.125;
-  --text-scale-chat: 1;
+  --text-scale: 1;
 }
 
 @utility text-tier-chat {
-  --text-scale: var(--text-scale-chat);
   --prose-space-inline: var(--chat-space-inline);
   --prose-space-row: var(--chat-space-inline);
   --prose-space-block: var(--chat-space-block);
@@ -376,7 +372,7 @@
 }
 
 @utility composer-input {
-  @apply text-base leading-relaxed md:text-[calc(1rem*var(--text-scale-chat))];
+  @apply text-base leading-relaxed md:text-[calc(1rem*var(--text-scale))];
 }
 
 @utility user-turn {

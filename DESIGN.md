@@ -84,14 +84,13 @@ root layout:
 |---|---|---|
 | Everything | Inter | UI chrome, manuscript editor, rendered markdown, conversation turns, headings, login |
 
-Four text sizes, each with one job:
+Three text sizes, each with one job:
 
 | Size | Token | Use |
 |---|---|---|
 | 12px | `text-xs` | labels, group labels, counts, chips, timestamps, the word count |
 | 13px | `text-sm` | every control and row: sidebar rows, menus, pickers, buttons, headers |
-| 14px | chat prose | chat messages, their tables and the composer |
-| 16px | document prose | the manuscript and every document |
+| 14px | prose (`--text-scale`) | the manuscript, every document, chat messages, their tables, and the composer (reading size preference scales `sm` 12px / `md` 14px / `lg` 16px) |
 
 Emphasis inside the chrome comes from weight, never from a third UI size.
 

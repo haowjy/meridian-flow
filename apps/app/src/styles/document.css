@@ -1,5 +1,5 @@
 @utility prose-tokens {
-  font-size: calc(1rem * var(--text-scale, 1));
+  font-size: calc(1rem * var(--text-scale, 0.875));
   line-height: var(--prose-leading, 1.7);
   color: var(--prose-color, var(--color-foreground));
   @apply min-w-0 w-full break-words;
