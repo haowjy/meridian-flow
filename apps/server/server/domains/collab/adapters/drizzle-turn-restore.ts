@@ -1,4 +1,4 @@
-import type { RoomPart } from "@meridian/agent-edit/integration";
+import { type RoomPart, undoInRooms } from "@meridian/agent-edit/integration";
 import type {
   CommandId,
   DocumentId,
@@ -16,7 +16,7 @@ import {
   draftTreeNodes,
   treeEditReceipts,
 } from "@meridian/database/schema";
-import { holdsEdit, type RoomDocs, type StoredEdit } from "@meridian/document-model";
+import type { RoomDocs, StoredEdit } from "@meridian/document-model";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
 import { newestDrafted, pendingRecords } from "@meridian/project-tree";
 import { and, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm";
@@ -222,8 +222,9 @@ async function someStands(
   if (!plan.parts.length) return false;
   const copies = await readRooms(rooms, plan.parts);
   try {
-    return plan.parts.some(({ room, edit }) =>
-      holdsEdit(copies.get(loroRoomName(room)) as RoomDocs, edit),
+    for (const copy of copies.values()) if (copy.live) copy.forward();
+    return (
+      undoInRooms(plan.parts, (room) => copies.get(loroRoomName(room)) as RoomDocs).rooms.length > 0
     );
   } finally {
     for (const copy of copies.values()) copy.free();
