@@ -1,12 +1,16 @@
 [data-link-chip] {
   appearance: none;
+  display: inline-block;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background-color: var(--color-ink-fill);
   color: inherit;
   font: inherit;
+  line-height: 1.35;
+  margin-inline: 0.125em;
   padding: 0.0625em 0.375em;
   text-decoration: none;
+  vertical-align: baseline;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
   transition: background-color var(--default-transition-duration) ease;
@@ -75,6 +79,13 @@
 
 [data-link-upload="failed"]::after {
   color: var(--color-destructive);
+}
+
+[data-link-chip]:has([data-selected]),
+[data-selected] [data-link-chip],
+.ProseMirror-selectednode [data-link-chip] {
+  background-color: color-mix(in oklch, var(--color-focus) 22%, var(--color-ink-fill));
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--color-focus) 45%, transparent);
 }
 
 :root[data-focus-keys] [data-link-chip]:focus-visible {

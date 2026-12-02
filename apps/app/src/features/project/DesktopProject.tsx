@@ -190,7 +190,6 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
           <ChatSurface
             projectId={projectId}
             threadId={chatThread}
-            about={!chatInMain && sideChat?.chatId === null ? (sideChat.about ?? null) : null}
             activeWork={props.chatWork}
             availableWorks={props.availableWorks}
             place={chatInMain ? "main" : "side"}
@@ -349,7 +348,7 @@ function SideEmpty({ projectId }: { projectId: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <SideEmptyHeader projectId={projectId} />
-      <div className={cn(pageSheetClass(true), "flex min-h-0 flex-1")}>
+      <div className={cn(pageSheetClass(true, true), "flex min-h-0 flex-1")}>
         {pending || failed ? null : (
           <div className="flex min-h-0 min-w-0 flex-1 p-1.5">
             <DocumentChoices

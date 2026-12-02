@@ -24,8 +24,6 @@ export function useComposerSessionDraft(accountId: string, scope: ComposerDraftS
     initialDraft: owner.initialDraft,
     externalChange: owner.externalChange(),
     chatId: owner.chatId,
-    attachedAbout: owner.attachedAbout,
-    setAttachedAbout: owner.setAttachedAbout,
     setProject: owner.setProject,
     updateDraft: owner.updateDraft,
     handoffCreated: owner.handoffCreated,

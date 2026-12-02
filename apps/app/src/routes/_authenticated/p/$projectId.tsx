@@ -15,6 +15,7 @@ import {
 } from "@/client/query/useProjectCreation";
 import { useProject } from "@/client/query/useProjectList";
 import { LoadFailure } from "@/components/app/LoadFailure";
+import { MeridianMark } from "@/components/app/MeridianMark";
 import { ProjectCreationNotice } from "@/features/project/ProjectCreationNotice";
 import { ProjectRouteBootstrap } from "@/features/project/routing/ProjectRouteBootstrap";
 import { PERSISTENT_SHELL_OPTIONS } from "@/router-shell";
@@ -47,7 +48,12 @@ function PendingProject() {
       className="grid h-full place-items-center bg-background text-muted-foreground"
       role="status"
     >
-      <Trans>Loading project…</Trans>
+      <div className="flex flex-col items-center gap-3 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
+        <MeridianMark className="size-11" animated />
+        <span className="text-xs tracking-wide">
+          <Trans>Loading project…</Trans>
+        </span>
+      </div>
     </main>
   );
 }

@@ -2,17 +2,13 @@ import { t } from "@lingui/core/macro";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import { isWorkArchived, type Work } from "@meridian/contracts/works";
-import type { JSONContent } from "@tiptap/core";
-import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
-import type { ComposerDraftChange } from "@/client/chat-submissions/composer-document";
-import type { AttachedAbout } from "@/client/chat-submissions/composer-drafts";
+import { useEffect, useMemo, useRef } from "react";
 import { workClosedSentence } from "@/client/query/owner-fate-copy";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
 import { useProjectThreads } from "@/client/query/useProjectThreads";
 import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
-import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import { DEFAULT_AGENT_SLUG, pickableAgents } from "@/features/agents";
 import { boundAgentRow } from "@/features/agents/creation-agent";
 import { Composer, type ComposerHandle } from "@/features/chat/composer";
@@ -37,14 +33,10 @@ function newestPrimaryThread(threads: ThreadListItem[] | null): ThreadListItem |
 
 export function CreationComposer({
   projectId,
-  about = null,
   newChatFocusRequestId = null,
   onNewChatFocusHandled,
-  onAboutChange,
 }: {
   projectId: string;
-  about?: string | null;
-  onAboutChange?: (about: NewChatAbout) => void;
   newChatFocusRequestId?: number | null;
   onNewChatFocusHandled?: (id: number) => void;
 }) {
@@ -87,7 +79,6 @@ export function CreationComposer({
     null,
     creation.draft.chatId,
   );
-  const noteDraft = useAttachAbout(composerRef, creation.draft, references, about, onAboutChange);
   const openDocument = useOpenPlacedDocument(projectId);
   const folders = useMemo<FolderMenuHost>(
     () => ({
@@ -153,10 +144,7 @@ export function CreationComposer({
         onSubmit={async (envelope) =>
           Boolean(choicesReady && context && creation.submit(envelope, context))
         }
-        onDraftChange={(change) => {
-          creation.draft.updateDraft(change);
-          noteDraft(change);
-        }}
+        onDraftChange={creation.draft.updateDraft}
         referenceCatalog={references}
         availableSkills={availableSkills.skills}
         onOpenReference={(reference) => {
@@ -207,61 +195,4 @@ export function CreationComposer({
       ) : null}
     </FolderMenuContext.Provider>
   );
-}
-
-export type NewChatAbout = "follows" | { label: string } | null;
-
-function useAttachAbout(
-  composerRef: RefObject<ComposerHandle | null>,
-  draft: Pick<
-    ReturnType<typeof useCreationComposer>["draft"],
-    "attachedAbout" | "setAttachedAbout"
-  >,
-  references: ReferenceBrowserCatalog | null,
-  about: string | null,
-  onAboutChange: ((about: NewChatAbout) => void) | undefined,
-) {
-  const { attachedAbout, setAttachedAbout } = draft;
-  const report = useRef(onAboutChange);
-  report.current = onAboutChange;
-  useEffect(() => {
-    if (!about || !references) return;
-    const attach = () => {
-      const handle = composerRef.current;
-      if (!handle) return false;
-      const row = references.resolveReference({ kind: "file", id: about });
-      if (row?.kind !== "file") return false;
-      const reference = row.action.reference;
-      if (handle.startWith(reference, row.fileKind, attachedAbout()?.documentId ?? null)) {
-        setAttachedAbout({ documentId: about, label: reference.label });
-        report.current?.("follows");
-      } else report.current?.(aboutOf(handle.snapshot().doc, attachedAbout()));
-      return true;
-    };
-    if (attach()) return;
-    const stop = references.port.subscribe(() => {
-      if (attach()) stop();
-    });
-    return stop;
-  }, [about, references, composerRef, attachedAbout, setAttachedAbout]);
-  return useCallback(
-    (change: ComposerDraftChange) => {
-      const attached = attachedAbout();
-      if (attached) report.current?.(aboutOf(change.snapshot.doc, attached));
-    },
-    [attachedAbout],
-  );
-}
-
-function aboutOf(doc: JSONContent, chip: AttachedAbout | null): NewChatAbout {
-  if (!chip) return null;
-  const isChip = (node: JSONContent | undefined) =>
-    node?.type === "composerReference" &&
-    (node.attrs?.reference as { kind?: string; documentId?: string } | undefined)?.documentId ===
-      chip.documentId;
-  const only = doc.content?.length === 1 ? doc.content[0] : undefined;
-  if (only?.type === "paragraph" && only.content?.length === 1 && isChip(only.content[0]))
-    return "follows";
-  const holds = (node: JSONContent): boolean => isChip(node) || (node.content ?? []).some(holds);
-  return holds(doc) ? { label: chip.label } : null;
 }

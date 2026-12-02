@@ -61,6 +61,16 @@ export const ChromeKernelExtension = Extension.create({
     this.storage.controller.destroy();
   },
 
+  addKeyboardShortcuts() {
+    return {
+      "Mod-a": () => {
+        const { doc } = this.editor.state;
+        const only = doc.childCount === 1 ? doc.firstChild : null;
+        return Boolean(only?.isTextblock && only.childCount === 0);
+      },
+    };
+  },
+
   addProseMirrorPlugins() {
     const { chrome, controller } = this.storage;
     const editor = this.editor;
