@@ -11,7 +11,12 @@ export type EntryRef = { kind: "file" | "folder"; id: string };
 
 export const entryKey = (ref: EntryRef): string => `${ref.kind}:${ref.id}`;
 
-export type CopyPlace = { scheme: ProjectContextTreeScheme; owner: ContextOwner; path: string };
+export type CopyPlace = {
+  scheme: ProjectContextTreeScheme;
+  mountAlias?: string;
+  owner: ContextOwner;
+  path: string;
+};
 
 export type DragEntry = {
   ref: EntryRef;

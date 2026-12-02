@@ -29,13 +29,16 @@ export function resolveLaunchLocator(input: {
     return contextRouteRequest({
       ...requested,
       scheme: input.addressed.scheme,
+      mountAlias: input.addressed.mountAlias,
       path: `/${canonicalDocumentPath(input.addressed.path)}`,
     });
   }
   if (input.draftOnly) return requested;
   const locate = (uri: string) => {
     const parsed = treeRouteLocation(uri);
-    return parsed ? { scheme: parsed.scheme, path: parsed.path } : null;
+    return parsed
+      ? { scheme: parsed.scheme, mountAlias: parsed.mountAlias, path: parsed.path }
+      : null;
   };
   const live = input.tree?.findDocument(documentId);
   const cached = live ? locate(live.uri) : null;

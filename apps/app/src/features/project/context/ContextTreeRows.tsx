@@ -59,6 +59,7 @@ export type TreeEnv = {
   onSelectFile: (scheme: ProjectContextTreeScheme, file: TreeFile) => void;
   notices: TreeNoticeWords;
   onRequestDelete: (entries: readonly DragEntry[]) => void;
+  onExtractToSpace?: (dir: TreeDirectory) => void;
   importHere?: {
     folders: boolean;
     start: (
@@ -188,6 +189,10 @@ function DirRow({
     capabilities: env.capabilities,
     create: env.creation?.request,
     onRequestDelete: env.onRequestDelete,
+    onExtractToSpace:
+      env.onExtractToSpace && !/^\/\.(?:agents|meridian)(?:\/|$)/.test(dir.path)
+        ? env.onExtractToSpace
+        : undefined,
     arriving: env.creation?.createdFolder === dir.entryId,
     onArrived: () => env.creation?.setCreatedFolder(null),
     importHere: env.importHere

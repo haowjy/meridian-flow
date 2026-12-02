@@ -1,9 +1,13 @@
 import "./document-identity-row.css";
+import { Trans } from "@lingui/react/macro";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
+import type { SpaceMountSummary } from "@/client/api/space-mounts-api";
 import { useTreeList } from "@/client/query/useProjectTree";
 import type { OpenDocument } from "@/client/stores";
+import { Chip } from "@/components/ui/chip";
 import { useTreeVersion } from "@/core/project-tree/tree-version";
 import { AgentFileState } from "@/features/agents/AgentFileState";
 import { PageNotice } from "@/features/draft-review/PageNotice";
@@ -27,6 +31,7 @@ export type DocumentIdentityBarProps = {
   projectId: string;
   editorWorkId: string | null;
   document: OpenDocument;
+  mounted?: SpaceMountSummary | null;
   readOnly?: boolean;
   onCommitted: (
     documentId: string,
@@ -40,13 +45,14 @@ export function DocumentIdentityBar({
   projectId,
   editorWorkId,
   document,
+  mounted = null,
   readOnly: readOnlyDocument = false,
   onCommitted,
   onOpenExisting,
 }: DocumentIdentityBarProps) {
   const workEnded = useTreeVersion().ended !== undefined;
   const location = tabLocation(document);
-  const readOnly = readOnlyDocument || (location.scheme !== "home" && workEnded);
+  const readOnly = readOnlyDocument || (!mounted && location.scheme !== "home" && workEnded);
   const [fieldOpen, setFieldOpen] = useState(false);
   const { file, commit } = useIdentityCommit({
     projectId,
@@ -58,7 +64,7 @@ export function DocumentIdentityBar({
   const mode = useReviewMode();
   const draftItemKey = mode?.documentId === document.documentId ? mode.itemKey : null;
   const showChip =
-    !draftItemKey && !readOnly && location.provisional && location.scheme !== "uploads";
+    !mounted && !draftItemKey && !readOnly && location.provisional && location.scheme !== "uploads";
   const placementOpen = fieldOpen && showChip;
   const manuscriptState = useManuscriptState(projectId, document);
 
@@ -89,6 +95,17 @@ export function DocumentIdentityBar({
               }}
               onOpenExisting={onOpenExisting}
             />
+          ) : null}
+          {mounted ? (
+            <>
+              <Chip kind="state" tone="neutral">
+                <Link2 className="size-3" aria-hidden />
+                {mounted.name}
+              </Chip>
+              <Chip kind="state" tone={mounted.mode === "edit" ? "jade" : "neutral"}>
+                {mounted.mode === "edit" ? <Trans>Editable</Trans> : <Trans>Read-only</Trans>}
+              </Chip>
+            </>
           ) : null}
           <ManuscriptStateSlot state={manuscriptState} />
           <IdentityChipSlot

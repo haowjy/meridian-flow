@@ -25,6 +25,8 @@ export type EditableOpenDocument = Extract<OpenDocument, { kind: "tracked" | "ne
 
 export type ContextDocumentHostProps = {
   projectId: string;
+  sessionProjectId?: string;
+  mounted?: boolean;
   document: EditableOpenDocument;
   active: boolean;
   readOnly?: boolean;
@@ -34,18 +36,22 @@ export type ContextDocumentHostProps = {
 
 export function ContextDocumentHost({
   projectId,
+  sessionProjectId,
+  mounted = false,
   document,
   active,
   readOnly = false,
   presentation = DESKTOP_DOCUMENT_PRESENTATION,
   inMain = false,
 }: ContextDocumentHostProps) {
+  const effectiveSessionProjectId = sessionProjectId ?? projectId;
   const accountId = useAccountId();
   const choice = useTreeVersionChoice(accountId, projectId);
   const { fileForDocument } = useDraftReview();
   const bindingKeys = useRef(new WeakMap<object, string>());
   const paint = useHostDocumentPaint();
-  const shownDraftId = paint?.draft?.draftId ?? null;
+  // Mounted Spaces are always live (or read-only), never drafted by the current Space's Work.
+  const shownDraftId = mounted ? null : (paint?.draft?.draftId ?? null);
   const draftRows = useOwnerDraftRows(projectId, shownDraftId);
   const draftRow = draftRows.rows.find((row) => row.documentId === document.documentId);
   const roomKnown = shownDraftId === null || draftRows.status !== "loading";
@@ -159,10 +165,10 @@ export function ContextDocumentHost({
   };
   return (
     <OpenDocumentSessionBoundary
-      projectId={projectId}
+      projectId={effectiveSessionProjectId}
       documentId={document.documentId}
-      workOnly={createdHere}
-      draftId={forkDraftId}
+      workOnly={mounted ? false : createdHere}
+      draftId={mounted ? undefined : forkDraftId}
       held={!roomKnown}
       bindingOwner={presentation.bindingOwner}
     >

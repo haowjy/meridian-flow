@@ -12,6 +12,7 @@ export function routePlaceKey(
   return destination
     ? [
         destination.scheme,
+        destination.mountAlias ?? "",
         canonicalDocumentPath(destination.path),
         owner.workId ?? "",
         owner.rootThreadId ?? "",

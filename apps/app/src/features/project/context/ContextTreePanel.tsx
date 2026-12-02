@@ -9,7 +9,7 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { SettledSearchField } from "@/components/ui/search-field";
-import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
+import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { destinationOf, isImportScheme } from "@/features/import/destination";
 import { type PickKind, useOptionalImports } from "@/features/import/ImportProvider";
 import { canPickFolders } from "@/features/import/SelectionPicker";
@@ -23,6 +23,7 @@ import type { ContextCreateKind } from "./context-create-kind";
 import { parentContextEntryPath } from "./context-entry-name";
 import { fileKindIcon } from "./context-file-icon";
 import { schemeLabel } from "./context-schemes";
+import { ExtractToSpaceDialog } from "./ExtractToSpaceDialog";
 import { matchFileSuggestions, treeFileSuggestions } from "./file-suggestions/file-suggestions";
 import { ImportHeaderAction } from "./ImportHeaderAction";
 import { useOptionalTreeCreation } from "./TreeCreationProvider";
@@ -52,6 +53,7 @@ type ContextTreeInput = {
   meta?: TreeEnv["meta"];
   folderEnd?: TreeEnv["folderEnd"];
   crossedOut?: TreeEnv["crossedOut"];
+  onExtractToSpace?: TreeEnv["onExtractToSpace"];
 };
 
 export type ContextTree = ReturnType<typeof useContextTree>;
@@ -69,6 +71,7 @@ export function useContextTree({
   meta,
   folderEnd,
   crossedOut,
+  onExtractToSpace,
 }: ContextTreeInput) {
   const controller = useOptionalTreeCreation();
   if (!controller) throw new Error("ContextTreePanel requires a TreeCreationProvider");
@@ -223,6 +226,7 @@ export function useContextTree({
             },
             notices,
             onRequestDelete: deleteEntries,
+            onExtractToSpace,
             importHere: importable
               ? {
                   folders: canPickFolders(),
@@ -258,6 +262,7 @@ export function useContextTree({
       notices,
       requestCreate,
       deleteEntries,
+      onExtractToSpace,
       onCreateDone,
       isExpanded,
       toggleEntry,
@@ -358,10 +363,13 @@ export function ContextTreeBody({
 
 export function ContextTreePanel({
   drop,
+  afterTree,
   ...input
-}: Omit<ContextTreeInput, "meta" | "folderEnd" | "crossedOut"> & {
+}: Omit<ContextTreeInput, "meta" | "folderEnd" | "crossedOut" | "onExtractToSpace"> & {
   drop: SourceDrop;
+  afterTree?: ReactNode;
 }) {
+  const [extractingFolder, setExtractingFolder] = useState<TreeDirectory | null>(null);
   const full = input.treeState.tree;
   const treeForPane = useMemo(() => {
     if (!full) return full;
@@ -383,7 +391,12 @@ export function ContextTreePanel({
   }, [full, input.rootPath, input.scheme]);
   const paneLabel =
     input.rootPath === "/.meridian/unfiled" ? t`Unfiled` : schemeLabel(input.scheme);
-  const tree = useContextTree({ ...input, treeState: { ...input.treeState, tree: treeForPane } });
+  const canExtract = input.writable && input.scheme === "space" && !input.rootPath;
+  const tree = useContextTree({
+    ...input,
+    treeState: { ...input.treeState, tree: treeForPane },
+    onExtractToSpace: canExtract ? setExtractingFolder : undefined,
+  });
   const { scheme, here, requestCreate, importScheme, pickImport, creating } = tree;
   const actions = tree.creates ? (
     <>
@@ -434,8 +447,16 @@ export function ContextTreePanel({
           }}
         />
       ) : (
-        <ContextTreeBody tree={tree} />
+        <>
+          <ContextTreeBody tree={tree} />
+          {afterTree}
+        </>
       )}
+      <ExtractToSpaceDialog
+        projectId={input.projectId}
+        folder={extractingFolder}
+        onClose={() => setExtractingFolder(null)}
+      />
     </SourcePane>
   );
 }

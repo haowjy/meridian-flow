@@ -687,6 +687,14 @@ msgstr ""
 msgid "A ZIP of Markdown files and folders. Includes Manuscript, Knowledge and Unfiled."
 msgstr ""
 
+#: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
+msgid "Access"
+msgstr ""
+
+#: src/features/project/context/ExtractToSpaceDialog.tsx
+msgid "Access here"
+msgstr ""
+
 #: src/features/editor/SyncStatus.tsx
 #: src/features/project/context/ContextDocumentHost.tsx
 msgid "Access lost (not saving to the server)"
@@ -834,6 +842,10 @@ msgstr ""
 msgid "AI write mode: {localizedValue}"
 msgstr ""
 
+#: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
+msgid "Alias (optional)"
+msgstr ""
+
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Align center"
 msgstr ""
@@ -869,6 +881,10 @@ msgstr ""
 #: src/features/account/SettingsDialog.tsx
 msgid "All your devices"
 msgstr "所有设备"
+
+#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+msgid "Allow editing"
+msgstr ""
 
 #: src/features/import/ImportPanel.tsx
 msgid "Already finished"
@@ -974,8 +990,28 @@ msgstr ""
 msgid "Attach file"
 msgstr ""
 
+#: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
+msgid "Attach space"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+msgid "Attach space…"
+msgstr ""
+
 #: src/features/chat/composer/use-file-drop.ts
 msgid "Attach to this chat"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
+msgid "Attached space access"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+msgid "Attached spaces"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
+msgid "Attaching…"
 msgstr ""
 
 #: src/features/chat/composer/work-controls/WriteModeControl.tsx
@@ -1227,6 +1263,8 @@ msgstr ""
 #: src/features/export/ExportProjectDialog.tsx
 #: src/features/links/FollowOutcomeContent.tsx
 #: src/features/project/context/entry-drag/DropChoiceMenu.tsx
+#: src/features/project/context/ExtractToSpaceDialog.tsx
+#: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Cancel"
 msgstr ""
 
@@ -1704,6 +1742,10 @@ msgstr ""
 msgid "Couldn't ask a question"
 msgstr "无法提出问题"
 
+#: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
+msgid "Couldn't attach space."
+msgstr ""
+
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Couldn't be read"
 msgstr ""
@@ -1765,6 +1807,10 @@ msgstr ""
 msgid "Couldn't delete that Work"
 msgstr ""
 
+#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+msgid "Couldn't detach"
+msgstr ""
+
 #: src/client/draft-commands/draft-command-owner.ts
 msgid "Couldn't discard"
 msgstr ""
@@ -1779,6 +1825,10 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't explore"
+msgstr ""
+
+#: src/features/project/context/ExtractToSpaceDialog.tsx
+msgid "Couldn't extract folder."
 msgstr ""
 
 #: src/features/chat/tool-renderers.tsx
@@ -1824,6 +1874,10 @@ msgstr ""
 msgid "Couldn't load Agents."
 msgstr ""
 
+#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+msgid "Couldn't load attached spaces."
+msgstr ""
+
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/SidePicker.tsx
@@ -1865,6 +1919,10 @@ msgstr ""
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Couldn't load references."
+msgstr ""
+
+#: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
+msgid "Couldn't load spaces."
 msgstr ""
 
 #: src/features/chat/TurnList.tsx
@@ -2153,6 +2211,10 @@ msgstr ""
 msgid "Couldn’t unpin {title}"
 msgstr ""
 
+#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+msgid "Couldn't update"
+msgstr ""
+
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't update that Work"
 msgstr ""
@@ -2398,6 +2460,10 @@ msgstr ""
 msgid "Destination deleted"
 msgstr ""
 
+#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+msgid "Detach"
+msgstr ""
+
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "Diagram"
@@ -2582,6 +2648,13 @@ msgstr ""
 msgid "Edit source"
 msgstr ""
 
+#: src/features/project/context/DocumentIdentityBar.tsx
+#: src/features/project/context/ExtractToSpaceDialog.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
+msgid "Editable"
+msgstr ""
+
 #: src/features/chat/command-descriptor.ts
 msgid "Edited"
 msgstr ""
@@ -2708,6 +2781,26 @@ msgstr ""
 #: src/features/agents/AgentPicker.tsx
 msgid "Extra high"
 msgstr "超高"
+
+#: src/features/project/context/ExtractToSpaceDialog.tsx
+msgid "Extract"
+msgstr ""
+
+#: src/features/project/context/ExtractToSpaceDialog.tsx
+msgid "Extract to space"
+msgstr ""
+
+#: src/features/project/context/ContextEntryActions.tsx
+msgid "Extract to space…"
+msgstr ""
+
+#: src/features/project/context/ExtractToSpaceDialog.tsx
+msgid "Extracted space access"
+msgstr ""
+
+#: src/features/project/context/ExtractToSpaceDialog.tsx
+msgid "Extracting…"
+msgstr ""
 
 #: src/features/chat/SpawnReportCard.tsx
 #: src/features/chat/subagent/SubagentMark.tsx
@@ -3265,6 +3358,7 @@ msgid "Loading document…"
 msgstr ""
 
 #: src/features/project/context/ContextTreePanel.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
 msgid "Loading files…"
 msgstr ""
 
@@ -3310,6 +3404,7 @@ msgid "Loading space…"
 msgstr ""
 
 #: src/features/home/ProjectLibrary.tsx
+#: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Loading spaces…"
 msgstr ""
 
@@ -3329,6 +3424,7 @@ msgstr ""
 #: src/features/agents/SavedDiffDialog.tsx
 #: src/features/billing/UsageCard.tsx
 #: src/features/project/context/FolderMenu.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/DocumentChoices.tsx
 #: src/features/project/side/SideExplorer.tsx
@@ -3359,6 +3455,10 @@ msgstr ""
 
 #: src/features/draft-review/draft-names.ts
 msgid "Main draft"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+msgid "Make read-only"
 msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
@@ -3692,6 +3792,10 @@ msgstr ""
 msgid "New skill"
 msgstr ""
 
+#: src/features/project/context/ExtractToSpaceDialog.tsx
+msgid "New space title"
+msgstr ""
+
 #: src/features/connections/ConnectionPanel.tsx
 msgid "New token"
 msgstr ""
@@ -3794,6 +3898,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 #: src/features/project/context/ContextTreePanel.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
 msgid "No files yet."
 msgstr ""
 
@@ -3820,6 +3925,10 @@ msgstr ""
 
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "No newline at end of file"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
+msgid "No other spaces available."
 msgstr ""
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
@@ -4375,6 +4484,13 @@ msgstr ""
 #: src/features/chat/thread-report-renderer.tsx
 msgid "Read report from {line}"
 msgstr "已读取来自 {line} 的报告"
+
+#: src/features/project/context/DocumentIdentityBar.tsx
+#: src/features/project/context/ExtractToSpaceDialog.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
+#: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
+msgid "Read-only"
+msgstr ""
 
 #: src/features/project/context/viewers/ImageViewer.tsx
 msgid "Read-only preview"
@@ -5231,6 +5347,7 @@ msgstr ""
 
 #: src/features/agents/AgentFileState.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
+#: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Space"
 msgstr ""
 
@@ -5246,7 +5363,12 @@ msgstr ""
 msgid "Space files"
 msgstr ""
 
+#: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
+msgid "Space name"
+msgstr ""
+
 #: src/features/home/NewProjectView.tsx
+#: src/features/project/context/ExtractToSpaceDialog.tsx
 #: src/features/project/shell/InlineProjectTitle.tsx
 msgid "Space title"
 msgstr ""
@@ -6545,6 +6667,7 @@ msgid "You"
 msgstr ""
 
 #: src/features/project/context/ContextTreePanel.tsx
+#: src/features/project/shell/sidebar/AttachedSpacesSection.tsx
 msgid "You can't open these files."
 msgstr ""
 
