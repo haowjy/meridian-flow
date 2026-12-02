@@ -4493,7 +4493,6 @@ msgstr "Reasoning on {0}"
 msgid "Recent activity"
 msgstr "Recent activity"
 
-#: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/mobile/ChatBreadcrumb.tsx
 #: src/features/project/shell/MainHeader.tsx
 msgid "Recent chats"

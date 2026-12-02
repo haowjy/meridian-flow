@@ -13,6 +13,7 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
+import { RowContextMenu } from "@/components/ui/row-menu";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { twinSuffix } from "@/core/project-tree/tree-view";
 import { useClock } from "@/hooks/use-clock";
@@ -294,14 +295,13 @@ function RecentChoiceRow({
   );
   const Icon = fileKindIcon(item.name);
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;
-  const listRow = (
+  const rowNode = (
     <ListRow
       density="menu"
       href={href ?? undefined}
       current={current}
       selected={row.selected}
       controlProps={selectionProps}
-      menu={menu}
       onOpen={() => {
         if (href) void router.navigate({ href });
         else onChoose(item.documentId);
@@ -313,6 +313,7 @@ function RecentChoiceRow({
       meta={relativeTime(item.openedAt, now)}
     />
   );
+  const listRow = menu ? <RowContextMenu menu={menu}>{rowNode}</RowContextMenu> : rowNode;
   return (
     <li>
       {address && projectId ? (

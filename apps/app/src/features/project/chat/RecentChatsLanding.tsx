@@ -12,12 +12,10 @@ import { ListLine, ListRow } from "@/components/ui/list-row";
 import { role } from "@/components/ui/roles";
 import { SettledSearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
-import { editorColumnChrome } from "@/features/editor/editor-column";
 import { focusMain } from "@/features/editor/focus-on-open";
 import { MainSurface } from "@/features/editor/MainSurface";
 import { useClock } from "@/hooks/use-clock";
 import { displayThreadTitle } from "@/lib/thread-title";
-import { cn } from "@/lib/utils";
 import { RecencyGroupedList } from "../RecencyGroupedList";
 import { relativeTime } from "../relative-time";
 import { useChatNavigation } from "../routing/chat-navigation";
@@ -59,30 +57,25 @@ function ChatsLanding({ projectId }: { projectId: string }) {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className={cn(editorColumnChrome, "pt-8 pb-16")}>
-        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-          <h2 className={role.sectionHeading}>
-            <Trans>Recent chats</Trans>
-          </h2>
-          <div className="flex w-full items-center gap-2 sm:w-auto">
-            <SettledSearchField
-              label={t`Find a chat`}
-              value={search}
-              onSettle={setSearch}
-              className="min-w-0 flex-1 sm:w-64 sm:flex-none"
-            />
-            <IconButton
-              variant="default"
-              size="sm"
-              label={t`New chat`}
-              onClick={startChat}
-              className="shrink-0"
-            >
-              <MessageSquarePlus aria-hidden />
-            </IconButton>
-          </div>
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 p-4 pb-16 sm:p-6">
+        <div className="flex items-center gap-2">
+          <SettledSearchField
+            label={t`Find a chat`}
+            value={search}
+            onSettle={setSearch}
+            className="min-w-0 flex-1"
+          />
+          <IconButton
+            variant="default"
+            size="sm"
+            label={t`New chat`}
+            onClick={startChat}
+            className="shrink-0"
+          >
+            <MessageSquarePlus aria-hidden />
+          </IconButton>
         </div>
-        <div className="mt-5" aria-busy={feed.isFetching || undefined}>
+        <div aria-busy={feed.isFetching || undefined}>
           <RecentChats
             projectId={projectId}
             feed={feed}
