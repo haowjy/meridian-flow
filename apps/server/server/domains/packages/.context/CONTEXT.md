@@ -132,8 +132,9 @@ is in the [Agent definition][definitions] and [package][packages] pages.
 - `save_agents` is off by default: an Agent has it only when its `tools` rules name it
   (`tools: {write: allow, save_agents: allow}`, `OPT_IN_TOOLS`). Mars's tool vocabulary has no name for it, so
   `tool-rules.ts` fills the gap after Mars projects the rules and writes the name into `tools`
-  (the full catalog plus it when the file has no allow-list). It requires `packages`; it never
-  means "all".
+  (the full catalog plus it when the file has no allow-list). If those rules grant `save_agents`
+  without document editing, the Agent gets a Warning and cannot use the tool.
+  It requires `packages`; it never means "all".
 - `files` is read from the files, not the saves: every level's Agent and skill file, winner or not,
   with its reasons (errors only), its `change` since the saved version, whether the writer picks it (`pickable`: false for a subagent or a model-only skill, which are not
   broken), what it hides and what hides it (`layerByName`), and every package's Save state. A
@@ -150,7 +151,8 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   a declaration from an Agent itself drops that name on refresh. `runsDifferently` in
   `agent-binding-names.ts` compares the reachable Agent definitions, execution settings, resolved names
   and skill-folder digests, not revision ids; saving an unrelated file does not mark the Agent
-  stale. Invoked skills pick up new folder contents when still offered. A removed model can
+  stale. Editing a model's `when` note leaves the Agent's own chats current but refreshes a
+  parent that shows the note in its roster. Invoked skills pick up new folder contents when still offered. A removed model can
   trigger refresh before a turn. A child keeps its Agent revision and rebuilds its configuration
   with the same model list and invocation patch as spawn. Its tools cannot exceed either the
   caller's current grant or the child's original grant; document access follows the resulting

@@ -17,7 +17,7 @@ import {
 
 export { rewriteBlock };
 
-export const GRAMMAR_VERSION = `mars-${version()}+flow-16`;
+export const GRAMMAR_VERSION = `mars-${version()}+flow-17`;
 
 const AGENT_PATH = /^agents\/([^/]+)\.md$/;
 const SKILL_PATH = /^skills\/([^/]+)\/SKILL\.md$/;

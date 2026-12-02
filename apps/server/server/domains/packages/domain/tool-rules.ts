@@ -3,8 +3,9 @@ import { projectRules } from "./mars.js";
 
 type Rule = Parameters<typeof projectRules>[0][number];
 export type ToolMetadata = { tools?: string[]; "disallowed-tools"?: string[] };
+type ToolWarning = (code: string, message: string, index?: number) => void;
 
-function lowerRules(rules: Rule[], warn?: (code: string, message: string, index: number) => void) {
+function lowerRules(rules: Rule[], warn?: ToolWarning) {
   const projection = projectRules(rules, "meridian-flow");
   const grants = new Set([...projection.allow, ...projection.ask]);
   const extraDenies = new Set<string>();
@@ -41,10 +42,7 @@ function lowerRules(rules: Rule[], warn?: (code: string, message: string, index:
   return { grants, denies, defaultAction: projection.default, scopedWrites };
 }
 
-export function projectTools(
-  rules: Rule[],
-  warn: (code: string, message: string, index: number) => void,
-): ToolMetadata {
+export function projectTools(rules: Rule[], warn: ToolWarning): ToolMetadata {
   const { grants, denies, defaultAction, scopedWrites } = lowerRules(rules, warn);
   // A list of grants limits document access unless it grants unscoped write or a wildcard.
   const listsGrants = rules.some(({ action }) => action !== "deny");
@@ -61,6 +59,9 @@ export function projectTools(
     );
   }
   const optIn = OPT_IN_TOOLS.filter((name) => grants.has(name) && !denies.has(name));
+  if (optIn.includes("save_agents") && denies.has("write")) {
+    warn("tools-save-needs-write", "This Agent can't save Agent files without write");
+  }
   const tools =
     defaultAction === "deny"
       ? [...grants].filter((name) => isAgentTool(name) && !denies.has(name))

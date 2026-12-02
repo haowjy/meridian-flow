@@ -521,25 +521,26 @@ export function createBoundAgentCatalog(
     const metadata = revision?.definition.metadata ?? configuration;
     const override = thread.overrides?.model;
     const effort = thread.overrides?.effort;
-    if (
-      override == null ||
-      override === configuration.model ||
-      input.modelUnavailable(override).length > 0
-    ) {
-      return effort == null ? configuration : { ...configuration, effort };
-    }
-    const choice = pickerModelChoice(
-      metadata,
-      input.offeredModels.find(({ id }) => id === override) ?? {
-        id: override,
-        displayName: override,
-      },
-    );
+    const changedModel =
+      override != null &&
+      override !== configuration.model &&
+      input.modelUnavailable(override).length === 0;
+    if (!changedModel && effort == null) return configuration;
+
+    const choice = changedModel
+      ? pickerModelChoice(
+          metadata,
+          input.offeredModels.find(({ id }) => id === override) ?? {
+            id: override,
+            displayName: override,
+          },
+        )
+      : configuration;
     const { effort: _effort, modelName: _modelName, ...base } = configuration;
     return {
       ...base,
       ...modelSettings(
-        metadata,
+        changedModel ? metadata : { effort: configuration.effort },
         choice,
         effort ?? invocationEffort(invocationOverlay?.overrides?.effort),
       ),

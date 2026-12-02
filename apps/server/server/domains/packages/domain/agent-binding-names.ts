@@ -121,13 +121,21 @@ export async function runsDifferently(
       targets: names.namedTargets.map(({ name }) => name),
     };
   };
-  const behaviour = ({
-    systemPrompt,
-    metadata: { skills, subagents, sandbox, models, ...knobs },
-  }: CompiledAgentDefinition) =>
+  const behaviour = (
+    {
+      systemPrompt,
+      metadata: { skills, subagents, sandbox, models, ...knobs },
+    }: CompiledAgentDefinition,
+    rosterTarget = false,
+  ) =>
     signature({
       systemPrompt,
-      knobs: { ...knobs, models: models?.map(({ sandbox, ...entry }) => entry) },
+      knobs: {
+        ...knobs,
+        models: models?.map(({ sandbox, when, ...entry }) =>
+          rosterTarget && entry.match !== "glob" ? { ...entry, when } : entry,
+        ),
+      },
     });
   async function differs(old: ResolvedAgentNames, next: ResolvedAgentNames): Promise<boolean> {
     if (signature(shape(old)) !== signature(shape(next))) return true;
@@ -140,7 +148,7 @@ export async function runsDifferently(
       if (a !== b) {
         const [left, right] = await Promise.all([store.readRevision(a), store.readRevision(b)]);
         if (!left || !right) throw new Error("Retained Agent graph references a missing revision");
-        if (behaviour(left.definition) !== behaviour(right.definition)) return true;
+        if (behaviour(left.definition, true) !== behaviour(right.definition, true)) return true;
       }
       if (await differs(before.configuration.agents[a], after.configuration.agents[b])) return true;
     }

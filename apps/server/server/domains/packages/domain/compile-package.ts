@@ -349,7 +349,8 @@ function draftAgent(
 
   if (fields.tools.length || reading.frontmatter.some(([key]) => key === "tools")) {
     draft.tools = projectTools(fields.tools, (code, message, index) => {
-      draft.warnings.push(flow(file, code, message, "warning", ["tools", index]));
+      const path = index === undefined ? ["tools"] : ["tools", index];
+      draft.warnings.push(flow(file, code, message, "warning", path));
     });
   }
   return draft;
