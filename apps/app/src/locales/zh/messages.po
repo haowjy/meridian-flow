@@ -323,8 +323,12 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/date-groups.ts
-msgid "{days}d"
-msgstr "{days}天"
+#~ msgid "{days}d"
+#~ msgstr "{days}天"
+
+#: src/lib/date-groups.ts
+msgid "{days}d ago"
+msgstr ""
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{documents, plural, one {# document} other {# documents}}"
@@ -376,8 +380,12 @@ msgid "{hours, plural, one {# hour ago} other {# hours ago}}"
 msgstr ""
 
 #: src/lib/date-groups.ts
-msgid "{hours}h"
-msgstr "{hours}小时"
+#~ msgid "{hours}h"
+#~ msgstr "{hours}小时"
+
+#: src/lib/date-groups.ts
+msgid "{hours}h ago"
+msgstr ""
 
 #: src/features/agents/findings.ts
 msgid "{key} isn't a known key, so it has no effect"
@@ -408,8 +416,12 @@ msgid "{minutes} min ago"
 msgstr ""
 
 #: src/lib/date-groups.ts
-msgid "{minutes}m"
-msgstr "{minutes}分钟"
+#~ msgid "{minutes}m"
+#~ msgstr "{minutes}分钟"
+
+#: src/lib/date-groups.ts
+msgid "{minutes}m ago"
+msgstr ""
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Copy # file to…} other {Copy # files to…}}"
@@ -3302,6 +3314,7 @@ msgid "Jump to in chat"
 msgstr "跳转到聊天中的位置"
 
 #: src/features/connections/connection-status.ts
+#: src/lib/date-groups.ts
 msgid "just now"
 msgstr ""
 
@@ -4247,8 +4260,8 @@ msgid "Nothing uploaded yet. Pick {name} again to continue."
 msgstr ""
 
 #: src/lib/date-groups.ts
-msgid "now"
-msgstr "刚刚"
+#~ msgid "now"
+#~ msgstr "刚刚"
 
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "Now"
@@ -4407,8 +4420,8 @@ msgid "Opening the link"
 msgstr ""
 
 #: src/features/chat/ask/AskTakeover.tsx
-msgid "Or type your own answer"
-msgstr "或输入你自己的回答"
+#~ msgid "Or type your own answer"
+#~ msgstr "或输入你自己的回答"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "ordered"
@@ -4425,6 +4438,10 @@ msgstr ""
 
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Other drafts"
+msgstr ""
+
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Other…"
 msgstr ""
 
 #: src/features/chat/chat-card-copy.ts
@@ -6246,6 +6263,10 @@ msgstr ""
 #: src/features/debug/llm-calls/LlmCallsViewer.tsx
 msgid "Turns {0}"
 msgstr "轮次 {0}"
+
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Type your own answer…"
+msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "ul"

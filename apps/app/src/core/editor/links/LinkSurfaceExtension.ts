@@ -33,7 +33,6 @@ import {
   createLinkAnswerCache,
   goneLinkDocumentId,
   type LinkKey,
-  linkFolderId,
   linkKeyOfMark,
 } from "./link-resolution";
 import {
@@ -54,7 +53,7 @@ export function openLinkForm(editor: Editor | null): boolean {
   return true;
 }
 
-export function followLinkFrom(editor: Editor, key: LinkKey, at: LinkPoint): LinkFollowResult {
+export function followLinkFrom(editor: Editor, key: LinkKey, _at: LinkPoint): LinkFollowResult {
   const pending = parseLinkRef(key.ref);
   if (pending?.kind === "doc") {
     const upload = uploads.of(pending.documentId);
@@ -68,12 +67,6 @@ export function followLinkFrom(editor: Editor, key: LinkKey, at: LinkPoint): Lin
   const answer = getLinkAnswerCache(editor)?.read(key) ?? null;
   if (!surface || (answer?.state === "gone" && !goneLinkDocumentId(answer, key)))
     return "unavailable";
-  const folderId = linkFolderId(answer, key);
-  if (folderId) {
-    if (!surface.navigator) return "unavailable";
-    surface.openFolder({ folderId, at });
-    return "navigated";
-  }
   return followLink({ target: classifyLinkTarget(key.href), ref: key.ref }, surface.navigator);
 }
 

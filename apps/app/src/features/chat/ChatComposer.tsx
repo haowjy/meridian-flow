@@ -9,7 +9,6 @@ import { chatUploadPort } from "@/features/chat/composer/chat-upload-port";
 import type { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";
 import { mainTabStripHasFocus, usePanePlace } from "@/features/project/pane-place";
 import { useOpenPlacedDocument } from "@/features/project/review-launch";
-import { useAskTakeover } from "./ask/useAskTakeover";
 import { AnchoredCards } from "./ChatCards";
 import { ChatComposerToolbar } from "./ChatComposerToolbar";
 import { DraftDock } from "./DraftDock";
@@ -38,6 +37,7 @@ type ChatComposerProps = {
   referenceCatalog: ReturnType<typeof useReferenceBrowserCatalog>;
   chatCommands: readonly ComposerChatCommand[];
   hasComposerCards: boolean;
+  askOpen?: boolean;
   onSubmit: (envelope: ComposerSubmitEnvelope) => Promise<boolean>;
   onStop: () => void;
 };
@@ -62,6 +62,7 @@ function ChatComposerComponent({
   referenceCatalog,
   chatCommands,
   hasComposerCards,
+  askOpen = false,
   onSubmit,
   onStop,
 }: ChatComposerProps) {
@@ -78,7 +79,6 @@ function ChatComposerComponent({
     },
     [ref],
   );
-  const takeover = useAskTakeover(accountId, threadId, composer);
   const dock = useDraftDock({ threadId, generating, active });
   const openReferenceDocument = useOpenPlacedDocument(projectId);
   const onOpenReference = useCommittedEvent((reference: { uri: string; documentId: string }) => {
@@ -96,7 +96,7 @@ function ChatComposerComponent({
         onDraftChange={draft.updateDraft}
         onOpenReference={onOpenReference}
         ref={composerRef}
-        takeover={takeover}
+        askOpen={askOpen}
         fileDropActive={fileDropActive}
         attached={
           <>

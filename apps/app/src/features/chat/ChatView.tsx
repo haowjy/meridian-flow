@@ -32,7 +32,6 @@ import { useSetThreadOverrides, useThreadOverrides } from "@/client/query/useSet
 import { useTopChat } from "@/client/query/useTopChat";
 import {
   useIsThreadPendingCreation,
-  useOpenAsk,
   useRunStateSlice,
   useThreadActions,
   useThreadAsks,
@@ -54,6 +53,7 @@ import { useChatNavigation } from "@/features/project/routing/chat-navigation";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { prewarmMarkdownStreaming } from "@/rich-content/markdown-stream-service";
 import { TranscriptLinkNavigationContext } from "@/rich-content/TranscriptReference";
+import { useAskTakeover } from "./ask/useAskTakeover";
 import { type ChatCardHandlers, ChatCardsProvider, sameChatCards } from "./ChatCards";
 import { ChatComposer } from "./ChatComposer";
 import { ChatContextNavigationProvider } from "./ChatContextNavigation";
@@ -143,9 +143,10 @@ export function ChatView({
   useThreadWorkProjections({ threadId, projectId });
   const composerRef = useRef<ComposerHandle>(null);
   useRegisterChatComposer(threadId, composerRef);
-  const askOpen = useOpenAsk(threadId) !== null;
+  const accountId = useAccountId();
+  const openAsk = useAskTakeover(accountId, threadId, composerRef);
   const fileDrop = useFileDrop({
-    enabled: active && !askOpen,
+    enabled: active,
     onDrop: (entries) => composerRef.current?.attachFiles(entries),
   });
   const chatSurfaceRef = useRef<HTMLDivElement>(null);
@@ -156,7 +157,6 @@ export function ChatView({
   }, [active]);
 
   const controller = useMeridianAgent();
-  const accountId = useAccountId();
   const accountSignal = useAccountEpochSignal();
   const openThread = useOpenChatThread();
   const navigation = useChatNavigation();
@@ -692,6 +692,7 @@ export function ChatView({
                   referenceCatalog={referenceCatalog}
                   chatCommands={chatCommands}
                   hasComposerCards={composerCards.length > 0}
+                  askOpen={openAsk !== null}
                   onSubmit={handleSubmit}
                   onStop={handleStop}
                 />
@@ -722,6 +723,7 @@ export function ChatView({
                           inherited={inheritedView}
                           onRetryInherited={inherited.failed ? inherited.retry : null}
                           threadUsage={snapshotThreadUsage}
+                          openAsk={openAsk}
                         />
                       </div>
                     </SubagentStopScope>

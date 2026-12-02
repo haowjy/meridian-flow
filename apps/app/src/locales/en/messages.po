@@ -323,8 +323,12 @@ msgstr "{days, plural, one {Deleted forever in # day.} other {Deleted forever in
 #~ msgstr "{days, plural, one {Gone for good in # day.} other {Gone for good in # days.}}"
 
 #: src/lib/date-groups.ts
-msgid "{days}d"
-msgstr "{days}d"
+#~ msgid "{days}d"
+#~ msgstr "{days}d"
+
+#: src/lib/date-groups.ts
+msgid "{days}d ago"
+msgstr "{days}d ago"
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{documents, plural, one {# document} other {# documents}}"
@@ -376,8 +380,12 @@ msgid "{hours, plural, one {# hour ago} other {# hours ago}}"
 msgstr "{hours, plural, one {# hour ago} other {# hours ago}}"
 
 #: src/lib/date-groups.ts
-msgid "{hours}h"
-msgstr "{hours}h"
+#~ msgid "{hours}h"
+#~ msgstr "{hours}h"
+
+#: src/lib/date-groups.ts
+msgid "{hours}h ago"
+msgstr "{hours}h ago"
 
 #: src/features/agents/findings.ts
 msgid "{key} isn't a known key, so it has no effect"
@@ -408,8 +416,12 @@ msgid "{minutes} min ago"
 msgstr "{minutes} min ago"
 
 #: src/lib/date-groups.ts
-msgid "{minutes}m"
-msgstr "{minutes}m"
+#~ msgid "{minutes}m"
+#~ msgstr "{minutes}m"
+
+#: src/lib/date-groups.ts
+msgid "{minutes}m ago"
+msgstr "{minutes}m ago"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Copy # file to…} other {Copy # files to…}}"
@@ -3302,6 +3314,7 @@ msgid "Jump to in chat"
 msgstr "Jump to in chat"
 
 #: src/features/connections/connection-status.ts
+#: src/lib/date-groups.ts
 msgid "just now"
 msgstr "just now"
 
@@ -4247,8 +4260,8 @@ msgid "Nothing uploaded yet. Pick {name} again to continue."
 msgstr "Nothing uploaded yet. Pick {name} again to continue."
 
 #: src/lib/date-groups.ts
-msgid "now"
-msgstr "now"
+#~ msgid "now"
+#~ msgstr "now"
 
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "Now"
@@ -4407,8 +4420,8 @@ msgid "Opening the link"
 msgstr "Opening the link"
 
 #: src/features/chat/ask/AskTakeover.tsx
-msgid "Or type your own answer"
-msgstr "Or type your own answer"
+#~ msgid "Or type your own answer"
+#~ msgstr "Or type your own answer"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "ordered"
@@ -4426,6 +4439,10 @@ msgstr "Other chats"
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Other drafts"
 msgstr "Other drafts"
+
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Other…"
+msgstr "Other…"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Out of credits"
@@ -6246,6 +6263,10 @@ msgstr "Turn into"
 #: src/features/debug/llm-calls/LlmCallsViewer.tsx
 msgid "Turns {0}"
 msgstr "Turns {0}"
+
+#: src/features/chat/ask/AskTakeover.tsx
+msgid "Type your own answer…"
+msgstr "Type your own answer…"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "ul"

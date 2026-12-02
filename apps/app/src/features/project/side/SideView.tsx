@@ -28,6 +28,7 @@ import type { NewChatAbout } from "@/features/chat/CreationComposer";
 import { openDocumentFromDraftGroup } from "../context/open-document-from-draft";
 import { useDescribeProjectDocument } from "../context/open-project-document";
 import { recentOpening } from "../context/recent-opening";
+import { revealFolderInSidebar } from "../context/tree-reveal";
 import { useRecordOpenedDocument } from "../context/use-record-opened-document";
 import { type PanePlace, useOptionalPanePlace } from "../pane-place";
 import { useChatNavigation } from "../routing/chat-navigation";
@@ -38,11 +39,14 @@ import {
   type Describing,
   fitsBeside,
   type MainForSide,
+  mainMode,
   placeIn,
   resolveSide,
   type SettledSide,
   type SideFailure,
 } from "./side-item";
+
+export type BrowseFolderTarget = { folderId: string; seq: number };
 
 export type SideItem = {
   item: Item | null;
@@ -60,6 +64,9 @@ type SideView = {
   newChatAbout: NewChatAbout;
   reportNewChatAbout: (about: NewChatAbout) => void;
   revealed: number;
+  browseFolder: BrowseFolderTarget | null;
+  openFolder: (folderId: string) => void;
+  clearBrowseFolder: () => void;
   place: Place;
   descriptions: Descriptions;
 };
@@ -285,13 +292,30 @@ export function SideViewProvider({
 
   const [newChatAbout, reportNewChatAbout] = useState<NewChatAbout>("follows");
   const [revealed, setRevealed] = useState(0);
+  const [browseFolder, setBrowseFolder] = useState<BrowseFolderTarget | null>(null);
+  const browseSeq = useRef(0);
   const mainRef = useRef(main);
   mainRef.current = main;
+  const clearBrowseFolder = useCallback(() => setBrowseFolder(null), []);
+  const openFolder = useCallback(
+    (folderId: string) => {
+      if (mainMode(mainRef.current) === "chat") {
+        writeLastShownDocument(accountId, projectId, null);
+        browseSeq.current += 1;
+        setBrowseFolder({ folderId, seq: browseSeq.current });
+        setRevealed((count) => count + 1);
+        return;
+      }
+      revealFolderInSidebar(folderId);
+    },
+    [accountId, projectId],
+  );
   const place = useCallback<Place>(
     (item, draft) => {
       const pane = placeIn(item.kind, mainRef.current);
       if (pane === "main") return pane;
       if (item.kind === "document") {
+        setBrowseFolder(null);
         if (draft)
           setDocumentView(accountId, projectId, item.documentId, {
             pin: { draftId: draft.draftId, itemKey: draft.itemKey },
@@ -319,6 +343,9 @@ export function SideViewProvider({
       newChatAbout,
       reportNewChatAbout,
       revealed,
+      browseFolder,
+      openFolder,
+      clearBrowseFolder,
       place,
       descriptions,
     }),
@@ -330,6 +357,9 @@ export function SideViewProvider({
       hostChatId,
       newChatAbout,
       revealed,
+      browseFolder,
+      openFolder,
+      clearBrowseFolder,
       place,
       descriptions,
     ],
@@ -432,4 +462,16 @@ export function usePlaceChat(): (threadId: string, from: PanePlace | undefined) 
 
 export function useSideRevealed(): number {
   return useSideView().revealed;
+}
+
+export function useBrowseFolder(): BrowseFolderTarget | null {
+  return useSideView().browseFolder;
+}
+
+export function useClearBrowseFolder(): () => void {
+  return useSideView().clearBrowseFolder;
+}
+
+export function useOptionalOpenProjectFolder(): ((folderId: string) => void) | undefined {
+  return useContext(SideViewContext)?.openFolder;
 }

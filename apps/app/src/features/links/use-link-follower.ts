@@ -35,6 +35,7 @@ export function useLinkFollower({
   resolution: providedResolution,
   active = true,
   open,
+  openFolder,
   reporter,
 }: {
   scope: LinkResolutionScope | "pending" | null;
@@ -42,6 +43,7 @@ export function useLinkFollower({
   resolution?: LinkAnswerCache | null;
   active?: boolean;
   open: LinkDestination;
+  openFolder?: (folderId: string) => void;
   reporter: FollowReporter;
 }): LinkFollower {
   const [ownedResolution] = useState<LinkAnswerCache | null>(() =>
@@ -61,9 +63,9 @@ export function useLinkFollower({
   const baseUri = ready?.baseUri ?? null;
   const holderDocumentId = ready?.holderDocumentId ?? null;
 
-  const latest = useRef({ open, reporter });
+  const latest = useRef({ open, openFolder, reporter });
   useLayoutEffect(() => {
-    latest.current = { open, reporter };
+    latest.current = { open, openFolder, reporter };
   });
 
   const scopeWaiters = useRef(new Set<() => void>());
@@ -197,6 +199,7 @@ export function useLinkFollower({
         ref,
         resolution,
         open: (document) => (policy?.open ?? latest.current.open)(document),
+        openFolder: (folderId) => latest.current.openFolder?.(folderId),
         reporter: owned,
         signal: controller.signal,
         scopeReady,

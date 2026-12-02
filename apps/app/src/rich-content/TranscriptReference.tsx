@@ -34,6 +34,7 @@ import { FolderMenu, useFolderMenuHost } from "@/features/project/context/Folder
 
 export type TranscriptLinkNavigation = {
   follow(target: LinkTarget): void;
+  openFolder?: (folderId: string) => void;
   canFollow(target: LinkTarget): boolean;
   resolution: LinkAnswerCache | null;
   watch: LinkRequester["watch"];
@@ -100,15 +101,18 @@ export function TranscriptReference({
       : answer?.state === "folder"
         ? answer.folder.folderId
         : null;
-  const folderMenu = menuFolderId && folderHost && !gone ? menuFolderId : null;
+  const openFolder = menuFolderId && !gone ? navigation?.openFolder : undefined;
+  const folderMenu = menuFolderId && !openFolder && folderHost && !gone ? menuFolderId : null;
   const follow =
-    exact?.kind === "document"
-      ? resolution?.available && onOpen
-        ? () => onOpen(resolution.id)
-        : undefined
-      : navigation && syntax && syntaxFollowable && !folderMenu
-        ? () => navigation.follow(syntax)
-        : undefined;
+    openFolder && menuFolderId
+      ? () => openFolder(menuFolderId)
+      : exact?.kind === "document"
+        ? resolution?.available && onOpen
+          ? () => onOpen(resolution.id)
+          : undefined
+        : navigation && syntax && syntaxFollowable && !folderMenu
+          ? () => navigation.follow(syntax)
+          : undefined;
   const label = authoredLabel !== "true" && resolution?.available ? resolution.label : children;
   const drag = useReferenceDrag(
     exact && resolution?.available
@@ -194,6 +198,22 @@ export function TranscriptReference({
       </ContextMenuContent>
     </ContextMenu>
   );
+}
+
+export function InlineCodeReference({
+  target,
+  children,
+}: {
+  target: Extract<LinkTarget, { kind: "scheme" }>;
+  children: ReactNode;
+}) {
+  const navigation = useContext(TranscriptLinkNavigationContext);
+  const canFollow = Boolean(navigation?.canFollow(target));
+  const answer = useLinkAnswer(canFollow ? navigation : undefined, canFollow ? target.uri : null);
+  if (answer?.state === "document" || answer?.state === "folder") {
+    return <TranscriptReference data-target-href={target.uri}>{children}</TranscriptReference>;
+  }
+  return <code>{children}</code>;
 }
 
 function useLinkAnswer(
