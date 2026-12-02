@@ -104,7 +104,7 @@ hosts change; a change in a provider's cost is reported by the refresh, never ap
 each schedule with its own tier (`pricing.ts`): writer dollars × the 1.15 margin, rounded up, is the debit; `costUsd` is
 writer dollars before margin; the provider cost, host, host model, rates and source go in `pricingSnapshot` (older rows
 have none). Writer price tiers bill the catalog's long-context rates whenever a request crosses a provider tier;
-compaction thresholds come from `compactionPolicyFor` rather than `inputTierTokens`.
+compaction thresholds come from `compactionPolicyFor` instead of price tiers.
 
 Billing charges the catalog's writer prices, never live data; a charge's `pricingSnapshot.source` reads `Flow writer price
 (model-catalog.json)` and its `providerCost.source` reads `models.dev snapshot <date>`, plus the fact's source for an
@@ -194,7 +194,7 @@ turn it off).
 
 Claude and GPT-5.6+ rows carry both write rates through `longCacheWrite` (Claude 1.25x input short, 2x long; OpenAI 1.25x short, 2.5x long).
 OpenAI GPT-5.6+ writer prices carry a 272K tier of absolute rates: the whole request at 2x input and cache, 1.5x output
-above it (`inputTierTokens` is its size). The snapshot has no effective dates; a `price` fact's report line says to delete it
+above it. The snapshot has no effective dates; a `price` fact's report line says to delete it
 once models.dev lists the rate.
 
 Each model row's `reasoning: { efforts, thinksByDefault? }` lists the levels models.dev gives in `reasoning_options`, as

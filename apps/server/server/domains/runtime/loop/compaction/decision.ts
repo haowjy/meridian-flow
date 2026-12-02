@@ -106,20 +106,22 @@ export function decideCompaction(input: {
   pinnedRequestTurnIds?: ReadonlySet<string>;
   controlMessageId?: string;
   instructions?: string;
-  baseline: { inputTokens: number; messageCount: number } | null;
   tokenizer: TokenizerFamily;
-  tokensBefore?: number;
+  tokensBefore: number;
 }): CompactionDecision {
   const fitLimitTokens = input.forcedDecision?.fitLimitTokens ?? input.fitLimitTokens;
-  const tokensBefore = input.tokensBefore ?? estimateRequestTokens(input);
+  const { tokensBefore } = input;
   if (!input.forcedDecision && tokensBefore < input.triggerTokens) return { kind: "generate" };
   const autoBelowHardFit = !input.forcedDecision && tokensBefore < fitLimitTokens;
+  // Reserve a full wrap-up room below warn so the summary and next turns don't immediately re-trigger compaction.
+  const wrapUpRoom = Math.max(0, input.tailBudgetBaseTokens - input.triggerTokens);
+  const autoTargetTokens = Math.max(0, input.triggerTokens - wrapUpRoom);
   const planInput = {
     turns: input.turns,
     blocks: input.blocks,
     fitLimitTokens,
     tailBudgetBaseTokens: Math.min(input.tailBudgetBaseTokens, fitLimitTokens, tokensBefore),
-    ...(autoBelowHardFit ? { tailLimitTokens: Math.min(input.triggerTokens, fitLimitTokens) } : {}),
+    ...(autoBelowHardFit ? { tailLimitTokens: Math.min(autoTargetTokens, fitLimitTokens) } : {}),
     pinnedRequestTurnIds: input.pinnedRequestTurnIds,
     fixedOverheadTokens: estimateRequestTokens({
       tokenizer: input.tokenizer,
@@ -159,7 +161,7 @@ export function decideCompaction(input: {
   if (plan.outcome !== "planned" || !plan.minimalTailFits) {
     return { kind: "too_large", plan };
   }
-  if (autoBelowHardFit && plan.minimalTailTokens >= input.triggerTokens) {
+  if (autoBelowHardFit && plan.minimalTailTokens >= autoTargetTokens) {
     return { kind: "generate" };
   }
   return {

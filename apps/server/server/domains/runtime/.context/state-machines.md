@@ -270,11 +270,14 @@ stateDiagram-v2
 ```
 
 - **Eligibility:** At least one assistant response exists since the latest complete compaction,
-  no wrap-up marker exists since that compaction, and automatic compaction would land below
-  `warnThresholdTokens`.
+  no wrap-up marker exists since that compaction, and automatic compaction leaves a full
+  wrap-up room below `warnThresholdTokens`.
 - **Unrestricted tools:** All normal tools stay enabled during `wrap_up`; a tool-free reply
   ends the run cleanly instead of compacting inline, and the next run compacts first because
   the marker is already persisted.
-- **No repeated-compaction loop:** If un-cuttable context (system prompt, pinned turns, and
-  minimal tail) already meets or exceeds `warnThresholdTokens`, automatic compaction is
-  skipped and generation continues up to `hardFitLimitTokens`.
+- **No repeated-compaction loop:** Automatic compaction plans optional tail retention and
+  checks the minimal tail against `warnThresholdTokens - wrapUpRoom` (where
+  `wrapUpRoom = compactThresholdTokens - warnThresholdTokens`), leaving room for the summary
+  and follow-up turns before `warnThresholdTokens`. If un-cuttable context (system prompt,
+  pinned turns, and minimal tail) cannot leave that room, automatic compaction is skipped
+  and generation continues up to `hardFitLimitTokens`.

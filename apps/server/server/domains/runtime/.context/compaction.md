@@ -43,9 +43,12 @@ complete compaction) rather than in-memory continuation state; see
 [Compaction wrap-up](state-machines.md#compaction-wrap-up). All normal tools remain enabled
 during the wrap-up room (`tokens <= compactThresholdTokens`). A tool-free reply ends the run
 cleanly and the next run compacts first; tool continuations past `compactThresholdTokens`
-compact mid-run. Automatic compaction is skipped when un-cuttable context (system prompt,
-pinned turns, and minimal tail) already meets or exceeds `warnThresholdTokens`, letting the
-chat generate up to `hardFitLimitTokens` instead of compacting on every turn.
+compact mid-run. Automatic compaction reserves a full wrap-up room below
+`warnThresholdTokens` (`warnThresholdTokens - (compactThresholdTokens - warnThresholdTokens)`)
+for both optional tail retention and the minimal-tail check: if un-cuttable context (system
+prompt, pinned turns, and minimal tail) cannot leave that room, automatic compaction is
+skipped and the chat generates up to `hardFitLimitTokens` instead of compacting on every
+turn.
 
 A message waiting behind a queued write-mode switch makes the successor commit
 [yield](controls.md#the-yield) instead: C completes with its own outcome and no B

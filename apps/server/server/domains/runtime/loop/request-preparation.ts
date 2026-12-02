@@ -191,7 +191,6 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
         controlMessageId: input.controlMessageId,
         instructions: input.instructions,
         pinnedRequestTurnIds: input.pinnedRequestTurnIds,
-        baseline,
         tokenizer,
         tokensBefore: requestTokens,
       });
@@ -203,12 +202,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
           throw new CompactionPreparationError("context_too_large");
         }
         compaction = { kind: "generate" };
-      } else if (
-        isAutomatic &&
-        compaction.kind === "compact" &&
-        !compaction.knownTooLarge &&
-        !hasWrapUpMarker
-      ) {
+      } else if (isAutomatic && compaction.kind === "compact" && !hasWrapUpMarker) {
         const answeredTurns = new Set(
           input.blocks.filter((block) => block.responseId !== null).map((block) => block.turnId),
         );

@@ -256,7 +256,7 @@ describe("resolveCompactionTrigger", () => {
 });
 
 describe("decideCompaction repeated-compaction guard", () => {
-  it("skips automatic compaction when un-cuttable context already exceeds warn, then compacts at hard fit", () => {
+  it("skips automatic compaction unless minimal tail leaves a full wrap-up room below warn, then compacts at hard fit", () => {
     const request = turn("req-1", 1, "user");
     const answer = turn("ans-1", 2, "assistant");
     const pinned = turn("req-2", 3, "user");
@@ -275,29 +275,35 @@ describe("decideCompaction repeated-compaction guard", () => {
       }),
       promptCacheRetention: "long" as const,
     };
+    const tokensBefore = estimateRequestTokens({
+      request: generateRequest,
+      baseline: null,
+      tokenizer: "anthropic",
+    });
 
-    const skipped = decideCompaction({
+    // minimalTailTokens is ~1,800: below warn (2,000), but inside the 400-token wrap-up margin (2,000 - 400 = 1,600)
+    const skippedNearWarn = decideCompaction({
       request: generateRequest,
       turns,
       activeHistory: { turns, blocks },
       blocks,
-      triggerTokens: 500,
-      tailBudgetBaseTokens: 700,
+      triggerTokens: 2_000,
+      tailBudgetBaseTokens: 2_400,
       fitLimitTokens: 10_000,
-      baseline: null,
       tokenizer: "anthropic",
+      tokensBefore,
     });
-    expect(skipped).toEqual({ kind: "generate" });
+    expect(skippedNearWarn).toEqual({ kind: "generate" });
 
+    // Once tokensBefore reaches hardFit, compaction runs even when minimalTail sits near warn
     const forcedAtHardFit = decideCompaction({
       request: generateRequest,
       turns,
       activeHistory: { turns, blocks },
       blocks,
-      triggerTokens: 500,
-      tailBudgetBaseTokens: 700,
-      fitLimitTokens: 2_000,
-      baseline: null,
+      triggerTokens: 2_000,
+      tailBudgetBaseTokens: 2_400,
+      fitLimitTokens: 2_200,
       tokenizer: "anthropic",
       tokensBefore: 2_500,
     });
