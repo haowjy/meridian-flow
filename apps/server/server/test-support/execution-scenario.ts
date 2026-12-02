@@ -113,8 +113,8 @@ export async function executionScenario(db: Database, ids = executionIds()) {
       sequence: 7,
       content: buildInvocationCardContent(
         invocationCardProps({
-          agent: "critic",
-          agentName: "critic",
+          agent: "fixture-reviewer",
+          agentName: "fixture-reviewer",
           correlation: {
             parentTurnId: ids.callerTurn,
             toolCallId: "spawn-1",
@@ -137,7 +137,7 @@ export async function executionScenario(db: Database, ids = executionIds()) {
     callerTurnId: ids.callerTurn,
     toolCallId: "spawn-1",
     cardBlockId: ids.card ?? null,
-    ...(ids.card ? { agentSlug: "critic" } : {}),
+    ...(ids.card ? { agentSlug: "fixture-reviewer" } : {}),
   };
   return {
     ids,
