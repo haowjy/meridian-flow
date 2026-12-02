@@ -16,7 +16,6 @@ import {
   createBoundAgentCatalog,
   createDrizzleAgentRevisionStore,
   noLevelFiles,
-  resolveAgentConfiguration,
 } from "../../domains/packages/index.js";
 import { createToolExecutor, createToolRegistry } from "../../domains/runtime/index.js";
 import { loadUserSkillBody } from "../../domains/runtime/loop/available-skills.js";
@@ -101,11 +100,13 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
       ).definitions[0];
       const general = generalRow && (await agentRevisions.readRevision(generalRow.id));
       if (!general) throw new Error("General definition missing");
-      const configuration = await resolveAgentConfiguration({
-        revision: general,
-        store: agentRevisions,
-        modelFor: (name) => name ?? "fixture-model",
-      });
+      const configuration = {
+        model: "fixture-model",
+        skills: { load: [], available: [] },
+        namedTargets: [],
+        agents: {},
+        permission: "edit" as const,
+      };
       await agentRevisions.bindThread(PARENT, general.id, configuration, null);
       await agentRevisions.bindThread(CHILD, null, configuration, null);
 

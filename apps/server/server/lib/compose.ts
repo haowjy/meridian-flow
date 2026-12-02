@@ -1034,6 +1034,7 @@ export async function createProductionApp(input: {
     eventWriter: threadEventHub,
     readActivity,
     agentRevisions,
+    agentCatalog,
     eventSink,
   });
   let handoffBriefs!: HandoffBriefs;

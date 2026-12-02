@@ -223,7 +223,7 @@ export type AgentReport = {
   artifacts?: ArtifactRef[];
 };
 
-export type SpawnResult =
+export type SpawnResult = { warnings?: string[] } & (
   | { status: "completed"; execution: TurnId; outcome: "succeeded"; report: AgentReport }
   | {
       status: "background";
@@ -242,7 +242,8 @@ export type SpawnResult =
       report?: AgentReport;
       partial?: boolean;
       reason?: string | null;
-    };
+    }
+);
 
 type AssertJsonValue<T extends JsonValue> = T;
 type _SpawnResultIsJsonValue = AssertJsonValue<SpawnResult>;

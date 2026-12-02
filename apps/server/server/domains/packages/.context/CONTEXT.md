@@ -28,9 +28,7 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   Mars's levels are used as it grades them (Error: won't load; Warning: written but won't take
   effect; Info: nothing lost) except `definition.duplicate-name` (two Agents or two skills with one
   `name`, compared case-sensitively as Mars does): a Warning, because both work and the picker tells
-  Agents apart by file; `fromMars` writes Flow's own message for it. Flow replaces Mars's
-  missing-skill and missing-provider findings with Warnings at the unresolved entries, since
-  Flow only resolves skills in the same package. A retired restricting key
+  Agents apart by file; `fromMars` writes Flow's own message for it. A retired restricting key
   (`permission`, `disallowed-tools`, `field.retired`) says the Agent "is not limited by it". Warnings
   that lose a restriction (`losesRestriction`) come first in a Save.
   Mars never speaks of a path Flow couldn't read: `checkFiles` gives Mars an empty file there and
@@ -38,12 +36,10 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   Info is kept in the package status and stored rows (the editor marks a key "not in effect" from
   `field.unknown`); `shownFindings` (`@meridian/contracts/agents`) drops it, and every list, chip,
   count, Save result and the `save_agents` text goes through it. Flow adds only what
-  Mars can't judge: its tool and permission rules, missing or broken roster entries and skills,
-  unreadable files, and missing or unreadable dependencies. Flow vendors no dependencies yet.
-  Their Warnings are on `mars.toml`; only the skill references that don't resolve in this package
-  drop out of the Agent's `load` and `available`. Subagents also resolve only in this package.
-  A roster drops missing and unavailable names in one pass: those omissions never make a
-  parent unavailable, and an explicit name is allowed even with `model-invocable: false`.
+  Mars can't judge: its tool and permission rules, unreadable files, and missing or unreadable
+  dependencies. Flow vendors no dependencies yet. Compile keeps authored skill and subagent names
+  and discards Mars's package-local `skill-ref.*` findings. A name only gets a verdict against a
+  project's catalog.
   `checkPackage` (`domain/check-package.ts`) is the one place Save asks whether files can be
   published: it orders the package's errors and warnings for Save and says which items are left out.
 - An unavailable Agent is stored with its diagnostics and no definition, so
@@ -65,7 +61,7 @@ is in the [Agent definition][definitions] and [package][packages] pages.
 - A revision's key includes `GRAMMAR_VERSION` (the Mars version and Flow's
   `flow-N`). Whoever changes the availability table or the tool projection bumps
   `flow-N`. A revision an older reader compiled is read again with the running reader
-  when something selects it; a binding keeps its revision, and a verdict is made once, at compile.
+  when something selects it; a binding keeps its revision. Compile decides file validity, not name resolution.
 - Package files are UTF-8 text only (`Record<string, string>`).
 - **A package is used only once it is saved.** The catalog reads each package's latest Save
   (`agent_package_saves`, append-only: the row with the highest `seq` is the saved version, a null
@@ -79,8 +75,9 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   rest saves: `prepareSave` substitutes the files of its last saved version when
   that was usable (`kept` on the result), and an item with no usable saved version is out
   (`leftOut`). An Agent with a broken reference saves with a Warning, not as a last-good file. The
-  Save result and package status take every finding of a held or left-out file from the text being edited. Other findings
-  come from the package Save installs, so they don't report a held child or skill as missing.
+  Save result and package status take compile findings for a held or left-out file from the text being edited.
+  Save reports name warnings against the resulting saved catalog, after every package has settled.
+  Warnings never take part in deciding what gets saved.
   Errors come first. Only an error in `mars.toml`, which leaves nothing
   readable, fails the Save (`failed`, nothing written, the previous version stays). A Save installs
   exactly the cut `AgentLevelFiles.read` returned, which is one repeatable-read snapshot of the
@@ -124,6 +121,13 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   name are both renamed `name__package` while the bare name stays as an unavailable item. Rename uses
   the name before any rename for shadowing. All of it is computed over the saved versions, so a new
   project `critic` hides nothing until it is saved, and saving one import can rename another's Agent.
+- `resolve-agent-names.ts` walks an Agent's reachable roster through those same catalog winners.
+  If two imports in one level clash, an Agent in one of them can use its own package's item
+  by the bare name. Other Agents must use an alias. A missing, broken or ambiguous reference
+  gets a `flow.name-missing` Warning and drops out; an explicitly listed subagent may be
+  `model-invocable: false`. Model availability is checked at spawn, not while the graph is built.
+  Preloads ignore both skill invocation flags; offering a model activation or a writer's slash
+  invocation still checks the respective flag.
 - `save_agents` is off by default: an Agent has it only when its `tools` rules name it
   (`tools: {save_agents: allow}`, `OPT_IN_TOOLS`). Mars's tool vocabulary has no name for it, so
   `tool-rules.ts` fills the gap after Mars projects the rules and writes the name into `tools`
@@ -132,11 +136,26 @@ is in the [Agent definition][definitions] and [package][packages] pages.
 - `files` is read from the files, not the saves: every level's Agent and skill file, winner or not,
   with its reasons (errors only), its `change` since the saved version, whether the writer picks it (`pickable`: false for a subagent or a model-only skill, which are not
   broken), what it hides and what hides it (`layerByName`), and every package's Save state. A
-  file's own findings drop the file name. `savedFile` reads a file's text by that path as its package's latest Save holds it, a
-  built-in's as shipped.
+  file's name warnings compare the files as edited to the current saved catalog in that project.
+  `savedFile` reads a file's text by that path as its package's latest Save holds it, a built-in's as shipped.
   Routes: `GET /api/agents/files`, `GET /api/agents/saved-file`.
-- A chat's binding keeps its revision whatever is saved later, until the chat compacts. A skill invoked with `/` pins the files it was first read from; invoking it again reads the pin.
-- `refreshBinding(userId, projectId, thread)` reads the binding a chat moves onto at a compaction (a child only off a removed model, below): the newest save of its Agent's name, only when what the chat would run differs: the compiled definition and configuration compared without package-version ids, so a Save that touched other files of the package moves nothing (an Agent that is gone, or whose newest save can't run, resolves to the bound revision), and each invoked skill pinned again when its own files' digest changed, whether or not the Agent moved (a skill no longer saved keeps its pin). A thread with a parent refreshes only off a model the host no longer offers: its configuration came from `resolveChildInvocation` with the parent's overrides, and `resolvePrimary` would rebuild it without them. So a subagent, and an Agent only ever spawned as one, stays on the version it started with until its model leaves the host. It writes no binding (it can install a package row, which is idempotent); the runtime writes the result with `replaceThreadBinding` inside the compaction's transaction, which leaves the invocation overlay and the chat's per-chat model override alone. A catalog read that fails during a compaction keeps the current binding and logs `binding_refresh.failed`. There is no Reload. `effectiveBinding` is the one rule for what a chat's next turn runs: the stored binding, unless the host no longer offers its model (`modelUnavailable`, model only) and a refresh moves it. `followRemovedModel` writes its result before a turn; `boundAgent` reports it. `boundAgent` backs the chat's read-only definition view and its Agent picker (`GET /api/threads/:id/agent`): the bound text, and, for the next turn's Agent, its selection, name, description, model and reasoning, whether it can run on that model now, and `stale` when a refresh would change the binding, a skill's newer save included. The picker builds the chat's own row from this alone, not from the catalog's newest save, which the chat doesn't run until it compacts.
+- A binding pins the root's skills and roster and a graph of named targets keyed by
+  definition revision id (`configuration.agents`). Each node pins only names: skills and roster,
+  not execution settings. Each skill pin carries its catalog name, physical file path and
+  digest of its whole folder. Spawn reads the graph; fork and same-Agent handoff copy the
+  binding. A skill invoked with `/` keeps its own pin and reuses it for later invocations.
+- `refreshBinding` uses the current winner for a still-declared name if it resolves; otherwise
+  it keeps the pin. If a named Agent disappears, its retained branch stays runnable. Removing
+  a declaration from an Agent itself drops that name on refresh. `runsDifferently` in
+  `agent-binding-names.ts` compares the reachable Agent definitions, execution settings, resolved names
+  and skill-folder digests, not revision ids; saving an unrelated file does not mark the Agent
+  stale. Invoked skills pick up new folder contents when still offered. A removed model can
+  trigger refresh before a turn. A child refresh uses the retained revision's model if offered
+  and rebuilds the configuration with the same invocation patch as spawn. It keeps the original
+  cap on tools and permission and retains patched skill pins that can no longer be resolved. The runtime replaces the binding inside the compaction transaction or
+  before a turn if the model was removed. A catalog read that fails during compaction keeps the
+  binding and logs `binding_refresh.failed`. The chat's read-only Agent view reports the
+  effective binding and marks it stale when a compaction would change what runs.
 - A level root with no `mars.toml` is a package named for the level. When package-wide tool
   rules are supported, deleting that manifest drops them.
 - The adapter reads files one by one, so a multi-file Apply can be seen half done; an Agent's

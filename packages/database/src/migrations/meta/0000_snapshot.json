@@ -458,7 +458,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "thread_agent_bindings_configuration_has_agent_graph": {
+          "name": "thread_agent_bindings_configuration_has_agent_graph",
+          "value": "(\"thread_agent_bindings\".\"configuration\" ? 'agents') AND jsonb_typeof(\"thread_agent_bindings\".\"configuration\" -> 'agents') = 'object'"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.event_journal": {

@@ -261,9 +261,6 @@ export async function forkThreadAgent(
         };
       }
       const target = await bindDerivedPrimary(deps, result.thread, sourceWorkId, binding);
-      for (const [slug, reference] of Object.entries(binding.invokedSkills)) {
-        await deps.agentRevisions.recordInvokedSkill(target.id, slug, reference);
-      }
       const inheritedBlockIds = new Set(cutoff.blocks.map((block) => block.id));
       const turnOrder = new Map(cutoff.turns.map((turn, index) => [turn.id, index]));
       const decisionsAtCutoff: ThreadMediaInclusion[] = [];
@@ -442,6 +439,9 @@ async function bindDerivedPrimary(
       return membershipWorkId;
     },
   });
+  for (const reference of Object.values(binding.invokedSkills)) {
+    await deps.agentRevisions.recordInvokedSkill(target.id, reference);
+  }
   if (target.initialPromptBakeId != null) await deps.workContextNotices.threadChanged(target.id);
   return target;
 }
