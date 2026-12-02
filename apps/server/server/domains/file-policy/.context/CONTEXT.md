@@ -9,10 +9,9 @@ permission][agent-permission].
 The file policy returns denial reasons, not messages. An agent that can't edit
 answers `permission_denied` with `agent_read_only` or `uploads_read_only`; the
 [file-access tool helper](../../../lib/model-tools/file-access.ts) names what the agent
-can do instead. A `read` chain's system prompt states what it can edit
-(`runtime/tools/agent-thread-context.ts`). The built-in Critic,
-Continuity-checker and Reader-sim agents declare `permission: read`; the other
-built-ins take the default `edit`.
+can do instead. A `read` chain cannot edit any file, including Scratch.
+The built-in Critic, Continuity-checker and Reader-sim deny editing in
+their tool rules; the other built-ins can edit.
 
 A room join for an archived or deleted Work or a frozen chat is read-only.
 That restriction lives at admission (`closedOwnerWhy`), not in the file grant.
@@ -48,9 +47,8 @@ have mode `draftable` reads as `deny`, since landing it live would skip the revi
   doesn't fill `aiAccessSettings` yet, so no model tool
   currently returns this reason.
 - **Mount modes.** Space is `draftable` (including its `.agents/` and Unfiled folders).
-  Home and Scratch are `edit`: edits land live. Uploads are `read` for the model. A read-only
-  agent can edit Scratch only when its Work or lineage id matches each link in the agent chain.
-  No folder name enters this decision. Changes to agents and skills do not take effect until Save.
+  Home and Scratch are `edit`: edits land live. Uploads are `read` for the model. Each Agent
+  in the chain caps access at its own permission; folder names do not enter this decision. Changes to agents and skills do not take effect until Save.
 - **Not built yet.** Stored settings (written only by the writer's tree command, never a model tool);
   a rule for another Work's Scratch; a setting that changes
   between authorize and confirm (`confirmEdit` re-checks the level at the grant's destination, not the

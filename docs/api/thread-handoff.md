@@ -81,9 +81,10 @@ looks up that seed id, so replay returns the existing S2 without attempting to
 acquire the claim. Otherwise it takes `RunClaim.hold`, appends S2 at the
 destination leaf with frozen source fields copied from the previous seed, and
 launches it detached after commit. The latest seed must be `error` or
-`cancelled`. A held claim returns 409 `handoff_retry_unavailable`; this covers
-a running brief or destination reply. The same code is returned when the latest
-seed cannot be retried. The route returns `not_a_handoff_retry` for a
+`cancelled`. If another run holds the claim but the latest seed is retryable,
+the route returns 503 `handoff_retry_waiting` with `Retry-After`. The client
+resends the same id. The route returns 409 `handoff_retry_unavailable` when the
+latest seed cannot be retried. The route returns `not_a_handoff_retry` for a
 non-handoff thread and `seed_id_conflict` when the client id belongs to another
 row.
 

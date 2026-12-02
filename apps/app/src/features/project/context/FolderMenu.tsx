@@ -47,16 +47,7 @@ export const FolderMenu = forwardRef<HTMLButtonElement, FolderMenuProps>(functio
   );
 });
 
-type MenuContentHandlers = {
-  onCloseAutoFocus?: (event: Event) => void;
-  onEscapeKeyDown?: (event: KeyboardEvent) => void;
-};
-
-export function FolderMenuBody({
-  host,
-  folderId,
-  ...handlers
-}: { host: FolderMenuHost; folderId: string } & MenuContentHandlers) {
+function FolderMenuBody({ host, folderId }: { host: FolderMenuHost; folderId: string }) {
   const { projectId } = host;
   const trees = useProjectTrees(projectId, { version: useTreeVersion() });
   const own = useMemo(() => {
@@ -83,14 +74,13 @@ export function FolderMenuBody({
         hereIds={openAt.map((node) => node.id)}
         openAt={openAt}
         onPick={onPick}
-        {...handlers}
       />
     );
   }
   const failed = trees.isError;
   const gone = trees.isComplete && !own;
   return (
-    <DropdownMenuContent align="start" className="w-64 max-w-[calc(100vw-1rem)]" {...handlers}>
+    <DropdownMenuContent align="start" className="w-64 max-w-[calc(100vw-1rem)]">
       <p
         role={failed || gone ? "alert" : "status"}
         className="px-2 py-1.5 text-sm text-muted-foreground"

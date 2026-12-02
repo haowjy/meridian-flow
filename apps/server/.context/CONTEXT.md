@@ -43,7 +43,7 @@ The shipped route surface covers:
   its drafts), work threads, project thread list/create, the flat project chat
   feed, presses, imports, document-link resolution, and the context queries
   (sources, trash, chat uploads, copy); account settings carry language, theme and
-  Stats for nerds.
+  Reply details.
 - Project export as a ZIP, with its advisory preview.
 - Global thread list/create, snapshot, delete/restore, turn cancel, model-request debug,
   turn-context preview, and owner-gated favorite/read desired-state mutation.

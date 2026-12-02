@@ -296,7 +296,7 @@ function HydratedReviewScopes(props: ResolvedProjectViewProps & ProjectIdentityP
   if (usePhone === null) return null;
   return (
     <MainViewProvider value={main}>
-      <SideViewProvider projectId={props.projectId} main={mainForSide}>
+      <SideViewProvider projectId={props.projectId} main={mainForSide} phone={usePhone}>
         <HydratedReviewControllers
           {...displayedProps}
           retainEditorWhileLoading={retainEditorWhileLoading}

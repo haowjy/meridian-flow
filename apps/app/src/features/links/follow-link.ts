@@ -6,6 +6,7 @@ import {
   type LinkAnswerCache,
   type LinkFollowOutcome,
   type LinkTarget,
+  linkFolderId,
   linkTargetHref,
 } from "@/core/editor/links";
 
@@ -40,6 +41,7 @@ export async function followProjectLink({
   ref = null,
   resolution,
   open,
+  openFolder,
   reporter,
   signal,
   scopeReady,
@@ -48,6 +50,7 @@ export async function followProjectLink({
   ref?: string | null;
   resolution: LinkAnswerCache;
   open: LinkDestination;
+  openFolder?: (folderId: string) => void;
   reporter: FollowReporter;
   signal: AbortSignal;
   scopeReady?: Promise<void>;
@@ -73,9 +76,11 @@ export async function followProjectLink({
   if (signal.aborted) return settle();
 
   const known = resolution.read(link);
-  if (known?.state === "folder") {
+  const knownFolderId = linkFolderId(known, link);
+  if (knownFolderId) {
     settle();
     reporter.clear();
+    openFolder?.(knownFolderId);
     return;
   }
   if (known?.state === "gone") {
@@ -109,6 +114,7 @@ export async function followProjectLink({
   }
   if (entry?.state === "folder") {
     reporter.clear();
+    openFolder?.(entry.folder.folderId);
     return;
   }
   if (entry?.state !== "missing") {

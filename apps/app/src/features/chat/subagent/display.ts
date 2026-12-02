@@ -12,7 +12,7 @@ export function resolveSubagentName(node: SubagentIdentity | null | undefined): 
 
 export function subagentMarkName(agentName?: string | null): string {
   const name = agentName?.trim();
-  return name && name !== "Subagent" ? name : i18n._("Subagent");
+  return name && name !== "Subagent" ? name : i18n._("Background task");
 }
 
 export function subagentStatus(outcome: unknown, running = false): SubagentRunStatus {
@@ -53,7 +53,7 @@ export function subagentCurrentToolLabel(
         ? (input as Record<string, unknown>)
         : null;
     const agent = typeof values?.agent === "string" ? values.agent.trim() : "";
-    return i18n._("Waiting on {0}", { 0: agent || i18n._("Subagent") });
+    return i18n._("Waiting on {0}", { 0: subagentMarkName(agent) });
   }
   if (toolName === "return_result") return i18n._("Reporting back…");
   return liveToolActivityLabel(toolName, input, argumentsComplete);

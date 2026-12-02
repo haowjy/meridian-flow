@@ -2,7 +2,6 @@ import { t } from "@lingui/core/macro";
 import {
   createContext,
   type ReactNode,
-  type Ref,
   useCallback,
   useContext,
   useEffect,
@@ -30,10 +29,10 @@ import {
   referenceChip,
 } from "@/core/editor/links";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
-import { FolderMenu, useFolderMenuHost } from "@/features/project/context/FolderMenu";
 
 export type TranscriptLinkNavigation = {
   follow(target: LinkTarget): void;
+  openFolder?: (folderId: string) => void;
   canFollow(target: LinkTarget): boolean;
   resolution: LinkAnswerCache | null;
   watch: LinkRequester["watch"];
@@ -73,9 +72,8 @@ export function TranscriptReference({
 }) {
   const { resolutions, onOpen } = useContext(TranscriptReferenceContext);
   const navigation = useContext(TranscriptLinkNavigationContext);
-  const folderHost = useFolderMenuHost();
   const target = targetHref ? classifyLinkTarget(targetHref) : null;
-  const trigger = useRef<HTMLElement>(null);
+  const trigger = useRef<HTMLSpanElement>(null);
   const exact = documentId
     ? { kind: "document" as const, id: documentId }
     : folderId
@@ -94,21 +92,23 @@ export function TranscriptReference({
     syntax ? linkTargetHref(syntax) : null,
   );
   const gone = Boolean(exact) && resolution?.available === false;
-  const menuFolderId =
+  const targetFolderId =
     exact?.kind === "folder"
       ? exact.id
       : answer?.state === "folder"
         ? answer.folder.folderId
         : null;
-  const folderMenu = menuFolderId && folderHost && !gone ? menuFolderId : null;
+  const openFolder = targetFolderId && !gone ? navigation?.openFolder : undefined;
   const follow =
-    exact?.kind === "document"
-      ? resolution?.available && onOpen
-        ? () => onOpen(resolution.id)
-        : undefined
-      : navigation && syntax && syntaxFollowable && !folderMenu
-        ? () => navigation.follow(syntax)
-        : undefined;
+    openFolder && targetFolderId
+      ? () => openFolder(targetFolderId)
+      : exact?.kind === "document"
+        ? resolution?.available && onOpen
+          ? () => onOpen(resolution.id)
+          : undefined
+        : navigation && syntax && syntaxFollowable
+          ? () => navigation.follow(syntax)
+          : undefined;
   const label = authoredLabel !== "true" && resolution?.available ? resolution.label : children;
   const drag = useReferenceDrag(
     exact && resolution?.available
@@ -130,23 +130,13 @@ export function TranscriptReference({
         : gone
           ? t`No longer available`
           : t`Doesn't exist yet`;
-  const element = folderMenu ? (
-    <button
-      ref={trigger as Ref<HTMLButtonElement>}
-      type="button"
-      aria-haspopup="menu"
-      {...(chip ? linkChipAttributes(chip) : {})}
-      {...drag}
-    >
-      {label}
-    </button>
-  ) : (
+  const element = (
     // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
     <span
-      ref={trigger as Ref<HTMLSpanElement>}
+      ref={trigger}
       role="link"
       tabIndex={0}
-      aria-disabled={!follow && !folderMenu}
+      aria-disabled={!follow}
       aria-description={missing}
       title={chip?.state === "draft" ? missing : undefined}
       {...(chip ? linkChipAttributes(chip) : {})}
@@ -167,15 +157,7 @@ export function TranscriptReference({
   );
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>
-        {folderMenu && folderHost ? (
-          <FolderMenu host={folderHost} folderId={folderMenu}>
-            {element}
-          </FolderMenu>
-        ) : (
-          element
-        )}
-      </ContextMenuTrigger>
+      <ContextMenuTrigger asChild>{element}</ContextMenuTrigger>
       <ContextMenuContent
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -194,6 +176,22 @@ export function TranscriptReference({
       </ContextMenuContent>
     </ContextMenu>
   );
+}
+
+export function InlineCodeReference({
+  target,
+  children,
+}: {
+  target: Extract<LinkTarget, { kind: "address" }>;
+  children: ReactNode;
+}) {
+  const navigation = useContext(TranscriptLinkNavigationContext);
+  const canFollow = Boolean(navigation?.canFollow(target));
+  const answer = useLinkAnswer(canFollow ? navigation : undefined, canFollow ? target.uri : null);
+  if (answer?.state === "document" || answer?.state === "folder") {
+    return <TranscriptReference data-target-href={target.uri}>{children}</TranscriptReference>;
+  }
+  return <code>{children}</code>;
 }
 
 function useLinkAnswer(

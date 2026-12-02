@@ -111,8 +111,8 @@ export function importPresentation(summary: ImportSummary, local: LocalUpload) {
     paused: {
       title: t`Upload paused`,
       detail: received
-        ? t`${count} uploaded. Pick ${name} again to continue.`
-        : t`Nothing uploaded yet. Pick ${name} again to continue.`,
+        ? t`${count} uploaded. Choose ${name} again so your browser can finish reading it.`
+        : t`Nothing uploaded yet. Choose ${name} again so your browser can finish reading it.`,
       progress,
     },
     missing: {
@@ -150,7 +150,7 @@ export function importPresentation(summary: ImportSummary, local: LocalUpload) {
         one: `Imported ${organized} of # file`,
         other: `Imported ${organized} of # files`,
       }),
-      detail: plural(needsLook, { one: "# needs a look", other: "# need a look" }),
+      detail: plural(needsLook, { one: "# needs review", other: "# need review" }),
     },
     failed: {
       title: t`Import didn't finish`,

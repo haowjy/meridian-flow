@@ -19,7 +19,6 @@ import {
   type Principal,
   runWithEditGrants,
 } from "../../domains/file-policy/index.js";
-import { scratchOwnerFor } from "../../domains/tree/index.js";
 import { chatOwner } from "../../shared/draft-owner.js";
 import { threadContainerTarget } from "../file-targets.js";
 import type {
@@ -36,16 +35,11 @@ export async function agentPrincipal(
 ): Promise<Principal> {
   const thread = context.resolution.thread;
   const owner = { id: execution.scope.workId, isNoWork: execution.scope.workHandle === null };
-  const chain = (await deps.readAgentChain(thread.id as ThreadId)).map((link) =>
-    link.threadId === thread.id
-      ? { ...link, threadWorkId: owner.id, scratchOwner: scratchOwnerFor(thread, owner) }
-      : link,
-  );
   return {
     accountId: thread.userId as Principal["accountId"],
     agent: {
       projectId: thread.projectId as ProjectId,
-      chain,
+      chain: await deps.readAgentChain(thread.id as ThreadId),
       draftOwner: {
         owner: chatOwner(thread, owner),
         draftId: execution.draftId,
@@ -130,16 +124,13 @@ export function documentNotFoundError(
   };
 }
 
-function fileAccessMessage({ reason, facts }: FileAccessDenied): string {
+function fileAccessMessage({ reason }: FileAccessDenied): string {
   if (reason === "uploads_read_only") {
     const uploads = formatAddress({ mount: { kind: "uploads" }, path: "" });
     return `Files in ${uploads} are read-only. Read the file or copy it to an editable folder.`;
   }
   if (reason === "agent_read_only") {
-    const scratch = formatAddress({ mount: { kind: "scratch" }, path: "" });
-    return facts?.mount.kind === "scratch"
-      ? `You can't change another Work's or chat's Scratch with read permission. Write to this chat's ${scratch}/ instead.`
-      : `You can't make that change with read permission. Write to this chat's ${scratch}/ instead.`;
+    return "You can read files, but you can't edit them with read permission.";
   }
   return "You can't make that change here. Use ls to find an editable path.";
 }

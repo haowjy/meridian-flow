@@ -64,9 +64,10 @@ the text it found or a block hash from that read.
    identity row reads "Ascension is renaming this to ch1-old." (at 390 px, "Pending rename",
    its popover the sentence); ch3 reads "Ascension is deleting this.". The prose doesn't move.
 7. **Apply, Discard, Apply all.** ch1's Draft view, Apply draft: main becomes ch1-old with
-   the text change. Work page, Apply all: the footer asks "Applying deletes ch3."
-   (Cancel). ch3's Discard: its row goes at once, ch3 stays live. Apply all: ch4 → ch5
-   and ch5 → ch6 both land in dependency order from either row. Repeat with a swap: both land
+   the text change. In the Changes tab, Apply all: ch3 goes to Trash without a prompt
+   and the Undo notice says "(1 trashed)". ch4 → ch5 and ch5 → ch6 land in dependency order.
+   Undo the press: ch3 returns to Live and its drafted delete is pending again.
+   Discard ch3's pending delete: its row goes at once and ch3 stays live. Repeat with a swap: both land
    in one Apply transaction. Apply a drafted move after a new live document takes its target:
    the move lands as a twin of that document (its path ends `~id`) and the footer names no rename.
 8. **Scratch crossing.** Script `create` `.meridian/works/w1/scratch/sect-notes`, then `move` it to
@@ -85,8 +86,8 @@ the text it found or a block hash from that read.
    the document. `write edits` lists each applied delete once. Moves and renames remain applied and cannot be
    undone.
 
-With more than one file, the dock's Apply asks the same question in its footer
-("Applying deletes ch2.") before it sends.
+With more than one file, the dock's Apply sends without a prompt. The Undo notice
+counts what went to Trash.
 
 10. **One queue per item; one Discard per item.** Draft a move with a text change of ch1, ch2,
    ch3 and ch6 (moves first, then a `read` and a `replace` of each new path in later steps), a

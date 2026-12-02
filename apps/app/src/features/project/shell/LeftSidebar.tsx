@@ -83,7 +83,6 @@ export function LeftSidebar({
           project={projectTitle}
           onRename={() => titleEditor.current?.start(projectTitle)}
         />
-        <AccountMenu />
       </div>
 
       <WorkScopePicker
@@ -94,16 +93,21 @@ export function LeftSidebar({
         onManage={() => manageWorks?.open()}
       />
       <MainModeSwitch projectId={projectId} className="mx-2" />
-      <SourcesBody
-        projectId={projectId}
-        editorWorkId={editorWorkId}
-        chatThreadId={chatThreadId}
-        contextLive={contextLive}
-        activeScheme={treeActiveScheme}
-        activeWorkId={activeDocument?.kind === "new" ? null : (activeDocument?.workId ?? null)}
-        onSelectFile={handleSelectFile}
-        scopeWorkId={scope.workId}
-      />
+      <div className="flex min-h-0 flex-1 flex-col">
+        <SourcesBody
+          projectId={projectId}
+          editorWorkId={editorWorkId}
+          chatThreadId={chatThreadId}
+          contextLive={contextLive}
+          activeScheme={treeActiveScheme}
+          activeWorkId={activeDocument?.kind === "new" ? null : (activeDocument?.workId ?? null)}
+          onSelectFile={handleSelectFile}
+          scopeWorkId={scope.workId}
+        />
+        <div className="shrink-0 border-t border-border-subtle px-2 pt-1">
+          <AccountMenu variant="row" />
+        </div>
+      </div>
     </nav>
   );
 }

@@ -34,16 +34,16 @@ function stateLabel(view: DividerView, stopping: boolean): StateLabel {
   const same = (label: string) => ({ full: label, short: label });
   switch (view.state) {
     case "pending":
-      if (stopping) return { full: t`Stopping compaction`, short: t`Stopping` };
-      return { full: t`Compacting conversation`, short: t`Compacting` };
+      if (stopping) return { full: t`Stopping the summary`, short: t`Stopping` };
+      return { full: t`Summarizing earlier messages…`, short: t`Summarizing…` };
     case "complete":
       return view.trigger === "manual"
-        ? { full: t`Conversation compacted`, short: t`Compacted` }
-        : { full: t`Conversation compacted automatically`, short: t`Compacted` };
+        ? { full: t`Earlier messages summarized`, short: t`Summarized` }
+        : { full: t`Earlier messages summarized automatically`, short: t`Summarized` };
     case "failed":
-      return same(t`Compaction`);
+      return same(t`Summary`);
     case "cancelled":
-      return same(t`Compaction stopped`);
+      return same(t`Summary stopped`);
   }
 }
 
@@ -96,7 +96,7 @@ export function CompactionDivider({ turn, stopping, onStop }: CompactionDividerP
             // aria-disabled, not disabled: disabling the focused button would
             // drop keyboard focus to the page.
             aria-disabled={stopping || undefined}
-            aria-label={t`Stop compaction`}
+            aria-label={t`Stop summarizing`}
             onClick={() => {
               if (!stopping) onStop(turn.id);
             }}
@@ -185,10 +185,10 @@ function CompactionInfo({ view }: { view: DividerView }) {
   if (!statsForNerds || (!model && !tokens)) return null;
   return (
     <TurnInfoButton
-      label={t`Compaction information`}
+      label={t`Summary details`}
       sections={[
         {
-          title: t`Compaction`,
+          title: t`Summary`,
           rows: (
             <>
               {model ? (

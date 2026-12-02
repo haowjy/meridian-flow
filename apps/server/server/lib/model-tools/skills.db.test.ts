@@ -83,6 +83,7 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
 
     it("lets the thread read a skill its user invoked, and not a spawned child", async () => {
       const agentCatalog = createBoundAgentCatalog({
+        offeredModels: [],
         store: agentRevisions,
         levelFiles: noLevelFiles,
         builtins: [await launchAgentsSource()],
@@ -116,8 +117,6 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
           {
             threadId,
             permission: "edit",
-            threadWorkId: "work-1",
-            scratchOwner: { scope: "work", workId: "work-1" },
           },
         ],
         readChainPermission: async () => "edit",

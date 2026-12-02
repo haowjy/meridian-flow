@@ -65,6 +65,7 @@ else
       };
       const levels = createInMemoryLevelFiles();
       const agentCatalog = createBoundAgentCatalog({
+        offeredModels: [],
         store: revisions,
         levelFiles: levels,
         builtins: [],

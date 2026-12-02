@@ -74,7 +74,6 @@ export {
 } from "./link-storage";
 export {
   type LinkDragSource,
-  type LinkFolderRequest,
   type LinkFollowOutcome,
   type LinkFormRequest,
   type LinkHint,
@@ -84,6 +83,7 @@ export {
   linkMenuRange,
 } from "./link-surface";
 export {
+  classifyInlineCodeTarget,
   classifyLinkTarget,
   internalClipboardTarget,
   isInternalLinkTarget,

@@ -34,10 +34,10 @@ than re-aiming it.
 
 ## Folder links
 
-Following a folder link, by press, Enter or the menu's Open, goes through
-`followLinkFrom`: with a navigator registered it sets the surface's `folder` request
-instead of navigating, and the app draws the menu there. A folder link with no folder
-answer follows like any address.
+Press, Enter and the link menu's Open all go through `followLinkFrom`.
+It hands the link to the registered navigator; a resolved folder opens by ID
+at the [workspace's folder destination](../../../../features/project/.context/pane-state-machine.md#folder-links).
+`LinkSurface` does not open a separate menu for folders.
 
 ## Chips for stored files
 

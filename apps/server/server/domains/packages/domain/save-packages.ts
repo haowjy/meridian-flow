@@ -8,6 +8,7 @@ import {
 } from "@meridian/contracts/agents";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
 import type { AgentRevisionStore, PackageSave } from "../ports/agent-revision-store.js";
+import type { OfferedModel } from "./agent-model.js";
 import { checkPackage } from "./check-package.js";
 import { type CompiledPackage, isError } from "./compile-package.js";
 import { defaultManifest } from "./level-packages.js";
@@ -85,6 +86,7 @@ export function createPackageSaver(input: {
   store: AgentRevisionStore;
   levels: PackageLevels;
   levelFiles: AgentLevelFiles;
+  offeredModels: readonly OfferedModel[];
   onSaved?: (userId: string, projectId: string | undefined, level: AgentsLevel) => void;
 }) {
   const { store, levels, levelFiles } = input;
@@ -96,7 +98,7 @@ export function createPackageSaver(input: {
     (await savedPackageOf(save))?.files;
 
   function prepareSave(pkg: CompiledPackage | undefined, saved: CompiledPackage | undefined) {
-    const raw = pkg && checkPackage(pkg);
+    const raw = pkg && checkPackage(pkg, input.offeredModels);
     const blocked = Boolean(raw?.blocking.length);
     const current = {
       effective: pkg,
@@ -128,7 +130,7 @@ export function createPackageSaver(input: {
     const problems = { ...pkg.problems };
     for (const path of kept) delete problems[path];
     const effective = levels.compile({ coordinate: pkg.coordinate, files, problems });
-    const { findings, leftOut } = checkPackage(effective);
+    const { findings, leftOut } = checkPackage(effective, input.offeredModels);
     const held = new Set([...kept, ...leftOut]);
     return {
       blocked,

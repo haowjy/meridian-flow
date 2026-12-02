@@ -22,10 +22,11 @@ export function createApplyTreeOperations(input: {
     list: DraftTreeList;
     nodes: readonly string[];
     judge: TreeJudge;
-  }): Promise<Set<string>> {
+  }) {
     const { draftId, nodes } = click;
     const documents = new Set<DocumentId>();
     const landed = new Set<string>();
+    const trashed = new Set<string>();
     const { result: applied } = await input.treeLists.submit({
       lists: [click.list],
       make: ([end]) => {
@@ -33,10 +34,10 @@ export function createApplyTreeOperations(input: {
         const saw = click.saw?.list === end.list ? click.saw.vector : undefined;
         const pending = pendingRecords(writer.doc, draftId);
         const draft = writer.view({ draft: draftId });
-        const live = writer.view(LIVE);
+        const liveBefore = writer.view(LIVE);
         const recordsOf = new Map(
           nodes.map((node) => {
-            if ((draft.nodes.get(node) ?? live.nodes.get(node))?.kind !== "folder")
+            if ((draft.nodes.get(node) ?? liveBefore.nodes.get(node))?.kind !== "folder")
               documents.add(node as DocumentId);
             return [node, recordsOfItem(draft, pending, node)];
           }),
@@ -57,6 +58,14 @@ export function createApplyTreeOperations(input: {
         const copied = new Set(copies.map((copy) => copy.carries));
         for (const [node, records] of recordsOf)
           if (records.some((record) => copied.has(record.carries ?? record.id))) landed.add(node);
+        const deletes = copies.filter((copy) => copy.type === "delete");
+        if (deletes.length) {
+          const liveAfter = writer.view(LIVE);
+          for (const record of deletes)
+            for (const id of [record.node, ...record.cascade])
+              if (!liveBefore.nodes.get(id)?.trashed && liveAfter.nodes.get(id)?.trashed)
+                trashed.add(id);
+        }
         return true;
       },
     });
@@ -67,7 +76,7 @@ export function createApplyTreeOperations(input: {
       for (const documentId of documents)
         runAfterDrizzleCommit(() => input.onCommitted(documentId));
     }
-    return landed;
+    return { landed, trashed };
   }
 
   return { apply };

@@ -58,9 +58,9 @@ import {
   useLinkableDocuments,
   useLinkFollower,
 } from "@/features/links";
-import type { FolderMenuHost } from "@/features/project/context/FolderMenu";
 import { useOpenProjectDocument } from "@/features/project/context/open-project-document";
 import { useLinkPlacement } from "@/features/project/review-launch";
+import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 import type { TranscriptLinkNavigation } from "@/rich-content/TranscriptReference";
 import { type ChatDoors, type ContextPassageAnchor, useChatDoors } from "./ChatContextNavigation";
 
@@ -108,7 +108,7 @@ export function useChatLinkFollowing({
   active: boolean;
 }): {
   navigation: TranscriptLinkNavigation;
-  folders: FolderMenuHost;
+  openDocument: LinkDestination;
   dialog: ComponentProps<typeof LinkFollowDialog>;
   doors: {
     open: (uri: string, passage?: ContextPassageAnchor) => void;
@@ -169,15 +169,19 @@ export function useChatLinkFollowing({
     (document) => place(document, openLive, linkWorkId),
     [place, openLive, linkWorkId],
   );
-  const folders = useMemo<FolderMenuHost>(
-    () => ({ projectId, openDocument: (documentId) => void open({ documentId }) }),
-    [open, projectId],
-  );
-
+  const openFolder = useOptionalOpenProjectFolder();
   const { outcome, reporter } = useFollowOutcomeState();
   const [resolution] = useState(createLinkAnswerCache);
   const [requester] = useState(() => createLinkRequester(resolution));
-  const follower = useLinkFollower({ scope, index, resolution, active, open, reporter });
+  const follower = useLinkFollower({
+    scope,
+    index,
+    resolution,
+    active,
+    open,
+    openFolder,
+    reporter,
+  });
 
   const shellDoors = useChatDoors();
   const doors = useMemo(
@@ -200,16 +204,17 @@ export function useChatLinkFollowing({
         shellDoors?.retire();
         follower.follow(target);
       },
+      openFolder,
       canFollow: follower.canFollow,
       resolution,
       watch: requester.watch,
     }),
-    [follower, requester, resolution, shellDoors],
+    [follower, openFolder, requester, resolution, shellDoors],
   );
 
   return {
     navigation,
-    folders,
+    openDocument: open,
     doors,
     dialog: {
       outcome,

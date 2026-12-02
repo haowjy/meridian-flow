@@ -43,7 +43,8 @@ uses the same judge to tell a closed source from one that was purged.
 source stays pending, and the plan is made again without it, so nothing that commits touches a
 closed owner's notes. A record standing on a held one is `closed` too, with that source, so a note
 whose folder's create is in archived notes says so and not `needs`. A press leaves such an item
-out of its items, the rest landing. Apply never restores: a document the writer trashed has its text
+out of its items, the rest landing. The press result names items moved to Trash by this Apply so its Undo notice can count them.
+Apply never restores: a document the writer trashed has its text
 skipped and its drafted moves and renames wait until a Trash restore.
 
 The file policy's own owner reader (`loadPhysicalOwnership`, `file-policy/adapters/drizzle-file-facts.ts`)

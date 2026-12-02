@@ -62,9 +62,9 @@ allow the target, and the action policy must allow the operation.
   allow-list and denials, adding `return_result` unless explicitly denied and dropping
   `ask_user` for a subagent (a turn also drops `skill` when the binding names no skills).
   Unknown names never grant or deny a tool. Child tools must be a subset of the parent.
+  The chain's current read cap removes `write` and, with it, `save_agents` from dispatch.
 - Agent `permission` (`read` or `edit`) is monotone through the delegation
-  chain and feeds file-policy per call. A read chain cannot write files except
-  its own scratch where the file-policy contract allows it.
+  chain and feeds file-policy per call. A read chain cannot write any file.
 - `actionPolicy` gates non-file actions. Work changes are denied to read chains;
   list/show run. An edit Agent can switch its chat's Work and queue its chat's
   write mode for the next reply.

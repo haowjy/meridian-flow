@@ -12,10 +12,6 @@ import { errorsOf, failsSave, type PackageRef, packageFolderOf, statusOf } from 
 export function findingSentence(finding: AgentFinding): string {
   const key = finding.path.map(String).join(".");
   switch (finding.code) {
-    case "field.type":
-    case "field.value":
-      if (key === "model") return t`model must be a model's name, like model: sonnet.`;
-      break;
     case "field.unknown":
       if (key) return t`${key} isn't a known key, so it has no effect`;
       break;
@@ -25,8 +21,6 @@ export function findingSentence(finding: AgentFinding): string {
         ? t`mars.toml: invalid TOML at line ${at[1]}, column ${at[2]}`
         : t`mars.toml: invalid TOML`;
     }
-    case "flow.package-not-schema-1":
-      return t`mars.toml needs schema = 1 under [package].`;
   }
   return finding.message;
 }

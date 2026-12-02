@@ -2,17 +2,12 @@ import { serializeTransport } from "@meridian/contracts/protocol";
 import { effortLevels } from "@meridian-flow/mars-schema";
 import { defineEventHandler } from "nitro/h3";
 import { requireAppUser } from "../../lib/auth-gate.js";
-import { MODEL_REGISTRY } from "../../lib/gateway/registry.js";
+import { registeredModels as registered } from "../../lib/gateway/registry.js";
 
 export default defineEventHandler(async (event) => {
   const { app } = await requireAppUser(event);
   const gatewayModels = app.gateway.listModels();
   const usable = new Set(gatewayModels.map((model) => model.id));
-  const registered = new Map(
-    MODEL_REGISTRY.providers.flatMap((provider) =>
-      provider.offerings.map(({ model }) => [model.id, model] as const),
-    ),
-  );
   const known = new Map(
     [...gatewayModels, ...registered.values()].map((model) => [model.id, model] as const),
   );

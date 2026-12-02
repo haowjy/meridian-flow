@@ -112,7 +112,7 @@ export function ReferenceSuggestionMenu({
           row.kind === "link-ahead" ? (
             <>
               <FilePlus2 aria-hidden />
-              <span className="truncate">{t`Link to “${row.label}” (not written yet)`}</span>
+              <span className="truncate">{t`Link to “${row.label}” (doesn't exist yet)`}</span>
             </>
           ) : row.kind === "folder-mention" ? (
             <>

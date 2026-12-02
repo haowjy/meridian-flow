@@ -79,7 +79,7 @@ export function LinkMenu({
       {followable ? (
         <EditorMenuItem
           onSelect={() => {
-            followLinkFrom(editor, { ref: menu.ref, href: menu.href }, menu.at);
+            followLinkFrom(editor, { ref: menu.ref, href: menu.href });
             close();
           }}
           note={shortcutLabel("Alt+Enter")}

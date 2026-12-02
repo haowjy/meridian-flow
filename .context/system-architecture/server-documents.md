@@ -28,7 +28,7 @@ flowchart LR
   file-policy -->|"reads the tree"| tree
   files -->|"writes an imported tree"| context
   context -->|"copies binary bytes"| objectstore
-  note1["Every route, tool, live room and write asks file-policy before it touches a document. The built-in Critic, Continuity-checker and Reader-sim Agents may read documents but edit only Scratch."]:::note
+  note1["Every route, tool, live room and write asks file-policy before it touches a document. The built-in Critic, Continuity-checker and Reader-sim Agents may read documents but cannot edit them."]:::note
   note1 -.- file-policy
   note2["Addresses like manuscript/ and .meridian/scratch/ resolve to documents here. A bare path means manuscript/."]:::note
   note2 -.- context

@@ -1,5 +1,5 @@
-import { addressTitle, splitDocumentHrefSuffix } from "@meridian/contracts";
-import { resolveHref } from "@meridian/contracts/address";
+import { addressTitle, splitDocumentHrefSuffix, storedHref } from "@meridian/contracts";
+import { formatAddress, parseToolAddress, resolveHref } from "@meridian/contracts/address";
 
 export type InternalLinkTarget =
   | { kind: "address"; addressKind: "document" | "folder"; uri: string }
@@ -55,6 +55,20 @@ export function classifyLinkTarget(href: string): LinkTarget | null {
   if (resolveHref(value, null)) return { kind: "address", addressKind, uri: value };
   if (!scheme) return { kind: "relative", addressKind, path: value };
   return externalTarget(value);
+}
+
+export function classifyInlineCodeTarget(code: string) {
+  const target = classifyLinkTarget(code);
+  if (target?.kind !== "relative") return target?.kind === "address" ? target : null;
+
+  const path = target.path.replace(/\/$/, "");
+  const parsed = parseToolAddress(path);
+  if (!parsed || formatAddress(parsed) !== path) return null;
+  return {
+    kind: "address" as const,
+    addressKind: target.addressKind,
+    uri: storedHref({ kind: target.addressKind, uri: path }, ""),
+  };
 }
 
 export function normalizeLinkHref(input: string): string | null {

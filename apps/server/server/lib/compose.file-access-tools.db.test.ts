@@ -164,7 +164,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       ).toBe(target?.id);
     });
 
-    it("gives a read agent write, refuses the manuscript and Work changes, and lets it write its own scratch", async () => {
+    it("refuses manuscript, Scratch, and Work changes for a read agent", async () => {
       const script = await start();
       await db.insert(schema.works).values({
         projectId: PROJECT_ID,
@@ -194,9 +194,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         toolRegistry: script.runtime.app.toolRegistry,
         baseTools: script.runtime.app.toolExecutor.getDefinitions?.(),
       });
-      expect(context.tools.map((tool) => (tool.type === "function" ? tool.name : ""))).toContain(
-        "write",
-      );
+      expect(context.tools.map((tool) => tool.name)).not.toContain("write");
       const { call } = await script.begin();
 
       const archive = await call("work", { command: "archive", work: "w1" });
@@ -219,7 +217,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(root).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ uri: "manuscript", readonly: true }),
-          expect.objectContaining({ uri: ".meridian/scratch", readonly: false }),
+          expect.objectContaining({ uri: ".meridian/scratch", readonly: true }),
         ]),
       );
 
@@ -236,7 +234,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         reason: "agent_read_only",
       });
       expect(String(toolContentText(refused.content))).toContain(
-        "You can't make that change with read permission. Write to this chat's .meridian/scratch/ instead.",
+        "You can read files, but you can't edit them with read permission.",
       );
 
       const notes = await call("write", {
@@ -244,17 +242,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         path: ".meridian/scratch/ideas",
         content: "Agent ideas.",
       });
-      expect(notes.isError).toBeFalsy();
+      expect(notes.isError).toBe(true);
+      expect(notes.result).toMatchObject({
+        status: "permission_denied",
+        reason: "agent_read_only",
+      });
 
       const chapter = await script.runtime.app.documentSync.readAsMarkdown(CHAPTER_ID);
       expect(chapter.ok && chapter.value).toContain("Writer chapter.");
-      expect(await script.text(".meridian/scratch/ideas")).toContain("Agent ideas.");
-      const { call: next } = await script.begin();
-      expect(
-        listed(await next("ls", { path: ".meridian/scratch/", verbose: true })),
-      ).toContainEqual(
-        expect.objectContaining({ uri: ".meridian/works/w1/scratch/ideas", wordCount: 2 }),
-      );
+      expect(listed(await call("ls", { path: ".meridian/scratch/" }))).toEqual([
+        expect.objectContaining({ uri: ".meridian/works/w1/scratch/notes", readonly: true }),
+      ]);
     });
   });
 }

@@ -431,14 +431,14 @@ export function createDrizzlePress(
             : OPEN_TREE;
           const documents = new Set<string>();
           const tree = new Set<string>();
-          const trashed: string[] = [];
+          const trashed = new Set<string>();
           for (const { part, restore, nodes, texts, discard, hasDiscard } of plan) {
             const selection: ChangeSelection = part.change ? [part.change] : "all";
             if (restore) {
               const result = await restoreDraft(envelope, list, part.draft, restore);
               for (const documentId of result.documents) documents.add(documentId);
               for (const node of result.had) tree.add(node);
-              trashed.push(...result.trashed);
+              for (const node of result.trashed) trashed.add(node);
               continue;
             }
             for (const documentId of texts)
@@ -446,7 +446,7 @@ export function createDrizzlePress(
                 documents.add(documentId);
             if (nodes.length === 0 && !hasDiscard) continue;
             if (request.verdict === "apply") {
-              const landed = await treeHalf.apply({
+              const applied = await treeHalf.apply({
                 draftId: part.draft,
                 userId: envelope.accountId as UserId,
                 commandId: envelope.commandId as CommandId,
@@ -456,7 +456,8 @@ export function createDrizzlePress(
                 nodes,
                 judge,
               });
-              for (const node of landed) tree.add(node);
+              for (const node of applied.landed) tree.add(node);
+              for (const node of applied.trashed) trashed.add(node);
             } else {
               const discarded = await discardTreeRecords(deps, {
                 list,
@@ -467,10 +468,10 @@ export function createDrizzlePress(
                 ...discard,
               });
               for (const node of discarded.had) tree.add(node);
-              trashed.push(...discarded.trashed);
+              for (const node of discarded.trashed) trashed.add(node);
             }
           }
-          return answer(documents, tree, trashed);
+          return answer(documents, tree, [...trashed]);
         },
       );
     });

@@ -34,8 +34,6 @@ export function higherLevel(a: FileAccessLevel, b: FileAccessLevel): FileAccessL
 export interface AgentLink {
   threadId: ThreadId;
   permission: AgentPermission;
-  threadWorkId: WorkId;
-  scratchOwner: import("../../tree/index.js").ScratchOwner;
 }
 
 export type AgentChain = readonly AgentLink[];

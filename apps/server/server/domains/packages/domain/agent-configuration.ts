@@ -1,5 +1,5 @@
 import {
-  DEFAULT_AGENT_PERMISSION,
+  permissionForTools,
   type ResolvedAgentConfiguration,
   toolsBeyond,
 } from "@meridian/contracts/agents";
@@ -22,17 +22,17 @@ export function resolveAgentConfiguration(input: {
     ...(meta["disallowed-tools"] !== undefined
       ? { "disallowed-tools": meta["disallowed-tools"] }
       : {}),
-    ...(meta.effort !== undefined ? { effort: meta.effort } : {}),
-    permission: meta.permission ?? DEFAULT_AGENT_PERMISSION,
+    permission: permissionForTools(meta),
   };
 }
 
 export function limitChildConfiguration(
   configuration: ResolvedAgentConfiguration,
-  limit: ResolvedAgentConfiguration,
+  ...limits: ResolvedAgentConfiguration[]
 ): void {
-  const denied = toolsBeyond(limit, configuration);
-  if (denied.length)
+  const denied = new Set(limits.flatMap((limit) => toolsBeyond(limit, configuration)));
+  if (denied.size) {
     configuration["disallowed-tools"] = [...(configuration["disallowed-tools"] ?? []), ...denied];
-  if (limit.permission === "read") configuration.permission = "read";
+  }
+  configuration.permission = permissionForTools(configuration);
 }

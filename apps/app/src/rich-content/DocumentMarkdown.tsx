@@ -18,7 +18,7 @@ import {
   remotePictureSource,
   useRemoteImageLoaded,
 } from "@/core/editor/images";
-import { classifyLinkTarget } from "@/core/editor/links";
+import { classifyInlineCodeTarget, classifyLinkTarget } from "@/core/editor/links";
 import { DocumentCodeBlock } from "./DocumentCodeBlock";
 import { nodeAtPath } from "./markdown-parse-session";
 import {
@@ -37,7 +37,7 @@ import {
   skillsForRuns,
 } from "./reference-occurrences";
 import { SkillToken } from "./SkillToken";
-import { TranscriptReference } from "./TranscriptReference";
+import { InlineCodeReference, TranscriptReference } from "./TranscriptReference";
 
 type Presentation = {
   source: string;
@@ -240,7 +240,15 @@ function renderDocumentNode(
     }
     parts.push(<Fragment key="tail">{text((node.text ?? "").slice(cursor))}</Fragment>);
     let content: ReactNode = parts;
+    const codeTarget =
+      node.text && node.marks.some((mark) => mark.type.name === "code")
+        ? classifyInlineCodeTarget(node.text)
+        : null;
     for (const mark of node.marks) {
+      if (mark.type.name === "code" && codeTarget) {
+        content = <InlineCodeReference target={codeTarget}>{content}</InlineCodeReference>;
+        continue;
+      }
       const tags: Record<string, string> = {
         strong: "strong",
         em: "em",

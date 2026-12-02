@@ -192,7 +192,7 @@ export function MainTabStrip({
         <BandIconButton
           label={newLabel}
           // aria-disabled, not disabled: the tooltip has to say why it can't run.
-          tooltip={onNew ? undefined : t`Open a Work to create an Untitled document`}
+          tooltip={onNew ? undefined : t`Select a Work to create a document`}
           aria-disabled={!onNew || undefined}
           onClick={onNew}
           className="aria-disabled:opacity-50"
