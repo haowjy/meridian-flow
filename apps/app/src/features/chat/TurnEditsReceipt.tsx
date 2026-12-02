@@ -5,7 +5,6 @@ import { parseToolAddress } from "@meridian/contracts/address";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import type {
   Turn,
-  TurnDraftState,
   TurnLiveLineageDocumentItem,
   TurnReceiptChip,
 } from "@meridian/contracts/protocol";
@@ -122,7 +121,7 @@ export function TurnEditsReceipt({
         >
           <span className="min-w-0 flex-1 font-medium text-foreground">
             {hasEditedDocuments
-              ? documentCountLabel(documents, drafts)
+              ? documentCountLabel(documents)
               : workCountLabel(reversibleWorkReceipts.length)}
           </span>
         </FoldToggle>
@@ -154,7 +153,6 @@ export function TurnEditsReceipt({
                   <li key={`${doc.scope === "draft" ? doc.draft : "live"}:${doc.uri}`}>
                     <DocumentRow
                       document={doc}
-                      state={draftStateOf(doc, drafts)}
                       onOpenContextUri={openContextUri}
                       canOpenContextUri={canOpenContextUri}
                     />
@@ -297,12 +295,10 @@ function AgentPackagesSaveLines({
 
 function DocumentRow({
   document,
-  state,
   onOpenContextUri,
   canOpenContextUri,
 }: {
   document: TurnEditDocument;
-  state: TurnDraftState | undefined;
   onOpenContextUri: OpenContextUri | null;
   canOpenContextUri: CanOpenContextUri | null;
 }) {
@@ -329,7 +325,6 @@ function DocumentRow({
         className="flex min-h-6 min-w-0 flex-wrap items-center px-[var(--chat-card-pad-x)] pl-[var(--chat-geometry-receipt-indent)] text-foreground"
       >
         <DocumentRowLabel document={document} />
-        <DraftStateWord state={state} />
       </span>
     );
   }
@@ -344,7 +339,6 @@ function DocumentRow({
       className="focus-ring flex min-h-6 w-full flex-wrap items-center px-[var(--chat-card-pad-x)] pl-[var(--chat-geometry-receipt-indent)] text-left transition-colors hover:bg-ink-fill"
     >
       <DocumentRowLabel document={document} />
-      <DraftStateWord state={state} />
     </button>
   );
 }
@@ -364,30 +358,6 @@ function useDocumentRowDrag(document: TurnEditDocument) {
   );
 }
 
-function draftStateOf(
-  document: TurnEditDocument,
-  drafts: TurnReceiptChip["drafts"],
-): TurnDraftState | undefined {
-  return document.scope === "draft" ? drafts?.[document.documentId] : undefined;
-}
-
-function DraftStateWord({ state }: { state: TurnDraftState | undefined }) {
-  const word = stateWord(state);
-  if (!word) return null;
-  return (
-    <span className="ml-auto shrink-0 pl-2 text-muted-foreground" data-draft-state={state}>
-      {word}
-    </span>
-  );
-}
-
-function stateWord(state: TurnDraftState | undefined): string | null {
-  if (state === "applied") return t`Applied`;
-  if (state === "undone") return t`Undone`;
-  if (state === "discarded") return t`Discarded`;
-  return null;
-}
-
 function DocumentRowLabel({ document }: { document: TurnEditDocument }) {
   const names = useOwnerNames();
   const workHandle = useChatWorkHandle();
@@ -402,26 +372,12 @@ function DocumentRowLabel({ document }: { document: TurnEditDocument }) {
   );
 }
 
-function documentCountLabel(
-  documents: readonly TurnEditDocument[],
-  drafts: TurnReceiptChip["drafts"],
-): string {
+function documentCountLabel(documents: readonly TurnEditDocument[]): string {
   const count = documents.length;
   const what = documents[0]?.folder
     ? plural(count, { one: "# folder", other: "# folders" })
     : plural(count, { one: "# document", other: "# documents" });
-  if (documents.every((document) => document.scope === "draft")) {
-    const states = new Set(documents.map((document) => draftStateOf(document, drafts)));
-    if (states.size === 1) {
-      if (states.has("applied")) return t`Applied ${what}`;
-      if (states.has("undone")) return t`Undone ${what}`;
-      if (states.has("discarded")) return t`Discarded ${what}`;
-    }
-    return t`Drafted ${what}`;
-  }
-  if (documents.some((document) => document.scope === "draft" || document.tree || document.folder))
-    return t`Changed ${what}`;
-  return t`Edited ${what}`;
+  return t`Changed ${what}`;
 }
 
 function workCountLabel(count: number) {

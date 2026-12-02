@@ -928,13 +928,8 @@ msgstr ""
 msgid "Appearance and behavior settings."
 msgstr ""
 
-#: src/features/chat/TurnEditsReceipt.tsx
 #: src/features/draft-review/CommandNotice.tsx
 msgid "Applied"
-msgstr ""
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Applied {what}"
 msgstr ""
 
 #: src/features/draft-review/ReviewActions.tsx
@@ -2464,13 +2459,8 @@ msgstr ""
 msgid "Discard this chat's draft"
 msgstr ""
 
-#: src/features/chat/TurnEditsReceipt.tsx
 #: src/features/draft-review/CommandNotice.tsx
 msgid "Discarded"
-msgstr ""
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Discarded {what}"
 msgstr ""
 
 #: src/components/app/ActionNotice.tsx
@@ -2555,10 +2545,6 @@ msgstr ""
 msgid "Draft: {owner}"
 msgstr ""
 
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Drafted {what}"
-msgstr ""
-
 #: src/features/editor/surfaces/images/ImageIngressOverlay.tsx
 msgid "Drop to insert"
 msgstr "拖放以插入"
@@ -2624,10 +2610,6 @@ msgstr ""
 #. placeholder {0}: formatRelativeTime(project.updatedAt, now)
 #: src/features/home/ProjectLibrary.tsx
 msgid "Edited {0}"
-msgstr ""
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Edited {what}"
 msgstr ""
 
 #: src/features/import/reason-copy.ts
@@ -6192,13 +6174,8 @@ msgstr ""
 
 #: src/features/agents/PackageSave.tsx
 #: src/features/agents/UndoSave.tsx
-#: src/features/chat/TurnEditsReceipt.tsx
 #: src/features/chat/UndoCell.tsx
 msgid "Undone"
-msgstr ""
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Undone {what}"
 msgstr ""
 
 #: src/features/project/context/IdentityChips.tsx

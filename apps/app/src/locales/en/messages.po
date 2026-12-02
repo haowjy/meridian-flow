@@ -928,14 +928,9 @@ msgstr "Answer"
 msgid "Appearance and behavior settings."
 msgstr "Appearance and behavior settings."
 
-#: src/features/chat/TurnEditsReceipt.tsx
 #: src/features/draft-review/CommandNotice.tsx
 msgid "Applied"
 msgstr "Applied"
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Applied {what}"
-msgstr "Applied {what}"
 
 #: src/features/draft-review/ReviewActions.tsx
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
@@ -2464,14 +2459,9 @@ msgstr "Discard this chapter"
 msgid "Discard this chat's draft"
 msgstr "Discard this chat's draft"
 
-#: src/features/chat/TurnEditsReceipt.tsx
 #: src/features/draft-review/CommandNotice.tsx
 msgid "Discarded"
 msgstr "Discarded"
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Discarded {what}"
-msgstr "Discarded {what}"
 
 #: src/components/app/ActionNotice.tsx
 #: src/components/app/failure-toast.tsx
@@ -2555,10 +2545,6 @@ msgstr "Draft gone. Change not saved."
 msgid "Draft: {owner}"
 msgstr "Draft: {owner}"
 
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Drafted {what}"
-msgstr "Drafted {what}"
-
 #: src/features/editor/surfaces/images/ImageIngressOverlay.tsx
 msgid "Drop to insert"
 msgstr "Drop to insert"
@@ -2625,10 +2611,6 @@ msgstr "Edited"
 #: src/features/home/ProjectLibrary.tsx
 msgid "Edited {0}"
 msgstr "Edited {0}"
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Edited {what}"
-msgstr "Edited {what}"
 
 #: src/features/import/reason-copy.ts
 msgid "Edited after upload"
@@ -6192,14 +6174,9 @@ msgstr "Undoing…"
 
 #: src/features/agents/PackageSave.tsx
 #: src/features/agents/UndoSave.tsx
-#: src/features/chat/TurnEditsReceipt.tsx
 #: src/features/chat/UndoCell.tsx
 msgid "Undone"
 msgstr "Undone"
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Undone {what}"
-msgstr "Undone {what}"
 
 #: src/features/project/context/IdentityChips.tsx
 #: src/lib/context-area.ts

@@ -4,19 +4,15 @@ This page defines the chat contract for turn-edit records and reversal.
 
 The per-turn receipt is a quiet, default-collapsed record for live and pending draft
 document edits, moves and deletes. Its header counts documents and never names one;
-document names belong to the expanded rows, which navigate. It reads "Drafted 1
-document" while a drafted document still waits or the documents ended differently, and
-"Applied", "Undone" or "Discarded" once every drafted document had that outcome. The
-heading reads what is true now of this reply's change, not what was true when the reply
-ended: the receipt's `drafts` map (one word per drafted document, text and tree halves
-folded into the less settled one; still a draft means a change waits in an open draft at
-this reply's own text, or the writer typed over it, and another reply's change in the same
-draft does not count) is re-read when the files this chat's draft changes do (`useDraftDock`)
-and when the writer edits an open document (`useRefreshTurnCardsOnEdit`, debounced; only the
-cards whose lineage names that document), so the Undo goes within a moment of the text it depends on changing. A turn that wrote the
-manuscript reads "Edited 1 document", or "Changed 1 document" once it moved or deleted one
-or wrote both a draft and the manuscript. A drafted row says "Applied", "Undone" or
-"Discarded" at its end; one still waiting needs no word.
+document names belong to the expanded rows, which navigate. It always reads "Changed N
+documents" (or "N folders"), whatever the drafted documents' outcome: the Changes bar, the
+Undo cell and where a row opens already show it. A row opens the draft while the draft still
+holds its file, and the live file once that draft has been applied or discarded; rows carry no
+state word. The receipt's `drafts` map (one word per drafted document, text and tree halves
+folded into the less settled one) is re-read when the files this chat's draft changes do
+(`useDraftDock`) and when the writer edits an open document (`useRefreshTurnCardsOnEdit`,
+debounced; only the cards whose lineage names that document), so the Undo goes within a moment
+of the text it depends on changing.
 Expanding shows one row per changed file in each view, with no per-action detail,
 Before/After excerpts or word totals. The header counts those rows. A turn with
 folder changes but no file rows lists the changed folders instead.
