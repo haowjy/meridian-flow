@@ -6,7 +6,10 @@ Our binding of ProseMirror to the document shape in `@meridian/document-model`. 
 - Between transactions the editor's document is the docs' read plus the removed blocks it keeps
   for its caret (`readProseMirror` with `LoroSyncState.kept`, almost always empty). Start an
   editor's state from the read, and keep it true: every local write is computed against it, and
-  every read or write the binding makes while blocks are kept passes them (`kept`).
+  every read or write the binding makes while blocks are kept passes them (`kept`). Read it with
+  the editor's schema at mount. Shared rooms derive an empty paragraph; the codec shows it as
+  the code editor's required empty block with the same placeholder id and translates it back
+  before a write. Typing stores a real block; Undo of that first edit shows the placeholder again.
 - Import a peer's batch with `importRemoteUpdate` (`room-imports.ts`, the room's one import door), never `RoomDocs.importBatch` or `doc.import`.
   It holds the batch while an editor on the room is composing (an import mid-composition doubles
   or drops the composed text), and forwards a Live batch into every draft its holder registered

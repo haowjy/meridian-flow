@@ -3,7 +3,9 @@ import {
   COMMENT_MARK,
   COMMENT_STYLE_PREFIX,
   type DocKey,
+  emptyParagraphOf,
   type InlineItem,
+  isDerivedEmpty,
   type Marks,
   markNameOf,
   type NodeRule,
@@ -120,6 +122,15 @@ export function blocksOf(doc: Node): ShapeBlock[] {
   return blocks;
 }
 
+// Rooms read a canonical empty paragraph, but a code editor needs an empty code block.
+function projectedEmptyType(schema: Schema) {
+  const match = schema.topNodeType.contentMatch;
+  const paragraph = schema.nodes.paragraph;
+  if (paragraph && match.matchType(paragraph)) return null;
+  const type = match.defaultType;
+  return type?.isTextblock ? type : null;
+}
+
 export function blockOf(node: Node): ShapeBlock {
   const known = blockOfNode.get(node);
   if (known) return known;
@@ -128,9 +139,16 @@ export function blockOf(node: Node): ShapeBlock {
     throw new Error(`a ${node.type.name} block has no id`);
   const attrs = storedAttrs(node.attrs);
   let block: ShapeBlock;
-  if (node.isTextblock)
-    block = { kind: "text", id, node: node.type.name, attrs, inline: inlineOf(node) };
-  else {
+  if (node.isTextblock) {
+    const projectedEmpty =
+      emptyParagraphOf(id) === null &&
+      node.content.size === 0 &&
+      node.type === projectedEmptyType(node.type.schema) &&
+      node.sameMarkup(node.type.create({ id }));
+    block = projectedEmpty
+      ? { kind: "text", id, node: "paragraph", attrs: {}, inline: [] }
+      : { kind: "text", id, node: node.type.name, attrs, inline: inlineOf(node) };
+  } else {
     const children: ShapeBlock[] = [];
     node.forEach((child) => {
       children.push(blockOf(child));
@@ -156,7 +174,8 @@ export function docOf(schema: Schema, blocks: readonly ShapeBlock[]): Node {
 export function nodeOf(schema: Schema, block: ShapeBlock): Node {
   const known = nodeOfBlock.get(block);
   if (known?.type.schema === schema) return known;
-  const type = schema.nodes[block.node];
+  const type =
+    (isDerivedEmpty(block, null) && projectedEmptyType(schema)) || schema.nodes[block.node];
   const attrs = { ...block.attrs, id: block.id };
   const node =
     block.kind === "container"

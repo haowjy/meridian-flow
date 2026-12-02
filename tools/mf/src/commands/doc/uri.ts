@@ -9,8 +9,8 @@ import {
   type ContextOwner,
   type DocumentRoom,
   documentAddressSchema,
+  documentFilenameAt,
   type ProjectContextTreeScheme,
-  parseDocumentFilename,
 } from "@meridian/contracts/protocol";
 import { CliError, usageError } from "../../core/cli-error";
 import type { Session } from "../../core/session";
@@ -87,7 +87,6 @@ export async function resolveUri(
       );
     }
   }
-  const slash = path.lastIndexOf("/");
   if (!path) {
     const uri = formatParsedContextUri(scheme, "", ownerAuthority);
     const chatId = chatRef === null ? null : await resolveThreadId(session, chatRef, projectId);
@@ -95,7 +94,7 @@ export async function resolveUri(
       rootRef === null ? null : await resolveThreadId(session, rootRef, projectId);
     return { scheme, path: "", uri, workId, chatRef, chatId, rootThreadId };
   }
-  const parsedName = parseDocumentFilename(path.slice(slash + 1));
+  const parsedName = documentFilenameAt(scheme, path);
   if (!parsedName.ok) throw usageError(parsedName.error.message);
   const uri = formatParsedContextUri(scheme, path, ownerAuthority);
   const chatId = chatRef === null ? null : await resolveThreadId(session, chatRef, projectId);

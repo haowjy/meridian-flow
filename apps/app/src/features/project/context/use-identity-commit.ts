@@ -58,7 +58,12 @@ export function deriveIdentityCommitPlan(
   const location = tabLocation(tab);
   const stored = storedFilename(
     target.name,
-    tab.kind === "new" ? undefined : documentRow(location.leaf),
+    tab.kind === "new"
+      ? undefined
+      : {
+          ...documentRow(location.leaf),
+          ...(tab.kind === "tracked" ? { filetype: tab.filetype } : {}),
+        },
   );
   const desired = {
     destination: identityDestination(location, editorWorkId, target.destination),
