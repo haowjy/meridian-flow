@@ -121,7 +121,8 @@ counts what went to Trash.
 14. **Your files are live in Draft mode.** Use a Draft chat to edit a chapter and
    `~/notes` in one reply, then move the chapter to `~/copy`. The move
    copies the draft's text to a live file without moving the original. Only the chapter
-   appears in Changes. The receipt groups the home rows under “Landed live in Your
-   files.” Switch the sidebar between Live and Draft: Your files does not change.
+   appears in Changes. Expand the Changed card: it lists the files together at their final paths,
+   including `Your files/notes` and `Your files/copy`. Switch the sidebar between Live and Draft:
+   Your files does not change.
    Press the receipt's Undo: the chapter's draft text and the notes' live text go back,
    and the copy goes to Trash.
