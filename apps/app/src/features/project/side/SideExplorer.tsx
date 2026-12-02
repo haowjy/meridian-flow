@@ -60,6 +60,12 @@ export function SideExplorer({
   useEffect(() => {
     onFolderChange?.(inFolder);
   }, [inFolder, onFolderChange]);
+  const jumpAndFocus = (folderId: string | null) => {
+    jump(folderId);
+    requestAnimationFrame(() => {
+      scopeRef.current?.querySelector<HTMLElement>("[data-list-item]:not(:disabled)")?.focus();
+    });
+  };
   const listState = loadState(trail);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only catches ArrowLeft bubbling from the rows, which are the focusable controls.
@@ -89,7 +95,7 @@ export function SideExplorer({
           >
             <button
               type="button"
-              onClick={() => jump(null)}
+              onClick={() => jumpAndFocus(null)}
               className="focus-ring shrink-0 rounded px-1 py-0.5 transition-colors hover:bg-ink-fill hover:text-foreground coarse:min-h-11 coarse:px-2"
             >
               <Trans>Files</Trans>
@@ -109,7 +115,7 @@ export function SideExplorer({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => jump(crumb.id)}
+                      onClick={() => jumpAndFocus(crumb.id)}
                       className="focus-ring shrink-0 rounded px-1 py-0.5 transition-colors hover:bg-ink-fill hover:text-foreground coarse:min-h-11 coarse:px-2"
                     >
                       {crumbName}

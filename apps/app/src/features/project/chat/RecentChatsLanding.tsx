@@ -9,6 +9,7 @@ import { WorkName } from "@/components/app/WorkName";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
+import { Picker } from "@/components/ui/picker";
 import { role } from "@/components/ui/roles";
 import { SettledSearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -57,25 +58,26 @@ function ChatsLanding({ projectId }: { projectId: string }) {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 p-4 pb-16 sm:p-6">
-        <div className="flex items-center gap-2">
-          <SettledSearchField
-            label={t`Find a chat`}
-            value={search}
-            onSettle={setSearch}
-            className="min-w-0 flex-1"
-          />
-          <IconButton
-            variant="default"
-            size="sm"
-            label={t`New chat`}
-            onClick={startChat}
-            className="shrink-0"
-          >
-            <MessageSquarePlus aria-hidden />
-          </IconButton>
-        </div>
-        <div aria-busy={feed.isFetching || undefined}>
+      <div className="mx-auto flex w-full max-w-2xl flex-col p-4 pb-16 sm:p-6">
+        <Picker busy={feed.isFetching}>
+          <div className="flex items-center gap-2">
+            <SettledSearchField
+              label={t`Find a chat`}
+              value={search}
+              onSettle={setSearch}
+              listItem
+              className="min-w-0 flex-1"
+            />
+            <IconButton
+              variant="default"
+              size="sm"
+              label={t`New chat`}
+              onClick={startChat}
+              className="shrink-0"
+            >
+              <MessageSquarePlus aria-hidden />
+            </IconButton>
+          </div>
           <RecentChats
             projectId={projectId}
             feed={feed}
@@ -86,7 +88,7 @@ function ChatsLanding({ projectId }: { projectId: string }) {
               void chat.openChat(chatId);
             }}
           />
-        </div>
+        </Picker>
       </div>
     </div>
   );
