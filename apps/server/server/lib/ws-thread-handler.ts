@@ -323,8 +323,34 @@ function disposeSubscriptions(peer: WsPeer): void {
   state.catalogSubscriptions.clear();
 }
 
+async function recheckThreadLeases(
+  peer: WsPeer,
+  auth: WsAuthenticatedContext,
+  leases: Array<{ threadId: ThreadId; lease: ThreadSubscriptionLease }>,
+  hasProjectAccess: boolean,
+): Promise<void> {
+  const state = getPeerState(peer);
+  await Promise.all(
+    leases.map(async ({ threadId, lease }) => {
+      if (hasProjectAccess) {
+        try {
+          await auth.app.threadRuntime.requireOwnedThread(threadId, auth.userId, { read: true });
+          return;
+        } catch (error) {
+          if (!HTTPError.isError(error) || error.status !== 404) throw error;
+        }
+      }
+      if (state.closed || state.subscriptions.get(threadId)?.lease !== lease) return;
+      disposeLease(lease);
+      state.subscriptions.delete(threadId);
+      sendError(peer, meridianError("not_found", "Thread access changed"), { threadId });
+    }),
+  );
+}
+
 async function recheckProjectAccess(peer: WsPeer, auth: WsAuthenticatedContext, projectId: string) {
   const state = getPeerState(peer);
+  if (state.closed) return;
   const catalog = state.catalogSubscriptions.get(projectId);
   const catalogRequest = catalog?.request;
   const leases = [...state.subscriptions].flatMap(([threadId, { lease }]) =>
@@ -340,22 +366,17 @@ async function recheckProjectAccess(peer: WsPeer, auth: WsAuthenticatedContext, 
     sendFrame(peer, { type: "project-chats-hint", projectId, recheckTabs: true });
   }
 
-  await Promise.all(
-    leases.map(async ({ threadId, lease }) => {
-      if (role) {
-        try {
-          await auth.app.threadRuntime.requireOwnedThread(threadId, auth.userId, { read: true });
-          return;
-        } catch (error) {
-          if (!HTTPError.isError(error) || error.status !== 404) throw error;
-        }
-      }
-      if (state.subscriptions.get(threadId)?.lease !== lease) return;
-      disposeLease(lease);
-      state.subscriptions.delete(threadId);
-      sendError(peer, meridianError("not_found", "Thread access changed"), { threadId });
-    }),
+  await recheckThreadLeases(peer, auth, leases, Boolean(role));
+}
+
+async function recheckLineageAccess(peer: WsPeer, auth: WsAuthenticatedContext): Promise<void> {
+  const state = getPeerState(peer);
+  if (state.closed) return;
+  const leases = [...state.subscriptions].flatMap(([threadId, { lease }]) =>
+    lease ? [{ threadId, lease }] : [],
   );
+  if (leases.length === 0) return;
+  await recheckThreadLeases(peer, auth, leases, true);
 }
 
 export function createThreadWebSocketSession(peer: WsPeer) {
@@ -371,20 +392,25 @@ export function createThreadWebSocketSession(peer: WsPeer) {
 
         const state = getPeerState(peer);
         state.unsubscribeAccess = auth.app.fileAccessChanges?.subscribe((change) => {
-          if (!("projectId" in change) || (change.userId && change.userId !== auth.userId)) return;
-          void runInPeerScope(peer, () => recheckProjectAccess(peer, auth, change.projectId)).catch(
-            (error) => {
-              if (state.closed) return;
-              emitEvent(auth.app.eventSink, {
-                level: "error",
-                source: "wire.thread_ws",
-                name: "access.recheck_failed",
-                payload: unknownToEventPayload(error),
-              });
-              disposeSubscriptions(peer);
-              peer.close(1011, "access_recheck_failed");
-            },
-          );
+          let recheck: (() => Promise<void>) | null = null;
+          if ("projectId" in change) {
+            if (change.userId && change.userId !== auth.userId) return;
+            recheck = () => recheckProjectAccess(peer, auth, change.projectId);
+          } else if ("rootThreadId" in change) {
+            recheck = () => recheckLineageAccess(peer, auth);
+          }
+          if (!recheck) return;
+          void runInPeerScope(peer, recheck).catch((error) => {
+            if (state.closed) return;
+            emitEvent(auth.app.eventSink, {
+              level: "error",
+              source: "wire.thread_ws",
+              name: "access.recheck_failed",
+              payload: unknownToEventPayload(error),
+            });
+            disposeSubscriptions(peer);
+            peer.close(1011, "access_recheck_failed");
+          });
         });
 
         const connectionToken = getPeerState(peer).connectionToken;

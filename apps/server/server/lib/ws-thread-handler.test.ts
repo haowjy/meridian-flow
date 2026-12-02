@@ -378,8 +378,8 @@ it("keeps readable subscriptions across role changes and only revokes lost acces
     send: (data) => frames.push(JSON.parse(data) as WsServerMessage),
     close() {},
   });
-  const changeAccess = async (userId?: string) => {
-    await changes.publish({ projectId, userId });
+  const changeAccess = async (change: Parameters<typeof changes.publish>[0]) => {
+    await changes.publish(change);
     await new Promise<void>((done) => setImmediate(done));
   };
   const deliver = (seq: bigint) => {
@@ -399,7 +399,7 @@ it("keeps readable subscriptions across role changes and only revokes lost acces
     frames.length = 0;
 
     role = "comment";
-    await changeAccess(USER_ID);
+    await changeAccess({ projectId, userId: USER_ID });
     deliver(1n);
     expect(frames).toMatchObject([
       { type: "chat-uploads-hint", projectId },
@@ -409,7 +409,7 @@ it("keeps readable subscriptions across role changes and only revokes lost acces
     frames.length = 0;
 
     shared = false;
-    await changeAccess();
+    await changeAccess({ rootThreadId: otherThread });
     deliver(2n);
     expect(frames).toMatchObject([
       { type: "error", threadId: otherThread, error: { code: "not_found" } },
@@ -419,7 +419,7 @@ it("keeps readable subscriptions across role changes and only revokes lost acces
     frames.length = 0;
 
     role = null;
-    await changeAccess(USER_ID);
+    await changeAccess({ projectId, userId: USER_ID });
     deliver(3n);
     expect(frames).toMatchObject([
       { type: "project-chats-hint", projectId, recheckTabs: true },
