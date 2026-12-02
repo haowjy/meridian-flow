@@ -17,6 +17,7 @@ import { type TreeViewResult, useProjectTreeViews } from "@/client/query/useProj
 import { useWorks } from "@/client/query/useWorks";
 import { useWorkState } from "@/client/query/work-state";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
+import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import {
   DropdownMenu,
@@ -41,12 +42,14 @@ import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { cn } from "@/lib/utils";
 import { ContextTreePanel } from "../../context/ContextTreePanel";
 import { schemeIcon, schemeLabel } from "../../context/context-schemes";
+import { dragEntry } from "../../context/entry-drag/entry";
 import type { MoveArea } from "../../context/entry-drag/move-plan";
 import { EntryList, useEntryList } from "../../context/entry-drag/use-entry-list";
 import { useOptionalTreeCreation } from "../../context/TreeCreationProvider";
 import { DropRegion } from "../../context/tree-drop/DropRegion";
 import { type FilesRoute, useTreeDropTarget } from "../../context/tree-drop/tree-drop";
 import { revealPlaced, subscribeTreeReveal, type TreeReveal } from "../../context/tree-reveal";
+import { useDeleteContextEntries } from "../../context/use-delete-context-entries";
 import { useScopeScratchSource } from "../../context/use-scratch-trees";
 import { useItemLauncher } from "../../review-launch";
 import { useChatNavigation } from "../../routing/chat-navigation";
@@ -113,7 +116,7 @@ function useRootDrop(scheme: TreeKey, reveal?: () => void): SourceDrop {
   return useTreeDropTarget(target, { reveal });
 }
 
-function treeSource(scheme: TreeKey): Source {
+function treeSource(scheme: TreeKey, ExtraActions?: ComponentType): Source {
   return {
     label: () => schemeLabel(scheme),
     icon: schemeIcon(scheme),
@@ -131,10 +134,30 @@ function treeSource(scheme: TreeKey): Source {
           onSelectFile={sources.onSelectFile}
           onPicked={sources.onPicked}
           drop={drop}
+          extraActions={ExtraActions ? <ExtraActions /> : undefined}
         />
       );
     },
   };
+}
+
+function UnfiledActions() {
+  const { catalogs, writable, projectId } = useWriteSources();
+  const trash = useDeleteContextEntries(projectId);
+  const shell = useShellTreeVersion();
+  const draft = shell?.showing === "draft" ? shell.draftId : undefined;
+  const { tree } = catalogs.unfiled;
+  const roots = tree?.children(tree.root.entryId) ?? [];
+  if (!writable.unfiled || roots.length === 0) return null;
+  return (
+    <Button
+      variant="quiet"
+      size="xs"
+      onClick={() => trash(roots.map((node) => dragEntry(node, draft)))}
+    >
+      {t`Trash all`}
+    </Button>
+  );
 }
 
 const SOURCES: Record<SourceKey, Source> = {
@@ -182,7 +205,7 @@ const SOURCES: Record<SourceKey, Source> = {
     },
   },
   scratch: treeSource("scratch"),
-  unfiled: treeSource("unfiled"),
+  unfiled: treeSource("unfiled", UnfiledActions),
   trash: {
     label: () => t`Trash`,
     icon: Trash2,

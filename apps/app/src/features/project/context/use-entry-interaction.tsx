@@ -75,20 +75,8 @@ export function useEntryInteraction({
   const [picking, setPicking] = useState<"move" | "copy" | null>(null);
   const [pickedSelection, setPickedSelection] = useState<readonly DragEntry[] | null>(null);
   const shell = useShellTreeVersion();
-  const entry = useMemo(
-    () => ({
-      ...dragEntry(node),
-      ...(scheme !== "user" && shell?.showing === "draft"
-        ? {
-            view: {
-              kind: "draft" as const,
-              draft: shell.draftId,
-            },
-          }
-        : {}),
-    }),
-    [node, scheme, shell],
-  );
+  const draft = scheme !== "user" && shell?.showing === "draft" ? shell.draftId : undefined;
+  const entry = useMemo(() => dragEntry(node, draft), [node, draft]);
   const id = node.entryId;
   const kind: "file" | "folder" = node.kind === "file" ? "file" : "folder";
   const mount = parseToolAddress(node.uri)?.mount;

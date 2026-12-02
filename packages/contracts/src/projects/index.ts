@@ -18,6 +18,13 @@ export type ProjectDto = Omit<Project, "name" | "systemPrompt"> & {
   description: string | null;
 };
 
+export type ProjectCounts = {
+  documentCount: number;
+  wordCount: number;
+};
+
+export type ProjectListItem = ProjectDto & ProjectCounts;
+
 export type ProjectAvailabilityCode = "project_deleted";
 
 export interface ProjectAvailabilityDetails {

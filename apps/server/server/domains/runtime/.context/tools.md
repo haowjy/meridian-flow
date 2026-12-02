@@ -27,6 +27,8 @@ spawn/history tools, the `skill` adapter for retained `skills://` files, and `mc
 `mcp_call` and `mcp_run` (`source: "mcp"`, no `timeoutMs`; `mcp_run` is `sequential`: the handler's limit goes to the client, so a slow
 server is its own outcome and never `tool_timeout`; see the [mcp domain](../../mcp/.context/CONTEXT.md)).
 A model's call to a connection's tool by the tool's own name is refused with a fact line (`ownNameRefusal`).
+At the loop's tool policy gate, the model receives the `reason` verbatim. The settled result
+also carries a structured `refusal` for the writer's localized copy.
 `ConnectionsPort.callsRan` is the one "these calls ran and are not undone" text: a failed `mcp_run`'s call list and the restart stub of an unfinished connection call both open with it.
 The model's skill path is read-only; `write` and `grep` refuse it. The
 canonical tool schemas live in runtime and their handlers are bound from

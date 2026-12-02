@@ -1,4 +1,4 @@
-import { t } from "@lingui/core/macro";
+import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { BookOpen, Plus } from "lucide-react";
@@ -88,6 +88,7 @@ export function ProjectLibrary() {
               <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
                 {projects.map((project) => {
                   const title = displayProjectTitle(project.title);
+                  const { documentCount: documents, wordCount: words } = project;
                   return (
                     <li key={project.id} className="min-w-0">
                       <Link
@@ -120,6 +121,30 @@ export function ProjectLibrary() {
                         >
                           {title}
                         </h3>
+                        <p
+                          suppressHydrationWarning
+                          className="mt-0.5 text-xs text-muted-foreground"
+                        >
+                          {documents === 0 ? (
+                            <Trans>Empty</Trans>
+                          ) : (
+                            <>
+                              <span>
+                                {plural(documents, {
+                                  one: "# document",
+                                  other: "# documents",
+                                })}
+                              </span>
+                              {" · "}
+                              <span>
+                                {plural(words, {
+                                  one: "# word",
+                                  other: "# words",
+                                })}
+                              </span>
+                            </>
+                          )}
+                        </p>
                         {/* The account locale reconciles while streamed route chunks hydrate.
                             This timestamp can differ from the server's English snapshot. */}
                         <p

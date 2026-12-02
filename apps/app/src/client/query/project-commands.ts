@@ -113,7 +113,10 @@ export async function awaitPendingProjectCreation(
   return pendingCreationIn(accountId, projectId);
 }
 
-export const projectProjectTitles = (records: readonly CommandRecord[], projects: Project[]) =>
+export const projectProjectTitles = <Item extends Project>(
+  records: readonly CommandRecord[],
+  projects: Item[],
+) =>
   projectRenames(
     records,
     PROJECT_RENAME_KIND,

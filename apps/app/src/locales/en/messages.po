@@ -233,6 +233,10 @@ msgstr "{answered, plural, one {# answered} other {# answered}}"
 msgid "{binary} is a binary file."
 msgstr "{binary} is a binary file."
 
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "{confirmedCount, plural, one {Permanently delete # item?} other {Permanently delete # items?}}"
+msgstr "{confirmedCount, plural, one {Permanently delete # item?} other {Permanently delete # items?}}"
+
 #: src/features/chat/command-descriptor.ts
 msgid "{count, plural, =0 {Read connection tools} one {Read how to use # connection tool} other {Read how to use # connection tools}}"
 msgstr "{count, plural, =0 {Read connection tools} one {Read how to use # connection tool} other {Read how to use # connection tools}}"
@@ -318,6 +322,7 @@ msgid "{days}d ago"
 msgstr "{days}d ago"
 
 #: src/features/chat/tool-result-preview.ts
+#: src/features/home/ProjectLibrary.tsx
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, one {# document} other {# documents}}"
 
@@ -450,6 +455,10 @@ msgstr "{name} applied. ({trashed} trashed)"
 msgid "{name} can't be changed."
 msgstr "{name} can't be changed."
 
+#: src/features/chat/tool-renderers.tsx
+msgid "{name} can't be read."
+msgstr "{name} can't be read."
+
 #: src/features/chat/mcp-renderers.tsx
 msgid "{name} connected"
 msgstr "{name} connected"
@@ -581,6 +590,7 @@ msgid "{usd} → {credits} extra credits"
 msgstr "{usd} → {credits} extra credits"
 
 #: src/features/editor/WordCount.tsx
+#: src/features/home/ProjectLibrary.tsx
 msgid "{words, plural, one {# word} other {# words}}"
 msgstr "{words, plural, one {# word} other {# words}}"
 
@@ -1215,6 +1225,7 @@ msgstr "Can't restore into {destinationName}"
 #: src/features/export/ExportProjectDialog.tsx
 #: src/features/links/FollowOutcomeContent.tsx
 #: src/features/project/context/entry-drag/DropChoiceMenu.tsx
+#: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -1749,9 +1760,17 @@ msgstr "Couldn't delete"
 msgid "Couldn't delete {title}"
 msgstr "Couldn't delete {title}"
 
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "Couldn't delete some Trash items"
+msgstr "Couldn't delete some Trash items"
+
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't delete that Work"
 msgstr "Couldn't delete that Work"
+
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "Couldn't delete Trash items"
+msgstr "Couldn't delete Trash items"
 
 #: src/client/draft-commands/draft-command-owner.ts
 msgid "Couldn't discard"
@@ -2258,6 +2277,10 @@ msgstr "Delete"
 msgid "Delete {name}"
 msgstr "Delete {name}"
 
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "Delete all"
+msgstr "Delete all"
+
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Delete column"
 msgstr "Delete column"
@@ -2265,6 +2288,10 @@ msgstr "Delete column"
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Delete draft"
 msgstr "Delete draft"
+
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "Delete permanently"
+msgstr "Delete permanently"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Delete row"
@@ -2377,6 +2404,10 @@ msgstr "Deleting"
 #: src/features/chat/command-descriptor.ts
 msgid "Deleting a Work…"
 msgstr "Deleting a Work…"
+
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "Deleting…"
+msgstr "Deleting…"
 
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
 msgid "Describe this image for screen readers"
@@ -2615,6 +2646,7 @@ msgstr "Email"
 msgid "Emptied from Trash"
 msgstr "Emptied from Trash"
 
+#: src/features/home/ProjectLibrary.tsx
 #: src/features/project/context/DocumentPropertyValue.tsx
 msgid "Empty"
 msgstr "Empty"
@@ -2913,6 +2945,10 @@ msgstr "Heading"
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Heading {level}"
 msgstr "Heading {level}"
+
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "Held by pending Work changes"
+msgstr "Held by pending Work changes"
 
 #: src/features/agents/AgentFileState.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -5558,6 +5594,10 @@ msgid "That document can't be changed."
 msgstr "That document can't be changed."
 
 #: src/features/chat/tool-renderers.tsx
+msgid "That document can't be read."
+msgstr "That document can't be read."
+
+#: src/features/chat/tool-renderers.tsx
 msgid "That document couldn't be found."
 msgstr "That document couldn't be found."
 
@@ -5701,6 +5741,18 @@ msgstr "Thinking"
 msgid "Thinking out loud?"
 msgstr "Thinking out loud?"
 
+#: src/features/chat/tool-failure.tsx
+msgid "This agent doesn't have that tool."
+msgstr "This agent doesn't have that tool."
+
+#: src/features/chat/tool-failure.tsx
+msgid "This agent doesn't have the read tool."
+msgstr "This agent doesn't have the read tool."
+
+#: src/features/chat/tool-failure.tsx
+msgid "This agent doesn't have the write tool."
+msgstr "This agent doesn't have the write tool."
+
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "This answer couldn't be used. Choose again."
 msgstr "This answer couldn't be used. Choose again."
@@ -5708,6 +5760,10 @@ msgstr "This answer couldn't be used. Choose again."
 #: src/features/chat/mcp-renderers.tsx
 msgid "This call failed."
 msgstr "This call failed."
+
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "This can't be undone."
+msgstr "This can't be undone."
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "This cell is not merged."
@@ -5817,6 +5873,10 @@ msgstr "This image is no longer available."
 #: src/core/editor/images/ImageNodeView.tsx
 msgid "This image never finished uploading."
 msgstr "This image never finished uploading."
+
+#: src/features/project/shell/sidebar/TrashSource.tsx
+msgid "This includes items from Your files, which are shared across projects."
+msgstr "This includes items from Your files, which are shared across projects."
 
 #: src/features/project/context/EntryDestinationPicker.tsx
 msgid "This location is unavailable"
@@ -5970,6 +6030,10 @@ msgstr "Tools the AI can use"
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Trash"
 msgstr "Trash"
+
+#: src/features/project/shell/sidebar/SourcesBody.tsx
+msgid "Trash all"
+msgstr "Trash all"
 
 #: src/features/chat/ChatCards.tsx
 #: src/features/chat/subagent/SubagentStop.tsx
