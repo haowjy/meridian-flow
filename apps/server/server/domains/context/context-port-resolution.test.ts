@@ -91,9 +91,6 @@ describe("thread context-port resolution", () => {
         async byRef() {
           return null;
         },
-        async list() {
-          return [];
-        },
       },
       forWork: (authority, projectId, _userId, _workMemberships, thread) => {
         calls.push({
@@ -125,9 +122,6 @@ describe("owner lookup", () => {
     lineages: {
       byId: async () => null,
       byRef: async () => null,
-      list: async () => [
-        { projectId: "project", rootThreadId: "root", rootThreadRef: "c12", title: "Dragon fight" },
-      ],
       rootForThreadRef: async (projectId, ref) => ({
         projectId,
         rootThreadId: "root",
@@ -135,11 +129,10 @@ describe("owner lookup", () => {
       }),
     },
     namedWorkHandle: async (id) => (id === "id-c15" ? null : "w3"),
-    subagentChatRef: async (_p, ref) => (ref === "p3" ? "c15" : null),
     workByHandle: async (_p, handle) => allWorks.find((work) => work.handle === handle) ?? null,
     worksNamed: async () => allWorks.filter((work) => work.state !== "deleted"),
     listWorks: async () => allWorks.filter((work) => work.state !== "deleted"),
-    chatsWithFiles: async () => [{ chatRef: "c15", title: "Map research" }],
+    listChats: async () => [{ chatRef: "c15", title: "Map research" }],
   });
 
   it("names a chat's Scratch by its Work, or in No Work by its lineage's first chat", async () => {
@@ -166,12 +159,12 @@ describe("owner lookup", () => {
       ok: false,
       message: "Unknown Work Gone.",
     });
-    await expect(lookup.scratchOwners("project")).resolves.toEqual([
+    await expect(lookup.workOwners("project")).resolves.toEqual([
       { uri: "scratch://@w3/", label: "Tea Notes" },
       { uri: "scratch://@w4/", label: "w9 (archived)" },
-      { uri: "scratch://@c12/", label: '"Dragon fight"' },
     ]);
-    await expect(lookup.uploadOwners("project")).resolves.toEqual([
+    await expect(lookup.chatOwners("project")).resolves.toEqual([
+      { uri: "scratch://@c15/", label: '"Map research"' },
       { uri: "uploads://@c15/", label: '"Map research"' },
     ]);
   });

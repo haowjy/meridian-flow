@@ -4,21 +4,19 @@ import {
   aheadRefWithTarget,
   type CatalogDocument,
   type CatalogFolder,
-  canonicalContextUri,
   classifyWrittenLink,
   classifyWrittenSource,
   type DocumentRef,
   documentRef,
   type FolderRef,
   folderRef,
-  formatParsedContextUri,
+  formatAddress,
   type LinkCatalog,
   type LinkHolder,
   type LinkResolution,
   mintAheadRef,
   parseLinkRef,
-  parseUnifiedContextUri,
-  qualifyContextUriByHolder,
+  parseToolAddress,
   type ResolvedDocumentHref,
   resolveDocumentHref,
   resolveStoredLink,
@@ -80,7 +78,13 @@ export function createHolderLinkScope(
         if (address === undefined) onMiss(attrs.src);
         if (!address) return UNSPELLED_UPLOAD;
         return address.kind === "path"
-          ? { href: address.path, address: canonicalContextUri("manuscript", address.path) }
+          ? {
+              href: address.path,
+              address: formatAddress({
+                mount: { kind: "space" },
+                path: `manuscript/${address.path}`,
+              }),
+            }
           : {
               href: storedHref({ kind: "document", uri: address.uri }, ""),
               address: address.uri,
@@ -102,9 +106,9 @@ export function createHolderLinkScope(
       return folder ?? null;
     },
     assetFor(manuscriptPath) {
-      const parsed = parseUnifiedContextUri(manuscriptPath);
-      if (!parsed.ok || parsed.value.scheme !== "manuscript") return null;
-      const uri = parsed.value.normalized;
+      const parsed = parseToolAddress(manuscriptPath);
+      if (parsed?.mount.kind !== "space" || !parsed.path.startsWith("manuscript/")) return null;
+      const uri = parsed.normalized;
       const id = catalog.assetFor(uri);
       if (id === undefined) onMiss(uri);
       return id ?? null;
@@ -198,11 +202,10 @@ export function qualifyWrittenHref(href: string, uploadsChat: string | undefined
   if (!uploadsChat) return href;
   const resolved = resolveDocumentHref(href, null);
   if (!resolved) return href;
-  const uri = qualifyContextUriByHolder(
-    resolved.uri,
-    formatParsedContextUri("uploads", "_", { kind: "chat", chatRef: uploadsChat }),
-  );
-  return uri === resolved.uri ? href : storedHref({ kind: resolved.kind, uri }, resolved.suffix);
+  const target = parseToolAddress(resolved.uri);
+  if (target?.mount.kind !== "uploads" || target.mount.chatRef) return href;
+  const uri = formatAddress({ ...target, mount: { kind: "uploads", chatRef: uploadsChat } });
+  return storedHref({ kind: resolved.kind, uri }, resolved.suffix);
 }
 
 /**

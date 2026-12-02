@@ -1,16 +1,12 @@
 import type { DraftId, LinkView, StoredDocumentProperties } from "@meridian/contracts";
 import type {
-  ContextUriScheme,
-  ProjectScopedContextUriScheme,
-  WorkScopedContextUriScheme,
-} from "@meridian/contracts/context-uri";
-import type {
   ContextDestinationParent,
   ContextError,
   ContextSiblingPosition,
   CopyContextEntriesResult,
   DocumentFileType,
   Filetype,
+  ProjectContextTreeScheme,
   TrackedSchemaType,
 } from "@meridian/contracts/protocol";
 import type { AiWriteMode } from "@meridian/contracts/works";
@@ -24,7 +20,7 @@ import type { TreeCommandInput, TreeReadInput } from "./context-adapter.js";
 import type { ContextCommandDraft } from "./context-command-transaction.js";
 
 export type { ContextError } from "@meridian/contracts/protocol";
-export type ContextScheme = ContextUriScheme;
+export type ContextScheme = ProjectContextTreeScheme;
 
 /**
  * How one thread reads every source through its port. Reads follow the
@@ -51,9 +47,9 @@ export interface UploadsOwner {
   chatRef: string | null;
 }
 
-export type ProjectContextFsScheme = ProjectScopedContextUriScheme;
+export type ProjectContextFsScheme = Exclude<ProjectContextTreeScheme, "scratch" | "uploads">;
 
-export type WorkScopedContextFsScheme = WorkScopedContextUriScheme;
+export type WorkScopedContextFsScheme = "scratch";
 
 export interface ContextReadResult {
   uri: string;

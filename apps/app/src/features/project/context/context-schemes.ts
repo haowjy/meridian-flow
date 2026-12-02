@@ -5,6 +5,7 @@ import {
   PROJECT_SCOPED_CONTEXT_URI_SCHEMES,
 } from "@meridian/contracts/context-uri";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { LucideIcon } from "lucide-react";
 
 import { familyIcon } from "@/components/app/link-chip/family-icons";
@@ -20,7 +21,8 @@ export function areaOf(
   path: string,
 ): { area: string; rest: string } {
   const trimmed = path.replace(/^\/+/, "");
-  const at = scheme === "user" ? agentsLocationOf(scheme, trimmed.replace(/\/$/, "")) : null;
+  const at =
+    scheme === "user" ? agentsLocationOf(sourceAddress(scheme, trimmed.replace(/\/$/, ""))) : null;
   if (at)
     return { area: "~/.agents", rest: at.path ? trimmed.slice(trimmed.indexOf("/") + 1) : "" };
   return { area: schemeLabel(scheme), rest: trimmed };

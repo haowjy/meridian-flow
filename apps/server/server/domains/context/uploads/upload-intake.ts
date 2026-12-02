@@ -1,5 +1,4 @@
 import { validateContextEntryName } from "@meridian/contracts/context-entry-validation";
-import type { CanonicalContextAuthority } from "@meridian/contracts/context-uri";
 import type {
   Filetype,
   ProjectContextTreeScheme,
@@ -15,6 +14,7 @@ import {
   classifyFiletype,
   MAX_UPLOAD_BYTES,
   renderFilename,
+  type SourceOwnerHandle,
   splitExtension,
   UPLOAD_STALE_MS,
 } from "@meridian/contracts/protocol";
@@ -44,7 +44,7 @@ const CLASSIFY_BYTES = 8 * 1024;
 
 export interface UploadSourceDestination {
   scheme: ProjectContextTreeScheme;
-  authority: CanonicalContextAuthority;
+  authority: SourceOwnerHandle;
   port: ContextPort;
 }
 

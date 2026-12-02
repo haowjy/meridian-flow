@@ -23,9 +23,8 @@ export { exportFilename, joinPath, splitPath } from "./context/paths.js";
 export { createContextPortRouter } from "./context/router.js";
 export {
   contextAreaOf,
-  parseContextUriResult,
-  parseUnifiedContextUriResult,
-  UNIFIED_CONTEXT_SCHEMES,
+  invalidAddress,
+  sourceRootOf,
 } from "./context/uri.js";
 export {
   contextPortForProjectAuthorities,

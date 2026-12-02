@@ -1,7 +1,11 @@
 import type { DraftOwner } from "@meridian/contracts";
+import {
+  type Address,
+  appendAddressPath,
+  formatAddress,
+  parseToolAddress,
+} from "@meridian/contracts/address";
 import { validateContextEntryPath } from "@meridian/contracts/context-entry-validation";
-import type { CanonicalContextAuthority, OwnerSlip } from "@meridian/contracts/context-uri";
-import { canonicalContextUri, contextRootUri } from "@meridian/contracts/context-uri";
 import {
   documentFilenameAt,
   entrySegment,
@@ -9,12 +13,15 @@ import {
   type ParsedDocumentFilename,
   readSegment,
   renderFilename,
+  type SourceOwnerHandle,
+  sourceAddress,
+  sourcePathOf,
 } from "@meridian/contracts/protocol";
 import type { ResolvedWorkAuthority, WorkHandle } from "@meridian/contracts/works";
 import { Err, Ok, type Result } from "../../../shared/result.js";
 import type { ContextCopyCommandDeps } from "../copy/copy-command.js";
 import { createContextCopyPort } from "../copy/copy-port.js";
-import { type ContextualOwner, type ProjectOwners, unknownWorkMessage } from "../owner-lookup.js";
+import { type ProjectOwners, unknownWorkMessage } from "../owner-lookup.js";
 import type { AdapterFault, ContextSchemeAdapter, Landed } from "../ports/context-adapter.js";
 import type { ContextCommandTransaction } from "../ports/context-command-transaction.js";
 import type {
@@ -40,11 +47,11 @@ import type {
 } from "../ports/context-port.js";
 import { invalidEntryError } from "./invalid-entry-error.js";
 import { callAdapter, toFileEntry, toFileRef, toGrepFile } from "./router-adapter-results.js";
-import { type ParseContextUriOptions, parseContextUriResult } from "./uri.js";
+import { invalidAddress, ownerPathHint } from "./uri.js";
 
 export interface ContextSourceBinding {
   adapter: ContextSchemeAdapter;
-  authority: CanonicalContextAuthority;
+  authority: SourceOwnerHandle;
   scratchOwner?: DraftOwner;
 }
 
@@ -69,22 +76,22 @@ export interface ContextPortRouterDeps {
     authority: ResolvedWorkAuthority,
   ) => ReadonlyMap<ContextScheme, ContextSchemeAdapter>;
   resolveNoWorkId?: () => Promise<string | null>;
-  parseOptions?: ParseContextUriOptions;
   commandTransaction?: ContextCommandTransaction;
 }
 
 interface Dispatch {
   adapter: ContextSchemeAdapter;
   scheme: ContextScheme;
-  authority: CanonicalContextAuthority;
+  authority: SourceOwnerHandle;
   workScopeId: string | null;
   scratchOwner?: DraftOwner;
   path: string;
   canonical: string;
 }
 
-const ENTRY_CREATION_DENIED_MESSAGE =
-  "This context scheme does not allow creating files or folders. scratch:// is the authoring space. uploads:// accepts files through upload intake.";
+const scratchRoot = formatAddress({ mount: { kind: "scratch" }, path: "" });
+const uploadsRoot = formatAddress({ mount: { kind: "uploads" }, path: "" });
+const ENTRY_CREATION_DENIED_MESSAGE = `This context scheme does not allow creating files or folders. ${scratchRoot} is the authoring space. ${uploadsRoot} accepts files through upload intake.`;
 const UPLOAD_FOLDER_CREATION_DENIED_MESSAGE =
   "This context scheme accepts flat files through upload intake; folders are not available here.";
 
@@ -102,7 +109,7 @@ type IdentityDestination = {
 };
 
 function joinContextPath(base: string, segments: readonly string[]): string {
-  return segments.length === 0 ? base : [base.replace(/\/$/, ""), ...segments].join("/");
+  return segments.length === 0 ? base : appendAddressPath(base, segments.join("/"));
 }
 
 function mutationDispatch(dispatch: Dispatch, origin?: WriteProvenance): MutationDispatch {
@@ -123,23 +130,23 @@ function mutationDispatch(dispatch: Dispatch, origin?: WriteProvenance): Mutatio
 
 type SourceLocation = {
   scheme: ContextScheme;
-  authority: CanonicalContextAuthority;
+  authority: SourceOwnerHandle;
   workScopeId: string | null;
   adapter: ContextSchemeAdapter;
 };
 
-function uriFor(scheme: ContextScheme, path: string, authority: CanonicalContextAuthority): string {
-  return canonicalContextUri(scheme, path, authority);
+function uriFor(scheme: ContextScheme, path: string, authority: SourceOwnerHandle): string {
+  return sourceAddress(scheme, path, authority).normalized;
 }
 
 export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPort {
-  const { sources, parseOptions } = deps;
+  const { sources } = deps;
   async function sourceLocations(): Promise<SourceLocation[]> {
     const locations: SourceLocation[] = [];
     const locationKeys = new Set<string>();
     const addLocation = (
       scheme: ContextScheme,
-      authority: CanonicalContextAuthority,
+      authority: SourceOwnerHandle,
       workScopeId: string | null,
       candidate: ContextSchemeAdapter,
     ) => {
@@ -189,144 +196,122 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     }
     return bindings;
   }
-  async function contextualHandle(scheme: ContextScheme): Promise<ContextualOwner | null> {
-    const source = sources.get(scheme);
-    const binding = typeof source === "function" ? await source() : source;
-    const authority = binding?.authority;
-    if (!authority) return null;
-    if ("kind" in authority) {
-      if (authority.kind === "lineage") return { kind: "chat", handle: authority.rootThreadRef };
-      if (authority.kind === "chat") return { kind: "chat", handle: authority.chatRef };
-      return null;
-    }
-    return authority.workHandle ? { kind: "work", handle: authority.workHandle } : null;
-  }
-
-  async function slipReason(slip: OwnerSlip, fallback: string): Promise<string> {
-    if (!deps.owners) return fallback;
-    const own = slip.kind === "no-handle" ? await contextualHandle(slip.scheme) : null;
-    return deps.owners.slipReason(slip, fallback, own);
-  }
-
   async function resolve(uri: string): Promise<Result<Dispatch, ContextError>> {
-    const parsed = parseContextUriResult(uri, parseOptions);
-    if (!parsed.ok) {
-      const { error } = parsed;
-      return error.code === "invalid_uri" && error.slip
-        ? Err({ ...error, reason: await slipReason(error.slip, error.reason) })
-        : parsed;
-    }
-    const { scheme, authority, path } = parsed.value;
-
-    const contextual = authority.kind === "contextual" ? sources.get(scheme) : undefined;
-    const binding = typeof contextual === "function" ? await contextual() : contextual;
-    let adapter = binding?.adapter;
-    let scratchOwner = binding?.scratchOwner;
-    let canonicalAuthority: CanonicalContextAuthority = binding?.authority ?? {
-      kind: "contextual",
-    };
-    let workScopeId =
-      authority.kind === "contextual" ? (deps.primaryWorkAuthority?.workId ?? null) : null;
-    if (
-      scheme === "uploads" ||
-      ("kind" in canonicalAuthority && canonicalAuthority.kind === "lineage")
-    )
-      workScopeId = null;
-    if (scheme === "uploads" && authority.kind === "chat") {
-      const chat = await deps.resolveChatSource?.(authority.chatRef);
-      if (chat?.kind !== "found") {
-        return Err({
-          code: "invalid_uri",
-          uri,
-          reason:
-            chat?.kind === "unavailable"
-              ? `The uploads of chat ${authority.chatRef} are unavailable because that chat is in the trash.`
-              : `This project has no chat ${authority.chatRef}. This chat's files are at uploads://x.`,
-        });
+    const address = parseToolAddress(uri);
+    const source = address && sourcePathOf(address);
+    if (!address || !source) return Err(invalidAddress(uri, address));
+    const { scheme, path } = source;
+    const { mount } = address;
+    let binding: ContextSourceBinding | null | undefined;
+    let workScopeId: string | null = null;
+    let missing: string | undefined;
+    if (mount.kind === "uploads" && mount.chatRef) {
+      const chat = await deps.resolveChatSource?.(mount.chatRef);
+      if (chat?.kind === "found") binding = chat.binding;
+      else
+        missing =
+          chat?.kind === "unavailable"
+            ? `The uploads of chat ${mount.chatRef} are unavailable because that chat is in the trash.`
+            : `This project has no chat ${mount.chatRef}.`;
+    } else if (mount.kind === "scratch" && mount.owner) {
+      const { owner } = mount;
+      if (owner.kind === "work") {
+        const authority = deps.workAuthorities.get(owner.workHandle);
+        if (authority) {
+          const adapter = deps.resolveWorkAdapters
+            ? deps.resolveWorkAdapters(authority).get("scratch")
+            : (await contextualSources()).get("scratch")?.adapter;
+          if (adapter)
+            binding = {
+              adapter,
+              authority,
+              scratchOwner: { kind: "work", workId: authority.workId },
+            };
+          workScopeId = authority.workId;
+        } else {
+          missing = deps.owners
+            ? await deps.owners.unknownWork(owner.workHandle)
+            : unknownWorkMessage(owner.workHandle);
+        }
+      } else {
+        binding = await deps.resolveLineageSource?.(owner.chatRef);
+        missing = `This project has no chat scratch at ${owner.chatRef}.`;
       }
-      adapter = chat.binding.adapter;
-      canonicalAuthority = chat.binding.authority;
-      workScopeId = null;
-    } else if (scheme === "scratch" && authority.kind === "lineage") {
-      const lineageSource = await deps.resolveLineageSource?.(authority.rootThreadRef);
-      if (!lineageSource) {
-        const files = await deps.owners?.chat(authority.rootThreadRef);
-        return Err({
-          code: "invalid_uri",
-          uri,
-          reason: files
-            ? `Chat ${authority.rootThreadRef}'s notes: ${files.scratch}.`
-            : `No first chat ${authority.rootThreadRef}. ls scratch://@ lists the owners.`,
-        });
-      }
-      adapter = lineageSource.adapter;
-      scratchOwner = lineageSource.scratchOwner;
-      canonicalAuthority = lineageSource.authority;
-      workScopeId = null;
-    } else if (
-      authority.kind === "contextual" &&
-      !workScopeId &&
-      !("kind" in canonicalAuthority && canonicalAuthority.kind === "lineage") &&
-      scheme === "scratch"
-    ) {
-      workScopeId = (await deps.resolveNoWorkId?.()) ?? workScopeId;
-    } else if (authority.kind === "work") {
-      const resolvedAuthority = deps.workAuthorities.get(authority.workHandle) ?? null;
-      if (!resolvedAuthority) {
-        return Err({
-          code: "invalid_uri",
-          uri: parsed.value.normalized,
-          reason: deps.owners
-            ? await deps.owners.unknownWork(authority.workHandle)
-            : unknownWorkMessage(authority.workHandle),
-          workHandle: authority.workHandle,
-        });
-      }
-      try {
-        adapter = deps.resolveWorkAdapters
-          ? deps.resolveWorkAdapters(resolvedAuthority).get(scheme)
-          : (await contextualSources()).get(scheme)?.adapter;
-        workScopeId = resolvedAuthority.workId;
-        canonicalAuthority = resolvedAuthority;
-      } catch (error) {
-        return Err({
-          code: "io_error",
-          uri: parsed.value.normalized,
-          message: error instanceof Error ? error.message : String(error),
-        });
+    } else {
+      const own = sources.get(scheme);
+      binding = typeof own === "function" ? await own() : own;
+      if (mount.kind === "scratch" && binding?.scratchOwner?.kind !== "lineage") {
+        workScopeId = deps.primaryWorkAuthority?.workId ?? (await deps.resolveNoWorkId?.()) ?? null;
       }
     }
-
-    if (scheme === "uploads" && authority.kind === "contextual" && !adapter)
+    if (!binding) {
+      const hint =
+        mount.kind === "uploads"
+          ? "chats"
+          : mount.kind === "scratch"
+            ? mount.owner?.kind === "work"
+              ? "works"
+              : "chats"
+            : null;
       return Err({
-        code: "invalid_uri",
-        uri,
-        reason: "No uploads owner here. ls uploads://@ lists the owners.",
-      });
-    if (scheme === "scratch" && authority.kind === "contextual" && !adapter)
-      return Err({
-        code: "invalid_uri",
-        uri,
-        reason: "No scratch owner here. ls scratch://@ lists the owners.",
-      });
-    const canonical = canonicalContextUri(scheme, path, canonicalAuthority);
-
-    if (!adapter) {
-      return Err({
-        code: "invalid_uri",
-        uri: canonical,
-        reason: `No adapter registered for scheme "${scheme}"`,
+        code: "not_found",
+        uri: address.normalized,
+        message: `${missing ?? "No source at this path."}${hint ? ` ${ownerPathHint(hint)}` : ""}`,
       });
     }
+    const { adapter, authority, scratchOwner } = binding;
     return Ok({
       adapter,
       scheme,
-      authority: canonicalAuthority,
+      authority,
       workScopeId,
-      ...(scratchOwner ? { scratchOwner } : {}),
       path,
-      canonical,
+      ...(scratchOwner ? { scratchOwner } : {}),
+      canonical: uriFor(scheme, path, authority),
     });
+  }
+
+  async function syntheticEntries(address: Address): Promise<ContextListing["entries"] | null> {
+    if (address.mount.kind !== "space") return null;
+    const paths = (items: string[]) =>
+      items.map((path) => ({
+        kind: "directory" as const,
+        uri: formatAddress({ mount: { kind: "space" }, path }),
+        readonly: false,
+      }));
+    switch (address.path) {
+      case "":
+        return paths(["manuscript", "kb", ".agents", ".meridian"]);
+      case ".meridian":
+        return [
+          ...paths([".meridian/unfiled"]),
+          {
+            kind: "directory",
+            uri: uriFor("scratch", "", { kind: "contextual" }),
+            readonly: false,
+          },
+          {
+            kind: "directory",
+            uri: uriFor("uploads", "", { kind: "contextual" }),
+            readonly: false,
+          },
+          ...paths([".meridian/works", ".meridian/chats"]),
+        ];
+      case ".meridian/works":
+      case ".meridian/chats": {
+        const rows = await (address.path.endsWith("/works")
+          ? deps.owners?.workOwners()
+          : deps.owners?.chatOwners());
+        return (rows ?? []).map(({ uri, label }) => ({
+          kind: "directory",
+          uri,
+          title: label,
+          readonly: false,
+        }));
+      }
+      default:
+        return null;
+    }
   }
 
   async function resolveMutation(
@@ -381,7 +366,9 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     dispatch: T,
     sourceExtension?: string,
   ): Result<T & { filename: ParsedDocumentFilename }, ContextError> {
-    const parsed = documentFilenameAt(dispatch.scheme, dispatch.path, { sourceExtension });
+    const parsed = documentFilenameAt(sourceAddress(dispatch.scheme, dispatch.path), {
+      sourceExtension,
+    });
     return parsed.ok
       ? Ok(withFilename(dispatch, parsed.value))
       : Err({ ...parsed.error, uri: dispatch.canonical });
@@ -393,7 +380,7 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
   ): Result<T & { filename: { name: string; extension: string } }, ContextError> {
     let parts: { name: string; extension: string } | undefined = binary.filename;
     if (!parts) {
-      const parsed = documentFilenameAt(dispatch.scheme, dispatch.path);
+      const parsed = documentFilenameAt(sourceAddress(dispatch.scheme, dispatch.path));
       if (!parsed.ok) return Err({ ...parsed.error, uri: dispatch.canonical });
       parts = parsed.value;
     }
@@ -577,33 +564,17 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
         return Ok({
           uri: null,
           entries: [...(await contextualSources())]
-            .sort(([a], [b]) => a.localeCompare(b))
+            .sort(([left], [right]) => left.localeCompare(right))
             .map(([scheme, { adapter }]) => ({
-              kind: "directory" as const,
-              uri: contextRootUri(scheme),
+              kind: "directory",
+              uri: sourceAddress(scheme, "").normalized,
               readonly: !adapter.capabilities.writable,
             })),
         });
       }
-      const listed = parseContextUriResult(uri, parseOptions);
-      if (listed.ok && listed.value.authority.kind === "owners") {
-        const { scheme } = listed.value;
-        const rows =
-          scheme === "scratch"
-            ? await deps.owners?.scratchOwners()
-            : scheme === "uploads"
-              ? await deps.owners?.uploadOwners()
-              : [];
-        return Ok({
-          uri: listed.value.normalized,
-          entries: (rows ?? []).map((row) => ({
-            kind: "directory" as const,
-            uri: row.uri,
-            title: row.label,
-            readonly: false,
-          })),
-        });
-      }
+      const listed = parseToolAddress(uri);
+      const entries = listed && (await syntheticEntries(listed));
+      if (entries) return Ok({ uri: listed.normalized, entries });
       const r = await resolve(uri);
       if (!r.ok) return r;
       const { adapter, scheme, authority, path, canonical } = r.value;
@@ -636,7 +607,7 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       let stopped = false;
       for (const [scheme, { adapter, authority }] of await contextualSources()) {
         if (!adapter.capabilities.searchable) continue;
-        const result = await callAdapter(contextRootUri(scheme), () =>
+        const result = await callAdapter(sourceAddress(scheme, "").normalized, () =>
           adapter.grep({ ...query, headLimit: query.headLimit - found.length }),
         );
         if (!result.ok) continue;

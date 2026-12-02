@@ -1,5 +1,5 @@
+import { formatAddress } from "@meridian/contracts/address";
 import type { AgentPermission } from "@meridian/contracts/agents";
-import { formatParsedContextUri } from "@meridian/contracts/context-uri";
 import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
 import {
   type AiWriteMode,
@@ -127,10 +127,16 @@ export function renderWorkContext(input: {
   chatRef?: string;
 }): string {
   const lineage = input.rootThreadRef
-    ? formatParsedContextUri("scratch", "", { kind: "lineage", rootThreadRef: input.rootThreadRef })
+    ? formatAddress({
+        mount: { kind: "scratch", owner: { kind: "chat", chatRef: input.rootThreadRef } },
+        path: "",
+      })
     : null;
   const workScratch = input.current.handle
-    ? formatParsedContextUri("scratch", "", { kind: "work", workHandle: input.current.handle })
+    ? formatAddress({
+        mount: { kind: "scratch", owner: { kind: "work", workHandle: input.current.handle } },
+        path: "",
+      })
     : null;
   const writes = writeModeLines({
     mode: input.aiWriteMode,
@@ -151,7 +157,7 @@ export function renderWorkContext(input: {
       : []),
     ...(input.chatRef
       ? [
-          `  uploads:// = ${formatParsedContextUri("uploads", "", { kind: "chat", chatRef: input.chatRef })} (this chat).`,
+          `  uploads:// = ${formatAddress({ mount: { kind: "uploads", chatRef: input.chatRef }, path: "" })} (this chat).`,
         ]
       : []),
     "</work_context>",

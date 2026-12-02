@@ -1,5 +1,5 @@
-import { canonicalContextUri } from "@meridian/contracts/context-uri";
 import type { Filetype } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { threads, uploadIntakes } from "@meridian/database/schema";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
@@ -59,11 +59,11 @@ export function createDrizzleUploadIdentityPort(db: Database): UploadIdentityPor
         hasPreview: document.hasPreview,
         updatedAt: document.updatedAt.toISOString(),
         uri: intake?.finalPath
-          ? canonicalContextUri(
+          ? sourceAddress(
               "uploads",
               intake.finalPath,
               chatRef ? { kind: "chat", chatRef } : { kind: "contextual" },
-            )
+            ).normalized
           : "",
         ownerChatId: intake?.ownerThreadId ?? null,
       }),

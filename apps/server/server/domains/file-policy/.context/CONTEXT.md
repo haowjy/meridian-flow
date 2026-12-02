@@ -27,13 +27,13 @@ when its owner closes.
 `placeAccess(facts)` is what a place does with an AI write: `auto-apply`, `ask` or `deny`. It takes
 the nearest stored setting on the file's *live* folder chain (`FileFacts.aiAccessSettings`, nearest
 first, never from a draft's view, or a draft move of a file out of a `deny` folder escapes it), defaulting to `auto-apply`. `ask` on a source that can't
-hold a draft (`isDrafted`) reads as `deny`, since landing it live would skip the review it asks for.
+have mode `draftable` reads as `deny`, since landing it live would skip the review it asks for.
 
 - **Destination.** `Principal.agent` always has `draftOwner` and `writeMode`. A write goes to the
   chat's draft (its fork of the document) when the chat's mode is draft or the place asks, and the
-  source is drafted; otherwise live.
-  `destinationFor` decides it per document from facts; `sourceDestination` decides it per source for
-  creates and tree views, from the chat mode and whether the source can hold a draft. Everything that has a document (revisions,
+  mount is draftable; otherwise live.
+  `destinationFor` decides it per document from facts; `sourceDestination` takes the mount mode
+  for creates and tree views. Everything that has a document (revisions,
   reads, lists) reads the destination from its decision or grant, never from the chat's mode. A stored per-folder setting needs creates to ask per path, and `placementFor`
   (context) must change before then.
 - **Facts follow the destination.** An auto-apply chat loads live facts. Only a place whose
@@ -47,9 +47,10 @@ hold a draft (`isDrafted`) reads as `deny`, since landing it live would skip the
   refusal that no retry or re-read helps. A person never meets it. Production
   doesn't fill `aiAccessSettings` yet, so no model tool
   currently returns this reason.
-- **Agents levels (`agents://`, `user://.agents/`)** are ordinary places: no term in the policy
-  names them. With no stored setting an AI's edit to an Agent or skill file lands live, and is
-  used by no chat until a Save; a project folder can be drafted but Your files cannot. Undo is the normal receipt Undo.
+- **Mount modes.** Space is `draftable` (including its `.agents/` and Unfiled folders).
+  Home and Scratch are `edit`: edits land live. Uploads are `read` for the model. A read-only
+  agent can edit Scratch only when its Work or lineage id matches each link in the agent chain.
+  No folder name enters this decision. Changes to agents and skills do not take effect until Save.
 - **Not built yet.** Stored settings (written only by the writer's tree command, never a model tool);
   a rule for another Work's Scratch; a setting that changes
   between authorize and confirm (`confirmEdit` re-checks the level at the grant's destination, not the
@@ -61,11 +62,10 @@ A move that committed before the command can change the decision; no move can
 change those facts between confirmation and commit. A missing document or a
 denied level still answers `not_found` or the denial.
 
-A draft move changes the document's presented `scheme`, not its physical
-`contentScheme`. File policy routes content writes from the physical scheme
-until Apply moves the live identity: Scratch content stays live behind a
-proposed project path, while project content stays drafted behind a proposed
-Scratch path. The physical Scratch owner continues to cap delegation.
+A draft move can present a Scratch document at a Space path, or the reverse. The
+adapter takes the mount and Scratch owner from the content's source until Apply, so a
+proposed move does not change where the model's text edits land or who can make them.
+Folder ancestry still comes from the requested tree view.
 
 The decision also carries `command`: whether the person may run Apply, Un-Apply,
 Discard, Undo of a Discard or Copy there. It uses the same grants and agent terms

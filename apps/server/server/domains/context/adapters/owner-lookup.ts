@@ -1,13 +1,10 @@
 import { deletionRestorableDays } from "@meridian/contracts/retention";
-import type { ThreadId } from "@meridian/contracts/runtime";
 import { decodeWorkHandle, workLifecycleState } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
-import { contextSources, threads, threadWorks, works } from "@meridian/database/schema";
+import { threads, threadWorks, works } from "@meridian/database/schema";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import type { TopPrimaryChatResolver } from "../../threads/index.js";
 import type { ScratchLineages } from "../../tree/index.js";
-import { LIVE_TREE, visibleDocuments } from "../../tree/index.js";
 import type { ChatUploadsOwners } from "../chat-uploads-owners.js";
 import {
   createOwnerLookup,
@@ -57,7 +54,6 @@ export function createDrizzleOwnerLookup(
   deps: {
     chats: ChatUploadsOwners;
     lineages: ScratchLineages;
-    topChats: TopPrimaryChatResolver;
   },
 ): OwnerLookup {
   return createOwnerLookup({
@@ -71,22 +67,6 @@ export function createDrizzleOwnerLookup(
         .where(and(eq(threadWorks.threadId, threadId as never), eq(threadWorks.isPrimary, true)))
         .limit(1);
       return row && !row.isNoWork ? row.handle : null;
-    },
-    async subagentChatRef(projectId, ref) {
-      const [subagent] = await currentDrizzleDb(db)
-        .select({ id: threads.id })
-        .from(threads)
-        .where(
-          and(
-            eq(threads.projectId, projectId as never),
-            eq(threads.ref, ref),
-            eq(threads.kind, "subagent"),
-          ),
-        )
-        .limit(1);
-      return subagent
-        ? ((await deps.topChats.resolveTopPrimaryChat(subagent.id as ThreadId))?.chatRef ?? null)
-        : null;
     },
     async workByHandle(projectId, handle) {
       const [row] = await currentDrizzleDb(db)
@@ -137,18 +117,14 @@ export function createDrizzleOwnerLookup(
         );
       return rows.flatMap((row) => toWorkOwner(row) ?? []);
     },
-    async chatsWithFiles(projectId) {
-      const live = visibleDocuments(LIVE_TREE);
+    async listChats(projectId) {
       const rows = await currentDrizzleDb(db)
-        .selectDistinct({ chatRef: threads.ref, title: threads.title })
-        .from(contextSources)
-        .innerJoin(live, eq(live.contextSourceId, contextSources.id))
-        .innerJoin(threads, eq(threads.id, contextSources.chatThreadId))
+        .select({ chatRef: threads.ref, title: threads.title })
+        .from(threads)
         .where(
           and(
-            eq(contextSources.projectId, projectId as never),
-            eq(contextSources.scope, "chat"),
-            isNull(contextSources.deletedAt),
+            eq(threads.projectId, projectId),
+            eq(threads.kind, "primary"),
             isNull(threads.deletedAt),
           ),
         );

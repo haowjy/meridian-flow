@@ -9,6 +9,7 @@ import type {
   TurnLiveLineageDocumentItem,
   TurnReceiptChip,
 } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import { isReversibleWorkReceipt } from "@meridian/contracts/works";
 import type { WorkReceipt } from "@meridian/thread-client";
 import { useId, useState, useSyncExternalStore } from "react";
@@ -280,7 +281,7 @@ function AgentPackagesSaveLines({
     const parsed = parseContextUri(document.uri);
     if (!parsed.ok) return [];
     const { scheme, path } = parsed.value;
-    const at = agentsLocationOf(scheme, path);
+    const at = agentsLocationOf(sourceAddress(scheme, path));
     if (!at) return [];
     const pkg = { level: at.level, folder: packageFolderOf(at.path) };
     const key = `${pkg.level}:${pkg.folder}`;

@@ -1,5 +1,4 @@
-import { canonicalContextUri } from "@meridian/contracts/context-uri";
-import { classifyFiletype, splitExtension } from "@meridian/contracts/protocol";
+import { classifyFiletype, sourceAddress, splitExtension } from "@meridian/contracts/protocol";
 import { projectBrowseContextUri } from "../browse-layer-scheme.js";
 import type { ContextPort } from "../ports/context-port.js";
 import type { UnifiedContextPortFactory } from "../unified-context-port-factory.js";
@@ -29,7 +28,7 @@ export function createContextUploadContentPort(
   const writeUri = (reservation: PlacedUpload, source?: UploadSourceDestination) =>
     source
       ? projectBrowseContextUri(source.scheme, reservation.finalPath, source.authority)
-      : canonicalContextUri("uploads", reservation.finalPath, { kind: "contextual" });
+      : sourceAddress("uploads", reservation.finalPath, { kind: "contextual" }).normalized;
 
   return {
     async persist(input) {

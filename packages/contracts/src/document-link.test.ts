@@ -337,7 +337,7 @@ it("classifies written links and mints ahead addresses by grammar", () => {
     ["assets/gate.png", internal("manuscript://assets/gate.png", "")],
     ["assets/", { kind: "external" }],
     ["kb://maps/realm.png", internal("kb://maps/realm.png", "")],
-    ["../escape.png", { kind: "external" }],
+    ["../../escape.png", { kind: "external" }],
     ["https://example.com/a.png", { kind: "external" }],
     ["//cdn.example.com/map.png", { kind: "external" }],
     ["assets/50%.png?v=50%", internal("manuscript://assets/50%.png", "?v=50%")],

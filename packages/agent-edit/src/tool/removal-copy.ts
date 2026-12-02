@@ -1,4 +1,14 @@
-import { CONTEXT_URI_SCHEME_NAMES, type ContextUriScheme } from "@meridian/contracts/context-uri";
+import { DEFAULT_EXPORT_AREA_NAMES } from "@meridian/contracts";
+import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+
+const SOURCE_LABELS = {
+  ...DEFAULT_EXPORT_AREA_NAMES,
+  user: "Your files",
+  scratch: "Scratch",
+  uploads: "Uploads",
+  agents: ".agents",
+};
+
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 
 export function removalPhrase(
@@ -25,10 +35,10 @@ export function removerName(actor: DocumentRemovalRecord["actor"]): string | nul
 
 export function survivingDraftNotice(
   removal: DocumentRemovalRecord | null | undefined,
-  scheme: ContextUriScheme,
+  scheme: ProjectContextTreeScheme,
 ): string {
   const name = removerName(removal?.actor ?? null);
-  return `Deleted from ${CONTEXT_URI_SCHEME_NAMES[scheme]}${name ? ` by ${name}` : ""}. Your draft still has it; Apply brings it back.`;
+  return `Deleted from ${SOURCE_LABELS[scheme]}${name ? ` by ${name}` : ""}. Your draft still has it; Apply brings it back.`;
 }
 
 export function removedFile(removal: DocumentRemovalRecord | null | undefined): {

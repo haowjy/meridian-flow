@@ -1,4 +1,3 @@
-import { isOwnedContextScheme } from "../context-uri.js";
 import type { ContextOwner } from "./context-owner.js";
 import type { ProjectContextTreeScheme } from "./http-types.js";
 
@@ -9,7 +8,7 @@ function setOwnerQuery(
   scheme: ProjectContextTreeScheme,
   opts?: ProjectContextRequestOptions,
 ): void {
-  if (!isOwnedContextScheme(scheme)) return;
+  if (scheme !== "scratch" && scheme !== "uploads") return;
   if (scheme === "uploads") {
     if (opts?.chatThreadId) query.set("chatId", opts.chatThreadId);
   } else if (opts?.rootThreadId) query.set("rootThreadId", opts.rootThreadId);

@@ -1,5 +1,5 @@
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
-import { joinContextUri, modelAddress } from "@meridian/contracts/context-uri";
+import { appendAddressPath, formatModelPath } from "@meridian/contracts/address";
 import { canonicalLeaf, entryExtension, storedFilename } from "@meridian/contracts/protocol";
 import { descendantsOf, listRecords, segmentOf } from "@meridian/project-tree";
 import type { TreeScope } from "../../domains/context/ports/context-adapter.js";
@@ -44,7 +44,7 @@ export async function prepareCopies(
     const reached = found.ok ? found.value : undefined;
     if (reached?.kind !== "node") {
       const inTrash = reached?.kind === "gone" && reached.why === "deleted";
-      notCopied.push(`${modelAddress(from)} (${inTrash ? "in Trash" : "not found"})`);
+      notCopied.push(`${formatModelPath(from)} (${inTrash ? "in Trash" : "not found"})`);
       continue;
     }
     const folder = reached.node.kind === "folder";
@@ -77,7 +77,7 @@ export async function prepareCopies(
         ? { view: { kind: "draft" as const, draft: destination.draftId } }
         : {}),
     })),
-    destinationUri: joinContextUri(to.area, into),
+    destinationUri: appendAddressPath(to.area, into),
     ...(destination?.kind === "draft"
       ? {
           destinationDraft: {
@@ -158,7 +158,7 @@ export async function recordCopies(
     const path = named ? `${folderPart(copiedAt)}${named}` : copiedAt;
     return {
       from: source.from,
-      to: joinContextUri(area, `${path}${entry.kind === "folder" ? "/" : ""}`),
+      to: appendAddressPath(area, `${path}${entry.kind === "folder" ? "/" : ""}`),
       node: entry.id,
     };
   });

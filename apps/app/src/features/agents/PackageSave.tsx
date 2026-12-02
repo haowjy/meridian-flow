@@ -8,6 +8,7 @@ import type {
 } from "@meridian/contracts/agents";
 import { agentsFileOf, agentsLocationOf, shownFindings } from "@meridian/contracts/agents";
 import type { ContextUriScheme } from "@meridian/contracts/context-uri";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { ReactNode } from "react";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { RowWord } from "@/components/app/RowWord";
@@ -503,7 +504,7 @@ export function AgentFileSave({
   path: string;
   before?: ReactNode;
 }) {
-  const at = agentsLocationOf(scheme, path.replace(/^\//, ""));
+  const at = agentsLocationOf(sourceAddress(scheme, path));
   const files = useAgentFiles(at ? projectId : "");
   if (!at) return null;
   const pkg = { level: at.level, folder: packageFolderOf(at.path) };

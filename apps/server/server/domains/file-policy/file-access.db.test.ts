@@ -116,13 +116,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const kb = await containerGrant({
         kind: "container",
-        scheme: "kb",
+        mount: { kind: "space", mode: "draftable" },
         owner: { scope: "project", projectId: p },
       });
       await expect(appendUnder(kb)).rejects.toBeInstanceOf(UngrantedAgentWriteError);
       const scratch = await containerGrant({
         kind: "container",
-        scheme: "scratch",
+        mount: { kind: "scratch", mode: "edit" },
         owner: { scope: "work", workId: w },
       });
       await expect(appendUnder(scratch)).resolves.toMatchObject({ ok: true });

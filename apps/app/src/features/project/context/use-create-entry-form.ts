@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { classifyFiletype, documentFilenameAt } from "@meridian/contracts/protocol";
+import { classifyFiletype, documentFilenameAt, sourceAddress } from "@meridian/contracts/protocol";
 import type { LucideIcon } from "lucide-react";
 import { Folder } from "lucide-react";
 import { useCallback } from "react";
@@ -62,7 +62,7 @@ export function useCreateEntryForm({
           : { kind: "document" as const, filetype }),
       });
       const path = joinContextEntryPath(parent, made.name);
-      const location = kind === "file" ? agentsLocationOf(scheme, path.slice(1)) : null;
+      const location = kind === "file" ? agentsLocationOf(sourceAddress(scheme, path)) : null;
       if (location) void writeFirstAgentText(registry, projectId, made.node, location.path);
       onCreated?.(made.node);
     },
@@ -95,8 +95,8 @@ function storedNameAt(
   path: string,
   typed: string,
 ): { ok: true; name: string; filetype: string } | { ok: false; message: string } {
-  if (agentsLocationOf(scheme, path)) {
-    const parsed = documentFilenameAt(scheme, path);
+  if (agentsLocationOf(sourceAddress(scheme, path))) {
+    const parsed = documentFilenameAt(sourceAddress(scheme, path));
     return parsed.ok
       ? { ok: true, name: typed.trim(), filetype: parsed.value.filetype }
       : { ok: false, message: parsed.error.message };

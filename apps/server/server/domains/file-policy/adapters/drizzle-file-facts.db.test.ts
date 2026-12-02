@@ -74,7 +74,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         projectDeleted: false,
         ownerWork: null,
         deleted: false,
-        scheme: "manuscript",
+        mount: { kind: "space", mode: "draftable" },
         self: { kind: "document", id: chapter },
         ancestors: [
           { kind: "folder", id: arc },
@@ -117,7 +117,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(drafted?.draftOwner?.owner).toEqual({ kind: "work", workId: a });
 
       const container = await facts.load({
-        target: { kind: "container", scheme: "scratch", owner: { scope: "work", workId: a } },
+        target: {
+          kind: "container",
+          mount: { kind: "scratch", mode: "edit" },
+          owner: { scope: "work", workId: a },
+        },
       });
       expect(container).toMatchObject({ self: null, ownerWork: { id: a } });
       expect(container?.ancestors).toEqual(scratchNote?.ancestors);

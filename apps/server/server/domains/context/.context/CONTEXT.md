@@ -1,15 +1,15 @@
 # domains/context — context filesystem contracts
 
-This page holds the cross-module contracts for URI resolution, ContextFS,
+This page holds the cross-module contracts for address resolution, ContextFS,
 tree views, arrivals, and the sources query. It deliberately omits adapter
 inventories; code owns those details. The [entry page](../AGENTS.md) lists the rules to
 know before editing.
 
 ## Agents locations
 
-Agent files are documents. `agents://` is a project source and the folder `user://.agents/` is the
-account's; `packages/contracts/src/agents/location.ts` is the one place that spells those
-addresses (`agentsLocationOf`, `agentsRootOf`), so a different layout changes it and provisioning.
+Agent files are documents. The Space and home mounts both use a `.agents/` prefix.
+`agentsLocationOf` checks the mount and prefix, not the source slug; `agentsRootOf`
+describes the storage roots used by provisioning.
 A file created there is a `source` document (code text, `x.md` keeps its suffix), chosen once at
 create by `documentFilenameAt`; every later naming path follows the stored kind (`storedFilename`,
 the project tree's `shownName` take the filetype). A client that creates a node itself (`./mf doc put`, the app)
@@ -18,30 +18,31 @@ as a problem, not as an Agent (`adapters/agent-level-files.ts`, whose text cache
 document's `content_seq`: every save of its Live room moves it); Copy keeps the source's kind, so a
 prose document copied there reads as unavailable until phase 3 converts it.
 
-## URI and ownership
+## Addresses and ownership
 
-The unified `ContextPort` resolves `manuscript://`, `kb://`, `user://`,
-`unfiled://`, `scratch://`, `uploads://` and `agents://`. Bare paths default to
-`manuscript://`, bar two aliases models are trained on: `~/x` is `user://x` and `.agents/x` is
-`agents://x` (`formatParsedContextUri` is the one serializer and spells the Agents levels `.agents/x` and `~/.agents/x`, so every address a model or writer is shown or stored has one spelling). Owners are named by handle, flat after `@`: `scratch://@w3/` is a Work's
-Scratch, `uploads://@c12/` a chat's uploads (bare `uploads://name` is the
-asking chat's; the Work owns none), and `scratch://@c12/` the No Work chat
-lineage rooted at its first chat. `owner-lookup.ts` is the one answer to who
-owns a handle or a near-miss name, shared by errors, receipts and `ls scratch://@`.
-Parsing normalizes syntax but does not authorize a Work. Cross-project or
-foreign authorities remain unavailable, and the legacy `work://` scheme does
-not exist.
+The unified `ContextPort` reads tool paths with `parseToolAddress`, then picks a
+`context_sources` slug and a source-relative path at the storage boundary. The inverse
+is `sourceAddress`. Pass the Address to `formatAddress` to print: it still spells the
+legacy schemes while clients are moving to plain paths. A bare name such as `Chapter 1`
+continues to mean manuscript. An explicit Space folder, `/`, `~/`, or `.meridian/`
+does not take that fallback.
+
+`ls /`, `ls .meridian/`, `ls .meridian/works/` and `ls .meridian/chats/` list mount
+points rather than stored folders. The Work or chat name is a label, never an owner
+identifier. A Work handle names Work Scratch; a chat handle in a Scratch path uses that
+chat's lineage, while its uploads belong to the named chat only. A valid handle establishes
+syntax, not authority. Foreign and unavailable owners stay not-found.
 
 `skills://` is model-only skill loading and has no documents. Callers resolve
-through `contextPortForThread`; they do not choose scheme adapters directly.
+through `contextPortForThread`; they do not choose source adapters directly.
 Membership selects a thread's primary Work but does not grant access. The
 named Work or No Work lineage is the owner of bare Scratch, and the locked No
 Work row never owns Scratch. A fork and its subagents share a lineage; a
 handoff starts a new one. Writer routes may read, edit, rename, or move notes
 out of a lineage, but may not create notes or move files into one.
 
-URI paths reject `..`, normalize slash segments, and reserve a leading `@` in
-writer-created names for authority qualifiers. Canonical filename parsing is
+Tool paths reject `..` and collapse redundant separators. The tree normalizes writer-created
+names; the address parser does not enforce filename rules. Canonical filename parsing is
 owned by `@meridian/contracts/protocol`. A path is a list of segments: a node's name, or for a
 later twin its name, `~` and the start of its id (`Kael~b21c`, project-tree rule 14), so every
 path reaches one node. The relations and the placed nodes expose `segment`; whatever spells or
@@ -87,7 +88,7 @@ that transaction; the result includes the path at the write's cut if the
 addressed source still holds the document. The source's `requireCreation` policy
 still guards lineage creation.
 
-Scheme capabilities are declared in `ports/context-adapter.ts`. Uploads
+Source capabilities are declared in `ports/context-adapter.ts`. Uploads
 authority is separate from `UploadIntake`: uploads are flat
 binary intake, while Scratch is the writable authoring space and accepts
 nested paths. Text creates and writes resolve the persisted filetype and call
@@ -186,15 +187,15 @@ read-back. Only records that create new nodes claim ids. Each submission keeps t
 - **Placement.** People write live (`LIVE`), and so does an auto-apply chat in a place whose AI access
   is auto-apply. A chat whose write mode is draft, or whose place asks for review, writes a drafted
   source to the chat's draft (`{ draft: draftId }`; the owner is set in both modes and
-  `sourceDestination(writeMode, scheme, owner)` decides); the command transaction resolves
+  `sourceDestination(writeMode, mode, owner)` decides); the command transaction resolves
   the draft under the project key (`runInDraft`). A port built with a `destination` (a person's write, an Undo, a
   tool call holding its grants) places every write there and ignores the chat's mode. Scratch content writes stay live in draft mode, while its tree
   writes are drafted, so one drafted move can cross Scratch and a drafted source. Whole-file writes
   replace text in the destination room, just as model edits do.
-- **Text reads take the document's destination.** A document's address scheme is where it was found;
+- **Text reads take the document's destination.** A document's address is where it was found;
   a draft move can leave its content in another source. Grep's `readable` returns each document's
   decision (`level` and `destination`) and ContextFS reads each text there; the model's read tool
-  reads at its grant's destination, and `keptDraft` asks the grant's `contentScheme`. The per-source
+  reads at its grant's destination, and `keptDraft` reads the grant's mount mode. The per-source
   decider (`sourceDestination` in `placementFor` and `ContextFS.threadView()` with no decision)
   remains only where no document has been decided: a create, and `port.read` of a path for a person
   opening a thread's context.
@@ -262,7 +263,7 @@ one source's tree contributes.
   (the plan is made again for its new address), and one in Trash is the parent the roots are
   created under, so the tree's rule 3 stands it again around them (`insertTree`'s `parent`).
   Copy re-resolves the destination under the list's key. A Copy out of a closed Work
-  into a project scheme lands. A Copy into a closed Work keeps its new entries there
+  into a draftable mount lands. A Copy into a closed Work keeps its new entries there
   and answers `returned` with `kept: true`. If the destination draft was purged, the
   receipt answers `returned` with `purged` and no entries. The command releases the
   duplicated objects when no write commits.
@@ -455,7 +456,7 @@ Notice names the previous Scratch root. Work purge ends the nodes of its sources
 `purge` record in the project's list, releases their documents through `release-document-content.ts`
 (a purged tombstone stays), then removes the source rows, memberships and blobs.
 
-`unfiled://` is project-owned storage with the same ContextFS, Live rooms,
+`.meridian/unfiled/` is project-owned storage with the same ContextFS, Live rooms,
 availability, and identity-preserving move rules as Manuscript and
 KB. Its membership means not yet filed; a name does not change membership.
 

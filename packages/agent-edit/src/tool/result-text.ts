@@ -1,4 +1,4 @@
-import { modelAddress } from "@meridian/contracts/context-uri";
+import { formatModelPath } from "@meridian/contracts/address";
 import { splitDocumentFile } from "../document-address.js";
 import { toHashline } from "../model/hashline.js";
 import type {
@@ -26,7 +26,7 @@ export function renderAgentEditResult(result: AgentEditResultV1): string {
   if (notMoved?.length) sections.push(`not moved: ${notMoved.join("; ")}`);
   for (const copy of result.tree?.copied ?? [])
     sections.push(
-      `copied to ${modelAddress(copy.to)}; the original is still at ${modelAddress(copy.from)}`,
+      `copied to ${formatModelPath(copy.to)}; the original is still at ${formatModelPath(copy.from)}`,
     );
   for (const group of result.tree?.concurrent ?? [])
     sections.push(
@@ -42,7 +42,7 @@ function statusLine(result: AgentEditResultV1): string {
   const facts = [`status: ${result.status}`];
   if (result.reason) facts.push(`reason: ${result.reason}`);
   if (result.path)
-    facts.push(`path: ${modelAddress(result.path)}${result.owner ? ` (${result.owner})` : ""}`);
+    facts.push(`path: ${formatModelPath(result.path)}${result.owner ? ` (${result.owner})` : ""}`);
   if (result.write?.id) facts.push(`write: ${result.write.id}`);
   const version = writeVersion(result);
   if (version) facts.push(`version: ${version}`);
@@ -50,8 +50,8 @@ function statusLine(result: AgentEditResultV1): string {
     const count = result.copied.blocks;
     facts.push(
       count === undefined
-        ? `copied from ${modelAddress(result.copied.from)}`
-        : `copied: ${blockCount(count)} from ${modelAddress(result.copied.from)}`,
+        ? `copied from ${formatModelPath(result.copied.from)}`
+        : `copied: ${blockCount(count)} from ${formatModelPath(result.copied.from)}`,
     );
   }
   if (result.tree) facts.push(...treeFacts(result.tree));
@@ -105,7 +105,7 @@ function treeFacts(tree: NonNullable<AgentEditResultV1["tree"]>): string[] {
   if (tree.already) facts.push(ALREADY_TEXT[tree.already]);
   if (tree.leftOut?.length)
     facts.push(
-      `left out: ${tree.leftOut.map((left) => `${modelAddress(left.path)} (${LEFT_OUT_TEXT[left.why]})`).join("; ")}`,
+      `left out: ${tree.leftOut.map((left) => `${formatModelPath(left.path)} (${LEFT_OUT_TEXT[left.why]})`).join("; ")}`,
     );
   return facts;
 }

@@ -1,14 +1,12 @@
-import { CONTEXT_URI_SCHEME_NAMES } from "./context-uri.js";
-
 export const EXPORT_MARKER_FILENAME = "meridian-export.json";
 
 export const EXPORT_AREAS = ["manuscript", "kb", "unfiled"] as const;
 export type ExportArea = (typeof EXPORT_AREAS)[number];
 
 export const DEFAULT_EXPORT_AREA_NAMES: Readonly<Record<ExportArea, string>> = {
-  manuscript: CONTEXT_URI_SCHEME_NAMES.manuscript,
-  kb: CONTEXT_URI_SCHEME_NAMES.kb,
-  unfiled: CONTEXT_URI_SCHEME_NAMES.unfiled,
+  manuscript: "Manuscript",
+  kb: "Knowledge",
+  unfiled: "Unfiled",
 };
 
 export const EXPORT_WORKS_FOLDER = "Works";

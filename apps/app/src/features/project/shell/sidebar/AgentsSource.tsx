@@ -9,6 +9,7 @@ import {
   agentsLocationOf,
 } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import { BookOpen, Bot, FilePlus, FolderPlus, Plus } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
@@ -101,7 +102,7 @@ export function AgentsSource({
   const packages = files?.packages;
   const folderEndOf = useCallback(
     (scheme: ProjectContextTreeScheme) => (dir: TreeDirectory, open: boolean) => {
-      const at = agentsLocationOf(scheme, dir.path.slice(1));
+      const at = agentsLocationOf(sourceAddress(scheme, dir.path.slice(1)));
       if (!at) return null;
       const pkg = /^packages\/[^/]+$/.test(at.path)
         ? { level: at.level, folder: `${at.path}/` }
@@ -201,7 +202,7 @@ function levelFileMark(
   scheme: ProjectContextTreeScheme,
   treePath: string,
 ): { word: string; gone: boolean } | null {
-  const at = agentsLocationOf(scheme, treePath.replace(/^\//, ""));
+  const at = agentsLocationOf(sourceAddress(scheme, treePath.replace(/^\//, "")));
   if (!at || !files) return null;
   const status = statusOf(files.packages, { level: at.level, folder: packageFolderOf(at.path) });
   const verdict = agentFileAt(files.files, scheme, treePath);

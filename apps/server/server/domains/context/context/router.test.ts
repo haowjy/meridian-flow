@@ -79,15 +79,13 @@ describe("context router owner resolution", () => {
       lineages: {
         byId: async () => null,
         byRef: async () => null,
-        list: async () => [],
         rootForThreadRef: async () => null,
       },
       namedWorkHandle: async () => "w1",
-      subagentChatRef: async (_p, ref) => (ref === "p3" ? "c1" : null),
       workByHandle: async (_p, handle) => allWorks.find((owner) => owner.handle === handle) ?? null,
       worksNamed: async () => allWorks.filter((owner) => owner.state !== "deleted"),
       listWorks: async () => allWorks.filter((owner) => owner.state !== "deleted"),
-      chatsWithFiles: async () => [],
+      listChats: async () => [],
     }),
     "project",
   );
@@ -123,24 +121,23 @@ describe("context router owner resolution", () => {
     });
   });
 
-  it.each([
-    ["scratch://@w4/notes.md", "Work w4 was deleted; restorable for 12 days."],
-    ["scratch://@tea-notes/notes.md", '"tea-notes" is Work "Tea Notes": scratch://@w3/….'],
-    [
-      "scratch://@W2/notes.md",
-      'Handles are lowercase: scratch://@w2/… w2 is "Second pass"; "W2" is w7.',
-    ],
-  ])("points the wrong spelling %s at the right owner and never writes", async (uri, reason) => {
-    const context = port();
-    for (const result of [await context.read(uri), await context.write(uri, "x")]) {
-      expect(result).toMatchObject({ ok: false, error: { reason } });
-    }
-    for (const adapter of context.adapters) expect(adapter.write).not.toHaveBeenCalled();
-  });
+  it.each([".meridian/works/w4/scratch/notes", ".meridian/works/Tea Notes/scratch/notes"])(
+    "does not route an unavailable Work at %s",
+    async (uri) => {
+      const context = port();
+      for (const result of [await context.read(uri), await context.write(uri, "x")]) {
+        expect(result).toMatchObject({
+          ok: false,
+          error: { code: "not_found", message: expect.stringContaining("ls .meridian/works/") },
+        });
+      }
+      for (const adapter of context.adapters) expect(adapter.write).not.toHaveBeenCalled();
+    },
+  );
 
   it("lists owners with the handle address first and the label after", async () => {
-    const listed = await port().list("scratch://@");
-    expect(listed).toMatchObject({ ok: true, value: { uri: "scratch://@" } });
+    const listed = await port().list(".meridian/works/");
+    expect(listed).toMatchObject({ ok: true, value: { uri: "/.meridian/works" } });
     expect(listed.ok && listed.value.entries[0]).toEqual({
       kind: "directory",
       uri: "scratch://@w1/",
@@ -207,7 +204,6 @@ it("reads another chat's uploads by handle and refuses a trashed, unknown or Wor
     sources: new Map([["uploads", { adapter: own, authority: { kind: "chat", chatRef: "c1" } }]]),
     owners: {
       ...bindOwners(emptyOwnerLookup, "project"),
-      chat: async (ref) => (ref === "c2" ? { uploads: "uploads://@c2/", scratch: "" } : null),
     },
     resolveChatSource: async (ref) =>
       ref === "c2"
@@ -227,15 +223,15 @@ it("reads another chat's uploads by handle and refuses a trashed, unknown or Wor
   expect(other.list).toHaveBeenCalledOnce();
   await expect(port.list("uploads://@c3/")).resolves.toMatchObject({
     ok: false,
-    error: { code: "invalid_uri", reason: expect.stringContaining("unavailable") },
+    error: { code: "not_found", message: expect.stringContaining("unavailable") },
   });
   await expect(port.list("uploads://@c4/")).resolves.toMatchObject({
     ok: false,
-    error: { code: "invalid_uri" },
+    error: { code: "not_found" },
   });
   await expect(port.list("uploads://@w7/")).resolves.toMatchObject({
     ok: false,
-    error: { code: "invalid_uri", reason: expect.stringContaining("Uploads belong to chats") },
+    error: { code: "not_found", message: expect.stringContaining("ls .meridian/chats/") },
   });
 });
 

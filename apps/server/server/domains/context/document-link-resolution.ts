@@ -1,12 +1,12 @@
 import type { DocumentId } from "@meridian/contracts";
-import {
-  type ContextUriScheme,
-  canonicalContextUri,
-  documentTitleFromUri,
-  isProjectScopedScheme,
-  parseContextUri,
-} from "@meridian/contracts";
+import { addressTitle } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { ContextSource, ContextSourceOwner } from "@meridian/contracts/protocol";
+import {
+  type ProjectContextTreeScheme,
+  sourceAddress,
+  sourcePathOf,
+} from "@meridian/contracts/protocol";
 import type { ProjectWorkAuthorityResolver } from "../projects/index.js";
 import { LIVE_TREE, type TreeReader } from "../tree/index.js";
 import type { ChatUploadsOwners } from "./chat-uploads-owners.js";
@@ -19,7 +19,7 @@ import type {
 } from "./ports/document-link-resolver.js";
 
 type Owner = ContextSourceOwner;
-type Location = { owner: Owner; scheme: ContextUriScheme; path: string };
+type Location = { owner: Owner; scheme: ProjectContextTreeScheme; path: string };
 
 export function createDocumentLinkResolver({
   sources,
@@ -43,29 +43,28 @@ export function createDocumentLinkResolver({
     return work ? { kind: "work", workId: work.workId } : null;
   }
   async function location(input: ResolveDocumentLinkInput, uri: string): Promise<Location | null> {
-    const parsed = parseContextUri(uri);
-    if (!parsed.ok || !parsed.value.path) return null;
-    const { scheme, path, authority } = parsed.value;
+    const address = parseToolAddress(uri);
+    const source = address && sourcePathOf(address);
+    if (!address || !source?.path) return null;
+    const { scheme, path } = source;
+    const { mount } = address;
     let scope: Owner | null;
-    if (scheme === "user") scope = { kind: "account" };
-    else if (isProjectScopedScheme(scheme)) scope = { kind: "project" };
-    else if (scheme === "scratch" && authority.kind === "lineage") {
-      const lineage = await lineages?.byRef(input.projectId, authority.rootThreadRef);
-      scope = lineage ? { kind: "lineage", rootThreadId: lineage.rootThreadId } : null;
-    } else if (scheme === "scratch" && authority.kind === "contextual" && input.rootThreadId) {
-      const lineage = await lineages?.byId(input.projectId, input.rootThreadId);
-      scope = lineage ? { kind: "lineage", rootThreadId: lineage.rootThreadId } : null;
-    } else if (scheme === "uploads") {
-      const chatId =
-        authority.kind === "chat"
-          ? (await chats?.byRef(input.projectId, authority.chatRef))?.chatId
-          : authority.kind === "contextual"
-            ? input.chatId
-            : null;
+    if (mount.kind === "home") scope = { kind: "account" };
+    else if (mount.kind === "space") scope = { kind: "project" };
+    else if (mount.kind === "uploads") {
+      const chatId = mount.chatRef
+        ? (await chats?.byRef(input.projectId, mount.chatRef))?.chatId
+        : input.chatId;
       scope = chatId ? { kind: "chat", chatId } : null;
-    } else if (authority.kind === "work") {
-      const work = await workAuthorityResolver.byHandle(input.projectId, authority.workHandle);
+    } else if (mount.owner?.kind === "work") {
+      const work = await workAuthorityResolver.byHandle(input.projectId, mount.owner.workHandle);
       scope = work ? { kind: "work", workId: work.workId } : null;
+    } else if (mount.owner?.kind === "chat" || input.rootThreadId) {
+      const lineage =
+        mount.owner?.kind === "chat"
+          ? await lineages?.rootForThreadRef(input.projectId, mount.owner.chatRef)
+          : await lineages?.byId(input.projectId, input.rootThreadId as string);
+      scope = lineage ? { kind: "lineage", rootThreadId: lineage.rootThreadId } : null;
     } else scope = await currentOwner(input);
     return scope ? { owner: scope, scheme, path } : null;
   }
@@ -105,10 +104,10 @@ function resolvedLink(
   source: ContextSource,
   file: { id: DocumentId; path: string },
 ): ResolvedDocumentLink {
-  const uri = canonicalContextUri(source.scheme, file.path, source.authority);
+  const uri = sourceAddress(source.scheme, file.path, source.authority).normalized;
   return {
     documentId: file.id,
-    title: documentTitleFromUri(uri) ?? file.path.slice(file.path.lastIndexOf("/") + 1),
+    title: addressTitle(uri) ?? file.path.slice(file.path.lastIndexOf("/") + 1),
     scheme: source.scheme,
     path: file.path,
     uri,

@@ -41,10 +41,10 @@ it.each([
 
 it.each([
   ["", "manuscript://base.md"],
-  ["/chapter.md", "manuscript://base.md"],
+  ["//chapter.md", "manuscript://base.md"],
   ["https://example.com/chapter.md", "manuscript://base.md"],
   ["chapter.md", null],
-  ["../../chapter.md", "manuscript://v/base.md"],
+  ["../../../chapter.md", "manuscript://v/base.md"],
   ["../c40/plan.md", "scratch://@c12/one.md"],
   ["bad%escape.md", "manuscript://base.md"],
   ["chapter%2Fscene.md", "manuscript://base.md"],

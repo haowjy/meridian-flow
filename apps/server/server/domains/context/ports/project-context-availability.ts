@@ -1,8 +1,8 @@
-import type { ContextUriScheme } from "@meridian/contracts/context-uri";
 import type {
   CatalogFileEntry,
   CatalogFolderEntry,
   ProjectContextAuthority,
+  ProjectContextTreeScheme,
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 
@@ -11,7 +11,7 @@ import type { TreeView } from "../../tree/index.js";
 /** Where this project holds a node, read by id and never through a Work authority. */
 export type HeldContextNodeAddress = {
   id: string;
-  scheme: ContextUriScheme;
+  scheme: ProjectContextTreeScheme;
   path: string;
   name: string;
   workId: string | null;

@@ -1,4 +1,5 @@
-import { contextRootUri, joinContextUri, parseContextUri } from "@meridian/contracts/context-uri";
+import { appendAddressPath, parseToolAddress } from "@meridian/contracts/address";
+import { sourceAddress, sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type {
   DocumentProjectionRefresher,
@@ -58,8 +59,8 @@ function uriMap(tree: OrganizedTree): Map<string, string> {
     const parent = node.parentId ? nodes.get(node.parentId) : null;
     const base = parent
       ? uri(parent.id)
-      : (destinations.get(node.area)?.uri ?? contextRootUri(node.area));
-    const value = `${joinContextUri(base, node.segment ?? node.filename)}${node.kind === "folder" ? "/" : ""}`;
+      : (destinations.get(node.area)?.uri ?? sourceAddress(node.area, "").normalized);
+    const value = `${appendAddressPath(base, node.segment ?? node.filename)}${node.kind === "folder" ? "/" : ""}`;
     memo.set(id, value);
     return value;
   };
@@ -200,7 +201,7 @@ export function createImportOrganizer(deps: OrganizerDeps) {
           source,
           index,
           attachmentFolder: root?.settings.attachmentFolderPath ?? "",
-          aheadFolder: contextRootUri(node.area),
+          aheadFolder: sourceAddress(node.area, "").normalized,
         });
         const bound = await deps.binder.bindPlannedMarkdown({
           holder: {
@@ -316,8 +317,9 @@ export function createImportOrganizer(deps: OrganizerDeps) {
     if (!refreshed) return 0;
     record = refreshed;
     const durableEntries = await deps.repository.entries(record.id);
-    const parsed = parseContextUri(record.destinationUri);
-    if (!parsed.ok) throw new Error("Import destination is invalid");
+    const parsed = parseToolAddress(record.destinationUri);
+    const source = parsed && sourcePathOf(parsed);
+    if (!source) throw new Error("Import destination is invalid");
     const read = deps.read(record);
     const fixed = record.placement ?? undefined;
     const tree = await buildOrganizedTree({
@@ -329,7 +331,7 @@ export function createImportOrganizer(deps: OrganizerDeps) {
             destinationUri: record.destinationUri,
             folderId: record.folderId,
             areas: [
-              parsed.value.scheme as "manuscript" | "kb" | "unfiled",
+              source.scheme as "manuscript" | "kb" | "unfiled",
               "manuscript",
               "kb",
               "unfiled",

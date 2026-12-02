@@ -1,4 +1,4 @@
-import { type ContextUriScheme, isDraftedScheme } from "@meridian/contracts/context-uri";
+import type { MountMode } from "@meridian/contracts/address";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import { matchAncestors } from "./ancestors.js";
 import {
@@ -17,39 +17,29 @@ import {
   type SkillFacts,
 } from "./types.js";
 
-const SOURCE_AGENT_LIMITS: Readonly<
-  Partial<Record<ContextUriScheme, { cap: FileAccessLevel; limit: "uploads_read_only" }>>
-> = {
-  uploads: { cap: "read", limit: "uploads_read_only" },
-};
-
-export function isDrafted(scheme: ContextUriScheme): boolean {
-  return isDraftedScheme(scheme);
-}
-
 export function placeAccess(facts: FileFacts): AiAccess {
   const access = facts.aiAccessSettings?.[0]?.access ?? "auto-apply";
-  return access === "ask" && !isDrafted(facts.contentScheme) ? "deny" : access;
+  return access === "ask" && facts.mount.mode !== "draftable" ? "deny" : access;
 }
 
 function destinationAt(
   writeMode: AiWriteMode,
   access: AiAccess,
-  scheme: ContextUriScheme,
+  mode: MountMode,
   owner: DraftOwnerRef,
 ): FileDestination {
   const draft = access === "ask" || writeMode === "draft";
-  return draft && isDrafted(scheme)
+  return draft && mode === "draftable"
     ? { kind: "draft", draftId: owner.draftId, ownerHandle: owner.handle }
     : { kind: "live" };
 }
 
 export function sourceDestination(
   writeMode: AiWriteMode,
-  scheme: ContextUriScheme,
+  mode: MountMode,
   owner: DraftOwnerRef,
 ): FileDestination {
-  return destinationAt(writeMode, "auto-apply", scheme, owner);
+  return destinationAt(writeMode, "auto-apply", mode, owner);
 }
 
 export interface NodeGrant {
@@ -71,7 +61,7 @@ export function destinationFor(principal: Principal, facts: FileFacts): FileDest
     ? destinationAt(
         principal.agent.writeMode,
         placeAccess(facts),
-        facts.contentScheme,
+        facts.mount.mode,
         principal.agent.draftOwner,
       )
     : { kind: "live" };
@@ -118,11 +108,11 @@ export function personLevel(facts: FileFacts, grants: readonly NodeGrant[]): Fil
 }
 
 function agentTerms(chain: AgentChain, facts: FileFacts): Term[] {
-  const sourceLimit = SOURCE_AGENT_LIMITS[facts.contentScheme];
-  const terms: Term[] = sourceLimit ? [sourceLimit] : [];
+  const terms: Term[] =
+    facts.mount.mode === "read" ? [{ cap: "read", limit: "uploads_read_only" }] : [];
   for (const link of chain) {
     const ownScratch =
-      facts.contentScheme === "scratch" &&
+      facts.mount.kind === "scratch" &&
       (link.scratchOwner.scope === "lineage"
         ? facts.ownerRootThreadId === link.scratchOwner.rootThreadId
         : facts.ownerWork?.id === link.scratchOwner.workId);

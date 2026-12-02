@@ -1,8 +1,4 @@
-import {
-  CONTEXT_URI_SCHEME_NAMES,
-  DEFAULT_EXPORT_AREA_NAMES,
-  type ProjectExportOptions,
-} from "@meridian/contracts";
+import { DEFAULT_EXPORT_AREA_NAMES, type ProjectExportOptions } from "@meridian/contracts";
 import { numberedName, readSegment } from "@meridian/contracts/protocol";
 import { exportFilename } from "../../context/index.js";
 import type { ExportDocument, ExportFolder, ExportSourceRoot } from "../ports/export-snapshot.js";
@@ -38,7 +34,7 @@ export function buildExportLayout(
       parent = add(
         `${work}:${source.scheme}`,
         work,
-        CONTEXT_URI_SCHEME_NAMES[source.scheme],
+        source.scheme === "scratch" ? "Scratch" : "Uploads",
         "folder",
       );
       if (source.scheme === "scratch" && !source.workId)

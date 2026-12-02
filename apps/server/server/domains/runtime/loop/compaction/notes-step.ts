@@ -1,5 +1,5 @@
 import { splitDocumentFile } from "@meridian/agent-edit/integration";
-import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Block, OrchestratorEvent, Turn } from "@meridian/contracts/threads";
 import { compactionNotesMetadata, nextTurnPosition } from "../../../threads/index.js";
@@ -58,7 +58,7 @@ export function isScratchCall(call: { name: string; arguments: unknown }): boole
   }
   return paths.every((path) => {
     if (typeof path !== "string") return false;
-    const parsed = parseUnifiedContextUri(splitDocumentFile(path).filePath);
-    return parsed.ok && parsed.value.scheme === "scratch";
+    const parsed = parseToolAddress(splitDocumentFile(path).filePath);
+    return parsed?.mount.kind === "scratch";
   });
 }

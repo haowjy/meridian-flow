@@ -1,5 +1,11 @@
-import type { CanonicalContextAuthority, DraftId } from "@meridian/contracts";
-import { PROJECT_SCOPED_CONTEXT_URI_SCHEMES } from "@meridian/contracts/context-uri";
+import type { DraftId } from "@meridian/contracts";
+import { mountMode } from "@meridian/contracts/address";
+import {
+  isUnownedSource,
+  PROJECT_CONTEXT_TREE_SCHEMES,
+  type SourceOwnerHandle,
+  sourceAddress,
+} from "@meridian/contracts/protocol";
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ResolvedWorkAuthority, WorkHandle } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
@@ -19,7 +25,6 @@ import { resolveHeldFolderUri } from "./adapters/project-context-availability.js
 import { createDrizzleScratchLineages } from "./adapters/scratch-lineages.js";
 import type { ChatUploadsOwners } from "./chat-uploads-owners.js";
 import { type ContextSourceBinding, createContextPortRouter } from "./context/router.js";
-import { UNIFIED_CONTEXT_SCHEMES } from "./context/uri.js";
 import {
   createChatContextDocumentStore,
   createLineageContextDocumentStore,
@@ -48,7 +53,7 @@ import type {
 import type { ProjectHintPort } from "./ports/project-hints.js";
 
 const PROJECT_CONTEXTFS_SCHEMES: readonly ProjectContextFsScheme[] =
-  PROJECT_SCOPED_CONTEXT_URI_SCHEMES;
+  PROJECT_CONTEXT_TREE_SCHEMES.filter(isUnownedSource);
 const WORK_SCOPED_CONTEXTFS_SCHEMES: readonly WorkScopedContextFsScheme[] = ["scratch"];
 
 export interface UnifiedContextPortFactory {
@@ -107,7 +112,12 @@ function placementFor(assembly: AdapterAssembly, scheme: ContextScheme): Context
   const { thread } = assembly;
   if (!thread) return { kind: "live" };
   const destination =
-    thread.destination ?? sourceDestination(thread.writeMode, scheme, thread.draftOwner);
+    thread.destination ??
+    sourceDestination(
+      thread.writeMode,
+      mountMode(sourceAddress(scheme, "").mount),
+      thread.draftOwner,
+    );
   const draft = {
     owner: thread.draftOwner.owner,
     draftId: thread.draftOwner.draftId,
@@ -170,7 +180,7 @@ function buildWorkScopedContextFsAdapters(
   assembly: AdapterAssembly,
   workId: string,
   projectId: string,
-  authority: CanonicalContextAuthority,
+  authority: SourceOwnerHandle,
 ): Map<ContextScheme, ContextSchemeAdapter> {
   const { storeResolvers } = assembly;
   const adapters = new Map<ContextScheme, ContextSchemeAdapter>();
@@ -264,7 +274,7 @@ function buildUnifiedContextPort(input: {
     },
   });
   const chatSource = (owner: UploadsOwner): ContextSourceBinding => {
-    const authority: CanonicalContextAuthority = owner.chatRef
+    const authority: SourceOwnerHandle = owner.chatRef
       ? { kind: "chat", chatRef: owner.chatRef }
       : { kind: "contextual" };
     return {
@@ -316,7 +326,7 @@ function buildUnifiedContextPort(input: {
     },
     owners: storeResolvers.chatFiles && bindOwners(storeResolvers.chatFiles, scope.projectId),
     resolveLineageSource: async (ref) => {
-      const lineage = await storeResolvers.lineages.byRef(scope.projectId, ref);
+      const lineage = await storeResolvers.lineages.rootForThreadRef(scope.projectId, ref);
       return lineage ? lineageSource(lineage) : null;
     },
     workAuthorities,
@@ -332,7 +342,6 @@ function buildUnifiedContextPort(input: {
       scope.kind === "work" && scope.authority.workHandle === null
         ? scope.authority.workId
         : await storeResolvers.resolveNoWorkId(scope.projectId),
-    parseOptions: { barePathDefault: "manuscript", schemes: UNIFIED_CONTEXT_SCHEMES },
     commandTransaction: input.commandTransaction,
     resolveDestinationFolder: input.resolveDestinationFolder,
     ...(input.copyCommands ? { copyCommands: input.copyCommands } : {}),
@@ -404,7 +413,6 @@ export function createProductionUnifiedContextPortFactory(options: {
   const chatFiles = createDrizzleOwnerLookup(options.db, {
     chats: storeResolvers.chats,
     lineages: storeResolvers.lineages,
-    topChats: topPrimaryChats,
   });
   storeResolvers.chatFiles = chatFiles;
 

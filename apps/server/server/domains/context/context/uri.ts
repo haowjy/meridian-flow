@@ -1,32 +1,46 @@
-import {
-  formatParsedContextUri,
-  type ParseContextUriOptions,
-  type ParsedContextUri,
-  parseContextUri,
-  UNIFIED_CONTEXT_SCHEMES,
-} from "@meridian/contracts/context-uri";
-import { Err, Ok, type Result } from "../../../shared/result.js";
+import { type Address, formatAddress, parseToolAddress } from "@meridian/contracts/address";
+import { isProjectContextTreeScheme, sourcePathOf } from "@meridian/contracts/protocol";
 import type { ContextError } from "../ports/context-port.js";
 
-export type { ParseContextUriOptions, ParsedContextUri };
-export { UNIFIED_CONTEXT_SCHEMES };
-
-export function parseContextUriResult(
-  raw: string,
-  options: ParseContextUriOptions = {},
-): Result<ParsedContextUri, ContextError> {
-  const parsed = parseContextUri(raw, options);
-  return parsed.ok ? Ok(parsed.value) : Err({ code: "invalid_uri", ...parsed.error });
+export function ownerPathHint(kind: "works" | "chats"): string {
+  return `Use ls .meridian/${kind}/ to find the ${kind === "works" ? "Work" : "chat"} handle.`;
 }
 
-export function parseUnifiedContextUriResult(raw: string): Result<ParsedContextUri, ContextError> {
-  return parseContextUriResult(raw, {
-    barePathDefault: "manuscript",
-    schemes: UNIFIED_CONTEXT_SCHEMES,
-  });
+export function invalidAddress(uri: string, address: Address | null): ContextError {
+  if (address) {
+    const [root, kind] = address.path.split("/");
+    return {
+      code: "not_found",
+      uri: address.normalized,
+      ...(root === ".meridian" && (kind === "works" || kind === "chats")
+        ? { message: ownerPathHint(kind) }
+        : {}),
+    };
+  }
+  const owner = /^(scratch|uploads):\/+@([^/]*)/i.exec(uri.trim());
+  if (owner) {
+    const kind =
+      owner[1]?.toLowerCase() === "uploads" || owner[2]?.startsWith("c") ? "chats" : "works";
+    return { code: "not_found", uri, message: ownerPathHint(kind) };
+  }
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(uri.trim())?.[1];
+  return {
+    code: "invalid_uri",
+    uri,
+    reason: "Invalid file path.",
+    ...(scheme && !isProjectContextTreeScheme(scheme.toLowerCase())
+      ? { unknownScheme: scheme }
+      : {}),
+  };
+}
+
+export function sourceRootOf(address: Address, rest: string): string {
+  const path = rest ? address.path.slice(0, -(rest.length + 1)) : address.path;
+  return formatAddress({ ...address, path });
 }
 
 export function contextAreaOf(uri: string): string {
-  const parsed = parseUnifiedContextUriResult(uri);
-  return parsed.ok ? formatParsedContextUri(parsed.value.scheme, "", parsed.value.authority) : uri;
+  const address = parseToolAddress(uri);
+  const source = address && sourcePathOf(address);
+  return address && source ? sourceRootOf(address, source.path) : uri;
 }

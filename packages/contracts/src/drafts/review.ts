@@ -1,7 +1,7 @@
 import type { Settlement } from "../commands/index.js";
-import type { ParsedContextUri } from "../context-uri.js";
 import type { DraftId, DraftItemKey, ProjectId, ThreadId, UserId } from "../ids.js";
 import type { ContextOperationReceipt } from "../protocol/context-operation.js";
+import type { ProjectContextTreeScheme } from "../protocol/http-types.js";
 import type { ReversalOutcome } from "../protocol/write-reversal.js";
 import type { JsonObject, JsonValue, ToolContentPart } from "../threads/index.js";
 
@@ -62,9 +62,9 @@ export interface DraftItem {
   binary: boolean;
   wholeItem: boolean;
   documentName: string | null;
-  contextLocation: Pick<ParsedContextUri, "scheme" | "path"> | null;
+  contextLocation: { scheme: ProjectContextTreeScheme; path: string } | null;
   tree: {
-    movedFrom?: Pick<ParsedContextUri, "scheme" | "path">;
+    movedFrom?: { scheme: ProjectContextTreeScheme; path: string };
     deleted?: true;
   } | null;
   actorThreads: { threadId: string; title: string | null }[];
@@ -76,7 +76,7 @@ export interface DocumentDraftHint {
   draftId: DraftId;
   itemKey: DraftItemKey;
   label: string | null;
-  tree: { movedTo: Pick<ParsedContextUri, "scheme" | "path"> } | { deleted: true } | null;
+  tree: { movedTo: { scheme: ProjectContextTreeScheme; path: string } } | { deleted: true } | null;
 }
 
 export interface DocumentDraftHintsResponse {

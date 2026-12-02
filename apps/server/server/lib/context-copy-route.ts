@@ -1,5 +1,5 @@
 import { type DraftId, type DraftOwner, isDraftId } from "@meridian/contracts";
-import { formatParsedContextUri, isWorkScopedScheme } from "@meridian/contracts/context-uri";
+import { formatAddress, parseToolAddress } from "@meridian/contracts/address";
 import { parseHandle } from "@meridian/contracts/handles";
 import type {
   ContextDestinationParent,
@@ -16,7 +16,6 @@ import {
   type CopySourceView,
   contextPortForProjectAuthorities,
   type ProjectContextAvailabilityPort,
-  parseUnifiedContextUriResult,
   type UnifiedContextPortFactory,
 } from "../domains/context/index.js";
 import type { FileAccess, FileTarget } from "../domains/file-policy/index.js";
@@ -167,7 +166,7 @@ function parseSourceLocator(source: Record<string, unknown>): CopySourceLocator 
       rootThreadId: requireRequestId(source.rootThreadId, "sources[].rootThreadId"),
     };
   }
-  if (isWorkScopedScheme(scheme)) {
+  if (scheme === "scratch") {
     if (!workId) throwContextWorkMissingHttpError();
     return { scope: "work", scheme, workId, path };
   }
@@ -228,7 +227,7 @@ function parseDestination(body: Record<string, unknown>): CopyDestinationLocator
       rootThreadId: requireRequestId(body.destinationRootThreadId, "destinationRootThreadId"),
     };
   }
-  if (isWorkScopedScheme(scheme)) {
+  if (scheme === "scratch") {
     if (!workId) throwContextWorkMissingHttpError();
     return { scope: "work", scheme, workId, path };
   }
@@ -310,7 +309,7 @@ export async function handleContextCopyRequest(
         ...(source.copyId ? { copyId: source.copyId } : {}),
         target: {
           kind: "container",
-          scheme: "uploads",
+          mount: { kind: "uploads", mode: "read" },
           owner: {
             scope: "chat",
             projectId: input.projectId as ProjectId,
@@ -360,7 +359,7 @@ export async function handleContextCopyRequest(
                 draftId: source.view.draft,
               }
             : documentTarget(source.expected.nodeId)
-          : containerOf(resolved, input.projectId),
+          : containerOf(resolved, input),
       held: standing,
       workId: workId ?? (owner?.kind === "work" ? owner.workId : null),
     });
@@ -429,8 +428,8 @@ export async function handleContextCopyRequest(
   if (folder && !folder.ok) contextErrorToHttp(folder.error);
   const folderUri = folder?.ok ? folder.value.uri : null;
   if (folderUri !== null) {
-    const parsed = parseUnifiedContextUriResult(folderUri);
-    if (parsed.ok && parsed.value.scheme === "uploads") throw uploadsOutOnly();
+    const parsed = parseToolAddress(folderUri);
+    if (parsed?.mount.kind === "uploads") throw uploadsOutOnly();
   }
   const destinationUri =
     folderUri === null
@@ -463,7 +462,7 @@ export async function handleContextCopyRequest(
       ? await requireFileGrant(
           deps.fileAccess,
           input.userId,
-          containerOf(resolvedDestination, input.projectId),
+          containerOf(resolvedDestination, input),
           "command",
         )
       : null;
@@ -489,7 +488,7 @@ async function resolveDestinationUri(
 
 function uploadsUri(chatRef: string, path: string): string {
   const clean = path.replace(/^\/+/, "").replace(/\/+$/, "");
-  return formatParsedContextUri("uploads", clean, { kind: "chat", chatRef });
+  return formatAddress({ mount: { kind: "uploads", chatRef }, path: clean });
 }
 
 function joinPath(base: string, segments: readonly string[]): string {

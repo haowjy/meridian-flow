@@ -1,11 +1,12 @@
-import type { ContextUriScheme } from "@meridian/contracts/context-uri";
 import {
   classifyFiletype,
   documentFilenameAt,
   type Filetype,
   filenameForBinary,
   type ParsedDocumentFilename,
+  type ProjectContextTreeScheme,
   readSegment,
+  sourceAddress,
 } from "@meridian/contracts/protocol";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import { splitPath } from "../../context/paths.js";
@@ -25,19 +26,21 @@ export type CreateTargetInput = {
 };
 
 function parseTarget(
-  scheme: ContextUriScheme,
+  scheme: ProjectContextTreeScheme,
   path: string,
   input: CreateTargetInput,
 ): Result<{ dir: string[]; parsed: ParsedDocumentFilename }, AdapterFault> {
   const { dir, filename } = splitPath(path);
   if (!filename) return Err({ code: "io_error", message: "Cannot create source root" });
   if (input.parsedFilename) return Ok({ dir, parsed: input.parsedFilename });
-  const parsed = documentFilenameAt(scheme, path, { sourceExtension: input.sourceExtension });
+  const parsed = documentFilenameAt(sourceAddress(scheme, path), {
+    sourceExtension: input.sourceExtension,
+  });
   return parsed.ok ? Ok({ dir, parsed: parsed.value }) : Err(parsed.error);
 }
 
 export function resolveCreateTarget(
-  scheme: ContextUriScheme,
+  scheme: ProjectContextTreeScheme,
   path: string,
   input: CreateTargetInput = {},
 ): Result<CreateTarget, AdapterFault> {
@@ -52,7 +55,7 @@ export function resolveCreateTarget(
 }
 
 export function resolveBinaryTarget(
-  scheme: ContextUriScheme,
+  scheme: ProjectContextTreeScheme,
   path: string,
   storage: { fileType: string; mimeType?: string; filename?: { name: string; extension: string } },
 ): Result<{ dir: string[]; name: string; extension: string }, AdapterFault> {

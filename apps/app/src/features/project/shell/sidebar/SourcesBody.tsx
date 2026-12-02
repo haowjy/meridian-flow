@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import { Ellipsis, ListChecks, type LucideIcon, MessageSquare, Trash2 } from "lucide-react";
 import {
   type ComponentType,
@@ -229,7 +230,7 @@ function isTreeTab(key: string): key is TreeTab {
 }
 
 function listedInAgents(scheme: TreeKey, path: string): boolean {
-  return agentsLocationOf(scheme, path.replace(/^\//, "")) !== null;
+  return agentsLocationOf(sourceAddress(scheme, path)) !== null;
 }
 
 function sourceShowing(scheme: TreeKey, inAgents: boolean, shown: SourceKey): SourceKey {

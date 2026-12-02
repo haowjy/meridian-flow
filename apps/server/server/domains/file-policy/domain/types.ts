@@ -1,6 +1,6 @@
 import type { DraftId, DraftOwner } from "@meridian/contracts";
+import type { Mount, MountMode } from "@meridian/contracts/address";
 import type { AgentPermission } from "@meridian/contracts/agents";
-import type { ContextUriScheme } from "@meridian/contracts/context-uri";
 import type { FileAccessDenial } from "@meridian/contracts/protocol";
 import type {
   ContextSourceId,
@@ -76,11 +76,13 @@ export type FileOwnerRef =
   | { scope: "lineage"; projectId: ProjectId; rootThreadId: ThreadId }
   | { scope: "chat"; projectId: ProjectId; threadId: ThreadId };
 
+export type FileMount = { kind: Mount["kind"]; mode: MountMode };
+
 export type FileTarget =
   | { kind: "document"; documentId: DocumentId }
   | { kind: "draft"; documentId: DocumentId; draftId: DraftId }
   | { kind: "restore"; documentId: DocumentId }
-  | { kind: "container"; scheme: ContextUriScheme; owner: FileOwnerRef };
+  | { kind: "container"; mount: FileMount; owner: FileOwnerRef };
 
 export type FileNode =
   | { kind: "document"; id: DocumentId }
@@ -120,8 +122,7 @@ export interface FileFacts {
   deleted: boolean;
   sourceHidden?: boolean;
   survivingDraft?: boolean;
-  scheme: ContextUriScheme;
-  contentScheme: ContextUriScheme;
+  mount: FileMount;
   self: FileNode | null;
   ancestors: readonly FileNode[];
   /**

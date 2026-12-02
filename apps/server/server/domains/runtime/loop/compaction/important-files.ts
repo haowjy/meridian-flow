@@ -3,7 +3,8 @@ import {
   ReadToolInputSchema,
   splitDocumentFile,
 } from "@meridian/agent-edit/integration";
-import { documentPathKey, parseContextUri } from "@meridian/contracts";
+import { documentPathKey } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentRevisionEvidence, ReferenceOccurrence } from "@meridian/contracts/protocol";
 import type { JsonObject } from "@meridian/contracts/threads";
 import type { TokenizerFamily } from "@meridian-flow/runtime/gateway";
@@ -117,8 +118,8 @@ export function importantFileCandidates(
       continue;
     }
     const { filePath, fragment } = splitDocumentFile(path);
-    const parsedUri = parseContextUri(documentPathKey(filePath));
-    const ref = parsedUri.ok ? byUri.get(parsedUri.value.normalized) : undefined;
+    const parsedUri = parseToolAddress(documentPathKey(filePath));
+    const ref = parsedUri ? byUri.get(parsedUri.normalized) : undefined;
     if (!ref?.uri) {
       unknownUriCount++;
       continue;

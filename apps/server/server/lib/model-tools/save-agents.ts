@@ -1,3 +1,4 @@
+import { parseToolAddress } from "@meridian/contracts/address";
 import {
   type AgentsLevel,
   agentsLocationOf,
@@ -7,7 +8,6 @@ import {
 import { meridianErrorFromTool } from "@meridian/contracts/errors";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { z } from "zod";
-import { parseUnifiedContextUriResult } from "../../domains/context/index.js";
 import type { BoundAgentCatalog } from "../../domains/packages/index.js";
 import {
   modelToolSchema,
@@ -31,8 +31,8 @@ const SaveAgentsInputSchema = z
 const LEVEL_NAME: Record<AgentsLevel, string> = { project: ".agents", user: "~/.agents" };
 
 function packageOf(path: string): { level: AgentsLevel; folder: string } | null {
-  const parsed = parseUnifiedContextUriResult(path);
-  const at = parsed.ok ? agentsLocationOf(parsed.value.scheme, parsed.value.path) : null;
+  const parsed = parseToolAddress(path);
+  const at = parsed ? agentsLocationOf(parsed) : null;
   if (!at) return null;
   const [dir, name] = at.path.split("/");
   return { level: at.level, folder: dir === "packages" && name ? `packages/${name}/` : "" };

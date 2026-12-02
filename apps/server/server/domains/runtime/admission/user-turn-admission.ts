@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { type LinkAddressKind, spellDocumentHref } from "@meridian/contracts";
-import { parseContextUri } from "@meridian/contracts/context-uri";
+import { isAddressRoot, parseToolAddress } from "@meridian/contracts/address";
 import type {
   AcceptedAdmission,
   AdmissionFingerprint,
@@ -76,11 +76,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function canonicalUri(value: unknown, location: string): string {
   if (typeof value !== "string") throw new InvalidAdmissionError(`${location} must be a URI`);
-  const parsed = parseContextUri(value);
-  if (!parsed.ok || parsed.value.path.length === 0) {
+  const parsed = parseToolAddress(value);
+  if (!parsed || isAddressRoot(parsed)) {
     throw new InvalidAdmissionError(`${location} must be a canonical context URI`);
   }
-  if (parsed.value.normalized !== value) {
+  if (parsed.normalized !== value) {
     throw new InvalidAdmissionError(`${location} must already be canonical`);
   }
   return value;

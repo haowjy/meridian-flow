@@ -5,19 +5,15 @@ import type {
 } from "@meridian/agent-edit/integration";
 import { modelResult, splitDocumentFile } from "@meridian/agent-edit/integration";
 import type { ResponseAuthorship } from "@meridian/contracts";
+import { formatModelPath, parseToolAddress } from "@meridian/contracts/address";
 import type { AgentPermission } from "@meridian/contracts/agents";
-import {
-  CONTEXT_URI_SCHEMES,
-  contextRootUri,
-  modelAddress,
-  parseUnifiedContextUri,
-} from "@meridian/contracts/context-uri";
 import {
   type MeridianError,
   meridianErrorFromStructuredToolOutput,
   meridianErrorFromTool,
 } from "@meridian/contracts/errors";
 import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
+import { PROJECT_CONTEXT_TREE_SCHEMES, sourceAddress } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { JsonValue } from "@meridian/contracts/threads";
 import type {
@@ -183,8 +179,11 @@ export function operationFailed(operation: string, reason: string): string {
   return `${operation} failed (${reason}).`;
 }
 
-const roots = [...CONTEXT_URI_SCHEMES.map((scheme) => contextRootUri(scheme)), SKILLS_URI_ROOT]
-  .map(modelAddress)
+const roots = [
+  ...PROJECT_CONTEXT_TREE_SCHEMES.map((scheme) => sourceAddress(scheme, "").normalized),
+  SKILLS_URI_ROOT,
+]
+  .map(formatModelPath)
   .join(", ");
 
 export function contextErrorMessage(
@@ -196,15 +195,16 @@ export function contextErrorMessage(
     case "invalid_uri":
       if (error.unknownScheme !== undefined)
         return `Unknown scheme "${error.unknownScheme}". Use one of these schemes: ${roots}.`;
-      return error.workHandle === undefined
-        ? error.reason
-        : `${error.reason} Use ls scratch://@ to find a Work's notes.`;
+      return error.reason;
     case "not_found":
-      return missingFolderAt === undefined
-        ? operationFailed(operation, error.code)
-        : `No folder at ${modelAddress(missingFolderAt)}. Writing a file under this path creates the folder.`;
+      return (
+        error.message ??
+        (missingFolderAt === undefined
+          ? operationFailed(operation, error.code)
+          : `No folder at ${formatModelPath(missingFolderAt)}. Writing a file under this path creates the folder.`)
+      );
     case "permission_denied":
-      return `This operation isn't allowed at ${modelAddress(error.uri)}. Use ls to check the available paths.`;
+      return `This operation isn't allowed at ${formatModelPath(error.uri)}. Use ls to check the available paths.`;
     default:
       return (
         ("message" in error ? error.message : undefined) ?? operationFailed(operation, error.code)
@@ -241,8 +241,8 @@ export function documentRevisionMetadata(
 
 export async function canonicalPath(call: ToolCall, path: string): Promise<string> {
   const { filePath } = splitDocumentFile(path);
-  const parsed = parseUnifiedContextUri(filePath);
-  const uri = parsed.ok ? parsed.value.normalized : filePath;
+  const parsed = parseToolAddress(filePath);
+  const uri = parsed?.normalized ?? filePath;
   const slash = uri.lastIndexOf("/");
   const listing = await call.context.port.list(uri.slice(0, slash + 1));
   const folder = listing.ok ? listing.value.uri : null;

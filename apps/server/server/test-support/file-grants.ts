@@ -7,6 +7,7 @@ import {
   createOwnerFileGrants,
   type FileAccess,
   type FileDestination,
+  type FileFacts,
   type FileGrant,
 } from "../domains/file-policy/index.js";
 import { runWithEditConfirmation } from "../shared/edit-confirmation.js";
@@ -49,7 +50,7 @@ export function testFileGrant(
       projectDeleted: false,
       ownerWork: null,
       deleted: false,
-      scheme: "manuscript",
+      mount: { kind: "space", mode: "draftable" },
       self: { kind: "document", id: documentId as DocumentId },
       ancestors: [],
       ...(given.kind === "draft"
@@ -66,7 +67,7 @@ export function testFileGrant(
             },
           }
         : {}),
-    },
+    } satisfies FileFacts,
     destination,
     need: "edit",
   } as unknown as FileGrant<"edit">;

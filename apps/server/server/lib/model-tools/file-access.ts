@@ -4,6 +4,7 @@ import {
   modelResult,
   removedFile,
 } from "@meridian/agent-edit/integration";
+import { formatAddress } from "@meridian/contracts/address";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
 import type { ThreadExecutionContext } from "@meridian/contracts/works";
@@ -14,7 +15,6 @@ import {
   type FileGrant,
   type FileNeed,
   type FileTarget,
-  isDrafted,
   isFileAccessDenied,
   type Principal,
   runWithEditGrants,
@@ -62,7 +62,7 @@ export async function keptDraft(
   documentId: string,
   execution: ThreadExecutionContext,
 ): Promise<FileDestination | null> {
-  if (!isDrafted(grant.facts.contentScheme)) return null;
+  if (grant.facts.mount.mode !== "draftable") return null;
   const draft = execution.draftId;
   const drafts = await deps.drafts.draftReview.list({ draft });
   return drafts.some((row) => row.documentId === documentId)
@@ -132,12 +132,14 @@ export function documentNotFoundError(
 
 function fileAccessMessage({ reason, facts }: FileAccessDenied): string {
   if (reason === "uploads_read_only") {
-    return "Files in uploads:// are read-only. Read the file or copy it to an editable folder.";
+    const uploads = formatAddress({ mount: { kind: "uploads" }, path: "" });
+    return `Files in ${uploads} are read-only. Read the file or copy it to an editable folder.`;
   }
   if (reason === "agent_read_only") {
-    return facts?.contentScheme === "scratch"
-      ? "You can't change another Work's or chat's Scratch with read permission. Write to this chat's scratch:// instead."
-      : "You can't make that change with read permission. Write to this chat's scratch:// instead.";
+    const scratch = formatAddress({ mount: { kind: "scratch" }, path: "" });
+    return facts?.mount.kind === "scratch"
+      ? `You can't change another Work's or chat's Scratch with read permission. Write to this chat's ${scratch} instead.`
+      : `You can't make that change with read permission. Write to this chat's ${scratch} instead.`;
   }
   return "You can't make that change here. Use ls to find an editable path.";
 }

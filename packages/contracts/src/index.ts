@@ -2,6 +2,7 @@ export * from "./address.js";
 export * from "./context-entry-validation.js";
 export * from "./context-uri.js";
 export * from "./document-href.js";
+export { splitDocumentHrefSuffix } from "./document-href.js";
 export * from "./document-link.js";
 export * from "./document-link-api.js";
 export * from "./document-properties.js";

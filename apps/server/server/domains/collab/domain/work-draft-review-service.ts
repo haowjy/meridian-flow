@@ -1,7 +1,7 @@
 import type { DraftId } from "@meridian/contracts";
-import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { DraftItem, TreeSaw } from "@meridian/contracts/drafts";
-import { isProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { CollabDrafts, ModelDraftRow } from "../contracts.js";
 import type { DocumentCommands } from "./document-commands.js";
 import type { DraftReviewIdentity } from "./draft-review-identity.js";
@@ -64,8 +64,7 @@ export function createWorkDraftReviewService(input: {
 
 export function reviewContextLocation(uri: string | null): DraftItem["contextLocation"] {
   if (!uri) return null;
-  const parsed = parseUnifiedContextUri(uri);
-  return parsed.ok && isProjectContextTreeScheme(parsed.value.scheme)
-    ? { scheme: parsed.value.scheme, path: `/${parsed.value.path}` }
-    : null;
+  const parsed = parseToolAddress(uri);
+  const source = parsed && sourcePathOf(parsed);
+  return source ? { scheme: source.scheme, path: `/${source.path}` } : null;
 }

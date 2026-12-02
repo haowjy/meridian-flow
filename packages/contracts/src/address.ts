@@ -16,9 +16,9 @@ export interface Address {
   normalized: string;
 }
 
-export type MountMode = "read" | "edit" | "draftable";
+export type AddressParts = Pick<Address, "mount" | "path">;
 
-type AddressParts = Pick<Address, "mount" | "path">;
+export type MountMode = "read" | "edit" | "draftable";
 
 const SPACE_PREFIXES = {
   manuscript: "manuscript",
@@ -38,6 +38,20 @@ export function spaceAreaOf(path: string): { area: LegacySpaceArea; rest: string
     if (path.startsWith(`${prefix}/`)) return { area, rest: path.slice(prefix.length + 1) };
   }
   return null;
+}
+
+export function spaceAddress(area: LegacySpaceArea, path: string): Address {
+  return makeAddress(
+    { kind: "space" },
+    path ? `${SPACE_PREFIXES[area]}/${path}` : SPACE_PREFIXES[area],
+  );
+}
+
+export function isAddressRoot({ mount, path }: AddressParts): boolean {
+  return (
+    path === "" ||
+    (mount.kind === "space" && LEGACY_SPACE_AREAS.some((area) => SPACE_PREFIXES[area] === path))
+  );
 }
 
 const MOUNT_MODES = {
@@ -85,7 +99,7 @@ function segments(path: string): string[] {
   return path.split("/").filter((part) => part !== "" && part !== ".");
 }
 
-function address(mount: Mount, path: string): Address {
+export function makeAddress(mount: Mount, path: string): Address {
   return { mount, path, normalized: formatAddress({ mount, path }) };
 }
 
@@ -95,20 +109,20 @@ function readLegacy(scheme: string, parts: string[]): Address | null {
     case "kb":
     case "agents":
     case "unfiled":
-      return address({ kind: "space" }, [SPACE_PREFIXES[scheme], ...parts].join("/"));
+      return spaceAddress(scheme, parts.join("/"));
     case "user":
-      return address({ kind: "home" }, parts.join("/"));
+      return makeAddress({ kind: "home" }, parts.join("/"));
     case "scratch":
     case "uploads": {
       const first = parts[0];
-      if (!first?.startsWith("@")) return address({ kind: scheme }, parts.join("/"));
+      if (!first?.startsWith("@")) return makeAddress({ kind: scheme }, parts.join("/"));
       const ref = first.slice(1);
       const path = parts.slice(1).join("/");
       if (scheme === "uploads") {
-        return isChatRef(ref) ? address({ kind: "uploads", chatRef: ref }, path) : null;
+        return isChatRef(ref) ? makeAddress({ kind: "uploads", chatRef: ref }, path) : null;
       }
       const owner = scratchOwner(ref);
-      return owner ? address({ kind: "scratch", owner }, path) : null;
+      return owner ? makeAddress({ kind: "scratch", owner }, path) : null;
     }
     default:
       return null;
@@ -123,12 +137,12 @@ function readSpacePath(parts: string[], bareFallback = false): Address {
   const [top, scope, ref, folder] = parts;
   if (top === ".meridian") {
     if (scope === "scratch" || scope === "uploads") {
-      return address({ kind: scope }, parts.slice(2).join("/"));
+      return makeAddress({ kind: scope }, parts.slice(2).join("/"));
     }
     if (scope === "works" && ref && folder === "scratch") {
       const workHandle = decodeWorkHandle(ref);
       if (workHandle) {
-        return address(
+        return makeAddress(
           { kind: "scratch", owner: { kind: "work", workHandle } },
           parts.slice(4).join("/"),
         );
@@ -137,13 +151,13 @@ function readSpacePath(parts: string[], bareFallback = false): Address {
     if (scope === "chats" && ref && isChatRef(ref)) {
       const path = parts.slice(4).join("/");
       if (folder === "scratch")
-        return address({ kind: "scratch", owner: { kind: "chat", chatRef: ref } }, path);
-      if (folder === "uploads") return address({ kind: "uploads", chatRef: ref }, path);
+        return makeAddress({ kind: "scratch", owner: { kind: "chat", chatRef: ref } }, path);
+      if (folder === "uploads") return makeAddress({ kind: "uploads", chatRef: ref }, path);
     }
   } else if (bareFallback && !isExplicitSpaceRoot(top)) {
-    return address({ kind: "space" }, ["manuscript", ...parts].join("/"));
+    return makeAddress({ kind: "space" }, ["manuscript", ...parts].join("/"));
   }
-  return address({ kind: "space" }, parts.join("/"));
+  return makeAddress({ kind: "space" }, parts.join("/"));
 }
 
 function readAbsolute(path: string): Address | null {
@@ -154,7 +168,7 @@ function readAbsolute(path: string): Address | null {
   if (SCHEME_URL.test(path)) return null;
   const rooted = path.startsWith("/");
   return !rooted && parts[0] === "~"
-    ? address({ kind: "home" }, parts.slice(1).join("/"))
+    ? makeAddress({ kind: "home" }, parts.slice(1).join("/"))
     : readSpacePath(parts, !rooted);
 }
 
@@ -191,7 +205,7 @@ export function resolveHref(href: string, holder: Address | null): Address | nul
   }
   return holder.mount.kind === "space"
     ? readSpacePath(parts)
-    : address(holder.mount, parts.join("/"));
+    : makeAddress(holder.mount, parts.join("/"));
 }
 
 function formatPlainAddress({ mount, path }: AddressParts): string {
@@ -216,8 +230,14 @@ function formatPlainAddress({ mount, path }: AddressParts): string {
   }
 }
 
-export function formatAddress(target: AddressParts): string {
+export function formatAddress(target: AddressParts, options?: { model: true }): string {
   const { mount, path } = target;
+  if (
+    options?.model &&
+    ((mount.kind === "space" && (path === ".agents" || path.startsWith(".agents/"))) ||
+      (mount.kind === "home" && (path === ".agents" || path.startsWith(".agents/"))))
+  )
+    return formatPlainAddress(target) + (mount.kind === "space" && path === ".agents" ? "/" : "");
   // Legacy owned schemes would read a contextual path's leading @ as an owner token.
   if (
     path.startsWith("@") &&
@@ -240,19 +260,43 @@ export function formatAddress(target: AddressParts): string {
   }
 }
 
-export function spellHref(holder: Address | null, target: Address): string {
+export function spellHref(
+  holder: Address | null,
+  target: Address,
+  options?: { legacy: true },
+): string {
   const from = holder?.path.split("/") ?? [];
   const to = target.path.split("/");
   let path: string;
-  if (holder?.path && target.path && sameMount(holder.mount, target.mount) && from[0] === to[0]) {
+  if (
+    holder?.path &&
+    target.path &&
+    sameMount(holder.mount, target.mount) &&
+    (from[0] === to[0] || (options?.legacy && target.mount.kind !== "space"))
+  ) {
     from.pop();
     let shared = 0;
     while (shared < from.length && shared < to.length - 1 && from[shared] === to[shared]) shared++;
     path = [...from.slice(shared).map(() => ".."), ...to.slice(shared)].join("/");
     if (SCHEME.test(path.trimStart()) || path === "~" || path.startsWith("~/")) path = `./${path}`;
+  } else if (options?.legacy) {
+    path = formatAddress(target);
   } else {
     path = formatPlainAddress(target);
     if (!path.startsWith("/") && target.mount.kind !== "home") path = `/${path}`;
   }
   return path.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F");
+}
+
+export function formatModelPath(raw: string): string {
+  const address = parseToolAddress(raw);
+  if (!address || address.normalized.replace(/\/$/, "") !== raw.replace(/\/$/, "")) return raw;
+  const formatted = formatAddress(address, { model: true });
+  return raw.endsWith("/") && !formatted.endsWith("/") ? `${formatted}/` : formatted;
+}
+
+export function appendAddressPath(base: string, rest: string): string {
+  const address = parseToolAddress(base);
+  if (!address) throw new RangeError(`Not an address: ${base}`);
+  return formatAddress({ ...address, path: [address.path, rest].filter(Boolean).join("/") });
 }
