@@ -3259,10 +3259,6 @@ msgstr ""
 msgid "its code didn't parse"
 msgstr ""
 
-#: src/features/agents/findings.ts
-msgid "Its subagent {name} is unavailable."
-msgstr ""
-
 #: src/features/chat/thread-report-renderer.tsx
 msgid "Jump to in chat"
 msgstr "跳转到聊天中的位置"
@@ -3909,10 +3905,6 @@ msgstr ""
 msgid "No Agent changes to save"
 msgstr "没有要保存的代理改动"
 
-#: src/features/agents/findings.ts
-msgid "No Agent named {name} is in this package."
-msgstr ""
-
 #: src/features/agents/AgentPicker.tsx
 msgid "No Agents available."
 msgstr ""
@@ -4030,10 +4022,6 @@ msgstr ""
 
 #: src/features/project/chat/ChatScratch.tsx
 msgid "No scratch notes yet."
-msgstr ""
-
-#: src/features/agents/findings.ts
-msgid "No skill is named {skill} in this package."
 msgstr ""
 
 #: src/features/chat/SubagentHeader.tsx
@@ -5109,6 +5097,11 @@ msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved to your account"
+msgstr ""
+
+#. placeholder {0}: findingSentence(finding)
+#: src/features/agents/findings.ts
+msgid "Saved version: {0}"
 msgstr ""
 
 #: src/features/chat/command-descriptor.ts

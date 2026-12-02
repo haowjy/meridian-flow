@@ -48,6 +48,7 @@ describe("assembleNextTurnContext invoked skill tool", () => {
         model: "fixture-model",
         skills: { load: [], available: [] },
         namedTargets: [],
+        agents: {},
         permission: "edit",
       },
       null,
@@ -83,7 +84,8 @@ describe("assembleNextTurnContext invoked skill tool", () => {
     const first = await assemble();
     expect(names(first.tools)).toEqual(["read"]);
 
-    await agentRevisions.recordInvokedSkill(thread.id, "story-review", {
+    await agentRevisions.recordInvokedSkill(thread.id, {
+      name: "story-review",
       packageRevisionId: "package-revision-1",
       path: "skills/story-review/SKILL.md",
       contentDigest: "digest",
@@ -128,6 +130,7 @@ describe("assembleNextTurnContext agentless overlay freeze", () => {
         model: "fixture-model",
         skills: { load: [], available: [] },
         namedTargets: [],
+        agents: {},
         permission: "edit",
       },
       null,
@@ -139,6 +142,7 @@ describe("assembleNextTurnContext agentless overlay freeze", () => {
         model: "fixture-model",
         skills: { load: [], available: [] },
         namedTargets: [],
+        agents: {},
         permission: "edit",
       },
       { appendSystemPrompt: "Overridden child prompt." },

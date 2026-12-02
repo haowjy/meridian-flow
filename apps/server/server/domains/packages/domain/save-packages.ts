@@ -23,6 +23,7 @@ import {
   type PackageLevels,
   winners,
 } from "./package-levels.js";
+import { nameCatalog, resolveNode } from "./resolve-agent-names.js";
 
 export interface PackageSaver {
   savePackages(
@@ -272,7 +273,8 @@ export function createPackageSaver(input: {
         new Map(winners(agentsOf(all)).map((entry) => [entry.slug, entry.value !== null]));
 
       const outcomes: SaveOutcome[] = [];
-      let before = namesOf(await levels.fromSaves(saves));
+      let savedLevels = await levels.fromSaves(saves);
+      let before = namesOf(savedLevels);
       for (const { level, folder } of targets) {
         const owner = levels.ownerOf(level, userId, projectId);
         if (!owner) continue;
@@ -319,7 +321,8 @@ export function createPackageSaver(input: {
           ...saves[level].filter((item) => item.folder !== folder),
           { ...row, undoneSaveIds: undone },
         ];
-        const after = namesOf(await levels.fromSaves(saves));
+        savedLevels = await levels.fromSaves(saves);
+        const after = namesOf(savedLevels);
         outcomes.push({
           ...outcome,
           outcome: "saved",
@@ -334,6 +337,18 @@ export function createPackageSaver(input: {
           }),
         });
         before = after;
+      }
+      if (outcomes.length) {
+        const catalog = nameCatalog(savedLevels);
+        for (const outcome of outcomes) {
+          const pkg = packagesOf(savedLevels.find((level) => level.level === outcome.level)).get(
+            outcome.folder,
+          );
+          if (!pkg) continue;
+          for (const agent of pkg.agents) {
+            outcome.findings.push(...resolveNode(catalog, { package: pkg, agent }).warnings);
+          }
+        }
       }
       return outcomes;
     },

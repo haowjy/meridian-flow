@@ -72,6 +72,8 @@ revisions.
   saved with linked findings and whether their previous version stays in use, followed by any
   renames. A response can say nothing saved without treating the request as failed. Only a request
   that got no usable answer offers Retry. See [state-machines.md](state-machines.md).
+- Name warnings come from the project catalog, even for an Agent under `~/.agents/`.
+  The file's notes show warnings for its edits and label any separate warning for the saved version.
 - The Save word follows the current files; its Undo is separate and stays after typing or a hand
   revert, until another Save supersedes it. `UndoSave` uses the shared `RowWord` action on the
   toolbar, sidebar and AI receipt. The files query names the undoable Save; reload preserves

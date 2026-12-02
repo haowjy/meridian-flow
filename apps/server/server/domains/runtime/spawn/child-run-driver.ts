@@ -22,6 +22,7 @@ export type PreparedChild = {
   handle: string;
   resolvedSlug: string;
   name?: string;
+  warnings?: string[];
   seedBlocks?: BlockUpsertedRow[];
   from?: { threadId: ThreadId; ref: string; title: string | null };
   signal?: AbortSignal;

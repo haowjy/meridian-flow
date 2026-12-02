@@ -93,10 +93,6 @@ export interface AgentRevisionStore {
   readSource(packageRevisionId: string): Promise<AgentSourceSnapshot | undefined>;
   readRevision(id: string): Promise<AgentRevision | undefined>;
   readCatalogRevision(id: string): Promise<CatalogRevision | undefined>;
-  readPackageDefinitions(
-    packageRevisionId: string,
-    grammarVersion: string,
-  ): Promise<AgentRevision[]>;
   readPackageCatalogRevisions(
     packageRevisionId: string,
     grammarVersion: string,
@@ -109,14 +105,10 @@ export interface AgentRevisionStore {
   ): Promise<boolean>;
   replaceThreadBinding(
     threadId: string,
-    revisionId: string,
+    revisionId: string | null,
     configuration: ResolvedAgentConfiguration,
     skillPins: Readonly<Record<string, RetainedSkillReference>>,
   ): Promise<boolean>;
   readThreadBinding(threadId: string): Promise<AgentRevisionBinding | undefined>;
-  recordInvokedSkill(
-    threadId: string,
-    slug: string,
-    reference: RetainedSkillReference,
-  ): Promise<boolean>;
+  recordInvokedSkill(threadId: string, reference: RetainedSkillReference): Promise<boolean>;
 }

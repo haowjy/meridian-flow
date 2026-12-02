@@ -3,13 +3,15 @@ import {
   type InvocationOverlay,
   type InvocationPatch,
   type ResolvedAgentConfiguration,
-  toolsBeyond,
+  type RetainedSkillReference,
 } from "@meridian/contracts/agents";
 import { type MeridianError, meridianErrorFromSystem } from "@meridian/contracts/errors";
 import {
   type AgentRevision,
   type AgentRevisionBinding,
   type AgentRevisionStore,
+  applyInvocationPatch,
+  limitChildConfiguration,
   resolveAgentConfiguration,
 } from "../../packages/index.js";
 import {
@@ -17,7 +19,6 @@ import {
   type InvalidArgumentsResult,
   invalidArgumentsResult,
 } from "../tools/invalid-arguments.js";
-import { applyInvocationPatch, InvocationPatchError } from "./apply-invocation-patch.js";
 
 export interface ModelFor {
   (named: string): string;
@@ -25,10 +26,7 @@ export interface ModelFor {
 }
 
 export interface ResolveChildInvocationDeps {
-  agentRevisions: Pick<
-    AgentRevisionStore,
-    "readRevision" | "readSource" | "readPackageDefinitions"
-  >;
+  agentRevisions: Pick<AgentRevisionStore, "readRevision">;
   modelFor: ModelFor;
   modelUnavailable(model: string): string[];
 }
@@ -36,6 +34,7 @@ export interface ResolveChildInvocationDeps {
 export interface ResolveChildInvocationInput {
   parentAgent: AgentRevisionBinding;
   requestedSlug: string;
+  resolveSkills(names: string[]): Promise<Map<string, RetainedSkillReference | string>>;
   overrides?: InvocationPatch;
   appendSystemPrompt?: string;
 }
@@ -48,6 +47,7 @@ export type ResolveChildInvocationOutcome =
       resolvedSlug: string;
       defaultTitle: string;
       invocationOverlay: InvocationOverlay | null;
+      warnings: string[];
     }
   | { ok: false; error: MeridianError }
   | { ok: false; invalidArguments: InvalidArgumentsResult };
@@ -61,13 +61,12 @@ export async function resolveChildInvocation(
   let configuration: ResolvedAgentConfiguration;
   let resolvedSlug: string;
   let defaultTitle: string;
-  let patchPackageRoot: string | null;
+  let warnings: string[] = [];
   if (requestedSlug === "") {
     configuration = { ...parentAgent.configuration };
     revision = null;
     resolvedSlug = GENERIC_SUBAGENT_SLUG;
     defaultTitle = GENERIC_SUBAGENT_SLUG;
-    patchPackageRoot = parentAgent.revision?.packageRevisionId ?? null;
   } else {
     const target = parentAgent.configuration.namedTargets.find(
       (item) => item.name === requestedSlug,
@@ -87,19 +86,28 @@ export async function resolveChildInvocation(
         ok: false,
         error: meridianErrorFromSystem(
           "spawn_agent_not_found",
-          `Agent "${requestedSlug}" is unavailable in the caller's retained package`,
+          `Agent "${requestedSlug}" is unavailable in the caller's retained graph`,
         ),
       };
     }
     revision = childAgent;
-    configuration = await resolveAgentConfiguration({
+    const model = deps.modelFor(childAgent.definition.metadata.model);
+    if (!model) {
+      return {
+        ok: false,
+        error: meridianErrorFromSystem(
+          "spawn_agent_unavailable",
+          "No configured default model is available.",
+        ),
+      };
+    }
+    configuration = resolveAgentConfiguration({
       revision: childAgent,
-      store: deps.agentRevisions,
-      modelFor: deps.modelFor,
+      names: parentAgent.configuration.agents,
+      model,
     });
     resolvedSlug = requestedSlug;
     defaultTitle = `${requestedSlug} subagent`;
-    patchPackageRoot = childAgent.packageRevisionId;
   }
 
   if (input.overrides !== undefined) {
@@ -110,37 +118,18 @@ export async function resolveChildInvocation(
       childName: resolvedSlug,
     });
     if (raise) return { ok: false, invalidArguments: invalidArgumentsResult([raise]) };
-    let patched: ResolvedAgentConfiguration;
-    try {
-      patched = await applyInvocationPatch({
-        baseline: configuration,
-        patch: input.overrides,
-        caller: parentAgent.configuration,
-        store: deps.agentRevisions,
-        packageRevisionId: patchPackageRoot,
-      });
-    } catch (error) {
-      if (error instanceof InvocationPatchError) {
-        return {
-          ok: false,
-          error: meridianErrorFromSystem("spawn_invocation_patch_invalid", error.message),
-        };
-      }
-      throw error;
-    }
-    configuration =
-      input.overrides.model === undefined
-        ? patched
-        : { ...patched, model: deps.modelFor(patched.model) };
+    const patched = await applyInvocationPatch({
+      baseline: configuration,
+      patch: input.overrides,
+      caller: parentAgent.configuration,
+      modelFor: deps.modelFor,
+      resolveSkills: input.resolveSkills,
+    });
+    configuration = patched.configuration;
+    warnings = patched.warnings;
   }
 
-  const extra = toolsBeyond(parentAgent.configuration, configuration);
-  if (extra.length) {
-    return {
-      ok: false,
-      invalidArguments: invalidArgumentsResult([toolsBeyondParentIssue(resolvedSlug, extra)]),
-    };
-  }
+  limitChildConfiguration(configuration, parentAgent.configuration);
 
   const unavailable = deps.modelUnavailable(configuration.model);
   if (unavailable.length) {
@@ -167,6 +156,7 @@ export async function resolveChildInvocation(
     resolvedSlug,
     defaultTitle,
     invocationOverlay,
+    warnings,
   };
 }
 
@@ -190,14 +180,4 @@ function permissionRaiseIssue(input: {
     };
   }
   return null;
-}
-
-function toolsBeyondParentIssue(childName: string, tools: string[]): InvalidArgumentIssue {
-  const quoted = tools.map((tool) => JSON.stringify(tool));
-  const named =
-    quoted.length === 1 ? quoted[0] : `${quoted.slice(0, -1).join(", ")} and ${quoted.at(-1)}`;
-  return {
-    path: "overrides.disallowed_tools",
-    message: `${childName} has ${named} and you don't; add ${quoted.length === 1 ? "it" : "them"} here`,
-  };
 }
