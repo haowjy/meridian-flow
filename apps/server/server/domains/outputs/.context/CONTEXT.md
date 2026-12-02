@@ -52,6 +52,8 @@ bodies omit author-only inventory and user identifiers. Interactive consumers
 read items with `publication.item` / `publication.items` from the authorized
 snapshot, never from Live.
 
+A signed-in reader's account name takes precedence on public comments; for
+guests, a token label is only a fallback when the reader leaves the name blank.
 Public comments belong to the current snapshot, and a reply must name a parent
 on the same target, snapshot and item. Authors see comments from every release.
 The public transport limits reads and writes by client IP and, for bearer
@@ -93,7 +95,10 @@ Roleplay uses POST and GET `/roleplay/sessions` and POST
 `/roleplay/sessions/:sessionId/turns` with `{ message }`. All require sign-in
 and the session endpoints check the player. A successful turn returns
 `{ turns, stateDelta }`. Delta fields replace the corresponding character,
-inventory or world delta in that Play Session. The tool list, read and search
+inventory or world delta in that Play Session. The runner checks before billing
+that the new turn can fit. It drops the oldest exchanges to stay within 64 KiB;
+if the latest exchange cannot fit by itself, it skips the optional model delta
+and shortens the reply if needed. The tool list, read and search
 queries are scoped to the session's original snapshot even after republish.
 The model uses Flow's normal gateway and credit reservation/settlement, with
 the player as payer and the Play Session ID in usage metadata. It has no Chat,

@@ -6,7 +6,6 @@ export type FileAccessChange =
   | { workId: WorkId; closed?: ClosedOwnerWhy }
   | { rootThreadId: string; closed?: ClosedOwnerWhy }
   | { projectId: string; userId?: string }
-  | { threadId: string }
   | { documentId: string };
 
 export function fileAccessChangeKey(change: FileAccessChange): string {
@@ -15,7 +14,6 @@ export function fileAccessChangeKey(change: FileAccessChange): string {
     return change.userId
       ? memberAccessKey(change.projectId, change.userId)
       : projectAccessKey(change.projectId);
-  if ("threadId" in change) return chatAccessKey(change.threadId);
   if ("documentId" in change) return documentAccessKey(change.documentId);
   return ownerAccessKey({ rootThreadId: change.rootThreadId });
 }
@@ -30,10 +28,6 @@ export function projectAccessKey(projectId: string): string {
 
 export function memberAccessKey(projectId: string, userId: string): string {
   return `space-member:${projectId}:${userId}`;
-}
-
-export function chatAccessKey(threadId: string): string {
-  return `chat:${threadId}`;
 }
 
 export function documentAccessKey(documentId: string): string {

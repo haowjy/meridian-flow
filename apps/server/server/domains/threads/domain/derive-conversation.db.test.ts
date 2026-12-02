@@ -148,7 +148,7 @@ else
       });
     }
 
-    it("forks a shared chat under the collaborator's own Agent and lineage", async () => {
+    it("forks a shared chat into a fresh private lineage for both creators and collaborators", async () => {
       const { source, deps, agentCatalog, levels, firstTurn } = await setupSource();
       const actor = crypto.randomUUID();
       await db.insert(schema.users).values(conformanceUserValues(actor, "collaborator-fork"));
@@ -177,6 +177,23 @@ else
         .update(schema.threads)
         .set({ visibility: "space" })
         .where(eq(schema.threads.id, source.id));
+      const child = await repos.threads.createSubagent({
+        userId: source.userId,
+        projectId: source.projectId,
+        aiWriteMode: "draft",
+        rootThreadId: source.id,
+        parentThreadId: source.id,
+        originTurnId: firstTurn.id,
+        spawnDepth: 1,
+      });
+      expect(child.visibility).toBe("space");
+      const ownFork = await createFork(source, deps, { originTurnId: firstTurn.id });
+      expect(ownFork.thread).toMatchObject({
+        visibility: "private",
+        rootThreadId: ownFork.thread.id,
+        userId: source.userId,
+      });
+      expect(ownFork.thread.draftId).not.toBe(source.draftId);
       const fork = await forkThreadAgent(deps, input);
       expect(fork.thread).toMatchObject({
         id: input.id,

@@ -307,13 +307,17 @@ describe("outputs (postgres)", () => {
     const itemKey = await seed.document(listId, "story.md");
     const output = await create({ includeNodeIds: [itemKey] });
     await app.outputs.author.publish(output);
-    const second = await create({ slug: "other", includeNodeIds: [itemKey] });
+    const second = await create({ slug: "other", access: "unlisted", includeNodeIds: [itemKey] });
+    const { token } = await app.outputs.author.createToken(second, {
+      kind: "unlisted",
+      label: "Beta group A",
+    });
     await app.outputs.author.publish(second);
     const firstPublished = await app.outputs.publication.resolve("story");
-    const secondPublished = await app.outputs.publication.resolve("other");
+    const secondPublished = await app.outputs.publication.resolve(token);
     const post = (options: { body?: string; anchor?: { quote: string }; parentId?: string } = {}) =>
       app.outputs.comments.createPublic(
-        "other",
+        token,
         secondPublished,
         { itemKey, body: "Reply", anchor: {}, authorName: "Guest", ...options },
         null,
@@ -332,12 +336,13 @@ describe("outputs (postgres)", () => {
       statusCode: 413,
     });
     const root = await post({ body: "é".repeat(4096) });
+    expect(root.authorName).toBe("Guest");
     expect(await post({ parentId: root.id })).toMatchObject({ parentId: root.id });
     expect((await app.outputs.comments.update(second, root.id, "resolved")).status).toBe(
       "resolved",
     );
     await app.outputs.author.update(second, { config: { allowComments: false } });
-    const disabled = await app.outputs.publication.resolve("other");
+    const disabled = await app.outputs.publication.resolve(token);
     await expect(app.outputs.comments.listPublic(disabled)).rejects.toMatchObject({
       statusCode: 403,
     });
@@ -423,7 +428,7 @@ describe("outputs (postgres)", () => {
           published,
           session.id,
           { token: playerToken },
-          { text: state.text + "x" },
+          { text: `${state.text}x` },
         ),
       ).rejects.toMatchObject({ statusCode: 413 });
 
@@ -468,6 +473,13 @@ describe("outputs (postgres)", () => {
     });
     const { session } = await app.outputs.sessions.create(published, "roleplay", other);
     const { session: notMine } = await app.outputs.sessions.create(published, "roleplay", actor);
+    await app.outputs.sessions.save(session, {
+      ...session.state,
+      turns: [
+        { role: "user", content: "Start" },
+        { role: "assistant", content: "é".repeat(32650) },
+      ],
+    });
     await expect(
       app.outputs.sessions.get(published, "roleplay", session.id, { userId: actor }),
     ).rejects.toMatchObject({ statusCode: 403 });
@@ -494,7 +506,7 @@ describe("outputs (postgres)", () => {
           },
           {
             text: JSON.stringify({
-              reply: "You find a gold beacon.",
+              reply: "You find a gold beacon.".padEnd(150, "!"),
               stateDelta: { inventory: ["beacon"] },
             }),
           },
@@ -551,7 +563,7 @@ describe("outputs (postgres)", () => {
       ]);
       expect(result.turns).toEqual([
         { role: "user", content: "Look around" },
-        { role: "assistant", content: "You find a gold beacon." },
+        { role: "assistant", content: "You find a gold beacon.".padEnd(150, "!") },
       ]);
       expect(result.stateDelta).toEqual({ inventory: ["beacon"] });
       expect(

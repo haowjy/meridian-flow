@@ -9,11 +9,13 @@ import {
   type WsServerMessage,
 } from "@meridian/contracts/protocol";
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
+import { HTTPError } from "nitro/h3";
 import {
   emitEvent,
   runWithEventCorrelation,
   unknownToEventPayload,
 } from "../domains/observability/index.js";
+import { getSpaceRole } from "../domains/projects/index.js";
 import {
   type SequencedEventInternal,
   ThreadEventReplayGapError,
@@ -54,7 +56,6 @@ type ThreadSubscriptionLease = {
   buffered: SequencedEventInternal[];
   delivered: bigint;
   projectId?: string;
-  creator?: UserId;
   unsubscribe?: () => void;
 };
 
@@ -212,7 +213,6 @@ async function subscribeThread(
     buffered: [],
     delivered: BigInt(parsedLastSeq),
     projectId: thread?.projectId,
-    creator: thread?.userId,
   };
   slot.lease = lease;
   const currentLease = () =>
@@ -323,6 +323,41 @@ function disposeSubscriptions(peer: WsPeer): void {
   state.catalogSubscriptions.clear();
 }
 
+async function recheckProjectAccess(peer: WsPeer, auth: WsAuthenticatedContext, projectId: string) {
+  const state = getPeerState(peer);
+  const catalog = state.catalogSubscriptions.get(projectId);
+  const catalogRequest = catalog?.request;
+  const leases = [...state.subscriptions].flatMap(([threadId, { lease }]) =>
+    lease?.projectId === projectId ? [{ threadId, lease }] : [],
+  );
+  if (!catalog && leases.length === 0) return;
+
+  const role = await getSpaceRole({ projects: auth.app.projectRepo }, projectId, auth.userId);
+  if (state.closed) return;
+  if (!role && catalog && state.catalogSubscriptions.get(projectId)?.request === catalogRequest) {
+    catalog.unsubscribe?.();
+    state.catalogSubscriptions.delete(projectId);
+    sendFrame(peer, { type: "project-chats-hint", projectId, recheckTabs: true });
+  }
+
+  await Promise.all(
+    leases.map(async ({ threadId, lease }) => {
+      if (role) {
+        try {
+          await auth.app.threadRuntime.requireOwnedThread(threadId, auth.userId, { read: true });
+          return;
+        } catch (error) {
+          if (!HTTPError.isError(error) || error.status !== 404) throw error;
+        }
+      }
+      if (state.subscriptions.get(threadId)?.lease !== lease) return;
+      disposeLease(lease);
+      state.subscriptions.delete(threadId);
+      sendError(peer, meridianError("not_found", "Thread access changed"), { threadId });
+    }),
+  );
+}
+
 export function createThreadWebSocketSession(peer: WsPeer) {
   return {
     open(): boolean {
@@ -336,27 +371,20 @@ export function createThreadWebSocketSession(peer: WsPeer) {
 
         const state = getPeerState(peer);
         state.unsubscribeAccess = auth.app.fileAccessChanges?.subscribe((change) => {
-          const projectId =
-            "projectId" in change && (!change.userId || change.userId === auth.userId)
-              ? change.projectId
-              : undefined;
-          const chatId = "threadId" in change ? change.threadId : undefined;
-          if (projectId) {
-            state.catalogSubscriptions.get(projectId)?.unsubscribe?.();
-            state.catalogSubscriptions.delete(projectId);
-          }
-          for (const [id, slot] of state.subscriptions) {
-            if (
-              (projectId && slot.lease?.projectId === projectId) ||
-              (chatId === id && slot.lease?.creator !== auth.userId)
-            ) {
-              disposeLease(slot.lease);
-              state.subscriptions.delete(id);
-              sendError(peer, meridianError("not_found", "Thread access changed"), {
-                threadId: id,
+          if (!("projectId" in change) || (change.userId && change.userId !== auth.userId)) return;
+          void runInPeerScope(peer, () => recheckProjectAccess(peer, auth, change.projectId)).catch(
+            (error) => {
+              if (state.closed) return;
+              emitEvent(auth.app.eventSink, {
+                level: "error",
+                source: "wire.thread_ws",
+                name: "access.recheck_failed",
+                payload: unknownToEventPayload(error),
               });
-            }
-          }
+              disposeSubscriptions(peer);
+              peer.close(1011, "access_recheck_failed");
+            },
+          );
         });
 
         const connectionToken = getPeerState(peer).connectionToken;

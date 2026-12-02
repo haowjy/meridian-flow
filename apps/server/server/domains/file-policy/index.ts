@@ -32,7 +32,6 @@ export {
   type FileAccess,
 } from "./file-access.js";
 export {
-  chatAccessKey,
   documentAccessKey,
   type FileAccessChange,
   type FileAccessChanges,

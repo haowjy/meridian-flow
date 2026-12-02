@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  PLAY_SESSION_STATE_BYTES,
   type RoleplayTurnRequest,
   type RoleplayTurnResponse,
   roleplayState,
@@ -41,6 +42,51 @@ function readReply(text: string) {
   return { reply: text };
 }
 
+type Turn = RoleplayTurnResponse["turns"][number];
+type PlayerState = Omit<z.infer<typeof roleplayState>, "turns">;
+
+const assistantTurn = (content: string): Turn => ({ role: "assistant", content });
+const jsonBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+
+function fitReply(reply: string, budget: number): string {
+  if (jsonBytes(reply) - 2 <= budget) return reply;
+  let bytes = Buffer.byteLength("…");
+  let end = 0;
+  for (const character of reply) {
+    bytes += jsonBytes(character) - 2;
+    if (bytes > budget) break;
+    end += character.length;
+  }
+  return `${reply.slice(0, end)}…`;
+}
+
+function fitTurn(
+  state: PlayerState,
+  history: Turn[],
+  userTurn: Turn,
+  reply: string,
+  proposedDelta: RoleplayTurnResponse["stateDelta"],
+): RoleplayTurnResponse {
+  // Preflight leaves room for at least the ellipsis. A model delta is optional;
+  // keep the reply ahead of a delta that won't fit alongside it.
+  const latest = [userTurn, assistantTurn(reply)];
+  let bytes = jsonBytes({ ...state, ...proposedDelta, turns: latest });
+  const stateDelta = bytes <= PLAY_SESSION_STATE_BYTES ? proposedDelta : {};
+  if (bytes > PLAY_SESSION_STATE_BYTES) {
+    const baselineBytes = jsonBytes({ ...state, turns: [userTurn, assistantTurn("")] });
+    latest[1] = assistantTurn(fitReply(reply, PLAY_SESSION_STATE_BYTES - baselineBytes));
+    bytes = jsonBytes({ ...state, turns: latest });
+  }
+
+  let first = history.length;
+  while (first >= 2) {
+    bytes += 2 + jsonBytes(history[first - 2]) + jsonBytes(history[first - 1]);
+    if (bytes > PLAY_SESSION_STATE_BYTES) break;
+    first -= 2;
+  }
+  return { turns: [...history.slice(first), ...latest], stateDelta };
+}
+
 export function createRoleplayRunner(db: Database, sessions: PlaySessions, modelCall: ModelCall) {
   const running = new Set<string>();
   return async (
@@ -68,8 +114,8 @@ export function createRoleplayRunner(db: Database, sessions: PlaySessions, model
           statusCode: 409,
           message: "This Play Session has reached its turn limit",
         });
-      const turns = [...history, { role: "user" as const, content: message }];
-      ensureSessionSize({ ...state, turns });
+      const userTurn: Turn = { role: "user", content: message };
+      ensureSessionSize({ ...state, turns: [userTurn, assistantTurn("…")] });
       const messages: Message[] = [
         {
           role: "system",
@@ -84,7 +130,7 @@ export function createRoleplayRunner(db: Database, sessions: PlaySessions, model
             },
           ],
         },
-        ...turns.map(({ role, content }) => ({
+        ...[...history, userTurn].map(({ role, content }) => ({
           role,
           content: [{ type: "text" as const, text: content }],
         })),
@@ -125,9 +171,9 @@ export function createRoleplayRunner(db: Database, sessions: PlaySessions, model
               .join("")
               .trim(),
           );
-          turns.push({ role: "assistant", content: reply });
-          await sessions.save(session, { ...state, ...stateDelta, turns });
-          return { turns, stateDelta };
+          const result = fitTurn(state, history, userTurn, reply, stateDelta);
+          await sessions.save(session, { ...state, ...result.stateDelta, turns: result.turns });
+          return result;
         }
         if (!allowTools || tools.length > maxToolsPerRound)
           throw createError({

@@ -6,11 +6,14 @@ primary membership is active, and No Work is a real Work row.
 
 ## Chat visibility
 
-Chats start private. A Space member can read one they created or a chat shared
-with the Space. Only the creator can send turns, and they must still have edit
-access to the Space. A collaborator who forks takes the settled transcript prefix
-into a private chat under their own account, with a new lineage, their own
-Agent binding and a fresh prompt bake. They do not inherit the source chat's
+Chat lineages start private. A Space member can read their own lineage or one
+shared with the Space. Only the creator can share it; either the creator or
+the Space owner can unshare it. Sharing changes every chat in the lineage
+together because they use the same Scratch, and in No Work, the same draft.
+Only the creator can send turns, and they still need Space edit access.
+Forking a shared chat always starts a private lineage, even for the creator.
+A collaborator takes the settled transcript prefix into a chat under their
+own account, with their own Agent binding and a fresh prompt bake. They do not inherit the source chat's
 Scratch, pins, or editing targets. A source chat's journal does not announce
 private derivations to Space members.
 
@@ -117,7 +120,8 @@ the turn and the chat's own activity are already committed.
   the delete transaction, before taking the thread row lock (`stopThreads`, see
   [spawn](../../runtime/.context/spawn.md)).
 - `rootThreadId` is non-null and authoritative. Organic primaries and handoffs root at
-  themselves; spawn and fork copy the source root. A missing root is an integrity
+  themselves, as do forks of shared chats. Spawn and private forks copy the
+  source root. A missing root is an integrity
   error, not a mapper fallback: one stale descendant breaks `thread_ls`
   (`listLineageChildren`), `thread_message` authorization, Work purge's dependent-root
   retention and trash restore's root-primary check, and the

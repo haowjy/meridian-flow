@@ -1,5 +1,5 @@
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
-import { projects, spaceInvites, spaceMembers, users } from "@meridian/database/schema";
+import { projects, spaceInvites, spaceMembers, threads, users } from "@meridian/database/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { deleteDrizzleRows } from "../../test-support/drizzle-reset.js";
@@ -44,7 +44,10 @@ describe("Space sharing (postgres)", () => {
       role: "edit",
       invitedEmail: "Editor@Example.TEST",
     });
-    await expect(sharing.acceptInvite(token, reader)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(sharing.acceptInvite(token, reader)).rejects.toMatchObject({
+      statusCode: 403,
+      message: "This invite was sent to a different email address",
+    });
     const outcomes = await Promise.allSettled([
       sharing.acceptInvite(token, editor),
       sharing.acceptInvite(token, editor),
@@ -52,6 +55,7 @@ describe("Space sharing (postgres)", () => {
     expect(outcomes.filter((result) => result.status === "fulfilled")).toEqual([
       { status: "fulfilled", value: { spaceId, role: "edit" } },
     ]);
+    await expect(sharing.acceptInvite(token, reader)).rejects.toMatchObject({ statusCode: 404 });
     const stored = (await db.select().from(spaceInvites).where(eq(spaceInvites.id, invite.id)))[0];
     expect(stored?.acceptedBy).toBe(editor);
     expect(stored?.tokenHash).not.toBe(token);
@@ -75,6 +79,29 @@ describe("Space sharing (postgres)", () => {
     await expect(sharing.acceptInvite(expired.token, reader)).rejects.toMatchObject({
       statusCode: 404,
     });
+  });
+
+  it("shares and unshares a whole lineage, without letting the Space owner force-share it", async () => {
+    await db.insert(spaceMembers).values({ spaceId, userId: editor, role: "edit" });
+    const root = crypto.randomUUID();
+    const fork = crypto.randomUUID();
+    await db.insert(threads).values([
+      { id: root, projectId: spaceId, createdByUserId: editor, rootThreadId: root, ref: "Chat1" },
+      { id: fork, projectId: spaceId, createdByUserId: editor, rootThreadId: root, ref: "Chat2" },
+    ]);
+    const visibility = async () =>
+      (await db.select({ visibility: threads.visibility }).from(threads)).map(
+        (row) => row.visibility,
+      );
+
+    await expect(sharing.setThreadVisibility(spaceId, owner, fork, "space")).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    expect(await visibility()).toEqual(["private", "private"]);
+    await sharing.setThreadVisibility(spaceId, editor, fork, "space");
+    expect(await visibility()).toEqual(["space", "space"]);
+    await sharing.setThreadVisibility(spaceId, owner, root, "private");
+    expect(await visibility()).toEqual(["private", "private"]);
   });
 
   it("serializes competing transfers, keeps one owner, and publishes a committed per-member downgrade", async () => {

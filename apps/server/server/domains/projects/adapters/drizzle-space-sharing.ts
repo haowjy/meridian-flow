@@ -177,25 +177,39 @@ export function createDrizzleSpaceSharing(deps: {
       if (!target) unavailable("Space invite");
       const { spaceId } = target;
       return write(spaceId, "space.invite.accept", async () => {
+        const activeInvite = and(
+          eq(spaceInvites.tokenHash, hash),
+          isNull(spaceInvites.acceptedAt),
+          isNull(spaceInvites.revokedAt),
+          or(isNull(spaceInvites.expiresAt), sql`${spaceInvites.expiresAt} > now()`),
+          sql`exists (select 1 from ${projects} where ${projects.id} = ${spaceId} and ${projects.deletedAt} is null)`,
+        );
+        const acceptorEmail = sql`(select lower(${users.email}) from ${users} where ${users.id} = ${userId})`;
         const [invite] = await tx()
           .update(spaceInvites)
           .set({ acceptedBy: userId, acceptedAt: sql`now()` })
           .where(
             and(
-              eq(spaceInvites.tokenHash, hash),
-              isNull(spaceInvites.acceptedAt),
-              isNull(spaceInvites.revokedAt),
-              or(isNull(spaceInvites.expiresAt), sql`${spaceInvites.expiresAt} > now()`),
-              sql`exists (select 1 from ${projects} where ${projects.id} = ${spaceId} and ${projects.deletedAt} is null)`,
+              activeInvite,
               or(
                 isNull(spaceInvites.invitedEmail),
-                sql`lower(${spaceInvites.invitedEmail}) =
-            (select lower(${users.email}) from ${users} where ${users.id} = ${userId})`,
+                sql`lower(${spaceInvites.invitedEmail}) = ${acceptorEmail}`,
               ),
             ),
           )
           .returning();
-        if (!invite) unavailable("Space invite");
+        if (!invite) {
+          const [wrongEmail] = await tx()
+            .select({ id: spaceInvites.id })
+            .from(spaceInvites)
+            .where(and(activeInvite, sql`lower(${spaceInvites.invitedEmail}) <> ${acceptorEmail}`));
+          if (wrongEmail)
+            throw createError({
+              statusCode: 403,
+              message: "This invite was sent to a different email address",
+            });
+          unavailable("Space invite");
+        }
         const lowerRoles = (["read", "comment", "edit"] as const).filter(
           (role) => !hasSpaceRole(role, invite.role),
         );
@@ -227,15 +241,30 @@ export function createDrizzleSpaceSharing(deps: {
         const [thread] = await tx()
           .select({
             rootThreadId: threads.rootThreadId,
+            createdByUserId: threads.createdByUserId,
             visibility: threads.visibility,
           })
           .from(threads)
           .where(where);
         if (!thread) unavailable("Thread");
+        if (thread.createdByUserId !== actor) {
+          if (visibility === "space")
+            throw createError({ statusCode: 403, message: "Only the chat creator can share it" });
+          if (thread.visibility !== "space") unavailable("Thread");
+        }
         if (thread.visibility === visibility) return { threadId, visibility, changed: false };
-        await tx().update(threads).set({ visibility }).where(where);
-        await changes.publish({ threadId });
-        if (thread.rootThreadId === threadId) await changes.publish({ rootThreadId: threadId });
+        const rootThreadId = thread.rootThreadId ?? threadId;
+        await tx()
+          .update(threads)
+          .set({ visibility })
+          .where(
+            and(
+              eq(threads.projectId, spaceId),
+              or(eq(threads.id, rootThreadId), eq(threads.rootThreadId, rootThreadId)),
+            ),
+          );
+        await changes.publish({ projectId: spaceId });
+        await changes.publish({ rootThreadId });
         return { threadId, visibility, changed: true };
       });
     },

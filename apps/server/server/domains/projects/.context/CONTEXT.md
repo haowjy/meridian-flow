@@ -17,8 +17,9 @@ downgrade and transfer send a per-member file-access notification on commit.
 
 Invite responses return the token only at creation; PostgreSQL stores its hash.
 Acceptance claims a live, unrevoked invitation under the same Space key and checks
-any email binding against the signed-in user's stored email. A higher membership
-role survives acceptance.
+any email binding against the signed-in user's stored email. The wrong email
+returns 403 only while the invitation is still active. A higher membership role
+survives acceptance.
 
 ## New-account bootstrap
 

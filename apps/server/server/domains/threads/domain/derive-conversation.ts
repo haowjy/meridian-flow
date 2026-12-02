@@ -271,7 +271,7 @@ export async function forkThreadAgent(
         aiWriteMode: own ? await deps.effectiveWriteMode(lockedSource.id as ThreadId) : "draft",
         source: lockedSource,
         originType: "fork",
-        newLineage: !own,
+        newLineage: !own || lockedSource.visibility === "space",
         overrides: own ? lockedSource.overrides : NO_OVERRIDES,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Fork from ${lockedSource.title ?? "thread"}`,
@@ -318,7 +318,7 @@ export async function forkThreadAgent(
         target,
         `Forked conversation through turn ${cutoff.turn.id}.\n${continuesFromLine(owner.ref ?? owner.id)}`,
       );
-      if (own && source.visibility !== "space")
+      if (own && lockedSource.visibility !== "space")
         await deps.eventWriter.appendEvent(source.id as ThreadId, {
           type: "agent.fork",
           sourceThreadId: source.id,

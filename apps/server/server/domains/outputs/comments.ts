@@ -97,7 +97,7 @@ export function createOutputComments(
         if (target.id !== expected.target.id || snapshot.id !== expected.snapshot.id)
           throw createError({ statusCode: 409, message: "The published snapshot changed" });
         const authorName =
-          user?.name || token?.label || input.authorName || (user ? "Reader" : null);
+          user?.name || input.authorName || token?.label || (user ? "Reader" : null);
         if (!authorName)
           throw createError({ statusCode: 400, message: "An author name is required" });
         const item = await publication.item(snapshot.id, input.itemKey, "document");

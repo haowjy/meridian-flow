@@ -173,7 +173,12 @@ async function insertThreadRow(
       const n = await allocateHandleNumber(activeDb, values.projectId as ProjectId, "thread");
       const ref = formatThreadRef(values.kind, n);
       const draftId = await rootDraftFor(db, options.rootWorkId, values.draftId);
-      const insert = activeDb.insert(schema.threads).values({ ...values, draftId, ref });
+      const { threads } = schema;
+      const visibility =
+        values.rootThreadId && values.rootThreadId !== values.id
+          ? sql`(select ${threads.visibility} from ${threads} where ${threads.id} = ${values.rootThreadId})`
+          : "private";
+      const insert = activeDb.insert(threads).values({ ...values, draftId, ref, visibility });
       const [created] = options.ignoreIdConflict
         ? await insert.onConflictDoNothing({ target: schema.threads.id }).returning(threadColumns)
         : await insert.returning(threadColumns);

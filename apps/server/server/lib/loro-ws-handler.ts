@@ -38,7 +38,6 @@ import {
   UpdateStatusCode,
 } from "loro-protocol";
 import {
-  chatAccessKey,
   documentAccessKey,
   type FileAccess,
   type FileAccessChanges,
@@ -602,7 +601,6 @@ function accessKeys(facts: FileFacts, documentId: DocumentId, userId: UserId): s
     ...(facts.owner.kind === "project"
       ? [projectAccessKey(facts.owner.projectId), memberAccessKey(facts.owner.projectId, userId)]
       : []),
-    ...(facts.ownerChatThreadId ? [chatAccessKey(facts.ownerChatThreadId)] : []),
     documentAccessKey(documentId),
   ];
 }
