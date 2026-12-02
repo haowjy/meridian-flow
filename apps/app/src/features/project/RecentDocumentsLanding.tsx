@@ -27,6 +27,7 @@ export function RecentDocumentsLanding({
           current={null}
           editableOnly={false}
           showOpenTabs={false}
+          recentLinks
           onNewDocument={onNewDocument}
           choose={(documentId) => {
             focusMain();
