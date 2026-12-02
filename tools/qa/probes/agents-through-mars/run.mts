@@ -383,9 +383,9 @@ try {
       expect: { permission: "read" },
     },
     {
-      name: "model-policies do not change Agent permission",
+      name: "an unapplied read-only model policy caps Agent permission",
       frontmatter: "model-policies:\n  - match: {model: m}\n    override: {sandbox: read-only}\n",
-      expect: { permission: "edit" },
+      expect: { permission: "read" },
     },
     {
       name: "tools: write deny",

@@ -1,14 +1,14 @@
-import {
-  type InvocationPatch,
-  isAgentTool,
-  type ResolvedAgentConfiguration,
-  type RetainedSkillReference,
+import type {
+  InvocationPatch,
+  ResolvedAgentConfiguration,
+  RetainedSkillReference,
 } from "@meridian/contracts/agents";
 import { effortLevels } from "@meridian-flow/mars-schema";
 import {
   AgentConfigurationError,
   type AgentRevisionStore,
   buildRetainedSkillResolver,
+  projectSpawnDenials,
   type RetainedSkillResolver,
 } from "../../packages/index.js";
 
@@ -34,7 +34,7 @@ const PATCH_MERGES: { [K in keyof InvocationPatch]-?: PatchMerge<K> } = {
   effort: (value) => (efforts.has(value) ? { effort: value } : {}),
   permission: (value) => ({ permission: value }),
   "disallowed-tools": (value, input) => {
-    const known = value.filter(isAgentTool);
+    const known = projectSpawnDenials(value);
     return known.length
       ? {
           "disallowed-tools": [

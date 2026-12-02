@@ -28,8 +28,9 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   Mars's levels are used as it grades them (Error: won't load; Warning: written but won't take
   effect; Info: nothing lost) except `definition.duplicate-name` (two Agents or two skills with one
   `name`, compared case-sensitively as Mars does): a Warning, because both work and the picker tells
-  Agents apart by file; `fromMars` writes Flow's own message for it. Missing skill references
-  (`skill-ref.missing`, `skill-ref.provider`) are also Warnings. A retired restricting key
+  Agents apart by file; `fromMars` writes Flow's own message for it. Flow replaces Mars's
+  missing-skill and missing-provider findings with Warnings at the unresolved entries, since
+  Flow only resolves skills in the same package. A retired restricting key
   (`permission`, `disallowed-tools`, `field.retired`) says the Agent "is not limited by it". Warnings
   that lose a restriction (`losesRestriction`) come first in a Save.
   Mars never speaks of a path Flow couldn't read: `checkFiles` gives Mars an empty file there and
@@ -51,8 +52,9 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   with no definition. `CatalogRevision` is the row either way, for the catalog.
 - Flow checks its own `harness-overrides.meridian-flow` block from the file as
   written. Mars warns on non-map blocks; Flow ignores them. Unknown keys warn but don't run,
-  and an invalid `permission` warns and becomes `read`. Only Agent-level `sandbox: read-only`
-  caps permission at `read`; model policies warn because they aren't applied.
+  and an invalid `permission` warns and becomes `read`. A `sandbox: read-only` on the Agent
+  or in any of its model policies caps the whole Agent at `read` until policies can apply per
+  model. Model policies still warn because Flow does not apply them per model.
 - Mars projects `tools` for `meridian-flow`; Flow fills the gaps for tools it publishes that
   Mars doesn't map. A tool neither recognizes is ignored with a Warning. A deny that cannot be
   scoped is broadened to a whole-tool deny with a Warning; an unscopable grant is not applied.
@@ -74,10 +76,12 @@ is in the [Agent definition][definitions] and [package][packages] pages.
 - `save-packages.ts` is the one Save path, behind `POST /api/agents/save` (the writer) and the
   `save_agents` tool (the AI, `lib/model-tools/save-agents.ts`). Per package, independently:
   `checkPackage`. An error in one Agent's or skill's file stops that edit from being used and the
-  rest saves: `keepLastGood` installs, for such an item, the files of its last saved version when
+  rest saves: `prepareSave` substitutes the files of its last saved version when
   that was usable (`kept` on the result), and an item with no usable saved version is out
   (`leftOut`). An Agent with a broken reference saves with a Warning, not as a last-good file. The
-  errors are listed first on the result. Only an error in `mars.toml`, which leaves nothing
+  Save result and package status keep the raw Errors for held or left-out files. Other findings
+  come from the package Save installs, so they don't report a held child or skill as missing.
+  Errors come first. Only an error in `mars.toml`, which leaves nothing
   readable, fails the Save (`failed`, nothing written, the previous version stays). A Save installs
   exactly the cut `AgentLevelFiles.read` returned, which is one repeatable-read snapshot of the
   tree and of each document's admitted text, so the files are a state the level was in. No change
@@ -103,7 +107,7 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   A package's state (`saved`, `unsaved`, `cant-save`, `not-saved`, `removed`) is computed in
   `files()` from the files and the latest Save and stored nowhere, so it is not a state machine
   (`cant-save` is only a broken `mars.toml`). `unsaved` means a Save would change what is used: it
-  compares the package as Save would install it (`keepLastGood`: an Agent or skill with a new
+  compares the package as Save would install it (`prepareSave`: an Agent or skill with a new
   Error at its last good saved version) with the latest Save, so an edit Save would hold back reads
   `saved`, with the file's own Not in use. `changes` is measured against the same package, so a
   `saved` package lists none.
@@ -122,7 +126,7 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   project `critic` hides nothing until it is saved, and saving one import can rename another's Agent.
 - `save_agents` is off by default: an Agent has it only when its `tools` rules name it
   (`tools: {save_agents: allow}`, `OPT_IN_TOOLS`). Mars's tool vocabulary has no name for it, so
-  `compile-package.ts` reads those rules itself before `project` and writes the name into `tools`
+  `tool-rules.ts` fills the gap after Mars projects the rules and writes the name into `tools`
   (the full catalog plus it when the file has no allow-list). It requires `packages`; it never
   means "all".
 - `files` is read from the files, not the saves: every level's Agent and skill file, winner or not,

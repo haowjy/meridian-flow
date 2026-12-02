@@ -126,7 +126,6 @@ import {
   createDrizzleRecentDocumentsRepository,
   type RecentDocumentsRepository,
 } from "../domains/recent-documents/index.js";
-import { agentModelUnavailableReasons } from "../domains/runtime/agent-definition-support.js";
 import { type AskService, createAskService } from "../domains/runtime/asks/ask-service.js";
 import { generateHandoffBrief } from "../domains/runtime/handoff/brief-request.js";
 import {
@@ -238,6 +237,7 @@ import { resolveDebugPathsEnabled, resolveObsVerbose } from "./env.js";
 import { createGatewayFromEnv } from "./gateway/create-from-env.js";
 import { createInstrumentedGateway } from "./gateway/instrumented-gateway.js";
 import {
+  agentModelUnavailableReasons,
   compactionSummarizerModel,
   modelFor,
   promptHintsFor as registryPromptHintsFor,

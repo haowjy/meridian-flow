@@ -1,9 +1,4 @@
-import {
-  isAgentTool,
-  OPT_IN_TOOLS,
-  type ReasoningLevel,
-  TOOL_CATALOG,
-} from "@meridian/contracts/agents";
+import type { ReasoningLevel } from "@meridian/contracts/agents";
 import { canonicalizeJsonObject } from "../../../shared/canonical-json.js";
 import { sha256 } from "./helpers.js";
 import {
@@ -16,10 +11,10 @@ import {
   GRAMMAR_VERSION,
   MANIFEST_PATH,
   type Prepared,
-  projectRules,
   readPackage,
   skillSlugOf,
 } from "./mars.js";
+import { projectTools, type ToolMetadata } from "./tool-rules.js";
 import type { SkillFiles } from "./types.js";
 
 export class AgentSourceError extends Error {}
@@ -217,9 +212,6 @@ const fromMars = (file: string, diagnostic: Diagnostic): PackageDiagnostic => {
             : "Another file of this package has this name; both work here",
       };
     }
-    case "skill-ref.missing":
-    case "skill-ref.provider":
-      return { ...base, severity: "warning" };
     case "field.retired": {
       const key = String(diagnostic.path[0] ?? "");
       return RESTRICTING_KEYS.has(key)
@@ -239,7 +231,9 @@ const flow = (
 ): PackageDiagnostic => ({ file, code: `flow.${code}`, severity, path, message });
 
 const foundIn = (verdict: Check, file: string): PackageDiagnostic[] =>
-  (verdict.diagnostics[file] ?? []).map((item) => fromMars(file, item));
+  (verdict.diagnostics[file] ?? [])
+    .filter((item) => item.code !== "skill-ref.missing" && item.code !== "skill-ref.provider")
+    .map((item) => fromMars(file, item));
 
 function manifestFindings(
   prepared: Prepared,
@@ -319,6 +313,7 @@ interface Draft {
   warnings: PackageDiagnostic[];
   permission: "read" | "edit" | undefined;
   tools: ToolMetadata;
+  skillsInList: boolean;
 }
 
 function problemAgent(slug: string, file: string, errors: PackageDiagnostic[]): Draft {
@@ -331,6 +326,7 @@ function problemAgent(slug: string, file: string, errors: PackageDiagnostic[]): 
     warnings: [],
     permission: undefined,
     tools: {},
+    skillsInList: false,
   };
 }
 
@@ -361,6 +357,7 @@ function draftAgent(
     warnings: [],
     permission: undefined,
     tools: {},
+    skillsInList: Array.isArray(reading.frontmatter.find(([key]) => key === "skills")?.[1]),
   };
   for (const item of foundIn(verdict, file)) {
     (isError(item) ? draft.errors : draft.warnings).push(item);
@@ -369,67 +366,23 @@ function draftAgent(
   if (!fields) return draft;
 
   draft.permission = flowPermission(reading.frontmatter, file, draft.warnings);
-  if (fields.sandbox === "read-only") draft.permission = "read";
-  if (fields.tools.length) draft.tools = projectTools(fields.tools, file, draft.warnings);
+  if (
+    fields.sandbox === "read-only" ||
+    fields["model-policies"].some((rule) => rule.override?.sandbox === "read-only")
+  ) {
+    draft.permission = "read";
+  }
+  if (fields.tools.length) {
+    draft.tools = projectTools(fields.tools, (code, message, index) => {
+      draft.warnings.push(flow(file, code, message, "warning", ["tools", index]));
+    });
+  }
   if (fields["model-policies"].length) {
     draft.warnings.push(
       flow(file, "model-policies-ignored", "model-policies are read, not applied", "warning"),
     );
   }
   return draft;
-}
-
-type ToolMetadata = Pick<NormalizedAgentMetadata, "tools" | "disallowed-tools">;
-
-function projectTools(
-  rules: AgentFields["tools"],
-  file: string,
-  warnings: PackageDiagnostic[],
-): ToolMetadata {
-  const projection = projectRules(rules, "meridian-flow");
-  const extraGrants = new Set<string>();
-  const extraDenies = new Set<string>();
-  const broadened: AgentFields["tools"] = [];
-  projection.rules.forEach(({ rule, status, note }, index) => {
-    const { capability, pattern, action } = rule;
-    const warn = (code: string, message: string) =>
-      warnings.push(flow(file, code, message, "warning", ["tools", index]));
-    // Mars does not name every tool Flow publishes (including opt-in tools).
-    const flowTool = (status === "unknown" || status === "absent") && isAgentTool(capability);
-    if (flowTool && pattern === null) {
-      (action === "deny" ? extraDenies : extraGrants).add(capability);
-      return;
-    }
-    const named = pattern === null ? capability : `${capability}(${pattern})`;
-    if (flowTool || status === "unscopable") {
-      if (action === "deny") {
-        if (flowTool) extraDenies.add(capability);
-        else broadened.push({ ...rule, pattern: null });
-        warn("tools-unscopable", `Tool rule ${named} denies all uses of ${capability} in Flow`);
-      } else {
-        warn("tools-unscopable", `Tool rule ${named} is ignored; Flow can't scope it`);
-      }
-    } else if (status === "unknown") {
-      warn("tools-unknown", `Tool rule ${named} is ignored: ${note ?? "unknown tool"}`);
-    }
-  });
-
-  const lowered = broadened.length
-    ? projectRules([...rules, ...broadened], "meridian-flow")
-    : projection;
-  const denies = new Set([...lowered.deny, ...extraDenies]);
-  const grants = new Set([...lowered.allow, ...lowered.ask, ...extraGrants]);
-  const optIn = OPT_IN_TOOLS.filter((name) => grants.has(name) && !denies.has(name));
-  const tools =
-    lowered.default === "deny"
-      ? [...grants].filter((name) => isAgentTool(name) && !denies.has(name))
-      : optIn.length
-        ? [...TOOL_CATALOG, ...optIn]
-        : undefined;
-  return {
-    ...(tools ? { tools } : {}),
-    ...(denies.size ? { "disallowed-tools": [...denies] } : {}),
-  };
 }
 
 type Frontmatter = [string, unknown][];
@@ -479,54 +432,36 @@ function definitionOf(
   skills: ReadonlyMap<string, PackageDiagnostic[]>,
 ): CompiledAgentDefinition {
   const fields = draft.fields as AgentFields;
-  const subagents = fields.subagents.filter((name) => {
+  const subagents = fields.subagents.filter((name, index) => {
     const target = drafts.get(name);
     if (target && target.errors.length === 0) return true;
     draft.warnings.push(
-      target
-        ? flow(draft.file, "subagent-unavailable", `Subagent "${name}" is unavailable`, "warning", [
-            "subagents",
-          ])
-        : flow(
-            draft.file,
-            "subagent-missing",
-            `Subagent "${name}" is not in this package`,
-            "warning",
-            ["subagents"],
-          ),
+      flow(
+        draft.file,
+        target ? "subagent-unavailable" : "subagent-missing",
+        target ? `Subagent "${name}" is unavailable` : `Subagent "${name}" is not in this package`,
+        "warning",
+        ["subagents", index],
+      ),
     );
     return false;
   });
   const filterSkills = (key: "load" | "available") =>
-    fields.skills[key].filter((name) => {
+    fields.skills[key].filter((name, index) => {
       const skill = skills.get(name);
       const error = skill?.find(isError);
       if (skill && !error) return true;
-      // Mars omits missing-reference findings when the dependency graph is incomplete.
-      const alreadyReported = draft.warnings.some(
-        (item) =>
-          (item.code === "skill-ref.missing" || item.code === "skill-ref.provider") &&
-          item.message.includes(`references skill \`${name}\``),
-      );
-      if (error || !alreadyReported) {
-        draft.warnings.push(
+      draft.warnings.push(
+        flow(
+          draft.file,
+          error ? "skill-unavailable" : "skill-missing",
           error
-            ? flow(
-                draft.file,
-                "skill-unavailable",
-                `Skill "${name}" has a problem: ${error.message}`,
-                "warning",
-                ["skills", key],
-              )
-            : flow(
-                draft.file,
-                "skill-missing",
-                `Skill "${name}" is not in this package`,
-                "warning",
-                ["skills", key],
-              ),
-        );
-      }
+            ? `Skill "${name}" has a problem: ${error.message}`
+            : `Skill "${name}" is not in this package`,
+          "warning",
+          draft.skillsInList ? ["skills", index] : ["skills", key, index],
+        ),
+      );
       return false;
     });
   const effort = fields.effort === "auto" ? null : fields.effort;

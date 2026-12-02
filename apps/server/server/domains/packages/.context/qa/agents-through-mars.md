@@ -3,8 +3,8 @@
 The rule: an error, Mars's or Flow's, in one Agent's or skill's file leaves that item out of the
 saved version (the rest saves, and the result lists it first); an error in `mars.toml` fails the
 Save and the previous version stays; a warning or info saves, with the warning on the result; an Agent never runs with more
-access from loosening a deny or an invalid Flow permission ([contracts](../CONTEXT.md)). Two
-scripts hold it.
+access because Flow cannot scope a deny, an invalid Flow permission, or a read-only
+model policy ([contracts](../CONTEXT.md)). Two scripts hold it.
 
 ## Database probe
 
