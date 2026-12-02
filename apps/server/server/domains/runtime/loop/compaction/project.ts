@@ -14,7 +14,7 @@ import { bakeHasHistoryTool } from "../history-tool-availability.js";
 import { referenceReadText } from "../reference-context.js";
 import { importantFileText } from "./important-files.js";
 import type { CompactionPlan } from "./plan.js";
-import { resolveCut, retainedTail } from "./tail.js";
+import { isRetainableAfterCompaction, resolveCut, retainedTail } from "./tail.js";
 
 export const CompactionPropsCodec = z
   .object({
@@ -61,7 +61,7 @@ function summaryTurn(
 ): { turn: Turn; block: Block } {
   const turnId = `${compaction.id}:summary`;
   const textContent = [
-    `Summary of this conversation's earlier turns${historyReadable ? " (still readable with thread_history)" : ""}.`,
+    `Summary of this conversation's earlier turns${historyReadable ? " (still readable with thread_history)" : ""}. Continue any task in progress directly without recapping the summary or pausing to confirm.`,
     "",
     summary,
   ].join("\n");
@@ -159,8 +159,7 @@ function projectActiveHistory(
   if (!cut) throw new Error(`Complete compaction ${compaction.id} has an invalid cut turn`);
   const retainable = new Map<string, boolean>();
   for (const turn of beforeCompaction) {
-    const kind = classifyHistoryItem(turn).kind;
-    retainable.set(turn.id, kind !== "fork_or_handoff_seed" && kind !== "compaction");
+    retainable.set(turn.id, isRetainableAfterCompaction(classifyHistoryItem(turn).kind));
   }
   const tail = retainedTail({
     turns: beforeCompaction,

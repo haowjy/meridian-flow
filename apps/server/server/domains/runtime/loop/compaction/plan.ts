@@ -7,7 +7,13 @@ import {
   orderTurnsByPosition,
 } from "../../../threads/index.js";
 import { estimateTurnTokens } from "./estimate.js";
-import { type CompactionCut, type RetainedTurnSlice, resolveCut, retainedTail } from "./tail.js";
+import {
+  type CompactionCut,
+  isRetainableAfterCompaction,
+  type RetainedTurnSlice,
+  resolveCut,
+  retainedTail,
+} from "./tail.js";
 
 export type { RetainedTurnSlice } from "./tail.js";
 
@@ -107,8 +113,7 @@ function classifyTurns(turns: readonly Turn[]): ClassifiedTurn[] {
     return {
       turn,
       kind: classification.kind,
-      retainable:
-        classification.kind !== "fork_or_handoff_seed" && classification.kind !== "compaction",
+      retainable: isRetainableAfterCompaction(classification.kind),
       isPinnedRequest: turn.role === "user" && !isSystemUpdateMetadata(turn.metadata),
     };
   });

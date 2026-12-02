@@ -2336,6 +2336,11 @@ else
       });
       expect((await run2.execute()).status).toBe("complete");
       expect(rig.summarizer.calls).toHaveLength(1);
+      const postCompactionRequest = JSON.stringify(gateway.requests[2]?.messages);
+      expect(postCompactionRequest).toContain(
+        "Continue any task in progress directly without recapping the summary or pausing to confirm.",
+      );
+      expect(postCompactionRequest).not.toContain("nearing its context limit");
       const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-4);
       expect(tail.map((turn) => [turn.role, turn.status])).toEqual([
         ["system", "complete"],
