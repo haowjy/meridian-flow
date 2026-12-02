@@ -8,7 +8,11 @@ import {
 } from "@meridian/contracts/agents";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
 import type { AgentRevisionStore, PackageSave } from "../ports/agent-revision-store.js";
-import { type OfferedModel, unofferedEntries } from "./agent-model.js";
+import {
+  type AgentModels,
+  modelListFallsBackToFlowDefault,
+  unofferedEntries,
+} from "./agent-model.js";
 import {
   type CompiledPackage,
   isError,
@@ -99,10 +103,10 @@ export function createPackageSaver(input: {
   store: AgentRevisionStore;
   levels: PackageLevels;
   levelFiles: AgentLevelFiles;
-  offeredModels: readonly OfferedModel[];
+  models: AgentModels;
   onSaved?: (userId: string, projectId: string | undefined, level: AgentsLevel) => void;
 }) {
-  const { store, levels, levelFiles } = input;
+  const { store, levels, levelFiles, models } = input;
   type Saves = Awaited<ReturnType<PackageLevels["readSaves"]>>;
 
   const savedPackageOf = async (save: PackageSave | null | undefined) =>
@@ -119,19 +123,26 @@ export function createPackageSaver(input: {
           ? []
           : [{ file, severity: "error", code: "flow.file-unreadable", path: [], message }],
       ),
-      ...pkg.agents.flatMap(({ slug, definition }) =>
-        definition
-          ? unofferedEntries(definition.metadata, input.offeredModels).map(
-              (name): PackageDiagnostic => ({
-                file: agentPath(slug),
-                code: "flow.model-unoffered",
-                severity: "warning",
-                path: ["models"],
-                message: `Model ${name} isn't offered.`,
-              }),
-            )
-          : [],
-      ),
+      ...pkg.agents.flatMap(({ slug, definition }): PackageDiagnostic[] => {
+        if (!definition) return [];
+        const { metadata } = definition;
+        const finding = { file: agentPath(slug), code: "flow.model-unoffered", path: ["models"] };
+        if (modelListFallsBackToFlowDefault(metadata, models)) {
+          return [
+            {
+              ...finding,
+              severity: "warning",
+              message:
+                "This Agent's model list has no usable default, so it runs on Flow's default.",
+            },
+          ];
+        }
+        return unofferedEntries(metadata, models.offeredModels).map((name) => ({
+          ...finding,
+          severity: "info",
+          message: `Model ${name} isn't offered.`,
+        }));
+      }),
     ];
   }
 
