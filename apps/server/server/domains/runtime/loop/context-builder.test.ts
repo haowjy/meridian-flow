@@ -99,8 +99,8 @@ describe("buildContext system-turn history projection", () => {
   };
   const runningCard = (): Extract<InvocationCardProps, { terminalAt: null }> =>
     invocationCardProps({
-      agent: "critic",
-      agentName: "Critic",
+      agent: "fixture-reviewer",
+      agentName: "Fixture Reviewer",
       correlation,
       childThreadId: "child-1",
       execution: null,

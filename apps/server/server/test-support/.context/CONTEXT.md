@@ -10,6 +10,12 @@ hold a session advisory lock, or spawn a separate process. It resets through
 the user rows before each case; its after-all hook drains detached work before
 closing the pool.
 
+## Agent package fixture
+
+[agentFixture](../agent-fixture.ts) supplies a writer, a named read-only reviewer, and a skill with
+a resource. The reviewer is also a primary so the same permission rule can be exercised in a direct
+chat and in a spawned child. Use the fixture rather than relying on which writing Agents ship with Flow.
+
 ## Detached work
 
 The server DB setup drains detached work after each case, once file-local

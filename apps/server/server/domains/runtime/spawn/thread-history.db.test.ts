@@ -585,8 +585,8 @@ describe("thread_history", () => {
     await f.block(t, "custom", {
       kind: "helper-result",
       props: {
-        agentSlug: "critic",
-        agentName: "Critic",
+        agentSlug: "fixture-reviewer",
+        agentName: "Fixture Reviewer",
         parentTurnId: "secret-parent-id",
         toolCallId: "secret-call-id",
         deliveryMode: "direct",
@@ -612,7 +612,7 @@ describe("thread_history", () => {
       },
     });
     const text = output(await f.read({ include: ["system_messages"] }));
-    expect(text).toContain('Subagent "Critic" finished (succeeded).');
+    expect(text).toContain('Subagent "Fixture Reviewer" finished (succeeded).');
     expect(text).toContain('Subagent "Scout" is running.');
     expect(text).not.toContain("secret-");
     expect(text).not.toContain('"props"');

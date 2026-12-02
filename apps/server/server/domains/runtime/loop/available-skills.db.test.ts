@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { agentFixture } from "../../../test-support/agent-fixture.js";
 import { useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
 import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
 import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
@@ -33,26 +34,23 @@ describe("skill catalogs", () => {
     const project = await seedThreadProject(database.current);
     const repos = createDrizzleRepositoriesForTest(database.current);
     const agentRevisions = createDrizzleAgentRevisionStore(database.current);
-    const launch = {
-      coordinate: "meridian-launch-agents",
+    const fixture = agentFixture();
+    const source = {
+      ...fixture,
       files: {
-        "mars.toml": '[package]\nname = "launch"\nversion = "0.1.0"\nschema = 1\n',
-        "agents/writer.md": `---
-name: Writer
+        ...fixture.files,
+        "agents/fixture-writer.md": `---
+name: Fixture Writer
 mode: primary
 model: fixture-model
 skills:
   available:
-    - creative-writing-modes
+    - fixture-review
     - hidden-from-model
 ---
 
-You are Writer.
+Write a scene.
 `,
-        "skills/creative-writing-modes/SKILL.md": skillMd(
-          "creative-writing-modes",
-          "Modes for putting prose on the page.",
-        ),
         "skills/hidden-from-user/SKILL.md": skillMd("hidden-from-user", "Hidden from slash.", {
           userInvocable: false,
         }),
@@ -65,12 +63,12 @@ You are Writer.
       offeredModels: [],
       store: agentRevisions,
       levelFiles: noLevelFiles,
-      builtins: [launch],
+      builtins: [source],
       modelFor: (name) => name ?? "fixture-model",
       modelUnavailable: () => [],
     });
     const selection = (await agentCatalog.list(project.userId, {})).agents.find(
-      (agent) => agent.slug === "writer",
+      (agent) => agent.slug === "fixture-writer",
     )?.selection;
     if (!selection) throw new Error("Writer not listed");
     const bound = await agentCatalog.resolvePrimary(project.userId, selection);
@@ -88,15 +86,12 @@ You are Writer.
       agentCatalog,
       agentRevisions,
     });
-    expect(userCatalog.map((skill) => skill.slug)).toEqual([
-      "creative-writing-modes",
-      "hidden-from-model",
-    ]);
+    expect(userCatalog.map((skill) => skill.slug)).toEqual(["fixture-review", "hidden-from-model"]);
     expect(await resolveThreadModelAvailableSkills({ thread, agentRevisions })).toEqual([
       {
-        slug: "creative-writing-modes",
-        name: "creative-writing-modes",
-        description: "Modes for putting prose on the page.",
+        slug: "fixture-review",
+        name: "fixture-review",
+        description: "Review a scene.",
       },
     ]);
   });

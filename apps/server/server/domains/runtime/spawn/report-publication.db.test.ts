@@ -268,7 +268,7 @@ else
           kind: "child",
           threadId: ids.child,
           reportId: ids.execution,
-          agentName: "critic",
+          agentName: "fixture-reviewer",
         },
       });
       expect(messages[0]?.body).toEqual({
@@ -435,8 +435,8 @@ else
         },
         card: originalCard,
         props: invocationCardProps({
-          agent: "critic",
-          agentName: "critic",
+          agent: "fixture-reviewer",
+          agentName: "fixture-reviewer",
           correlation: {
             parentTurnId: ids.callerTurn,
             toolCallId: "spawn-1",
