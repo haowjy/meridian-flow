@@ -172,5 +172,5 @@ draft (`openDraftFile`). After a reload nothing offers a press's Undo.
 
 **A chat card's Undo** is the server's `reverse_turn` command: it takes back its own reply's
 changes outside a draft. What a Draft chat's reply did in a draft is the turn's restore instead,
-labelled `Undo turn`, one per draft the turn wrote, a press with scope `turn` ([turn receipts](../../chat/.context/turn-edit-receipts.md)); its rows open
+labelled `Undo`, one per draft the turn wrote, a press with scope `turn` ([turn receipts](../../chat/.context/turn-edit-receipts.md)); its rows open
 Review changes at the turn's first changed block.

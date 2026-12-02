@@ -4,7 +4,7 @@ A draft (a `drafts` row, named by a Work or, under No Work, a root chat) is its 
 records and its fork rooms (`document_forks`, design §2). Apply or Discard, pressed on one change,
 a document, a draft or every draft of a Work, is one command, `press`
 (`adapters/drizzle-press.ts`, routes `POST /api/projects/:id/press` and `/press/undo`). So is a
-Draft chat turn's restore, its card's `Undo turn`. There is no folder scope.
+Draft chat turn's restore, its card's `Undo`. There is no folder scope.
 
 ## What a press does
 
@@ -58,7 +58,7 @@ never makes one.
   settles as never-ran, but an id that holds another body's `done` resolves to that body's result,
   since resolve reads the id alone. Every command route shares this; only a client bug reaches it.
 
-## Restore: the turn card's Undo turn
+## Restore: the draft turn card's Undo
 
 `restore` on a turn in one draft takes back what the turn did there that the draft still holds,
 as one press: its writes into the draft's text and its tree changes still pending there. What

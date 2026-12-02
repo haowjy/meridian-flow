@@ -6095,6 +6095,7 @@ msgstr "Undid"
 #: src/features/agents/UndoSave.tsx
 #: src/features/chat/thread-controls/control-copy.ts
 #: src/features/chat/TurnEditsReceipt.tsx
+#: src/features/chat/TurnRestore.tsx
 #: src/features/chat/UndoCell.tsx
 #: src/features/connections/ConnectionRow.tsx
 #: src/features/draft-review/CommandNotice.tsx
@@ -6160,12 +6161,12 @@ msgid "Undo switch to draft mode"
 msgstr "Undo switch to draft mode"
 
 #: src/features/chat/TurnRestore.tsx
-msgid "Undo turn"
-msgstr "Undo turn"
+#~ msgid "Undo turn"
+#~ msgstr "Undo turn"
 
 #: src/features/chat/TurnRestore.tsx
-msgid "Undo turn in {name}"
-msgstr "Undo turn in {name}"
+#~ msgid "Undo turn in {name}"
+#~ msgstr "Undo turn in {name}"
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/chat/UndoCell.tsx

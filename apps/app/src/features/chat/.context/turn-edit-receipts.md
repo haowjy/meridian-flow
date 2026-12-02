@@ -31,19 +31,19 @@ name the edited files.
 A row's `scope` is where the turn wrote it: `draft` (with the draft) for a Draft chat's write, in
 its fork or in a document only the draft holds, read from the write's own receipt. Its `block` is
 the first block the turn's first write there changed, where the row opens the document (Review
-changes at the turn's edit, for a draft). The receipt's `restore` lists the drafts whose `Undo turn`
+changes at the turn's edit, for a draft). The receipt's `restore` lists the drafts whose `Undo`
 the card offers, one press each in that draft's lane; a draft whose history was cut below
-the turn's start is left out (server [press](../../../../../server/server/domains/collab/.context/press.md)).
+the turn's start is left out, as is one whose changes were all discarded (server [press](../../../../../server/server/domains/collab/.context/press.md)).
 Its `restored` names the restore in force in each draft (its press id), so every tab and a
 reload show the same `Undone` and its Undo.
 
 What the turn did in a draft, its text and its tree changes (renames, moves, deletes,
-creates), is the turn's restore, labelled `Undo turn`. The card's Undo (`reverse_turn`)
+creates), is the turn's restore, labelled `Undo`. The live Undo (`reverse_turn`)
 takes back the turn's live writes, live tree changes and Work receipts. When a Draft reply
 landed edits in Your files, that Undo also restores the reply's pending draft changes, in
 one command. Otherwise a reply that wrote in both shows both actions. A tree row taken by
 either kind of draft restore reads `Undone` (`TurnDraftState`). “Restore” is the name in the code
-and on the wire (`verdict: "restore"`); “Undo turn” is the label.
+and on the wire (`verdict: "restore"`); “Undo” is the label.
 
 Every Undo on the card is one cell (`UndoCell`): its action, `Undoing…` while the command is out,
 then `Undone`, with its own Undo where one brings it back (a restore's). Its width holds through
