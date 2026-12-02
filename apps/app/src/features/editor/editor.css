@@ -37,7 +37,7 @@
   pointer-events: none;
 }
 
-.meridian-editor .ProseMirror p.is-empty::before {
+.meridian-editor .ProseMirror > p.is-editor-empty:first-child:last-child::before {
   float: left;
   height: 0;
   color: var(--color-muted-foreground);

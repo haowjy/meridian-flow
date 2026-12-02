@@ -7,12 +7,13 @@ import {
   TextSelection,
   type Transaction,
 } from "@tiptap/pm/state";
-import type { EditorView } from "@tiptap/pm/view";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
 import { uploads } from "@/core/uploads/upload-store";
 
 import { anchorRange, type EditorAnchor, resolveAnchorIn } from "../anchors";
 import { getEditorChrome, hoverOwner, pastSlop } from "../chrome";
+import { chipLinkTarget } from "./link-chip";
 import { linkClipboardPlugin } from "./link-clipboard";
 import {
   anchorLinkRange,
@@ -247,7 +248,86 @@ export const LinkSurfaceExtension = Extension.create({
           };
         },
 
+        appendTransaction(transactions, oldState, newState) {
+          const { selection } = newState;
+          if (!(selection instanceof TextSelection)) return null;
+
+          const linkType = newState.schema.marks.link;
+          if (!linkType) return null;
+
+          const isPointer = transactions.some((tr) => tr.getMeta("pointer"));
+
+          if (selection.empty) {
+            const pos = selection.from;
+            const inside = internalLinkContaining(newState, pos);
+            if (!inside) {
+              if (
+                newState.storedMarks?.some(
+                  (mark) => mark.type === linkType && chipLinkTarget(mark.attrs.href) !== null,
+                )
+              ) {
+                return newState.tr.removeStoredMark(linkType);
+              }
+              return null;
+            }
+            const target = snapOutOfLink(pos, oldState.selection.head, inside, isPointer);
+            return newState.tr
+              .setSelection(TextSelection.create(newState.doc, target))
+              .removeStoredMark(linkType);
+          }
+
+          const anchorInside = internalLinkContaining(newState, selection.anchor);
+          const headInside = internalLinkContaining(newState, selection.head);
+          if (!anchorInside && !headInside) return null;
+          const nextAnchor = anchorInside
+            ? snapOutOfLink(selection.anchor, oldState.selection.anchor, anchorInside, isPointer)
+            : selection.anchor;
+          const nextHead = headInside
+            ? snapOutOfLink(selection.head, oldState.selection.head, headInside, isPointer)
+            : selection.head;
+          if (nextAnchor === selection.anchor && nextHead === selection.head) return null;
+          return newState.tr.setSelection(TextSelection.create(newState.doc, nextAnchor, nextHead));
+        },
+
         props: {
+          decorations(state) {
+            const { from, to, empty } = state.selection;
+            if (empty) return null;
+            const linkType = state.schema.marks.link;
+            if (!linkType) return null;
+            const decorations: Decoration[] = [];
+            state.doc.nodesBetween(from, to, (node, pos) => {
+              if (!node.isText) return;
+              const mark = node.marks.find(
+                (candidate) =>
+                  candidate.type === linkType && chipLinkTarget(candidate.attrs.href) !== null,
+              );
+              if (!mark) return;
+              const start = Math.max(from, pos);
+              const end = Math.min(to, pos + node.nodeSize);
+              if (end > start)
+                decorations.push(Decoration.inline(start, end, { "data-selected": "" }));
+            });
+            return decorations.length > 0 ? DecorationSet.create(state.doc, decorations) : null;
+          },
+
+          handleKeyDown(view, event) {
+            if (event.key !== "Backspace" && event.key !== "Delete") return false;
+            if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false;
+            const { selection } = view.state;
+            if (!selection.empty || !view.editable) return false;
+            const pos = selection.from;
+            const adjacent =
+              event.key === "Backspace"
+                ? internalLinkAt(view.state, pos - 1)
+                : internalLinkAt(view.state, pos + 1);
+            if (!adjacent) return false;
+            if (event.key === "Backspace" && adjacent.to !== pos) return false;
+            if (event.key === "Delete" && adjacent.from !== pos) return false;
+            view.dispatch(view.state.tr.delete(adjacent.from, adjacent.to));
+            return true;
+          },
+
           handleDOMEvents: {
             mousedown(view, event) {
               const { from, to } = view.state.selection;
@@ -356,6 +436,29 @@ function restoreSelection(view: EditorView, selection: EditorAnchor | undefined)
   // `between` lands on the nearest valid text position rather than throwing,
   // which matters when a peer reshaped the block during the press.
   view.dispatch(view.state.tr.setSelection(TextSelection.between($from, $to)));
+}
+
+function snapOutOfLink(
+  pos: number,
+  prevPos: number,
+  link: LinkSelection,
+  isPointer: boolean,
+): number {
+  const nearest = pos - link.from < link.to - pos ? link.from : link.to;
+  if (isPointer) return nearest;
+  if (prevPos <= link.from) return link.to;
+  if (prevPos >= link.to) return link.from;
+  return nearest;
+}
+
+function internalLinkAt(state: EditorState, pos: number): LinkSelection | null {
+  const link = linkAt(state, pos);
+  return link && chipLinkTarget(link.attributes.href) !== null ? link : null;
+}
+
+function internalLinkContaining(state: EditorState, pos: number): LinkSelection | null {
+  const link = internalLinkAt(state, pos);
+  return link && link.from < pos && pos < link.to ? link : null;
 }
 
 function caretPoint(view: EditorView): LinkPoint {

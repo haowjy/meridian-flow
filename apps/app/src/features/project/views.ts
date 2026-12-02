@@ -115,7 +115,7 @@ export function useDocumentPaint(projectId: string, document: OpenDocument | nul
 
 export type Item =
   | { kind: "document"; documentId: string }
-  | { kind: "chat"; chatId: string | null; about?: string };
+  | { kind: "chat"; chatId: string | null };
 
 export type AddressState = "pending" | "failed" | "settled";
 

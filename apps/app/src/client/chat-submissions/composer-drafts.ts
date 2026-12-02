@@ -25,14 +25,8 @@ type StoredComposerDraft = (ComposerDraftSnapshot | { doc: null }) & {
   handBacks?: PendingHandBack[];
   chatId?: string;
   parked?: ParkedDraft[];
-  about?: AttachedAbout;
   project?: string;
 };
-
-export type AttachedAbout = { documentId: string; label: string };
-
-const isAttachedAbout = (value: unknown): value is AttachedAbout =>
-  isRecord(value) && typeof value.documentId === "string" && typeof value.label === "string";
 
 type ParkedDraft = { chatId: string; draft: ComposerDraftSnapshot };
 
@@ -81,7 +75,6 @@ export class ComposerSessionDraft {
   chatId: string;
   private readonly mintsChat: boolean;
   private parked: ParkedDraft[] = [];
-  private attached: AttachedAbout | null = null;
   project: string | null = null;
   setProject = (project: string): void => {
     if (this.mintsChat || this.project === project) return;
@@ -92,23 +85,14 @@ export class ComposerSessionDraft {
   private chatField(): {
     chatId?: string;
     parked?: ParkedDraft[];
-    about?: AttachedAbout;
     project?: string;
   } {
     if (!this.mintsChat) return this.project ? { project: this.project } : {};
     return {
       chatId: this.chatId,
       parked: this.parked,
-      ...(this.attached ? { about: this.attached } : {}),
     };
   }
-
-  attachedAbout = (): AttachedAbout | null => this.attached;
-
-  setAttachedAbout = (about: AttachedAbout | null): void => {
-    this.attached = about;
-    this.dirty = true;
-  };
 
   recoverCreation(
     chatId: string,
@@ -355,7 +339,6 @@ export class ComposerSessionDraft {
               ...(Array.isArray(value.parked)
                 ? { parked: value.parked.filter(isParkedDraft) }
                 : {}),
-              ...(isAttachedAbout(value.about) ? { about: value.about } : {}),
               ...(typeof value.project === "string" ? { project: value.project } : {}),
             };
       },
@@ -368,7 +351,6 @@ export class ComposerSessionDraft {
     this.mintsChat = scope.kind !== "chat";
     this.chatId = saved?.chatId ?? crypto.randomUUID();
     this.parked = saved?.parked ?? [];
-    this.attached = saved?.about ?? null;
     this.project = saved?.project ?? null;
   }
 
@@ -391,7 +373,6 @@ export class ComposerSessionDraft {
     this.current = next ? next.draft : null;
     this.notices = [];
     this.chatId = next ? next.chatId : crypto.randomUUID();
-    this.attached = null;
     this.dirty = true;
     this.flush();
   };

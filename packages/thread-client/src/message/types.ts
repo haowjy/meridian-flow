@@ -41,9 +41,15 @@ export type RestorableReference =
 
 export type MessageSkill = { slug: string; name: string; description: string };
 
+export type MessageMark = {
+  type: string;
+  attrs?: Record<string, unknown>;
+};
+
 export type MessageDoc = {
   type?: string;
   attrs?: Record<string, unknown>;
+  marks?: readonly MessageMark[];
   text?: string;
   content?: readonly MessageDoc[];
 };
