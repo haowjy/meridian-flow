@@ -43,7 +43,7 @@ export function TurnInfoButton({
           <Info aria-hidden />
         </IconButton>
       </PopoverTrigger>
-      <PopoverContent align="start" className="text-tier-chat chat-card w-64">
+      <PopoverContent align="start" className="chat-card w-64">
         <dl className="grid grid-cols-[1fr_auto] gap-x-[var(--chat-space-block)] gap-y-[var(--chat-space-inline)] text-xs">
           {sections.map(({ title, rows }, index) => (
             <Fragment key={title}>

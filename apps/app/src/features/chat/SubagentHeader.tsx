@@ -128,7 +128,7 @@ export function SubagentHeader({
         align="end"
         className={cn(
           dropdownSurfaceVariants({ measure: "catalog" }),
-          "text-tier-chat w-[min(26rem,calc(100vw-1.5rem))]",
+          "w-[min(26rem,calc(100vw-1.5rem))]",
         )}
         onOpenAutoFocus={(event) => {
           event.preventDefault();

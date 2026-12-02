@@ -108,7 +108,7 @@ function McpRunDetail({
   return (
     <div className="space-y-[var(--chat-space-inline)]">
       {failed && result?.error ? (
-        <p className="text-compact text-destructive">
+        <p className="text-sm text-destructive">
           {where !== undefined ? <Trans>Line {where}: </Trans> : null}
           {result.error.message}
         </p>
@@ -164,7 +164,7 @@ function McpCallDetail({ tool }: { tool: ToolView }) {
           {reply.media?.length ? (
             <ul className="mt-1 space-y-0.5">
               {reply.media.map((part) => (
-                <li key={part.ref.uri} className="text-compact text-foreground">
+                <li key={part.ref.uri} className="text-sm text-foreground">
                   {part.name}{" "}
                   <span className="text-muted-foreground">
                     ({mediaKind(part.mediaType)}, {formatBytes(part.sizeBytes)})
@@ -201,7 +201,7 @@ function Part({ label, children }: { label: ReactNode; children: ReactNode }) {
 function Data({ value }: { value: Record<string, JsonValue> }) {
   if (Object.keys(value).length === 0)
     return (
-      <p className="text-compact text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         <Trans>Nothing</Trans>
       </p>
     );
@@ -217,7 +217,7 @@ function CallFailure({ tool, result }: { tool: ToolView; result: McpCallResult |
   const fixable = result?.outcome === "unreachable" || result?.outcome === "unauthorized";
   return (
     <div className="flex flex-wrap items-center gap-x-[var(--chat-space-block)] gap-y-1">
-      <p className="text-compact text-destructive">{text}</p>
+      <p className="text-sm text-destructive">{text}</p>
       {fixable && result?.connection ? <ConnectionFix name={result.connection} /> : null}
     </div>
   );
@@ -241,13 +241,13 @@ function ConnectionFixFor({
   const name = connection.name;
   if (standing.kind === "checking")
     return (
-      <span className="text-compact text-muted-foreground">
+      <span className="text-sm text-muted-foreground">
         <Trans>Checking {name}…</Trans>
       </span>
     );
   if (standing.kind === "working" || standing.kind === "no_tools")
     return (
-      <span className="text-compact text-muted-foreground">
+      <span className="text-sm text-muted-foreground">
         <Trans>{name} connected</Trans>
       </span>
     );

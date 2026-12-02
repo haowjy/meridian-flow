@@ -1,5 +1,5 @@
 @utility prose-tokens {
-  font-size: calc(1rem * var(--text-scale, 0.875));
+  font-size: calc(1rem * var(--text-scale));
   line-height: var(--prose-leading, 1.7);
   color: var(--prose-color, var(--color-foreground));
   @apply min-w-0 w-full break-words;
@@ -342,6 +342,15 @@
 .document-code-block:focus-within .document-code-copy {
   opacity: 1;
   pointer-events: auto;
+}
+
+.document-prose--chat {
+  --prose-space-h1-bottom: 8px;
+  --prose-space-h2-bottom: 8px;
+  --prose-space-heading-h3-top: 16px;
+  --prose-space-nested-list: 8px;
+  --prose-space-rule: 16px;
+  --prose-space-quote: 8px;
 }
 
 .document-prose--chat > * {

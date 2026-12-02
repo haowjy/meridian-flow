@@ -8,10 +8,10 @@ and
 ## Spacing
 
 `--chat-space-*`, `--chat-card-pad-*` and `--chat-geometry-*` live on `:root` because
-portaled menus render outside the chat subtree; scoping them to `text-tier-chat`
-collapses those surfaces to zero spacing. `--prose-space-*` defaults keep manuscript
-prose at its own values and `text-tier-chat` alone remaps them, so pointing a default at
-a chat token changes every non-chat surface.
+portaled menus render outside the chat subtree; scoping them to chat would
+collapse those surfaces to zero spacing. `--prose-space-*` defaults keep manuscript
+prose at its own values and `.document-prose--chat` alone remaps the tighter chat gaps,
+so pointing a default at a chat token changes every non-chat surface.
 
 `TurnList`'s measured `<li>` owns the space between turns, as padding inside the row.
 Vertical margins on `UserTurn` or the `AssistantTurn` root put the gap outside the

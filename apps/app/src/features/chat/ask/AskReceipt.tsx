@@ -29,7 +29,7 @@ export function AskReceipt({ threadId, turnId }: { threadId: string; turnId: str
 function ReceiptLine({ receipt, children }: { receipt: AskReceiptFacts; children: ReactNode }) {
   return (
     <div
-      className="flex min-w-0 items-start gap-[var(--chat-space-inline)] text-compact"
+      className="flex min-w-0 items-start gap-[var(--chat-space-inline)] text-sm"
       data-ask-receipt=""
       data-ask-pending={receipt.pending ? "" : undefined}
     >

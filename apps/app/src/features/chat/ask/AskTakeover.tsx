@@ -122,7 +122,7 @@ function ClosedTakeover({ ask }: { ask: ThreadAsk }) {
 
 function TakeoverTitle({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <h2 id={id} className="px-[var(--chat-space-inline)] text-body font-medium text-pretty">
+    <h2 id={id} className="px-[var(--chat-space-inline)] text-prose font-medium text-pretty">
       {children}
     </h2>
   );
@@ -214,7 +214,7 @@ function QuestionTakeover({
             className="focus-ring interactive flex w-full items-start gap-[var(--chat-space-block)] rounded-lg border border-border-subtle bg-background px-[var(--chat-space-block)] py-[var(--chat-space-inline)] text-left"
           >
             <span className="min-w-0 flex-1">
-              <span className="block text-compact font-medium text-foreground">{option.label}</span>
+              <span className="block text-sm font-medium text-foreground">{option.label}</span>
               {option.description ? (
                 <span className="block text-xs text-muted-foreground">{option.description}</span>
               ) : null}
@@ -244,7 +244,7 @@ function QuestionTakeover({
             event.preventDefault();
             if (entry.choice?.kind === "text") forward();
           }}
-          className="field-sizing-content max-h-40 min-h-8 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-compact outline-none placeholder:text-muted-foreground"
+          className="field-sizing-content max-h-40 min-h-8 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm outline-none placeholder:text-muted-foreground"
         />
         {several ? null : (
           <IconButton

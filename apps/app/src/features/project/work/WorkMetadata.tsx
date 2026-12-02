@@ -190,7 +190,7 @@ export function WorkGoal({
   if (readOnly && !editing && !work.goal) return null;
   const hasActions = overflows || !readOnly;
   return (
-    <div className="min-w-0 text-body text-foreground">
+    <div className="min-w-0 text-prose text-foreground">
       {editing ? (
         <GoalEditor controller={c} />
       ) : !work.goal ? (

@@ -42,7 +42,7 @@ export function FailureCard({
         className={tone === "error" ? "text-destructive" : "text-muted-foreground"}
         aria-hidden
       />
-      <AlertDescription className="text-compact text-muted-foreground">
+      <AlertDescription className="text-sm text-muted-foreground">
         <div
           className={cn(
             "flex items-center",
