@@ -59,18 +59,21 @@ passes none and never prints those cards.
 Non-editor callers use `buildMessageDoc`: skills, prose and references are inline children of one
 paragraph, and authored newlines become `hardBreak` nodes, as in the composer.
 
-`serializeMessageDoc` reads plain JSON, preserving authored spacing and occurrence order. Image
-capability, upload intake, file type and ownership belong only to document references. Submitted
-identities deduplicate by kind, identity and URI, with document upload metadata taking
-precedence. Skills activate once per slug but every occurrence stays in the blocks. The walk
-exposes each reference through `onReference`, so the app projects its uploads without walking the
-document again.
+`serializeMessageDoc` reads plain JSON, emitting Markdown syntax for StarterKit blocks and inline
+marks (headings, lists, quotes, fenced code, bold, italic, strike, inline code, links) while
+preserving authored spacing and occurrence order. Empty block shells without authored text or chips
+emit nothing. Image capability, upload intake, file type and ownership belong only to document
+references. Submitted identities deduplicate by kind, identity and URI, with document upload
+metadata taking precedence. Skills activate once per slug but every occurrence stays in the blocks.
+The walk exposes each reference through `onReference`, so the app projects its uploads without
+walking the document again.
 
 **Hand-back is the inverse** (`message/hand-back.ts`). `composerDocFromHandedBack` turns handed-back
-`UserMessageBlock`s into one composer document (serializing it again gives the same blocks), and
-every prepend uses `prependMessageDoc`, failed-send Edit and Edit after Stop included. `chatReferenceResolver(scope)`
-builds a document chip only when the URI proves the owner against this chat; anything else comes
-back as link text. The limit and its fix are in [FUTURE](FUTURE).
+`UserMessageBlock`s into one composer document (formatted text returns as literal Markdown text, so
+re-sending produces the same blocks), and every prepend uses `prependMessageDoc`, failed-send Edit
+and Edit after Stop included. `chatReferenceResolver(scope)` builds a document chip only when the
+URI proves the owner against this chat; anything else comes back as link text. The limit and its fix
+are in [FUTURE](FUTURE).
 
 ## Turn reduction (`src/turns/`)
 

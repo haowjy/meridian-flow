@@ -360,6 +360,91 @@
 
 @utility composer-input {
   @apply text-base leading-relaxed md:text-[calc(1rem*var(--text-scale))];
+  & h1 {
+    font-size: 1.35em;
+    font-weight: 600;
+    line-height: 1.3;
+    margin-block: 0.2em;
+  }
+  & h2 {
+    font-size: 1.2em;
+    font-weight: 600;
+    line-height: 1.35;
+    margin-block: 0.15em;
+  }
+  & h3,
+  & h4,
+  & h5,
+  & h6 {
+    font-size: 1.05em;
+    font-weight: 600;
+    line-height: 1.4;
+    margin-block: 0.125em;
+  }
+  & ul {
+    list-style-type: disc;
+    padding-left: 1.35em;
+    margin-block: 0.2em;
+  }
+  & ol {
+    list-style-type: decimal;
+    padding-left: 1.35em;
+    margin-block: 0.2em;
+  }
+  & li > p {
+    margin: 0;
+  }
+  & blockquote {
+    border-left: 2px solid var(--color-border);
+    padding-left: 0.75em;
+    color: var(--color-muted-foreground);
+    margin-block: 0.25em;
+  }
+  & code {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+    background-color: var(--color-ink-fill);
+    padding: 0.1em 0.3em;
+    border-radius: var(--radius-sm);
+  }
+  & pre {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+    background-color: var(--color-ink-fill);
+    padding: 0.5em 0.75em;
+    border-radius: var(--radius-md);
+    overflow-x: auto;
+    margin-block: 0.25em;
+  }
+  & pre code {
+    background-color: transparent;
+    padding: 0;
+    font-size: inherit;
+  }
+  & hr {
+    border: 0;
+    border-top: 1px solid var(--color-border);
+    margin-block: 0.5em;
+  }
+  & strong {
+    font-weight: 600;
+  }
+  & em {
+    font-style: italic;
+  }
+  & s {
+    text-decoration: line-through;
+  }
+}
+
+[data-composer][data-expanded] .composer-input {
+  min-height: min(42vh, 22rem);
+  max-height: min(62vh, 36rem);
+}
+
+[data-composer][data-multiline] .composer-input,
+[data-composer][data-expanded] .composer-input {
+  padding-right: 2rem;
 }
 
 @utility user-turn {
@@ -602,6 +687,12 @@
     background-color: var(--color-page-edge);
     mask-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22%3E%3Csvg width=%2260%25%22 height=%2260%25%22%3E%3Cpath fill=%22none%22 stroke=%22black%22 d=%22M6.5,9999V6.5A6 6 0 0 1 12.5,.5H9999%22/%3E%3C/svg%3E%3Csvg x=%2240%25%22 width=%2260%25%22 height=%2260%25%22%3E%3Csvg x=%22100%25%22 overflow=%22visible%22%3E%3Cpath fill=%22none%22 stroke=%22black%22 d=%22M-6.5,9999V6.5A6 6 0 0 0 -12.5,.5H-9999%22/%3E%3C/svg%3E%3C/svg%3E%3Csvg y=%2240%25%22 width=%2260%25%22 height=%2260%25%22%3E%3Csvg y=%22100%25%22 overflow=%22visible%22%3E%3Cpath fill=%22none%22 stroke=%22black%22 d=%22M.5,-1.5A6 6 0 0 0 6.5,-7.5V-9999%22/%3E%3C/svg%3E%3C/svg%3E%3Csvg x=%2240%25%22 y=%2240%25%22 width=%2260%25%22 height=%2260%25%22%3E%3Csvg x=%22100%25%22 y=%22100%25%22 overflow=%22visible%22%3E%3Cpath fill=%22none%22 stroke=%22black%22 d=%22M-.5,-1.5A6 6 0 0 1 -6.5,-7.5V-9999%22/%3E%3C/svg%3E%3C/svg%3E%3C/svg%3E");
   }
+  &[data-flush-start]::before {
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22%3E%3Csvg x=%22100%25%22 y=%22100%25%22 overflow=%22visible%22%3E%3Cpath d=%22M-.5,-1.5A6 6 0 0 1 -6.5,-7.5V0H-.5Z%22/%3E%3C/svg%3E%3C/svg%3E");
+  }
+  &[data-flush-start]::after {
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22%3E%3Csvg width=%2260%25%22 height=%2260%25%22%3E%3Cpath fill=%22none%22 stroke=%22black%22 d=%22M6.5,9999V6.5A6 6 0 0 1 12.5,.5H9999%22/%3E%3C/svg%3E%3Csvg x=%2240%25%22 width=%2260%25%22 height=%2260%25%22%3E%3Csvg x=%22100%25%22 overflow=%22visible%22%3E%3Cpath fill=%22none%22 stroke=%22black%22 d=%22M-6.5,9999V6.5A6 6 0 0 0 -12.5,.5H-9999%22/%3E%3C/svg%3E%3C/svg%3E%3Csvg y=%2240%25%22 width=%2260%25%22 height=%2260%25%22%3E%3Csvg y=%22100%25%22 overflow=%22visible%22%3E%3Cpath fill=%22none%22 stroke=%22black%22 d=%22M6.5,0V-9999%22/%3E%3C/svg%3E%3C/svg%3E%3Csvg x=%2240%25%22 y=%2240%25%22 width=%2260%25%22 height=%2260%25%22%3E%3Csvg x=%22100%25%22 y=%22100%25%22 overflow=%22visible%22%3E%3Cpath fill=%22none%22 stroke=%22black%22 d=%22M-.5,-1.5A6 6 0 0 1 -6.5,-7.5V-9999%22/%3E%3C/svg%3E%3C/svg%3E%3C/svg%3E");
+  }
 }
 @utility tab-chip-inactive {
   isolation: isolate;
@@ -643,6 +734,19 @@
 @keyframes blink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0; }
+}
+
+@keyframes compass-seek {
+  0%, 100% { transform: rotate(-22deg); }
+  30% { transform: rotate(18deg); }
+  58% { transform: rotate(-10deg); }
+  80% { transform: rotate(8deg); }
+}
+
+.animate-compass-seek {
+  transform-box: view-box;
+  transform-origin: 24px 24px;
+  animation: compass-seek 2.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 
 @media (max-width: 767px) {

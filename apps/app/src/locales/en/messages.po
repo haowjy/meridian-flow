@@ -1532,6 +1532,10 @@ msgstr "codeblock"
 msgid "Collaborative document editor"
 msgstr "Collaborative document editor"
 
+#: src/features/chat/composer/Composer.tsx
+msgid "Collapse message box"
+msgstr "Collapse message box"
+
 #: src/features/account/SettingsDialog.tsx
 msgid "Color theme"
 msgstr "Color theme"
@@ -2670,6 +2674,10 @@ msgstr "Enter an amount in USD."
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "epigraph"
 msgstr "epigraph"
+
+#: src/features/chat/composer/Composer.tsx
+msgid "Expand message box"
+msgstr "Expand message box"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Expand question"

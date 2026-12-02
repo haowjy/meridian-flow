@@ -181,7 +181,6 @@ export function MobileProject(props: MobileProjectProps) {
                 <ChatSurface
                   projectId={props.projectId}
                   threadId={sheetChat}
-                  about={sideChat?.chatId === null ? (sideChat.about ?? null) : null}
                   activeWork={props.chatWork}
                   availableWorks={props.availableWorks}
                   place="side"

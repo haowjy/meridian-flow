@@ -42,10 +42,12 @@ function SideBand({
   const side = useSideItem();
   const [dismissed, setDismissed] = useState<SideFailure | null>(null);
   const failed = side.failed !== dismissed ? side.failed : null;
+  const flushStart = !leading;
   return (
     <PaneHeader
+      className={flushStart ? "pl-2" : undefined}
       leading={leading}
-      title={<SidePicker projectId={projectId} name={name} icon={icon} />}
+      title={<SidePicker projectId={projectId} name={name} icon={icon} flushStart={flushStart} />}
       actions={
         <div className="flex items-center gap-0.5">
           {actions}
@@ -137,8 +139,14 @@ export function SideEmptyHeader({ projectId: _projectId }: { projectId: string }
   const clearBrowseFolder = useClearBrowseFolder();
   return (
     <PaneHeader
+      className="pl-2"
       leading={
-        <BandIconButton label={t`Browse files`} active onClick={clearBrowseFolder}>
+        <BandIconButton
+          label={t`Browse files`}
+          active
+          data-flush-start=""
+          onClick={clearBrowseFolder}
+        >
           <Home aria-hidden />
         </BandIconButton>
       }

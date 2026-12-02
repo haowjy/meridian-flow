@@ -24,7 +24,6 @@ import {
 import { ownerDraftsQueryOptions } from "@/client/query/useOwnerDrafts";
 import { useTreeList } from "@/client/query/useProjectTree";
 import type { OpenDocument } from "@/client/stores";
-import type { NewChatAbout } from "@/features/chat/CreationComposer";
 import { openDocumentFromDraftGroup } from "../context/open-document-from-draft";
 import { useDescribeProjectDocument } from "../context/open-project-document";
 import { recentOpening } from "../context/recent-opening";
@@ -61,8 +60,6 @@ type SideView = {
   chatOnScreen: string | null;
   newChatOnScreen: boolean;
   hostChatId: string | null;
-  newChatAbout: NewChatAbout;
-  reportNewChatAbout: (about: NewChatAbout) => void;
   revealed: number;
   browseFolder: BrowseFolderTarget | null;
   openFolder: (folderId: string) => void;
@@ -268,7 +265,7 @@ export function SideViewProvider({
     resolution.kind === "settled"
       ? resolution.side
       : kept?.item && fitsBeside(kept.item, main)
-        ? reaimComposer(kept, main)
+        ? kept
         : null;
   const sideKey = JSON.stringify([settled, resolution.kind]);
   const failed = resolution.kind === "failed" ? resolution.failed : null;
@@ -292,7 +289,6 @@ export function SideViewProvider({
   const [hostChatId, setHostChatId] = useState<string | null>(showing ?? lastShownChatId);
   if (showing !== undefined && showing !== hostChatId) setHostChatId(showing);
 
-  const [newChatAbout, reportNewChatAbout] = useState<NewChatAbout>("follows");
   const [revealed, setRevealed] = useState(0);
   const [browseFolder, setBrowseFolder] = useState<BrowseFolderTarget | null>(null);
   const browseSeq = useRef(0);
@@ -342,8 +338,6 @@ export function SideViewProvider({
       chatOnScreen,
       newChatOnScreen: showing === null,
       hostChatId,
-      newChatAbout,
-      reportNewChatAbout,
       revealed,
       browseFolder,
       openFolder,
@@ -357,7 +351,6 @@ export function SideViewProvider({
       chatOnScreen,
       showing,
       hostChatId,
-      newChatAbout,
       revealed,
       browseFolder,
       openFolder,
@@ -383,14 +376,6 @@ function useRecordBesideDocument(projectId: string, beside: OpenDocument | null)
     recorded.current = beside.documentId;
     record(opening);
   }, [beside, projectId, record]);
-}
-
-function reaimComposer(kept: SettledSide, main: MainForSide): SettledSide {
-  const item = kept.item;
-  if (item?.kind !== "chat" || item.chatId !== null || !item.about) return kept;
-  return main.kind === "document" && item.about !== main.documentId
-    ? { ...kept, item: { ...item, about: main.documentId } }
-    : kept;
 }
 
 function useSideView(): SideView {
@@ -421,14 +406,6 @@ export function useOptionalChatOnScreen(): string | null {
 
 export function useHostChatId(): string | null {
   return useSideView().hostChatId;
-}
-
-export function useNewChatAbout(): {
-  about: NewChatAbout;
-  report: (about: NewChatAbout) => void;
-} {
-  const { newChatAbout, reportNewChatAbout } = useSideView();
-  return { about: newChatAbout, report: reportNewChatAbout };
 }
 
 export type PlacedItem =
