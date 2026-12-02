@@ -15,13 +15,13 @@ export type QuestionDraft = { step: number; entries: readonly QuestionEntry[] };
 
 export type AskTakeoverProps = {
   open: OpenAsk;
-  draft?: QuestionDraft;
+  draft: QuestionDraft;
   onDraftChange: (draft: QuestionDraft) => void;
   onAnswer: (answer: AskAnswer, sent?: QuestionDraft) => void;
   refused?: boolean;
   onSettle: () => void;
-  onMinimize?: () => void;
-  onReplyInChat?: () => void;
+  onMinimize: () => void;
+  onReplyInChat: () => void;
 };
 
 export function AskTakeover({
@@ -41,6 +41,9 @@ export function AskTakeover({
         <div className="mb-[var(--chat-space-inline)]">
           <FailureCard tone="error">
             <p className="min-w-0 flex-1">{t`Couldn't check how this question ended.`}</p>
+            <Button type="button" size="xs" variant="quiet" onClick={onReplyInChat}>
+              {t`Reply in chat`}
+            </Button>
             <Button type="button" size="xs" variant="outline" onClick={onSettle}>
               {t`Refresh`}
             </Button>
@@ -69,17 +72,15 @@ export function AskTakeover({
           </FailureCard>
         </div>
       ) : null}
-      {draft ? (
-        <QuestionTakeover
-          key={ask.id}
-          ask={ask}
-          draft={draft}
-          onDraftChange={onDraftChange}
-          onAnswer={onAnswer}
-          onMinimize={onMinimize}
-          onReplyInChat={onReplyInChat}
-        />
-      ) : null}
+      <QuestionTakeover
+        key={ask.id}
+        ask={ask}
+        draft={draft}
+        onDraftChange={onDraftChange}
+        onAnswer={onAnswer}
+        onMinimize={onMinimize}
+        onReplyInChat={onReplyInChat}
+      />
     </>
   );
 }
@@ -146,8 +147,8 @@ function QuestionTakeover({
   draft: QuestionDraft;
   onDraftChange: (draft: QuestionDraft) => void;
   onAnswer: (answer: AskAnswer, sent?: QuestionDraft) => void;
-  onMinimize?: () => void;
-  onReplyInChat?: () => void;
+  onMinimize: () => void;
+  onReplyInChat: () => void;
 }) {
   const titleId = useId();
   const positionId = useId();
@@ -205,27 +206,22 @@ function QuestionTakeover({
     setOtherStep(step);
     requestAnimationFrame(() => otherInputRef.current?.focus());
   };
-  const headerControls =
-    onReplyInChat || onMinimize ? (
-      <div className="ml-auto flex shrink-0 items-center gap-1">
-        {onReplyInChat ? (
-          <Button type="button" variant="quiet" size="xs" onClick={onReplyInChat}>
-            {t`Reply in chat`}
-          </Button>
-        ) : null}
-        {onMinimize ? (
-          <IconButton
-            type="button"
-            variant="quiet"
-            size="xs"
-            label={t`Minimize question`}
-            onClick={onMinimize}
-          >
-            <ChevronDown className="size-3.5" />
-          </IconButton>
-        ) : null}
-      </div>
-    ) : null;
+  const headerControls = (
+    <div className="ml-auto flex shrink-0 items-center gap-1">
+      <Button type="button" variant="quiet" size="xs" onClick={onReplyInChat}>
+        {t`Reply in chat`}
+      </Button>
+      <IconButton
+        type="button"
+        variant="quiet"
+        size="xs"
+        label={t`Minimize question`}
+        onClick={onMinimize}
+      >
+        <ChevronDown className="size-3.5" />
+      </IconButton>
+    </div>
+  );
   return (
     <TakeoverFrame labelledBy={titleId}>
       {several ? (
@@ -370,42 +366,92 @@ function QuestionTakeover({
   );
 }
 
-export function MinimizedAskBar({
+export function AskBar({
+  variant,
   question,
   position,
   count,
+  hasError = false,
   onExpand,
   onReplyInChat,
 }: {
+  variant: "minimized" | "strip";
   question: string;
   position: number;
   count: number;
+  hasError?: boolean;
   onExpand: () => void;
-  onReplyInChat: () => void;
+  onReplyInChat?: () => void;
 }) {
+  const expandRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (variant === "minimized" && document.activeElement === document.body) {
+      expandRef.current?.focus({ preventScroll: true });
+    }
+  }, [variant]);
+
+  const content = (
+    <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
+      {count > 1 ? (
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          {t`${position} of ${count}`}
+        </span>
+      ) : null}
+      <span
+        className={cn(
+          "min-w-0 truncate",
+          variant === "minimized"
+            ? "text-sm font-medium text-foreground"
+            : "text-xs text-muted-foreground",
+        )}
+      >
+        {question}
+      </span>
+    </div>
+  );
+
+  if (variant === "strip") {
+    return (
+      <div
+        data-ask-takeover="return-strip"
+        className="flex items-center gap-[var(--chat-space-inline)] px-3 py-1.5"
+      >
+        <MessageCircleQuestion
+          className={cn(
+            "size-3.5 shrink-0",
+            hasError ? "text-destructive" : "text-muted-foreground",
+          )}
+          aria-hidden
+        />
+        {content}
+        <Button type="button" variant="quiet" size="xs" onClick={onExpand}>
+          {t`Back to question`}
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <section
       data-ask-takeover="minimized"
       aria-label={t`Minimized question`}
-      className="flex items-center gap-[var(--chat-space-inline)] rounded-xl border border-border bg-card px-3 py-2 shadow-xs"
+      className={cn(
+        "flex items-center gap-[var(--chat-space-inline)] rounded-xl border bg-card px-3 py-2 shadow-xs",
+        hasError ? "border-destructive/50" : "border-border",
+      )}
     >
-      <MessageCircleQuestion className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <button
-        type="button"
-        onClick={onExpand}
-        className="focus-ring flex min-w-0 flex-1 items-baseline gap-1.5 rounded-sm text-left"
-      >
-        {count > 1 ? (
-          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-            {t`${position} of ${count}`}
-          </span>
-        ) : null}
-        <span className="min-w-0 truncate text-sm font-medium text-foreground">{question}</span>
-      </button>
-      <Button type="button" variant="quiet" size="xs" onClick={onReplyInChat}>
-        {t`Reply in chat`}
-      </Button>
+      <MessageCircleQuestion
+        className={cn("size-4 shrink-0", hasError ? "text-destructive" : "text-muted-foreground")}
+        aria-hidden
+      />
+      {content}
+      {onReplyInChat ? (
+        <Button type="button" variant="quiet" size="xs" onClick={onReplyInChat}>
+          {t`Reply in chat`}
+        </Button>
+      ) : null}
       <IconButton
+        ref={expandRef}
         type="button"
         variant="quiet"
         size="xs"
@@ -415,37 +461,5 @@ export function MinimizedAskBar({
         <ChevronUp className="size-3.5" />
       </IconButton>
     </section>
-  );
-}
-
-export function AskReturnStrip({
-  question,
-  position,
-  count,
-  onReturn,
-}: {
-  question: string;
-  position: number;
-  count: number;
-  onReturn: () => void;
-}) {
-  return (
-    <div
-      data-ask-takeover="return-strip"
-      className="flex items-center gap-[var(--chat-space-inline)] px-3 py-1.5"
-    >
-      <MessageCircleQuestion className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
-        {count > 1 ? (
-          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-            {t`${position} of ${count}`}
-          </span>
-        ) : null}
-        <span className="min-w-0 truncate text-xs text-muted-foreground">{question}</span>
-      </div>
-      <Button type="button" variant="quiet" size="xs" onClick={onReturn}>
-        {t`Back to question`}
-      </Button>
-    </div>
   );
 }

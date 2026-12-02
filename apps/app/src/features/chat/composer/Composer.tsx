@@ -146,7 +146,9 @@ export type ComposerProps = {
   cards?: ReactNode;
   attached?: ReactNode;
   fileDropActive?: boolean;
-  askOpen?: boolean;
+  takeover?: ReactNode;
+  askStrip?: ReactNode;
+  onRevealComposer?: () => void;
 };
 export type ComposerHandle = {
   focus: () => void;
@@ -185,8 +187,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     cards,
     attached,
     fileDropActive = false,
-    askOpen = false,
+    takeover,
+    askStrip,
+    onRevealComposer,
   } = props;
+  const onRevealRef = useRef(onRevealComposer);
+  onRevealRef.current = onRevealComposer;
   const rotatingPlaceholder = useComposerPlaceholder(running);
   const [initialDraft] = useState(props.initialDraft);
   const regionRef = useRef<HTMLDivElement>(null);
@@ -402,6 +408,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       },
       insertReference: (reference, fileKind) => {
         if (!editor || editor.isDestroyed) return;
+        onRevealRef.current?.();
         editor
           .chain()
           .focus()
@@ -582,6 +589,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 
   function attachFiles(entries: readonly DroppedEntry[]) {
     if (!editor || !resolvedUploadPort || !scopeRef.current) return;
+    onRevealRef.current?.();
     entries.forEach((entry, index) => {
       if (index > 0) editor.commands.insertContent(" ");
       if (entry.kind === "folder") refuseFolder(entry.name);
@@ -613,7 +621,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     });
   }, [editor]);
 
-  const showStop = !askOpen && (running || stopStatus !== "idle") && !hasContent;
+  const hasAsk = Boolean(takeover || askStrip);
+  const showStop = !hasAsk && (running || stopStatus !== "idle") && !hasContent;
   const stopInProgress = stopStatus === "pending" || stopStatus === "stopping";
   const keyDown = (event: React.KeyboardEvent) => {
     if (
@@ -647,110 +656,122 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           {failureCard}
         </div>
       ) : null}
-      {attached}
-      <div
-        data-composer=""
-        {...fileDrop.dropProps}
-        className={cn(
-          "border border-border bg-card px-[var(--chat-card-pad-x)] pt-[var(--chat-card-pad-y)] pb-[var(--chat-card-pad-y)] focus-within:border-focus",
-          "rounded-xl",
-          (fileDrop.over || fileDropActive) && "border-focus bg-ink-fill-strong",
-        )}
-        aria-busy={busy || uploadsHeld === "sending" || undefined}
-      >
-        <EditorContent
-          editor={editor}
-          data-placeholder={
-            editorEmpty
-              ? askOpen
-                ? t`Reply in chat instead`
-                : (placeholder ?? rotatingPlaceholder)
-              : undefined
-          }
-          className="relative before:pointer-events-none before:absolute before:inset-x-[var(--chat-space-inline)] before:top-[var(--chat-space-inline)] before:truncate before:text-base before:leading-relaxed before:text-muted-foreground before:content-[attr(data-placeholder)] md:before:text-[calc(1rem*var(--text-scale))]"
-          onKeyDownCapture={keyDown}
-        />
-        {editor ? <AtReferenceMenu editor={editor} /> : null}
-        {editor ? <ComposerCommandMenu editor={editor} /> : null}
-        <ConnectionLine />
-        <div className="mt-[var(--chat-space-inline)] flex items-center gap-[var(--chat-space-inline)]">
-          <div className="min-w-0 flex-1">{toolbarLeft}</div>
-          {resolvedUploadPort ? (
-            <>
-              <input
-                ref={fileRef}
-                type="file"
-                hidden
-                multiple
-                onChange={(event) => {
-                  attachFiles(
-                    Array.from(event.target.files ?? [], (file) => ({ kind: "file", file })),
-                  );
-                  event.target.value = "";
-                }}
-              />
+      {takeover ? <div>{takeover}</div> : null}
+      <div className={cn(takeover && "hidden")}>
+        {askStrip ? (
+          <div className="mx-[var(--chat-space-block)] rounded-t-xl border border-b-0 border-border bg-card">
+            {askStrip}
+          </div>
+        ) : null}
+        {attached}
+        <div
+          data-composer=""
+          {...fileDrop.dropProps}
+          className={cn(
+            "border border-border bg-card px-[var(--chat-card-pad-x)] pt-[var(--chat-card-pad-y)] pb-[var(--chat-card-pad-y)] focus-within:border-focus",
+            "rounded-xl",
+            (fileDrop.over || fileDropActive) && "border-focus bg-ink-fill-strong",
+          )}
+          aria-busy={busy || uploadsHeld === "sending" || undefined}
+        >
+          <EditorContent
+            editor={editor}
+            data-placeholder={
+              editorEmpty
+                ? hasAsk
+                  ? t`Reply in chat instead`
+                  : (placeholder ?? rotatingPlaceholder)
+                : undefined
+            }
+            className="relative before:pointer-events-none before:absolute before:inset-x-[var(--chat-space-inline)] before:top-[var(--chat-space-inline)] before:truncate before:text-base before:leading-relaxed before:text-muted-foreground before:content-[attr(data-placeholder)] md:before:text-[calc(1rem*var(--text-scale))]"
+            onKeyDownCapture={keyDown}
+          />
+          {editor ? <AtReferenceMenu editor={editor} /> : null}
+          {editor ? <ComposerCommandMenu editor={editor} /> : null}
+          <ConnectionLine />
+          <div className="mt-[var(--chat-space-inline)] flex items-center gap-[var(--chat-space-inline)]">
+            <div className="min-w-0 flex-1">{toolbarLeft}</div>
+            {resolvedUploadPort ? (
+              <>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  hidden
+                  multiple
+                  onChange={(event) => {
+                    attachFiles(
+                      Array.from(event.target.files ?? [], (file) => ({ kind: "file", file })),
+                    );
+                    event.target.value = "";
+                  }}
+                />
+                <IconButton
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  label={t`Attach file`}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  <Paperclip />
+                </IconButton>
+              </>
+            ) : null}
+
+            {showStop ? (
               <IconButton
                 type="button"
-                variant="ghost"
+                variant="default"
                 size="sm"
-                label={t`Attach file`}
-                onClick={() => fileRef.current?.click()}
+                data-composer-stop=""
+                onClick={() => {
+                  editor?.commands.focus("end", { scrollIntoView: false });
+                  onStop?.();
+                }}
+                disabled={stopInProgress}
+                label={
+                  stopInProgress
+                    ? t`Stopping`
+                    : stopStatus === "failed"
+                      ? t`Couldn't stop`
+                      : t`Stop`
+                }
+                className="relative rounded-full"
               >
-                <Paperclip />
+                <span className="size-2.5 rounded-sm bg-primary-foreground" />
+                {stopInProgress ? (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-1 rounded-full border-2 border-primary/40 border-t-primary motion-safe:animate-spin"
+                  />
+                ) : null}
               </IconButton>
-            </>
-          ) : null}
-
-          {showStop ? (
-            <IconButton
-              type="button"
-              variant="default"
-              size="sm"
-              data-composer-stop=""
-              onClick={() => {
-                editor?.commands.focus("end", { scrollIntoView: false });
-                onStop?.();
-              }}
-              disabled={stopInProgress}
-              label={
-                stopInProgress ? t`Stopping` : stopStatus === "failed" ? t`Couldn't stop` : t`Stop`
-              }
-              className="relative rounded-full"
-            >
-              <span className="size-2.5 rounded-sm bg-primary-foreground" />
-              {stopInProgress ? (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -inset-1 rounded-full border-2 border-primary/40 border-t-primary motion-safe:animate-spin"
-                />
-              ) : null}
-            </IconButton>
-          ) : null}
-          {!showStop ? (
-            <IconButton
-              type="button"
-              variant="default"
-              size="sm"
-              onClick={() => void submit()}
-              disabled={!hasContent || submitDisabled || uploadsHeld !== null}
-              label={t`Send message`}
-              aria-describedby={submitDisabledReason ? disabledReasonId : undefined}
-              className={running ? "relative rounded-full" : "rounded-lg"}
-            >
-              <ArrowUp />
-              {running ? (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -inset-1 rounded-full border-2 border-primary/40 border-t-primary motion-safe:animate-spin"
-                />
-              ) : null}
-            </IconButton>
-          ) : null}
-          {submitDisabledReason ? (
-            <span id={disabledReasonId} className="sr-only">
-              {submitDisabledReason}
-            </span>
-          ) : null}
+            ) : null}
+            {!showStop ? (
+              <IconButton
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={() => void submit()}
+                disabled={!hasContent || submitDisabled || uploadsHeld !== null}
+                label={t`Send message`}
+                aria-describedby={submitDisabledReason ? disabledReasonId : undefined}
+                className={running ? "relative rounded-full" : "rounded-lg"}
+              >
+                <ArrowUp />
+                {running ? (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-1 rounded-full border-2 border-primary/40 border-t-primary motion-safe:animate-spin"
+                  />
+                ) : null}
+              </IconButton>
+            ) : null}
+            {submitDisabledReason ? (
+              <span id={disabledReasonId} className="sr-only">
+                {submitDisabledReason}
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

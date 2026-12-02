@@ -53,7 +53,6 @@ import { useChatNavigation } from "@/features/project/routing/chat-navigation";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { prewarmMarkdownStreaming } from "@/rich-content/markdown-stream-service";
 import { TranscriptLinkNavigationContext } from "@/rich-content/TranscriptReference";
-import { useAskTakeover } from "./ask/useAskTakeover";
 import { type ChatCardHandlers, ChatCardsProvider, sameChatCards } from "./ChatCards";
 import { ChatComposer } from "./ChatComposer";
 import { ChatContextNavigationProvider } from "./ChatContextNavigation";
@@ -144,7 +143,6 @@ export function ChatView({
   const composerRef = useRef<ComposerHandle>(null);
   useRegisterChatComposer(threadId, composerRef);
   const accountId = useAccountId();
-  const openAsk = useAskTakeover(accountId, threadId, composerRef);
   const fileDrop = useFileDrop({
     enabled: active,
     onDrop: (entries) => composerRef.current?.attachFiles(entries),
@@ -678,43 +676,29 @@ export function ChatView({
               title={pageTitle}
               surfaceRef={chatSurfaceRef}
               footer={
-                openAsk?.kind === "replace" ? (
-                  openAsk.node
-                ) : (
-                  <ChatComposer
-                    ref={composerRef}
-                    threadId={threadId}
-                    projectId={projectId}
-                    accountId={accountId}
-                    chatId={topChat.chatId}
-                    active={active}
-                    activeWork={activeWork}
-                    agent={composerAgent}
-                    running={running}
-                    stopStatus={chatStop.status}
-                    generating={generating}
-                    writeMode={controls.writeMode}
-                    onWriteModeChange={handleWriteModeChange}
-                    composerStrip={
-                      openAsk?.kind === "composer" ? (
-                        <>
-                          {openAsk.returnStrip}
-                          {composerStrip}
-                        </>
-                      ) : (
-                        composerStrip
-                      )
-                    }
-                    fileDropActive={fileDrop.over}
-                    availableSkills={availableSkills.skills}
-                    referenceCatalog={referenceCatalog}
-                    chatCommands={chatCommands}
-                    hasComposerCards={composerCards.length > 0}
-                    askOpen={openAsk !== null}
-                    onSubmit={handleSubmit}
-                    onStop={handleStop}
-                  />
-                )
+                <ChatComposer
+                  ref={composerRef}
+                  threadId={threadId}
+                  projectId={projectId}
+                  accountId={accountId}
+                  chatId={topChat.chatId}
+                  active={active}
+                  activeWork={activeWork}
+                  agent={composerAgent}
+                  running={running}
+                  stopStatus={chatStop.status}
+                  generating={generating}
+                  writeMode={controls.writeMode}
+                  onWriteModeChange={handleWriteModeChange}
+                  composerStrip={composerStrip}
+                  fileDropActive={fileDrop.over}
+                  availableSkills={availableSkills.skills}
+                  referenceCatalog={referenceCatalog}
+                  chatCommands={chatCommands}
+                  hasComposerCards={composerCards.length > 0}
+                  onSubmit={handleSubmit}
+                  onStop={handleStop}
+                />
               }
             >
               <TurnDerivationProvider value={turnDerivation}>
