@@ -14,9 +14,11 @@ import { reconcileSnapshotTurns } from "../turns/reconcile-snapshot-turns";
 import type { TurnStore } from "../turns/reduce-turn-event";
 import {
   applySnapshotTo,
+  type CompactionNotesTurnFacts,
   dividersAwaitingAnchorIn,
   type EnsureAssistantTurnOptions,
   ensureAssistantTurnIn,
+  ensureCompactionNotesTurnIn,
   ensureSwitchTurnIn,
   type ForgottenStamps,
   type HeldDividers,
@@ -249,6 +251,14 @@ export function syncedTurnStore(options: SyncedTurnStoreOptions): TurnStore {
       const synced = read(threadId);
       const held = { turns: synced.turns, dividers: synced.dividers };
       const next = ensureSwitchTurnIn(held, threadId, facts, seq, now());
+      if (next === held) return;
+      write(threadId, { ...synced, turns: next.turns, dividers: next.dividers });
+    },
+
+    ensureCompactionNotesTurn(threadId: string, facts: CompactionNotesTurnFacts, seq: string) {
+      const synced = read(threadId);
+      const held = { turns: synced.turns, dividers: synced.dividers };
+      const next = ensureCompactionNotesTurnIn(held, threadId, facts, seq, now());
       if (next === held) return;
       write(threadId, { ...synced, turns: next.turns, dividers: next.dividers });
     },

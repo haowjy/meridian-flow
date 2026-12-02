@@ -1,5 +1,7 @@
 import {
   type AGUIEvent,
+  COMPACTION_NOTES_EVENT,
+  type CompactionNotesValue,
   EventSchemas,
   EventType,
   MESSAGES_HANDED_BACK_EVENT,
@@ -14,6 +16,7 @@ import {
 import {
   ASK_UPDATED_EVENT,
   type BlockUpsertedRow,
+  isCompactionNotesTurn,
   type OrchestratorEvent,
   toolContentText,
 } from "@meridian/contracts/threads";
@@ -135,22 +138,39 @@ export function createOrchestratorEventProjector() {
     switch (event.type) {
       case "turn.created": {
         if (event.turn.role !== "assistant") {
+          if (event.turn.role !== "system") return [];
           const switched = WriteModeSwitchMetadataCodec.safeParse(event.turn.metadata);
-          if (event.turn.role !== "system" || !switched.success) return [];
-          return [
-            parseAguiEvent({
-              type: EventType.CUSTOM,
-              name: WRITE_MODE_SWITCHED_EVENT,
-              value: {
-                threadId: event.turn.threadId,
-                mode: switched.data.mode,
-                controlId: switched.data.controlMessageId,
-                turnId: event.turn.id,
-                prevTurnId: event.turn.prevTurnId ?? null,
-                position: event.turn.position,
-              } satisfies WriteModeSwitchedValue,
-            }),
-          ];
+          if (switched.success) {
+            return [
+              parseAguiEvent({
+                type: EventType.CUSTOM,
+                name: WRITE_MODE_SWITCHED_EVENT,
+                value: {
+                  threadId: event.turn.threadId,
+                  mode: switched.data.mode,
+                  controlId: switched.data.controlMessageId,
+                  turnId: event.turn.id,
+                  prevTurnId: event.turn.prevTurnId ?? null,
+                  position: event.turn.position,
+                } satisfies WriteModeSwitchedValue,
+              }),
+            ];
+          }
+          if (isCompactionNotesTurn(event.turn)) {
+            return [
+              parseAguiEvent({
+                type: EventType.CUSTOM,
+                name: COMPACTION_NOTES_EVENT,
+                value: {
+                  threadId: event.turn.threadId,
+                  turnId: event.turn.id,
+                  prevTurnId: event.turn.prevTurnId ?? null,
+                  position: event.turn.position,
+                } satisfies CompactionNotesValue,
+              }),
+            ];
+          }
+          return [];
         }
         state.activeRunId = event.turn.id;
         state.activeThreadId = event.turn.threadId;

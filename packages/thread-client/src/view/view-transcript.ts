@@ -101,6 +101,10 @@ const compactionRowFields = commonRowFields satisfies Record<
   keyof RowOf<"compaction">,
   RowComparison
 >;
+const compactionNotesRowFields = commonRowFields satisfies Record<
+  keyof RowOf<"compaction-notes">,
+  RowComparison
+>;
 const writeModeRowFields = commonRowFields satisfies Record<
   keyof RowOf<"write-mode">,
   RowComparison
@@ -143,6 +147,10 @@ function sameViewRow(left: ViewRow, right: ViewRow): boolean {
       return right.kind === "delivery" && sameRowFields(left, right, deliveryRowFields);
     case "compaction":
       return right.kind === "compaction" && sameRowFields(left, right, compactionRowFields);
+    case "compaction-notes":
+      return (
+        right.kind === "compaction-notes" && sameRowFields(left, right, compactionNotesRowFields)
+      );
     case "write-mode":
       return right.kind === "write-mode" && sameRowFields(left, right, writeModeRowFields);
     case "handoff-seed":

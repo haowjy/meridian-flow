@@ -4,6 +4,7 @@ import { type AiWriteMode, aiWriteModeSchema } from "../works/ai-write-mode.js";
 export const MESSAGES_HANDED_BACK_EVENT = "meridian.messages.handed_back" as const;
 export const TURNS_FORGOTTEN_EVENT = "meridian.turns.forgotten" as const;
 export const WRITE_MODE_SWITCHED_EVENT = "meridian.write_mode.switched" as const;
+export const COMPACTION_NOTES_EVENT = "meridian.compaction.notes" as const;
 export const RUN_STATE_EVENT = "meridian.run_state" as const;
 
 export type RunStartedMeta = {
@@ -34,6 +35,26 @@ export function readWriteModeSwitched(
   "mode" | "controlId" | "turnId" | "prevTurnId" | "position"
 > | null {
   const parsed = writeModeSwitchedSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export type CompactionNotesValue = {
+  threadId: string;
+  turnId: string;
+  prevTurnId: string | null;
+  position: number;
+};
+
+const compactionNotesSchema = z.object({
+  turnId: z.string(),
+  prevTurnId: z.string().nullable(),
+  position: z.number().int(),
+});
+
+export function readCompactionNotes(
+  value: unknown,
+): Pick<CompactionNotesValue, "turnId" | "prevTurnId" | "position"> | null {
+  const parsed = compactionNotesSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }
 

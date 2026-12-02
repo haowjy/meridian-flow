@@ -111,7 +111,7 @@ back as link text. The limit and its fix are in [FUTURE](FUTURE).
   reopening and re-ending a turn cannot launder it). At the first applied read after a stream end the
   turn's status and own text are compared with the read's. `forgottenBy` is neither compared nor a rewrite.
 - **Removal and dividers are fenced by seq.** `removeTurnsIn` keeps a tombstone at the frame's seq;
-  `ensureSwitchTurnIn` holds a divider (`HeldDividers`) at its seq. `applySnapshotTo` applies both with one
+  `ensureSwitchTurnIn` and `ensureCompactionNotesTurnIn` hold dividers (`HeldDividers`) at their seq. `applySnapshotTo` applies both with one
   rule, `seq < nextSeq` is covered: an older snapshot can neither bring back a removed turn nor drop a held
   divider, and a covering snapshot lists the stored turns itself.
 - **A missing anchor is never guessed.** A divider whose `prevTurnId` isn't in the store (user turns aren't

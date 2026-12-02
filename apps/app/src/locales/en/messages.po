@@ -3656,6 +3656,10 @@ msgstr "Name this Work"
 msgid "Name your project"
 msgstr "Name your project"
 
+#: src/features/chat/compaction/CompactionNotesNotice.tsx
+msgid "Nearing chat limit. Summarizing earlier messages next."
+msgstr "Nearing chat limit. Summarizing earlier messages next."
+
 #: src/features/connections/connection-status.ts
 msgid "Needs an https address"
 msgstr "Needs an https address"

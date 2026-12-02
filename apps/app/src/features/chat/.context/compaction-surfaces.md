@@ -6,11 +6,16 @@ What the writer sees of compaction. The data contract is the runtime's
 ## Rows and replies
 
 Response grouping, `continuesResponse` and the delivery walk switch on row kind,
-not role: a `compaction` row is looked past, any other non-`turn` row ends a reply,
-and the delivery walk stops at the next rendered row. A mid-response autocompaction
+not role: `compaction` and `compaction-notes` rows are looked past, any other non-`turn` row ends a reply,
+and the delivery walk stops at the next rendered row. A mid-response wrap-up warning or autocompaction
 therefore keeps one action row and one Info scope across both parts, while delivery
 rows don't attach across a divider. A reply never spans the fork point or two
 owners.
+
+A `compaction-notes` turn renders as a muted one-line inline notice (`CompactionNotesNotice`)
+telling the writer the chat is nearing its limit and will summarize earlier messages next.
+Like `write-mode`, it is streamed live as a system divider (`meridian.compaction.notes`) and
+is not a closing row for failed-reply retry.
 
 The empty, complete assistant turn directly before a compaction is the reply a
 context overflow completed before recovering; it draws no row.

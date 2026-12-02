@@ -1,9 +1,11 @@
 import type { AGUIEvent, Block, BlockType, JsonValue, Turn } from "@meridian/contracts/protocol";
 import {
   blockContentRecord,
+  COMPACTION_NOTES_EVENT,
   EventType,
   MESSAGES_HANDED_BACK_EVENT,
   RUN_STATE_EVENT,
+  readCompactionNotes,
   readMessagesHandedBack,
   readRunStartedMeta,
   readTurnsForgotten,
@@ -20,7 +22,7 @@ import {
 import { WORK_CONTEXT_PROJECTION_EVENT } from "@meridian/contracts/works";
 import { askingTurnStatus } from "../asks/asks";
 import { eventH, nextBlockSequence, readString, toBlockContent } from "./state-helpers";
-import type { SwitchTurnFacts } from "./turn-ops";
+import type { CompactionNotesTurnFacts, SwitchTurnFacts } from "./turn-ops";
 
 type CustomBlockUpsertPayload = {
   block: {
@@ -49,6 +51,7 @@ export type TurnStore = {
     opts?: { createdAt?: string; writeMode?: Turn["writeMode"] },
   ): void;
   ensureSwitchTurn(threadId: string, facts: SwitchTurnFacts, seq: string): void;
+  ensureCompactionNotesTurn(threadId: string, facts: CompactionNotesTurnFacts, seq: string): void;
   upsertAssistantBlock(threadId: string, turnId: string, block: Block): void;
   invalidateThreadSnapshot?(threadId: string): void;
   patchTurnStatus(
@@ -957,6 +960,11 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
         if (event.name === WRITE_MODE_SWITCHED_EVENT) {
           const switched = readWriteModeSwitched(event.value);
           if (switched) store.ensureSwitchTurn(threadId, switched, seq ?? "0");
+          return;
+        }
+        if (event.name === COMPACTION_NOTES_EVENT) {
+          const notes = readCompactionNotes(event.value);
+          if (notes) store.ensureCompactionNotesTurn(threadId, notes, seq ?? "0");
           return;
         }
         if (event.name === WORK_CONTEXT_PROJECTION_EVENT || event.name === RUN_STATE_EVENT) {

@@ -29,6 +29,18 @@ it("never groups a reply across a write-mode divider, even after a steer", () =>
   expect(model.partsByFinalTurnId.get("b")?.map((part) => part.id)).toEqual(["b"]);
 });
 
+it("renders compaction_notes inline without splitting a mid-run reply group", () => {
+  const turns = [
+    turn("a", "assistant"),
+    turn("n", "system", { metadata: { kind: "system_update", section: "compaction_notes" } }),
+    turn("b", "assistant"),
+  ];
+  const model = buildTranscriptModel(turns, false);
+  expect(model.rows.map((row) => row.kind)).toEqual(["turn", "compaction-notes", "turn"]);
+  expect(model.continuing).toEqual([true, false, false]);
+  expect(model.partsByFinalTurnId.get("b")?.map((part) => part.id)).toEqual(["a", "b"]);
+});
+
 it("reports cached malformed subagent claims on every build", () => {
   const malformedUpdate = turn("notice", "system", {
     metadata: { kind: "subagent_update", childThreadId: 42 },
