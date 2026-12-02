@@ -511,9 +511,7 @@ export async function createProductionApp(input: {
   const agentRevisions = createDrizzleAgentRevisionStore(db);
   const chainDeps = {
     threads: threadRepos.threads,
-    threadWorks: threadRepos.threadWorks,
     agentRevisions,
-    works: { findById: (id: string) => workRepo.findById(id) },
   };
   const readChain = (threadId: ThreadId) => readAgentChain(chainDeps, threadId);
   const readPermission = (threadId: ThreadId) => readChainPermission(chainDeps, threadId);

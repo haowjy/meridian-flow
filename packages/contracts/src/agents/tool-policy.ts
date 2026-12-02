@@ -33,6 +33,7 @@ const SUBAGENT_REPORT = "return_result";
 export function projectToolPolicy(
   configuration: Pick<ResolvedAgentConfiguration, "tools" | "disallowed-tools">,
   kind: "primary" | "subagent",
+  cap?: AgentPermission,
 ): ToolPolicy {
   const denied = new Set(configuration["disallowed-tools"] ?? []);
   const tools = new Set(
@@ -40,6 +41,7 @@ export function projectToolPolicy(
       (name) => isAgentTool(name) && !denied.has(name) && name !== SUBAGENT_REPORT,
     ),
   );
+  if (cap === "read") tools.delete("write");
   if (!tools.has("write")) tools.delete("save_agents");
   if (kind === "subagent") {
     tools.delete("ask_user");

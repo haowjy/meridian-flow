@@ -32,8 +32,8 @@ up; a name off the ladder runs at the model's default.
 cache rebuild, already predicted as `model_changed`.
 
 The immutable thread binding supplies the retained Agent body, resolved model,
-tools, base effort, and invocation overlay. Settings from the latest saved model list for the same primary
-Agent are live; they do not replace the retained prompt, selected model or base settings. A spawn-time `appendSystemPrompt` is
+tools, resolved effort, and invocation overlay. A writer's model override uses
+the retained Agent's model list, not the latest Save. A spawn-time `appendSystemPrompt` is
 additive, never a replacement. Missing binding fails before gateway dispatch;
 catalog saves alone do not change a retained binding. A top-level chat checks for
 a newer saved Agent at compaction: the successor's bake and first request read
@@ -53,7 +53,7 @@ starts unbaked.
 
 The composed prompt layers the Agent body, additive overlay, frozen Work
 context, available skills/descriptions, preloaded skill bodies, named spawn
-roster, the connections' catalogue (only when the thread's policy has `mcp_call`; its
+roster (each subagent's model choices and `when` notes), the connections' catalogue (only when the thread's policy has `mcp_call`; its
 connections are saved in the bake as `bakedConnections`, and a subagent takes its parent's bake in
 effect), document dialect, runtime URI guidance, and the subagent report
 instruction last. Bound `skills.load` bodies are baked into the first prompt;

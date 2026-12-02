@@ -43,8 +43,6 @@ export const SUBAGENT_GUIDANCE =
 
 const READ_PERMISSION_GUIDANCE =
   "Your permission is read: you can read files but cannot edit them.";
-const SCRATCH_PERMISSION_GUIDANCE =
-  "Your permission is read: you can read every file, and edit only scratch://.";
 
 export function agentGatewayMetaToGenerateParams(
   meta: Pick<ResolvedAgentConfiguration, "model" | "effort">,
@@ -72,8 +70,11 @@ export async function resolveAgentThreadTurnContext(
   input: ResolveAgentThreadTurnContextInput,
 ): Promise<AgentThreadTurnContext> {
   const binding = await followedThreadBinding(input);
+  const permission = (await chainIsReadOnly(input, binding.configuration.permission))
+    ? "read"
+    : "edit";
   const policy = withoutSkillToolWhenNoSkills(
-    projectToolPolicy(binding.configuration, input.thread.kind),
+    projectToolPolicy(binding.configuration, input.thread.kind, permission),
     binding,
   );
   const returnResult = input.toolRegistry.getRegistration("return_result");
@@ -91,11 +92,7 @@ export async function resolveAgentThreadTurnContext(
     agentBody,
     appendPrompt: binding.invocationOverlay?.appendSystemPrompt,
     subagentGuidance: policy.has("return_result") ? SUBAGENT_GUIDANCE : undefined,
-    permissionGuidance: (await chainIsReadOnly(input, binding.configuration.permission))
-      ? policy.has("write")
-        ? SCRATCH_PERMISSION_GUIDANCE
-        : READ_PERMISSION_GUIDANCE
-      : undefined,
+    permissionGuidance: permission === "read" ? READ_PERMISSION_GUIDANCE : undefined,
   };
 }
 

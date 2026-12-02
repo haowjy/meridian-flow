@@ -120,9 +120,8 @@ name still gets a reason. Chat creation, the catalog and spawn use the same sele
 binding stores the id and keeps the name used to choose it for entry matching; a picker override stays on the selected ID
 and uses its row name if the Agent lists it. A running chat keeps its model while offered.
 `followRemovedModel` resolves a replacement for a retired model in a saved Agent binding,
-including on named child threads. `refreshBinding` at compaction keeps the
-bound model while the chosen name is unchanged and the model is still offered; otherwise
-the chat follows the Agent's current model.
+including on named child threads. At compaction `refreshBinding` resolves the
+primary Agent's list again. The writer's explicit model pick stays in the chat's overrides.
 
 Provider keys are read only from `FLOW_`-prefixed variables (`FLOW_ANTHROPIC_API_KEY`,
 `FLOW_DEEPINFRA_API_KEY`, …), never the vendors' unprefixed names. The owner's machine sets the unprefixed

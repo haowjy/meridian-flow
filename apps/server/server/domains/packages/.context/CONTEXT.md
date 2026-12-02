@@ -46,11 +46,12 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   with no definition. `CatalogRevision` is the row either way, for the catalog.
 - Flow stores Mars's Agent and model-entry `sandbox` settings but does not apply them: there
   is no shell sandbox. Author document access with `tools` instead. With no tool rules, the
-  ordinary Flow tools are available. When an Agent or its package supplies rules, editing
-  requires an unscoped grant of `write` or `edit`, or a wildcard grant; a deny still wins.
+  ordinary Flow tools are available. Deny-only rules also keep Flow's defaults for unnamed tools.
+  A list of grants limits document editing to Agents with an unscoped `write` or `edit` grant
+  or a wildcard grant; a deny still wins. Flow cannot grant document editing for a path pattern.
   Flow projects both capabilities to `write`, which also edits Work notes and Agent files.
-  The binding derives its read/edit cap from this projection. Work mutations and `save_agents`
-  respect the cap from the binding and its spawn ancestors.
+  The binding derives its read/edit cap from this projection. The current chain caps
+  document and Work mutations. The turn also drops `write` and `save_agents` for a read chain.
 - Mars projects `tools` for `meridian-flow`; Flow fills the gaps for tools it publishes that
   Mars doesn't map. A tool neither recognizes is ignored with a Warning. A deny that cannot be
   scoped is broadened to a whole-tool deny with a Warning; an unscopable grant is not applied.
@@ -161,7 +162,7 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   rules are supported, deleting that manifest drops them.
 - The adapter reads files one by one, so a multi-file Apply can be seen half done; an Agent's
   access comes from its own file and the chain takes the minimum, so this never widens one.
-- `effectiveBinding` supplies model and effort at turn start and to
+- `effectiveConfiguration` supplies model and effort at turn start and to
   `GET /api/threads/:id/agent`. The turn keeps those settings across its tool calls. `followRemovedModel` only writes a retained replacement binding,
   never the chat override or the effective model settings it returns to the turn.
 
@@ -210,18 +211,19 @@ effort the entry leaves unset, and never add a fallback or a `when` mark.
 
 An explicit effort beats the entry's `effort`, then the Agent's base effort.
 An entry with `effort: auto` requests the model's own default. Entry sandbox,
-approval and network do not affect Flow. A primary chat reads entry settings from
-the latest usable Save for its Agent name, while the binding keeps the prompt,
-selected model, and base settings. At compaction the chat follows a changed
-default; a selected model that leaves the host is replaced before the next
-turn. A spawned child reads the entries from its retained revision and keeps
-the spawn's effort override.
+approval and network do not affect Flow. A chat uses its retained model and
+effort until its binding refreshes. A chat model override looks up effort
+against the retained revision, not the latest Save. Compaction resolves the
+current primary Agent from its list again. If a retained model leaves the
+host, Flow tries to replace it before the next turn. A spawned child keeps
+its revision and spawn effort override. Its parent's named roster shows each
+authored model choice with its `when` note.
 
 **Picker contract.** `GET /api/agents` gives each Agent's resolved default
 model and base effort. `GET /api/threads/:id/agent` gives the next turn's
 effective model and effort, the chat's overrides, and its default model and
-base effort. Both return `modelDefaults` as `{ model, effort, when }` rows
+base effort. Both return `modelDefaults` as `{ model, effort }` rows
 for models with a matching entry. Join by the ID from `GET /api/models`.
 Each row gives the requested effort before applying the model's ladder; a
 null effort uses the model's own default. For an unmarked model, use the base
-effort. A null `when` means the profile gave no reason.
+effort.

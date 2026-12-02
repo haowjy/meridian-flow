@@ -37,7 +37,7 @@ import {
 import {
   assembleComposedSystemPrompt,
   isThreadPromptFrozen,
-  type PromptInventoryListing,
+  type NamedSubagentListing,
 } from "./composed-system-prompt.js";
 import {
   buildContext,
@@ -481,16 +481,27 @@ export async function persistPreparedPromptBake(
 async function resolveNamedSubagentListings(input: {
   thread: Thread;
   agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readRevision">;
-}): Promise<PromptInventoryListing[]> {
+}): Promise<NamedSubagentListing[]> {
   const binding = await input.agentRevisions.readThreadBinding(input.thread.id);
   if (!binding) return [];
-  const listings: PromptInventoryListing[] = [];
+  const listings: NamedSubagentListing[] = [];
   for (const target of binding.configuration.namedTargets) {
     const revision = await input.agentRevisions.readRevision(target.definitionRevisionId);
+    const metadata = revision?.definition.metadata;
     listings.push({
       slug: target.name,
-      name: revision?.definition.metadata.name ?? target.name,
-      description: revision?.definition.metadata.description ?? "",
+      name: metadata?.name ?? target.name,
+      description: metadata?.description ?? "",
+      modelOptions: metadata?.models?.flatMap((entry) => {
+        if (entry.match === "glob") return [];
+        const details = [
+          entry.effort ? `effort: ${entry.effort}` : undefined,
+          entry["no-fallback"] ? "on request only" : undefined,
+        ].filter(Boolean);
+        return [
+          `- Model ${entry.model}${details.length ? ` (${details.join(", ")})` : ""}${entry.when ? `: ${entry.when.replace(/\s+/g, " ").trim()}` : ""}`,
+        ];
+      }),
     });
   }
   return listings;

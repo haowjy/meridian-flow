@@ -30,7 +30,6 @@ export type AgentLevel = "builtin" | "user" | "project";
 const agentModelDefaultSchema = z.object({
   model: z.string(),
   effort: reasoningLevelSchema.nullable(),
-  when: z.string().nullable(),
 });
 export type AgentModelDefault = z.infer<typeof agentModelDefaultSchema>;
 

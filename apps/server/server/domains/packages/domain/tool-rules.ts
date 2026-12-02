@@ -9,6 +9,7 @@ function lowerRules(rules: Rule[], warn?: (code: string, message: string, index:
   const grants = new Set([...projection.allow, ...projection.ask]);
   const extraDenies = new Set<string>();
   const broadened: Rule[] = [];
+  const scopedWrites: { name: string; index: number }[] = [];
   projection.rules.forEach(({ rule, status, note }, index) => {
     const { capability, pattern, action } = rule;
     const flowTool = (status === "unknown" || status === "absent") && isAgentTool(capability);
@@ -26,6 +27,8 @@ function lowerRules(rules: Rule[], warn?: (code: string, message: string, index:
           `Tool rule ${named} denies all uses of ${capability} in Flow`,
           index,
         );
+      } else if (capability === "write" || capability === "edit") {
+        scopedWrites.push({ name: named, index });
       } else {
         warn?.("tools-unscopable", `Tool rule ${named} is ignored; Flow can't scope it`, index);
       }
@@ -35,16 +38,27 @@ function lowerRules(rules: Rule[], warn?: (code: string, message: string, index:
   });
   const broadDenies = broadened.length ? projectRules(broadened, "meridian-flow").deny : [];
   const denies = new Set([...projection.deny, ...broadDenies, ...extraDenies]);
-  return { grants, denies, defaultAction: projection.default };
+  return { grants, denies, defaultAction: projection.default, scopedWrites };
 }
 
 export function projectTools(
   rules: Rule[],
   warn: (code: string, message: string, index: number) => void,
 ): ToolMetadata {
-  const { grants, denies, defaultAction } = lowerRules(rules, warn);
-  if (denies.has("write") || (defaultAction !== "allow" && !grants.has("write"))) {
-    denies.add("write");
+  const { grants, denies, defaultAction, scopedWrites } = lowerRules(rules, warn);
+  // A list of grants limits document access unless it grants unscoped write or a wildcard.
+  const listsGrants = rules.some(({ action }) => action !== "deny");
+  if (defaultAction === "deny" || (defaultAction !== "allow" && listsGrants)) {
+    if (!grants.has("write")) denies.add("write");
+  }
+  for (const { name, index } of scopedWrites) {
+    warn(
+      "tools-unscopable",
+      denies.has("write")
+        ? `This Agent can't change documents: Flow can't limit writes to the paths in ${name}`
+        : `Tool rule ${name} is ignored; Flow can't limit writes to those paths`,
+      index,
+    );
   }
   const optIn = OPT_IN_TOOLS.filter((name) => grants.has(name) && !denies.has(name));
   const tools =

@@ -85,14 +85,12 @@ function matches(entry: AgentModelEntry, { model, modelName }: ModelChoice) {
 function entrySettings(meta: ModelMetadata, choice: ModelChoice) {
   let matched = false;
   let effort: AgentModelEntry["effort"];
-  let when: string | undefined;
   for (const entry of meta.models ?? []) {
     if (!matches(entry, choice)) continue;
     matched = true;
     effort ??= entry.effort;
-    when ??= entry.when;
   }
-  return { matched, effort, when };
+  return { matched, effort };
 }
 
 export function modelSettings(
@@ -134,7 +132,6 @@ export function pickerModelDefaults(
       {
         model: model.id,
         effort: effort === "auto" ? null : (effort ?? null),
-        when: entry.when ?? null,
       },
     ];
   });

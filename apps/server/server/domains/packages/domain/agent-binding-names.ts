@@ -123,8 +123,12 @@ export async function runsDifferently(
   };
   const behaviour = ({
     systemPrompt,
-    metadata: { skills, subagents, ...knobs },
-  }: CompiledAgentDefinition) => signature({ systemPrompt, knobs });
+    metadata: { skills, subagents, sandbox, models, ...knobs },
+  }: CompiledAgentDefinition) =>
+    signature({
+      systemPrompt,
+      knobs: { ...knobs, models: models?.map(({ sandbox, ...entry }) => entry) },
+    });
   async function differs(old: ResolvedAgentNames, next: ResolvedAgentNames): Promise<boolean> {
     if (signature(shape(old)) !== signature(shape(next))) return true;
     for (const [i, edge] of old.namedTargets.entries()) {
