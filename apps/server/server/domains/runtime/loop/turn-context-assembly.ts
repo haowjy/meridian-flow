@@ -30,6 +30,8 @@ import {
   resolveThreadPreloadedSkills,
 } from "./available-skills.js";
 import {
+  type CompactionPolicy,
+  type CompactionTrigger,
   type ProjectedActiveHistory,
   projectActiveHistoryWithBakes,
   resolveCompactionTrigger,
@@ -79,6 +81,7 @@ export interface AssembleNextTurnContextInput {
   toolRegistry: Parameters<typeof resolveAgentThreadTurnContext>[0]["toolRegistry"];
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
   promptHintsFor: (modelId: string | undefined) => readonly PromptHintName[];
+  compactionPolicyFor: (modelId: string | undefined) => CompactionPolicy;
   mediaResolver?: MediaResolverPort;
   mediaLinkWindowSeconds?: number;
   mediaInclusions?: Pick<ThreadMediaInclusionRepository, "findByThread">;
@@ -121,8 +124,7 @@ export interface AssembledNextTurnContext {
   promptHints: readonly PromptHintName[];
   baked: boolean;
   bakedConnections: McpBakedConnection[];
-  compactionTriggerTokens: number | null;
-  compactionUsableWindowTokens: number | null;
+  compactionTrigger: CompactionTrigger | null;
   pendingBake?: { content: PromptBakeContent; refreshedWorkBinding?: ThreadWorkBinding };
   generateRequest: Pick<
     GenerateRequest,
@@ -366,8 +368,8 @@ export async function prepareNextTurnContext(
   const compactionTrigger = resolvedModel
     ? resolveCompactionTrigger({
         contextWindow: resolvedModel.contextWindow,
-        inputTierTokens: resolvedModel.inputTierTokens,
         maxOutputTokens: resolvedModel.maxOutputTokens,
+        policy: input.compactionPolicyFor(resolvedModel.id),
       })
     : null;
   return {
@@ -386,8 +388,7 @@ export async function prepareNextTurnContext(
     promptHints,
     baked,
     bakedConnections,
-    compactionTriggerTokens: compactionTrigger?.thresholdTokens ?? null,
-    compactionUsableWindowTokens: compactionTrigger?.usableWindowTokens ?? null,
+    compactionTrigger,
     ...(pendingBake ? { pendingBake: { content: pendingBake, refreshedWorkBinding } } : {}),
     activeHistory: modelHistory,
     creditedBlockIds: activeHistory.creditedBlockIds,

@@ -19,6 +19,7 @@ export default defineEventHandler(async (event) => {
       gateway: app.gateway,
       connections: app.connections,
       promptHintsFor: app.promptHintsFor,
+      compactionPolicyFor: app.compactionPolicyFor,
       eventSink: app.eventSink,
     },
     { threadId, userId: user.userId },

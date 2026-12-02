@@ -127,6 +127,7 @@ export {
   InboxMessageMetadataCodec,
   inboxMessageMetadata,
   isCompactionNotesTurn,
+  isCompactionSummaryTurn,
   isPromptEpochMetadata,
   isSystemUpdateMetadata,
   isWriteModeSwitchTurn,

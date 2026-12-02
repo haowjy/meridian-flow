@@ -37,9 +37,7 @@ function stateLabel(view: DividerView, stopping: boolean): StateLabel {
       if (stopping) return { full: t`Stopping the summary`, short: t`Stopping` };
       return { full: t`Summarizing earlier messages…`, short: t`Summarizing…` };
     case "complete":
-      return view.trigger === "manual"
-        ? { full: t`Earlier messages summarized`, short: t`Summarized` }
-        : { full: t`Earlier messages summarized automatically`, short: t`Summarized` };
+      return { full: t`Earlier messages summarized`, short: t`Summarized` };
     case "failed":
       return same(t`Summary`);
     case "cancelled":
@@ -222,8 +220,17 @@ function DividerLabel({ label, className }: { label: StateLabel; className: stri
   );
 }
 
-export function DividerRule() {
-  return <span aria-hidden className="h-px min-w-3 flex-1 bg-border" />;
+export function DividerRule({ dashed = false }: { dashed?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={
+        dashed
+          ? "min-w-6 flex-1 border-t border-dashed border-border"
+          : "h-px min-w-3 flex-1 bg-border"
+      }
+    />
+  );
 }
 
 function DividerMark({ state }: { state: DividerView["state"] }) {

@@ -19,14 +19,16 @@ checked date), a choice changes when Flow decides.
   limits, input modalities, tool calls, `reasoning_options`, `cost` with `cost.tiers`), in models.dev's own field
   names, under models.dev's provider key, and the date it was taken: each admitted model's maker row and each route's
   host row. Never edit it by hand; `pnpm models:refresh` rewrites it.
-- `model-catalog.json` (zod in `model-catalog.ts`): what Flow offers and charges. `defaultModel` and
-  `compactionSummarizerModel` (the build fails when either has no `models` entry); `families`, keyed by its Mars alias (as `meridian mars models aliases` lists them: `opus`, `sonnet`, `fable`, `sol`, `terra`, `luna`,
+- `model-catalog.json` (zod in `model-catalog.ts`): what Flow offers and charges. `defaultModel`,
+  `compactionSummarizerModel` (the build fails when either has no `models` entry), and `compaction` (the default
+  compaction policy: `budgetTokens`, `outputReserveCeilingTokens`, `wrapUpRoomFraction`); `families`, keyed by its Mars alias (as `meridian mars models aliases` lists them: `opus`, `sonnet`, `fable`, `sol`, `terra`, `luna`,
   `deepseek`, `hydrogen`, `neon`, `haiku`, `hy4-flash`; kept equal by hand, nothing in CI reads Mars, and `flash-lite` is
   the one family Mars has no alias for), each with its `maker` (a models.dev provider key), `match` and `exclude`
   globs (Mars's alias rule) and `tier` (`primary` or `experimental`: presentation only, `GET /api/models` sends it with
   `newest` so the picker lists newest models and tucks experimental ones under "Experimental models"); and `models`,
-  the one place a model is admitted: its id is the id its maker gives it, with its `family`, its writer `price` and an
-  optional `route`. The globs only name candidates (the refresh report lists matches with no `models` entry) and
+  the one place a model is admitted: its id is the id its maker gives it, with its `family`, its writer `price`, an
+  optional `route`, and an optional partial `compaction` override (`compactionPolicyFor` merges the override over the
+  top-level default, honoring `LIVE_TEST_MODEL` in `compose.ts`). The globs only name candidates (the refresh report lists matches with no `models` entry) and
   `exclude` drops dated, deprecated or older-generation ids. `newestInFamily` runs over admitted models only.
 - `model-data.json`, read through the zod schema in `model-data.ts` when the registry loads: provider facts. Per provider,
   the wire (`adapter`), `apiKeyEnv`, `baseUrl`, the key models.dev files it under (`modelsDev`, when it is not the
@@ -101,7 +103,8 @@ for a class the host bills higher. A writer price starts equal to what Flow bill
 hosts change; a change in a provider's cost is reported by the refresh, never applied. Billing prices one usage split on
 each schedule with its own tier (`pricing.ts`): writer dollars × the 1.15 margin, rounded up, is the debit; `costUsd` is
 writer dollars before margin; the provider cost, host, host model, rates and source go in `pricingSnapshot` (older rows
-have none). `inputTierTokens`, which keeps a chat under the price step when it compacts, comes from the writer price.
+have none). Writer price tiers bill the catalog's long-context rates whenever a request crosses a provider tier;
+compaction thresholds come from `compactionPolicyFor` instead of price tiers.
 
 Billing charges the catalog's writer prices, never live data; a charge's `pricingSnapshot.source` reads `Flow writer price
 (model-catalog.json)` and its `providerCost.source` reads `models.dev snapshot <date>`, plus the fact's source for an
@@ -190,7 +193,7 @@ turn it off).
 
 Claude and GPT-5.6+ rows carry both write rates through `longCacheWrite` (Claude 1.25x input short, 2x long; OpenAI 1.25x short, 2.5x long).
 OpenAI GPT-5.6+ writer prices carry a 272K tier of absolute rates: the whole request at 2x input and cache, 1.5x output
-above it (`inputTierTokens` is its size). The snapshot has no effective dates; a `price` fact's report line says to delete it
+above it. The snapshot has no effective dates; a `price` fact's report line says to delete it
 once models.dev lists the rate.
 
 Each model row's `reasoning: { efforts, thinksByDefault? }` lists the levels models.dev gives in `reasoning_options`, as
@@ -202,9 +205,9 @@ a 400 on them, and no registered model gets a thinking budget. DeepSeek rows dec
 `model-data.json` fact, not inferred from `none`), the Anthropic models `projectToolSchema`, and every Gemini model (Hydrogen, through the
 Gemini `"*"` row) `functionCallIds`.
 
-Every model declares a tokenizer family with no fallback. No request sets an output limit; the registry maximum is
-subtracted once from the usable input window for compaction, and optional work reserves `outputReserveTokens` (capped
-at 65,536) instead.
+Every model declares a tokenizer family with no fallback. No request sets an output limit; compaction
+subtracts `outputReserveTokens(model, policy.outputReserveCeilingTokens)` (capped at 65,536 by default) once
+from both the compaction budget and the provider context window (`hardFitLimitTokens`).
 
 Thread Agent bindings retain their resolved model selection. A retired or unregistered stored model fails route
 resolution before provider dispatch; no local-data remapping or compatibility alias is allowed.

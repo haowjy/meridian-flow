@@ -107,21 +107,30 @@ function placedAfterAnchor(turns: readonly Turn[], turn: Turn): Turn[] | null {
   return [...turns.slice(0, at + 1), turn, ...turns.slice(at + 1)];
 }
 
-export function ensureSwitchTurnIn(
+export function ensureDividerTurnIn(
   state: { turns: Turn[]; dividers: HeldDividers },
-  threadId: string,
-  facts: SwitchTurnFacts,
+  turn: Turn,
   seq: string,
-  createdAt: string,
 ): { turns: Turn[]; dividers: HeldDividers } {
   const { turns: existing } = state;
-  if (existing.some((turn) => turn.id === facts.turnId)) return state;
-  const held = state.dividers.get(facts.turnId);
+  if (existing.some((candidate) => candidate.id === turn.id)) return state;
+  const held = state.dividers.get(turn.id);
   if (held) {
     const turns = placedAfterAnchor(existing, held.turn);
     return turns ? { turns, dividers: state.dividers } : state;
   }
-  const turn: Turn = {
+  return {
+    turns: placedAfterAnchor(existing, turn) ?? existing,
+    dividers: new Map(state.dividers).set(turn.id, { turn, seq }),
+  };
+}
+
+export function switchDividerTurn(
+  threadId: string,
+  facts: SwitchTurnFacts,
+  createdAt: string,
+): Turn {
+  return {
     id: facts.turnId,
     threadId,
     position: facts.position,
@@ -148,10 +157,6 @@ export function ensureSwitchTurnIn(
     forgottenBy: null,
     siblingIds: [],
     responses: [],
-  };
-  return {
-    turns: placedAfterAnchor(existing, turn) ?? existing,
-    dividers: new Map(state.dividers).set(facts.turnId, { turn, seq }),
   };
 }
 

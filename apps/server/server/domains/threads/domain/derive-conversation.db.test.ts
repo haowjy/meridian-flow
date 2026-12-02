@@ -767,6 +767,7 @@ else
         },
         modelRequestDebug: runtime.deps.modelRequestDebug,
         toolRegistry: runtime.deps.toolRegistry,
+        compactionPolicyFor: runtime.deps.compactionPolicyFor,
         config: { model: model.id },
       });
       const brief = await generateHandoffBrief(

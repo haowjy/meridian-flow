@@ -30,6 +30,7 @@ export interface TurnContextPreviewRouteDeps {
   connections?: ConnectionsPort;
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
   promptHintsFor: AssembleNextTurnContextInput["promptHintsFor"];
+  compactionPolicyFor: AssembleNextTurnContextInput["compactionPolicyFor"];
   eventSink?: EventSink;
 }
 
@@ -72,6 +73,7 @@ export async function handleGetTurnContextPreview(
     agentCatalog: deps.agentCatalog,
     gateway: deps.gateway,
     promptHintsFor: deps.promptHintsFor,
+    compactionPolicyFor: deps.compactionPolicyFor,
     threads: deps.repos.threads,
     toolRegistry: deps.toolRegistry,
     baseTools: deps.toolExecutor.getDefinitions?.(),

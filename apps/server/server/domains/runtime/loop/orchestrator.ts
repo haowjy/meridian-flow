@@ -24,6 +24,7 @@ import { MediaResolutionError, type MediaResolverPort } from "../ports/media-res
 import type { ChildRunCoordinator } from "../spawn/child-run-coordinator.js";
 import type { ToolExecutor, ToolRegistry } from "../tools/index.js";
 import { CompactionPreparationError } from "./compaction/decision.js";
+import type { CompactionPolicy } from "./compaction/index.js";
 import type { RunLoopDelivery, RunSessionDelivery } from "./delivery/runtime-delivery.js";
 import type { RunClaim, TurnCreditAdmission } from "./ports.js";
 import type { PromptHintName } from "./prompt-hint-catalog.js";
@@ -100,6 +101,7 @@ export interface OrchestratorDeps {
   mediaResolver: MediaResolverPort;
   mediaLinkWindowSeconds?: number;
   promptHintsFor(modelId: string | undefined): readonly PromptHintName[];
+  compactionPolicyFor(modelId: string | undefined): CompactionPolicy;
   documentEvidence: DocumentEvidence;
 }
 
