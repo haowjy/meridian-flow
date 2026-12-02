@@ -149,7 +149,7 @@ async function fixture() {
       result: typed ?? output,
       isError,
       metadata: {
-        documentRevisions: [{ documentId: "doc", uri: "manuscript://chapter.md", revision: "v1" }],
+        documentRevisions: [{ documentId: "doc", uri: "manuscript/chapter.md", revision: "v1" }],
       },
     });
     return { call, result };
@@ -180,7 +180,7 @@ describe("thread_history", () => {
     await f.block(first, "tool_use", {
       toolCallId: "reused",
       toolName: "read",
-      input: { path: "manuscript://first.md" },
+      input: { path: "manuscript/first.md" },
     });
     await f.block(first, "tool_result", {
       toolCallId: "reused",
@@ -190,7 +190,7 @@ describe("thread_history", () => {
     await f.block(second, "tool_use", {
       toolCallId: "reused",
       toolName: "read",
-      input: { path: "manuscript://second.md" },
+      input: { path: "manuscript/second.md" },
     });
     await f.block(second, "tool_result", {
       toolCallId: "reused",
@@ -199,8 +199,8 @@ describe("thread_history", () => {
     const text = output(
       await f.read({ order: "oldest_first", include: ["routine_calls", "tool_results"] }),
     );
-    expect(text).toContain('read({"path":"manuscript://first.md"})');
-    expect(text).toContain('read({"path":"manuscript://second.md"})');
+    expect(text).toContain('read({"path":"manuscript/first.md"})');
+    expect(text).toContain('read({"path":"manuscript/second.md"})');
     expect(text).not.toContain("FIRST SECRET");
     expect(text).not.toContain("SECOND SECRET");
 
@@ -317,7 +317,7 @@ describe("thread_history", () => {
       const f = await fixture();
       for (let turn = 1; turn <= 12; turn++) {
         const t = await f.turn();
-        await f.tool(t, "read", { path: `manuscript://a${turn}.md` }, "copy");
+        await f.tool(t, "read", { path: `manuscript/a${turn}.md` }, "copy");
         await f.text(t, `reply ${turn}`);
         await f.tool(t, "grep", { pattern: "x" }, []);
       }
@@ -368,7 +368,7 @@ describe("thread_history", () => {
     await f.text(partial, "half a senten");
     await failed(partial, "max_tokens");
     const hiddenCall = await f.turn();
-    await f.tool(hiddenCall, "read", { path: "manuscript://ch1.md" }, "copy");
+    await f.tool(hiddenCall, "read", { path: "manuscript/ch1.md" }, "copy");
     await failed(hiddenCall, "server_error");
     const stopped = await f.turn("assistant", null, "cancelled");
     await f.text(stopped, "stopped here");
@@ -385,7 +385,7 @@ describe("thread_history", () => {
   it("caps a long message at the item limit with a copyable item handle", async () => {
     const f = await fixture();
     const t = await f.turn();
-    await f.tool(t, "read", { path: "manuscript://ch1.md" }, "copy");
+    await f.tool(t, "read", { path: "manuscript/ch1.md" }, "copy");
     await f.text(t, `${"long sentence ".repeat(2000)}END`);
     const text = output(await f.read());
     expect(text).not.toContain("END");
@@ -450,7 +450,7 @@ describe("thread_history", () => {
     async (input) => {
       const f = await fixture();
       const t = await f.turn();
-      await f.tool(t, "read", { path: "manuscript://chapter.md" }, "COPY SENTINEL");
+      await f.tool(t, "read", { path: "manuscript/chapter.md" }, "COPY SENTINEL");
       await f.tool(
         t,
         "grep",
@@ -458,7 +458,7 @@ describe("thread_history", () => {
         {
           files: [
             {
-              uri: "manuscript://chapter.md",
+              uri: "manuscript/chapter.md",
               matches: [{ excerpt: "COPY SENTINEL", line: 1 }],
               matchCount: 1,
             },
@@ -472,7 +472,7 @@ describe("thread_history", () => {
         "write",
         {
           command: "replace",
-          path: "manuscript://chapter.md",
+          path: "manuscript/chapter.md",
           find: "old",
           content: "EDIT SENTINEL",
         },
@@ -483,7 +483,7 @@ describe("thread_history", () => {
         type: "reference",
         kind: "document",
         documentId: "11111111-1111-4111-8111-111111111111",
-        uri: "manuscript://chapter.md",
+        uri: "manuscript/chapter.md",
         text: "@chapter",
         read: { result: "COPY SENTINEL", revision: "y2:reference-revision" },
       } as JsonObject);
@@ -493,7 +493,7 @@ describe("thread_history", () => {
       expect(text).not.toContain("y2:");
       expect(text).not.toContain('"revision"');
       expect(text).toContain(
-        'write({"command":"replace","path":"manuscript://chapter.md","content":"EDIT SENTINEL","find":"old"})',
+        'write({"command":"replace","path":"manuscript/chapter.md","content":"EDIT SENTINEL","find":"old"})',
       );
       expect(text).not.toContain("edit record from");
       expect(result).toMatchObject({
@@ -504,7 +504,7 @@ describe("thread_history", () => {
       });
       if (input.include?.includes("tool_results")) {
         expect(text).toContain("[grep passages omitted]");
-        expect(text).toContain("manuscript://chapter.md (1 match)");
+        expect(text).toContain("manuscript/chapter.md (1 match)");
       }
       for (const handle of ["1.1", "1.2", "1.3"])
         expect(output(await f.read({ expand: handle }))).not.toContain("COPY SENTINEL");
@@ -525,12 +525,12 @@ describe("thread_history", () => {
     await f.tool(
       t,
       "write",
-      { command: "replace", content: "rejected edit", path: "manuscript://chapter.md" },
+      { command: "replace", content: "rejected edit", path: "manuscript/chapter.md" },
       "Write did not land: ERROR SENTINEL",
       true,
     );
     expect(output(await f.read())).toContain(
-      'write({"command":"replace","path":"manuscript://chapter.md","content":"rejected edit"}) → failed\nWrite did not land: ERROR SENTINEL',
+      'write({"command":"replace","path":"manuscript/chapter.md","content":"rejected edit"}) → failed\nWrite did not land: ERROR SENTINEL',
     );
     for (const result of [await f.read(), await f.read({ expand: 1 }), plain]) {
       const r = await f.turn();

@@ -54,7 +54,7 @@ export function buildExportLayout(
   const rootKeys = new Map<string, string>();
   for (const source of [...sources].sort((a, b) => (a.uri < b.uri ? -1 : a.uri > b.uri ? 1 : 0))) {
     const root = rootFor(source);
-    if (root) rootKeys.set(source.uri, root);
+    if (root) rootKeys.set(source.uri.replace(/\/?$/, "/"), root);
   }
   function folderOf(entry: ExportFolder, segments: readonly string[]): string | null {
     let parent = rootFor(entry);

@@ -28,7 +28,7 @@ export function prepareCompactionNotes(input: { threadId: ThreadId; turns: Turn[
     blockType: "text",
     sequence: 0,
     textContent:
-      "Before the compaction summary, you can write or update anything in scratch:// that needs updating from your current work. Only Scratch reads, listings, searches and writes run during this step.\n\nScratch holds shared working notes. The compaction summary carries this conversation forward, so no handoff file is needed. If Scratch is current, this step can finish without a tool call.",
+      "Before the compaction summary, you can write or update anything in .meridian/scratch/ that needs updating from your current work. Only Scratch reads, listings, searches and writes run during this step.\n\nScratch holds shared working notes. The compaction summary carries this conversation forward, so no handoff file is needed. If Scratch is current, this step can finish without a tool call.",
     status: "complete",
   });
   return {

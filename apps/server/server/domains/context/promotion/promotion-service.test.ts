@@ -186,7 +186,7 @@ __mergedSuite("promotion-and-flush.test.ts", () => {
       if (!promoted.ok) return;
       expect(promoted.value).toMatchObject({
         sourcePath,
-        resultsUri: "scratch://@w2/results/output/qc/overlay.png",
+        resultsUri: ".meridian/works/w2/scratch/results/output/qc/overlay.png",
         mimeType: "image/png",
         sizeBytes: 4,
         provenance: {

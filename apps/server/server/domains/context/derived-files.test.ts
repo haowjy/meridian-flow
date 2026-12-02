@@ -28,7 +28,7 @@ describe("derived files", () => {
     const copied = await prepareBinaryCopy({
       objectStore,
       source: {
-        uri: "manuscript://book.epub",
+        uri: "manuscript/book.epub",
         storageUrl: `object://meridian/${key}`,
         mimeType: "application/epub+zip",
         hasPreview: true,

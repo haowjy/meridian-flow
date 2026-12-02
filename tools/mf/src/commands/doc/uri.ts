@@ -70,7 +70,7 @@ export async function resolveUri(
     }
     if (chatRef === null) {
       throw usageError(
-        `uploads belong to a chat: use uploads://@<c-handle>/… or --chat <c-handle>`,
+        `uploads belong to a chat: use .meridian/chats/<c-handle>/uploads/… or --chat <c-handle>`,
       );
     }
     mount = { kind: "uploads", chatRef };
@@ -85,7 +85,7 @@ export async function resolveUri(
       rootRef = mount.owner.chatRef;
     } else {
       throw usageError(
-        "scratch belongs to a Work or a chat: use scratch://@<w-handle>/…, scratch://@<c-handle>/… or --work <w-handle>",
+        "scratch belongs to a Work or a chat: use .meridian/works/<w-handle>/scratch/…, .meridian/chats/<c-handle>/scratch/… or --work <w-handle>",
       );
     }
   }
@@ -137,6 +137,6 @@ export async function resolveDocumentRoom(
 
 export const PROJECT_OPTION = {
   project: { type: "string" as const, description: "Project id, or `default` (default)" },
-  work: { type: "string" as const, description: "Work for scratch URIs: its handle, such as w3" },
-  chat: { type: "string" as const, description: "Chat handle for uploads URIs: c12" },
+  work: { type: "string" as const, description: "Work for Scratch paths: its handle, such as w3" },
+  chat: { type: "string" as const, description: "Chat handle for upload paths: c12" },
 };

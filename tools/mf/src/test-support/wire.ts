@@ -398,7 +398,7 @@ function staticRoute(route: string, path: string): [number, unknown, boolean?] {
             aliases: [],
             extension: "",
             path: ["cover.png"],
-            uri: "kb://cover.png" as never,
+            uri: "kb/cover.png" as never,
             provisionalName: false,
             editable: false,
             disposition: "binary",

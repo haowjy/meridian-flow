@@ -1,5 +1,4 @@
 import { toHashline } from "@meridian/agent-edit";
-import { formatModelPath } from "@meridian/contracts/address";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
 import type { GrepPassage } from "../../context/index.js";
 
@@ -63,7 +62,7 @@ export function renderGrepFiles(
         : undefined,
       readonly,
     ].filter((note) => note !== undefined);
-    const address = formatModelPath(hit.uri);
+    const address = hit.uri;
     const head = notes.length > 0 ? `${address} (${notes.join(", ")})` : address;
     if (mode === "files_with_matches" || mode === "count") return head;
     if (cleared(hit)) return `${head}\n${CLEARED_GREP_PASSAGES}`;
@@ -84,9 +83,7 @@ export function renderGrepFileList({ files }: GrepToolResult): string {
   return [
     "[grep passages omitted]",
     ...files.map((hit) =>
-      hit.matchCount === undefined
-        ? formatModelPath(hit.uri)
-        : `${formatModelPath(hit.uri)} (${matches(hit.matchCount)})`,
+      hit.matchCount === undefined ? hit.uri : `${hit.uri} (${matches(hit.matchCount)})`,
     ),
   ].join("\n");
 }

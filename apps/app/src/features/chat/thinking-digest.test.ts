@@ -6,7 +6,7 @@ import { thinkingDigest } from "./thinking-digest";
 beforeEach(() => i18n.loadAndActivate({ locale: "en", messages: {} }));
 
 function tool(toolName: string, command?: string): ToolView {
-  const input = { path: "manuscript://chapter.md", ...(command ? { command } : {}) };
+  const input = { path: "manuscript/chapter.md", ...(command ? { command } : {}) };
   return {
     toolName,
     input,
@@ -38,14 +38,12 @@ it("omits successful writes and keeps reads without repeating the receipt", () =
   expect(thinkingDigest(foldDigest([tool("read"), create]))).toBe("Read 1 document");
   const read = (path: string) => ({ ...tool("read"), input: { path } });
   const sectionAndFile = [
-    read("manuscript://chapter-11.md#the-pill-hall"),
-    read("manuscript://chapter-11.md"),
+    read("manuscript/chapter-11.md#the-pill-hall"),
+    read("manuscript/chapter-11.md"),
   ];
   expect(thinkingDigest(foldDigest(sectionAndFile))).toBe("Read 1 document");
   expect(
-    thinkingDigest(
-      foldDigest([...sectionAndFile, read("manuscript://chapter-12.md#the-pill-hall")]),
-    ),
+    thinkingDigest(foldDigest([...sectionAndFile, read("manuscript/chapter-12.md#the-pill-hall")])),
   ).toBe("Read 2 documents");
 });
 

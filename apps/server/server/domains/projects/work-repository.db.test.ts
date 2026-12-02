@@ -256,7 +256,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(authority).toMatchObject({ workId: third.id, workHandle: "w3" });
       if (!authority) throw new Error("missing resolved authority");
       expect(sourceAddress("scratch", "notes.md", authority).normalized).toBe(
-        "scratch://@w3/notes.md",
+        ".meridian/works/w3/scratch/notes.md",
       );
     });
 
@@ -1171,7 +1171,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         status: "complete",
         content: {
           type: "media",
-          ref: { documentId: crypto.randomUUID(), uri: "uploads://reference.png" },
+          ref: { documentId: crypto.randomUUID(), uri: ".meridian/uploads/reference.png" },
           mediaType: "image/png",
           sizeBytes: 5,
           name: "reference.png",

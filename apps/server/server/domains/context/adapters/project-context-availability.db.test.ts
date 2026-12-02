@@ -65,7 +65,7 @@ describe.skipIf(!enabled)("project context placement privacy", () => {
     }
   });
 
-  it("shows a writer their project's and their own user:// nodes, and no one else's", async () => {
+  it("shows a writer their project's and their own ~/ nodes, and no one else's", async () => {
     const availability = createDrizzleProjectContextAvailability(database.current);
     const ask = (projectId: string, userId: string) =>
       availability.placed(

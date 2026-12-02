@@ -69,7 +69,7 @@ export function describeWriteMode(input: {
       return {
         label: "archived",
         instructions: [
-          "This Work's scratch:// is frozen and your permission is read, so you can't change any file here.",
+          "This Work's .meridian/scratch/ is frozen and your permission is read, so you can't change any file here.",
         ],
       };
     }
@@ -77,14 +77,14 @@ export function describeWriteMode(input: {
       return {
         label: "archived in auto-apply",
         instructions: [
-          "Changes outside scratch:// are written straight into the writer's documents, but this Work's scratch:// and any drafts it kept are frozen. To change those, unarchive it with work unarchive.",
+          "Changes outside .meridian/scratch/ are written straight into the writer's documents, but this Work's .meridian/scratch/ and any drafts it kept are frozen. To change those, unarchive it with work unarchive.",
         ],
       };
     }
     return {
       label: "archived in draft mode",
       instructions: [
-        "This Work's drafts and scratch:// are frozen, so your changes are refused. `work unarchive` unarchives it. In auto-apply, changes outside scratch:// are written straight into the writer's documents, and its drafts stay frozen.",
+        "This Work's drafts and .meridian/scratch/ are frozen, so your changes are refused. `work unarchive` unarchives it. In auto-apply, changes outside .meridian/scratch/ are written straight into the writer's documents, and its drafts stay frozen.",
       ],
     };
   }
@@ -96,7 +96,7 @@ export function describeWriteMode(input: {
   return {
     label: "draft mode",
     instructions: [
-      "Your changes wait in this chat's draft for the writer to review, except scratch:// changes, which are written straight away. " +
+      "Your changes wait in this chat's draft for the writer to review, except .meridian/scratch/ changes, which are written straight away. " +
         (input.noWork
           ? "The draft belongs to this conversation: its forks and subagents write into it too, and a handoff starts a fresh one."
           : "The writer picks which of this Work's drafts the chat writes into; other chats on the same draft write into it too."),
@@ -150,14 +150,14 @@ export function renderWorkContext(input: {
     ...(lineage
       ? [
           workScratch
-            ? `  scratch:// = ${workScratch} (this Work). Earlier No Work notes: ${lineage}.`
-            : `  scratch:// = ${lineage} (shared with forks and subagents). A handoff starts fresh notes.`,
+            ? `  .meridian/scratch/ = ${workScratch} (this Work). Earlier No Work notes: ${lineage}.`
+            : `  .meridian/scratch/ = ${lineage} (shared with forks and subagents). A handoff starts fresh notes.`,
           "  Rebinding never moves notes.",
         ]
       : []),
     ...(input.chatRef
       ? [
-          `  uploads:// = ${formatAddress({ mount: { kind: "uploads", chatRef: input.chatRef }, path: "" })} (this chat).`,
+          `  .meridian/uploads/ = ${formatAddress({ mount: { kind: "uploads", chatRef: input.chatRef }, path: "" })} (this chat).`,
         ]
       : []),
     "</work_context>",

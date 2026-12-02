@@ -1,7 +1,7 @@
 import type { WriteToolInput } from "@meridian/agent-edit/integration";
 import { modelResult } from "@meridian/agent-edit/integration";
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
-import { appendAddressPath, parseToolAddress } from "@meridian/contracts/address";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { ModelEditKey } from "@meridian/contracts/drafts";
 import { contextPortForThread } from "../../domains/context/index.js";
 import type { ShownDelta } from "../../domains/context/tree-commands/names-shown.js";
@@ -54,11 +54,6 @@ function commandOf(input: TreeToolInput): TreeCommand | WriteToolErrorOutput {
       };
     }
   }
-}
-
-function uriOfWritten(path: string): string {
-  const at = areaOfPath(path);
-  return at ? appendAddressPath(at.area, at.rest) : path;
 }
 
 function refusalOf(input: TreeToolInput, result: Extract<TreeResult, { ok: false }>) {
@@ -172,7 +167,7 @@ export async function runTreeToolCommand(
                   draftId: scope.view.draft as DraftId,
                 }
               : {}),
-            shownAt: uriOfWritten(result.shownAt),
+            shownAt: areaOfPath(result.shownAt)?.uri ?? result.shownAt,
           });
           handle = recorded.handle;
         },

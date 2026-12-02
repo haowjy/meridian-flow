@@ -140,7 +140,7 @@ export type FreshAssignment =
  * folder `folderFor` finds there. Each is spelled with its target kind; a
  * missing document gets a fresh ahead ref at `aheadAddress`, while a missing
  * folder keeps its directory address. External and contextual hrefs, and a
- * scheme root (no address to mint for), stay literal.
+ * source root (no address to mint for), stay literal.
  */
 export function assignFreshLink(input: {
   href: string;
@@ -192,9 +192,9 @@ export function assignFreshLink(input: {
 }
 
 /**
- * A written href as it is bound: a bare `uploads://name` means the writing chat's file only while
+ * A written href as it is bound: a bare `.meridian/uploads/name` means the writing chat's file only while
  * read from that chat, and a document outlives it, so a freshly written one is qualified to that
- * chat (`uploads://@<chat>/name`). Preparation (`writtenAddresses`) and assignment
+ * chat (`/.meridian/chats/<chat>/uploads/name`). Preparation (`writtenAddresses`) and assignment
  * (`assignFreshLink` callers) both read the href through here, so the address loaded is the
  * address bound.
  */

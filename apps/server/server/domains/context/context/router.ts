@@ -1,10 +1,5 @@
 import type { DraftOwner } from "@meridian/contracts";
-import {
-  type Address,
-  appendAddressPath,
-  formatAddress,
-  parseToolAddress,
-} from "@meridian/contracts/address";
+import { type Address, formatAddress, parseToolAddress } from "@meridian/contracts/address";
 import { validateContextEntryPath } from "@meridian/contracts/context-entry-validation";
 import {
   documentFilenameAt,
@@ -91,7 +86,7 @@ interface Dispatch {
 
 const scratchRoot = formatAddress({ mount: { kind: "scratch" }, path: "" });
 const uploadsRoot = formatAddress({ mount: { kind: "uploads" }, path: "" });
-const ENTRY_CREATION_DENIED_MESSAGE = `This context scheme does not allow creating files or folders. ${scratchRoot} is the authoring space. ${uploadsRoot} accepts files through upload intake.`;
+const ENTRY_CREATION_DENIED_MESSAGE = `This folder does not allow creating files or folders. ${scratchRoot}/ is the authoring space. ${uploadsRoot}/ accepts files through upload intake.`;
 const UPLOAD_FOLDER_CREATION_DENIED_MESSAGE =
   "This context scheme accepts flat files through upload intake; folders are not available here.";
 
@@ -109,7 +104,7 @@ type IdentityDestination = {
 };
 
 function joinContextPath(base: string, segments: readonly string[]): string {
-  return segments.length === 0 ? base : appendAddressPath(base, segments.join("/"));
+  return segments.length === 0 ? base : [base.replace(/\/$/, ""), ...segments].join("/");
 }
 
 function mutationDispatch(dispatch: Dispatch, origin?: WriteProvenance): MutationDispatch {

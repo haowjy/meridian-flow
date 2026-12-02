@@ -121,7 +121,7 @@ function createFixtureDocument(
   projectId: string,
   input: { path: string; content: string },
 ): string {
-  const uri = `kb://${input.path.replace(/^\//, "").replace(/\.md$/, "")}`;
+  const uri = `kb/${input.path.replace(/^\//, "").replace(/\.md$/, "")}`;
   const output = execFileSync(
     "./mf",
     ["doc", "put", uri, "--project", projectId, "--text", input.content, "--json"],

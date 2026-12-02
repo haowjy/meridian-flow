@@ -66,7 +66,9 @@ describe("resolveReadableThread", () => {
     const chatFiles = {
       ...emptyOwnerLookup,
       chat: async (_project: string, ref: string) =>
-        ref === "c2" ? { uploads: "uploads://@c2/", scratch: "scratch://@c2/" } : null,
+        ref === "c2"
+          ? { uploads: ".meridian/chats/c2/uploads/", scratch: ".meridian/chats/c2/scratch/" }
+          : null,
     };
     expect(
       await resolveReadableThread({
@@ -79,7 +81,7 @@ describe("resolveReadableThread", () => {
     ).toMatchObject({
       error: {
         message:
-          "Thread is not connected to this conversation. Files: uploads://@c2/ and scratch://@c2/.",
+          "Thread is not connected to this conversation. Files: .meridian/chats/c2/uploads/ and .meridian/chats/c2/scratch/.",
       },
     });
   });

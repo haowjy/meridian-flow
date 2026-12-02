@@ -135,7 +135,7 @@ const LsToolInputSchema = z
     path: z
       .string()
       .min(1)
-      .describe("Folder path or context URI; omit to list the roots.")
+      .describe("Folder path, e.g. `/` or `manuscript/`; omit to list all available roots.")
       .optional(),
     verbose: z.boolean().describe("Add each file's size and when it was last edited.").optional(),
     version: DocumentVersionSchema.optional(),
@@ -155,19 +155,19 @@ const GrepToolInputSchema = z
     path: z
       .string()
       .min(1)
-      .describe("URI prefix to search under, e.g. kb://, kb://protocols or a document.")
+      .describe("Path to search under, e.g. kb/, kb/protocols or a document.")
       .optional(),
     glob: z
       .string()
       .min(1)
       .describe(
-        "Only addresses below the scheme root matching this glob, e.g. lore/** or *chapter-0*.",
+        "Only paths below the source folder matching this glob, e.g. lore/** or *chapter-0*.",
       )
       .optional(),
     output_mode: z
       .enum(["content", "files_with_matches", "count"])
       .describe(
-        "content (default): matching passages with block hashes. files_with_matches: file URIs only. count: file URIs with match counts.",
+        "content (default): matching passages with block hashes. files_with_matches: file paths only. count: file paths with match counts.",
       )
       .optional(),
     "-i": z.boolean().describe("Ignore case.").optional(),
@@ -262,7 +262,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         description:
           DOCUMENT_NAMES_DESCRIPTION +
           "\n" +
-          "Change documents. In draft mode your changes to a document go to its draft, except `scratch://`, which is always edited directly. A list item is a block, and its indentation in the content places it.",
+          "Change documents. In draft mode your changes to a document go to its draft, except `.meridian/scratch/`, which is always edited directly. A list item is a block, and its indentation in the content places it.",
         inputSchema: modelToolSchema(WriteToolInputSchema),
       },
       input: WriteToolInputSchema,

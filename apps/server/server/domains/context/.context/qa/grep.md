@@ -27,10 +27,10 @@ Run the output and scope cases as separate replies, saving each result:
 grep_case '{"pattern":"Azure Dragon Seal","output_mode":"count"}'
 grep_case '{"pattern":"Azure Dragon Seal","output_mode":"files_with_matches"}'
 grep_case '{"pattern":"Azure Dragon Seal","head_limit":2}'
-grep_case '{"pattern":"Azure Dragon Seal","path":"manuscript://Act 1"}'
-grep_case '{"pattern":"Azure Dragon Seal","path":"manuscript://Act 1/Chapter 1.md"}'
+grep_case '{"pattern":"Azure Dragon Seal","path":"manuscript/Act 1"}'
+grep_case '{"pattern":"Azure Dragon Seal","path":"manuscript/Act 1/Chapter 1.md"}'
 grep_case '{"pattern":"Azure.*Seal","glob":"**/*.md"}'
-grep_case '{"pattern":"Azure Dragon Seal","path":"manuscript://Act 1","glob":"**/Chapter*.md"}'
+grep_case '{"pattern":"Azure Dragon Seal","path":"manuscript/Act 1","glob":"**/Chapter*.md"}'
 ```
 
 ## Cases
@@ -65,7 +65,7 @@ For a write's visibility, script a write and grep in one model reply, then repea
 from a draft-mode Work and a No Work chat:
 
 ```bash
-./mf thread send "$T" 'Write then search' --mock '[{"toolCalls":[{"name":"write","args":{"command":"create","path":"manuscript://grep-written.md","content":"GREPPABLE_WRITTEN_TOKEN"}},{"name":"grep","args":{"pattern":"GREPPABLE_WRITTEN_TOKEN"}}]},{"text":"done"}]' --json
+./mf thread send "$T" 'Write then search' --mock '[{"toolCalls":[{"name":"write","args":{"command":"create","path":"manuscript/grep-written.md","content":"GREPPABLE_WRITTEN_TOKEN"}},{"name":"grep","args":{"pattern":"GREPPABLE_WRITTEN_TOKEN"}}]},{"text":"done"}]' --json
 grep_case '{"pattern":"GREPPABLE_WRITTEN_TOKEN","version":"live"}'
 ```
 

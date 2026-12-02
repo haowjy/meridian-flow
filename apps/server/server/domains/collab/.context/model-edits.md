@@ -30,7 +30,7 @@ The edit holds the document owner's write key while it plans, so a second connec
 | Step | Where it went |
 |---|---|
 | Room read stepped outside the transaction | `DocumentRooms.read` inside it copies the stored rows |
-| Ahead-ref registration | `register` uses the command’s connection. A new waiting link to `user://` can add the target account’s key on a command rerun. |
+| Ahead-ref registration | `register` uses the command’s connection. A new waiting link to `~/` can add the target account’s key on a command rerun. |
 | `runInRootDrizzleReadSnapshot` in address resolution | joins the command transaction |
 | The model undo's capture snapshot | the ledger-only selection chooses grants; the selection runs again on room copies under the owner keys, and the answer is that selection's ([reversal](reversal.md)) |
 

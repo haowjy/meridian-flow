@@ -43,7 +43,7 @@ const CHAPTER_READ = modelResult({
   command: "read",
   status: "success",
   payload: {
-    path: "manuscript://chapter.md",
+    path: "manuscript/chapter.md",
     read: { format: "full" },
     blocks: [
       { extent: "full", relation: "document", items: [{ hash: "a1b2", body: "Chapter text." }] },
@@ -85,8 +85,8 @@ describe("document command recovery through the runtime loop", () => {
     const dispatched: Array<{ tool: string; input: unknown }> = [];
     const toolRegistry = documentToolRegistry(dispatched);
     const results = [
-      toolCall("write", "retired-read", { command: "read", path: "manuscript://chapter.md" }),
-      toolCall("read", "read-corrected", { path: "manuscript://chapter.md" }),
+      toolCall("write", "retired-read", { command: "read", path: "manuscript/chapter.md" }),
+      toolCall("read", "read-corrected", { path: "manuscript/chapter.md" }),
       textResult(),
     ];
     const gateway = scriptedGateway({ results });
@@ -124,14 +124,14 @@ describe("document command recovery through the runtime loop", () => {
           content: [
             {
               type: "text",
-              text: "status: success; path: manuscript://chapter.md; blocks: 1\n\na1b2|Chapter text.",
+              text: "status: success; path: manuscript/chapter.md; blocks: 1\n\na1b2|Chapter text.",
             },
           ],
           result: CHAPTER_READ,
         }),
       ]),
     );
-    expect(dispatched).toEqual([{ tool: "read", input: { path: "manuscript://chapter.md" } }]);
+    expect(dispatched).toEqual([{ tool: "read", input: { path: "manuscript/chapter.md" } }]);
     const assistantTurn = (await repos.turns.listByThread(thread.id)).find(
       (turn) => turn.role === "assistant",
     );
@@ -165,13 +165,13 @@ describe("document command recovery through the runtime loop", () => {
             type: "tool_use" as const,
             toolCallId: "edit-denied",
             toolName: "write",
-            input: { command: "replace", path: "manuscript://chapter.md", in: 1, content: "x" },
+            input: { command: "replace", path: "manuscript/chapter.md", in: 1, content: "x" },
           },
           {
             type: "tool_use" as const,
             toolCallId: "baseline-read",
             toolName: "read",
-            input: { path: "manuscript://chapter.md" },
+            input: { path: "manuscript/chapter.md" },
           },
         ],
         toolCalls: [],
@@ -222,7 +222,7 @@ describe("document command recovery through the runtime loop", () => {
         }),
       ]),
     );
-    expect(dispatched).toEqual([{ tool: "read", input: { path: "manuscript://chapter.md" } }]);
+    expect(dispatched).toEqual([{ tool: "read", input: { path: "manuscript/chapter.md" } }]);
 
     const assistantTurn = (await repos.turns.listByThread(thread.id)).find(
       (turn) => turn.role === "assistant",

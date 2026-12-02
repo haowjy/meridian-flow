@@ -28,7 +28,7 @@ export function spellDocumentHref(holderUri: string | null, target: LinkAddress)
   const at = parseToolAddress(target.uri);
   if (!at || isAddressRoot(at)) throw new RangeError(`Invalid target address: ${target.uri}`);
   const holder = holderUri ? parseToolAddress(holderUri) : null;
-  return spellHref(holder, at, { legacy: true }) + (target.kind === "folder" ? "/" : "");
+  return spellHref(holder, at) + (target.kind === "folder" ? "/" : "");
 }
 
 export function addressTitle(uri: string | null | undefined): string | null {

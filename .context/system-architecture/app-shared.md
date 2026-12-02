@@ -44,7 +44,7 @@ Pointer type, the phone shell, text size, theme, a ticking clock (`useClock`) an
 
 Helpers: utils, i18n and formatting.
 
-Context-URI parsing, formatting and thread titles.
+Mount addresses (`packages/contracts/src/address.ts`), document links and thread titles.
 
 - Kind: module
 - Paths: `apps/app/src/lib`

@@ -137,12 +137,12 @@ describe("owner lookup", () => {
 
   it("names a chat's Scratch by its Work, or in No Work by its lineage's first chat", async () => {
     await expect(lookup.chat("project", "c15")).resolves.toEqual({
-      uploads: "uploads://@c15/",
-      scratch: "scratch://@c12/",
+      uploads: ".meridian/chats/c15/uploads",
+      scratch: ".meridian/chats/c12/scratch",
     });
     await expect(lookup.chat("project", "c1")).resolves.toEqual({
-      uploads: "uploads://@c1/",
-      scratch: "scratch://@w3/",
+      uploads: ".meridian/chats/c1/uploads",
+      scratch: ".meridian/works/w3/scratch",
     });
   });
 
@@ -160,12 +160,12 @@ describe("owner lookup", () => {
       message: "Unknown Work Gone.",
     });
     await expect(lookup.workOwners("project")).resolves.toEqual([
-      { uri: "scratch://@w3/", label: "Tea Notes" },
-      { uri: "scratch://@w4/", label: "w9 (archived)" },
+      { uri: ".meridian/works/w3/scratch", label: "Tea Notes" },
+      { uri: ".meridian/works/w4/scratch", label: "w9 (archived)" },
     ]);
     await expect(lookup.chatOwners("project")).resolves.toEqual([
-      { uri: "scratch://@c15/", label: '"Map research"' },
-      { uri: "uploads://@c15/", label: '"Map research"' },
+      { uri: ".meridian/chats/c15/scratch", label: '"Map research"' },
+      { uri: ".meridian/chats/c15/uploads", label: '"Map research"' },
     ]);
   });
 });

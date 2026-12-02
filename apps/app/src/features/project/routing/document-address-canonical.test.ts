@@ -22,7 +22,7 @@ it("follows a reviewed identity through a rename or cross-source move", () => {
     editable: true,
     filetype: "markdown",
     schemaType: "document",
-    uri: "unfiled://Moved/Withern",
+    uri: ".meridian/unfiled/Moved/Withern",
     path: ["Moved", "Withern"],
     scope: { kind: "project", projectId: "project" },
   } as CatalogFileEntry;

@@ -42,7 +42,7 @@ export const SUBAGENT_GUIDANCE =
   "You are a subagent. Finish by calling return_result with a report for your parent.";
 
 const READ_PERMISSION_GUIDANCE =
-  "Your permission is read: you can read every file, and edit only scratch://.";
+  "Your permission is read: you can read every file, and edit only .meridian/scratch/.";
 
 export function agentGatewayMetaToGenerateParams(
   meta: Pick<ResolvedAgentConfiguration, "model" | "effort">,

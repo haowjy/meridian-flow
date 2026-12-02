@@ -3,7 +3,7 @@
 This page says what the code decided about the list and what a change to it must keep.
 
 The list (`@meridian/project-tree`: `ops` and `settle` lists in one Loro document per project,
-and per account for `user://`) is stored as one `document_snapshots` row, room key
+and per account for `~/`) is stored as one `document_snapshots` row, room key
 `tree:<list id>` and doc key `s`, rewritten whole by every change. The **list id** is the
 `tree_list_id` of its project, or of its account, a column of its own made with the owner, never
 the owner's id and never a node's or a document's. The list's `tree_lists` row (made with the owner by

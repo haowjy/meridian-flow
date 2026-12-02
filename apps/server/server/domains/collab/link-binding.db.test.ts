@@ -54,7 +54,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
       const aheadId = ref?.startsWith("ahead:") ? ref.slice("ahead:".length) : null;
       if (!aheadId) return null;
       const [row] = await db.select().from(linkAheadRefs).where(eq(linkAheadRefs.aheadId, aheadId));
-      return row ? `${row.scheme}://${row.path} in ${row.projectId}` : null;
+      return row ? `${row.scheme} ${row.path} in ${row.projectId}` : null;
     }
 
     it("binds in the writing transaction: refs survive and saves are desired state", async () => {
@@ -182,8 +182,8 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
       }
 
       try {
-        const target = (await ok(port.createTrackedDocument("manuscript://target", ""))).documentId;
-        const holder = (await ok(port.createTrackedDocument("manuscript://holder", ""))).documentId;
+        const target = (await ok(port.createTrackedDocument("manuscript/target", ""))).documentId;
+        const holder = (await ok(port.createTrackedDocument("manuscript/holder", ""))).documentId;
         const targetRef = `doc:${target}`;
         let soon: string | null = null;
 
@@ -196,7 +196,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
           {
             door: "writer overwrite binds a resolved link and mints one ahead",
             act: async () => {
-              await ok(port.write("manuscript://holder", "[T](target) and [S](soon).", writer));
+              await ok(port.write("manuscript/holder", "[T](target) and [S](soon).", writer));
               return holder;
             },
             refs: (refs) => {
@@ -208,13 +208,13 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
             door: "an overwrite after the target moved keeps every ref it leaves in place",
             act: async () => {
               await ok(
-                moveTo(port, "manuscript://target", "manuscript://moved/target", {
-                  expected: await entryAt(port, "manuscript://target"),
+                moveTo(port, "manuscript/target", "manuscript/moved/target", {
+                  expected: await entryAt(port, "manuscript/target"),
                 }),
               );
               await ok(
                 port.write(
-                  "manuscript://holder",
+                  "manuscript/holder",
                   "[T](moved/target) and [S](soon).\n\n[L](later)",
                   writer,
                 ),
@@ -229,7 +229,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
               (
                 await ok(
                   port.createTrackedDocument(
-                    "manuscript://imported",
+                    "manuscript/imported",
                     "[T](moved/target) and [S](soon).",
                     imported,
                   ),
@@ -242,7 +242,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
             act: async () =>
               (
                 await ok(
-                  port.createTrackedDocument("manuscript://uploaded", "[U](unwritten)", imported),
+                  port.createTrackedDocument("manuscript/uploaded", "[U](unwritten)", imported),
                 )
               ).documentId,
             refs: () => [expect.stringMatching(/^ahead:/)],
@@ -250,7 +250,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
           {
             door: "upload binding and text commit with finalize",
             act: async () => {
-              const bytes = new TextEncoder().encode("# Upload\n\n[Ahead](manuscript://future)");
+              const bytes = new TextEncoder().encode("# Upload\n\n[Ahead](/manuscript/future)");
               const uploaded = await uploadBytes(app.uploadIntake, app.objectStore, {
                 actorUserId: userId,
                 projectId,
@@ -263,13 +263,13 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
               return uploaded.value.documentId;
             },
             refs: () => [expect.stringMatching(/^ahead:/)],
-            markdown: "# Upload\n\n[Ahead](manuscript://future)\n",
+            markdown: "# Upload\n\n[Ahead](/manuscript/future)\n",
           },
           ...[writer, writerInThread].flatMap((actor) =>
             (["before", "after"] as const).map((when) => ({
               door: `a save and a writer's edit and unlink admitted ${when} it applies${"threadId" in actor.origin ? " (in a thread)" : ""}`,
               act: async () => {
-                const uri = `manuscript://merge-${when}-${"threadId" in actor.origin}`;
+                const uri = `manuscript/merge-${when}-${"threadId" in actor.origin}`;
                 const id = (await ok(port.createTrackedDocument(uri, "Original.\n\n[T](c)")))
                   .documentId;
                 const edit = await writerEdit(id);
@@ -288,7 +288,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
           {
             door: "a save in a thread is the overwrite agent-edit certifies: prose it kept keeps its roots",
             act: async () => {
-              const uri = "manuscript://certified";
+              const uri = "manuscript/certified";
               const id = (
                 await ok(
                   port.createTrackedDocument(uri, "First para.\n\nSecond para here.\n\nThird."),
@@ -317,7 +317,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
             (["before", "after"] as const).map((when) => ({
               door: `a save inserting above a kept paragraph keeps its items, anchors, and an edit to it admitted ${when} the save${"threadId" in actor.origin ? " (in a thread)" : ""}`,
               act: async () => {
-                const uri = `manuscript://kept-middle-${when}-${"threadId" in actor.origin}`;
+                const uri = `manuscript/kept-middle-${when}-${"threadId" in actor.origin}`;
                 const id = (
                   await ok(port.createTrackedDocument(uri, "Alpha.\n\nBravo.\n\nCharlie."))
                 ).documentId;
@@ -362,11 +362,8 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
           {
             door: "a new code file is created with its content, as code",
             act: async () =>
-              (
-                await ok(
-                  port.createTrackedDocument("manuscript://new.ts", 'const x = "[T](a.md)";'),
-                )
-              ).documentId,
+              (await ok(port.createTrackedDocument("manuscript/new.ts", 'const x = "[T](a.md)";')))
+                .documentId,
             refs: () => [],
             markdown: 'const x = "[T](a.md)";',
           },
@@ -390,7 +387,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
           }
         }
         expect(failures).toEqual([]);
-        expect(await registeredAddress(soon)).toBe(`manuscript://soon in ${projectId}`);
+        expect(await registeredAddress(soon)).toBe(`manuscript soon in ${projectId}`);
       } finally {
         await app.shutdown();
       }

@@ -6,7 +6,7 @@ import { IMPORT_LIMITS, ImportError, validateSelection } from "./manifest.js";
 function vault(entries: ImportSelection["entries"]): ImportSelection {
   return {
     importId: randomUUID(),
-    destination: { folderUri: "kb://" },
+    destination: { folderUri: "kb" },
     roots: [{ rootId: 0, kind: "folder", name: "Vault" }],
     folders: [],
     entries,

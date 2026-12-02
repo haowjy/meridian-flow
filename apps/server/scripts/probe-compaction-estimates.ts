@@ -190,7 +190,7 @@ async function completeToolTranscript(
             toolName: call.name,
             input: {
               ...(call.arguments as Record<string, unknown>),
-              uri: "scratch://drafts/chapter-47.md",
+              uri: ".meridian/scratch/drafts/chapter-47.md",
               query: corpus.request,
               excerpt,
             },
@@ -204,7 +204,7 @@ async function completeToolTranscript(
       toolName: call.name,
       input: {
         ...(call.arguments as Record<string, unknown>),
-        uri: "scratch://drafts/chapter-47.md",
+        uri: ".meridian/scratch/drafts/chapter-47.md",
         query: corpus.request,
         excerpt,
       },
@@ -227,7 +227,7 @@ async function completeToolTranscript(
               {
                 type: "text",
                 text: JSON.stringify({
-                  uri: "scratch://drafts/chapter-47.md",
+                  uri: ".meridian/scratch/drafts/chapter-47.md",
                   excerpt: repeat(corpus.prose ?? "", corpus.toolResultCopies ?? 1),
                 }),
               },

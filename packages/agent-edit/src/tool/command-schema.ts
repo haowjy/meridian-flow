@@ -168,7 +168,7 @@ const MUTATION_BRANCHES = {
 const NAMESPACE_BRANCHES = {
   move: {
     description:
-      "Move or rename a document or folder: from `from.path` to `path` (a folder ends in `/`). Its identity, content and history stay the same. Links to a moved document follow it. A `path` that ends in `/` and names another existing folder (or any folder, for a document) is the folder it goes into, under its own name; otherwise `path` is where the node itself ends up, its name included. To reorder, give the node's own `path` with `position`. `from.paths` moves several into the folder `path` at once. A move from a project's files to `user://`, or back, copies instead: the original stays where it is. A drafted move waits for the user's review.",
+      "Move or rename a document or folder: from `from.path` to `path` (a folder ends in `/`). Its identity, content and history stay the same. Links to a moved document follow it. A `path` that ends in `/` and names another existing folder (or any folder, for a document) is the folder it goes into, under its own name; otherwise `path` is where the node itself ends up, its name included. To reorder, give the node's own `path` with `position`. `from.paths` moves several into the folder `path` at once. A move from a project's files to `~/`, or back, copies instead: the original stays where it is. A drafted move waits for the user's review.",
     fields: {
       from: z
         .object({
@@ -338,7 +338,7 @@ function refineMutation(value: unknown, ctx: z.RefinementCtx, targetKey: TargetK
 }
 
 const ENGINE_TARGET = {
-  file: z.string().describe("Document path or context URI."),
+  file: z.string().describe("Document path."),
   documentId: z.string().optional(),
   tool_use_id: z.string().optional(),
 };
@@ -348,7 +348,7 @@ const READ_TARGET = {
     .string()
     .min(1)
     .describe(
-      "Document path or context URI; a bare path means `manuscript://`. Append `#heading-slug` for one section. " +
+      "Document path, e.g. `manuscript/Chapter 1`. Append `#heading-slug` for one section. " +
         DOCUMENT_NAMES_DESCRIPTION,
     ),
   version: DocumentVersionSchema.optional(),
@@ -358,7 +358,7 @@ const WRITE_TARGET = {
     .string()
     .min(1)
     .describe(
-      "The document this command creates or changes: a path or context URI. For `move`, the destination. `move` and `delete` take whole documents; other commands may add `#heading-slug` for one section. " +
+      "Path of the document this command creates or changes. For `move`, the destination. `move` and `delete` take whole documents; other commands may add `#heading-slug` for one section. " +
         DOCUMENT_NAMES_DESCRIPTION,
     ),
 };

@@ -84,7 +84,7 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
       finalPath: "pic.png",
       objectKey: "k",
       fileType: "image",
-      canonicalUri: "uploads://pic.png",
+      canonicalUri: ".meridian/uploads/pic.png",
       state: "finalized",
       createdAt: new Date("2026-01-01T00:00:00Z"),
     } as never);
@@ -154,9 +154,17 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
         { label: "test.ahead_register", writeKeys: { projects: [p] } },
         () =>
           registry.register([
-            { aheadId: ahead, holderProjectId: p, address: "scratch://@c1/note.toml" },
-            { aheadId: deletedAhead, holderProjectId: p, address: "scratch://@c1/deleted.toml" },
-            { aheadId: hiddenAhead, holderProjectId: p, address: "scratch://@c1/hidden/note.toml" },
+            { aheadId: ahead, holderProjectId: p, address: ".meridian/chats/c1/scratch/note.toml" },
+            {
+              aheadId: deletedAhead,
+              holderProjectId: p,
+              address: ".meridian/chats/c1/scratch/deleted.toml",
+            },
+            {
+              aheadId: hiddenAhead,
+              holderProjectId: p,
+              address: ".meridian/chats/c1/scratch/hidden/note.toml",
+            },
           ]),
       );
       if (door === "chat")
@@ -168,7 +176,7 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
       else await workRepo.restore(work as never, p);
       await expect(placed()).resolves.toMatchObject({ entry: { entryId: note } });
       await expect(placed(upload)).resolves.toMatchObject({
-        entry: { uri: "uploads://@c1/pic.png" },
+        entry: { uri: ".meridian/chats/c1/uploads/pic.png" },
       });
       await expect(createDrizzleChatUploads(db).list(p, root)).resolves.toEqual({
         uploads: [{ documentId: upload, attachedAt: "2026-01-01T00:00:00.000Z" }],

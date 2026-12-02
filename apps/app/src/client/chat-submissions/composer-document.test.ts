@@ -34,7 +34,7 @@ it("projects unique owned uploads in occurrence order without changing the submi
   const upload = {
     intakeId: "intake-1",
     documentId: "doc-1",
-    uri: "kb://notes.md",
+    uri: "kb/notes.md",
   };
   const reference = {
     kind: "document",
@@ -59,7 +59,7 @@ it("projects unique owned uploads in occurrence order without changing the submi
     ownedUploads: [upload],
   });
   expect(message.text).toBe(
-    "Compare [notes](kb://notes.md)[notes](kb://notes.md)[notes](kb://notes.md)",
+    "Compare [notes](/kb/notes.md)[notes](/kb/notes.md)[notes](/kb/notes.md)",
   );
   expect(message.references).toEqual([
     {

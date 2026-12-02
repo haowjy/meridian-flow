@@ -221,8 +221,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await drafting.reply(async (edit) => {
         result = await edit("write", {
           command: "move",
-          from: { path: "scratch://@w2/sect-notes" },
-          path: "manuscript://sect-notes",
+          from: { path: ".meridian/works/w2/scratch/sect-notes" },
+          path: "manuscript/sect-notes",
         });
       });
 
@@ -331,7 +331,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("a stale path reaches the node the model meant, and the result says what the writer did", async () => {
       const script = await start();
       const { call } = await script.begin();
-      await call("ls", { path: "manuscript://" });
+      await call("ls", { path: "manuscript/" });
       await asWriter((writer) => writer.rename(LIVE, WRITER, CH1, "The Fall"));
       const moved = await call("write", {
         command: "move",
@@ -340,7 +340,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       expect(moved.isError, text(moved)).toBeFalsy();
       expect(text(moved)).toMatch(
-        /^status: success; path: manuscript:\/\/part1\/The Fall; write: e\d+; version: live\n\nconcurrent tree changes by the user:\n {2}renamed: manuscript:\/\/ch1 → The Fall$/,
+        /^status: success; path: manuscript\/part1\/The Fall; write: e\d+; version: live\n\nconcurrent tree changes by the user:\n {2}renamed: manuscript\/ch1 → The Fall$/,
       );
       expect(await placement(CH1)).toMatchObject({ name: "The Fall" });
     });
@@ -348,12 +348,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("a name given to another document since still reaches the node the model was shown", async () => {
       const script = await start();
       const { call } = await script.begin();
-      await call("ls", { path: "manuscript://" });
+      await call("ls", { path: "manuscript/" });
       await asWriter((writer) => writer.rename(LIVE, WRITER, CH1, "The Fall"));
       const fresh = await treeSeeder(db).document(SOURCE_ID, "ch1", { actor: WRITER });
       const deleted = await call("write", { command: "delete", path: "ch1" });
       expect(deleted.isError, text(deleted)).toBeFalsy();
-      expect(text(deleted)).toContain("renamed: manuscript://ch1 → The Fall");
+      expect(text(deleted)).toContain("renamed: manuscript/ch1 → The Fall");
       expect((await placement(CH1))?.deletedAt).not.toBeNull();
       expect((await placement(fresh))?.deletedAt).toBeNull();
       const again = await call("write", { command: "delete", path: "ch1" });
@@ -372,7 +372,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         path: "Arc 2/",
       });
       expect(text(moved)).toContain("moved: 2 of 3");
-      expect(text(moved)).toContain("not moved: manuscript://missing (not found)");
+      expect(text(moved)).toContain("not moved: manuscript/missing (not found)");
       const deleted = await call("write", { command: "delete", path: "Arc 2/" });
       expect(text(deleted)).toMatch(
         /^status: success; write: e\d+; version: live; deleted: 2 inside$/,
@@ -430,7 +430,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const { call } = await script.begin();
         await call("write", { command: "move", from: { path: "ch1" }, path: "part1/ch1" });
         const undone = await call("write", { command: "undo", path: "part1/ch1" });
-        expect(text(undone), text(undone)).toContain("status: reversed; path: manuscript://ch1");
+        expect(text(undone), text(undone)).toContain("status: reversed; path: manuscript/ch1");
         expect(await placement(CH1)).toMatchObject({ name: "ch1" });
       });
 
@@ -511,19 +511,19 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(text(first), text(first)).toContain("undone: e");
         const second = await call("write", { command: "undo", path: "part1/ch2" });
         expect(second.isError, text(second)).toBeFalsy();
-        expect(text(second)).toContain("status: reversed; path: manuscript://ch2");
-        expect(await ls(call, "manuscript://")).toContain("\n  ch1");
+        expect(text(second)).toContain("status: reversed; path: manuscript/ch2");
+        expect(await ls(call, "manuscript/")).toContain("\n  ch1");
         await call("write", { command: "move", from: { path: "ch1" }, path: "part1/ch1" });
         await call("write", { command: "replace", path: "part1/ch1", find: "one", content: "1" });
         ({ call } = await script.begin());
         const both = await call("write", { command: "undo", path: "part1/ch1", count: 2 });
         expect(both.isError, text(both)).toBeFalsy();
-        expect(await ls(call, "manuscript://")).toContain("\n  ch1");
+        expect(await ls(call, "manuscript/")).toContain("\n  ch1");
         call = await live(await start());
         await call("write", { command: "create", path: "born", content: "Fresh." });
         const gone = await call("write", { command: "undo", path: "born" });
         expect(gone.isError, text(gone)).toBeFalsy();
-        expect(await ls(call, "manuscript://")).not.toContain("born");
+        expect(await ls(call, "manuscript/")).not.toContain("born");
       });
 
       it("undoing a folder create leaves what the writer put in it, and the folder standing", async () => {
@@ -540,9 +540,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         });
         const undone = await call("write", { command: "undo", path: "newfolder/" });
         expect(text(undone), text(undone)).toContain(
-          "kept: manuscript://newfolder/ with manuscript://newfolder/another, added by the user",
+          "kept: manuscript/newfolder/ with manuscript/newfolder/another, added by the user",
         );
-        expect(await ls(call, "manuscript://newfolder/")).toContain("another");
+        expect(await ls(call, "manuscript/newfolder/")).toContain("another");
       });
 
       it("a refused move stores nothing", async () => {
@@ -553,14 +553,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           path: "part1/new/part1/",
         });
         expect(text(refused)).toContain("inside itself");
-        expect(await ls(call, "manuscript://part1/")).not.toContain("new/");
+        expect(await ls(call, "manuscript/part1/")).not.toContain("new/");
       });
 
       it("every printed path is a name shown: a read, a grep hit, and a listing record what they printed", async () => {
         const call = await live(await start());
-        await call("ls", { path: "manuscript://" });
+        await call("ls", { path: "manuscript/" });
         await asWriter((writer) => writer.rename(LIVE, WRITER, CH1, "NewName"));
-        expect(text(await call("read", { path: "ch1" }))).toContain("path: manuscript://NewName");
+        expect(text(await call("read", { path: "ch1" }))).toContain("path: manuscript/NewName");
         await asWriter((writer) => writer.rename(LIVE, WRITER, CH1, "Third"));
         const fresh = await asNewDoc("NewName");
         const deleted = await call("write", { command: "delete", path: "NewName" });
@@ -571,9 +571,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       it("grep records the paths it printed", async () => {
         const call = await live(await start());
-        expect(
-          text(await call("grep", { pattern: "Chapter one", path: "manuscript://" })),
-        ).toContain("ch1");
+        expect(text(await call("grep", { pattern: "Chapter one", path: "manuscript/" }))).toContain(
+          "ch1",
+        );
         await asWriter((writer) => writer.rename(LIVE, WRITER, CH1, "Moved"));
         const fresh = await asNewDoc("ch1");
         const deleted = await call("write", { command: "delete", path: "ch1" });
@@ -608,8 +608,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       it("a move into a folder deleted since is made and the folder stands: kept, with who deleted it", async () => {
         const call = await live(await start());
-        await call("ls", { path: "manuscript://part1/" });
-        await call("ls", { path: "manuscript://" });
+        await call("ls", { path: "manuscript/part1/" });
+        await call("ls", { path: "manuscript/" });
         await asWriter((writer) => {
           const folder = [...writer.view(LIVE).nodes.values()].find((n) => n.name === "part1");
           writer.delete(LIVE, WRITER, folder?.id as string);
@@ -621,7 +621,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         });
         expect(moved.isError, text(moved)).toBeFalsy();
         expect(text(moved)).toContain(
-          "kept: manuscript://part1/, deleted by the user after you last listed it",
+          "kept: manuscript/part1/, deleted by the user after you last listed it",
         );
         expect((await placement(CH1))?.deletedAt).toBeNull();
       });
@@ -629,7 +629,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       it("restore reaches the Trash of its own source, and again brings the older one", async () => {
         const call = await live(await start());
         await call("write", { command: "delete", path: "ch1" });
-        await call("write", { command: "delete", path: "scratch://@w2/sect-notes" });
+        await call("write", { command: "delete", path: ".meridian/works/w2/scratch/sect-notes" });
         const refused = await call("write", { command: "restore", path: "sect-notes" });
         expect((await placement(SCRATCH_NOTE))?.deletedAt).not.toBeNull();
         expect(text(refused)).not.toContain("status: success");
@@ -646,7 +646,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       it("a reply that only moved, copied and created has a card, and its Undo takes it back", async () => {
         const script = await start();
         const { call } = await script.begin();
-        await call("write", { command: "move", from: { path: "ch1" }, path: "user://mine" });
+        await call("write", { command: "move", from: { path: "ch1" }, path: "~/mine" });
         await call("write", { command: "move", from: { path: "ch2" }, path: "part1/" });
         await call("write", { command: "create", path: "fresh", content: "Hi." });
         const sync = composed.app.documentSync;
@@ -684,10 +684,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(await card(clicked)).toEqual(undone);
         expect(await receipts()).toBe(stored);
         const { call: after } = await script.begin();
-        expect(await ls(after, "manuscript://")).toContain("ch1");
-        expect(await ls(after, "manuscript://")).toContain("ch2");
-        expect(await ls(after, "manuscript://")).not.toContain("fresh");
-        expect(await ls(after, "user://")).not.toContain("mine");
+        expect(await ls(after, "manuscript/")).toContain("ch1");
+        expect(await ls(after, "manuscript/")).toContain("ch2");
+        expect(await ls(after, "manuscript/")).not.toContain("fresh");
+        expect(await ls(after, "~/")).not.toContain("mine");
         expect(
           await sync.getDocumentAndTreeChip(THREAD.threadId as never, THREAD.turnId as never),
         ).toMatchObject({ undone: true, control: "view_change" });
@@ -720,17 +720,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           ran += 1;
           return copied;
         };
-        expect(await mine.execute(id, copyTo("manuscript://a/"), "manuscript://a/", run)).toEqual(
+        expect(await mine.execute(id, copyTo("manuscript/a/"), "manuscript/a/", run)).toEqual(
           copied,
         );
-        expect(await mine.execute(id, copyTo("manuscript://a/"), "manuscript://a/", run)).toEqual(
+        expect(await mine.execute(id, copyTo("manuscript/a/"), "manuscript/a/", run)).toEqual(
           copied,
         );
-        expect(await mine.execute(id, copyTo("manuscript://b/"), "manuscript://b/", run)).toEqual(
-          conflict("manuscript://b/"),
+        expect(await mine.execute(id, copyTo("manuscript/b/"), "manuscript/b/", run)).toEqual(
+          conflict("manuscript/b/"),
         );
-        expect(await theirs.execute(id, copyTo("manuscript://a/"), "manuscript://a/", run)).toEqual(
-          conflict("manuscript://a/"),
+        expect(await theirs.execute(id, copyTo("manuscript/a/"), "manuscript/a/", run)).toEqual(
+          conflict("manuscript/a/"),
         );
         expect(ran).toBe(1);
       });
@@ -749,14 +749,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const moved = await call("write", {
           command: "move",
           from: { path: "ch1" },
-          path: "user://mine",
+          path: "~/mine",
         });
         expect(moved.isError, text(moved)).toBeFalsy();
         expect(text(moved)).toContain("the original is still at");
         const { call: liveCall } = await script.begin();
-        expect(await ls(liveCall, "user://")).toContain("mine");
-        expect(await ls(call, "manuscript://")).toContain("ch1");
-        expect(await drafting.text("user://mine")).toContain("Chapter ONE.");
+        expect(await ls(liveCall, "~/")).toContain("mine");
+        expect(await ls(call, "manuscript/")).toContain("ch1");
+        expect(await drafting.text("~/mine")).toContain("Chapter ONE.");
         expect(await script.text("ch1")).toContain("Chapter one.");
         const draftedMove = await call("write", {
           command: "move",
@@ -770,7 +770,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ).toEqual(
           expect.arrayContaining([
             expect.objectContaining({ documentId: CH1, scope: "draft" }),
-            expect.objectContaining({ uri: "user://mine", scope: "live" }),
+            expect.objectContaining({ uri: "~/mine", scope: "live" }),
           ]),
         );
         expect(
@@ -790,7 +790,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           commandId: randomUUID() as never,
         });
         expect(undone.status, JSON.stringify(undone)).toBe("reversed");
-        expect(await ls(liveCall, "user://")).not.toContain("mine");
+        expect(await ls(liveCall, "~/")).not.toContain("mine");
         expect(await drafting.text("ch1")).toContain("Chapter one.");
         expect(
           await sync.getDocumentAndTreeChip(OTHER.threadId as never, OTHER.turnId as never),

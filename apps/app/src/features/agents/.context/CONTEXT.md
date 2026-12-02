@@ -41,8 +41,7 @@ revisions.
   `mode` is a subagent.
 - The picker shows no level (Project, Yours, Built-in); rows that share a name add their file
   name as a quiet meta, and the detail shows the file's address.
-- Copy spells the levels `.agents/` and `~/.agents/`; `agents://` and `user://.agents` never
-  reach the screen. `areaOf` (`context-schemes.ts`) names a path of the writer's level
+- Copy spells the levels `.agents/` and `~/.agents/`. `areaOf` (`context-schemes.ts`) names a path of the writer's level
   `~/.agents/...` wherever a location is printed.
 
 ## Diff since the last save

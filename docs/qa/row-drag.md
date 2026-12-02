@@ -12,7 +12,7 @@ current pass claim.
    `Book 1/Part Two/Act 2` holding `chapter-1`, `chapter-2`, `chapter-3`; a KB
    folder `characters` holding `keeper` and `mara`; a named Work with a chat
    bound to it; that Work's Scratch holding `research/Gate history`,
-   `Bell timing` and `Scene notes` (`./mf doc put 'scratch://@<work>/...'`).
+   `Bell timing` and `Scene notes` (`./mf doc put '.meridian/scratch/@<work>/...'`).
 3. Open the owned app origin in `agent-browser --session row-drag`, and open `chapter-2` in the Editor.
 
 Tool notes: agent-browser clicks don't carry held modifier keys, so send

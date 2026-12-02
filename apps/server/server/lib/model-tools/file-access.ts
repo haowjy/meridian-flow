@@ -138,8 +138,8 @@ function fileAccessMessage({ reason, facts }: FileAccessDenied): string {
   if (reason === "agent_read_only") {
     const scratch = formatAddress({ mount: { kind: "scratch" }, path: "" });
     return facts?.mount.kind === "scratch"
-      ? `You can't change another Work's or chat's Scratch with read permission. Write to this chat's ${scratch} instead.`
-      : `You can't make that change with read permission. Write to this chat's ${scratch} instead.`;
+      ? `You can't change another Work's or chat's Scratch with read permission. Write to this chat's ${scratch}/ instead.`
+      : `You can't make that change with read permission. Write to this chat's ${scratch}/ instead.`;
   }
   return "You can't make that change here. Use ls to find an editable path.";
 }

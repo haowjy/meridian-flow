@@ -1,4 +1,4 @@
-import { appendAddressPath, parseToolAddress } from "@meridian/contracts/address";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { sourceAddress, sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type {
@@ -60,7 +60,7 @@ function uriMap(tree: OrganizedTree): Map<string, string> {
     const base = parent
       ? uri(parent.id)
       : (destinations.get(node.area)?.uri ?? sourceAddress(node.area, "").normalized);
-    const value = `${appendAddressPath(base, node.segment ?? node.filename)}${node.kind === "folder" ? "/" : ""}`;
+    const value = `${base.replace(/\/$/, "")}/${node.segment ?? node.filename}${node.kind === "folder" ? "/" : ""}`;
     memo.set(id, value);
     return value;
   };

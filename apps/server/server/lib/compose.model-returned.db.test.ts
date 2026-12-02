@@ -403,7 +403,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const { runtime, call } = await reply(LIVE_CHAT);
       await writeMarkdown(runtime.app.documentSync, {
         documentId: CH1,
-        markdown: "[Self](manuscript://ch1)",
+        markdown: "[Self](/manuscript/ch1)",
         origin: { type: "user", actorUserId: USER_ID },
         threadId: LIVE_CHAT.threadId,
       });

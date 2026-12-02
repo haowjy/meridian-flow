@@ -5,7 +5,7 @@ import type {
 } from "@meridian/agent-edit/integration";
 import { modelResult, splitDocumentFile } from "@meridian/agent-edit/integration";
 import type { ResponseAuthorship } from "@meridian/contracts";
-import { formatModelPath, parseToolAddress } from "@meridian/contracts/address";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { AgentPermission } from "@meridian/contracts/agents";
 import {
   type MeridianError,
@@ -180,11 +180,11 @@ export function operationFailed(operation: string, reason: string): string {
 }
 
 const roots = [
-  ...PROJECT_CONTEXT_TREE_SCHEMES.map((scheme) => sourceAddress(scheme, "").normalized),
+  ...PROJECT_CONTEXT_TREE_SCHEMES.map((scheme) =>
+    sourceAddress(scheme, "").normalized.replace(/\/?$/, "/"),
+  ),
   SKILLS_URI_ROOT,
-]
-  .map(formatModelPath)
-  .join(", ");
+].join(", ");
 
 export function contextErrorMessage(
   operation: string,
@@ -194,17 +194,17 @@ export function contextErrorMessage(
   switch (error.code) {
     case "invalid_uri":
       if (error.unknownScheme !== undefined)
-        return `Unknown scheme "${error.unknownScheme}". Use one of these schemes: ${roots}.`;
+        return `Unknown scheme "${error.unknownScheme}". Use a path under one of these folders: ${roots}.`;
       return error.reason;
     case "not_found":
       return (
         error.message ??
         (missingFolderAt === undefined
           ? operationFailed(operation, error.code)
-          : `No folder at ${formatModelPath(missingFolderAt)}. Writing a file under this path creates the folder.`)
+          : `No folder at ${missingFolderAt}. Writing a file under this path creates the folder.`)
       );
     case "permission_denied":
-      return `This operation isn't allowed at ${formatModelPath(error.uri)}. Use ls to check the available paths.`;
+      return `This operation isn't allowed at ${error.uri}. Use ls to check the available paths.`;
     default:
       return (
         ("message" in error ? error.message : undefined) ?? operationFailed(operation, error.code)

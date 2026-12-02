@@ -1,6 +1,6 @@
 # core/tree-list
 
-The browser's copy of a project's tree list (or the account's, for `user://`): a `LoroDoc`
+The browser's copy of a project's tree list (or the account's, for `~/`): a `LoroDoc`
 plus its sync status, per list, per account. Every screen that shows a name or a place reads it
 through `client/query/useProjectTree.ts` (a source's tree from the replay) and writes it through
 `core/project-tree/tree-actions.ts` (records appended to this copy).

@@ -1,5 +1,5 @@
 import { removerName, splitDocumentFile } from "@meridian/agent-edit/integration";
-import { appendAddressPath, formatModelPath, parseToolAddress } from "@meridian/contracts/address";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import { readActor } from "@meridian/project-tree";
 import { sourceRootOf } from "../../domains/context/index.js";
@@ -43,14 +43,16 @@ export async function printedNames(
   return read.ok ? read.value : undefined;
 }
 
-export function areaOfPath(path: string): { area: string; rest: string } | null {
+export function areaOfPath(path: string): { area: string; rest: string; uri: string } | null {
   const parsed = parseToolAddress(path);
   const source = parsed && sourcePathOf(parsed);
   if (!parsed || !source) return null;
   const { path: rest } = source;
+  const trailingSlash = rest && path.trimEnd().endsWith("/") ? "/" : "";
   return {
     area: sourceRootOf(parsed, rest),
-    rest: rest && path.trimEnd().endsWith("/") ? `${rest}/` : rest,
+    rest: rest + trailingSlash,
+    uri: parsed.normalized + trailingSlash,
   };
 }
 
@@ -92,7 +94,7 @@ export async function reachShown(
   if (!reached.ok || reached.value.kind === "unresolved") return { path };
   if (reached.value.kind === "gone") {
     const { why, by } = reached.value;
-    const name = formatModelPath(path);
+    const name = path;
     if (why === "purged")
       return { path, gone: `${name} was emptied from Trash and is gone for good.` };
     if (why === "other_version") {
@@ -111,7 +113,7 @@ export async function reachShown(
   }
   const value = reached.value;
   return {
-    path: `${appendAddressPath(value.uri, leaf)}${fragment === undefined ? "" : `#${fragment}`}`,
+    path: `${leaf ? `${value.uri.replace(/\/$/, "")}/${leaf}` : value.uri}${fragment === undefined ? "" : `#${fragment}`}`,
     delta: value.delta,
     node: value.node,
     ...(value.kept ? { kept: value.kept } : {}),

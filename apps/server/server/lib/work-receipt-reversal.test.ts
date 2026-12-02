@@ -77,7 +77,7 @@ describe("Work receipt reversal", () => {
       combineWorkReversalOutcome(
         {
           status: "reversed",
-          documents: [{ documentId: "document-a", uri: "manuscript://a", status: "reversed" }],
+          documents: [{ documentId: "document-a", uri: "manuscript/a", status: "reversed" }],
         },
         [
           {

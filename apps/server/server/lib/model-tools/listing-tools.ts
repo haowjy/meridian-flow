@@ -1,4 +1,3 @@
-import { formatModelPath } from "@meridian/contracts/address";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { segmentOf } from "@meridian/project-tree";
 import type { ContextFileEntry } from "../../domains/context/index.js";
@@ -49,7 +48,7 @@ export function createLsHandler(deps: ToolWiringDeps) {
     if (path && reached?.gone) return toolError({ code: "not_found", message: reached.gone });
     if (reached?.node && reached.node.kind !== "folder") {
       return toolError({
-        message: `${formatModelPath(reached.path)} is a ${reached.node.kind}, not a folder.`,
+        message: `${reached.path} is a ${reached.node.kind}, not a folder.`,
       });
     }
     const result = await context.port.list(reached?.path ?? path, { wordCounts: verbose });

@@ -38,7 +38,7 @@ function documentResult(kind: "current" | "alias"): DocumentAddressResult {
         scope: { kind: "project", projectId: "project-id" },
         name: "doc",
         path: ["doc"],
-        uri: "kb://project/doc",
+        uri: "kb/project/doc",
         aliases: [],
         hasProperties: false,
         provisionalName: false,
@@ -61,7 +61,7 @@ it("names the document by the replay's file when the address resolved there", ()
     name: "old.md",
     aliases: [],
     path: "/old.md",
-    uri: "kb://project/old.md",
+    uri: "kb/project/old.md",
     provisionalName: false,
     hasProperties: false,
     editable: true,
@@ -127,7 +127,7 @@ it("keeps a review address out of the live view and repairs only its review addr
   const navigation = navigationFixture(href, { replaceEntry });
   const result = documentResult("current");
   if (result.kind === "unavailable") throw new Error("Invalid fixture");
-  result.document.entry.uri = "manuscript://doc";
+  result.document.entry.uri = "manuscript/doc";
   const onAdmission = vi.fn();
   await withReactRoot(
     <ProjectAddressDocument

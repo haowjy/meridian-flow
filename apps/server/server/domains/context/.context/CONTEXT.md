@@ -22,8 +22,7 @@ prose document copied there reads as unavailable until phase 3 converts it.
 
 The unified `ContextPort` reads tool paths with `parseToolAddress`, then picks a
 `context_sources` slug and a source-relative path at the storage boundary. The inverse
-is `sourceAddress`. Pass the Address to `formatAddress` to print: it still spells the
-legacy schemes while clients are moving to plain paths. A bare name such as `Chapter 1`
+is `sourceAddress`. Print with `formatAddress` (see the [Address contract](../../../../../../packages/contracts/.context/CONTEXT.md#addresses-and-owners)). A bare name such as `Chapter 1`
 continues to mean manuscript. An explicit Space folder, `/`, `~/`, or `.meridian/`
 does not take that fallback.
 
@@ -211,7 +210,7 @@ read-back. Only records that create new nodes claim ids. Each submission keeps t
   Work's version needs nothing more: its Live room starts empty, and its text lands there.
 - **Move and rename.** Within a list a move, rename or reorder is a record of a tree command
   (`port.treeCommand`; the model's `move`, the browser's own records). A move writes no document
-  bytes. A move stays in one list: a project's files are one, the account's `user://` another.
+  bytes. A move stays in one list: a project's files are one, the account's `~/` another.
   Between the two the action is Copy (`port.copy`, `copy/copy-command.ts`), which leaves the
   original where it is; the model's `move` across the two runs it (`lib/model-tools/tree-copy-across.ts`).
 - **Delete.** Every delete, the writer's, the upload remove and the AI's, drafted or live, is a tree command.
@@ -336,7 +335,7 @@ a Work's, a lineage's or a chat's Scratch or uploads, and whose it is.
   owner: the project's own, each Work's until the Work is purged (an archived or deleted Work's
   stay read-only for new sessions), each lineage's and each chat's, while the source itself has not ended
   (a trashed chat's lineage or uploads end with it, and come back on restore). `GET /api/account/context-sources` answers the
-  account's own `user://`. Each source carries the `authority` its addresses are spelled with.
+  account's own `~/`. Each source carries the `authority` its addresses are spelled with.
 - A source that begins (its first write provisions it), ends or comes back (a chat trashed or
   restored) publishes a truth-free `context-sources-hint` on the project's
   subscription through `ProjectHintPort`, after commit. A lost hint leaves the browser stale

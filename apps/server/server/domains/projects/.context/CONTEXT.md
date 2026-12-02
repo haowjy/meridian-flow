@@ -12,7 +12,7 @@ takes the account and new project write keys, rechecks for a live project and se
 "has a live project" lock-free (`ensureDefaultBootstrapReady`), and only an account without one
 enters the locked bootstrap: running it on every request made the warm path pay for work it no
 longer needed. So after the writer deletes their last project, the next sign-in makes another.
-No project is special: the home folder (`~`, `user://`) is the account's own source, made with
+No project is special: the home folder (`~/`) is the account's own source, made with
 the account by a trigger, not a source of the first project. A failed seed leaves the account
 without a project for a later attempt and doesn't fail the request that found it. `./mf
 --project default` reads the oldest live project from `GET /api/projects` and has no route that

@@ -136,7 +136,7 @@ else
         kind: "found",
         document: { name: "Chapter 1", extension: "", fileType: "markdown" },
       });
-      expect(first.uri).toBe("manuscript://Chapter 1");
+      expect(first.uri).toBe("manuscript/Chapter 1");
     });
 
     it("rolls back interrupted materialization and provisions cleanly on retry", async () => {

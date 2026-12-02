@@ -9,9 +9,9 @@ The stack runs with `DEV_AUTH_BYPASS=1`, so the app opens signed in. Seed a chat
 then a folder with one document and an empty subfolder:
 
 ```bash
-./mf doc put "manuscript://Act 1/Opening.md" --text "Opening scene"
-./mf doc put "manuscript://Act 1/Battle/Draft.md" --text "Draft"
-./mf doc rm "manuscript://Act 1/Battle/Draft.md"   # leaves Battle empty
+./mf doc put "manuscript/Act 1/Opening.md" --text "Opening scene"
+./mf doc put "manuscript/Act 1/Battle/Draft.md" --text "Draft"
+./mf doc rm "manuscript/Act 1/Battle/Draft.md"   # leaves Battle empty
 ```
 
 1. **Picker.** In the chat composer type `@`, choose Manuscript, then Act 1.
@@ -35,7 +35,7 @@ then a folder with one document and an empty subfolder:
    it exposes a menu popup.
 4. **Editor link.** Open Opening in the Editor and type `@`, then mention Act 1.
    The link chip has a folder icon; the stored Markdown (`./mf doc read
-   "manuscript://Act 1/Opening.md"` after the save) is
+   "manuscript/Act 1/Opening.md"` after the save) is
    `[Act 1](<../Act 1/>)`. Hover shows Act 1. Click it: the drill-in
    menu opens below the link. Escape closes it and returns the caret to the
    prose. The link menu's Open does the same.
@@ -48,7 +48,7 @@ then a folder with one document and an empty subfolder:
    location, while the message text keeps its send-time label. Focus it and
    press Shift+F10: its context menu opens. Run `./mf thread
    context <thread>` and confirm the user message contains the send-time
-   Markdown link (`[Act 1](<manuscript://Act 1/>)`). Run `./mf thread view
+   Markdown link (`[Act 1](</manuscript/Act 1/>)`). Run `./mf thread view
    <thread> --json` and confirm no folder read was inlined (`readDocuments`
    remains zero). Delete the folder: the chip turns dashed and opens nothing.
 7. **Deleted folder in an open menu.** Mention a folder in the composer, delete
@@ -65,9 +65,9 @@ then a folder with one document and an empty subfolder:
      --data "{\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"name\":\"Foreign Scratch\"}" --json)
    work_id=$(printf '%s' "$work" | jq -r .id)
    work_handle=$(printf '%s' "$work" | jq -r .handle)
-   ./mf doc put "scratch://Remote Folder/Seed.md" --work "$work_handle" --text "Seed"
-   ./mf doc put "manuscript://Foreign Folder Link.md" \
-     --text "[Remote Folder](<scratch://@$work_handle/Remote Folder/>)"
+   ./mf doc put ".meridian/scratch/Remote Folder/Seed.md" --work "$work_handle" --text "Seed"
+   ./mf doc put "manuscript/Foreign Folder Link.md" \
+     --text "[Remote Folder](</.meridian/works/$work_handle/scratch/Remote Folder/>)"
    ```
 
    Open Foreign Folder Link in the Editor. Remote Folder resolves with a filled
@@ -82,15 +82,15 @@ then a folder with one document and an empty subfolder:
 
    ```bash
    project_id=$(./mf project default --json | jq -r .projectId)
-   child_id=$(./mf doc put "manuscript://Folder Probe/Child.md" --text "Child" --json | jq -r .documentId)
-   ./mf doc put "manuscript://Folder Probe Holder.md" \
-     --text '[Folder](<manuscript://Folder Probe/>)'
+   child_id=$(./mf doc put "manuscript/Folder Probe/Child.md" --text "Child" --json | jq -r .documentId)
+   ./mf doc put "manuscript/Folder Probe Holder.md" \
+     --text '[Folder](</manuscript/Folder Probe/>)'
    ```
 
    Rename `Folder Probe` to `Folder Probe Renamed` in the Files tree, then read the holder:
 
    ```bash
-   ./mf doc read "manuscript://Folder Probe Holder.md"
+   ./mf doc read "manuscript/Folder Probe Holder.md"
    ```
 
    The read returns the Folder link with `Folder Probe Renamed/` as its
@@ -102,7 +102,7 @@ then a folder with one document and an empty subfolder:
    ```bash
    ./mf api POST "/api/projects/$project_id/links/resolve" --data "$(jq -nc \
      --arg holderDocumentId "$child_id" \
-     '{baseUri: "manuscript://Folder Probe Renamed/Child", holderDocumentId: $holderDocumentId, links: [{ref: null, href: "../Folder Probe Renamed/"}]}')" --json
+     '{baseUri: "manuscript/Folder Probe Renamed/Child", holderDocumentId: $holderDocumentId, links: [{ref: null, href: "../Folder Probe Renamed/"}]}')" --json
    ```
 
    The answer is the folder named `Folder Probe Renamed`, not `gone`. Finally,
@@ -114,7 +114,7 @@ then a folder with one document and an empty subfolder:
    print(json.dumps({
        "baseUri": None,
        "links": [
-           {"ref": f"folder:{uuid.uuid4()}", "href": f"manuscript://Batch {i}/"}
+           {"ref": f"folder:{uuid.uuid4()}", "href": f"/manuscript/Batch {i}/"}
            for i in range(129)
        ],
    }))
@@ -127,8 +127,8 @@ then a folder with one document and an empty subfolder:
    adapter's 128-identity call limit. Clean up the probe:
 
    ```bash
-   ./mf doc rm "manuscript://Folder Probe Holder.md"
-   ./mf doc rm "manuscript://Folder Probe Renamed/Child.md"
+   ./mf doc rm "manuscript/Folder Probe Holder.md"
+   ./mf doc rm "manuscript/Folder Probe Renamed/Child.md"
    ```
 
    Delete the `Folder Probe Renamed` folder from the Files tree.

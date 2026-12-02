@@ -45,7 +45,8 @@ reads from the Space (with a manuscript fallback for an unqualified name).
 An href can climb across Space folders but cannot walk out of its mount.
 
 - A wire address is a string. Parse it into an Address where its mount or path is
-  needed. Format it at the boundary; the formatter still spells legacy schemes.
+  needed. Print plain paths with `formatAddress`. The reader in `src/address.ts` still
+  accepts legacy schemes in tool input and stored hrefs; do not print them.
 - Storage adapters use `sourcePathOf` and `sourceAddress` to cross between mounts
   and source slugs. The slug is still part of the storage and internal tree API.
 - A Work or chat handle names an owner without granting access. Href traversal
@@ -57,8 +58,9 @@ An href can climb across Space folders but cannot walk out of its mount.
 Link identity is in the [Links KB page][links]. In the code:
 
 - Build ref-bearing hrefs with `storedHref({ kind, uri }, suffix)`, not string concatenation:
-  `#`, `?` and `%` in filenames are data. Addresses are decoded canonical URIs; stored `href`
-  and `src` values are escaped spellings.
+  `#`, `?` and `%` in filenames are data. Addresses are decoded plain paths; stored `href`
+  and `src` values are escaped and rooted (e.g. `/kb/Kael`, `/.meridian/unfiled/idea`,
+  `~/notes`). A leading `/` names the active Space even from a home document.
 - `document-ref.ts` preserves malformed present refs so they resolve as gone instead of
   falling back to the link's address.
 - `resolveStoredLinkAddress` returns the target's `{ kind, uri, suffix }` once; hosts carry

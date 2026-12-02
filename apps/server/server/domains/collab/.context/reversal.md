@@ -163,7 +163,7 @@ each live list's receipts back in one walk (`takeBackAll`) in the list that hold
 receipt, so the two histories are one. The model's `undo` reads the same fate (`runTreeUndo`):
 `taken` answers `reversed` and records the empty reversal, a receipt that stayed answers
 `cant_undo_changed`, the card's skip, or `purged` when what it touched is gone (the card's `purged` too). A reply that touched both a project's
-files and `user://` locks both lists; nothing moves between them, so each receipt goes back in
+files and `~/` locks both lists; nothing moves between them, so each receipt goes back in
 its own list. A reply that only changed the tree has a card: its documents are listed from the
 turn's tree receipts too (`readTurnTreeTargets`), its folders as well (`readTurnFolderTargets`:
 a folder has no document, so the item carries the node id with `folder: true` and no door), and
@@ -193,7 +193,7 @@ and `revert` the receipt
 the handle names. Tree records go back through the package's `takeBackAll`, which finds the live
 copy of an applied or restored change by `carries`, and takes back only what the receipt did:
 what others put in a folder it made stands and keeps it standing. The records an Undo makes name
-what they take back (`undoes`), including Undo receipts. A model `move` between a project and `user://`
+what they take back (`undoes`), including Undo receipts. A model `move` between a project and `~/`
 is a copy into the other list: its receipt is the copy's `create`, and its Undo deletes the copy.
 A model `undo` that takes tree and text steps together is one command (the tree receipts
 first, then the text engine's), so a refusal of the text half takes the tree half back with it.

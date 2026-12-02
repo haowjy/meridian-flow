@@ -80,7 +80,7 @@ if (!RUN) {
     });
 
     async function seedUpload(documentId: string, suffix: string) {
-      const uri = `uploads://@c1/map-${suffix}.png`;
+      const uri = `.meridian/chats/c1/uploads/map-${suffix}.png`;
       const { treeSeeder } = await import("../../../test-support/tree-seed.js");
       await treeSeeder(firstDb).file(
         SOURCE,

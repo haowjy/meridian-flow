@@ -1,4 +1,3 @@
-import { formatModelPath } from "@meridian/contracts/address";
 import type { DocumentFileType } from "@meridian/contracts/protocol";
 import type { JsonValue } from "@meridian/contracts/threads";
 
@@ -47,14 +46,12 @@ function lsResultText(value: JsonValue): string {
   }
   const folder = asFolder(value.uri);
   const lines = value.entries.map((entry) => `  ${entryLine(entry, folder)}`);
-  return [formatModelPath(folder), ...(lines.length > 0 ? lines : ["  (empty)"])].join("\n");
+  return [folder, ...(lines.length > 0 ? lines : ["  (empty)"])].join("\n");
 }
 
 function entryLine(entry: LsEntry, folder?: string): string {
   const relative =
-    folder && entry.uri.startsWith(folder)
-      ? entry.uri.slice(folder.length)
-      : formatModelPath(entry.uri);
+    folder && entry.uri.startsWith(folder) ? entry.uri.slice(folder.length) : entry.uri;
   const name = entry.kind === "directory" ? asFolder(relative) : relative;
   const notes = [
     entry.fileType,

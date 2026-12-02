@@ -91,10 +91,6 @@ function scratchOwner(ref: string): ScratchOwner | null {
   return isChatRef(ref) ? { kind: "chat", chatRef: ref } : null;
 }
 
-function ownerRef(owner: ScratchOwner): string {
-  return owner.kind === "work" ? owner.workHandle : owner.chatRef;
-}
-
 function segments(path: string): string[] {
   return path.split("/").filter((part) => part !== "" && part !== ".");
 }
@@ -208,7 +204,7 @@ export function resolveHref(href: string, holder: Address | null): Address | nul
     : makeAddress(holder.mount, parts.join("/"));
 }
 
-function formatPlainAddress({ mount, path }: AddressParts): string {
+export function formatAddress({ mount, path }: AddressParts): string {
   switch (mount.kind) {
     case "space":
       return isExplicitSpaceRoot(path.split("/", 1)[0]) ? path : `/${path}`;
@@ -230,41 +226,7 @@ function formatPlainAddress({ mount, path }: AddressParts): string {
   }
 }
 
-export function formatAddress(target: AddressParts, options?: { model: true }): string {
-  const { mount, path } = target;
-  if (
-    options?.model &&
-    ((mount.kind === "space" && (path === ".agents" || path.startsWith(".agents/"))) ||
-      (mount.kind === "home" && (path === ".agents" || path.startsWith(".agents/"))))
-  )
-    return formatPlainAddress(target) + (mount.kind === "space" && path === ".agents" ? "/" : "");
-  // Legacy owned schemes would read a contextual path's leading @ as an owner token.
-  if (
-    path.startsWith("@") &&
-    ((mount.kind === "scratch" && !mount.owner) || (mount.kind === "uploads" && !mount.chatRef))
-  ) {
-    return `/${formatPlainAddress(target)}`;
-  }
-  switch (mount.kind) {
-    case "space": {
-      const area = spaceAreaOf(path);
-      // Space paths outside the legacy areas have no scheme spelling.
-      return area ? `${area.area}://${area.rest}` : `/${path}`;
-    }
-    case "home":
-      return `user://${path}`;
-    case "scratch":
-      return `scratch://${mount.owner ? `@${ownerRef(mount.owner)}/` : ""}${path}`;
-    case "uploads":
-      return `uploads://${mount.chatRef ? `@${mount.chatRef}/` : ""}${path}`;
-  }
-}
-
-export function spellHref(
-  holder: Address | null,
-  target: Address,
-  options?: { legacy: true },
-): string {
+export function spellHref(holder: Address | null, target: Address): string {
   const from = holder?.path.split("/") ?? [];
   const to = target.path.split("/");
   let path: string;
@@ -272,31 +234,16 @@ export function spellHref(
     holder?.path &&
     target.path &&
     sameMount(holder.mount, target.mount) &&
-    (from[0] === to[0] || (options?.legacy && target.mount.kind !== "space"))
+    (from[0] === to[0] || (from.length === 1 && to.length === 1))
   ) {
     from.pop();
     let shared = 0;
     while (shared < from.length && shared < to.length - 1 && from[shared] === to[shared]) shared++;
     path = [...from.slice(shared).map(() => ".."), ...to.slice(shared)].join("/");
-    if (SCHEME.test(path.trimStart()) || path === "~" || path.startsWith("~/")) path = `./${path}`;
-  } else if (options?.legacy) {
-    path = formatAddress(target);
+    if (SCHEME.test(path.trimStart()) || /^(?:~|\.meridian)(?:\/|$)/.test(path)) path = `./${path}`;
   } else {
-    path = formatPlainAddress(target);
+    path = formatAddress(target);
     if (!path.startsWith("/") && target.mount.kind !== "home") path = `/${path}`;
   }
   return path.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F");
-}
-
-export function formatModelPath(raw: string): string {
-  const address = parseToolAddress(raw);
-  if (!address || address.normalized.replace(/\/$/, "") !== raw.replace(/\/$/, "")) return raw;
-  const formatted = formatAddress(address, { model: true });
-  return raw.endsWith("/") && !formatted.endsWith("/") ? `${formatted}/` : formatted;
-}
-
-export function appendAddressPath(base: string, rest: string): string {
-  const address = parseToolAddress(base);
-  if (!address) throw new RangeError(`Not an address: ${base}`);
-  return formatAddress({ ...address, path: [address.path, rest].filter(Boolean).join("/") });
 }

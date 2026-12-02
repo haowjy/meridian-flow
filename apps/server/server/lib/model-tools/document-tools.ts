@@ -19,7 +19,7 @@ import {
   survivingDraftNotice,
 } from "@meridian/agent-edit/integration";
 import type { DocumentId, DraftOwner, ThreadId } from "@meridian/contracts";
-import { formatModelPath, parseToolAddress } from "@meridian/contracts/address";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { ClosedOwnerWhy, ReturnedWhy } from "@meridian/contracts/commands";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import { parseDocumentFilename, readSegment, sourcePathOf } from "@meridian/contracts/protocol";
@@ -399,7 +399,7 @@ export async function readTrackedDocument(
     };
   if (reached.node?.kind === "folder") {
     const { entries } = reached.node;
-    const message = `${formatModelPath(reached.path)} is a folder with ${entries} ${entries === 1 ? "entry" : "entries"}.`;
+    const message = `${reached.path} is a folder with ${entries} ${entries === 1 ? "entry" : "entries"}.`;
     return { ...writeToolError("read", message, "document_not_found", { path }), revision: null };
   }
   const address = await resolveDocumentAddress(call.context, "read", reached.path);

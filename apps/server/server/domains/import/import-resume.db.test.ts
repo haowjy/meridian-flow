@@ -120,7 +120,7 @@ describe.runIf(enabled)("import resume", () => {
 
     const input: ImportSelection = {
       importId: randomUUID(),
-      destination: { folderUri: "kb://" },
+      destination: { folderUri: "kb" },
       roots: [{ rootId: 0, kind: "folder", name: "Vault" }],
       folders: [],
       entries: [{ entryId: 0, rootId: 0, path: "Ch5.docx", size: 4, modifiedAt: 1 }],
@@ -230,7 +230,7 @@ describe.runIf(enabled)("import resume", () => {
     });
     const input: ImportSelection = {
       importId: randomUUID(),
-      destination: { folderUri: "kb://" },
+      destination: { folderUri: "kb" },
       roots: [{ rootId: 0, kind: "file", name: "note.md" }],
       folders: [],
       entries: [{ entryId: 0, rootId: 0, path: "", size: 6, modifiedAt: 1 }],

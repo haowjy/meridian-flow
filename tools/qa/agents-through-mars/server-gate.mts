@@ -60,7 +60,7 @@ const threadId = (created: string) => /([0-9a-f-]{36})/.exec(created)?.[1] as st
 try {
   await check("a file with an Error is left out of the Save and no chat binds it", async () => {
     const slug = `gate-${Date.now().toString(36)}`;
-    const path = `agents://agents/${slug}.md`;
+    const path = `.agents/agents/${slug}.md`;
     const projectId = mf("project", "default").trim();
     mf(
       "doc",
@@ -109,7 +109,7 @@ try {
       );
       assert.match(sent, /permission_denied/);
       assert.match(sent, /agent_read_only/);
-      assert.throws(() => mf("doc", "read", "manuscript://Scene"), /No live document/);
+      assert.throws(() => mf("doc", "read", "manuscript/Scene"), /No live document/);
     },
   );
 

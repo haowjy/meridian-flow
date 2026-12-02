@@ -23,10 +23,10 @@ describe("draft-tree reader observations", () => {
     for (const code of ["io_error", "permission_denied", "invalid_operation"]) {
       const view = reader({ ok: false, error: { code, message: "broken observer" } });
       await expect(view.text("hidden.md")).rejects.toThrow(
-        /manuscript:\/\/hidden.md.*broken observer/,
+        /manuscript\/hidden.md.*broken observer/,
       );
       await expect(view.idAt("hidden.md")).rejects.toThrow(
-        /manuscript:\/\/hidden.md.*broken observer/,
+        /manuscript\/hidden.md.*broken observer/,
       );
     }
     const absent = reader({ ok: false, error: { code: "not_found", message: "absent" } });
@@ -36,7 +36,7 @@ describe("draft-tree reader observations", () => {
 
   it("a successful stat without a document id is malformed, not absent", async () => {
     await expect(reader({ ok: true, value: {} }).idAt("hidden.md")).rejects.toThrow(
-      /manuscript:\/\/hidden.md.*document id/,
+      /manuscript\/hidden.md.*document id/,
     );
   });
 });

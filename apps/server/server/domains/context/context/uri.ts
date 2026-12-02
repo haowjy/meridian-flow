@@ -8,12 +8,12 @@ export function ownerPathHint(kind: "works" | "chats"): string {
 
 export function invalidAddress(uri: string, address: Address | null): ContextError {
   if (address) {
-    const [root, kind] = address.path.split("/");
+    const [root, kind, , folder] = address.path.split("/");
     return {
       code: "not_found",
       uri: address.normalized,
       ...(root === ".meridian" && (kind === "works" || kind === "chats")
-        ? { message: ownerPathHint(kind) }
+        ? { message: ownerPathHint(folder === "uploads" ? "chats" : kind) }
         : {}),
     };
   }

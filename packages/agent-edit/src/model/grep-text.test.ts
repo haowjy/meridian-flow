@@ -8,20 +8,20 @@ import { markdownPlainText, markdownTextView } from "./markdown-text-view.js";
 const codec = markdownCodec({ schema: buildDocumentSchema() });
 
 const cases: Array<[name: string, markdown: string, target: string, inBody?: string]> = [
-  ["titled link, match after", '[the hall](kb://a "Title") then TARGET', "TARGET"],
-  ["titled link with <a b>", '[the hall](<kb://a b> "Title") then TARGET', "TARGET"],
-  ["titled image", '![pic](kb://img.png "cap") and TARGET', "TARGET"],
-  ["untitled link", "[the hall](kb://a) then TARGET", "TARGET"],
-  ["destination with parentheses", "[the hall](kb://a\\(b\\)) then TARGET", "TARGET"],
-  ["title after the match", '[the TARGET hall](kb://a "Title") then more', "TARGET"],
+  ["titled link, match after", '[the hall](/kb/a "Title") then TARGET', "TARGET"],
+  ["titled link with <a b>", '[the hall](</kb/a b> "Title") then TARGET', "TARGET"],
+  ["titled image", '![pic](/kb/img.png "cap") and TARGET', "TARGET"],
+  ["untitled link", "[the hall](/kb/a) then TARGET", "TARGET"],
+  ["destination with parentheses", "[the hall](/kb/a\\(b\\)) then TARGET", "TARGET"],
+  ["title after the match", '[the TARGET hall](/kb/a "Title") then more', "TARGET"],
   [
     "match spanning the link",
-    '[the hall](kb://a "Title") then TARGET',
+    '[the hall](/kb/a "Title") then TARGET',
     'hall]("Title") then',
-    'hall](kb://a "Title") then',
+    'hall](/kb/a "Title") then',
   ],
-  ["escaped text", "LIVE\\_ONLY [x](kb://a) and LIVE\\_ONLY", "LIVE_ONLY"],
-  ["two links", '[a](kb://1 "t") [b](<kb://2 x>) [c](kb://3) TARGET', "TARGET"],
+  ["escaped text", "LIVE\\_ONLY [x](/kb/a) and LIVE\\_ONLY", "LIVE_ONLY"],
+  ["two links", '[a](/kb/1 "t") [b](</kb/2 x>) [c](/kb/3) TARGET', "TARGET"],
 ];
 
 describe("bodyRange", () => {

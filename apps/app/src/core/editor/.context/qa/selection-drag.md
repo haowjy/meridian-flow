@@ -9,9 +9,9 @@ instead of copying it.
 ## Setup
 
 An owned stack (`pnpm dev`). In a throwaway project
-seed `manuscript://Notes` and `manuscript://Shelf/Item` first, then `manuscript://Chapter 1`
+seed `manuscript/Notes` and `manuscript/Shelf/Item` first, then `manuscript/Chapter 1`
 with two long paragraphs (each three or more lines), a link line
-(`[the notes](<manuscript://Notes>) and some words`), a 2×2 table and thirty filler paragraphs.
+(`[the notes](</manuscript/Notes>) and some words`), a 2×2 table and thirty filler paragraphs.
 The link resolves only if its target exists when the chapter is created. Open the chapter and
 expand the Shelf folder in the tree. Open it at 1440×900. Drive with a real mouse path (`agent-browser mouse
 move/down/up` or CDP `Input.dispatchMouseEvent`; double and triple presses need an explicit
