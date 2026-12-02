@@ -29,10 +29,12 @@ export function SidePicker({
   projectId,
   name,
   icon,
+  flushStart = false,
 }: {
   projectId: string;
   name: string | null;
   icon: ReactNode;
+  flushStart?: boolean;
 }) {
   const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
   const [open, setOpen] = useState(false);
@@ -45,6 +47,7 @@ export function SidePicker({
           aria-label={name === null ? t`Open in side panel` : t`Side panel, ${name}`}
           aria-expanded={open}
           aria-haspopup="dialog"
+          data-flush-start={flushStart && name ? "" : undefined}
           className={cn("focus-ring min-w-0 text-left", titleChipClass(name ? "tab" : "quiet"))}
         >
           {icon}

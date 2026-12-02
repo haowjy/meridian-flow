@@ -18,6 +18,7 @@ import {
   useFadeHold,
 } from "@/features/editor/chrome";
 
+import { documentLocationLabel } from "./link-location";
 import { useLinkResolution } from "./useLinkResolution";
 
 const HINT_GAP_PX = 6;
@@ -36,6 +37,16 @@ export function LinkHint({ editor, hint }: { editor: Editor; hint: LinkHintTarge
 
   if (!shown || !href || !rect || !overlay || typeof document === "undefined") return null;
 
+  const isExternal = shown.target.kind === "external";
+  const title =
+    resolution?.state === "document"
+      ? resolution.document.title
+      : resolution?.state === "folder"
+        ? resolution.folder.title
+        : linkTargetLabel(shown.target);
+  const location =
+    resolution?.state === "document" ? documentLocationLabel(resolution.document) : null;
+
   return createPortal(
     <div
       ref={setElement}
@@ -44,16 +55,16 @@ export function LinkHint({ editor, hint }: { editor: Editor; hint: LinkHintTarge
       className="meridian-link-hint"
       style={position ?? { left: rect.left, top: rect.bottom + HINT_GAP_PX }}
     >
-      <span className="meridian-link-hint__destination">
-        {resolution?.state === "document"
-          ? resolution.document.title
-          : resolution?.state === "folder"
-            ? resolution.folder.title
-            : linkTargetLabel(shown.target)}
+      {location ? <span className="meridian-link-hint__eyebrow">{location}</span> : null}
+      <span
+        className={
+          isExternal
+            ? "meridian-link-hint__destination meridian-link-hint__destination--external"
+            : "meridian-link-hint__destination"
+        }
+      >
+        {title}
       </span>
-      {resolution?.state === "document" ? (
-        <span className="meridian-link-hint__note">{resolution.document.path}</span>
-      ) : null}
       {resolution?.state === "missing" ? (
         <span className="meridian-link-hint__note">{t`Doesn't exist yet`}</span>
       ) : null}

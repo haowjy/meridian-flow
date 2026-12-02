@@ -1586,6 +1586,10 @@ msgstr ""
 msgid "Collaborative document editor"
 msgstr ""
 
+#: src/features/chat/composer/Composer.tsx
+msgid "Collapse message box"
+msgstr "收起输入框"
+
 #: src/features/account/SettingsDialog.tsx
 msgid "Color theme"
 msgstr ""
@@ -2756,6 +2760,10 @@ msgstr ""
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "epigraph"
 msgstr ""
+
+#: src/features/chat/composer/Composer.tsx
+msgid "Expand message box"
+msgstr "展开输入框"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Expand question"

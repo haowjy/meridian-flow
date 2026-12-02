@@ -17,6 +17,6 @@ export function titleChipClass(variant: "quiet" | "tab") {
   );
 }
 
-export function pageSheetClass(side: boolean) {
-  return cn("page-sheet", side && "ml-2");
+export function pageSheetClass(side: boolean, flushStart = false) {
+  return cn("page-sheet", side && "ml-2", flushStart && "rounded-tl-none");
 }

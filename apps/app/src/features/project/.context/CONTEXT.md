@@ -78,7 +78,7 @@ Recent chats), so the side never holds what main left empty. A pick or link into
 other kind's slot. `resolveSide` (`side/side-item.ts`) is then only a read: the side shows the slot
 of the kind main is not, and a change of kind needs no swap code, because the slot of the kind
 main left already holds main's last item. Beside a document or the landing: the chat slot, else a
-new chat about main's document. Beside a chat, the new-chat composer or Recent chats: the document slot if it
+new chat. Beside a chat, the new-chat composer or Recent chats: the document slot if it
 opens, else nothing (the side's empty state). Nothing else is a source: not recents, not main's
 open tabs, so a document the writer closed does not come back. While main's document is opening,
 the side keeps what it showed. Nothing derives the side from activity (the chat that last edited
@@ -123,14 +123,11 @@ checks that the pinned draft's tree still shows the document, not whether Live h
 (`shell/MainHeader.tsx`, `side/SideHeader.tsx`); while the side is closed, the panel toggle is
 the only way back to it.
 
-The side's new-chat composer (`useAttachAbout` in `features/chat/CreationComposer.tsx`) attaches
-main's document only to an empty draft or over the chip it put there itself, which it remembers
-with the draft (`AttachedAbout`), so a remount or reload still knows it. Its draft is its own
-(`side-new-chat`, one per project in each browser tab), apart from the one `/chats` and main's new
-chat use: a chip the side attached never reaches `/chats`, and words typed in `/chats` never show
-beside a document. A Send that fails after the chat was made returns its words to main's new
-chat, where the dissolved chat reopens. The composer reports what the draft is about (`NewChatAbout`), and the side's
-name says that, not main's document.
+The side's new-chat composer keeps its own draft (`side-new-chat`, one per project in each browser
+tab), apart from the one `/chats` and main's new chat use: words typed in `/chats` never show
+beside a document, and the side's new chat starts empty without auto-attaching main's document. A
+Send that fails after the chat was made returns its words to main's new chat, where the dissolved
+chat reopens.
 
 Which documents are mounted is one list, `PresentedDocuments` (`client/project-shell/presented-documents.ts`):
 each document host registers its current descriptor there, and `shown` orders them newest on

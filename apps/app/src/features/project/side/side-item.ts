@@ -59,12 +59,7 @@ export function resolveSide(input: {
   });
   if (mainMode(main) === "document") {
     if (input.chatSlot) return settled({ kind: "chat", chatId: input.chatSlot }, null);
-    return settled(
-      main.kind === "document"
-        ? { kind: "chat", chatId: null, about: main.documentId }
-        : { kind: "chat", chatId: null },
-      null,
-    );
+    return settled({ kind: "chat", chatId: null }, null);
   }
   const document = input.documentSlot;
   if (!document) return settled(null, null);

@@ -4,13 +4,11 @@ import type { ContextRouteRequest } from "@/client/project-shell/project-route";
 import { cn } from "@/lib/utils";
 import { PanePlaceContext } from "../pane-place";
 import { pageSheetClass } from "../shell/tab-chip";
-import { useNewChatAbout } from "../side/SideView";
 import { ChatScreen } from "./ChatScreen";
 
 export type ChatSurfaceProps = {
   projectId: string;
   threadId: string | null;
-  about?: string | null;
   activeWork: Work | null;
   availableWorks: readonly Work[];
   place: "main" | "side";
@@ -23,7 +21,6 @@ export type ChatSurfaceProps = {
 export function ChatSurface({
   projectId,
   threadId,
-  about = null,
   activeWork,
   availableWorks,
   place,
@@ -32,7 +29,6 @@ export function ChatSurface({
   onOpenContextTarget,
   header,
 }: ChatSurfaceProps) {
-  const reportAbout = useNewChatAbout().report;
   return (
     <PanePlaceContext.Provider value={place}>
       <div
@@ -47,14 +43,14 @@ export function ChatSurface({
         <div
           className={cn(
             "main-pane flex min-h-0 flex-1 flex-col overflow-hidden",
-            presentation === "desktop" ? pageSheetClass(place === "side") : "paper",
+            presentation === "desktop"
+              ? pageSheetClass(place === "side", place === "side")
+              : "paper",
           )}
         >
           <ChatScreen
             projectId={projectId}
             threadId={threadId}
-            about={about}
-            onAboutChange={place === "side" ? reportAbout : undefined}
             activeWork={activeWork}
             availableWorks={availableWorks}
             onOpenContextTarget={onOpenContextTarget}
