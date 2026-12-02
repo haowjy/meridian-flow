@@ -12,6 +12,7 @@ export type EditorViewProps = Omit<EditorSurfaceOptions, "held"> & {
   bindingKey?: string;
   detached?: boolean;
   projectId?: string;
+  mountAlias?: string;
   schemaType?: TrackedSchemaType;
   filetype?: Filetype;
   showCollaborationDecorations?: boolean;
@@ -42,6 +43,7 @@ export function EditorView(props: EditorViewProps) {
             <SessionEditor
               key={surface}
               identity={identity}
+              mountAlias={props.mountAlias}
               draftId={props.draftId}
               surfaceOptions={{
                 editable: props.editable,

@@ -522,20 +522,23 @@ export function SourcesBody({
   );
   const list = useEntryList({ projectId, areas });
   const dropImport = useOptionalImports()?.drop;
+  const spaceRootId = catalogs.space.tree?.root.entryId;
   const files = useMemo<FilesRoute>(
     () => ({
       verdict: (target) => {
+        if (target.treeRootId !== spaceRootId) return null;
         const destination = destinationOf(target.scheme, target.folder);
         return destination ? { kind: "accept", label: t`Import into ${destination.name}` } : null;
       },
       drop: (target, items) => {
+        if (target.treeRootId !== spaceRootId) return;
         const destination = destinationOf(target.scheme, target.folder);
         if (!destination || !dropImport) return;
         dropImport(destination, items);
         revealPlaced(target.folder?.entryId ?? target.treeRootId, [], null);
       },
     }),
-    [dropImport],
+    [dropImport, spaceRootId],
   );
   const value = useMemo<WriteSources>(
     () => ({

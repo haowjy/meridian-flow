@@ -602,7 +602,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         { state: "gone" },
         { state: "gone" },
         { state: "gone" },
-        { state: "gone" },
+        {
+          state: "document",
+          document: {
+            id: foreign,
+            uri: "unmounted:Other/manuscript/foreign",
+            unmounted: { id: otherProject, title: "Other" },
+          },
+          inDraft: false,
+        },
         liveDocument,
         { state: "missing", uri: "manuscript/later" },
         { state: "gone" },

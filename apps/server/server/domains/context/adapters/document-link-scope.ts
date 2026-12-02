@@ -205,27 +205,6 @@ export function createDrizzleDocumentLinkScopes(deps: {
     for (const id of newIds) snapshot.rows.set(id, null);
     for (const row of loadedById) remember(snapshot, row);
     await loadSuccessions(snapshot, bound, views);
-    const viewer = snapshot.viewer;
-    if (snapshot.spaceNames.size > 0 && viewer) {
-      const projects = new Set([
-        snapshot.projectId,
-        ...request.holders.map(({ documentId }) => {
-          const row = snapshot.rows.get(documentId);
-          return row ? projectOf(row) : null;
-        }),
-      ]);
-      await Promise.all(
-        [...projects].flatMap((id) =>
-          id && !snapshot.spaceMounts.has(id)
-            ? [
-                activeSpaceMounts(db, id, viewer).then((mounts) => {
-                  snapshot.spaceMounts.set(id, mounts);
-                }),
-              ]
-            : [],
-        ),
-      );
-    }
 
     if (holder && request.written?.length) {
       for (const target of writtenAddresses(request.written, holderUri, request.uploadsChat)) {
@@ -244,6 +223,10 @@ export function createDrizzleDocumentLinkScopes(deps: {
 
     await loadViews(snapshot, views);
     await loadReadability(snapshot);
+    await loadCrossSpaceSpelling(
+      snapshot,
+      request.holders.map(({ documentId }) => documentId),
+    );
     await loadFolders(snapshot, views, folderIds, folderAddresses);
   }
 
@@ -253,41 +236,74 @@ export function createDrizzleDocumentLinkScopes(deps: {
     views: readonly LinkView[],
   ) {
     if (!snapshot.viewer || !isUuid(snapshot.viewer)) return;
-    const seeds = [...requested].filter((id) => {
-      const row = snapshot.rows.get(id);
-      return row?.space && row.deleted && !snapshot.successions.has(id);
-    });
+    const seeds = [...requested].filter((id) => !snapshot.successions.has(id));
     if (!seeds.length) return;
     for (const id of seeds) snapshot.successions.set(id, null);
     const edges = await currentDrizzleDb(db).execute<{
       old_id: string;
       new_id: string;
-      space_id: string;
-      space_name: string;
     }>(sql`
-      WITH RECURSIVE chain(old_id, new_id, space_id, space_name) AS (
-        SELECT NULL::uuid, d.id, projects.id, projects.name
+      WITH RECURSIVE chain(old_id, new_id) AS (
+        SELECT NULL::uuid, d.id
         FROM documents d JOIN projects ON projects.id = d.project_id
         WHERE d.id IN (${uuidList(seeds)}) AND ${spaceAccessFor(snapshot.viewer)}
         UNION
-        SELECT s.old_document_id, s.new_document_id, projects.id, projects.name
+        SELECT s.old_document_id, s.new_document_id
         FROM chain
-        JOIN tree_nodes old ON old.id = chain.new_id AND old.trash_record IS NOT NULL
         JOIN document_successions s ON s.old_document_id = chain.new_id
         JOIN documents d ON d.id = s.new_document_id
         JOIN projects ON projects.id = d.project_id
         WHERE ${spaceAccessFor(snapshot.viewer)}
+          AND NOT EXISTS (
+            SELECT 1 FROM tree_nodes live
+            WHERE live.id = chain.new_id AND live.trash_record IS NULL
+          )
       )
-      SELECT old_id, new_id, space_id, space_name FROM chain WHERE old_id IS NOT NULL
+      SELECT old_id, new_id FROM chain WHERE old_id IS NOT NULL
     `);
     const unloaded = new Set<string>();
     for (const edge of edges) {
       snapshot.successions.set(edge.old_id, edge.new_id);
-      snapshot.spaceNames.set(edge.space_id, edge.space_name);
       if (!snapshot.rows.has(edge.new_id)) unloaded.add(edge.new_id);
     }
     for (const id of unloaded) snapshot.rows.set(id, null);
     for (const row of await loadRows({ ids: [...unloaded] }, views)) remember(snapshot, row);
+  }
+
+  async function loadCrossSpaceSpelling(snapshot: Snapshot, holders: readonly string[]) {
+    const viewer = snapshot.viewer;
+    if (!viewer) return;
+    const holderSpaces = new Set([snapshot.projectId]);
+    for (const id of holders) {
+      const row = snapshot.rows.get(id);
+      if (row) holderSpaces.add(projectOf(row));
+    }
+    const targets = new Set<string>();
+    for (const row of snapshot.rows.values()) {
+      if (!row?.space || !snapshot.readable.get(row.id)) continue;
+      const id = projectOf(row);
+      if (id && !snapshot.spaceNames.has(id) && (holderSpaces.size > 1 || !holderSpaces.has(id)))
+        targets.add(id);
+    }
+    if (targets.size > 0) {
+      const spaces = await currentDrizzleDb(db).execute<{ id: string; name: string }>(sql`
+        SELECT id, name FROM projects
+        WHERE id IN (${uuidList([...targets])}) AND ${spaceAccessFor(viewer)}
+      `);
+      for (const space of spaces) snapshot.spaceNames.set(space.id, space.name);
+    }
+    if (snapshot.spaceNames.size === 0) return;
+    await Promise.all(
+      [...holderSpaces].flatMap((id) =>
+        id && !snapshot.spaceMounts.has(id)
+          ? [
+              activeSpaceMounts(db, id, viewer).then((mounts) =>
+                snapshot.spaceMounts.set(id, mounts),
+              ),
+            ]
+          : [],
+      ),
+    );
   }
 
   async function loadFolders(
@@ -737,11 +753,17 @@ export function createDrizzleDocumentLinkScopes(deps: {
       }
       if (candidate === null) return null;
       await prepare({ holders: [], refs: [`doc:${candidate}`], views: [view] });
+      const row = snapshot.rows.get(candidate);
       const document = snapshotCatalog(snapshot, view, () => {}).document(candidate);
       const status = snapshot.views.get(viewKey(view))?.statuses.get(candidate as DocumentId);
       return document &&
         reachable(document) &&
-        (status?.kind === "visible" || snapshot.rows.get(candidate)?.flatUpload)
+        row &&
+        ownedByRequest(row.list, {
+          projectId: snapshot.projectId,
+          accountId: snapshot.viewer,
+        }) &&
+        (status?.kind === "visible" || row.flatUpload)
         ? { documentId: candidate, uri: document.uri }
         : null;
     },
@@ -838,6 +860,23 @@ function snapshotCatalog(
       nameable: owned(row),
     };
   };
+  const fromHome = holderUri !== null && parseToolAddress(holderUri)?.mount.kind === "home";
+  const crossSpace = (row: Row, path: string) => {
+    if (!row.space || !snapshot.readable.get(row.id)) return null;
+    const targetSpaceId = projectOf(row);
+    if (!targetSpaceId || (!fromHome && holderProjectId === targetSpaceId)) return null;
+    const title = snapshot.spaceNames.get(targetSpaceId);
+    if (title === undefined) return null;
+    const mount =
+      !fromHome && holderProjectId && visibleMountedPath(path)
+        ? snapshot.spaceMounts
+            .get(holderProjectId)
+            ?.find(({ targetSpaceId: target }) => target === targetSpaceId)
+        : null;
+    return mount
+      ? { uri: makeAddress({ kind: "mount", alias: mount.alias }, path).normalized }
+      : { uri: `unmounted:${title}/${path}`, unmounted: { id: targetSpaceId, title, path } };
+  };
   const reachedAt = (uri: string): CatalogDocument | null | undefined => {
     const id = snapshot.resolved.get(key)?.get(uri);
     if (id === undefined) {
@@ -882,37 +921,17 @@ function snapshotCatalog(
         row && status?.kind === "visible" && status.existsOnlyInDraft ? toDocument(row) : null;
       return document && document !== UNLOADED && reachable(document) ? document : null;
     },
-    document(id, viaSuccession) {
+    document(id) {
       const row = snapshot.rows.get(id);
       if (row === undefined) return undefined;
       if (row === null) return null;
       const document = toDocument(row);
       if (document === UNLOADED) return undefined;
       const live = snapshot.views.get("live")?.statuses.get(id as DocumentId);
-      if (document && snapshot.successions.get(id) && live?.kind === "deleted")
-        return { ...document, presence: "deleted" };
-      if (!viaSuccession || !document || !row.space || live?.kind !== "visible") return document;
-
-      const targetSpaceId = projectOf(row);
-      const fromHome = holderUri !== null && parseToolAddress(holderUri)?.mount.kind === "home";
-      if (!targetSpaceId || (!fromHome && holderProjectId === targetSpaceId)) return document;
-      const title = snapshot.spaceNames.get(targetSpaceId);
-      if (title === undefined) return document;
-      const { path } = live.address;
-      const mount =
-        !fromHome && holderProjectId && visibleMountedPath(path)
-          ? snapshot.spaceMounts
-              .get(holderProjectId)
-              ?.find(({ targetSpaceId: target }) => target === targetSpaceId)
-          : null;
-      return {
-        ...document,
-        nameable: true,
-        uri: mount
-          ? makeAddress({ kind: "mount", alias: mount.alias }, path).normalized
-          : `unmounted:${title}/${path}`,
-        ...(!mount ? { unmounted: { id: targetSpaceId, title, path } } : {}),
-      };
+      if (document && snapshot.successions.get(id)) return { ...document, presence: "deleted" };
+      if (document?.presence !== "live" || live?.kind !== "visible") return document;
+      const spelled = crossSpace(row, live.address.path);
+      return spelled ? { ...document, ...spelled, nameable: true } : document;
     },
     successor(id) {
       if (snapshot.rows.has(id)) return snapshot.successions.get(id) ?? null;
@@ -947,13 +966,24 @@ function snapshotCatalog(
     assetAddress(id) {
       const row = snapshot.rows.get(id);
       if (row === undefined) return undefined;
-      if (!row?.image || !owned(row)) return null;
+      if (!row?.image) return null;
       if (row.flatUpload)
-        return !row.deleted && snapshot.readable.get(id) ? { kind: "last", uri: row.uri } : null;
+        return owned(row) && !row.deleted && snapshot.readable.get(id)
+          ? { kind: "last", uri: row.uri }
+          : null;
       const status = statusOf(row);
       if (status === UNLOADED) return undefined;
-      if (status.kind === "gone") return null;
-      if (row.space && status.kind === "visible") return { kind: "path", path: row.path };
+      if (status.kind === "visible") {
+        const spelled = crossSpace(row, status.address.path);
+        if (spelled)
+          return {
+            kind: "last",
+            uri: spelled.uri,
+            ...(spelled.unmounted ? { unmounted: true } : {}),
+          };
+        if (row.space && owned(row)) return { kind: "path", path: row.path };
+      }
+      if (status.kind === "gone" || !owned(row)) return null;
       if (row.space) {
         if (!snapshot.addresses.has(row.uri)) return undefined;
         const deleted = soleDeletedImage(row.uri);

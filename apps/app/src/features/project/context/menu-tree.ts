@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { visibleMountedPath } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { Folder, type LucideIcon } from "lucide-react";
 import { serverDocumentFromFile } from "@/client/project-shell/open-document-from-file";
@@ -24,7 +25,7 @@ function listChildren(tree: TreeView, parentId: string | null): DrillNode[] {
   const entries = tree.children(parentId ?? tree.root.entryId);
   const visible =
     parentId === null
-      ? entries.filter((node) => !/^\/\.(?:agents|meridian)(?:\/|$)/.test(node.path))
+      ? entries.filter((node) => visibleMountedPath(node.path.replace(/^\/+/, "")))
       : entries;
   return visible.map((node) => ({
     id: node.entryId,

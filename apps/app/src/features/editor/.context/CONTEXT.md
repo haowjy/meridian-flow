@@ -53,7 +53,9 @@ unresolved; route `?work`, remembered Work, and `baseUri` are not fallbacks.
 Scope drives link catalogs, completion, resolver registration, contextual create,
 and link destinations. It is deliberately excluded from `EditorMountIdentity`:
 moving a holder must not destroy its collaborative editor or undo manager.
-Editor route Work and review Work remain separate authorities.
+Editor route Work and review Work remain separate authorities. A mounted editor
+resolves in the target Space’s Live scope, not the consuming Space’s Work. A
+link to a file in that same target Space opens through the current attachment.
 Live holders take their address from the link catalog. Review holders prefer the
 draft review row, because a still-hidden created document is deliberately absent
 from the live catalog until Apply; an ordinary review whose row has disappeared

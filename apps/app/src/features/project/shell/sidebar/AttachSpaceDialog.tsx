@@ -1,8 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import type { SpaceMountMode, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { BookOpen, Check, Lock, Pencil } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import type { SpaceMountMode, SpaceMountSummary } from "@/client/api/space-mounts-api";
 import { useProjectListStatus } from "@/client/query/useProjectList";
 import { useAttachSpaceMount } from "@/client/query/useSpaceMounts";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";

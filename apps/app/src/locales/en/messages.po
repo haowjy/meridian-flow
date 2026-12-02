@@ -4971,9 +4971,10 @@ msgid "Save name and location"
 msgstr "Save name and location"
 
 #: src/core/editor/asset-image-render-state.ts
-msgid "Save this document to a project to add images."
-msgstr "Save this document to a project to add images."
+#~ msgid "Save this document to a project to add images."
+#~ msgstr "Save this document to a project to add images."
 
+#: src/core/editor/asset-image-render-state.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Save this document to a space to add images."
 msgstr "Save this document to a space to add images."

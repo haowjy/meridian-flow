@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts";
+import type { AttachSpaceMountInput, UpdateSpaceMountInput } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { spaceMounts } from "@meridian/database/schema";
 import { LIVE, ROOT, userActor } from "@meridian/project-tree";
@@ -8,7 +9,6 @@ import { currentDrizzleDb, runInDrizzleTransaction } from "../../shared/drizzle-
 import { isUuid } from "../../shared/uuid.js";
 import { accessibleSpace, activeSpaceMounts, type TreeListStore } from "../tree/index.js";
 
-export type SpaceMountMode = "read" | "edit";
 type Scope = { spaceId: string; userId: string };
 
 export function createSpaceMounts(db: Database, tree: Pick<TreeListStore, "submit">) {
@@ -22,10 +22,7 @@ export function createSpaceMounts(db: Database, tree: Pick<TreeListStore, "submi
 
   return {
     list: ({ spaceId, userId }: Scope) => activeSpaceMounts(db, spaceId, userId),
-    async attach(
-      scope: Scope,
-      input: { targetSpaceId: string; alias?: string; mode: SpaceMountMode },
-    ) {
+    async attach(scope: Scope, input: AttachSpaceMountInput) {
       if (!isUuid(input.targetSpaceId) || input.targetSpaceId === scope.spaceId) return null;
       return change(scope, [input.targetSpaceId], async () => {
         const [space, target] = await Promise.all([
@@ -39,7 +36,7 @@ export function createSpaceMounts(db: Database, tree: Pick<TreeListStore, "submi
             writer.create(LIVE, userActor(scope.userId), {
               node: randomUUID(),
               parent: ROOT,
-              name: input.alias ?? target.name,
+              name: input.alias ?? defaultAlias(target.name),
               kind: "mount",
             }).node as DocumentId,
         });
@@ -55,11 +52,7 @@ export function createSpaceMounts(db: Database, tree: Pick<TreeListStore, "submi
         return { nodeId };
       });
     },
-    async update(
-      scope: Scope,
-      nodeId: string,
-      input: { mode?: SpaceMountMode; alias?: string; restore?: true; detach?: true },
-    ) {
+    async update(scope: Scope, nodeId: string, input: UpdateSpaceMountInput & { detach?: true }) {
       if (!isUuid(nodeId)) return false;
       return change(scope, [], async () => {
         const tx = currentDrizzleDb(db);
@@ -91,4 +84,15 @@ export function createSpaceMounts(db: Database, tree: Pick<TreeListStore, "submi
       });
     },
   };
+}
+
+function defaultAlias(name: string): string {
+  return (
+    name
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/\p{Mark}/gu, "")
+      .replace(/[^\p{Letter}\p{Number}]+/gu, "-")
+      .replace(/^-|-$/g, "") || "space"
+  );
 }

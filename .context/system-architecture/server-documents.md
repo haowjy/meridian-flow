@@ -56,8 +56,7 @@ Extract to Space commits the copy, mount, succession and original folder's
 Trash record together. The context link resolver follows succession at read time.
 
 Chat uploads are a flat, read-only mount over finalized intake rows, document content
-and object storage. They have no tree nodes. The context domain also owns Copy, links and
-the sources query. `skills://` exists for the model only. Writes to documents go through the collab engine. The model's tree commands (move, delete, restore, folders) are one command per tool call on the destination's tree list, submitted to `tree`; each resolves paths through the names the chat was shown and keeps a receipt for its Undo.
+and object storage. They have no tree nodes. The context domain also owns Copy and links. `skills://` exists for the model only. Writes to documents go through the collab engine. The model's tree commands (move, delete, restore, folders) are one command per tool call on the destination's tree list, submitted to `tree`; each resolves paths through the names the chat was shown and keeps a receipt for its Undo.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/context`

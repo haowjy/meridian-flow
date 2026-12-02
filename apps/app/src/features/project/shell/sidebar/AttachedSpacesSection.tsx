@@ -1,9 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { Link2, Lock, Pencil, Plus, Unlink } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { SpaceMountSummary } from "@/client/api/space-mounts-api";
 import {
   useDetachSpaceMount,
   useMountedTreeView,
@@ -142,13 +141,13 @@ function AttachedSpaceRow({
     onMountedArea(mount.nodeId, {
       scheme: "space",
       mountAlias: mount.alias,
-      name: mount.name,
+      name: mount.targetName,
       owner: EMPTY_OWNER,
       tree,
       writable: mount.mode === "edit",
     });
     return () => onMountedArea(mount.nodeId, null);
-  }, [mount.nodeId, mount.alias, mount.name, mount.mode, tree, onMountedArea]);
+  }, [mount.nodeId, mount.alias, mount.targetName, mount.mode, tree, onMountedArea]);
 
   const folderIds = useMemo(() => {
     if (!tree || !isComplete) return null;
@@ -283,7 +282,7 @@ function AttachedSpaceRow({
     <DropRegion state={drop.dropState} flush>
       <ListRow
         icon={Link2}
-        title={mount.name}
+        title={mount.targetName}
         meta={mount.mode === "edit" ? t`Editable` : t`Read-only`}
         onOpen={() => setOpen((was) => !was)}
         controlProps={{ "aria-expanded": open }}

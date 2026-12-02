@@ -2,6 +2,7 @@ import { z } from "zod";
 import { apiProjectPath } from "./paths.js";
 
 export const spaceMountModeSchema = z.enum(["read", "edit"]);
+export type SpaceMountMode = z.infer<typeof spaceMountModeSchema>;
 export const spaceMountSummarySchema = z.object({
   nodeId: z.string(),
   alias: z.string(),
@@ -38,6 +39,8 @@ export const attachSpaceMountSchema = z.object({
   mode: spaceMountModeSchema,
 });
 
+export type AttachSpaceMountInput = z.infer<typeof attachSpaceMountSchema>;
+
 export const updateSpaceMountSchema = z
   .object({
     alias: z.string().optional(),
@@ -45,6 +48,8 @@ export const updateSpaceMountSchema = z
     restore: z.literal(true).optional(),
   })
   .refine((value) => Object.keys(value).length > 0);
+
+export type UpdateSpaceMountInput = z.infer<typeof updateSpaceMountSchema>;
 
 export function apiProjectMountsPath(projectId: string): string {
   return `${apiProjectPath(projectId)}/mounts`;

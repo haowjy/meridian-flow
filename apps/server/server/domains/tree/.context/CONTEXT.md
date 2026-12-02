@@ -11,7 +11,7 @@ The project tree is a list of records in one Loro document per project (a live-o
 for `~/`), stored as one `document_snapshots` row under the list's room (`tree:<list id>`). Its rows are derived from the
 list in the admitting transaction and written by nothing else:
 
-- `tree_nodes`: one row per node of the live replay (folder or document), with its name,
+- `tree_nodes`: one row per node of the live replay (folder, document or mount), with its name,
   place, rank, location version and, for a node in Trash, the `delete` record that took it
   (`trash_record`) and when the server admitted it (`trashed_at`). A purged node has no row.
 - `draft_tree_nodes`: what a Work's view shows differently from live (a node that differs, a
@@ -25,7 +25,7 @@ list in the admitting transaction and written by nothing else:
 
 ## Addresses
 
-Keep source slugs on the storage side of the boundary. To resolve a path, find its
+To resolve a path, find its
 source and source-relative path with `sourcePathOf`, then walk the tree in the requested view.
 To print a placed node, pass its source, owner handle and replayed path to `sourceAddress`.
 A draft can change the placement without changing where the document's content lives.
@@ -64,7 +64,7 @@ One window (`deletionPurgeCutoff`) for both kinds.
   Work's transaction: it deletes what stands, then appends a `purge` record per Trash entry the
   sources hold (`projects/adapters/drizzle-work-purge.ts`), then releases the documents.
 - **Release** (`release-document-content.ts`, the one way a document ends): the room snapshots, forks, derived rows and edit receipts go; the
-  `documents` row stays, marked `content_purged_at`, so a bound link resolves to "gone". The
+  `documents` row stays, marked `content_purged_at`, so a bound link can still follow an extraction’s successor. The
   documents' loaded rooms end and storage objects are deleted after the commit. A purged document
   holds no content: every snapshot write (`writeRows` in the collab rooms) runs under the
   owner's write key and writes nothing once `content_purged_at` is set, so a save, socket batch or

@@ -21,6 +21,7 @@ views, arrivals and the storage seam. File access stays with
   Copy follows source and destination folder IDs, even in Trash. It leaves out a
   gone source and keeps a Copy into a closed Work (`returned` with `kept`).
   Source rooms are read once; the browser waits for its edits before it sends Copy.
+  Extraction prepares under the source write key so its copy and Trash entry cover the same subtree.
 - ContextFS reads the replay through a tree view; the browser reads each list directly. Every write of the
   tree (ContextFS, copy, source upload, the model's tree tools) is records made in
   `treeListStore.submit`; the browser has no tree routes. Chat attachment intake inserts its

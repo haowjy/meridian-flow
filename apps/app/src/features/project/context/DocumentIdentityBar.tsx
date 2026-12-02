@@ -1,10 +1,13 @@
 import "./document-identity-row.css";
 import { Trans } from "@lingui/react/macro";
-import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import type {
+  ContextOwner,
+  ProjectContextTreeScheme,
+  SpaceMountSummary,
+} from "@meridian/contracts/protocol";
 import { Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
-import type { SpaceMountSummary } from "@/client/api/space-mounts-api";
 import { useTreeList } from "@/client/query/useProjectTree";
 import type { OpenDocument } from "@/client/stores";
 import { Chip } from "@/components/ui/chip";

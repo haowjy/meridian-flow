@@ -32,6 +32,8 @@ export type DisplayLocation = {
 function parseContextLocation(uriOrPath: string): DisplayLocation {
   const { path } = splitDocumentHrefSuffix(uriOrPath);
   const parsed = parseToolAddress(path);
+  if (parsed?.mount.kind === "mount")
+    return { scheme: "space", path: parsed.path, mount: parsed.mount };
   const location = parsed && sourcePathOf(parsed);
   if (!location || !parsed) return { scheme: null, path: parsed?.path ?? path };
   const { mount } = parsed;
@@ -95,6 +97,7 @@ export function describeMove(
   names: OwnerNames = noOwnerNames,
 ): { kind: "rename" | "move" | "reorder"; place: string } {
   const path = `${folderOf(destination.path)}${name}`;
+  const mounted = destination.mount?.kind === "mount" ? `${destination.mount.alias}/${path}` : null;
   const otherArea =
     destination.scheme !== null &&
     (source.scheme !== destination.scheme ||
@@ -102,12 +105,13 @@ export function describeMove(
   if (otherArea && destination.scheme)
     return {
       kind: "move",
-      place: inArea(destination.scheme, destination.owner, names, path),
+      place: mounted ?? inArea(destination.scheme, destination.owner, names, path),
     };
-  if (folderOf(source.path) !== folderOf(destination.path)) return { kind: "move", place: path };
+  if (folderOf(source.path) !== folderOf(destination.path))
+    return { kind: "move", place: mounted ?? path };
   return source.path === destination.path
-    ? { kind: "reorder", place: name }
-    : { kind: "rename", place: name };
+    ? { kind: "reorder", place: mounted ?? name }
+    : { kind: "rename", place: mounted ?? name };
 }
 
 export function writeDestinationName(
@@ -116,9 +120,10 @@ export function writeDestinationName(
   currentWorkHandle: string | undefined,
   includeFolder = false,
 ): string {
-  const { scheme, owner, path } = parseContextLocation(uri);
+  const { scheme, owner, path, mount } = parseContextLocation(uri);
   const name = uri.endsWith("/") ? folderDisplayName(uri) : documentDisplayName(uri);
   const fullPath = `${folderOf(path.replace(/\/+$/, ""))}${name}`;
+  if (mount?.kind === "mount") return `${mount.alias}/${fullPath}`;
   if (
     scheme === "home" ||
     (scheme === "scratch" && owner?.kind === "work" && owner.workHandle !== currentWorkHandle)

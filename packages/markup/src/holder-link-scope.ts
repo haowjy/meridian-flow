@@ -43,7 +43,9 @@ export interface HolderLinkScope extends DocumentLinkScope {
   isLive(link: { ref: string; href: string }): boolean;
 }
 
-export type AssetAddress = { kind: "path"; path: string } | { kind: "last"; uri: string };
+export type AssetAddress =
+  | { kind: "path"; path: string }
+  | { kind: "last"; uri: string; unmounted?: true };
 
 export interface HolderCatalog extends LinkCatalog {
   documentFor(uri: string): CatalogDocument | null | undefined;
@@ -83,7 +85,9 @@ export function createHolderLinkScope(
               address: address.path,
             }
           : {
-              href: storedHref({ kind: "document", uri: address.uri }, ""),
+              href: address.unmounted
+                ? address.uri
+                : storedHref({ kind: "document", uri: address.uri }, ""),
               address: address.uri,
             };
       }

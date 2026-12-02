@@ -1,4 +1,4 @@
-import { type Mount, makeAddress } from "@meridian/contracts/address";
+import { type Mount, makeAddress, visibleMountedPath } from "@meridian/contracts/address";
 import {
   type ContextSiblingPosition,
   canonicalLeaf,
@@ -71,6 +71,15 @@ export type TreeView = {
   entry(id: string): TreeEntry | null;
   descendants(id: string): readonly string[];
 };
+
+export function withoutSystemPaths(tree: TreeView): TreeView {
+  const visible = ({ path }: TreeEntry) => visibleMountedPath(path.replace(/^\/+/, ""));
+  return {
+    ...tree,
+    children: (id) => tree.children(id).filter(visible),
+    files: () => tree.files().filter(visible),
+  };
+}
 
 export function twinSuffix(path: string): string | undefined {
   const leaf = path.split("/").at(-1);

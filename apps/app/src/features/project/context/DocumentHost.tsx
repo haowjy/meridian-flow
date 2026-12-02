@@ -1,10 +1,10 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import type { SpaceMountSummary } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useOptionalPresentedDocuments } from "@/client/account/account-context";
-import type { SpaceMountSummary } from "@/client/api/space-mounts-api";
 import { placeTab } from "@/client/project-shell/open-document-from-file";
 import type { MountedPlace } from "@/client/project-shell/presented-documents";
 import { contextRouteRequest } from "@/client/project-shell/project-route";
@@ -144,7 +144,7 @@ function DesktopDocumentFrame({
   onScreen,
   editorWorkId,
 }: DocumentHostProps & { onScreen: boolean }) {
-  const mounted = useMountedDocumentSpace(projectId, document);
+  const { mounted, blocked } = useMountedDocumentSpace(projectId, document);
   return (
     <div
       className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col"
@@ -157,34 +157,41 @@ function DesktopDocumentFrame({
           className={cn(pageSheetClass(place === "side"), "relative flex min-h-0 flex-1 flex-col")}
         >
           <PaintCapture surface={document.documentId} />
-          <DocumentStateSlotProvider>
-            <DesktopDocumentChrome
-              projectId={projectId}
-              document={document}
-              mounted={mounted}
-              place={place}
-              editorWorkId={editorWorkId}
+          {blocked ? (
+            <DocumentOpenStatus
+              opening={blocked === "loading"}
+              failed={blocked === "unavailable"}
             />
-            {document.kind === "viewer" ? (
-              <div className="flex min-h-0 flex-1 flex-col">
-                <ContextViewerHost
-                  projectId={mounted?.targetSpaceId ?? projectId}
-                  document={document}
-                  inMain={place === "main"}
-                />
-              </div>
-            ) : (
-              <div className="relative min-h-0 flex-1">
-                <EditableDocument
-                  projectId={projectId}
-                  document={document}
-                  mounted={mounted}
-                  active={onScreen}
-                  inMain={place === "main"}
-                />
-              </div>
-            )}
-          </DocumentStateSlotProvider>
+          ) : (
+            <DocumentStateSlotProvider>
+              <DesktopDocumentChrome
+                projectId={projectId}
+                document={document}
+                mounted={mounted}
+                place={place}
+                editorWorkId={editorWorkId}
+              />
+              {document.kind === "viewer" ? (
+                <div className="flex min-h-0 flex-1 flex-col">
+                  <ContextViewerHost
+                    projectId={mounted?.targetSpaceId ?? projectId}
+                    document={document}
+                    inMain={place === "main"}
+                  />
+                </div>
+              ) : (
+                <div className="relative min-h-0 flex-1">
+                  <EditableDocument
+                    projectId={projectId}
+                    document={document}
+                    mounted={mounted}
+                    active={onScreen}
+                    inMain={place === "main"}
+                  />
+                </div>
+              )}
+            </DocumentStateSlotProvider>
+          )}
         </PaintHold>
       </PaintScope>
     </div>
@@ -208,8 +215,7 @@ function EditableDocument({
   return (
     <ContextDocumentHost
       projectId={projectId}
-      sessionProjectId={mounted?.targetSpaceId}
-      mounted={mounted !== null}
+      sessionProjectId={mounted?.targetSpaceId ?? projectId}
       document={document}
       active={active}
       readOnly={freeze !== null || mounted?.mode === "read"}
@@ -287,7 +293,7 @@ function PhoneDocumentFrame({
   projectId: string;
   document: OpenDocument;
 }) {
-  const mounted = useMountedDocumentSpace(projectId, document);
+  const { mounted, blocked } = useMountedDocumentSpace(projectId, document);
   const name = document.name;
   return (
     <PaintHold
@@ -295,7 +301,9 @@ function PhoneDocumentFrame({
       className="paper relative h-full min-h-0"
     >
       <PaintCapture surface={document.documentId} />
-      {document.kind === "viewer" ? (
+      {blocked ? (
+        <DocumentOpenStatus opening={blocked === "loading"} failed={blocked === "unavailable"} />
+      ) : document.kind === "viewer" ? (
         <ContextViewerHost projectId={mounted?.targetSpaceId ?? projectId} document={document} />
       ) : (
         <MobileDocumentReview projectId={projectId} document={document}>
@@ -336,8 +344,7 @@ function PhoneEditor({
         {children}
         <ContextDocumentHost
           projectId={projectId}
-          sessionProjectId={mounted?.targetSpaceId}
-          mounted={mounted !== null}
+          sessionProjectId={mounted?.targetSpaceId ?? projectId}
           document={document}
           active
           readOnly={freeze !== null || mounted?.mode === "read"}
@@ -352,6 +359,10 @@ export function MainDocumentStatus({ main }: { main: MainDocument }) {
   const { catalogResolved, addressState, isError } = main;
   const opening = addressState === "pending";
   const failed = !opening && (isError || catalogResolved);
+  return <DocumentOpenStatus opening={opening} failed={failed} />;
+}
+
+function DocumentOpenStatus({ opening, failed }: { opening: boolean; failed: boolean }) {
   return (
     <div
       className={cn(
@@ -386,11 +397,13 @@ function useEndedWork(projectId: string, document: OpenDocument): Work | null {
   return state.kind === "ended" ? state.work : null;
 }
 
-function useMountedDocumentSpace(
-  projectId: string,
-  document: OpenDocument,
-): SpaceMountSummary | null {
+function useMountedDocumentSpace(projectId: string, document: OpenDocument) {
   const mountAlias = document.kind !== "new" ? document.mountAlias : undefined;
-  const { mounts } = useSpaceMounts(projectId, { enabled: Boolean(mountAlias) });
-  return mountAlias ? (mounts.find((mount) => mount.alias === mountAlias) ?? null) : null;
+  const isMountedDoc = Boolean(mountAlias);
+  const { mounts, isLoading } = useSpaceMounts(projectId, { enabled: isMountedDoc });
+  const mounted = isMountedDoc
+    ? (mounts.find((mount) => mount.alias === mountAlias) ?? null)
+    : null;
+  const blocked = isMountedDoc && !mounted ? (isLoading ? "loading" : "unavailable") : null;
+  return { mounted, blocked };
 }

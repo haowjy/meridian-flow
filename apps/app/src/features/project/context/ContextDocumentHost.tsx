@@ -25,8 +25,7 @@ export type EditableOpenDocument = Extract<OpenDocument, { kind: "tracked" | "ne
 
 export type ContextDocumentHostProps = {
   projectId: string;
-  sessionProjectId?: string;
-  mounted?: boolean;
+  sessionProjectId: string;
   document: EditableOpenDocument;
   active: boolean;
   readOnly?: boolean;
@@ -37,14 +36,13 @@ export type ContextDocumentHostProps = {
 export function ContextDocumentHost({
   projectId,
   sessionProjectId,
-  mounted = false,
   document,
   active,
   readOnly = false,
   presentation = DESKTOP_DOCUMENT_PRESENTATION,
   inMain = false,
 }: ContextDocumentHostProps) {
-  const effectiveSessionProjectId = sessionProjectId ?? projectId;
+  const mounted = sessionProjectId !== projectId;
   const accountId = useAccountId();
   const choice = useTreeVersionChoice(accountId, projectId);
   const { fileForDocument } = useDraftReview();
@@ -139,7 +137,8 @@ export function ContextDocumentHost({
                 />
               ) : null}
               <EditorView
-                projectId={projectId}
+                projectId={sessionProjectId}
+                mountAlias={document.kind === "tracked" ? document.mountAlias : undefined}
                 draftId={shownDraftId}
                 documentId={document.documentId}
                 focusKey={document.documentId}
@@ -165,7 +164,7 @@ export function ContextDocumentHost({
   };
   return (
     <OpenDocumentSessionBoundary
-      projectId={effectiveSessionProjectId}
+      projectId={sessionProjectId}
       documentId={document.documentId}
       workOnly={mounted ? false : createdHere}
       draftId={mounted ? undefined : forkDraftId}

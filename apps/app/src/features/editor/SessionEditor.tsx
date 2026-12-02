@@ -73,6 +73,7 @@ type SessionEditorProps = {
   session: DocumentSession;
   surfaceOptions: EditorSurfaceOptions;
   holderUri?: string | null;
+  mountAlias?: string;
   focusKey?: string;
   inMain?: boolean;
 };
@@ -157,6 +158,7 @@ function ActiveSessionEditorView({
   focusKey,
   inMain = false,
   holderUri: reviewHolderUri,
+  mountAlias,
   draftId = null,
   snapshot,
 }: ActiveSessionEditorViewProps) {
@@ -384,6 +386,7 @@ function ActiveSessionEditorView({
   return (
     <EditorScopeProvider
       projectId={scope.projectId}
+      mountAlias={mountAlias}
       draftId={draftId}
       workId={scope.workId}
       rootThreadId={scope.rootThreadId}

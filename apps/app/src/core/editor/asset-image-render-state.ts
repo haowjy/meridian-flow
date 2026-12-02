@@ -252,7 +252,7 @@ export function useAssetImageRenderState(input: {
       setState({
         kind: "error",
         url: null,
-        message: t`Save this document to a project to add images.`,
+        message: t`Save this document to a space to add images.`,
       });
       return;
     }

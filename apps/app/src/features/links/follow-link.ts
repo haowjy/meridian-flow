@@ -17,6 +17,7 @@ export type LinkDocumentRef = {
   documentId: string;
   trashed?: true;
   focus?: true;
+  spacePath?: string;
   crossSpace?: { alias: string; path: string } | { projectId: string; path: string };
   review?: {
     draftId: string;
@@ -135,7 +136,7 @@ function documentRef(found: DocumentEntry): LinkDocumentRef {
     const address = parseToolAddress(document.uri);
     return address?.mount.kind === "mount"
       ? { documentId, crossSpace: { alias: address.mount.alias, path } }
-      : { documentId };
+      : { documentId, ...(document.scheme === "space" ? { spacePath: path } : {}) };
   }
   return {
     documentId: document.documentId,

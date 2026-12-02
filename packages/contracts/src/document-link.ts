@@ -41,7 +41,7 @@ export interface CatalogFolder {
 export const UNREGISTERED_AHEAD = Symbol("unregistered ahead ref");
 
 export interface LinkCatalog {
-  document(documentId: string, viaSuccession?: true): CatalogDocument | null | undefined;
+  document(documentId: string): CatalogDocument | null | undefined;
   successor?(documentId: string): string | null | undefined;
   folder(folderId: string): CatalogFolder | null | undefined;
   folderAt(uri: string): CatalogFolder | null | undefined;
@@ -130,7 +130,7 @@ function resolveDocument(
   let seen: Set<string> | undefined;
   for (;;) {
     if (seen?.has(id)) return { kind: "gone", documentId: initialId };
-    const document = catalog.document(id, seen ? true : undefined);
+    const document = catalog.document(id);
     if (document && nameableLive(document)) return documentResolution(document);
     if (document && document.presence !== "deleted") return { kind: "gone" };
     if (!catalog.successor) {

@@ -205,23 +205,15 @@ export function useLinkFollower({
           const holderProjectId = resolution.assignment?.projectId;
           if (document.crossSpace && router && holderProjectId) {
             const target = document.crossSpace;
-            const href =
-              "projectId" in target
-                ? projectAddressHref({
-                    projectId: target.projectId,
-                    destination: { kind: "document", scheme: "space", path: target.path },
-                  })
-                : "/" +
-                  [
-                    "spaces",
-                    holderProjectId,
-                    "editor",
-                    "spaces",
-                    target.alias,
-                    ...target.path.split("/"),
-                  ]
-                    .map(encodeURIComponent)
-                    .join("/");
+            const href = projectAddressHref({
+              projectId: "projectId" in target ? target.projectId : holderProjectId,
+              destination: {
+                kind: "document",
+                scheme: "space",
+                path: target.path,
+                ...("alias" in target ? { mountAlias: target.alias } : {}),
+              },
+            });
             return router.navigate({ href });
           }
           return (policy?.open ?? latest.current.open)(document);

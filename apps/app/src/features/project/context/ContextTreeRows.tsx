@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { visibleMountedPath } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { Folder, FolderOpen, LoaderCircle, type LucideIcon } from "lucide-react";
 import {
@@ -190,7 +191,7 @@ function DirRow({
     create: env.creation?.request,
     onRequestDelete: env.onRequestDelete,
     onExtractToSpace:
-      env.onExtractToSpace && !/^\/\.(?:agents|meridian)(?:\/|$)/.test(dir.path)
+      env.onExtractToSpace && visibleMountedPath(dir.path.replace(/^\/+/, ""))
         ? env.onExtractToSpace
         : undefined,
     arriving: env.creation?.createdFolder === dir.entryId,

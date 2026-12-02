@@ -210,7 +210,7 @@ if (!RUN) {
       await db.close();
     });
 
-    it("answers ids, settlements and addresses in one prepare, spelling only readable targets in the project", async () => {
+    it("answers ids, settlements and addresses in one prepare, spelling readable targets in this Space or another", async () => {
       const stored = [
         [`doc:${TARGET}`, "/manuscript/stored"],
         [`doc:${DELETED}`, "/manuscript/stored"],
@@ -243,7 +243,9 @@ if (!RUN) {
         expect.soft(scope.holder.uri).toBe("manuscript/part1/holder");
         expect.soft(spell(`doc:${TARGET}`), "live target, relative").toBe("target");
         expect.soft(spell(`doc:${DELETED}`), "deleted").toBe("/manuscript/stored");
-        expect.soft(spell(`doc:${FOREIGN}`), "other project").toBe("/manuscript/stored");
+        expect
+          .soft(spell(`doc:${FOREIGN}`), "other Space")
+          .toBe("unmounted:Other/manuscript/foreign");
         expect.soft(spell(`doc:${SECRET}`), "unreadable").toBe("/manuscript/stored");
         expect.soft(scope.resolve({ ref: `doc:${SECRET}`, href: "x" })).toEqual({ kind: "gone" });
         expect.soft(spell(`ahead:${SETTLED_AHEAD}`), "settled ahead").toBe("../notes");

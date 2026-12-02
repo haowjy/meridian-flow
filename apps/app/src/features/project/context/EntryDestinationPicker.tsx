@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { visibleMountedPath } from "@meridian/contracts/address";
 import type {
   ContextSiblingPosition,
   ProjectContextTreeScheme,
@@ -83,7 +84,7 @@ function OpenPicker({
     [scheme, owner, scopeScratch],
   );
   const source = useProjectMenuSource({ projectId, title: "", own, scratch });
-  const hiddenSystem = /^\/?\.(?:agents|meridian)(?:\/|$)/.test(entry.path);
+  const hiddenSystem = !visibleMountedPath(entry.path.replace(/^\/+/, ""));
   const openAt =
     own && source.own.writable
       ? hiddenSystem

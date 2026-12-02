@@ -10,10 +10,7 @@ import type {
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { PMNode } from "@meridian/markup";
 import type { OwnerFate } from "../../../shared/draft-owner.js";
-import {
-  assertOutsideTransaction,
-  runAfterDrizzleCommit,
-} from "../../../shared/drizzle-transaction.js";
+import { runAfterDrizzleCommit } from "../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../shared/result.js";
 import type { CollabDomain } from "../../collab/index.js";
 import type { ObjectRelease, ObjectStorePort } from "../../storage/index.js";
@@ -83,7 +80,6 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
     input: ContextCopyInput,
   ): Promise<Result<PreparedContextCopy, ContextError>> {
     const selected = { ...input, sources: outermostRoots(input.sources) };
-    // Read source rooms before taking a connection, so loading a cold room cannot starve the pool.
     const prepared = await prepare(selected);
     if (!prepared.ok) return prepared;
     // Only the attempt that commits can keep the staged bytes.
@@ -134,11 +130,10 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
   }
 
   /**
-   * Read every source, put every binary's bytes, and plan and bind the tree, before any
-   * transaction or lock is taken.
+   * Ordinary Copy prepares before its write transaction. Extraction prepares under the
+   * source write key so it deletes the same subtree it copied.
    */
   async function prepare(input: ContextCopyInput): Promise<Result<PreparedCopy, ContextError>> {
-    assertOutsideTransaction("A Copy's read");
     const roots: PreparedRoot[] = [];
     const purged: string[] = [];
     const looping: string[] = [];

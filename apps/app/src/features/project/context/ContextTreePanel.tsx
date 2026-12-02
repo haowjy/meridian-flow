@@ -10,6 +10,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { SettledSearchField } from "@/components/ui/search-field";
 import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
+import { withoutSystemPaths } from "@/core/project-tree/tree-view";
 import { destinationOf, isImportScheme } from "@/features/import/destination";
 import { type PickKind, useOptionalImports } from "@/features/import/ImportProvider";
 import { canPickFolders } from "@/features/import/SelectionPicker";
@@ -384,12 +385,7 @@ export function ContextTreePanel({
       };
     }
     if (input.scheme !== "space" && input.scheme !== "home") return full;
-    const visible = ({ path }: { path: string }) => !/^\/\.(?:agents|meridian)(?:\/|$)/.test(path);
-    return {
-      ...full,
-      children: (id: string) => full.children(id).filter(visible),
-      files: () => full.files().filter(visible),
-    };
+    return withoutSystemPaths(full);
   }, [full, input.rootPath, input.scheme]);
   const paneLabel =
     input.rootPath === "/.meridian/unfiled" ? t`Unfiled` : schemeLabel(input.scheme);

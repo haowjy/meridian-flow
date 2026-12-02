@@ -90,43 +90,9 @@ export function createExtractToSpace(deps: {
       );
       return !isFileAccessDenied(grant);
     };
-    if (!(await canExtract())) return Err({ code: "permission_denied", uri });
-    const folder = await source.store.resolveFolderAt(LIVE_TREE, path);
-    if (folder.kind !== "found" || !folder.node) return Err({ code: "not_found", uri });
-    const { id: folderId, name: folderName } = folder.node;
-    const selection = { id: folderId, path, view: LIVE_TREE };
-    const snapshot = await source.copy.snapshotSource(selection);
-    if (!snapshot.ok || snapshot.value.kind !== "folder") return Err({ code: "not_found", uri });
-
     const targetId = randomUUID();
     const target = spaceCopy(targetId, userId);
-    const mode = input.mode ?? "edit";
-    const prepared = await createContextCopyCommand({
-      ...deps,
-      ownerFate: (owner, draftId) => readOwnerFate(db, { projectId: targetId, owner, draftId }),
-    }).prepareCopy({
-      commandTransaction: { run: (operation) => operation({ draft: null }) },
-      sources: [
-        {
-          uri: address.normalized,
-          path,
-          copy: { snapshotSource: async () => snapshot },
-          view: { kind: "live" },
-          expected: { kind: "folder", nodeId: folderId },
-          contentsOnly: true,
-        },
-      ],
-      destination: {
-        uri: "",
-        copy: target.copy,
-        scheme: "space",
-        projectId: targetId,
-        dir: [],
-        workScopeId: null,
-        draft: null,
-      },
-    });
-    if (!prepared.ok) return prepared;
+    let release: (() => Promise<void>) | undefined;
     try {
       return await runInDrizzleTransaction(
         db,
@@ -136,18 +102,37 @@ export function createExtractToSpace(deps: {
         },
         async () => {
           if (!(await canExtract())) return Err({ code: "permission_denied", uri });
-          const [current, cut] = await Promise.all([
-            source.store.resolveFolderAt(LIVE_TREE, path),
-            source.copy.snapshotSource(selection),
-          ]);
-          // A new child in the source must not be sent to Trash without a copy.
-          if (
-            current.kind !== "found" ||
-            current.node?.id !== folderId ||
-            !cut.ok ||
-            JSON.stringify(cut.value) !== JSON.stringify(snapshot.value)
-          )
-            return Err({ code: "conflict", uri });
+          const folder = await source.store.resolveFolderAt(LIVE_TREE, path);
+          if (folder.kind !== "found" || !folder.node) return Err({ code: "not_found", uri });
+          const folderId = folder.node.id;
+          const prepared = await createContextCopyCommand({
+            ...deps,
+            ownerFate: (owner, draftId) =>
+              readOwnerFate(db, { projectId: targetId, owner, draftId }),
+          }).prepareCopy({
+            commandTransaction: { run: (operation) => operation({ draft: null }) },
+            sources: [
+              {
+                uri: address.normalized,
+                path,
+                copy: source.copy,
+                view: { kind: "live" },
+                expected: { kind: "folder", nodeId: folderId },
+                contentsOnly: true,
+              },
+            ],
+            destination: {
+              uri: "",
+              copy: target.copy,
+              scheme: "space",
+              projectId: targetId,
+              dir: [],
+              workScopeId: null,
+              draft: null,
+            },
+          });
+          if (!prepared.ok) return prepared;
+          release = prepared.value.release;
 
           const project = await deps.projects.create({
             id: targetId,
@@ -160,8 +145,8 @@ export function createExtractToSpace(deps: {
           if (copied.value.settled?.length) throw new FailedExtraction({ code: "conflict", uri });
           const mounted = await deps.mounts.attach(scope, {
             targetSpaceId: targetId,
-            alias: input.alias ?? (slug(project.name) || slug(folderName) || "space"),
-            mode,
+            alias: input.alias,
+            mode: input.mode ?? "edit",
           });
           if (!mounted) throw new Error("The new Space could not be attached");
           const mount = (await deps.mounts.list(scope)).find(
@@ -196,16 +181,7 @@ export function createExtractToSpace(deps: {
       if (error instanceof FailedExtraction) return Err(error.fault);
       throw error;
     } finally {
-      await prepared.value.release();
+      await release?.();
     }
   };
-}
-
-function slug(name: string): string {
-  return name
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/\p{Mark}/gu, "")
-    .replace(/[^\p{Letter}\p{Number}]+/gu, "-")
-    .replace(/^-|-$/g, "");
 }

@@ -1,4 +1,4 @@
-import { parseToolAddress } from "@meridian/contracts/address";
+import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import type {
   CatalogFileEntry,
   CatalogScope,
@@ -144,7 +144,7 @@ export function resolveReplayAddress(input: {
   boundDocumentId: string | null;
 }): ReplayAddress {
   const requested = `/${canonicalDocumentPath(input.destination.path)}`;
-  if (input.destination.mountAlias && /^\/\.(?:agents|meridian)(?:\/|$)/.test(requested))
+  if (input.destination.mountAlias && !visibleMountedPath(canonicalDocumentPath(requested)))
     return { kind: "absent" };
   const resolved = resolveIn(input.tree, (tree) => {
     const owner = resolveLiveRouteDocument({

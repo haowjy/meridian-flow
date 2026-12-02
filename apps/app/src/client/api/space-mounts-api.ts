@@ -1,44 +1,15 @@
 import {
+  type AttachSpaceMountInput,
+  apiExtractToSpacePath,
   apiProjectMountsPath,
-  apiProjectPath,
+  type ExtractToSpaceRequest,
+  type ExtractToSpaceResponse,
+  extractToSpaceResponseSchema,
+  type SpaceMountSummary,
   spaceMountsSchema,
+  type UpdateSpaceMountInput,
 } from "@meridian/contracts/protocol";
 import { deleteRequest, getJson, patchJson, postJson } from "./http-client";
-
-export type SpaceMountMode = "read" | "edit";
-export type SpaceMountSummary = {
-  nodeId: string;
-  alias: string;
-  name: string;
-  targetSpaceId: string;
-  targetName: string;
-  mode: SpaceMountMode;
-};
-
-export type AttachSpaceMountInput = {
-  targetSpaceId: string;
-  alias?: string;
-  mode: SpaceMountMode;
-};
-
-export type UpdateSpaceMountInput = {
-  alias?: string;
-  mode?: SpaceMountMode;
-  restore?: true;
-};
-
-export type ExtractToSpaceInput = {
-  folderPath: string;
-  title: string;
-  alias?: string;
-  mode?: SpaceMountMode;
-};
-
-export type ExtractToSpaceResponse = {
-  targetSpace: { id: string; title: string };
-  mount: SpaceMountSummary;
-  extractedDocumentCount: number;
-};
 
 type RequestOptions = {
   signal?: AbortSignal;
@@ -87,10 +58,11 @@ export function detachSpaceMount(
 
 export function extractToSpace(
   projectId: string,
-  data: ExtractToSpaceInput,
+  data: ExtractToSpaceRequest,
   options?: RequestOptions,
 ): Promise<ExtractToSpaceResponse> {
-  return postJson<ExtractToSpaceResponse>(`${apiProjectPath(projectId)}/extract-to-space`, data, {
+  return postJson<ExtractToSpaceResponse>(apiExtractToSpacePath(projectId), data, {
     signal: options?.signal,
+    schema: extractToSpaceResponseSchema,
   });
 }

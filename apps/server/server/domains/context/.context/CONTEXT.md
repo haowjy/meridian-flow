@@ -35,7 +35,8 @@ chat's lineage, while its uploads belong to the named chat only. A valid handle 
 syntax, not authority. Foreign and unavailable owners stay not-found.
 
 `/spaces/` lists accessible attached Spaces with their names and read or edit mode.
-An alias comes from the mounted node's live `segment`, including any `~id` suffix.
+The default mount name is the slug of the target Space’s title. An alias comes from the
+mounted node’s live `segment`, including any `~id` suffix.
 `/spaces/<alias>/` opens the target's live project list, never the chat's draft.
 The root hides the target's `.meridian/`, `.agents/` and mount nodes, including in
 search and Copy. A target's own attachments are not mounted from this path. The
@@ -448,11 +449,11 @@ vacated path in `document_previous_locations`, so bookmarks and chat history
 reach the document by identity; an alias returns only when that identity is
 currently available to the request owner in the requested project.
 
-A bound ref to an extracted document follows `document_successions` only for
-an original deleted in Live, even when the holder is read in a draft. It stops
-at a restored original. The reader checks access at each Space, stops on a cycle,
-and spells the target through an active mount of the holder's Space if there is
-one. Otherwise it spells `unmounted:<Space Name>/<path>`; that names the target
+A bound ref to an extracted document follows `document_successions` while the
+original is in Trash or purged, even when the holder is read in a draft. A live,
+untrashed original stops the chain. The reader checks access at each Space and
+stops on a cycle. A readable bound target in another Space spells through an active
+mount of the holder’s Space if there is one. Otherwise it spells `unmounted:<Space Name>/<path>`; that names the target
 for the model, but is not a context filesystem address. Neither extraction nor
 Trash Restore edits the holders' Loro documents.
 
