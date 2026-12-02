@@ -12,7 +12,7 @@ import { createModelToolRegistrations, type ToolWiringDeps } from "./index.js";
 
 const THREAD_ID = "reviewer-thread";
 
-async function reviewerTools({ bindSkills = true } = {}) {
+async function reviewerTools() {
   const agentRevisions = createInMemoryAgentRevisionStore({ threadExists: async () => true });
   const catalog = createBoundAgentCatalog({
     offeredModels: [],
@@ -28,10 +28,7 @@ async function reviewerTools({ bindSkills = true } = {}) {
   if (!selection) throw new Error("Fixture Reviewer not listed");
   const bound = await catalog.resolvePrimary("user-1", selection);
   if (!bound.ok) throw new Error("Fixture Reviewer definition missing");
-  const configuration = bindSkills
-    ? bound.configuration
-    : { ...bound.configuration, skills: { load: [], available: [] } };
-  await agentRevisions.bindThread(THREAD_ID, bound.revision.id, configuration, null);
+  await agentRevisions.bindThread(THREAD_ID, bound.revision.id, bound.configuration, null);
   const deps = {
     threads: { findById: async (id: string) => ({ id, userId: "user-1" }) },
     readAgentChain: async (threadId: string) => [
@@ -67,18 +64,17 @@ async function reviewerTools({ bindSkills = true } = {}) {
 
 describe("skills:// at the model tools", () => {
   it("answers an unbound skill and a path out of the folder as not found", async () => {
-    const unbound = await reviewerTools({ bindSkills: false });
-    expect(await unbound("read", { path: "skills://fixture-review/SKILL.md" })).toBe(
-      "status: document_not_found; path: skills://fixture-review/SKILL\n\nFile not found.",
-    );
-    expect(await unbound("ls", { path: "skills://fixture-review" })).toBe(
-      "skills://fixture-review/\n  (empty)",
-    );
-    const bound = await reviewerTools();
-    expect(
-      await bound("read", { path: "skills://fixture-review/../fixture-review/SKILL.md" }),
-    ).toBe(
-      "status: document_not_found; path: skills://fixture-review/../fixture-review/SKILL\n\nFile not found.",
+    const call = await reviewerTools();
+    for (const path of [
+      "skills://fixture-draft/SKILL.md",
+      "skills://fixture-review/../fixture-draft/SKILL.md",
+    ]) {
+      expect(await call("read", { path })).toBe(
+        `status: document_not_found; path: ${path.replace(/\.md$/, "")}\n\nFile not found.`,
+      );
+    }
+    expect(await call("ls", { path: "skills://fixture-draft" })).toBe(
+      "skills://fixture-draft/\n  (empty)",
     );
   });
 

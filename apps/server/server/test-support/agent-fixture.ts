@@ -10,7 +10,7 @@ name: Fixture Writer
 mode: primary
 subagents: [fixture-reviewer]
 skills:
-  available: [fixture-review]
+  available: [fixture-review, fixture-draft]
 ---
 
 Write a scene.
@@ -24,6 +24,13 @@ skills:
 ---
 
 Read and review a scene without editing it.
+`,
+      "skills/fixture-draft/SKILL.md": `---
+name: fixture-draft
+description: Draft a scene.
+---
+
+Give the viewpoint character a goal.
 `,
       "skills/fixture-review/SKILL.md": `---
 name: fixture-review

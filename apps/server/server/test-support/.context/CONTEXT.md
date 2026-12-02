@@ -12,9 +12,11 @@ closing the pool.
 
 ## Agent package fixture
 
-[agentFixture](../agent-fixture.ts) supplies a writer, a named read-only reviewer, and a skill with
-a resource. The reviewer is also a primary so the same permission rule can be exercised in a direct
-chat and in a spawned child. Use the fixture rather than relying on which writing Agents ship with Flow.
+Use [agentFixture](../agent-fixture.ts) rather than relying on which writing Agents ship with Flow.
+The writer names a read-only reviewer as a subagent. The reviewer uses `mode: primary` so tests can
+check the same permission in a direct chat and in a spawned child. Both Agents grant
+`fixture-review`, which has a resource. Only the writer grants `fixture-draft`, so the tool tests
+can check that the reviewer's chat cannot read a skill it hasn't bound.
 
 ## Detached work
 

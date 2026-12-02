@@ -86,7 +86,11 @@ Write a scene.
       agentCatalog,
       agentRevisions,
     });
-    expect(userCatalog.map((skill) => skill.slug)).toEqual(["fixture-review", "hidden-from-model"]);
+    expect(userCatalog.map((skill) => skill.slug)).toEqual([
+      "fixture-draft",
+      "fixture-review",
+      "hidden-from-model",
+    ]);
     expect(await resolveThreadModelAvailableSkills({ thread, agentRevisions })).toEqual([
       {
         slug: "fixture-review",
