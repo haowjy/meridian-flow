@@ -22,7 +22,6 @@ export { createAgentFilesHints } from "./agent-files-hints.js";
 export { exportFilename, joinPath, splitPath } from "./context/paths.js";
 export { createContextPortRouter } from "./context/router.js";
 export {
-  contextAreaOf,
   invalidAddress,
   sourceRootOf,
 } from "./context/uri.js";
@@ -46,7 +45,6 @@ export * from "./figures/index.js";
 export { frontmatterAliases, readFrontmatter } from "./frontmatter.js";
 export { type AddressGlob, compileAddressGlob } from "./grep/address-glob.js";
 export { compileGrep, type GrepMatcher } from "./grep/matcher.js";
-export { MANUSCRIPT_URI } from "./manuscript-uri.js";
 export {
   type ChatFileAddresses,
   createOwnerLookup,

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { ContextSourceId, DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { projects } from "@meridian/database";
@@ -6,10 +7,11 @@ import { LIVE, SYSTEM_ACTOR, sourceRoot } from "@meridian/project-tree";
 import { and, eq, isNull } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import type { DocumentCreationAggregate, MarkdownDocumentStore } from "../../collab/index.js";
-import { MANUSCRIPT_URI } from "../../context/index.js";
 import type { TreeListStore } from "../../tree/index.js";
 import { presentSourceId, treeListOfSource } from "../../tree/index.js";
 import type { ProjectRepository } from "../ports/project-repository.js";
+
+const CHAPTER_TITLE = "Chapter 1";
 
 class BootstrapDocumentSeedError extends Error {
   constructor(cause: unknown) {
@@ -24,7 +26,7 @@ export type ProjectBootstrapResult = {
   projectId: ProjectId;
   documentId: DocumentId;
   manuscriptSourceId: ContextSourceId;
-  uri: typeof MANUSCRIPT_URI;
+  uri: string;
 };
 
 export type ProjectBootstrapRepository = {
@@ -59,7 +61,7 @@ export function createDrizzleProjectBootstrapRepository(deps: {
       try {
         const seeded = await deps.documents.seedFromMarkdown(
           documentId,
-          deps.documents.bindStatic("# Chapter 1\n\n"),
+          deps.documents.bindStatic(`# ${CHAPTER_TITLE}\n\n`),
           { type: "system" },
         );
         if (!seeded.ok) {
@@ -79,7 +81,7 @@ export function createDrizzleProjectBootstrapRepository(deps: {
             writer.create(LIVE, SYSTEM_ACTOR, {
               kind: "document",
               filetype: "markdown",
-              name: "Chapter 1",
+              name: CHAPTER_TITLE,
               parent: sourceRoot(contextSourceId),
               node: documentId,
             });
@@ -119,7 +121,7 @@ export function createDrizzleProjectBootstrapRepository(deps: {
           projectId: project.id,
           documentId,
           manuscriptSourceId,
-          uri: MANUSCRIPT_URI,
+          uri: sourceAddress("manuscript", CHAPTER_TITLE).normalized,
         } satisfies ProjectBootstrapResult;
       },
     );
